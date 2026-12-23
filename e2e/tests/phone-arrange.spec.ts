@@ -1,6 +1,6 @@
 // Arranging on a phone held upright (390 pixels wide, a touch screen): Arrange is in the account menu
-// and a tile's menu; each entry of the column moves up and down with buttons and a tile goes off the
-// board; "Tiles not on the board" puts one back at the end of the column. The order is the phone's own,
+// and a tile's menu; each entry of the column moves up and down with buttons. A tile goes off the board
+// in its own menu, and "Taken off the board" under + puts it back at the end of the column. The order is the phone's own,
 // kept as `phone` on each entry of board.json: it survives a reload, and the wide board's places stay
 // as they were. A folder's tiles have a column of their own. Nothing scrolls sideways, in German too.
 // While arranging every entry is its bar (its title and the buttons, nothing peeks out between them), so
@@ -10,7 +10,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { FakeRunner, PinnedEntry } from '../support/fake-runner.ts';
 import { boardFiles, expect, test, type World } from '../support/server.ts';
-import { chooseInMenu, tileMenuEntry } from '../support/menu.ts';
+import { chooseInMenu, takeOff, takenOff, tileMenuEntry } from '../support/menu.ts';
 import { sideways } from '../support/page.ts';
 
 const PHONE = { width: 390, height: 844 };
@@ -52,14 +52,14 @@ async function onPhone(world: World, prefix: string, files?: () => Record<string
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
-test('on a phone: Arrange moves tiles up and down in the column, takes one off and puts it back at the end; the order survives a reload and the wide board stays as it was', async ({ world }) => {
+test('on a phone: Arrange moves tiles up and down in the column; one taken off in its menu comes back at the end; the order survives a reload and the wide board stays as it was', async ({ world }) => {
   const { page, runner } = await onPhone(world, 'pharr');
   expect(await column(page)).toEqual(['echo', 'version', 'weather', 'linker']);
 
   // In a tile's menu, and in the account menu, with what it does on a phone.
   const entry = await tileMenuEntry(page.locator('.tile[data-widget="weather"]'), 'Arrange');
   await expect(entry).toBeEnabled();
-  await expect(entry).toHaveAttribute('title', 'Move tiles up and down, take them off and put them back');
+  await expect(entry).toHaveAttribute('title', 'Move tiles up and down');
   await page.keyboard.press('Escape');
   await chooseInMenu(page, 'Arrange');
   const bar = page.getByRole('region', { name: 'Arranging the board' });
@@ -69,11 +69,13 @@ test('on a phone: Arrange moves tiles up and down in the column, takes one off a
   // Nothing of the wide grid: no gaps to close, no layer to drag, no corner to resize.
   await expect(bar.getByRole('button', { name: 'Close gaps' })).toHaveCount(0);
   await expect(page.locator('.arrange-layer, .arrange-resize')).toHaveCount(0);
+  // And only the order: nothing goes off the board here.
+  await expect(page.locator('.arrange-remove, .arrange-tray')).toHaveCount(0);
 
   // The first has no way up, the last none down; each button takes a finger.
   await expect(button(page, 'Move Echo up')).toHaveCount(0);
   await expect(button(page, 'Move Linker down')).toHaveCount(0);
-  for (const name of ['Move Echo down', 'Move Version up', 'Take Weather off the board']) {
+  for (const name of ['Move Echo down', 'Move Version up', 'Move Weather down']) {
     const box = (await button(page, name).boundingBox())!;
     expect(box.width).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeGreaterThanOrEqual(44);
@@ -99,22 +101,20 @@ test('on a phone: Arrange moves tiles up and down in the column, takes one off a
     ]);
   await expect.poll(() => runner.head?.message).toBe('Rearrange the board');
 
-  // Off the board, and back from the tray: at the end of the column, and where the wide form puts it.
-  await button(page, 'Take Weather off the board').click();
-  expect(await column(page)).toEqual(['version', 'echo', 'linker']);
-  const tray = page.getByLabel('Tiles not on the board');
-  await tray.scrollIntoViewIfNeeded();
-  await tray.getByRole('button', { name: 'Put Weather on the board' }).click();
-  await expect(tray.getByText('Every tile is on the board.')).toBeVisible();
-  expect(await column(page)).toEqual(['version', 'echo', 'linker', 'weather']);
-  expect(await sideways(page)).toBeLessThanOrEqual(0);
-  await expect
-    .poll(() => pinnedOf(runner).find((e) => e.widget === 'weather'))
-    .toEqual({ widget: 'weather', x: 8, y: 0, w: 4, h: 2, phone: 3 });
-
   await button(page, 'Done').click();
   await expect(page.getByRole('region', { name: 'Arranging the board' })).toHaveCount(0);
   await expect(page.locator('.arrange-phone')).toHaveCount(0);
+
+  // Off the board, and back from the list under +: at the end of the column, and where the wide form puts it.
+  await takeOff(page.locator('.tile[data-widget="weather"]'));
+  expect(await column(page)).toEqual(['version', 'echo', 'linker']);
+  await (await takenOff(page)).getByRole('button', { name: 'Put back: Weather' }).click();
+  // (Without a place of its own in the phone's order: after those that have one.)
+  await expect.poll(() => column(page)).toEqual(['version', 'echo', 'linker', 'weather']);
+  expect(await sideways(page)).toBeLessThanOrEqual(0);
+  await expect
+    .poll(() => pinnedOf(runner).find((e) => e.widget === 'weather'))
+    .toEqual({ widget: 'weather', x: 8, y: 0, w: 4, h: 2 });
   await page.reload();
   await expect(page.locator('.tile[data-widget="echo"]')).toBeVisible();
   expect(await column(page)).toEqual(['version', 'echo', 'linker', 'weather']);
@@ -140,13 +140,11 @@ function folderFiles(): Record<string, string> {
   return { ...files, 'board.json': JSON.stringify(board) };
 }
 
-test('on a phone: a folder is one entry of the column to move, and in the open folder its tiles move, go off the board and come back at its end', async ({ world }) => {
+test('on a phone: a folder is one entry of the column to move, and in the open folder its tiles move; one taken off comes back at its end', async ({ world }) => {
   const { page, runner } = await onPhone(world, 'phfold', folderFiles);
   expect(await column(page)).toEqual(['folder:plan', 'weather', 'linker']);
   await chooseInMenu(page, 'Arrange');
-  // A folder moves, and is not taken off here (its own menu dissolves it).
   await expect(page.getByRole('group', { name: 'Folder Plan' })).toBeVisible();
-  await expect(button(page, 'Take Plan off the board')).toHaveCount(0);
   await button(page, 'Move Plan down').click();
   expect(await column(page)).toEqual(['weather', 'folder:plan', 'linker']);
   await expect
@@ -182,17 +180,18 @@ test('on a phone: a folder is one entry of the column to move, and in the open f
       ],
     });
 
-  // Off the board, then back into the folder from the tray: at the end of its column.
-  await button(page, 'Take Version off the board').click();
+  await button(page, 'Done').click();
+
+  // Off the board, then back into the folder from the list under +: at the end of its column.
+  await takeOff(page.locator('.tile[data-widget="version"]'));
   expect(await column(page)).toEqual(['echo']);
-  await page.getByLabel('Tiles not on the board').getByRole('button', { name: 'Put Version on the board' }).click();
-  expect(await column(page)).toEqual(['echo', 'version']);
+  await (await takenOff(page)).getByRole('button', { name: 'Put into this folder: Version' }).click();
+  await expect.poll(() => column(page)).toEqual(['echo', 'version']);
   await expect.poll(() => pinnedOf(runner).find((e) => e.folder === 'plan')?.subTiles?.map((s) => [s.widget, s.phone])).toEqual([
-    ['echo', 0],
-    ['version', 1],
+    ['echo', 1],
+    ['version', undefined],
   ]);
   expect(await sideways(page)).toBeLessThanOrEqual(0);
-  await button(page, 'Done').click();
   await expect(page).toHaveURL(/\/folder\/plan$/);
   await page.reload();
   await expect(page.locator('.tile[data-widget="echo"]')).toBeVisible();
@@ -211,7 +210,6 @@ test('on a phone in German: the words of arranging, and nothing scrolls sideways
   await expect(bar).toContainText('Die Pfeile schieben eine Kachel nach oben oder unten.');
   await expect(bar.getByRole('button', { name: 'Lücken schließen' })).toHaveCount(0);
   await expect(button(page, 'Version nach oben schieben')).toHaveAttribute('title', 'Nach oben');
-  await expect(button(page, 'Weather vom Board nehmen')).toBeVisible();
   await button(page, 'Echo nach unten schieben').click();
   expect(await column(page)).toEqual(['version', 'echo', 'weather', 'linker']);
   await expect(bar.locator('p[aria-live]')).toHaveText('Echo: Platz 2 von 4.');
@@ -282,6 +280,12 @@ test('on a phone: while arranging every entry is its bar with only its title, th
   expect(await sideways(page)).toBeLessThanOrEqual(0);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'arrange-bars-after-390.png'), fullPage: true, animations: 'disabled' });
 
+  // Done stays in view however far down the column the person is, and covers no tile's button they go to.
+  await button(page, 'Move Lima up').scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(button(page, 'Done')).toBeInViewport({ ratio: 1 });
+  expect((await page.locator('.arrange-head').boundingBox())!.height).toBeLessThanOrEqual(64);
+
   // The last moved up twice: it stays in view, with the focus on its button.
   await button(page, 'Move Home up').click();
   await button(page, 'Move Home up').click();
@@ -302,15 +306,4 @@ test('on a phone: while arranging every entry is its bar with only its title, th
   await expect.poll(async () => Math.abs((await height('alpha')) - before[0]!)).toBeLessThanOrEqual(1);
   await expect.poll(async () => Math.abs((await height('delta')) - before[3]!)).toBeLessThanOrEqual(1);
   expect(await kept()).not.toContain(false);
-
-  // The tray works as before, the entries still bars.
-  await chooseInMenu(page, 'Arrange');
-  await button(page, 'Take Bravo off the board').click();
-  const tray = page.getByLabel('Tiles not on the board');
-  await tray.scrollIntoViewIfNeeded();
-  await tray.getByRole('button', { name: 'Put Bravo on the board' }).click();
-  await expect.poll(() => column(page).then((c) => c.at(-1))).toBe('bravo');
-  await expect.poll(async () => Math.max(...(await heights()))).toBeLessThanOrEqual(56);
-  await button(page, 'Done').click();
-  await expect(page.locator('.tile[data-widget="bravo"] .tile-body')).toBeVisible();
 });

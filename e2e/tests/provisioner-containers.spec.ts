@@ -202,7 +202,7 @@ test('an invitation from the page makes a workspace that nobody ran a script for
 
   // The stand-in agent, connected from /welcome.
   await page.getByRole('radiogroup', { name: 'Which AI do you use?' }).getByText('Claude Code').click();
-  await page.getByRole('button', { name: 'Continue with Claude Code' }).click();
+  await page.getByRole('button', { name: 'Continue with Claude' }).click();
   await page.getByRole('button', { name: 'Start sign-in' }).click();
   await expect(page.getByTestId('signin-host')).toHaveText('claude.com', { timeout: 90_000 });
   const field = page.getByLabel('Code from claude.com');
@@ -212,7 +212,10 @@ test('an invitation from the page makes a workspace that nobody ran a script for
   await expect(page.getByRole('heading', { name: 'Claude Code is connected' })).toBeVisible({ timeout: 90_000 });
   await page.getByRole('button', { name: 'Go to my board' }).click();
   await expect(page).not.toHaveURL(/\/welcome$/);
-  await expect(page.getByRole('complementary', { name: 'Chat' })).toBeVisible({ timeout: 30_000 });
+  // The board begins with the First steps; the chat, opened, is on the builder.
+  await expect(page.getByTestId('first-steps')).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Chat', exact: true }).click();
+  await expect(page.getByRole('complementary', { name: 'Chat' }).getByRole('tab', { name: 'Builder' })).toHaveAttribute('aria-selected', 'true');
 
   // The administrator sees it ready, with an AI.
   const row = await accountRow(admin, handle);

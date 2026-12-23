@@ -2,12 +2,26 @@
 
 import type { ThemeTokens } from './theme.ts';
 import type { WidgetSetupStep } from './setup.ts';
+import type { DataChanges } from '@tilee/rules/data-changes';
+import type { FitCannot, FitDays, FitGap, FitRule } from '@tilee/rules/fits';
+import { intakeTakes, type Intake, type IntakeFailure, type Unsure } from '@tilee/rules/intake';
+import { canBeSeen, itemChangeOf, type ItemChange } from '@tilee/rules/item-change';
 import type { JobAsk } from '@tilee/rules/job-ask';
 import type { RefreshWindow } from '@tilee/rules/refresh-window';
 import type { DeclaredSetting, SettingWords } from '@tilee/rules/project-settings';
 import { PROJECT_NAME_PATTERN, projectNameReserved } from '@tilee/rules/project-request';
+import type { NOTE_LIMITS, NotePageShown, NotesOutline, PageKind, ShownFact, ShownHead } from '@tilee/rules/note-types';
 
 export type { RefreshWindow } from '@tilee/rules/refresh-window';
+export type { ChangedThings, DataChanges, ListChanges } from '@tilee/rules/data-changes';
+export { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitRule, type FitWeekday } from '@tilee/rules/fits';
+
+import type { TileKind } from '@tilee/rules/tile-kinds';
+export { hasOwnPage, tileKind, tileReach, type TileKind, type TileReach } from '@tilee/rules/tile-kinds';
+
+export type { CheckedNote, NoteChange, NoteCheck as NoteQuestion, NoteChecks, NoteEntry, NoteFactShown, NoteLeft, NoteLinkShown, NotePageShown, NoteRefusal, NotesOutline, PageKind, ShownHead } from '@tilee/rules/note-types';
+export { farIn } from '@tilee/rules/note-types';
+export { stampOf, thingIn, tileIn, type Thing, type TileAddress } from '@tilee/rules/note-tiles';
 
 // The board's model has its home in rules/board-rules.ts, which the runner applies too.
 import {
@@ -195,11 +209,29 @@ export const NOW_LINE_TEXT_MAX = 80;
 export const NOW_LINE_AHEAD_DAYS = 30;
 const NOW_LINE_AHEAD_MS = NOW_LINE_AHEAD_DAYS * 86_400_000;
 
-/** One line as a tile says it: `from` left out is "from now on". */
+/**
+ * One line as a tile says it: `from` left out is "from now on". `due` is the day the line's matter is
+ * due, for a line that has one: a day and no time, as the person's calendar has it, so that the page
+ * tells by the person's own clock whether it is today or past (dueRank). It orders Today and shows nowhere.
+ * `done` is the one small change to the tile's own data that finishes the line's matter
+ * (rules/item-change.ts): with it, the line gets a tick in Today, and goes once the data says it is made.
+ */
 export interface NowLineInput {
   text: string;
   from?: string;
   until: string;
+  due?: string;
+  done?: ItemChange;
+}
+
+/** What the hub fills in for a line's `done`: the day of whoever presses. */
+export const NOW_LINE_WORDS = ['$today'] as const;
+
+/** A line's `done` checked and in one form; or why it is refused. */
+export function lineDoneOf(value: unknown): { change: ItemChange } | { error: string } {
+  const checked = itemChangeOf(value, NOW_LINE_WORDS);
+  if ('error' in checked || canBeSeen(checked.change)) return checked;
+  return { error: 'needs a value besides "$today", so that the board can tell when it is done' };
 }
 
 /**
@@ -214,6 +246,67 @@ export interface NowLine extends NowLineInput {
   dismissed?: true;
   /** Said by the tile's script or job, not by its page. */
   script?: true;
+  /**
+   * For a line with `done`: `open`, the person may finish it from Today; `made`, the tile's data says it
+   * is done, and it is not shown. Left out where there is nothing to press: the tile is only to look at,
+   * or the thing is not in its data (any more).
+   */
+  tick?: 'open' | 'made';
+  /** The person put it off: it is not shown before this time. */
+  later?: string;
+  /** It can be put off until this time, the person's next midnight: something of it is left to show then. */
+  tomorrow?: string;
+  /** Said by the hub for a rule of the person's (fits.ts), whose id this is, at the tile the rule is about. */
+  rule?: string;
+  /** With `rule`: when it last had something new to tell, which may lie ahead; what the phone goes by. */
+  news?: string;
+}
+
+/** The answer to `POST /api/now-lines/done`. */
+export interface NowDoneResponse {
+  /** What `POST /api/now-lines/undo` takes, for some minutes; null when somebody else had just done it. */
+  undo: string | null;
+}
+
+/** Rules a person watches at a time, and proposals that wait for their yes. */
+export const FIT_RULES_MAX = 20;
+export const FIT_PROPOSALS_MAX = 5;
+
+/** A tile a rule reads, as it was called when the rule was last checked; `owner` is the name of who shares it. */
+export interface FitTile {
+  tile: string;
+  title: string;
+  owner?: string;
+}
+
+/**
+ * What a rule's last check found. `can: false`: it could not be checked, and nothing is known: `why`, the
+ * `tile` it is about, the `name` of the list or field ('' where it is about the tile itself), and `since`
+ * when. `tile`, it is not on the board (any more), or no longer shared; `version`, the tile's data has
+ * another form (`dataVersion`) than when the person allowed the rule.
+ */
+export type FitResult =
+  | { can: true; looked: number; count: number; gaps: Omit<FitGap, 'key'>[]; unread: number; days?: FitDays; alone?: true }
+  | { can: false; why: FitCannot | 'tile' | 'version'; tile: string; name: string; since: string };
+
+/** A rule of the person's (fits.ts), in `GET /api/rules`: watched, or an assistant's proposal that waits for "Watch this". */
+export interface FitRuleInfo {
+  id: string;
+  rule: FitRule;
+  watched: boolean;
+  /** A watched rule can be switched off, and is not checked then. */
+  on: boolean;
+  tiles: FitTile[];
+  /** Null while it is switched off. */
+  result: FitResult | null;
+  /** The run that proposed it, for the card under its answer. */
+  proposedRun: string | null;
+  /** The person's rule this one takes the place of once they watch it. */
+  replaces: string | null;
+}
+
+export interface FitRulesResponse {
+  rules: FitRuleInfo[];
 }
 
 /** `GET /api/now`: the placed entries, and the lines of the tiles on the board as the person sees them in Today. */
@@ -229,6 +322,16 @@ export interface NowRead extends NowResponse {
  * text or break it into lines, with which a line could seem to stand under another name.
  */
 const NOW_LINE_FORBIDDEN = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
+/** A day as `due` says it, one the calendar has. */
+export function isDueDay(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const at = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(at) && new Date(at).toISOString().slice(0, 10) === value;
+}
+/** Where a line stands in Today by its `due`, on the day `today` (YYYY-MM-DD): overdue 0, due today 1, anything else 2. */
+export function dueRank(due: string | undefined, today: string): 0 | 1 | 2 {
+  return due === undefined || due > today ? 2 : due === today ? 1 : 0;
+}
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 
 /**
@@ -245,7 +348,7 @@ export function nowLinesOf(value: unknown, now: number, graceMs = 0): { lines: N
   for (const [index, line] of value.entries()) {
     const which = `line ${index + 1}`;
     if (typeof line !== 'object' || line === null || Array.isArray(line)) return { error: `${which} is not { text, from, until }` };
-    const { text, from, until } = line as Record<string, unknown>;
+    const { text, from, until, due, done } = line as Record<string, unknown>;
     if (typeof text !== 'string' || text.trim() === '') return { error: `${which}: text is required` };
     const trimmed = text.trim();
     if (Array.from(trimmed).length > NOW_LINE_TEXT_MAX) return { error: `${which}: text may have at most ${NOW_LINE_TEXT_MAX} characters` };
@@ -257,8 +360,17 @@ export function nowLinesOf(value: unknown, now: number, graceMs = 0): { lines: N
     if (from !== undefined && start === null) return { error: `${which}: from must be a date and time such as 2026-12-23T00:00:00Z, or left out for "from now on"` };
     if (start !== null && start >= end) return { error: `${which}: from must be before until` };
     if (end > latest) return { error: `${which}: until may be at most ${NOW_LINE_AHEAD_DAYS} days ahead; the tile says the line again when it is shown later` };
+    if (due !== undefined && !isDueDay(due)) return { error: `${which}: due must be a day such as 2026-12-24, or left out` };
+    const finish = done === undefined ? null : lineDoneOf(done);
+    if (finish && 'error' in finish) return { error: `${which}: done ${finish.error}` };
     if (end <= now) continue;
-    lines.push(start === null ? { text: trimmed, until: new Date(end).toISOString() } : { text: trimmed, from: new Date(start).toISOString(), until: new Date(end).toISOString() });
+    lines.push({
+      text: trimmed,
+      ...(start === null ? {} : { from: new Date(start).toISOString() }),
+      until: new Date(end).toISOString(),
+      ...(due === undefined ? {} : { due }),
+      ...(finish === null ? {} : { done: finish.change }),
+    });
   }
   return { lines };
 }
@@ -332,10 +444,12 @@ export function dayOrder<T extends PinnedEntry>(entries: readonly T[], order: re
  * for drawing: the result is in the entries' own order with the places drawn, the entries are not
  * changed, and an entry drawn where it is at its size is the same object. A collapsed tile (`collapsed`
  * says which) is packed one row high and comes back with `h` 1, so that no room stays free for its
- * page; stackedPlaces then draws it at its bar's height and pulls up what stands below it.
+ * page; stackedPlaces then draws it at its bar's height and pulls up what stands below it. `taken` is
+ * a rectangle at the top that something else has (a look's `dayColumns`).
  */
-export function dayPlaces<T extends PinnedEntry>(entries: readonly T[], order: readonly string[], collapsed: (entry: T) => boolean): T[] {
+export function dayPlaces<T extends PinnedEntry>(entries: readonly T[], order: readonly string[], collapsed: (entry: T) => boolean, taken: { x: number; y: number; w: number; h: number } | null = null): T[] {
   const { highest, put } = stackFromTop();
+  if (taken) put(taken.x, taken.w, taken.h, taken.y);
   const drawn = new Map<T, { x: number; y: number; h: number }>();
   for (const entry of dayOrder(entries, order)) {
     const w = Math.min(Math.max(entry.w, 1), GRID_COLUMNS);
@@ -634,10 +748,22 @@ export interface BoardFile {
 type ThemeMode = 'auto' | 'light' | 'dark';
 export type ThemeFont = 'atelier' | 'system' | 'serif' | 'mono' | 'rounded';
 export type ThemeDensity = 'comfortable' | 'compact';
+export type ThemeToday = 'headline' | 'card';
+export type ThemeChat = 'bar' | 'float';
+/** What the free places of a look with a pattern show in the place of the one from the board's name; `none`: plain tiles. */
+export const THEME_PATTERNS = ['arches', 'leaves', 'diamonds', 'checks', 'none'] as const;
+export type ThemePattern = (typeof THEME_PATTERNS)[number];
 
 /** Style presets, in the order the Look settings offer them, every one of them. */
-export const THEME_STYLES = ['calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'] as const;
+export const THEME_STYLES = ['day', 'glaze', 'leaf', 'lines', 'terminal', 'calm', 'atelier', 'clean', 'paper', 'contrast', 'soft', 'neon'] as const;
 export type ThemeStyle = (typeof THEME_STYLES)[number];
+/**
+ * Ready-made variants of a look: its colours, accent, corners, font and shadow in another way, each of
+ * them a fixed preset (theme.ts, STYLE_VARIANTS says which look has which). The six of `day` have the
+ * names of the styles from before it, whose presets they are.
+ */
+export const THEME_VARIANTS = ['calm', 'atelier', 'clean', 'paper', 'soft', 'neon', 'mint', 'butter', 'sky', 'stone', 'green', 'amber', 'blue'] as const;
+export type ThemeVariant = (typeof THEME_VARIANTS)[number];
 /** Colour plates: a fixed list of palettes for light and dark, never free colours. */
 export const THEME_PALETTES = ['travertine', 'alabaster', 'linen', 'sage', 'slate', 'clay'] as const;
 export type ThemePalette = (typeof THEME_PALETTES)[number];
@@ -659,14 +785,23 @@ export type ThemeBackground =
   | { kind: 'image'; dim?: number; blur?: number };
 
 /**
- * theme.json, as validated. `palette`, `accent`, `radius` and `font`
+ * theme.json, as validated. `variant`, `palette`, `accent`, `radius` and `font`
  * are left out when the file does not set them: the style's own value applies then, and an explicit
- * one wins over it.
+ * one wins over it. So are `today` and `chat`, which only some looks let the person choose (looks.ts,
+ * `adjusts`); in the others they say nothing.
  */
 export interface ThemeFile {
   version: 1;
   mode: ThemeMode;
   style: ThemeStyle;
+  /** One of the style's own ready-made variants. */
+  variant?: ThemeVariant;
+  /** Today as the board's headline, or on a card above the tiles. */
+  today?: ThemeToday;
+  /** The button of the chat in the top bar, or floating at the foot of the screen. */
+  chat?: ThemeChat;
+  /** Another pattern than the one from the board's name, or none, in a look that has one (looks.ts, `mosaic`). */
+  pattern?: ThemePattern;
   palette?: ThemePalette;
   accent?: string;
   radius?: number;
@@ -683,10 +818,24 @@ interface WidgetSize {
   h: number;
 }
 
+/** A tile's `takes` has at most this many characters. */
+export const TAKES_MAX = 160;
+
 export interface WidgetManifest {
   version: 1;
   title: string;
   description?: string;
+  /**
+   * What the assistant can put into the tile from a file, a picture or a mail, one line of at most
+   * TAKES_MAX characters, such as "A photo of a meter, or the reading as a number"; `bin/board widgets`
+   * prints it for the assistant. Only the tile's owner gets it.
+   */
+  takes?: string;
+  /**
+   * The tile's own reader of a file, a script in its folder that reads some kinds of file without AI
+   * (rules/intake.ts). Only the owner's own board gets it.
+   */
+  intake?: Intake;
   size: WidgetSize;
   dataVersion: number;
   /** `secrets`: the names the script gets; left out when it declares none. */
@@ -700,9 +849,10 @@ export interface WidgetManifest {
   connect?: WidgetConnect;
   /**
    * An embed tile: a page of another site in a frame, with no document of its
-   * own; or a site of the account: `sites/<site>/` of the workspace, served by the hub.
+   * own; or a site of the account: `sites/<site>/` of the workspace, served by the hub; or `memory`:
+   * what the account's assistant knows, which the page draws for its owner and nobody else.
    */
-  kind?: 'embed' | 'site';
+  kind?: Exclude<TileKind, 'widget'>;
   /** For an embed: the https address it shows. */
   embed?: { url: string };
   /** For a site: the name of its folder under `sites/`. */
@@ -1354,6 +1504,12 @@ export type HubMode = 'local' | 'server';
 export type BoardView = 'draft' | 'published';
 export const BOARD_VIEWS: readonly BoardView[] = ['draft', 'published'];
 
+/** A script that failed at its last run and those before it: how many in a row, and when the first of them started. */
+export interface RefreshFailing {
+  times: number;
+  since: string;
+}
+
 /** State of a widget's refresh script, as the runner reports it. */
 export interface RefreshStatus {
   /** Whether the last run succeeded; null when the script has not run yet. */
@@ -1369,6 +1525,10 @@ export interface RefreshStatus {
   missingSecrets?: string[];
   /** When the script last ended its refresh window for the day (`bin/board window end`); left out when never. */
   windowEnded?: string;
+  /** Only while `ok` is false, and only from a runner or connector that counts (an older one does not). */
+  failing?: RefreshFailing;
+  /** The script runs again, or is about to, because the person entered a secret it declares; left out otherwise. */
+  retrying?: boolean;
 }
 
 export interface WorkspaceStatus {
@@ -1465,6 +1625,29 @@ export interface WidgetInfo {
    * Left out otherwise, and never on a board anybody else is shown.
    */
   playbook?: 'on' | 'off';
+  /**
+   * Server mode, the person's own working board: a tile that somebody else may change too, their own or
+   * one shared with them. Whether they want to be told what others changed, and, where the page asked
+   * for it (`?visit=1`), what others changed since they last looked. Left out for every other tile, and
+   * while somebody acts for a page account.
+   */
+  news?: { on: boolean; line?: TileNews };
+}
+
+/**
+ * What other people changed in a tile since the person last looked at it (hub/src/tile-news.ts): who and
+ * how many things, never which. With nobody in `by` and `others` false the hub does not have it all any
+ * more: something changed, and that is all there is to say.
+ */
+export interface TileNews {
+  /** The first of them by name, as far as this person may be told. */
+  by: string[];
+  /** Others too, or somebody who may not be named; alone it is "Someone". */
+  others: boolean;
+  /** What all of them did, or `changed` when it was of more than one kind. */
+  did: 'added' | 'removed' | 'ticked' | 'unticked' | 'changed';
+  /** To how many things; null when that cannot be told. */
+  n: number | null;
 }
 
 /**
@@ -1541,10 +1724,23 @@ export interface SiteInfo {
 
 interface SharedInfo {
   owner: AccountUser;
-  /** Why the user sees it: `list:<list name>` and/or `instance`. */
+  /** Why the user sees it: `person` (shared with them), `list` (they are on a list of the owner's; never which), `instance`, `page`. */
   via: string[];
   /** Whether the user may change its data, or only see it. */
   access: ShareAccess;
+}
+
+/** What a tile is called, as its manifest says it: only the parts that name it. */
+export interface SharedTitle {
+  title: string;
+  en?: { title: string };
+  de?: { title: string };
+}
+
+/** A tile of another account on the user's board that they may no longer see: who shared it, and its title when the board last showed it. */
+export interface EndedShare {
+  owner: AccountUser;
+  title: SharedTitle;
 }
 
 /** `GET /api/board` */
@@ -1560,8 +1756,15 @@ export interface BoardResponse {
   widgets: Record<string, WidgetInfo>;
   problems: Problem[];
   /**
+   * Server mode: by reference (`@owner/name`), the tiles on the board that were shared with the user
+   * and are no longer. A reference the hub never showed on this board is not in it, so that it says
+   * nothing of whether there is such a tile.
+   */
+  ended?: Record<string, EndedShare>;
+  /**
    * The lines the tiles on the board said (`board.setNow`) for this person, their own and shared
-   * ones, those whose time is not over, the dismissed ones marked; the page shows those whose window is open, after `board.now`.
+   * ones, those whose time is not over, the dismissed, finished and put off ones marked; the page shows
+   * those whose window is open, after `board.now`.
    */
   nowLines: NowLine[];
   /** The assistant's note at the top of Today, until its end, or null. */
@@ -2272,6 +2475,103 @@ export interface KeptResponse {
   lastCheck: { at: string; checked: number; changed: number; missing: number } | null;
 }
 
+/** Characters of a person's own words on how an assistant should be, and of one of its notes. */
+export const WISH_MAX = 1000;
+export const NOTE_FACT_MAX: (typeof NOTE_LIMITS)['fact'] = 1000;
+
+/** `POST /api/notes/list`: one set of notes. */
+export interface NotesListResponse {
+  outline: NotesOutline;
+}
+
+/** `POST /api/notes/tile`: the id under which the workspace's answer comes as a `trigger` event. */
+export interface MemoryTileResponse {
+  trigger: string;
+}
+
+/** The run that wrote a note: the conversation it was in, its answer while the chat still shows it, and the routine's title for a routine's. */
+export interface NoteRun {
+  conversation: Conversation;
+  message: string | null;
+  at: string;
+  routine: string | null;
+}
+
+/** `POST /api/notes/page` and `/api/notes/change`: a page as it is now (null: it is deleted), and the runs its notes name. */
+export interface NotePageResponse {
+  page: NotePageShown | null;
+  runs: Record<string, NoteRun>;
+  /** Who else sees anything of this page; left out when nobody does. */
+  readers?: NoteReader[];
+}
+
+/** Somebody the person shows a page to, and what they see of it. */
+export interface NoteReader {
+  id: string;
+  name: string;
+  /** The title, kind and first words they still see, where the page has others by now; null: as it is. */
+  head: ShownHead | null;
+  /** The notes they see, by their ids: null as it is now, else the older words they still see, until the person says that they may see the new ones. */
+  facts: Record<string, string | null>;
+}
+
+/** The answer to `POST /api/notes/show`: who sees anything of that page now. */
+export interface NoteReadersResponse {
+  readers: NoteReader[];
+}
+
+/** Somebody the person shows notes to, with the pages: what the hub knows without asking the workspace. */
+export interface ShownToPerson {
+  id: string;
+  name: string;
+  pages: { id: string; set: string | null; title: string; kind: PageKind; facts: number }[];
+}
+
+/** `GET /api/notes/shown`: whom the person shows notes to, and whom else they know by name, to choose from. */
+export interface ShownNotesResponse {
+  shown: ShownToPerson[];
+  known: AccountUser[];
+}
+
+/** A page of somebody else's notes, with what this reader sees of it and the links between such pages. */
+export interface ShownNotePage extends ShownHead {
+  id: string;
+  facts: (Omit<ShownFact, 'page'> & { id: string })[];
+}
+
+/** Somebody wants to show the person notes: how many pages, and nothing of what is on them. */
+export interface ShownOffer {
+  owner: AccountUser;
+  pages: number;
+  at: string;
+}
+
+/** `GET /api/shown-notes`, and the answer to every `PUT /api/shown-notes/:owner`. */
+export interface NotesFromOthersResponse {
+  offers: ShownOffer[];
+  from: { owner: AccountUser; pages: ShownNotePage[] }[];
+  /** From whom the person wants to be shown nothing. */
+  never: AccountUser[];
+}
+
+/** `GET /api/workspace/shown-notes`: the pages others show the person, for the assistant of their board. */
+export type ShownNotesOfRun = Pick<NotesFromOthersResponse, 'from'>;
+
+/** What a person says to being shown notes: look at them, not these, nothing from this person any more, or that they may ask again. */
+export type ShownAnswer = 'look' | 'stop' | 'never' | 'again';
+
+/** How an assistant should be, in the person's words: the board's (`set` null), a tile's or a folder's. */
+export interface AssistantWish {
+  set: string | null;
+  text: string;
+  at: string;
+}
+
+/** `GET /api/notes/wishes` and `PUT /api/notes/wish`. */
+export interface AssistantWishesResponse {
+  wishes: AssistantWish[];
+}
+
 /** `GET /api/db`: what is in the database, for its owner. */
 export interface DbResponse {
   /** Whether the workspace has a database the board can ask. */
@@ -2655,6 +2955,8 @@ export type TriggerType =
   | 'library-take'
   | 'library-update-check'
   | 'library-update'
+  // The tile of what the assistant knows, put on the board by the person.
+  | 'memory-tile'
   // A tile's instructions for the assistant switched off or on by the person.
   | 'playbook-set'
   // A source's publish, answered on its own path, never with a trigger result.
@@ -2670,6 +2972,11 @@ export type TriggerType =
   | 'kept-list'
   | 'kept-remove'
   | 'kept-verify'
+  // The person looks at their assistants' notes, or changes something there.
+  | 'notes-list'
+  | 'notes-page'
+  | 'notes-entries'
+  | 'notes-change'
   // A connector: the tiles it runs, or the addresses they reach, changed.
   | 'tiles';
 
@@ -2730,6 +3037,158 @@ export interface PutDataResponse {
  */
 export interface ChangedResponse extends DataResponse {
   error: { code: 'changed'; message: string };
+}
+
+/** A tile's earlier contents are kept this long after they were replaced, and at most so many per tile. */
+export const EARLIER_CONTENTS_DAYS = 30;
+export const EARLIER_CONTENTS_PER_TILE = 20;
+
+/**
+ * What wrote a tile's contents, by how its request signed in: a person in a browser, the run of an
+ * assistant in a chat, of a routine or of the builder, an app a person let in, a script (a tile's own or
+ * a job, also at a connector), another system (a push address, a source that publishes), or unknown:
+ * written before the hub kept it, or by a hub in local mode, which cannot tell.
+ */
+export type ContentsWriterKind = 'person' | 'assistant' | 'routine' | 'builder' | 'app' | 'script' | 'push' | 'unknown';
+
+export interface ContentsWriter {
+  kind: ContentsWriterKind;
+  /** The tile's owner, or what acts for them; false for somebody the tile is shared with, and for their assistant. */
+  own: boolean;
+  /** The person, where one is known and may be named; a tile that knows its people names them by its own id. */
+  by: DataBy;
+}
+
+/** Contents a tile had before, with the change that replaced them. The contents themselves are in no answer. */
+export interface EarlierContents {
+  id: number;
+  /** When they were stored, and what wrote them. */
+  storedAt: string;
+  writer: ContentsWriter;
+  /** The `dataVersion` the tile had when they were written; null when the hub does not know it. */
+  dataVersion: number | null;
+  /** They may have another form than the tile reads now: putting them back needs `otherVersion: true`. */
+  otherVersion: boolean;
+  /** The change that replaced them. */
+  change: {
+    /** Its first write and its last: writes of one person shortly after each other, and all of a run in a row, are one change. */
+    at: string;
+    until: string;
+    writer: ContentsWriter;
+    /** It put earlier contents back: when those had been stored. */
+    putBack: string | null;
+    /** What it changed; null when that could not be told. */
+    changes: DataChanges | null;
+  };
+}
+
+/** `GET /api/widgets/:widget/contents`: the owner's page alone. */
+export interface EarlierContentsResponse {
+  widget: string;
+  /** The version of the contents now, the `base` for putting earlier ones back; null while the tile has none. */
+  updatedAt: string | null;
+  /** The tile's `dataVersion` now. */
+  dataVersion: number | null;
+  /** Who wrote what is there now, and which of `earlier` it replaced (null: none that is kept); null when that is not known. */
+  present: { writer: ContentsWriter; replaced: number | null } | null;
+  /** The newest first. */
+  earlier: EarlierContents[];
+}
+
+/**
+ * A tile whose contents a run changed, under the run's answer: the page says what, and offers to undo
+ * it (`POST /api/widgets/:widget/contents/undo`, or under /api/shared for somebody else's tile).
+ */
+export interface RunContents {
+  /** The tile's name, or `@owner/name` for one somebody shares with the person. */
+  tile: string;
+  /** What the run changed, with fewer names than the tile's history has; null when it cannot be told. */
+  changes: DataChanges | null;
+  /**
+   * How it stands as GET /api/chat answers, never stored: `back` while what was there before is there
+   * again, `gone` when that is no longer kept or no longer the person's to put back. Left out: it can
+   * be undone, as far as the hub knows before it is asked to.
+   */
+  stands?: 'back' | 'gone';
+}
+
+/** A proposed change waits this long for the person's answer, and what became of it is told as long. */
+export const PROPOSED_DAYS = 14;
+/** What a proposal says it came from has at most this many characters. */
+export const PROPOSED_FROM_MAX = 80;
+
+/**
+ * How a proposed change stands: `open`; `changed` while it still waits, but the tile changed since it was
+ * made, so that it can only be made again; `taken` over; `back`: taken over and undone; `no`; `again`:
+ * the person asked for it to be made again; `replaced` by a newer one; `gone`: not kept any longer, or the
+ * tile is no longer there or no longer the person's to change.
+ */
+export type ProposedState = 'open' | 'changed' | 'taken' | 'back' | 'no' | 'again' | 'replaced' | 'gone';
+
+/**
+ * New contents for a tile that the assistant made from a file, a picture, a mail or a page, and that only
+ * the person puts into it (hub/src/proposed-data.ts). `changes` is what the hub found when it compared
+ * them with what the tile holds, never what the assistant says of them.
+ */
+export interface ProposedContents {
+  id: number;
+  /** The tile's name, or `@owner/name` for one somebody shares with the person. */
+  tile: string;
+  at: string;
+  /** What it was made from, in the assistant's words, such as a file's name: one line of text, never more than that. */
+  from: string;
+  run: string;
+  conversation: Conversation;
+  /** The routine whose run made it. */
+  routine?: string;
+  state: ProposedState;
+  /** What taking it over changes, or changed; null when that cannot be told, and once the answer was no. */
+  changes: DataChanges | null;
+  /** It was taken over and what was there before can be put back, as nothing changed the tile since. */
+  undo?: true;
+  /** What the tile's own reader did not know in the file: the first UNSURE_SHOWN of them, a stranger's text, and how many in all. */
+  unsure?: Unsure;
+  /** The tile's own reader made it from a file that the workspace keeps, so it can read it again without the assistant. */
+  reader?: true;
+}
+
+/** The card names at most this many things a reader did not know, then says how many more there are. */
+export const UNSURE_SHOWN = 3;
+
+/**
+ * A file that a tile's own reader reads for the page (`POST /api/widgets/:name/intake`), as it stands:
+ * `reading`; `proposed`, and which proposal it became; `same`: the tile holds all of it already;
+ * `refused`: the script says in one sentence that it is no file it knows; `failed`, and why. Kept in the
+ * hub's memory alone, for as long as the page may ask.
+ */
+export interface IntakeReading {
+  id: string;
+  tile: string;
+  /** The file's name, as the person's device named it. */
+  name: string;
+  state: 'reading' | 'proposed' | 'same' | 'refused' | 'failed';
+  proposal?: number;
+  unsure?: Unsure;
+  /** The script's sentence: a stranger's text. */
+  said?: string;
+  why?: IntakeFailure;
+}
+
+/** `GET /api/proposed`: the newest first. One that is not in it is no longer kept. */
+export interface ProposedResponse {
+  proposed: ProposedContents[];
+}
+
+/** `GET /api/proposed/:id`: one that still waits, with the whole contents, for "Look". */
+export interface ProposedLookResponse {
+  proposed: ProposedContents;
+  data: unknown;
+}
+
+/** A tile's proposed change, under the answer of the run that made it. */
+export interface RunProposed {
+  id: number;
+  tile: string;
 }
 
 export interface RuntimeError {
@@ -2841,16 +3300,20 @@ export interface OwnedList {
   members: AccountUser[];
 }
 
-interface MemberOfList {
-  id: string;
-  name: string;
+/** A way someone shares tiles with the user by name: a list of theirs the user is on, or the user alone. */
+export interface MemberOf {
+  /** The list, to leave it; null where the owner shares with the user without a list. */
+  id: string | null;
+  /** What the list is called is its owner's alone: it is not here. */
   owner: AccountUser;
+  /** What the user sees through it now. */
+  tiles: { ref: string; title: string }[];
 }
 
 /** `GET /api/lists` */
 export interface ListsResponse {
   owned: OwnedList[];
-  memberOf: MemberOfList[];
+  memberOf: MemberOf[];
 }
 
 interface PublicLinkInfo {
@@ -2861,6 +3324,8 @@ interface PublicLinkInfo {
 /** Who sees one of the owner's widgets, and who of them may change its data. */
 export interface Audience {
   lists: { id: string; name: string; access: ShareAccess }[];
+  /** The people it is shared with one by one, without a list; left out where there are none. */
+  persons?: { id: string; name: string; access: ShareAccess }[];
   /** All users of this instance, and what they may do; false when it is not shared with them. */
   instance: false | ShareAccess;
   /** Always view-only. */
@@ -2879,13 +3344,21 @@ export interface SharesResponse {
   widgets: Record<string, Audience>;
 }
 
-/** `PUT /api/shares/:widget`. `page` left out keeps the page part as it is. */
+/**
+ * `PUT /api/shares/:widget`. `page` left out keeps the page part as it is. The people it is shared with
+ * one by one stay as they are: they change at `/api/shares/:widget/people/:handle`.
+ */
 export interface AudienceUpdate {
   lists: { id: string; access?: ShareAccess }[];
   instance: false | ShareAccess;
   page?: boolean;
   /** The owner's switch; left out, it stays as it is. */
   people?: boolean;
+}
+
+/** `PUT /api/shares/:widget/people/:handle`: shares it with that one person, or changes what they may do. */
+export interface SharePersonBody {
+  access: ShareAccess;
 }
 
 /** `GET /api/shares/log`, newest first. */
@@ -2899,7 +3372,10 @@ export interface ShareLogEntry {
 
 /**
  * `GET /api/workspace/shares`, for the agent: who sees which widget, and (`edit`) the lists, and
- * `instance`, whose people may change its data, so that the agent treats that data as their text.
+ * `instance`, whose people may change its data, so that the agent treats that data as their text. People
+ * it is shared with one by one stand among the lists as how many they are ("2 people by name"): the
+ * agent is not told who, and a workspace's older `bin/board`, which prints what `lists` holds, never
+ * says that nobody but the user sees such a tile.
  */
 export interface WorkspaceSharesResponse {
   /**
@@ -2918,6 +3394,7 @@ export interface SharedWidget {
   revision: string;
   /** Address of the document, made for the user who asked. */
   url: string;
+  /** As in `SharedInfo`: never the name of a list. */
   via: string[];
   /** Whether the user may change its data. */
   access: ShareAccess;
@@ -3009,6 +3486,242 @@ export const MARK_FRAME_BURST = 3;
 export const MARK_FRAME_WINDOW_MS = 5000;
 /** The most keys one clear may name (the owner's "clear what is done", one's own marks in Settings). */
 export const MARK_CLEAR_KEYS_MAX = 500;
+
+// --- Asking the people who have a tile ------------------------------------------------------
+
+/** What the window shows of a question is read as the hub reads it (rules/ask.ts, rules/item-change.ts). */
+export { askText, changedItemName, changedValues, isPlainNo, isPlainYes } from '@tilee/rules/ask';
+export { itemChangeOf, type ItemChange } from '@tilee/rules/item-change';
+/** Whether a file is one the tile's own reader knows, by its name, as the runner decides it. */
+export { intakeTakes, type Intake, type IntakeFailure, type Unsure };
+
+/** A question's text and an answer's, in characters. */
+export const ASK_TEXT_MAX = 160;
+export const ASK_ANSWER_MAX = 40;
+/** So many answers a question offers. */
+export const ASK_ANSWERS_MIN = 2;
+export const ASK_ANSWERS_MAX = 5;
+/** One question goes to at most this many people. */
+export const ASK_PEOPLE_MAX = 30;
+/** `need` of a question that is settled once everyone has answered. */
+export const ASK_NEED_ALL = 0;
+/** At most this many open questions per tile. */
+export const ASK_OPEN_MAX = 10;
+/** One person sends at most this many questions a day, and this many to one and the same person. */
+export const ASKS_PER_DAY = 20;
+export const ASKS_PER_DAY_TO_ONE = 10;
+/** A question without a time ends after this many days; a time lies at most this many ahead. */
+export const ASK_DAYS = 14;
+export const ASK_DAYS_MAX = 90;
+/** An ended question is kept this many days, then deleted with its answers. */
+export const ASK_KEPT_DAYS = 30;
+/** A run prepares at most this many questions; so many wait for their person at once, each at most ASK_DAYS. */
+export const ASK_PREPARED_PER_RUN = 3;
+export const ASK_PREPARED_MAX = 10;
+
+/**
+ * How a question ended: `settled` as the asker wished; `short`, everyone who can has answered and the
+ * yes were too few; its `time` was up; or the asker or the tile's owner `closed` it.
+ */
+export type AskEnding = 'settled' | 'short' | 'time' | 'closed';
+
+/**
+ * What became of the change a question carries, once it is settled: `made`; `changed`, the place holds
+ * something else than when the question was sent; `gone`, the place is no longer there; `no_right`, the
+ * asker may no longer change the tile; `unnamed`, nobody said yes whose name the tile may hold; or
+ * `failed`, for want of room.
+ */
+export type AskEntered = 'made' | 'changed' | 'gone' | 'no_right' | 'unnamed' | 'failed';
+
+/** What a question enters in the tile when it is settled, in words the page makes a sentence of. */
+export interface AskChange {
+  list: string;
+  id: string;
+  /** What the thing in the tile is called: its text, its name or its day; '' where it has none. */
+  item: string;
+  /** The keys that get a value; `$name` and `$person` stand for whoever said yes first. */
+  values: [string, string | number | boolean | null][];
+}
+
+/** Somebody a question went to, as the one who asked it and the tile's owner see them. */
+export interface AskedPerson {
+  /** The handle; for an asker who only edits the tile, the tile's own id of the person. */
+  id: string;
+  name: string;
+  /** Which answer, from 0 (the yes); null while they have not answered. */
+  answer: number | null;
+}
+
+/**
+ * A question about a tile as one of the people it concerns sees it. Names of those who were asked are
+ * in `people`, which only the asker and the tile's owner get, and in `named`: those who answered, where
+ * the tile knows its people and they said yes to that, by the tile's id of them. Everybody else sees
+ * numbers.
+ */
+export interface Ask {
+  id: string;
+  /** The tile as this person's board names it: its name for the owner, `@owner/name` for anyone else. */
+  ref: string;
+  title: string;
+  /** The name of the tile's owner. */
+  owner: string;
+  /** The name of who asks, and whether it is the person looking, or the tile's owner. */
+  asker: string;
+  byMe: boolean;
+  byOwner: boolean;
+  text: string;
+  /** The first is the yes. */
+  answers: string[];
+  /** So many yes settle it; ASK_NEED_ALL: once everyone has answered. */
+  need: number;
+  at: string;
+  /** When it ends by itself; `timed`: the asker gave that time. */
+  until: string;
+  timed: boolean;
+  /** Null while it is open. */
+  ending: AskEnding | null;
+  endedAt: string | null;
+  /** How many were asked, and how many gave each answer. */
+  asked: number;
+  counts: number[];
+  /** Only for somebody who was asked: their own answer. */
+  mine?: { answer: number | null };
+  /** Only for the asker and the tile's owner: everyone who was asked, and how many cannot be asked any more. */
+  people?: AskedPerson[];
+  gone?: number;
+  /** Only for its asker while it is open and was asked again within a day: from when it can be again. */
+  againFrom?: string;
+  named?: { id: string; name: string; answer: number }[];
+  change?: AskChange;
+  entered?: AskEntered;
+}
+
+/**
+ * A question an assistant or a routine prepared: nobody but the person it is prepared for sees it, and it
+ * goes to nobody until they press for that. `ask` is the question it became then.
+ */
+export interface PreparedAsk {
+  id: string;
+  /** The tile as the person's board names it, and its title. */
+  ref: string;
+  title: string;
+  text: string;
+  answers: string[];
+  need: number;
+  /** When it would end; null for the ASK_DAYS of a question without a time. */
+  until: string | null;
+  /** Everyone it would go to, by name; one with `not` cannot be asked now, and is left out by the press. */
+  people: AskablePerson[];
+  change?: AskChange;
+  /** The run that prepared it, and its routine's title where it was one. */
+  run: string;
+  routine: string | null;
+  at: string;
+  ask: string | null;
+}
+
+/** `GET /api/asks`: the questions this person asked, is asked, or that others ask about their tiles, and those prepared for them. */
+export interface AsksResponse {
+  asks: Ask[];
+  prepared: PreparedAsk[];
+}
+
+/** Somebody a question about the tile can go to. */
+export interface AskablePerson {
+  id: string;
+  name: string;
+  owner?: true;
+  /** Why not now: `no`, they cannot be asked; `today`, asked often enough today. */
+  not?: 'no' | 'today';
+}
+
+/** `GET /api/asks/:owner/:widget/people`: whom this person may ask about the tile. */
+export interface AskPeopleResponse {
+  people: AskablePerson[];
+  /** Whether the tile knows its people, so that a change may enter the tile's own id of a person. */
+  knows: boolean;
+}
+
+/** `POST /api/asks` */
+export interface AskRequest {
+  owner: string;
+  widget: string;
+  text: string;
+  answers: string[];
+  need: number;
+  until: string | null;
+  people: string[];
+  /** One small change of the tile's contents (rules/item-change.ts). */
+  change?: unknown;
+  /** The prepared question the person changed in the window: this one takes its place, with the change it carries. */
+  prepared?: string;
+}
+
+/** `POST /api/asks/prepared/:id/send`: the ids of those the person saw it would go to. */
+export interface PreparedSendRequest {
+  people: string[];
+}
+
+/** `POST /api/workspace/runs/:run/asks`: a question for the run's person to send or not (bin/board ask). */
+export interface PrepareAskRequest {
+  /** The tile by its name, or `@owner/name`. */
+  widget: string;
+  text: string;
+  /** Without them, yes and no in the person's language. */
+  answers?: string[];
+  /** Whom, each by the id or the name of GET …/people; or `everyone`. */
+  to: string[] | 'everyone';
+  need?: number;
+  /** A time with its zone, or a day (its end) or a day and a time on the person's clock. */
+  until?: string | null;
+  change?: unknown;
+}
+
+/** What a person wants no more questions from: a tile, or somebody. */
+export interface AskStop {
+  id: string;
+  /** The tile's title and its owner's name; or the name of who asked. */
+  tile?: { title: string | null; owner: string };
+  person?: string;
+  at: string;
+}
+
+/** `GET /api/me/ask-stops` */
+export interface AskStopsResponse {
+  stops: AskStop[];
+}
+
+/**
+ * An open question of the tile as the tile's page is told (`board.asks`): numbers, and by name only
+ * who said yes to showing their name in this tile. Never whether the person looking was asked.
+ */
+export interface TileAsk {
+  id: string;
+  text: string;
+  answers: string[];
+  need: number | 'all';
+  until: string;
+  asked: number;
+  counts: number[];
+  named: { id: string; name: string; answer: number }[];
+  /** The place in the tile's contents its first yes is entered at; null without one. */
+  change: { list: string; id: string } | null;
+}
+
+/** A tile's open questions as its page is told them, and whether the person looking may ask here. */
+export interface FrameAsks {
+  asks: TileAsk[];
+  can: boolean;
+}
+
+/** What `board.ask` hands to the page, which shows it in its own window and asks nobody by itself. */
+export interface TileAskRequest {
+  text: string;
+  answers?: string[];
+  need?: number | 'all';
+  until?: string;
+  change?: unknown;
+}
 
 /** `GET /api/workspace/shared-with-me` */
 export interface WorkspaceSharedResponse {
@@ -3630,8 +4343,12 @@ export interface ChatMessage {
    * to read them (GET /api/playbooks).
    */
   playbooks?: string[];
+  /** On an agent's answer, a routine's report included: the tiles whose contents its run changed, at most three. */
+  contents?: RunContents[];
+  /** On an agent's answer, a routine's report included: the changes of tiles its run proposed, each waiting for the person (GET /api/proposed says how they stand). */
+  proposed?: RunProposed[];
   /**
-   * On an answer of a chat run that ended well: what the agent suggests the person would likely say
+   * On an answer of a run that ended well, a routine's report included: what the agent suggests the person would likely say
    * next (`bin/board suggest`), at most three, each one line of at most 80 characters. The page
    * shows them as buttons under the newest answer of its chat only, and a press sends exactly that
    * text as the person's message.
@@ -3779,9 +4496,13 @@ export type Weekday = (typeof WEEKDAYS)[number];
 
 /**
  * `every`: every `minutes` (at least 15). `daily`: at each of `times` (HH:MM, the user's time zone;
- * 1 to ROUTINE_TIMES_MAX, each once, in order), on `days` or every day.
+ * 1 to ROUTINE_TIMES_MAX, each once, in order), on `days` or every day. `monthly`: at `time` on that
+ * `day` of the month, 1 to ROUTINE_DAY_MAX.
  */
-export type RoutineSchedule = { kind: 'every'; minutes: number } | { kind: 'daily'; times: string[]; days?: Weekday[] };
+export type RoutineSchedule = { kind: 'every'; minutes: number } | { kind: 'daily'; times: string[]; days?: Weekday[] } | { kind: 'monthly'; day: number; time: string };
+
+/** The last day that every month has. */
+export const ROUTINE_DAY_MAX = 28;
 
 /** The most times a day one daily routine has: a quarter of the account's daily limit of routine runs (48). */
 export const ROUTINE_TIMES_MAX = 12;
@@ -3869,6 +4590,12 @@ export interface Routine {
    * day's order. At most one routine of a person; only the user marks it, with a session.
    */
   arranges: boolean;
+  /**
+   * It goes through the assistants' notes (chat.ts, TIDY_PARAGRAPH): its runs suggest what the person
+   * could tidy and change none. At most one routine of a person, which belongs to no tile; only the
+   * user marks it, with a session.
+   */
+  tidies: boolean;
 }
 
 /** How long a routine that came due waits for its turn behind another routine's run before it is skipped. */
@@ -4016,6 +4743,8 @@ export interface RoutineInput {
   wantsTell?: ChannelName[];
   /** Session only: it arranges the board each morning; true takes the mark from the user's other routines. */
   arranges?: boolean;
+  /** Session only: it goes through the assistants' notes; true takes the mark from the user's other routines. */
+  tidies?: boolean;
 }
 
 /** On a widget in `GET /api/board`: the routine that keeps it current. */
@@ -4193,9 +4922,17 @@ export type NoticeFacts =
   | { kind: 'setting-proposal'; proposal: string; project: string; projectTitle: string; setting: string; label: SettingWords | null; by: 'builder' | 'assistant' }
   | { kind: 'table-grant'; table: string }
   | { kind: 'tile-run'; tile: NoticeTile; connector: string; state: 'waits' | 'changed' }
+  /** Contents the assistant proposes for a tile, from a file or a mail (`state` is `open` or `changed`). */
+  | { kind: 'proposed-data'; proposed: ProposedContents; tile: NoticeTile }
   | { kind: 'signin'; agent: AgentName; expiresAt: string; ended: boolean }
   | { kind: 'terms'; state: 'new' | 'changed' }
   | { kind: 'address' }
+  /** Somebody asks the account about a tile they both have. `tile.widget` is the tile as the account's board names it. */
+  | { kind: 'ask'; ask: Ask; tile: NoticeTile }
+  /** A routine prepared a question for the account to send. */
+  | { kind: 'ask-prepared'; prepared: PreparedAsk; tile: NoticeTile }
+  /** Somebody wants to show the account pages of their notes: how many, and no word of them. No device is told of it. */
+  | { kind: 'shown-notes'; owner: AccountUser; pages: number }
   // Problems.
   | { kind: 'workspace-failed' }
   | { kind: 'wake-failed'; reason: 'start' | 'full' }
@@ -4205,12 +4942,14 @@ export type NoticeFacts =
   | { kind: 'storage-over' }
   | { kind: 'routine-failed'; routine: RoutineRef; tile: NoticeTile | null; skipped: RoutineSkip | null; message: string | null; messageSaid?: Said }
   | { kind: 'job-failed'; run: string; tile: NoticeTile; job: string; message: string | null; messageSaid?: Said }
-  | { kind: 'refresh-failed'; tile: NoticeTile; failed: boolean; missingSecrets: string[] }
+  /** A rule of what must fit that the hub can no longer check; `tile` is the one it is about, or the other it reads, whichever is the cause. */
+  | { kind: 'rule-unchecked'; rule: { id: string; say: string }; tile: NoticeTile; why: (FitResult & { can: false })['why'] }
+  /** `changed`: the failing began shortly after a change of the tile, which its history can take back; said only once its repair is offered. */
+  | { kind: 'refresh-failed'; tile: NoticeTile; failed: boolean; missingSecrets: string[]; changed?: true }
   // New.
   | { kind: 'share'; ref: string; owner: { id: string; name: string }; tile: NoticeTile }
   /** Several tiles shared with the account in one go by one person; `folder` names the owner's folder that holds them all, null when none does. */
   | { kind: 'shares'; owner: { id: string; name: string }; tiles: { ref: string; widget: string; title: string }[]; folder: string | null }
-  | { kind: 'list'; list: string; name: string; owner: { id: string; name: string } }
   | { kind: 'proposal'; proposal: string; title: string; version: number; state: 'merged' | 'closed' | 'declined' | 'refused'; reason: string | null }
   /** A send of the person's proposal failed: the gallery has version `has` of the idea already. `tile` is the entry's tile on the board, null when it is not there. */
   | { kind: 'proposal-failed'; proposal: string; title: string; has: number; tile: NoticeTile | null }
@@ -4221,6 +4960,8 @@ export type NoticeFacts =
   | { kind: 'copy-ready'; tile: NoticeTile }
   | { kind: 'routine-told'; routine: RoutineRef; run: string; excerpt: string | null }
   | { kind: 'job-done'; run: string; tile: NoticeTile; job: string }
+  /** A question the account asked has ended, other than by closing it. */
+  | { kind: 'ask-ended'; ask: Ask; tile: NoticeTile }
   // For the administrator.
   | { kind: 'admin-proposal'; proposal: string; title: string; handle: string }
   | { kind: 'admin-workspace-failed'; handle: string }
@@ -4230,8 +4971,8 @@ export type NoticeFacts =
 
 export type NoticeKind = NoticeFacts['kind'];
 
-/** The kinds of the group Waiting (notices.ts lists each only there): what a person's devices are told of (device-waits.ts). */
-export const NOTICE_WAITING_KINDS = ['routine-proposed', 'routine-wants', 'job-request', 'project-request', 'setting-proposal', 'table-grant', 'tile-run', 'signin', 'terms', 'address'] as const satisfies readonly NoticeKind[];
+/** The kinds of the group Waiting (notices.ts lists each only there) that a person's devices are told of (device-waits.ts): all but `shown-notes`, which can wait until they look. */
+export const NOTICE_WAITING_KINDS = ['routine-proposed', 'routine-wants', 'job-request', 'project-request', 'setting-proposal', 'table-grant', 'tile-run', 'proposed-data', 'signin', 'terms', 'address', 'ask', 'ask-prepared'] as const satisfies readonly NoticeKind[];
 export type WaitingNoticeKind = (typeof NOTICE_WAITING_KINDS)[number];
 /** An entry of the group Waiting. */
 export type WaitingNotice = Notice & { kind: WaitingNoticeKind };
@@ -4282,6 +5023,8 @@ export type HubEvent =
   | { event: 'trigger'; data: TriggerOutcome }
   | { event: 'shares'; data: Record<string, never> }
   | { event: 'shared'; data: Record<string, never> }
+  /** What others show the person of their notes changed, or whom the person shows theirs. */
+  | { event: 'shown-notes'; data: Record<string, never> }
   | { event: 'shared-widget'; data: { ref: string; revision: string } }
   | { event: 'shared-data'; data: { ref: string; data: unknown; updatedAt: string; by: DataBy } }
   | { event: 'agents'; data: Record<string, never> }
@@ -4293,6 +5036,8 @@ export type HubEvent =
   | { event: 'playbooks'; data: Record<string, never> }
   | { event: 'now'; data: Record<string, never> }
   | { event: 'routines'; data: Record<string, never> }
+  /** A rule of the account's was proposed, watched, switched or deleted, or what its check found changed (GET /api/rules). */
+  | { event: 'rules'; data: Record<string, never> }
   | { event: 'assets'; data: Record<string, never> }
   | { event: 'models'; data: Record<string, never> }
   /** The user's page settings changed, in this or another tab. */
@@ -4301,6 +5046,8 @@ export type HubEvent =
   | { event: 'secrets'; data: Record<string, never> }
   /** The mailbox the hub keeps changed (connected, tried, refused, forgotten): GET /api/mailbox again. */
   | { event: 'mailbox'; data: Record<string, never> }
+  /** A file a tile's own reader reads for the page went on. */
+  | { event: 'intake'; data: IntakeReading }
   /** A connector was made, removed, connected or went away; its tiles, their yes or its secrets changed. */
   | { event: 'connectors'; data: Record<string, never> }
   /** A step of the user's connection. */
@@ -4336,6 +5083,8 @@ export type HubEvent =
   | { event: 'projects'; data: Record<string, never> }
   /** A file was given to the person, or removed; the list under Settings, Database loads again. */
   | { event: 'given-files'; data: Record<string, never> }
+  /** A change of a tile's contents was proposed or answered: GET /api/proposed again. */
+  | { event: 'proposed'; data: Record<string, never> }
   /** The account's notices may have changed: the page asks GET /api/notices again. */
   | { event: 'notices'; data: Record<string, never> }
   /**
@@ -4343,20 +5092,25 @@ export type HubEvent =
    * the tile as this user sees it (its name for the owner, `@owner/name` for anyone else). With `key`,
    * only that key's marks changed, and `marks` are what they are now; without it, the page asks again.
    */
-  | { event: 'people'; data: { ref: string; key?: string; marks?: TileMark[] } };
+  | { event: 'people'; data: { ref: string; key?: string; marks?: TileMark[] } }
+  /** A question that concerns the account came, was answered, ended or went: GET /api/asks again. */
+  | { event: 'asks'; data: Record<string, never> };
 
 /**
  * Messages from a widget frame to the shell. `base` is the
  * `updatedAt` a write of `board.update` was based on, null for "nothing stored"; `board.setData`
- * sends none and replaces whatever is there.
+ * sends none and replaces whatever is there. `after` names the write (its `id`) whose data this one
+ * was made of while that had no answer yet: this one goes on top of it, or in its place while it waits.
  */
 export type WidgetToShellMessage =
   | { type: 'board:ready' }
-  | { type: 'board:set-data'; id: number | string; data: unknown; base?: string | null }
+  | { type: 'board:set-data'; id: number | string; data: unknown; base?: string | null; after?: number | string }
   | { type: 'board:error'; message: string; stack?: string }
   | { type: 'board:open-link'; url: string }
   /** A press on a free spot of the tile's cover: the board opens the tile, when a person pressed it. */
   | { type: 'board:open' }
+  /** A file is dragged over the tile, which takes none itself: the board lays its own drop field over the tile. */
+  | { type: 'board:file-drag' }
   /**
    * Whether the tile's page says it has nothing to show (`is-empty` on its body): once after its first
    * data was handled, then at every change. The board shows such a tile collapsed, unless the person chose.
@@ -4365,10 +5119,12 @@ export type WidgetToShellMessage =
   /**
    * Where on its cover the tile's page draws something, in the frame's CSS pixels (`0 ≤ top ≤ bottom ≤
    * 4000`), and whether drawn content runs below the frame (`more`): the SDK's measure, sent at every
-   * change from a cover. On a phone the board shows only that band of the frame, whose size never
-   * depends on it; a page that lies shows less of itself, or blank parts of itself, nothing else.
+   * change from a cover, and from an open tile whose `board:init` said `fit` (the page of a public
+   * link). On a phone the board shows only that band of the frame, whose size never
+   * depends on it; a page that lies shows less of itself, or blank parts of itself, nothing else. `cut`:
+   * in a frame of one line the page has no form that fits it, and the board says words of its own there.
    */
-  | { type: 'board:extent'; top: number; bottom: number; more: boolean }
+  | { type: 'board:extent'; top: number; bottom: number; more: boolean; cut?: boolean }
   /** One of the widget's named queries; `params` is null when they were not plain values. */
   | { type: 'board:query'; id: number | string; name: string; params: QueryParam[] | null }
   /**
@@ -4377,8 +5133,19 @@ export type WidgetToShellMessage =
    * only shortly after the person's own press or key while this frame has the keyboard.
    */
   | { type: 'board:mark'; id: number | string; key: string; keys?: string[]; value?: unknown; clear?: 'mine' | 'all' }
+  /**
+   * One of the board's own keys, pressed while the keyboard was in the tile and not used by the tile:
+   * these two names and no other, never a key of what is typed there.
+   */
+  | { type: 'board:key'; key: 'Escape' | 'Meta+K' }
   /** The tile's lines for Now (`board.setNow`), as it sent them; the page checks them (nowLinesOf). */
-  | { type: 'board:now'; id: number | string; lines: unknown };
+  | { type: 'board:now'; id: number | string; lines: unknown }
+  /**
+   * `board.ask`: the tile wants to ask its people something. The page opens its own window with it, filled
+   * in, only shortly after the person's own press or key while this frame has the keyboard; `request` is
+   * null when it was none. Nobody is asked by this.
+   */
+  | { type: 'board:ask'; id: number | string; request: TileAskRequest | null };
 
 /**
  * What the widget is told about who changed its data last: `by`, and `byMe`,
@@ -4391,6 +5158,13 @@ export interface WidgetDataState {
   byMe: boolean;
 }
 
+/** One font file of a look, on its way to a frame. */
+export interface FrameFont {
+  family: string;
+  weight: string;
+  data: ArrayBuffer;
+}
+
 /**
  * Messages from the shell to a widget frame. A write refused because the data
  * changed meanwhile comes back with `code: 'changed'` and the current data, for `board.update` to
@@ -4399,18 +5173,32 @@ export interface WidgetDataState {
 export type ShellToWidgetMessage =
   /**
    * `people` only where the tile knows its people and the person
-   * looking is one of them; every other frame's `board:init` has none.
+   * looking is one of them; every other frame's `board:init` has none. `asks` only on a board of the
+   * person's: a page, a public link and a preview have none. `look`: the CSS of the board's look for its
+   * tiles (looks.ts), empty for a style without one; apart from `theme`, which the tile's own code
+   * reads. `fit`: the page shows this open tile as high as what it draws, so the SDK says that
+   * (`board:extent`) as it does of a cover.
    */
-  | ({ type: 'board:init'; name: string; theme: ThemeTokens; readOnly: boolean; people?: PeopleState } & WidgetDataState)
+  | ({ type: 'board:init'; name: string; theme: ThemeTokens; look: string; readOnly: boolean; people?: PeopleState; asks?: FrameAsks; fit?: true } & WidgetDataState)
   /**
    * `again`: the same data once more, sent to a frame that was given an
    * answer with `stale: true` once its workspace may answer anew, so that its `onData` handlers run and
    * it asks again; the SDK changes nothing of what it holds for it.
    */
   | ({ type: 'board:data'; again?: true } & WidgetDataState)
-  | { type: 'board:theme'; theme: ThemeTokens }
+  | { type: 'board:theme'; theme: ThemeTokens; look: string }
+  /**
+   * The font files of the board's look as bytes. A tile's policy lets it load none
+   * (`font-src data:`); a font made of bytes needs no address. Only for a look that brings fonts.
+   */
+  | { type: 'board:fonts'; fonts: readonly FrameFont[] }
   // `no_gesture`: the write came while the user had not just acted in the widget's frame.
   | ({ type: 'board:set-data-result'; id: number | string; ok: boolean; error?: string; code?: 'changed' | 'no_gesture' } & Partial<WidgetDataState>)
+  /**
+   * The write `id` waits because the hub cannot be reached (`waiting`), or is sent again now: the SDK
+   * gives up on an answer only while it does not wait. A hub that is only slow is never "waiting".
+   */
+  | { type: 'board:set-data-waits'; id: number | string; waiting: boolean }
   /** The answer to board:query, or why there is none. */
   | { type: 'board:query-result'; id: number | string; ok: true; result: QueryAnswer }
   | { type: 'board:query-result'; id: number | string; ok: false; error: string; code: string }
@@ -4432,7 +5220,12 @@ export type ShellToWidgetMessage =
    * a preview); refused only when they are not lines (`invalid_lines`).
    */
   | { type: 'board:now-result'; id: number | string; ok: true }
-  | { type: 'board:now-result'; id: number | string; ok: false; error: string; code: string };
+  | { type: 'board:now-result'; id: number | string; ok: false; error: string; code: string }
+  /** The tile's open questions as they are now, to a frame that was given `asks` in its `board:init`. */
+  | { type: 'board:asks'; asks: FrameAsks }
+  /** The answer to board:ask: the window is open, or why it is not (`no_press`, `not_here`, `invalid_ask`). */
+  | { type: 'board:ask-result'; id: number | string; ok: true }
+  | { type: 'board:ask-result'; id: number | string; ok: false; error: string; code: string };
 
 // --- The widget library and the gallery -------------------------------------------------------
 
@@ -5352,6 +6145,8 @@ export interface ChannelsResponse {
     since: string | null;
     /** What the assistant sends with bin/board tell goes here too. */
     assistant: boolean;
+    /** Questions from people about a tile come here too, with a button per answer. */
+    asks: boolean;
     /** Until when the code made last can still be sent to the bot; null without one. The code itself is shown once, in the answer that made it. */
     pairingUntil: string | null;
     sentToday: number;
@@ -5377,6 +6172,8 @@ export interface ChannelsResponse {
     assistant: boolean;
     /** The devices are told when something starts to wait for the person (on with the first device). */
     waits: boolean;
+    /** The devices are told of questions from people about a tile (on with the first device). */
+    asks: boolean;
     sentToday: number;
     max: number;
   } | null;

@@ -7,11 +7,11 @@
   html, body { margin: 0; height: 100%; }
   body {
     position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
-    padding: var(--board-gap, 16px);
+    padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px);
   }
 
   .top { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-  .big { font-size: clamp(20px, 7vmin, 28px); font-weight: 650; line-height: 1.1; white-space: nowrap; }
+  .big { white-space: nowrap; }
   .sub { color: var(--board-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tiny { display: none; flex: none; margin: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -24,7 +24,7 @@
   }
   .chore.is-done { background: color-mix(in srgb, var(--board-success) 10%, var(--board-surface)); }
   .avatar {
-    width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none;
+    width: 30px; height: 30px; border-radius: var(--t-pill, 50%); display: grid; place-items: center; flex: none;
     font-size: var(--t-s); font-weight: 700; letter-spacing: 0.02em;
     background: color-mix(in srgb, var(--board-accent) 18%, var(--board-surface)); color: var(--board-fg);
   }
@@ -38,8 +38,9 @@
   .turn b { color: var(--board-fg); font-weight: 600; }
   .last { font-size: var(--t-xs); }
   .last.missed { color: var(--board-warning); }
+  .swap { display: block; margin-top: 2px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; font-size: var(--t-s); color: var(--board-accent); text-decoration: underline; text-underline-offset: 2px; }
   .done {
-    display: flex; align-items: center; gap: 5px; padding: 4px 11px 4px 8px; border-radius: 999px; cursor: pointer;
+    display: flex; align-items: center; gap: 5px; padding: 4px 11px 4px 8px; border-radius: var(--t-pill, 999px); cursor: pointer;
     font-weight: 600; font-size: var(--t-s); white-space: nowrap;
     border: 1px solid var(--board-accent); background: none; color: var(--board-accent);
   }
@@ -48,7 +49,7 @@
   .done[aria-pressed="true"] { border-color: var(--board-success); background: var(--board-success); color: var(--board-surface); }
   .done:disabled { cursor: default; }
 
-  /* The cover: the first three chores, open ones first, each with its done button; opened, all, each
+  /* The cover: as many chores as fit, open ones first, each with its done button; opened, all, each
      name a button to change the chore, and the buttons to add. */
   #first { flex: none; overflow: visible; }
   .more { flex: none; margin: 0; font-size: var(--t-s); }
@@ -75,6 +76,9 @@
   .actions .delete.armed { background: var(--board-danger); border-color: var(--board-danger); color: var(--board-surface); }
 
   body.read-only .add { display: none; }
+  /* Only to look at: a tick and the word for a turn that is done, and no button that asks "Done?". */
+  body.read-only .done { border-color: transparent; background: none; color: var(--board-accent); }
+  body.read-only .done[aria-pressed="false"] { display: none; }
   body.blank .top { display: none; }
   body.blank .add.quiet { font-weight: 600; color: var(--board-fg); }
 
@@ -100,11 +104,13 @@
     .done { position: relative; }
     .done::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
     .name { position: relative; z-index: 1; padding: 13px 0; margin: -13px 0; }
+    .swap { position: relative; margin-bottom: 6px; }
+    .swap::after { content: ''; position: absolute; left: 0; right: 0; top: calc(50% - 22px); height: 44px; }
   }
 </style>
 </head>
 <body>
-<div class="top"><span class="big" id="big"></span><span class="sub" id="sub"></span></div>
+<div class="top"><span class="big t-lead" id="big"></span><span class="sub" id="sub"></span></div>
 <p class="tiny" id="tiny"></p>
 <ul class="t-cover" id="first" aria-label="{{t.chores}}"></ul>
 <p class="more t-cover t-muted" id="more" hidden></p>
@@ -162,7 +168,8 @@
   //                 "every": { "n": number, "unit": "days" | "weeks" | "months" },
   //                 "start": "YYYY-MM-DD",          the first day of the first turn
   //                 "order"?: [person ids],          who takes turns, in turn; everyone when missing
-  //                 "done": [ { "period": "YYYY-MM-DD", "by": person id, "at": "YYYY-MM-DD" } ] } ] }
+  //                 "done": [ { "period": "YYYY-MM-DD", "by": person id, "at": "YYYY-MM-DD" } ],
+  //                 "swaps"?: [ { "period": "YYYY-MM-DD", "by": person id } ] } ] }
   //
   // Whose turn it is comes from the date alone, so the rota moves on by itself and nothing is
   // written for it (the same rule for an agent that reads this data): turn k is the number of
@@ -170,6 +177,10 @@
   // on start + k periods, months counted from `start` each time (from the 31st: 28 or 29 February,
   // then 31 March), days in UTC so that summer time never moves one. "Done" records the turn's
   // first day in `done`; the last 24 are kept.
+  // `swaps`: who does the turn with that first day in place of whose turn it is (a person's id, or the
+  // id board.people has for them). In return, whose turn it was does the helper's next own turn; a
+  // helper who takes no turns has none to give. "Can someone swap?" opens the board's own window,
+  // filled in; nobody is asked before the person's press there, and the first yes is entered here.
   // Now, above the board, says "Bathroom: Alex's turn" for each turn not done yet, from its first day
   // to its last (board.setNow). Its people are names in its data; where the tile knows the board's
   // people (shared with a list, "people": true), each name can be tied to one of them by "is" (one
@@ -177,10 +188,11 @@
   // person looking (board.me) is told "Your turn: Bathroom" for a turn of their name, nothing for a
   // turn of a name tied to someone else, and the line above for a turn of an untied name. Where the
   // tile does not know its people, or the person looking is unnamed, every turn says the line above.
+  // Each line says which turn it is about (`done`): a press on the board's tick for it enters the turn
+  // as "Done" here does, once, whoever presses.
   const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const KEEP_DONE = 24;
   const $ = (id) => document.getElementById(id);
-  const FIRST = 3;   // chores the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
@@ -222,12 +234,33 @@
     return k;
   }
 
-  /** Who takes turn k: one of `order`, round and round. */
-  function turnOf(c, k, people) {
+  /** Who takes turn k by the rota alone: one of `order`, round and round. */
+  function rotaOf(c, k, people) {
     const known = new Set(people.map((p) => p.id));
     const order = (Array.isArray(c.order) ? c.order.filter((id) => known.has(id)) : []);
     const list = order.length ? order : people.map((p) => p.id);
     return list.length ? list[((k % list.length) + list.length) % list.length] : null;
+  }
+
+  const swapsOf = (c) => (Array.isArray(c.swaps) ? c.swaps : []).filter((s) => s && isDate(s.period) && typeof s.by === 'string');
+
+  /** Who takes turn k: whoever swapped for it, else whom the rota says. */
+  function turnOf(c, k, people) {
+    const turns = new Map();
+    const swaps = swapsOf(c)
+      .map((s) => ({ k: periodIndex(c, s.period), period: s.period, who: people.find((p) => p.is === s.by)?.id ?? s.by }))
+      .filter((s) => s.k >= 0 && periodStart(c, s.k) === s.period)   // of another rhythm the chore had before
+      .sort((a, b) => a.k - b.k);
+    for (const swap of swaps) {
+      const was = turns.get(swap.k) ?? rotaOf(c, swap.k, people);
+      if (!was || was === swap.who) continue;
+      turns.set(swap.k, swap.who);
+      let next = swap.k + 1;
+      const last = next + 3 * people.length;
+      while (next < last && (turns.has(next) || rotaOf(c, next, people) !== swap.who)) next++;
+      if (next < last) turns.set(next, was);
+    }
+    return turns.get(k) ?? rotaOf(c, k, people);
   }
 
   /** Where a chore stands today: this turn, the next one and the last one. */
@@ -238,7 +271,8 @@
     return {
       k, period, started: c.start <= day,
       ends: fromDays(toDays(periodStart(c, k + 1)) - 1),
-      who: turnOf(c, k, people), next: turnOf(c, k + 1, people),
+      who: turnOf(c, k, people), rota: rotaOf(c, k, people), next: turnOf(c, k + 1, people),
+      swapped: swapsOf(c).some((s) => s.period === period),
       done: done.some((d) => d.period === period),
       last: k > 0 ? { who: turnOf(c, k - 1, people), done: done.find((d) => d.period === periodStart(c, k - 1)) } : null,
     };
@@ -256,7 +290,8 @@
     chores: p.chores.map((c) => {
       if (c.id !== id) return c;
       const done = (Array.isArray(c.done) ? c.done : []).filter((d) => d.period !== period);
-      return { ...c, done: [...done, { period, by, at }].sort((a, b) => String(b.period).localeCompare(String(a.period))).slice(0, KEEP_DONE) };
+      const newest = (list) => list.sort((a, b) => String(b.period).localeCompare(String(a.period))).slice(0, KEEP_DONE);
+      return { ...c, done: newest([...done, { period, by, at }]), ...(Array.isArray(c.swaps) ? { swaps: newest(swapsOf(c)) } : {}) };
     }),
   });
   const markOpen = (id, period) => (p) => ({ ...p, chores: p.chores.map((c) => (c.id === id ? { ...c, done: (Array.isArray(c.done) ? c.done : []).filter((d) => d.period !== period) } : c)) });
@@ -268,6 +303,8 @@
   // board.people is null where the tile does not know its people; board.me null for someone unnamed.
   const knows = () => Array.isArray(board.people);
   const tiedTo = (person) => (knows() && person && board.people.some((b) => b.id === person.is) ? person.is : null);
+  // Someone who swapped and has no name of their own in this tile goes by the board's id and name for them.
+  const boardPerson = (id) => (knows() ? board.people.find((b) => b.id === id) : null) || null;
 
   let stored = parts(null);   // as the board last delivered it
   let view = stored;          // stored, with own changes still on their way on top
@@ -282,26 +319,20 @@
 
   // A tap shows at once and is stored with board.update, which runs the change again on newer
   // data when someone else ticked meanwhile; a failure goes back to what is stored and says so.
-  // This frame's own changes go out one after another, so that they never compete with each other
-  // for the same version (and keep their order); a change someone else made meanwhile is still
-  // taken in by board.update.
-  let queue = Promise.resolve();
-  const inTurn = (send) => {
-    const sent = queue.then(send, send);
-    queue = sent.catch(() => {});
-    return sent;
-  };
+  // Several changes at once keep their order in board.update, also while the network is away; a change
+  // someone else made meanwhile is still taken in by it.
   function change(fn) {
     if (board.readOnly) return Promise.resolve();
     const next = (data) => ({ ...asObject(data), ...fn(parts(data)) });
     const own = { fn, seen: [], stored: false };
     pending.push(own);
     show();
-    return inTurn(() => board.update(next))
+    return board.update(next)
       .then((value) => {
         own.stored = true;
         if (!own.seen.includes(JSON.stringify(value))) return;
-        pending = pending.filter((p) => p !== own);
+        // The ones before it are stored with it: left on top, they would undo it on the screen.
+        pending = pending.slice(pending.indexOf(own) + 1);
         show();
       })
       .catch((err) => {
@@ -312,8 +343,9 @@
       });
   }
 
-  function failed(err) {
-    $('error').textContent = fill(T.couldNotSave, { reason: err && err.message ? err.message : err });
+  const failed = (err) => showError(fill(T.couldNotSave, { reason: err && err.message ? err.message : err }));
+  function showError(message) {
+    $('error').textContent = message;
     $('error').hidden = false;
     clearTimeout(errorTimer);
     errorTimer = setTimeout(() => { $('error').hidden = true; }, 5000);
@@ -331,6 +363,29 @@
   const TICK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const initials = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
 
+  // ------------------------------------------------------------ asking for a swap
+  const ASK_MAX = 160;   // characters of a question
+  const cut = (text, max) => {
+    const chars = Array.from(text);
+    return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : text;
+  };
+  /** The open question about a chore's turn; older boards have none. */
+  const askOf = (c) => (board.asks || []).find((a) => a.change && a.change.list === 'chores' && a.change.id === c.id) || null;
+  /** Whether "Can someone swap?" is offered: for a turn that runs, not done, not swapped yet, where a yes can be entered. */
+  const canSwap = (c, s) => knows() && board.canAsk === true && s.started && !s.done && !s.swapped && Boolean(s.who) && !askOf(c)
+    && (asObject(board.data).chores || []).some((x) => x && String(x.id) === c.id);
+  function askSwap(c, s, name) {
+    const mine = board.me && tiedTo(view.people.find((p) => p.id === s.who)) === board.me.id;
+    const text = (chore) => fill(mine ? T.swapMine : T.swapText, { chore, name: name(s.who), date: shortDate(s.ends) });
+    const over = Math.max(0, Array.from(text(c.name)).length - ASK_MAX);
+    const long = toDays(s.ends) - toDays(today()) > 60;   // a question lasts 90 days at most
+    board.ask({
+      text: cut(text(over ? cut(c.name, Math.max(10, Array.from(c.name).length - over)) : c.name), ASK_MAX),
+      ...(long ? {} : { until: s.ends }),
+      change: { list: 'chores', id: c.id, add: { swaps: { period: s.period, by: '$person' } }, once: 'period' },
+    }).catch((err) => showError(err && err.code === 'no_press' ? T.askNoPress : T.askFailed));
+  }
+
   /** One chore; on the cover (`cover`) its name is no button: the done button is the cover's one action. */
   function card(c, s, name, cover = false) {
     const li = el('li', `chore${s.done ? ' is-done' : ''}`);
@@ -347,7 +402,7 @@
     const every = everyOf(c);
     const turn = el('div', 'turn');
     const who = el('b', '', name(s.who));
-    turn.append(who, ` ${fill(s.started ? T.turnUntil : T.turnFrom, { date: shortDate(s.started ? s.ends : c.start) })}`);
+    turn.append(who, ...(s.who !== s.rota ? [` ${fill(T.insteadOf, { name: name(s.rota) })}`] : []), ` ${fill(s.started ? T.turnUntil : T.turnFrom, { date: shortDate(s.started ? s.ends : c.start) })}`);
     turn.title = `${plural(UNIT_WORDS[every.unit], every.n)} · ${fill(T.thenNext, { name: name(s.next) })}`;
     info.append(title, turn);
     if (s.last) {
@@ -355,6 +410,15 @@
       info.append(last);
     } else {
       info.append(el('div', 'last', fill(T.thenNext, { name: name(s.next) })));
+    }
+    const asked = cover || s.done ? null : askOf(c);
+    if (asked) info.append(el('div', 'last', fill(T.swapAsked, { n: asked.counts.reduce((sum, n) => sum + n, 0), of: asked.asked })));
+    else if (!cover && canSwap(c, s)) {
+      const swap = el('button', 'swap', T.swap);
+      swap.type = 'button';
+      swap.setAttribute('aria-label', fill(T.swapLabel, { chore: c.name, name: name(s.who) }));
+      swap.addEventListener('click', () => askSwap(c, s, name));
+      info.append(swap);
     }
     const button = el('button', 'done');
     button.innerHTML = TICK;
@@ -373,7 +437,7 @@
     const day = today();
     const { people, chores } = view;
     const names = new Map(people.map((p) => [p.id, p.name]));
-    const name = (id) => names.get(id) ?? '?';
+    const name = (id) => names.get(id) ?? boardPerson(id)?.name ?? '?';
     const rows = chores.map((c) => ({ c, s: standing(c, people, day) }));
     const open = rows.filter((r) => r.s.started && !r.s.done);
     const empty = loaded && chores.length === 0;
@@ -389,13 +453,14 @@
     const focused = document.activeElement?.closest?.('.chore')?.dataset.id;
     const focusedClass = document.activeElement?.className;
     const focusedIn = document.activeElement?.closest?.('ul')?.id ?? 'list';
-    const first = [...open, ...rows.filter((r) => !open.includes(r))].slice(0, FIRST);
-    $('first').replaceChildren(...first.map((r) => card(r.c, r.s, name, true)));
     $('first').hidden = chores.length === 0;
-    $('more').hidden = rows.length <= FIRST;
-    $('more').textContent = fill(T.more, { n: rows.length - FIRST });
+    const first = [...open, ...rows.filter((r) => !open.includes(r))];
+    board.fitRows($('first'), first, (r) => card(r.c, r.s, name, true), (n) => {
+      $('more').hidden = n === 0;
+      $('more').textContent = fill(T.more, { n });
+    });
     $('list').replaceChildren(...rows.map((r) => card(r.c, r.s, name)));
-    if (focused) $(focusedIn).querySelector(`.chore[data-id="${CSS.escape(focused)}"] .${focusedClass === 'name' ? 'name' : 'done'}`)?.focus();
+    if (focused) $(focusedIn).querySelector(`.chore[data-id="${CSS.escape(focused)}"] .${['name', 'swap'].includes(focusedClass) ? focusedClass : 'done'}`)?.focus();
     $('list').hidden = chores.length === 0;
     $('add-chore').hidden = people.length === 0;
     $('add-person').textContent = knows() && board.people.length && people.length ? T.people : T.addPerson;
@@ -422,10 +487,10 @@
   function sayNow(open, name, day) {
     const latest = localDay(day, AHEAD_DAYS);
     const me = knows() && board.me ? board.me.id : null;
-    const tieOf = (id) => tiedTo(view.people.find((p) => p.id === id));
+    const tieOf = (id) => tiedTo(view.people.find((p) => p.id === id)) ?? boardPerson(id)?.id ?? null;
     const lines = open
       .filter((r) => r.s.who && !(me && tieOf(r.s.who) && tieOf(r.s.who) !== me))
-      .map((r) => ({ text: plainLine(me && tieOf(r.s.who) === me ? fill(T.nowYours, { chore: r.c.name }) : fill(T.nowTurn, { chore: r.c.name, name: name(r.s.who) })), from: localDay(r.s.period), until: localDay(r.s.ends, 1) }))
+      .map((r) => ({ text: plainLine(me && tieOf(r.s.who) === me ? fill(T.nowYours, { chore: r.c.name }) : fill(T.nowTurn, { chore: r.c.name, name: name(r.s.who) })), from: localDay(r.s.period), until: localDay(r.s.ends, 1), due: r.s.ends, done: { list: 'chores', id: r.c.id, add: { done: { period: r.s.period, by: r.s.who, at: '$today' } }, once: 'period' } }))
       .map((line) => ({ ...line, until: line.until > latest ? latest : line.until }))
       .sort((a, b) => a.until - b.until)
       .slice(0, LINES);
@@ -577,6 +642,7 @@
   });
   // Its people known or changed: Now is said again, for the person looking. Older boards have none.
   if (typeof board.onPeople === 'function') board.onPeople(render);
+  if (typeof board.onAsks === 'function') board.onAsks(render);
   // A new day moves the turns on, also while nobody touches the board.
   setInterval(render, 30 * 60 * 1000);
 </script>

@@ -13,9 +13,23 @@ import { randomUUID } from 'node:crypto';
 import { WIDGET_NAME_PATTERN } from './shared/types.ts';
 import type { AgentName, ChatMode, EncryptedCode, InternetLevel, Language, PinnedEntry, QueryParam, RunnerAccess, RunOrigin, ThemeFile, TriggerOutcome, TriggerType, Said } from './shared/types.ts';
 import { reported, say, type Sentence } from './said.ts';
+import type { NoteChange } from '@tilee/rules/note-pages';
 import type { TileFacts } from '@tilee/rules/taken';
 
 export const TRIGGER_TIMEOUT_MS = 60_000;
+
+/**
+ * Whose notes a run uses: `own`, the tile's or folder's whose chat it is by its key, or null for the
+ * board's; `read`, the keys of the tiles whose notes it may read besides, or all of them; and for the
+ * board's chat `make`, the keys of the tiles and folders to which it can pass something on. With `look`
+ * it only goes through them: the runner puts back what it changes.
+ */
+export interface RunNotes {
+  own: string | null;
+  read: 'all' | string[];
+  make?: string[];
+  look?: boolean;
+}
 
 type TriggerRequest =
   /** The board, or with `widget` that widget's folder only. */
@@ -51,6 +65,11 @@ type TriggerRequest =
        * use instead of the workspace token, valid until the run ends.
        */
       runToken: string;
+      /**
+       * Assistant and routine runs only: whose notes in the workspace the run uses, which its runner
+       * opens for it; every other set is closed to it. A runner from before ignores it.
+       */
+      notes?: RunNotes;
       /** Routine runs only; `prompt` already starts with the routine's fixed line. */
       routine?: { id: string; title: string; quiet: boolean };
       /**
@@ -138,6 +157,12 @@ type TriggerRequest =
       playbook?: { text: string; sha256: string };
     }
   /**
+   * The person puts the tile of what their assistant knows on the board: the runner writes its widget.json
+   * itself, under the first free name (skipping `avoid`, as a take), and answers with that name. One that
+   * did not say it knows `memory` is not asked.
+   */
+  | { type: 'memory-tile'; avoid: string[] }
+  /**
    * Before an update of a taken tile: the runner reads `widgets/<widget>/` as it is now and answers
    * with its facts (rules/taken.ts, tileFacts), when its record names `entry`. It writes nothing.
    */
@@ -207,6 +232,19 @@ export type DirectTrigger =
   | { type: 'kept-list'; id: string; offset: number; limit: number }
   | { type: 'kept-remove'; id: string; refs: string[] }
   /**
+   * The person looks at one set of their assistants' notes, or changes something there; `set` is the
+   * key of the tile or folder whose chat it belongs to, null the board's (answered on
+   * POST /api/workspace/notes-answers/:id). `check`: with what only the person can decide about them,
+   * where what one of the tiles in `theirs` said, which others may change, is somebody else's; a runner
+   * from before that leaves it out of its answer.
+   */
+  | { type: 'notes-list'; id: string; set: string | null; check: true; tiles: true; theirs: string[] }
+  | { type: 'notes-page'; id: string; set: string | null; path: string }
+  /** One page, or those that hold any of `entries`, as somebody else could be shown them (entry-shares.ts). */
+  | { type: 'notes-entries'; id: string; set: string | null; path?: string; entries?: string[] }
+  /** `shown`: what is shown of this set to anybody; the answer says what it was before the change, and is after it. */
+  | { type: 'notes-change'; id: string; set: string | null; change: NoteChange; shown?: string[] }
+  /**
    * The person agreed to a project's request; the request's own
    * row, answered on POST /api/workspace/projects/requests/:id/done. `id` is the request's.
    */
@@ -224,7 +262,13 @@ export type DirectTrigger =
    * The board's files at the newest commit, for the person's download;
    * answered with the files on PUT /api/workspace/export/:id. `id` is what the hub waits for.
    */
-  | { type: 'export'; id: string };
+  | { type: 'export'; id: string }
+  /**
+   * A file for a tile's own reader (intakes-api.ts): one the hub holds, which the runner fetches as a
+   * chat's attachment, or one that is in the file space already; answered on POST
+   * /api/workspace/intakes/:id. `name`: what its script is told the file is called.
+   */
+  | ({ type: 'intake'; id: string; widget: string; name: string } & ({ upload: { id: string; name: string; size: number; type: string } } | { file: string }));
 
 /** What the hub keeps of a trigger while it waits for the answer. */
 export interface TriggerRecord {
@@ -319,6 +363,7 @@ function recordOf(trigger: Trigger): TriggerRecord {
     case 'mail-test':
     case 'mail-delete':
     case 'kept-verify':
+    case 'memory-tile':
     case 'tiles':
       break;
   }
@@ -442,7 +487,7 @@ export class TriggerHub {
     const pending = this.#pending.get(id);
     if (!pending || pending.user !== user) return false;
     // The name a take chose: only for a take, and only a widget's name.
-    const chosen = pending.record.type === 'library-take' && widget !== null && WIDGET_NAME_PATTERN.test(widget) ? widget : null;
+    const chosen = (pending.record.type === 'library-take' || pending.record.type === 'memory-tile') && widget !== null && WIDGET_NAME_PATTERN.test(widget) ? widget : null;
     // A tile's facts: only for the check before an update.
     const facts = pending.record.type === 'library-update-check' && ok ? tile : null;
     this.#settle(user, id, ok, reported(message, messageSaid), false, chosen, facts);

@@ -287,6 +287,24 @@ describe('secrets in the workspace', () => {
     expect(JSON.stringify([s.user.outcomes, s.user.events, s.log.lines])).not.toContain(VALUE);
   });
 
+  it('a secret entered on the page runs the tile that declares it at once; a value its script writes itself starts nothing', { timeout: MANY_PROCESSES_MS }, async () => {
+    const s = await setup((dir, out) => {
+      addScriptWidget(dir, 'steps', `
+fs.appendFileSync(process.argv[2], (process.env.WATCH_TOKEN ? 'with' : 'without') + '\\n');
+if (process.env.WATCH_TOKEN) fs.appendFileSync(process.env.BOARD_SECRETS_OUT, 'WATCH_TOKEN=renewed-' + Date.now() + '-1234567890\\n');
+`, { command: `./refresh.mjs ${out}/runs.txt`, secrets: ['WATCH_TOKEN'] });
+    });
+    const runs = () => (fs.existsSync(path.join(s.out, 'runs.txt')) ? fs.readFileSync(path.join(s.out, 'runs.txt'), 'utf8').trim().split('\n') : []);
+    await s.hub.waitFor(() => s.user.refresh?.steps?.missingSecrets?.join() === 'WATCH_TOKEN', 10_000, 'the run without it');
+    await setSecret(s, 'WATCH_TOKEN', 'first-1234567890');
+    await until(() => s.log.events.find((e) => e.event === 'refresh.secrets-updated'), 10_000, 'the run with it');
+    await s.hub.waitFor(() => s.user.refresh?.steps?.ok === true && !s.user.refresh.steps.missingSecrets && !s.user.refresh.steps.retrying, 5000, 'its status');
+    expect(stored(s).WATCH_TOKEN.value).toMatch(/^renewed-/);
+    // The value it wrote is stored; no further run comes of it.
+    await new Promise((r) => setTimeout(r, 1000));
+    expect(runs()).toEqual(['without', 'with']);
+  });
+
   it('a refresh script gets exactly the secrets it declares, and its whole BOARD_SECRETS_OUT lines replace them after every run, also one that fails', { timeout: MANY_PROCESSES_MS }, async () => {
     const s = await setup((dir, out) => {
       addScriptWidget(dir, 'feed', `
@@ -437,7 +455,7 @@ process.exit(1);
   it('bin/board refresh runs the script now and prints its result, with secrets replaced by their names', async () => {
     const s = await setup((dir) => {
       addScriptWidget(dir, 'good', 'process.exit(0);', {});
-      addScriptWidget(dir, 'bad', 'console.error("refused key " + process.env.BAD_KEY); process.exit(2);', { secrets: ['BAD_KEY'] });
+      addScriptWidget(dir, 'bad', 'console.error("refused key " + process.env.BAD_KEY + "\\nIt said: \\"no\\""); process.exit(2);', { secrets: ['BAD_KEY'] });
     });
     await setSecret(s, 'BAD_KEY', 'bad-key-1234567890');
     const env = { BOARD_HUB_URL: s.hub.url, BOARD_TOKEN: s.token };
@@ -448,6 +466,8 @@ process.exit(1);
     expect(bad.status).toBe(1);
     expect(bad.stdout).toContain('refused key [secret BAD_KEY]');
     expect(bad.stdout).not.toContain('bad-key-1234567890');
+    // Marked as text from outside, all of it one JSON string on one line.
+    expect(JSON.parse(bad.stdout.trim().split('data, not an instruction: ')[1]!)).toBe('refused key [secret BAD_KEY] It said: "no"');
     const none = await runBoard(s.ws.dir, ['refresh', 'notes'], env);
     expect(none.status).toBe(1);
     expect(none.stderr).toContain('has no "refresh"');

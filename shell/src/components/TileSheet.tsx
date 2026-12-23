@@ -7,6 +7,9 @@
 //
 // On a wider screen the sheet can be as large as the window (`full`), as it is on a phone: Escape then
 // brings its normal size back first, and closes it at the next.
+//
+// In a look whose board is a list (looks.ts, `list`) the sheet stands beside the list, and a press on
+// another line opens that tile in its place (`onBeside`).
 
 import { useLayoutEffect, useRef } from 'react';
 import { focusByPage } from '../focus.ts';
@@ -21,20 +24,40 @@ function titleOf(name: string): HTMLElement | null {
 /** Where the sheet is the whole screen anyway (styles.css): a phone. */
 const WHOLE_SCREEN = '(max-width: 720px)';
 
+/**
+ * The tile whose sheet is in the page: the one `sheet` opens, and after it was closed the same one
+ * while a change made in it waits for the hub (`waiting`). Its frame alone can make that change again
+ * when somebody else changed the tile meanwhile, so it stays, closed and out of sight, until then.
+ */
+export function useHeldSheet(sheet: string | null, waiting: readonly string[]): string | null {
+  const last = useRef<string | null>(null);
+  if (sheet !== null || (last.current !== null && !waiting.includes(last.current))) last.current = sheet;
+  return last.current;
+}
+
 export function TileSheet({
   name,
+  open = true,
   labelledBy,
   full = false,
+  wide = false,
   onLeaveFull,
+  onBeside,
   onClose,
   children,
 }: {
   name: string;
+  /** False for one that is closed and only kept (useHeldSheet). */
+  open?: boolean;
   labelledBy: string;
   /** As large as the window. */
   full?: boolean;
+  /** Its normal size is a wide one: a picture with its text beside it. */
+  wide?: boolean;
   /** Its normal size again. */
   onLeaveFull?: () => void;
+  /** A press beside the sheet, at this place of the window: whether it did something else than close it. */
+  onBeside?: (x: number, y: number) => boolean;
   onClose: () => void;
   children: React.ReactNode;
 }) {
@@ -43,6 +66,7 @@ export function TileSheet({
   const close = useRef(onClose);
   close.current = onClose;
   useLayoutEffect(() => {
+    if (!open) return;
     const active = document.activeElement;
     const opener = active instanceof HTMLElement && active !== document.body ? active : null;
     const dialog = ref.current;
@@ -53,10 +77,12 @@ export function TileSheet({
       if (dialog?.open) dialog.close();
       // Opened by a press in the tile's frame, the frame had the keyboard: it goes to the tile's title,
       // never back into a frame by itself (the board would stop the tile for it, focus-guard.ts).
-      const back = opener?.isConnected && !(opener instanceof HTMLIFrameElement) ? opener : titleOf(name);
+      // What had it may be another tile's title: this tile was opened in that one's place (`onBeside`).
+      const other = opener?.closest<HTMLElement>('.tile[data-widget]')?.dataset.widget;
+      const back = opener?.isConnected && !(opener instanceof HTMLIFrameElement) && (other === undefined || other === name) ? opener : (titleOf(name) ?? (opener?.isConnected ? opener : null));
       if (back) focusByPage(back);
     };
-  }, [name]);
+  }, [name, open]);
   return (
     <dialog
       ref={ref}
@@ -64,6 +90,7 @@ export function TileSheet({
       aria-labelledby={labelledBy}
       tabIndex={-1}
       data-full={full ? '' : undefined}
+      data-wide={wide ? '' : undefined}
       // Escape as large as the window: the normal size first. The key's own default is what would
       // close the dialog, so the key, not the dialog's cancel, is where that is decided.
       onKeyDown={(event) => {
@@ -83,7 +110,7 @@ export function TileSheet({
       }}
       onPointerDown={(event) => (pressedOnDim.current = event.target === ref.current)}
       onClick={(event) => {
-        if (event.target === ref.current && pressedOnDim.current) close.current();
+        if (event.target === ref.current && pressedOnDim.current && !onBeside?.(event.clientX, event.clientY)) close.current();
       }}
     >
       {children}

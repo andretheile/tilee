@@ -1,0 +1,997 @@
+/*
+ * glaze, "Glazed tiles": a tiled wall. Square tiles edge to edge with a thin grout between them. The
+ * accent is the glaze: the day is one large tile in it, folders are thinned with white, and the bar and
+ * the free places carry a pattern made from the board's name. Yellow says "today" and nothing else.
+ * The tones are made of the accent in effect (hub/src/shared/looks/tones.ts) and come as variables.
+ * Inside the tiles: hub/src/shared/looks/glaze.ts.
+ */
+:root[data-style='glaze'] {
+  --tile-edge: 0px;
+  --tile-border: transparent;
+  --tile-shadow: none;
+  --bar: 44px;
+  --shadow: none;
+  --shadow-raised: 0 18px 50px -12px rgb(6 24 17 / 0.45);
+  --radius-s: 2px;
+  --radius-m: 3px;
+  --radius-l: 3px;
+  --radius-xl: 3px;
+  --radius-pill: 3px;
+  --line-control: color-mix(in srgb, var(--board-fg) 34%, var(--board-surface));
+  --line-field: color-mix(in srgb, var(--board-fg) 55%, var(--board-surface));
+  --warning-tint: color-mix(in srgb, var(--glow) 30%, var(--board-surface));
+}
+
+@media (pointer: coarse) {
+  :root[data-style='glaze'] {
+    --bar: 48px;
+  }
+}
+
+/* ---------------------------------------------------------------- the wall */
+
+/*
+ * Rows as high as a column is wide, as long as a tile then still holds what it is made for. Beside the
+ * page and under the last tile the wall goes on in plain tiles of the same size: a line of grout in the
+ * middle of the window and one every column from there, and one at each row from the bar on.
+ */
+:root[data-style='glaze'] body {
+  --bar-height: clamp(64px, 5.8vw, 98px);
+}
+
+:root[data-style='glaze']:has(.board-page) body {
+  --row: clamp(88px, calc((min(100vw, 1680px) - 33px) / 12), 137px);
+  --wall-column: calc((min(100%, 1680px) + var(--grid-gap)) / 12);
+  background:
+    linear-gradient(90deg, transparent calc(50% - var(--grid-gap) / 2), var(--grout) 0 calc(50% + var(--grid-gap) / 2), transparent 0) 50% 0 / var(--wall-column) 100%,
+    linear-gradient(var(--grout) var(--grid-gap), transparent 0) 0 var(--bar-height) / 100% calc(var(--row) + var(--grid-gap)),
+    var(--plain);
+}
+
+:root[data-style='glaze'] .board-page {
+  --pad: 0px;
+  padding-bottom: 0;
+}
+
+:root[data-style='glaze'] .board-page .grid {
+  background: var(--grout);
+}
+
+/* A wall mode has the tiles alone: they begin at the screen's edge. */
+:root[data-style='glaze']:has(.board-page[data-wall]) body {
+  --bar-height: calc(-1 * var(--grid-gap));
+}
+
+:root[data-style='glaze'] .board-page[data-wall] {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+@media (max-width: 720px) {
+  :root[data-style='glaze']:has(.board-page) body {
+    --row: 88px;
+    --wall-column: calc((100% + var(--grid-gap)) / 4);
+    background-position: 50% 0, 0 0, 0 0;
+    background-size: var(--wall-column) 100%, 100% 25vw, auto;
+  }
+}
+
+:root[data-style='glaze'] .cell > .tile {
+  border-radius: 0;
+}
+
+:root[data-style='glaze'] .open-place {
+  background: var(--board-surface);
+}
+
+:root[data-style='glaze'] .ornament {
+  display: grid;
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  gap: var(--grid-gap);
+  min-width: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+:root[data-style='glaze'] .ornament > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Without a pattern the free places are plain tiles, as the wall is beside and under the board's tiles. */
+:root[data-style='glaze'] .ornament[data-plain] > * {
+  background: var(--plain);
+}
+
+:root[data-style='glaze'] .ornament > [data-ground='0'] {
+  background: var(--day);
+}
+
+:root[data-style='glaze'] .ornament > [data-ground='1'] {
+  background: var(--glaze-half);
+}
+
+:root[data-style='glaze'] .ornament > [data-ground='2'] {
+  background: var(--glaze-white);
+}
+
+:root[data-style='glaze'] .ornament [data-glaze='0'] {
+  fill: var(--day);
+}
+
+:root[data-style='glaze'] .ornament [data-glaze='1'] {
+  fill: var(--glaze-half);
+}
+
+:root[data-style='glaze'] .ornament [data-glaze='2'] {
+  fill: var(--glaze-white);
+}
+
+/* ---------------------------------------------------------------- the bar: three plates of the wall */
+
+:root[data-style='glaze'] .board-bar,
+:root[data-style='glaze'] .board-bar[data-scrolled] {
+  --bar-control: 40px;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: stretch;
+  gap: var(--grid-gap);
+  height: calc(var(--bar-height) + var(--grid-gap));
+  margin-bottom: var(--bar-rest, 0px);
+  padding: 0 0 var(--grid-gap);
+  background: linear-gradient(var(--grout) 0 0) 0 0 / 100% 100%;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+:root[data-style='glaze'] .board-bar[data-scrolled] {
+  --bar-height: 56px;
+}
+
+:root[data-style='glaze'] .board-bar > :is(.topbar-heading, .topbar-actions) {
+  background: var(--board-surface);
+}
+
+:root[data-style='glaze'] .board-bar > .topbar-heading {
+  display: flex;
+  flex-direction: column;
+  grid-column: 1 / span 3;
+  justify-content: center;
+  padding: 0 var(--board-gap);
+}
+
+:root[data-style='glaze'] .board-bar > .ornament {
+  grid-column: 4 / span 6;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+:root[data-style='glaze'] .board-bar > .ornament > :nth-child(n + 7) {
+  display: none;
+}
+
+:root[data-style='glaze'] .board-bar > .topbar-actions {
+  grid-column: 10 / span 3;
+  margin: 0;
+  padding: 0 16px;
+}
+
+:root[data-style='glaze'] .topbar-mark {
+  display: none;
+}
+
+:root[data-style='glaze'] .board-bar .board-title {
+  font-size: 25px;
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.015em;
+  line-height: 1.1;
+}
+
+:root[data-style='glaze'] .board-bar .board-date {
+  margin: 2px 0 0;
+  font-size: var(--fs-m);
+  white-space: nowrap;
+}
+
+:root[data-style='glaze'] .board-bar .folder-back {
+  align-self: flex-start;
+  margin-bottom: 0;
+}
+
+:root[data-style='glaze'] .board-bar[data-scrolled] .board-title {
+  font-size: 20px;
+}
+
+:root[data-style='glaze'] .board-bar :is(.add-tile-button, .notices-button, .account-more, .account-button, .account-button .avatar) {
+  width: var(--bar-control);
+  height: var(--bar-control);
+  border: 0;
+  border-radius: 3px;
+  box-shadow: none;
+}
+
+:root[data-style='glaze'] .board-bar :is(.add-tile-button, .notices-button, .account-more, .account-button .avatar) {
+  background: var(--pale);
+  color: var(--board-fg);
+}
+
+:root[data-style='glaze'] .board-bar :is(.add-tile-button, .notices-button, .account-more):hover,
+:root[data-style='glaze'] .board-bar .account-button:hover .avatar {
+  background: color-mix(in srgb, var(--board-fg) 12%, var(--pale));
+}
+
+:root[data-style='glaze'] .board-bar .chat-button {
+  height: var(--bar-control);
+  padding: 0 16px;
+  border-color: transparent;
+  background: var(--board-accent);
+  color: var(--board-accent-fg);
+  font-weight: var(--fw-bold);
+}
+
+:root[data-style='glaze'] .board-bar .chat-button:hover {
+  background: color-mix(in srgb, var(--board-accent) 86%, var(--board-fg));
+}
+
+:root[data-style='glaze'] .board-bar .chat-button > svg {
+  color: currentcolor;
+}
+
+:root[data-style='glaze'] .board-bar .chat-button > span:not(.chat-button-dot) {
+  display: inline;
+}
+
+/* A routine's report waits, or a run goes: a small tile on the button's corner. */
+:root[data-style='glaze'] .chat-button .chat-button-dot {
+  top: -4px;
+  right: -4px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--board-surface);
+  border-radius: 0;
+  background: var(--glow);
+}
+
+:root[data-style='glaze'] .chat-button .chat-button-dot[data-report] {
+  animation: none;
+}
+
+@media (pointer: coarse) {
+  :root[data-style='glaze'] .board-bar,
+  :root[data-style='glaze'] .board-bar[data-scrolled] {
+    --bar-control: 44px;
+  }
+}
+
+/* On a page beside the board: the way back is its heading, and the bar is as wide as the window there too. */
+:root[data-style='glaze'] .board-bar .back-link {
+  align-self: flex-start;
+  margin-left: -8px;
+  font-weight: var(--fw-bold);
+}
+
+:root[data-style='glaze'] .page:not(.board-page) > .board-bar {
+  margin-right: calc(-1 * var(--pad));
+  margin-left: calc(-1 * var(--pad));
+  margin-bottom: calc(16px + var(--bar-rest, 0px));
+  border-image: linear-gradient(var(--board-surface) calc(100% - var(--grid-gap)), var(--grout) 0) fill 0 / 0 / 0 100vw;
+}
+
+:root[data-style='glaze'] .page:not(.board-page) > .board-bar > * {
+  box-shadow: 0 0 0 var(--grid-gap) var(--grout);
+}
+
+:root[data-style='glaze'] .board-bar > .ornament {
+  background: var(--grout);
+}
+
+/* Without a pattern the name has its room; a phone's bar is then its first row alone. */
+:root[data-style='glaze'] .board-bar:not(:has(> .ornament)) > .topbar-heading {
+  grid-column: 1 / span 9;
+}
+
+/* With the chat beside the board the pattern gives its room to the two other plates. */
+@media (min-width: 721px) {
+  :root[data-style='glaze'] .arrange-bar {
+    top: var(--bar-pinned, 0px);
+  }
+
+  :root[data-style='glaze'] .page[data-chat-open] .board-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-right: max(0px, calc(444px - max(0px, (100vw - 1680px) / 2)));
+  }
+
+  :root[data-style='glaze'] .page[data-chat-open] .board-bar > :is(.topbar-heading, .topbar-actions) {
+    grid-column: auto;
+  }
+
+  :root[data-style='glaze'] .page[data-chat-open] .board-bar > .ornament {
+    display: none;
+  }
+}
+
+@media (min-width: 721px) and (max-width: 1099px) {
+  :root[data-style='glaze'] .page:not([data-chat-open]) .board-bar > .topbar-heading {
+    grid-column: 1 / span 5;
+  }
+
+  :root[data-style='glaze'] .page:not([data-chat-open]) .board-bar:not(:has(> .ornament)) > .topbar-heading {
+    grid-column: 1 / span 8;
+  }
+
+  :root[data-style='glaze'] .page:not([data-chat-open]) .board-bar > .ornament {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-column: 6 / span 3;
+  }
+
+  :root[data-style='glaze'] .page:not([data-chat-open]) .board-bar > .ornament > :nth-child(n + 4) {
+    display: none;
+  }
+
+  :root[data-style='glaze'] .page:not([data-chat-open]) .board-bar > .topbar-actions {
+    grid-column: 9 / span 4;
+  }
+}
+
+/* ---------------------------------------------------------------- the day: one tile of the wall, glazed in full */
+
+:root[data-style='glaze'] .today-open {
+  --board-surface: var(--day);
+  --board-fg: var(--day-fg);
+  --board-muted: var(--day-second);
+  --board-accent: var(--day-fg);
+  --board-danger: var(--day-fg);
+  --board-warning: var(--day-fg);
+  --board-success: var(--day-fg);
+  --hover: color-mix(in srgb, var(--day-fg) 14%, transparent);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-bottom: var(--grid-gap);
+  padding: 22px 26px 10px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--day-second) transparent;
+  background: var(--day);
+  color: var(--day-fg);
+}
+
+:root[data-style='glaze'] .today-open[data-in-grid] {
+  margin: 0;
+}
+
+:root[data-style='glaze'] .today-headline,
+:root[data-style='glaze'] .today-note .today-line-text {
+  color: var(--day-fg);
+  font-size: 42px;
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+:root[data-style='glaze'] .today-open .today-quiet {
+  margin-top: 8px;
+  color: var(--day-second);
+  font-size: var(--fs-l);
+}
+
+:root[data-style='glaze'] .today-headline + .today-lines {
+  margin-top: 16px;
+}
+
+/* The sentence stands at the top of the tile and the lines at its foot, whatever room is between. */
+:root[data-style='glaze'] .today-open .today-lines {
+  flex: 1 0 auto;
+  align-content: end;
+  gap: 0 28px;
+  padding: 0;
+}
+
+:root[data-style='glaze'] .today-open .today-lines:has(.today-note) {
+  grid-template-rows: 1fr;
+  align-content: stretch;
+}
+
+:root[data-style='glaze'] .today-open .today-line-open {
+  gap: 1px;
+  padding: 9px 0;
+}
+
+:root[data-style='glaze'] .today-open .today-line-open:hover {
+  background: none;
+}
+
+:root[data-style='glaze'] .today-open .today-line:not(.today-note) {
+  border-top: var(--grid-gap) solid var(--day-line);
+}
+
+:root[data-style='glaze'] .today-open .today-line:not(.today-note):has(.today-line-open:hover) {
+  border-top-color: var(--day-second);
+}
+
+:root[data-style='glaze'] .today-open .today-line-name {
+  font-size: var(--fs-s);
+}
+
+:root[data-style='glaze'] .today-open .today-line:not(.today-note) .today-line-text {
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+/* The sentence is read first; who wrote it stands under it, and beside that what puts it away. */
+:root[data-style='glaze'] .today-open .today-note {
+  align-self: start;
+  margin-bottom: 12px;
+}
+
+:root[data-style='glaze'] .today-note .today-line-open {
+  flex: 0 1 auto;
+  gap: 8px;
+  padding: 0;
+}
+
+:root[data-style='glaze'] .today-note .today-line-text {
+  order: -1;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+}
+
+:root[data-style='glaze'] .today-note[data-long] .today-line-text {
+  font-size: 21px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+
+:root[data-style='glaze'] .today-open .today-line-away,
+:root[data-style='glaze'] .today-open .today-line-undo {
+  top: 7px;
+  right: 0;
+}
+
+:root[data-style='glaze'] .today-open .today-note .today-line-away {
+  position: static;
+  align-self: flex-end;
+  height: 20px;
+  margin-left: 4px;
+}
+
+:root[data-style='glaze'] .today-open .link-button {
+  color: var(--day-fg);
+}
+
+:root[data-style='glaze'] .today-open .today-tick {
+  margin: 6px 4px 0 -5px;
+  border-radius: 2px;
+  color: var(--day-fg);
+}
+
+:root[data-style='glaze'] .today-open .today-tick-ring {
+  border: 2px solid var(--day-fg);
+  border-radius: 2px;
+}
+
+:root[data-style='glaze'] .today-open .today-undo {
+  margin: 0;
+  padding: 6px 0;
+  border-top: var(--grid-gap) solid var(--day-line);
+}
+
+/* In the grid its rows are given: what can be taken back stands over the foot, so that nothing moves for it. */
+:root[data-style='glaze'] .today-open[data-in-grid] .today-undo[data-shown] {
+  position: sticky;
+  bottom: -10px;
+  z-index: 1;
+  min-height: 48px;
+  margin: 0 0 -48px;
+  background: var(--day);
+}
+
+:root[data-style='glaze'] .today-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 18px;
+  min-height: 48px;
+  border-top: var(--grid-gap) solid var(--day-line);
+  font-size: var(--fs-s);
+}
+
+/* What came in since the rows were given (Board.tsx, useRowsNeeded) scrolls above the foot. */
+:root[data-style='glaze'] .today-open[data-in-grid] .today-foot {
+  position: sticky;
+  bottom: -10px;
+  background: var(--day);
+}
+
+:root[data-style='glaze'] .today-foot .today-more {
+  align-self: center;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+}
+
+:root[data-style='glaze'] .today-foot .arranged-line {
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  color: var(--day-second);
+}
+
+:root[data-style='glaze'] .today-foot .arranged-line-own {
+  padding-right: 0;
+  font-size: inherit;
+}
+
+:root[data-style='glaze'] .today-open :focus-visible {
+  outline: 2px solid var(--day-fg);
+  outline-offset: 2px;
+}
+
+@media (hover: none) {
+  :root[data-style='glaze'] .today-open[data-rest] :is(.today-line-away, .today-line-more) {
+    display: none;
+  }
+
+  :root[data-style='glaze'] .today-open :is(.today-line-away, .today-line-more) {
+    margin: -4px -14px -4px 0;
+  }
+
+  :root[data-style='glaze'] .today-open .today-note .today-line-away {
+    align-self: flex-start;
+    height: auto;
+    margin: -8px -14px -6px 4px;
+  }
+
+  :root[data-style='glaze'] .today-open .today-tick {
+    margin: -2px -2px -4px -13px;
+  }
+}
+
+/* ---------------------------------------------------------------- tiles */
+
+:root[data-style='glaze'] .cell > .tile > .tile-bar {
+  padding-top: 4px;
+  padding-left: var(--board-gap);
+}
+
+:root[data-style='glaze'] .cell > .tile > .tile-bar .tile-title {
+  color: var(--board-fg);
+  font-size: var(--fs-l);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0;
+}
+
+:root[data-style='glaze'] .tile .tile-action {
+  border-radius: 2px;
+}
+
+/* Folded to its title, a tile keeps its whole place in the wall. */
+@media (min-width: 721px) {
+  :root[data-style='glaze'] .grid > .cell > .tile[data-collapsed] {
+    height: 100%;
+  }
+}
+
+/* A tile that has just come onto the board, for some seconds: a frame of the glaze inside its edge, as the
+   grout beside it is too thin for one around it. */
+:root[data-style='glaze'] .zone-pinned .cell[data-new] > .tile {
+  outline: none;
+}
+
+:root[data-style='glaze'] .cell[data-new] > .tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border: 4px solid var(--board-accent);
+  pointer-events: none;
+}
+
+/* A folder has the glaze thinned with white. */
+:root[data-style='glaze'] .cell[data-folder] > .tile {
+  --board-surface: var(--pale);
+  --board-muted: var(--pale-second);
+  background: var(--pale);
+}
+
+:root[data-style='glaze'] .cell .folder-lines {
+  padding: 0 var(--board-gap) 10px;
+}
+
+:root[data-style='glaze'] .folder-line {
+  gap: 0;
+}
+
+:root[data-style='glaze'] .folder-line + .folder-line {
+  border-top: 1px solid color-mix(in srgb, var(--board-fg) 24%, transparent);
+}
+
+:root[data-style='glaze'] .folder-line-title {
+  font-size: var(--fs-s);
+  font-weight: var(--fw-regular);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+:root[data-style='glaze'] .folder-line-frame {
+  margin-left: calc(-1 * var(--board-gap));
+}
+
+/* A tile that says something due today is glazed yellow, its bar with it (Board.tsx, tilesDueToday). */
+:root[data-style='glaze'] .cell[data-due] > .tile {
+  --board-surface: var(--glow);
+  --board-fg: var(--glow-fg);
+  --board-muted: var(--glow-fg);
+  --board-accent: var(--glow-fg);
+  --hover: color-mix(in srgb, var(--glow-fg) 12%, transparent);
+  background: var(--glow);
+  color: var(--glow-fg);
+}
+
+:root[data-style='glaze'] .cell :is(.tile-setup, .people-step, .tile-notice) {
+  padding-right: var(--board-gap);
+  padding-left: var(--board-gap);
+}
+
+:root[data-style='glaze'] .cell .tile-news {
+  margin-right: calc(var(--board-gap) - 6px);
+  margin-left: calc(var(--board-gap) - 10px);
+}
+
+:root[data-style='glaze'] .avatar-xs {
+  border: 0;
+  border-radius: 2px;
+  background: var(--pale);
+  color: var(--board-fg);
+}
+
+:root[data-style='glaze'] .cell[data-folder] .avatar-xs {
+  background: color-mix(in srgb, var(--board-fg) 14%, var(--pale));
+}
+
+/* What stands between the bar and the tiles is a strip of the wall, and so is the foot. */
+:root[data-style='glaze'] .board-page > main > .zone {
+  margin-top: 0;
+}
+
+:root[data-style='glaze'] .board-page :is(.first-steps, .arrange-bar) {
+  margin-bottom: 0;
+  border: 0;
+  border-bottom: var(--grid-gap) solid var(--grout);
+  border-radius: 0;
+  background: var(--board-surface);
+  box-shadow: none;
+}
+
+/* An empty board says so on a tile of its own: the wall's grout does not run through the words. */
+:root[data-style='glaze'] .board-page .empty {
+  margin-top: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--board-surface);
+  box-shadow: 0 0 0 var(--grid-gap) var(--grout);
+}
+
+:root[data-style='glaze'] .first-steps-bar {
+  padding: 8px var(--board-gap) 0;
+}
+
+:root[data-style='glaze'] .first-steps-bar > .tile-title {
+  color: var(--board-fg);
+  font-size: var(--fs-l);
+  font-weight: var(--fw-bold);
+}
+
+:root[data-style='glaze'] .arrange-bar[data-narrow] > .arrange-head {
+  top: 0;
+  margin-bottom: 0;
+  padding-top: calc(8px + env(safe-area-inset-top));
+  border: 0;
+  border-radius: 0;
+  background: var(--board-surface);
+}
+
+:root[data-style='glaze'] .arrange-bar[data-narrow] > :is(.arrange-how, .arrange-tray, .arrange-offline) {
+  margin: 0;
+  padding: 8px 16px 12px;
+  background: var(--board-surface);
+}
+
+:root[data-style='glaze'] .board-page .page-foot {
+  padding-bottom: 12px;
+  border-top: var(--grid-gap) solid var(--grout);
+  background: var(--board-surface);
+}
+
+/* ---------------------------------------------------------------- dialogs, and an opened tile */
+
+:root[data-style='glaze'] .dialog {
+  border-radius: 3px;
+}
+
+:root[data-style='glaze'] :is(.chat-panel, .menu, .notices-panel, .taken-off-notice) {
+  border-radius: 3px;
+}
+
+:root[data-style='glaze'] .dialog::backdrop {
+  background: color-mix(in srgb, var(--day) 78%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-style='glaze'] .dialog.tile-sheet {
+  border: 0;
+  border-radius: 0;
+}
+
+:root[data-style='glaze'] .tile-sheet > .tile {
+  border-radius: 0;
+}
+
+:root[data-style='glaze'] .tile-sheet .tile-bar {
+  min-height: 60px;
+  padding-left: var(--board-gap);
+  border: 0;
+  background: var(--day);
+}
+
+:root[data-style='glaze'] .tile-sheet .tile-bar > .tile-title {
+  font-size: 23px;
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.01em;
+}
+
+:root[data-style='glaze'] .tile-sheet .tile-bar > *,
+:root[data-style='glaze'] .tile-sheet .tile-bar .tile-action {
+  color: var(--day-fg);
+}
+
+:root[data-style='glaze'] .tile-sheet .tile-bar .tile-action:is(:hover, [aria-expanded='true']) {
+  background: color-mix(in srgb, var(--day-fg) 18%, var(--day));
+}
+
+:root[data-style='glaze'] .tile-sheet .tile-bar :focus-visible {
+  outline: 2px solid var(--day-fg);
+  outline-offset: -3px;
+}
+
+:root[data-style='glaze'] .tile-sheet .tile-bar .avatar-xs {
+  background: var(--day-line);
+  color: var(--day-fg);
+}
+
+/* ---------------------------------------------------------------- controls */
+
+:root[data-style='glaze'] .button:not(.button-primary, .button-danger, .chat-button) {
+  border-color: var(--line-control);
+}
+
+:root[data-style='glaze'] .button:not(.button-primary, .button-danger, .chat-button):hover:not(:disabled) {
+  border-color: var(--board-fg);
+}
+
+:root[data-style='glaze'] :is(.input, .chat-composer) {
+  border-color: var(--line-field);
+}
+
+:root[data-style='glaze'] :focus-visible {
+  outline: 2px solid var(--board-fg);
+  outline-offset: 2px;
+}
+
+:root[data-style='glaze'] :is(.input:focus, .chat-composer:focus-within) {
+  border-color: var(--board-fg);
+  outline: none;
+  box-shadow: 0 0 0 1px var(--board-fg);
+}
+
+:root[data-style='glaze'] .cell > .tile :focus-visible {
+  outline-offset: -2px;
+}
+
+/* ---------------------------------------------------------------- the chat in the corner of a phone */
+
+:root[data-style='glaze'] .board-dock {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+:root[data-style='glaze'] .board-dock .chat-button {
+  height: 56px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 0;
+  background: var(--board-accent);
+  box-shadow: 0 0 0 var(--grid-gap) var(--grout);
+  color: var(--board-accent-fg);
+  font-size: 17px;
+  font-weight: var(--fw-bold);
+}
+
+:root[data-style='glaze'] .board-dock .chat-button .chat-button-dot {
+  top: 8px;
+  right: 8px;
+  width: 10px;
+  height: 10px;
+  border: 0;
+}
+
+@media (max-width: 720px) {
+  :root[data-style='glaze'] .board-bar,
+  :root[data-style='glaze'] .board-bar[data-scrolled] {
+    grid-template-rows: minmax(66px, auto) calc((100vw - 21px) / 8);
+    grid-template-columns: minmax(0, 1fr) auto;
+    height: auto;
+  }
+
+  :root[data-style='glaze'] .board-bar:not(:has(> .ornament)),
+  :root[data-style='glaze'] .board-bar[data-scrolled]:not(:has(> .ornament)) {
+    grid-template-rows: minmax(66px, auto);
+  }
+
+  :root[data-style='glaze'] .board-bar > .topbar-heading,
+  :root[data-style='glaze'] .board-bar:not(:has(> .ornament)) > .topbar-heading {
+    grid-column: 1;
+    grid-row: 1;
+    padding: 0 0 0 16px;
+  }
+
+  :root[data-style='glaze'] .board-bar > .topbar-actions {
+    grid-column: 2;
+    grid-row: 1;
+    padding: 0 10px;
+  }
+
+  :root[data-style='glaze'] .board-bar > .ornament {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  :root[data-style='glaze'] .board-bar > .ornament > :nth-child(n + 7) {
+    display: block;
+  }
+
+  :root[data-style='glaze'] .board-bar .board-title {
+    font-size: 21px;
+  }
+
+  :root[data-style='glaze'] .board-bar .topbar-heading:has(.folder-back) {
+    padding-bottom: 10px;
+  }
+
+  :root[data-style='glaze'] .board-bar .folder-back {
+    margin-bottom: -6px;
+  }
+
+  :root[data-style='glaze'] .today-open {
+    padding: 20px 18px 6px;
+  }
+
+  :root[data-style='glaze'] .today-headline,
+  :root[data-style='glaze'] .today-note:not([data-long]) .today-line-text {
+    font-size: 33px;
+  }
+
+  :root[data-style='glaze'] .today-foot .arranged-line {
+    margin-left: 0;
+  }
+
+  :root[data-style='glaze'] .today-foot .arranged-line > [aria-hidden] {
+    display: none;
+  }
+}
+
+@media (max-width: 720px), (max-height: 500px) {
+  :root[data-style='glaze'] .board-dock-wrap {
+    right: 0;
+    bottom: 0;
+    left: auto;
+    padding: 0;
+  }
+
+  /* The last tile ends above the button. */
+  :root[data-style='glaze'] .board-page {
+    padding-bottom: calc(56px + 2 * var(--grid-gap) + env(safe-area-inset-bottom));
+  }
+
+  :root[data-style='glaze'] .board-dock .chat-button {
+    height: calc(56px + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  :root[data-style='glaze'] .to-top {
+    right: auto;
+    left: 12px;
+  }
+}
+
+/* ---------------------------------------------------------------- what the assistant knows, as a picture */
+
+/* Small tiles in the tones of the glaze. Yellow stays with what is due today. */
+:root[data-style='glaze'] :is(.memory-rest, .memory, .memory-example) {
+  --memory-mark-bg: var(--pale);
+  --memory-mark-line: var(--glaze-half);
+  --memory-centre-bg: var(--day);
+  --memory-centre-fg: var(--day-fg);
+}
+
+:root[data-style='glaze'] .memory-mark:not([data-kind='person']) {
+  border-radius: var(--radius-m);
+}
+
+/* ---------------------------------------------------------------- its card in the settings */
+
+/* The day in its glaze, two white tiles and two of the pattern. */
+.style-sample[data-sample='glaze'] {
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  padding: 0;
+  border-color: var(--grout);
+  background: var(--grout);
+}
+
+.style-sample[data-sample='glaze'] .style-day {
+  grid-column: 1;
+  padding: 8px 9px;
+  background: var(--day);
+  color: var(--day-fg);
+  font-size: 18px;
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.02em;
+}
+
+.style-sample[data-sample='glaze'] .style-tile {
+  border: 0;
+  border-radius: 0;
+}
+
+.style-sample[data-sample='glaze'] .style-tile:last-child {
+  grid-column: 2;
+  align-content: center;
+}
+
+.style-sample[data-sample='glaze'] .style-figure {
+  font-size: 22px;
+  letter-spacing: -0.03em;
+}
+
+.style-sample[data-sample='glaze'] :is(.style-line-short, .style-chip) {
+  display: none;
+}
+
+.style-sample[data-sample='glaze']::after {
+  content: '';
+  grid-row: 2;
+  grid-column: 1;
+  background:
+    radial-gradient(circle farthest-side at 0 100%, var(--day) 99%, transparent) 0 0 / 50% 100% no-repeat,
+    radial-gradient(circle farthest-side at 100% 0, var(--day) 99%, transparent) 100% 0 / 50% 100% no-repeat,
+    linear-gradient(90deg, var(--glaze-white) calc(50% - 1px), var(--grout) 0 calc(50% + 1px), var(--glaze-half) 0);
+}
+
+/* A pattern to choose in the settings: a small piece of the wall, in the board's own colours. */
+.style-sample.style-pattern {
+  --grid-gap: 1px;
+  display: block;
+  height: auto;
+  padding: 0;
+  border-color: var(--grout);
+  background: var(--grout);
+}
+
+:root[data-style='glaze'] .style-pattern > .ornament {
+  aspect-ratio: 2;
+}

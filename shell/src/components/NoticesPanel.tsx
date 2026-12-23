@@ -12,24 +12,31 @@
 // hub keeps what was put away, the page's own problems too, so that it holds on every device.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { AGENT_LABELS, folderOf, parseWidgetRef, type BoardResponse, type Notice, type NoticeGroup } from '@tilee/hub/shared';
-import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
-import { fullTime, navigate, relativeTime, SETTINGS_ENTRY, useNow } from '../hooks.ts';
+import { AGENT_LABELS, failureWords, folderOf, hasOwnPage, hasPinnedWidget, parseWidgetRef, refreshCause, repairOffered, type AccountUser, type Ask, type BoardResponse, type Notice, type NoticeGroup, type PreparedAsk, type ProposedContents } from '@tilee/hub/shared';
+import { outcomeText } from '../ask-words.ts';
+import { canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';
+import { fullTime, navigate, relativeTime, replaceSearch, SETTINGS_ENTRY, useNow, useSearch } from '../hooks.ts';
 import { formatDate, formatNumber, language, t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';
 import { settingsPath, settingsPlace, type ShownEntry } from '../settings-place.ts';
 import { boardPathOf, openOnBoard } from '../sheet.ts';
 import { showWhenThere } from '../show-place.ts';
-import { tileNameOutside, shownTitle } from '../tile-names.ts';
+import { endedSentence, shownTitle, tileNameOutside } from '../tile-names.ts';
+import { AskAnswers, askedNote, AsksDialog, StopAsksDialog } from './AskOthers.tsx';
+import { PreparedAskWindow } from './AskPrepared.tsx';
 import { BackIcon, BellIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
 import { SharedFolderDialog } from './FolderShare.tsx';
+import { repairRule, uncheckedText } from './Fits.tsx';
 import { jobErrorText } from './Jobs.tsx';
 import { askProposal, failureText } from './Proposals.tsx';
+import { ProposedAnswers, proposedLine, ProposedLook, ProposedThings } from './Proposed.tsx';
+import { NoNotesDialog, NotesOfDialog } from './OthersNotes.tsx';
 import { TermsDialog } from './Terms.tsx';
 import { joinAnd } from './Tile.tsx';
 import { TileRunDialog } from './TileRun.tsx';
 import { PlaybookDialog } from './Playbooks.tsx';
 import { TileUpdateDialog } from './TileUpdate.tsx';
+import { WidgetHistoryDialog } from './WidgetHistory.tsx';
 
 /** What a button of an entry does: leads somewhere (the panel closes), or acts here (it stays open, for an error). */
 interface Action {
@@ -49,7 +56,15 @@ interface Entry {
   unread: boolean;
   title: string;
   sentence: string | null;
+  /** A script's own words, under the sentence and in quotation marks. */
+  quote: string | null;
   action: Action | null;
+  /** A change of a tile that the assistant proposes: what it does and its answers stand right here. */
+  proposed?: { made: ProposedContents; title: string; onLook: () => void };
+  /** A question about a tile: its answers stand right here, each one press. */
+  ask?: Ask;
+  /** A second way beside `action`: a failing tile's repair, where something else is likelier to help. */
+  also: Action | null;
   /** How it is put away (`name`: the button's name, with the entry's title); null where it stays until the thing is resolved. */
   dismiss: { label: string; name: string; run: () => Promise<void> } | null;
   /** A problem that is normal, as a workspace on the person's own computer that is switched off: listed, but it lights no dot and carries no red mark. */
@@ -61,7 +76,14 @@ type PanelDialog =
   | { kind: 'tile-run'; connectorId: string; connector: string; widget: string; title: string }
   | { kind: 'update'; widget: string; title: string }
   | { kind: 'playbook'; widget: string; title: string }
+  | { kind: 'history'; widget: string; title: string }
   | { kind: 'terms' }
+  | { kind: 'proposed'; id: number }
+  | { kind: 'asks'; widget: string; title: string }
+  | { kind: 'stop-asks'; ask: Ask }
+  | { kind: 'prepared-ask'; prepared: PreparedAsk }
+  | { kind: 'notes-of'; owner: AccountUser }
+  | { kind: 'no-notes'; owner: AccountUser }
   | { kind: 'shared-folder'; owner: string; tiles: { ref: string; title: string }[]; name: string };
 
 /** What the words and buttons of the entries need. */
@@ -108,8 +130,93 @@ function lookAtRoutine(id: string): Action {
   return { label: t('Look at it'), run: () => openSettings('routines', `.routine-row[data-routine="${CSS.escape(id)}"]`) };
 }
 
-/** The words and the button of one of the hub's entries. */
-function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence' | 'action'> & { dismiss?: Entry['dismiss']; quiet?: boolean } {
+/** The builder's chat on the board, with `request` in its input for the person to send; null for a person without a builder. */
+function askBuilder({ state, client }: Context, label: string, request: string): Action | null {
+  if (state.noBuilder) return null;
+  return {
+    label,
+    run: () => {
+      client.askBuilder(request);
+      navigate('/');
+    },
+  };
+}
+
+type RefreshFailed = Notice & { kind: 'refresh-failed' };
+
+/**
+ * The repair of a tile whose script fails run after run: the request names the tile, when it last
+ * worked and how often it failed. The error's text is not in it, since it can be a stranger's and
+ * would stand there as the person's own words: the builder finds it with bin/board check. Null before
+ * enough failures, from a runner that does not count them, and where no builder can do it.
+ */
+function repairAction(notice: RefreshFailed, ctx: Context, allTheSame: boolean): Action | null {
+  const name = notice.tile.widget;
+  const info = ctx.board.widgets[name];
+  const status = info?.refresh;
+  if (!status?.failing || status.ok !== false || !info?.manifest.refresh || !repairOffered(status.failing, info.manifest.refresh.every)) return null;
+  // Without a workspace there is no builder's run and no script.
+  if (ctx.state.workspaceMode === 'hub') return null;
+  const request = status.lastSuccess
+    ? t('The tile {name} last refreshed on {when}; since then its script has failed {n} times in a row. Repair it and change only this tile. bin/board check shows the error.', {
+        name,
+        when: fullTime(status.lastSuccess),
+        n: status.failing.times,
+      })
+    : t('The tile {name} has not refreshed once yet; its script has failed {n} times in a row. Repair it and change only this tile. bin/board check shows the error.', {
+        name,
+        n: status.failing.times,
+      });
+  return askBuilder(ctx, allTheSame ? t('Have it repaired all the same') : t('Have it repaired'), request);
+}
+
+/**
+ * A tile whose script failed, from a runner that counts: since when, what is probably the matter
+ * (shared/refresh-trouble.ts), and what helps first. A change of the tile just before it began comes
+ * before every cause: taking it back is the surest way.
+ */
+function describeFailing(notice: RefreshFailed, ctx: Context): Pick<Entry, 'sentence' | 'action'> & { quote: string | null; also: Action | null } {
+  const { board, now } = ctx;
+  const name = notice.tile.widget;
+  const title = tileTitle(board, notice.tile);
+  const info = board.widgets[name]!;
+  const status = info.refresh!;
+  const { manifest } = info;
+  const since = status.lastSuccess ? t('Not refreshed since {when}.', { when: clockOrDay(status.lastSuccess, now) }) : t('Not refreshed once yet.');
+  const show: Action = { label: t('Show'), run: () => showTile(board, name) };
+  // The runner's own sentence comes in the page's language; the script's words are quoted.
+  const words = failureWords(status.message);
+  const own = status.messageSaid ? saidText(status.message.trim(), status.messageSaid) : null;
+  const said = own ? { quote: own } : { quote: words ? t('The script said: “{words}”', { words }) : null };
+  const after = (sentence: string, action: Action) => ({ ...said, sentence: `${since} ${sentence}`, action, also: repairAction(notice, ctx, true) });
+  if (notice.changed) {
+    return after(t('That began shortly after a change, which its history can take back.'), {
+      label: t('Look at its history'),
+      run: () => ctx.openDialog({ kind: 'history', widget: name, title }),
+    });
+  }
+  const hasKey = (manifest.refresh?.secrets?.length ?? 0) > 0 || manifest.connect !== undefined;
+  switch (refreshCause(status.message, { hasKey, newer: info.update !== undefined })) {
+    case 'key': {
+      const sentence = t('The service probably refuses its key or its sign-in, or it is missing.');
+      // A tile that signs in with its connect script is connected again from its own menu.
+      return after(sentence, manifest.connect ? show : { label: t('Look at the key'), run: () => openSettings('secrets') });
+    }
+    case 'service': {
+      const next = status.nextRun && Date.parse(status.nextRun) > now ? ` ${t('The next try is {when}.', { when: relativeTime(status.nextRun, now) })}` : '';
+      return after(`${t('The service probably cannot be reached now or has too much to do.')}${next}`, show);
+    }
+    case 'update':
+      return after(t('There is a newer version of this tile, which may help.'), { label: t('Look at the update'), run: () => ctx.openDialog({ kind: 'update', widget: name, title }) });
+    case 'script': {
+      const repair = repairAction(notice, ctx, false);
+      return { ...said, sentence: repair ? `${since} ${t('Its script probably no longer fits what the service answers.')}` : since, action: repair ?? show, also: null };
+    }
+  }
+}
+
+/** The words and the buttons of one of the hub's entries. */
+function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence' | 'action' | 'ask' | 'proposed'> & { quote?: string | null; also?: Action | null; dismiss?: Entry['dismiss']; quiet?: boolean } {
   const { board, state, client, now } = ctx;
   switch (notice.kind) {
     case 'routine-proposed': {
@@ -182,6 +289,17 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         },
       };
     }
+    case 'proposed-data': {
+      // As it stands by now, where the page has heard since.
+      const made = state.proposed?.proposed.find((one) => one.id === notice.proposed.id) ?? notice.proposed;
+      const title = tileTitle(board, notice.tile);
+      return {
+        title: t('A change of {tile} waits for your yes', { tile: title }),
+        sentence: proposedLine(made),
+        action: null,
+        proposed: { made, title, onLook: () => ctx.openDialog({ kind: 'proposed', id: made.id }) },
+      };
+    }
     case 'signin': {
       const agent = AGENT_LABELS[notice.agent];
       return {
@@ -214,7 +332,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         action: {
           label: t('Open First steps'),
           run: () => {
-            client.showFirstSteps('workspace');
+            client.showFirstSteps('ai');
             navigate('/');
           },
         },
@@ -247,6 +365,18 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
         sentence: notice.message ? saidText(notice.message, notice.messageSaid) : null,
         action: lookAtRoutine(notice.routine.id),
       };
+    // A rule of the person's that says nothing any more: never as if all were well.
+    case 'rule-unchecked': {
+      const { rule } = notice;
+      const look: Action = { label: t('Look at it'), run: () => openSettings('fits', `.routine-row[data-rule="${CSS.escape(rule.id)}"]`) };
+      const repair = repairRule(state, client, rule);
+      return {
+        title: t('{app} can no longer check “{rule}”', { app: board.appName, rule: rule.say }),
+        sentence: uncheckedText({ why: notice.why, tile: tileTitle(board, notice.tile) }),
+        action: repair ? { label: t('Have it repaired'), run: repair } : look,
+        also: repair ? look : null,
+      };
+    }
     case 'job-failed': {
       const job = state.jobs?.jobs.find((j) => j.widget === notice.tile.widget && j.job === notice.job);
       const ended = job?.run?.id === notice.run ? job.run : null;
@@ -276,18 +406,21 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
       const title = tileTitle(board, notice.tile);
       const status = board.widgets[notice.tile.widget]?.refresh;
       const missing = notice.missingSecrets;
+      if (missing.length === 0 && status?.ok === false && status.failing) return { title: t('{tile} could not refresh', { tile: title }), ...describeFailing(notice, ctx) };
       return {
-        title: t('{tile} could not refresh', { tile: title }),
+        title:
+          missing.length > 0
+            ? t('{tile} cannot load: a key is missing|{tile} cannot load: {n} keys are missing', { tile: title, n: missing.length })
+            : t('{tile} could not refresh', { tile: title }),
         sentence:
           missing.length > 0
-            ? missing.length === 1
-              ? t('{list} is not set.', { list: joinAnd(missing) })
-              : t('{list} are not set.', { list: joinAnd(missing) })
+            ? t('Not entered yet: {list}', { list: joinAnd(missing) })
             : status?.ok === false
               ? // The script's own output, as the tile shows it.
                 saidText(status.message.trim(), status.messageSaid) || null
               : null,
-        action: missing.length > 0 ? { label: t('Open Secrets'), run: () => openSettings('secrets') } : { label: t('Show'), run: () => showTile(board, notice.tile.widget) },
+        action: missing.length > 0 ? { label: t('Enter it'), run: () => openSettings('secrets') } : { label: t('Show'), run: () => showTile(board, notice.tile.widget) },
+        also: repairAction(notice, ctx, true),
       };
     }
     case 'share':
@@ -306,11 +439,46 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
           run: () => ctx.openDialog({ kind: 'shared-folder', owner: notice.owner.name, tiles: notice.tiles, name: notice.folder ?? t('From {name}', { name: notice.owner.name }) }),
         },
       };
-    case 'list':
+    case 'ask': {
+      const { ask } = notice;
       return {
-        title: t('{name} added you to the list {list}', { name: notice.owner.name, list: notice.name }),
-        sentence: null,
-        action: { label: t('Show'), run: () => goTo('/lists', `[data-list-id="${CSS.escape(notice.list)}"]`) },
+        title: t('{name} asks: {text}', { name: ask.asker, text: ask.text }),
+        sentence: `${t('On the tile “{tile}”.', { tile: tileTitle(board, notice.tile) })} ${askedNote(ask)}`,
+        action: { label: t('No more questions…'), run: () => ctx.openDialog({ kind: 'stop-asks', ask }) },
+        ask,
+      };
+    }
+    case 'ask-prepared': {
+      const { prepared } = notice;
+      const names = prepared.people.filter((person) => !person.not).map((person) => person.name);
+      return {
+        title: t('“{routine}” prepared a question: {text}', { routine: prepared.routine ?? '', text: prepared.text }),
+        sentence: names.length > 0 ? `${t('It goes to {names}.', { names: names.join(', ') })} ${t('Nobody has been asked yet.')}` : t('None of them can be asked now.'),
+        action: { label: t('Look at it'), run: () => ctx.openDialog({ kind: 'prepared-ask', prepared }) },
+        also: { label: t('No'), stays: true, run: () => client.dropPrepared(prepared.id) },
+      };
+    }
+    case 'shown-notes': {
+      const { owner } = notice;
+      return {
+        title: t('{name} wants to show you {n} page of their notes|{name} wants to show you {n} pages of their notes', { name: owner.name, n: notice.pages }),
+        sentence: t('From what their assistant knows. You can only look, and stop any time.'),
+        action: {
+          label: t('Look#notes'),
+          stays: true,
+          run: async () => {
+            await client.answerShownNotes(owner.id, 'look');
+            ctx.openDialog({ kind: 'notes-of', owner });
+          },
+        },
+        also: { label: t('No…'), run: () => ctx.openDialog({ kind: 'no-notes', owner }) },
+      };
+    }
+    case 'ask-ended':
+      return {
+        title: outcomeText(notice.ask),
+        sentence: t('On the tile “{tile}”.', { tile: tileTitle(board, notice.tile) }),
+        action: { label: t('See the answers'), run: () => ctx.openDialog({ kind: 'asks', widget: notice.ask.ref, title: tileTitle(board, notice.tile) }) },
       };
     case 'proposal':
       return {
@@ -472,27 +640,22 @@ function pageProblems(ctx: Context): Entry[] {
     unread: false,
     title,
     sentence,
+    quote: null,
+    also: null,
     action: widget ? { label: t('Show'), run: () => showTile(board, widget) } : null,
     dismiss: server ? { label: t('Dismiss'), name: t('Dismiss “{title}”', { title }), run: () => client.dismissNotice(key) } : null,
   });
   const titleOf = (widget: string) => tileNameOutside(board, widget, shownTitle(board.widgets[widget]?.manifest) ?? widget);
   // The one thing to do about a broken file: the builder's chat on the board, with the request in its input.
-  const askBuilder = (request: string): Action | null =>
-    state.noBuilder
-      ? null
-      : {
-          label: t('Ask the builder to fix it'),
-          run: () => {
-            client.askBuilder(request);
-            navigate('/');
-          },
-        };
+  const fix = (request: string): Action | null => askBuilder(ctx, t('Ask the builder to fix it'), request);
   const out: Entry[] = [];
   // The board's own two files: one entry each, whatever their problems.
   const said = new Set<'board' | 'theme'>();
   // A tile that cannot be shown: one entry for all its files' problems, in the person's words; the files and the parser's words are the builder's.
   const broken = new Map<string, string[]>();
   for (const problem of board.problems) {
+    // The workspace has never connected: the board, the First steps card and the bar say how far it is.
+    if (problem.messageSaid?.code === 'problem.no_snapshot') continue;
     const widget = widgetOfFile(problem.file);
     const occurrence = `${problem.file}\n${problem.message}`;
     if (widget && !board.widgets[widget]) {
@@ -500,12 +663,22 @@ function pageProblems(ctx: Context): Entry[] {
       continue;
     }
     const key = `page:problem:${markOf(occurrence)}`;
+    // A tile of another account that is not shared any more: who stopped, by its last title, never its reference.
+    const gone = problem.messageSaid?.code === 'problem.not_shared' ? String(problem.messageSaid.values?.ref ?? '') : '';
+    if (gone) {
+      const ended = board.ended?.[gone];
+      out.push({
+        ...entry(key, ended ? endedSentence(ended) : t('A tile on your board is not shared with you'), null, null),
+        action: (board.view ?? 'draft') === 'draft' && hasPinnedWidget(board.board.pinned, gone) ? { label: t('Take it off my board'), run: () => void client.takeOffBoard(gone).catch(() => {}) } : null,
+      });
+      continue;
+    }
     if (problem.file === 'board.json' && unreadable(problem)) {
       if (!said.has('board')) {
         said.add('board');
         out.push({
           ...entry(key, t('Your board could not be read'), t('It shows no tiles until it is fixed.'), null),
-          action: askBuilder(t('My board cannot be read: board.json is missing or broken. Fix it so that my tiles show again.')),
+          action: fix(t('My board cannot be read: board.json is missing or broken. Fix it so that my tiles show again.')),
         });
       }
       continue;
@@ -533,7 +706,7 @@ function pageProblems(ctx: Context): Entry[] {
   for (const [widget, occurrences] of broken) {
     out.push({
       ...entry(`page:problem:${markOf(occurrences.join('\n'))}`, t('The tile “{tile}” can’t be shown', { tile: tileNameOutside(board, widget, widget) }), t('A file of it is broken.'), null),
-      action: askBuilder(t('The tile {name} cannot be shown: a file in widgets/{name}/ is broken. Fix it so that the tile shows again.', { name: widget })),
+      action: fix(t('The tile {name} cannot be shown: a file in widgets/{name}/ is broken. Fix it so that the tile shows again.', { name: widget })),
     });
   }
   for (const [widget, trouble] of Object.entries(state.tileTrouble)) {
@@ -575,8 +748,12 @@ function entriesOf(ctx: Context): Entry[] {
       unread: notice.unread === true,
       title: words.title,
       sentence: words.sentence,
+      quote: words.quote ?? null,
       action: words.action,
+      also: words.also ?? null,
       quiet: words.quiet === true,
+      ask: words.ask,
+      proposed: words.proposed,
       dismiss:
         words.dismiss ??
         (notice.dismissable
@@ -603,12 +780,20 @@ function dotOf(entries: readonly Entry[]): Dot {
   return null;
 }
 
+/** A time as the clock today, null on another day or ahead. */
+function clockToday(at: string, now: number): string | null {
+  const time = Date.parse(at);
+  return new Date(now).toDateString() === new Date(time).toDateString() && time <= now ? formatDate(time, { hour: '2-digit', minute: '2-digit' }) : null;
+}
+
 /** An entry's time: the clock today, else how long ago or ahead. */
 function timeText(at: string, now: number): string {
-  const time = Date.parse(at);
-  if (!Number.isFinite(time)) return '';
-  const today = new Date(now).toDateString() === new Date(time).toDateString();
-  return today && time <= now ? formatDate(time, { hour: '2-digit', minute: '2-digit' }) : relativeTime(at, now);
+  return Number.isFinite(Date.parse(at)) ? (clockToday(at, now) ?? relativeTime(at, now)) : '';
+}
+
+/** A time within a sentence ("since 09:00"): the clock today, else the day with it. */
+function clockOrDay(at: string, now: number): string {
+  return clockToday(at, now) ?? fullTime(at);
 }
 
 /** How long a New entry is in view before it counts as seen. */
@@ -616,7 +801,9 @@ const SEEN_AFTER_MS = 1000;
 
 /**
  * The bell, the bar's second button, and the panel it opens. Without accounts it lists only what the
- * page knows: the hub keeps no notices there. A tile's mark opens it too (`noticesAsked`). The dialogs its buttons open stay when it closes.
+ * page knows: the hub keeps no notices there. A tile's mark opens it too (`noticesAsked`), and so does
+ * the address `/?notices`, which a notification on a device leads to (hub/src/device-waits.ts). The
+ * dialogs its buttons open stay when it closes.
  */
 export function NoticesBell({ board, state, client }: { board: BoardResponse; state: ClientState; client: BoardClient }) {
   const [open, setOpen] = useState(false);
@@ -633,6 +820,15 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
     asked.current = state.noticesAsked;
     setOpen(true);
   }, [state.noticesAsked]);
+  const search = useSearch();
+  useEffect(() => {
+    const params = new URLSearchParams(search);
+    if (!params.has('notices')) return;
+    // Opened once: a reload, or Back, does not open it again.
+    params.delete('notices');
+    replaceSearch(params.size > 0 ? `?${params}` : '');
+    setOpen(true);
+  }, [search]);
   useEffect(() => {
     if (open) void client.loadNotices();
   }, [open, client]);
@@ -680,6 +876,22 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
       )}
       {dialog?.kind === 'update' && <TileUpdateDialog client={client} widget={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'playbook' && <PlaybookDialog widget={dialog.widget} title={dialog.title} client={client} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'asks' && <AsksDialog client={client} dataKey={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'stop-asks' && <StopAsksDialog client={client} ask={dialog.ask} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'prepared-ask' && <PreparedAskWindow client={client} prepared={dialog.prepared} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'notes-of' && <NotesOfDialog client={client} owner={dialog.owner.id} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'no-notes' && <NoNotesDialog client={client} owner={dialog.owner} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'history' && (
+        <WidgetHistoryDialog
+          name={dialog.widget}
+          title={dialog.title}
+          client={client}
+          online={canReach(board.workspace)}
+          onClose={() => setDialog(null)}
+          contents={hasOwnPage(board.widgets[dialog.widget]?.manifest)}
+        />
+      )}
+      {dialog?.kind === 'proposed' && <ProposedLook id={dialog.id} client={client} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'terms' && <TermsDialog client={client} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'shared-folder' && (
         <SharedFolderDialog owner={dialog.owner} tiles={dialog.tiles} name={dialog.name} board={board} state={state} client={client} onClose={() => setDialog(null)} />
@@ -766,7 +978,7 @@ function NoticesPanel({ entries, loaded, now, client, onClose }: { entries: Entr
             <h3 className="notices-group-title">{GROUP_TITLES[group]()}</h3>
             <ul className="notices-list">
               {shown.map((entry) => (
-                <NoticeItem key={entry.key} entry={entry} now={now} observe={seen} onLeave={() => onClose(false)} />
+                <NoticeItem key={entry.key} entry={entry} now={now} client={client} observe={seen} onLeave={() => onClose(false)} />
               ))}
             </ul>
           </section>
@@ -816,11 +1028,11 @@ function useSeen(panel: React.RefObject<HTMLElement | null>, client: BoardClient
   }, []);
 }
 
-function NoticeItem({ entry, now, observe, onLeave }: { entry: Entry; now: number; observe: (element: HTMLElement | null) => void; onLeave: () => void }) {
-  const [busy, setBusy] = useState<'action' | 'dismiss' | null>(null);
+function NoticeItem({ entry, now, client, observe, onLeave }: { entry: Entry; now: number; client: BoardClient; observe: (element: HTMLElement | null) => void; onLeave: () => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const titleId = useId();
-  const act = async (which: 'action' | 'dismiss', run: () => void | Promise<void>) => {
+  const act = async (which: string, run: () => void | Promise<void>) => {
     setBusy(which);
     setError(null);
     try {
@@ -848,24 +1060,46 @@ function NoticeItem({ entry, now, observe, onLeave }: { entry: Entry; now: numbe
           {entry.unread && <span className="sr-only">{t('Unread:')} </span>}
           {entry.title}
         </p>
-        {entry.sentence && <p className="notice-sentence">{entry.sentence}</p>}
-        {entry.action && (
-          <button
-            type="button"
-            className={entry.group === 'waiting' ? 'button button-small button-primary notice-action' : 'button button-small notice-action'}
-            disabled={busy !== null || entry.action.disabled}
-            onClick={() => {
-              const action = entry.action!;
-              if (action.stays) void act('action', action.run);
-              else {
-                onLeave();
-                void action.run();
-              }
-            }}
-          >
-            {busy === 'action' && <SpinnerIcon size={12} />}
-            {entry.action.label}
-          </button>
+        {entry.sentence && <p className={entry.proposed ? 'notice-sentence notice-whole' : 'notice-sentence'}>{entry.sentence}</p>}
+        {entry.quote && <p className="notice-sentence notice-quote">{entry.quote}</p>}
+        {entry.proposed && (
+          <div className="notice-proposed" data-proposed={entry.proposed.made.id} data-stands={entry.proposed.made.state}>
+            <ProposedThings made={entry.proposed.made} />
+            <ProposedAnswers
+              made={entry.proposed.made}
+              title={entry.proposed.title}
+              client={client}
+              onLook={entry.proposed.onLook}
+              // The chat opens on the request to read it again: on the board, where the chat is.
+              onDone={(what) => what === 'again' && (onLeave(), navigate('/'))}
+            />
+          </div>
+        )}
+        {entry.ask && <AskAnswers ask={entry.ask} disabled={busy !== null} busy={busy} onAnswer={(answer) => void act(`answer:${answer}`, () => client.answerAsk(entry.ask!.id, answer))} />}
+        {(entry.action || entry.also) && (
+          <div className="notice-actions">
+            {[entry.action, entry.also].map(
+              (action, i) =>
+                action && (
+                  <button
+                    key={i}
+                    type="button"
+                    className={entry.ask ? 'link-button notice-action' : entry.group === 'waiting' ? 'button button-small button-primary notice-action' : 'button button-small notice-action'}
+                    disabled={busy !== null || action.disabled}
+                    onClick={() => {
+                      if (action.stays) void act('action', action.run);
+                      else {
+                        onLeave();
+                        void action.run();
+                      }
+                    }}
+                  >
+                    {busy === 'action' && action.stays && <SpinnerIcon size={12} />}
+                    {action.label}
+                  </button>
+                ),
+            )}
+          </div>
         )}
         {error && (
           <p className="form-error notice-error" role="alert">

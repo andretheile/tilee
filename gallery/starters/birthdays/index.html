@@ -7,28 +7,22 @@
   html, body { margin: 0; height: 100%; }
   body {
     position: relative; display: flex; flex-direction: column; gap: 12px; overflow: hidden;
-    padding: var(--board-gap, 16px);
+    padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px);
   }
 
-  /* The next birthday, large, on a card of its own; today's has the accent. The cover is that card
+  /* The next birthday, large, on a card of its own; today's is the look's card for today (t-now). The cover is that card
      and the birthday after it; the lists, adding and changing are the opened tile's. */
-  .hero {
-    position: relative; flex: none; padding: 12px 40px 12px 14px; border-radius: calc(var(--board-radius, 14px) * 0.8);
-    background: color-mix(in srgb, var(--board-accent) 9%, var(--board-surface)); box-shadow: var(--board-shadow);
-  }
-  .hero.today { background: var(--board-accent); color: var(--board-accent-fg); box-shadow: var(--board-glow); }
-  .open { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; border-radius: 6px; }
+  .hero { position: relative; flex: none; }
+  .hero:not(.t-now) { padding: 12px 14px; border-radius: calc(var(--board-radius, 14px) * 0.8); background: color-mix(in srgb, var(--board-accent) 6%, var(--board-surface)); }
+  .open { display: block; width: 100%; margin: 0; padding: 0 26px 0 0; border: 0; background: none; text-align: left; cursor: pointer; border-radius: 6px; }
   .open:disabled { cursor: default; }
   .open > span { display: block; }
-  .hero .name { font-size: clamp(17px, 7vmin, 22px); font-weight: 650; line-height: 1.2; overflow-wrap: anywhere; }
+  .hero .name { overflow-wrap: anywhere; }
   .hero .when { font-weight: 600; }
-  .hero .more { color: var(--board-muted); }
-  .hero.today .more { color: inherit; opacity: 0.85; }
-  .hero.today button:focus-visible { outline-color: var(--board-accent-fg); }   /* the accent would vanish on the accent */
   .cake { width: 20px; height: 20px; vertical-align: -3px; margin-right: 6px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   .add {
     position: absolute; top: 10px; right: 10px; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; cursor: pointer;
-    border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: 50%; background: none;
+    border: 1px solid color-mix(in srgb, currentColor 25%, transparent); border-radius: var(--t-pill, 50%); background: none;
   }
   .add svg { width: 12px; height: 12px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
   .tiny { display: none; align-items: baseline; gap: 6px; min-width: 0; margin: 0; font-weight: 650; font-size: var(--t-l); }
@@ -49,7 +43,7 @@
   /* A calendar leaf: the month small on top, the day large. */
   .leaf {
     display: grid; justify-items: center; line-height: 1; padding: 3px 0 4px; overflow: hidden;
-    border: 1px solid var(--board-border); border-radius: 7px;
+    border: 1px solid var(--board-border); border-radius: min(7px, var(--t-radius));
   }
   .leaf .month { font-size: 9.5px; font-weight: 600; text-transform: uppercase; color: var(--board-muted); }
   .leaf .day { font-size: 16px; font-weight: 650; margin-top: 2px; }
@@ -88,21 +82,21 @@
     .empty .pill { margin-top: 2px; }
   }
   @media (max-height: 100px) {
-    body { justify-content: center; padding-left: 12px; padding-right: 12px; }
+    body { justify-content: center; }
     .hero, .empty .pill { display: none; }
     body:not(.blank) .tiny { display: flex; }
   }
   /* A finger (manual/phone.md): the small round button keeps its look and takes 44 px around it, clear
      of the card it stands on. */
-  @media (pointer: coarse) { .hero { padding-right: 46px; } .add::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; } }
+  @media (pointer: coarse) { .open { padding-right: 32px; } .add::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; } }
 </style>
 </head>
 <body>
 <section class="hero" id="hero">
   <button class="open" id="hero-open" type="button">
-    <span class="name" id="hero-name"></span>
+    <span class="name t-lead" id="hero-name"></span>
     <span class="when" id="hero-when"></span>
-    <span class="more" id="hero-more"></span>
+    <span class="more t-muted" id="hero-more"></span>
   </button>
   <button class="add t-detail" id="add" type="button" aria-label="{{t.add}}" title="{{t.add}}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9"/></svg></button>
 </section>
@@ -258,7 +252,7 @@
     const first = rows[0];
     heroPerson = first ? first.p : null;
     $('hero-open').disabled = board.readOnly === true || COVER || !first;
-    $('hero').classList.toggle('today', Boolean(first && first.n.days === 0));
+    $('hero').classList.toggle('t-now', Boolean(first && first.n.days === 0));
     $('hero-name').replaceChildren();
     $('hero-when').textContent = '';
     $('hero-more').textContent = '';

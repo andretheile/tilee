@@ -7,11 +7,10 @@
   html, body { margin: 0; height: 100%; }
   body {
     display: flex; flex-direction: column; gap: 12px; overflow: hidden;
-    padding: var(--board-gap, 16px);
+    padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px);
   }
   .current { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .current .icon { width: 44px; height: 44px; flex: none; }
-  .temp { font-size: clamp(30px, 11vmin, 52px); font-weight: 600; line-height: 1; letter-spacing: -0.02em; }
   .desc { flex: 1; min-width: 0; }
   .cond { font-weight: 600; }
   .meta { color: var(--board-muted); }
@@ -79,7 +78,7 @@
 <body class="t-fill blank">
 <section class="current">
   <svg class="icon" id="icon" viewBox="0 0 24 24" aria-hidden="true"></svg>
-  <div class="temp" id="temp"></div>
+  <div class="temp t-figure" id="temp"></div>
   <div class="desc">
     <div class="cond ellipsis" id="cond"></div>
     <div class="meta" id="meta"></div>

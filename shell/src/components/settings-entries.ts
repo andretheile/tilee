@@ -4,6 +4,7 @@
 
 import type { ReactNode } from 'react';
 import type { ClientState } from '../client.ts';
+import { fold } from '../fold.ts';
 import { t } from '../i18n/index.ts';
 import { entryName, isLeaving, offersAccountSettings, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
 import {
@@ -12,9 +13,11 @@ import {
   ClockIcon,
   DatabaseIcon,
   FileIcon,
+  FitsIcon,
   FlagIcon,
   GalleryIcon,
   GlobeIcon,
+  HistoryIcon,
   InviteIcon,
   KeyIcon,
   LinkIcon,
@@ -26,6 +29,7 @@ import {
   PlugIcon,
   PushIcon,
   SendIcon,
+  SignOutIcon,
   SparkIcon,
   TermsIcon,
   UserIcon,
@@ -58,27 +62,34 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   look: {
     heading: 'board',
     icon: PaletteIcon,
-    lead: () => t('How your board looks, and every saved version of it. Changes show at once and are saved to your board.'),
-    words: () => t('theme dark light colour color background font text size language history version restore#search'),
+    lead: () => t('How your board looks. Changes show at once and are saved to your board.'),
+    words: () => t('theme design style appearance dark light mode night colour color background wallpaper picture photo image font text letters bigger size corners spacing slow animations#search'),
   },
   // The board that arranges itself each morning: a routine of the person's, marked to arrange it.
   arrange: {
     heading: 'board',
     icon: ArrangeIcon,
     lead: () => t('A routine of yours that sends you a message about the day each morning and puts your tiles in the order of what matters today.'),
-    words: () => t('morning order arrange routine automatic sort#search'),
+    words: () => t('morning day summary order arrange routine automatic sort#search'),
+  },
+  // The board's saved versions, and the tiles one of them removed.
+  history: {
+    heading: 'board',
+    icon: HistoryIcon,
+    lead: () => t('Every saved version of your board. Restoring adds a new version; tile data stays as it is.'),
+    words: () => t('undo restore back version backup older earlier recover deleted removed tile changes#search'),
   },
   agents: {
     heading: 'agent',
     icon: AgentIcon,
-    lead: () => t("The coding agents in your workspace. Each one signs in with your own account, on its vendor's own site: this board never sees your password or your login."),
-    words: () => t('login connect sign out subscription Claude Codex Gemini Copilot Grok pause sleep workspace#search'),
+    lead: () => t("The AIs you connect with your own account. You sign in on the vendor's own site: this board never sees your password or your login."),
+    words: () => t('AI agent login sign in connect disconnect account subscription plan usage limit Claude Anthropic ChatGPT OpenAI Codex Gemini Google Antigravity GitHub Copilot Grok OpenCode pause sleep workspace#search'),
   },
   agent: {
     heading: 'agent',
     icon: SparkIcon,
     lead: () => t('Which model answers and how hard it thinks, for each kind of run, and how much internet the assistant and routines have.'),
-    words: () => t('model thinking level effort web sites#search'),
+    words: () => t('AI model thinking level effort speed faster smarter cost price usage tokens web sites online#search'),
   },
   routines: {
     heading: 'agent',
@@ -89,40 +100,47 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
       const zone = state.routines?.timezone;
       return zone ? `${lead} ${t('Times are in {zone}.', { zone: zone.replace(/_/g, ' ') })}` : lead;
     },
-    words: () => t('schedule daily automatic prompt#search'),
+    words: () => t('schedule daily every day repeat automatic prompt reminder remind alarm#search'),
+  },
+  // Rules in plain words that the hub checks by itself, without AI (rules/fits.ts).
+  fits: {
+    heading: 'agent',
+    icon: FitsIcon,
+    lead: (state) => t('Rules you told your assistant, such as “every match has four cars”. {app} checks them by itself, without AI, and says in Today when something does not fit.', { app: state.board?.appName ?? '' }),
+    words: () => t('rule rules check watch warn conflict missing clash plan plans#search'),
   },
   // The channels through which the hub reaches the person outside the board.
   channels: {
     heading: 'agent',
     icon: SendIcon,
     lead: () => t('Where your assistant can reach you besides the board, and what it may send there.'),
-    words: () => t('Telegram mail notifications#search'),
+    words: () => t('Telegram mail email messages push alerts reminder remind phone device#search'),
   },
   // The tiles' instructions for the assistant (playbooks), each followed or switched off.
   playbooks: {
     heading: 'agent',
     icon: TermsIcon,
     lead: () => t('Tiles can carry instructions that your assistant follows when it works with them. Here are all of them; each one can be switched off.'),
-    words: () => t('playbook instructions follow switch off#search'),
+    words: () => t('playbook instructions rules follow switch off#search'),
   },
   secrets: {
     heading: 'data',
     icon: KeyIcon,
     lead: () => t('Keys and tokens that your tiles’ scripts need. They are kept in your workspace only, and a script gets only the ones its tile names.'),
-    words: () => t('token key API#search'),
+    words: () => t('token key password API credentials#search'),
   },
   // Where the server offers it: the mailbox the assistant reads in the workspace.
   mailbox: {
     heading: 'data',
     icon: MailIcon,
     lead: () => t('Your mail, for your assistant and its routines to read in your workspace. Only read: nothing is sent, moved or deleted.'),
-    words: () => t('mail inbox IMAP Gmail calendar#search'),
+    words: () => t('mail email inbox IMAP Gmail Outlook calendar#search'),
   },
   database: {
     heading: 'data',
     icon: DatabaseIcon,
     lead: () => t('What your workspace keeps over time, for tiles to ask questions of. Scripts and agents fill it; tiles only read it, through the queries they declare.'),
-    words: () => t('tables SQL storage queries#search'),
+    words: () => t('tables SQL storage space queries#search'),
   },
   // Projects kept in the workspace: repositories and packages from PyPI.
   projects: {
@@ -141,27 +159,27 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
   workspace: {
     heading: 'data',
     icon: PlugIcon,
-    lead: () => t('Connect your own workspace or request a hosted one for AI building, scripts, and routines.'),
-    words: () => t('container computer hosted pairing#search'),
+    lead: () => t('The private place where your AI builds your tiles and where their small scripts and your routines run: on this server, or on your own computer.'),
+    words: () => t('container computer server cloud hosted pairing#search'),
   },
   // A computer of the person's at home that runs the scripts of the tiles they allow there.
   connectors: {
     heading: 'data',
     icon: PlugIcon,
     lead: () => t('A small computer of yours at home that runs the scripts of the tiles you allow there, in your home network.'),
-    words: () => t('home network smart plug Raspberry Pi local device#search'),
+    words: () => t('home network smart home plug Raspberry Pi local device#search'),
   },
   'your-page': {
     heading: 'sharing',
     icon: PageIcon,
     lead: () => '',
-    words: () => t('profile public open#search'),
+    words: () => t('profile public website open#search'),
   },
   page: {
     heading: 'sharing',
     icon: PageIcon,
     lead: () => t('Your board as other people may see it, at an address of its own.'),
-    words: () => t('profile public address search engines Explore#search'),
+    words: () => t('profile public website address link share search engines Explore#search'),
   },
   'page-accounts': {
     heading: 'sharing',
@@ -173,14 +191,14 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     heading: 'sharing',
     icon: UsersIcon,
     lead: () => '',
-    words: () => t('people groups audience#search'),
+    words: () => t('people groups audience share family friends contacts#search'),
   },
   // Each answer to a tile that knows its people, to change at any time.
   people: {
     heading: 'sharing',
     icon: UsersIcon,
-    lead: () => t('Tiles shared with you by name may ask whether to show your name. What you answered, and where to change it.'),
-    words: () => t('privacy shown name#search'),
+    lead: () => t('What tiles may show of you, and whose questions reach you. Here is what you answered, and where to change it.'),
+    words: () => t('privacy shown name question ask stop#search'),
   },
   // Every account on the hub, with deleting one.
   accounts: {
@@ -203,31 +221,38 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     lead: () => t('Tiles people of this server propose for the gallery shared with everyone. You send them, or decline them.'),
     words: () => t('admin GitHub gallery pull request#search'),
   },
+  // Found by its name in the other language too: whoever has the wrong one looks for that.
+  language: {
+    heading: 'account',
+    icon: GlobeIcon,
+    lead: () => t('The language of this page. Your agent is asked to answer in it too.'),
+    words: () => t('Sprache Deutsch German English Englisch translate translation#search'),
+  },
   address: {
     heading: 'account',
     icon: MailIcon,
     lead: (state) => t('Add one to sign in with it, and to set a new password yourself if you ever forget yours. Other people on {app} never see it.', { app: state.board?.appName ?? '' }),
-    words: () => t('mail password forgotten code#search'),
+    words: () => t('mail email password change forgotten code login#search'),
   },
   timezone: {
     heading: 'account',
-    icon: GlobeIcon,
+    icon: ClockIcon,
     lead: () => t('Routines that run at a time of day run at that time here, also across changes to and from summer time.'),
-    words: () => t('clock time summer time#search'),
+    words: () => t('clock time summer time place region#search'),
   },
   // Passkeys beside the password, where the server has them on.
   passkeys: {
     heading: 'account',
     icon: LockIcon,
     lead: () => t('Sign in with your device instead of typing your password.'),
-    words: () => t('password sign in device fingerprint#search'),
+    words: () => t('password sign in login device fingerprint face security#search'),
   },
   // Sign-ins through other services, where the server offers them or the account has one.
   'sign-ins': {
     heading: 'account',
     icon: LinkIcon,
     lead: () => t('Sign in with an account you have at another service.'),
-    words: () => t('password sign in service account login#search'),
+    words: () => t('password sign in service account login security#search'),
   },
   // Server mode, where the administrator let them in (MCP): AI apps of the person's own, such as
   // Claude or ChatGPT, that reach the board through MCP after a sign-in here.
@@ -243,7 +268,13 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
     heading: 'account',
     icon: UserIcon,
     lead: (state) => (offersAccountSettings(state) ? t('Your account on this server: taking your tiles along, and deleting it.') : t('The code of this account’s tiles, to take along.')),
-    words: () => t('export zip leave#search'),
+    words: () => t('export zip backup data copy leave delete close account privacy#search'),
+  },
+  'sign-out': {
+    heading: 'account',
+    icon: SignOutIcon,
+    lead: () => t('Signs you out in this browser. Your board and your routines go on, and your other devices stay signed in.'),
+    words: () => t('log out logout log off sign off leave switch account#search'),
   },
 };
 
@@ -251,9 +282,11 @@ const ENTRY_TEXT: Record<SettingsEntry, EntryText> = {
 const ENTRY_ORDER: readonly SettingsEntry[] = [
   'look',
   'arrange',
+  'history',
   'agents',
   'agent',
   'routines',
+  'fits',
   'channels',
   'playbooks',
   'secrets',
@@ -268,12 +301,14 @@ const ENTRY_ORDER: readonly SettingsEntry[] = [
   'page-accounts',
   'lists',
   'people',
+  'language',
   'address',
   'timezone',
   'passkeys',
   'sign-ins',
   'apps',
   'account',
+  'sign-out',
   'accounts',
   'new-accounts',
   'proposals',
@@ -302,9 +337,11 @@ export function offeredEntries(state: ClientState): SettingsEntry[] {
   const shown: Record<SettingsEntry, boolean> = {
     look: true,
     arrange: true,
+    history: true,
     agents: true,
     agent: true,
     routines: true,
+    fits: server,
     channels: true,
     // A board on the hub has no assistant, and so no instructions for one.
     playbooks: server,
@@ -330,6 +367,7 @@ export function offeredEntries(state: ClientState): SettingsEntry[] {
     // Not while acting for a page account: that session is no administrator's for the hub.
     accounts: state.admin && !state.actor,
     proposals: state.admin && state.board?.galleryProposals === true,
+    language: true,
     // Where mail is set up, or the account has an address already.
     address: state.mailOptions?.codes === true || Boolean(state.address),
     timezone: true,
@@ -342,24 +380,29 @@ export function offeredEntries(state: ClientState): SettingsEntry[] {
     apps: state.mailOptions?.apps === true && !state.actor,
     // The download for every account, deleting for the person's own.
     account: server,
+    // A session to end: none on a board without accounts.
+    'sign-out': server && state.me !== null,
   };
   return ENTRY_ORDER.filter((entry) => shown[entry]);
 }
 
-/** Letters without their marks, in lower case: "Schlüssel" is found by "schlussel" too. */
-function plain(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-}
-
-/** The typed words, each of which an entry must contain. */
-export function searchWords(query: string): string[] {
-  return plain(query).split(/\s+/).filter(Boolean);
-}
-
-/** Whether `entry` has every word in its name, its lead or its search words. */
-export function entryMatches(entry: SettingsEntry, words: readonly string[], state: ClientState): boolean {
-  if (words.length === 0) return true;
+/** How many of the words `entry` has in its name, its lead or its search words. */
+function wordsFound(entry: SettingsEntry, words: readonly string[], state: ClientState): number {
   const text = ENTRY_TEXT[entry];
-  const haystack = plain([entryName(entry, state), isLeaving(entry) ? '' : text.lead(state), text.words()].join(' '));
-  return words.every((word) => haystack.includes(word));
+  const haystack = fold([entryName(entry, state), isLeaving(entry) ? '' : text.lead(state), text.words()].join(' '));
+  return words.filter((word) => haystack.includes(word)).length;
+}
+
+/**
+ * The entries of `offered` a search finds, in their order: those with every word; where none has
+ * them all ("how do I change the font"), those with the most of its longer words.
+ */
+export function matchingEntries(offered: readonly SettingsEntry[], words: readonly string[], state: ClientState): SettingsEntry[] {
+  if (words.length === 0) return [...offered];
+  const every = offered.filter((entry) => wordsFound(entry, words, state) === words.length);
+  if (every.length > 0) return every;
+  const longer = words.filter((word) => word.length > 3);
+  const counts = offered.map((entry) => wordsFound(entry, longer, state));
+  const most = Math.max(0, ...counts);
+  return most === 0 ? [] : offered.filter((_, i) => counts[i] === most);
 }

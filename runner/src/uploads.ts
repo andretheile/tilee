@@ -13,6 +13,9 @@
 // without a file space, or over its allowance, fetches nothing, and the lines say so. A written
 // file counts toward the allowance at once, and the file space is walked after the run's uploads,
 // as after a job.
+//
+// The same writer takes one attachment of a mail that a run asked for (mail.ts), whose bytes the
+// runner holds already: the same folder, name rule, bounds and allowance.
 
 import { once } from 'node:events';
 import path from 'node:path';
@@ -168,6 +171,9 @@ interface UploadsOptions {
   fetchMs?: number;
 }
 
+/** A file's bytes on their way to the writer. */
+type Body = AsyncIterable<Uint8Array> | Iterable<Uint8Array> | null;
+
 /** A file that could not be delivered, and why, in the words of its line. */
 class Missing extends Error {}
 
@@ -178,8 +184,8 @@ export class Uploads {
     this.opts = opts;
   }
 
-  /** Why nothing is fetched for this workspace at all, or null. */
-  private noneWhy(): string | null {
+  /** Why nothing is written for this workspace at all, or null. */
+  noneWhy(): string | null {
     if (!this.opts.filesDir) {
       return this.opts.filesState === 'not-prepared'
         ? 'this workspace\'s file space is not prepared (scripts/add-workspace <handle> --recreate prepares it).'
@@ -213,24 +219,65 @@ export class Uploads {
         deliveries.push({ attachment, missing: sentence(refusal) });
         continue;
       }
-      try {
-        const got = await this.one(attachment, stopped);
-        deliveries.push({ attachment, path: got.path, size: got.size });
-        written += 1;
-        this.opts.allowance?.added(got.size);
-        log.info('upload.written', { run, upload: attachment.id, path: got.path, size: got.size });
-        await this.opts.hub.deleteUpload(attachment.id).catch((error: unknown) => {
-          // The hub deletes what it still has after a day; the file is in the file space.
-          log.warn('upload.confirm-failed', { run, upload: attachment.id, error: errorText(error) });
-        });
-      } catch (error) {
-        const why = error instanceof Missing ? error.message : `it could not be written (${errorText(error)}).`;
-        log.warn('upload.missing', { run, upload: attachment.id, reason: why });
-        deliveries.push({ attachment, missing: why });
-      }
+      const got = await this.store(attachment, { run }, stopped);
+      if ('path' in got) written += 1;
+      deliveries.push({ attachment, ...got });
     }
-    if (written) void this.opts.allowance?.afterUploads().catch((error: unknown) => log.warn('upload.walk-failed', { error: errorText(error) }));
+    if (written) this.walk();
     return attachmentLines(deliveries);
+  }
+
+  /** Fetches, writes and confirms one file that no run waits for (a tile's own reader does): where it is, or why it is not there. */
+  async deliverOne(attachment: Attachment, fields: Record<string, string>): Promise<{ path: string; size: number } | { missing: string }> {
+    const none = this.noneWhy();
+    if (none) {
+      this.opts.log.warn('upload.none-fetched', { ...fields, files: 1, reason: none });
+      return { missing: none };
+    }
+    const got = await this.store(attachment, fields, () => false);
+    if ('path' in got) this.walk();
+    return got;
+  }
+
+  /** Writes a file the runner holds, as an attached one is written: where it is, or why it is not there. Its name is not logged. */
+  async keep(name: string, bytes: Buffer, fields: Record<string, string>): Promise<{ path: string; size: number } | { missing: string }> {
+    const none = this.noneWhy();
+    if (none) return { missing: none };
+    try {
+      const got = await this.place(name, bytes.length, [bytes], new AbortController(), () => false);
+      this.opts.allowance?.added(got.size);
+      this.opts.log.info('upload.kept', { ...fields, size: got.size });
+      this.walk();
+      return got;
+    } catch (error) {
+      const why = error instanceof Missing ? error.message : `it could not be written (${errorText(error)}).`;
+      this.opts.log.warn('upload.not-kept', { ...fields, reason: error instanceof Missing ? 'writer' : errorText(error) });
+      return { missing: why };
+    }
+  }
+
+  /** The file space is measured again after files were written, as after a job. */
+  private walk(): void {
+    void this.opts.allowance?.afterUploads().catch((error: unknown) => this.opts.log.warn('upload.walk-failed', { error: errorText(error) }));
+  }
+
+  /** One file into the file space, and its copy at the hub gone. `fields`: what it is for, in the log. */
+  private async store(attachment: Attachment, fields: Record<string, string>, stopped: () => boolean): Promise<{ path: string; size: number } | { missing: string }> {
+    const { log } = this.opts;
+    try {
+      const got = await this.one(attachment, stopped);
+      this.opts.allowance?.added(got.size);
+      log.info('upload.written', { ...fields, upload: attachment.id, path: got.path, size: got.size });
+      await this.opts.hub.deleteUpload(attachment.id).catch((error: unknown) => {
+        // The hub deletes what it still has after a day; the file is in the file space.
+        log.warn('upload.confirm-failed', { ...fields, upload: attachment.id, error: errorText(error) });
+      });
+      return { path: got.path, size: got.size };
+    } catch (error) {
+      const why = error instanceof Missing ? error.message : `it could not be written (${errorText(error)}).`;
+      log.warn('upload.missing', { ...fields, upload: attachment.id, reason: why });
+      return { missing: why };
+    }
   }
 
   /** One file: fetched as a stream into the writer, at most the size the hub named (and 25 MB). */
@@ -257,16 +304,21 @@ export class Uploads {
         await res.body?.cancel().catch(() => {});
         throw new Missing(`the hub sends ${Number(length)} bytes for it, not the ${size} it named.`);
       }
-      const request = { files: this.opts.filesDir, date: uploadDate(this.opts.now?.() ?? new Date()), name: safeUploadName(attachment.name), size };
-      const wrap = this.opts.wrap ?? ((fn) => fn());
-      return await wrap(() => this.write(request, res, abort, stopped));
+      return await this.place(attachment.name, size, res.body as unknown as AsyncIterable<Uint8Array> | null, abort, stopped);
     } finally {
       clearTimeout(timer);
     }
   }
 
+  /** One file of `size` bytes into today's folder, under the name made safe. */
+  private place(name: string, size: number, body: Body, abort: AbortController, stopped: () => boolean): Promise<{ path: string; size: number }> {
+    const request = { files: this.opts.filesDir, date: uploadDate(this.opts.now?.() ?? new Date()), name: safeUploadName(name), size };
+    const wrap = this.opts.wrap ?? ((fn) => fn());
+    return wrap(() => this.write(request, body, abort, stopped));
+  }
+
   /** Streams the body into the writer: never more than size + 1 bytes, so that the writer sees "more". */
-  private write(request: { files: string | null; date: string; name: string; size: number }, res: Response, abort: AbortController, stopped: () => boolean): Promise<{ path: string; size: number }> {
+  private write(request: { files: string | null; date: string; name: string; size: number }, body: Body, abort: AbortController, stopped: () => boolean): Promise<{ path: string; size: number }> {
     const spawner = this.opts.spawner ?? plainSpawn;
     const command = this.opts.command ?? pythonCommand();
     const args = this.opts.command ? [...(this.opts.args ?? [])] : ['-I', '-B', UPLOAD_SCRIPT];
@@ -302,9 +354,8 @@ export class Uploads {
       const stdin = child.stdin;
       void (async () => {
         try {
-          const body = res.body;
           if (body && stdin) {
-            for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) {
+            for await (const chunk of body) {
               if (stopped()) {
                 streamError = new Missing('the run was stopped while it was fetched.');
                 break;

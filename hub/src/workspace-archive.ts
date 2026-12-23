@@ -4,8 +4,9 @@
 // scripts/import-workspace call them.
 //
 // What is in it: the account's time zone and language; its stored widget data and the Now zone;
-// its routines; the chat and its tile chats (with the agents' sessions only when the logins travel
-// too, and never a tile chat's Telegram topic, which belongs to a pairing); the names of
+// its routines; the rules it watches (what must fit, without what their checks found); the chat and its tile chats (with the agents' sessions only when the logins travel
+// too, and never a tile chat's Telegram topic, which belongs to a pairing); the person's words on how
+// each assistant should be (what an assistant noted is in the workspace's own files); the names of
 // its secrets (never a value: the hub has none); its lists, shares, page and the hosts it allows
 // embeds from; its agents' settings and time limits; its push addresses and public links, with their
 // tokens only in an archive that is encrypted.
@@ -13,8 +14,9 @@
 // What is never in it: a workspace token, a session, a password or its hash, a passkey, a sign-in
 // through an identity provider (account_identities), a reset, an invitation, a run token, the
 // mailbox (the workspace's export leaves its sign-in out, so the server's name alone would be
-// untrue), a mail address, a channel's pairing, a provisioner's job, anything of another account
-// (members of a list are handles, as the account's own list holds them).
+// untrue), a mail address, a channel's pairing, a provisioner's job, a question to the people of a
+// tile and its answers (asks.ts), anything of another account (members of a list are handles, as the
+// account's own list holds them).
 //
 // An import treats hub.json as hostile: every field is held to what the hub itself accepts (the
 // routines' own API schemas, the chat's own readers, the data limit), and it is written only for the
@@ -22,10 +24,11 @@
 // depends on where it comes from: from this very server and
 // the same account (a restore), everything comes back as it was; from another server, or into
 // another account, nothing that names other people or opens the account to others comes along:
-// list members, shares with everyone on the server, the page being on, public links, push
-// addresses, hosts for embeds, routines' approvals and the internet levels are left out or come back
-// switched off, and the import names each of them.
+// list members, shares with one person or with everyone on the server, the page being on, public links, push
+// addresses, hosts for embeds, rules that read a tile of somebody else, routines' approvals and the
+// internet levels are left out or come back switched off, and the import names each of them.
 
+import { fitRuleOf, fitTiles, type FitRule } from '@tilee/rules/fits';
 import { ASCII_CONTROL, codePoints } from '@tilee/rules/text';
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
@@ -33,15 +36,16 @@ import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { transaction } from './accounts.ts';
-import { ANSWER_MAX, answerPartsJson, answerPartsOf, attachmentsOf, MESSAGES_KEPT, saidsOf, suggestionOf, suggestionsOf } from './chat.ts';
+import { ANSWER_MAX, attachmentsOf, MESSAGES_KEPT, saidsOf, suggestionOf, suggestionsOf, withoutContents } from './chat.ts';
 import { cleanTileChatTitle, removedTopicName } from './tile-chats.ts';
 import { USER_ID_PATTERN } from './config.ts';
 import { ModelSettings } from './models.ts';
 import { EMBED_HOST_PATTERN, EMBED_HOSTS_MAX, PAGE_ABOUT_MAX } from './pages.ts';
 import { routineSchemas } from './routines-api.ts';
 import { normalizeSchedule, ROUTINES_MAX } from './routines.ts';
+import { WISHES_MAX, wishText } from './notes-api.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
-import { LIST_MAX_MEMBERS, LIST_NAME_MAX, LISTS_PER_USER, PUBLIC_TOKEN_PATTERN, SHARE_LOG_MAX } from './sharing.ts';
+import { LIST_MAX_MEMBERS, LIST_NAME_MAX, LISTS_PER_USER, PERSONS_PER_TILE, PUBLIC_TOKEN_PATTERN, SHARE_LOG_MAX } from './sharing.ts';
 import {
   AGENT_CHOSEN_BY,
   AGENT_NAMES,
@@ -49,6 +53,7 @@ import {
   GIVEN_FILE_ID_PATTERN,
   GONE_AGENT_LABELS,
   CONVERSATIONS,
+  FIT_RULES_MAX,
   TILE_CHAT_TITLE_MAX,
   TILE_CHATS_MAX,
   tileOfConversation,
@@ -60,6 +65,7 @@ import {
   isLanguage,
   STAY_SIGNED_IN,
   WIDGET_NAME_PATTERN,
+  WISH_MAX,
   type AgentChosenBy,
   type RoutineSchedule,
 } from './shared/types.ts';
@@ -145,7 +151,31 @@ const routineSchema = z.strictObject({
   recentRuns: jsonOf(z.array(z.unknown()).max(100), JSON_COLUMN_MAX),
   tell: jsonOf(routineSchemas.channels, 1024),
   wantsTell: jsonOf(routineSchemas.channels, 1024),
+  // Only the one that goes through the notes has it: without it, that routine's runs could change them.
+  tidies: z.literal(true).optional(),
 });
+
+// A rule the account watches (fits.ts), held to the form the API takes; `tiles` names each tile it reads, once.
+const fitRuleSchema = z
+  .strictObject({
+    rule: z.unknown().transform((value, issue): FitRule => {
+      const checked = fitRuleOf(value);
+      if ('rule' in checked) return checked.rule;
+      issue.addIssue({ code: 'custom', message: checked.error });
+      return z.NEVER;
+    }),
+    tiles: z.array(
+      z.strictObject({
+        tile: z.string().max(100),
+        title: z.string().max(400).refine((s) => !ASCII_CONTROL.test(s), 'not a title'),
+        owner: z.string().max(400).refine((s) => !ASCII_CONTROL.test(s), 'not a name').optional(),
+        version: z.number().int().min(1).max(1_000_000),
+      }),
+    ),
+    enabled: z.boolean(),
+    createdAt: iso,
+  })
+  .refine((r) => r.rule !== undefined && JSON.stringify(fitTiles(r.rule)) === JSON.stringify(r.tiles.map((t) => t.tile)), 'names other tiles than its rule reads');
 
 // A message as stored: its text is any text the chat took (control characters included: an escape
 // code pasted from a terminal is text); its other columns are read on import by the chat's own
@@ -255,6 +285,8 @@ const hubArchiveSchema = z.strictObject({
   widgetData: z.array(widgetDataSchema),
   nowZone: z.strictObject({ entries: jsonText(NOW_ZONE_MAX_BYTES), updatedAt: iso }).nullable(),
   routines: z.array(routineSchema).max(ROUTINES_MAX),
+  // An archive made before there were rules has none.
+  rules: z.array(fitRuleSchema).max(FIT_RULES_MAX).default([]),
   chat: z.strictObject({
     messages: z.array(chatMessageSchema).max(MESSAGES_KEPT),
     // An agent's session id goes to its CLI as an argument: never one that could be taken for an option.
@@ -272,11 +304,18 @@ const hubArchiveSchema = z.strictObject({
       )
       .max(TILE_CHATS_MAX)
       .default([]),
+    // How each assistant should be; an archive made before there were such words has none.
+    wishes: z
+      .array(z.strictObject({ set: widgetName.nullable(), text: z.string().refine((s) => codePoints(s) <= WISH_MAX && wishText(s) === s && s !== '', 'not words on how an assistant should be'), at: iso }))
+      .max(WISHES_MAX)
+      .default([]),
   }),
   secrets: z.strictObject({ names: z.array(z.strictObject({ name: z.string().regex(/^[A-Z][A-Z0-9_]{1,63}$/), updatedAt: iso })).max(50) }),
   shares: z.strictObject({
     lists: z.array(listSchema).max(LISTS_PER_USER),
     audienceLists: z.array(z.strictObject({ widget: widgetName, listId: z.string().min(1).max(64), access: accessLevel })).max(10_000),
+    // The people a tile is shared with one by one; an archive made before there were such shares has none.
+    personShares: z.array(z.strictObject({ widget: widgetName, userId: handle, access: accessLevel, sharedAt: iso })).max(10_000).default([]),
     instanceShares: z.array(z.strictObject({ widget: widgetName, access: accessLevel })).max(10_000),
     pageShares: z.array(z.strictObject({ widget: widgetName })).max(10_000),
     publicLinks: z.array(z.strictObject({ widget: widgetName, token: tokenOrNone, createdAt: iso })).max(10_000),
@@ -346,7 +385,7 @@ export function archiveCounts(a: HubAccountArchive): ArchiveCounts {
     chatMessages: a.chat.messages.length,
     lists: a.shares.lists.length,
     listMembers: a.shares.lists.reduce((n, l) => n + l.members.length, 0),
-    shares: a.shares.audienceLists.length + a.shares.instanceShares.length + a.shares.pageShares.length,
+    shares: a.shares.audienceLists.length + a.shares.personShares.length + a.shares.instanceShares.length + a.shares.pageShares.length,
     publicLinks: a.shares.publicLinks.length,
     pushAddresses: a.pushAddresses.length,
     secrets: a.secrets.names.length,
@@ -384,12 +423,20 @@ export function validateAccountArchive(raw: unknown): HubAccountArchive {
   for (const l of a.shares.lists) unique(l.members, (m) => m.userId, `a member of the list "${l.name}"`);
   for (const al of a.shares.audienceLists) if (!lists.has(al.listId)) throw new Error(`hub.json: a share names the list "${al.listId}", which is not in it`);
   unique(a.shares.audienceLists, (r) => `${r.widget} ${r.listId}`, 'the share with a list of');
+  unique(a.shares.personShares, (r) => `${r.widget} ${r.userId}`, 'the share with a person of');
+  const personsOf = new Map<string, number>();
+  for (const { widget } of a.shares.personShares) {
+    const n = (personsOf.get(widget) ?? 0) + 1;
+    if (n > PERSONS_PER_TILE) throw new Error(`hub.json: "${widget}" is shared with more than ${PERSONS_PER_TILE} people one by one`);
+    personsOf.set(widget, n);
+  }
   unique(a.shares.instanceShares, (r) => r.widget, 'the share with everyone of');
   unique(a.shares.pageShares, (r) => r.widget, 'the page share of');
   unique(a.shares.publicLinks, (r) => r.widget, 'the public link of');
   unique(a.pushAddresses, (r) => r.widget, 'the push address of');
   unique(a.chat.sessions, (s) => s.conversation, 'the chat session');
   const tileChats = unique(a.chat.tileChats, (t) => t.widget, 'the tile chat of');
+  unique(a.chat.wishes, (w) => w.set ?? '', 'the words for the assistant of');
   // A message or a session of a tile chat comes only with its tile chat.
   for (const conversation of [...a.chat.messages, ...a.chat.sessions].map((m) => m.conversation)) {
     const tile = tileOfConversation(conversation);
@@ -427,10 +474,12 @@ export function exportAccountArchive(
   const routines = db
     .prepare(
       `SELECT id, title, prompt, schedule, enabled, quiet, next_run, last_run, created_at, widget, writes, wants_writes, orphaned,
-              approved, allowed, internet, on_event, wants_on_event, max_event_runs, recent_runs, tell, wants_tell
+              approved, allowed, internet, on_event, wants_on_event, max_event_runs, recent_runs, tell, wants_tell, tidies
          FROM routines WHERE user_id = ? ORDER BY rowid`,
     )
     .all(account) as Record<string, string | number | null>[];
+  const wishes = db.prepare('SELECT notes_set, text, updated_at FROM assistant_wishes WHERE user_id = ? ORDER BY notes_set').all(account) as { notes_set: string; text: string; updated_at: string }[];
+  const rules = db.prepare('SELECT rule, tiles, enabled, created_at FROM fit_rules WHERE user_id = ? AND watched = 1 ORDER BY rowid').all(account) as { rule: string; tiles: string; enabled: number; created_at: string }[];
   const messages = db
     .prepare(
       `SELECT role, text, at, notice, conversation, routine_id, routine_title, suggestion, model, attachments, suggestions, said, offers, channel
@@ -455,7 +504,7 @@ export function exportAccountArchive(
   const sessions = options.withLogins
     ? (db.prepare('SELECT conversation, session, fresh FROM chat_sessions WHERE user_id = ? ORDER BY conversation').all(account) as { conversation: string; session: string; fresh: number }[])
     : [];
-  const tileChats = db.prepare('SELECT widget, title, created_at FROM tile_chats WHERE user_id = ? ORDER BY created_at, widget').all(account) as {
+  const tileChats = db.prepare('SELECT widget, title, created_at FROM tile_chats WHERE user_id = ? ORDER BY created_at, rowid').all(account) as {
     widget: string;
     title: string;
     created_at: string;
@@ -535,7 +584,9 @@ export function exportAccountArchive(
       recentRuns: String(r.recent_runs ?? '[]'),
       tell: String(r.tell ?? '[]'),
       wantsTell: String(r.wants_tell ?? '[]'),
+      ...(r.tidies === 1 ? { tidies: true as const } : {}),
     })),
+    rules: rules.map((r) => ({ rule: JSON.parse(r.rule) as unknown, tiles: JSON.parse(r.tiles) as { tile: string; title: string; owner?: string; version: number }[], enabled: r.enabled === 1, createdAt: r.created_at })),
     chat: {
       messages: messages.filter((m) => openConversation(m.conversation)).map((m) => ({
         role: (m.role === 'user' || m.role === 'agent' ? m.role : 'notice') as never,
@@ -550,11 +601,13 @@ export function exportAccountArchive(
         attachments: m.attachments,
         suggestions: m.suggestions,
         said: m.said,
-        offers: m.offers,
+        // Without what a run changed in tiles: names of things somebody removed.
+        offers: m.role === 'agent' ? withoutContents(m.offers) : null,
         channel: isChannelName(m.channel) ? m.channel : null,
       })),
       sessions: sessions.filter((s) => isConversation(s.conversation) && openConversation(s.conversation)).map((s) => ({ conversation: s.conversation, session: s.session, fresh: s.fresh === 1 })),
       tileChats: tileChats.map((t) => ({ widget: t.widget, title: t.title, createdAt: t.created_at })),
+      wishes: wishes.map((w) => ({ set: w.notes_set || null, text: w.text, at: w.updated_at })),
     },
     secrets: { names: secretNames },
     shares: {
@@ -564,6 +617,9 @@ export function exportAccountArchive(
         listId: r.list_id,
         access: r.access === 'edit' ? 'edit' : 'view',
       })),
+      personShares: rows<{ widget: string; person_id: string; access: string; shared_at: string }>(
+        'SELECT widget, person_id, access, shared_at FROM person_shares WHERE owner_id = ? ORDER BY widget, person_id',
+      ).map((r) => ({ widget: r.widget, userId: r.person_id, access: r.access === 'edit' ? 'edit' : 'view', sharedAt: r.shared_at })),
       instanceShares: rows<{ widget: string; access: string }>('SELECT widget, access FROM instance_shares WHERE owner_id = ? ORDER BY widget').map((r) => ({
         widget: r.widget,
         access: r.access === 'edit' ? 'edit' : 'view',
@@ -706,10 +762,14 @@ function accountHasHubContent(db: DatabaseSync, store: DataStore, account: strin
     ['widget_origins', 'owner_id'],
     ['workspace_projects', 'user_id'],
     ['routines', 'user_id'],
+    ['fit_rules', 'user_id'],
     ['chat_messages', 'user_id'],
     ['tile_chats', 'user_id'],
+    ['assistant_wishes', 'user_id'],
     ['lists', 'owner_id'],
     ['audience_lists', 'owner_id'],
+    ['person_shares', 'owner_id'],
+    ['entry_shares', 'owner_id'],
     ['instance_shares', 'owner_id'],
     ['page_shares', 'owner_id'],
     ['public_links', 'owner_id'],
@@ -885,15 +945,21 @@ function memberHere(db: DatabaseSync, account: string, m: { userId: string; adde
   return Date.parse(user.created_at) > Date.parse(m.addedAt) ? 'other' : 'same';
 }
 
+/** The person of a share with one person, as memberHere asks after a list's member. */
+const personAdded = (s: { userId: string; sharedAt: string }): { userId: string; addedAt: string } => ({ userId: s.userId, addedAt: s.sharedAt });
+
 /**
  * A restore leaves out the tokens an archive could not carry (one that was not opened encrypted), and
- * a list's members who are not the same people here.
+ * a list's members, and the people a tile was shared with, who are not the same people here.
  */
 function restoreLeftOut(db: DatabaseSync, account: string, a: HubAccountArchive, withTokens: boolean): Item[] {
   const out: Item[] = [];
   for (const l of a.shares.lists) {
     const other = l.members.filter((m) => memberHere(db, account, m) === 'other').map((m) => m.userId);
     if (other.length > 0) out.push({ widget: '', text: `the list "${l.name}" comes back without ${other.join(', ')}: ${other.length === 1 ? 'that handle is' : 'those handles are'} another account now, made after ${other.length === 1 ? 'it was' : 'they were'} added` });
+  }
+  for (const s of a.shares.personShares) {
+    if (memberHere(db, account, personAdded(s)) === 'other') out.push({ widget: s.widget, text: `"${s.widget}" is not shared with ${s.userId} again: that handle is another account now, made after it was shared` });
   }
   if (!withTokens) {
     for (const l of a.shares.publicLinks) out.push({ widget: l.widget, text: `the public link of "${l.widget}" is made anew (the archive was not encrypted, so no token is taken from it): the old link no longer works` });
@@ -902,12 +968,16 @@ function restoreLeftOut(db: DatabaseSync, account: string, a: HubAccountArchive,
   return out;
 }
 
+/** Whether a rule reads a tile of another account (`@owner/name`). */
+const readsOthers = (rule: FitRule): boolean => fitTiles(rule).some((tile) => tile.startsWith('@'));
+
 /** A move or a copy: nothing that names other people or opens the account to others. */
 function moveLeftOut(a: HubAccountArchive): Item[] {
   const out: Item[] = [];
   for (const l of a.shares.lists) {
     if (l.members.length > 0) out.push({ widget: '', text: `the list "${l.name}" comes without its members (${l.members.map((m) => m.userId).join(', ')}): handles here may be other people` });
   }
+  for (const s of a.shares.personShares) out.push({ widget: s.widget, text: `"${s.widget}" was shared with ${s.userId} (${s.access}): handles here may be other people` });
   for (const s of a.shares.instanceShares) out.push({ widget: s.widget, text: `"${s.widget}" was shared with everyone on its server (${s.access}): not here` });
   if (a.page?.enabled) out.push({ widget: '', text: `the page was on${a.page.listed ? ' and listed' : ''}: it comes back off` });
   for (const l of a.shares.publicLinks) out.push({ widget: l.widget, text: `the public link of "${l.widget}" is left out` });
@@ -916,6 +986,7 @@ function moveLeftOut(a: HubAccountArchive): Item[] {
   for (const r of a.routines) {
     if (r.approved || r.onEvent || r.writes.length > 0 || r.tell.length > 0 || r.internet !== null) out.push({ widget: r.widget ?? '', text: `the routine "${r.title}" comes back as a proposal: allow it again` });
   }
+  for (const { rule } of a.rules) if (readsOthers(rule)) out.push({ widget: '', text: `the rule "${rule.say}" is left out: it reads a tile somebody shared` });
   if (a.agents.state?.internet) out.push({ widget: '', text: 'the internet levels of the agents come back to their defaults' });
   return out;
 }
@@ -942,6 +1013,12 @@ function broughtBackOf(db: DatabaseSync, account: string, a: HubAccountArchive, 
   for (const al of a.shares.audienceLists) {
     const name = listName.get(al.listId) ?? '';
     if (!audience.has(`${al.widget}\n${name.toLowerCase()}\n${al.access}`)) out.push({ widget: al.widget, text: `"${al.widget}" is shared with the list "${name}" again (${al.access})` });
+  }
+  const persons = new Map(
+    (db.prepare('SELECT widget, person_id, access FROM person_shares WHERE owner_id = ?').all(account) as { widget: string; person_id: string; access: string }[]).map((r) => [`${r.widget}\n${r.person_id}`, r.access] as const),
+  );
+  for (const s of a.shares.personShares) {
+    if (memberHere(db, account, personAdded(s)) === 'same' && persons.get(`${s.widget}\n${s.userId}`) !== s.access) out.push({ widget: s.widget, text: `"${s.widget}" is shared with ${s.userId} again (${s.access})` });
   }
   const everyone = new Map((db.prepare('SELECT widget, access FROM instance_shares WHERE owner_id = ?').all(account) as { widget: string; access: string }[]).map((r) => [r.widget, r.access] as const));
   for (const s of a.shares.instanceShares) {
@@ -978,13 +1055,12 @@ function storedChat(m: HubAccountArchive['chat']['messages'][number]) {
       return preview !== undefined && validPreview(preview) && a.type.startsWith('image/') ? { ...rest, preview } : rest;
     });
   const said = saidsOf(m.said);
-  const parts = m.role === 'agent' ? answerPartsOf(m.offers) : {};
   const suggestions = m.role === 'notice' ? suggestionsOf(m.suggestions) : undefined;
   const suggestion = suggestionOf(m.suggestion);
   return {
     attachments: attachments && attachments.length > 0 ? JSON.stringify(attachments) : null,
     said: said.text || said.suggestions ? JSON.stringify(said) : null,
-    offers: answerPartsJson(parts),
+    offers: m.role === 'agent' ? withoutContents(m.offers) : null,
     suggestions: suggestions ? JSON.stringify(suggestions) : null,
     suggestion: suggestion ? JSON.stringify(suggestion) : null,
   };
@@ -1049,15 +1125,26 @@ export function importAccountArchive(
     for (const [table, column] of [
       ['routine_events', 'user_id'],
       ['routines', 'user_id'],
+      ['fit_rules', 'user_id'],
       ['chat_messages', 'user_id'],
       ['chat_sessions', 'user_id'],
       ['tile_chats', 'user_id'],
+      ['assistant_wishes', 'user_id'],
       ['audience_lists', 'owner_id'],
+      ['person_shares', 'owner_id'],
       ['lists', 'owner_id'],
       ['instance_shares', 'owner_id'],
       ['page_shares', 'owner_id'],
       ['public_links', 'owner_id'],
       ['share_log', 'owner_id'],
+      // The notes it showed to others: an archive names nobody who saw any, and these are other notes.
+      // What people answered to being shown some stays: a "never" is theirs.
+      ['entry_shares', 'owner_id'],
+      // Questions about the tiles it had, and what others stopped of them; an archive has neither.
+      ['asks', 'owner_id'],
+      ['ask_tile_stops', 'owner_id'],
+      // When people last looked at them.
+      ['tile_looks', 'owner_id'],
       ['pages', 'user_id'],
       ['embed_hosts', 'user_id'],
       ['push_addresses', 'owner_id'],
@@ -1070,9 +1157,10 @@ export function importAccountArchive(
     const routineIds = new Map<string, string>();
     const insertRoutine = db.prepare(
       `INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, next_run, last_run, created_at, widget, writes, wants_writes, orphaned,
-         approved, proposed_run, allowed, internet, on_event, wants_on_event, max_event_runs, recent_runs, waiting_since, tell, wants_tell)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
+         approved, proposed_run, allowed, internet, on_event, wants_on_event, max_event_runs, recent_runs, waiting_since, tell, wants_tell, tidies)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
     );
+    const tidying = a.routines.find((r) => r.tidies && r.widget === null);
     for (const r of a.routines) {
       const id = newId('r_', 9);
       routineIds.set(r.id, id);
@@ -1083,14 +1171,18 @@ export function importAccountArchive(
         insertRoutine.run(id, account, r.title, r.prompt, schedule, Number(r.enabled), Number(r.quiet), r.nextRun, r.lastRun, r.createdAt, r.widget,
           JSON.stringify(writes), JSON.stringify(unique(r.wantsWrites).filter((w) => !writes.includes(w))), Number(r.orphaned), Number(r.approved),
           r.allowed, r.internet, Number(r.onEvent && r.widget !== null), Number(r.wantsOnEvent && !r.onEvent && r.widget !== null), r.maxEventRuns,
-          JSON.stringify(r.recentRuns), JSON.stringify(tell), JSON.stringify(unique(r.wantsTell).filter((c) => !tell.includes(c))));
+          JSON.stringify(r.recentRuns), JSON.stringify(tell), JSON.stringify(unique(r.wantsTell).filter((c) => !tell.includes(c))), Number(r === tidying));
       } else {
         insertRoutine.run(id, account, r.title, r.prompt, schedule, Number(r.enabled), Number(r.quiet), r.nextRun, r.lastRun, r.createdAt, r.widget,
           '[]', JSON.stringify(unique([...r.writes, ...r.wantsWrites])), Number(r.orphaned), 0,
           null, null, 0, Number((r.onEvent || r.wantsOnEvent) && r.widget !== null), r.maxEventRuns,
-          JSON.stringify(r.recentRuns), '[]', JSON.stringify(unique([...r.tell, ...r.wantsTell])));
+          JSON.stringify(r.recentRuns), '[]', JSON.stringify(unique([...r.tell, ...r.wantsTell])), Number(r === tidying));
       }
     }
+
+    // The rules it watched: fresh ids, and nothing of what was found; the hub checks them as it learns of them.
+    const insertRule = db.prepare('INSERT INTO fit_rules (id, user_id, rule, tiles, watched, enabled, created_at) VALUES (?, ?, ?, ?, 1, ?, ?)');
+    for (const r of a.rules) if (restore || !readsOthers(r.rule)) insertRule.run(newId('f_', 9), account, JSON.stringify(r.rule), JSON.stringify(r.tiles), Number(r.enabled), r.createdAt);
 
     const insertMessage = db.prepare(
       `INSERT INTO chat_messages (id, user_id, role, text, at, run, notice, conversation, routine_id, routine_title, suggestion, model, client_key,
@@ -1105,6 +1197,8 @@ export function importAccountArchive(
     // The tile chats: fresh ids, and no Telegram topic (that belongs to the pairing, which stays where it was).
     const insertTileChat = db.prepare('INSERT INTO tile_chats (user_id, widget, id, title, created_at, telegram_thread_id, topic_after) VALUES (?, ?, ?, ?, ?, NULL, 0)');
     for (const t of a.chat.tileChats) insertTileChat.run(account, t.widget, newId('tc_', 9), cleanTileChatTitle(t.title, t.widget), t.createdAt);
+    const insertWish = db.prepare('INSERT INTO assistant_wishes (user_id, notes_set, text, updated_at) VALUES (?, ?, ?, ?)');
+    for (const w of a.chat.wishes) insertWish.run(account, w.set ?? '', w.text, w.at);
     // The agents' sessions only came along with their logins (export), and only make sense here then.
     const insertSession = db.prepare('INSERT INTO chat_sessions (user_id, conversation, session, fresh) VALUES (?, ?, ?, ?)');
     if (withLogins) for (const s of a.chat.sessions) insertSession.run(account, s.conversation, s.session, Number(s.fresh));
@@ -1125,6 +1219,13 @@ export function importAccountArchive(
     for (const al of a.shares.audienceLists) {
       const id = listIds.get(al.listId);
       if (id) db.prepare('INSERT OR IGNORE INTO audience_lists (owner_id, widget, list_id, access) VALUES (?, ?, ?, ?)').run(account, al.widget, id, al.access);
+    }
+    // A share with one person, as a list's member: only in a restore, and only with who it was.
+    if (restore) {
+      for (const s of a.shares.personShares) {
+        if (memberHere(db, account, personAdded(s)) !== 'same') continue;
+        db.prepare('INSERT OR IGNORE INTO person_shares (owner_id, widget, person_id, access, shared_at) VALUES (?, ?, ?, ?, ?)').run(account, s.widget, s.userId, s.access, s.sharedAt);
+      }
     }
     if (restore) for (const s of a.shares.instanceShares) db.prepare('INSERT OR IGNORE INTO instance_shares (owner_id, widget, access) VALUES (?, ?, ?)').run(account, s.widget, s.access);
     for (const s of a.shares.pageShares) db.prepare('INSERT OR IGNORE INTO page_shares (owner_id, widget) VALUES (?, ?)').run(account, s.widget);

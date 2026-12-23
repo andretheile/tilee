@@ -1,8 +1,9 @@
-// The page behind a public link, /p/<token>: one widget, full size and
-// read-only, for anyone with the link and without a login. It names the owner by display name
+// The page behind a public link, /p/<token>: one widget, open and read-only, for anyone with the link
+// and without a login. It is as wide as an opened tile on a board, or wider where its maker gave it
+// most of the board's width, and as high as what it draws, up to the window. It names the owner by display name
 // only, follows the widget live, and says so as soon as the link stops working.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import type { PublicResponse, QueryAnswer, QueryParam } from '@tilee/hub/shared';
 import { askQuery, type Connection, type DataEntry, type DataSource } from '../client.ts';
 import { hubGet } from '../reach.ts';
@@ -14,7 +15,7 @@ import { StandardBackdrop } from './Backdrop.tsx';
 import { EmbedBody } from './Embed.tsx';
 import { HelpMark, PageFoot } from './Foot.tsx';
 import { AnsweredError, useVisitorStream, VisitorStatus } from './PageView.tsx';
-import { WidgetFrame } from './WidgetFrame.tsx';
+import { WidgetFrame, type FrameExtent } from './WidgetFrame.tsx';
 import { shownTitle } from '../tile-names.ts';
 
 /** The widget's data, as the page last heard it. */
@@ -49,6 +50,9 @@ class PublicData implements DataSource {
   }
 }
 
+/** From this many of the board's 12 columns on, a tile is one to be seen wide: a long chart, a table. */
+const WIDE_COLUMNS = 8;
+
 type PageState =
   | { kind: 'loading' }
   | { kind: 'ready'; info: PublicResponse }
@@ -61,6 +65,8 @@ export function PublicPage({ token }: { token: string }) {
   const [connection, setConnection] = useState<Connection>('connecting');
   const [fault, setFault] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  /** The frame that said how high what it draws is (its key), and that height; its full height until then. */
+  const [drawn, setDrawn] = useState<{ frame: string; height: number | null } | null>(null);
   const source = useMemo(() => new PublicData(token), [token]);
   const info = state.kind === 'ready' ? state.info : null;
   const tokens = useThemeTokens(info?.theme);
@@ -127,8 +133,12 @@ export function PublicPage({ token }: { token: string }) {
     );
   }
 
+  const embed = info.manifest.kind === 'embed';
+  const frame = `${info.revision}:${attempt}`;
+  const height = !embed && !fault && drawn?.frame === frame ? drawn.height : null;
+  const onExtent = (extent: FrameExtent) => setDrawn({ frame, height: extent.more ? null : extent.bottom });
   return (
-    <div className="public-page">
+    <div className="public-page" data-width={embed ? 'full' : info.manifest.size.w >= WIDE_COLUMNS ? 'wide' : undefined}>
       <header className="public-head">
         <span className="public-mark" aria-hidden="true">
           <BoardMark size={16} />
@@ -141,9 +151,15 @@ export function PublicPage({ token }: { token: string }) {
         <HelpMark />
       </header>
       <main className="public-main">
-        <article className="tile tile-public" data-state={fault ? 'error' : 'ok'} aria-label={t('{title}, shared by {name}', { title: shownTitle(info.manifest), name: info.owner.name })}>
+        <article
+          className="tile tile-public"
+          data-state={fault ? 'error' : 'ok'}
+          data-fit={height === null ? undefined : ''}
+          style={height === null ? undefined : ({ '--drawn-h': `${height}px` } as CSSProperties)}
+          aria-label={t('{title}, shared by {name}', { title: shownTitle(info.manifest), name: info.owner.name })}
+        >
           <div className="tile-body">
-            {info.manifest.kind === 'embed' ? (
+            {embed ? (
               <EmbedBody
                 embed={{ url: info.url, host: new URL(info.url).host, allowed: true }}
                 title={t('{title}, shared by {name}', { title: shownTitle(info.manifest), name: info.owner.name })}
@@ -171,7 +187,7 @@ export function PublicPage({ token }: { token: string }) {
               </div>
             ) : (
               <WidgetFrame
-                key={`${info.revision}:${attempt}`}
+                key={frame}
                 // The document knows its own name from the hub; a public answer names nothing else.
                 name=""
                 dataKey="public"
@@ -185,6 +201,8 @@ export function PublicPage({ token }: { token: string }) {
                 writesNeedGesture={false}
                 // Another account's widget: in use only after a press on its tile, also for a visitor without an account.
                 foreign
+                fit
+                onExtent={onExtent}
                 onFault={setFault}
                 onRuntimeError={() => {}}
               />

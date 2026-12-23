@@ -8,7 +8,7 @@ import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { listStarters, renderTolerant } from '../../gallery/render.mjs';
 import { runAdmin } from '../src/admin-commands.ts';
-import { answerPartsJson, answerPartsOf } from '../src/chat.ts';
+import { answerPartsJson, answerPartsOf, withoutContents } from '../src/chat.ts';
 import { isReservedHandle, LIBRARY_CONSENT_VERSION, RESERVED_HANDLES, type LibraryEntry, type LibraryEntryFull, type PreparedOffer } from '../src/shared/types.ts';
 import { removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
@@ -659,5 +659,18 @@ describe('a copy for others from the builder\'s chat', () => {
     expect(answerPartsOf(both)).toEqual({ offers: cards, prepared: ['tally', 'b', 'c'], changedOffered: ['clock'] });
     expect(answerPartsOf(JSON.stringify({ prepared: ['../x', 'ok'], changedOffered: 'clock' }))).toEqual({ prepared: ['ok'] });
     expect(answerPartsOf('not json')).toEqual({});
+    // What a run changed in tiles: only what is well formed, within the limits, and in no archive.
+    const names = ['a', 'b', 'c', 'd', 'x\u202ey', 'x'.repeat(41), 7];
+    const contents = [
+      { tile: '@bob/list', changes: { lists: [{ list: 'items', added: { count: 9, names }, removed: { count: 0, names: [] }, changed: 'no' }, 'no'], other: false, more: 1 }, stands: 'back' },
+      { tile: '../x', changes: null },
+      { tile: 'list', changes: 'no' },
+    ];
+    const written = [{ tile: '@bob/list', changes: { lists: [{ list: 'items', added: { count: 9, names: ['a', 'b', 'c'] } }], other: false } }, { tile: 'list', changes: null }];
+    expect(answerPartsOf(JSON.stringify({ contents }))).toEqual({ contents: written });
+    const stored = answerPartsJson({ offers: cards, contents: written });
+    expect(answerPartsOf(stored)).toEqual({ offers: cards, contents: written });
+    expect(withoutContents(stored)).toBe(JSON.stringify(cards));
+    expect(withoutContents(answerPartsJson({ contents: written }))).toBeNull();
   });
 });

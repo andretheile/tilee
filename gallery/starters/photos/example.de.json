@@ -1,0 +1,10 @@
+{
+  "example": true,
+  "album": { "title": "Sommer am See", "count": 48, "readAt": "@hour", "problem": null },
+  "photos": [
+    { "key": "lake", "day": "@today-120d", "caption": "Der erste Morgen am See" },
+    { "key": "sea", "day": "@today-112d", "caption": "Der letzte Abend am Meer" },
+    { "key": "hills", "day": "@today-104d", "caption": "Mit Oma hinauf in die Hügel" }
+  ],
+  "refreshedAt": "@hour"
+}

@@ -1,8 +1,8 @@
 // The template's reference todo widget (workspace-template/examples/todo) in a headless browser, against a
-// stand-in for the widget SDK (board.update, board.by and board.byMe). Two frames on the same data
+// stand-in for the widget SDK (board.update, board.by, board.byMe and board.fitRows). Two frames on the same data
 // are two people with edit rights on one shared list. The stand-in hub refuses a write that was
 // based on older data, and the stand-in board.update then calls fn again with the newer data, up to
-// 5 times. Each frame is the opened tile, with its whole list and its field.
+// 5 times, one change after the other as the SDK keeps their order. Each frame is the opened tile, with its whole list and its field.
 // 5 times. Playwright comes from the repository root; without its Chromium these tests are skipped.
 
 import fs from 'node:fs';
@@ -78,8 +78,21 @@ function sdk(config: FrameConfig): string {
       hub.setDataCalls++;
       return hub.write(hub.clone(value), undefined, cfg.user).then((r) => { if (!r.ok) throw new Error(r.message || r.code); });
     },
+    // In an opened tile the cover's list is hidden and nothing in it can be measured: the SDK fills in three rows at most.
+    fitRows(list, items, row, left) {
+      const shown = items.slice(0, 3);
+      list.replaceChildren(...shown.map((item, index) => row(item, index)));
+      if (left) left(items.length - shown.length);
+    },
   };
-  board.update = async (fn) => {
+  // As the SDK does: several changes at once keep their order, and one that fails does not hold up the next.
+  let turn = Promise.resolve();
+  board.update = (fn) => {
+    const done = turn.then(() => store(fn));
+    turn = done.catch(() => {});
+    return done;
+  };
+  const store = async (fn) => {
     if (cfg.readOnly) throw new Error('board.update: this widget is read-only here');
     let current = data === undefined ? null : data, base = updatedAt;
     for (let attempt = 0; attempt < 5; attempt++) {

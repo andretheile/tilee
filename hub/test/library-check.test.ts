@@ -72,6 +72,12 @@ describe('a clean copy', () => {
 });
 
 describe('every refusal of an offer, with its file and line', () => {
+  it('what a tile takes from a file that would print as something else; one line that shows what it is passes', () => {
+    const takes = (line: string) => faults(copy({ 'widget.json': JSON.stringify({ ...MANIFEST, takes: line }) }));
+    expect(takes('A photo of a meter, or the reading as a number')).toEqual([]);
+    expect(takes('A photo \u202eretem a fo')).toEqual([{ file: 'widget.json', line: null, reason: 'widget_json' }]);
+  });
+
   it('a string value of 12 or more characters of the owner\'s stored data, verbatim or as JSON writes it', () => {
     const data = { name: 'Grandma Ilse', city: 'Berlin', notes: ['call on Sunday "after lunch"'], nested: { deep: [{ secretPlace: 'Kastanienallee 12' }] } };
     const page = PAGE.replace('<p id="v">–</p>', '<p id="v">–</p>\n<p>Grandma Ilse</p>');

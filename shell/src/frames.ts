@@ -1,7 +1,7 @@
 // One message listener for all widget frames. A message is accepted only when its source is the
 // contentWindow of the frame the shell created for that widget.
 
-import type { QueryParam, WidgetToShellMessage } from '@tilee/hub/shared';
+import type { QueryParam, TileAskRequest, WidgetToShellMessage } from '@tilee/hub/shared';
 import { keyboardSeenAt } from './focus-guard.ts';
 
 type Handler = (message: WidgetToShellMessage) => void;
@@ -24,7 +24,8 @@ function parse(data: unknown): WidgetToShellMessage | null {
       if (!('base' in message)) return { type: 'board:set-data', id: message.id, data: message.data };
       const base = message.base;
       if (base !== null && (typeof base !== 'string' || base.length > 64)) return null;
-      return { type: 'board:set-data', id: message.id, data: message.data, base };
+      const after = typeof message.after === 'number' || typeof message.after === 'string' ? { after: message.after } : {};
+      return { type: 'board:set-data', id: message.id, data: message.data, base, ...after };
     }
     case 'board:error':
       return {
@@ -38,6 +39,12 @@ function parse(data: unknown): WidgetToShellMessage | null {
       return { type: 'board:open-link', url: message.url };
     case 'board:open':
       return { type: 'board:open' };
+    case 'board:file-drag':
+      return { type: 'board:file-drag' };
+    // The page's own keys, by name; any other is nobody's business here.
+    case 'board:key':
+      if (message.key !== 'Escape' && message.key !== 'Meta+K') return null;
+      return { type: 'board:key', key: message.key };
     case 'board:empty':
       if (typeof message.empty !== 'boolean') return null;
       return { type: 'board:empty', empty: message.empty };
@@ -46,7 +53,7 @@ function parse(data: unknown): WidgetToShellMessage | null {
       const { top, bottom, more } = message;
       if (typeof top !== 'number' || typeof bottom !== 'number' || typeof more !== 'boolean') return null;
       if (!Number.isFinite(top) || !Number.isFinite(bottom) || top < 0 || top > bottom || bottom > MAX_EXTENT) return null;
-      return { type: 'board:extent', top, bottom, more };
+      return { type: 'board:extent', top, bottom, more, cut: message.cut === true };
     }
     case 'board:query': {
       // A name and plain values. The hub checks the values against their kinds;
@@ -80,9 +87,36 @@ function parse(data: unknown): WidgetToShellMessage | null {
     case 'board:now':
       if (typeof message.id !== 'number' && typeof message.id !== 'string') return null;
       return { type: 'board:now', id: message.id, lines: message.lines };
+    case 'board:ask':
+      if (typeof message.id !== 'number' && typeof message.id !== 'string') return null;
+      return { type: 'board:ask', id: message.id, request: askRequest(message.request) };
     default:
       return null;
   }
+}
+
+const shortText = (value: unknown, max: number): value is string => typeof value === 'string' && value.length <= max;
+
+/**
+ * What a tile wants to ask, with its known parts only and each within its bounds; null when one is
+ * something else. It fills the page's window, where the person sees and changes all of it; its change
+ * is checked there (rules/item-change.ts), and the hub checks everything again.
+ */
+function askRequest(value: unknown): TileAskRequest | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const { text, answers, need, until, change } = value as Record<string, unknown>;
+  if (!shortText(text, 1000)) return null;
+  if (answers !== undefined && !(Array.isArray(answers) && answers.length <= 5 && answers.every((answer) => shortText(answer, 200)))) return null;
+  if (need !== undefined && need !== 'all' && !(typeof need === 'number' && Number.isInteger(need) && need >= 1 && need <= 30)) return null;
+  if (until !== undefined && until !== null && !shortText(until, 64)) return null;
+  if (change !== undefined && change !== null && (typeof change !== 'object' || Array.isArray(change))) return null;
+  return {
+    text,
+    ...(answers ? { answers: answers as string[] } : {}),
+    ...(need === undefined ? {} : { need: need as number | 'all' }),
+    ...(until ? { until: until as string } : {}),
+    ...(change ? { change } : {}),
+  };
 }
 
 function onMessage(event: MessageEvent): void {
@@ -137,6 +171,23 @@ export function pressedOn(frame: HTMLIFrameElement | null): boolean {
   const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
   if (!activation?.isActive) return false;
   return frame !== null && document.activeElement === frame;
+}
+
+/**
+ * A key of the page's own that was pressed in `frame` and that its tile did not use ('board:key'):
+ * the page gets it as if it had been pressed on the frame's element, so that whatever takes it
+ * elsewhere (the open chat, a folder's page, an opened tile's window) takes it here, in the same
+ * order. Only from the frame that has the keyboard. Escape goes on to the dialog the frame is in,
+ * whose own Escape the browser gives only to keys the page sees. The browser counts Escape as no
+ * action of the person's, any other key it does (pressedOn).
+ */
+export function keyFrom(frame: HTMLIFrameElement | null, key: 'Escape' | 'Meta+K'): void {
+  if (!frame || document.activeElement !== frame || !document.hasFocus()) return;
+  const escape = key === 'Escape';
+  if (!escape && !pressedOn(frame)) return;
+  const taken = !frame.dispatchEvent(new KeyboardEvent('keydown', { ...(escape ? { key } : { key: 'k', metaKey: true }), bubbles: true, cancelable: true }));
+  const dialog = frame.closest<HTMLDialogElement>('dialog[open]');
+  if (escape && !taken && dialog && dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
 }
 
 /**

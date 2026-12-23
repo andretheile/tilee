@@ -28,6 +28,8 @@ import { StandInProvisioner, type StandInJob } from './stand-in-provisioner.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 const MIN = 60_000;
+/** How long a request waits for the workspace here: one that waited took at least this long, one that did not less. */
+const WAKE_MS = 3000;
 const AFTER = 30 * MIN;
 const MEMORY = 1610612736;
 
@@ -51,7 +53,7 @@ async function startWorld(options: HubOptions = {}, config: Partial<HubConfig> =
     now,
     provisionSyncMs: 0,
     ...options,
-    sleepTimes: { tickMs: 0, youngMs: 0, wakeMs: 3000, retryMs: 5 * MIN, ...options.sleepTimes },
+    sleepTimes: { tickMs: 0, youngMs: 0, wakeMs: WAKE_MS, retryMs: 5 * MIN, ...options.sleepTimes },
     config: { ...ports, provisionerSocket: socket, sleepAfterMs: AFTER, sleepRefreshEveryMs: 60 * MIN, ...config },
   });
   await world.hub.start();
@@ -300,7 +302,7 @@ describe('falling asleep', () => {
     const res = await world.api('POST', '/api/agents/codex/login', { as: 'carol' });
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('workspace_offline');
-    expect(Date.now() - started).toBeLessThan(1000);
+    expect(Date.now() - started).toBeLessThan(WAKE_MS);
     expect(jobsOf('start', 'carol')).toHaveLength(0);
     // A workspace the server runs has no such field.
     expect(await status('alice')).not.toHaveProperty('ownMachine');
@@ -324,7 +326,7 @@ describe('sleeping off by default', () => {
     const res = await world.api('POST', '/api/agents/codex/login', { as: 'alice' });
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('workspace_offline');
-    expect(Date.now() - started).toBeLessThan(1000);
+    expect(Date.now() - started).toBeLessThan(WAKE_MS);
   });
 
   it('with SLEEP_AFTER=0 nothing falls asleep, and a workspace that slept is woken', async () => {
@@ -527,7 +529,7 @@ describe('races', () => {
     const sent = await world.api<PostMessageResponse>('POST', '/api/chat/messages', { as: 'alice', body: { text: 'Still here?', conversation: 'builder' } });
     expect(sent.status).toBe(202);
     // At once: the stop was taken back and the runner is there; nothing waits for the wake's time.
-    expect(Date.now() - started).toBeLessThan(1000);
+    expect(Date.now() - started).toBeLessThan(WAKE_MS);
     expect(state()).toBe('awake');
     expect((await nextTrigger('alice', 'agent-run')).prompt).toBe('Still here?');
     // The provisioner's late acceptance is refused: it never stops the workspace.

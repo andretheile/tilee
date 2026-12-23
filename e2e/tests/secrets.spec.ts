@@ -197,12 +197,37 @@ test.describe('secrets', () => {
     // The script failed for want of it: the one strip is the missing secret's, the script's own words are not on the tile.
     await runner.uploadRefreshStatus({ weather: { ok: false, lastRun: new Date().toISOString(), lastSuccess: null, nextRun: null, message: 'WEATHER_API_KEY is not set', missingSecrets: ['WEATHER_API_KEY'] } });
     const tile = page.locator(pinned('weather'));
-    await expect(tile.getByRole('note').locator('p')).toHaveText('The last run had no WEATHER_API_KEY.');
+    await expect(tile.getByRole('note').locator('p')).toHaveText('Weather needs a key to load its data.');
     await expect(tile.locator('.tile-refresh-error')).toHaveCount(1);
     await expect(tile.locator('pre')).toHaveCount(0);
     await expect(tile).not.toContainText('is not set');
-    await tile.getByRole('button', { name: 'Open Secrets' }).click();
+    await tile.getByRole('button', { name: 'Enter it' }).click();
     await expect(page.locator('dialog.settings-dialog [data-state="wanted"][data-name="WEATHER_API_KEY"]')).toBeVisible();
+  });
+
+  test('while a key the person entered is tried, the strip says so without a button, and goes once the run ends well', async ({ world }) => {
+    const { runner, page } = await ready(world, 'try');
+    await page.goto('/');
+    await expect(page.locator('.conn')).toHaveAttribute('data-connection', 'live');
+    const missing = { ok: false, lastRun: new Date().toISOString(), lastSuccess: null, nextRun: null, message: 'WEATHER_API_KEY is not set', missingSecrets: ['WEATHER_API_KEY'] };
+    await runner.uploadRefreshStatus({ weather: { ...missing, retrying: true } });
+    const tile = page.locator(pinned('weather'));
+    const strip = tile.locator('.tile-refresh-error');
+    await expect(strip).toHaveText('Trying again…');
+    await expect(strip).toHaveAttribute('role', 'status');
+    await expect(strip.getByRole('button')).toHaveCount(0);
+    // It ended and did not help: the strip asks again.
+    await runner.uploadRefreshStatus({ weather: missing });
+    await expect(strip.locator('p')).toHaveText('Weather needs a key to load its data.');
+    await runner.uploadRefreshStatus({ weather: { ...missing, retrying: true } });
+    await expect(strip).toHaveText('Trying again…');
+    await runner.uploadRefreshStatus({ weather: { ok: true, lastRun: new Date().toISOString(), lastSuccess: new Date().toISOString(), nextRun: null, message: '' } });
+    await expect(strip).toHaveCount(0);
+    // Nobody tries anything while the workspace is away: the strip asks for the key.
+    await runner.uploadRefreshStatus({ weather: { ...missing, retrying: true } });
+    await expect(strip).toHaveText('Trying again…');
+    await runner.disconnect();
+    await expect(strip.getByRole('button', { name: 'Enter it' })).toBeVisible();
   });
 
   test('in a tile two columns wide, at 1024 and beside the open chat, the strip stays inside the tile', async ({ world }) => {
@@ -221,7 +246,7 @@ test.describe('secrets', () => {
     await expect(strip).toHaveCount(1);
     const inside = async () => {
       const box = (await tile.boundingBox())!;
-      for (const part of [strip, strip.getByRole('button', { name: 'Open Secrets' })]) {
+      for (const part of [strip, strip.getByRole('button', { name: 'Enter it' })]) {
         const at = (await part.boundingBox())!;
         expect(at.x, 'starts inside the tile').toBeGreaterThanOrEqual(box.x);
         expect(at.x + at.width, 'ends inside the tile').toBeLessThanOrEqual(box.x + box.width + 0.5);
@@ -233,8 +258,8 @@ test.describe('secrets', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await openChat(page);
     await inside();
-    await expect(strip).toHaveAttribute('title', 'The last run had no WEATHER_API_KEY.');
-    await expect(strip.getByRole('button', { name: 'Open Secrets' })).toBeVisible();
+    await expect(strip).toHaveAttribute('title', 'Not entered yet: WEATHER_API_KEY');
+    await expect(strip.getByRole('button', { name: 'Enter it' })).toBeVisible();
   });
 });
 
@@ -331,9 +356,8 @@ test.describe('push addresses', () => {
     await page.goto('/');
     const tile = page.locator(pinned('weather'));
     await tile.hover();
-    await tile.getByRole('button', { name: 'More for Weather' }).click();
     // In the tile's history, at its foot.
-    await page.getByRole('menuitem', { name: 'History' }).click();
+    await (await tileMenuEntry(tile, 'History')).click();
     await page.getByRole('dialog', { name: /^History of / }).getByRole('button', { name: 'Push address' }).click();
     const dialog = page.getByRole('dialog', { name: 'Push address of “Weather”' });
     await expect(dialog.getByText('This tile has no push address.')).toBeVisible();
@@ -353,9 +377,8 @@ test.describe('push addresses', () => {
     await expect(frame(page, 'weather').locator('#temp')).toHaveText('21');
     await dialog.getByRole('button', { name: 'Done' }).click();
     await tile.hover();
-    await tile.getByRole('button', { name: 'More for Weather' }).click();
     // In the tile's history, at its foot.
-    await page.getByRole('menuitem', { name: 'History' }).click();
+    await (await tileMenuEntry(tile, 'History')).click();
     await page.getByRole('dialog', { name: /^History of / }).getByRole('button', { name: 'Push address' }).click();
     await expect(dialog.getByTestId('push-used')).toHaveText(/^Last used just now\. Made just now\.$/);
 
@@ -372,9 +395,8 @@ test.describe('push addresses', () => {
     await page.goto('/');
     const tile = page.locator(pinned('fresh'));
     await tile.hover();
-    await tile.getByRole('button', { name: 'More for Fresh' }).click();
     // In the tile's history, at its foot.
-    await page.getByRole('menuitem', { name: 'History' }).click();
+    await (await tileMenuEntry(tile, 'History')).click();
     await page.getByRole('dialog', { name: /^History of / }).getByRole('button', { name: 'Push address' }).click();
     const dialog = page.getByRole('dialog', { name: 'Push address of “Fresh”' });
     await dialog.getByRole('button', { name: 'Make a push address' }).click();

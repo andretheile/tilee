@@ -240,7 +240,10 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     const id = c.get('user');
     const user = server.accounts.user(id);
     if (!user) return apiError(c, 401, 'not_signed_in', 'sign in first');
-    if (timezone && server.accounts.setTimezone(id, timezone)) server.routines.timezoneChanged(id);
+    if (timezone && server.accounts.setTimezone(id, timezone)) {
+      server.routines.timezoneChanged(id);
+      server.fits.changed(id);
+    }
     if (language) server.accounts.setLanguage(c.get('actor') || id, language, body.ifNone === true);
     return c.json(me(user, c.get('actor')));
   });
@@ -715,12 +718,12 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (user instanceof Response) return user;
     const provisioning = server.provisioning;
     if (!provisioning || effectiveWorkspaceMode(config) !== 'hybrid') {
-      return apiError(c, 409, 'managed_unavailable', 'this server does not offer managed workspaces; connect your own workspace instead');
+      return apiError(c, 409, 'managed_unavailable', 'this server makes no workspaces; you can run one on your own computer instead');
     }
     const result = provisioning.request(user.id, config.maxWorkspaces);
     if (!result.ok) {
       if (result.reason === 'no_places_left') {
-        return apiError(c, 409, 'no_places_left', 'all managed workspace slots are currently full; connect your own workspace instead');
+        return apiError(c, 409, 'no_places_left', 'every place for a workspace on this server is taken; you can run one on your own computer instead');
       }
       if (result.reason === 'not_hub') {
         return apiError(c, 409, 'already_has_workspace', 'this account has a workspace already: disconnect your own workspace first');

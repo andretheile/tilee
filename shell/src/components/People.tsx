@@ -10,7 +10,7 @@
 // shown with what it keeps, and, for a page someone else wrote, who wrote it by the hub's own record.
 
 import { useEffect, useId, useState } from 'react';
-import type { AccountUser, PageAuthor, PeopleAnswer, TilePeople } from '@tilee/hub/shared';
+import type { AccountUser, AskStop, PageAuthor, PeopleAnswer, TilePeople } from '@tilee/hub/shared';
 import { errorSentence, type BoardClient, type ClientState, type MarkNoticeState } from '../client.ts';
 import { fullTime, linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
@@ -74,7 +74,7 @@ export function PeopleStep({ title, owner, myName, info, onAnswer }: StepProps) 
                 : t('This tile is {owner}’s (@{handle}). It would show your name to {owner}.', { owner: owner.name, handle: owner.id })
               : rest > 0
                 ? t('This is your tile. It would show your name to the one person you share it with.|This is your tile. It would show your name to the {n} people you share it with.', { n: rest })
-                : t('This is your tile. It would show your name to the people on the lists you share it with.')}{' '}
+                : t('This is your tile. It would show your name to the people you share it with by name.')}{' '}
             {myName
               ? t('It would be given the name you chose, “{name}”, and an id of this tile alone, never your handle.', { name: myName })
               : t('It would be given the name you chose, and an id of this tile alone, never your handle.')}{' '}
@@ -109,9 +109,9 @@ export function PeopleStep({ title, owner, myName, info, onAnswer }: StepProps) 
 }
 
 interface SwitchProps {
-  /** The tile's people besides the owner, by the lists chosen now. */
+  /** The tile's people besides the owner: named one by one, or on the lists chosen now. */
   people: number;
-  /** Whether it is shared with a list now. */
+  /** Whether it is shared with somebody by name now, alone or on a list. */
   listed: boolean;
   /** Whether it is shared with everyone on the server now, which the switch does not go with. */
   everyone: boolean;
@@ -139,7 +139,7 @@ export function PeopleSwitch({ people, listed, everyone, author, on, disabled, o
             </span>
             <span className="share-option-text">
               <span className="share-option-name">{t('Let this tile know the people it is shared with')}</span>
-              <span className="share-option-meta">{t('Only the people on the lists you share it with, and you')}</span>
+              <span className="share-option-meta">{t('Only the people you share it with by name, alone or on a list, and you')}</span>
             </span>
           </label>
         </li>
@@ -152,9 +152,9 @@ export function PeopleSwitch({ people, listed, everyone, author, on, disabled, o
       <p className="share-hint" data-testid="people-author">
         {author ? authorSentence(author) : t('Your own builder wrote its page. A tile’s page can pass on what it knows.')}
       </p>
-      {!on && !listed && <p className="share-hint">{t('Share it with a list first: it knows only people named on a list.')}</p>}
+      {!on && !listed && <p className="share-hint">{t('Share it with someone first: it knows only people it is shared with by name.')}</p>}
       {everyone && <p className="share-hint">{t('It is shared with everyone on this server. A tile that knows its people is shared with people by name only.')}</p>}
-      {tooMany && <p className="share-hint">{t('Its lists name {n} people besides you; a tile knows at most 30 people, you included.', { n: people })}</p>}
+      {tooMany && <p className="share-hint">{t('It is shared with {n} people by name; a tile knows at most 30 people, you included.', { n: people })}</p>}
     </section>
   );
 }
@@ -162,8 +162,10 @@ export function PeopleSwitch({ people, listed, everyone, author, on, disabled, o
 /** Every answer the person gave, and their own marks there, in the settings, each to change at any time. */
 export function PeopleSettings({ state, client }: { state: ClientState; client: BoardClient }) {
   const headId = useId();
+  const stopsId = useId();
   useEffect(() => {
     void client.loadPeopleAnswers();
+    void client.loadAskStops();
   }, [client]);
   const answers = state.peopleAnswers;
   if (!answers) return <p className="share-hint settings-body">{t('Loading…')}</p>;
@@ -186,7 +188,59 @@ export function PeopleSettings({ state, client }: { state: ClientState; client: 
           </ul>
         )}
       </section>
+      <section className="settings-section" aria-labelledby={stopsId} data-testid="ask-stops">
+        <h3 className="settings-heading" id={stopsId}>
+          {t('No more questions')}
+        </h3>
+        <p className="field-hint">{t('People who share a tile with you can ask you something about it. Where you said “No more questions”, it stands here.')}</p>
+        {!state.askStops ? (
+          <p className="field-hint">{t('Loading…')}</p>
+        ) : state.askStops.length === 0 ? (
+          <p className="field-hint">{t('You have stopped no questions.')}</p>
+        ) : (
+          <ul className="secret-rows people-rows">
+            {state.askStops.map((stop) => (
+              <StopRow key={stop.id} stop={stop} client={client} />
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
+  );
+}
+
+/** A tile or a person the user wants no questions from, and the way back. */
+function StopRow({ stop, client }: { stop: AskStop; client: BoardClient }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const name = stop.tile ? (stop.tile.title ? t('The tile “{title}”', { title: stop.tile.title }) : t('A tile no longer shared with you')) : (stop.person ?? '');
+  const allow = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await client.unstopAsks(stop.id);
+    } catch (failure) {
+      setError(errorSentence(failure));
+      setBusy(false);
+    }
+  };
+  return (
+    <li className="secret-row people-row" data-stop={stop.id}>
+      <div className="secret-head">
+        <span className="secret-name">{name}</span>
+        <span className="secret-actions">
+          <button type="button" className="button button-small" disabled={busy} aria-label={t('Allow questions again: {name}', { name })} onClick={() => void allow()}>
+            {busy && <SpinnerIcon size={12} />} {t('Allow again')}
+          </button>
+        </span>
+      </div>
+      {stop.tile && <p className="secret-meta">{t('Shared by {name}', { name: stop.tile.owner })}</p>}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+    </li>
   );
 }
 

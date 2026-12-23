@@ -215,13 +215,18 @@ describe('lists', () => {
     expect(lists.owned[0]?.members).toEqual([{ id: 'bob', name: 'Bob Example' }]);
   });
 
-  it('show their members to the owner only; a member sees the list and its owner', async () => {
+  it('show their members and their name to the owner only; a member sees whose list it is and what it shows them', async () => {
     const list = await createList('alice', 'Family');
     await addMember('alice', list, 'bob');
     await addMember('alice', list, 'carol');
-    const bob = (await api<ListsResponse>('GET', '/api/lists', { as: 'bob' })).body;
-    expect(bob).toEqual({ owned: [], memberOf: [{ id: list, name: 'Family', owner: { id: 'alice', name: 'Alice Example' } }] });
-    expect(JSON.stringify(bob)).not.toContain('carol');
+    const owner = { id: 'alice', name: 'Alice Example' };
+    const bob = await api<ListsResponse>('GET', '/api/lists', { as: 'bob' });
+    expect(bob.body).toEqual({ owned: [], memberOf: [{ id: list, owner, tiles: [] }] });
+    expect(bob.text).not.toContain('carol');
+    await share('alice', 'todo', [list]);
+    const after = await api<ListsResponse>('GET', '/api/lists', { as: 'bob' });
+    expect(after.body.memberOf).toEqual([{ id: list, owner, tiles: [{ ref: '@alice/todo', title: 'Todo' }] }]);
+    expect(after.text).not.toContain('Family');
   });
 
   it("answer 404 for another user's list on every path, exactly like a list that does not exist", async () => {
@@ -540,8 +545,8 @@ describe('what others share', () => {
 
     const bob = await sharedList('bob');
     expect(bob.map((w) => [w.ref, w.via])).toEqual([
-      ['@alice/notes', ['list:Family', 'instance']],
-      ['@alice/todo', ['list:Family']],
+      ['@alice/notes', ['list', 'instance']],
+      ['@alice/todo', ['list']],
     ]);
     const todo = bob[1]!;
     expect(todo).toMatchObject({ owner: { id: 'alice', name: 'Alice Example' }, name: 'todo', manifest: { title: 'Todo' } });
@@ -568,7 +573,7 @@ describe('what others share', () => {
         name: 'todo',
         manifest: expect.objectContaining({ title: 'Todo' }),
         revision: expect.any(String),
-        via: ['list:Family'],
+        via: ['list'],
         access: 'view',
       },
     ]);
@@ -798,7 +803,8 @@ describe('references on a board', () => {
       manifest: expect.objectContaining({ title: 'Todo' }),
       revision: expect.any(String),
       url: expect.stringMatching(/^http:\/\/localhost:4401\/s\/[A-Za-z0-9_-]+\/$/),
-      shared: { owner: { id: 'alice', name: 'Alice Example' }, via: ['list:Family'], access: 'view' },
+      shared: { owner: { id: 'alice', name: 'Alice Example' }, via: ['list'], access: 'view' },
+      news: { on: true },
     });
     expect(shared?.refresh).toBeUndefined();
     expect((await doc(shared!.url)).status).toBe(200);
@@ -897,12 +903,14 @@ describe('events', () => {
     await stream.waitFor((e) => e.event === 'shared');
   });
 
-  it('about a renamed or deleted list reach its members', async () => {
+  it('about a renamed list reach its owner alone: its members never learn its name, or that it changed', async () => {
     const list = await familyWithBob();
     const bob = listen('bob');
+    const alice = listen('alice');
     await api('PATCH', `/api/lists/${list}`, { as: 'alice', body: { name: 'Family and friends' } });
-    expect(bob.map((e) => e.event).sort()).toEqual(['notices', 'shared', 'shares']);
-    expect((await sharedList('bob'))[0]?.via).toEqual(['list:Family and friends']);
+    expect(alice.map((e) => e.event)).toEqual(['shares']);
+    expect(bob).toEqual([]);
+    expect((await sharedList('bob'))[0]?.via).toEqual(['list']);
   });
 });
 

@@ -156,8 +156,8 @@ describe('the owes starter on a board', () => {
       await board.shell(() => window.fakeShell.hold(true));
       await board.locator('w').locator('.settle').nth(0).click();
       await board.locator('w').locator('.settle').nth(1).click();
-      // One write is on its way, the other waits in the frame behind it.
-      await until(async () => (await board.shell(() => window.fakeShell.queued())) === 1, { message: 'one write on its way' });
+      // Both writes are with the board, the second made of the first.
+      await until(async () => (await board.shell(() => window.fakeShell.queued())) === 2, { message: 'both writes on their way' });
       await board.shell(() => window.fakeShell.release());
       await until(async () => (await board.stored()).settlements.length === 2, { message: 'both payments stored' });
       assert.deepEqual((await board.stored()).settlements.map((x) => `${x.from}>${x.to} ${x.amount}`).sort(), ['ben>ann 10', 'cy>ann 10']);

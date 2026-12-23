@@ -2,15 +2,17 @@
 // serves it (the SDK put in, the same policy), framed by a page of the board's origin. Without
 // Playwright's Chromium it is skipped.
 
+import fs from 'node:fs';
 import { chromium, type Browser, type Frame } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { injectSdk, sdkScriptTag } from '../src/sdk.ts';
-import { DEFAULT_THEME, themeTokenSet } from '../src/shared/theme.ts';
+import { themeBase, themeTokenSet } from '../src/shared/theme.ts';
 import { widgetCsp } from '../src/widget-server.ts';
 
 const BOARD = 'http://board.test';
 const TILES = 'http://tiles.test';
-const tokens = themeTokenSet(DEFAULT_THEME);
+// A style that draws nothing of its own in the tiles: what shows is the base.
+const tokens = themeTokenSet(themeBase('calm'));
 
 let browser: Browser | null = null;
 
@@ -23,7 +25,7 @@ afterAll(async () => {
 });
 
 /** The frame of a tile whose page is `html`, as the board shows it, in `view` when one is told. */
-async function tile(html: string, view?: string): Promise<Frame> {
+async function tile(html: string, view?: string, look?: string): Promise<Frame> {
   const page = await browser!.newPage();
   const hash = view ? `#view=${view}` : '';
   await page.route(`${BOARD}/`, (route) => route.fulfill({ contentType: 'text/html', body: `<!doctype html><iframe src="${TILES}/w/plain${hash}" sandbox="allow-scripts allow-forms" width="400" height="300"></iframe>` }));
@@ -31,7 +33,7 @@ async function tile(html: string, view?: string): Promise<Frame> {
     route.fulfill({
       contentType: 'text/html',
       headers: { 'Content-Security-Policy': widgetCsp(BOARD, TILES) },
-      body: injectSdk(html, sdkScriptTag({ name: 'plain', shellOrigin: BOARD, theme: tokens })),
+      body: injectSdk(html, sdkScriptTag({ name: 'plain', shellOrigin: BOARD, theme: tokens }).replace('({"name":"plain"', `({${look ? `"look":${JSON.stringify(look)},` : ''}"name":"plain"`)),
     }),
   );
   await page.goto(`${BOARD}/`);
@@ -81,6 +83,141 @@ describe('the base a tile gets', () => {
     );
     expect(await computed(frame, [['body', 'font-size'], ['.t-chip', 'font-size'], ['.t-button', 'border-radius']])).toEqual(['15px', '20px', '2px']);
     await frame.page().close();
+  });
+});
+
+describe('a box to tick', () => {
+  it('shows its tick by aria-checked or aria-pressed, its own or the button\'s around it, and is flat where it cannot be pressed', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const frame = await tile(
+      '<!doctype html><html><head><meta charset="utf-8"></head><body>' +
+        '<button id="open" class="t-check" role="checkbox" aria-checked="false" aria-label="a"></button>' +
+        '<button id="done" class="t-check" role="checkbox" aria-checked="true" aria-label="b"></button>' +
+        '<button id="row" role="checkbox" aria-checked="true"><span id="in" class="t-check"></span>c</button>' +
+        '<button id="flat" class="t-check" aria-pressed="false" aria-label="d" disabled></button><p id="ready"></p></body></html>',
+    );
+    const drawn = (id: string) =>
+      frame.evaluate(`(() => { const e = document.getElementById(${JSON.stringify(id)}); const s = getComputedStyle(e); return [s.backgroundColor !== 'rgba(0, 0, 0, 0)', s.borderTopColor !== 'rgba(0, 0, 0, 0)', getComputedStyle(e, '::before').visibility, e.offsetWidth]; })()`);
+    expect(await drawn('open')).toEqual([false, true, 'hidden', 18]);
+    expect(await drawn('done')).toEqual([true, true, 'visible', 18]);
+    expect(await drawn('in')).toEqual([true, true, 'visible', 18]);
+    expect(await drawn('flat')).toEqual([false, false, 'hidden', 18]);
+    await frame.page().close();
+  });
+});
+
+describe('a list on the cover with as many rows as fit (board.fitRows)', () => {
+  // A line of 20 pixels, rows of 20, a line that says how many are left out, and 10 pixels of padding, in a frame of 300.
+  const page = (count: number, css = '') =>
+    `<!doctype html><html><head><meta charset="utf-8"><style>html, body { margin: 0; height: 100%; } body { box-sizing: border-box; padding: 10px; } p, li { margin: 0; height: 20px; } ul { margin: 0; padding: 0; list-style: none; } ${css}</style></head>` +
+    '<body><p>Things</p><div id="box"><ul id="list"></ul></div><p id="more"></p><p id="ready" hidden></p><script>' +
+    'let made = 0; const more = document.getElementById("more");' +
+    `const draw = (n) => board.fitRows(document.getElementById("list"), Array.from({ length: n }, (_, i) => i), (item, index) => { made += 1; const li = document.createElement("li"); li.textContent = item + ":" + index; return li; }, (left) => { more.hidden = left === 0; more.textContent = "+ " + left; });` +
+    `draw(${count});</script></body></html>`;
+  const shown = (frame: Frame) => frame.evaluate('[document.querySelectorAll("li").length, document.getElementById("more").hidden ? "" : document.getElementById("more").textContent]');
+  const sized = (frame: Frame, height: number) => frame.page().evaluate(`document.querySelector('iframe').height = ${height}`);
+
+  it('fills the frame, says how many are left out, and follows the frame\'s height without making a row twice', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const frame = await tile(page(30), 'cover');
+    // 280 pixels: the line, 12 rows and "+ 18".
+    expect(await shown(frame)).toEqual([12, '+ 18']);
+    expect(await frame.evaluate('document.querySelector("li:last-child").textContent')).toBe('11:11');
+    await sized(frame, 200);
+    await expect.poll(() => shown(frame)).toEqual([7, '+ 23']);
+    await sized(frame, 300);
+    await expect.poll(() => shown(frame)).toEqual([12, '+ 18']);
+    // The row tried and taken off again is kept for the next time.
+    expect(await frame.evaluate('made')).toBe(13);
+    // Too low for more than one, there is one; folded away, the rows stay as they are.
+    await sized(frame, 40);
+    await expect.poll(() => shown(frame)).toEqual([1, '+ 29']);
+    await sized(frame, 0);
+    await frame.page().waitForTimeout(100);
+    expect(await shown(frame)).toEqual([1, '+ 29']);
+    await frame.page().close();
+  });
+
+  it('shows them all where they fit, fewer items the next time, and says nothing is left out', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const frame = await tile(page(13), 'cover');
+    // Without the line for the rest there is room for one more.
+    expect(await shown(frame)).toEqual([13, '']);
+    await frame.evaluate('draw(2)');
+    expect(await shown(frame)).toEqual([2, '']);
+    await frame.evaluate('draw(0)');
+    await sized(frame, 200);
+    await frame.page().waitForTimeout(100);
+    expect(await shown(frame)).toEqual([0, '']);
+    await frame.page().close();
+  });
+
+  it('measures a list in a part that scrolls, and at the board\'s larger text; a list nobody sees gets three', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const within = await tile(page(30, 'body { display: flex; flex-direction: column; } #box { flex: 1; min-height: 0; overflow-y: auto; }'), 'cover');
+    expect(await shown(within)).toEqual([12, '+ 18']);
+    await within.page().evaluate(`document.querySelector('iframe').contentWindow.postMessage(${JSON.stringify({ type: 'board:theme', theme: { ...tokens.light, zoom: 1.5 } })}, '*')`);
+    // 200 of the page's own pixels in the frame's 300.
+    await expect.poll(() => shown(within)).toEqual([7, '+ 23']);
+    await within.page().close();
+    // The same where the page itself is as high as the frame.
+    const plain = await tile(page(30), 'cover');
+    await plain.page().evaluate(`document.querySelector('iframe').contentWindow.postMessage(${JSON.stringify({ type: 'board:theme', theme: { ...tokens.light, zoom: 1.5 } })}, '*')`);
+    await expect.poll(() => shown(plain)).toEqual([7, '+ 23']);
+    await plain.page().close();
+    const unseen = await tile(page(30, '#box { display: none; }'), 'cover');
+    expect(await shown(unseen)).toEqual([3, '+ 27']);
+    await unseen.page().close();
+  });
+});
+
+describe('the look a tile is drawn in', () => {
+  const page =
+    '<!doctype html><html><head><meta charset="utf-8"><style>.own { border-radius: 2px; }</style></head>' +
+    '<body><span class="t-chip">3</span><span class="t-chip own">4</span><span id="word" style="font: 40px \'Example Mono\', serif">iiiiWWWW</span><p id="ready"></p></body></html>';
+  const look = '@layer board { .t-chip { border-radius: 5px; } }';
+  const corners = (frame: Frame) => computed(frame, [['.t-chip', 'border-radius'], ['.own', 'border-radius']]);
+  /** What the board's page posts to its frame. */
+  const post = (frame: Frame, message: object) => frame.page().evaluate(`document.querySelector('iframe').contentWindow.postMessage(${JSON.stringify(message)}, '*')`);
+
+  it('comes after the base and before the tile\'s own rules, and goes with the next look', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const frame = await tile(page, undefined, look);
+    expect(await corners(frame)).toEqual(['5px', '2px']);
+    await post(frame, { type: 'board:theme', theme: tokens.dark, look: '@layer board { .t-chip { border-radius: 0; } }' });
+    await expect.poll(() => corners(frame)).toEqual(['0px', '2px']);
+    // An older page of the board says nothing of a look: the tile keeps the one it has.
+    await post(frame, { type: 'board:theme', theme: { ...tokens.dark, fg: '#123456' } });
+    await expect.poll(() => computed(frame, [['html', '--board-fg']])).toEqual(['#123456']);
+    expect(await corners(frame)).toEqual(['0px', '2px']);
+    await post(frame, { type: 'board:theme', theme: tokens.light, look: '' });
+    await expect.poll(() => corners(frame)).toEqual(['999px', '2px']);
+    await frame.page().close();
+  });
+
+  it('gets its fonts as bytes, which the policy lets it load from nowhere; without them, or with a broken one, the next font shows', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const width = (frame: Frame) => frame.evaluate('document.getElementById("word").offsetWidth') as Promise<number>;
+    const send = (frame: Frame, bytes: number[]) =>
+      frame.page().evaluate(
+        `document.querySelector('iframe').contentWindow.postMessage({ type: 'board:fonts', fonts: [{ family: 'Example Mono', weight: '100 800', data: new Uint8Array(${JSON.stringify(bytes)}).buffer }] }, '*')`,
+      );
+    const file = [...fs.readFileSync(new URL('../../shell/src/fonts/jetbrains-mono-latin.woff2', import.meta.url))];
+
+    const frame = await tile(page);
+    const without = await width(frame);
+    await send(frame, file);
+    // A fixed width for every letter: 8 of 24 pixels.
+    await expect.poll(() => width(frame)).toBe(192);
+    expect(without).not.toBe(192);
+    await frame.page().close();
+
+    const other = await tile(page);
+    await send(other, [1, 2, 3]);
+    await post(other, { type: 'board:theme', theme: tokens.dark, look });
+    await expect.poll(() => corners(other)).toEqual(['5px', '2px']);
+    expect(await width(other)).toBe(without);
+    await other.page().close();
   });
 });
 
@@ -360,18 +497,47 @@ describe('the band a cover draws in', () => {
     await page.close();
   });
 
-  it('agrees with the frame\'s pixels under the board\'s font size (the root\'s zoom), and says nothing of an opened tile', async (ctx) => {
+  it('says `cut` in a frame of one line whose page has no form that fits it, and never in a higher one', async (ctx) => {
+    if (!browser) return ctx.skip();
+    const css = 'body { padding: 0; } p { margin: 0; line-height: 20px; } @media (max-height: 100px) { .more { display: none; } }';
+    const oneLine = async (html: string, height = 54) => {
+      const { page, extents } = await framed(html, tokens.light, async (p) => {
+        await p.route(`${BOARD}/`, (route) => route.fulfill({ contentType: 'text/html', body: board.replace('height="300"', `height="${height}"`).replace('<script>', `<script>window.theme = ${JSON.stringify(tokens.light)};`) }));
+      });
+      await expect.poll(async () => (await extents()).length).toBeGreaterThan(0);
+      const { cut } = (await extents()).at(-1)! as { cut?: boolean };
+      await page.close();
+      return cut;
+    };
+    const lines = (n: number, attributes = '') => `<p${attributes}>line</p>`.repeat(n);
+    expect(await oneLine(cover(css, `<p>12 things</p>${lines(5, ' class="more"')}`))).toBe(false);
+    expect(await oneLine(cover(css, lines(5)))).toBe(true);
+    // One line of a longer text shows, by the page's own clamp: that is a form of one line.
+    expect(await oneLine(cover(`${css} div { height: 20px; overflow: hidden; }`, `<div>${lines(5)}</div>`))).toBe(false);
+    // Nothing drawn says nothing; a tile that fills its frame is asked too.
+    expect(await oneLine(cover(css, ''))).toBe(true);
+    expect(await oneLine(cover(css, lines(5)).replace('<body>', '<body class="t-fill">'))).toBe(true);
+    expect(await oneLine(cover(css, lines(30)), 300)).toBe(false);
+  });
+
+  it('agrees with the frame\'s pixels under the board\'s font size (the root\'s zoom), and says nothing of an opened tile unless its page asks (`fit`)', async (ctx) => {
     if (!browser) return ctx.skip();
     // zoom 1.5: the 20 pixels of a line are 30, the padding 15.
     const { page, last } = await framed(cover('p { margin: 0; height: 20px; background: #ddd; }', '<p></p>'), { ...tokens.light, zoom: 1.5 });
     await expect.poll(last).toEqual({ top: 0, bottom: 60, more: false });
     await page.close();
-    const open = await framed(cover('p { margin: 0; height: 20px; background: #ddd; }', '<p></p>'), tokens.light, async (p) => {
-      await p.route(`${BOARD}/`, (route) => route.fulfill({ contentType: 'text/html', body: board.replace('#view=cover', '#view=open').replace('<script>', `<script>window.theme = ${JSON.stringify(tokens.light)};`) }));
-    });
+    const opened = (init: string) =>
+      framed(cover('p { margin: 0; height: 20px; background: #ddd; }', '<p></p>'), tokens.light, async (p) => {
+        await p.route(`${BOARD}/`, (route) => route.fulfill({ contentType: 'text/html', body: board.replace('#view=cover', '#view=open').replace('readOnly: false', init).replace('<script>', `<script>window.theme = ${JSON.stringify(tokens.light)};`) }));
+      });
+    const open = await opened('readOnly: false');
     await expect.poll(async () => ((await open.page.evaluate('window.said')) as { type: string }[]).some((m) => m.type === 'board:empty')).toBe(true);
     await open.page.waitForTimeout(400);
     expect(await open.extents()).toEqual([]);
     await open.page.close();
+    // The page of a public link shows the opened tile as high as what it draws.
+    const fits = await opened('readOnly: false, fit: true');
+    await expect.poll(fits.last).toEqual({ top: 0, bottom: 40, more: false });
+    await fits.page.close();
   });
 });

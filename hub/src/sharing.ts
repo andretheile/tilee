@@ -1,13 +1,22 @@
 // Lists, audiences, public links and the audience log, kept in
 // hub.sqlite next to the accounts.
 //
+// A tile is shared by name in two ways: with a list, whose members see it, and with one person, by
+// their handle (person_shares), who needs no list. A share with a person is a row of its own, not a list
+// of one: whatever reads lists (the lists page, "view as", the limits on lists, their names) knows
+// nothing of it, and it has no name that could reach anybody. listPeople() is everyone of both ways.
+//
+// What a list is called is its owner's alone. `via` says that a visitor sees a tile through a list, never
+// which, and `memberOf` names nobody but the owner.
+//
 // Every method takes the acting user as its first argument, and the caller has it from the session
 // or the workspace token, never from the request. A list id or a widget name from a request only
 // ever narrows a lookup that is already keyed by that user, so another user's list behaves exactly
 // like one that does not exist. `admission` is the only place that decides whether a visitor may
 // see someone else's widget, and whether they may change its data: a
 // signed-in user, somebody who is not signed in (a page), or the stand-in the
-// owner's "view as" uses. shares.ts adds the published snapshot to it.
+// owner's "view as" uses. shares.ts adds the published snapshot to it. Single notes that a person shows
+// to others are none of this: entry-shares.ts keeps and decides them.
 //
 // The admin CLI opens the same database from another process, so every multi-step change runs in
 // an IMMEDIATE transaction.
@@ -17,11 +26,22 @@ import type { DatabaseSync } from 'node:sqlite';
 import { transaction } from './accounts.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import { say, storedSaid, type Sentence } from './said.ts';
-import { isReservedHandle, type ListsResponse, type OwnedList, type ShareAccess, type ShareLogEntry } from './shared/types.ts';
+import {
+  isReservedHandle,
+  widgetRef,
+  type AccountUser,
+  type EndedShare,
+  type OwnedList,
+  type ShareAccess,
+  type SharedTitle,
+  type ShareLogEntry,
+} from './shared/types.ts';
 
 export const LIST_NAME_MAX = 40;
 export const LIST_MAX_MEMBERS = 50;
 export const LISTS_PER_USER = 20;
+/** The most people one tile is shared with one by one: as many as a list holds. */
+export const PERSONS_PER_TILE = LIST_MAX_MEMBERS;
 export const SHARE_LOG_MAX = 200;
 const LIST_ID_PATTERN = /^[A-Za-z0-9_-]{16}$/;
 export const PUBLIC_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -29,7 +49,16 @@ export const PUBLIC_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 /** How a share appears in `via`. */
 const VIA_INSTANCE = 'instance';
 export const VIA_PAGE = 'page';
-const viaList = (name: string): string => `list:${name}`;
+/** Through a list of the owner's; never its name, which only the owner knows. */
+const VIA_LIST = 'list';
+/** Shared with this person, without a list. */
+const VIA_PERSON = 'person';
+
+/**
+ * Whether somebody admitted by `via` may be told who changed a tile: by name or as a user of the server,
+ * not by its owner's page alone.
+ */
+export const namesTold = (via: readonly string[]): boolean => via.some((way) => way !== VIA_PAGE);
 
 /**
  * Who looks. Every read of someone else's widget names one:
@@ -55,6 +84,8 @@ export interface PublicLinkRecord {
 
 export interface AudienceRecord {
   lists: { id: string; name: string; access: ShareAccess }[];
+  /** The people it is shared with one by one, by name. */
+  persons: { id: string; name: string; access: ShareAccess }[];
   /** Everyone on this server, and what they may do; false when it is not shared with them. */
   instance: false | ShareAccess;
   /** Always view-only, like "on my page". */
@@ -65,9 +96,9 @@ export interface AudienceRecord {
 
 /**
  * Why and how a visitor sees someone else's widget. `via` are the
- * ways in; `access` is `edit` only for a signed-in user whom a list or "everyone on this server"
- * with edit admits; `named` says whether names of editors may be shown to this visitor: only to
- * those who see it through a list or as users of the server, never on a page alone.
+ * ways in; `access` is `edit` only for a signed-in user whom a share with them, a list or "everyone
+ * on this server" with edit admits; `named` says whether names of editors may be shown to this visitor: only to
+ * those it is shared with by name or as users of the server, never on a page alone.
  */
 interface Admission {
   via: string[];
@@ -83,6 +114,15 @@ interface AudienceList {
 
 type CreateListResult = { ok: true; list: OwnedList } | { ok: false; reason: 'taken' | 'too_many' };
 type RenameListResult = 'ok' | 'not_found' | 'taken';
+/** A person in an audience, and what they may do. */
+interface AudiencePerson {
+  id: string;
+  access: ShareAccess;
+}
+
+/** Why a share did not change: a list that is not the owner's, a handle nobody has (named), the owner's own, or too many people. */
+type SetAudienceResult = { ok: true } | { ok: false; reason: 'unknown_list' | 'self' | 'too_many' } | { ok: false; reason: 'unknown_user'; handle: string };
+type SharePersonResult = 'ok' | 'unknown_user' | 'self' | 'too_many';
 type AddMemberResult = 'added' | 'already' | 'not_found' | 'unknown_user' | 'self' | 'full';
 
 /** A stored access; anything unexpected counts as the narrower one. */
@@ -90,10 +130,15 @@ function accessOf(value: string): ShareAccess {
   return value === 'edit' ? 'edit' : 'view';
 }
 
-const emptyAudience = (): AudienceRecord => ({ lists: [], instance: false, public: null, page: false });
+const emptyAudience = (): AudienceRecord => ({ lists: [], persons: [], instance: false, public: null, page: false });
 
 export function isEmptyAudience(audience: AudienceRecord): boolean {
-  return audience.lists.length === 0 && !audience.instance && audience.public === null && !audience.page;
+  return !sharedByName(audience) && !audience.instance && audience.public === null && !audience.page;
+}
+
+/** Whether it is shared with people by name: with a list, or with somebody without one. */
+export function sharedByName(audience: Pick<AudienceRecord, 'lists' | 'persons'>): boolean {
+  return audience.lists.length > 0 || audience.persons.length > 0;
 }
 
 export class SharingStore {
@@ -117,8 +162,8 @@ export class SharingStore {
 
   // --- lists ------------------------------------------------------------------
 
-  /** The user's own lists with their members, and the lists the user is a member of. */
-  lists(user: string): ListsResponse {
+  /** The user's own lists with their members, and whose lists the user is a member of (never what those are called). */
+  lists(user: string): { owned: OwnedList[]; memberOf: { id: string; owner: AccountUser }[] } {
     const owned = this.#db
       .prepare('SELECT id, name FROM lists WHERE owner_id = ? ORDER BY name COLLATE NOCASE, id')
       .all(user) as { id: string; name: string }[];
@@ -134,21 +179,21 @@ export class SharingStore {
       .all(user) as { list_id: string; id: string; name: string }[];
     const memberOf = this.#db
       .prepare(
-        `SELECT l.id, l.name, o.id AS owner_id, o.name AS owner_name
+        `SELECT l.id, o.id AS owner_id, o.name AS owner_name
          FROM list_members m
          JOIN lists l ON l.id = m.list_id
          JOIN users o ON o.id = l.owner_id
          WHERE m.user_id = ?
-         ORDER BY o.name COLLATE NOCASE, l.name COLLATE NOCASE`,
+         ORDER BY o.name COLLATE NOCASE, o.id, m.added_at, l.id`,
       )
-      .all(user) as { id: string; name: string; owner_id: string; owner_name: string }[];
+      .all(user) as { id: string; owner_id: string; owner_name: string }[];
     return {
       owned: owned.map((list) => ({
         id: list.id,
         name: list.name,
         members: members.filter((m) => m.list_id === list.id).map((m) => ({ id: m.id, name: m.name })),
       })),
-      memberOf: memberOf.map((row) => ({ id: row.id, name: row.name, owner: { id: row.owner_id, name: row.owner_name } })),
+      memberOf: memberOf.map((row) => ({ id: row.id, owner: { id: row.owner_id, name: row.owner_name } })),
     };
   }
 
@@ -209,10 +254,48 @@ export class SharingStore {
     });
   }
 
+  /** The widgets of `owner` that are shared with one of their lists. */
+  listWidgets(owner: string, id: string): string[] {
+    return (this.#db.prepare('SELECT widget FROM audience_lists WHERE owner_id = ? AND list_id = ? ORDER BY widget').all(owner, id) as { widget: string }[]).map((r) => r.widget);
+  }
+
+  /**
+   * Whether `owner` shares something with `person` by name already, or has them on a list: a person
+   * whose handle the owner knows, so that naming them again tells nothing.
+   */
+  knows(owner: string, person: string): boolean {
+    return Boolean(
+      this.#db
+        .prepare(
+          `SELECT 1 FROM person_shares WHERE owner_id = ? AND person_id = ?
+           UNION ALL SELECT 1 FROM list_members m JOIN lists l ON l.id = m.list_id WHERE l.owner_id = ? AND m.user_id = ? LIMIT 1`,
+        )
+        .get(owner, person, owner, person),
+    );
+  }
+
+  /** The people `knows` is true of, by name: whom the owner can be offered where they choose somebody. */
+  known(owner: string): AccountUser[] {
+    return this.#db
+      .prepare(
+        `SELECT id, name FROM users WHERE kind = 'person' AND id IN (
+           SELECT person_id FROM person_shares WHERE owner_id = ?1
+           UNION SELECT m.user_id FROM list_members m JOIN lists l ON l.id = m.list_id WHERE l.owner_id = ?1 AND m.user_id <> ?1)
+         ORDER BY name COLLATE NOCASE, id`,
+      )
+      .all(owner)
+      .map((row) => ({ id: String(row['id']), name: String(row['name']) }));
+  }
+
+  /** Whether an account has this handle. */
+  #exists(handle: string): boolean {
+    return Boolean(this.#db.prepare('SELECT 1 FROM users WHERE id = ?').get(handle));
+  }
+
   addMember(owner: string, id: string, member: string): AddMemberResult {
     return transaction(this.#db, () => {
       if (!this.ownedList(owner, id)) return 'not_found';
-      if (!this.#db.prepare('SELECT 1 FROM users WHERE id = ?').get(member)) return 'unknown_user';
+      if (!this.#exists(member)) return 'unknown_user';
       if (member === owner) return 'self';
       if (this.#db.prepare('SELECT 1 FROM list_members WHERE list_id = ? AND user_id = ?').get(id, member)) return 'already';
       const { count } = this.#db.prepare('SELECT COUNT(*) AS count FROM list_members WHERE list_id = ?').get(id) as { count: number };
@@ -271,6 +354,13 @@ export class SharingStore {
       )
       .all(...args) as { widget: string; id: string; name: string; access: string }[];
     for (const row of lists) entry(row.widget).lists.push({ id: row.id, name: row.name, access: accessOf(row.access) });
+    const persons = this.#db
+      .prepare(
+        `SELECT s.widget, u.id, u.name, s.access FROM person_shares s JOIN users u ON u.id = s.person_id
+         WHERE s.owner_id = ?${filter('s.widget')} ORDER BY u.name COLLATE NOCASE, u.id`,
+      )
+      .all(...args) as { widget: string; id: string; name: string; access: string }[];
+    for (const row of persons) entry(row.widget).persons.push({ id: row.id, name: row.name, access: accessOf(row.access) });
     const instance = this.#db.prepare(`SELECT widget, access FROM instance_shares WHERE owner_id = ?${filter('widget')}`).all(...args) as {
       widget: string;
       access: string;
@@ -291,7 +381,8 @@ export class SharingStore {
 
   /**
    * Replaces the list, instance and page part of an audience, with what each list and everyone on
-   * the server may do; `page` undefined keeps the page part. Every list must
+   * the server may do; `page` undefined keeps the page part. The people it is shared with one by one
+   * stay (sharePerson, stopPerson). Every list must
    * belong to `owner`; otherwise nothing changes and the result is `unknown_list`. A list named
    * twice counts with the access it was named with last.
    */
@@ -306,22 +397,137 @@ export class SharingStore {
   }
 
   /**
-   * Shares each of `widgets` with `lists` and, unless false, everyone on the server, in one go: what
-   * each widget is shared with besides stays, a list it has gets the access named here, and every
-   * share it gets is made at the same moment (the receiver's notices tell such shares together).
-   * Nothing changes when a list is not the owner's.
+   * Shares each of `widgets` with `lists`, `persons` and, unless false, everyone on the server, in one
+   * go: what each widget is shared with besides stays, a list or person it has gets the access named
+   * here, and every share it gets is made at the same moment (the receiver's notices tell such shares
+   * together). Nothing changes when a list is not the owner's or a person cannot be shared with.
    */
-  shareMany(owner: string, widgets: readonly string[], lists: readonly AudienceList[], instance: false | ShareAccess): { ok: true } | { ok: false; reason: 'unknown_list' } {
+  shareMany(owner: string, widgets: readonly string[], lists: readonly AudienceList[], persons: readonly AudiencePerson[], instance: false | ShareAccess): SetAudienceResult {
     const at = this.#iso();
     return transaction(this.#db, () => {
       if (lists.some((l) => !this.ownedList(owner, l.id))) return { ok: false, reason: 'unknown_list' };
+      const unknown = persons.find((p) => !this.#exists(p.id));
+      if (unknown) return { ok: false, reason: 'unknown_user', handle: unknown.id };
+      if (persons.some((p) => p.id === owner)) return { ok: false, reason: 'self' };
+      const audiences = this.audiences(owner);
       for (const widget of widgets) {
+        const all = new Set([...(audiences.get(widget)?.persons ?? []), ...persons].map((p) => p.id));
+        if (all.size > PERSONS_PER_TILE) return { ok: false, reason: 'too_many' };
+      }
+      for (const widget of widgets) {
+        for (const person of persons) this.#sharePerson(owner, widget, person.id, person.access, at);
         const before = this.audience(owner, widget);
         const kept = before.lists.filter((l) => !lists.some((c) => c.id === l.id)).map((l) => ({ id: l.id, access: l.access }));
         this.#setAudience(owner, widget, [...kept, ...lists], instance || before.instance, undefined, at);
       }
       return { ok: true };
     });
+  }
+
+  /**
+   * Shares `widget` with the account that has exactly this handle, or changes what they may do. Whom
+   * else it is shared with stays. A handle nobody has is `unknown_user`, as for a list's member.
+   */
+  sharePerson(owner: string, widget: string, person: string, access: ShareAccess): SharePersonResult {
+    return transaction(this.#db, () => {
+      if (!this.#exists(person)) return 'unknown_user';
+      if (person === owner) return 'self';
+      const { persons } = this.audience(owner, widget);
+      if (persons.length >= PERSONS_PER_TILE && !persons.some((p) => p.id === person)) return 'too_many';
+      this.#sharePerson(owner, widget, person, access, this.#iso());
+      return 'ok';
+    });
+  }
+
+  /** The change itself, inside the caller's transaction, for a person that exists and is not the owner. */
+  #sharePerson(owner: string, widget: string, person: string, access: ShareAccess, at: string): void {
+    const before = this.#db.prepare('SELECT access FROM person_shares WHERE owner_id = ? AND widget = ? AND person_id = ?').get(owner, widget, person) as { access: string } | undefined;
+    if (before && accessOf(before.access) === access) return;
+    if (before) this.#db.prepare('UPDATE person_shares SET access = ? WHERE owner_id = ? AND widget = ? AND person_id = ?').run(access, owner, widget, person);
+    else this.#db.prepare('INSERT INTO person_shares (owner_id, widget, person_id, access, shared_at) VALUES (?, ?, ?, ?, ?)').run(owner, widget, person, access, at);
+    const code = before ? (access === 'edit' ? 'share.person_now_edit' : 'share.person_now_view') : access === 'edit' ? 'share.person_shared_edit' : 'share.person_shared';
+    this.#log(owner, widget, say(code, this.#personValues(person)));
+  }
+
+  /** Stops sharing `widget` with one person. False when it was not shared with them this way. A list they are on still shows it. */
+  stopPerson(owner: string, widget: string, person: string): boolean {
+    return transaction(this.#db, () => {
+      const said = say('share.person_stopped', this.#personValues(person));
+      const removed = this.#db.prepare('DELETE FROM person_shares WHERE owner_id = ? AND widget = ? AND person_id = ?').run(owner, widget, person).changes > 0;
+      if (removed) this.#log(owner, widget, said);
+      return removed;
+    });
+  }
+
+  /**
+   * `person` no longer wants what `owner` shares with them one by one (a list is left by itself,
+   * removeMember). Returns the widgets it ended for; the owner's log says who left.
+   */
+  leaveOwner(person: string, owner: string): string[] {
+    return transaction(this.#db, () => {
+      const widgets = this.personWidgets(owner, person);
+      if (widgets.length === 0) return [];
+      const said = say('share.person_left', this.#personValues(person));
+      this.#db.prepare('DELETE FROM person_shares WHERE owner_id = ? AND person_id = ?').run(owner, person);
+      for (const widget of widgets) this.#log(owner, widget, said);
+      return widgets;
+    });
+  }
+
+  /** The widgets `owner` shares with `person` without a list. */
+  personWidgets(owner: string, person: string): string[] {
+    return (this.#db.prepare('SELECT widget FROM person_shares WHERE owner_id = ? AND person_id = ? ORDER BY widget').all(owner, person) as { widget: string }[]).map((r) => r.widget);
+  }
+
+  /** Who shares something with `person` without a list, by name. */
+  personOwners(person: string): AccountUser[] {
+    return this.#db
+      .prepare('SELECT DISTINCT u.id, u.name FROM person_shares s JOIN users u ON u.id = s.owner_id WHERE s.person_id = ? ORDER BY u.name COLLATE NOCASE, u.id')
+      .all(person)
+      .map((row) => ({ id: String(row['id']), name: String(row['name']) }));
+  }
+
+  /** A person as the owner's log names them; deletions.ts finds such an entry by `handle`. */
+  #personValues(person: string): { name: string; handle: string } {
+    const row = this.#db.prepare('SELECT name FROM users WHERE id = ?').get(person) as { name: string } | undefined;
+    return { name: row?.name ?? person, handle: person };
+  }
+
+  // --- the titles of tiles that were shared ---------------------------------------------------------
+
+  /**
+   * Keeps what a tile of another account on `viewer`'s board is called, while they may see it: what
+   * their board still says of it once the share ended. Written only when it changed.
+   */
+  noteTitle(viewer: string, owner: string, widget: string, title: SharedTitle): void {
+    const json = JSON.stringify(title);
+    const row = this.#db.prepare('SELECT title FROM shared_titles WHERE viewer_id = ? AND owner_id = ? AND widget = ?').get(viewer, owner, widget) as { title: string } | undefined;
+    if (row?.title === json) return;
+    this.#db
+      .prepare('INSERT INTO shared_titles (viewer_id, owner_id, widget, title) VALUES (?, ?, ?, ?) ON CONFLICT (viewer_id, owner_id, widget) DO UPDATE SET title = excluded.title')
+      .run(viewer, owner, widget, json);
+  }
+
+  /** What `viewer`'s board last showed of a tile, with who shared it, by the name they have now; null when it never did. */
+  keptTitle(viewer: string, owner: string, widget: string): EndedShare | null {
+    const row = this.#db
+      .prepare('SELECT t.title, u.id, u.name FROM shared_titles t JOIN users u ON u.id = t.owner_id WHERE t.viewer_id = ? AND t.owner_id = ? AND t.widget = ?')
+      .get(viewer, owner, widget) as { title: string; id: string; name: string } | undefined;
+    return row ? { owner: { id: row.id, name: row.name }, title: JSON.parse(row.title) as SharedTitle } : null;
+  }
+
+  /** Forgets the titles of the tiles that are not on `viewer`'s board (`refs`, `@owner/name`). */
+  keepTitles(viewer: string, refs: ReadonlySet<string>): void {
+    const rows = this.#db.prepare('SELECT owner_id, widget FROM shared_titles WHERE viewer_id = ?').all(viewer) as { owner_id: string; widget: string }[];
+    for (const row of rows) {
+      if (refs.has(widgetRef(row.owner_id, row.widget))) continue;
+      this.#db.prepare('DELETE FROM shared_titles WHERE viewer_id = ? AND owner_id = ? AND widget = ?').run(viewer, row.owner_id, row.widget);
+    }
+  }
+
+  /** Forgets what `viewer`'s board showed of `owner`: the person left by themself, so nobody stopped sharing. */
+  forgetTitles(viewer: string, owner: string): void {
+    this.#db.prepare('DELETE FROM shared_titles WHERE viewer_id = ? AND owner_id = ?').run(viewer, owner);
   }
 
   /** setAudience's change, inside the caller's transaction, with its new shares made at `at`. */
@@ -434,6 +640,7 @@ export class SharingStore {
         return null;
       }
       this.#db.prepare('DELETE FROM audience_lists WHERE owner_id = ? AND widget = ?').run(owner, widget);
+      this.#db.prepare('DELETE FROM person_shares WHERE owner_id = ? AND widget = ?').run(owner, widget);
       this.#db.prepare('DELETE FROM instance_shares WHERE owner_id = ? AND widget = ?').run(owner, widget);
       this.#db.prepare('DELETE FROM page_shares WHERE owner_id = ? AND widget = ?').run(owner, widget);
       this.#db.prepare('DELETE FROM public_links WHERE owner_id = ? AND widget = ?').run(owner, widget);
@@ -461,8 +668,8 @@ export class SharingStore {
   // --- access ---------------------------------------------------------
 
   /**
-   * Why `visitor` may see `owner`'s widget: `list:<name>` for each of
-   * the owner's lists in the widget's audience that the visitor is on, `instance` when it is shared
+   * Why `visitor` may see `owner`'s widget: `person` when it is shared with them, `list` when they are
+   * on a list of the owner's in the widget's audience (never which, or how many), `instance` when it is shared
    * with every user and the visitor is signed in, and `page` when it is on the owner's page and the
    * page is on. Null when nothing admits the visitor, and always for the owner (who uses their own
    * paths). Whether the widget is in the published snapshot is checked by the caller (shares.ts).
@@ -476,35 +683,38 @@ export class SharingStore {
 
   /**
    * `access`, and what the visitor may do: `edit` only for a signed-in user
-   * whom a list with edit, or "everyone on this server" with edit, admits. The strongest way in
+   * whom a share with them, a list or "everyone on this server" admits with edit. The strongest way in
    * counts. Somebody who is not signed in, a stand-in, "on my page" and a public link only ever
-   * view. Names of editors are for those admitted by a list or as users of the server.
+   * view. Names of editors are for those admitted by name or as users of the server.
    */
   admission(visitor: Visitor, owner: string, widget: string): Admission | null {
     if (visitor.kind === 'user' && visitor.id === owner) return null;
     const via: string[] = [];
     let edit = false;
     if (visitor.kind === 'user') {
+      const person = this.#db.prepare('SELECT access FROM person_shares WHERE owner_id = ? AND widget = ? AND person_id = ?').get(owner, widget, visitor.id) as
+        | { access: string }
+        | undefined;
+      if (person) via.push(VIA_PERSON);
       const lists = this.#db
         .prepare(
-          `SELECT l.name, a.access FROM audience_lists a
+          `SELECT a.access FROM audience_lists a
            JOIN lists l ON l.id = a.list_id AND l.owner_id = a.owner_id
            JOIN list_members m ON m.list_id = a.list_id
-           WHERE a.owner_id = ? AND a.widget = ? AND m.user_id = ?
-           ORDER BY l.name COLLATE NOCASE`,
+           WHERE a.owner_id = ? AND a.widget = ? AND m.user_id = ?`,
         )
-        .all(owner, widget, visitor.id) as { name: string; access: string }[];
-      via.push(...lists.map((r) => viaList(r.name)));
-      edit = lists.some((r) => accessOf(r.access) === 'edit');
+        .all(owner, widget, visitor.id) as { access: string }[];
+      if (lists.length > 0) via.push(VIA_LIST);
+      edit = [...(person ? [person] : []), ...lists].some((r) => accessOf(r.access) === 'edit');
     } else if (visitor.kind === 'stand-in') {
       const wanted = new Set(visitor.lists);
       const lists = this.#db
         .prepare(
-          `SELECT l.id, l.name FROM audience_lists a JOIN lists l ON l.id = a.list_id AND l.owner_id = a.owner_id
-           WHERE a.owner_id = ? AND a.widget = ? ORDER BY l.name COLLATE NOCASE`,
+          `SELECT l.id FROM audience_lists a JOIN lists l ON l.id = a.list_id AND l.owner_id = a.owner_id
+           WHERE a.owner_id = ? AND a.widget = ?`,
         )
-        .all(owner, widget) as { id: string; name: string }[];
-      via.push(...lists.filter((l) => wanted.has(l.id)).map((l) => viaList(l.name)));
+        .all(owner, widget) as { id: string }[];
+      if (lists.some((l) => wanted.has(l.id))) via.push(VIA_LIST);
     }
     const user = visitor.kind === 'user' && Boolean(this.#db.prepare('SELECT 1 FROM users WHERE id = ?').get(visitor.id));
     const signedIn = visitor.kind === 'stand-in' || user;
@@ -515,11 +725,10 @@ export class SharingStore {
       via.push(VIA_INSTANCE);
       if (accessOf(instance.access) === 'edit') edit = true;
     }
-    const named = via.length > 0;
     if (this.#onPage(owner, widget)) via.push(VIA_PAGE);
     if (via.length === 0) return null;
     // Only an account that exists edits; a stand-in never writes.
-    return { via, access: edit && user ? 'edit' : 'view', named };
+    return { via, access: edit && user ? 'edit' : 'view', named: namesTold(via) };
   }
 
   /** On the owner's page, and the page is on (a reserved handle never has one). */
@@ -533,37 +742,54 @@ export class SharingStore {
   }
 
   /**
-   * Candidates for a widget's events: members of its lists, and whether every signed-in user may
+   * Candidates for a widget's events: the people it is shared with, members of its lists, and whether every signed-in user may
    * see it (shared with everyone, or on a page that is on).
    */
   viewers(owner: string, widget: string): { users: string[]; instance: boolean } {
     const rows = this.#db
       .prepare(
-        `SELECT DISTINCT m.user_id FROM audience_lists a JOIN list_members m ON m.list_id = a.list_id
-         WHERE a.owner_id = ? AND a.widget = ? AND m.user_id <> ?`,
+        `SELECT m.user_id FROM audience_lists a JOIN list_members m ON m.list_id = a.list_id
+         WHERE a.owner_id = ? AND a.widget = ? AND m.user_id <> ?
+         UNION SELECT person_id FROM person_shares WHERE owner_id = ? AND widget = ?`,
       )
-      .all(owner, widget, owner) as { user_id: string }[];
+      .all(owner, widget, owner, owner, widget) as { user_id: string }[];
     const instance = Boolean(this.#db.prepare('SELECT 1 FROM instance_shares WHERE owner_id = ? AND widget = ?').get(owner, widget));
     return { users: rows.map((r) => r.user_id), instance: instance || this.#onPage(owner, widget) };
   }
 
   /**
-   * The people a widget is shared with by name: the members of the
-   * owner's lists in its audience, each once, without the owner. "Everyone on this server", the page
+   * The people a widget is shared with by name: those it is shared with one by one and the members of
+   * the owner's lists in its audience, each once, without the owner. "Everyone on this server", the page
    * and a public link name nobody.
    */
   listPeople(owner: string, widget: string): string[] {
     const rows = this.#db
       .prepare(
-        `SELECT DISTINCT m.user_id FROM audience_lists a
+        `SELECT m.user_id FROM audience_lists a
          JOIN lists l ON l.id = a.list_id AND l.owner_id = a.owner_id
          JOIN list_members m ON m.list_id = a.list_id
          JOIN users u ON u.id = m.user_id
          WHERE a.owner_id = ? AND a.widget = ? AND m.user_id <> ?
-         ORDER BY m.user_id`,
+         UNION SELECT person_id FROM person_shares WHERE owner_id = ? AND widget = ?
+         ORDER BY 1`,
       )
-      .all(owner, widget, owner) as { user_id: string }[];
+      .all(owner, widget, owner, owner, widget) as { user_id: string }[];
     return rows.map((r) => r.user_id);
+  }
+
+  /** The owner's widgets that somebody else may change now: one person, a member of a list, or everyone on the server. */
+  editedByOthers(owner: string): Set<string> {
+    const rows = this.#db
+      .prepare(
+        `SELECT widget FROM person_shares WHERE owner_id = ?1 AND access = 'edit'
+         UNION SELECT a.widget FROM audience_lists a
+           JOIN lists l ON l.id = a.list_id AND l.owner_id = a.owner_id
+           JOIN list_members m ON m.list_id = a.list_id
+           WHERE a.owner_id = ?1 AND a.access = 'edit' AND m.user_id <> ?1
+         UNION SELECT widget FROM instance_shares WHERE owner_id = ?1 AND access = 'edit'`,
+      )
+      .all(owner) as { widget: string }[];
+    return new Set(rows.map((r) => r.widget));
   }
 
   /** The owner's lists by id, for the "view as" choices. */
@@ -583,16 +809,17 @@ export class SharingStore {
       }
       return item;
     };
+    const persons = this.#db.prepare('SELECT owner_id, widget FROM person_shares WHERE person_id = ?').all(viewer) as { owner_id: string; widget: string }[];
+    for (const row of persons) entry(row.owner_id, row.widget).via.push(VIA_PERSON);
     const lists = this.#db
       .prepare(
-        `SELECT a.owner_id, a.widget, l.name FROM list_members m
+        `SELECT DISTINCT a.owner_id, a.widget FROM list_members m
          JOIN audience_lists a ON a.list_id = m.list_id
          JOIN lists l ON l.id = a.list_id AND l.owner_id = a.owner_id
-         WHERE m.user_id = ? AND a.owner_id <> ?
-         ORDER BY l.name COLLATE NOCASE`,
+         WHERE m.user_id = ? AND a.owner_id <> ?`,
       )
-      .all(viewer, viewer) as { owner_id: string; widget: string; name: string }[];
-    for (const row of lists) entry(row.owner_id, row.widget).via.push(viaList(row.name));
+      .all(viewer, viewer) as { owner_id: string; widget: string }[];
+    for (const row of lists) entry(row.owner_id, row.widget).via.push(VIA_LIST);
     const instance = this.#db
       .prepare('SELECT owner_id, widget FROM instance_shares WHERE owner_id <> ? AND EXISTS (SELECT 1 FROM users WHERE id = ?)')
       .all(viewer, viewer) as { owner_id: string; widget: string }[];

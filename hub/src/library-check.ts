@@ -239,7 +239,9 @@ export function readCopy(given: readonly LibraryFile[], runnerProblems: readonly
       }
       if (raw?.kind === 'site' || (raw && raw.site !== undefined)) problems.push(problem('widget.json', null, 'embed', say('library.problem.site')));
       else if (raw?.kind === 'embed' || (raw && raw.embed !== undefined)) problems.push(problem('widget.json', null, 'embed', say('library.problem.embed')));
+      else if (raw?.kind === 'memory') problems.push(problem('widget.json', null, 'embed', say('library.problem.memory')));
       if (raw && raw.queries !== undefined) problems.push(problem('widget.json', null, 'queries', say('library.problem.queries')));
+      if (raw && raw.intake !== undefined) problems.push(problem('widget.json', null, 'not_allowed', say('library.problem.intake')));
       // A project goes with an entry only as the caller vouches for it: a project of packages of the
       // record of the person who offers it, ready. Its name alone is never enough.
       if (raw && raw.project !== undefined) {

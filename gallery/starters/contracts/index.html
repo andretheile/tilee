@@ -7,12 +7,11 @@
   html, body { margin: 0; height: 100%; }
   body {
     position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
-    padding: var(--board-gap, 16px);
+    padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px);
   }
 
   /* The monthly total, large, and one line under it. */
   .total { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
-  .amount { font-size: var(--t-2xl); font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; white-space: nowrap; }
   .per { color: var(--board-muted); white-space: nowrap; }
   .summary { color: var(--board-muted); margin-top: 2px; }
   .summary b { color: var(--board-fg); font-weight: 600; }
@@ -35,15 +34,13 @@
   .price { text-align: right; white-space: nowrap; }
   .when { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; min-width: 0; color: var(--board-muted); }
   .when .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chip { flex: none; margin-left: auto; font-size: var(--t-xs); }
-  /* Marked: a cancel-by date in the next 30 days, and stronger in the next 7. */
-  .soon .chip { background: color-mix(in srgb, var(--board-warning) 18%, var(--board-surface)); }
-  .urgent .chip { background: var(--board-danger); color: var(--board-surface); }
+  .chip { flex: none; margin-left: auto; }
+  /* Marked: a cancel-by date in the next 30 days, and stronger in the next 7 (mark). */
   li.soon .when, li.urgent .when { color: var(--board-fg); }
   li.quiet .name, li.quiet .price { color: var(--board-muted); }
   li.ended .price { text-decoration: line-through; }
 
-  /* The cover: the total and the next three contracts by their deadline, to read; opened, every
+  /* The cover: the total and the next contracts by their deadline, as many as fit, to read; opened, every
      contract, each a button to change it, and the button to add one. */
   #first { flex: none; overflow: visible; }
   #first .price, #first .when .text { display: none; }
@@ -165,13 +162,17 @@
   // (30 March minus one month), the earlier date is taken, so the date shown is never too late.
   // The tile only calculates from what was typed in, and says so.
   // Now, above the board, says "Mobile phone: last day to cancel is Fri 11 Dec" from 14 days before
-  // that day, and "… today" on the day (board.setNow), for the dates that come first.
+  // that day, and "… today" on the day (board.setNow), for the dates that come first. Each line says
+  // which contract it is about (`done`): a press on the board's tick for it says notice was given.
   const T =/*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
-  const SOON_DAYS = 30;      // marked: a cancel-by date within this many days
-  const URGENT_DAYS = 7;     // marked more strongly
+  // One rule for a day by which to act, the same in Contracts, Warranties and Papers, so that a nearer
+  // day is never marked less than a later one: from 30 days before it, and strongly in its last 7.
+  const SOON_DAYS = 30;
+  const URGENT_DAYS = 7;
+  const mark = (days) => (days <= URGENT_DAYS ? 'urgent' : days <= SOON_DAYS ? 'soon' : '');
+  const chipClass = (days) => `chip t-chip ${{ urgent: 't-urgent', soon: 't-warn' }[mark(days)] ?? ''}`;
   const RENEW_CHOICES = [{ n: 1, unit: 'months' }, { n: 12, unit: 'months' }, { n: 24, unit: 'months' }];
   const $ = (id) => document.getElementById(id);
-  const FIRST = 3;   // contracts the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   // "one|other" strings: the form for n, by the language's plural rules.
   const plural = (text, n) => {
@@ -267,8 +268,7 @@
   function rowFor(c, s, day, cover = false) {
     const li = document.createElement('li');
     const days = s.cancelBy ? toDays(s.cancelBy) - toDays(day) : null;
-    if (days !== null && days <= URGENT_DAYS) li.className = 'urgent';
-    else if (days !== null && days <= SOON_DAYS) li.className = 'soon';
+    if (days !== null && mark(days)) li.className = mark(days);
     else if (s.state === 'ending' || s.state === 'ended' || s.state === 'nodate') li.className = `quiet ${s.state}`;
     const row = document.createElement(board.readOnly || cover ? 'div' : 'button');
     row.className = 'row';
@@ -317,7 +317,7 @@
     when.append(text);
     if (chip) {
       const span = document.createElement('span');
-      span.className = 'chip t-chip';
+      span.className = chipClass(days);
       span.textContent = chip;
       when.append(span);
     }
@@ -353,9 +353,9 @@
     $('next').replaceChildren();
     if (first) {
       const days = toDays(first.s.cancelBy) - toDays(day);
-      $('next').className = `next ${days <= URGENT_DAYS ? 'urgent' : days <= SOON_DAYS ? 'soon' : ''}`;
+      $('next').className = `next ${mark(days)}`;
       const chip = document.createElement('span');
-      chip.className = 'chip t-chip';
+      chip.className = chipClass(days);
       chip.textContent = relative(days);
       const what = document.createElement('span');
       what.className = 'what';
@@ -364,10 +364,11 @@
       $('next').title = fill(T.next, { name: first.c.name, date: shortDate(first.s.cancelBy), when: relative(days) });
     }
     const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : undefined;
-    $('first').replaceChildren(...rows.slice(0, FIRST).map((r) => rowFor(r.c, r.s, day, true)));
     $('first').hidden = rows.length === 0;
-    $('more').hidden = rows.length <= FIRST;
-    $('more').textContent = fill(T.more, { n: rows.length - FIRST });
+    board.fitRows($('first'), rows, (r) => rowFor(r.c, r.s, day, true), (n) => {
+      $('more').hidden = n === 0;
+      $('more').textContent = fill(T.more, { n });
+    });
     $('list').replaceChildren(...rows.map((r) => rowFor(r.c, r.s, day)));
     focusRow(focusNext ?? focused);   // keep the focus on its row, or move it to the one just saved
     $('list').hidden = rows.length === 0;
@@ -394,8 +395,9 @@
     const lines = [];
     for (const { c, s } of rows) {
       if (s.state !== 'deadline') continue;
-      if (s.cancelBy > day) lines.push({ text: plainLine(fill(T.nowCancelBy, { name: c.name, date: shortDate(s.cancelBy) })), from: localDay(s.cancelBy, -WARN_DAYS), until: localDay(s.cancelBy) });
-      lines.push({ text: plainLine(fill(T.nowCancelToday, { name: c.name })), from: localDay(s.cancelBy), until: localDay(s.cancelBy, 1) });
+      const done = { list: 'contracts', id: c.id, set: { cancelled: true } };
+      if (s.cancelBy > day) lines.push({ text: plainLine(fill(T.nowCancelBy, { name: c.name, date: shortDate(s.cancelBy) })), from: localDay(s.cancelBy, -WARN_DAYS), until: localDay(s.cancelBy), due: s.cancelBy, done });
+      lines.push({ text: plainLine(fill(T.nowCancelToday, { name: c.name })), from: localDay(s.cancelBy), until: localDay(s.cancelBy, 1), due: s.cancelBy, done });
     }
     board.setNow(lines.filter((line) => line.until <= latest).sort((a, b) => a.until - b.until).slice(0, LINES)).catch(() => {});
   }

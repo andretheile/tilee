@@ -93,6 +93,7 @@ const WIDGETS: [string, Record<string, string>, boolean][] = [
   ['a query', widget({ ...base, queries: { all: { sql: 'select 1' } } }), false],
   ['an embed', widget({ ...base, kind: 'embed', embed: { url: 'https://example.org/' } }), false],
   ['a site', widget({ ...base, kind: 'site', site: 'x' }), false],
+  ['what the assistant knows', widget({ ...base, kind: 'memory' }), false],
   ['another kind', widget({ ...base, kind: 'tile' }), false],
   ['its own from', widget({ ...base, from: { source: 'src', version: 'v1' } }), false],
   ['an unknown field', widget({ ...base, colour: 'red' }), false],

@@ -1,0 +1,225 @@
+// The page's parts that load on their own: the German catalog (shell/src/i18n/de.ts) and the help's
+// texts in each language (shell/src/i18n/help/). An English page asks for neither; a German page asks
+// for its catalog beside the main script and draws nothing in English first; switching to German loads
+// the catalog, and a file that does not come leaves the page as it was, usable and in one language,
+// until the next try; the help opens in both languages, also when its first request fails.
+//
+// The files are found by what they contain, since their names change with every build.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { ROOT, type ServerHub } from '../support/hub.ts';
+import { expect, test } from '../support/server.ts';
+import { G } from '../support/german.ts';
+import { HELP_PARTS } from '../../shell/src/help.ts';
+
+const ASSETS = path.join(ROOT, 'shell', 'dist', 'assets');
+
+/** The one script of the build that contains `marker`: a sentence only that part has. */
+function partWith(marker: string): string {
+  const hits = fs.readdirSync(ASSETS).filter((name) => name.endsWith('.js') && fs.readFileSync(path.join(ASSETS, name), 'utf8').includes(marker));
+  expect(hits, marker).toHaveLength(1);
+  return hits[0]!;
+}
+const catalog = () => partWith('Die Hilfe konnte nicht geladen werden');
+const helpEnglish = () => partWith('Each topic has a page of its own');
+const helpGerman = () => partWith('Jedes Thema hat eine eigene Seite');
+
+/** The scripts of the build the page asks for, in the order of its requests and the ends of its answers. */
+function watchScripts(page: Page): string[] {
+  const events: string[] = [];
+  const file = (url: string) => /\/assets\/([^/?]+\.js)$/.exec(new URL(url).pathname)?.[1];
+  page.on('request', (request) => {
+    const name = file(request.url());
+    if (name) events.push(`ask ${name}`);
+  });
+  page.on('requestfinished', (request) => {
+    const name = file(request.url());
+    if (name) events.push(`done ${name}`);
+  });
+  return events;
+}
+
+async function germanBrowser(browser: Browser, server: ServerHub): Promise<{ context: BrowserContext; page: Page }> {
+  const context = await browser.newContext({ baseURL: server.url, locale: 'de-DE' });
+  return { context, page: await context.newPage() };
+}
+
+/** What the page can be asked about its first draw: a record of the text in #root and the page's language at each change. */
+async function recordDrawing(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const seen: { lang: string; text: string }[] = [];
+    (window as unknown as { drawn: typeof seen }).drawn = seen;
+    new MutationObserver(() => {
+      const text = (document.getElementById('root')?.innerText ?? '').trim();
+      if (text) seen.push({ lang: document.documentElement.lang, text: text.slice(0, 400) });
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+}
+
+test('an English first visit asks for neither the German catalog nor the help, and opening the help asks for the English one only', async ({ world }) => {
+  const page = await world.anonymous();
+  const events = watchScripts(page);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await page.waitForLoadState('load');
+  expect(events.filter((event) => event.startsWith('ask ')).length, 'the main script and its parts were asked for').toBeGreaterThan(1);
+  for (const name of [catalog(), helpEnglish(), helpGerman()]) expect(events, name).not.toContain(`ask ${name}`);
+
+  await page.getByTestId('help-mark').first().click();
+  await expect(page.getByTestId('help')).toHaveAttribute('data-loaded', '');
+  expect(events).toContain(`ask ${helpEnglish()}`);
+  for (const name of [catalog(), helpGerman()]) expect(events, name).not.toContain(`ask ${name}`);
+});
+
+test('a German first visit asks for the catalog beside the main script and shows German from its first drawn text', async ({ browser, server }) => {
+  const { context, page } = await germanBrowser(browser, server);
+  try {
+    // A slow line (1.6 Mbit/s, 150 ms), so that the main script is still on its way when the catalog is asked for.
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Network.enable');
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 1.6e6 / 8, uploadThroughput: 750e3 / 8 });
+    // The catalog comes late, after the main script has run: the page waits for it and draws nothing meanwhile.
+    await page.route(`**/assets/${catalog()}`, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.continue();
+    });
+    await recordDrawing(page);
+    const events = watchScripts(page);
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: G('Sign in') })).toBeVisible();
+
+    const drawn = await page.evaluate(() => (window as unknown as { drawn: { lang: string; text: string }[] }).drawn);
+    expect(drawn.length, 'the page drew something').toBeGreaterThan(0);
+    for (const step of drawn) {
+      expect(step.lang, step.text).toBe('de');
+      expect(step.text, 'no English text before the German').not.toMatch(/\bSign in\b|\bPassword\b|\bHandle\b/);
+    }
+
+    const main = events.find((event) => /^ask index-/.test(event))!.slice(4);
+    expect(events.indexOf(`ask ${catalog()}`), 'the catalog was asked for').toBeGreaterThan(-1);
+    expect(events.indexOf(`ask ${catalog()}`), 'before the main script was all there').toBeLessThan(events.indexOf(`done ${main}`));
+    // The help is not asked for on the sign-in page.
+    for (const name of [helpEnglish(), helpGerman()]) expect(events, name).not.toContain(`ask ${name}`);
+  } finally {
+    await context.close();
+  }
+});
+
+test("a new account opened in a German browser gets German as its language, also when the German texts do not come at first", async ({ world }) => {
+  const { page } = await world.user('teile');
+  // This browser is German; the account has no language yet, and the page saves its own to it.
+  await page.addInitScript(() => localStorage.setItem('board-language', 'de'));
+  let blocked = true;
+  await page.route(`**/assets/${catalog()}`, (route) => (blocked ? route.abort() : route.continue()));
+  await page.route('**/api/me', async (route) => {
+    // By the time the account's language is saved, the texts can be had again.
+    if (route.request().method() === 'PUT') blocked = false;
+    await route.continue();
+  });
+  const saved = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/me' && request.method() === 'PUT' && request.postDataJSON()?.language !== undefined);
+  await page.goto('/');
+  expect((await saved).postDataJSON()).toEqual({ language: 'de', ifNone: true });
+  // The hub answers with the account's language, and the page asks for the texts again and is in it.
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+});
+
+test('switching to German loads the catalog; when its request fails the page stays as it was, usable and in English, and the next try works', async ({ world }) => {
+  const page = await world.anonymous();
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await page.locator('input[name="handle"]').fill('someone');
+
+  // The first time the file does not come at all, the second time the hub's own answer for a name that is gone.
+  const address = `**/assets/${catalog()}`;
+  await page.route(address, (route) => route.abort());
+  await page.getByRole('button', { name: 'Deutsch' }).click();
+  await expect(page.getByTestId('language-trouble')).toHaveText('The German texts could not be loaded. Check your connection and try again, or reload the page.');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.locator('input[name="handle"]')).toHaveValue('someone');
+  await expect(page.getByTestId('page-outdated'), 'the build is the same: no notice').toHaveCount(0);
+
+  await page.unroute(address);
+  await page.route(address, (route) => route.fulfill({ status: 404, contentType: 'text/plain; charset=utf-8', headers: { 'cache-control': 'no-store' }, body: 'Not found' }));
+  await page.getByRole('button', { name: 'Deutsch' }).click();
+  await expect(page.getByTestId('language-trouble')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  // Usable: the form takes what is typed and the page still switches nothing by itself.
+  await page.locator('input[name="password"]').fill('secret');
+  await expect(page.locator('input[name="password"]')).toHaveValue('secret');
+
+  await page.unroute(address);
+  await page.getByRole('button', { name: 'Deutsch' }).click();
+  await expect(page.getByRole('heading', { name: G('Sign in') })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  await expect(page.getByTestId('language-trouble')).toHaveCount(0);
+  await expect(page.locator('input[name="handle"]')).toHaveValue('someone');
+
+  // Back to English and to German again at once: the catalog is there.
+  await page.getByRole('button', { name: 'English' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await page.getByRole('button', { name: 'Deutsch' }).click();
+  await expect(page.getByRole('heading', { name: G('Sign in') })).toBeVisible();
+});
+
+test('a part that is gone because the hub was updated shows the notice for an outdated page, and the page stays as it is', async ({ world }) => {
+  const page = await world.anonymous();
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  // The hub serves another build now: its page says another id, and the old name of the file is a plain 404.
+  await page.route(`**/assets/${catalog()}`, (route) => route.fulfill({ status: 404, contentType: 'text/plain; charset=utf-8', body: 'Not found' }));
+  await page.route('**/', async (route) => {
+    if (route.request().resourceType() === 'document') return route.continue();
+    const real = await route.fetch();
+    await route.fulfill({ response: real, body: (await real.text()).replace(/(<meta name="page-build" content=")[^"]+/, '$1another-build') });
+  });
+  await page.getByRole('button', { name: 'Deutsch' }).click();
+  await expect(page.getByTestId('page-outdated')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+});
+
+for (const language of ['en', 'de'] as const) {
+  test(`the help opens in ${language === 'en' ? 'English' : 'German'}, also when its first request fails, and the card does not jump while it loads`, async ({ browser, server }) => {
+    const context = await browser.newContext({ baseURL: server.url, locale: language === 'de' ? 'de-DE' : 'en-US' });
+    try {
+      const page = await context.newPage();
+      const helpWord = language === 'de' ? G('Help') : 'Help';
+      const file = language === 'de' ? helpGerman() : helpEnglish();
+
+      // The file comes late and then not at all, for every request of it: the card stands with its
+      // heading and a line that it loads, and then says it did not come.
+      let blocked = true;
+      await page.route(`**/assets/${file}`, async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        return blocked ? route.abort() : route.continue();
+      });
+      await page.goto(language === 'de' ? '/hilfe' : '/help');
+      const heading = page.getByRole('heading', { level: 1, name: helpWord });
+      await expect(heading).toBeVisible();
+      const before = await heading.boundingBox();
+      await expect(page.getByTestId('help-retry')).toBeVisible();
+      await expect(page.getByTestId('help')).not.toHaveAttribute('data-loaded', '');
+      await expect(page.getByTestId('help').getByRole('alert')).toBeVisible();
+      expect(await heading.boundingBox(), 'the heading did not move').toEqual(before);
+
+      // The next try works: every part is there, in the page's language.
+      blocked = false;
+      await page.getByTestId('help-retry').click();
+      await expect(page.getByTestId('help')).toHaveAttribute('data-loaded', '');
+      await expect(page.getByTestId('help-more')).toHaveCount(HELP_PARTS.length);
+      expect(await heading.boundingBox(), 'the heading did not move').toEqual(before);
+      await expect(page.locator('html')).toHaveAttribute('lang', language);
+      await expect(page.getByTestId('help').getByRole('alert')).toHaveCount(0);
+
+      // From the sign-in page, by the help's link.
+      await page.goto('/');
+      await page.getByTestId('help-mark').first().click();
+      await expect(page.getByTestId('help')).toHaveAttribute('data-loaded', '');
+    } finally {
+      await context.close();
+    }
+  });
+}

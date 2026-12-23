@@ -7,26 +7,25 @@
   html, body { margin: 0; height: 100%; }
   body {
     position: relative; display: flex; flex-direction: column; gap: 8px; overflow: hidden;
-    padding: var(--board-gap, 16px);
+    padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px);
   }
 
   .bar { display: flex; align-items: center; gap: 6px; min-width: 0; }
-  .tabs { display: flex; gap: 4px; min-width: 0; overflow: hidden; }
+  /* One of a few, as the page draws it: a slab, and the chosen one raised on it. Square in a look without round corners. */
+  .tabs { display: flex; min-width: 0; padding: 2px; overflow: hidden; border-radius: min(10px, 2 * var(--board-radius, 14px)); background: color-mix(in srgb, var(--board-fg) 6%, transparent); }
   .tab, .icon {
-    flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 3px 10px; border: 1px solid transparent; border-radius: 999px; cursor: pointer;
+    flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 3px 10px; border: 1px solid transparent; border-radius: min(8px, 2 * var(--board-radius, 14px)); cursor: pointer;
     background: none; color: var(--board-muted); font-weight: 600; white-space: nowrap;
   }
-  .tab[aria-selected="true"] { background: color-mix(in srgb, var(--board-accent) 14%, var(--board-surface)); color: var(--board-fg); }
+  .tab[aria-selected="true"] { border-color: var(--board-border); background: var(--board-surface); color: var(--board-fg); }
   .tab:hover, .icon:hover { color: var(--board-fg); }
   .icon { flex: none; padding: 3px 8px; }
   #new-meter { margin-left: auto; }
   .icon svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
   .headline { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex-wrap: wrap; }
-  .amount { font-size: clamp(22px, 8vmin, 32px); font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; white-space: nowrap; }
   .label { color: var(--board-muted); }
   .plan { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; }
-  .chip.above { background: color-mix(in srgb, var(--board-warning) 22%, var(--board-surface)); }
   .chip.below { background: color-mix(in srgb, var(--board-success) 18%, var(--board-surface)); }
   .method { color: var(--board-muted); font-size: var(--t-s); }
 
@@ -35,7 +34,9 @@
      without end, and the content's height would follow it. The cover may fill. */
   :root[data-view='open'] .chart { flex: none; height: clamp(160px, 40vh, 320px); }
   .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-  .now { fill: var(--board-accent); }
+  /* The latest month against the others. */
+  .now { fill: var(--board-accent); fill-opacity: 0.28; }
+  .now.latest { fill-opacity: 1; }
   .before { stroke: var(--board-fg); stroke-opacity: 0.55; stroke-width: 2; stroke-linecap: round; }
   .base { stroke: var(--board-border); stroke-width: 1; }
   .tick { fill: var(--board-muted); font-size: 10px; }
@@ -83,7 +84,6 @@
     body { justify-content: center; gap: 0; }
     .empty .add { display: none; }
     .plan { display: none; }
-    .amount { font-size: 20px; }
   }
   @media (max-width: 300px) { .label { display: none; } }
   @media (max-width: 340px) { .last { visibility: hidden; } }
@@ -103,7 +103,7 @@
   <button class="icon t-detail" id="edit" type="button" aria-label="{{t.editMeter}}" title="{{t.editMeter}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
 </div>
 <section id="view" role="tabpanel">
-  <div class="headline"><span class="amount" id="amount">–</span><span class="label" id="label"></span></div>
+  <div class="headline"><span class="amount t-figure" id="amount">–</span><span class="label" id="label"></span></div>
   <div class="plan" id="plan"></div>
   <div class="method t-detail" id="method"></div>
 </section>
@@ -389,7 +389,7 @@
       if (vs) {
         const chip = document.createElement('span');
         const on = Math.abs(vs.percent) < ON_PLAN;
-        chip.className = `chip t-chip ${on ? '' : vs.percent > 0 ? 'above' : 'below'}`;
+        chip.className = `chip t-chip ${on ? '' : vs.percent > 0 ? 't-warn' : 'below'}`;
         chip.textContent = on ? T.onPlan : fill(vs.percent > 0 ? T.abovePlan : T.belowPlan, { n: Math.abs(vs.percent) });
         $('plan').append(chip);
         if (!on && vs.cents !== null) $('plan').append(fill(vs.cents > 0 ? T.toPay : T.back, { amount: money(Math.abs(vs.cents)) }));
@@ -447,7 +447,7 @@
     svg.append(el('line', { class: 'base', x1: 0, x2: W, y1: bottom + 0.5, y2: bottom + 0.5 }));
     months.forEach((m, i) => {
       const cx = slot * i + slot / 2;
-      if (m.use !== null && m.use > 0) svg.append(el('path', { class: 'now', d: column(cx - barW / 2, y(m.use), barW, bottom - y(m.use)) }));
+      if (m.use !== null && m.use > 0) svg.append(el('path', { class: i === months.length - 1 ? 'now latest' : 'now', d: column(cx - barW / 2, y(m.use), barW, bottom - y(m.use)) }));
       // Last year's month: a short line at its height, so the season shows without a second colour.
       if (m.before !== null) svg.append(el('line', { class: 'before', x1: cx - barW / 2 - 2, x2: cx + barW / 2 + 2, y1: y(m.before), y2: y(m.before) }));
       svg.append(el('text', { class: 'tick', x: cx, y: H - 2, 'text-anchor': 'middle' }, monthFmt.format(new Date(`${m.month}-15T00:00:00Z`))));

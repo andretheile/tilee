@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  folderOf,
+  hasOwnPage,
+  hasPinnedWidget,
   isFolder,
   parseWidgetRef,
   type AccountUser,
   type Audience,
   type BoardResponse,
   type EmbedInfo,
+  type EndedShare,
   type Problem,
   type SiteInfo,
   type RefreshStatus,
@@ -17,7 +19,8 @@ import {
   type TilePeople,
   type WidgetRoutine,
 } from '@tilee/hub/shared';
-import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type DataSource, type TriggerState } from '../client.ts';
+import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type DataSource, type TriggerState, type WriteHow } from '../client.ts';
+import { changeRequest } from '../gallery.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatDate, t, tx } from '../i18n/index.ts';
 import { initials } from './people.ts';
@@ -43,23 +46,30 @@ import {
 import { JobStrip, JobsWindow, useHasJobs, useJobRunning } from './Jobs.tsx';
 import { EmbedBody, EmbedConsentDialog, EmbedNote } from './Embed.tsx';
 import { SiteBody, siteProblems } from './Site.tsx';
-import { PushAddressDialog, TileMenu, type TileMenuEntry, type TilePhone } from './PushAddress.tsx';
+import { PushAddressDialog, TileMenu, type TileMenuEntry, type TilePhone, type TileSwitch } from './PushAddress.tsx';
 import { chatAboutRun } from './Chat.tsx';
 import { WidgetFrame } from './WidgetFrame.tsx';
 import { saidText } from '../i18n/said.ts';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
-import { PlaybookDialog } from './Playbooks.tsx';
+import { assistantName, hasAssistantHere, KnowsDialog, notesOfTile } from './Knows.tsx';
+import { MemoryLine, MemoryOpen, MemoryRest } from './Memory.tsx';
 import { waitingWord } from './Waking.tsx';
 import { TileUpdateDialog } from './TileUpdate.tsx';
+import { useTileFiles } from './TileFiles.tsx';
 import { PeopleStep } from './People.tsx';
+import { TileAsks } from './AskOthers.tsx';
+import { newsSwitch, tellsNews, TileNewsLine } from './TileNews.tsx';
+import { useAsks, useFrameAsks, usePreparedAsks, waitsForMe, type AskStart } from '../asks.ts';
 import { hasSettings } from './ProjectSettings.tsx';
 import { TileSetupCard, useProject, useTileSetup } from './TileSetup.tsx';
 import { tileRunLine, TileRunCard, TileRunDialog, waitsForYes } from './TileRun.tsx';
 import { settingsPlace } from '../settings-place.ts';
 import { openTile } from '../sheet.ts';
+import { useLooked } from '../looked.ts';
 import { keepEmpty, lastEmpty, setQuiet } from '../collapse.ts';
 import { useFit } from '../fit.ts';
-import { shownConnect, shownTitle } from '../tile-names.ts';
+import { endedSentence, endedText, endedTitle, shownConnect, shownTitle } from '../tile-names.ts';
+import { wall } from '../wall.ts';
 
 /**
  * Where a tile is shown: on the board or in a folder (`pinned`), on Shared with me (`shared`), each as
@@ -94,14 +104,24 @@ interface TileProps {
   /** The board lives on the hub: a tile that needs a workspace says so. */
   onHub?: boolean;
   /**
-   * The board's commands in its menu: where it stands (into a folder, out of one, its folder's cover),
-   * and arranging the page it is on, wherever the board can be arranged.
+   * The board's commands in its menu: where it stands (into a folder, out of one, its folder's cover,
+   * off the board), and arranging the page it is on, wherever the board can be arranged.
    */
   places?: readonly TileMenuEntry[];
   /** In its sheet: its size, as large as the window or not. */
   full?: SheetFull;
   /** On the board or a folder's page, outside arranging: whether it is collapsed to its bar, and the person's control. */
   collapse?: TileCollapse;
+  /** One line of the list (looks.ts, `list`): the words the page has for it where the tile has no form of one line. */
+  line?: string;
+}
+
+/**
+ * What stands on a tile's line of the list in place of the tile itself, where its page has no form of one
+ * line or shows none now (`data-line` of the body, fit.ts; the look's CSS shows one or the other).
+ */
+export function LineWords({ line }: { line: string | undefined }) {
+  return line === undefined ? null : <p className="tile-line-words">{line}</p>;
 }
 
 /**
@@ -150,8 +170,8 @@ function useSelfCollapse(handle: string, widget: string, collapse: TileCollapse 
 type BodyFit = 'frame' | 'card' | 'full';
 
 /**
- * At the foot of a cover in the phone's column whose drawn content runs below its frame: a fade and
- * More, which opens the tile. Shown only there (styles.css, `data-more` from fit.ts).
+ * Under a cover in the phone's column whose drawn content runs below its frame: a fade over the last of
+ * it, and More, which opens the tile, on a line of its own, so that it never lies over a row's date. Shown only there (styles.css, `data-more` from fit.ts).
  */
 function TileMore({ title, onOpen }: { title: string; onOpen: () => void }) {
   return (
@@ -177,6 +197,10 @@ export interface FolderCoverOf {
   name: string;
   open: () => void;
   foot: React.ReactNode;
+  /** Which of its tiles others changed, in place of the cover tile's own line. */
+  news: React.ReactNode;
+  /** The folder's own menu, in place of the cover tile's, which the tile has in its folder. */
+  menu: React.ReactNode;
   wrong?: boolean;
 }
 
@@ -190,7 +214,7 @@ export function tileWrong(board: BoardResponse, name: string, triggers: readonly
   const info = board.widgets[name];
   // One that cannot be shown: a file of it is broken (a tile that is not there at all has no problem).
   if (!info) return problemsFor(board.problems, name).length > 0;
-  return troubled || refreshStrip(info, lastRefresh(triggers, name)) !== null || info.routine?.lastRun?.ok === false || problemsFor(board.problems, name).length > 0;
+  return troubled || tileTrouble(info, board, lastRefresh(triggers, name)) || info.routine?.lastRun?.ok === false || problemsFor(board.problems, name).length > 0;
 }
 
 /** The last refresh the person started for a tile, as the page knows it. */
@@ -206,11 +230,20 @@ type WidgetInfo = NonNullable<BoardResponse['widgets'][string]>;
  * run that failed (not while another runs). The script's own words are not on the tile: the notices
  * and the tile's menu have them.
  */
-export type RefreshStrip = { kind: 'secrets'; names: readonly string[] } | { kind: 'not-run'; trigger: TriggerState } | { kind: 'failed' };
+export type RefreshStrip =
+  | { kind: 'secrets'; names: readonly string[] }
+  | { kind: 'retrying' }
+  | { kind: 'not-run'; trigger: TriggerState }
+  | { kind: 'failed' };
 
-function refreshStrip(info: WidgetInfo, trigger: TriggerState | undefined): RefreshStrip | null {
+/**
+ * `reachable`: whether what runs the script is there to run it. A secret the person entered starts a
+ * run at once, and until that ends the strip says so, in the place of what the last run missed.
+ */
+function refreshStrip(info: WidgetInfo, trigger: TriggerState | undefined, reachable: boolean): RefreshStrip | null {
   if (info.routine || !info.refresh) return null;
   const missing = info.refresh.missingSecrets ?? [];
+  if (info.refresh.retrying && reachable && (missing.length > 0 || info.refresh.ok === false)) return { kind: 'retrying' };
   if (missing.length > 0) return { kind: 'secrets', names: missing };
   if (trigger?.status === 'failed') return { kind: 'not-run', trigger };
   if (info.refresh.ok === false && trigger?.status !== 'pending') return { kind: 'failed' };
@@ -230,6 +263,17 @@ export interface TileStrips {
   routineError: string | null;
 }
 
+/** Whether the strip of a tile's refresh is about something wrong: not while it is being tried again. */
+function tileTrouble(info: WidgetInfo, board: BoardResponse, trigger: TriggerState | undefined): boolean {
+  const strip = refreshStrip(info, trigger, runsNow(info, board));
+  return strip !== null && strip.kind !== 'retrying';
+}
+
+/** Whether the tile's script can run now: its connector is connected, else the workspace is there. */
+function runsNow(info: WidgetInfo, board: BoardResponse): boolean {
+  return info.runsAt ? info.runsAt.online === true : canReach(board.workspace);
+}
+
 export function tileStrips({ info, board, onHub, runsAt, jobRunning, routineError, trigger }: {
   info: WidgetInfo;
   board: BoardResponse;
@@ -241,9 +285,9 @@ export function tileStrips({ info, board, onHub, runsAt, jobRunning, routineErro
   trigger: TriggerState | undefined;
 }): TileStrips {
   const server = board.mode === 'server';
-  const page = !info.embed && info.manifest.kind !== 'site';
+  const page = hasOwnPage(info.manifest);
   return {
-    refresh: refreshStrip(info, trigger),
+    refresh: refreshStrip(info, trigger, runsNow(info, board)),
     runLine: runsAt ? tileRunLine(runsAt) : null,
     // On a board that lives on the hub, a tile whose script, query or job only a workspace runs stays as
     // it is and shows what it last had; it says so.
@@ -277,17 +321,36 @@ function problemsFor(problems: readonly Problem[], name: string): Problem[] {
  * to one that is not, or no longer, shared with the user.
  */
 export function Tile(props: TileProps) {
-  const { name, board, tokens, client, zone, onClose, titleId, folder = null, folderCover, places, full, collapse } = props;
+  const { name, board, tokens, client, zone, onClose, titleId, folder = null, folderCover, places, full, collapse, line } = props;
   const ref = parseWidgetRef(name);
-  if (!ref) return <OwnTile {...props} />;
+  if (!ref) return board.widgets[name]?.manifest.kind === 'memory' ? <MemoryTile {...props} /> : <OwnTile {...props} />;
   const info = board.widgets[name];
   const opener = folderCover?.open ?? (zone === 'full' ? undefined : () => openTile(name, 'board', folder));
   const fuller = folderCover || zone === 'full' ? undefined : () => openTile(name, 'board', folder, true);
   if (!info?.shared) {
-    return <NotSharedTile reference={name} onOpen={opener} onClose={onClose} titleId={titleId} folderCover={folderCover} zone={zone} places={places} collapse={collapse} />;
+    return (
+      <NotSharedTile
+        reference={name}
+        ended={board.ended?.[name]}
+        onOpen={opener}
+        onClose={onClose}
+        titleId={titleId}
+        folderCover={folderCover}
+        zone={zone}
+        places={places}
+        collapse={collapse}
+        line={line}
+        takeOff={
+          (board.view ?? 'draft') === 'draft' && hasPinnedWidget(board.board.pinned, name)
+            ? { run: () => client.takeOffBoard(name), possible: props.onHub === true || canReach(board.workspace) }
+            : undefined
+        }
+      />
+    );
   }
   return (
     <SharedTile
+      client={client}
       dataKey={name}
       name={ref.name}
       title={shownTitle(info.manifest)}
@@ -304,30 +367,40 @@ export function Tile(props: TileProps) {
       site={info.site}
       access={info.shared.access}
       viewer={board.user}
-      write={info.shared.access === 'edit' ? (data, base) => client.putData(name, data, base) : undefined}
+      changesWait={client.getState().waitingTiles.includes(name)}
+      write={info.shared.access === 'edit' ? (data, base, how) => client.putData(name, data, base, how) : undefined}
       people={info.people}
       onPeopleAnswer={(answer) => client.answerPeople(name, answer)}
       myName={client.getState().me?.name ?? null}
       folderCover={folderCover}
       places={places}
-      phone={phoneSwitch(board, name, client, info.embed !== undefined || info.site !== undefined)}
+      phone={phoneSwitch(board, name, client, !hasOwnPage(info.manifest))}
+      news={newsSwitch(board, name, client)}
       onFull={fuller}
       full={full}
       collapse={collapse}
+      line={line}
     />
   );
 }
 
 /**
- * The tile menu's way into the chat about a tile: a tile of the person's standing on the board has one,
- * and a folder's cover opens the folder's; a tile inside a folder talks in the folder's chat, which the
- * folder's page offers.
+ * The tile menu's way into the chat about a tile: a tile of the person's standing on the board has one;
+ * a tile inside a folder talks in the folder's chat, which the folder's own menu offers.
  */
-function chatAbout(board: BoardResponse, client: BoardClient, name: string, cover: boolean, title: string): (() => void) | undefined {
+function chatAbout(board: BoardResponse, client: BoardClient, name: string, title: string): (() => void) | undefined {
   if (board.mode !== 'server') return undefined;
-  const pinned = board.board.pinned;
-  const key = cover ? (folderOf(pinned, name)?.folder ?? null) : pinned.some((entry) => !isFolder(entry) && entry.widget === name) ? name : null;
-  return key ? chatAboutRun(client, key, title) : undefined;
+  return board.board.pinned.some((entry) => !isFolder(entry) && entry.widget === name) ? chatAboutRun(client, name, title) : undefined;
+}
+
+/**
+ * "Change this tile…": the chat at the builder, with the request for this tile begun in its field and
+ * nothing sent. On the owner's draft board, where there is a builder to ask: not on a board that lives
+ * on the hub, nor where an administrator switched it off.
+ */
+function changeTile(board: BoardResponse, client: BoardClient, name: string, onHub: boolean): (() => void) | undefined {
+  if (board.mode !== 'server' || (board.view ?? 'draft') !== 'draft' || onHub || client.getState().noBuilder) return undefined;
+  return () => client.tellBuilder(changeRequest(name));
 }
 
 /**
@@ -340,6 +413,45 @@ function phoneSwitch(board: BoardResponse, key: string, client: BoardClient, noL
   if (!phone || noLines || (board.view ?? 'draft') !== 'draft') return undefined;
   const on = phone.on.includes(key);
   return { on, held: phone.held.includes(key), toggle: () => void client.setPhone(key, !on).catch(() => {}) };
+}
+
+/**
+ * What the assistant knows, drawn by the page (Memory.tsx) and for the person alone. So nothing is
+ * offered here that would hand a tile on, put something into it or tell somebody else of it; and a
+ * wall, which has taken it off its board already (Board.tsx), draws nothing of it either.
+ */
+function MemoryTile({ name, board, client, zone, onClose, titleId, folder = null, folderCover, places, full, collapse, line }: TileProps) {
+  const state = useSyncExternalStore(client.subscribe, client.getState);
+  const [knowsOpen, setKnowsOpen] = useState(false);
+  if (wall) return null;
+  const title = shownTitle(board.widgets[name]!.manifest);
+  const displayTitle = folderCover?.name ?? title;
+  const opener = folderCover?.open ?? (zone === 'full' ? undefined : () => openTile(name, 'board', folder));
+  const fuller = folderCover || zone === 'full' ? undefined : () => openTile(name, 'board', folder, true);
+  const collapsed = collapse?.collapsed === true;
+  return (
+    <article className="tile" data-widget={name} data-kind="memory" data-zone={zone} data-state="ok" data-collapsed={collapsed ? '' : undefined} data-line={line === undefined ? undefined : ''} aria-label={displayTitle}>
+      <TileBar
+        title={displayTitle}
+        mark={tileWrong(board, name, [], false) || folderCover?.wrong === true}
+        onOpen={opener}
+        onClose={onClose}
+        titleId={titleId}
+        folder={folderCover !== undefined}
+        onFull={fuller}
+        full={full}
+        collapse={collapse}
+        menu={folderCover ? folderCover.menu : <TileMenu title={title} onKnows={hasAssistantHere(board, state) ? { label: t('What your assistant knows'), open: () => setKnowsOpen(true) } : undefined} places={places} />}
+      />
+      {folderCover?.news}
+      <div className="tile-body" data-fit={zone === 'pinned' ? 'full' : undefined} inert={collapsed}>
+        {zone === 'full' ? <MemoryOpen client={client} board={board} state={state} /> : <MemoryRest client={client} board={board} state={state} onOpen={opener} />}
+      </div>
+      {line !== undefined && <MemoryLine client={client} board={board} state={state} />}
+      {folderCover?.foot}
+      {knowsOpen && <KnowsDialog set={null} client={client} onClose={() => setKnowsOpen(false)} />}
+    </article>
+  );
 }
 
 function OwnTile({
@@ -361,6 +473,7 @@ function OwnTile({
   places,
   full,
   collapse,
+  line,
 }: TileProps) {
   const info = board.widgets[name];
   const [pushOpen, setPushOpen] = useState(false);
@@ -368,8 +481,8 @@ function OwnTile({
   const [historyOpen, setHistoryOpen] = useState(false);
   // Updating it to the newest version of what it was taken from, from the tile's menu.
   const [updateOpen, setUpdateOpen] = useState(false);
-  // Its instructions for the assistant, from the tile's menu.
-  const [playbookOpen, setPlaybookOpen] = useState(false);
+  // What its assistant knows, from the tile's menu.
+  const [knowsOpen, setKnowsOpen] = useState(false);
   const [fault, setFault] = useState<{ revision: string; message: string } | null>(null);
   const [runtimeError, setRuntimeError] = useState<{ revision: string; message: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -394,13 +507,13 @@ function OwnTile({
   const setup = useTileSetup({
     client,
     name,
-    steps: info && board.mode === 'server' && view === 'draft' && !info.embed && info.manifest.kind !== 'site' ? info.manifest.setup : undefined,
+    steps: info && board.mode === 'server' && view === 'draft' && hasOwnPage(info.manifest) ? info.manifest.setup : undefined,
     handle: board.user ?? '',
     runsAt,
     project: info?.manifest.project,
   });
   // The project the tile names, where its settings can be set: the owner's own draft board.
-  const project = useProject(client, info && board.mode === 'server' && view === 'draft' && !info.embed && client.getState().actor === null ? info.manifest.project : undefined);
+  const project = useProject(client, info && board.mode === 'server' && view === 'draft' && hasOwnPage(info.manifest) && client.getState().actor === null ? info.manifest.project : undefined);
   // What went wrong in its frame, for the notices, which list it among the problems while it lasts.
   const stopped = info && fault?.revision === info.revision ? fault.message : null;
   const threw = info && runtimeError?.revision === info.revision ? runtimeError.message : null;
@@ -408,25 +521,39 @@ function OwnTile({
     client.noteTileTrouble(name, stopped !== null ? { stopped: true, message: stopped } : threw !== null ? { stopped: false, message: threw } : null);
   }, [client, name, stopped, threw]);
   useEffect(() => () => client.noteTileTrouble(name, null), [client, name]);
+  // A file for the assistant to read into the tile, chosen in its menu or dropped on it: on the owner's own
+  // draft board, for a tile with contents of its own. A folder's cover is the folder's.
+  const files = useTileFiles(client, board, name, folder, board.mode === 'server' && !wall && view === 'draft' && info !== undefined && hasOwnPage(info.manifest) && !folderCover);
   // At rest its title opens it, over the board or its folder, and so does a press on a free spot of
   // its cover; a folder's cover opens the folder.
   const opener = folderCover?.open ?? (zone === 'full' ? undefined : () => openTile(name, 'board', folder));
   // At rest it opens as large as the window too; a folder's cover opens the folder only.
   const fuller = folderCover || zone === 'full' ? undefined : () => openTile(name, 'board', folder, true);
   // Its page is shown, with no card in its place that wants the person (as the body below decides).
-  const page = info !== undefined && !info.embed && info.manifest.kind !== 'site' && fault?.revision !== info.revision && !(runsAt && client.getState().actor === null && waitsForYes(runsAt) && !notNow);
+  const page = info !== undefined && hasOwnPage(info.manifest) && fault?.revision !== info.revision && !(runsAt && client.getState().actor === null && waitsForYes(runsAt) && !notNow);
   const framed = page && (!setup || (setup.known && !setup.card)) && !(info.people && info.people.answer === null);
   const trigger = lastRefresh(triggers, name);
   const strips = info ? tileStrips({ info, board, onHub: onHub === true, runsAt, jobRunning, routineError, trigger }) : null;
   // A tile with a strip under its bar has something to tell the person: never collapsed by itself.
-  const telling = strips !== null && stripShown(strips);
-  const { quiet, onEmpty } = useSelfCollapse(board.user ?? '', name, collapse, framed && !telling);
+  const changesWait = client.getState().waitingTiles.includes(name);
+  const telling = changesWait || (strips !== null && stripShown(strips));
+  // The owner asks the people it is shared with by name. Never for a page account the person acts for,
+  // and not on a wall (wall.ts), where whoever stands in front of it would ask or answer for its account.
+  const named = Boolean(audience && (audience.persons?.length || audience.lists.length > 0));
+  const mayAsk = !wall && board.mode === 'server' && named && client.getState().actor === null;
+  const [asking, setAsking] = useState<AskStart | null>(null);
+  const asks = useAsks(board.mode === 'server' ? client : undefined, name);
+  const prepared = usePreparedAsks(board.mode === 'server' ? client : undefined, name).length > 0;
+  const frameAsks = useFrameAsks(asks, mayAsk);
+  const { quiet, onEmpty } = useSelfCollapse(board.user ?? '', name, collapse, framed && !telling && (wall || !(prepared || asks.some(waitsForMe))));
   const collapsed = collapse?.collapsed === true;
   // In the phone's column: the frame's drawn band, a card as high as it is, or an embed's or a site's
   // full height. While the set-up is not known yet the frame is about to show: its band from last time.
   const bodyFit: BodyFit =
-    !info ? 'card' : info.embed || info.manifest.kind === 'site' ? (board.mode === 'server' ? 'full' : 'card') : framed || (page && setup !== null && !setup.known) ? 'frame' : 'card';
-  const fit = useFit(board.user ?? '', name, zone === 'pinned' && bodyFit === 'frame');
+    !info ? 'card' : !hasOwnPage(info.manifest) ? (board.mode === 'server' ? 'full' : 'card') : framed || (page && setup !== null && !setup.known) ? 'frame' : 'card';
+  const fit = useFit(board.user ?? '', name, zone !== 'pinned' || bodyFit !== 'frame' ? null : line === undefined ? 'band' : 'line');
+  const article = useRef<HTMLElement>(null);
+  useLooked(client, name, article, { shown: framed && !collapsed && line === undefined && tellsNews(board, name), opened: zone === 'full' });
 
   if (!info) {
     const problems = problemsFor(board.problems, name);
@@ -440,6 +567,7 @@ function OwnTile({
         data-state="error"
         data-missing={missing ? '' : undefined}
         data-collapsed={collapsed ? '' : undefined}
+        data-line={line === undefined ? undefined : ''}
         aria-label={t('{name}: cannot be shown', { name })}
       >
         <TileBar
@@ -450,7 +578,10 @@ function OwnTile({
           titleId={titleId}
           folder={folderCover !== undefined}
           collapse={collapse}
+          // One that cannot be shown can be repaired and taken off all the same.
+          menu={folderCover ? folderCover.menu : <TileMenu title={name} onChange={missing ? undefined : changeTile(board, client, name, onHub === true)} places={places} />}
         />
+        {folderCover?.news}
         <div className="tile-body" data-fit={zone === 'pinned' ? 'card' : undefined} inert={collapsed}>
             <TileError
               heading={t("This tile can't be shown")}
@@ -463,6 +594,7 @@ function OwnTile({
               }
             />
         </div>
+        <LineWords line={line} />
         {folderCover?.foot}
       </article>
     );
@@ -472,7 +604,7 @@ function OwnTile({
   const displayTitle = folderCover?.name ?? title;
   const currentFault = fault?.revision === info.revision ? fault.message : null;
   const currentError = runtimeError?.revision === info.revision ? runtimeError.message : null;
-  const shared = audience && (audience.lists.length > 0 || audience.instance || audience.public !== null || audience.page) ? audience : null;
+  const shared = audience && (audience.persons?.length || audience.lists.length > 0 || audience.instance || audience.public !== null || audience.page) ? audience : null;
   const embed = info.embed;
   // A site of the account: no document and no data of its own.
   const site = info.manifest.kind === 'site' ? (info.site ?? { name: info.manifest.site ?? '', public: null }) : undefined;
@@ -483,9 +615,9 @@ function OwnTile({
   const reachable = canReach(board.workspace);
   const waking = isWaking(board.workspace);
   // A connect script runs from the working folder, which is what the owner's draft shows.
-  const connect = server && view === 'draft' && !embed && !site ? info.manifest.connect : undefined;
+  const connect = server && view === 'draft' && hasOwnPage(info.manifest) ? info.manifest.connect : undefined;
   // So do jobs: offered on the owner's draft board only.
-  const jobs = server && view === 'draft' && !embed && !site && info.manifest.jobs !== undefined;
+  const jobs = server && view === 'draft' && hasOwnPage(info.manifest) && info.manifest.jobs !== undefined;
   // The yes to what runs at the connector is the person's own, never a page account's.
   const acting = client.getState().actor !== null;
   const yesCard = runsAt && !acting && waitsForYes(runsAt) && !notNow ? runsAt : null;
@@ -512,6 +644,7 @@ function OwnTile({
 
   return (
     <article
+      ref={article}
       className="tile"
       data-widget={name}
       data-zone={zone}
@@ -519,8 +652,11 @@ function OwnTile({
       data-refresh={info.refresh ? refreshState(info.refresh, trigger) : undefined}
       data-shared={shared ? '' : undefined}
       data-collapsed={collapsed ? '' : undefined}
+      data-line={line === undefined ? undefined : ''}
       aria-label={displayTitle}
+      {...files?.drag}
     >
+      {files?.field}
       <TileBar
         title={displayTitle}
         hint={notes.join('\n')}
@@ -534,7 +670,9 @@ function OwnTile({
         collapse={collapse}
         quiet={quiet}
         menu={
-          server && (
+          folderCover ? (
+            folderCover.menu
+          ) : server && (
             <TileMenu
               title={displayTitle}
               notes={notes}
@@ -558,9 +696,13 @@ function OwnTile({
                       }
                     : undefined
               }
-              onChat={chatAbout(board, client, name, folderCover !== undefined, displayTitle)}
+              onChat={chatAbout(board, client, name, displayTitle)}
+              onFile={files?.choose}
+              onChange={changeTile(board, client, name, onHub === true)}
               onShare={onShare ? () => onShare(name) : undefined}
-              phone={phoneSwitch(board, name, client, embed !== undefined || site !== undefined)}
+              onAsk={mayAsk ? () => setAsking({ from: 'menu' }) : undefined}
+              phone={phoneSwitch(board, name, client, !hasOwnPage(info.manifest))}
+              news={newsSwitch(board, name, client)}
               onJobs={jobs && hasJobs ? setJobsFrom : undefined}
               connect={connect ? { label: shownConnect(info.manifest) ?? connect.title, disabled: !reachable, title: reachable ? undefined : t('Your workspace is offline'), run: () => void client.startConnect(name) } : undefined}
               // While a step is open, the set-up card can be brought back.
@@ -571,8 +713,8 @@ function OwnTile({
               onHome={runsAt?.connectorId && !acting && runsAt.state !== 'refused' && runsAt.state !== 'no_files' ? () => setHomeOpen(true) : undefined}
               // Only when what it was taken from has a newer version.
               onUpdate={info.update ? { to: info.update.to, open: () => setUpdateOpen(true) } : undefined}
-              // Only on the owner's draft board, where the tile has instructions or had them switched off.
-              onPlaybook={info.playbook ? () => setPlaybookOpen(true) : undefined}
+              // Only on the owner's draft board, for a tile of their own: a tile in a folder has the folder's assistant.
+              onKnows={parseWidgetRef(name) === null && hasAssistantHere(board, client.getState()) ? { label: t('What “{title}” knows', { title: assistantName(board, name, title) }), open: () => setKnowsOpen(true) } : undefined}
               onHistory={() => setHistoryOpen(true)}
               places={places}
             />
@@ -583,7 +725,7 @@ function OwnTile({
         {shared && <AudienceBadge audience={shared} />}
         {routineShown && !routineShown.waiting ? <RoutineStatus view={routineShown} /> : refreshShown && <RefreshStatus view={refreshShown} />}
       </TileBar>
-      {refreshProblem && <RefreshProblem strip={refreshProblem} onSecrets={onSecrets} client={client} />}
+      {refreshProblem && <RefreshProblem title={title} strip={refreshProblem} onSecrets={onSecrets} client={client} />}
       {runLine && (
         <p className="tile-needs-workspace" role="note" data-testid="tile-run-line">
           {runLine}
@@ -595,6 +737,9 @@ function OwnTile({
         </p>
       )}
       {job && <JobStrip widget={name} client={client} />}
+      {changesWait && <ChangesWait />}
+      {server && !wall && <TileAsks client={client} dataKey={name} title={title} asking={asking} onAsking={setAsking} />}
+      {folderCover ? folderCover.news : zone === 'pinned' && <TileNewsLine client={client} dataKey={name} title={title} onOpen={opener} />}
       {routineProblem && (
         <div className="tile-refresh-error" role="alert">
           <p>{routineProblem}</p>
@@ -644,14 +789,17 @@ function OwnTile({
               title={title}
               tokens={tokens}
               source={client}
-              write={(data, base) => client.putData(name, data, base)}
+              write={(data, base, how) => client.putData(name, data, base, how)}
               viewer={board.mode === 'server' ? board.user : null}
               people={info.people !== undefined}
+              asks={server ? frameAsks : undefined}
+              onAsk={mayAsk ? (request, offered) => setAsking({ from: 'tile', request, offered }) : undefined}
               // The owner's own widget: its writes need no gesture.
               writesNeedGesture={false}
               onOpen={opener}
               onEmpty={onEmpty}
               onExtent={zone === 'pinned' ? fit.report : undefined}
+              onFileDrag={files?.over}
               onFault={(message) => setFault({ revision: info.revision, message })}
               onRuntimeError={(message, stack) => {
                 client.reportWidgetError(name, message, stack);
@@ -659,8 +807,9 @@ function OwnTile({
               }}
             />
           )}
-          {zone === 'pinned' && bodyFit === 'frame' && opener && <TileMore title={displayTitle} onOpen={opener} />}
       </div>
+      <LineWords line={line} />
+      {zone === 'pinned' && bodyFit === 'frame' && opener && <TileMore title={displayTitle} onOpen={opener} />}
       {folderCover?.foot}
       {consent && embed && <EmbedConsentDialog embed={embed} allow={(host) => client.allowEmbedHost(host)} onClose={() => setConsent(false)} />}
       {homeOpen && runsAt?.connectorId && (
@@ -668,10 +817,10 @@ function OwnTile({
       )}
       {pushOpen && <PushAddressDialog name={name} title={title} client={client} onClose={() => setPushOpen(false)} />}
       {historyOpen && (
-        <WidgetHistoryDialog name={name} title={title} client={client} online={reachable} onClose={() => setHistoryOpen(false)} onPush={embed || site ? undefined : () => setPushOpen(true)} />
+        <WidgetHistoryDialog name={name} title={title} client={client} online={reachable} onClose={() => setHistoryOpen(false)} onPush={hasOwnPage(info.manifest) ? () => setPushOpen(true) : undefined} contents={hasOwnPage(info.manifest)} />
       )}
       {jobsFrom && <JobsWindow anchor={jobsFrom} widget={name} title={title} client={client} online={reachable} onClose={() => setJobsFrom(null)} />}
-      {playbookOpen && <PlaybookDialog widget={name} title={title} client={client} onClose={() => setPlaybookOpen(false)} />}
+      {knowsOpen && <KnowsDialog set={notesOfTile(board, name)} client={client} onClose={() => setKnowsOpen(false)} />}
       {updateOpen && <TileUpdateDialog client={client} widget={name} title={title} onClose={() => setUpdateOpen(false)} />}
     </article>
   );
@@ -686,7 +835,7 @@ function OwnTile({
 export function TileLine({ name, board, tokens, client }: { name: string; board: BoardResponse; tokens: ThemeTokens; client: BoardClient }) {
   const info = board.widgets[name];
   const ref = parseWidgetRef(name);
-  if (!info || info.embed || info.site || info.manifest.kind === 'site' || (ref && !info.shared)) return null;
+  if (!info || !hasOwnPage(info.manifest) || (ref && !info.shared)) return null;
   const view = board.view ?? 'draft';
   return (
     <div className="folder-line-frame" inert>
@@ -709,7 +858,18 @@ export function TileLine({ name, board, tokens, client }: { name: string; board:
   );
 }
 
+/** Under a tile's bar while a change made in it waits, because the hub cannot be reached. */
+function ChangesWait() {
+  return (
+    <p className="tile-needs-workspace" role="status" data-testid="tile-changes-wait">
+      {t('Your changes are waiting for the network. Keep this page open.')}
+    </p>
+  );
+}
+
 interface SharedTileProps {
+  /** The person's own board, where questions about the tile reach them and an editor may ask one. */
+  client: BoardClient;
   /** `@owner/name`: the board entry and the data key. */
   dataKey: string;
   name: string;
@@ -735,7 +895,9 @@ interface SharedTileProps {
   /** What the user may do with its data; view when left out. */
   access?: ShareAccess;
   /** Stores data for an editor; left out, the widget is read-only. */
-  write?: (data: unknown, base?: string | null) => Promise<unknown>;
+  write?: (data: unknown, base?: string | null, how?: WriteHow) => Promise<string>;
+  /** A change made in it waits, because the hub cannot be reached. */
+  changesWait?: boolean;
   /** The user looking, so that the widget can be told whether a change was theirs. */
   viewer?: string | null;
   /** The tile knows its people and the user is one of them; until they answered, the step that asks them. */
@@ -751,12 +913,16 @@ interface SharedTileProps {
   places?: readonly TileMenuEntry[];
   /** The person's switch that sends its lines in Today to their phone too. */
   phone?: TilePhone;
+  /** The person's switch for the line that says what others changed. */
+  news?: TileSwitch;
   /** At rest: opens it as large as the window. */
   onFull?: () => void;
   /** In its sheet: its size, as large as the window or not. */
   full?: SheetFull;
   /** On the person's board or a folder's page: its collapse to its bar. */
   collapse?: TileCollapse;
+  /** One line of the list, with the page's words for it (TileProps). */
+  line?: string;
 }
 
 /**
@@ -767,6 +933,7 @@ interface SharedTileProps {
  * open frame never keeps a right that has ended (the hub refuses its writes anyway).
  */
 export function SharedTile({
+  client,
   dataKey,
   name,
   title,
@@ -784,10 +951,12 @@ export function SharedTile({
   place,
   access = 'view',
   write,
+  changesWait = false,
   viewer = null,
   folderCover,
   places = [],
   phone,
+  news,
   onFull,
   full,
   people,
@@ -795,6 +964,7 @@ export function SharedTile({
   myName = null,
   peopleTitle,
   collapse,
+  line,
 }: SharedTileProps) {
   const editable = access === 'edit' && write !== undefined && !embed && !site;
   const [fault, setFault] = useState<{ revision: string; message: string } | null>(null);
@@ -804,17 +974,27 @@ export function SharedTile({
   const currentError = runtimeError?.revision === revision ? runtimeError.message : null;
   // Its page is shown, with no step in its place that asks the person.
   const framed = !embed && !site && currentFault === null && !(people && people.answer === null && onPeopleAnswer);
-  const { quiet, onEmpty } = useSelfCollapse(viewer ?? '', dataKey, collapse, framed);
+  // Somebody who may change it asks its owner, and those the tile names to them.
+  const mayAsk = !wall && access === 'edit' && client.getState().actor === null;
+  const [asking, setAsking] = useState<AskStart | null>(null);
+  const asks = useAsks(client, dataKey);
+  const prepared = usePreparedAsks(client, dataKey).length > 0;
+  const frameAsks = useFrameAsks(asks, mayAsk);
+  // While its changes or a question wait it says so under its bar: not collapsed by itself (as in OwnTile).
+  const { quiet, onEmpty } = useSelfCollapse(viewer ?? '', dataKey, collapse, framed && !changesWait && (wall || !(prepared || asks.some(waitsForMe))));
   const collapsed = collapse?.collapsed === true;
   // In the phone's column (OwnTile says how).
   const bodyFit: BodyFit = embed || site ? 'full' : framed ? 'frame' : 'card';
-  const fit = useFit(viewer ?? '', dataKey, zone === 'pinned' && bodyFit === 'frame');
+  const fit = useFit(viewer ?? '', dataKey, zone !== 'pinned' || bodyFit !== 'frame' ? null : line === undefined ? 'band' : 'line');
+  const article = useRef<HTMLElement>(null);
+  useLooked(client, dataKey, article, { shown: framed && !collapsed && line === undefined && zone !== 'shared' && tellsNews(client.getState().board, dataKey), opened: zone === 'full' });
   // Of the person's theme only what the hub put into its document (themeForAnotherAccount), also
   // when the look changes: the rest would tell its owner who looks.
   const frameTokens = useMemo(() => tokensForAnotherAccount(tokens), [tokens]);
 
   return (
     <article
+      ref={article}
       className="tile tile-shared"
       data-widget={dataKey}
       data-zone={zone}
@@ -822,9 +1002,10 @@ export function SharedTile({
       data-owner={owner.id}
       data-access={editable ? 'edit' : 'view'}
       data-collapsed={collapsed ? '' : undefined}
+      data-line={line === undefined ? undefined : ''}
       aria-label={
         editable
-          ? t('{title}, shared by {name} (@{handle}). You can edit it', { title, name: owner.name, handle: owner.id })
+          ? t('{title}, shared by {name} (@{handle}). You can tick and add', { title, name: owner.name, handle: owner.id })
           : t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })
       }
     >
@@ -835,6 +1016,7 @@ export function SharedTile({
         mark={folderCover?.wrong === true}
         owner={owner}
         editable={editable}
+        viewOnly={!editable && !embed && !site}
         onOpen={onOpen}
         onClose={onClose}
         titleId={titleId}
@@ -843,11 +1025,14 @@ export function SharedTile({
         full={full}
         collapse={collapse}
         quiet={quiet}
-        menu={<TileMenu title={folderCover?.name ?? title} site={site?.public ?? undefined} phone={phone} places={places} />}
+        menu={folderCover ? folderCover.menu : <TileMenu title={title} site={site?.public ?? undefined} onAsk={mayAsk ? () => setAsking({ from: 'menu' }) : undefined} phone={phone} news={news} places={places} />}
       >
         {embed && <EmbedNote embed={embed} />}
         {place}
       </TileBar>
+      {changesWait && <ChangesWait />}
+      {!wall && <TileAsks client={client} dataKey={dataKey} title={title} asking={asking} onAsking={setAsking} />}
+      {folderCover ? folderCover.news : zone === 'pinned' && <TileNewsLine client={client} dataKey={dataKey} title={title} onOpen={onOpen} />}
       <div className="tile-body" ref={fit.ref} data-fit={zone === 'pinned' ? bodyFit : undefined} inert={collapsed}>
           {embed ? (
             <EmbedBody key={`${dataKey}:${revision}`} embed={embed} title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })} owner={false} />
@@ -881,6 +1066,8 @@ export function SharedTile({
               write={editable ? write : null}
               viewer={viewer}
               people={people !== undefined && onPeopleAnswer !== undefined}
+              asks={frameAsks}
+              onAsk={mayAsk ? (request, offered) => setAsking({ from: 'tile', request, offered }) : undefined}
               // Someone else's widget that the person may edit.
               writesNeedGesture
               onOpen={onOpen}
@@ -890,16 +1077,22 @@ export function SharedTile({
               onRuntimeError={(message) => setRuntimeError({ revision, message })}
             />
           )}
-          {zone === 'pinned' && bodyFit === 'frame' && onOpen && <TileMore title={folderCover?.name ?? title} onOpen={onOpen} />}
       </div>
+      <LineWords line={line} />
+      {zone === 'pinned' && bodyFit === 'frame' && onOpen && <TileMore title={folderCover?.name ?? title} onOpen={onOpen} />}
       {folderCover?.foot}
     </article>
   );
 }
 
-/** A reference whose widget is not shared with the user: never shared, unshared, or gone. */
+/**
+ * A reference whose widget is not shared with the user: never shared, unshared, or gone. A tile the
+ * board showed before is told by its last title and who shared it; one it never showed without its
+ * reference, which is a name for machines.
+ */
 function NotSharedTile({
   reference,
+  ended,
   zone,
   onOpen,
   onClose,
@@ -907,8 +1100,11 @@ function NotSharedTile({
   folderCover,
   places = [],
   collapse,
+  line,
+  takeOff,
 }: {
   reference: string;
+  ended?: EndedShare;
   zone: Zone;
   onOpen?: () => void;
   onClose?: () => void;
@@ -916,8 +1112,13 @@ function NotSharedTile({
   folderCover?: FolderCoverOf;
   places?: readonly TileMenuEntry[];
   collapse?: TileCollapse;
+  line?: string;
+  /** Takes it off the person's board, where it stands on it; not possible while the workspace is away. */
+  takeOff?: { run: () => Promise<void>; possible: boolean };
 }) {
   const collapsed = collapse?.collapsed === true;
+  const [busy, setBusy] = useState(false);
+  const title = folderCover?.name ?? (ended ? endedTitle(ended) : t('Not shared with you'));
   return (
     <article
       className="tile tile-unshared"
@@ -925,28 +1126,45 @@ function NotSharedTile({
       data-zone={zone}
       data-state="not-shared"
       data-collapsed={collapsed ? '' : undefined}
-      aria-label={t('{reference}: not shared with you', { reference })}
+      data-line={line === undefined ? undefined : ''}
+      aria-label={ended ? endedSentence(ended) : t('Not shared with you')}
     >
       <TileBar
-        title={folderCover?.name ?? reference}
+        title={title}
         onOpen={onOpen}
         onClose={onClose}
         titleId={titleId}
         folder={folderCover !== undefined}
         collapse={collapse}
-        menu={<TileMenu title={folderCover?.name ?? reference} places={places} />}
+        menu={folderCover ? folderCover.menu : <TileMenu title={title} places={places} />}
       />
+      {folderCover?.news}
       <div className="tile-body" data-fit={zone === 'pinned' ? 'card' : undefined} inert={collapsed}>
           <div className="tile-notice" role="status">
             <span className="tile-notice-icon">
               <LockIcon size={15} />
             </span>
-            <p className="tile-notice-heading">{t('Not shared with you')}</p>
-            <p className="tile-notice-text">
-              {tx('{reference} is no longer shared with you, or it does not exist. Ask its owner, or take it off your board.', { reference: <code>{reference}</code> })}
-            </p>
+            <p className="tile-notice-heading">{ended ? endedSentence(ended) : t('This tile is not shared with you')}</p>
+            <p className="tile-notice-text">{ended ? endedText() : t('Somebody else’s tile stood here. They may have stopped sharing it.')}</p>
+            {takeOff && (
+              <button
+                type="button"
+                className="button"
+                disabled={busy || !takeOff.possible}
+                title={takeOff.possible ? undefined : t('Your workspace is offline, so your board cannot change now')}
+                onClick={() => {
+                  setBusy(true);
+                  // The board says itself when it could not be written.
+                  void takeOff.run().catch(() => {}).finally(() => setBusy(false));
+                }}
+              >
+                {busy && <SpinnerIcon size={13} />}
+                {t('Take it off my board')}
+              </button>
+            )}
           </div>
       </div>
+      <LineWords line={line} />
       {folderCover?.foot}
     </article>
   );
@@ -959,6 +1177,7 @@ function TileBar({
   mark,
   owner,
   editable = false,
+  viewOnly = false,
   onOpen,
   onClose,
   titleId,
@@ -980,6 +1199,8 @@ function TileBar({
   owner?: AccountUser;
   /** Someone else's widget whose data the user may change. */
   editable?: boolean;
+  /** Someone else's widget that the user may only look at: said in words, all the time. */
+  viewOnly?: boolean;
   /** At rest: the title is a button that opens the tile. */
   onOpen?: () => void;
   /** In the sheet: the way out, a back arrow before the title where the sheet is the whole screen, else a close button at the end. */
@@ -1028,23 +1249,25 @@ function TileBar({
           <AlertIcon size={14} />
         </span>
       )}
-      {mark && (
+      {mark && !wall && (
         <span className="tile-alert tile-mark" role="img" aria-label={t('Something is wrong with {title}. The notices say what.', { title })} title={t('Something is wrong. The notices say what.')}>
           <AlertIcon size={14} />
         </span>
       )}
       {owner && <OwnerMark owner={owner} editable={editable} />}
+      {viewOnly && <span className="tile-view-only">{t('View only')}</span>}
       {children}
-      {(onFull || menu || full || onClose) && (
+      {/* On a wall (wall.ts) only the way out of an opened tile: the rest is for the board's owner, not for passers-by. */}
+      {(onClose || (!wall && (onFull || menu || full))) && (
         // The buttons that show under the pointer and on keyboard focus; at rest they take no room (styles.css).
         <span className="tile-actions">
-          {onFull && (
+          {!wall && onFull && (
             <button type="button" className="tile-action tile-full-open" aria-label={t('Open {title} in full screen', { title })} title={t('Full screen')} onClick={onFull}>
               <ExpandIcon size={14} />
             </button>
           )}
-          {menu}
-          {full && (
+          {!wall && menu}
+          {!wall && full && (
             <button
               type="button"
               className="tile-action tile-sheet-full"
@@ -1063,7 +1286,7 @@ function TileBar({
           )}
         </span>
       )}
-      {collapse && (
+      {!wall && collapse && (
         // Last, at the bar's end: there at rest on a collapsed tile, and in the same place under the pointer.
         <button
           type="button"
@@ -1147,24 +1370,24 @@ function TileError({ heading, details, action, icon = <AlertIcon size={16} /> }:
 
 // --- the audience badge (server mode) -------------------------------------------------------
 
-/** Who of an audience may change the widget's data: list names, and "everyone on this server". */
+/** Who of an audience may change the widget's data: people, list names, and "everyone on this server". */
 function audienceEditors(audience: Audience): string[] {
-  const editors = audience.lists.filter((l) => l.access === 'edit').map((l) => l.name);
+  const editors = [...(audience.persons ?? []), ...audience.lists].filter((one) => one.access === 'edit').map((one) => one.name);
   if (audience.instance === 'edit') editors.push(t('everyone on this server'));
   return editors;
 }
 
-/** "Family can edit." or "Family and Friends can edit."; empty when nobody can. */
+/** "Family can tick and add." or "Family and Friends can tick and add."; empty when nobody can. */
 function editorsSentence(audience: Audience): string {
   const editors = audienceEditors(audience);
   if (editors.length === 0) return '';
   const who = joinAnd(editors);
-  return t('{who} can edit.', { who: `${who.charAt(0).toUpperCase()}${who.slice(1)}` });
+  return t('{who} can tick and add.', { who: `${who.charAt(0).toUpperCase()}${who.slice(1)}` });
 }
 
-/** "Shared with Family, everyone on this server and anyone with the link." */
+/** "Shared with Theo Example, Family, everyone on this server and anyone with the link." */
 export function audienceSentence(audience: Audience): string {
-  const parts = audience.lists.map((l) => l.name);
+  const parts = [...(audience.persons ?? []), ...audience.lists].map((one) => one.name);
   // After "Shared with": German wants these in the dative.
   if (audience.instance) parts.push(t('everyone on this server#shared with'));
   if (audience.page) parts.push(t('everyone who opens your page'));
@@ -1180,7 +1403,7 @@ function audienceTitle(audience: Audience): string {
 
 /**
  * One of the user's own tiles is shared: one small glyph in its bar, the widest audience deciding
- * which (a link anyone can pass on, the page, everyone here, lists). Who sees it is in its name and
+ * which (a link anyone can pass on, the page, everyone here, people and lists). Who sees it is in its name and
  * tooltip, and in the tile's menu, where Share changes it.
  */
 function AudienceBadge({ audience }: { audience: Audience }) {
@@ -1368,22 +1591,33 @@ function RoutineStatus({ view }: { view: RoutineView }) {
 }
 
 /**
- * The one strip of a tile's refresh, in the page's words, with one button: the secrets its last run
- * missed and Open Secrets, else that it failed or did not run and Details, which opens the notices,
- * where the script's or the runner's own words are (the tile's menu has the script's too). In a narrow
- * tile the sentence wraps; in the narrowest the strip is its mark and its button (styles.css).
+ * The one strip of a tile's refresh, in the page's words, with one button: that it needs a key its last
+ * run missed (its name in the tooltip) and Enter it, else that it failed or did not run and Details,
+ * which opens the notices, where the script's or the runner's own words are (the tile's menu has the
+ * script's too). While a run goes on because the person entered a key, only "Trying again…". In a narrow
+ * tile the sentence wraps; in the narrowest the strip is its mark and its button (styles.css). On a wall
+ * (wall.ts) it says so without the button: neither the settings nor the notices are there.
  */
-function RefreshProblem({ strip, onSecrets, client }: { strip: RefreshStrip; onSecrets?: () => void; client: BoardClient }) {
-  if (strip.kind === 'secrets') {
-    const list = joinAnd(strip.names);
-    const sentence = strip.names.length === 1 ? t('The last run had no {list}.', { list }) : t('The last run had no {list}.#several', { list });
+function RefreshProblem({ title, strip, onSecrets, client }: { title: string; strip: RefreshStrip; onSecrets?: () => void; client: BoardClient }) {
+  if (strip.kind === 'retrying') {
+    const sentence = t('Trying again…');
     return (
-      <div className="tile-refresh-error tile-missing-secrets" role="note" title={sentence}>
+      <div className="tile-refresh-error tile-retrying" role="status" title={sentence}>
+        <SpinnerIcon size={12} />
+        <p>{sentence}</p>
+      </div>
+    );
+  }
+  if (strip.kind === 'secrets') {
+    const n = strip.names.length;
+    const sentence = t('{title} needs a key to load its data.|{title} needs {n} keys to load its data.', { title, n });
+    return (
+      <div className="tile-refresh-error tile-missing-secrets" role="note" title={t('Not entered yet: {list}', { list: joinAnd(strip.names) })}>
         <KeyIcon size={12} />
         <p>{sentence}</p>
-        {onSecrets && (
+        {onSecrets && !wall && (
           <button type="button" className="button button-small" onClick={onSecrets}>
-            {t('Open Secrets')}
+            {t('Enter it')}
           </button>
         )}
       </div>
@@ -1394,9 +1628,11 @@ function RefreshProblem({ strip, onSecrets, client }: { strip: RefreshStrip; onS
     <div className="tile-refresh-error" role="note" title={sentence}>
       <AlertIcon size={12} />
       <p>{sentence}</p>
-      <button type="button" className="button button-small" onClick={() => client.openNotices()}>
-        {t('Details')}
-      </button>
+      {!wall && (
+        <button type="button" className="button button-small" onClick={() => client.openNotices()}>
+          {t('Details')}
+        </button>
+      )}
     </div>
   );
 }

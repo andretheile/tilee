@@ -1,0 +1,3504 @@
+{
+  "format": 1,
+  "label": "pc-2026-12-19-1000",
+  "date": "2026-12-19",
+  "startedAt": "2026-12-19T23:24:56.986Z",
+  "endedAt": "2026-12-19T23:37:57.665Z",
+  "commit": {
+    "sha": "610eb40fb7973d8c8b54cafa7503c8f698bb1498",
+    "hubChanged": false
+  },
+  "machine": {
+    "cpu": "AMD Ryzen 7 9800X3D 8-Core Processor",
+    "cores": 16,
+    "memoryBytes": 12537860096,
+    "os": "Linux 6.8.0-155-generic x64",
+    "node": "v24.22.3"
+  },
+  "options": {
+    "accounts": 1000,
+    "runners": 100,
+    "pages": 100,
+    "seconds": 60,
+    "tiles": 4,
+    "rate": 0.1,
+    "runMs": 12000,
+    "rampCeiling": 512,
+    "stages": [
+      "start",
+      "idle",
+      "connected",
+      "active",
+      "ramp",
+      "sleep"
+    ]
+  },
+  "seeding": {
+    "accounts": 1000,
+    "storeMs": 324,
+    "throughHubMs": 43066,
+    "shareMs": 13390,
+    "dataFolderBytes": 71316787,
+    "hubSqliteBytes": 4894720
+  },
+  "start": {
+    "small": {
+      "accounts": 10,
+      "ms": [
+        428,
+        361,
+        361
+      ]
+    },
+    "accounts": {
+      "accounts": 1000,
+      "ms": [
+        361,
+        401,
+        358
+      ]
+    }
+  },
+  "stages": [
+    {
+      "name": "idle",
+      "seconds": 60,
+      "loop": {
+        "median": 0.1,
+        "p95": 0.3,
+        "p99": 1.2,
+        "max": 318.3,
+        "samples": 17365
+      },
+      "memory": {
+        "rssStart": 259260416,
+        "rssEnd": 268959744,
+        "rssMax": 268959744,
+        "heapEnd": 38926192,
+        "externalEnd": 12393954
+      },
+      "cpu": 0.042,
+      "hubReport": {
+        "loop": {
+          "median": 0.15,
+          "p99": 1.25,
+          "max": 88.19,
+          "minutes": 1
+        },
+        "streams": {
+          "board": 0,
+          "pages": 0,
+          "public": 0,
+          "admin": 0
+        },
+        "runners": 0,
+        "triggers": 0,
+        "workers": 2,
+        "tasks": {
+          "search": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "judge": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "events": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "snapshot-load": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "history": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "snapshot": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "publish": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "gallery": {
+            "waiting": 0,
+            "running": 0,
+            "done": 1,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 1.1290520000000015,
+            "onLoop": 0
+          },
+          "library": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "archive": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "compress": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "prepare": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          }
+        },
+        "sleep": {
+          "awake": 0,
+          "falling_asleep": 0,
+          "asleep": 0,
+          "waking": 0
+        },
+        "files": {
+          "served": 0,
+          "notValid": 0,
+          "notFound": 0,
+          "tooMany": 0
+        }
+      },
+      "peaks": {
+        "triggers": 0,
+        "runners": 0,
+        "waiting.search": 0,
+        "waiting.judge": 0,
+        "waiting.events": 0,
+        "waiting.snapshot-load": 0,
+        "waiting.history": 0,
+        "waiting.snapshot": 0,
+        "waiting.publish": 0,
+        "waiting.gallery": 0,
+        "waiting.library": 0,
+        "waiting.archive": 0,
+        "waiting.compress": 0,
+        "waiting.prepare": 0
+      },
+      "requests": {},
+      "totals": {
+        "count": 0,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 4927488,
+        "dataFolder": 71349567
+      },
+      "benchmarkLoop": {
+        "p99": 1.3,
+        "max": 74
+      }
+    },
+    {
+      "name": "connected",
+      "seconds": 74.3,
+      "loop": {
+        "median": 0.1,
+        "p95": 1.2,
+        "p99": 3.1,
+        "max": 309.9,
+        "samples": 21440
+      },
+      "memory": {
+        "rssStart": 305438720,
+        "rssEnd": 416960512,
+        "rssMax": 504127488,
+        "heapEnd": 21604264,
+        "externalEnd": 11984393
+      },
+      "cpu": 0.218,
+      "hubReport": {
+        "loop": {
+          "median": 0.15,
+          "p99": 2.44,
+          "max": 311.81,
+          "minutes": 3
+        },
+        "streams": {
+          "board": 100,
+          "pages": 0,
+          "public": 0,
+          "admin": 0
+        },
+        "runners": 100,
+        "triggers": 0,
+        "workers": 2,
+        "tasks": {
+          "search": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "judge": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "events": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "snapshot-load": {
+            "waiting": 0,
+            "running": 0,
+            "done": 301,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 1559.8694740000356,
+            "onLoop": 0
+          },
+          "history": {
+            "waiting": 0,
+            "running": 0,
+            "done": 100,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 17.268649000026926,
+            "onLoop": 0
+          },
+          "snapshot": {
+            "waiting": 0,
+            "running": 0,
+            "done": 200,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 335.73699700000725,
+            "onLoop": 0
+          },
+          "publish": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "gallery": {
+            "waiting": 0,
+            "running": 0,
+            "done": 1,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 1.1290520000000015,
+            "onLoop": 0
+          },
+          "library": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "archive": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "compress": {
+            "waiting": 0,
+            "running": 0,
+            "done": 10,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 12.860179999996035,
+            "onLoop": 0
+          },
+          "prepare": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          }
+        },
+        "sleep": {
+          "awake": 100,
+          "falling_asleep": 0,
+          "asleep": 0,
+          "waking": 0
+        },
+        "files": {
+          "served": 0,
+          "notValid": 0,
+          "notFound": 0,
+          "tooMany": 0
+        }
+      },
+      "peaks": {
+        "triggers": 0,
+        "runners": 100,
+        "waiting.search": 0,
+        "waiting.judge": 0,
+        "waiting.events": 0,
+        "waiting.snapshot-load": 0,
+        "waiting.history": 0,
+        "waiting.snapshot": 0,
+        "waiting.publish": 0,
+        "waiting.gallery": 0,
+        "waiting.library": 0,
+        "waiting.archive": 0,
+        "waiting.compress": 0,
+        "waiting.prepare": 0
+      },
+      "requests": {
+        "page.board": {
+          "count": 100,
+          "failed": 0,
+          "median": 10.5,
+          "p95": 15.8,
+          "p99": 23.8,
+          "max": 26.4,
+          "failures": {}
+        },
+        "page.data-get": {
+          "count": 400,
+          "failed": 0,
+          "median": 1.3,
+          "p95": 5,
+          "p99": 9.6,
+          "max": 17.2,
+          "failures": {}
+        },
+        "page.events-open": {
+          "count": 100,
+          "failed": 0,
+          "median": 0.8,
+          "p95": 3.1,
+          "p99": 9.2,
+          "max": 13.8,
+          "failures": {}
+        },
+        "page.load-other": {
+          "count": 900,
+          "failed": 0,
+          "median": 3.4,
+          "p95": 8.9,
+          "p99": 10,
+          "max": 15.4,
+          "failures": {}
+        },
+        "page.notices": {
+          "count": 100,
+          "failed": 0,
+          "median": 1.4,
+          "p95": 4.8,
+          "p99": 6.9,
+          "max": 9.5,
+          "failures": {}
+        },
+        "page.query": {
+          "count": 50,
+          "failed": 0,
+          "median": 5.1,
+          "p95": 11.4,
+          "p99": 18.6,
+          "max": 18.6,
+          "failures": {}
+        },
+        "page.sign-in": {
+          "count": 226,
+          "failed": 126,
+          "median": 44.5,
+          "p95": 59.4,
+          "p99": 67.8,
+          "max": 68.8,
+          "failures": {
+            "429 busy": 126
+          }
+        },
+        "page.tile-doc": {
+          "count": 450,
+          "failed": 0,
+          "median": 4.3,
+          "p95": 8.4,
+          "p99": 15.2,
+          "max": 15.8,
+          "failures": {}
+        },
+        "runner.history": {
+          "count": 100,
+          "failed": 0,
+          "median": 60.7,
+          "p95": 131,
+          "p99": 171,
+          "max": 178,
+          "failures": {}
+        },
+        "runner.query-answer": {
+          "count": 50,
+          "failed": 0,
+          "median": 3.4,
+          "p95": 5.5,
+          "p99": 10.9,
+          "max": 10.9,
+          "failures": {}
+        },
+        "runner.report": {
+          "count": 1100,
+          "failed": 0,
+          "median": 3.8,
+          "p95": 14.2,
+          "p99": 21.8,
+          "max": 30,
+          "failures": {}
+        },
+        "runner.snapshot": {
+          "count": 200,
+          "failed": 0,
+          "median": 209.1,
+          "p95": 330.6,
+          "p99": 396.3,
+          "max": 427,
+          "failures": {}
+        },
+        "runner.stream-open": {
+          "count": 100,
+          "failed": 0,
+          "median": 8.6,
+          "p95": 67.2,
+          "p99": 82.1,
+          "max": 85.8,
+          "failures": {}
+        },
+        "runner.trigger-answer": {
+          "count": 100,
+          "failed": 0,
+          "median": 4.5,
+          "p95": 11.9,
+          "p99": 18.4,
+          "max": 21,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 3976,
+        "failed": 126,
+        "refused": 126
+      },
+      "sizes": {
+        "hubSqlite": 9076192,
+        "dataFolder": 81033153
+      },
+      "benchmarkLoop": {
+        "p99": 4.3,
+        "max": 83.4
+      },
+      "connectMs": 14254,
+      "runnersConnected": 100,
+      "pagesLoaded": 100
+    },
+    {
+      "name": "active",
+      "seconds": 66.4,
+      "loop": {
+        "median": 0.1,
+        "p95": 0.8,
+        "p99": 1.4,
+        "max": 9.2,
+        "samples": 19503
+      },
+      "memory": {
+        "rssStart": 417091584,
+        "rssEnd": 419434496,
+        "rssMax": 419450880,
+        "heapEnd": 83950584,
+        "externalEnd": 15855264
+      },
+      "cpu": 0.043,
+      "hubReport": {
+        "loop": {
+          "median": 0.15,
+          "p99": 2.13,
+          "max": 311.81,
+          "minutes": 4
+        },
+        "streams": {
+          "board": 100,
+          "pages": 0,
+          "public": 0,
+          "admin": 0
+        },
+        "runners": 100,
+        "triggers": 0,
+        "workers": 2,
+        "tasks": {
+          "search": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "judge": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "events": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "snapshot-load": {
+            "waiting": 0,
+            "running": 0,
+            "done": 301,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 1559.8694740000356,
+            "onLoop": 0
+          },
+          "history": {
+            "waiting": 0,
+            "running": 0,
+            "done": 100,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 17.268649000026926,
+            "onLoop": 0
+          },
+          "snapshot": {
+            "waiting": 0,
+            "running": 0,
+            "done": 200,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 335.73699700000725,
+            "onLoop": 0
+          },
+          "publish": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "gallery": {
+            "waiting": 0,
+            "running": 0,
+            "done": 1,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 1.1290520000000015,
+            "onLoop": 0
+          },
+          "library": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "archive": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "compress": {
+            "waiting": 0,
+            "running": 0,
+            "done": 10,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 12.860179999996035,
+            "onLoop": 0
+          },
+          "prepare": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          }
+        },
+        "sleep": {
+          "awake": 100,
+          "falling_asleep": 0,
+          "asleep": 0,
+          "waking": 0
+        },
+        "files": {
+          "served": 0,
+          "notValid": 0,
+          "notFound": 0,
+          "tooMany": 0
+        }
+      },
+      "peaks": {
+        "triggers": 0,
+        "runners": 100,
+        "waiting.search": 0,
+        "waiting.judge": 0,
+        "waiting.events": 0,
+        "waiting.snapshot-load": 0,
+        "waiting.history": 0,
+        "waiting.snapshot": 0,
+        "waiting.publish": 0,
+        "waiting.gallery": 0,
+        "waiting.library": 0,
+        "waiting.archive": 0,
+        "waiting.compress": 0,
+        "waiting.prepare": 0
+      },
+      "requests": {
+        "chat.run": {
+          "count": 9,
+          "failed": 0,
+          "median": 12037.8,
+          "p95": 12058.7,
+          "p99": 12058.7,
+          "max": 12058.7,
+          "failures": {}
+        },
+        "page.chat-send": {
+          "count": 9,
+          "failed": 0,
+          "median": 9.6,
+          "p95": 24.1,
+          "p99": 24.1,
+          "max": 24.1,
+          "failures": {}
+        },
+        "page.data-get": {
+          "count": 417,
+          "failed": 0,
+          "median": 0.9,
+          "p95": 2,
+          "p99": 6.3,
+          "max": 7.9,
+          "failures": {}
+        },
+        "page.data-put": {
+          "count": 133,
+          "failed": 0,
+          "median": 2.7,
+          "p95": 5.5,
+          "p99": 10,
+          "max": 10.9,
+          "failures": {}
+        },
+        "page.query": {
+          "count": 29,
+          "failed": 0,
+          "median": 3.8,
+          "p95": 6.6,
+          "p99": 6.8,
+          "max": 6.8,
+          "failures": {}
+        },
+        "page.search": {
+          "count": 65,
+          "failed": 0,
+          "median": 2,
+          "p95": 5.7,
+          "p99": 11.7,
+          "max": 11.7,
+          "failures": {}
+        },
+        "page.shared-data": {
+          "count": 170,
+          "failed": 0,
+          "median": 1.8,
+          "p95": 4.6,
+          "p99": 7.6,
+          "max": 12.1,
+          "failures": {}
+        },
+        "page.shared-list": {
+          "count": 85,
+          "failed": 0,
+          "median": 1.1,
+          "p95": 3.7,
+          "p99": 9.2,
+          "max": 9.2,
+          "failures": {}
+        },
+        "page.tile-doc": {
+          "count": 85,
+          "failed": 0,
+          "median": 2.3,
+          "p95": 4.9,
+          "p99": 11.8,
+          "max": 11.8,
+          "failures": {}
+        },
+        "runner.query-answer": {
+          "count": 28,
+          "failed": 0,
+          "median": 2.5,
+          "p95": 3.6,
+          "p99": 4.4,
+          "max": 4.4,
+          "failures": {}
+        },
+        "runner.run-events": {
+          "count": 63,
+          "failed": 0,
+          "median": 2.8,
+          "p95": 8.2,
+          "p99": 15.8,
+          "max": 15.8,
+          "failures": {}
+        },
+        "runner.trigger-answer": {
+          "count": 9,
+          "failed": 0,
+          "median": 0.9,
+          "p95": 3.5,
+          "p99": 3.5,
+          "max": 3.5,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 1102,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 9125344,
+        "dataFolder": 83160097
+      },
+      "benchmarkLoop": {
+        "p99": 1.4,
+        "max": 6
+      },
+      "rate": 0.1,
+      "actions": 605,
+      "skipped": 0
+    },
+    {
+      "name": "ramp ×2",
+      "seconds": 60,
+      "loop": {
+        "median": 0.1,
+        "p95": 0.8,
+        "p99": 1.4,
+        "max": 11.7,
+        "samples": 17640
+      },
+      "memory": {
+        "rssStart": 419565568,
+        "rssEnd": 415940608,
+        "rssMax": 419958784,
+        "heapEnd": 21361120,
+        "externalEnd": 11984393
+      },
+      "cpu": 0.057,
+      "hubReport": {
+        "loop": {
+          "median": 0.15,
+          "p99": 2.13,
+          "max": 311.81,
+          "minutes": 5
+        },
+        "streams": {
+          "board": 100,
+          "pages": 0,
+          "public": 0,
+          "admin": 0
+        },
+        "runners": 100,
+        "triggers": 0,
+        "workers": 2,
+        "tasks": {
+          "search": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "judge": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "events": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "snapshot-load": {
+            "waiting": 0,
+            "running": 0,
+            "done": 301,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 1559.8694740000356,
+            "onLoop": 0
+          },
+          "history": {
+            "waiting": 0,
+            "running": 0,
+            "done": 100,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 17.268649000026926,
+            "onLoop": 0
+          },
+          "snapshot": {
+            "waiting": 0,
+            "running": 0,
+            "done": 200,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 335.73699700000725,
+            "onLoop": 0
+          },
+          "publish": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "gallery": {
+            "waiting": 0,
+            "running": 0,
+            "done": 1,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 1.1290520000000015,
+            "onLoop": 0
+          },
+          "library": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "archive": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "compress": {
+            "waiting": 0,
+            "running": 0,
+            "done": 10,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 12.860179999996035,
+            "onLoop": 0
+          },
+          "prepare": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          }
+        },
+        "sleep": {
+          "awake": 100,
+          "falling_asleep": 0,
+          "asleep": 0,
+          "waking": 0
+        },
+        "files": {
+          "served": 0,
+          "notValid": 0,
+          "notFound": 0,
+          "tooMany": 0
+        }
+      },
+      "peaks": {
+        "triggers": 0,
+        "runners": 100,
+        "waiting.search": 0,
+        "waiting.judge": 0,
+        "waiting.events": 0,
+        "waiting.snapshot-load": 0,
+        "waiting.history": 0,
+        "waiting.snapshot": 0,
+        "waiting.publish": 0,
+        "waiting.gallery": 0,
+        "waiting.library": 0,
+        "waiting.archive": 0,
+        "waiting.compress": 0,
+        "waiting.prepare": 0
+      },
+      "requests": {
+        "chat.run": {
+          "count": 7,
+          "failed": 0,
+          "median": 12032.5,
+          "p95": 12040.2,
+          "p99": 12040.2,
+          "max": 12040.2,
+          "failures": {}
+        },
+        "page.chat-send": {
+          "count": 9,
+          "failed": 0,
+          "median": 8.4,
+          "p95": 10.9,
+          "p99": 10.9,
+          "max": 10.9,
+          "failures": {}
+        },
+        "page.data-get": {
+          "count": 794,
+          "failed": 0,
+          "median": 0.7,
+          "p95": 1.6,
+          "p99": 4.2,
+          "max": 6.1,
+          "failures": {}
+        },
+        "page.data-put": {
+          "count": 302,
+          "failed": 0,
+          "median": 2.5,
+          "p95": 4,
+          "p99": 5.1,
+          "max": 12.9,
+          "failures": {}
+        },
+        "page.query": {
+          "count": 33,
+          "failed": 0,
+          "median": 4,
+          "p95": 5,
+          "p99": 5.9,
+          "max": 5.9,
+          "failures": {}
+        },
+        "page.search": {
+          "count": 51,
+          "failed": 0,
+          "median": 1.8,
+          "p95": 4.7,
+          "p99": 11.6,
+          "max": 11.6,
+          "failures": {}
+        },
+        "page.shared-data": {
+          "count": 388,
+          "failed": 0,
+          "median": 2.2,
+          "p95": 3.8,
+          "p99": 5.7,
+          "max": 7.8,
+          "failures": {}
+        },
+        "page.shared-list": {
+          "count": 194,
+          "failed": 0,
+          "median": 1,
+          "p95": 2.4,
+          "p99": 5.2,
+          "max": 5.4,
+          "failures": {}
+        },
+        "page.tile-doc": {
+          "count": 194,
+          "failed": 0,
+          "median": 1.9,
+          "p95": 4.9,
+          "p99": 8.2,
+          "max": 8.8,
+          "failures": {}
+        },
+        "runner.query-answer": {
+          "count": 30,
+          "failed": 0,
+          "median": 2.8,
+          "p95": 4,
+          "p99": 4.8,
+          "max": 4.8,
+          "failures": {}
+        },
+        "runner.run-events": {
+          "count": 56,
+          "failed": 0,
+          "median": 2.5,
+          "p95": 7,
+          "p99": 10.5,
+          "max": 10.5,
+          "failures": {}
+        },
+        "runner.trigger-answer": {
+          "count": 9,
+          "failed": 0,
+          "median": 0.8,
+          "p95": 2,
+          "p99": 2,
+          "max": 2,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 2067,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 9141776,
+        "dataFolder": 87576849
+      },
+      "benchmarkLoop": {
+        "p99": 1.3,
+        "max": 2.7
+      },
+      "factor": 2,
+      "actions": 1081,
+      "skipped": 0
+    },
+    {
+      "name": "ramp ×4",
+      "seconds": 60,
+      "loop": {
+        "median": 0.1,
+        "p95": 1,
+        "p99": 1.4,
+        "max": 21.4,
+        "samples": 17631
+      },
+      "memory": {
+        "rssStart": 415940608,
+        "rssEnd": 426024960,
+        "rssMax": 426024960,
+        "heapEnd": 20943072,
+        "externalEnd": 11984393
+      },
+      "cpu": 0.071,
+      "hubReport": {
+        "loop": {
+          "median": 0.15,
+          "p99": 2.13,
+          "max": 311.81,
+          "minutes": 6
+        },
+        "streams": {
+          "board": 100,
+          "pages": 0,
+          "public": 0,
+          "admin": 0
+        },
+        "runners": 100,
+        "triggers": 0,
+        "workers": 2,
+        "tasks": {
+          "search": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "judge": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "events": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "snapshot-load": {
+            "waiting": 0,
+            "running": 0,
+            "done": 301,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 1559.8694740000356,
+            "onLoop": 0
+          },
+          "history": {
+            "waiting": 0,
+            "running": 0,
+            "done": 100,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 17.268649000026926,
+            "onLoop": 0
+          },
+          "snapshot": {
+            "waiting": 0,
+            "running": 0,
+            "done": 200,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 335.73699700000725,
+            "onLoop": 0
+          },
+          "publish": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "gallery": {
+            "waiting": 0,
+            "running": 0,
+            "done": 1,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 1.1290520000000015,
+            "onLoop": 0
+          },
+          "library": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "archive": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "compress": {
+            "waiting": 0,
+            "running": 0,
+            "done": 10,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 12.860179999996035,
+            "onLoop": 0
+          },
+          "prepare": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          }
+        },
+        "sleep": {
+          "awake": 100,
+          "falling_asleep": 0,
+          "asleep": 0,
+          "waking": 0
+        },
+        "files": {
+          "served": 0,
+          "notValid": 0,
+          "notFound": 0,
+          "tooMany": 0
+        }
+      },
+      "peaks": {
+        "triggers": 1,
+        "runners": 100,
+        "waiting.search": 0,
+        "waiting.judge": 0,
+        "waiting.events": 0,
+        "waiting.snapshot-load": 0,
+        "waiting.history": 0,
+        "waiting.snapshot": 0,
+        "waiting.publish": 0,
+        "waiting.gallery": 0,
+        "waiting.library": 0,
+        "waiting.archive": 0,
+        "waiting.compress": 0,
+        "waiting.prepare": 0
+      },
+      "requests": {
+        "chat.run": {
+          "count": 10,
+          "failed": 0,
+          "median": 12033.6,
+          "p95": 12044.1,
+          "p99": 12044.1,
+          "max": 12044.1,
+          "failures": {}
+        },
+        "page.chat-send": {
+          "count": 10,
+          "failed": 0,
+          "median": 8.6,
+          "p95": 12.5,
+          "p99": 12.5,
+          "max": 12.5,
+          "failures": {}
+        },
+        "page.data-get": {
+          "count": 1608,
+          "failed": 0,
+          "median": 0.9,
+          "p95": 1.7,
+          "p99": 4.9,
+          "max": 11.3,
+          "failures": {}
+        },
+        "page.data-put": {
+          "count": 628,
+          "failed": 0,
+          "median": 2.5,
+          "p95": 5.1,
+          "p99": 10.7,
+          "max": 21.6,
+          "failures": {}
+        },
+        "page.query": {
+          "count": 35,
+          "failed": 0,
+          "median": 6,
+          "p95": 11.8,
+          "p99": 14,
+          "max": 14,
+          "failures": {}
+        },
+        "page.search": {
+          "count": 53,
+          "failed": 0,
+          "median": 2.3,
+          "p95": 5,
+          "p99": 15,
+          "max": 15,
+          "failures": {}
+        },
+        "page.shared-data": {
+          "count": 666,
+          "failed": 0,
+          "median": 2.2,
+          "p95": 4.2,
+          "p99": 5.5,
+          "max": 11.2,
+          "failures": {}
+        },
+        "page.shared-list": {
+          "count": 334,
+          "failed": 0,
+          "median": 1,
+          "p95": 2,
+          "p99": 4.6,
+          "max": 17.4,
+          "failures": {}
+        },
+        "page.tile-doc": {
+          "count": 333,
+          "failed": 0,
+          "median": 1.9,
+          "p95": 4.5,
+          "p99": 7.3,
+          "max": 13.5,
+          "failures": {}
+        },
+        "runner.query-answer": {
+          "count": 32,
+          "failed": 0,
+          "median": 3.9,
+          "p95": 10.3,
+          "p99": 12.6,
+          "max": 12.6,
+          "failures": {}
+        },
+        "runner.run-events": {
+          "count": 70,
+          "failed": 0,
+          "median": 2.6,
+          "p95": 8,
+          "p99": 11.5,
+          "max": 11.5,
+          "failures": {}
+        },
+        "runner.trigger-answer": {
+          "count": 10,
+          "failed": 0,
+          "median": 2.9,
+          "p95": 5.8,
+          "p99": 5.8,
+          "max": 5.8,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 3789,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 9141776,
+        "dataFolder": 95804489
+      },
+      "benchmarkLoop": {
+        "p99": 1.3,
+        "max": 6.2
+      },
+      "factor": 4,
+      "actions": 2040,
+      "skipped": 0
+    },
+    {
+      "name": "ramp ×8",
+      "seconds": 60,
+      "loop": {
+        "median": 0.1,
+        "p95": 1.2,
+        "p99": 1.5,
+        "max": 8.9,
+        "samples": 17600
+      },
+      "memory": {
+        "rssStart": 426024960,
+        "rssEnd": 432971776,
+        "rssMax": 432971776,
+        "heapEnd": 21331688,
+        "externalEnd": 12049929
+      },
+      "cpu": 0.098,
+      "hubReport": {
+        "loop": {
+          "median": 0.15,
+          "p99": 2.13,
+          "max": 311.81,
+          "minutes": 7
+        },
+        "streams": {
+          "board": 100,
+          "pages": 0,
+          "public": 0,
+          "admin": 0
+        },
+        "runners": 100,
+        "triggers": 0,
+        "workers": 2,
+        "tasks": {
+          "search": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "judge": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "events": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "snapshot-load": {
+            "waiting": 0,
+            "running": 0,
+            "done": 301,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 1559.8694740000356,
+            "onLoop": 0
+          },
+          "history": {
+            "waiting": 0,
+            "running": 0,
+            "done": 100,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 17.268649000026926,
+            "onLoop": 0
+          },
+          "snapshot": {
+            "waiting": 0,
+            "running": 0,
+            "done": 200,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 335.73699700000725,
+            "onLoop": 0
+          },
+          "publish": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "gallery": {
+            "waiting": 0,
+            "running": 0,
+            "done": 1,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 1.1290520000000015,
+            "onLoop": 0
+          },
+          "library": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "archive": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "compress": {
+            "waiting": 0,
+            "running": 0,
+            "done": 10,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 12.860179999996035,
+            "onLoop": 0
+          },
+          "prepare": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          }
+        },
+        "sleep": {
+          "awake": 100,
+          "falling_asleep": 0,
+          "asleep": 0,
+          "waking": 0
+        },
+        "files": {
+          "served": 0,
+          "notValid": 0,
+          "notFound": 0,
+          "tooMany": 0
+        }
+      },
+      "peaks": {
+        "triggers": 0,
+        "runners": 100,
+        "waiting.search": 0,
+        "waiting.judge": 0,
+        "waiting.events": 0,
+        "waiting.snapshot-load": 0,
+        "waiting.history": 0,
+        "waiting.snapshot": 0,
+        "waiting.publish": 0,
+        "waiting.gallery": 0,
+        "waiting.library": 0,
+        "waiting.archive": 0,
+        "waiting.compress": 0,
+        "waiting.prepare": 0
+      },
+      "requests": {
+        "chat.run": {
+          "count": 10,
+          "failed": 0,
+          "median": 12039.8,
+          "p95": 12062.5,
+          "p99": 12062.5,
+          "max": 12062.5,
+          "failures": {}
+        },
+        "page.chat-send": {
+          "count": 10,
+          "failed": 0,
+          "median": 9.9,
+          "p95": 16.3,
+          "p99": 16.3,
+          "max": 16.3,
+          "failures": {}
+        },
+        "page.data-get": {
+          "count": 3127,
+          "failed": 0,
+          "median": 1,
+          "p95": 1.8,
+          "p99": 3.7,
+          "max": 7.7,
+          "failures": {}
+        },
+        "page.data-put": {
+          "count": 1230,
+          "failed": 0,
+          "median": 2.7,
+          "p95": 5.9,
+          "p99": 10.7,
+          "max": 17.5,
+          "failures": {}
+        },
+        "page.query": {
+          "count": 33,
+          "failed": 0,
+          "median": 6.4,
+          "p95": 14,
+          "p99": 16.9,
+          "max": 16.9,
+          "failures": {}
+        },
+        "page.search": {
+          "count": 65,
+          "failed": 0,
+          "median": 2.7,
+          "p95": 7.3,
+          "p99": 12.3,
+          "max": 12.3,
+          "failures": {}
+        },
+        "page.shared-data": {
+          "count": 1417,
+          "failed": 0,
+          "median": 2.3,
+          "p95": 4.3,
+          "p99": 6.2,
+          "max": 10,
+          "failures": {}
+        },
+        "page.shared-list": {
+          "count": 708,
+          "failed": 0,
+          "median": 1.2,
+          "p95": 2,
+          "p99": 4.5,
+          "max": 8.1,
+          "failures": {}
+        },
+        "page.tile-doc": {
+          "count": 709,
+          "failed": 0,
+          "median": 2.4,
+          "p95": 5.5,
+          "p99": 10.9,
+          "max": 167.6,
+          "failures": {}
+        },
+        "runner.query-answer": {
+          "count": 29,
+          "failed": 0,
+          "median": 4.6,
+          "p95": 11.6,
+          "p99": 11.9,
+          "max": 11.9,
+          "failures": {}
+        },
+        "runner.run-events": {
+          "count": 70,
+          "failed": 0,
+          "median": 2.4,
+          "p95": 7.2,
+          "p99": 18.3,
+          "max": 18.3,
+          "failures": {}
+        },
+        "runner.trigger-answer": {
+          "count": 10,
+          "failed": 0,
+          "median": 3.7,
+          "p95": 7.1,
+          "p99": 7.1,
+          "max": 7.1,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 7418,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 9154064,
+        "dataFolder": 110251153
+      },
+      "benchmarkLoop": {
+        "p99": 1.4,
+        "max": 3.5
+      },
+      "factor": 8,
+      "actions": 3943,
+      "skipped": 0
+    },
+    {
+      "name": "ramp ×16",
+      "seconds": 60,
+      "loop": {
+        "median": 0.1,
+        "p95": 1.2,
+        "p99": 2.5,
+        "max": 14.1,
+        "samples": 17564
+      },
+      "memory": {
+        "rssStart": 432971776,
+        "rssEnd": 434675712,
+        "rssMax": 434675712,
+        "heapEnd": 21027352,
+        "externalEnd": 12115465
+      },
+      "cpu": 0.155,
+      "hubReport": {
+        "loop": {
+          "median": 0.15,
+          "p99": 2.6,
+          "max": 311.81,
+          "minutes": 8
+        },
+        "streams": {
+          "board": 100,
+          "pages": 0,
+          "public": 0,
+          "admin": 0
+        },
+        "runners": 100,
+        "triggers": 0,
+        "workers": 2,
+        "tasks": {
+          "search": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "judge": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "events": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "snapshot-load": {
+            "waiting": 0,
+            "running": 0,
+            "done": 301,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 1559.8694740000356,
+            "onLoop": 0
+          },
+          "history": {
+            "waiting": 0,
+            "running": 0,
+            "done": 100,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 17.268649000026926,
+            "onLoop": 0
+          },
+          "snapshot": {
+            "waiting": 0,
+            "running": 0,
+            "done": 200,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 335.73699700000725,
+            "onLoop": 0
+          },
+          "publish": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "gallery": {
+            "waiting": 0,
+            "running": 0,
+            "done": 1,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 1.1290520000000015,
+            "onLoop": 0
+          },
+          "library": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "archive": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "compress": {
+            "waiting": 0,
+            "running": 0,
+            "done": 10,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 12.860179999996035,
+            "onLoop": 0
+          },
+          "prepare": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          }
+        },
+        "sleep": {
+          "awake": 100,
+          "falling_asleep": 0,
+          "asleep": 0,
+          "waking": 0
+        },
+        "files": {
+          "served": 0,
+          "notValid": 0,
+          "notFound": 0,
+          "tooMany": 0
+        }
+      },
+      "peaks": {
+        "triggers": 0,
+        "runners": 100,
+        "waiting.search": 0,
+        "waiting.judge": 0,
+        "waiting.events": 0,
+        "waiting.snapshot-load": 0,
+        "waiting.history": 0,
+        "waiting.snapshot": 0,
+        "waiting.publish": 0,
+        "waiting.gallery": 0,
+        "waiting.library": 0,
+        "waiting.archive": 0,
+        "waiting.compress": 0,
+        "waiting.prepare": 0
+      },
+      "requests": {
+        "chat.run": {
+          "count": 10,
+          "failed": 0,
+          "median": 12043.9,
+          "p95": 12056.7,
+          "p99": 12056.7,
+          "max": 12056.7,
+          "failures": {}
+        },
+        "page.chat-send": {
+          "count": 10,
+          "failed": 0,
+          "median": 9,
+          "p95": 20.9,
+          "p99": 20.9,
+          "max": 20.9,
+          "failures": {}
+        },
+        "page.data-get": {
+          "count": 6274,
+          "failed": 0,
+          "median": 1.4,
+          "p95": 3.4,
+          "p99": 5.9,
+          "max": 9.7,
+          "failures": {}
+        },
+        "page.data-put": {
+          "count": 2380,
+          "failed": 0,
+          "median": 3.9,
+          "p95": 8.6,
+          "p99": 12,
+          "max": 21.6,
+          "failures": {}
+        },
+        "page.query": {
+          "count": 32,
+          "failed": 0,
+          "median": 7.5,
+          "p95": 12.7,
+          "p99": 15.1,
+          "max": 15.1,
+          "failures": {}
+        },
+        "page.search": {
+          "count": 60,
+          "failed": 0,
+          "median": 3.1,
+          "p95": 9.6,
+          "p99": 12.2,
+          "max": 12.2,
+          "failures": {}
+        },
+        "page.shared-data": {
+          "count": 2805,
+          "failed": 0,
+          "median": 2.3,
+          "p95": 5.7,
+          "p99": 8,
+          "max": 120,
+          "failures": {}
+        },
+        "page.shared-list": {
+          "count": 1402,
+          "failed": 0,
+          "median": 1.6,
+          "p95": 3.5,
+          "p99": 6.1,
+          "max": 9.6,
+          "failures": {}
+        },
+        "page.tile-doc": {
+          "count": 1402,
+          "failed": 0,
+          "median": 3.9,
+          "p95": 8.2,
+          "p99": 11.6,
+          "max": 24.7,
+          "failures": {}
+        },
+        "runner.query-answer": {
+          "count": 28,
+          "failed": 0,
+          "median": 5.3,
+          "p95": 10.6,
+          "p99": 13.3,
+          "max": 13.3,
+          "failures": {}
+        },
+        "runner.run-events": {
+          "count": 70,
+          "failed": 0,
+          "median": 3,
+          "p95": 9.2,
+          "p99": 12.5,
+          "max": 12.5,
+          "failures": {}
+        },
+        "runner.trigger-answer": {
+          "count": 10,
+          "failed": 0,
+          "median": 5.1,
+          "p95": 11.1,
+          "p99": 11.1,
+          "max": 11.1,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 14483,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 9162256,
+        "dataFolder": 103009912
+      },
+      "benchmarkLoop": {
+        "p99": 1.3,
+        "max": 2.6
+      },
+      "factor": 16,
+      "actions": 7778,
+      "skipped": 0
+    },
+    {
+      "name": "ramp ×32",
+      "seconds": 60,
+      "loop": {
+        "median": 0.1,
+        "p95": 1.6,
+        "p99": 6.5,
+        "max": 30,
+        "samples": 17288
+      },
+      "memory": {
+        "rssStart": 434675712,
+        "rssEnd": 435724288,
+        "rssMax": 435724288,
+        "heapEnd": 21380256,
+        "externalEnd": 12115465
+      },
+      "cpu": 0.264,
+      "hubReport": {
+        "loop": {
+          "median": 0.15,
+          "p99": 4.52,
+          "max": 311.81,
+          "minutes": 9
+        },
+        "streams": {
+          "board": 100,
+          "pages": 0,
+          "public": 0,
+          "admin": 0
+        },
+        "runners": 100,
+        "triggers": 0,
+        "workers": 2,
+        "tasks": {
+          "search": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "judge": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "events": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "snapshot-load": {
+            "waiting": 0,
+            "running": 0,
+            "done": 301,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 1559.8694740000356,
+            "onLoop": 0
+          },
+          "history": {
+            "waiting": 0,
+            "running": 0,
+            "done": 100,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 17.268649000026926,
+            "onLoop": 0
+          },
+          "snapshot": {
+            "waiting": 0,
+            "running": 0,
+            "done": 200,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 335.73699700000725,
+            "onLoop": 0
+          },
+          "publish": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "gallery": {
+            "waiting": 0,
+            "running": 0,
+            "done": 1,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 1.1290520000000015,
+            "onLoop": 0
+          },
+          "library": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "archive": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "compress": {
+            "waiting": 0,
+            "running": 0,
+            "done": 10,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 12.860179999996035,
+            "onLoop": 0
+          },
+          "prepare": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          }
+        },
+        "sleep": {
+          "awake": 100,
+          "falling_asleep": 0,
+          "asleep": 0,
+          "waking": 0
+        },
+        "files": {
+          "served": 0,
+          "notValid": 0,
+          "notFound": 0,
+          "tooMany": 0
+        }
+      },
+      "peaks": {
+        "triggers": 0,
+        "runners": 100,
+        "waiting.search": 0,
+        "waiting.judge": 0,
+        "waiting.events": 0,
+        "waiting.snapshot-load": 0,
+        "waiting.history": 0,
+        "waiting.snapshot": 0,
+        "waiting.publish": 0,
+        "waiting.gallery": 0,
+        "waiting.library": 0,
+        "waiting.archive": 0,
+        "waiting.compress": 0,
+        "waiting.prepare": 0
+      },
+      "requests": {
+        "chat.run": {
+          "count": 10,
+          "failed": 0,
+          "median": 12049.1,
+          "p95": 12078.6,
+          "p99": 12078.6,
+          "max": 12078.6,
+          "failures": {}
+        },
+        "page.chat-send": {
+          "count": 10,
+          "failed": 0,
+          "median": 10.8,
+          "p95": 22.7,
+          "p99": 22.7,
+          "max": 22.7,
+          "failures": {}
+        },
+        "page.data-get": {
+          "count": 12420,
+          "failed": 0,
+          "median": 2.2,
+          "p95": 4.9,
+          "p99": 7.1,
+          "max": 18.1,
+          "failures": {}
+        },
+        "page.data-put": {
+          "count": 4875,
+          "failed": 0,
+          "median": 6.2,
+          "p95": 13.1,
+          "p99": 17.5,
+          "max": 31.4,
+          "failures": {}
+        },
+        "page.query": {
+          "count": 28,
+          "failed": 0,
+          "median": 12.3,
+          "p95": 17.3,
+          "p99": 17.9,
+          "max": 17.9,
+          "failures": {}
+        },
+        "page.search": {
+          "count": 62,
+          "failed": 0,
+          "median": 4.2,
+          "p95": 11,
+          "p99": 12.6,
+          "max": 12.6,
+          "failures": {}
+        },
+        "page.shared-data": {
+          "count": 5781,
+          "failed": 0,
+          "median": 3.1,
+          "p95": 8,
+          "p99": 11,
+          "max": 31.3,
+          "failures": {}
+        },
+        "page.shared-list": {
+          "count": 2892,
+          "failed": 0,
+          "median": 2.4,
+          "p95": 5,
+          "p99": 7.6,
+          "max": 17.8,
+          "failures": {}
+        },
+        "page.tile-doc": {
+          "count": 2892,
+          "failed": 0,
+          "median": 7.9,
+          "p95": 14.5,
+          "p99": 18.7,
+          "max": 34.4,
+          "failures": {}
+        },
+        "runner.query-answer": {
+          "count": 25,
+          "failed": 0,
+          "median": 10,
+          "p95": 13.8,
+          "p99": 14.9,
+          "max": 14.9,
+          "failures": {}
+        },
+        "runner.run-events": {
+          "count": 70,
+          "failed": 0,
+          "median": 3.1,
+          "p95": 13,
+          "p99": 15.9,
+          "max": 15.9,
+          "failures": {}
+        },
+        "runner.trigger-answer": {
+          "count": 10,
+          "failed": 0,
+          "median": 6.5,
+          "p95": 20.9,
+          "p99": 20.9,
+          "max": 20.9,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 29075,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 9162256,
+        "dataFolder": 101677825
+      },
+      "benchmarkLoop": {
+        "p99": 1.3,
+        "max": 5.6
+      },
+      "factor": 32,
+      "actions": 15412,
+      "skipped": 0
+    },
+    {
+      "name": "ramp ×64",
+      "seconds": 60,
+      "loop": {
+        "median": 0.1,
+        "p95": 5.9,
+        "p99": 13.4,
+        "max": 32.9,
+        "samples": 16529
+      },
+      "memory": {
+        "rssStart": 435724288,
+        "rssEnd": 577183744,
+        "rssMax": 577183744,
+        "heapEnd": 230300552,
+        "externalEnd": 41506376
+      },
+      "cpu": 0.428,
+      "hubReport": {
+        "loop": {
+          "median": 0.15,
+          "p99": 9.6,
+          "max": 311.81,
+          "minutes": 10
+        },
+        "streams": {
+          "board": 100,
+          "pages": 0,
+          "public": 0,
+          "admin": 0
+        },
+        "runners": 100,
+        "triggers": 0,
+        "workers": 2,
+        "tasks": {
+          "search": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "judge": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "events": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "snapshot-load": {
+            "waiting": 0,
+            "running": 0,
+            "done": 301,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 1559.8694740000356,
+            "onLoop": 0
+          },
+          "history": {
+            "waiting": 0,
+            "running": 0,
+            "done": 100,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 17.268649000026926,
+            "onLoop": 0
+          },
+          "snapshot": {
+            "waiting": 0,
+            "running": 0,
+            "done": 200,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 335.73699700000725,
+            "onLoop": 0
+          },
+          "publish": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "gallery": {
+            "waiting": 0,
+            "running": 0,
+            "done": 1,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 1.1290520000000015,
+            "onLoop": 0
+          },
+          "library": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "archive": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "compress": {
+            "waiting": 0,
+            "running": 0,
+            "done": 10,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 12.860179999996035,
+            "onLoop": 0
+          },
+          "prepare": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          }
+        },
+        "sleep": {
+          "awake": 100,
+          "falling_asleep": 0,
+          "asleep": 0,
+          "waking": 0
+        },
+        "files": {
+          "served": 0,
+          "notValid": 0,
+          "notFound": 0,
+          "tooMany": 0
+        }
+      },
+      "peaks": {
+        "triggers": 0,
+        "runners": 100,
+        "waiting.search": 0,
+        "waiting.judge": 0,
+        "waiting.events": 0,
+        "waiting.snapshot-load": 0,
+        "waiting.history": 0,
+        "waiting.snapshot": 0,
+        "waiting.publish": 0,
+        "waiting.gallery": 0,
+        "waiting.library": 0,
+        "waiting.archive": 0,
+        "waiting.compress": 0,
+        "waiting.prepare": 0
+      },
+      "requests": {
+        "chat.run": {
+          "count": 10,
+          "failed": 0,
+          "median": 12080.9,
+          "p95": 12124.4,
+          "p99": 12124.4,
+          "max": 12124.4,
+          "failures": {}
+        },
+        "page.chat-send": {
+          "count": 10,
+          "failed": 0,
+          "median": 12.6,
+          "p95": 22.7,
+          "p99": 22.7,
+          "max": 22.7,
+          "failures": {}
+        },
+        "page.data-get": {
+          "count": 24807,
+          "failed": 0,
+          "median": 3.6,
+          "p95": 8.5,
+          "p99": 13,
+          "max": 38.6,
+          "failures": {}
+        },
+        "page.data-put": {
+          "count": 9364,
+          "failed": 0,
+          "median": 9.6,
+          "p95": 20.8,
+          "p99": 26.1,
+          "max": 41.5,
+          "failures": {}
+        },
+        "page.query": {
+          "count": 22,
+          "failed": 0,
+          "median": 19.9,
+          "p95": 26.7,
+          "p99": 27.2,
+          "max": 27.2,
+          "failures": {}
+        },
+        "page.search": {
+          "count": 67,
+          "failed": 0,
+          "median": 6.5,
+          "p95": 16.4,
+          "p99": 37.8,
+          "max": 37.8,
+          "failures": {}
+        },
+        "page.shared-data": {
+          "count": 11519,
+          "failed": 0,
+          "median": 4.3,
+          "p95": 11.8,
+          "p99": 17.5,
+          "max": 118.4,
+          "failures": {}
+        },
+        "page.shared-list": {
+          "count": 5764,
+          "failed": 0,
+          "median": 3.8,
+          "p95": 9,
+          "p99": 13.2,
+          "max": 25.5,
+          "failures": {}
+        },
+        "page.tile-doc": {
+          "count": 5762,
+          "failed": 0,
+          "median": 15.9,
+          "p95": 25.8,
+          "p99": 30.8,
+          "max": 44.3,
+          "failures": {}
+        },
+        "runner.query-answer": {
+          "count": 22,
+          "failed": 0,
+          "median": 11.7,
+          "p95": 20.9,
+          "p99": 21.4,
+          "max": 21.4,
+          "failures": {}
+        },
+        "runner.run-events": {
+          "count": 68,
+          "failed": 0,
+          "median": 8.6,
+          "p95": 17.6,
+          "p99": 25.6,
+          "max": 25.6,
+          "failures": {}
+        },
+        "runner.trigger-answer": {
+          "count": 10,
+          "failed": 0,
+          "median": 13.7,
+          "p95": 29.1,
+          "p99": 29.1,
+          "max": 29.1,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 57425,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 9170448,
+        "dataFolder": 104912849
+      },
+      "benchmarkLoop": {
+        "p99": 1.3,
+        "max": 4.3
+      },
+      "factor": 64,
+      "actions": 30670,
+      "skipped": 0
+    },
+    {
+      "name": "ramp ×128",
+      "seconds": 60,
+      "loop": {
+        "median": 0.1,
+        "p95": 1.2,
+        "p99": 187.2,
+        "max": 362.4,
+        "samples": 12293
+      },
+      "memory": {
+        "rssStart": 577183744,
+        "rssEnd": 607088640,
+        "rssMax": 607232000,
+        "heapEnd": 21288888,
+        "externalEnd": 12181001
+      },
+      "cpu": 0.634,
+      "hubReport": {
+        "loop": {
+          "median": 0.16,
+          "p99": 15.03,
+          "max": 311.81,
+          "minutes": 10
+        },
+        "streams": {
+          "board": 100,
+          "pages": 0,
+          "public": 0,
+          "admin": 0
+        },
+        "runners": 100,
+        "triggers": 0,
+        "workers": 2,
+        "tasks": {
+          "search": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "judge": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "events": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "snapshot-load": {
+            "waiting": 0,
+            "running": 0,
+            "done": 301,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 1559.8694740000356,
+            "onLoop": 0
+          },
+          "history": {
+            "waiting": 0,
+            "running": 0,
+            "done": 100,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 17.268649000026926,
+            "onLoop": 0
+          },
+          "snapshot": {
+            "waiting": 0,
+            "running": 0,
+            "done": 200,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 335.73699700000725,
+            "onLoop": 0
+          },
+          "publish": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "gallery": {
+            "waiting": 0,
+            "running": 0,
+            "done": 1,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 1.1290520000000015,
+            "onLoop": 0
+          },
+          "library": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "archive": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "compress": {
+            "waiting": 0,
+            "running": 0,
+            "done": 10,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 12.860179999996035,
+            "onLoop": 0
+          },
+          "prepare": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          }
+        },
+        "sleep": {
+          "awake": 100,
+          "falling_asleep": 0,
+          "asleep": 0,
+          "waking": 0
+        },
+        "files": {
+          "served": 0,
+          "notValid": 0,
+          "notFound": 0,
+          "tooMany": 0
+        }
+      },
+      "peaks": {
+        "triggers": 0,
+        "runners": 100,
+        "waiting.search": 0,
+        "waiting.judge": 0,
+        "waiting.events": 0,
+        "waiting.snapshot-load": 0,
+        "waiting.history": 0,
+        "waiting.snapshot": 0,
+        "waiting.publish": 0,
+        "waiting.gallery": 0,
+        "waiting.library": 0,
+        "waiting.archive": 0,
+        "waiting.compress": 0,
+        "waiting.prepare": 0
+      },
+      "requests": {
+        "chat.run": {
+          "count": 7,
+          "failed": 0,
+          "median": 13444.6,
+          "p95": 14141.5,
+          "p99": 14141.5,
+          "max": 14141.5,
+          "failures": {}
+        },
+        "page.chat-send": {
+          "count": 8,
+          "failed": 2,
+          "median": 189.5,
+          "p95": 366.9,
+          "p99": 366.9,
+          "max": 366.9,
+          "failures": {
+            "0 UND_ERR_CONNECT_TIMEOUT": 1,
+            "0 ECONNRESET": 1
+          }
+        },
+        "page.data-get": {
+          "count": 45534,
+          "failed": 1609,
+          "median": 181,
+          "p95": 370.5,
+          "p99": 523.9,
+          "max": 56660.9,
+          "failures": {
+            "0 UND_ERR_CONNECT_TIMEOUT": 828,
+            "0 ECONNRESET": 781
+          }
+        },
+        "page.data-put": {
+          "count": 16574,
+          "failed": 140,
+          "median": 175.9,
+          "p95": 284.9,
+          "p99": 414.7,
+          "max": 54441.2,
+          "failures": {
+            "0 ECONNRESET": 83,
+            "0 UND_ERR_CONNECT_TIMEOUT": 57
+          }
+        },
+        "page.query": {
+          "count": 14,
+          "failed": 2,
+          "median": 424.8,
+          "p95": 576.8,
+          "p99": 576.8,
+          "max": 576.8,
+          "failures": {
+            "0 ECONNRESET": 2
+          }
+        },
+        "page.search": {
+          "count": 42,
+          "failed": 3,
+          "median": 211.1,
+          "p95": 7893.7,
+          "p99": 51394.5,
+          "max": 51394.5,
+          "failures": {
+            "0 UND_ERR_CONNECT_TIMEOUT": 2,
+            "0 ECONNRESET": 1
+          }
+        },
+        "page.shared-data": {
+          "count": 19657,
+          "failed": 438,
+          "median": 192.5,
+          "p95": 440.7,
+          "p99": 520.5,
+          "max": 52416.8,
+          "failures": {
+            "0 ECONNRESET": 228,
+            "0 UND_ERR_CONNECT_TIMEOUT": 210
+          }
+        },
+        "page.shared-list": {
+          "count": 10447,
+          "failed": 429,
+          "median": 182.8,
+          "p95": 372.7,
+          "p99": 524.9,
+          "max": 54616.5,
+          "failures": {
+            "0 UND_ERR_CONNECT_TIMEOUT": 234,
+            "0 ECONNRESET": 195
+          }
+        },
+        "page.tile-doc": {
+          "count": 9951,
+          "failed": 0,
+          "median": 263,
+          "p95": 471.3,
+          "p99": 755.6,
+          "max": 4514.7,
+          "failures": {}
+        },
+        "runner.query-answer": {
+          "count": 12,
+          "failed": 0,
+          "median": 208.7,
+          "p95": 328.7,
+          "p99": 328.7,
+          "max": 328.7,
+          "failures": {}
+        },
+        "runner.run-events": {
+          "count": 45,
+          "failed": 0,
+          "median": 164.7,
+          "p95": 301.9,
+          "p99": 323.5,
+          "max": 323.5,
+          "failures": {}
+        },
+        "runner.trigger-answer": {
+          "count": 6,
+          "failed": 0,
+          "median": 136.5,
+          "p95": 235,
+          "p99": 235,
+          "max": 235,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 102297,
+        "failed": 2623,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 9170448,
+        "dataFolder": 102900891
+      },
+      "benchmarkLoop": {
+        "p99": 5.4,
+        "max": 16.5
+      },
+      "factor": 128,
+      "actions": 57235,
+      "skipped": 4130
+    },
+    {
+      "name": "sleep",
+      "seconds": 77.5,
+      "loop": {
+        "median": 0.1,
+        "p95": 0.3,
+        "p99": 1.3,
+        "max": 168.8,
+        "samples": 22849
+      },
+      "memory": {
+        "rssStart": 607350784,
+        "rssEnd": 608538624,
+        "rssMax": 609062912,
+        "heapEnd": 21381416,
+        "externalEnd": 12500569
+      },
+      "cpu": 0.035,
+      "hubReport": {
+        "loop": {
+          "median": 0.15,
+          "p99": 15.06,
+          "max": 362.5,
+          "minutes": 10
+        },
+        "streams": {
+          "board": 63,
+          "pages": 0,
+          "public": 0,
+          "admin": 0
+        },
+        "runners": 13,
+        "triggers": 0,
+        "workers": 2,
+        "tasks": {
+          "search": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "judge": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "events": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "snapshot-load": {
+            "waiting": 0,
+            "running": 0,
+            "done": 301,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 1559.8694740000356,
+            "onLoop": 0
+          },
+          "history": {
+            "waiting": 0,
+            "running": 0,
+            "done": 113,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 18.696475000055216,
+            "onLoop": 0
+          },
+          "snapshot": {
+            "waiting": 0,
+            "running": 0,
+            "done": 226,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 381.75205199997436,
+            "onLoop": 0
+          },
+          "publish": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "gallery": {
+            "waiting": 0,
+            "running": 0,
+            "done": 1,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 1.1290520000000015,
+            "onLoop": 0
+          },
+          "library": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "archive": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          },
+          "compress": {
+            "waiting": 0,
+            "running": 0,
+            "done": 10,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 12.860179999996035,
+            "onLoop": 0
+          },
+          "prepare": {
+            "waiting": 0,
+            "running": 0,
+            "done": 0,
+            "refused": 0,
+            "timedOut": 0,
+            "failed": 0,
+            "busyMs": 0,
+            "onLoop": 0
+          }
+        },
+        "sleep": {
+          "awake": 13,
+          "falling_asleep": 0,
+          "asleep": 87,
+          "waking": 0
+        },
+        "files": {
+          "served": 0,
+          "notValid": 0,
+          "notFound": 0,
+          "tooMany": 0
+        }
+      },
+      "peaks": {
+        "triggers": 0,
+        "runners": 100,
+        "waiting.search": 0,
+        "waiting.judge": 0,
+        "waiting.events": 0,
+        "waiting.snapshot-load": 0,
+        "waiting.history": 0,
+        "waiting.snapshot": 0,
+        "waiting.publish": 0,
+        "waiting.gallery": 0,
+        "waiting.library": 0,
+        "waiting.archive": 0,
+        "waiting.compress": 0,
+        "waiting.prepare": 0
+      },
+      "requests": {
+        "chat.run": {
+          "count": 13,
+          "failed": 0,
+          "median": 12120.3,
+          "p95": 12154.2,
+          "p99": 12154.2,
+          "max": 12154.2,
+          "failures": {}
+        },
+        "page.board": {
+          "count": 13,
+          "failed": 0,
+          "median": 6.2,
+          "p95": 10.9,
+          "p99": 10.9,
+          "max": 10.9,
+          "failures": {}
+        },
+        "page.chat-send": {
+          "count": 13,
+          "failed": 0,
+          "median": 40.2,
+          "p95": 73.1,
+          "p99": 73.1,
+          "max": 73.1,
+          "failures": {}
+        },
+        "page.data-get": {
+          "count": 52,
+          "failed": 0,
+          "median": 4.1,
+          "p95": 12.4,
+          "p99": 12.7,
+          "max": 12.7,
+          "failures": {}
+        },
+        "page.events-open": {
+          "count": 13,
+          "failed": 0,
+          "median": 34,
+          "p95": 61.1,
+          "p99": 61.1,
+          "max": 61.1,
+          "failures": {}
+        },
+        "page.load-other": {
+          "count": 117,
+          "failed": 0,
+          "median": 51.2,
+          "p95": 178,
+          "p99": 182.7,
+          "max": 183.6,
+          "failures": {}
+        },
+        "page.notices": {
+          "count": 28,
+          "failed": 0,
+          "median": 12.5,
+          "p95": 132.3,
+          "p99": 167.6,
+          "max": 167.6,
+          "failures": {}
+        },
+        "page.query": {
+          "count": 13,
+          "failed": 0,
+          "median": 7.3,
+          "p95": 21.3,
+          "p99": 21.3,
+          "max": 21.3,
+          "failures": {}
+        },
+        "page.tile-doc": {
+          "count": 65,
+          "failed": 0,
+          "median": 58.6,
+          "p95": 157.2,
+          "p99": 164.8,
+          "max": 164.8,
+          "failures": {}
+        },
+        "provisioner.start": {
+          "count": 13,
+          "failed": 0,
+          "median": 450.9,
+          "p95": 470.1,
+          "p99": 470.1,
+          "max": 470.1,
+          "failures": {}
+        },
+        "provisioner.stop": {
+          "count": 100,
+          "failed": 0,
+          "median": 228.2,
+          "p95": 267.2,
+          "p99": 276.8,
+          "max": 279,
+          "failures": {}
+        },
+        "runner.history": {
+          "count": 13,
+          "failed": 0,
+          "median": 34.2,
+          "p95": 59.2,
+          "p99": 59.2,
+          "max": 59.2,
+          "failures": {}
+        },
+        "runner.query-answer": {
+          "count": 11,
+          "failed": 0,
+          "median": 3.7,
+          "p95": 8.9,
+          "p99": 8.9,
+          "max": 8.9,
+          "failures": {}
+        },
+        "runner.report": {
+          "count": 143,
+          "failed": 0,
+          "median": 3.2,
+          "p95": 8.4,
+          "p99": 9.7,
+          "max": 9.8,
+          "failures": {}
+        },
+        "runner.run-events": {
+          "count": 91,
+          "failed": 0,
+          "median": 2.8,
+          "p95": 25.1,
+          "p99": 38.5,
+          "max": 38.5,
+          "failures": {}
+        },
+        "runner.snapshot": {
+          "count": 26,
+          "failed": 0,
+          "median": 56.7,
+          "p95": 250.7,
+          "p99": 257.6,
+          "max": 257.6,
+          "failures": {}
+        },
+        "runner.stream-open": {
+          "count": 13,
+          "failed": 0,
+          "median": 4,
+          "p95": 7.2,
+          "p99": 7.2,
+          "max": 7.2,
+          "failures": {}
+        },
+        "runner.trigger-answer": {
+          "count": 113,
+          "failed": 0,
+          "median": 92.2,
+          "p95": 185.8,
+          "p99": 200.2,
+          "max": 204.3,
+          "failures": {}
+        },
+        "sleep.wake": {
+          "count": 13,
+          "failed": 0,
+          "median": 232.8,
+          "p95": 269.4,
+          "p99": 269.4,
+          "max": 269.4,
+          "failures": {}
+        }
+      },
+      "totals": {
+        "count": 863,
+        "failed": 0,
+        "refused": 0
+      },
+      "sizes": {
+        "hubSqlite": 9244176,
+        "dataFolder": 101753168
+      },
+      "benchmarkLoop": {
+        "p99": 1.3,
+        "max": 7.6
+      },
+      "asleep": 100,
+      "stops": 100,
+      "starts": 13,
+      "visits": 13
+    }
+  ],
+  "ramp": {
+    "gaveWay": {
+      "factor": 128,
+      "why": [
+        "the main loop's 99th of 100 was 187.2 ms",
+        "2.6 % of requests failed or were refused",
+        "the benchmark could not keep the pace (4130 actions skipped, its own loop's 99th 5.4 ms)"
+      ]
+    },
+    "ceiling": 512
+  },
+  "notes": [],
+  "hubLog": {
+    "slow": 3,
+    "errors": 0
+  }
+}

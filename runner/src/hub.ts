@@ -61,6 +61,10 @@ export interface RefreshState {
   missingSecrets?: string[];
   /** When the script last ended its refresh window (`bin/board window end`); left out when never, or without a window. */
   windowEnded?: string;
+  /** How many runs in a row failed, the last among them, and when the first of them started; left out when the last did not fail. */
+  failing?: { times: number; since: string };
+  /** The script runs again, or is about to, because the person entered a secret it declares; left out otherwise. */
+  retrying?: boolean;
 }
 
 /** What the hub keeps of the scripts' last runs, and the account's time zone, in which their windows are, and its language. */
@@ -216,6 +220,9 @@ export class HubClient {
    * uploads (`X-Board-Handover`) so that the hub lets them replace the board it held; null for none.
    */
   handover: string | null = null;
+
+  /** What this runner knows, said when it connects (`X-Board-Knows`): the hub asks nothing else of one that does not say it. */
+  readonly knows = new Set(['folders', 'memory', 'notes', 'notes-entries', 'notes-look']);
 
   /**
    * The board the hub holds for this workspace to take over, or null when there is none
@@ -512,8 +519,7 @@ export class HubClient {
 
   /** The trigger stream: the workspace's, or with `route` a connector's (/api/connector/triggers). */
   openTriggers(signal: AbortSignal, route = '/api/workspace/triggers'): Promise<Response> {
-    // The runner says what it knows of the board's shape: the hub sends folders only to one that does.
-    return this.send('GET', route, { headers: { ...this.headers(undefined, 'text/event-stream'), 'x-board-knows': 'folders' }, signal });
+    return this.send('GET', route, { headers: { ...this.headers(undefined, 'text/event-stream'), 'x-board-knows': [...this.knows].join(', ') }, signal });
   }
 }
 

@@ -3,20 +3,20 @@
  * The look of the style `atelier` (every rule under :root[data-style='atelier']), and the parts of
  * the page that every style shares: the board mark in the header, the dock, the colour
  * plate picker, the sign-in pages and the view transitions. A board that names another style keeps
- * that style's look: nothing here changes calm, clean, paper, contrast, soft or neon.
+ * that style's look: nothing here changes another style.
  */
 
 :root {
   /* What shows before the script applies a theme, and while a board loads: the standard look's
    * tokens (DEFAULT_THEME in the system's light or dark), pinned to them by hub/test/theme.test.ts. */
-  --board-bg: #ffffff;
+  --board-bg: #f4f5f7;
   --board-surface: #ffffff;
   --board-fg: #000000;
   --board-muted: #494949;
-  --board-border: #cccccc;
-  --board-accent: #57534e;
+  --board-border: #dcdfe4;
+  --board-accent: #26303d;
   --board-accent-fg: #ffffff;
-  --board-radius: 12px;
+  --board-radius: 16px;
   --board-font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --board-danger: #a3001b;
   --board-warning: #5e3c00;
@@ -29,12 +29,12 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-mode]) {
-    --board-bg: #000000;
-    --board-surface: #000000;
+    --board-bg: #0c0d10;
+    --board-surface: #17191d;
     --board-fg: #ffffff;
-    --board-muted: #b3b3b3;
-    --board-border: #3d3d3d;
-    --board-accent: #9e9a93;
+    --board-muted: #b9bdc4;
+    --board-border: #2c3037;
+    --board-accent: #e6e9ef;
     --board-accent-fg: #0b0b10;
     --board-danger: #ff9aa8;
     --board-warning: #ffd27a;
@@ -434,6 +434,12 @@
   opacity: 0;
 }
 
+/* Over the First steps card's button that goes on (Chat.tsx) it is not there, except for the keyboard. */
+.board-dock-wrap[data-onward]:not(:focus-within) .board-dock {
+  opacity: 0;
+  pointer-events: none;
+}
+
 :root[data-mode='dark'] .board-dock {
   box-shadow:
     var(--tile-rim),
@@ -602,7 +608,7 @@
   margin-left: auto;
 }
 
-/* Where the panel is not shown, its "?" stands at the page's corner. */
+/* On narrow screens the panel's "?" stands at the page's corner. */
 .auth-help-below {
   display: none;
 }
@@ -623,7 +629,117 @@
   line-height: 1.55;
 }
 
-/* The product's source and gallery: at the foot of the panel, and under the card where the panel is not shown. */
+/*
+ * The small board under the sentence (SampleBoard.tsx): its day and three tiles, still, on a piece of
+ * the board, drawn with what the board and its tiles are drawn with, so that it follows the look.
+ */
+.sample-board {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--board-border);
+  border-radius: calc(min(var(--board-radius), 16px) + 2px);
+  background: var(--board-bg);
+  color: var(--board-fg);
+}
+
+.sample-day {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.sample-tiles {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.sample-tile {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--tile-border);
+  border-radius: min(var(--board-radius), 12px);
+  background: var(--board-surface);
+  box-shadow: var(--tile-shadow);
+}
+
+.sample-tall {
+  grid-row: span 2;
+}
+
+.sample-name {
+  overflow: hidden;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sample-figure {
+  font-size: var(--fs-4xl);
+  font-weight: var(--fw-strong);
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+}
+
+.sample-aside {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  letter-spacing: 0;
+}
+
+.sample-tile ul {
+  display: grid;
+  gap: 9px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-m);
+  line-height: 1.3;
+}
+
+.sample-tile li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.sample-tile li[data-done] {
+  color: var(--board-muted);
+  text-decoration: line-through;
+}
+
+.sample-tick {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  border: 1.5px solid var(--board-muted);
+  border-radius: 50%;
+}
+
+.sample-tile li[data-done] .sample-tick {
+  border-color: var(--board-accent);
+  background: var(--board-accent);
+  color: var(--board-accent-fg);
+}
+
+/* In a low window it would push the form out of sight. */
+@media (max-height: 620px) {
+  .sample-board {
+    display: none;
+  }
+}
+
+/* The product's source and gallery: at the foot of the panel, and under the card on narrow screens. */
 .auth-links {
   display: flex;
   flex-wrap: wrap;
@@ -670,10 +786,6 @@
   align-self: center;
 }
 
-.auth-shell .auth-mark {
-  display: none;
-}
-
 .auth-shell .auth-title {
   /* The sign-in page's one heading, as large as the board's title at its largest. */
   font-size: 26px;
@@ -686,10 +798,6 @@
   font-family: var(--board-display);
 }
 
-.auth-shell .button-block {
-  border-radius: calc(min(var(--board-radius), 12px) * 0.8);
-}
-
 /* ---------------------------------------------------------------- responsive & phone ergonomics */
 
 @media (max-width: 780px) {
@@ -699,8 +807,21 @@
     width: min(400px, 100%);
   }
 
+  /* The panel is a strip above the form: the name and the sentence, small enough to leave the form in sight. */
   .auth-aside {
+    gap: 8px;
+    padding: 16px 24px;
+    border-right: 0;
+    border-bottom: 1px solid var(--board-border);
+  }
+
+  .auth-aside :is(.help-mark, .sample-board, .auth-links) {
     display: none;
+  }
+
+  .auth-text {
+    font-size: var(--fs-l);
+    letter-spacing: 0;
   }
 
   .auth-help-below {
@@ -713,18 +834,8 @@
     margin-top: 14px;
   }
 
-  .auth-shell .auth-mark {
-    display: grid;
-    width: 36px;
-    height: 36px;
-    margin-bottom: 16px;
-    background: transparent;
-    color: var(--board-fg);
-    place-items: start;
-  }
-
   .auth-shell > .auth-card {
-    padding: 28px 24px 24px;
+    padding: 24px;
   }
 }
 

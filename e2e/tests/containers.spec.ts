@@ -244,8 +244,8 @@ async function openMenu(page: Page, item: string): Promise<void> {
 }
 
 async function openAgents(page: Page) {
-  await openMenu(page, 'Agent sign-in');
-  const dialog = page.getByRole('dialog', { name: 'Agent sign-in' });
+  await openMenu(page, 'Your AI');
+  const dialog = page.getByRole('dialog', { name: 'Your AI' });
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -526,7 +526,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       // Its script ran at once, as `script`, and said it had no VAULT_KEY.
       await expect(vault.locator('#fingerprint')).toHaveText('no key', { timeout: 60_000 });
       await expect(vault.locator('#user')).toHaveText('script');
-      await expect(page.locator(pinned('vault')).getByRole('note')).toContainText('The last run had no VAULT_KEY');
+      await expect(page.locator(pinned('vault')).getByRole('note')).toContainText('needs a key to load its data.');
 
       let secrets = await openSecrets(page);
       await expect(secrets.getByTestId('secrets-notice')).toHaveCount(0);
@@ -593,7 +593,7 @@ test('the real hub and a real workspace container, started as on the server, dri
       await secrets.getByRole('button', { name: 'Done' }).click();
       await refreshTile(page, 'vault');
       await expect(vault.locator('#fingerprint')).toHaveText('no key', { timeout: 60_000 });
-      await expect(page.locator(pinned('vault')).getByRole('note')).toContainText('The last run had no VAULT_KEY');
+      await expect(page.locator(pinned('vault')).getByRole('note')).toContainText('needs a key to load its data.');
 
       // Three values were sent, each once, encrypted, in a request with nothing else; no request,
       // answer or event of the page carried a value, and neither the hub nor the runner kept one.
@@ -673,9 +673,8 @@ test('the real hub and a real workspace container, started as on the server, dri
     await test.step('5. Push address: made in the page, pushed to from outside without any cookie, shown in the tile; revoked it answers 404', async () => {
       const tile = page.locator(pinned('inbox'));
       await tile.hover();
-      await tile.getByRole('button', { name: 'More for Inbox' }).click();
       // In the tile's history, at its foot.
-      await page.getByRole('menuitem', { name: 'History' }).click();
+      await (await tileMenuEntry(tile, 'History')).click();
       await page.getByRole('dialog', { name: /^History of / }).getByRole('button', { name: 'Push address' }).click();
       const dialog = page.getByRole('dialog', { name: 'Push address of “Inbox”' });
       await expect(dialog.getByText('This tile has no push address.')).toBeVisible();
@@ -763,8 +762,8 @@ test('the real hub and a real workspace container, started as on the server, dri
       expect(after.assistant.slice(chatBefore.assistant.length).map((m) => `${m.role}: ${m.text}`)).toEqual(['user: Are you there? [fake:say Yes, after the check.]', 'agent: Yes, after the check.']);
       expect(JSON.stringify(after)).not.toMatch(/self-check|self-test|check-ck_|\.check-/);
       expect(await commits(page)).toEqual(historyBefore);
-      // The check leaves neither memory/board-check-<id> nor board-check-<id> at the top of the repo.
-      expect(must(['exec', '--user', 'runner', W.container, 'ls', '-a', '/workspace/memory', '/workspace/.board', '/workspace']).split('\n').filter((l) => l.includes('check-'))).toEqual([]);
+      // The check leaves neither memory/board/board-check-<id> nor board-check-<id> at the top of the repo.
+      expect(must(['exec', '--user', 'runner', W.container, 'ls', '-a', '/workspace/memory', '/workspace/memory/board', '/workspace/.board', '/workspace']).split('\n').filter((l) => l.includes('check-'))).toEqual([]);
 
       // Broken on purpose: the image's managed settings for Claude Code name nothing, so its file
       // tools read what they like. Check says so for that point only.

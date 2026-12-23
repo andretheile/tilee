@@ -29,6 +29,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { transaction } from './accounts.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { REQUEST_TTL_MS } from './jobs.ts';
+import { own, type HistoryAnswer, type HistoryQuestion } from './history.ts';
 import { refreshProblem } from './notice-events.ts';
 import { PENDING_DAYS } from './projects.ts';
 import { channelsOf } from './routines.ts';
@@ -38,6 +39,7 @@ import { newerVersions, recordOf } from './tile-updates.ts';
 import { readSettings, type SettingWords } from '@tilee/rules/project-settings';
 import {
   AGENT_NAMES,
+  type Ask,
   folderName,
   folderOf,
   manifestTitle,
@@ -45,18 +47,23 @@ import {
   NOTICE_NEW_DAYS,
   NOTICE_PAGE_KEEP,
   NOTICE_SIGNIN_DAYS,
+  parseWidgetRef,
   type AgentName,
   type Notice,
   type NoticeFacts,
   type NoticeGroup,
   type NoticeTile,
+  type ProposedContents,
   type TileRunInfo,
+  type RefreshStatus,
   type RoutineLastRun,
   type Said,
   type WidgetManifest,
   type Language,
 } from './shared/types.ts';
 import { projectTitle } from './shared/names.ts';
+import { repairOffered } from './shared/refresh-trouble.ts';
+import { transferOf } from './workers.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -66,6 +73,8 @@ const NEW_MS = NOTICE_NEW_DAYS * DAY_MS;
 const SIGNIN_MS = NOTICE_SIGNIN_DAYS * DAY_MS;
 /** A job that failed is a problem this long, as its tile showed it, unless a newer run or putting it away ends it first. */
 const FAILED_JOB_MS = 7 * DAY_MS;
+/** A change counts as before a failure when it was committed this long after it: a builder's run has at most 20 minutes. */
+const CHANGE_COMMITTED_MS = 20 * 60 * 1000;
 /** Of each kind, at most this many entries. */
 const PER_KIND = 50;
 /** A routine's answer is named by its first line, cut to this many characters. */
@@ -74,13 +83,15 @@ const EXCERPT_MAX = 160;
 /**
  * What the list reads through the parts that answer the board, given where the hub is put together
  * (hub.ts), so that this module imports none of them: where the tiles that run at home stand
- * (connectors-api.ts), whether a tile shared with the account can be shown to it (shares.ts), and
- * whether the account's board lives on the hub without a workspace (hub-board.ts).
+ * (connectors-api.ts), whether a tile shared with the account can be shown to it (shares.ts),
+ * whether the account's board lives on the hub without a workspace (hub-board.ts), and the contents
+ * proposed for its tiles (proposed-api.ts).
  */
 export interface NoticeSources {
   tileRuns(server: ServerParts, user: string): Promise<Map<string, TileRunInfo>>;
   sharedTile(ctx: HubContext, viewer: string, owner: string, widget: string): Promise<SharedTarget | null>;
   hubNative(server: ServerParts, user: string): boolean;
+  proposed(ctx: HubContext, user: string): Promise<ProposedContents[]>;
 }
 
 /** Who asks: the account the session is for, and the person behind the session. */
@@ -88,6 +99,8 @@ export interface NoticeAsker {
   account: string;
   person: string;
   admin: boolean;
+  /** Asked only for what waits for the person: a problem's details that take a reading of their own are left out. */
+  waitingOnly?: true;
 }
 
 /** What marking answers: `unknown` for a key that is not one of the account's entries, `fixed` for one that cannot be dismissed. */
@@ -276,7 +289,7 @@ export class NoticeStore {
 
   /** The number of what waits for the account's own person now (no session acts for it): the bell's Waiting. */
   async waiting(ctx: HubContext, account: string, admin: boolean): Promise<number> {
-    const entries = await this.entries(ctx, { account, person: account, admin });
+    const entries = await this.entries(ctx, { account, person: account, admin, waitingOnly: true });
     return this.shown(account, entries).waiting;
   }
 
@@ -387,6 +400,11 @@ export class NoticeStore {
       }
     }
 
+    // --- rules of what must fit that cannot be checked any more: silence would read as "all fits".
+    for (const { id, say, tile: about, why, since } of server.fits.unchecked(account)) {
+      add('problems', `rule-unchecked:${id}:${since}`, since, { kind: 'rule-unchecked', rule: { id, say }, tile: { widget: about.tile, title: about.title }, why });
+    }
+
     // --- projects of packages and tables the assistant asks for.
     const projects = this.#db
       .prepare("SELECT id, kind, name, source, body, requested_at FROM project_requests WHERE user_id = ? AND status = 'pending' AND requested_at >= ? ORDER BY requested_at DESC LIMIT ?")
@@ -418,16 +436,25 @@ export class NoticeStore {
       .all(account, PER_KIND) as { table_name: string; requested_at: string | null }[];
     for (const row of grants) add('waiting', `table:${row.table_name}:${row.requested_at ?? ''}`, row.requested_at, { kind: 'table-grant', table: row.table_name });
 
+    // --- contents the assistant proposes for a tile, the account's own or one shared with it.
+    for (const proposed of await this.#sources.proposed(ctx, account)) {
+      if (proposed.state !== 'open' && proposed.state !== 'changed') continue;
+      const ref = parseWidgetRef(proposed.tile);
+      const shared = ref && (await this.#sources.sharedTile(ctx, account, ref.owner, ref.name));
+      add('waiting', `proposed:${proposed.id}`, proposed.at, { kind: 'proposed-data', proposed, tile: ref ? { widget: proposed.tile, title: titleIn(shared?.manifest, lang) ?? null } : tile(proposed.tile) });
+    }
+
     // --- tiles: what must run at home waits for a yes, a refresh that failed or lacked a secret.
     for (const [widget, info] of await this.#sources.tileRuns(server, account)) {
       if (info.state === 'waits' || info.state === 'changed') add('waiting', `tile-run:${widget}:${info.state}`, null, { kind: 'tile-run', tile: tile(widget), connector: info.connector, state: info.state });
     }
-    for (const [widget, status] of Object.entries(server.records.refreshStatus(account))) {
-      if (!draft[widget]?.manifest.refresh || !refreshProblem(status)) continue;
+    const failing = Object.entries(server.records.refreshStatus(account)).filter(([widget, status]) => draft[widget]?.manifest.refresh && refreshProblem(status));
+    const changed = asker.waitingOnly ? new Set<string>() : await this.#brokenByChange(ctx, account, failing.filter(([widget, status]) => repairOffered(status.failing, draft[widget]!.manifest.refresh!.every)));
+    for (const [widget, status] of failing) {
       // What names the occurrence: the failing that began after the last run that succeeded (a script that fails
       // run after run is one problem, and one that failed again after working shows again), or which secrets are missing.
       const occurrence = status.ok === false ? `since:${status.lastSuccess ?? ''}` : `secrets:${[...(status.missingSecrets ?? [])].sort().join(',')}`;
-      add('problems', `refresh:${widget}:${occurrence}`, status.lastRun, { kind: 'refresh-failed', tile: tile(widget), failed: status.ok === false, missingSecrets: status.missingSecrets ?? [] });
+      add('problems', `refresh:${widget}:${occurrence}`, status.lastRun, { kind: 'refresh-failed', tile: tile(widget), failed: status.ok === false, missingSecrets: status.missingSecrets ?? [], ...(changed.has(widget) ? { changed: true as const } : {}) });
     }
     // A newer version of a tile taken from the library or a gallery, as the board says it.
     if (!this.#sources.hubNative(server, account)) {
@@ -485,16 +512,18 @@ export class NoticeStore {
       if (server.codes !== null && server.accounts.address(person) === null) add('waiting', 'address', null, { kind: 'address' });
     }
 
-    // --- shared with the account, and lists it was put on.
+    // --- shared with the account. That it was put on a list is told by what the list shows it, never by
+    // the list: what a list is called, and that there is one, is its owner's alone.
     await this.#shares(ctx, account, user.createdAt, newSince, add, lang);
-    const lists = this.#db
-      .prepare(
-        `SELECT l.id, l.name, o.id AS owner_id, o.name AS owner_name, m.added_at FROM list_members m
-         JOIN lists l ON l.id = m.list_id JOIN users o ON o.id = l.owner_id
-         WHERE m.user_id = ? AND m.added_at >= ? ORDER BY m.added_at DESC LIMIT ?`,
-      )
-      .all(account, newSince, PER_KIND) as { id: string; name: string; owner_id: string; owner_name: string; added_at: string }[];
-    for (const row of lists) add('new', `list:${row.id}`, row.added_at, { kind: 'list', list: row.id, name: row.name, owner: { id: row.owner_id, name: row.owner_name } });
+
+    // --- questions about a tile: asked of the account, and its own that ended.
+    const asked = (ask: Ask) => ({ ask, tile: { widget: ask.ref, title: ask.title } });
+    for (const { key, at, ask } of await server.asks.waiting(account)) add('waiting', key, at, { kind: 'ask', ...asked(ask) });
+    for (const { key, at, prepared } of await server.asks.preparedWaiting(account)) add('waiting', key, at, { kind: 'ask-prepared', prepared, tile: { widget: prepared.ref, title: prepared.title } });
+    for (const { key, at, ask } of await server.asks.ended(account)) add('new', key, at, { kind: 'ask-ended', ...asked(ask) });
+
+    // --- somebody wants to show it notes: asked once, until it answers.
+    for (const { owner, pages, at } of server.entryShares.offers(account).slice(0, PER_KIND)) add('waiting', `shown:${owner.id}:${at}`, at, { kind: 'shown-notes', owner, pages });
 
     // --- the account's gallery proposals that were answered.
     if (server.proposals) {
@@ -537,7 +566,37 @@ export class NoticeStore {
   }
 
   /**
-   * Tiles shared with the account since NOTICE_NEW_DAYS: through a list (from when the tile was shared
+   * Of the tiles whose repair is offered, those whose failing began shortly after a change of theirs: a
+   * version of the tile is newer than its last success and no newer than CHANGE_COMMITTED_MS after
+   * the first failure (the builder commits when it is done, and the script runs before that), and there
+   * is one before it to go back to. One reading of the account's history for all of them, in a worker,
+   * and none when no repair is offered.
+   */
+  async #brokenByChange(ctx: HubContext, account: string, tiles: readonly (readonly [string, RefreshStatus])[]): Promise<ReadonlySet<string>> {
+    const server = ctx.server as ServerParts;
+    const worked = tiles.filter(([, status]) => status.lastSuccess !== null);
+    const bytes = worked.length > 0 && !this.#sources.hubNative(server, account) ? server.records.historyBytes(account) : null;
+    if (!bytes) return new Set();
+    const question: HistoryQuestion = { part: 'times', widgets: worked.map(([widget]) => widget) };
+    let times: Record<string, string[]>;
+    try {
+      ({ times } = (await ctx.workers.run<HistoryAnswer>('history', { read: bytes, question }, transferOf(bytes))) as Extract<HistoryAnswer, { part: 'times' }>);
+    } catch {
+      // Too much waits for the workers: the notices come without this hint.
+      return new Set();
+    }
+    const out = new Set<string>();
+    for (const [widget, status] of worked) {
+      const from = Date.parse(status.lastSuccess!);
+      const until = Date.parse(status.failing!.since) + CHANGE_COMMITTED_MS;
+      const versions = own(times, widget) ?? [];
+      if (versions.slice(0, -1).some((at) => Date.parse(at) > from && Date.parse(at) <= until)) out.add(widget);
+    }
+    return out;
+  }
+
+  /**
+   * Tiles shared with the account since NOTICE_NEW_DAYS: with it alone (from when), through a list (from when the tile was shared
    * with the list or the account was put on it, the later) or with everyone on the server (from when
    * it was shared, for an account that existed then). A way in without a time (a share from before
    * shares kept one) makes it no news; one that the account cannot see (sharedWidget) is none.
@@ -551,8 +610,11 @@ export class NoticeStore {
       else if (known.at !== null) known.at = at === null ? null : at < known.at ? at : known.at;
     };
     const lists = this.#db
-      .prepare('SELECT a.owner_id, a.widget, a.shared_at, m.added_at FROM list_members m JOIN audience_lists a ON a.list_id = m.list_id WHERE m.user_id = ? AND a.owner_id <> ?')
-      .all(account, account) as { owner_id: string; widget: string; shared_at: string | null; added_at: string }[];
+      .prepare(
+        `SELECT a.owner_id, a.widget, a.shared_at, m.added_at FROM list_members m JOIN audience_lists a ON a.list_id = m.list_id WHERE m.user_id = ? AND a.owner_id <> ?
+         UNION ALL SELECT owner_id, widget, shared_at, shared_at FROM person_shares WHERE person_id = ?`,
+      )
+      .all(account, account, account) as { owner_id: string; widget: string; shared_at: string | null; added_at: string }[];
     for (const row of lists) way(row.owner_id, row.widget, row.shared_at === null ? null : row.shared_at > row.added_at ? row.shared_at : row.added_at);
     const everyone = this.#db
       .prepare('SELECT owner_id, widget, shared_at FROM instance_shares WHERE owner_id <> ? AND (shared_at IS NULL OR shared_at >= ?)')

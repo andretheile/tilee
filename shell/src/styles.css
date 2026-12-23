@@ -7,6 +7,8 @@
 
 :root {
   --board-gap: 16px;
+  /* Between tiles. A look may set another; the tiles keep `--board-gap`, which many use for their own edges. */
+  --grid-gap: var(--board-gap);
 
   --row: 88px;
   --bar: 36px;
@@ -208,11 +210,12 @@ a {
   height: var(--bar-control);
 }
 
-.notices {
+.notices,
+.add-tile {
   position: relative;
 }
 
-.board-bar :is(.account-more, .notices-button) {
+.board-bar :is(.account-more, .notices-button, .add-tile-button) {
   position: relative;
   width: var(--bar-control);
   padding: 0;
@@ -708,7 +711,36 @@ a {
   line-clamp: 3;
 }
 
-.notice-action {
+/* A tile that fails run after run says since when and what is probably the matter. */
+.notice-sentence:has(+ .notice-quote) {
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+
+/* A script's own words: its one line, cut after the second. */
+.notice-quote {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* What somebody says yes to right here is never cut (Proposed.tsx). */
+.notice-sentence.notice-whole {
+  display: block;
+  overflow: visible;
+}
+
+.notice-proposed {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: var(--fs-s);
+  line-height: 1.4;
+}
+
+.notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-top: 8px;
 }
 
@@ -744,7 +776,7 @@ a {
 .grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: var(--board-gap);
+  gap: var(--grid-gap);
 }
 
 .grid {
@@ -779,8 +811,9 @@ a {
  * Today: the board's first row, a part in a tile's card (the classes tile, tile-bar and tile-title
  * give it the tile's look in every style), as wide as the board. Its lines stand side by side in
  * columns on a desk, one under the other on a phone: the tile's name small over its text. With
- * nothing to say it is the bar alone. Its dismiss shows under the pointer and the keyboard's focus,
- * and always where there is no hover.
+ * nothing to say it is the bar alone. What puts a line away stands on the row of its name, under the
+ * pointer and the keyboard's focus, so that no text moves for it; where there is no hover it is
+ * always there, beside the text. A line that can be done has a round tick before it.
  */
 .tile.today {
   height: auto;
@@ -900,13 +933,83 @@ a {
   overflow-wrap: anywhere;
 }
 
-.today-line-dismiss {
-  display: none;
+.today-tick {
+  display: grid;
   place-items: center;
   flex: none;
-  width: 26px;
-  height: 26px;
-  margin-top: 4px;
+  width: 28px;
+  height: 28px;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: color-mix(in srgb, var(--board-accent) 75%, var(--board-fg));
+  cursor: pointer;
+}
+
+.today-tick-ring {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--board-muted);
+  border-radius: 50%;
+}
+
+.today-tick:hover .today-tick-ring,
+.today-tick[aria-checked='true'] .today-tick-ring {
+  border-color: currentcolor;
+}
+
+/* Finished here a moment ago: it keeps its place and its height while it can be undone. */
+.today-line[data-finished] .today-line-text {
+  color: var(--board-muted);
+  text-decoration: line-through;
+}
+
+.today-line-away,
+.today-line-undo {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  height: 24px;
+}
+
+.today-line-away {
+  display: none;
+  align-items: center;
+}
+
+.today-line:hover .today-line-away,
+.today-line:focus-within .today-line-away {
+  display: flex;
+}
+
+/* The name ends before what stands on its row. */
+.today-line:hover .today-line-name,
+.today-line:focus-within .today-line-name {
+  padding-right: 22px;
+}
+
+.today-line[data-finished] .today-line-name,
+.today-line:hover:has(.today-line-later) .today-line-name,
+.today-line:focus-within:has(.today-line-later) .today-line-name {
+  padding-right: calc(22px + 6em);
+}
+
+.link-button.today-line-later,
+.link-button.today-line-undo {
+  padding: 0 6px;
+  font-size: var(--fs-xs);
+}
+
+.today-line-dismiss {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -920,11 +1023,6 @@ a {
   color: var(--board-fg);
 }
 
-.today-line:hover .today-line-dismiss,
-.today-line:focus-within .today-line-dismiss {
-  display: grid;
-}
-
 /* "Show all (n)": under the lines, where they start, as small as the names. */
 .link-button.today-more {
   align-self: flex-start;
@@ -932,16 +1030,92 @@ a {
   font-size: var(--fs-s);
 }
 
+/* What stands for some seconds after a line was hidden, with its way back. */
+.today-undo {
+  display: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0 14px 10px;
+  color: var(--board-fg);
+  font-size: var(--fs-s);
+}
+
+.today-undo[data-shown] {
+  display: flex;
+}
+
+.today-undo .link-button {
+  padding: 4px 2px;
+  font-size: inherit;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .today-undo .link-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* Its words stay where they are; the press reaches further. */
+  .link-button.today-more {
+    position: relative;
+  }
+
+  .link-button.today-more::after {
+    content: '';
+    position: absolute;
+    top: calc(50% - 22px);
+    right: -8px;
+    left: -8px;
+    height: 44px;
+  }
+}
+
 @media (hover: none) {
+  .today-tick,
   .today-line-dismiss {
-    display: grid;
     width: 44px;
     height: 44px;
-    margin: 0;
+  }
+
+  /* The ring stands under the heading's first letter; the press reaches 6 px further on both sides. */
+  .today-tick {
+    position: relative;
+    margin: 0 -6px;
+  }
+
+  .today-line-away {
+    position: static;
+    display: flex;
+    height: auto;
+  }
+
+  .today-line .today-line-name {
+    padding-right: 0;
   }
 
   .today-line-open {
     min-height: 44px;
+  }
+
+  /* "Undo" stands at the end of the name's row; the text keeps its width, and the press its 44 px. */
+  .today-line[data-finished] {
+    padding-right: 44px;
+  }
+
+  .today-line[data-finished] .today-line-name {
+    padding-right: 3em;
+  }
+
+  .link-button.today-line-undo {
+    top: 0;
+    right: 0;
+    display: flex;
+    justify-content: flex-end;
+    min-width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 5px 6px 0;
   }
 }
 
@@ -1085,7 +1259,7 @@ button.tile-action {
   height: auto;
 }
 
-.tile[data-collapsed] > :is(.tile-body, .tile-refresh-error, .tile-needs-workspace, .tile-job) {
+.tile[data-collapsed] > :is(.tile-body, .tile-more, .tile-refresh-error, .tile-needs-workspace, .tile-news, .tile-job) {
   display: none;
 }
 
@@ -1171,7 +1345,7 @@ button.tile-collapse:disabled {
   }
 
   .grid[data-narrow]:not([data-arranging]) > .cell {
-    --frame-h: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--board-gap) - var(--bar-row));
+    --frame-h: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--grid-gap) - var(--bar-row));
     height: auto;
   }
 
@@ -1219,19 +1393,25 @@ button.tile-collapse:disabled {
     flex: none;
   }
 
-  /* Its foot fades out over 24 pixels, and More opens the tile: a tap of 44 pixels. */
-  .grid[data-narrow]:not([data-arranging]) .tile-body[data-more] > .tile-more {
+  /* Its foot fades out over 24 pixels, and More opens the tile: a tap of 44 pixels, on a line below the
+     body, which adds to the cell as a strip does, so that it covers nothing of a row. */
+  .grid[data-narrow]:not([data-arranging]) .tile-body[data-more] + .tile-more {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 4px 10px 8px;
+  }
+
+  .tile-more::before {
+    content: '';
     position: absolute;
     right: 0;
-    bottom: 0;
+    bottom: 100%;
     left: 0;
-    z-index: 3;
-    display: flex;
-    align-items: flex-end;
-    justify-content: flex-end;
-    height: 44px;
-    padding: 0 10px 8px;
-    background: linear-gradient(to bottom, transparent calc(100% - 24px), var(--board-surface));
+    height: 24px;
+    background: linear-gradient(to bottom, transparent, var(--board-surface));
     pointer-events: none;
   }
 }
@@ -1249,13 +1429,12 @@ button.tile-collapse:disabled {
   font-size: var(--fs-s);
   font-weight: var(--fw-strong);
   cursor: pointer;
-  pointer-events: auto;
 }
 
 .tile-more-button::after {
   content: '';
   position: absolute;
-  inset: -8px -6px;
+  inset: -9px -7px;
 }
 
 .tile-more-button:hover {
@@ -1349,6 +1528,11 @@ button.tile-collapse:disabled {
  * Its entrance only fades: a transform would make the sheet the frame of reference of the chat and
  * the dock in it (both fixed to the window), which would then lie inside the sheet while it comes in.
  */
+/* Closed, and kept only until a change made in it is stored (useHeldSheet). */
+.dialog.tile-sheet:not([open]) {
+  display: none;
+}
+
 .dialog.tile-sheet[open] {
   animation-name: tile-sheet-in;
 }
@@ -1383,6 +1567,10 @@ button.tile-collapse:disabled {
 
 .tile-sheet > .tile:hover {
   border-color: transparent;
+}
+
+.tile-sheet .tile-needs-workspace {
+  margin: 10px 14px 0;
 }
 
 .tile-sheet .tile-bar {
@@ -1438,6 +1626,19 @@ button.tile-collapse:disabled {
 
   .tile-sheet-close {
     display: none;
+  }
+}
+
+/* A picture with its text beside it takes more of a wide window. */
+@media (min-width: 721px) {
+  .dialog.tile-sheet[data-wide]:not([data-full]) {
+    width: min(1180px, calc(100vw - 48px));
+  }
+}
+
+@media (min-width: 840px) {
+  .page[data-chat-open] .dialog.tile-sheet[data-wide]:not([data-full]) {
+    width: min(1180px, calc(100vw - max(12px, env(safe-area-inset-right)) - 420px - 48px));
   }
 }
 
@@ -1498,8 +1699,8 @@ button.tile-collapse:disabled {
   gap: 6px;
   min-width: 0;
   margin-left: -8px;
-  padding: 6px 10px 6px 6px;
-  border-radius: var(--radius-l);
+  padding: 6px 14px 6px 8px;
+  border-radius: var(--radius-pill);
   color: var(--board-fg);
   font-size: var(--fs-xl);
   font-weight: var(--fw-strong);
@@ -2039,6 +2240,29 @@ a.menu-item {
   padding-left: 0;
 }
 
+/* Its two parts, what was in the tile and how it is built, each with its heading. */
+.widget-history-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.widget-history-part + .widget-history-part {
+  padding-top: 16px;
+  border-top: 1px solid var(--board-border);
+}
+
+/* "Put this back" is what one opens the contents for: there without a pointer over its line. */
+.tile-contents .commit-side .button:not(:disabled) {
+  opacity: 1;
+}
+
+@media (pointer: coarse) {
+  .tile-contents .button {
+    min-height: 44px;
+  }
+}
+
 /* In the dialog the list and its notices sit in the dialog's own padding. */
 .widget-history-dialog .panel-notice {
   margin: 0;
@@ -2119,6 +2343,59 @@ a.menu-item {
   background: color-mix(in srgb, var(--board-fg) 6%, transparent);
   color: color-mix(in srgb, var(--board-fg) 70%, transparent);
   font-size: var(--fs-s);
+}
+
+/* What others changed since the person last looked: in the strip's look, its words open the tile, × puts it away. */
+.tile-news {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-width: 0;
+  margin: 0 8px 6px;
+  padding-right: 4px;
+  border-radius: calc(min(var(--board-radius), 14px) * 0.6);
+  background: color-mix(in srgb, var(--board-fg) 6%, transparent);
+  color: var(--board-fg);
+  font-size: var(--fs-s);
+  line-height: 1.35;
+}
+
+/* Someone else's tile has a line under its bar: the strip keeps off it. */
+.tile-shared > .tile-news {
+  margin-top: 6px;
+}
+
+.tile-news:has(button.tile-news-text:hover) {
+  background: color-mix(in srgb, var(--board-fg) 10%, transparent);
+}
+
+.tile-news-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 4px 4px 10px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+button.tile-news-text {
+  cursor: pointer;
+}
+
+.tile-news-text:focus-visible {
+  outline: 2px solid var(--board-accent);
+  outline-offset: -1px;
+}
+
+.tile-news .icon-button {
+  flex: none;
+  width: 18px;
+  height: 18px;
 }
 
 /*
@@ -2290,9 +2567,21 @@ a.menu-item {
 }
 
 /* How many boards are left, on a line of its own under "Create a board". */
-.auth-note-line {
-  display: block;
-  margin-top: 4px;
+/* The way to a board of one's own, set apart from the sign-in above it. */
+.auth-join {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--board-border);
+}
+
+.auth-join .auth-note {
+  margin-top: 0;
+}
+
+.auth-join a.button {
+  text-decoration: none;
 }
 
 /* The foot of a page: the server's links and, without a session, the language switch, quiet like a web
@@ -2303,6 +2592,44 @@ a.menu-item {
 
 .auth-page > .page-foot {
   align-self: end;
+}
+
+/* With tiles to try under the form (StartersToTry.tsx): the first screen is the page as it is
+   without them, its foot with the language switch included, and ends with their heading, so that a person
+   sees there is more below while the tiles themselves, which load only in sight, are out of it. */
+.auth-page:has(> .auth-more) {
+  grid-template-rows: auto auto 1fr;
+}
+
+.auth-page:has(> .auth-more) > .auth-column {
+  min-height: calc(100vh - 148px);
+  min-height: calc(100svh - 148px);
+  align-content: center;
+}
+
+.auth-more {
+  align-self: start;
+  width: min(1040px, 100%);
+}
+
+.auth-more-title {
+  margin-top: 20px;
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-strong);
+  letter-spacing: -0.01em;
+}
+
+.auth-more-text {
+  max-width: 640px;
+  margin-top: 4px;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+  text-wrap: pretty;
+}
+
+.auth-more > .gallery-grid {
+  min-height: 420px;
+  margin: 16px 0;
 }
 
 /* The board's foot stands at the page's end, also when there are few tiles or none: the tiles take
@@ -2354,6 +2681,12 @@ a.menu-item {
   text-decoration: underline;
 }
 
+.language-trouble {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: center;
+}
+
 .field {
   display: grid;
   gap: 5px;
@@ -2370,6 +2703,31 @@ a.menu-item {
 }
 
 /* The files of a hand-over that waits, or that a workspace did not take. */
+/* The ways to the files and the instructions of a workspace of one's own, and the three steps that use them. */
+.workspace-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: var(--fs-m);
+}
+
+.workspace-links a {
+  color: color-mix(in srgb, var(--board-accent) 80%, var(--board-fg));
+  font-weight: var(--fw-strong);
+}
+
+@media (pointer: coarse) {
+  .workspace-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+.workspace-steps .first-step-state {
+  display: none;
+}
+
 .workspace-handover-files {
   margin: 4px 0;
   padding-left: 18px;
@@ -2500,7 +2858,7 @@ a.menu-item {
 }
 
 .help-card {
-  width: min(720px, 100%);
+  width: min(1040px, 100%);
   padding: clamp(20px, 4vw, 40px) clamp(18px, 4vw, 44px) 28px;
   border: 1px solid var(--board-border);
   border-radius: 18px;
@@ -2527,81 +2885,486 @@ a.menu-item {
   font-weight: var(--fw-strong);
 }
 
-.help-contents {
-  margin-top: 22px;
-  padding: 14px 18px;
-  border: 1px solid var(--board-border);
-  border-radius: var(--radius-xl);
-  background: var(--subtle);
-}
-
-.help-contents-title,
-.help-part-title {
-  margin: 0;
-  scroll-margin-top: 16px;
-}
-
-.help-contents-title {
-  font-size: var(--fs-m);
-  font-weight: var(--fw-strong);
-}
-
-.help-contents ol {
-  margin: 8px 0 0;
-  padding-left: 22px;
-  columns: 2 220px;
-  column-gap: 28px;
-}
-
-.help-contents li {
-  break-inside: avoid;
-  padding: 2px 0;
-}
-
-.help-contents li::marker {
+.help-loading {
+  margin: 22px 0 0;
   color: var(--board-muted);
 }
 
-.help-part {
-  margin-top: 30px;
-  padding-top: 22px;
-  border-top: 1px solid var(--board-border);
-  font-size: var(--fs-l);
+.help-jump {
+  display: none;
 }
 
-.help-part-title {
-  margin-bottom: 10px;
+@media (max-width: 720px) {
+  .help-jump {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 18px;
+  }
+
+  .help-jump a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--board-border);
+    border-radius: var(--radius-pill);
+    background: var(--subtle);
+    color: var(--board-fg);
+    font-size: var(--fs-m);
+    font-weight: var(--fw-strong);
+    text-decoration: none;
+  }
+
+  .help-jump a:focus-visible {
+    outline: 2px solid var(--board-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* The short help: the groups below one another, the parts of each side by side where there is room. */
+.help-group {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid var(--board-border);
+}
+
+.help-group-title {
+  margin: 0 0 14px;
   font-size: var(--fs-3xl);
   font-weight: var(--fw-strong);
   letter-spacing: -0.01em;
+  scroll-margin-top: 16px;
 }
 
-.help-part .md strong {
+.help-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: 26px 36px;
+}
+
+.help-part {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.help-part-title {
+  margin: 0 0 6px;
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-strong);
+  scroll-margin-top: 16px;
+}
+
+.help-part .md strong,
+.help-topic .md strong {
   font-weight: var(--fw-strong);
 }
 
+.help-part .md-list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.help-part .md-list > li + li {
+  margin-top: 4px;
+}
+
+.help-part .md-list > li::marker {
+  color: var(--board-muted);
+}
+
+.help-more {
+  width: fit-content;
+  margin-top: 4px;
+  padding: 4px 0;
+}
+
+/* The page of one part. */
+.help-topic {
+  margin-top: 18px;
+  font-size: var(--fs-l);
+}
+
+.help-heading {
+  margin: 30px 0 6px;
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-strong);
+  line-height: 1.3;
+  scroll-margin-top: 16px;
+}
+
+.help-topic > section:first-child > .help-heading {
+  margin-top: 0;
+}
+
+/* A clip after its section: a film of the page, and under it what it shows. */
+.help-clip {
+  margin: 16px 0 0;
+}
+
+.help-clip video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-m);
+  /* The clip's own ground, should its picture come late. */
+  background: #26303d;
+}
+
+.help-clip figcaption {
+  margin-top: 8px;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
 .help-see,
-.help-back,
+.help-operator {
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-m);
+}
+
+.help-part .help-operator {
+  margin-top: 8px;
+}
+
 .help-operator {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
-  margin: 12px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--fs-m);
 }
 
 .help-see {
   color: var(--board-muted);
 }
 
-.help-back {
-  margin-top: 8px;
+/* The parts before and after it, side by side. */
+.help-steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 24px;
 }
 
-.help-card > .auth-links {
-  margin-top: 28px;
+.help-step {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+  color: var(--board-fg);
+  text-decoration: none;
+}
+
+.help-step:hover {
+  background: var(--hover);
+}
+
+.help-step-on {
+  grid-column: 2;
+  text-align: right;
+}
+
+@media (max-width: 480px) {
+  .help-steps {
+    grid-template-columns: 1fr;
+  }
+
+  .help-step-on {
+    grid-column: auto;
+  }
+}
+
+.help-step-label {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.help-step-title {
+  font-weight: var(--fw-strong);
+}
+
+/* The parts' pages, the documentation, laid out as a website of its own: over the whole window, on the
+   look's plain surface, with a bar at the top. Beside the text, where there is room (Help.tsx has the same
+   widths), the list of all parts and the page's headings; on a narrower screen both are folded over it. */
+.docs {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 0 0 4vh;
+  background: var(--board-surface);
+  color: var(--board-fg);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.docs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 10px max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--board-border);
+  background: var(--board-surface);
+}
+
+.docs-bar .back-link {
+  margin-left: 0;
+  font-size: var(--fs-m);
+}
+
+.docs-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  font-weight: var(--fw-strong);
+}
+
+.docs-what {
+  color: var(--board-muted);
+  font-weight: normal;
+}
+
+.docs-bar .help-search {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.docs-body {
+  display: grid;
+  max-width: 1320px;
+  margin: 0 auto;
+}
+
+.docs-main {
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding: 24px 16px 8px;
+}
+
+.docs-title {
+  margin: 0;
+  font-size: var(--fs-4xl);
+  font-weight: var(--fw-strong);
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+@media (min-width: 721px) {
+  .docs-bar .help-search {
+    flex: 0 1 340px;
+    margin-left: auto;
+  }
+
+  /* Wider than the field: room for the words around a hit. */
+  .docs-bar .help-hits {
+    right: 0;
+    left: auto;
+    width: 480px;
+  }
+
+  .docs-main {
+    padding: 36px 32px 8px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .docs-bar {
+    position: sticky;
+    z-index: 4;
+    top: 0;
+    min-height: 61px;
+    padding-right: 24px;
+    padding-left: 24px;
+  }
+
+  .docs-body {
+    grid-template-columns: 270px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  /* Under the bar, not behind it. */
+  .docs .help-heading {
+    scroll-margin-top: 80px;
+  }
+
+  .docs-side {
+    position: sticky;
+    top: 61px;
+    max-height: calc(100vh - 61px);
+    padding: 30px 14px;
+    overflow-y: auto;
+  }
+}
+
+@media (min-width: 1280px) {
+  .docs-body {
+    grid-template-columns: 270px minmax(0, 1fr) 240px;
+  }
+}
+
+.help-fold {
+  margin-top: 10px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+  background: var(--subtle);
+}
+
+.help-fold > summary {
+  padding: 11px 14px;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+.help-fold > nav {
+  padding: 0 4px 8px;
+}
+
+.help-menu-group + .help-menu-group {
+  margin-top: 14px;
+}
+
+.help-menu-title {
+  margin: 0 0 2px;
+  padding: 0 10px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
+.help-menu ul,
+.help-headings ul,
+.help-hits ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.help-menu-link {
+  display: flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: var(--radius-s);
+  color: var(--board-fg);
+  font-size: var(--fs-m);
+  line-height: 1.35;
+  text-decoration: none;
+}
+
+.help-menu-link:hover,
+.help-menu-link[aria-current] {
+  background: var(--hover);
+}
+
+.help-menu-link[aria-current] {
+  font-weight: var(--fw-strong);
+}
+
+.help-menu-link:focus-visible,
+.help-step:focus-visible,
+.help-hit:focus-visible,
+.help-fold > summary:focus-visible {
+  border-radius: var(--radius-s);
+  outline: 2px solid var(--board-accent);
+  outline-offset: -2px;
+}
+
+/* The search, and what it found under the field, over what follows. */
+.help-search {
+  position: relative;
+  margin-top: 16px;
+}
+
+.help-search-field {
+  position: relative;
+  display: block;
+}
+
+.help-search-field svg {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  color: var(--board-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.help-search .input {
+  width: 100%;
+  height: 40px;
+  padding-left: 35px;
+}
+
+.help-hits {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 100%;
+  max-height: min(60vh, 460px);
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+  background: var(--board-surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.help-hit {
+  display: block;
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  color: var(--board-fg);
+  font-size: var(--fs-m);
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.help-hit:hover {
+  background: var(--hover);
+}
+
+.help-hit-title {
+  display: block;
+  font-weight: var(--fw-strong);
+}
+
+.help-hit mark {
+  background: color-mix(in srgb, var(--board-accent) 20%, transparent);
+  color: inherit;
+  font-weight: var(--fw-strong);
+}
+
+.help-nothing {
+  margin: 0;
+  padding: 8px 10px;
+  font-size: var(--fs-m);
+}
+
+@media (pointer: coarse) {
+  /* A finger's size, and letters a phone does not zoom in on. */
+  .help-more,
+  .help-see .auth-link,
+  .help-operator .auth-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .help-menu-link,
+  .help-fold > summary {
+    min-height: 44px;
+  }
+
+  .help-search .input {
+    height: 44px;
+    font-size: var(--fs-xl);
+  }
 }
 
 /* ---------------------------------------------------------------- sharing: tiles */
@@ -2671,6 +3434,22 @@ a.menu-item {
 
 .tile:not(:hover, :focus-within) :is(.tile-owner-name, .tile-owner-handle) {
   display: none;
+}
+
+/* A finger on the line that says what others changed does not make the bar above it higher, which would move the line away under it. */
+@media (hover: none) {
+  .tile:has(> .tile-news:is(:hover, :focus-within)) :is(.tile-owner-name, .tile-owner-handle) {
+    display: none;
+  }
+}
+
+/* Someone else's tile that the person may only look at: said all the time, not only under the pointer. */
+.tile-view-only {
+  flex: none;
+  margin-right: 8px;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  white-space: nowrap;
 }
 
 .tile-shared .tile-bar {
@@ -2991,7 +3770,7 @@ a.menu-item {
 .dialog-notice {
   padding: 9px 12px;
   border-radius: var(--radius-l);
-  background: color-mix(in srgb, var(--board-warning) 12%, transparent);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 12%, transparent));
   color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
   font-size: var(--fs-m);
 }
@@ -3060,10 +3839,145 @@ a.menu-item {
   font-size: var(--fs-m);
 }
 
-.share-access[data-access='edit'] {
-  border-color: color-mix(in srgb, var(--board-success) 55%, var(--board-border));
-  color: color-mix(in srgb, var(--board-success) 62%, var(--board-fg));
+/* Sharing with one person: the field first, then what they may do and the button on one line where there is room. */
+.share-person {
+  display: grid;
+  gap: 8px;
+}
+
+.share-person-label {
+  font-size: var(--fs-m);
   font-weight: var(--fw-strong);
+}
+
+.share-person .input {
+  width: 100%;
+  height: 38px;
+}
+
+.share-person-do {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.share-person-do > .button {
+  margin-left: auto;
+}
+
+.share-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.share-suggestion {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 3px 12px 3px 5px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--board-fg);
+  font: inherit;
+  font-size: var(--fs-m);
+  cursor: pointer;
+}
+
+.share-suggestion:hover {
+  background: var(--hover);
+}
+
+.share-suggestion-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Two people may have the same name: the handle is always there, and never cut. */
+.share-suggestion-handle {
+  flex: none;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.share-told:empty {
+  display: none;
+}
+
+/* A person it is shared with: who, what they may do, and the way to stop. */
+.share-person-row {
+  gap: 10px;
+  padding: 8px 8px 8px 12px;
+}
+
+.share-person-row .share-access {
+  margin-right: 0;
+}
+
+/* A part closed until somebody looks for it: the page and copies for others, the earlier styles. */
+.share-more,
+.fold {
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-xl);
+}
+
+.share-more > summary,
+.fold > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 11px 12px;
+  border-radius: var(--radius-xl);
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+.share-more > summary:hover,
+.fold > summary:hover {
+  background: var(--hover);
+}
+
+.share-more > summary::before,
+.fold > summary::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+  border-right: 1.5px solid var(--board-muted);
+  border-bottom: 1.5px solid var(--board-muted);
+  transform: translateY(-2px) rotate(-45deg);
+}
+
+.share-more[open] > summary::before,
+.fold[open] > summary::before {
+  transform: translateY(-3px) rotate(45deg);
+}
+
+.share-more > summary::-webkit-details-marker,
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.share-more-meta {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-regular);
+}
+
+.share-more-body {
+  display: grid;
+  gap: 18px;
+  padding: 6px 12px 14px;
 }
 
 .share-option:hover {
@@ -3187,6 +4101,11 @@ a.menu-item {
   border-top: 1px solid var(--board-border);
 }
 
+/* What ends a window stands at its foot's end, also alone. */
+.dialog-foot > .button:last-child {
+  margin-left: auto;
+}
+
 .dialog-link {
   color: var(--board-muted);
   font-size: var(--fs-m);
@@ -3203,19 +4122,19 @@ a.menu-item {
   max-width: 1280px;
 }
 
+/* One of a few pages, drawn as one of a few choices is (.segmented). */
 .tabs {
   display: flex;
-  gap: 4px;
   margin-bottom: 22px;
   padding: 3px;
   width: fit-content;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-l);
   background: var(--hover);
 }
 
 .tab {
   padding: 6px 14px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-m);
   color: var(--board-muted);
   font-size: var(--fs-m);
   font-weight: var(--fw-strong);
@@ -3319,7 +4238,7 @@ a.menu-item {
 .shared-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: var(--board-gap);
+  gap: var(--grid-gap);
   align-items: start;
 }
 
@@ -3332,7 +4251,7 @@ a.menu-item {
 }
 
 .shared-item > .tile {
-  height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--board-gap));
+  height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--grid-gap));
 }
 
 .shared-caption {
@@ -3659,9 +4578,49 @@ a.menu-item {
   font-weight: var(--fw-strong);
 }
 
+/* The name and the tile stand in the page's middle: as wide as an opened tile, a wide one's as a board. */
+.public-head,
 .public-main {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+.public-page[data-width='wide'] > :is(.public-head, .public-main) {
+  max-width: 1280px;
+}
+
+.public-page[data-width='full'] > :is(.public-head, .public-main) {
+  max-width: none;
+}
+
+.public-main {
+  container-type: size;
   flex: 1;
   min-height: 0;
+}
+
+/*
+ * As high as what the tile draws (--drawn-h, which its page says), up to the window. As on the phone's
+ * column the frame keeps the whole height, so that nothing in the tile changes size with it, and the
+ * tile is a window on it.
+ */
+.tile-public {
+  max-height: 100%;
+}
+
+.tile-public[data-fit] {
+  height: calc(var(--drawn-h) + 2 * var(--tile-edge));
+  min-height: 80px;
+}
+
+.tile-public[data-fit] > .tile-body {
+  overflow: clip;
+}
+
+.tile-public[data-fit] .widget-frame {
+  bottom: auto;
+  height: calc(100cqh - 2 * var(--tile-edge));
 }
 
 .public-status {
@@ -3717,7 +4676,6 @@ a.menu-item {
  */
 .tile-owner-handle,
 .row-handle,
-.arrange-tray-handle,
 .page-handle,
 .acting-handle,
 .chip-handle,
@@ -3750,7 +4708,6 @@ a.menu-item {
 }
 
 .row-owner,
-.arrange-tray-name,
 .chip-name {
   min-width: 0;
   overflow: hidden;
@@ -4135,6 +5092,12 @@ a.menu-item {
 .agent-name {
   font-size: var(--fs-l);
   font-weight: var(--fw-strong);
+}
+
+.agent-program {
+  margin: 0;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
 }
 
 .agent-version {
@@ -4649,22 +5612,29 @@ a.menu-item {
 
 .chat-head-text {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 10px;
   min-width: 0;
 }
 
+/* A long name gives way, on one line, to the agent's name beside it. */
 .chat-title {
+  min-width: 0;
+  overflow: hidden;
   font-size: var(--fs-xl);
   font-weight: var(--fw-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* The way back to the board, on a phone only (below). */
+/* The way back to the board, on a phone only (below). Its words give way before the heading does. */
 .chat-back {
   display: none;
-  flex: none;
+  flex: 0 9999 auto;
   align-items: center;
   gap: 2px;
+  min-width: 44px;
   min-height: 44px;
   margin-left: -8px;
   padding: 0 10px 0 4px;
@@ -4678,15 +5648,32 @@ a.menu-item {
   cursor: pointer;
 }
 
+.chat-back svg {
+  flex: none;
+}
+
+/* Only its arrow: the heading follows closer. */
+.chat-back:not(:has(span)) {
+  margin-right: -8px;
+}
+
+.chat-back span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .chat-back:hover {
   background: var(--hover);
 }
 
 .chat-agent {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 7px;
   min-width: 0;
+  max-width: 60%;
   height: 26px;
   padding: 0 10px;
   border: 1px solid var(--board-border);
@@ -4892,6 +5879,19 @@ a.menu-item {
   cursor: pointer;
 }
 
+@media (pointer: coarse) {
+  .chat-tiles {
+    padding-block: 4px;
+  }
+
+  .chat-tile-chip,
+  .chat-tile-add {
+    min-width: 44px;
+    height: 44px;
+    padding: 0 14px;
+  }
+}
+
 .chat-view {
   position: relative;
   display: flex;
@@ -4916,6 +5916,15 @@ a.menu-item {
   font-size: var(--fs-l);
   font-weight: var(--fw-strong);
   pointer-events: none;
+}
+
+/* Over a tile the field is all of it: what is dropped on it must land here, not in the tile's own frame. */
+.tile > .chat-drop {
+  inset: 0;
+  border-radius: inherit;
+  color: var(--board-fg);
+  text-align: center;
+  pointer-events: auto;
 }
 
 /* The files attached to the message being written: they wrap, and scroll inside their own room so
@@ -5646,7 +6655,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 }
 
 .chat-notice[data-tone='warning'] {
-  background: color-mix(in srgb, var(--board-warning) 12%, transparent);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 12%, transparent));
   color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
 }
 
@@ -5659,6 +6668,22 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* Under a request that failed: the way to send it once more. */
+.chat-again {
+  align-items: center;
+  flex-basis: 100%;
+}
+
+.chat-notice .chat-again-note {
+  flex-basis: 100%;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .chat-again .button {
+    min-height: 44px;
+  }
 }
 
 /* A routine's answer says which routine it is. */
@@ -6720,7 +7745,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 }
 
 /*
- * calm, the standard: hairlines and one soft shadow, titles in the text colour, a tile's actions under
+ * calm, the standard before day: hairlines and one soft shadow, titles in the text colour, a tile's actions under
  * the pointer or with keyboard focus, one focus ring. A field's line keeps 3:1 against its ground.
  */
 :root[data-style='calm'] {
@@ -7254,6 +8279,23 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   min-width: 0;
 }
 
+/* What belongs to this browser alone, after the board's look. */
+.settings-body > fieldset + .settings-section {
+  padding-top: 18px;
+  border-top: 1px solid var(--board-border);
+}
+
+/* What can be adjusted of the look chosen above. */
+.look-adjust {
+  gap: 16px;
+  padding-left: 14px;
+  border-left: 2px solid var(--board-border);
+}
+
+.look-adjust > .settings-heading + .field-hint {
+  margin: -10px 0 0;
+}
+
 .settings-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -7300,11 +8342,20 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   text-align: center;
 }
 
-/* The seven looks fill their rows evenly: four and three. */
+/* The styles as cards (StylePicker.tsx): the looks large, the earlier styles small and inside their fold. */
+.style-picker {
+  display: grid;
+  gap: 10px;
+}
+
 .style-cards {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+}
+
+.style-cards-small {
+  grid-template-columns: repeat(auto-fill, minmax(min(132px, calc(50% - 6px)), 1fr));
 }
 
 .style-card {
@@ -7332,56 +8383,111 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   box-shadow: var(--ring-chosen);
 }
 
+/* A miniature of a board: its type is off the scale, and every colour is the drawn style's own. */
 .style-sample {
   display: grid;
-  grid-template-columns: 1.6fr 1fr;
-  gap: 5px;
-  height: 64px;
+  grid-template-columns: 1.3fr 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 6px;
+  height: 104px;
   margin-bottom: 4px;
-  padding: 7px;
+  padding: 9px;
   overflow: hidden;
+  border: 1px solid var(--board-border);
   border-radius: var(--radius-m);
+  background: var(--board-bg);
+  color: var(--board-fg);
+  font-family: var(--board-font);
+  line-height: 1.1;
+}
+
+/* On a small phone two cards share the row: the miniature is drawn smaller, not cut. */
+@media (max-width: 430px) {
+  .style-cards:not(.style-cards-small) .style-sample {
+    zoom: 0.8;
+  }
+}
+
+.style-day {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
 }
 
 .style-tile {
   display: grid;
   align-content: start;
-  gap: 4px;
-  padding: 6px;
+  gap: 5px;
+  padding: 7px;
   overflow: hidden;
+  border: 1px solid var(--board-border);
+  border-radius: calc(var(--board-radius) / 2.5);
+  background: var(--board-surface);
+  box-shadow: var(--board-shadow);
 }
 
-.style-tile-small {
-  place-items: center;
+.style-sample[data-variant='soft'] .style-tile {
+  border-color: transparent;
 }
 
-.style-word {
-  /* Off the scale: a word inside a 64px miniature of the look. */
-  font-size: 10px;
+.style-sample[data-variant='neon'] .style-tile {
+  box-shadow: var(--board-glow);
+}
+
+.style-figure {
+  font-size: 19px;
   font-weight: var(--fw-strong);
-  line-height: 1;
 }
 
-.style-line {
+.style-line,
+.style-row {
   height: 3px;
   border-radius: 2px;
-  opacity: 0.85;
+  background: var(--board-muted);
 }
 
 .style-line-short {
   width: 60%;
 }
 
-.style-chip {
-  width: 22px;
-  height: 7px;
-  border-radius: 4px;
+/* A row to tick: its box, then its words. */
+.style-row {
+  position: relative;
+  margin: 2px 0 2px 12px;
 }
 
-.style-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
+.style-row::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: -12px;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--board-muted);
+  border-radius: 2px;
+}
+
+.style-chip {
+  width: 26px;
+  height: 9px;
+  border-radius: 5px;
+  background: var(--board-accent);
+}
+
+.style-cards-small .style-sample {
+  height: 74px;
+  padding: 7px;
+}
+
+.style-cards-small .style-day {
+  display: none;
+}
+
+.style-cards-small .style-figure {
+  font-size: 15px;
 }
 
 .style-name {
@@ -7798,7 +8904,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   gap: 8px;
   padding: 9px 11px;
   border-radius: var(--radius-l);
-  background: color-mix(in srgb, var(--board-warning) 10%, transparent);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 10%, transparent));
   color: color-mix(in srgb, var(--board-warning) 55%, var(--board-fg));
   font-size: var(--fs-m);
   line-height: 1.45;
@@ -7853,6 +8959,42 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   :root:has(.arrange-bar) {
     scroll-padding-top: calc(var(--bar-pinned, 56px) + var(--arrange-bar, 0px) + 24px);
   }
+}
+
+/*
+ * On a narrow screen the board's own bar scrolls away, and the explanation and the tray would take most
+ * of the screen: the first row alone, with what is arranged and Done, stays in view as a card of its
+ * own, and the rest of the bar scrolls under it.
+ */
+.arrange-bar[data-narrow] {
+  display: contents;
+}
+
+.arrange-bar[data-narrow] > .arrange-head {
+  position: sticky;
+  top: calc(env(safe-area-inset-top) + 8px);
+  z-index: 20;
+  margin-bottom: 10px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid color-mix(in srgb, var(--board-accent) 35%, var(--board-border));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--board-accent) 6%, var(--board-surface));
+  box-shadow: var(--tile-shadow);
+}
+
+.arrange-bar[data-narrow] > :is(.arrange-how, .arrange-tray, .arrange-offline) {
+  margin: 0 16px 12px;
+}
+
+.arrange-how {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  font-size: var(--fs-m);
+}
+
+:root:has(.arrange-bar[data-narrow]) {
+  scroll-padding-top: calc(var(--arrange-bar, 0px) + 24px);
 }
 
 .arrange-head {
@@ -7910,29 +9052,9 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   list-style: none;
 }
 
-/* Removing a widget from a board that lives on the hub, asked first. */
-.arrange-tray-list > li {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
-
-.arrange-remove-confirm {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.85em;
-}
-
-.arrange-remove-error {
-  color: var(--board-danger);
-}
-
 .grid[data-arranging] {
   /* Room to drop a tile below the last row. */
-  padding-bottom: calc(var(--row) + var(--board-gap));
+  padding-bottom: calc(var(--row) + var(--grid-gap));
 }
 
 .grid[data-arranging] .cell {
@@ -8067,10 +9189,6 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   outline-offset: 2px;
 }
 
-.arrange-phone-off {
-  color: var(--board-danger);
-}
-
 /* No room below the column to drop a tile into: nothing is dragged there. */
 .grid[data-arranging][data-narrow] {
   padding-bottom: 0;
@@ -8095,9 +9213,9 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 }
 
 .grid[data-arranging][data-narrow] > .cell > .tile > .tile-bar {
-  /* The buttons' row: 44 pixels and 4 above and below; at its end room for three of them. */
+  /* The buttons' row: 44 pixels and 4 above and below; at its end room for two of them. */
   height: 52px;
-  padding-right: calc(3 * 44px + 2 * 6px + 4px + 8px);
+  padding-right: calc(2 * 44px + 6px + 4px + 8px);
 }
 
 /* How to arrange with a finger, shown on touch screens only (below). */
@@ -8119,12 +9237,17 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 :root[data-font-size]:not([data-font-size='medium'])
   :is(
     .topbar-heading,
-    .topbar-actions > :not(.account),
+    .topbar-actions > :not(.account, .add-tile),
     .account-button,
+    .add-tile-button,
     .menu,
+    .taken-off-notice,
     .notices-panel,
+    .today-name,
+    .today-headline,
     .today-lines,
     .today-more,
+    .today-foot .arranged-line,
     .tile-bar,
     .tile-refresh-error,
     .tile-error,
@@ -8239,7 +9362,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--board-warning) 35%, var(--board-border));
   border-radius: var(--radius-l);
-  background: color-mix(in srgb, var(--board-warning) 7%, var(--board-surface));
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 7%, var(--board-surface)));
   font-size: var(--fs-m);
 }
 
@@ -8288,7 +9411,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--board-warning) 45%, var(--board-border));
   border-radius: var(--radius-l);
-  background: color-mix(in srgb, var(--board-warning) 8%, var(--board-surface));
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 8%, var(--board-surface)));
   color: var(--board-fg);
   font-size: var(--fs-m);
   line-height: 1.45;
@@ -8324,7 +9447,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   margin: 4px 0 0;
   padding: 7px 9px;
   border-radius: var(--radius-m);
-  background: color-mix(in srgb, var(--board-warning) 11%, transparent);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 11%, transparent));
   color: color-mix(in srgb, var(--board-warning) 65%, var(--board-fg));
   font-size: var(--fs-s);
   line-height: 1.45;
@@ -8350,7 +9473,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
   margin: 0;
   padding: 7px 9px;
   border-radius: var(--radius-m);
-  background: color-mix(in srgb, var(--board-warning) 10%, transparent);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 10%, transparent));
 }
 
 .routine-proposal-internet svg {
@@ -8490,7 +9613,8 @@ pre.routine-change-before {
     min-width: min(7.5em, 100%);
   }
 
-  .tile-shared .tile-owner {
+  .tile-shared .tile-owner,
+  .tile-shared .tile-view-only {
     order: 1;
   }
 }
@@ -8505,7 +9629,7 @@ pre.routine-change-before {
     grid-column: 1;
     grid-row: auto;
     order: var(--order);
-    height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--board-gap));
+    height: calc(var(--h) * var(--row) + (var(--h) - 1) * var(--grid-gap));
   }
 
   /* A tile collapsed to its bar is as high as its bar, and the column closes up below it. */
@@ -8710,8 +9834,22 @@ pre.routine-change-before {
     margin-left: 0;
   }
 
-  .board-bar .topbar-actions > .notices {
+  .board-bar .topbar-actions > .notices,
+  .board-bar .topbar-actions > .add-tile {
     margin-left: auto;
+  }
+
+  .board-bar .topbar-actions > .add-tile + .notices {
+    margin-left: 0;
+  }
+
+  /* The menu of the "+", which is not the row's last button, ends where the row does: all of it is on the screen. */
+  .board-bar .topbar-actions {
+    position: relative;
+  }
+
+  .add-tile {
+    position: static;
   }
 
   .board-bar .topbar-heading {
@@ -8740,21 +9878,8 @@ pre.routine-change-before {
     display: none;
   }
 
-  /* On a phone they are one row that scrolls, with room for the chosen card's ring and the focus ring. */
   .style-cards {
-    grid-template-columns: none;
-    grid-auto-columns: minmax(128px, 38%);
-    grid-auto-flow: column;
-    margin: -6px;
-    padding: 6px;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scroll-snap-type: x proximity;
-  }
-
-  .style-card {
-    scroll-snap-align: start;
-    scroll-margin-inline: 6px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .background-options {
@@ -9233,7 +10358,7 @@ pre.routine-change-before {
 
 .acting-banner {
   border-color: color-mix(in srgb, var(--board-warning) 40%, var(--board-border));
-  background: color-mix(in srgb, var(--board-warning) 9%, var(--board-surface));
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 9%, var(--board-surface)));
 }
 
 .acting-banner > svg {
@@ -9394,17 +10519,10 @@ pre.routine-change-before {
   justify-self: start;
 }
 
-/* ---------------------------------------------------------------- arranging the page; the shared tray */
+/* ---------------------------------------------------------------- arranging the page */
 
 .arrange-switch {
   flex: none;
-}
-
-.arrange-tray-handle {
-  color: var(--board-muted);
-  font-weight: var(--fw-regular);
-  text-transform: none;
-  letter-spacing: 0;
 }
 
 /* ---------------------------------------------------------------- explore */
@@ -9542,7 +10660,7 @@ pre.routine-change-before {
   padding: 8px 14px;
   border: 1px solid color-mix(in srgb, var(--board-warning) 40%, var(--board-border));
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--board-warning) 10%, var(--board-surface));
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 10%, var(--board-surface)));
   box-shadow: var(--shadow-raised);
   color: var(--board-fg);
   font-size: var(--fs-m);
@@ -9553,6 +10671,97 @@ pre.routine-change-before {
 .reach-banner svg {
   flex: none;
   color: var(--board-warning);
+}
+
+/* ---------------------------------------------------------------- a wall (wall.ts, components/Wall.tsx) */
+
+/* Only the tiles, as near the screen's edge as they are to each other; a longer board scrolls. */
+.board-page[data-wall] {
+  max-width: none;
+  padding: var(--board-gap);
+  padding-top: max(var(--board-gap), env(safe-area-inset-top));
+  padding-right: max(var(--board-gap), env(safe-area-inset-right));
+  padding-bottom: max(var(--board-gap), env(safe-area-inset-bottom));
+  padding-left: max(var(--board-gap), env(safe-area-inset-left));
+}
+
+.wall-folder {
+  padding-bottom: var(--board-gap);
+}
+
+/* The way out: with the keyboard it shows by its focus, so it can be reached there while it is unseen. */
+.wall-button:not([data-shown]):not(:focus-visible) {
+  visibility: visible;
+  pointer-events: none;
+}
+
+.wall-button:focus-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+.dialog.wall-out {
+  width: min(360px, calc(100vw - 32px));
+}
+
+.wall-choice {
+  gap: 14px;
+}
+
+.wall-choice .settings-heading {
+  margin-bottom: -6px;
+}
+
+/* Below, where it hides no tile's name. */
+.wall-old {
+  top: auto;
+  bottom: max(10px, env(safe-area-inset-bottom));
+}
+
+.wall-signed-out {
+  position: relative;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 32px 24px 0;
+  font-size: var(--fs-4xl);
+  font-weight: var(--fw-strong);
+  line-height: 1.35;
+  text-align: center;
+}
+
+/* The sign-in page below the sentence still ends with the screen. */
+:root:has(.wall-signed-out) .auth-page {
+  min-height: calc(100dvh - 92px);
+}
+
+.wall-night {
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  cursor: none;
+}
+
+.wall-night::backdrop {
+  background: transparent;
+}
+
+.wall-night[data-black],
+.wall-night[data-black]::backdrop {
+  background: #000;
+}
+
+.wall-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
 /* ---------------------------------------------------------------- the hub serves a newer page (page-build.ts) */
@@ -9663,7 +10872,7 @@ pre.routine-change-before {
 .secret-row[data-state='wanted'] {
   border-style: dashed;
   border-color: color-mix(in srgb, var(--board-warning) 45%, var(--board-border));
-  background: color-mix(in srgb, var(--board-warning) 5%, var(--board-surface));
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 5%, var(--board-surface)));
 }
 
 .secret-head {
@@ -9752,6 +10961,11 @@ pre.routine-change-before {
 .secret-confirm p {
   flex: 1 1 220px;
   margin: 0;
+}
+
+/* Two sentences: its two buttons stand together under them. */
+.chat-tile-confirm p {
+  flex-basis: 100%;
 }
 
 .secret-add {
@@ -9856,8 +11070,14 @@ pre.routine-change-before {
 
 /* A tile whose refresh script ran without a secret it declares: the strip in the warning's colour. */
 .tile-missing-secrets {
-  background: color-mix(in srgb, var(--board-warning) 11%, transparent);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 11%, transparent));
   color: color-mix(in srgb, var(--board-warning) 70%, var(--board-fg));
+}
+
+/* The run that a key the person entered started: nothing is wrong, so no colour. */
+.tile-retrying {
+  background: color-mix(in srgb, var(--board-fg) 6%, transparent);
+  color: var(--board-fg);
 }
 
 /* ---------------------------------------------------------------- connect */
@@ -9920,7 +11140,9 @@ pre.routine-change-before {
 .menu.tile-menu-popover {
   position: fixed;
   z-index: 40;
+  width: max-content;
   min-width: 190px;
+  max-width: calc((100vw - 16px) / var(--fs, 1));
 }
 
 .push-used {
@@ -9952,6 +11174,276 @@ pre.routine-change-before {
 
 .connect-code-form .input {
   flex: 1 1 220px;
+}
+
+/* ---------------------------------------------------------------- asking the others */
+
+/*
+ * A question that waits for this person, under the tile's bar: who asks, the question, its answers, and
+ * who sees them. A tile lower than that keeps a part of its page, and the strip scrolls inside.
+ */
+.tile-ask {
+  display: grid;
+  flex: 0 1 auto;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0 8px 6px;
+  padding: 8px 10px;
+  overflow-y: auto;
+  border-radius: calc(min(var(--board-radius), 14px) * 0.6);
+  background: color-mix(in srgb, var(--board-accent) 8%, transparent);
+  color: var(--board-fg);
+  font-size: var(--fs-s);
+}
+
+.tile-ask-who,
+.tile-ask-note {
+  color: color-mix(in srgb, var(--board-fg) 78%, transparent);
+  font-size: var(--fs-s);
+  overflow-wrap: anywhere;
+}
+
+.tile-ask-note .link-button {
+  padding: 0;
+  font-size: inherit;
+}
+
+.tile-ask-text {
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.ask-answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* An answer is somebody's words, up to 40 characters: it wraps rather than leave its tile. */
+.ask-answers .button {
+  max-width: 100%;
+  height: auto;
+  min-height: 30px;
+  padding-block: 4px;
+  overflow-wrap: anywhere;
+  text-align: start;
+  white-space: normal;
+}
+
+/* The questions this person asked or answered, in one line that opens them. */
+.tile-ask-line {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0 8px 6px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: calc(min(var(--board-radius), 14px) * 0.6);
+  background: color-mix(in srgb, var(--board-fg) 6%, transparent);
+  color: var(--board-fg);
+  font: inherit;
+  font-size: var(--fs-s);
+  text-align: start;
+  cursor: pointer;
+}
+
+.tile-ask-offer {
+  display: grid;
+  flex: none;
+  min-width: 0;
+}
+
+.tile-ask-line:hover {
+  background: color-mix(in srgb, var(--board-fg) 10%, transparent);
+}
+
+.tile-ask-line:focus-visible {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 1px;
+}
+
+.tile-ask-line-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile-ask-line svg {
+  flex: none;
+  transform: rotate(-90deg);
+}
+
+.tile-ask-error {
+  flex: none;
+  margin: 0 8px 6px;
+}
+
+.notice .ask-answers {
+  margin-top: 8px;
+}
+
+/* A prepared question's card (AskPrepared.tsx), with a second line under some of its facts. */
+.prepared-ask {
+  overflow-wrap: anywhere;
+}
+
+.prepared-ask-more {
+  display: block;
+  color: var(--board-muted);
+}
+
+/* The window that asks. */
+.ask-top {
+  outline: none;
+}
+
+.input.ask-text {
+  height: auto;
+  min-height: 60px;
+  padding-block: 9px;
+  resize: none;
+  field-sizing: content;
+}
+
+.ask-fields {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ask-fields legend {
+  padding: 0;
+  margin-bottom: 5px;
+}
+
+.ask-answer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ask-more {
+  justify-self: start;
+}
+
+.ask-people-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ask-people {
+  max-height: 268px;
+  overflow-y: auto;
+}
+
+.ask-people .avatar {
+  flex: none;
+}
+
+.ask-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 6px 12px;
+}
+
+.ask-pair .input {
+  min-width: 0;
+}
+
+.ask-pair-hint {
+  grid-column: 1 / -1;
+}
+
+.tile-ask.ask-preview {
+  margin: 0;
+}
+
+.ask-preview .button {
+  cursor: default;
+}
+
+.ask-earlier {
+  margin-inline-end: auto;
+}
+
+/* A tile's questions, one under the other. */
+.ask-list {
+  display: grid;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ask-item {
+  display: grid;
+  gap: 8px;
+}
+
+.ask-item + .ask-item {
+  padding-top: 18px;
+  border-top: 1px solid var(--board-border);
+}
+
+.ask-state {
+  font-size: var(--fs-m);
+}
+
+.ask-names {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  font-size: var(--fs-m);
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.ask-name-answer {
+  color: var(--board-muted);
+}
+
+.ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (pointer: coarse) {
+  .ask-answers .button,
+  .chat-proposals .button,
+  .tile-ask-line {
+    min-height: 44px;
+  }
+
+  .tile-ask-note .link-button,
+  .ask-people-head .link-button,
+  .ask-earlier,
+  .notice .link-button.notice-action {
+    min-height: 44px;
+  }
+
+  /* Next to answers, a link's taller tap ends where theirs begins: a finger that misses "No" stops nothing. */
+  .tile-ask-note .link-button {
+    margin: -6px 0 -8px;
+  }
+
+  .notice .link-button.notice-action,
+  .notice .ask-answers + .notice-actions {
+    margin: 0;
+  }
 }
 
 /* ---------------------------------------------------------------- jobs */
@@ -10064,9 +11556,8 @@ pre.routine-change-before {
 }
 
 /* The tile's list of jobs. */
-.jobs-popover {
-  position: fixed;
-  width: min(340px, calc(100vw - 16px));
+.menu.jobs-popover {
+  width: min(340px, calc((100vw - 16px) / var(--fs, 1)));
   padding: 10px;
 }
 
@@ -10298,7 +11789,7 @@ pre.routine-change-before {
   margin: 2px 0 0;
   padding: 8px 10px;
   border-radius: var(--radius-l);
-  background: color-mix(in srgb, var(--board-warning) 11%, transparent);
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 11%, transparent));
   color: color-mix(in srgb, var(--board-warning) 65%, var(--board-fg));
   font-size: var(--fs-m);
   line-height: 1.45;
@@ -10520,6 +12011,22 @@ pre.routine-change-before {
     content: '';
     position: absolute;
     inset: -6px;
+  }
+
+  /* What others changed: as high as a tap, the words and the × side by side. */
+  .tile-news {
+    padding-right: 0;
+  }
+
+  .tile-news-text {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .tile-news .icon-button {
+    width: 44px;
+    height: 44px;
   }
 
   .dialog-head .icon-button {
@@ -10763,8 +12270,41 @@ pre.routine-change-before {
     position: relative;
   }
 
-  .share-link-actions .button {
+  .share-link-actions .button,
+  .share-person .input,
+  .share-person .button,
+  .share-access {
     height: 44px;
+  }
+
+  .share-suggestion,
+  .share-more > summary,
+  .fold > summary {
+    min-height: 44px;
+  }
+
+  .share-more > summary,
+  .fold > summary {
+    align-items: center;
+  }
+
+  .share-person-row .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* Who, on a line of its own; what they may do and the way to stop below it. */
+  .share-person-row {
+    flex-wrap: wrap;
+  }
+
+  .share-person-row .member-names {
+    flex: 1 1 60%;
+  }
+
+  .share-person-row .share-access {
+    flex: 1 1 auto;
+    margin-left: 34px;
   }
 
   .member .icon-button {
@@ -10803,7 +12343,14 @@ pre.routine-change-before {
     padding: 12px 0;
   }
 
-  .page-switch {
+  .taken-off-dialog .share-hint a {
+    display: inline-block;
+    margin: -14px 0;
+    padding: 14px 0;
+  }
+
+  .page-switch,
+  .taken-off-notice > .button {
     min-height: 44px;
   }
 
@@ -11043,7 +12590,7 @@ pre.routine-change-before {
 }
 
 .ws[data-s='slow'] {
-  background: color-mix(in srgb, var(--board-warning) 9%, var(--board-surface));
+  background: var(--warning-tint, color-mix(in srgb, var(--board-warning) 9%, var(--board-surface)));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--board-warning) 30%, var(--board-border));
 }
 
@@ -11231,6 +12778,112 @@ pre.routine-change-before {
 }
 
 /*
+ * A step with something to look at beside its words (.first-step-beside: the words, then that). On a
+ * wide card each has its half; on a narrow one there are the words alone.
+ */
+.first-steps-body {
+  container: first-steps / inline-size;
+}
+
+.first-steps .first-steps-list:has(.first-step-beside) {
+  max-width: none;
+}
+
+.first-step-beside > :not(.first-step-words) {
+  display: none;
+}
+
+.first-step-words {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  max-width: 68ch;
+}
+
+@container first-steps (min-width: 860px) {
+  .first-step-beside {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 32px;
+  }
+
+  .first-step-beside > :not(.first-step-words) {
+    display: grid;
+  }
+}
+
+/*
+ * The look's step: the cards of the Look settings, in one row where there is room. On a phone they are
+ * three in a row and small, by their pictures and names (each card's name says the rest), so that the
+ * board that shows the look can be seen below them.
+ */
+.first-steps .first-steps-list:has(.first-step-looks) {
+  max-width: none;
+}
+
+.first-step-looks .style-cards {
+  grid-template-columns: repeat(auto-fit, minmax(148px, 208px));
+}
+
+@container first-steps (max-width: 559px) {
+  /* As wide as the card: under the step's number too. */
+  .first-step-main:has(.first-step-looks) > :not(.first-step-head) {
+    margin-left: -30px;
+  }
+
+  .first-step-looks .style-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .first-step-looks .style-card {
+    padding: 4px 4px 6px;
+  }
+
+  .first-step-looks .style-cards .style-sample {
+    zoom: 0.62;
+  }
+
+  /* Into the card's own padding: where letters are as wide as whole pixels the longest name needs it. */
+  .first-step-looks .style-name {
+    margin-right: -3px;
+    padding: 0;
+    font-size: var(--fs-s);
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .first-step-looks .style-text {
+    display: none;
+  }
+
+  /* The mark of the chosen one stands on its picture: beside the name it would break the longest. */
+  .first-step-looks .style-card {
+    position: relative;
+  }
+
+  .first-step-looks .style-name svg {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    box-sizing: content-box;
+    padding: 3px;
+    border-radius: 50%;
+    background: var(--board-accent);
+    color: var(--board-accent-fg);
+  }
+}
+
+/* The smallest phones: the longest name in German still fits its card. */
+@container first-steps (max-width: 319px) {
+  .first-step-looks .style-name {
+    font-size: var(--fs-xs);
+  }
+}
+
+/*
  * A plain list, one step below the other, each under a hairline. Its mark says its state: a check when
  * done, the number in the accent when it is the next, an outlined number when it comes later.
  */
@@ -11291,6 +12944,7 @@ pre.routine-change-before {
 }
 
 .first-step-title {
+  margin: 0;
   font-size: var(--fs-l);
   font-weight: var(--fw-strong);
 }
@@ -11314,7 +12968,8 @@ pre.routine-change-before {
   color: color-mix(in srgb, var(--board-success) 75%, var(--board-fg));
 }
 
-.first-step-main > p {
+.first-step-main > p,
+.first-step-words > p {
   color: var(--board-muted);
 }
 
@@ -11346,15 +13001,66 @@ pre.routine-change-before {
 }
 
 /*
- * Step 1's two questions (SuggestTiles.tsx): who, as the page's segmented choice, and what for, as
- * pills that stay pressed. Then the suggestions, one ticked row each, its description in two lines.
+ * What goes on from the First steps card's step stands apart from the step's answers, which look like
+ * buttons too: below a line, larger than any of them, with an arrow (Onward in Steps.tsx), and on a
+ * narrow card as wide as the step. What leaves the step is a quiet link beside or below it.
+ */
+.first-steps .first-step-actions:has(> .button) {
+  gap: 12px 18px;
+  margin-top: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--board-border);
+}
+
+.first-steps .first-step-actions > .button {
+  gap: 10px;
+  height: auto;
+  min-height: 42px;
+  padding: 6px 20px;
+  font-size: var(--fs-l);
+}
+
+@media (pointer: coarse) {
+  .first-steps .first-step-actions > .button {
+    min-height: 48px;
+  }
+}
+
+@container first-steps (max-width: 559px) {
+  .first-steps .first-step-actions > .button {
+    flex: 1 0 100%;
+  }
+
+  .first-steps .first-step-actions {
+    justify-content: center;
+  }
+
+  /* As close as the taps allow: below the looks, the board that shows them stays in view. */
+  .first-steps .first-step-actions:has(> .button) {
+    margin-top: 4px;
+    padding-top: 12px;
+  }
+
+  .first-steps-lead + .first-steps-list {
+    margin-top: -4px;
+  }
+
+  .first-steps-help {
+    margin-top: -10px;
+  }
+}
+
+/*
+ * Step 1's two questions (SuggestTiles.tsx): who, one of them, and what for, any of them, both as the
+ * same outlined pills that stay pressed. Then the suggestions, one ticked row each, its description in two lines.
  */
 .arrive-question {
   display: grid;
   gap: 6px;
 }
 
-.first-step-main p.arrive-ask {
+.first-step-words > p.arrive-ask,
+.arrive-question > p.arrive-ask {
   color: var(--board-fg);
   font-weight: var(--fw-strong);
 }
@@ -11366,6 +13072,9 @@ pre.routine-change-before {
 }
 
 .arrive-topic {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
   min-height: 30px;
   padding: 5px 11px;
   border: 1px solid var(--board-border);
@@ -11383,15 +13092,39 @@ pre.routine-change-before {
   color: var(--board-fg);
 }
 
-.arrive-topic[aria-pressed='true'] {
+.arrive-topic:is([aria-pressed='true'], :has(input:checked)) {
   border-color: color-mix(in srgb, var(--board-accent) 55%, var(--board-border));
   background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
   color: var(--board-fg);
 }
 
-.arrive-topic:focus-visible {
+.arrive-topic:is(:focus-visible, :has(input:focus-visible)) {
   outline: 2px solid var(--board-accent);
   outline-offset: 1px;
+}
+
+/* A finger's height on a touch screen; and there the card's head keeps its gaps, which a tile's bar gives up. */
+@media (pointer: coarse) {
+  .arrive-topic {
+    min-height: 44px;
+    padding: 5px 14px;
+  }
+
+  .first-steps-bar {
+    gap: 8px;
+  }
+}
+
+/* Small phones: the card's title, its count and "Hide" keep one row in German too. */
+@media (max-width: 399px) {
+  .first-steps-bar {
+    gap: 6px;
+    padding: 0 4px 0 12px;
+  }
+
+  .first-steps-bar .button {
+    padding: 0 7px;
+  }
 }
 
 .arrive-list {
@@ -11438,10 +13171,88 @@ pre.routine-change-before {
   -webkit-line-clamp: 2;
 }
 
-.first-step-examples {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+/*
+ * What the suggested tiles look like (ArriveExamples.tsx), on a piece of the board of their own. With a
+ * dashed edge and without a tile's shadow, as they are examples and no tiles of the person's.
+ */
+.arrive-examples {
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px 12px;
+  border-radius: calc(var(--board-radius) * 0.8);
+  background: var(--board-bg);
+}
+
+.arrive-examples-title {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+}
+
+.arrive-examples-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.arrive-example {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 164px;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px dashed color-mix(in srgb, var(--board-muted) 60%, var(--board-border));
+  border-radius: calc(var(--board-radius) * 0.7);
+  background: var(--board-surface);
+}
+
+.arrive-example-name {
+  overflow: hidden;
+  padding: 8px 14px 4px;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arrive-example-cover {
+  position: relative;
+  min-height: 0;
+}
+
+/* The offer after the steps (AiOffer.tsx): as wide as a step's words; the list of AIs no wider than its lines need. */
+.ai-offer,
+.ai-offer-form {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ai-offer {
+  padding-top: 12px;
+  border-top: 1px solid var(--board-accent);
+  font-size: var(--fs-m);
+}
+
+.ai-offer > * {
+  max-width: 72ch;
+}
+
+.ai-offer p:not(.ws-title, .form-error) {
+  color: var(--board-muted);
+}
+
+.ai-offer .choices {
+  max-width: 560px;
+}
+
+/* Brought into view when an AI is picked, clear of the chat's button at a phone's foot. */
+.ai-offer-form .first-step-actions {
+  scroll-margin-block: 72px 96px;
+}
+
+.ai-offer .ws {
+  margin: 0;
 }
 
 .first-steps-help {
@@ -11646,6 +13457,11 @@ button.ws-offline:hover {
   flex-basis: 100%;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.chat-empty .chat-suggests {
+  justify-content: center;
+  margin: 6px 0;
 }
 
 .chat-suggest {
@@ -12095,9 +13911,10 @@ button.ws-offline:hover {
   margin-top: 14px;
 }
 
+/* Four in a row on a desk, one on a phone. */
 .gallery-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
   gap: calc(var(--board-gap) * 1.15);
   align-items: stretch;
 }
@@ -12107,7 +13924,7 @@ button.ws-offline:hover {
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-  padding: 12px;
+  padding: 14px;
   border: 1px solid var(--board-border);
   border-radius: calc(var(--board-radius) + 4px);
   background: var(--board-surface);
@@ -12120,22 +13937,83 @@ button.ws-offline:hover {
   box-shadow: var(--shadow-raised);
 }
 
-/* The widget itself, as a tile of the board without its bar: the title is below it. The card is its one frame. */
+/* The name, and "Try it" beside it: over the preview it would cover what the tile shows. */
+.gallery-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  min-height: 30px;
+  margin: 0 2px;
+}
+
+.gallery-card-head .gallery-card-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.gallery-card-head .preview-try-slot {
+  flex: none;
+}
+
+/* The widget itself, as a tile on a piece of the board: what is around it is a card, not the tile. */
 .tile.gallery-preview {
+  --ground: 8px;
   height: 290px;
   border: 0;
+  background: var(--board-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: none;
+}
+
+/* In a row of cards one with more facts is higher, and the previews beside it take that height. */
+.gallery-card > .tile.gallery-preview {
+  flex: 1 0 214px;
+}
+
+.gallery-preview > :is(.preview, .gallery-plain) {
+  position: absolute;
+  inset: var(--ground);
+  height: auto;
+  border: 1px solid var(--tile-border);
+  border-radius: calc(var(--board-radius) * 0.7);
+  background: var(--board-surface);
+  box-shadow: var(--tile-shadow);
+}
+
+/* A little of the room that the tile's bar has above its content on the board. */
+.gallery-preview > .preview {
+  padding-top: 8px;
+  overflow: hidden;
+}
+
+/* Opened by "Try it" (Preview.tsx): as high as its fields and its list need, and still whole on a phone. */
+.tile.gallery-preview:has(> .preview[data-open]) {
+  flex-basis: clamp(280px, 70vh, 460px);
+  height: clamp(280px, 70vh, 460px);
+}
+
+.tile.gallery-preview:has(> .preview[data-open])::after {
+  content: none;
+}
+
+/* The cards beside it keep their own height. */
+.gallery-grid:has(.preview[data-open]) {
+  align-items: start;
 }
 
 /* Soft bottom fade prevents clipped preview content from slicing text lines harshly at the edge. */
 .tile.gallery-preview::after {
   content: '';
   position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 28px;
-  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--board-surface) 92%, transparent));
+  right: calc(var(--ground) + 1px);
+  bottom: calc(var(--ground) + 1px);
+  left: calc(var(--ground) + 1px);
+  height: 20px;
+  border-radius: 0 0 calc(var(--board-radius) * 0.7) calc(var(--board-radius) * 0.7);
+  background: linear-gradient(to bottom, transparent, var(--board-surface));
   pointer-events: none;
 }
 
@@ -12152,13 +14030,6 @@ button.ws-offline:hover {
   overflow-wrap: anywhere;
 }
 
-.gallery-card-text {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-  margin: 0 2px;
-}
-
 .gallery-card-title {
   overflow-wrap: anywhere;
   font-size: var(--fs-l);
@@ -12167,10 +14038,16 @@ button.ws-offline:hover {
   line-height: 1.3;
 }
 
+/* Beside others its words may take two lines, which start where the text does. */
+.gallery-arrive {
+  text-align: start;
+}
+
 /* Two lines of the description; the whole of it in its tooltip. */
 .gallery-card-desc {
   display: -webkit-box;
   overflow: hidden;
+  margin: -4px 2px 0;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
@@ -12188,6 +14065,10 @@ button.ws-offline:hover {
   list-style: none;
   color: var(--board-muted);
   font-size: var(--fs-s);
+}
+
+.gallery-card > .gallery-facts {
+  margin: 0 2px;
 }
 
 .gallery-facts li {
@@ -12507,6 +14388,12 @@ button.ws-offline:hover {
   gap: 6px;
 }
 
+@media (pointer: coarse) {
+  .chat-next .chat-suggest {
+    min-height: 44px;
+  }
+}
+
 /* ---------------------------------------------------------------- offer cards in the chat */
 
 .chat-offers {
@@ -12591,6 +14478,21 @@ button.ws-offline:hover {
 @media (min-width: 721px) {
   .dialog.share-dialog-copies {
     width: min(600px, calc(100vw - 24px));
+  }
+
+  /* A tile as it would be with a proposed change: as wide as a tile of the gallery is shown. */
+  .dialog.proposed-dialog {
+    width: min(680px, calc(100vw - 24px));
+  }
+
+  /* What is said above the tile can be long: the buttons stay at the lower edge, as on a phone. */
+  .proposed-dialog .dialog-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin: 0 -20px -18px;
+    padding: 12px 20px 18px;
+    background: var(--board-surface);
   }
 }
 
@@ -12814,6 +14716,7 @@ button.ws-offline:hover {
 }
 
 .dialog.place-dialog .dialog-lead,
+.dialog.proposed-dialog .dialog-lead,
 .dialog.take-dialog .dialog-lead {
   color: var(--board-fg);
 }
@@ -13036,7 +14939,10 @@ summary.code-file-name {
     max-width: none;
   }
 
-  .tile.gallery-preview,
+  .gallery-card > .tile.gallery-preview {
+    flex-basis: 184px;
+  }
+
   .tile.offer-preview {
     height: 280px;
   }
@@ -13056,17 +14962,17 @@ summary.code-file-name {
 
 /* ---------------------------------------------------------------- the keyboard */
 
-/* A preview of the library: the frame fills its tile; "Try it" is among the card's buttons. */
+/* A preview of the library: the frame fills its tile; "Try it" stands beside the card's name or among its buttons. */
 .preview {
   position: absolute;
   inset: 0;
+  scroll-margin-top: 12px;
 }
 
 /*
- * "Try it" stands before the frame in the page, so that Tab from it goes into the frame; the card
- * shows it after its other buttons, on their row when there is room, else on a row of its own.
+ * "Try it" stands before the frame in the page, so that Tab from it goes into the frame; an offer in
+ * the chat shows it after its other buttons, on their row when there is room, else on a row of its own.
  */
-.gallery-card[data-entry],
 .chat-offer[data-state='ready'] {
   flex-direction: row;
   flex-wrap: wrap;
@@ -13074,23 +14980,19 @@ summary.code-file-name {
   column-gap: 8px;
 }
 
-.gallery-card[data-entry] > *,
 .chat-offer[data-state='ready'] > * {
   flex: 1 1 100%;
   order: 5;
 }
 
-.gallery-card[data-entry] > .gallery-preview,
 .chat-offer[data-state='ready'] > .chat-offer-preview {
   order: 1;
 }
 
-.gallery-card[data-entry] > .gallery-card-text,
 .chat-offer[data-state='ready'] > :is(.chat-offer-title, .chat-offer-sentence, .gallery-facts) {
   order: 2;
 }
 
-.gallery-card[data-entry] > .gallery-actions,
 .chat-offer[data-state='ready'] > :is(.chat-offer-actions, .chat-suggestion-sent) {
   flex: 0 1 auto;
   order: 3;
@@ -13100,7 +15002,6 @@ summary.code-file-name {
   display: flex;
 }
 
-.gallery-card[data-entry] > .preview-try-slot,
 .chat-offer[data-state='ready'] > .preview-try-slot {
   flex: none;
   order: 4;
@@ -13600,6 +15501,105 @@ summary.code-file-name {
   outline-color: var(--board-danger);
 }
 
+/*
+ * A tile that has just come onto the board, or the cover of the folder it is in, for some seconds
+ * (show-new-tiles.ts). Also while it has the focus the page gave it, which shows no ring of its own.
+ */
+:root .zone-pinned .cell[data-new] > .tile {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 3px;
+}
+
+/*
+ * What stands for some seconds after a tile was taken off, with its way back: in the middle at the
+ * foot of the screen, above the chat's dock where there is one, and left of the open chat.
+ */
+.taken-off-notice {
+  position: fixed;
+  right: 0;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  left: 0;
+  z-index: 17;
+  display: none;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
+  max-width: min(520px, calc((100vw - 24px) / var(--fs, 1)));
+  margin: 0 auto;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid color-mix(in srgb, var(--board-fg) 16%, var(--board-border));
+  border-radius: var(--radius-xl);
+  background: var(--board-surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--board-fg);
+  font-size: var(--fs-m);
+}
+
+.taken-off-notice[data-shown] {
+  display: flex;
+}
+
+.taken-off-notice > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.taken-off-notice > .button {
+  flex: none;
+}
+
+.page[data-has-dock] .taken-off-notice {
+  bottom: calc(84px + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 721px) {
+  .page[data-chat-open] .taken-off-notice {
+    right: 444px;
+    max-width: min(520px, calc((100vw - 468px) / var(--fs, 1)));
+  }
+}
+
+/* The list of the "+": the person's tiles that are not on the board, a row for each. */
+@media (min-width: 721px) {
+  .dialog.taken-off-dialog {
+    width: min(480px, calc(100vw - 24px));
+  }
+}
+
+.taken-off-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taken-off-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.taken-off-title {
+  flex: 1 1 120px;
+  min-width: 0;
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.taken-off-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.taken-off-list .secret-confirm {
+  flex: 1 1 100%;
+}
+
 /* "Put into folder…", a folder's new name, and the question before it is dissolved. */
 .dialog.folder-dialog {
   width: min(440px, calc(100vw - 24px));
@@ -14068,4 +16068,1316 @@ summary.code-file-name {
 
 .app-grant-confirm .field-hint {
   margin: 0;
+}
+
+/* ---------------------------------------------------------------- what an assistant knows (Knows.tsx) */
+
+/* On a phone it is the sheet every dialog is. */
+@media (min-width: 721px) {
+  .knows-dialog {
+    width: min(640px, calc(100vw - 24px));
+  }
+}
+
+.knows-parts {
+  display: grid;
+  gap: 26px;
+}
+
+/* The way back within the window, above the name of what is shown. */
+.knows-back {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 5px;
+  margin: -4px 0 4px -8px;
+  padding: 5px 12px 5px 8px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--board-muted);
+  font: inherit;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+.knows-back:hover {
+  background: var(--hover);
+  color: var(--board-fg);
+}
+
+.knows-dialog textarea.input {
+  height: auto;
+  min-height: 72px;
+  padding: 9px 11px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.knows-wish,
+.knows-edit {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.knows-wish-foot {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.knows-wish-foot .button {
+  flex: none;
+}
+
+.knows-failed {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.knows-failed .form-error {
+  justify-self: stretch;
+}
+
+.knows-done-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.knows-edit .knows-done-actions {
+  justify-content: flex-end;
+}
+
+.knows-done .form-error {
+  flex-basis: 100%;
+}
+
+.knows-search {
+  position: relative;
+  color: var(--board-muted);
+}
+
+.knows-search svg {
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.knows-search .input {
+  padding-left: 32px;
+}
+
+/* The pages, one card to the list and a line between them. */
+.knows-list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+  list-style: none;
+}
+
+.knows-list > li + li {
+  border-top: 1px solid var(--board-border);
+}
+
+.knows-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.knows-entry:hover {
+  background: var(--hover);
+}
+
+.knows-entry:focus-visible {
+  outline: 2px solid var(--board-accent);
+  outline-offset: -2px;
+}
+
+.knows-entry-title {
+  align-self: center;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.knows-entry-meta {
+  align-self: center;
+  margin: 0;
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.knows-entry-about {
+  grid-column: 1 / -1;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+  overflow-wrap: anywhere;
+}
+
+.knows-left {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 8px 8px 12px;
+}
+
+.knows-left > span {
+  display: grid;
+  min-width: 0;
+}
+
+.knows-left .knows-entry-meta {
+  align-self: start;
+}
+
+.knows-older {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.knows-older > .knows-list {
+  justify-self: stretch;
+}
+
+:is(.knows-older, .knows-from, .knows-instructions) > h4 {
+  margin: 0;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+}
+
+.knows-more,
+.knows-clear {
+  justify-self: start;
+}
+
+.knows-clear {
+  margin-top: 6px;
+}
+
+.knows-instructions {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* One page. */
+.knows-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+/* The way back is a touch target of its own height, close to what it stands above. */
+.knows-page > .knows-back {
+  margin: -10px 0 -10px -8px;
+}
+
+.knows-page-head h4 {
+  margin: 0;
+}
+
+.knows-page-head h3 {
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.knows-page-head .knows-entry-meta {
+  margin-top: 2px;
+}
+
+.knows-text {
+  margin: 0;
+  font-size: var(--fs-l);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.knows-facts {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.knows-fact {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 11px 6px 6px 12px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+}
+
+.knows-fact > .knows-text,
+.knows-fact > .knows-links {
+  padding-right: 6px;
+}
+
+.knows-fact > .knows-edit {
+  padding: 0 6px 6px 0;
+}
+
+/* What somebody else wrote is quoted. */
+.knows-fact[data-other] > .knows-text {
+  padding-left: 10px;
+  border-left: 3px solid var(--board-border);
+}
+
+.knows-fact-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.knows-fact-foot .knows-entry-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  min-width: 0;
+  padding-bottom: 5px;
+  overflow-wrap: anywhere;
+}
+
+.knows-fact-actions {
+  display: flex;
+  flex: none;
+}
+
+.knows-source {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentcolor 45%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.knows-source:hover {
+  color: var(--board-fg);
+  text-decoration-color: currentcolor;
+}
+
+.knows-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.knows-link {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 3px 11px;
+  border: 1px solid var(--board-border);
+  border-radius: 14px;
+  background: var(--board-surface);
+  color: var(--board-fg);
+  font: inherit;
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+button.knows-link {
+  cursor: pointer;
+}
+
+button.knows-link:hover {
+  background: var(--hover);
+}
+
+/* A tile, not a page. */
+.knows-link[data-tile] {
+  border-radius: var(--radius-s);
+}
+
+.knows-link[data-theirs] {
+  border-style: dashed;
+  border-color: var(--board-muted);
+}
+
+.knows-link[data-missing] {
+  border-style: dashed;
+  color: var(--board-muted);
+}
+
+.knows-link-why {
+  color: var(--board-muted);
+  font-weight: var(--fw-regular);
+}
+
+.knows-from {
+  display: grid;
+  gap: 8px;
+}
+
+/* Who else sees the page, and below each note who sees that one (ShowNotes.tsx). */
+.note-readers {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.note-readers > .field-hint {
+  margin: 0;
+}
+
+.note-readers > .knows-now {
+  justify-self: stretch;
+  margin-right: 0;
+}
+
+.note-reader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin: 0 6px 0 0;
+  padding: 3px 0 2px;
+  border-top: 1px solid var(--board-border);
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  overflow-wrap: anywhere;
+}
+
+.note-reader > .knows-source {
+  color: var(--board-fg);
+}
+
+.note-reader[data-seen] > span {
+  color: var(--board-fg);
+  font-weight: var(--fw-strong);
+}
+
+.show-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+}
+
+.show-who > h3 {
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
+  overflow-wrap: anywhere;
+}
+
+.show-who > h3:focus {
+  outline: none;
+}
+
+.show-who > .button {
+  margin-left: auto;
+}
+
+.show-ticks .share-option {
+  align-items: flex-start;
+}
+
+.show-ticks input {
+  flex: none;
+  margin-top: 4px;
+}
+
+.show-preview {
+  display: grid;
+  gap: 10px;
+  max-height: 44vh;
+  padding: 14px;
+  overflow: auto;
+  border: 1.5px dashed color-mix(in srgb, var(--board-fg) 45%, var(--board-surface));
+  border-radius: var(--radius-xl);
+}
+
+.show-hints {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+/* The notes may be many: the way to go on is always there. */
+.show-dialog .dialog-foot {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  margin-bottom: -18px;
+  padding-bottom: 18px;
+  background: var(--board-surface);
+}
+
+/* What others show, on the page "Shared with me". */
+.notes-shared-person {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.notes-shared-person + .notes-shared-person {
+  margin-top: 22px;
+}
+
+.notes-shared-person > :is(.owner-head, .knows-list, .rows) {
+  justify-self: stretch;
+  margin-bottom: 0;
+}
+
+.notes-shared-person > .sub-text {
+  margin: 0;
+}
+
+.knows-page-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--board-border);
+}
+
+.knows-now {
+  padding: 8px 11px;
+  border-radius: var(--radius-l);
+  background: var(--subtle);
+}
+
+.knows-tile-says {
+  display: grid;
+  gap: 4px;
+  margin-right: 6px;
+}
+
+.knows-tile-says > .knows-done-actions {
+  margin-top: 4px;
+}
+
+.knows-now .knows-text {
+  max-height: 30vh;
+  overflow: auto;
+}
+
+/* What is to be checked (ToCheck.tsx): a card for each question. */
+.to-check {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.to-check-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-self: stretch;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+:is(.to-check-list, .to-check-row, .tidy-offer):focus {
+  outline: none;
+}
+
+.to-check-ask {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+}
+
+.to-check-ask > :is(.field-hint, .form-error) {
+  margin: 0;
+}
+
+.to-check-ask > .knows-entry-meta {
+  margin-top: -5px;
+}
+
+.to-check-question {
+  margin: 0;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+}
+
+.to-check-both {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 8px;
+}
+
+.to-check-choice {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+  background: var(--board-surface);
+  color: var(--board-fg);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.to-check-choice:hover {
+  border-color: var(--board-accent);
+  background: var(--hover);
+}
+
+.to-check-choice:focus-visible {
+  outline: 2px solid var(--board-accent);
+  outline-offset: 1px;
+}
+
+.to-check-choice > .knows-entry-meta {
+  align-self: start;
+}
+
+.to-check-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.to-check-foot > .knows-links {
+  align-items: center;
+}
+
+.to-check-answers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* The offer of the routine that makes the suggestions. */
+.tidy-offer {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-l);
+  background: var(--subtle);
+}
+
+.tidy-offer > * {
+  margin: 0;
+}
+
+.tidy-offer > h4 {
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+}
+
+@media (pointer: coarse), (max-width: 720px) {
+  .knows-dialog .button,
+  :is(.to-check, .tidy-offer) .button,
+  .knows-back,
+  .knows-link {
+    min-height: 44px;
+  }
+
+  .knows-link {
+    padding: 6px 14px;
+    border-radius: 22px;
+  }
+
+  .knows-source {
+    min-height: 44px;
+  }
+
+  .knows-dialog .knows-fact-actions .icon-button,
+  .knows-left .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 480px) {
+  .knows-wish-foot {
+    display: grid;
+  }
+
+  .knows-wish-foot .button {
+    justify-self: end;
+    min-height: 44px;
+  }
+}
+
+/* ---------------------------------------------------------------- what the assistant knows, as a picture (Memory.tsx) */
+
+/*
+ * A page is a dot: its mark, and its name under it, or above it in the upper half of the picture. The
+ * looks change the mark's colours and form here and in their own files (looks/); what a page is about is
+ * always told by the mark's form and what stands in it, never by a colour alone.
+ */
+.memory-rest,
+.memory,
+.memory-example {
+  --memory-mark-bg: color-mix(in srgb, var(--board-accent) 11%, var(--board-surface));
+  --memory-mark-fg: var(--board-fg);
+  --memory-mark-line: color-mix(in srgb, var(--board-accent) 38%, var(--board-surface));
+  --memory-centre-bg: var(--board-accent);
+  --memory-centre-fg: var(--board-accent-fg);
+  --memory-link: color-mix(in srgb, var(--board-accent) 62%, var(--board-surface));
+  --memory-side: color-mix(in srgb, var(--board-fg) 24%, var(--board-surface));
+  --memory-field: color-mix(in srgb, var(--board-accent) 7%, var(--board-surface));
+  --memory-theirs-line: color-mix(in srgb, var(--board-fg) 62%, var(--board-surface));
+}
+
+:root[data-style='contrast'] :is(.memory-rest, .memory, .memory-example) {
+  --memory-mark-line: var(--board-accent);
+  --memory-link: var(--board-accent);
+  --memory-side: color-mix(in srgb, var(--board-fg) 60%, var(--board-surface));
+}
+
+.memory-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--mark);
+  height: var(--mark);
+  border: 1px solid var(--memory-mark-line);
+  border-radius: 28%;
+  background: var(--memory-mark-bg);
+  color: var(--memory-mark-fg);
+  font-size: calc(var(--mark) * 0.42);
+  font-weight: var(--fw-strong);
+  line-height: 1;
+}
+
+.memory-mark[data-kind='person'] {
+  border-radius: 50%;
+}
+
+.memory-mark svg {
+  width: 56%;
+  height: 56%;
+}
+
+/* A small tile: wider than high, with its bar. It takes the room of any other mark. */
+.memory-mark[data-kind='tile'] {
+  height: calc(var(--mark) * 0.76);
+  margin-block: calc(var(--mark) * 0.12);
+  border-top-width: max(3px, calc(var(--mark) * 0.2));
+  border-radius: 12% / 16%;
+}
+
+.memory-dot[data-centre] > .memory-mark {
+  border-color: transparent;
+  background: var(--memory-centre-bg);
+  color: var(--memory-centre-fg);
+}
+
+.memory-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.memory-lines line {
+  stroke: var(--memory-link);
+  stroke-width: 1.75;
+}
+
+.memory-lines .memory-side {
+  stroke: var(--memory-side);
+  stroke-width: 1.25;
+}
+
+.memory-behind {
+  fill: var(--memory-side);
+}
+
+/* From one graph to another: broken, and thicker than any other. */
+.memory-lines .memory-far {
+  stroke: var(--memory-link);
+  stroke-width: 2;
+  stroke-dasharray: 7 5;
+}
+
+/* Another graph has a field of its own, with whose it is above it, and its marks a broken outline. */
+.memory-theirs {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 7px 12px;
+  border-radius: var(--radius-xl);
+  background: var(--memory-field);
+  pointer-events: none;
+}
+
+/* Over the lines, as the names of the pages are. */
+.memory-theirs > bdi {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  background: var(--memory-field);
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  font-weight: var(--fw-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memory-sky-field > .memory-theirs {
+  right: 8px;
+  left: 8px;
+}
+
+:is(.memory-dot, .knows-entry)[data-theirs] > .memory-mark {
+  border: 1.5px dashed var(--memory-theirs-line);
+  background: var(--board-surface);
+  color: var(--board-fg);
+}
+
+.memory-dot[data-theirs] > .memory-name {
+  background: var(--memory-field);
+}
+
+.memory-dot[data-centre][data-theirs] > .memory-mark {
+  border-width: 2.5px;
+  border-color: var(--memory-centre-bg);
+}
+
+.memory-arrow {
+  fill: var(--memory-link);
+}
+
+/* The place given to a dot is the middle of its mark. */
+.memory-dot {
+  --mark: 28px;
+  --edge: 4px;
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: max-content;
+  min-width: 44px;
+  max-width: min(128px, 33%);
+  margin: 0;
+  padding: var(--edge);
+  border: 0;
+  border-radius: var(--radius-l);
+  background: none;
+  color: var(--board-fg);
+  font: inherit;
+  text-align: center;
+  transform: translate(-50%, calc(var(--mark) / -2 - var(--edge)));
+}
+
+.memory-dot[data-name='above'] {
+  flex-direction: column-reverse;
+  transform: translate(-50%, calc(-100% + var(--mark) / 2 + var(--edge)));
+}
+
+.memory-name {
+  display: -webkit-box;
+  overflow: hidden;
+  max-width: 100%;
+  padding: 0 4px;
+  border-radius: var(--radius-s);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  background: var(--board-surface);
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+  line-height: 1.25;
+  text-wrap: balance;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+
+.memory-dot[data-centre] > .memory-name {
+  font-size: var(--fs-l);
+}
+
+button.memory-dot {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  button.memory-dot:hover {
+    z-index: 2;
+  }
+
+  button.memory-dot:hover > .memory-mark {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--memory-link) 45%, transparent);
+  }
+}
+
+button.memory-dot:focus-visible {
+  z-index: 3;
+  outline: 2px solid var(--board-accent);
+  outline-offset: 0;
+}
+
+/* At rest: the newest note, a small picture, and how much is new; the lower the tile, the less of it. */
+.memory-rest {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  container: memory-rest / size;
+  padding: 0 14px 12px;
+}
+
+.memory-rest[data-opens] {
+  cursor: pointer;
+}
+
+.memory-rest > p {
+  flex: none;
+  margin: 0;
+}
+
+.memory-line {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-strong);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.memory-count,
+.memory-quiet {
+  color: var(--board-muted);
+  font-size: var(--fs-m);
+}
+
+.memory-rest > .memory-quiet {
+  margin: auto;
+  max-width: 34ch;
+  text-align: center;
+}
+
+.memory-short {
+  display: none;
+  overflow: hidden;
+  font-size: var(--fs-m);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.memory-small {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.memory-small .memory-dot {
+  max-width: 34%;
+  pointer-events: none;
+}
+
+.memory-small .memory-dot[data-centre] {
+  --mark: 42px;
+}
+
+.memory-small .memory-name {
+  font-size: var(--fs-s);
+  font-weight: var(--fw-regular);
+}
+
+.memory-small .memory-dot[data-centre] > .memory-name {
+  font-weight: var(--fw-strong);
+}
+
+@container memory-rest (max-height: 330px) {
+  .memory-small .memory-name {
+    -webkit-line-clamp: 1;
+  }
+}
+
+@container memory-rest (max-height: 250px) {
+  .memory-rest > .memory-small {
+    display: none;
+  }
+
+  .memory-rest > .memory-line {
+    margin-top: auto;
+  }
+
+  .memory-rest > .memory-count {
+    margin-bottom: auto;
+  }
+}
+
+@container memory-rest (max-height: 84px) {
+  .memory-rest > :is(.memory-line, .memory-count) {
+    display: none;
+  }
+
+  .memory-rest > .memory-short {
+    display: block;
+    margin: auto 0;
+  }
+}
+
+/* Opened: the picture, and beside it, or under it where there is no room, the page in its middle. */
+.memory {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  container: memory / inline-size;
+  overflow: auto;
+}
+
+.memory-tools {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 12px 16px;
+}
+
+.memory-find {
+  position: relative;
+  flex: 1 1 260px;
+  max-width: 360px;
+  color: var(--board-muted);
+}
+
+.memory-find > svg {
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.memory-find > .input {
+  width: 100%;
+  padding-left: 32px;
+}
+
+.memory-found {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 100%;
+  max-height: 60vh;
+  overflow: auto;
+  border-radius: var(--radius-l);
+  background: var(--board-surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--board-fg);
+}
+
+.memory-found > .field-hint {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-l);
+}
+
+.memory-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+:root .memory .memory-views > .button[aria-pressed='true'] {
+  border-color: var(--board-accent);
+  background: color-mix(in srgb, var(--board-accent) 12%, var(--board-surface));
+  color: var(--board-fg);
+}
+
+.to-check-count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The questions in the opened tile, in the width of the window that has them too. */
+.memory-checks {
+  flex: none;
+  width: min(640px, 100%);
+  margin-inline: auto;
+  padding: 4px 16px 24px;
+}
+
+.memory > .tidy-offer {
+  flex: none;
+  width: min(608px, 100% - 32px);
+  margin: 0 auto 12px;
+}
+
+.memory-trouble {
+  margin: 0 16px 8px;
+}
+
+.memory-empty {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  max-width: 44ch;
+  margin: auto;
+  padding: 24px;
+  color: var(--board-muted);
+  text-align: center;
+}
+
+.memory-parts {
+  flex: none;
+}
+
+.memory-picture {
+  display: flex;
+  flex-direction: column;
+  height: 410px;
+}
+
+/* Another graph below the page's own. */
+.memory-picture[data-fields] {
+  height: 560px;
+}
+
+/* Above the picture and never in it, and as high without them, so that the picture stays where it is. */
+.memory-ways {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 44px;
+  padding: 0 16px 0 12px;
+}
+
+.memory-ways > .knows-back {
+  margin: 0;
+}
+
+.memory-more {
+  margin-left: auto;
+}
+
+.memory-field {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.memory-page {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+  padding: 8px 16px 24px;
+}
+
+.memory-page .knows-page-head h3 {
+  font-size: var(--fs-4xl);
+  hyphens: auto;
+  line-height: 1.25;
+}
+
+.memory-page .knows-page-head h3:focus {
+  outline: none;
+}
+
+.memory-links {
+  display: grid;
+  gap: 8px;
+}
+
+.memory-links > h4 {
+  margin: 0;
+  font-size: var(--fs-m);
+  font-weight: var(--fw-strong);
+}
+
+.memory-links > .field-hint {
+  margin: 0;
+}
+
+.memory-links .knows-entry {
+  --mark: 26px;
+  grid-template-columns: var(--mark) minmax(0, 1fr) auto;
+}
+
+.memory-links .knows-entry > .memory-mark {
+  align-self: center;
+}
+
+.memory :is(.memory-links, .memory-found) .knows-entry-title {
+  hyphens: auto;
+}
+
+.memory-links .knows-entry-meta {
+  max-width: 20ch;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.memory-links .knows-entry-about {
+  grid-column: 2 / -1;
+}
+
+.memory-links + .memory-links {
+  margin-top: 4px;
+}
+
+.memory-older {
+  justify-self: start;
+}
+
+@container memory (min-width: 760px) {
+  .memory-parts {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+    min-height: 0;
+  }
+
+  .memory-picture,
+  .memory-picture[data-fields] {
+    height: auto;
+    min-height: 0;
+    padding-bottom: 12px;
+  }
+
+  .memory-page {
+    overflow: auto;
+    border-left: 1px solid var(--board-border);
+    padding: 12px 20px 24px;
+  }
+}
+
+/* Everything at once. A dot is as large as a button; its mark says how much it is linked with. */
+.memory-sky {
+  flex: 1 0 360px;
+  padding: 0 0 16px;
+}
+
+.memory-sky > .field-hint {
+  padding: 0 16px;
+}
+
+.memory-sky-field {
+  position: relative;
+}
+
+.memory-star {
+  --edge: 0px;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+
+.memory-star > .memory-name {
+  position: absolute;
+  top: calc(50% + var(--mark) / 2 + 1px);
+  max-width: 120px;
+  width: max-content;
+  font-size: var(--fs-s);
+  -webkit-line-clamp: 1;
+  overflow-wrap: normal;
+}
+
+.memory-star[data-name='hover']:not(:hover, :focus-visible) > .memory-name {
+  display: none;
+}
+
+.memory-star > .memory-mark {
+  border-color: var(--memory-link);
+}
+
+/* Too small for a sign: the form alone, and the name with the pointer or the focus on it. */
+.memory-star[data-name='hover'] > .memory-mark {
+  font-size: 0;
+}
+
+.memory-star[data-name='hover'] svg {
+  display: none;
+}
+
+/* The card in the gallery. */
+.gallery-preview > .memory-example {
+  padding: 6px;
+}
+
+.memory-example > .memory-small {
+  height: 100%;
+}
+
+@media (pointer: coarse), (max-width: 720px) {
+  .memory :is(.button, .input, .knows-back) {
+    min-height: 44px;
+  }
+
+  .memory .knows-fact-actions .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 720px) {
+  .memory-find {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .memory-views {
+    margin-left: 0;
+  }
 }

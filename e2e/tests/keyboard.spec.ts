@@ -8,6 +8,7 @@
 // person pressed its button, and "Try it" on a preview, with the keyboard too.
 
 import type { FrameLocator, Locator, Page } from '@playwright/test';
+import { moreWays } from '../support/menu.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { putToUse } from '../support/press.ts';
 import { boardFiles, expect, pinned, test, type UserOptions, type World } from '../support/server.ts';
@@ -156,6 +157,7 @@ test('the Share dialog\'s preview of a copy that takes the keyboard is stopped, 
   await page.locator(pinned('echo')).getByRole('button', { name: 'More for Echo' }).click();
   await page.getByRole('menuitem', { name: 'Share' }).click();
   const dialog = page.getByRole('dialog', { name: 'Share “Echo”' });
+  await moreWays(dialog);
   await expect(dialog.locator('.offer-preview iframe')).toHaveCount(1);
   await touch(dialog.frameLocator('.offer-preview iframe'));
   await expect(dialog.locator('[data-stopped="keyboard"]')).toContainText('It took the keyboard by itself, so the board stopped it.');
@@ -230,7 +232,7 @@ test('a preview gets the pointer and the keyboard only after "Try it", one at a 
   await expect(card.getByRole('button', { name: 'Try it: Note' })).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('"Try it" with the preview scrolled out of sight above its button brings the preview into sight, below the pinned bar, and it stays tried', async ({ world }) => {
+test('"Try it" with the preview out of sight below its button brings the preview into sight, below the pinned bar, and it stays tried', async ({ world }) => {
   const note = await offered(world, 'note', 'Note', FIELD);
   const viewer = await person(world, 'kbd-sight-', { viewport: { width: 1280, height: 700 } });
   const page = viewer.page;
@@ -241,10 +243,11 @@ test('"Try it" with the preview scrolled out of sight above its button brings th
   const tryIt = card.getByRole('button', { name: 'Try it: Note' });
   await tryIt.scrollIntoViewIfNeeded();
   await expect(card.locator('iframe').contentFrame().locator('#v')).toHaveText('none');
-  // The page scrolled so that "Try it" is just below the bar (72 pixels, where the failed run on GitHub had it) and the preview above it is out of the window.
+  // A low window whose lower edge is just under "Try it": the preview below it is out of the window.
   const button = (await tryIt.boundingBox())!;
-  await page.evaluate((by) => window.scrollBy(0, by), button.y - 72);
-  await expect.poll(async () => (await frame.boundingBox())!.y + (await frame.boundingBox())!.height).toBeLessThan(0);
+  const low = Math.round(button.y + button.height + 8);
+  await page.setViewportSize({ width: 1280, height: low });
+  await expect.poll(async () => (await frame.boundingBox())!.y).toBeGreaterThan(low);
   // Settled (the cards around load their previews), then pressed where it is, as a person does.
   let at = (await tryIt.boundingBox())!;
   await expect.poll(async () => {
@@ -259,7 +262,7 @@ test('"Try it" with the preview scrolled out of sight above its button brings th
   const bar = (await page.locator('header.board-bar').boundingBox())!;
   const seen = (await frame.boundingBox())!;
   expect(seen.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
-  expect(seen.y + seen.height).toBeLessThanOrEqual(700);
+  expect(seen.y + seen.height).toBeLessThanOrEqual(low);
   await page.waitForTimeout(400);
   await expect(card.getByRole('button', { name: 'Done trying: Note' })).toHaveAttribute('aria-pressed', 'true');
   await expect(frame).not.toHaveAttribute('inert', '');
@@ -820,7 +823,7 @@ test('Settings opened at an entry by its address: that entry is the chosen one a
   for (const [slug, name] of [
     ['your-name-in-tiles', 'Your name in tiles'],
     ['secrets', 'Secrets'],
-    ['messages', 'Messages outside the board'],
+    ['messages', 'Notifications'],
   ] as const) {
     await page.goto(`/settings/${slug}`);
     const dialog = page.getByRole('dialog');

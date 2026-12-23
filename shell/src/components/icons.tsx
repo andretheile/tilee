@@ -318,6 +318,13 @@ export const MoveDownIcon = (p: IconProps) => (
   </Svg>
 );
 
+/** An arrow to the right: on to the next step. */
+export const ArrowIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M3 8h9.5M8.25 3.75 12.5 8l-4.25 4.25" />
+  </Svg>
+);
+
 /** A chevron down: a tile collapsed to its bar or opened again (turned by styles.css while collapsed). */
 export const ChevronIcon = (p: IconProps) => (
   <Svg {...p}>
@@ -528,6 +535,13 @@ export const PhoneIcon = (p: IconProps) => (
 export const BellIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M4.25 11.25V7.5a3.75 3.75 0 0 1 7.5 0v3.75l1 1.25H3.25ZM6.6 14a1.6 1.6 0 0 0 2.8 0" />
+  </Svg>
+);
+
+/** What must fit: a list, and a tick at its last line. */
+export const FitsIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M2.75 4h10.5M2.75 8h5.5M2.75 12h3M8 11.25l1.9 1.9 3.6-4" />
   </Svg>
 );
 

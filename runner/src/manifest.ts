@@ -1,6 +1,6 @@
 // Reads the scripts of every widget: `refresh` in widget.json, with the secrets it declares and
-// whether it writes the file space, `connect`, and `jobs`. An embed and a site have no data and no
-// refresh script.
+// whether it writes the file space, `connect`, and `jobs`. A tile without a page of its own has no
+// data and no refresh script.
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -10,8 +10,10 @@ import type { RepoFiles } from './repo-files.ts';
 import { MAX_SECRETS, secretNameProblem } from './secrets.ts';
 import { projectNameProblem } from './projects.ts';
 import type { ExecUser } from './exec.ts';
+import { readIntake } from '@tilee/rules/intake';
 import { readAsk, type JobAsk } from '@tilee/rules/job-ask';
 import { readWindow, windowsOverLimit, type RefreshWindow } from '@tilee/rules/refresh-window';
+import { hasOwnPage } from '@tilee/rules/tile-kinds';
 
 /** A script inside a widget's folder, started without a shell. */
 export interface ScriptSpec {
@@ -65,6 +67,16 @@ export interface ConnectSpec extends ScriptSpec {
   title: string;
   /** It uses the workspace's database. */
   database?: boolean;
+}
+
+/** The script that reads a file for a widget. It gets no secret, no project and no database. */
+export interface IntakeSpec {
+  widget: string;
+  /** The script's path in the widget's folder. */
+  script: string;
+  args: string[];
+  /** The ends of the names of the files it reads. */
+  files: string[];
 }
 
 /** A widget whose refresh settings cannot be run, with the reason. */
@@ -178,6 +190,7 @@ export async function resolveRefresh(widget: string, widgetDir: string, refresh:
   if (manifest.kind === 'embed') return { widget, command, error: 'an embed has no data, so it has no refresh script; remove "refresh"' };
   // A site's tile shows sites/<name>/ and has no data either; a job builds a site's files.
   if (manifest.kind === 'site') return { widget, command, error: 'a site has no data, so it has no refresh script; remove "refresh" (a job of another widget can build its files)' };
+  if (!hasOwnPage(manifest)) return { widget, command, error: 'this tile shows what the assistant knows and has no data, so it has no refresh script; remove "refresh"' };
   if (typeof refresh !== 'object' || Array.isArray(refresh) || !command) {
     return { widget, command, error: '"refresh.command" must be a non-empty string' };
   }
@@ -252,6 +265,21 @@ export async function readConnect(dir: string, widget: string, files?: RepoFiles
   return { widget, command, title, ...resolved, cwd: widgetDir, secrets, ...project, ...(c.database === true ? { database: true } : {}) };
 }
 
+/** One widget's `intake`, read fresh from its widget.json when a file is to be read. */
+export async function readIntakeSpec(dir: string, widget: string, files?: RepoFiles): Promise<IntakeSpec | { error: string }> {
+  if (!WIDGET_NAME.test(widget)) return { error: `"${widget.slice(0, 40)}" is not a widget name` };
+  const widgetDir = path.join(dir, 'widgets', widget);
+  const manifest = await readManifest(path.join(widgetDir, 'widget.json'), files);
+  if (manifest === 'missing') return { error: `There is no widget "${widget}" in this workspace.` };
+  if (manifest === 'unreadable') return { error: `widgets/${widget}/widget.json cannot be read right now.` };
+  if (manifest.intake === undefined || manifest.intake === null) return { error: `Widget "${widget}" has no script that reads a file ("intake" in its widget.json).` };
+  const read = readIntake(manifest.intake);
+  if ('problem' in read) return { error: `Widget "${widget}": ${read.problem}.` };
+  const resolved = await resolveScript(widget, widgetDir, read.intake.command, 'intake', files);
+  if ('error' in resolved) return { error: `Widget "${widget}": ${resolved.error}.` };
+  return { widget, script: path.relative(widgetDir, resolved.script), args: resolved.args, files: read.intake.files };
+}
+
 /** A widget.json as an object; 'missing', or 'unreadable' for one too large, not JSON or not an object. */
 export async function readManifest(file: string, files?: RepoFiles): Promise<Record<string, unknown> | 'missing' | 'unreadable'> {
   if (files) {
@@ -283,7 +311,7 @@ export async function readManifest(file: string, files?: RepoFiles): Promise<Rec
  * (queries, or `database: true` on its refresh script, a job, or its connect script).
  */
 export function manifestNeedsDatabase(manifest: Record<string, unknown>): boolean {
-  if (manifest.kind === 'embed' || manifest.kind === 'site') return false;
+  if (!hasOwnPage(manifest)) return false;
   if (manifest.queries && typeof manifest.queries === 'object' && !Array.isArray(manifest.queries) && Object.keys(manifest.queries).length > 0) return true;
   const r = manifest.refresh as { database?: unknown } | undefined;
   if (r && typeof r === 'object' && !Array.isArray(r) && r.database === true) return true;

@@ -2,7 +2,7 @@
 // user's data and never changes widgets; the builder changes the board. Under the assistant's tab, a
 // row of chips: the board's own assistant chat and the chats of tiles, each with its own history and
 // agent session (one queue for all of them); a tile chat is opened from a list of the board's tiles
-// and removed after one question. A drawer over the board on wide screens, a sheet from the bottom
+// and removed after one question. The heading says whose chat is shown. A drawer over the board on wide screens, a sheet from the bottom
 // on phones. Each conversation has its own running state and input, and a dot when something
 // happened in it while another one was shown. An assistant's answer can carry a
 // suggestion for the builder, with a button that passes it on. The panel shows the answer as it is
@@ -12,7 +12,7 @@
 // Under the answer of a run that proposed a routine, or changed one, the chat
 // shows the routine in full with Allow and Discard, as the routines panel does.
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   AGENT_LABELS,
   AGENT_NAMES,
@@ -31,7 +31,9 @@ import {
   type ChatMessage,
   type ChatMode,
   type Conversation,
+  type FitRuleInfo,
   type JobRequest,
+  type PreparedAsk,
   type ProjectSettingProposal,
   type Routine,
   type ThemeTokens,
@@ -39,22 +41,30 @@ import {
 } from '@tilee/hub/shared';
 import { makePreview, MAX_FILE_BYTES, MAX_FILES, sizeText, unavailableText, uploadErrorText, uploadFile, type PendingFile } from '../attachments.ts';
 import { atText, availability, canRun, deadlines, untilText } from '../availability.ts';
-import { canReach, errorSentence, HubError, isWaking, notWoken, SUGGESTION_PREFIX, UnreachableError, type BoardClient, type ChatView, type ClientState } from '../client.ts';
+import { canReach, errorSentence, HubError, isWaking, neverConnected, notWoken, SUGGESTION_PREFIX, UnreachableError, type BoardClient, type ChatView, type ClientState } from '../client.ts';
+import { movedByItself } from '../fit.ts';
 import { fullTime, linkTo, navigate, pushedEntry, useNow, useNowUntil } from '../hooks.ts';
 import { MoreMenu, openSettingsFrom } from './Chrome.tsx';
 import { noBuilderSentence } from '../i18n/errors.ts';
 import { formatNumber, t } from '../i18n/index.ts';
 import { COMMAND_TEXT, saidText } from '../i18n/said.ts';
 import { Markdown } from './Markdown.tsx';
+import { useLook } from '../look.ts';
 import { settingsOfPath } from '../settings-place.ts';
+import { underSheet } from '../sheet.ts';
 import { chatShortcutLabel, useChatShortcut } from '../shortcut.ts';
+import { PreparedAskCard } from './AskPrepared.tsx';
+import { FitProposal } from './Fits.tsx';
 import { RoutineProposal } from './Routines.tsx';
 import { JobRequestCard } from './Jobs.tsx';
 import { SettingProposalCard } from './ProjectSettings.tsx';
 import { OfferCards } from './OfferCards.tsx';
 import { ChangedHint, ChatCopy } from './ChatCopies.tsx';
+import { hasAssistantHere, KnowsDialog } from './Knows.tsx';
 import { PlaybooksChanged } from './Playbooks.tsx';
-import { ChatTopics } from './ChatTopics.tsx';
+import { ContentsChanged } from './ChatContents.tsx';
+import { ProposedChanges } from './Proposed.tsx';
+import { AT_END, ChatTopics } from './ChatTopics.tsx';
 import {
   AgentIcon,
   AlertIcon,
@@ -74,11 +84,13 @@ import {
   SparkIcon,
   SpinnerIcon,
   StopIcon,
+  TermsIcon,
   TrashIcon,
   WarningIcon,
   WrenchIcon,
 } from './icons.tsx';
 import { shownTitle } from '../tile-names.ts';
+import { wall } from '../wall.ts';
 
 const TEXT_MAX = 8000;
 const NO_MESSAGES: readonly ChatMessage[] = [];
@@ -112,29 +124,52 @@ const TILE_TAB = {
   },
 };
 
+/** What the closed chat has to say: a run goes, or the person's last one ended with an answer or without. */
+type ChatNews = 'working' | 'answered' | 'failed' | null;
+
+const CHAT_NEWS: Record<Exclude<ChatNews, null>, () => string> = {
+  working: () => t('Working…'),
+  answered: () => t('Answer ready'),
+  failed: () => t('Did not work'),
+};
+
 /**
- * The dock's button, shown only while the chat is closed (the open panel has its own close). Its dot:
- * while a run goes, or while a routine's report waits unread (client.ts, chatReports).
+ * The dock's button, shown only while the chat is closed (the open panel has its own close). It says
+ * in words that a run goes and how the person's last one ended, until the chat opens (client.ts,
+ * chatEnded); its dot, while a run goes or a routine's report waits unread (chatReports). Its name
+ * holds the same words, after "Chat"; how a run ended is also said by itself (`role="status"`). As a
+ * `prompt` (looks.ts, `chat`) it has a line's room and says what one can write there, or its news.
  */
-function ChatButton({ ref, running, report, onOpen }: { ref?: React.Ref<HTMLButtonElement>; running: boolean; report: boolean; onOpen: () => void }) {
+function ChatButton({ ref, news, report, prompt, onOpen }: { ref?: React.Ref<HTMLButtonElement>; news: ChatNews; report: boolean; prompt: boolean; onOpen: () => void }) {
   const shortcut = chatShortcutLabel();
+  const words = news ? CHAT_NEWS[news]() : null;
+  const asks = prompt ? t('Ask, or say what to change') : null;
+  const said = words ?? (report ? t('A routine wrote to you') : asks);
+  const running = news === 'working';
   return (
-    <button ref={ref} type="button" className="button chat-button" aria-label={t('Chat')} onClick={onOpen}>
-      <ChatIcon size={14} />
-      <span>{t('Chat')}</span>
+    <>
+    <button ref={ref} type="button" className="button chat-button" data-news={news ?? undefined} aria-label={said ? t('Chat: {state}', { state: said }) : t('Chat')} onClick={onOpen}>
+      {news === 'failed' ? <AlertIcon size={14} /> : news === 'answered' ? <CheckIcon size={14} /> : <ChatIcon size={14} />}
+      <span>{(prompt ? said : words) ?? t('Chat')}</span>
       {/* i18n-ignore: the shortcut's badge, on Apple systems only (shortcut.ts), hidden from screen readers. */}
       {shortcut && <kbd className="chat-button-kbd" aria-hidden="true">{shortcut}</kbd>}
       {running ? (
-        <span className="chat-button-dot" aria-label={t('The agent is working')} />
+        <span className="chat-button-dot" aria-hidden="true" />
       ) : (
-        report && <span className="chat-button-dot" data-report="" aria-label={t('A routine wrote to you')} />
+        report && !words && <span className="chat-button-dot" data-report="" aria-hidden="true" />
       )}
     </button>
+    <span className="sr-only" role="status">
+      {words && !running ? t('Chat: {state}', { state: words }) : ''}
+    </span>
+    </>
   );
 }
 
 /** Tiles on the board under the pointer (a mouse or a pen) or holding the focus. */
 const TILE = '.tile';
+/** What goes on from the First steps card's step (Steps.tsx). */
+const ONWARD = '.first-steps .first-step-actions:has(> .button)';
 
 /**
  * At rest the dock does not hide what the person points at or works in: while the pointer (not a
@@ -143,6 +178,9 @@ const TILE = '.tile';
  * there it fades and keeps its area, so that a press aimed at Chat is never the tile's; the pointer
  * coming onto it, or leaving the tile, and the focus leaving the tile bring it back. In an opened
  * tile's sheet it stays: there it opens that tile's chat.
+ *
+ * Over the First steps card's button that goes on (`data-onward`), which looks like Chat's, it is out
+ * of the way for everybody, a finger too: a press there is the card's.
  */
 function useDockGivesWay(el: HTMLDivElement | null): void {
   useEffect(() => {
@@ -156,11 +194,11 @@ function useDockGivesWay(el: HTMLDivElement | null): void {
       const dock = el.firstElementChild;
       const focused = document.activeElement?.closest(TILE) ?? null;
       const box = dock?.getBoundingClientRect();
-      const under = (tile: Element | null) => {
-        if (!tile || !box || !tile.isConnected || tile.closest('.tile-sheet')) return false;
-        const r = tile.getBoundingClientRect();
-        return r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top;
-      };
+      const lies = (r: DOMRect) => box !== undefined && r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top;
+      const under = (tile: Element | null) => tile !== null && tile.isConnected && !tile.closest('.tile-sheet') && lies(tile.getBoundingClientRect());
+      const onward = document.querySelector(ONWARD);
+      if (onward && lies(onward.getBoundingClientRect())) el.dataset.onward = '';
+      else delete el.dataset.onward;
       if (!onDock && (under(pointed) || under(focused))) el.dataset.giveWay = '';
       else delete el.dataset.giveWay;
     };
@@ -190,7 +228,11 @@ function useDockGivesWay(el: HTMLDivElement | null): void {
     window.addEventListener('focus', later);
     window.addEventListener('scroll', later, { capture: true, passive: true });
     window.addEventListener('resize', later);
+    // The card goes on to its next step, or the tiles find their height: the page's height changes.
+    const height = new ResizeObserver(later);
+    height.observe(document.body);
     return () => {
+      height.disconnect();
       document.removeEventListener('pointerover', over, true);
       document.removeEventListener('pointerout', left, true);
       document.removeEventListener('focusin', later, true);
@@ -201,8 +243,47 @@ function useDockGivesWay(el: HTMLDivElement | null): void {
       window.removeEventListener('resize', later);
       window.cancelAnimationFrame(frame);
       delete el.dataset.giveWay;
+      delete el.dataset.onward;
     };
   }, [el]);
+}
+
+/** Where the top bar stays in view while the page scrolls (styles.css), so that the chat can stand in it. */
+const BAR_STAYS = '(min-width: 721px) and (min-height: 501px)';
+
+function subscribeBar(onChange: () => void): () => void {
+  const media = window.matchMedia(BAR_STAYS);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+}
+
+/** A scroll of fewer pixels than this is no direction. */
+const ASIDE_AFTER = 8;
+
+/**
+ * In a look that has the chat in the bar, the dock of a phone steps aside while the page scrolls down
+ * (`data-aside` on its wrap) and comes back with the first scroll up, at the page's end, where the
+ * last row has room above it, and when it has something new to say. It keeps its place for the
+ * keyboard, which brings it back too (day.css). What the page moves by itself while tiles above find
+ * their height (fit.ts) is no scroll of the person's.
+ */
+function useDockStepsAside(el: HTMLDivElement | null, news: ChatNews): void {
+  useEffect(() => {
+    if (!el || el.closest('.tile-sheet')) return;
+    delete el.dataset.aside;
+    let from = window.scrollY - movedByItself();
+    const look = () => {
+      const by = window.scrollY - movedByItself() - from;
+      if (Math.abs(by) < ASIDE_AFTER) return;
+      from += by;
+      const at = window.scrollY;
+      const end = document.documentElement.scrollHeight - window.innerHeight;
+      if (by > 0 && at > 0 && at < end - ASIDE_AFTER) el.dataset.aside = '';
+      else delete el.dataset.aside;
+    };
+    window.addEventListener('scroll', look, { passive: true });
+    return () => window.removeEventListener('scroll', look);
+  }, [el, news]);
 }
 
 /**
@@ -236,8 +317,11 @@ interface ChatDockOptions {
   onAgents: () => void;
   onInternet?: () => void;
   onFirstSteps?: () => void;
-  /** Runs before the chat opens from the dock (or the shortcut): chooses its conversation. */
-  onShow?: () => void;
+  /**
+   * Runs before the chat opens from the dock (or the shortcut): chooses its conversation. `true`: it
+   * asked for a chat that opens the panel itself once it is there (client.chatAbout).
+   */
+  onShow?: () => boolean | void;
   /** What lies under the chat, where its way back leads: an opened tile's or folder's name; the board when left out. */
   under?: string;
 }
@@ -247,8 +331,12 @@ export interface ChatDock {
   /** Opens the chat as it is (its conversation chosen elsewhere). */
   show: () => void;
   close: () => void;
-  /** The dock with the chat button, at the foot of the screen. */
+  /** The dock with the chat button, at the foot of the screen; also in an opened tile's sheet. */
   dock: React.ReactNode;
+  /** The look has the button in the top bar here (looks.ts, `chat`): the page shows no dock of its own. */
+  inBar: boolean;
+  /** The button for the top bar, while `inBar`. */
+  bar: React.ReactNode;
   /** The chat panel while it is open. */
   panel: React.ReactNode;
 }
@@ -291,7 +379,7 @@ export function useChatDock({ board, state, client, tokens, onAgents, onInternet
     if (!open || pushed.current || !window.matchMedia(CHAT_WHOLE_SCREEN).matches) return;
     // The settings window has its own entry and lies over the chat; it is not left by this one.
     if (settingsOfPath(window.location.pathname) !== null) return;
-    window.history.pushState({ [CHAT_ENTRY]: true }, '', window.location.href);
+    window.history.pushState({ ...underSheet(), [CHAT_ENTRY]: true }, '', window.location.href);
     pushed.current = true;
   }, [open]);
 
@@ -326,13 +414,15 @@ export function useChatDock({ board, state, client, tokens, onAgents, onInternet
 
   const toggle = () => {
     if (open) close();
-    else {
-      onShow?.();
+    else if (state.chatEnded) {
+      // "Answer ready" opens on that answer, wherever it was asked for.
+      client.setChatTab(state.chatEnded.conversation);
       show();
-    }
+    } else if (onShow?.() !== true) show();
   };
   // Cmd+K on Apple systems, never while typing (shortcut.ts); also while the dock is not shown.
-  useChatShortcut(server, toggle);
+  // Not on a wall (wall.ts), which has no chat to show.
+  useChatShortcut(server && !wall, toggle);
   // A tile's or a folder's menu asked for its chat (client.chatAbout): it opens, on that chat. Only an
   // ask made while this page is there.
   const asked = state.chatAsked;
@@ -351,18 +441,28 @@ export function useChatDock({ board, state, client, tokens, onAgents, onInternet
 
   // The dock's place: on the page, or in an opened tile's sheet, where it is drawn anew.
   const [wrap, setWrap] = useState<HTMLDivElement | null>(null);
-  useDockGivesWay(wrap);
+  const place = useLook(tokens).chat;
+  // A prompt is the foot of the screen, not a part that lies over a tile.
+  useDockGivesWay(place === 'prompt' ? null : wrap);
+  const barStays = useSyncExternalStore(subscribeBar, () => window.matchMedia(BAR_STAYS).matches);
+  const atBar = place === 'bar';
+  const inBar = server && !wall && atBar && barStays;
   const docked = server && !open;
   // While the chat is open the dock is not there: the panel has its own close.
+  const news: ChatNews =
+    Object.values(state.chats).some((c) => Boolean(c?.run)) || Object.keys(state.chatRuns).length > 0
+      ? 'working'
+      : state.chatEnded
+        ? state.chatEnded.ok
+          ? 'answered'
+          : 'failed'
+        : null;
+  useDockStepsAside(atBar ? wrap : null, news);
+  const chatButton = <ChatButton ref={button} news={news} report={Object.keys(state.chatReports).length > 0} prompt={place === 'prompt'} onOpen={toggle} />;
   const dock = docked ? (
     <div ref={setWrap} className="board-dock-wrap">
       <nav className="board-dock" data-floats="" aria-label={t('Board controls')}>
-        <ChatButton
-          ref={button}
-          running={Object.values(state.chats).some((c) => Boolean(c?.run))}
-          report={Object.keys(state.chatReports).length > 0}
-          onOpen={toggle}
-        />
+        {chatButton}
       </nav>
     </div>
   ) : null;
@@ -384,7 +484,7 @@ export function useChatDock({ board, state, client, tokens, onAgents, onInternet
         }}
       />
     ) : null;
-  return { open: server && open, show, close, dock, panel };
+  return { open: server && open, show, close, dock, inBar, bar: inBar && docked ? chatButton : null, panel };
 }
 
 /**
@@ -398,7 +498,7 @@ export function usePageChat(options: Pick<ChatDockOptions, 'board' | 'state' | '
     onAgents: () => openSettingsFrom('agents'),
     onInternet: () => openSettingsFrom('agent'),
     onFirstSteps: () => {
-      client.showFirstSteps('workspace');
+      client.showFirstSteps('ai');
       navigate('/');
     },
   });
@@ -431,7 +531,7 @@ function sendErrorText(error: unknown, agent: string | null): string {
       case 'workspace_offline':
         return t('Your workspace is offline. Start it, then send the message again.');
       case 'no_active_agent':
-        return t('Connect an agent first.');
+        return t('Connect your AI first.');
       case 'not_signed_in':
         return agent ? t('Sign in to {agent} again first.', { agent }) : t('Sign in to your agent again first.');
       case 'agent_unavailable':
@@ -457,7 +557,7 @@ interface ChatPanelProps {
   onAgents: () => void;
   /** Opens the settings at the internet levels. */
   onInternet?: () => void;
-  /** Shows the First steps card at its workspace's step, for an account without a workspace. */
+  /** Shows the First steps card at its offer to connect an AI, for an account without a workspace. */
   onFirstSteps?: () => void;
   /** What lies under the chat: an opened tile's or folder's name; the board when left out. */
   under?: string;
@@ -489,14 +589,14 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
     builder: state.outbox.builder?.text ?? client.keptChatText('builder') ?? '',
   }));
   useEffect(() => client.keepChatText(drafts), [client, drafts]);
-  // Text for the builder from the gallery or an offer card:
+  // Text for the builder from the gallery or an offer card, or for the assistant from a notice:
   // into its input, as it is; nothing is sent by itself.
   const draft = state.chatDraft;
-  const [draftKey, setDraftKey] = useState(0);
+  const [draftKey, setDraftKey] = useState<{ conversation: Conversation; n: number }>({ conversation: 'builder', n: 0 });
   useEffect(() => {
     if (!draft) return;
-    setDrafts((d) => ({ ...d, builder: draft.text }));
-    setDraftKey(draft.n);
+    setDrafts((d) => ({ ...d, [draft.to]: draft.text }));
+    setDraftKey((k) => ({ conversation: draft.to, n: k.n + 1 }));
     client.takeChatDraft(draft.n);
   }, [draft, client]);
   // A message the outbox delivered by itself leaves the input, unless the user wrote something else meanwhile.
@@ -552,6 +652,18 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
       ? t('At most {max} files per message: one was not attached.|At most {max} files per message: {n} were not attached.', { n: list.length - room, max: MAX_FILES })
       : null;
   };
+  // Files for a tile, from its menu or dropped on it (client.takeFiles): attached in that tile's chat, with
+  // the request in the input unless something is written there already. The person sends it.
+  const givenFiles = state.chatFiles;
+  const [given, setGiven] = useState<{ conversation: Conversation; files: File[] } | null>(null);
+  useEffect(() => {
+    const taken = givenFiles && client.takeChatFiles();
+    if (!taken) return;
+    const { conversation, text } = taken;
+    setDrafts((d) => ({ ...d, [conversation]: (d[conversation] ?? client.keptChatText(conversation) ?? '').trim() || text }));
+    setGiven({ conversation, files: [...taken.files] });
+    setDraftKey((k) => ({ conversation, n: k.n + 1 }));
+  }, [givenFiles, client]);
   const removeFile = (conversation: Conversation, key: string) => {
     aborts.current.get(key)?.();
     aborts.current.delete(key);
@@ -565,12 +677,13 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
   const now = Math.max(useNow(30_000), useNowUntil(deadlines(activeAgent)));
   const ready = activeAgent?.signedIn !== false && canRun(availability(activeAgent, now));
 
-  // When the panel opens: the conversations, the agents as they are now, and the routines, for
-  // the cards under the runs that proposed one (kept current from then on).
+  // When the panel opens: the conversations, the agents as they are now, and the routines and the
+  // rules, for the cards under the runs that proposed one (kept current from then on).
   useEffect(() => {
     void client.loadChats();
     void client.loadAgents();
     void client.loadRoutines();
+    void client.loadFits();
   }, [client]);
 
   // Escape closes the chat when nothing lies over the page, and whenever the keyboard is in the chat,
@@ -591,6 +704,13 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  // The heading says whose chat this is. On a phone the way back stands beside it, and shows only its
+  // arrow where its words would be the heading once more; its name says where it leads all the same.
+  const heading = tileChat?.title ?? (mode === 'builder' ? t('Builder') : t('Board'));
+  const backTo = under ?? t('Board');
+  const [knowsOpen, setKnowsOpen] = useState(false);
+  const knows = tileChat ? t('What “{title}” knows', { title: heading }) : t('What your assistant knows');
+
   const choose = (next: ChatMode, focus = false) => {
     const remembered = lastAssistant.current;
     client.setChatTab(next === 'assistant' && tileChats.some((c) => c.conversation === remembered) ? remembered : next);
@@ -608,15 +728,23 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
           {/* On a phone the chat is the whole screen: the way back, to what lies under it, is at its start. */}
           <button type="button" className="chat-back" aria-label={under ? t('Back to {board}', { board: under }) : t('Back to the board')} onClick={onClose}>
             <BackIcon size={16} />
-            <span>{under ?? t('Board')}</span>
+            {backTo !== heading && <span>{backTo}</span>}
           </button>
-          <h2 className="chat-title">{t('Chat')}</h2>
+          <h2 className="chat-title" title={heading}>
+            {heading}
+          </h2>
           <button type="button" className="chat-agent" onClick={onAgents} title={t('Agents: connect, sign out, or choose who answers')}>
             <span className="chat-agent-dot" data-ok={active && ready ? '' : undefined} aria-hidden="true" />
-            <span>{active ? AGENT_LABELS[active] : t('No agent connected')}</span>
+            <span>{active ? AGENT_LABELS[active] : t('No AI yet')}</span>
           </button>
         </div>
         <div className="chat-head-actions">
+          {/* What this assistant knows: the board's, or the tile's or folder's whose chat this is. */}
+          {mode === 'assistant' && hasAssistantHere(board, state) && (
+            <button type="button" className="icon-button" aria-label={knows} title={knows} aria-haspopup="dialog" onClick={() => setKnowsOpen(true)} data-testid="chat-knows">
+              <TermsIcon size={15} />
+            </button>
+          )}
           <button
             type="button"
             className="icon-button"
@@ -690,6 +818,7 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
         key={tab}
         conversation={tab}
         tileTitle={tileChat?.title ?? null}
+        ofFolder={tileChat !== null && folderByKey(board.board.pinned, tileChat.widget) !== null}
         chat={chat}
         builder={state.chats.builder}
         board={board}
@@ -704,14 +833,17 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
         }
         files={files[tab] ?? []}
         onAttach={(list) => attachFiles(tab, list)}
+        given={given?.conversation === tab ? given.files : null}
+        onGiven={() => setGiven(null)}
         onRemoveFile={(key) => removeFile(tab, key)}
         onSentFiles={(keys) => clearFiles(tab, keys)}
         onAgents={onAgents}
         onInternet={onInternet}
         onFirstSteps={onFirstSteps}
         tokens={tokens}
-        draftKey={tab === 'builder' ? draftKey : 0}
+        draftKey={draftKey.conversation === tab ? draftKey.n : 0}
       />
+      {knowsOpen && <KnowsDialog set={tileChat?.widget ?? null} client={client} onClose={() => setKnowsOpen(false)} />}
     </aside>
   );
 }
@@ -829,7 +961,10 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
           <p>
             {tileChat.telegramLink
               ? t('Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end; its Telegram topic stays, marked as removed, for you to delete there if you like.', { title: tileChat.title })
-              : t('Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end.', { title: tileChat.title })}
+              : t('Remove the chat of {title}? Its messages here, its waiting and running answers and its agent session end.', { title: tileChat.title })}{' '}
+            {folderByKey(board.board.pinned, tileChat.widget)
+              ? t('What it noted about you stays, and a new chat of this folder finds it.')
+              : t('What it noted about you stays, and a new chat of this tile finds it.')}
           </p>
           <button type="button" className="button button-danger" disabled={busy} onClick={() => act(() => client.removeTileChat(tileChat.widget))}>
             {t('Remove')}
@@ -852,6 +987,8 @@ interface ConversationProps {
   conversation: Conversation;
   /** The tile's title when this is the chat of a tile. */
   tileTitle: string | null;
+  /** That chat is a folder's: its words say so. */
+  ofFolder: boolean;
   chat: ChatView | null;
   /** The builder's conversation, to see which suggestions were passed on already. */
   builder: ChatView | null;
@@ -864,17 +1001,20 @@ interface ConversationProps {
   /** The files attached to the draft, and what to do with them. */
   files: PendingFile[];
   onAttach: (list: File[]) => string | null;
+  /** Files that came with the ask to open this chat (a tile's menu, a drop on a tile), until the view took them. */
+  given: File[] | null;
+  onGiven: () => void;
   onRemoveFile: (key: string) => void;
   onSentFiles: (keys: readonly string[]) => void;
   onAgents: () => void;
   onInternet?: () => void;
   onFirstSteps?: () => void;
   tokens: ThemeTokens;
-  /** Changes when text for the builder was put into the input from elsewhere: the input takes the focus. */
+  /** Changes when text was put into the input from elsewhere: the input takes the focus. */
   draftKey: number;
 }
 
-function ConversationView({ conversation, tileTitle, chat, builder, board, state, client, text, setText, files, onAttach, onRemoveFile, onSentFiles, onAgents, onInternet, onFirstSteps, tokens, draftKey }: ConversationProps) {
+function ConversationView({ conversation, tileTitle, ofFolder, chat, builder, board, state, client, text, setText, files, onAttach, given, onGiven, onRemoveFile, onSentFiles, onAgents, onInternet, onFirstSteps, tokens, draftKey }: ConversationProps) {
   const mode = conversationMode(conversation);
   const logRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -889,6 +1029,8 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   const failedFiles = files.some((f) => f.state === 'failed');
   const readyFiles = files.filter((f) => f.state === 'ready' && f.id);
   const atBottom = useRef(true);
+  // Where the conversation stood when the page last put it there or heard of the person's scrolling.
+  const stood = useRef<{ top: number; height: number; view: number } | null>(null);
   // What a run proposes for a project's setting stands under its answer: the list of projects carries it.
   const projectsLoaded = state.projects !== null;
   useEffect(() => {
@@ -954,9 +1096,36 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
     status === 'time-up' ||
     (status === 'expired' && activeState?.signedIn === false);
 
+  // The cursor in the field: at once, or, the first time, when the field takes text once the chat has
+  // loaded. Then only on a desk (a phone's keyboard would come up over what the person reads), and only
+  // while they have not gone elsewhere: no press outside the chat, no Tab, the focus where it was.
+  const awaitsFocus = useRef<Element | null | undefined>(undefined);
   useEffect(() => {
-    inputRef.current?.focus();
+    if (!blocked) {
+      inputRef.current?.focus();
+      return;
+    }
+    if (window.matchMedia(CHAT_WHOLE_SCREEN).matches || window.matchMedia('(pointer: coarse)').matches) return;
+    awaitsFocus.current = document.activeElement;
+    const gone = (event: Event) => {
+      if (event instanceof KeyboardEvent ? event.key === 'Tab' : !(event.target instanceof Element && event.target.closest('#chat-panel'))) awaitsFocus.current = undefined;
+    };
+    document.addEventListener('pointerdown', gone, true);
+    document.addEventListener('keydown', gone, true);
+    return () => {
+      awaitsFocus.current = undefined;
+      document.removeEventListener('pointerdown', gone, true);
+      document.removeEventListener('keydown', gone, true);
+    };
+    // Once, as the conversation is drawn: `blocked` as it is then.
   }, []);
+  useEffect(() => {
+    if (awaitsFocus.current === undefined || status === 'loading') return;
+    const before = awaitsFocus.current;
+    awaitsFocus.current = undefined;
+    const active = document.activeElement;
+    if (!blocked && (active === before || active === null || active === document.body)) inputRef.current?.focus();
+  }, [status, blocked]);
 
   // Text put in from elsewhere: the focus at its end, and the input as tall as it needs, once the
   // input takes the focus (it waits while the chat is loading).
@@ -987,30 +1156,58 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
     };
   }, [client, online]);
 
+  // Files that came with the ask to open this chat: attached once it is known whether files can be.
+  const givenTaken = useRef<File[] | null>(null);
+  useEffect(() => {
+    if (!given || givenTaken.current === given) return;
+    givenTaken.current = given;
+    onGiven();
+    void client.uploads().then(
+      ({ available, reason }) => {
+        const why = noWorkspace ? t('No AI yet') : available ? null : unavailableText(reason);
+        setAttachError(why ?? onAttach(given));
+      },
+      (failure: unknown) => setAttachError(errorSentence(failure)),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for the files given
+  }, [given]);
+
   const attach = (list: File[]) => {
     if (list.length === 0) return;
     if (noWorkspace || uploadsWhy) {
-      setAttachError(noWorkspace ? t('No workspace yet') : uploadsWhy);
+      setAttachError(noWorkspace ? t('No AI yet') : uploadsWhy);
       return;
     }
     setAttachError(onAttach(list));
   };
 
-  // Follow the conversation while the user is at its end.
+  // Follow the conversation while the user is at its end. The browser tells of a scroll only with the
+  // next frame: one that stands higher than it was left has been scrolled up just now, and stays. What
+  // it lost in height, or its view gained, moves it up too without anyone scrolling.
+  const follow = useCallback(() => {
+    const log = logRef.current;
+    if (!log || !atBottom.current) return;
+    const was = stood.current;
+    if (was) {
+      const byItself = Math.max(0, was.height - log.scrollHeight) + Math.max(0, log.clientHeight - was.view);
+      if (was.top - log.scrollTop - byItself >= AT_END) {
+        atBottom.current = false;
+        return;
+      }
+    }
+    log.scrollTop = log.scrollHeight;
+    stood.current = { top: log.scrollTop, height: log.scrollHeight, view: log.clientHeight };
+  }, []);
   const run = chat?.run ?? null;
   useLayoutEffect(() => {
-    const log = logRef.current;
-    if (log && atBottom.current) log.scrollTop = log.scrollHeight;
-  }, [chat?.messages.length, run?.text, run?.activity.length, run?.id]);
+    follow();
+  }, [follow, chat?.messages.length, run?.text, run?.activity.length, run?.id]);
   // What comes after the message that brought it (a routine's card, a proposal, the offers with their
   // previews) grows the conversation later: while the person is at its end, the end follows, so that the
   // new card stands whole above the composer, its buttons included. Scrolled up, nothing moves.
   useEffect(() => {
     const log = logRef.current;
     if (!log) return;
-    const follow = () => {
-      if (atBottom.current) log.scrollTop = log.scrollHeight;
-    };
     const sizes = new ResizeObserver(follow);
     const watch = () => {
       sizes.disconnect();
@@ -1027,7 +1224,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
       sizes.disconnect();
       added.disconnect();
     };
-  }, []);
+  }, [follow]);
 
   // What the input holds right now, and the message that is on its way to the hub. The user may go
   // on typing while a message is on its way: what they write then is theirs and never cleared, and
@@ -1123,6 +1320,14 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
   for (const routine of state.routines?.routines ?? []) {
     if (routine.proposedRun) proposals.set(routine.proposedRun, [...(proposals.get(routine.proposedRun) ?? []), routine]);
   }
+  // The rules a run proposed, in the same way.
+  const fitProposals = new Map<string, FitRuleInfo[]>();
+  for (const rule of state.fits?.rules ?? []) {
+    if (rule.proposedRun) fitProposals.set(rule.proposedRun, [...(fitProposals.get(rule.proposedRun) ?? []), rule]);
+  }
+  // And the questions to other people it prepared.
+  const preparedAsks = new Map<string, PreparedAsk[]>();
+  for (const one of state.asks?.prepared ?? []) preparedAsks.set(one.run, [one, ...(preparedAsks.get(one.run) ?? [])]);
   // The last notice of a run the agent could not do carries what to do, as long as that still applies.
   const lastUnavailable = chat?.messages.filter((m) => m.notice === 'unavailable').at(-1)?.id ?? null;
   // A run that did not start because its agent cannot be as strict as the level of internet asked:
@@ -1184,6 +1389,56 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
     }
   };
   const titleOf = (name: string) => shownTitle(board.widgets[name]?.manifest) ?? name;
+  // A request of the person's that failed, while nothing was answered since: it can go again as it was,
+  // also to another AI that is signed in.
+  const messages = chat?.messages ?? NO_MESSAGES;
+  const answeredAt = messages.findLastIndex((m) => m.role === 'agent' || m.notice === 'conversation');
+  const failedRequests = new Map<string, ChatMessage>();
+  for (const message of messages.slice(answeredAt + 1)) {
+    if (!message.run || message.routine || (message.notice !== 'failed' && message.notice !== 'unavailable' && message.notice !== 'auth')) continue;
+    const request = messages.find((m) => m.role === 'user' && m.run === message.run);
+    if (!request) continue;
+    // Sent again already: the newer one says how it went.
+    if (messages.slice(messages.indexOf(request) + 1).some((m) => m.role === 'user' && m.text === request.text)) continue;
+    failedRequests.set(message.id, request);
+  }
+  const others = AGENT_NAMES.filter((name) => {
+    const other = agents?.agents[name];
+    return name !== active && other?.installed === true && other.signedIn === true && canRun(availability(other, now));
+  });
+  const [resending, setResending] = useState(false);
+  const sendAgain = async (request: ChatMessage, to: AgentName | null) => {
+    setError(null);
+    setResending(true);
+    try {
+      if (to) await client.setActiveAgent(to);
+      if (request.attachments && request.attachments.length > 0) {
+        // The hub hands a file over once: the text comes back, the files are the person's to attach again.
+        setText(request.text);
+        setError(t('The files went with the first try. Attach them again, then send.'));
+        inputRef.current?.focus();
+        return;
+      }
+      await client.sendMessage(request.text, conversation);
+      atBottom.current = true;
+      // The button that was pressed goes with the failure it stood under.
+      inputRef.current?.focus();
+    } catch (failure) {
+      if (!(failure instanceof UnreachableError)) setError(sendErrorText(failure, to ? AGENT_LABELS[to] : named));
+    } finally {
+      setResending(false);
+    }
+  };
+  /** Under a failed request: once more, and with the other AI (several: chosen where they are listed). */
+  const againFor = (message: ChatMessage): SendAgain | null => {
+    const request = failedRequests.get(message.id);
+    const other = others[0];
+    if (!request || !reachable || noWorkspace) return null;
+    const again = !blocked && status !== 'expired' ? () => void sendAgain(request, null) : null;
+    const elsewhere = other ? (others.length > 1 ? onAgents : () => void sendAgain(request, other)) : null;
+    if (!again && !elsewhere) return null;
+    return { again, elsewhere, elsewhereName: others.length === 1 && other ? AGENT_LABELS[other] : null, changed: mode === 'builder', busy: resending };
+  };
 
   return (
     <div
@@ -1215,7 +1470,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
           <span>{t('Drop to attach to your message')}</span>
         </div>
       )}
-      <ChatTopics logRef={logRef} messages={chat?.messages ?? NO_MESSAGES} atBottom={atBottom} onNewest={() => inputRef.current?.focus()}>
+      <ChatTopics logRef={logRef} messages={chat?.messages ?? NO_MESSAGES} atBottom={atBottom} onNewest={() => inputRef.current?.focus()} show={state.chatShow?.conversation === conversation ? state.chatShow.message : null} onShown={() => client.answerShown()}>
         <div
           className="chat-log"
           ref={logRef}
@@ -1230,7 +1485,8 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
           }
           onScroll={(event) => {
             const el = event.currentTarget;
-            atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+            atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < AT_END;
+            stood.current = { top: el.scrollTop, height: el.scrollHeight, view: el.clientHeight };
           }}
         >
           {!chat ? (
@@ -1242,7 +1498,11 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                   <SparkIcon size={18} />
                 </span>
                 <p className="chat-empty-title">{t('Ask about {title}', { title: tileTitle })}</p>
-                <p>{t('This chat has its own history and keeps to this tile; the tile’s routines answer here. Like the assistant, it can update your data but never changes your tiles.')}</p>
+                <p>
+                  {ofFolder
+                    ? t('This chat has its own history and its own notes, and keeps to this folder; the routines of its tiles answer here and read what you write back. Like the assistant, it can update your data but never changes your tiles.')
+                    : t('This chat has its own history and its own notes, and keeps to this tile; the tile’s routines answer here and read what you write back. Like the assistant, it can update your data but never changes your tiles.')}
+                </p>
               </div>
             ) : mode === 'assistant' ? (
               <div className="chat-empty">
@@ -1284,6 +1544,25 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     <p>
                       {t("Such as “add a tile with tomorrow's weather” or “move the todo list to the top”. It works in your workspace, and the board changes as it saves.")}
                     </p>
+                    {(status === 'ready' || status === 'getting-ready') && (
+                      // The same first requests as the hub's greeting offers (Message); into the input, and nothing is sent.
+                      <div className="chat-suggests" role="group" aria-label={t('Suggestions: put one into your message')}>
+                        {[t('Show the weather where I live'), t('A list of things to do this week'), t('Make the colours warmer')].map((words) => (
+                          <button
+                            key={words}
+                            type="button"
+                            className="chat-suggest"
+                            onClick={() => {
+                              setText(words);
+                              setError(null);
+                              inputRef.current?.focus();
+                            }}
+                          >
+                            {words}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </>
                 )}
                 {/* The way to the gallery from the empty builder chat. */}
@@ -1299,6 +1578,8 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
             chat.messages.map((message) => {
               const last = message.run !== null && lastOfRun.get(message.run) === message.id;
               const proposed = last && message.run ? proposals.get(message.run) : undefined;
+              const fits = last && message.run ? fitProposals.get(message.run) : undefined;
+              const questions = last && message.run ? preparedAsks.get(message.run) : undefined;
               const asked = last && message.run ? requests.get(message.run) : undefined;
               const suggested = last && message.run ? settingProposals.get(message.run) : undefined;
               return (
@@ -1315,13 +1596,32 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
                     onSignIn={active ? signInAgain : undefined}
                     unavailableAction={message.id === lastInternet ? internetAction : message.id === lastUnavailable ? unavailableAction : null}
                     takeoverActions={message.id === lastTakeover ? takeoverActions : null}
+                    sendAgain={againFor(message)}
                     passedOn={message.suggestion ? passedOn.has(message.suggestion.request) : false}
                     onPassOn={message.suggestion && mode === 'assistant' && !state.noBuilder ? () => void passOn(message.suggestion!.request) : undefined}
                   />
+                  {message.role === 'agent' && message.run && message.contents && message.contents.length > 0 && (
+                    <ContentsChanged run={message.run} contents={message.contents} client={client} state={state} online={reachable} />
+                  )}
+                  {message.role === 'agent' && message.run && message.proposed && message.proposed.length > 0 && <ProposedChanges run={message.run} proposed={message.proposed} client={client} state={state} />}
                   {proposed && (
                     <div className="chat-proposals" data-run={message.run}>
                       {proposed.map((routine) => (
                         <RoutineProposal key={routine.id} routine={routine} client={client} titleOf={titleOf} place="chat" />
+                      ))}
+                    </div>
+                  )}
+                  {fits && (
+                    <div className="chat-proposals" data-run={message.run}>
+                      {fits.map((info) => (
+                        <FitProposal key={info.id} info={info} state={state} client={client} />
+                      ))}
+                    </div>
+                  )}
+                  {questions && (
+                    <div className="chat-proposals" data-run={message.run}>
+                      {questions.map((prepared) => (
+                        <PreparedAskCard key={prepared.id} prepared={prepared} client={client} />
                       ))}
                     </div>
                   )}
@@ -1438,25 +1738,26 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
         {status === 'no-workspace' && (
           <div className="chat-state" role="status" data-testid="chat-no-workspace">
             <PlugIcon size={13} />
-            <p>{t("You don't have a workspace yet. The chat starts once you have one and your AI is connected.")}</p>
+            <p>{t("The chat works with your own AI, and you haven't connected one yet.")}</p>
             {onFirstSteps && (
               <button type="button" className="button button-small button-primary" onClick={onFirstSteps}>
-                {t('First steps')}
+                {t('Connect your AI')}
               </button>
             )}
           </div>
         )}
         {status === 'offline' && (
-          <p className="chat-state" role="status">
-            <PlugIcon size={13} /> {t('Your workspace is offline. Messages can be sent once it is running again.')}
-          </p>
+          <div className="chat-state" role="status">
+            <PlugIcon size={13} />
+            <p>{neverConnected(state) ?? t('Your workspace is offline. Messages can be sent once it is running again.')}</p>
+          </div>
         )}
         {status === 'no-agent' && (
           <div className="chat-state" role="status">
             <AgentIcon size={14} />
-            <p>{t('No agent is connected yet. Connect one with your own account to chat with it.')}</p>
+            <p>{t("The chat works with your own AI, and you haven't connected one yet.")}</p>
             <button type="button" className="button button-small button-primary" onClick={onAgents}>
-              {t('Connect an agent')}
+              {t('Connect your AI')}
             </button>
           </div>
         )}
@@ -1567,7 +1868,7 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
             type="button"
             className="chat-attach"
             aria-label={t('Attach files')}
-            title={noWorkspace ? t('No workspace yet') : (uploadsWhy ?? t('Attach files: choose them, drop them on the chat, or paste a picture'))}
+            title={noWorkspace ? t('No AI yet') : (uploadsWhy ?? t('Attach files: choose them, drop them on the chat, or paste a picture'))}
             data-unavailable={uploadsWhy ? '' : undefined}
             disabled={blocked || files.length >= MAX_FILES}
             onClick={() => {
@@ -1599,11 +1900,11 @@ function ConversationView({ conversation, tileTitle, chat, builder, board, state
               status === 'getting-ready' && fresh
                 ? t('Getting {agent} ready…', { agent: AGENT_LABELS[fresh.agent] })
                 : status === 'no-workspace'
-                  ? t('No workspace yet')
+                  ? t('No AI yet')
                   : blocked
                   ? !online
-                    ? t('Workspace offline')
-                    : t('Connect an agent')
+                    ? neverConnected(state) ? t('No workspace yet') : t('Workspace offline')
+                    : t('Connect your AI')
                   : tileTitle !== null
                     ? t('Ask about {title}', { title: tileTitle })
                     : mode === 'assistant'
@@ -1702,6 +2003,17 @@ function RoutineLabel({ title }: { title: string }) {
   );
 }
 
+/** What a failed request offers; a function is null where it cannot be done now. */
+interface SendAgain {
+  again: (() => void) | null;
+  elsewhere: (() => void) | null;
+  /** The one other AI it would go to; null where the person chooses among several. */
+  elsewhereName: string | null;
+  /** The builder's: what it had changed before it failed is still there. */
+  changed: boolean;
+  busy: boolean;
+}
+
 interface MessageProps {
   message: ChatMessage;
   /** Puts a notice's suggestion into the input. */
@@ -1712,12 +2024,14 @@ interface MessageProps {
   unavailableAction?: { label: string; run: () => void } | null;
   /** On the last notice that another agent took over: the choice, while it is still open. */
   takeoverActions?: { label: string; run: () => void }[] | null;
+  /** On the notice of a request that failed, while nothing was answered since. */
+  sendAgain?: SendAgain | null;
   /** The suggestion went to the builder already. */
   passedOn: boolean;
   onPassOn?: () => void;
 }
 
-function Message({ message, onSuggest, waiting, onSignIn, unavailableAction, takeoverActions, passedOn, onPassOn }: MessageProps) {
+function Message({ message, onSuggest, waiting, onSignIn, unavailableAction, takeoverActions, sendAgain, passedOn, onPassOn }: MessageProps) {
   const time = fullTime(message.at);
   if (message.role === 'notice') {
     if (message.notice === 'conversation') {
@@ -1777,6 +2091,21 @@ function Message({ message, onSuggest, waiting, onSignIn, unavailableAction, tak
           <button type="button" className="button button-small" onClick={unavailableAction.run}>
             {unavailableAction.label}
           </button>
+        )}
+        {sendAgain && (
+          <div className="chat-notice-actions chat-again">
+            {sendAgain.changed && <p className="chat-again-note">{t('What the builder had changed by then is still there.')}</p>}
+            {sendAgain.again && (
+              <button type="button" className="button button-small button-primary" disabled={sendAgain.busy} onClick={sendAgain.again}>
+                {t('Send again')}
+              </button>
+            )}
+            {sendAgain.elsewhere && (
+              <button type="button" className="button button-small" disabled={sendAgain.busy} title={sendAgain.elsewhereName ? t('Sends it again to {agent}, which answers from then on', { agent: sendAgain.elsewhereName }) : undefined} onClick={sendAgain.elsewhere}>
+                {t('Use another AI')}
+              </button>
+            )}
+          </div>
         )}
         {message.notice === 'workspace' && message.textSaid?.code === 'workspace.handover_left' && (
           // What the workspace did not take, kept for a time.

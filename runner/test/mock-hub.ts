@@ -170,6 +170,9 @@
 //     another version than the one the result was made with (not_possible stays).
 //   - While a check is going the mock starts no other check of that agent; it does not hold chat runs
 //     back (the runner lets a chat run of a kind stop the check's run of that kind).
+//   - An assistant or routine run's trigger carries "notes": { "own", "read" }, whose notes it uses: own
+//     null for the board's chat, else the key of its tile or folder; read "all", or the keys of the
+//     tiles whose notes it may read too. The mock names the board's; PUT /mock/notes/:handle others.
 //   - Files attached to a message, the runner-facing side: an agent-run trigger of a message with files carries
 //     "attachments": [{ "id", "name", "size", "type" }]; GET /api/workspace/uploads/:id (workspace
 //     token, its own user's) streams the file, DELETE /api/workspace/uploads/:id deletes it; 404
@@ -241,7 +244,10 @@ import { projectRequestProblem } from '../../rules/project-request.ts';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { isModelName } from '../../rules/model-names.ts';
+import { checkFit, fitRuleOf, fitTiles, type FitRule } from '../../rules/fits.ts';
 import { askDigestPart, readAsk } from '../../rules/job-ask.ts';
+import { changedValues } from '../../rules/ask.ts';
+import { itemChangeOf } from '../../rules/item-change.ts';
 import { runTokenMay } from '../../rules/run-paths.ts';
 import { tileRunDigest } from '../../rules/tile-runs.ts';
 import { isSnapshotPath, playbookOf, SNAPSHOT_MAX_BYTES, SNAPSHOT_MAX_FILE_BYTES } from '../../rules/snapshot.ts';
@@ -274,6 +280,7 @@ export interface RefreshState {
   missingSecrets?: string[];
   /** When the script last ended its refresh window; left out when never. */
   windowEnded?: string;
+  retrying?: boolean;
 }
 
 export interface Trigger {
@@ -724,6 +731,13 @@ export interface UserState {
   /** The assistant's note at the top of Today (PUT /api/now-note), or null. */
   nowNote: { text: string; until: string; by: 'assistant' | 'routine'; at: string } | null;
   routines: Routine[];
+  /** What must fit (GET and POST /api/rules), as hub/src/shared/types.ts has FitRuleInfo; a test sets the rest of it. */
+  rules: { id: string; rule: FitRule; watched: boolean; on: boolean; tiles: { tile: string; title: string }[]; result: unknown; proposedRun: string | null; replaces: string | null }[];
+  /** Questions to other people (GET /api/workspace/asks), and whom the user may ask about a tile; a test sets them, a run prepares. */
+  asks: { asks: unknown[]; prepared: Record<string, unknown>[] };
+  /** The notes others show the user (GET /api/workspace/shown-notes); null while the run is not in the board's chat, which the hub refuses. */
+  shownNotes: unknown[] | null;
+  askPeople: Map<string, { people: { id: string; name: string; owner?: true; not?: 'no' | 'today' }[]; knows: boolean }>;
   /** The user's choices per agent; null fields mean the default. */
   models: Record<string, ModelSettings>;
   /** Routine runs started per day in the user's time zone. */
@@ -780,6 +794,8 @@ export interface UserState {
   separation: Record<string, SeparationRecord>;
   /** The levels for assistant runs and routines, and the one list of sites. */
   internet: { assistant: string; routine: string; sites: string[] };
+  /** Whose notes the assistant's runs use (the real hub names them by the run's chat): the board's, unless a test sets another's. */
+  notes: unknown;
   connects: Map<string, ConnectRecord>;
   connectStarts: number[];
   /** The push addresses, by widget. */
@@ -883,9 +899,10 @@ function newUser(id: string): UserState {
       messages: [], runs: new Map(), conversations: { assistant: newConversationState(), builder: newConversationState() },
       events: new Map(), partial: new Map(), suggestions: new Map(), next: new Map(), routineRuns: new Map(), idleTimers: new Map(),
     },
-    now: [], tileLines: new Map(), todayLines: [], nowNote: null, routines: [], routineDay: { date: '', count: 0 }, timezone: null, connects: new Map(), connectStarts: [], push: new Map(),
+    now: [], tileLines: new Map(), todayLines: [], nowNote: null, routines: [], rules: [], asks: { asks: [], prepared: [] }, shownNotes: [], askPeople: new Map(), routineDay: { date: '', count: 0 }, timezone: null, connects: new Map(), connectStarts: [], push: new Map(),
     unprotectedReports: 0, secretsUnprotected: false, checks: new Map(), separation: {},
     internet: { assistant: 'search', routine: 'off', sites: [] },
+    notes: { own: null, read: 'all' },
     jobs: new Map(), jobRequests: [], routineRunAsks: [], tells: [], tellChannels: [], arrangeSummary: null, arrangeOrders: [], arrangeAnswer: null, dbPending: new Map(), dbAnswers: [], assistantReports: [],
     projects: { record: [], requests: [], state: [] },
     offers: new Map(), offerUploads: [], tileRuns: new Map(), tileRunUploads: [], sites: { draft: new Map(), published: new Map() }, offerChecks: [], offerCheckProject: null, offerCards: new Map(), publishes: new Map(), publishDone: [], exports: new Map(),
@@ -1225,6 +1242,17 @@ export class MockHub {
   readonly seen: Array<{ method: string; path: string; by: 'run' | 'workspace' | 'none' }> = [];
   /** What POST /api/workspace/routines/run answers to a body; a run started, unless a test says otherwise. */
   routineRunAnswer: ((body: unknown) => { status: number; body: unknown } | null) | null = null;
+  /** The refusal of `bin/board data undo` for a widget; undone, unless a test says otherwise. */
+  undoAnswer: ((widget: string) => { status: number; code: string } | null) | null = null;
+  /** What `bin/board data propose` handed over, in order. */
+  readonly proposed: Array<{ run: string; widget: unknown; base: unknown; from: unknown; data: unknown }> = [];
+  /** The answer to `bin/board data propose`: kept, with nothing it can tell of, unless a test says otherwise. */
+  proposeAnswer: ((widget: string) => { status: number; body: unknown }) | null = null;
+
+  /** What the runner said of files that a tile's own reader read: for the page by the reading's id, for a run by the run's. */
+  readonly intakes: Array<{ id: string | null; run: string | null; body: Record<string, unknown> }> = [];
+  /** The answer to one: taken, or for a run kept as a proposal, unless a test says otherwise. */
+  intakeAnswer: ((body: Record<string, unknown>) => { status: number; body: unknown } | null) | null = null;
 
   private async handle(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', 'http://hub');
@@ -1403,12 +1431,19 @@ export class MockHub {
       // Every path the hub was asked for, for tests in real containers.
       return this.json(res, 200, { seen: this.seen.filter((r) => !r.path.startsWith('/mock/')) });
     }
+    // What the runner said of files a tile's own reader read, for tests in real containers.
+    if (path === '/mock/intakes' && method === 'GET') return this.json(res, 200, { intakes: this.intakes });
     if ((m = /^\/mock\/internet\/([^/]+)$/.exec(path)) && method === 'PUT') {
       // The user's levels ("assistant", "routine") and sites, as PUT /api/models sets them.
       const body = (await this.body(req)) as { assistant?: string; routine?: string; sites?: string[] };
       const u = this.user(m[1] ?? '');
       u.internet = { assistant: body.assistant ?? u.internet.assistant, routine: body.routine ?? u.internet.routine, sites: body.sites ?? u.internet.sites };
       return this.json(res, 200, { ok: true, internet: u.internet });
+    }
+    if ((m = /^\/mock\/notes\/([^/]+)$/.exec(path)) && method === 'PUT') {
+      // Whose notes the assistant's next runs use: { own, read }, as the hub names a tile's chat.
+      this.user(m[1] ?? '').notes = await this.body(req);
+      return this.json(res, 200, { ok: true });
     }
     if ((m = /^\/mock\/projects\/([^/]+)\/approve\/([^/]+)$/.exec(path)) && method === 'POST') {
       // The person's yes, as the hub sends it: the request's own row, answered on its own path.
@@ -1578,8 +1613,8 @@ export class MockHub {
       const outcome: TriggerOutcome = {
         trigger: pending.trigger, ok: body.ok, message: (body.message as string | undefined) ?? '',
         ...(extra.messageSaid !== undefined ? { messageSaid: extra.messageSaid } : {}),
-        // Only a library-take names the widget it made.
-        ...(pending.trigger.type === 'library-take' && typeof extra.widget === 'string' && WIDGET_NAME.test(extra.widget) ? { widget: extra.widget } : {}),
+        // Only what puts a tile on the board names the widget it made.
+        ...((pending.trigger.type === 'library-take' || pending.trigger.type === 'memory-tile') && typeof extra.widget === 'string' && WIDGET_NAME.test(extra.widget) ? { widget: extra.widget } : {}),
         ...(pending.trigger.type === 'library-update-check' && extra.tile !== undefined ? { tile: extra.tile } : {}),
       };
       user.outcomes.push(outcome);
@@ -2111,7 +2146,7 @@ export class MockHub {
     if (run.routine) extra.routine = run.routine;
     if (suggestion) extra.suggestion = { request: suggestion };
     const next = user.chat.next.get(run.id);
-    if (next && end.ok && run.origin === 'chat') extra.next = next;
+    if (next && end.ok) extra.next = next;
     if (end.model) extra.model = end.model;
     // A quiet routine with nothing to tell leaves no message.
     // A quiet routine's failure shows only in the routines panel.
@@ -2322,8 +2357,8 @@ export class MockHub {
       this.json(res, 200, { ok: true });
       return true;
     }
-    // ---- the runner's answers about a table and the kept originals, and what holds
-    if ((m = /^\/api\/workspace\/(kept-answers|assistant-answers)\/([^/]+)$/.exec(path)) && method === 'POST') {
+    // ---- the runner's answers about a table, the kept originals and the notes, and what holds
+    if ((m = /^\/api\/workspace\/(kept-answers|assistant-answers|notes-answers)\/([^/]+)$/.exec(path)) && method === 'POST') {
       const id = decodeURIComponent(m[2] ?? '');
       const body = (await this.body(req, 256 * 1024)) as Record<string, unknown>;
       if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ApiError(400, 'invalid_body', 'an answer is an object');
@@ -3069,6 +3104,7 @@ export class MockHub {
       const level = own ?? (run.origin === 'routine' ? user.internet.routine : user.internet.assistant);
       trigger.internet = level;
       if (level === 'sites') trigger.sites = [...user.internet.sites];
+      trigger.notes = user.notes;
     }
     // The setting for this kind of run, else the default.
     const chosen = this.modelFor(user, run.agent, run.origin === 'routine' ? 'routine' : run.mode);
@@ -3087,12 +3123,12 @@ export class MockHub {
 
   /**
    * What a run's token may do: the hub's list (runTokenMay, rules/run-paths.ts), and, standing in for
-   * the hub's routes, a run's own paths (suggestion, next, tell, arrange) only for that run.
+   * the hub's routes, a run's own paths (suggestion, next, tell, asks, arrange, undo, propose) only for that run.
    */
   private runTokenAllows(method: string, path: string, run: string, user: UserState): boolean {
     const kind = this.isRoutineRun(user, run) ? 'routine' : user.chat.runs.get(run)?.mode === 'builder' ? 'builder' : 'assistant';
     if (!runTokenMay(kind, method, path)) return false;
-    const own = /^\/api\/workspace\/runs\/([^/]+)\/(?:suggestion|next|tell|arrange)$/.exec(path);
+    const own = /^\/api\/workspace\/runs\/([^/]+)\/(?:suggestion|next|tell|asks|arrange|undo|propose)$/.exec(path);
     return !own || decodeURIComponent(own[1] ?? '') === run;
   }
 
@@ -3116,16 +3152,49 @@ export class MockHub {
       return true;
     }
 
-    // ---- the next steps under a run's answer (bin/board suggest), with the run's own token; a routine's are not shown
+    // ---- the next steps under a run's answer (bin/board suggest), with the run's own token; for a routine's, where else its answer goes
     if ((m = /^\/api\/workspace\/runs\/([^/]+)\/next$/.exec(path)) && method === 'POST') {
       const run = user.chat.runs.get(decodeURIComponent(m[1] ?? ''));
       if (!run) throw new ApiError(404, 'unknown_run', 'No such run');
       if (run.status !== 'running') throw new ApiError(409, 'run_ended', 'This run has ended');
       const { texts } = (await this.body(req, 4096)) as { texts?: unknown };
       if (!Array.isArray(texts) || texts.length < 1 || texts.length > 3 || !texts.every((t) => typeof t === 'string' && t.length > 0 && [...t].length <= 80)) throw new ApiError(400, 'invalid_suggestion', 'one to three texts of at most 80 characters');
-      if (run.origin === 'routine') return (this.json(res, 200, { shown: false, reason: 'routine' }), true);
       user.chat.next.set(run.id, texts as string[]); // a second replaces the first
-      this.json(res, 200, { shown: true });
+      this.json(res, 200, { shown: true, ...(run.origin === 'routine' && user.tellChannels.length > 0 ? { also: user.tellChannels } : {}) });
+      return true;
+    }
+
+    // ---- "undo that" (bin/board data undo), an assistant's chat run only; the mock answers with undoAnswer
+    if ((m = /^\/api\/workspace\/runs\/([^/]+)\/undo$/.exec(path)) && method === 'POST') {
+      const run = user.chat.runs.get(decodeURIComponent(m[1] ?? ''));
+      if (!run) throw new ApiError(404, 'unknown_run', 'No such run');
+      if (run.origin === 'routine') throw new ApiError(403, 'token_not_allowed', 'A run token cannot use this path');
+      const { widget } = (await this.body(req, 4096)) as { widget?: unknown };
+      const refused = this.undoAnswer?.(String(widget));
+      if (refused) throw new ApiError(refused.status, refused.code, 'nothing was undone');
+      this.json(res, 200, { updatedAt: new Date().toISOString(), by: null });
+      return true;
+    }
+
+    // ---- new contents for the person to take over (bin/board data propose), an assistant's run only; the mock answers with proposeAnswer
+    if ((m = /^\/api\/workspace\/runs\/([^/]+)\/propose$/.exec(path)) && method === 'POST') {
+      const run = user.chat.runs.get(decodeURIComponent(m[1] ?? ''));
+      if (!run) throw new ApiError(404, 'unknown_run', 'No such run');
+      const { widget, base, from, data } = (await this.body(req, 2 * 1024 * 1024)) as { widget?: unknown; base?: unknown; from?: unknown; data?: unknown };
+      this.proposed.push({ run: run.id, widget, base, from, data });
+      const answer = this.proposeAnswer?.(String(widget)) ?? { status: 201, body: { id: this.proposed.length, changes: null, replaced: 0, channel: null } };
+      this.json(res, answer.status, answer.body);
+      return true;
+    }
+
+    // ---- what a tile's own reader read (the runner's word, with the workspace token): for the page, or for a run
+    if ((m = /^\/api\/workspace\/(?:intakes\/([^/]+)|runs\/([^/]+)\/intake)$/.exec(path)) && method === 'POST') {
+      if (who.via !== 'token') throw new ApiError(403, 'token_not_allowed', 'Only the runner says what a tile read in a file');
+      const body = (await this.body(req, 2 * 1024 * 1024)) as Record<string, unknown>;
+      const [id, of] = [m[1] === undefined ? null : decodeURIComponent(m[1]), m[2] === undefined ? null : decodeURIComponent(m[2])];
+      this.intakes.push({ id, run: of, body });
+      const answer = this.intakeAnswer?.(body) ?? (of === null ? { status: 200, body: { ok: true } } : { status: 201, body: { id: this.intakes.length, changes: null, replaced: 0, channel: null } });
+      this.json(res, answer.status, answer.body);
       return true;
     }
 
@@ -3219,6 +3288,66 @@ export class MockHub {
       return true;
     }
 
+    // ---- what must fit: the hub's own check of a rule (rules/fits.ts) against the user's data
+    if (path === '/api/rules' && method === 'GET') {
+      this.json(res, 200, { rules: user.rules });
+      return true;
+    }
+    if (path === '/api/rules' && method === 'POST') {
+      const body = (await this.body(req, 8 * 1024)) as { rule?: unknown; replaces?: unknown };
+      const read = fitRuleOf(body.rule);
+      if ('error' in read) throw new ApiError(400, 'invalid_rule', read.error);
+      const replaces = typeof body.replaces === 'string' ? body.replaces : null;
+      if (replaces !== null && !user.rules.some((r) => r.id === replaces)) throw new ApiError(404, 'unknown_rule', 'there is no such rule');
+      const { rule } = read;
+      const found = checkFit(rule, (tile) => user.data.get(tile)?.data ?? null, Date.now(), this.zoneOf(user));
+      if (!found.can) throw new ApiError(409, 'rule_unchecked', `this rule cannot be checked: ${found.why} "${found.name}" of "${found.tile}"`);
+      const { keys: _, ...result } = found;
+      const made = { id: `f_${randomUUID().slice(0, 8)}`, rule, watched: false, on: true, tiles: fitTiles(rule).map((tile) => ({ tile, title: tile })), result, proposedRun: null, replaces };
+      user.rules.push(made);
+      this.json(res, 201, made);
+      return true;
+    }
+
+    // ---- questions to other people: read, and prepared by a run; nothing here sends one
+    if (path === '/api/workspace/asks' && method === 'GET') {
+      this.json(res, 200, user.asks);
+      return true;
+    }
+    if (path === '/api/workspace/shown-notes' && method === 'GET') {
+      if (user.shownNotes === null) throw new ApiError(403, 'board_chat_only', 'only the assistant in the chat of the board reads what others show of their notes');
+      this.json(res, 200, { from: user.shownNotes });
+      return true;
+    }
+    if ((m = /^\/api\/workspace\/asks\/people\/([^/]+(?:\/[^/]+)?)$/.exec(path)) && method === 'GET') {
+      const whom = user.askPeople.get(m[1]!.includes('/') ? `@${m[1]}` : m[1]!);
+      if (!whom) throw new ApiError(404, 'not_found', 'there is no such question or tile for you');
+      this.json(res, 200, whom);
+      return true;
+    }
+    if ((m = /^\/api\/workspace\/runs\/([^/]+)\/asks$/.exec(path)) && method === 'POST') {
+      const body = (await this.body(req, 16 * 1024)) as { widget?: string; text?: string; answers?: string[]; to?: 'everyone' | string[]; need?: number; until?: string; change?: unknown };
+      const whom = user.askPeople.get(body.widget ?? '');
+      if (!whom) throw new ApiError(404, 'not_found', 'there is no such question or tile for you');
+      if (/https?:|@\w/.test(body.text ?? '')) throw new ApiError(400, 'ask_link', 'a question and its answers may not hold a web or mail address, a @name or a /command');
+      const people = body.to === 'everyone' ? whom.people.filter((one) => !one.not) : (body.to ?? []).map((who) => {
+        const found = whom.people.find((one) => one.id === who || one.name.toLowerCase() === who.toLowerCase());
+        if (!found) throw new ApiError(400, 'unknown_person', `nobody called ${JSON.stringify(who)} can be asked about this tile`);
+        if (found.not === 'no') throw new ApiError(409, 'cannot_ask', `${JSON.stringify(who)} cannot be asked`);
+        return found;
+      });
+      const read = body.change === undefined ? null : itemChangeOf(body.change, ['$name', '$person', '$today']);
+      if (read && 'error' in read) throw new ApiError(400, 'ask_change', `what the first yes is to enter is not one small change of this tile: ${read.error}`);
+      const made = {
+        id: `pa_${randomUUID().slice(0, 16)}`, ref: body.widget, title: body.widget, text: body.text, answers: body.answers ?? ['Yes', 'No'], need: body.need ?? 1, until: body.until ?? null, people,
+        ...(read ? { change: { list: read.change.list, id: read.change.id, item: read.change.id, values: changedValues(read.change) } } : {}),
+        run: decodeURIComponent(m[1]!), routine: null, at: new Date().toISOString(), ask: null,
+      };
+      user.asks.prepared.push(made);
+      this.json(res, 201, made);
+      return true;
+    }
+
     // ---- routines
     if (path === '/api/routines' && method === 'GET') {
       this.json(res, 200, { routines: user.routines, runsToday: this.runsToday(user), dailyLimit: this.opts.dailyLimit, timezone: this.zoneOf(user) });
@@ -3294,9 +3423,9 @@ export class MockHub {
     if (!a) return null;
     const label = AGENT_LABELS[agent] ?? agent;
     if (a.signedInUntil && Date.parse(a.signedInUntil) <= Date.now()) {
-      return { message: `The time you chose for ${label} is up. Sign in again in Settings, Agent sign-in to use it.`, skipped: `Skipped: the time you chose for ${label} was up.` };
+      return { message: `The time you chose for ${label} is up. Sign in again in Settings, Your AI, to use it.`, skipped: `Skipped: the time you chose for ${label} was up.` };
     }
-    if (this.pausedNow(a)) return { message: `${label} is paused. Resume it in Settings, Agent sign-in to use it again.`, skipped: `Skipped: ${label} was paused.` };
+    if (this.pausedNow(a)) return { message: `${label} is paused. Resume it in Settings, Your AI, to use it again.`, skipped: `Skipped: ${label} was paused.` };
     return null;
   }
 

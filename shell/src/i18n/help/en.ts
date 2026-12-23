@@ -11,6 +11,8 @@ import { settingsPlace as at } from '../../settings-place.ts';
 
 const p = (...paragraphs: (string | false | null | undefined)[]) => paragraphs.filter(Boolean).join('\n\n');
 const list = (...items: (string | false | null | undefined)[]) => items.filter(Boolean).map((item) => `- ${item}`).join('\n');
+/** A heading on a part's page, with its address there (`/help/tiles#files`): the same in both languages, and never changed when its words are. */
+const h = (id: string, title: string) => `# ${title} {#${id}}`;
 
 /** "Telegram", "mail", "Telegram or mail": the ways a server may reach a person, by what is known of them. */
 /** Two ways or one, joined by `word`. */
@@ -37,48 +39,87 @@ export const helpEn: HelpWriter = (f) => {
   const someChannel = f.telegram !== false || f.mail !== false;
   const channelsKnown = f.telegram !== null && f.mail !== null;
   return {
-    lead: `What you can do with your board${f.app ? ` on ${app}` : ''}, part by part. Each part has an address of its own, so you can send someone a link to it.`,
+    lead: `Your board${f.app ? ` on ${app}` : ''} in short. Each topic has a page of its own with everything about it.`,
+    groups: { board: 'Your board', day: 'Your day and your assistant', others: 'With others', account: 'Account and server' },
     parts: {
       tiles: {
         title: 'Tiles',
+        short: list(
+          'A tile is a small app on your board, such as a list, a calendar or the weather.',
+          `${b('+')} at the top of the board adds one.`,
+          `Its title opens it. ${b(t('More'))} (…) changes it, shares it or takes it off the board.`,
+          `${b(t('Undo'))} and ${b(t('History'))} bring back what was there before.`,
+        ),
         body: p(
           'Your board is made of tiles. A tile is a small app of its own on the board: a list, a calendar, the weather, whatever you need. It keeps its data on the server, so it is there on every device you sign in on.',
-          'A tile comes onto your board in one of these ways:',
+          h('adding', 'Adding a tile'),
+          `${b('+')} at the top of your board, beside the bell, adds a tile. It has every way to one:`,
           list(
-            `you ask the builder for it in the ${b(t('Chat'))};`,
-            `you take one from the ${b(t('Gallery'))};`,
-            'you put a tile that someone shares with you on your board.',
+            `${b(t('Ready-made'))} opens the gallery, where you take one;`,
+            `${b(t('Describe it'))} opens the ${b(t('Chat'))} at the builder, which makes the tile you ask for;`,
+            `${b(t('Shared with me'))} shows the tiles that others share with you;`,
+            `${b(t('Taken off the board'))} lists your own tiles that are not on the board now, each with a button that puts it back.`,
           ),
-          `A tile’s buttons are at the right of its title bar: the corners icon, the arrow and ${b(t('More'))} (…). They show while the pointer is over the tile or the keyboard is in it; on a phone the arrow and ${b(t('More'))} (…) are always there. ${b(t('More'))} (…) says how current the tile is and who sees it, as its title’s tooltip does, and holds ${b(t('Share'))}, which shares it, and its ${b(t('History'))}, at whose end is its ${b(t('Push address'))}, through which another program can send it data.`,
+          'The board then scrolls to the new tile, which has a frame around it for some seconds.',
+          h('buttons', 'The buttons of a tile'),
+          `A tile’s buttons are at the right of its title bar: the corners icon, the arrow and ${b(t('More'))} (…). They show while the pointer is over the tile or the keyboard is in it; on a phone the arrow and ${b(t('More'))} (…) are always there. ${b(t('More'))} (…) says how current the tile is and who sees it, as its title’s tooltip does, and holds ${b(t('Share'))}, which shares it, and its ${b(t('History'))}, at whose end is its ${b(t('Push address'))}, through which another program can send it data. In a long menu, what you seldom need is behind ${b(t('More…'))} at its end.`,
+          `${b(t('Change this tile…'))} there begins a message to the builder about this tile, and you write what should be different. ${b(t('Take off the board'))} takes the tile off and deletes nothing: ${b(t('Undo'))}, for some seconds at the foot of the screen, puts it back where it was, and after that ${b(t('Taken off the board'))} under ${b('+')} brings it back to a free place. To remove a tile for good, ask the builder. On a board that the server keeps without a workspace, ${b(t('Remove'))} in that list does it: its data is kept for 7 days, and ${b(t('History'))} can bring it back (${b(t('Bring back'))}).`,
+          h('cover', 'The cover and the opened tile'),
           'At rest a tile is its cover: what matters most, such as a figure or the first three items of a list, and at most one thing to do there, such as ticking an item off. Its title opens the tile over the board with all it has: the whole list, the fields to add something, its settings. Escape, the close button or the browser’s Back closes it again; on a phone the opened tile fills the screen, and its back arrow closes it.',
           `On a phone held upright, where the tiles stand in one column, a tile at rest is as high as what it shows, up to its height on a wide screen; one whose content goes on below fades out at its foot and shows ${b(t('More'))}, which opens it.`,
-          `The arrow at the end of a tile’s bar, after ${b(t('More'))} (…), collapses the tile to its title bar, and opens it again. A tile with nothing to show, such as an empty list, is collapsed by itself until it has something, unless it says something under its title, such as a failed refresh; its bar then says ${b(t('Nothing yet'))} after its title, which a tile you collapsed does not. What you choose stays: collapsed also when it has something, or open also while it is empty, on every device you sign in on; when your choice is what the tile would be by itself, it follows its content again. On a wide screen what stands below a collapsed tile moves up meanwhile, and goes back when you open it; its place on the board stays. A press on a collapsed tile’s title opens it as usual, and an empty tile opened says so near the top of its sheet. While you arrange on a wide screen, every tile shows its full size (on a phone, every tile is its bar), and while your workspace is offline the arrow cannot change it.`,
           `On a larger screen, ${b(t('Full screen'))} in an opened tile’s head makes it as large as the window, and the same button or Escape gives it its normal size again; the corners icon in a tile’s bar opens it so straight away.`,
-          `${b(t('History'))} lists every saved version of the tile. ${b(t('Restore'))} brings an earlier one back as a new version; the tile’s data stays as it is.`,
+          h('collapsing', 'Collapsing a tile'),
+          `The arrow at the end of a tile’s bar, after ${b(t('More'))} (…), collapses the tile to its title bar, and opens it again. A tile with nothing to show, such as an empty list, is collapsed by itself until it has something, unless it says something under its title, such as a failed refresh; its bar then says ${b(t('Nothing yet'))} after its title, which a tile you collapsed does not. What you choose stays: collapsed also when it has something, or open also while it is empty, on every device you sign in on; when your choice is what the tile would be by itself, it follows its content again. On a wide screen what stands below a collapsed tile moves up meanwhile, and goes back when you open it; its place on the board stays. A press on a collapsed tile’s title opens it as usual, and an empty tile opened says so near the top of its sheet. While you arrange on a wide screen, every tile shows its full size (on a phone, every tile is its bar), and while your workspace is offline the arrow cannot change it.`,
+          h('offline', 'While the network is away'),
+          'What you change in a tile while the network is away, such as ticking items off in a shop, stays: a line under the tile’s title says that it is waiting, and it is saved as soon as the network is back, together with what others changed meanwhile. Keep the page open until the line is gone.',
+          h('history', 'History and undo'),
+          `${b(t('History'))} has two parts. ${b(t('Contents'))} says what was in the tile before its last changes, when they were made and by whom, and ${b(t('Put this back'))} puts it back, also while your workspace is offline; only you see this. It is kept for 30 days, at most 20 changes of a tile; ${b(t('Delete earlier contents'))} deletes it sooner. ${b(t('How it is built'))} lists every saved version of the tile: ${b(t('Restore'))} brings an earlier one back as a new version; the tile’s data stays as it is.`,
+          `When the assistant, a routine or the builder changed what is in a tile, its answer in the chat says what, and ${b(t('Undo'))} under it puts back what was there, as long as nothing else changed the tile since. You can also just tell the assistant to undo it, on your phone for instance.`,
+          h('files', 'Files'),
+          `${b(t('Add from a file…'))} in a tile’s ${b(t('More'))} menu, or a file dropped on the tile, opens its chat with the file attached; you send it. A tile that knows the kind of file, such as a duty roster that comes every month, reads it by itself, without the assistant. What was read in a file, a picture or a web page is not in the tile until you say so: a card says what would change, and first of all what was not known. ${b(t('Look#at'))} shows the tile with the change, ${b(t('Take it over'))} puts it in, and ${b(t('Undo'))} takes it out again. It waits for 14 days.`,
+          h('set-up', 'Fresh data and set-up'),
           'Some tiles fetch fresh data by themselves, with a small program of their own that runs in your workspace, and say when they were last updated.',
           `A tile that needs something from you first, such as a sign-in to a service or a first import, shows its ${b(t('Set-up'))} in its place: its steps in order, what is done, and a button for the next one. Nothing starts until you press it. When every step is done, the tile shows itself; ${b(t('Show the tile'))} shows it earlier, and ${b(t('Set-up'))} in its ${b(t('More'))} menu brings the steps back.`,
+          h('shared', 'Tiles that others share with you'),
           `A tile that someone else shares with you shows their name in its title bar. Press it once before you use it (${b(t('Press to use'))}).`,
         ),
+        clips: {
+          files: {
+            name: 'file',
+            about:
+              'A clip without sound: a spreadsheet with next month’s duties is dropped on the tile “Duty roster”. A window shows what would change, and once that is taken over, the month is in the tile.',
+          },
+        },
         see: ['chats', 'gallery', 'sharing', 'arranging'],
       },
       gallery: {
         title: 'The gallery',
+        short: list(
+          `${b('+')}, then ${b(t('Ready-made'))}, shows tiles to take, live with made-up data.`,
+          `${b(t('Try it'))} lets you use one first, and ${b(t('Add to my board'))} gives you a copy of your own.`,
+          `Something missing? ${b('+')}, then ${b(t('Describe it'))}, has the builder make it.`,
+        ),
         body: p(
-          `The gallery holds tiles to take and ideas to ask the builder for. Open it with ${b(t('Gallery'))} in the account menu at the top of your board. Every tile there shows itself, live, with made-up example data, never anybody’s own. Under ${b(t('Show'))} you choose what you see:`,
+          `The gallery holds tiles to take and ideas to ask the builder for. Open it with ${b(t('Ready-made'))} under ${b('+')} at the top of your board. Every tile there shows itself, live, with made-up example data, never anybody’s own. Under ${b(t('Show'))} you choose what you see:`,
           list(
             `${b(t('Starters'))} come with ${theApp} and work without an account, a key or a secret.`,
             `${b(t('From people here'))}: tiles that people on ${app} offered to each other.`,
             `${b(t('From galleries'))}: tiles that people gave to everyone. Someone outside this server wrote them; each one says which gallery it comes from.`,
             `${b(t('Ideas'))}: things the builder can make for you. ${b(t('Ask for this'))} puts the idea into the builder’s chat, and nothing is sent until you send it.`,
           ),
-          `Not sure where to start? ${b(t('First steps'))} on your board begins with two questions: who uses your board, and what it should help with. From your answers it suggests a few starters; the ones you tick go onto your board with one press, each empty and ready for your own entries. The answers stay on your page and are not kept. ${b(t('Skip'))} hides that step in this browser; on an empty board ${b(t('Suggest tiles'))} brings it back, and so does the line at the top of the gallery.`,
-          `${b(t('Try it'))} lets you use a tile in the gallery before you take it; nothing you do there is kept. ${b(t('Add to my board'))} puts a copy on your board. ${b(t('Start from this'))} does the same and opens the builder’s chat with a request to change your copy, for you to finish and send. Your copy is yours: it does not change by itself when its maker changes theirs.`,
-          `When what you took has a newer version, its card in the gallery says so beside “On your board”, and the tile’s ${b(t('More'))} menu offers the update; your board itself does not show it. Before you say yes, the page says what changes: the page of the tile, each script that comes, changes or goes (another person’s script shown in full, as at a take), secrets it newly asks for, the sites its scripts newly contact, a project it sets up or changes, and a newer form of its data. The update keeps the tile’s name, its place, its data, its secrets and who it is shared with. If you or the builder changed the tile since you took it, the page says so: the update replaces those changes, and the tile’s ${b(t('History'))} keeps them. A tile whose record of where it came from was removed cannot be updated.`,
+          h('start', 'Where to start'),
+          `Not sure where to start? ${b(t('First steps'))} on your board begins with two questions: who uses your board, and what it should help with. From your answers it suggests a few starters; the ones you tick go onto your board with one press, each empty and ready for your own entries. They need no AI. While the server still sets up your workspace, you can choose already, and your tiles come by themselves when it is ready. The answers stay on your page and are not kept. ${b(t('Skip'))} hides that step in this browser; on an empty board ${b(t('Suggest tiles'))} brings it back, and so does the line at the top of the gallery.`,
+          h('taking', 'Taking a tile'),
+          `${b(t('Try it'))} opens a tile in the gallery so that you can use it before you take it; nothing you do there is kept. ${b(t('Add to my board'))} puts a copy on your board. ${b(t('Start from this'))} does the same and opens the builder’s chat with a request to change your copy, for you to finish and send. Your copy is yours: it does not change by itself when its maker changes theirs.`,
           'Before you take a tile that someone else made, the page says who wrote it and that a tile’s page can pass on what you put into it. If it brings a script, a small program that runs in your workspace, the page shows the script in full and what it contacts: read it before you take it. A tile with a script cannot be taken onto a board that has no workspace.',
-          `On a server where anyone can sign up, someone without an account can look through its gallery too, from ${b(t('See what you can build'))} on the sign-in page: the starters and the tiles of the galleries it follows, each live with made-up data. ${b(t('Sign up to take it'))} leads to the sign-up, and afterwards your gallery shows the tile you chose; you add it to your board yourself.`,
-          `On a board without a workspace, the card of a tile with a script or a project says ${b(t('Needs your workspace'))}, and in place of ${b(t('Add to my board'))} it has ${b(t('Get a workspace first'))}, which leads to the way to one in ${b(t('First steps'))}.`,
-          `A tile from the gallery shared with everyone can bring instructions for your assistant, reviewed there. Before you take it, the page shows their whole text and what they reach; your assistant follows them only if you tick ${b(t('Let my assistant follow these instructions.'))}, and without the tick the tile comes with them switched off. An update that changes them shows what changes and asks again. If the builder changes them, they are your own from then on. When the gallery takes the tile away, or an administrator of this server hides it, they are switched off by themselves. Tiles from this server’s gallery or from other galleries come without such instructions.`,
+          `On a board without a workspace, the card of a tile with a script or a project says ${b(t('Needs your workspace'))}, and in place of ${b(t('Add to my board'))} it has ${b(t('Get a workspace first'))}, which leads to the way to one.`,
           'A tile that runs a project of packages, from this server or from a gallery, shows it before you take it: the packages from PyPI that will be installed, the hosts its code may reach, and what its maker or the gallery says it is for. Taking it sets the project up in your workspace first, after your yes to exactly that, and the tile follows; if either fails, nothing of it stays. A project from a gallery comes from that gallery, as its maintainers took it, never from the tile. Such a tile needs a workspace with separate users.',
+          `A tile from the gallery shared with everyone can bring instructions for your assistant, reviewed there. Before you take it, the page shows their whole text and what they reach; your assistant follows them only if you tick ${b(t('Let my assistant follow these instructions.'))}, and without the tick the tile comes with them switched off. An update that changes them shows what changes and asks again. If the builder changes them, they are your own from then on. When the gallery takes the tile away, or an administrator of this server hides it, they are switched off by themselves. Tiles from this server’s gallery or from other galleries come without such instructions.`,
+          h('updates', 'A newer version'),
+          `When what you took has a newer version, its card in the gallery says so beside “On your board”, and the tile’s ${b(t('More'))} menu offers the update; your board itself does not show it. Before you say yes, the page says what changes: the page of the tile, each script that comes, changes or goes (another person’s script shown in full, as at a take), secrets it newly asks for, the sites its scripts newly contact, a project it sets up or changes, and a newer form of its data. The update keeps the tile’s name, its place, its data, its secrets and who it is shared with. If you or the builder changed the tile since you took it, the page says so: the update replaces those changes, and the tile’s ${b(t('History'))} keeps them. A tile whose record of where it came from was removed cannot be updated.`,
+          h('visitors', 'Without an account'),
+          `On a server where anyone can sign up, someone without an account can look through its gallery too, from ${b(t('See what you can build'))} on the sign-in page: the starters and the tiles of the galleries it follows, each live with made-up data. ${b(t('Sign up to take it'))} leads to the sign-up, and afterwards your gallery shows the tile you chose; you add it to your board yourself. Three starters to try stand under the sign-in form too.`,
+          h('offering', 'Letting others take a copy of yours'),
           `To let others take a copy of a tile of yours, ask the builder for it in its chat, in your own words, such as “put my weather tile into the gallery”. It makes a copy with made-up example data in place of yours and nothing personal, and the next step stands under its answer: the copy, live and file by file, your consent with its full text, and ${b(t('Offer it here'))}, which puts it into this server’s gallery: everyone with an account on ${app} can see it and take a copy. Nothing is offered without that press of yours; the builder cannot do it. The tile’s ${b(t('Share'))} dialog shows the same steps under ${b(t('Copies for others'))}: there ${b(t('Ask the builder to make it'))} sends the builder that request for you, and ${b(t('Withdraw'))} takes the tile out of the gallery again; copies others took stay with them. Your own card in the gallery has ${b(t('Copies for others'))} too, which opens the same place. When the builder changes a tile of yours that is in the gallery, a line under its answer says so, and ${b(t('Make a new copy'))} asks it for one (the dialog says the same). The new version is then one step, under the builder’s answer and in the dialog alike: what changed since the version you offered, in words, your consent again, and one button that offers it here and, if your last version went to the gallery for everyone, proposes it there too with last time’s card. Copies others took keep their version until they say yes to the new one.`,
           f.galleryProposals === true
             ? `The third step, ${b(t('In the gallery for everyone'))}, proposes it to the gallery that every server of this product can follow. Its card is filled in from your tile and your name; ${b(t('Propose it for everyone'))}, after a consent of its own, proposes exactly the copy in this server’s gallery. Nothing leaves this server until its administrator has looked at it and sent it; the proposal then names you by your handle on this server, publicly. The step says where it stands: waiting, proposed at the gallery with a link, in the gallery, or not taken. While it waits, ${b(t('Take it back'))} takes it back, also on your card in the gallery; once that gallery has taken it, it cannot be taken back. A new version proposed while the last proposal has not ended takes its place; your notices say how a proposal ended, and when one could not be sent because that gallery has the version already.`
@@ -88,36 +129,71 @@ export const helpEn: HelpWriter = (f) => {
           f.galleryProposals !== false &&
             'A tile that runs a project of packages of your workspace takes the project along when the gallery for everyone does not have it with the same packages and hosts: your yes gives its packages, its hosts and what you say it is for to everyone too. When that gallery has it already, only the tile goes.',
         ),
+        clips: {
+          start: {
+            name: 'start',
+            about:
+              'A clip without sound: on a new board, two answers bring three tiles, and a look is chosen. Then an AI is connected, and the first request to it, for the weather, becomes a tile.',
+          },
+        },
         see: ['tiles'],
       },
       arranging: {
         title: 'Arranging the board',
+        short: list(
+          `${b(t('Arrange'))} in the account menu lets you move tiles and change their size.`,
+          'On a phone, each tile then has two arrows that move it up or down.',
+          `Everything is saved as you go. ${b(t('Done'))} ends it.`,
+        ),
         body: p(
-          `${b(t('Arrange'))}, in the account menu at the top of your board, lets you move tiles, change their size, take them off the board and put them back. Drag a tile to move it, and its corner to change its size; on a touch screen, hold a tile a moment, then drag it. ${b(t('Close gaps'))} moves every tile up as far as it goes, for example after you took a tile off at the top; columns and sizes stay as they are. Everything is saved as you go; ${b(t('Done'))} ends arranging.`,
-          `On a narrow screen, such as a phone held upright, the tiles stand in one column. There ${b(t('Arrange'))} shows every tile and folder as its bar, so that the whole order fits on a screen or two, with buttons on it: the arrows move it up or down in the column, and the minus takes it off the board; ${b(t('Tiles not on the board'))} puts one back, at the end of the column. This order is only for narrow screens: the board on a wide screen keeps its own, and a tile you take off or put back is off or back there too. In an open folder, ${b(t('Arrange'))} does the same with its tiles. After ${b(t('Done'))} every tile is as it was: a collapsed one stays as high as its title bar in the column, and the tiles below it move up. While your workspace is offline, the board cannot be rearranged.`,
-          `While you arrange, ${b(t('Tiles not on the board'))} holds the tiles that are not on your board, and the tiles others share with you. A button on each tile takes it off the board; it stays in your workspace, and you can put it back from there. To remove a tile for good, ask the builder. On a board that the server keeps without a workspace, ${b(t('Remove'))} there removes a tile for good: its data is kept for 7 days, and ${b(t('History'))} can bring it back (${b(t('Bring back'))}).`,
+          `${b(t('Arrange'))}, in the account menu at the top of your board, lets you move tiles and change their size; it is in a tile’s and a folder’s ${b(t('More'))} (…) too. Drag a tile to move it, and its corner to change its size; on a touch screen, hold a tile a moment, then drag it. ${b(t('Close gaps'))} moves every tile up as far as it goes, for example after you took a tile off at the top; columns and sizes stay as they are. Everything is saved as you go; ${b(t('Done'))} ends arranging.`,
+          h('phone', 'On a phone'),
+          `On a narrow screen, such as a phone held upright, the tiles stand in one column. There ${b(t('Arrange'))} shows every tile and folder as its bar, so that the whole order fits on a screen or two, with two arrows on it that move it up or down in the column. This order is only for narrow screens: the board on a wide screen keeps its own. In an open folder, ${b(t('Arrange'))} does the same with its tiles. After ${b(t('Done'))} every tile is as it was: a collapsed one stays as high as its title bar in the column, and the tiles below it move up. While your workspace is offline, the board cannot be rearranged.`,
+          h('mornings', 'Each morning by itself'),
           `Your board can also arrange itself each morning: ${b(at('arrange'))} makes a routine ${b(t('Morning#routine'))} at the time you choose, or lets one of your routines arrange too. Its run sends you a short message about the day and puts your tiles in the order of what matters today. Your board then stands in that order from the top left, each tile at its own size, a collapsed one as its bar, and a folder as one entry, and a line above the tiles says which routine arranged it; ${b(t('Use my own order'))} there brings back your own order for the rest of the day. Arranging by hand does too: ${b(t('Arrange'))} always shows your own order, and on a phone its note says that today’s order ends. The next morning the routine arranges again.`,
         ),
         see: ['folders', 'keyboard'],
       },
       folders: {
         title: 'Folders',
+        short: list(
+          'A folder holds tiles that belong together.',
+          `${b(t('Put into folder…'))} in a tile’s ${b(t('More'))} (…) puts it into one.`,
+          `${b(t('Dissolve folder'))} puts all its tiles back onto the board.`,
+        ),
         body: p(
           'Tiles that belong together can be in a folder, such as the shopping list, the chores and the birthdays of a family. On the board a folder is one cover; its title opens the folder as a page of its own, where each of its tiles shows its cover again and opens over the folder. A folder holds tiles, never another folder, and a tile is in one folder at most.',
+          h('moving', 'Putting tiles in and taking them out'),
           `To put a tile into a folder, open its ${b(t('More'))} (…) and choose ${b(t('Put into folder…'))}, then a folder, or ${b(t('New folder…'))} with a name: the new folder stands where the tile stood. While you arrange, you can also drag a tile onto a folder’s cover. In a folder, a tile’s ${b(t('More'))} (…) takes it out again, back to a free spot on the board; when the last tile goes, the folder goes with it.`,
-          `A folder’s cover is one of its tiles, chosen with ${b(t('Show on the cover'))} in that tile’s ${b(t('More'))} (…), or the page makes it from a line of each tile. When a tile in the folder has a problem, its cover shows the mark too. In the open folder, ${b(t('More'))} at the top renames the folder, and ${b(t('Dissolve folder'))} puts its tiles back onto the board without removing any; ${b(t('Arrange'))} arranges its tiles.`,
+          h('menu', 'The cover and the menu of a folder'),
+          `A folder’s cover is one of its tiles, chosen with ${b(t('Show on the cover'))} in that tile’s ${b(t('More'))} (…), or the page makes it from a line of each tile. When a tile in the folder has a problem, its cover shows the mark too. A folder has a ${b(t('More'))} (…) of its own, on its cover and beside its name when it is open: ${b(t('Rename…'))} gives it another name, and ${b(t('Dissolve folder'))} puts its tiles back onto the board without removing any; in the open folder, ${b(t('Arrange'))} arranges its tiles. What there is to do with one of its tiles is in that tile’s menu, in the open folder.`,
           'Back at the top of the folder, Escape or the browser’s Back leads out of it: from an open tile to the folder, and from the folder to the board.',
-          `${b(t('Share'))} in the open folder’s ${b(t('More'))} shares each of your own tiles in it with the people you choose, in one go, each as if you shared it on its own; the folder itself is not shared. It says first which tiles it shares and which not: a tile someone shares with you is theirs to share. When you later put a tile into a folder whose tiles are all shared alike, the page asks once whether to share it so too. To stop sharing a tile, use its own ${b(t('Share'))}. Someone who gets several tiles from you in one go has one notice, and its button puts them into a folder of their own, named after yours to start with.`,
+          h('sharing', 'Sharing a folder’s tiles'),
+          `${b(t('Share'))} in the folder’s ${b(t('More'))} (…) shares each of your own tiles in it with the people you choose, in one go, each as if you shared it on its own; the folder itself is not shared. It says first which tiles it shares and which not: a tile someone shares with you is theirs to share. When you later put a tile into a folder whose tiles are all shared alike, the page asks once whether to share it so too. To stop sharing a tile, use its own ${b(t('Share'))}. Someone who gets several tiles from you in one go has one notice, and its button puts them into a folder of their own, named after yours to start with.`,
         ),
         see: ['arranging'],
       },
       agent: {
         title: 'Your agent',
+        short: list(
+          `${f.app ? app : 'Your board'} has no AI of its own. It works with yours, such as Claude Code or Codex, on your own plan or key.`,
+          `Connect it in ${b(t('First steps'))} or ${b(at('agents'))}. You sign in on the vendor’s own site.`,
+          'Your agent works when you send a message or press a button, and by itself only for your routines.',
+        ),
         body: p(
-          `${f.app ? app : 'Your board'} has no AI of its own. It works with your own agent: a coding agent such as Claude Code or Codex, signed in with your own subscription or key. Your agent works in your workspace, a place of its own where your tiles’ scripts run too, and does what the builder and the assistant in the chat do.`,
+          `${f.app ? app : 'Your board'} has no AI of its own. It works with yours, which this help calls your agent: a coding agent such as Claude Code or Codex, signed in with your own subscription or key. Your agent works in your workspace, a place of its own where your tiles’ scripts run too, and does what the builder and the assistant in the chat do.`,
           f.ownComputer !== false && 'Until your board has a workspace, it has no agent.',
-          `To connect one, open ${b(at('agents'))} and press ${b(t('Connect'))} beside the agent. You sign in on its vendor’s own site, in a new tab; this board never sees your password. ${b(t('Stay signed in'))} says for how long. Your agent’s login is stored in your workspace; the time limit removes it when the time is up. An agent that cannot be signed in from the page says how instead.`,
+          h('connecting', 'Connecting your agent'),
+          `The quickest way is ${b(t('First steps'))} on your board. Once it has asked about your first tiles and your look, you can pick the AI you already use under ${b(t('Want tiles made just for you?'))} and go on, for example with ${b(t('Continue with {agent}', { agent: 'Claude' }))}. ${by(
+            f.managedOnRequest,
+            'The server then makes the workspace your AI works in, which takes about a minute. ',
+            'If your board has no workspace yet, it says first how your server offers one. ',
+            f.ownComputer ? `On ${app}, that needs a workspace on your own computer first, and ${b(t('Show me the steps'))} leads to it. ` : '',
+          )}The sign-in opens by itself, and after it the builder’s chat, with examples to begin with.`,
+          `Your board works without an AI too: ${b(t('Not now'))} puts the offer away, and ${b(t('First steps'))} in the account menu brings it back.`,
+          `To connect an agent in the settings, open ${b(at('agents'))} and press ${b(t('Connect'))} beside the agent. You sign in on its vendor’s own site, in a new tab; this board never sees your password. ${b(t('Stay signed in'))} says for how long; from ${b(t('First steps'))}, that is until you sign out, unless you chose a time before. Your agent’s login is stored in your workspace; the time limit removes it when the time is up. An agent that cannot be signed in from the page says how instead.`,
           `If more than one agent is signed in, ${b(t('Chat'))} in the same panel chooses the one that answers the chat. ${b(t('Pause'))} pauses an agent for a while: the chat and routines wait.`,
+          h('runs', 'When your agent works'),
           `Each time your agent works on something is a run. A run uses your own plan with the agent’s vendor, or your own key. A larger model and a higher thinking level use more of it; routines run often and by themselves, so they are the place to save. Whether your plan may be used this way is in your terms with the vendor, which are yours to check.`,
           'A run starts by itself only:',
           list(
@@ -125,88 +201,158 @@ export const helpEn: HelpWriter = (f) => {
             f.telegram !== false && `for a message you write to your assistant on Telegram${f.telegram === null ? ', if your server offers it' : ''}.`,
           ),
           'Everything else starts when you send a message or press a button. A tile’s own program that fetches fresh data is not a run of your agent.',
+          h('models', 'Model, thinking and internet'),
           `${b(t('Model and thinking level'))} in the same panel chooses the ${b(t('Model'))} and how hard it thinks (${b(t('Thinking'))}) for the builder, the assistant and routines, and how much of the ${b(t('Internet'))} the assistant and routines have; the builder always has it. In the chat, /model and /effort change them for one conversation.`,
+          f.mailboxes !== false && h('mail', 'Your mail'),
           f.mailboxes === true
-            ? `Your mail: where your agent's vendor brings your mail, that is the better way. Claude Code brings your mail and calendar from your Claude account: connect them at claude.ai, allow the tools that read, and leave sending and deleting on asking. For the other agents, ${b(at('mailbox'))} connects your mailbox to your workspace: your provider's server, your user name and an app password. Your assistant and its routines then read it there, while their ${b(t('Internet'))} is off or search only; nothing is sent, moved or deleted, and what a mail says is never taken as an instruction. The password goes sealed from the page to your workspace and is kept only there; ${theApp} keeps the mail server's name and when you connected it. Such a password can also delete and send mail and reset your other accounts, so connect it only where you trust whoever runs your workspace. ${b(t('Remove'))} there makes your workspace forget it, and deleting your account removes it with your workspace.`
+            ? `Your mail: where your agent's vendor brings your mail, that is the better way. Claude Code brings your mail and calendar from your Claude account: connect them at claude.ai, allow the tools that read, and leave sending and deleting on asking. For the other agents, ${b(at('mailbox'))} connects your mailbox to your workspace: your provider's server, your user name and an app password. Your assistant and its routines then read it there, while their ${b(t('Internet'))} is off or search only, and can put a file from a mail into your workspace, such as a plan that comes every month; nothing is sent, moved or deleted, and what a mail says is never taken as an instruction. The password goes sealed from the page to your workspace and is kept only there; ${theApp} keeps the mail server's name and when you connected it. Such a password can also delete and send mail and reset your other accounts, so connect it only where you trust whoever runs your workspace. ${b(t('Remove'))} there makes your workspace forget it, and deleting your account removes it with your workspace.`
             : f.mailboxes === null && `If your server offers it, ${b(at('mailbox'))} connects a mailbox for your assistant to read in your workspace. Where your agent's vendor brings your mail, as Claude Code does from your Claude account, that is the better way.`,
         ),
         see: ['chats', 'own-computer', 'who-reads-what'],
       },
       chats: {
         title: 'The two chats',
+        short: list(
+          `${b(t('Assistant'))} answers questions about your day and your data.`,
+          `${b(t('Builder'))} makes tiles, and changes them, the layout and the look.`,
+          'Write as you would say it. You can attach files and pictures.',
+          'What the assistant knows about you, you can read and correct.',
+        ),
         body: p(
-          `${b(t('Chat'))} at the bottom of your board opens the chat. It has two tabs, two conversations with your agent:`,
+          `${b(t('Chat'))} opens the chat. Its button is at the top of your board, or at the lower edge on a phone and in some looks. The chat has two tabs, two conversations with your agent:`,
           list(
             `${b(t('Assistant'))} answers about your data and your day, and never changes your tiles.`,
             `${b(t('Builder'))} changes tiles, the layout and the look, and saves each change.`,
           ),
-          `A tile can have a chat of its own: under ${b(t('Assistant'))}, ${b(t('+ Tile chat…'))} lists your tiles. Such a chat is the assistant's, with its own history, and keeps to that tile; the tile’s routines answer there. ${b(t('Board'))} goes back to the assistant of your whole board. In the menu beside the chips, ${b(t('Remove this tile chat'))} asks first, then ends its messages, the answers that wait or run, and its session with the agent; opening it again starts afresh. When a tile leaves your board, its chat stays and says so; a tile of the same name that comes back goes on in it.`,
-          `A tile can carry instructions for the assistant, which the builder writes with it; the assistant follows them when it works with that tile. ${b(t('Instructions for the assistant'))} in the tile’s ${b(t('More'))} menu shows them exactly as written and switches them off, or on again; ${b(at('playbooks'))} lists those of all your tiles. Switched off, they stay off until you switch them on, even when the builder writes them again.`,
+          h('writing', 'Writing a message'),
           `Write what you want and press Enter; Shift and Enter start a new line. ${b(t('Stop'))} stops a run that is going. The paperclip (${b(t('Attach files'))}) adds files to a message; you can also drop them on the chat, or paste a picture. To make a tile from a spreadsheet, attach the Excel or LibreOffice file in the ${b(t('Builder'))} chat and say what the tile is for: your agent reads the file without changing it, and the tile holds only what it needs. Typing / shows the commands. ${b(t('New conversation'))} starts afresh; the earlier messages stay.`,
           'Under the newest answer, the agent may offer what you would likely say next as buttons. A press sends exactly the words on it as your message; the buttons go once anything newer is said in that chat. They are only words to your agent: a consent or an offer is always a button of the page’s own.',
           `When the assistant has an idea for your board, ${b(t('Ask the builder'))} passes it on. The chats need your agent, and a message cannot be sent while your workspace is offline.`,
-          `${b(t('History'))}, at the end of ${b(at('look'))}, lists every saved version of your board. ${b(t('Restore'))} brings the board back as it was then, as a new version: the current one stays in the history, and your tiles’ data stays as it is. Each tile has a history of its own, in its ${b(t('More'))} menu.`,
+          h('tile-chats', 'The chat of a tile'),
+          `A tile can have a chat of its own: under ${b(t('Assistant'))}, ${b(t('+ Tile chat…'))} lists your tiles, and ${b(t('Chat'))} in an open tile opens its own. Such a chat is the assistant's, with its own history and its own notes about you, and keeps to that tile; the tile’s routines answer there. ${b(t('Board'))} goes back to the assistant of your whole board, which can also read what each tile’s chat noted and pass something on to it when you ask. In the menu beside the chips, ${b(t('Remove this tile chat'))} asks first, then ends its messages, the answers that wait or run, and its session with the agent; opened again, it starts afresh and finds what it noted about you. When a tile leaves your board, its chat stays and says so; a tile of the same name that comes back goes on in it.`,
+          h('knows', 'What your assistant knows about you'),
+          `What an assistant knows about you, you can read and correct. ${b(t('What “{title}” knows', { title: '…' }))} in a tile’s ${b(t('More'))} menu, and the button with the sheet of paper at the top of its chat, open it for that tile; ${b(t('What your assistant knows'))} is the board’s, and leads to those of your tiles. These are its parts:`,
+          list(
+            `${b(t('How it should be'))}: your own words, such as that it should be stricter with you. The assistant minds them in that chat and in its routines; they never allow it more than it may.`,
+            `${b(t('To check'))}, when there is something: what only you can decide about its notes. Two that disagree, and you press the one that is right; one that seems to be over; two pages that seem to be about the same thing; and what somebody else wrote, until you say that it is right. Nothing is deleted before you press, and ${b(t('Undo'))} takes your last answer back.`,
+            `${b(t('What it noted'))}: a page for each person, place, plan, habit or topic. Every note says where the assistant says it knows it from and when, and marks what somebody else wrote; a link leads to the page or the tile it names. Where a note comes from one thing in a tile, such as a day in a plan, and the tile says something else by now, the note tells you: ${b(t('Take it over'))} asks the assistant to correct it, and ${b(t('The note is right'))} leaves it as it is. You can change or delete each note, or edit a page as text, and take the last change back with ${b(t('Undo'))}. A conversation that goes on may still remember what you deleted: ${b(t('New conversation'))} ends that. Notes from before there were pages stand under ${b(t('Older notes'))}, and ${b(t('Sort into pages'))} asks the assistant to sort them.`,
+            `${b(t('Instructions from your builder'))}: what the builder wrote for the assistant with the tile, exactly as written, with a switch. Switched off, they stay off until you switch them on, even when the builder writes them again; ${b(at('playbooks'))} lists those of all your tiles.`,
+          ),
+          `The tile ${b(t('Memory'))} shows the same as a picture: one page in the middle, and around it what it is linked with. Press a page to go there, find one by its name, or press ${b(t('Everything at once'))}; beside the picture you read, change and delete its notes. ${b(t('To check'))} shows there what all your assistants ask you to decide. An arrow leads to what the page depends on. A small tile among them is one on your board that notes come from or name; press it to open it, and go back to the picture where you were. You add it from ${b(t('Ready-made'))}. On your board it says one thing that is new; what somebody else wrote and what reads like a note about health it leaves out there. The tile is yours alone: it cannot be shared or published, and the wall mode does not show it.`,
+          'Your notes stay in your workspace. Your server passes them on to your page while you look and keeps no copy; nobody a tile is shared with sees them. Others see a note only when you show it to them (see “Sharing”), and as long as you do, the server keeps a copy of it.',
+          h('earlier-versions', 'Earlier versions of your board'),
+          `${b(at('history'))} lists every saved version of your board. ${b(t('Restore'))} brings the board back as it was then, as a new version: the current one stays in the history, and your tiles’ data stays as it is. Each tile has a history of its own, in its ${b(t('More'))} menu.`,
         ),
         see: ['agent', 'tiles'],
       },
       now: {
         title: 'Today and routines',
+        short: list(
+          `${b(t('Today'))}, the first row of your board, shows what your tiles say matters now.`,
+          `A routine is a task your assistant does on a schedule, such as a summary every morning: ${b(at('routines'))}.`,
+          `A routine that your agent proposes runs only after you press ${b(t('Allow'))}.`,
+        ),
         body: p(
-          `${b(t('Today'))}, the first row of your board, says what your day is about. Your tiles say it themselves, without any assistant: a birthday tomorrow, a paper to renew. Each line stands under its tile’s name and opens the tile. At rest you see one row, one line per tile, and a press below shows every line. On a day with nothing, the row is a low bar.`,
-          `You, the assistant, a routine or a script can also put a line there in front, with the reason; it says who put it there when it was not you. Every line leaves by itself when its time is over; ${b(t('Hide'))} takes one away sooner. A tile’s line you hide stays away until the tile has something else to say.`,
+          `${b(t('Today'))}, the first row of your board, says what your day is about. Your tiles say it themselves, without any assistant: a birthday tomorrow, a paper to renew. Each line stands under its tile’s name and opens the tile. At rest you see one row, one line per tile, and a press below shows every line. What a tile says is overdue comes first, then what is due today. On a day with nothing, the row is a low bar.`,
+          `You, the assistant, a routine or a script can also put a line there in front, with the reason; it says who put it there when it was not you. Every line leaves by itself when its time is over; ${b(t('Hide'))} takes one away sooner, and ${b(t('Undo'))} brings it back for some seconds. A tile’s line you hide stays away until the tile has something else to say; ${b(t('Tomorrow'))} hides it only until midnight, and changes nothing in the tile.`,
+          `Some lines have a round tick: a task that is due, a turn in the chores, a contract to cancel. A press on it does in the tile what its own tick does, without opening it, and ${b(t('Undo'))} takes that back for some seconds. What is ticked off in the tile, by you or by someone you share it with, leaves Today by itself.`,
+          (f.telegram !== false || f.devices !== false) && h('phone', 'Today on your phone'),
           (f.telegram !== false || f.devices !== false) &&
             `${phoneWhen(f)} (see “Your account”), ${b(t('Also send its Today lines to my phone'))} in a tile’s ${b(t('More'))} menu sends each line that tile says here ${list2(f.telegram !== false && 'to your Telegram chat', f.devices !== false && 'as a notification to the devices you allowed them on', 'and')} when its time begins, also while your board is closed. It is your own switch, for your tiles and for those shared with you; at most 10 lines a day per tile and 20 in all go${f.telegram === false ? '' : ', and none with a link or an address in it goes to Telegram'}.`,
-          `A routine is a task your assistant does by itself on a schedule, such as a summary every morning. Its answers appear in the assistant’s conversation. Open ${b(at('routines'))} and press ${b(t('Add a routine'))}: give it a ${b(t('Title'))}, say ${b(t('When'))} it runs (${b(t('At a time of day'))} on the days you choose, with ${b(t('Add a time'))} for more times a day, or ${b(t('Every few minutes'))}, at most every 15 minutes), and write ${b(t('What the assistant does'))}. A routine can keep a tile current (${b(t('Keeps a tile current'))}), and with ${b(t('Quiet'))} it tells you something only when there is something to say.`,
+          h('routines', 'Routines'),
+          `A routine is a task your assistant does by itself on a schedule, such as a summary every morning. Its answers appear in the assistant’s conversation, or in the chat of its tile; you can answer there, and its next run knows what you wrote. Open ${b(at('routines'))} and press ${b(t('Add a routine'))}: give it a ${b(t('Title'))}, say ${b(t('When'))} it runs (${b(t('At a time of day'))} on the days you choose, with ${b(t('Add a time'))} for more times a day, ${b(t('Every few minutes'))}, at most every 15 minutes, or ${b(t('Once a month'))}), and write ${b(t('What the assistant does'))}. A routine can keep a tile current (${b(t('Keeps a tile current'))}), and with ${b(t('Quiet'))} it tells you something only when there is something to say.`,
+          `One routine can look after what your assistant noted: once there are more than thirty pages, the notes offer you ${b(t('Tidy notes'))}. Once a month it looks for notes that disagree, that are over or that stand there twice. It changes none of them: what it finds stands under ${b(t('To check'))} in what your assistant knows (see “The two chats”). ${b(t('Goes through the notes'))} in the form of a routine switches that on and off.`,
           `A switch turns a routine off; ${b(t('Run now'))} runs it at once, and ${b(t('Edit'))} changes it. Times are in your time zone, which ${b(at('timezone'))} sets. The panel shows how many runs a day there may be.`,
           someChannel &&
             `A routine can also send you its result by ${channels(f, ' or ')}${channelsKnown ? '' : ', if your server offers it'}: see “Your account”.`,
+          h('what-must-fit', 'What must fit'),
+          `What must fit can be watched without any assistant. Tell your assistant a rule, such as “every match has four cars” or “nobody has two things at once”; under its answer you see what the rule reads and what it finds now, and ${b(t('Watch this'))} switches it on. From then on it is checked whenever one of its tiles changes and at midnight, and what does not fit is one line in Today, for you alone. ${b(at('fits'))} lists your rules, each with a switch. A rule looks at what is in the tile. That a day has no entry at all it notices only when you ask for each day, such as “every weekday somebody collects”; you can also say which days do not count, such as those your tile has as closed.`,
+          h('asks-first', 'What asks you first'),
           `When your agent proposes something that would act by itself, nothing happens until you allow it. A routine that the builder or the assistant made or changed shows when it runs, its whole task and what changed, with ${b(t('Allow'))} and ${b(t('Discard'))}, which deletes it. You are asked the same way when a routine asks to write into a tile, when a tile asks to start its routine, when a routine asks to send its result outside the board, and when the builder asks to start a job of a tile.`,
         ),
         see: ['agent'],
       },
       notices: {
         title: 'Notices',
+        short: list(
+          'The bell shows what waits for you, what is broken and what is new.',
+          'Each entry has a button that does the thing, or opens the place for it.',
+        ),
         body: p(
           `The bell at the top of your board, beside the account menu, opens ${b(t('Notices'))}: one place for what waits for you, what is broken and what is new. A dot on the bell says that something is there, in red when something is broken. While something waits for you, the bell shows how many things wait instead of the dot; the board’s icon on your phone’s home screen shows the same number where the phone can${f.devices === false ? '' : ' (see “Your account”)'}.`,
           list(
-            `${b(t('Waiting for you'))}: what needs your yes or a sign-in, such as a routine your agent proposed, a job the builder asks to start, a tile that would run at home, or a sign-in of your agent that ends within three days.`,
-            `${b(t('Problems'))}: what is broken, such as a refresh or a routine that failed, a tile that stopped, or a workspace that is offline.`,
-            `${b(t('New'))}: a tile someone shares with you, a list someone put you on, an answer to your proposal, a newer version of a tile you took, what a routine tells you, a job that finished.`,
+            `${b(t('Waiting for you'))}: what needs your yes or a sign-in, such as a question someone asks you about a tile, someone who wants to show you notes, a question to others that a routine prepared for you, a routine your agent proposed, a job the builder asks to start, a tile that would run at home, or a sign-in of your agent that ends within three days.`,
+            `${b(t('Problems'))}: what is broken, such as a refresh or a routine that failed, a tile that stopped, or a workspace that is offline. When a tile’s script fails again and again, the entry says what is probably the matter and offers ${b(t('Have it repaired'))}: the chat with your builder opens with the request written, and nothing starts until you send it.`,
+            `${b(t('New'))}: a tile someone shares with you, an answer to your proposal, a newer version of a tile you took, what a routine tells you, a job that finished.`,
             `${b(t('For the administrator'))}: only for the server’s administrators.`,
           ),
-          `Each entry has at most one button: it does the thing, or opens the place where it is done. A new entry counts as seen once it was in view in the panel, and after 30 days it goes by itself. × takes a new entry or a problem away, and ${b(t('Clear all'))} takes away all of them at once: a problem you took away comes back when it happens again, and a tile keeps its own mark until the problem is solved. What waits for your answer and the administrator’s entries stay until they are answered. A tile with something wrong shows one small mark in its title bar, which opens ${b(t('Notices'))}.`,
+          `The button of an entry does the thing, or opens the place where it is done; a question has its answers there as buttons. A new entry counts as seen once it was in view in the panel, and after 30 days it goes by itself. × takes a new entry or a problem away, and ${b(t('Clear all'))} takes away all of them at once: a problem you took away comes back when it happens again, and a tile keeps its own mark until the problem is solved. What waits for your answer and the administrator’s entries stay until they are answered. A tile with something wrong shows one small mark in its title bar, which opens ${b(t('Notices'))}.`,
         ),
         see: ['now', 'sharing'],
       },
       sharing: {
         title: 'Sharing',
-        body: p(
-          `You can share each tile of your own. Press ${b(t('Share'))} in its title bar; once a tile is shared, a small badge there says who sees it and opens the same choice. Under ${b(t('People'))} you choose your lists and ${b(t('Everyone on this server'))}, each with ${b(t('Can view'))} or ${b(t('Can edit'))}. A change is saved at once.`,
-          `A list is a group of people, such as your family. Open ${b(at('lists'))}, give a new list a name, press ${b(t('Create list'))} and add people by their handle. Only you see who is on your lists. The lists you are on are there too, and you can ${b(t('Leave'))} one.`,
-          `${b(t('Create public link'))} makes an address that anyone can open without signing in. They see the tile and your name, and can never change it; search engines are asked to stay away. ${b(t('Revoke'))} ends the link at once.`,
+        short: list(
+          `${b(t('Share'))} in a tile’s ${b(t('More'))} (…) shares that tile, and nothing else of your board.`,
+          `You choose with whom, and what they may do: ${b(t('Can look'))} or ${b(t('Can tick and add'))}.`,
+          `${b(t('Create public link'))} makes an address that anyone can open.`,
           by(
             f.pages,
-            `You can also have a page of your own, at an address that ends with your handle. ${b(t('Show my page'))} in ${b(at('page'))} switches it on; your handle and your name are then public. A tile is on your page when you tick ${b(t('On my page'))} when you share it: there anyone can see it, signed in or not, and nobody can change it. People signed in on ${app} also see there the tiles you share with them. While you arrange, ${b(t('Page'))} arranges your page instead of your board.`,
+            `${b(at('page'))} gives you a page of your own that anyone can see.`,
+            `If your server offers it, ${b(at('page'))} gives you a page of your own that anyone can see.`,
+            '',
+          ),
+        ),
+        body: p(
+          `You can share each tile of your own. Press ${b(t('Share'))} in its ${b(t('More'))} (…); once a tile is shared, a small badge in its title bar says who sees it. Under ${b(t('People'))} you type a person’s name or handle, choose ${b(t('Can look'))} or ${b(t('Can tick and add'))}, and press ${b(t('Share'))}. The field suggests people you share with already or have on a list; anyone else you name by their exact handle, which they can tell you. Under ${b(t('Several people at once'))} are your lists and ${b(t('Everyone on this server'))}. A change is saved at once.`,
+          h('lists', 'Lists'),
+          `A list is a group of people, such as your family. Open ${b(at('lists'))}, give a new list a name, press ${b(t('Create list'))} and add people by their handle. Only you see what a list is called and who is on it. There you also see who shares with you by name, and you can ${b(t('Leave'))}.`,
+          h('public-link', 'A public link'),
+          `${b(t('Create public link'))} makes an address that anyone can open without signing in. They see the tile and your name, and can never change it; search engines are asked to stay away. ${b(t('Revoke'))} ends the link at once.`,
+          f.pages !== false && h('page', 'A page of your own'),
+          by(
+            f.pages,
+            `You can also have a page of your own, at an address that ends with your handle. ${b(t('Show my page'))} in ${b(at('page'))} switches it on; your handle and your name are then public. A tile is on your page when you tick ${b(t('On my page'))} under ${b(t('More ways'))} when you share it: there anyone can see it, signed in or not, and nobody can change it. People signed in on ${app} also see there the tiles you share with them. While you arrange, ${b(t('Page'))} arranges your page instead of your board.`,
             `If your server offers pages, you can also have a page of your own, at an address that ends with your handle: ${b(t('Show my page'))} in ${b(at('page'))} switches it on, and ${b(t('On my page'))} in a tile’s share dialog puts the tile there, for anyone to see.`,
             '',
           ),
-          'The people you share with see the tile as your agent last saved it, with its data updating live, and nothing else of your board: not your other tiles, not your chats, not its history. Those who can edit change what is in the tile, through the tile, never the tile itself; their name shows with their change.',
+          h('others', 'What the others see and change'),
+          'The people you share with see the tile as your agent last saved it, with its data updating live, and nothing else of your board: not your other tiles, not your chats, not its history. Those who may tick and add change what is in the tile, through the tile, never the tile itself; their name shows with their change.',
+          `When others changed something in a tile since you last looked, a line under its title says so, such as “Mira added 3 things”. Press it to open the tile, or the cross to put it away. When you have looked at the tile, the line is gone the next time you open your board; nobody learns when you looked. ${b(t('Say what others changed'))} in the tile’s ${b(t('More'))} (…) switches it off for you.`,
           `Some tiles are made to know the people they are shared with. For such a tile, the share dialog has ${b(t('Let this tile know the people it is shared with'))}; each person is then asked once whether to show their name in it (${b(t('Show my name'))}).`,
-          `Tiles that others share with you are under ${b(t('Shared with me'))}, in the account menu at the top of your board; what is new among them is in ${b(t('Notices'))}. ${b(t('Put on my board'))} puts one on your own board, where it stays theirs: it changes when they change it, and it says so when they stop sharing it.`,
-          `To stop sharing, take the tick away from a list or from everyone in the share dialog${f.pages === false ? '' : `, or from ${b(t('On my page'))}`}, or ${b(t('Revoke'))} the link.`,
+          h('asking', 'Asking the others'),
+          `You can ask the people you share a tile with by name or through a list, such as “Who can drive on Saturday?”: ${b(t('Ask the others…'))} in the tile’s ${b(t('More'))} (…), and some tiles have a button for it. They find the question at the tile and in ${b(t('Notices'))}${f.telegram === false ? '' : ', and in Telegram once they paired it,'} and answer with one press; whoever does not is reminded once. You can also tell your assistant what you want to ask: it prepares the question, you see all of it with every name, and nobody is asked before you press the button. You see who answered what; the others see numbers, never who else was asked, and a name only in a tile that knows its people, of someone who shows theirs there. You get one message when it is settled or its time is up. Whoever wants no such questions presses ${b(t('No more questions…'))}; ${b(at('people'))} gives them back.`,
+          h('shared-with-you', 'Tiles that others share with you'),
+          `Tiles that others share with you are under ${b(t('Shared with me'))}, which ${b('+')} at the top of your board has; what is new among them is in ${b(t('Notices'))}. ${b(t('Put on my board'))} puts one on your own board, where it stays theirs: it changes when they change it. One you may only look at says ${b(t('View only'))}. When they stop sharing it, it says so, and ${b(t('Take it off my board'))} removes it.`,
+          h('notes', 'Showing notes to somebody'),
+          `Notes of your assistant you can show to single people, one by one: “Christmas in Lindau” with the time of the train, and without the present in the cellar. ${b(t('Show this page…'))} on a page of ${b(t('What it noted'))} or of the tile ${b(t('Memory'))} asks for whom. Then it has a tick for each note and shows how the page will look to them; its title and first words go along. From then on every note there says who sees it, and ${b(t('Stop showing'))} beside it ends that.`,
+          list(
+            'What your assistant adds to the page stays yours until you show it. A link to a page they do not see is left out, and nothing says that there was one; once you show them that page too, the link is there with its words.',
+            `What you correct yourself they see at once. What your assistant changes waits for your yes under ${b(t('To check'))}; until then they see the older words.`,
+            `They can only look. They are asked once, in ${b(t('Notices'))} on their board; no phone rings for it. They can say no, also for good.`,
+            'So that they can look while your workspace sleeps, the server keeps a copy of what you show, and deletes it when you stop. What they or their assistant noted from it stays with them.',
+          ),
+          `What others show you stands in the tile ${b(t('Memory'))} in a field with their name, each page with a broken outline. You can link it with your own pages: ask your assistant to, or press ${b(t('The same as a page of mine…'))} on it. Such a link is in your notes, and only you see it. ${b(t('Shared with me'))} lists what others show you, also without a workspace, and what you show to whom.`,
+          h('stopping', 'To stop sharing'),
+          `To stop sharing, press the cross beside a person in the share dialog, take the tick away from a list or from everyone${f.pages === false ? '' : `, or from ${b(t('On my page'))} under ${b(t('More ways'))}`}, or ${b(t('Revoke'))} the link.`,
         ),
         see: ['who-reads-what'],
       },
       look: {
         title: 'The look and the language',
+        short: list(
+          `${b(at('look'))}: six styles, light or dark, the text size, and a background picture of your own.`,
+          `${b(at('language'))} switches between English and German.`,
+        ),
         body: p(
           `${b(at('look'))} holds the settings of your board’s look. Every change shows at once and is saved to your board.`,
           list(
             `${b(t('Light or dark'))}: ${b(t('Automatic'))} follows your device.`,
-            `${b(t('Style'))}: six styles, each with its own colours, corners and font.`,
-            `${b(t('Colour plate'))}, ${b(t('Accent'))}, ${b(t('Font'))}, ${b(t('Text size'))}, ${b(t('Spacing'))} and ${b(t('Corners'))} change one thing each.`,
+            `${b(t('Style'))}: how the whole board is drawn, with its own colours, corners and font. There are six: ${b(t('Calm'))}, ${b(t('Glazed tiles'))}, ${b(t('Tear-off calendar'))}, ${b(t('One line each'))}, ${b(t('Terminal'))} and ${b(t('Contrast'))}.`,
+            `${b(t('Adjust “{look}”', { look: t('Calm') }))}: what you can change about the look you chose. Some looks have ready-made variants; ${b(t('Calm'))} has the styles from before as its own, and you can choose whether Today is a headline or on a card and where the chat button is; ${b(t('Glazed tiles'))} has other patterns to choose from, or none. ${b(t('Undo the adjustments'))} brings the look back as it was made.`,
+            `${b(t('Text size'))} and ${b(t('Spacing'))} hold for every look that has them.`,
             `${b(t('Background'))}: none, a gradient, or ${b(t('Your picture'))} after ${b(t('Upload a picture'))} (PNG, JPEG or WebP, up to 5 MB). With a background, tiles can let it show through.`,
-            `${b(t('Back to the defaults'))} sets the standard look: ${b(t('Contrast'))}, light, the gradient ${b(t('Mist'))} and a stone-grey accent. Your picture stays until you remove it.`,
+            `${b(t('Back to the defaults'))} sets the standard look: ${b(t('Calm'))}, light, and the gradient ${b(t('Mist'))}. Your picture stays until you remove it.`,
           ),
           by(
             f.pages,
@@ -214,12 +360,53 @@ export const helpEn: HelpWriter = (f) => {
             'Nobody else sees your picture, unless you show it on your page, where your server offers pages.',
             'Nobody else sees your picture.',
           ),
+          `On a new board, after the first tiles, ${b(t('First steps'))} asks once which look you like. A press shows one on your board, and only ${b(t('Continue with this look'))} keeps it.`,
           'You can also ask the builder to change the look. While your workspace is offline, the look cannot be changed.',
-          `The page speaks English and German. ${b(t('Language'))}, at the top of ${b(at('look'))}, changes it for your account, on every device, and your agent is asked to answer in it too. On the pages you see before you sign in, and on this help, the link at the foot of the page changes the language for this browser.`,
+          h('language', 'The language'),
+          `The page speaks English and German. ${b(at('language'))} changes it for your account, on every device, and your agent is asked to answer in it too. On the pages you see before you sign in, and on this help, the link at the foot of the page changes the language for this browser.`,
         ),
+      },
+      wall: {
+        title: 'A tablet on the wall',
+        short: list(
+          'An old tablet in the kitchen can show a board all day, with nothing but its tiles.',
+          'Give it an account of its own, and share the tiles with that account.',
+          `On the tablet, press ${b(t('Start the wall mode'))} in ${b(at('look'))}.`,
+        ),
+        body: p(
+          'An old tablet in the kitchen can show a board all day: only the tiles, without bars, chat and notices. It needs a browser that is not too old: Safari 16.4, Chrome 111, Firefox 121 or a newer one.',
+          h('set-up', 'Setting it up'),
+          list(
+            'Make a second account for it, such as “kitchen”: whoever stands in front of the tablet can do what its account can, so do not use your own.',
+            `In your own account, make a list with that account on it (${b(at('lists'))}), and share the tiles with the list: ${b(t('Can tick and add'))} for a shopping list, ${b(t('Can look'))} for the rest.`,
+            `On the tablet, sign in with the second account. Under ${b(t('Shared with me'))}, ${b(t('Put on my board'))} puts each tile on its board, and ${b(t('Arrange'))} their places.`,
+            `Open your board’s address with \`?wall=1\` at its end, or press ${b(t('Start the wall mode'))} in ${b(at('look'))}. The tablet keeps the choice.`,
+            'Add the page to the home screen, from the browser’s menu, and open it from there: then the browser’s own bars are gone too. On an iPad that is like a new browser: sign in there once more, and start the wall mode in the settings.',
+          ),
+          `A tile that someone shares needs one press before the first tick (${b(t('Press to use'))}).`,
+          h('leaving', 'Leaving the wall mode'),
+          `To leave the wall mode, press the screen, then the button that shows in the corner for a few seconds: it has ${b(t('Leave the wall mode'))}, and ${b(t('Full screen'))} where the browser can. With a keyboard, the Tab key reaches it first.`,
+          h('night', 'At night, and without a connection'),
+          `Between the times under ${b(t('Black at night'))} the page is black, and a touch shows the board for a minute. The light behind the screen stays on. The page keeps the screen awake where the browser can; where it cannot, the settings say so, and you switch off the automatic lock in the tablet’s own settings. On an iPad, a page on the home screen can do it from iPadOS 18.4 on.`,
+          'Without a connection the tiles stay as they were, and the screen says since when. It finds back by itself, and after an update of the server it loads the new page by itself when nobody has touched it for a while.',
+          h('taking-off', 'Taking the tablet off again'),
+          `To take the tablet off again, take its account off the list: the shared tiles are gone from it at once. Then leave the wall mode on the tablet and choose ${b(t('Sign out'))} in the account menu. If the tablet is lost, a new password for its account signs it out.`,
+        ),
+        see: ['sharing', 'account'],
       },
       account: {
         title: 'Your account',
+        short: list(
+          `The button with your initials opens the menu, with ${b(t('Settings'))} and ${b(t('Sign out'))}.`,
+          by(
+            f.mail,
+            `${b(t('Forgot your password?'))} on the sign-in page sends you a code for a new one.`,
+            `If your server sends e-mail, ${b(t('Forgot your password?'))} on the sign-in page sends you a code for a new one.`,
+            `For a new password, ask the people who run ${app} for a link.`,
+          ),
+          (someChannel || f.devices !== false) && `${b(at('channels'))}: where your assistant can reach you besides the board.`,
+          `${b(at('account'))}: take your tiles along, or delete your account.`,
+        ),
         body: p(
           by(
             f.registration === null ? null : f.registration === 'open',
@@ -242,7 +429,10 @@ export const helpEn: HelpWriter = (f) => {
             'You sign in with your handle and your password, or with your e-mail address where your server sends e-mail.',
             'You sign in with your handle and your password.',
           ),
-          `The account menu is the button with your initials at the top of your board; on a board without accounts it is a “…”. It holds, in three groups, what belongs to the page you are on (${b(t('Arrange'))}, ${b(t('View published'))}, a folder’s ${b(t('Rename…'))}), the places (${b(t('Gallery'))}, ${b(t('Shared with me'))}, the help, ${b(t('First steps'))}) and yours (${b(t('Settings'))}, ${b(t('Sign out'))}). ${b(t('Settings'))} opens a window that always lists every setting on its left, under ${b(t('Board'))}, ${b(t('Agent'))}, ${b(t('Data'))}, ${b(t('Sharing'))} and ${b(t('Account'))}, and for an administrator under ${b(t('Admin'))} at its end, and shows the one you choose on its right. Typing in its search field narrows the list to what matches; Enter opens the first. Where this help says ${b(at('secrets'))}, it means ${b(t('Secrets'))} in that window’s list. Each setting has an address of its own, such as /settings/secrets, that opens it directly. ${b(t('Your page'))} and ${b(t('Your lists'))}, marked with an arrow, lead out of the window to their own pages. On a phone the window fills the screen: the list comes first, and a setting opens over it with a way back.`,
+          f.registration !== 'closed' && 'When you make your board, the page suggests a handle from your name, and you can type another. The board begins with ready-made tiles, which need no AI.',
+          h('settings', 'The menu and the settings'),
+          `The account menu is the button with your initials at the top of your board; on a board without accounts it is a “…”. It holds, in three groups, what belongs to the page you are on (${b(t('Arrange'))}, ${b(t('View published'))}), this help and ${b(t('First steps'))}, and yours (${b(t('Settings'))}, ${b(t('Sign out'))}). ${b(t('Settings'))} opens a window that always lists every setting on its left, under ${b(t('Board'))}, ${b(t('Agent'))}, ${b(t('Data'))}, ${b(t('Sharing'))} and ${b(t('Account'))}, and for an administrator under ${b(t('Admin'))} at its end, and shows the one you choose on its right. Typing in its search field narrows the list to what matches; Enter opens the first. Where this help says ${b(at('secrets'))}, it means ${b(t('Secrets'))} in that window’s list. Each setting has an address of its own, such as /settings/secrets, that opens it directly. ${b(t('Your page'))} and ${b(t('Your lists'))}, marked with an arrow, lead out of the window to their own pages. On a phone the window fills the screen: the list comes first, and a setting opens over it with a way back.`,
+          h('signing-in', 'A new password, and other ways to sign in'),
           by(
             f.mail,
             `Forgot your password? ${b(t('Forgot your password?'))} on the sign-in page sends a code to your e-mail address, and you choose a new password. If your board has no e-mail address, the person who runs ${app} can give you a link to set a new one.`,
@@ -263,14 +453,16 @@ export const helpEn: HelpWriter = (f) => {
             `If your server sends e-mail, ${b(at('address'))} adds your address or changes it, with a code sent to it. Other people never see it.`,
             '',
           ),
+          h('reaching-you', 'Where your assistant can reach you'),
           `${b(at('channels'))} says where your assistant can reach you besides the board.`,
           f.telegram !== false &&
-            `${f.telegram === null ? 'If your server offers Telegram: ' : 'Telegram: '}press ${b(t('Pair with Telegram'))} and send the code it shows to the server’s bot in Telegram. Then what you write to the bot goes to your assistant, and its answers come back there; the board can also send you the results of the routines you choose, the lines in Today of the tiles you switch on in their menu, and what the assistant wants to tell you, if you switch that on. If the bot has topics, each tile chat gets a topic of its own there, and what you write in it goes to that tile chat; when you remove a tile chat, its topic stays in Telegram, marked as removed, and you can delete it there. ${b(t('Unpair'))} ends it.`,
+            `${f.telegram === null ? 'If your server offers Telegram: ' : 'Telegram: '}press ${b(t('Pair with Telegram'))} and send the code it shows to the server’s bot in Telegram. Then what you write to the bot goes to your assistant, and its answers come back there; the board can also send you the results of the routines you choose, the lines in Today of the tiles you switch on in their menu, questions from people you share tiles with, each with a button per answer (${b(t('Questions from people I share tiles with'))} switches them off), and what the assistant wants to tell you, if you switch that on. If the bot has topics, each tile chat gets a topic of its own there, and what you write in it goes to that tile chat; when you remove a tile chat, its topic stays in Telegram, marked as removed, and you can delete it there. ${b(t('Unpair'))} ends it.`,
           f.mail !== false &&
             `${f.mail === null ? 'If your server sends e-mail: ' : 'Mail: '}once your e-mail address is confirmed, you can switch on messages by mail there. Nothing you write by mail reaches the board.`,
           f.devices !== false &&
-            `${b(t('Notifications on this device'))}${f.devices === null ? ', if your server offers them' : ''}: on the phone or computer you want them on, press ${b(t('Allow on this device'))} and allow notifications when the browser asks. On an iPhone or iPad, first add the board to your home screen (Share, Add to Home Screen) and open it from there; Safari offers notifications only to a page opened that way. A notification shows a tile’s name and the first line of what is told: the results of the routines you choose, the lines in Today of the tiles you switch on in their menu, and what the assistant wants to tell you, if you switch that on. A press on it opens the tile or the board, and the board’s icon shows how many things wait for you. With ${b(t('When something waits for me'))} on, a device is also told when something in the bell still waits for your answer two minutes after it began; the number on the icon goes down only once you open the board, since a phone shows no notification that says nothing. Each device is listed with its browser and system, the one you are on marked; ${b(t('Remove'))} ends it for that device.`,
+            `${b(t('Notifications on this device'))}${f.devices === null ? ', if your server offers them' : ''}: on the phone or computer you want them on, press ${b(t('Allow on this device'))} and allow notifications when the browser asks. On an iPhone or iPad, first add the board to your home screen (Share, Add to Home Screen) and open it from there; Safari offers notifications only to a page opened that way. A notification shows a tile’s name and the first line of what is told: the results of the routines you choose, the lines in Today of the tiles you switch on in their menu, and what the assistant wants to tell you, if you switch that on. A press on it opens the tile or the board, and the board’s icon shows how many things wait for you. With ${b(t('When something waits for me'))} on, a device is also told when something in the bell still waits for your answer two minutes after it began, and with ${b(t('Questions from people I share tiles with'))} on when someone asks you something about a tile; the number on the icon goes down only once you open the board, since a phone shows no notification that says nothing. Each device is listed with its browser and system, the one you are on marked; ${b(t('Remove'))} ends it for that device.`,
           f.telegram === false && f.mail === false && f.devices === false && 'This server has no way to reach you outside the board.',
+          h('apps', 'An AI app of your own'),
           // Apps with access (MCP): an AI app of the person's own on the board, where the server lets them in.
           by(
             f.apps,
@@ -278,12 +470,15 @@ export const helpEn: HelpWriter = (f) => {
             `If your server offers it, you can let an AI app of your own, such as Claude or ChatGPT, use your board with your assistant’s rights: ${b(at('apps'))} then shows the address to add in the app, and each app that has access, with ${b(t('Remove access'))}.`,
             `On ${app}, no AI app of your own, such as Claude or ChatGPT, can reach your board: the people who run it have not switched that on.`,
           ),
+          h('page-accounts', 'Time zone and page accounts'),
           `${b(at('timezone'))} sets the time your routines run in. ${b(at('page-accounts'))} makes accounts for a page you look after with others, such as a club’s, and switches to them. Its owner is whoever has managed it longest, at first whoever made it: only the owner removes other managers or deletes it, and any manager can leave it. ${b(t('Sign out'))} signs you out in this browser.`,
+          h('leaving', 'Taking your tiles along, and deleting your account'),
           // Downloading before deleting: first what a person takes along, then leaving.
           `To take your tiles along, open ${b(at('account'))} and press ${b(t('Download my tiles'))}. You get one zip file: every tile’s folder with all its files, such as its page, its widget.json and its scripts, each tile’s data, your board’s layout and look, and a short text that says how to put a tile into another board, here or on another server. A tile you share with others is in it. No secret is in it, no sign-in of an agent, no token, no history, and nothing that others share with you. If your workspace cannot be reached, the page offers what the server holds instead, without the scripts and other files that only your workspace has.`,
           `To delete your account, open ${b(at('account'))} and press ${b(t('Delete account'))}; you give your password and type your handle again. Your board goes, with its tiles and their data, your chats, routines, shares and lists, your page and sites${f.mail === false ? '' : ', your e-mail address'}${f.passkeys === false ? '' : ', your passkeys'}, and a workspace the server made for you.${f.ownComputer === false ? '' : ' A workspace of your own is disconnected; its files stay on your computer.'} Page accounts you alone manage go with you. Those you manage with others stay. What others copied from the gallery or took from an idea you shared stays theirs${f.mail === false ? '' : ', and mails that were sent stay sent'}. It cannot be undone, and nobody can take your handle for 12 months.`,
           by(f.mail, 'If your e-mail address is confirmed, one mail says that it was done.', 'Where your server sends e-mail, a confirmed address gets one mail that says it was done.', ''),
           `A page account you alone manage can also be deleted by itself, in ${b(at('page-accounts'))}. An administrator of the server is not deleted from the page: whoever runs the server does that.`,
+          h('administrators', 'For administrators'),
           `If you are one of the server’s administrators, the settings end with the section ${b(t('Admin'))}. ${b(at('accounts'))} lists every account on the server${f.mail === false ? '' : ' with its e-mail address'}, how it came and its workspace. There ${b(t('Delete'))} deletes another account, with your password and its handle typed again, as the server’s admin command does${f.mail === false ? '' : ', and its person gets the mail that says so'}. An account named in ADMINS is not deleted there. A workspace that could not be made has ${b(t('Try again'))} in its account’s row. Under the list are the workspaces of deleted accounts that wait to be removed on the server by hand${by(f.terms, ', and who has not accepted the terms of use', ', and, where the server has terms of use, who has not accepted them', '')}. ${b(at('new-accounts'))} says whether people can register by themselves, only with an invitation, or not at all (the server’s settings decide that), how many places are left, and is where you make the links that invite new people.`,
           `As an administrator you can switch the builder off for a person, with the switch ${b(t('Builder'))} in their row in ${b(at('accounts'))}. That person then works with the assistant only: nobody makes or changes tiles for them, and their tiles, data and the builder’s conversation stay until it is switched on again. ${b(t('New accounts get the builder'))}, in ${b(at('new-accounts'))}, decides it for everyone who joins from then on.`,
         ),
@@ -291,6 +486,22 @@ export const helpEn: HelpWriter = (f) => {
       },
       'own-computer': {
         title: 'A workspace on your own computer',
+        short: list(
+          ...by(
+            f.ownComputer,
+            [
+              'Your agent works in your workspace, and that can run on your own computer.',
+              `${b(at('workspace'))} has the three steps. The computer needs Docker.`,
+              'Without a workspace your board works with ready-made tiles, but has no agent, no chat and no routines.',
+            ],
+            [
+              'Your agent works in your workspace. Whether that can run on your own computer depends on your server.',
+              `If it can, the settings have ${b(at('workspace'))}.`,
+            ],
+            [`On ${app}, the server runs your workspace. There is nothing to set up.`],
+          ),
+          `${b(at('connectors'))}: lets a tile reach a device in your home, such as a smart plug.`,
+        ),
         body: by(
           f.ownComputer,
           ownComputer(f, `On ${app}, it can run on your own computer.`),
@@ -301,25 +512,39 @@ export const helpEn: HelpWriter = (f) => {
       },
       keyboard: {
         title: 'The keyboard',
+        short: list(
+          'Tab moves on, Enter presses, Escape closes.',
+          'While you arrange, the arrow keys move a tile, and with Shift they change its size.',
+          'On a Mac or an iPad, Command and K open and close the chat.',
+        ),
         body: list(
           'Tab moves to the next button, link or field, and Shift and Tab back. Enter or Space presses a button. Escape closes the chat, a menu or a dialog.',
-          'In the account menu, the up and down arrow keys move from entry to entry.',
+          'In the account menu and in the menu of the +, the up and down arrow keys move from entry to entry.',
           'In the settings window, the list of settings is one stop of Tab: the up and down arrow keys, Home and End move through it, and Enter opens a setting and goes to it. `/` goes to the search field, and Enter there opens the first setting found. Escape closes the window; in the search field with text in it, it clears the text first, and on a phone it goes from a setting back to the list.',
-          `While you arrange, Tab moves from tile to tile. The arrow keys move a tile, Shift and the arrow keys change its size, and Delete takes it off the board. Escape ends arranging.`,
+          `While you arrange, Tab moves from tile to tile. The arrow keys move a tile, and Shift and the arrow keys change its size. Escape ends arranging.`,
           'In the chat, Enter sends and Shift and Enter start a new line; after /, Tab completes a command. On a Mac or an iPad, Command and K open and close the chat.',
           `On a tile someone else shares with you, ${b(t('Press to use'))} comes first: press Enter, then Tab into the tile. If a tile takes the keyboard by itself, the board stops it; ${b(t('Show it again'))} brings it back.`,
-          `On this help, Enter on a part in ${b(t('Contents'))} goes to the part, and ${b(t('To the contents'))} under each part leads back.`,
+          `In this help, Enter on ${b(t('Read more'))} under a topic opens its page, and ${b(t('Help'))} at the top of that page leads back. In ${b(t('Search the help'))}, Enter opens the first place found, the arrow keys go through them, and Escape clears the field.`,
         ),
       },
       'who-reads-what': {
         title: 'Who can read what',
+        short: list(
+          `The people who run ${app} can read your board, your tiles’ data and your chats, but never your password.`,
+          'The people you share with see only the tiles and notes you share with them, and your name.',
+          'What your agent reads for its work goes to its vendor.',
+        ),
         body: p(
-          `The people who run ${app} can read what the server keeps for you: your board and its tiles with their data, your conversations in the chat${f.mail === false ? '' : ', and your e-mail address'}.${f.mail === false ? '' : ' Its administrators see every account in the page, with its e-mail address.'} On a workspace the server runs for you, they can also read its files, its database and your secrets, and your agent’s login while it is signed in.`,
+          h('server', 'The people who run the server'),
+          `The people who run ${app} can read what the server keeps for you: your board and its tiles with their data, the notes you show to others, your conversations in the chat${f.mail === false ? '' : ', and your e-mail address'}.${f.mail === false ? '' : ' Its administrators see every account in the page, with its e-mail address.'} On a workspace the server runs for you, they can also read its files, its database and your secrets, and your agent’s login while it is signed in.`,
           f.ownComputer !== false &&
             `With a workspace on your own computer${f.ownComputer === null ? ', where your server offers it' : ''}, your agents, their sign-ins and your tiles’ scripts are there, not on this server; your board, its data and your chats still go through this server and are kept there. Whoever runs that workspace sees your chats with the agents, the files you attach and the codes of your sign-ins.`,
           'Nobody can read your password: the server keeps it only in a form that cannot be turned back. A secret you give for a tile goes encrypted from the page to your workspace, or to your connector for a tile that runs there; the server passes it on and cannot read it on the way.',
-          `The people you share with see only the tiles you share with them, with their data, and your name. Only you see who is on your lists${f.mail === false ? '' : `, and other people on ${app} never see your e-mail address`}. Anyone can see a public link${f.pages === false ? '' : ', and your page once you switch it on'}. What you offer in the gallery, everyone on ${app} can see and copy.`,
+          h('people', 'The people you share with'),
+          `The people you share with see only the tiles you share with them, with their data, the notes you show them, and your name. Only you see who is on your lists${f.mail === false ? '' : `, and other people on ${app} never see your e-mail address`}. Anyone can see a public link${f.pages === false ? '' : ', and your page once you switch it on'}. What you offer in the gallery, everyone on ${app} can see and copy.`,
+          h('vendor', 'The vendor of your agent'),
           'Your agent works with its vendor’s model over the internet: what it reads to do its work, such as your messages, the files you attach and what it looks at of your board and your data, goes to the vendor, under your account there. What the vendor may do with it is in your terms with them; those are yours to check.',
+          (f.telegram !== false || f.mail !== false || f.devices !== false) && h('messages', 'Messages and notifications'),
           someChannel &&
             list(
               f.telegram !== false && `Messages through Telegram pass through Telegram’s servers${f.telegram === null ? ', where your server offers it' : ''}.`,
@@ -332,6 +557,10 @@ export const helpEn: HelpWriter = (f) => {
       },
       'more-help': {
         title: 'Where this help ends',
+        short: list(
+          `Something does not work as this help says? Ask the people who run ${app}.`,
+          by(f.imprint, 'Their imprint says who they are.', '', ''),
+        ),
         body: p(
           `Some things only the people who run ${app} can do for you:`,
           list(
@@ -364,23 +593,31 @@ function apps(app: string): string {
 
 /** A connector at home: what it is, where it is made, and the yes before anything of a tile runs there. */
 function connector(): string {
-  return `A tile can also run its script on a computer in your home, a connector, because only that computer reaches a device of your home network, such as a smart plug. ${b(at('connectors'))} makes one, with your password, and shows its token once, with the command that starts it there; it needs Docker. Nothing of a tile runs there before you said yes on the tile to the files it runs, with the address of each place it wants to reach. The secrets of such a tile go encrypted from the page to the connector, not to your workspace.`;
+  return `${h('at-home', 'A device in your home')}\n\nA tile can also run its script on a computer in your home, a connector, because only that computer reaches a device of your home network, such as a smart plug. ${b(at('connectors'))} makes one, with your password, and shows its token once, with the command that starts it there; it needs Docker. Nothing of a tile runs there before you said yes on the tile to the files it runs, with the address of each place it wants to reach. The secrets of such a tile go encrypted from the page to the connector, not to your workspace.`;
 }
 
 /** The part about a workspace on one's own computer, where the server offers it (or may). */
 function ownComputer(f: HelpFacts, whether: string): string {
   return p(
     `Your workspace is where your agent works and your tiles’ scripts run. ${whether}`,
+    h('without', 'Without a workspace'),
     'Until a workspace is connected, the server keeps your board by itself: you can take tiles from the gallery that need no script, arrange them, share them and change the look, but there is no agent, no chat and no routine. A tile that needs a workspace shows what it last had.',
-    `While your board has no workspace, ${b(t('First steps'))} at the top of the board shows the way to one; if you hid it, ${b(t('First steps'))} in the account menu brings it back.`,
-    `${b(at('workspace'))} shows how your board runs now. ${b(t('Connect your own workspace'))} asks for your password and then shows a token, only once, and the command that starts the workspace on your computer; it needs Docker there, and the tab names each step. When the workspace first connects, it takes your board over.`,
-    'Whoever runs that workspace sees your chats with the agents, the files you attach and the codes of your sign-ins, and can change your board and what others see of it. Keep the token like a password. Changing your password ends it.',
-    `${b(t('Disconnect workspace'))} ends the token, and your board runs on the server again, as your workspace last saved it.`,
     by(
       f.managedOnRequest,
-      `While your board runs on the server alone, ${b(t('Request managed workspace'))} asks the server instead for a workspace it runs for you, as long as it has places left.`,
-      `Where your server offers it, ${b(t('Request managed workspace'))} asks it instead for a workspace it runs for you.`,
-      '',
+      `The simplest way to one is a workspace that the server runs for you: ${b(t('Get a workspace on this server'))} in ${b(at('workspace'))}, as long as the server has places left. It takes about a minute. ${b(t('First steps'))} asks for one too when you connect your AI there (see “Your agent”).`,
+      `Where your server offers it, ${b(t('Get a workspace on this server'))} in ${b(at('workspace'))} asks for a workspace that the server runs for you. ${b(t('First steps'))} on your board shows the way to one too.`,
+      `${b(t('First steps'))} on your board shows the way to one; if you hid it, ${b(t('First steps'))} in the account menu brings it back.`,
     ),
+    h('connecting', 'Connecting your own'),
+    `${b(at('workspace'))} shows where your workspace is. Under ${b(t('On your own computer'))}, ${b(t('Connect your own workspace'))} asks for your password and makes a token for it. From then on your board waits for your computer: nothing on it can change until the workspace there has connected, not even a ready-made tile. So have Docker and the files ready first. The page then leads you through three steps:`,
+    list(
+      `${b(t('Get the files'))}: download them, unpack them and open their folder in a terminal. Docker must be running.`,
+      `${b(t('Save the token'))}: the page shows it only once, and a command that puts it into a file only you can read.`,
+      `${b(t('Start it'))}: one more command. The first start takes several minutes.`,
+    ),
+    `When the workspace first connects, it takes your board over, and you can connect your AI. If you no longer have the token, ${b(t('Replace token'))} makes a new one.`,
+    'Whoever runs that workspace sees your chats with the agents, the files you attach and the codes of your sign-ins, and can change your board and what others see of it. Keep the token like a password. Changing your password ends it.',
+    h('disconnecting', 'Back to the server'),
+    `${b(t('Disconnect workspace'))} ends the token at any time, also while your board still waits; ${b(t('Keep my board here'))} in ${b(t('First steps'))} leads there. Your board is then kept on the server again, as your workspace last saved it, and can change at once. Your agent needs a new workspace.`,
   );
 }

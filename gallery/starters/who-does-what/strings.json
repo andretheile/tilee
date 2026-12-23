@@ -27,7 +27,13 @@
     "earlierWording": "{names} ticked an earlier wording",
     "tidy": "Clear old ticks",
     "more": "+ {n} more",
-    "allDone": "All done"
+    "allDone": "All done",
+    "ask": "Ask",
+    "askLabel": "Ask who can do it: {text}",
+    "askText": "Who can do this? {text}",
+    "asked": "asked, {n} of {of} answered",
+    "askNoPress": "Press “Ask” once more.",
+    "askFailed": "Nobody can be asked from here right now."
   },
   "de": {
     "tasks": "Aufgaben",
@@ -57,6 +63,12 @@
     "earlierWording": "frühere Fassung abgehakt von {names}",
     "tidy": "Alte Haken entfernen",
     "more": "+ {n} weitere",
-    "allDone": "Alles erledigt"
+    "allDone": "Alles erledigt",
+    "ask": "Fragen",
+    "askLabel": "Fragen, wer das machen kann: {text}",
+    "askText": "Wer kann das machen? {text}",
+    "asked": "gefragt, {n} von {of} haben geantwortet",
+    "askNoPress": "Drück noch einmal auf „Fragen“.",
+    "askFailed": "Von hier kann gerade niemand gefragt werden."
   }
 }

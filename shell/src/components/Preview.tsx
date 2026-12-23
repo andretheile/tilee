@@ -9,13 +9,18 @@
 // visible part; one at a time in the page. `inert` keeps the person's own pointer and Tab out of a
 // preview not tried; what keeps the preview itself from taking the keyboard is the page's watch
 // (focus-guard.ts): it takes the keyboard back at once, and a preview that took it is stopped.
+//
+// A tile the person has already, drawn with contents that are only proposed (Proposed.tsx, `live`), takes
+// input at once and shows its open view, as it does opened on the board: it is no stranger's code there.
+// Escape pressed in it is told to whoever shows it, which closes, as an opened tile does.
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import type { ShellToWidgetMessage, ThemeTokens } from '@tilee/hub/shared';
+import type { ShellToWidgetMessage, ThemeStyle, ThemeTokens } from '@tilee/hub/shared';
 import { guardFrame, ownWidgetVerdict, takeKeyboard } from '../focus-guard.ts';
 import { frameAddress } from '../frame-address.ts';
 import { t, useLanguage } from '../i18n/index.ts';
+import { sendFonts } from '../looks/fonts.ts';
 import { previewAnswerer, type PreviewAnswerer } from '../preview.ts';
 import { CheckIcon, KeyboardIcon, TryIcon } from './icons.tsx';
 
@@ -31,12 +36,16 @@ function onMessage(event: MessageEvent): void {
   previews.get(event.source)?.(event.data);
 }
 
+const isEscape = (raw: unknown): boolean => typeof raw === 'object' && raw !== null && 'type' in raw && raw.type === 'board:key' && 'key' in raw && raw.key === 'Escape';
+
 /**
  * Answers the messages of one preview frame, and only those whose source is its window: keyed by
  * the frame, never by the name its SDK reports (an entry's widget may be named as one of the
- * viewer's own). Returns what tells it a new theme, and what ends it when the frame goes.
+ * viewer's own). `style` is the look the page shows, whose fonts the frame gets once it is ready.
+ * `onEscape`: Escape was pressed in it and its tile did not use the key. Returns what tells it a new
+ * theme, and what ends it when the frame goes.
  */
-function connectPreview(frame: Window, answerer: PreviewAnswerer, onReady?: () => void): { setTheme: (tokens: ThemeTokens) => void; stop: () => void } {
+function connectPreview(frame: Window, answerer: PreviewAnswerer, style: () => ThemeStyle, onReady: () => void, onEscape: () => void): { setTheme: (tokens: ThemeTokens) => void; stop: () => void } {
   if (!listening) {
     window.addEventListener('message', onMessage);
     listening = true;
@@ -46,14 +55,21 @@ function connectPreview(frame: Window, answerer: PreviewAnswerer, onReady?: () =
     // The document has an opaque origin, so there is no narrower target than '*'.
     for (const message of messages) if (active) frame.postMessage(message, '*');
   };
+  const fonts = () => sendFonts(style(), (message) => post([message]));
   const handler = (raw: unknown) => {
     const wasReady = answerer.ready;
     post(answerer.receive(raw));
-    if (!wasReady && answerer.ready) onReady?.();
+    if (isEscape(raw)) onEscape();
+    if (wasReady || !answerer.ready) return;
+    onReady();
+    fonts();
   };
   previews.set(frame, handler);
   return {
-    setTheme: (tokens) => post(answerer.theme(tokens)),
+    setTheme: (tokens) => {
+      post(answerer.theme(tokens));
+      if (answerer.ready) fonts();
+    },
     stop: () => {
       active = false;
       if (previews.get(frame) === handler) previews.delete(frame);
@@ -75,13 +91,23 @@ interface Props {
   /** The document did not start: its address is no longer good, and the list should load again. */
   onStale?: () => void;
   /**
-   * Where "Try it" goes: an element of the card among its buttons, which stands before the frame in
-   * the page, so that Tab from the button goes into the frame (the card's layout shows it after the
-   * other buttons). Nothing of the preview is covered by it.
+   * Where "Try it" goes: an element of the card that stands before the frame in the page, so that Tab
+   * from the button goes into the frame: beside the name on a card of the gallery, among the buttons
+   * elsewhere. Nothing of the preview is covered by it.
    */
   tryIn: HTMLElement | null;
   /** The small button, where the card's other buttons are small (an offer card in the chat). */
   small?: boolean;
+  /**
+   * "Try it" opens the tile whole, as a press on it does on a board: the document loads once more in its
+   * open view, with the fields its cover leaves out, and stays open until the frame goes. Without it
+   * the cover is what is tried.
+   */
+  opens?: boolean;
+  /** A tile the person has already: open and to be used at once, without "Try it". What it is told and may ask stays a preview's. */
+  live?: boolean;
+  /** Escape was pressed in it, and its tile did not use the key: the page itself does not see the keys pressed in a frame. */
+  onEscape?: () => void;
 }
 
 /** The one preview of the page that is being tried, by the key of its frame. */
@@ -104,16 +130,19 @@ export function PreviewFrame(props: Props) {
   return <PreviewDocument key={useLanguage()} {...props} />;
 }
 
-function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, small = false }: Props) {
+function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, small = false, opens = false, live = false, onEscape }: Props) {
   const ref = useRef<HTMLIFrameElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const key = useId();
-  const trying = useSyncExternalStore(subscribeTried, () => tried === key);
+  const trying = useSyncExternalStore(subscribeTried, () => tried === key) || live;
   const tryingRef = useRef(trying);
   tryingRef.current = trying;
   // Fixed for the frame's life: a new address is a new frame (the caller keys it). A preview shows the
-  // tile as it rests on a board: its cover (the tile base reads the view from the address).
-  const [src] = useState(() => frameAddress(url, 'cover'));
+  // tile as it rests on a board: its cover (the tile base reads the view from the address, once, so that
+  // the open view is a document of its own).
+  const [cover] = useState(() => frameAddress(url, 'cover'));
+  const [whole] = useState(() => frameAddress(url, 'open'));
+  const [open, setOpen] = useState(live);
   /** Dropped: it navigated away (a second load), or it took the keyboard by itself. */
   const [stopped, setStopped] = useState<'navigated' | 'keyboard' | null>(null);
   const [shown, setShown] = useState(0);
@@ -123,6 +152,8 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
   const loads = useRef(0);
   const staleRef = useRef(onStale);
   staleRef.current = onStale;
+  const escapeRef = useRef(onEscape);
+  escapeRef.current = onEscape;
   const [initial] = useState(() => ({ name, example }));
 
   useLayoutEffect(() => {
@@ -131,13 +162,17 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
     ready.current = false;
     loads.current = 0;
     const answerer = previewAnswerer({ name: initial.name, example: initial.example, theme: () => tokensRef.current });
-    const connection = connectPreview(frame, answerer, () => (ready.current = true));
+    // Only from the frame that has the keyboard.
+    const escaped = () => {
+      if (document.activeElement === ref.current) escapeRef.current?.();
+    };
+    const connection = connectPreview(frame, answerer, () => tokensRef.current.style, () => (ready.current = true), escaped);
     connectionRef.current = connection;
     return () => {
       connectionRef.current = null;
       connection.stop();
     };
-  }, [initial, shown, stopped]);
+  }, [initial, shown, stopped, open]);
 
   // The keyboard arriving in the frame: the person's, while it is tried; never the frame's own doing.
   useLayoutEffect(() => {
@@ -154,12 +189,19 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
         setStopped('keyboard');
       },
     });
-  }, [shown, stopped]);
+  }, [shown, stopped, open]);
+
+  // What is tried is brought into sight, once it has the height it is tried in: "Try it" stands outside the
+  // frame, and with the frame scrolled out of sight (under the pinned bar or above the window) the watch
+  // below would end the try the moment it began.
+  useLayoutEffect(() => {
+    if (trying && !live) box.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [trying, live]);
 
   // While tried: a press or the focus anywhere else, or the card out of sight, ends it.
   useEffect(() => {
     const frame = ref.current;
-    if (!trying || !frame) return;
+    if (!trying || live || !frame) return;
     // The frame's own box and its "Try it" button are inside; everything else is not.
     const outside = (target: EventTarget | null) => !(target instanceof Node && (box.current?.contains(target) || tryIn?.contains(target)));
     const onPress = (event: Event) => outside(event.target) && setTried(null);
@@ -174,7 +216,7 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
       seen?.disconnect();
       takeKeyboard(frame);
     };
-  }, [trying, tryIn]);
+  }, [trying, live, tryIn]);
 
   // Gone from the page while tried: nothing is tried any more.
   useEffect(() => () => (tried === key ? setTried(null) : undefined), [key]);
@@ -207,7 +249,7 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
       </div>
     );
   }
-  // "Try it", among the card's buttons.
+  // "Try it", where the card has its place.
   const tryButton = (
     <button
       type="button"
@@ -215,9 +257,7 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
       aria-pressed={trying}
       aria-label={trying ? t('Done trying: {title}', { title }) : t('Try it: {title}', { title })}
       onClick={() => {
-        // What is tried is brought into sight first: "Try it" stands below the frame, and with the frame scrolled out of sight
-        // (under the pinned bar or above the window) the watch below would end the try the moment it began.
-        if (!trying) box.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (opens && !trying) setOpen(true);
         setTried(trying ? null : key);
       }}
     >
@@ -226,13 +266,13 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
     </button>
   );
   return (
-    <div ref={box} className="preview" data-trying={trying ? '' : undefined}>
+    <div ref={box} className="preview" data-trying={trying && !live ? '' : undefined} data-open={open ? '' : undefined}>
       {tryIn && createPortal(tryButton, tryIn)}
       <iframe
-        key={shown}
+        key={`${shown}:${open}`}
         ref={ref}
         className="widget-frame preview-frame"
-        src={src}
+        src={open ? whole : cover}
         title={t('Preview of {title}', { title })}
         // As every widget: allow-forms only lets submit handlers run.
         sandbox="allow-scripts allow-forms"
@@ -249,8 +289,9 @@ function PreviewDocument({ url, name, example, title, tokens, onStale, tryIn, sm
             setStopped('navigated');
             return;
           }
+          const loaded = ref.current;
           window.setTimeout(() => {
-            if (!ready.current && loads.current === 1) staleRef.current?.();
+            if (!ready.current && loads.current === 1 && ref.current === loaded) staleRef.current?.();
           }, READY_WITHIN_MS);
         }}
       />

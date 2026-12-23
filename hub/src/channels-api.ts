@@ -1,8 +1,8 @@
-// Settings, Messages outside the board, and bin/board tell.
+// Settings, Notifications, and bin/board tell.
 //
 //   GET    /api/channels                  session: what the account switched on, per channel the server has
 //   POST   /api/channels/telegram/pairing session: a new code, shown in this answer once (201); 404 without a bot
-//   PATCH  /api/channels/telegram         session: { "assistant": bool }; 409 not_paired
+//   PATCH  /api/channels/telegram         session: { "assistant"?: bool, "asks"?: bool }; 409 not_paired
 //   DELETE /api/channels/telegram         session: unpair; the chat's number is forgotten
 //   PATCH  /api/channels/mail             session: { "on"?: bool, "assistant"?: bool }; 404 without mail, 409 no_address
 //   POST   /api/channels/device           session: { "endpoint", "keys": { "p256dh", "auth" } }, the browser's push
@@ -10,7 +10,7 @@
 //                                         not_push_service (an address the hub does not post to) or
 //                                         bad_keys, 409 too_many_devices. The label comes from the request's
 //                                         User-Agent; the endpoint and keys never come back.
-//   PATCH  /api/channels/device           session: { "assistant"?: bool, "waits"?: bool }; 409 no_device
+//   PATCH  /api/channels/device           session: { "assistant"?: bool, "waits"?: bool, "asks"?: bool }; 409 no_device
 //   DELETE /api/channels/device/:id       session: the device takes nothing more; 404 unknown_device
 //   The device routes exist only while the server has notifications on devices on (devicePushOn).
 //   POST   /api/workspace/runs/:run/tell  an assistant's run token, its own run: { "text" } to the channels the
@@ -30,17 +30,16 @@ import { deviceLabel } from './devices.ts';
 import { ENDPOINT_MAX } from './web-push.ts';
 import { CHANNEL_LIMITS, TELL_FILES_MAX, type ChannelsResponse, type DeviceAllowedResponse, type TelegramPairingResponse, type TellResponse } from './shared/types.ts';
 
-const telegramSchema = z.object({ assistant: z.boolean({ error: 'assistant must be true or false' }) }).strict();
-const mailSchema = z.object({ on: z.boolean({ error: 'on must be true or false' }).optional(), assistant: z.boolean({ error: 'assistant must be true or false' }).optional() }).strict();
+const switchOf = (name: string) => z.boolean({ error: `${name} must be true or false` }).optional();
+const telegramSchema = z.object({ assistant: switchOf('assistant'), asks: switchOf('asks') }).strict();
+const mailSchema = z.object({ on: switchOf('on'), assistant: switchOf('assistant') }).strict();
 const deviceSchema = z
   .object({
     endpoint: z.string({ error: 'endpoint is required' }).min(1).max(ENDPOINT_MAX, { error: `endpoint may have at most ${ENDPOINT_MAX} characters` }),
     keys: z.object({ p256dh: z.string({ error: 'keys.p256dh is required' }).max(200), auth: z.string({ error: 'keys.auth is required' }).max(100) }).strict(),
   })
   .strict();
-const deviceSwitchSchema = z
-  .object({ assistant: z.boolean({ error: 'assistant must be true or false' }).optional(), waits: z.boolean({ error: 'waits must be true or false' }).optional() })
-  .strict();
+const deviceSwitchSchema = z.object({ assistant: switchOf('assistant'), waits: switchOf('waits'), asks: switchOf('asks') }).strict();
 const FILE_REF = /^file:([0-9a-f]{24})$/;
 const tellSchema = z
   .object({
@@ -74,7 +73,7 @@ export function registerChannelRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await readBody(c, telegramSchema);
     if (body instanceof Response) return body;
     if (!channels.telegramSetUp) return apiError(c, 404, 'channel_not_set_up', 'this server has no Telegram bot');
-    if (!channels.setTelegram(c.get('user'), body.assistant)) return apiError(c, 409, 'not_paired', 'pair a chat with the bot first');
+    if (!channels.setTelegram(c.get('user'), body)) return apiError(c, 409, 'not_paired', 'pair a chat with the bot first');
     return c.json(channels.state(c.get('user')) satisfies ChannelsResponse);
   });
 

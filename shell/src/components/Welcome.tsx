@@ -1,7 +1,8 @@
 // Server mode: /welcome, the first visit of an account an invitation made. It
 // shows the state of the person's workspace, the choice of the AI they already pay for, and the
-// guided sign-in as a page. It ends when a sign-in ends well, or when the person goes
-// on without an AI; the board then opens the chat on the builder with the hub's greeting.
+// guided sign-in as a page. It ends when a sign-in ends well: the board then opens the chat on the
+// builder with the hub's greeting. Or it ends when the person goes on without an AI: the chat stays
+// closed, and the First steps card (FirstSteps.tsx) begins with the first tiles.
 //
 // The sign-in link comes from the CLI inside the workspace, so the sign-in cannot start before the
 // workspace's runner has connected: "Start sign-in" then waits for the `workspace` event and starts
@@ -14,7 +15,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AGENT_LABELS,
-  AGENT_PLANS,
   ONBOARDING_AGENTS,
   STAY_SIGNED_IN,
   type AgentName,
@@ -22,6 +22,7 @@ import {
   type StaySignedIn,
   type WorkspaceSetup,
 } from '@tilee/hub/shared';
+import { AGENT_SERVICES, agentMark, agentRuns } from '../agent-names.ts';
 import { STAY_LABELS } from '../availability.ts';
 import { errorSentence, type BoardClient, type ClientState, type LoginView } from '../client.ts';
 import { useNowUntil } from '../hooks.ts';
@@ -29,7 +30,6 @@ import { t } from '../i18n/index.ts';
 import { SignInProgress, SIGN_IN_TEXT, STAY_NOTE, VENDORS } from './Agents.tsx';
 import { HelpMark, PageFoot } from './Foot.tsx';
 import { AlertIcon, CheckIcon, ClockIcon, LockIcon, SpinnerIcon } from './icons.tsx';
-import { initials } from './people.ts';
 import { saidText } from '../i18n/said.ts';
 import { settingsPlace } from '../settings-place.ts';
 
@@ -173,6 +173,29 @@ export function WorkspaceStrip({ workspace, appName, mailed = false }: { workspa
   );
 }
 
+/** The AIs to pick from, one of them, each by its subscription's name; on /welcome and on the First steps card (AiOffer.tsx). */
+export function AgentChoices({ agents = ONBOARDING_AGENTS, picked, name, labelledBy, onPick }: { agents?: readonly AgentName[]; picked: AgentName | null; name: string; labelledBy: string; onPick: (agent: AgentName) => void }) {
+  return (
+    <div className="choices" role="radiogroup" aria-labelledby={labelledBy}>
+      {agents.map((agent) => (
+        <label key={agent} className="choice" data-on={picked === agent ? '' : undefined}>
+          <input type="radio" name={name} value={agent} checked={picked === agent} onChange={() => onPick(agent)} />
+          <span className="agent-mark" aria-hidden="true">
+            {agentMark(agent)}
+          </span>
+          <span className="choice-text">
+            <span className="choice-name">{AGENT_SERVICES[agent]}</span>
+            <span className="choice-sub">
+              {agentRuns(agent)} · {PLAN_NEEDS[agent]()}
+            </span>
+          </span>
+          <span className="choice-radio" aria-hidden="true" />
+        </label>
+      ))}
+    </div>
+  );
+}
+
 interface ChoiceProps {
   appName: string;
   workspace: WorkspaceSetup;
@@ -220,21 +243,7 @@ function Choice({ appName, workspace, mailed, chosen, headingRef, client, onNone
       <p className="auth-lead">
         {t("{app} works with an AI subscription you already have. Pick yours: you'll sign in on its own website, and {app} never sees your password.", { app: appName })}
       </p>
-      <div className="choices" role="radiogroup" aria-labelledby="welcome-title">
-        {ONBOARDING_AGENTS.map((agent) => (
-          <label key={agent} className="choice" data-on={picked === agent ? '' : undefined}>
-            <input type="radio" name="welcome-agent" value={agent} checked={picked === agent} onChange={() => setPicked(agent)} />
-            <span className="agent-mark" aria-hidden="true">
-              {initials(AGENT_LABELS[agent])}
-            </span>
-            <span className="choice-text">
-              <span className="choice-name">{AGENT_LABELS[agent]}</span>
-              <span className="choice-sub">{t('from {vendor} · {needs}', { vendor: AGENT_PLANS[agent].vendor, needs: PLAN_NEEDS[agent]() })}</span>
-            </span>
-            <span className="choice-radio" aria-hidden="true" />
-          </label>
-        ))}
-      </div>
+      <AgentChoices picked={picked} name="welcome-agent" labelledBy="welcome-title" onPick={setPicked} />
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -246,7 +255,7 @@ function Choice({ appName, workspace, mailed, chosen, headingRef, client, onNone
         </button>
         <button type="submit" className="button button-primary" disabled={!picked || busy}>
           {busy && <SpinnerIcon size={13} />}
-          {picked ? t('Continue with {agent}', { agent: AGENT_LABELS[picked] }) : t('Continue')}
+          {picked ? t('Continue with {agent}', { agent: AGENT_SERVICES[picked] }) : t('Continue')}
         </button>
       </div>
     </form>
@@ -484,7 +493,7 @@ function Connected({ agent, headingRef, client }: { agent: AgentName; headingRef
           <h1 className="signin-outcome-title" tabIndex={-1} ref={headingRef}>
             {t('{agent} is connected', { agent: label })}
           </h1>
-          <p className="signin-outcome-text">{t("Your board is ready. Ask it for something you'd like to see.")}</p>
+          <p className="signin-outcome-text">{t('Your board is ready. Next, you choose your first tiles.')}</p>
         </div>
       </div>
       <div className="onb-foot">

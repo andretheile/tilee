@@ -1,19 +1,18 @@
-// Arrange mode: the owner moves, resizes, removes and puts back tiles of the
-// pinned grid by hand, with the pointer or the keyboard. A layer over each tile takes the pointer, so
+// Arrange mode: the owner moves and resizes the tiles of the pinned grid by hand, with the pointer or the
+// keyboard. Taking a tile off the board is in the tile's own menu, and adding one under the bar's "+"
+// (AddTile.tsx); only the page's own arrangement, whose tiles have neither, is filled and emptied here. A layer over each tile takes the pointer, so
 // a widget's frame never sees it; moves and sizes snap to the grid; a tile placed onto others pushes
 // them down; tiles are at least 2 by 1. Each finished change is sent as the whole pinned list, a
 // moment after the last one, and shows at once (client.saveLayout). On a narrow screen the tiles stand
-// in one column, in the phone's own order (phoneOrder): there arranging moves them up and down in it,
-// takes them off and puts them back (Board.tsx, PhoneMoves), and the grid's places stay as they are.
+// in one column, in the phone's own order (phoneOrder): there arranging moves them up and down in it
+// (Board.tsx, PhoneMoves), and the grid's places stay as they are.
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { closeGaps, GRID_COLUMNS, GRID_ROW_HEIGHT, hasPinnedWidget, isFolder, parseWidgetRef, type BoardResponse, type PinnedEntry, type SharedWidget } from '@tilee/hub/shared';
-import { errorSentence } from '../client.ts';
+import { closeGaps, GRID_COLUMNS, GRID_ROW_HEIGHT, hasPinnedWidget, isFolder, parseWidgetRef, type BoardResponse, type PinnedEntry } from '@tilee/hub/shared';
 import { t } from '../i18n/index.ts';
 import { describePlace, firstFree, fit, place, type Rect } from '../layout.ts';
 import { withoutTile } from '../folders.ts';
 import { CheckIcon, PlusIcon, RemoveIcon, ResizeIcon } from './icons.tsx';
-import { PlaceDialog } from './Place.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';
 import { shownTitle } from '../tile-names.ts';
 
@@ -70,8 +69,6 @@ export type ArrangeTarget = 'board' | 'page';
 interface ArrangeBarProps {
   board: BoardResponse;
   layout: PinnedEntry[];
-  /** The whole board, its folders' tiles included, so that a tile in a folder is not in the tray. */
-  allPinned?: readonly PinnedEntry[];
   /** The name of the folder being arranged; null on the board and the page. */
   folderName?: string | null;
   /** The workspace takes the arrangement now, also by waking for it (canReach). */
@@ -79,7 +76,8 @@ interface ArrangeBarProps {
   /** The arrangement sent last waits for the workspace's wake. */
   waiting?: boolean;
   announcement: string;
-  onAdd: (name: string, size?: { w: number; h: number }) => void;
+  /** Puts a widget on the page, from the tray. */
+  onAdd: (name: string) => void;
   onDone: () => void;
   target: ArrangeTarget;
   /** Switches between the board and the page; absent where there is no page to arrange. */
@@ -88,33 +86,27 @@ interface ArrangeBarProps {
   pageWidgets?: string[];
   /** The page has its own arrangement: go back to the board's order. */
   onFollowBoard?: () => void;
-  /** What others share with the user, for the tray; null while it loads. */
-  shared?: SharedWidget[] | null;
-  /**
-   * A board that lives on the hub removes a widget that is not on it, its
-   * folder with it (a workspace's builder does that for a workspace's board). Rejects with why not.
-   */
-  onRemove?: (name: string) => Promise<void>;
   /** Takes the layout being arranged with its gaps closed, as every other change of it. */
   onCloseGaps: (layout: PinnedEntry[], said: string) => void;
   /** A narrow screen: the column's order is arranged, and nothing of the grid (no gaps to close). */
   narrow?: boolean;
+  /** The look shows the board as a list (looks.ts, `list`), whose order is the same column's. */
+  list?: boolean;
   /** On a narrow screen, the board stood in today's order when arranging began: the note says that today's order ends. */
   dayOrderEnds?: boolean;
+  /** The look shows the day over the first tiles (looks.ts, `dayColumns`); arranging shows them where they are. */
+  dayCovers?: boolean;
 }
 
-/** What arrange mode is, the tray of widgets that are not on the board (or the page), and Done. */
-export function ArrangeBar({ board, layout, allPinned, folderName = null, online, waiting = false, announcement, onAdd, onDone, target, onTarget, pageWidgets = [], onFollowBoard, shared = null, onRemove, onCloseGaps, narrow = false, dayOrderEnds = false }: ArrangeBarProps) {
-  /** Another account's widget whose step is open, and the button that opened it. */
-  const [asking, setAsking] = useState<{ widget: SharedWidget; owner: string } | null>(null);
-  /** The widget whose removal is being asked about, and what went wrong with one. */
-  const [removing, setRemoving] = useState<{ name: string; busy: boolean; error: string | null } | null>(null);
-  const asker = useRef<HTMLButtonElement | null>(null);
+/** What arrange mode is, Close gaps and Done; for the page, the tray of the widgets that are not on it. */
+export function ArrangeBar({ board, layout, folderName = null, online, waiting = false, announcement, onAdd, onDone, target, onTarget, pageWidgets = [], onFollowBoard, onCloseGaps, narrow = false, list = false, dayOrderEnds = false, dayCovers = false }: ArrangeBarProps) {
   const onPage = target === 'page';
-  // Its height, for what the keyboard's focus scrolls to while it sticks under the board's bar (styles.css).
+  // The height of what stays in view, for what the keyboard's focus scrolls to (styles.css): the whole
+  // bar under the board's own, or on a narrow screen its first row, which holds Done.
   const section = useRef<HTMLElement>(null);
+  const head = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const el = section.current;
+    const el = narrow ? head.current : section.current;
     const root = document.documentElement;
     if (!el) return;
     const observer = new ResizeObserver(() => root.style.setProperty('--arrange-bar', `${el.getBoundingClientRect().height}px`));
@@ -123,68 +115,61 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
       observer.disconnect();
       root.style.removeProperty('--arrange-bar');
     };
-  }, []);
+  }, [narrow]);
   // Every tile up as far as it goes, in its columns and at its size (closeGaps, as on the page).
   const closed = closeGaps(layout);
   const moving = closed.filter((entry, index) => entry !== layout[index]).length;
-  const placedTree = onPage ? layout : (allPinned ?? layout);
-  const off = Object.entries(board.widgets)
-    .filter(([name]) => !parseWidgetRef(name) && !hasPinnedWidget(placedTree, name) && (!onPage || pageWidgets.includes(name)))
-    .sort(([, a], [, b]) => shownTitle(a.manifest).localeCompare(shownTitle(b.manifest)));
-  // Others' widgets, under their owner's name; never on a page.
-  const owners: { owner: SharedWidget['owner']; widgets: SharedWidget[] }[] = [];
-  for (const widget of onPage ? [] : (shared ?? [])) {
-    if (hasPinnedWidget(placedTree, widget.ref)) continue;
-    const group = owners.find((g) => g.owner.id === widget.owner.id);
-    if (group) group.widgets.push(widget);
-    else owners.push({ owner: widget.owner, widgets: [widget] });
-  }
+  const off = !onPage
+    ? []
+    : Object.entries(board.widgets)
+        .filter(([name]) => !parseWidgetRef(name) && !hasPinnedWidget(layout, name) && pageWidgets.includes(name))
+        .sort(([, a], [, b]) => shownTitle(a.manifest).localeCompare(shownTitle(b.manifest)));
+  const what = onPage ? t('Arranging your page.') : folderName ? t('Arranging the folder “{folder}”.', { folder: folderName }) : t('Arranging.');
+  const choice = onTarget && !folderName && (
+    <div className="segmented arrange-switch" role="radiogroup" aria-label={t('What to arrange')}>
+      {(['board', 'page'] as const).map((value) => (
+        <label key={value}>
+          <input type="radio" name="arrange-target" checked={target === value} onChange={() => onTarget(value)} />
+          <span>{value === 'board' ? t('Board') : t('Page')}</span>
+        </label>
+      ))}
+    </div>
+  );
+  const how = onPage ? (
+    t("Each visitor sees the tiles they may see, in this order; the others are taken out and the rest moves up. Who sees what stays in each tile's share dialog.")
+  ) : narrow ? (
+    <>
+      {list
+        ? t('The arrows move a tile up or down. The list and narrow screens such as a phone have this order; the places other looks show on a wide screen stay as they are.')
+        : t('The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is.')}
+      {dayOrderEnds && <> {t('You are changing your own order; today’s order ends.')}</>}
+    </>
+  ) : folderName ? (
+    t('Drag a tile to move it, its corner to resize it.')
+  ) : (
+    <>
+      <span className="arrange-hint-pointer">
+        {t('Drag a tile to move it, its corner to resize it. With the keyboard: arrow keys move the focused tile, Shift and the arrow keys resize it.')}
+      </span>
+      {/* On a touch screen (styles.css): a swipe scrolls, so a tile is held first. */}
+      <span className="arrange-hint-touch">{t('Hold a tile a moment, then drag it to move it; drag its corner to resize it.')}</span>
+      {dayCovers && <> {t('In this look the day stands at the top left. What it covers moves down.')}</>}
+    </>
+  );
+  const follow = onPage && onFollowBoard && (
+    <button type="button" className="button" onClick={onFollowBoard} title={t("The page shows your board's order again")}>
+      {t("Use the board's order")}
+    </button>
+  );
   return (
-    <section className="arrange-bar" ref={section} aria-label={onPage ? t('Arranging the page') : t('Arranging the board')}>
-      <div className="arrange-head">
-        {onTarget && !folderName && (
-          <div className="segmented arrange-switch" role="radiogroup" aria-label={t('What to arrange')}>
-            {(['board', 'page'] as const).map((value) => (
-              <label key={value}>
-                <input type="radio" name="arrange-target" checked={target === value} onChange={() => onTarget(value)} />
-                <span>{value === 'board' ? t('Board') : t('Page')}</span>
-              </label>
-            ))}
-          </div>
-        )}
+    <section className="arrange-bar" ref={section} data-narrow={narrow ? '' : undefined} aria-label={onPage ? t('Arranging the page') : t('Arranging the board')}>
+      <div className="arrange-head" ref={head}>
+        {!narrow && choice}
         <p className="arrange-lead">
-          {onPage ? (
-            <>
-              <strong>{t('Arranging your page.')}</strong>{' '}
-              {t("Each visitor sees the tiles they may see, in this order; the others are taken out and the rest moves up. Who sees what stays in each tile's share dialog.")}
-            </>
-          ) : narrow ? (
-            <>
-              <strong>{folderName ? t('Arranging the folder “{folder}”.', { folder: folderName }) : t('Arranging.')}</strong>{' '}
-              {t('The arrows move a tile up or down. This order is for narrow screens such as a phone; the board on a wide screen stays as it is. The minus takes a tile off the board.')}
-              {dayOrderEnds && <> {t('You are changing your own order; today’s order ends.')}</>}
-            </>
-          ) : folderName ? (
-            <>
-              <strong>{t('Arranging the folder “{folder}”.', { folder: folderName })}</strong>{' '}
-              {t('Drag a tile to move it, its corner to resize it, or add a tile from below.')}
-            </>
-          ) : (
-            <>
-              <strong>{t('Arranging.')}</strong>{' '}
-              <span className="arrange-hint-pointer">
-                {t('Drag a tile to move it, its corner to resize it. With the keyboard: arrow keys move the focused tile, Shift and the arrow keys resize it, Delete takes it off.')}
-              </span>
-              {/* On a touch screen (styles.css): a swipe scrolls, so a tile is held first. */}
-              <span className="arrange-hint-touch">{t('Hold a tile a moment, then drag it to move it; drag its corner to resize it.')}</span>
-            </>
-          )}
+          <strong>{what}</strong>
+          {!narrow && <> {how}</>}
         </p>
-        {onPage && onFollowBoard && (
-          <button type="button" className="button" onClick={onFollowBoard} title={t("The page shows your board's order again")}>
-            {t("Use the board's order")}
-          </button>
-        )}
+        {!narrow && follow}
         {!narrow && (
           <button
             type="button"
@@ -201,113 +186,38 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
           {t('Done')}
         </button>
       </div>
+      {/* On a narrow screen only the row above stays in view (styles.css). */}
+      {narrow && (
+        <div className="arrange-how">
+          {choice}
+          <p>{how}</p>
+          {follow}
+        </div>
+      )}
       {!online && (
         <p className="arrange-offline" role="status">
           {t('Your workspace is offline: changes wait here and are not saved until it is back.')}
         </p>
       )}
       {online && waiting && <WaitingForWorkspace />}
-      <div className="arrange-tray" aria-label={onPage ? t('Tiles not on the page') : t('Tiles not on the board')}>
-        <span className="arrange-tray-label">{onPage ? t('Not on the page') : t('Not on the board')}</span>
-        {off.length === 0 ? (
-          <span className="arrange-tray-empty">
-            {onPage
-              ? pageWidgets.length === 0
-                ? t('None of your tiles is shared yet.')
-                : t('Every shared tile is on the page.')
-              : t('Every tile is on the board.')}
-          </span>
-        ) : (
-          <ul className="arrange-tray-list">
-            {off.map(([name, info]) => (
-              <li key={name}>
-                <button
-                  type="button"
-                  className="button button-small arrange-put"
-                  onClick={() => onAdd(name)}
-                  aria-label={onPage ? t('Put {title} on the page', { title: shownTitle(info.manifest) }) : t('Put {title} on the board', { title: shownTitle(info.manifest) })}
-                >
-                  <PlusIcon size={12} />
-                  {shownTitle(info.manifest)}
-                </button>
-                {onRemove && !onPage && removing?.name !== name && (
-                  <button type="button" className="button button-small arrange-tray-remove" onClick={() => setRemoving({ name, busy: false, error: null })} aria-label={t('Remove {title}', { title: shownTitle(info.manifest) })}>
-                    {t('Remove')}
+      {onPage && (
+        <div className="arrange-tray" aria-label={t('Tiles not on the page')}>
+          <span className="arrange-tray-label">{t('Not on the page')}</span>
+          {off.length === 0 ? (
+            <span className="arrange-tray-empty">{pageWidgets.length === 0 ? t('None of your tiles is shared yet.') : t('Every shared tile is on the page.')}</span>
+          ) : (
+            <ul className="arrange-tray-list">
+              {off.map(([name, info]) => (
+                <li key={name}>
+                  <button type="button" className="button button-small arrange-put" onClick={() => onAdd(name)} aria-label={t('Put {title} on the page', { title: shownTitle(info.manifest) })}>
+                    <PlusIcon size={12} />
+                    {shownTitle(info.manifest)}
                   </button>
-                )}
-                {onRemove && !onPage && removing?.name === name && (
-                  <span className="arrange-remove-confirm" role="group" aria-label={t('Remove {title}', { title: shownTitle(info.manifest) })}>
-                    <span>{t('Remove {title} for good? Its data is kept for 7 days, and History can bring it back.', { title: shownTitle(info.manifest) })}</span>
-                    <button
-                      type="button"
-                      className="button button-small button-danger"
-                      disabled={removing.busy}
-                      onClick={() => {
-                        setRemoving({ name, busy: true, error: null });
-                        onRemove(name).then(
-                          () => setRemoving(null),
-                          (error: unknown) => setRemoving({ name, busy: false, error: errorSentence(error) }),
-                        );
-                      }}
-                    >
-                      {t('Remove')}
-                    </button>
-                    <button type="button" className="button button-small" disabled={removing.busy} onClick={() => setRemoving(null)}>
-                      {t('Cancel')}
-                    </button>
-                    {removing.error && (
-                      <span className="arrange-remove-error" role="alert">
-                        {removing.error}
-                      </span>
-                    )}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      {owners.map(({ owner, widgets }) => (
-        <div key={owner.id} className="arrange-tray arrange-tray-shared" aria-label={t('Shared by {name}', { name: owner.name })} data-owner={owner.id}>
-          <span className="arrange-tray-label">
-            <span className="arrange-tray-name">{owner.name}</span> <span className="arrange-tray-handle">@{owner.id}</span>
-          </span>
-          <ul className="arrange-tray-list">
-            {widgets.map((widget) => (
-              <li key={widget.ref}>
-                <button
-                  type="button"
-                  className="button button-small arrange-put"
-                  aria-haspopup="dialog"
-                  // The step first, as for "Put on my board".
-                  onClick={(event) => {
-                    asker.current = event.currentTarget;
-                    setAsking({ widget, owner: owner.name });
-                  }}
-                  aria-label={t('Put {title} by {name} on the board', { title: shownTitle(widget.manifest), name: owner.name })}
-                >
-                  <PlusIcon size={12} />
-                  {shownTitle(widget.manifest)}
-                </button>
-              </li>
-            ))}
-          </ul>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-      ))}
-      {asking && (
-        <PlaceDialog
-          title={shownTitle(asking.widget.manifest)}
-          ownerName={asking.owner}
-          label={t('Put on the board')}
-          onCancel={() => {
-            setAsking(null);
-            asker.current?.focus();
-          }}
-          onPut={() => {
-            setAsking(null);
-            onAdd(asking.widget.ref, asking.widget.manifest.size);
-          }}
-        />
       )}
       <p className="sr-only" aria-live="polite">
         {announcement}
@@ -316,9 +226,9 @@ export function ArrangeBar({ board, layout, allPinned, folderName = null, online
   );
 }
 
-/** Puts a widget back on the board, at the first free place, at its own size. */
-export function withWidget(board: BoardResponse, layout: PinnedEntry[], name: string, own?: { w: number; h: number }): PinnedEntry[] {
-  const size = own ?? board.widgets[name]?.manifest.size ?? { w: 4, h: 3 };
+/** Puts a widget back on the board, or on the page, at the first free place, at its own size. */
+export function withWidget(board: BoardResponse, layout: PinnedEntry[], name: string): PinnedEntry[] {
+  const size = board.widgets[name]?.manifest.size ?? { w: 4, h: 3 };
   return [...layout, { widget: name, ...firstFree(layout, size) }];
 }
 
@@ -349,6 +259,8 @@ const HOLD_SLOP = 8;
 interface ArrangeOptions {
   /** Off: the grid is shown as it is, and nothing here reacts. */
   enabled: boolean;
+  /** Tiles are taken off here too, with a button and the Delete key: on the page's own arrangement. */
+  removes: boolean;
   layout: readonly PinnedEntry[];
   /** The title of an entry: a tile's, or a folder's name. */
   titleOf: (entry: PinnedEntry) => string;
@@ -365,7 +277,7 @@ interface ArrangeOptions {
  * reloads). While a tile is dragged it follows the pointer, a dashed outline shows where it will land,
  * and the tiles in the way move down to make room.
  */
-export function useArrangeGrid({ enabled, layout, titleOf, onChange, onInto }: ArrangeOptions) {
+export function useArrangeGrid({ enabled, removes, layout, titleOf, onChange, onInto }: ArrangeOptions) {
   const gridRef = useRef<HTMLDivElement>(null);
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const [focus, setFocus] = useState<number | null>(null);
@@ -377,7 +289,9 @@ export function useArrangeGrid({ enabled, layout, titleOf, onChange, onInto }: A
     const style = grid ? getComputedStyle(grid) : null;
     const gap = style ? parseFloat(style.columnGap) || 0 : 16;
     const width = grid?.getBoundingClientRect().width ?? 1200;
-    return { col: (width - gap * (GRID_COLUMNS - 1)) / GRID_COLUMNS + gap, row: GRID_ROW_HEIGHT + gap };
+    // A look may have rows of its own height (`--row`).
+    const row = (style && parseFloat(style.gridAutoRows)) || GRID_ROW_HEIGHT;
+    return { col: (width - gap * (GRID_COLUMNS - 1)) / GRID_COLUMNS + gap, row: row + gap };
   };
 
   // Over a folder's cover nothing makes room: the cover stays under the pointer, which may let go there.
@@ -488,18 +402,18 @@ export function useArrangeGrid({ enabled, layout, titleOf, onChange, onInto }: A
     if (active && event.pointerId === active.pointer) setGesture(null);
   };
 
-  // A tile goes off the board; a folder stays (taking one apart is not done here).
+  /** A tile goes off the page; it stays on the board. */
   const remove = (index: number) => {
     const entry = layout[index];
     if (!entry || isFolder(entry)) return;
-    onChange(withoutTile(layout, entry.widget), t('{title} is off the board.', { title: titleOf(entry) }));
+    onChange(withoutTile(layout, entry.widget), t('{title} is off the page.', { title: titleOf(entry) }));
   };
 
   const onKey = (event: React.KeyboardEvent, index: number) => {
     if (event.target !== event.currentTarget) return;
     const entry = layout[index];
     if (!entry) return;
-    if (event.key === 'Delete' || event.key === 'Backspace') {
+    if (removes && (event.key === 'Delete' || event.key === 'Backspace')) {
       event.preventDefault();
       remove(index);
       return;
@@ -567,7 +481,9 @@ export function useArrangeGrid({ enabled, layout, titleOf, onChange, onInto }: A
         aria-label={
           folder
             ? t('Folder {title}, {place}. Arrow keys move it, Shift and arrow keys resize it.', { title, place: describePlace(entry) })
-            : t('{title}, {place}. Arrow keys move it, Shift and arrow keys resize it, Delete takes it off the board.', { title, place: describePlace(entry) })
+            : removes
+              ? t('{title}, {place}. Arrow keys move it, Shift and arrow keys resize it, Delete takes it off the page.', { title, place: describePlace(entry) })
+              : t('{title}, {place}. Arrow keys move it, Shift and arrow keys resize it.', { title, place: describePlace(entry) })
         }
         data-widget={folder ? undefined : entry.widget}
         data-folder={folder ? entry.folder : undefined}
@@ -585,12 +501,12 @@ export function useArrangeGrid({ enabled, layout, titleOf, onChange, onInto }: A
         <span className="arrange-size" aria-hidden="true">
           {size.w} × {size.h}
         </span>
-        {!folder && (
+        {removes && !folder && (
           <button
             type="button"
             className="arrange-remove"
-            aria-label={t('Take {title} off the board', { title })}
-            title={t('Take off the board (the tile stays in your workspace)')}
+            aria-label={t('Take {title} off the page', { title })}
+            title={t('Take off the page (the tile stays on your board)')}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();

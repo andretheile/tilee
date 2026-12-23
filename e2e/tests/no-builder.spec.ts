@@ -10,11 +10,12 @@
 
 import path from 'node:path';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { DEFAULT_THEME } from '../../hub/src/shared/theme.ts';
 import { firstStepsKey } from '../../shell/src/first-steps.ts';
 import { FakeRunner, type AgentState, type Trigger } from '../support/fake-runner.ts';
 import { G } from '../support/german.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
-import { openSetting } from '../support/menu.ts';
+import { addMenu, chooseToAdd, openSetting, tileMenu } from '../support/menu.ts';
 import { api, openChat } from '../support/page.ts';
 import { test } from '../support/browser.ts';
 import { boardFiles, createAccount, expect, isSamePage, markPage, signIn } from '../support/server.ts';
@@ -69,8 +70,8 @@ async function noBuilderHub(browser: Browser): Promise<NoBuilderHub> {
         runners.push(runner);
         hub.admin('separate-users', handle, 'on');
         await runner.connect();
-        // The standard look, calm.
-        const theme = JSON.stringify({ version: 1, mode: 'light', style: 'calm' });
+        // The standard look.
+        const theme = JSON.stringify(DEFAULT_THEME);
         await runner.commit('Initial board', empty ? { 'board.json': JSON.stringify({ version: 1, pinned: [] }), 'theme.json': theme } : { ...boardFiles(1), 'theme.json': theme });
         await runner.reportAgents({ claude: CLAUDE });
         await runner.reportSecrets(true);
@@ -142,8 +143,12 @@ test('switched off, the person works with the assistant only, without a reload; 
     await models.getByRole('button', { name: 'Done' }).click();
 
     // The gallery, reached inside the page: a starter can be added, but not started from; no ideas.
-    await page.getByRole('button', { name: 'Account: Ada Example' }).click();
-    await page.getByRole('menuitem', { name: 'Gallery' }).click();
+    // Without a builder nothing can be described or changed in words: neither the "+" nor a tile's menu offers it.
+    await expect((await addMenu(page)).getByRole('menuitem')).toHaveText(['Ready-made', 'Shared with me', 'Taken off the board']);
+    await page.keyboard.press('Escape');
+    await expect((await tileMenu(page.locator('.tile[data-widget="echo"]'))).getByRole('menuitem', { name: 'Change this tile…' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await chooseToAdd(page, 'gallery');
     const starter = page.locator('article.gallery-card[data-entry="st_weather"]');
     await expect(starter.getByRole('button', { name: 'Add to my board' })).toBeVisible();
     await expect(starter.getByRole('button', { name: 'Start from this' })).toHaveCount(0);

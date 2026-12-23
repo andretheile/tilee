@@ -5,8 +5,10 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { GALLERY_REPOSITORY_URL, SOURCE_REPOSITORY_URL, type AccountUser, type LinkInfo, type StorageResponse } from '@tilee/hub/shared';
 import { browserTimeZone, errorSentence, HubError, justDeleted, UnreachableError, type BoardClient } from '../client.ts';
+import { handlesFromName } from '../handle-from-name.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { formatDate, formatFixed, formatNumber, t, tx } from '../i18n/index.ts';
+import { toldText } from '../i18n/said.ts';
 import { BoardMark, ClockIcon, HelpIcon, MoreIcon, PlayIcon, SettingsIcon, SignOutIcon, SpinnerIcon, SwitchIcon } from './icons.tsx';
 import { MenuPopover, type MoreEntry } from './Chrome.tsx';
 import { HELP_PATH, HelpMark, PageFoot, useServerOptions } from './Foot.tsx';
@@ -14,6 +16,7 @@ import { boardsLeft, InviteWithAddress, knownAppName, noBoardLeft, useSigninOpti
 import { PasskeySignIn } from './Passkeys.tsx';
 import { IdentityGone, IdentityLine, ProviderButtons, signinFailureText, useSigninFailure, useSignupIdentity } from './SignIns.tsx';
 import { TermsBox, termsChanged, termsRefused, useAsksTerms, useTermsHash } from './Terms.tsx';
+import { SampleBoard } from './SampleBoard.tsx';
 import { initials } from './people.ts';
 
 const HANDLE_PATTERN = '[a-z0-9][a-z0-9_\\-]{0,39}';
@@ -51,7 +54,11 @@ export function messageFor(error: unknown): string {
   return errorSentence(error);
 }
 
-export function AuthLayout({ title, lead, children, wide = false }: { title: string; lead?: React.ReactNode; children: React.ReactNode; wide?: boolean }) {
+/**
+ * `more` stands under all of it, in the page's whole width: the tiles to try of the sign-in page.
+ * `sample`: a page a person arrives on, whose panel shows a small board (SampleBoard.tsx).
+ */
+export function AuthLayout({ title, lead, children, wide = false, sample = false, more }: { title: string; lead?: React.ReactNode; children: React.ReactNode; wide?: boolean; sample?: boolean; more?: React.ReactNode }) {
   useEffect(() => {
     document.title = title;
   }, [title]);
@@ -67,24 +74,23 @@ export function AuthLayout({ title, lead, children, wide = false }: { title: str
             </div>
             {/* What this is, in one sentence; the help says more. */}
             <p className="auth-text">{t('Small apps for you and the people around you, built by your own AI.')}</p>
+            {sample && <SampleBoard />}
             <RepositoryLinks className="auth-links" />
           </aside>
           <main className={wide ? 'auth-card auth-card-wide' : 'auth-card'}>
-            <span className="auth-mark" aria-hidden="true">
-              <BoardMark size={22} />
-            </span>
             <h1 className="auth-title">{title}</h1>
             {lead && <p className="auth-lead">{lead}</p>}
             {children}
           </main>
         </div>
-        {/* Where the panel is not shown (narrow screens), its links stand under the card. */}
+        {/* On narrow screens the panel is a strip above the form, and its links stand under the card. */}
         <RepositoryLinks className="auth-links auth-links-below" />
       </div>
-      {/* Where the panel is not shown (narrow screens), its "?" stands at the page's corner. */}
+      {/* On narrow screens the panel's "?" stands at the page's corner. */}
       <HelpMark corner className="auth-help-below" />
       {/* The server's links and, as none of these pages has a session, the language switch. */}
       <PageFoot language />
+      {more}
     </div>
   );
 }
@@ -146,7 +152,11 @@ function useSubmit(action: () => Promise<void | false>, message: (error: unknown
 
 // --- sign in -------------------------------------------------------------------------------
 
-export function SignInPage({ client }: { client: BoardClient }) {
+/**
+ * `tiles` is what a visitor can try under the form (StartersToTry.tsx), shown only where anyone may
+ * register; the page that shows this one gives it where no task waits for the sign-in.
+ */
+export function SignInPage({ client, tiles }: { client: BoardClient; tiles?: React.ReactNode }) {
   // An address or a handle once some account has an address.
   const options = useSigninOptions(client);
   const addresses = options?.addresses ?? false;
@@ -164,11 +174,18 @@ export function SignInPage({ client }: { client: BoardClient }) {
   const [deleted] = useState(justDeleted);
   // A sign-in through another service that failed there, once.
   const [failure] = useSigninFailure();
+  // Changes of a tile that still waited for the hub when the session ended.
+  const [unsaved] = useState(() => client.getState().editNotice);
   return (
-    <AuthLayout title={t('Sign in')} lead={t('to your board')}>
+    <AuthLayout title={t('Sign in')} lead={t('to your board')} sample more={options?.registration === 'open' ? tiles : undefined}>
       {deleted && (
         <p className="dialog-notice" role="status" data-testid="account-deleted">
           {t('Your account @{handle} was deleted.', { handle: deleted })}
+        </p>
+      )}
+      {unsaved && (
+        <p className="dialog-notice" role="alert" data-testid="changes-lost">
+          {toldText(unsaved.message)}
         </p>
       )}
       {failure && options && (
@@ -234,17 +251,17 @@ export function SignInPage({ client }: { client: BoardClient }) {
             {noBoardLeft()}
           </p>
         ) : (
-          <p className="auth-note">
-            {t('New here?')}{' '}
-            <a className="auth-link" href="/signup" onClick={linkTo('/signup')}>
+          <div className="auth-join">
+            <p className="auth-note">{t('New here? Your board starts with ready-made tiles, which need no AI.')}</p>
+            <a className="button button-block" href="/signup" onClick={linkTo('/signup')}>
               {t('Create a board')}
             </a>
             {boardsLeft(options.accountsLeft) && (
-              <span className="auth-note-line" data-testid="accounts-left">
+              <p className="auth-note" data-testid="accounts-left">
                 {boardsLeft(options.accountsLeft)}
-              </span>
+              </p>
             )}
-          </p>
+          </div>
         )
       ) : (
         <p className="auth-note">{t('There is no sign-up here. To join, ask the person who runs this board for an invite.')}</p>
@@ -318,8 +335,10 @@ export function InvitePage({ code, client }: { code: string; client: BoardClient
   // Back from another service (`?with=`): the account is made with that sign-in, without a password.
   const { identity: waiting, over } = useSignupIdentity(client);
   const identity = waiting.kind === 'ready' ? waiting.identity : null;
-  const [handle, setHandle] = useState('');
+  // The handle the person typed; until then the one suggested from their name.
+  const [typedHandle, setHandle] = useState<string | null>(null);
   const [name, setName] = useState('');
+  const handle = typedHandle ?? handlesFromName(name)[0] ?? '';
   const [password, setPassword] = useState('');
   // The box, where the server has terms of use; never ticked beforehand.
   const [accepted, setAccepted] = useState(false);
@@ -363,6 +382,7 @@ export function InvitePage({ code, client }: { code: string; client: BoardClient
   // Without mail: the name, the handle and a password (or the sign-in it is made with) on one screen.
   return (
     <AuthLayout
+      sample
       title={t("You're invited")}
       lead={identity ? t('Choose your name and your handle. Your board is yours alone until you share something.') : t('Choose your name, your handle and a password. Your board is yours alone until you share something.')}
     >
@@ -434,6 +454,15 @@ export function ResetPage({ code, client }: { code: string; client: BoardClient 
 
 // --- the bar's menu --------------------------------------------------------------------------
 
+/** Ends the session in this browser and leaves for the sign-in page. */
+async function signOutHere(client: BoardClient): Promise<void> {
+  try {
+    await client.signOut();
+  } finally {
+    navigate('/', { replace: true });
+  }
+}
+
 interface AccountMenuProps {
   /** The person signed in; null on a board without accounts, whose bar has a "…" button with the same menu. */
   user: string | null;
@@ -441,8 +470,6 @@ interface AccountMenuProps {
   client: BoardClient;
   /** What belongs to the page the bar is on (Arrange, a folder's Rename…), first. */
   page?: readonly MoreEntry[];
-  /** The places besides the help: the gallery, Shared with me. */
-  places?: readonly MoreEntry[];
   /** Opens the settings window. */
   onSettings?: () => void;
   /** Shows the First steps card on the board; only on the person's own board. */
@@ -453,10 +480,10 @@ interface AccountMenuProps {
 
 /**
  * The bar's one menu, behind the person's initials (or, on a board without accounts, a "…"): what
- * belongs to the page, then the places, then the person, in groups with a hairline between them.
+ * belongs to the page, then the help, then the person, in groups with a hairline between them.
  * Arrow up and down, Home and End move through the entries; Escape gives the focus back to the button.
  */
-export function AccountMenu({ user, me, client, page = [], places = [], onSettings, onFirstSteps, actor = null }: AccountMenuProps) {
+export function AccountMenu({ user, me, client, page = [], onSettings, onFirstSteps, actor = null }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -497,14 +524,11 @@ export function AccountMenu({ user, me, client, page = [], places = [], onSettin
             stays: true,
             onSelect: () => {
               setBusy(true);
-              void client.signOut().finally(() => {
-                setBusy(false);
-                navigate('/', { replace: true });
-              });
+              void signOutHere(client).catch(() => undefined).finally(() => setBusy(false));
             },
           },
         ];
-  const groups = [page, [...places, help, ...steps], person].filter((group) => group.length > 0);
+  const groups = [page, [help, ...steps], person].filter((group) => group.length > 0);
   const label = name === null ? t('More') : actor ? t('Account: {name}, a page account (you are {actor})', { name, actor: actor.name }) : t('Account: {name}', { name });
   return (
     <div className="account">
@@ -647,6 +671,29 @@ function clockIn(timezone: string): string {
   } catch {
     return '';
   }
+}
+
+/** The settings' Sign out: the same act as the account menu's, where a search for "log out" finds it. */
+export function SignOutPanel({ client }: { client: BoardClient }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="settings-body">
+      <div className="settings-actions">
+        <button
+          type="button"
+          className="button button-primary"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            void signOutHere(client).catch(() => undefined).finally(() => setBusy(false));
+          }}
+        >
+          {busy && <SpinnerIcon size={13} />}
+          {t('Sign out')}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /** The settings' Time zone: the account's, which routines that run at a time of day keep. */

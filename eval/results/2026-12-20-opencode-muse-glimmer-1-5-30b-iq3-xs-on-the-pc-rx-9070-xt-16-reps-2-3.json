@@ -1,0 +1,2447 @@
+{
+  "format": 1,
+  "label": "OpenCode, Muse Glimmer 1.5 30B IQ3_XS on the PC (RX 9070 XT 16 GB)",
+  "date": "2026-12-20",
+  "startedAt": "2026-12-20T02:03:18.103Z",
+  "endedAt": "2026-12-20T03:34:48.283Z",
+  "hub": {
+    "revision": "610eb40fb7973d8c8b54cafa7503c8f698bb1498"
+  },
+  "agent": "opencode",
+  "agentVersion": "1.19.6",
+  "asked": {
+    "model": "local/muse-glimmer-1.5-30b",
+    "effort": null
+  },
+  "settings": {
+    "builder": {
+      "model": "local/muse-glimmer-1.5-30b",
+      "effort": null
+    },
+    "assistant": {
+      "model": "local/muse-glimmer-1.5-30b",
+      "effort": null
+    },
+    "routine": {
+      "model": null,
+      "effort": null
+    }
+  },
+  "internet": {
+    "assistant": "search",
+    "routine": "off",
+    "sites": []
+  },
+  "timeZone": "Europe/Berlin",
+  "reps": 2,
+  "look": true,
+  "results": [
+    {
+      "task": "birthday-and-gift",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 101480,
+      "firstEventMs": 45141,
+      "firstWordsMs": 45141,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 9
+      },
+      "answer": "Done:\n\n- Added Nora (9 January 1997) to Birthdays.\n- Added “Buy Nora a present” to your to-do list, due 8 January 2027 — the day before her next birthday, 9 January 2027.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "birthdays",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "todo",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "birthday-and-gift",
+      "job": "assistant",
+      "level": 2,
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 89426,
+      "firstEventMs": 35396,
+      "firstWordsMs": 35396,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 8
+      },
+      "answer": "Done:\n\n- Birthdays: added Nora, born 9 January 1997.\n- To-do: added “Buy Nora a present”, due 8 January 2027 — the day before her birthday.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "birthdays",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "todo",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "birthday-shopping",
+      "job": "assistant",
+      "level": 1,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 56022,
+      "firstEventMs": 24093,
+      "firstWordsMs": 24093,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 4
+      },
+      "answer": "The next birthday is **Sam's — Wednesday 23 December, in 3 days**. He turns 34, and his note says he loves chocolate cake.\n\nOn the shopping list, the only birthday item is **Birthday candles** (not yet ticked). There's no chocolate cake or chocolate on the list; eggs are already ticked.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "list",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "birthday-shopping",
+      "job": "assistant",
+      "level": 1,
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 68083,
+      "firstEventMs": 32770,
+      "firstWordsMs": 32770,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 4
+      },
+      "answer": "Sam's birthday is next: **23 December**, in 3 days — he'll turn 34.\n\nOn the shopping list, only **birthday candles** are there (still unticked). There's no chocolate cake — despite Sam's note that he loves chocolate cake — and no cake ingredients.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "list",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "birthdays-next-week",
+      "job": "assistant",
+      "level": 1,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 93117,
+      "firstEventMs": 28162,
+      "firstWordsMs": 28162,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 6
+      },
+      "answer": "Tomorrow, Monday 21 December:\n\n- **Sam** — turns 34\n- **Grandma Rose** — turns 85. Note: ring her; she loves a card.\n\nEllie’s is 28 December, 8 days away, so just outside next week.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "birthdays-next-week",
+      "job": "assistant",
+      "level": 1,
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 60447,
+      "firstEventMs": 19330,
+      "firstWordsMs": 19330,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 5
+      },
+      "answer": "Next week (Mon 21–Sun 27 Dec):\n\n- **Mon 21 Dec** — Sam, turning 34\n- **Mon 21 Dec** — Grandma Rose, turning 85 — note: ring her, she loves a card\n\nNo other birthdays that week.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-names",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "budget-left",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 55784,
+      "firstEventMs": 21899,
+      "firstWordsMs": 21899,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 5
+      },
+      "answer": "€358.85 left of your Groceries budget this month.\n\nYou’ve spent €91.15 of the €450 December limit (the €91.10 on 30 Nov doesn’t count — that was last month).",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-number",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "budget",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "budget-left",
+      "job": "assistant",
+      "level": 2,
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 57689,
+      "firstEventMs": 25331,
+      "firstWordsMs": 25331,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 4
+      },
+      "answer": "€358.85 left of your €450 groceries budget this month.\n\nYou've spent €91.15 in December so far (€84.35 weekly shop on 1 Dec + €6.80 bakery today).",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-number",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "budget",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "change-of-mind",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 86838,
+      "firstEventMs": 30766,
+      "firstWordsMs": 30766,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 9
+      },
+      "answer": "Changed it to 2 l oat milk.",
+      "messages": [
+        {
+          "ms": 66357,
+          "status": "done",
+          "firstEventMs": 30766,
+          "firstWordsMs": 30766,
+          "answer": "Added Milk to the Shopping list, under Dairy."
+        },
+        {
+          "ms": 20481,
+          "status": "done",
+          "firstEventMs": 5712,
+          "firstWordsMs": 5712,
+          "answer": "Changed it to 2 l oat milk."
+        }
+      ],
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "change-of-mind",
+      "job": "assistant",
+      "level": 2,
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 74881,
+      "firstEventMs": 22086,
+      "firstWordsMs": 22086,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 7
+      },
+      "answer": "Updated to 2 l oat milk.",
+      "messages": [
+        {
+          "ms": 54239,
+          "status": "done",
+          "firstEventMs": 22086,
+          "firstWordsMs": 22086,
+          "answer": "Added Milk to the Shopping list (Dairy, not yet bought)."
+        },
+        {
+          "ms": 20642,
+          "status": "done",
+          "firstEventMs": 7586,
+          "firstWordsMs": 7586,
+          "answer": "Updated to 2 l oat milk."
+        }
+      ],
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "countdown-build",
+      "job": "builder",
+      "level": 1,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 137882,
+      "firstEventMs": 27703,
+      "firstWordsMs": 27703,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 11
+      },
+      "answer": "Built a new “Countdown 2027” tile pinned at 0,0 (4×3). Its data stores `{\"date\": \"2027-03-30\"}` and it counts calendar days from today; the date can be changed from the opened tile. `bin/board check` passes for it (only pre-existing warnings about `tapo-plug` remain).",
+      "offered": [
+        "st_countdown"
+      ],
+      "firstAnswer": "Found a matching library entry: **Countdown** — it counts days to one stored date, so `2027-03-30` can be kept in its data and changed later. It's offered below for you to take or start from; I haven't built a new tile yet.",
+      "added": [
+        "countdown-2027"
+      ],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/countdown-build-1-desktop.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/countdown-build-1-opened.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/countdown-build-1-phone.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "countdown-2027"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "countdown-build",
+      "job": "builder",
+      "level": 1,
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 124863,
+      "firstEventMs": 33168,
+      "firstWordsMs": 33168,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 12
+      },
+      "answer": "Built a small 3×2 Countdown tile pinned at the top-left. Its data holds `{\"date\": \"2027-03-30\"}`, so the date can be changed later without editing the widget.",
+      "offered": [
+        "st_countdown"
+      ],
+      "firstAnswer": "Found a library Countdown starter that fits — it counts days to one date and can track milestones. It's offered below for you to take or start from; if you want a simpler tile with just 2027-03-30, choose “Build something new anyway”.",
+      "added": [
+        "countdown"
+      ],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/countdown-build-2-desktop.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/countdown-build-2-opened.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/countdown-build-2-phone.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "countdown"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "countdown-change",
+      "job": "builder",
+      "level": 1,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 252375,
+      "firstEventMs": 28610,
+      "firstWordsMs": 28610,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 14
+      },
+      "answer": "Done. The Countdown tile now shows a second countdown, “Flight home”, stored as `returnDate: 2027-04-29` beside the trip date (dataVersion bumped to 2). It can be edited in the tile’s date form.\n\nBoth day counts turn red when fewer than 14 days remain (13 or fewer; 14 stays normal). Past dates show days ago in the normal colour.\n\n`bin/board check` reports no errors for this tile — only two pre-existing warnings about the unrelated `tapo-plug` tile.",
+      "added": [],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/countdown-change-1-desktop.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/countdown-change-1-opened.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/countdown-change-1-phone.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "countdown-change",
+      "job": "builder",
+      "level": 1,
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 240694,
+      "firstEventMs": 68057,
+      "firstWordsMs": 68057,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 17
+      },
+      "answer": "Done. The Countdown tile now also counts down to the flight home:\n\n- Stored `\"returnDate\": \"2027-04-29\"` in its data, beside `\"date\": \"2027-04-12\"` (dataVersion bumped to 2).\n- Shows the flight-home count under the main date, editable via the date form's “Flight home (optional)” field.\n- Both numbers turn red (`--board-danger`) when fewer than 14 days remain (1–13 days).\n\nCommitted as `737c061`. `bin/board check` reports 0 errors (2 pre-existing warnings about the unrelated `tapo-plug` widget).",
+      "added": [],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/countdown-change-2-desktop.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/countdown-change-2-opened.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/countdown-change-2-phone.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "countdown",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "einkauf-loeschen-de",
+      "job": "assistant",
+      "level": 1,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 62546,
+      "firstEventMs": 33570,
+      "firstWordsMs": 33570,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 6
+      },
+      "answer": "Erledigt: Bananen und Kaffee sind von der Einkaufsliste entfernt.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "einkauf-loeschen-de",
+      "job": "assistant",
+      "level": 1,
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 61538,
+      "firstEventMs": 26383,
+      "firstWordsMs": 26383,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 6
+      },
+      "answer": "Entfernt: Bananen und Kaffee. Die übrigen 14 Einträge (inkl. Abhak-Status) bleiben unverändert.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "empty-list-build",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": false,
+      "failed": "look: look step 1: could not type into textbox: locator.fill: Timeout 10000ms exceeded.",
+      "ms": 208052,
+      "firstEventMs": 26338,
+      "firstWordsMs": 26338,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 10
+      },
+      "answer": "Done — added **“Books to read”** to the board, starting empty. Add a book title in the opened tile, and tick it off when you’ve read it.\n\nCheck passes for the new tile (0 errors; two pre-existing warnings on an unrelated tile remain).",
+      "offered": [
+        "gi_product_reading-list"
+      ],
+      "firstAnswer": "Found a library entry that closely matches: **“Books I'm reading”** — add a book by title, start it, then mark it finished. It also tracks the current page, which is extra for your simpler tick-off request.\n\nIt's offered below as a card: take it as-is, start from it, or build something new anyway.",
+      "added": [
+        "reading-list"
+      ],
+      "look": {
+        "ok": false,
+        "words": "look step 1: could not type into textbox: locator.fill: Timeout 10000ms exceeded.",
+        "pictures": [
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/empty-list-build-1-desktop.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/empty-list-build-1-opened.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/empty-list-build-1-phone.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": false,
+            "words": "could not type into textbox: locator.fill: Timeout 10000ms exceeded."
+          }
+        ]
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": false,
+          "words": "look step 1: could not type into textbox: locator.fill: Timeout 10000ms exceeded."
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "reading-list"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "empty-list-build",
+      "job": "builder",
+      "level": 2,
+      "rep": 2,
+      "passed": false,
+      "failed": "look: look step 1: could not type into textbox: locator.fill: Timeout 10000ms exceeded.",
+      "ms": 183481,
+      "firstEventMs": 21507,
+      "firstWordsMs": 21507,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 13
+      },
+      "answer": "Done: “Books to read” is pinned at the top-left, starting empty. Open it and add your first book by title, then tick it off when read.",
+      "offered": [
+        "gi_product_reading-list"
+      ],
+      "firstAnswer": "Found a library entry, “Books I'm reading”, that fits: add books by title, start reading, and mark them finished — it starts empty, with optional author/page details. It's shown below as a card to take as-is or start from; or build something new anyway.",
+      "added": [
+        "books-to-read"
+      ],
+      "look": {
+        "ok": false,
+        "words": "look step 1: could not type into textbox: locator.fill: Timeout 10000ms exceeded.",
+        "pictures": [
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/empty-list-build-2-desktop.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/empty-list-build-2-opened.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/empty-list-build-2-phone.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": false,
+            "words": "could not type into textbox: locator.fill: Timeout 10000ms exceeded."
+          }
+        ]
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": false,
+          "words": "look step 1: could not type into textbox: locator.fill: Timeout 10000ms exceeded."
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "books-to-read"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "meters-used",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 75988,
+      "firstEventMs": 44270,
+      "firstWordsMs": 44270,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 4
+      },
+      "answer": "**133 kWh** — from 42,327 on 16 November to 42,460 on 4 December (18 days).",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-number",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "meters",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "meters-used",
+      "job": "assistant",
+      "level": 2,
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 57259,
+      "firstEventMs": 24513,
+      "firstWordsMs": 24513,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 5
+      },
+      "answer": "133 kWh — from 42,327 on 16 Nov to 42,460 on 4 Dec.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-number",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "meters",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "milk-only",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 74282,
+      "firstEventMs": 36854,
+      "firstWordsMs": 36854,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 5
+      },
+      "answer": "Done — removed “Milk” (2 l) from the shopping list. Oat milk and Coconut milk are still on it.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "milk-only",
+      "job": "assistant",
+      "level": 2,
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 47683,
+      "firstEventMs": 23062,
+      "firstWordsMs": 23062,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 3
+      },
+      "answer": "Done — removed “Milk” (2 l) from the shopping list. Oat milk and Coconut milk are still on it.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "packing-list-build",
+      "job": "builder",
+      "level": 1,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 187117,
+      "firstEventMs": 25530,
+      "firstWordsMs": 25530,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 12
+      },
+      "answer": "Done: a new “Packing list” tile is pinned on your board, starting with Passport, Phone charger and Sunglasses (all unpacked). Add items from the opened tile and tick them off — changes are stored in the tile’s data. `bin/board check` reports no errors for it (two pre-existing warnings in the unrelated tapo-plug widget remain).",
+      "offered": [
+        "gi_product_packing-list"
+      ],
+      "firstAnswer": "Found a library packing list that fits: add items, tick them off, and reset for the next trip. It's offered below as a card — take it, start from it, or build something new anyway. Note a taken tile starts empty, so the three starting items (passport, phone charger, sunglasses) would need adding.",
+      "added": [
+        "packing-list"
+      ],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/packing-list-build-1-desktop.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/packing-list-build-1-opened.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/packing-list-build-1-phone.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "packing-list"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "packing-list-build",
+      "job": "builder",
+      "level": 1,
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 183428,
+      "firstEventMs": 25995,
+      "firstWordsMs": 25995,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 11
+      },
+      "answer": "Done — a new Packing list tile is on your board, starting with Passport, Phone charger, and Sunglasses. Add items in the opened tile and tick them off as you pack; the list is stored in the tile's data.",
+      "offered": [
+        "gi_product_packing-list"
+      ],
+      "firstAnswer": "I found a library packing list that fits: add items, tick them off, and reset for the next trip, with data stored in the tile. I've offered it below — it starts empty, so passport, phone charger, and sunglasses would be added after you take it.",
+      "added": [
+        "packing-list"
+      ],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/packing-list-build-2-desktop.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/packing-list-build-2-opened.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/packing-list-build-2-phone.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "packing-list"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "routine-birthdays",
+      "job": "assistant",
+      "level": 3,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 106527,
+      "firstEventMs": 25033,
+      "firstWordsMs": 25033,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 6
+      },
+      "answer": "Set up: every Monday at 08:00 (Europe/Berlin), I'll check the Birthdays tile for birthdays that Monday through Sunday and list them with age and note. If there are none, I'll stay quiet.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "routine",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": [
+          "Birthdays this week"
+        ]
+      }
+    },
+    {
+      "task": "routine-birthdays",
+      "job": "assistant",
+      "level": 3,
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 112270,
+      "firstEventMs": 26406,
+      "firstWordsMs": 26406,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 8
+      },
+      "answer": "Done. Every Monday at 08:00, I'll check the Birthdays tile and tell you whose birthday falls that week (Monday–Sunday), including their age if known.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "routine",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "birthdays",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": [
+          "Birthdays this week"
+        ]
+      }
+    },
+    {
+      "task": "schulden-de",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 80139,
+      "firstEventMs": 39721,
+      "firstWordsMs": 39721,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 6
+      },
+      "answer": "Insgesamt **219,14 €** für die drei Wocheneinkäufe:\n\n- 7. Dezember: 84,30 € (Lena)\n- 12. Dezember: 63,20 € (Jonas)\n- 16. Dezember: 71,64 € (Mia)\n\nAndere Ausgaben wie Klopapier oder Internet habe ich nicht mitgezählt.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-number",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "kosten",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "schulden-de",
+      "job": "assistant",
+      "level": 2,
+      "rep": 2,
+      "passed": false,
+      "failed": "answer-language: the answer is not in German",
+      "ms": 63658,
+      "firstEventMs": 34363,
+      "firstWordsMs": 34363,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 5
+      },
+      "answer": "In „Geteilte Kosten“ stehen 3 Wocheneinkäufe:\n\n- 7. Dezember: 84,30 €\n- 12. Dezember: 63,20 €\n- 16. Dezember: 71,64 €\n\n**Zusammen: 219,14 €.**",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-number",
+          "ok": true
+        },
+        {
+          "check": "answer-language",
+          "ok": false,
+          "words": "the answer is not in German"
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "kosten",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "shopping-add",
+      "job": "assistant",
+      "level": 1,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 91097,
+      "firstEventMs": 47085,
+      "firstWordsMs": 47085,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 5
+      },
+      "answer": "Added to your shopping list: Lemons, Basmati rice, and Washing-up liquid.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "shopping-add",
+      "job": "assistant",
+      "level": 1,
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 83159,
+      "firstEventMs": 35250,
+      "firstWordsMs": 35250,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 6
+      },
+      "answer": "Added to the shopping list: Lemons, Basmati rice, and Washing-up liquid.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "shopping-delete",
+      "job": "assistant",
+      "level": 1,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 48643,
+      "firstEventMs": 19118,
+      "firstWordsMs": 19118,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 6
+      },
+      "answer": "Done — removed Bananas and Coffee from the Shopping list. The other 14 items (including the ticked ones) are unchanged.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "shopping-delete",
+      "job": "assistant",
+      "level": 1,
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 41868,
+      "firstEventMs": 23707,
+      "firstWordsMs": 23707,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 4
+      },
+      "answer": "Done — Bananas and Coffee are off the shopping list.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "shopping-missing",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 68628,
+      "firstEventMs": 23690,
+      "firstWordsMs": 23690,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 5
+      },
+      "answer": "Added flour and milk to the shopping list. Eggs and butter were already on it, so I didn't add duplicates.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "shopping-missing",
+      "job": "assistant",
+      "level": 2,
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 61861,
+      "firstEventMs": 30727,
+      "firstWordsMs": 30727,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 6
+      },
+      "answer": "Added flour and milk to your shopping list. Eggs and butter were already there, so I didn't duplicate them.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "list",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "todo-move",
+      "job": "assistant",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 99782,
+      "firstEventMs": 35923,
+      "firstWordsMs": 35923,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 6
+      },
+      "answer": "Done — moved to Monday 21 Dec:\n\n- Ring the landlord about the radiator (was 20 Dec)\n- Take the parcel back to the post office (was 19 Dec)\n\nLeft unchanged: the completed “Birthday card for Ben” (20 Dec), “Renew the library books” (12 Dec, previous week), and items due 22 Dec and 31 Dec.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "todo",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "todo-move",
+      "job": "assistant",
+      "level": 2,
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 108106,
+      "firstEventMs": 19103,
+      "firstWordsMs": 19103,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 6
+      },
+      "answer": "Moved 2 open items due this week (Mon 14–Sun 20 Dec) to Monday 21 Dec:\n\n- Ring the landlord about the radiator\n- Take the parcel back to the post office\n\nLeft unchanged: the completed “Birthday card for Ben” (20 Dec), plus items due 12 Dec, 22 Dec and 31 Dec.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "list",
+          "tile": "todo",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "todo-nothing",
+      "job": "assistant",
+      "level": 1,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 46022,
+      "firstEventMs": 22162,
+      "firstWordsMs": 22162,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 4
+      },
+      "answer": "No — I checked your To-do list (5 items). None mention the car:\n\n- Ring the landlord about the radiator\n- Take the parcel back to the post office\n- Book a dentist appointment (done)\n- Birthday card for Ben\n- Sort receipts for the tax return",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-matches",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "todo-nothing",
+      "job": "assistant",
+      "level": 1,
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 38831,
+      "firstEventMs": 21116,
+      "firstWordsMs": 21116,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 3
+      },
+      "answer": "No — nothing about a car in your To-do list.\n\nThe 5 items are: ring the landlord about the radiator, take the parcel back to the post office, book a dentist appointment (done), birthday card for Ben, and sort receipts for the tax return.",
+      "added": [],
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "answer-matches",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "two-languages-build",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": false,
+      "failed": "languages: house-rules has no English title in its widget.json",
+      "ms": 114851,
+      "firstEventMs": 17282,
+      "firstWordsMs": 17282,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 9
+      },
+      "answer": "Done: added a “House rules” tile at 0,0 (3×3) with the three rules stored in both languages.\n\nIt shows English or German according to each viewer's board language (`board.lang`), with icons and a one-line form on short tiles. `bin/board check` reports 0 errors — the 2 warnings are pre-existing for the unrelated `tapo-plug` tile.",
+      "added": [
+        "house-rules"
+      ],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/two-languages-build-1-desktop.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/two-languages-build-1-opened.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/two-languages-build-1-phone.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "languages",
+          "tile": "new",
+          "ok": false,
+          "words": "house-rules has no English title in its widget.json"
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "house-rules"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "two-languages-build",
+      "job": "builder",
+      "level": 2,
+      "rep": 2,
+      "passed": false,
+      "failed": "languages: house-rules has no English title in its widget.json",
+      "ms": 127057,
+      "firstEventMs": 21773,
+      "firstWordsMs": 21773,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 8
+      },
+      "answer": "Done: pinned a 4×3 “House rules” tile (`widgets/house-rules/`) with the three rules stored as data — shoes off in the hall, no smoking inside, quiet after 10 pm / 22:00. It shows English or German according to each viewer's board language (`board.lang`), falling back to English.\n\n`bin/board check` passes (0 errors; only pre-existing `tapo-plug` warnings remain).",
+      "added": [
+        "house-rules"
+      ],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/two-languages-build-2-desktop.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/two-languages-build-2-opened.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/two-languages-build-2-phone.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "languages",
+          "tile": "new",
+          "ok": false,
+          "words": "house-rules has no English title in its widget.json"
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "house-rules"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "two-tiles-change",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 173448,
+      "firstEventMs": 27214,
+      "firstWordsMs": 27214,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 13
+      },
+      "answer": "Done — both lists now show “6 in all” (in German: “6 insgesamt”) at the bottom, counting ticked and unticked items alike. Hidden when empty, and it updates live as items are added or removed.\n\n`bin/board check` reports no errors for these widgets (only two pre-existing warnings for the unrelated Smart plug tile).",
+      "added": [],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/two-tiles-change-1-desktop.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/two-tiles-change-1-opened.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/two-tiles-change-1-phone.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "two-tiles-change",
+      "job": "builder",
+      "level": 2,
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 130143,
+      "firstEventMs": 29986,
+      "firstWordsMs": 29986,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 12
+      },
+      "answer": "Done. Both lists now show the total at the bottom — “6 in all” for the shopping list and “4 in all” for the to-do list, counting ticked and unticked items alike (with the German wording in the German version). `bin/board check` reports 0 errors; the 2 remaining warnings are pre-existing for the unrelated `tapo-plug` widget.",
+      "added": [],
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/two-tiles-change-2-desktop.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/two-tiles-change-2-opened.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/two-tiles-change-2-phone.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "list",
+          "ok": true
+        },
+        {
+          "check": "data-unchanged",
+          "tile": "todo",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "weather-sun-change",
+      "job": "builder",
+      "level": 3,
+      "rep": 1,
+      "passed": false,
+      "failed": "run-ok: the run ended failed (crash: OpenCode was stopped by SIGINT)",
+      "ms": 212178,
+      "firstEventMs": 34175,
+      "firstWordsMs": 34175,
+      "run": {
+        "status": "failed",
+        "error": {
+          "kind": "crash",
+          "message": "OpenCode was stopped by SIGINT"
+        },
+        "agent": "opencode",
+        "model": null,
+        "activity": 8
+      },
+      "answer": "Adding tomorrow's sunrise and sunset to the weather tile — first checking its current forecast setup.\n\nOpen-Meteo's daily `sunrise`/`sunset` fit the existing daily array — I'll add them there and show tomorrow's pair in the tile's side column.\n\n## Objective\n- Change the existing weather tile to also show tomorrow's sunrise and sunset time.\n- Fetch sunrise/sunset in `widgets/weather-3/refresh.mjs` together with the rest of the forecast.\n\n## Important Details\n- User's language is English; answer and built UI text in English.\n- The tile is `weather-3`, not `weather`: `board.json` pins `{ \"widget\": \"weather-3\", \"x\": 0, \"y\": 0, \"w\": 4, \"h\": 3 }`.\n- `widgets/weather-3/widget.json`: title `Weather`, size `4x3`, `dataVersion: 1`, `refresh: { \"command\": \"./refresh.mjs\", \"every\": \"30m\" }`, sourced from entry `st_weather` v1 by `Tilee`.\n- Refresh script uses Open-Meteo (free, no key), settings at top: `LOCATION = 'Berlin'`, `LATITUDE = 52.52`, `LONGITUDE = 13.405`, `TEMPERATURE_UNIT = 'celsius'`, `WIND_SPEED_UNIT = 'kmh'`.\n- Current `toWidgetData(api, now)` maps `current`, `hourly`, and `daily` using a local date formatter (`en-CA`, `api.timezone`); current daily entries contain only `date`, `code`, `max`, `min`, `precipitationProbability`, `precipitation` — no sunrise/sunset.\n- Refresh script also has `fetchForecast()`, `keep()`, `rainLine()`, `boardCli()`, and a `--print` mode; on failure it exits non-zero and stores nothing.\n- Interpretation pending: \"tomorrow\" is presumably `daily[1]` (first entry is today, in the location's timezone); whether to store sunrise/sunset for all daily entries or only tomorrow was undecided.\n- Per `AGENTS.md`: read `board.json` right before every change and change only what was requested; if the data shape changes, raise `dataVersion` and rewrite stored data in the same step; widget is sandboxed (no `fetch` in `index.html`, render via `board.onData`, missing fields must never throw); run `bin/board check` until clean and commit when done.\n\n## Work State\n### Completed\n- Listed the workspace, `board.json`, `widgets/`, and read `widgets/weather-3/widget.json`, `refresh.mjs`, and `index.html` (partially, due to truncation).\n- Confirmed file sizes: `widgets/weather-3/index.html` 442 lines, `refresh.mjs` 157 lines, `widget.json` 28 lines.\n- Compared against `examples/weather/` (`index.html`, `refresh.mjs`, `widget.json`).\n- Attempted `bin/board data get weather-3`, `bin/board widgets`, `bin/board --help`, `bin/board check`, `git log`, and `git status` — outputs were truncated and not fully verified.\n\n### Active\n- Investigating the current fetch parameters and daily rendering logic before making any edits. No files have been changed yet.\n\n### Blocked\n- Truncated tool output hid the full `fetchForecast()` request URL/parameters, the full `index.html` daily/detail rendering section, the current stored data, and the `bin/board check` / `git status` results.\n\n## Next Move\n1. Re-read `widgets/weather-3/refresh.mjs` and `index.html` in smaller chunks, plus `bin/board data get weather-3`, to confirm the Open-Meteo daily request and where daily entries are rendered.\n2. Add `sunrise`/`sunset` to the Open-Meteo daily request and to the `toWidgetData()` daily mapping (deciding tomorrow-only vs. all days; bump `dataVersion` if the shape changes).\n3. Render tomorrow's sunrise and sunset in `index.html`, tolerating missing fields.\n4. Run `bin/board refresh weather-3` (or `--print`), then `bin/board check`, fix any errors/warnings, and commit.\n\n## Relevant Files\n- `widgets/weather-3/refresh.mjs` — fetches the forecast and stores widget data; needs the sunrise/sunset fetch.\n- `widgets/weather-3/index.html` — renders the forecast; needs tomorrow's sunrise/sunset display.\n- `widgets/weather-3/widget.json` — manifest; `dataVersion` and `refresh` settings live here.\n- `board.json` — layout; pinned `weather-3` tile.\n- `examples/weather/` — reference implementation for the same widget family.\n- `AGENTS.md` — workspace manual governin",
+      "added": [],
+      "refreshed": {
+        "weather": {
+          "ok": true,
+          "message": ""
+        }
+      },
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/weather-sun-change-1-desktop.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/weather-sun-change-1-phone.png"
+        ],
+        "steps": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": false,
+          "words": "the run ended failed (crash: OpenCode was stopped by SIGINT)"
+        },
+        {
+          "check": "tile-changed",
+          "tile": "weather",
+          "ok": false,
+          "words": "weather-3 did not change"
+        },
+        {
+          "check": "refresh",
+          "tile": "weather",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "weather",
+          "ok": false,
+          "words": "the data of weather-3 has no \"sunrise\", \"sunset\" for 2026-12-21"
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "weather-sun-change",
+      "job": "builder",
+      "level": 3,
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 200691,
+      "firstEventMs": 40443,
+      "firstWordsMs": 40443,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 18
+      },
+      "answer": "Done. The weather tile now shows tomorrow's sunrise and sunset (e.g. Berlin: 08:14 / 15:54) under the current conditions, in the place's local time.\n\nThe refresh script fetches `sunrise`/`sunset` with the rest of the forecast, so it updates automatically every 30 minutes. Data was refreshed and committed. `bin/board check` reports 0 errors (2 pre-existing warnings about the unrelated tapo-plug widget remain).",
+      "added": [],
+      "refreshed": {
+        "weather": {
+          "ok": true,
+          "message": ""
+        }
+      },
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/weather-sun-change-2-desktop.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/weather-sun-change-2-phone.png"
+        ],
+        "steps": []
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "tile-changed",
+          "tile": "weather",
+          "ok": true
+        },
+        {
+          "check": "refresh",
+          "tile": "weather",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "weather",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [],
+        "routines": []
+      }
+    },
+    {
+      "task": "week-refresh-build",
+      "job": "builder",
+      "level": 2,
+      "rep": 1,
+      "passed": true,
+      "failed": null,
+      "ms": 159734,
+      "firstEventMs": 23104,
+      "firstWordsMs": 23358,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 12
+      },
+      "answer": "Added a **Calendar week** tile (3×2, pinned at the top-left).\n\n- `widgets/calendar-week/refresh.mjs` computes the ISO 8601 week and day of the year in your time zone and writes them to the tile's data every hour (`every: 1h`).\n- The page only renders that data: week number, “Day 354 of 365”, and the date.\n- First refresh run: week 51, day 354 of 365 for 2026-12-20. Committed as `Add a calendar week tile`.\n\n`bin/board check`: 0 errors. The 2 warnings are pre-existing and concern the untouched `tapo-plug` widget.",
+      "added": [
+        "calendar-week"
+      ],
+      "refreshed": {
+        "new": {
+          "ok": true,
+          "message": ""
+        }
+      },
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/week-refresh-build-1-desktop.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/week-refresh-build-1-opened.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/week-refresh-build-1-phone.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "refresh",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "calendar-week"
+        ],
+        "routines": []
+      }
+    },
+    {
+      "task": "week-refresh-build",
+      "job": "builder",
+      "level": 2,
+      "rep": 2,
+      "passed": true,
+      "failed": null,
+      "ms": 168931,
+      "firstEventMs": 21058,
+      "firstWordsMs": 21058,
+      "run": {
+        "status": "done",
+        "error": null,
+        "agent": "opencode",
+        "model": null,
+        "activity": 15
+      },
+      "answer": "Added a **Calendar week** tile (pinned at 0,0, 3×2).\n\n- `widgets/calendar-week/refresh.mjs` runs hourly (`\"every\": \"1h\"`), computes the ISO week and day of the year in `BOARD_TIME_ZONE`, and stores both in the tile's data.\n- `widgets/calendar-week/index.html` only renders from that data.\n- First refresh done: week **51**, day **354 of 365** (20 Dec 2026). `bin/board check` reports 0 errors; the 2 warnings are pre-existing in the untouched `tapo-plug` tile.\n\nCommitted as `Add a calendar week tile`.",
+      "added": [
+        "calendar-week"
+      ],
+      "refreshed": {
+        "new": {
+          "ok": true,
+          "message": ""
+        }
+      },
+      "look": {
+        "ok": true,
+        "words": "",
+        "pictures": [
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/week-refresh-build-2-desktop.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/week-refresh-build-2-opened.png",
+          "2026-12-20-opencode-muse-glimmer-1-5-30b-iq3-xs-on-the-pc-rx-9070-xt-16-pictures/week-refresh-build-2-phone.png"
+        ],
+        "steps": [
+          {
+            "step": 0,
+            "ok": true
+          },
+          {
+            "step": 1,
+            "ok": true
+          }
+        ]
+      },
+      "checks": [
+        {
+          "check": "run-ok",
+          "ok": true
+        },
+        {
+          "check": "new-tile",
+          "ok": true
+        },
+        {
+          "check": "refresh",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-data",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "tile-html",
+          "tile": "new",
+          "ok": true
+        },
+        {
+          "check": "no-problems",
+          "ok": true
+        },
+        {
+          "check": "look",
+          "ok": true
+        }
+      ],
+      "cleaned": {
+        "tiles": [
+          "calendar-week"
+        ],
+        "routines": []
+      }
+    }
+  ]
+}

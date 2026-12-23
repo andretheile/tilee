@@ -8,6 +8,10 @@
 // opens over it at `/folder/<key>/<name>`, someone else's at `/folder/<key>/@<owner>/<name>` (no
 // widget's name starts with `@`). Each opening pushes an entry: Back closes the sheet, then the folder.
 //
+// A tile in a folder opened from its line in Today has the same address and lies over the board
+// (`fromBoard` in its history entry, which a reload keeps): closing it leaves the person where
+// they were. The address opened by a link still has the folder under it.
+//
 // An opened tile may be as large as the window: `?full` after any of these addresses. Changing its
 // size changes the address in place, so that Back closes the tile from either size and a reload or a
 // link keeps the size.
@@ -27,6 +31,8 @@ const FOLDER_ENTRY = 'folder';
 const SHEET_ENTRY = 'sheet';
 /** Kept with that entry when someone else's tile was opened from the board: the sheet lies over the board. */
 const OVER_BOARD = 'overBoard';
+/** Kept with the entry of a folder's tile that was opened from the board itself: no folder's page under it. */
+const FROM_BOARD = 'fromBoard';
 
 /**
  * Where a tile opens: one of the person's own by its name, someone else's (`@owner/name`) by both; a
@@ -60,13 +66,36 @@ export function openTile(name: string, over: 'board' | 'shared', folder: string 
 }
 
 /**
+ * Another tile of the same page in the opened one's place, where a press beside the sheet can reach it
+ * (looks.ts, `list`): in the same history entry, so that Back closes the sheet.
+ */
+export function openInstead(name: string, folder: string | null): void {
+  const state: unknown = window.history.state;
+  navigate(tileAddress(name, folder), { replace: true, state: { ...(typeof state === 'object' ? state : null), [OVER_BOARD]: true }, scroll: false });
+}
+
+/**
  * Opens a tile of the board where it is: over its folder's page for a tile in one (two entries: Back
- * closes the sheet, then the folder), else over the board. From Now, the notices, anywhere outside the folder.
+ * closes the sheet, then the folder), else over the board. From the notices, anywhere outside the folder.
  */
 export function openOnBoard(pinned: readonly PinnedEntry[], widget: string): void {
   const folder = folderOf(pinned, widget);
   if (folder) openFolder(folder.folder);
   openTile(widget, 'board', folder?.folder ?? null);
+}
+
+/** Opens a tile from its line in Today, over the board also when it sits in a folder: one entry, so that closing it, and Back, lead to the board. */
+export function openFromToday(pinned: readonly PinnedEntry[], widget: string): void {
+  const folder = folderOf(pinned, widget)?.folder ?? null;
+  if (folder === null) return openTile(widget, 'board');
+  navigate(tileAddress(widget, folder), { state: { [SHEET_ENTRY]: true, [OVER_BOARD]: true, [FROM_BOARD]: true }, scroll: false });
+}
+
+/** Opens a tile from another opened one: one entry, so that closing it, and Back, lead to that one. A folder's page they are both in stays under it. */
+export function openFromTile(pinned: readonly PinnedEntry[], widget: string): void {
+  const folder = folderOf(pinned, widget)?.folder ?? null;
+  if (folder !== null && folderPageOf(window.location.pathname)?.key === folder) openTile(widget, 'board', folder);
+  else openFromToday(pinned, widget);
 }
 
 /** The page a tile of the board stands on: its folder's, or the board. */
@@ -86,6 +115,17 @@ export function folderOfPath(path: string): { key: string; tile: string | null }
   if (!match) return null;
   const tile = match[2] ?? (match[3] && match[4] ? `@${match[3]}/${match[4]}` : null);
   return { key: match[1]!, tile };
+}
+
+/** The folder whose page the board shows at this address: none under a tile of it opened from the board itself. */
+export function folderPageOf(path: string): { key: string; tile: string | null } | null {
+  const folder = folderOfPath(path);
+  return folder && !(folder.tile !== null && pushedEntry(FROM_BOARD)) ? folder : null;
+}
+
+/** What the chat's own entry (a phone) keeps of the entry it is pushed over: what lies under an opened tile. */
+export function underSheet(): Record<string, true> {
+  return Object.fromEntries([OVER_BOARD, FROM_BOARD].filter(pushedEntry).map((marker) => [marker, true as const]));
 }
 
 /**

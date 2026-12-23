@@ -1,7 +1,8 @@
 // A tile's instructions for the assistant (its playbook, playbooks/<widget>.md) in the browser:
-// "Instructions for the assistant" in the menu of the tile that has them and of no other, the text
-// exactly as written, the switch that turns them off and on again through the workspace, and the
-// list of all of them in Settings. Once at phone width. A fake runner (support/fake-runner.ts) plays
+// under "Instructions from your builder" in the window with what the tile's assistant knows, opened from
+// the tile's menu, for the tile that has them and for no other, the text exactly as written, the
+// switch that turns them off and on again through the workspace, and the list of all of them in
+// Settings. Once at phone width. A fake runner (support/fake-runner.ts) plays
 // the workspace as the real runner switches them (runner/src/playbooks.ts).
 //
 // With SHOTS_DIR set, the tests also leave pictures there.
@@ -9,7 +10,7 @@
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { boardFiles, expect, pinned, test } from '../support/server.ts';
-import { openSetting, tileMenu, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
+import { openSetting, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 
 const SHOTS = process.env.SHOTS_DIR;
 
@@ -37,24 +38,25 @@ async function shot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`), animations: 'disabled' });
 }
 
-test('a tile’s instructions for the assistant: its menu shows them as written, the switch turns them off and on through the workspace, and Settings lists them', async ({ world }) => {
+test('a tile’s instructions for the assistant: the window with what its assistant knows shows them as written, the switch turns them off and on through the workspace, and Settings lists them', async ({ world }) => {
   const { runner, page } = await world.user('pb', { files });
   await page.goto('/');
   await runner.connect();
   await workspaceOffline(page, false);
 
-  // Only the tile with instructions has the entry.
-  const versionMenu = await tileMenu(page.locator(pinned('version')));
-  await expect(versionMenu.getByRole('menuitem', { name: 'Instructions for the assistant' })).toHaveCount(0);
-  await page.keyboard.press('Escape');
-  const entry = await tileMenuEntry(page.locator(pinned('echo')), 'Instructions for the assistant');
+  // A tile without instructions says so.
+  await (await tileMenuEntry(page.locator(pinned('version')), 'What “Version” knows')).click();
+  const none = page.getByRole('dialog', { name: 'What “Version” knows' });
+  await expect(none.getByTestId('knows-instructions')).toContainText('None. Your builder writes them when a tile needs them.');
+  await expect(none.getByTestId('playbook')).toHaveCount(0);
+  await none.getByRole('button', { name: 'Close' }).click();
+  const entry = await tileMenuEntry(page.locator(pinned('echo')), 'What “Echo” knows');
   await expect(entry).toBeVisible();
   await shot(page, 'playbooks-menu-light');
   await entry.click();
 
-  const dialog = page.getByRole('dialog', { name: 'Instructions for the assistant' });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByText('What your assistant follows when it works with “Echo”. Your builder writes them with the tile.')).toBeVisible();
+  const dialog = page.getByRole('dialog', { name: 'What “Echo” knows' });
+  await expect(dialog.getByTestId('knows-instructions').getByRole('heading', { name: 'Instructions from your builder' })).toBeVisible();
   // Exactly as written: the Markdown is not drawn.
   expect(await dialog.getByTestId('playbook-text').textContent()).toBe(TEXT);
   const toggle = dialog.getByRole('switch', { name: 'The assistant follows the instructions for “Echo”' });
@@ -100,6 +102,7 @@ test('a tile’s instructions for the assistant: its menu shows them as written,
   await expect(rows.first().locator('.secret-meta')).toHaveText('Off');
   await rows.first().getByRole('button', { name: 'Read the instructions for “Echo”' }).click();
   const read = page.getByRole('dialog', { name: 'Instructions for the assistant' });
+  await expect(read.getByText('What your assistant follows when it works with “Echo”. Your builder writes them with the tile.')).toBeVisible();
   expect(await read.getByTestId('playbook-text').textContent()).toBe(TEXT);
 });
 
@@ -109,11 +112,11 @@ test('at phone width: the menu entry, the text and the Settings list', async ({ 
   await runner.connect();
   await workspaceOffline(page, false);
 
-  const entry = await tileMenuEntry(page.locator(pinned('echo')), 'Instructions for the assistant');
+  const entry = await tileMenuEntry(page.locator(pinned('echo')), 'What “Echo” knows');
   await expect(entry).toBeVisible();
   await shot(page, 'playbooks-menu-390');
   await entry.click();
-  const dialog = page.getByRole('dialog', { name: 'Instructions for the assistant' });
+  const dialog = page.getByRole('dialog', { name: 'What “Echo” knows' });
   expect(await dialog.getByTestId('playbook-text').textContent()).toBe(TEXT);
   // Long lines wrap: nothing to scroll sideways.
   const text = dialog.getByTestId('playbook-text');

@@ -143,7 +143,7 @@ function VisitorGallery({ client, options, tokens }: { client: BoardClient; opti
         {entries && !q && (filter === 'all' || filter === 'starters') && (
           <GallerySection heading={t('Starters')} text={t('They come with {app} and work without an account, a key or a secret.', { app })} empty={t('No starters are shown on this server.')} count={starters.length} id="gallery-starters">
             {starters.map((entry) => (
-              <VisitorCard key={entry.id} entry={entry} {...cardProps} />
+              <VisitorCard key={entry.id} entry={entry} {...cardProps} starterSaid />
             ))}
           </GallerySection>
         )}
@@ -176,14 +176,16 @@ interface VisitorCardProps {
   appName: string;
   /** No place is left on the server: the card says so in place of its action. */
   full: boolean;
+  /** What stands above the card says that it is a starter. */
+  starterSaid?: boolean;
 }
 
-function VisitorCard({ entry, tokens, live, observe, onStale, appName, full }: VisitorCardProps) {
+export function VisitorCard({ entry, tokens, live, observe, onStale, appName, full, starterSaid }: VisitorCardProps) {
   const titleId = useId();
   return (
     <article className="gallery-card" aria-labelledby={titleId} data-entry={entry.id} data-starter={entry.starter ? '' : undefined} data-gallery={entry.gallery ? entry.gallery.id : undefined}>
       {/* A new account starts with a board on the hub: open registration never makes a workspace by itself. */}
-      <CardFace entry={entry} titleId={titleId} live={live.has(entry.id)} example={{ value: entry.example }} tokens={tokens} observe={observe} onStale={onStale} appName={appName} needsWorkspace={needsWorkspace(entry, true)} hubBoard />
+      <CardFace entry={entry} titleId={titleId} live={live.has(entry.id)} example={{ value: entry.example }} tokens={tokens} observe={observe} onStale={onStale} appName={appName} needsWorkspace={needsWorkspace(entry, true)} hubBoard starterSaid={starterSaid} />
       <div className="gallery-actions">
         {full ? (
           <p className="field-hint">{noBoardLeft()}</p>

@@ -3,7 +3,7 @@
 
 import { problemOf, say } from './said.ts';
 import { z } from 'zod';
-import { normalizeHexColor, STYLE_PRESETS, themeBase } from './shared/theme.ts';
+import { normalizeHexColor, STYLE_PRESETS, themeBase, variantsOf } from './shared/theme.ts';
 import {
   BACKGROUND_BLUR_MAX,
   BOARD_MAX_WIDGETS,
@@ -17,6 +17,8 @@ import {
   THEME_FONT_SIZES,
   THEME_FONTS,
   THEME_PALETTES,
+  THEME_PATTERNS,
+  THEME_VARIANTS,
   THEME_STYLES,
   TILE_OPACITY_MIN,
   WIDGET_NAME_PATTERN,
@@ -39,6 +41,7 @@ import {
   QUERY_SQL_MAX,
   projectNameProblem,
   secretNameProblem,
+  TAKES_MAX,
   type BoardFile,
   DEFAULT_BOARD_TITLE,
   isFolder,
@@ -62,8 +65,12 @@ import {
 } from './shared/types.ts';
 import { sqlShapeProblem } from './sql-shape.ts';
 import { hiddenCharacterIn } from '@tilee/rules/project-request';
+import { readIntake } from '@tilee/rules/intake';
 import { readAsk } from '@tilee/rules/job-ask';
+import { codePoints, CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { readWindow } from '@tilee/rules/refresh-window';
+import { hasOwnPage, MEMORY_SIZE } from '@tilee/rules/tile-kinds';
+import { refreshEveryMs } from './shared/refresh-trouble.ts';
 import { SETUP_ID_PATTERN, SETUP_STEPS_MAX, SETUP_TITLE_MAX, setupAction, type SetupDoes, type WidgetSetupStep } from './shared/setup.ts';
 
 const DEFAULT_WIDGET_SIZE = { w: 4, h: 3 } as const;
@@ -114,13 +121,6 @@ const pinnedEntrySchema = z
 const folderPlaceSchema = z.object(placeFields, expected('an object')).refine((entry) => entry.x + entry.w <= GRID_COLUMNS, insideGrid);
 
 const everyPattern = /^([1-9][0-9]*)([mhd])$/;
-const EVERY_UNIT_MS = { m: 60_000, h: 3_600_000, d: 86_400_000 } as const;
-
-/** A refresh's `every` (everyPattern) in milliseconds. */
-function everyMs(every: string): number {
-  const match = everyPattern.exec(every)!;
-  return Number(match[1]) * EVERY_UNIT_MS[match[2] as keyof typeof EVERY_UNIT_MS];
-}
 
 const manifestSchema = z.object(
   {
@@ -131,6 +131,10 @@ const manifestSchema = z.object(
       .min(1, { error: 'must not be empty' })
       .max(80, { error: 'must be at most 80 characters' }),
     description: z.string(expected('a string')).max(500, { error: 'must be at most 500 characters' }).optional(),
+    // Checked by takesOf() below: a bad line is a warning, and ignored.
+    takes: z.unknown().optional(),
+    // Checked by rules/intake.ts below: one that is not right is an error, and the tile reads no file by itself.
+    intake: z.unknown().optional(),
     size: z.object({ w: integer(1, GRID_COLUMNS), h: integer(1, MAX_ROWS) }, expected('an object')).optional(),
     dataVersion: integer(1, 1_000_000).optional(),
     refresh: z
@@ -168,7 +172,7 @@ const manifestSchema = z.object(
     // Where the refresh script runs, and the places it reaches; checked by runsAtOf() below.
     runsAt: z.unknown().optional(),
     reaches: z.unknown().optional(),
-    kind: z.enum(['widget', 'embed', 'site'], { error: 'must be "widget", "embed" or "site"' }).optional(),
+    kind: z.enum(['widget', 'embed', 'site', 'memory'], { error: 'must be "widget", "embed", "site" or "memory"' }).optional(),
     // The folder under sites/ that a site's tile shows.
     site: z
       .string(expected('a site name'))
@@ -233,6 +237,10 @@ const backgroundSchema = z.discriminatedUnion(
 const themeFields = {
   mode: z.enum(['auto', 'light', 'dark'], { error: 'must be "auto", "light" or "dark"' }),
   style: z.enum(THEME_STYLES, { error: `must be ${quoted(THEME_STYLES)}` }),
+  variant: z.enum(THEME_VARIANTS, { error: `must be ${quoted(THEME_VARIANTS)}` }),
+  today: z.enum(['headline', 'card'], { error: 'must be "headline" or "card"' }),
+  chat: z.enum(['bar', 'float'], { error: 'must be "bar" or "float"' }),
+  pattern: z.enum(THEME_PATTERNS, { error: `must be ${quoted(THEME_PATTERNS)}` }),
   palette: z.enum(THEME_PALETTES, { error: `must be ${quoted(THEME_PALETTES)}` }),
   accent: z.string({ error: 'must be a hex colour such as "#4f7cff"' }).refine((v) => normalizeHexColor(v) !== null, {
     error: 'must be a hex colour such as "#4f7cff"',
@@ -633,7 +641,7 @@ export function validateTheme(raw: unknown, problems: Problem[]): ThemeFile {
       const base = theme[key as keyof ThemeFile];
       const own = key === 'accent' || key === 'radius' || key === 'font' ? STYLE_PRESETS[theme.style][key as 'accent' | 'radius' | 'font'] : undefined;
       const fallback =
-        key === 'palette'
+        ['palette', 'variant', 'today', 'chat', 'pattern'].includes(key)
           ? "using the style's own"
           : base !== undefined
             ? `using ${JSON.stringify(base)}`
@@ -643,6 +651,14 @@ export function validateTheme(raw: unknown, problems: Problem[]): ThemeFile {
   };
   field('mode', (v) => (theme.mode = v));
   field('style', (v) => (theme.style = v));
+  field('variant', (v) => {
+    const variants = variantsOf(theme.style);
+    if (variants.includes(v)) theme.variant = v;
+    else problems.push({ level: 'error', file, message: `variant is "${v}", which "${theme.style}" does not have${variants.length > 0 ? ` (it has ${quoted(variants)})` : ''}; using the style's own` });
+  });
+  field('today', (v) => (theme.today = v));
+  field('chat', (v) => (theme.chat = v));
+  field('pattern', (v) => (theme.pattern = v));
   field('palette', (v) => (theme.palette = v));
   field('accent', (v) => {
     const accent = normalizeHexColor(v);
@@ -683,6 +699,15 @@ export function checkThemeBody(raw: unknown): ThemeCheck {
 // ---------------------------------------------------------------------------------------------
 // widgets/<name>/widget.json
 
+/** What the assistant can put into the tile from a file: one line, or null. */
+function takesOf(raw: unknown, file: string, problems: Problem[]): string | null {
+  if (raw === undefined) return null;
+  const line = typeof raw === 'string' ? raw.trim() : '';
+  if (line !== '' && codePoints(line) <= TAKES_MAX && !CONTROL_OR_BIDI.test(line)) return line;
+  problems.push(problemOf('warning', file, say('problem.takes', { n: TAKES_MAX })));
+  return null;
+}
+
 /** Returns the normalized manifest, or null when the widget cannot be shown. */
 export function validateManifest(raw: unknown, file: string, problems: Problem[]): WidgetManifest | null {
   if (!isPlainObject(raw)) {
@@ -694,7 +719,7 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
     for (const message of issueMessages(parsed.error.issues)) problems.push({ level: 'error', file, message });
     return null;
   }
-  warnUnknownKeys(raw, ['version', 'title', 'description', 'size', 'dataVersion', 'refresh', 'kind', 'embed', 'site', 'connect', 'queries', 'jobs', 'setup', 'from', 'project', 'people', 'runsAt', 'reaches', 'en', 'de'], file, '', problems);
+  warnUnknownKeys(raw, ['version', 'title', 'description', 'takes', 'intake', 'size', 'dataVersion', 'refresh', 'kind', 'embed', 'site', 'connect', 'queries', 'jobs', 'setup', 'from', 'project', 'people', 'runsAt', 'reaches', 'en', 'de'], file, '', problems);
 
   const data = parsed.data;
   // The tile's words in each language; a field that is not right is left out with a warning.
@@ -705,7 +730,7 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
   }
   // Only the manifest's word that the tile is made for it; it switches nothing on.
   if (data.people !== undefined && data.people !== true) problems.push(problemOf('warning', file, say('problem.people_not_true')));
-  else if (data.people === true && (data.kind === 'embed' || data.kind === 'site')) problems.push(problemOf('warning', file, say('problem.people_kind')));
+  else if (data.people === true && !hasOwnPage(data)) problems.push(problemOf('warning', file, say('problem.people_kind')));
   // A site shows the files of sites/<site>/: it needs that name, and like an
   // embed it has no document and no data of its own.
   if (data.kind === 'site') {
@@ -724,6 +749,16 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
     return manifest;
   }
   if (data.site !== undefined) problems.push(problemOf('warning', file, say('problem.site_not_read')));
+  // What the assistant knows: the page draws it from the workspace's notes, and nothing of it is here.
+  if (data.kind === 'memory') {
+    if (data.embed) problems.push(problemOf('warning', file, say('problem.embed_not_read')));
+    if ([data.refresh, data.connect, data.queries, data.jobs, data.intake, data.setup, data.runsAt, data.reaches, data.project].some((field) => field !== undefined)) {
+      problems.push(problemOf('warning', file, say('problem.memory_no_data')));
+    }
+    const manifest: WidgetManifest = { version: 1, title: data.title, size: data.size ?? { ...MEMORY_SIZE }, dataVersion: 1, kind: 'memory', ...words };
+    if (data.description !== undefined) manifest.description = data.description;
+    return manifest;
+  }
   // An embed shows another site: it needs its address, and has no data to refresh.
   if (data.kind === 'embed' && !data.embed) {
     problems.push(problemOf('error', file, say('problem.embed_no_url')));
@@ -759,6 +794,13 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
     if (data.runsAt !== undefined || data.reaches !== undefined) problems.push(problemOf('warning', file, say('problem.runs_at_no_refresh')));
     return manifest;
   }
+  const takes = takesOf(data.takes, file, problems);
+  if (takes !== null) manifest.takes = takes;
+  if (data.intake !== undefined) {
+    const read = readIntake(data.intake);
+    if ('intake' in read) manifest.intake = read.intake;
+    else problems.push({ level: 'error', file, message: `${read.problem}; the tile reads no file by itself until it is` });
+  }
   if (data.project !== undefined) manifest.project = data.project;
   if (data.people === true) manifest.people = true;
   if (data.refresh !== undefined) {
@@ -774,7 +816,7 @@ export function validateManifest(raw: unknown, file: string, problems: Problem[]
     // Hours of the day in which it runs every few minutes; one that is not right keeps the runner
     // from running the script at all, as a `database` that is not true or false does.
     if (data.refresh.window !== undefined) {
-      const window = readWindow(data.refresh.window, everyMs(every));
+      const window = readWindow(data.refresh.window, refreshEveryMs(every));
       if ('window' in window) manifest.refresh.window = window.window;
       else problems.push({ level: 'error', file, message: `${window.problem}; the workspace does not run the script until it is` });
     }

@@ -147,8 +147,7 @@ test('the yes card: its files to read, the place’s field, an address outside t
   await page.keyboard.press('Escape');
 
   // The tile's menu shows what runs, with the address of the yes; the yes can be taken back.
-  await tile(page).getByRole('button', { name: 'More for Smart plug' }).click();
-  await page.getByRole('menuitem', { name: 'At home' }).click();
+  await (await tileMenuEntry(tile(page), 'At home')).click();
   const shown = page.getByTestId('tile-run-dialog');
   await expect(shown).toBeVisible();
   await expect(shown.getByLabel('The plug’s address')).toHaveValue('192.168.1.20');
@@ -312,10 +311,10 @@ test('in German: the entry, the line on the tile and the yes card', async ({ wor
   const { page, runner } = await owner(world, server, 'conn-de', 'de');
   await page.goto('/');
   await expect(line(page)).toHaveText(
-    de['This tile’s script runs at your connector “{name}”, which you do not have yet, so it does not run. Make it in {place}.'].replace('{name}', 'home').replace('{place}', 'Einstellungen, Connectoren'),
+    de['This tile’s script runs at your connector “{name}”, which you do not have yet, so it does not run. Make it in {place}.'].replace('{name}', 'home').replace('{place}', 'Einstellungen, Verbindungen'),
   );
   const dialog = await openSetting(page, de.Connectors);
-  await expect(dialog).toHaveAccessibleName('Connectoren');
+  await expect(dialog).toHaveAccessibleName('Verbindungen');
   await expect(dialog.getByRole('button', { name: de['Make the connector'] })).toBeVisible();
   await dialog.getByRole('button', { name: de.Done }).click();
   await makeConnector(page, server.url);

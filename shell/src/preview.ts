@@ -12,7 +12,7 @@
 // `board:error` is ignored too, never reported). This module imports nothing that talks to the hub,
 // and needs no DOM: components/Preview.tsx listens to the frames and posts what this answers.
 
-import { PREVIEW_UPDATED_AT, type ShellToWidgetMessage, type ThemeTokens } from '@tilee/hub/shared';
+import { PREVIEW_UPDATED_AT, tileLook, type ShellToWidgetMessage, type ThemeTokens } from '@tilee/hub/shared';
 
 /** As the SDK limits a write: what a preview may keep at most, as JSON. */
 export const PREVIEW_DATA_MAX_BYTES = 1024 * 1024;
@@ -71,7 +71,7 @@ export function previewAnswerer(options: PreviewOptions): PreviewAnswerer {
       return answered;
     },
     theme(tokens) {
-      return answered ? [{ type: 'board:theme', theme: tokens }] : [];
+      return answered ? [{ type: 'board:theme', theme: tokens, look: tileLook(tokens) }] : [];
     },
     receive(raw) {
       if (!raw || typeof raw !== 'object') return [];
@@ -81,7 +81,7 @@ export function previewAnswerer(options: PreviewOptions): PreviewAnswerer {
           // Once per frame, as for every widget.
           if (answered) return [];
           answered = true;
-          return [{ type: 'board:init', name, theme: options.theme(), readOnly: false, ...state() }];
+          return [{ type: 'board:init', name, theme: options.theme(), look: tileLook(options.theme()), readOnly: false, ...state() }];
         case 'board:set-data': {
           const id = message.id;
           if (!isId(id)) return [];

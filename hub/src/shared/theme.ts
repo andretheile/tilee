@@ -4,9 +4,9 @@
 // A style preset sets the palette for light and dark, the accent, the corner
 // radius, the font, the tile shadow and, for `neon`, a glow. A colour plate, when theme.json names
 // one, replaces the style's palette with one of a fixed list (COLOR_PLATES); no colour of it comes
-// from the file. `clean` is a plainer look for a board that names it.
+// from the file. A variant (STYLE_VARIANTS) is another whole preset for the same look. `clean` is a plainer look for a board that names it.
 //
-// Every other preset keeps text at WCAG AA (4.5:1; `calm` and `contrast` at AAA, 7:1) in light and dark with
+// Every other preset keeps text at WCAG AA (4.5:1; `day`, `calm` and `contrast` at AAA, 7:1) in light and dark with
 // any accent: the accent's shade is moved in OKLCH lightness, keeping its hue, until it reads as text
 // on the tile and the page, and `accentFg` is whichever of white and ink reads on it. When tiles are
 // translucent over a background, the text colours are also checked against the darkest (light mode)
@@ -21,10 +21,12 @@ import type {
   ThemeFontSize,
   ThemePalette,
   ThemeStyle,
+  ThemeVariant,
 } from './types.ts';
+import { STYLE_LOOKS, wornTheme } from './looks.ts';
 
 /**
- * The standard look: the `calm` style in light, on the mist gradient, with a stone-grey accent.
+ * The standard look: the `day` style in light, on the mist gradient, with the style's own accent.
  * It is what shows where no theme was chosen (the pages before a board, Explore, a board whose
  * theme.json is missing or names no style, a public page whose board has none), what "Back to the
  * defaults" writes, and the theme.json of a new board, written out as the settings write it.
@@ -32,12 +34,11 @@ import type {
 export const DEFAULT_THEME: ThemeFile = {
   version: 1,
   mode: 'light',
-  style: 'calm',
+  style: 'day',
   fontSize: 'medium',
   density: 'comfortable',
   background: { kind: 'gradient', preset: 'mist' },
   tileOpacity: 1,
-  accent: '#57534e',
 };
 
 /**
@@ -68,6 +69,8 @@ export interface ThemeTokens {
   /** The colour scheme in effect. `auto` in theme.json is resolved against the viewer's system. */
   mode: 'light' | 'dark';
   style: ThemeStyle;
+  /** The style's variant, where the board has one. */
+  variant?: ThemeVariant;
   bg: string;
   /** The tile colour, always solid here; `--board-surface` is transparent while tiles are translucent. */
   surface: string;
@@ -122,6 +125,8 @@ export interface StylePreset {
   light: Palette;
   dark: Palette;
   accent: string;
+  /** The accent in dark, where a lighter shade of `accent` would not do. */
+  accentDark?: string;
   radius: number;
   font: ThemeFont;
   /** The contrast every text colour keeps: AA (4.5) or AAA (7). Null for `clean`, which keeps its look. */
@@ -290,7 +295,173 @@ export const COLOR_PLATES: Record<ThemePalette, { light: Palette; dark: Palette 
 
 /** The palettes. Values are design decisions; the contrast test guards what they must keep. */
 export const STYLE_PRESETS: Record<ThemeStyle, StylePreset> = {
-  // The standard: contrast's pure page colours and 7:1 text (WCAG AAA), with a second text level
+  // The updated original, "Calm" in the settings: calm's 7:1 text with a cool ink for an accent, and
+  // tiles that stand above the page in dark too. Its second text level and its lines keep their
+  // measure on the mist gradient, where Today sets its text without a plate.
+  day: {
+    light: {
+      bg: '#f4f5f7',
+      surface: '#ffffff',
+      fg: '#000000',
+      muted: '#494949',
+      border: '#dcdfe4',
+      danger: '#a3001b',
+      warning: '#5e3c00',
+      success: '#00592c',
+      shadow: '0 0 0 1px rgb(17 24 39 / 0.07), 0 1px 2px rgb(17 24 39 / 0.05), 0 8px 20px -12px rgb(17 24 39 / 0.18)',
+    },
+    dark: {
+      bg: '#0c0d10',
+      surface: '#17191d',
+      fg: '#ffffff',
+      muted: '#b9bdc4',
+      border: '#2c3037',
+      danger: '#ff9aa8',
+      warning: '#ffd27a',
+      success: '#6ff0ae',
+      shadow: 'inset 0 1px 0 rgb(255 255 255 / 0.05), 0 0 0 1px rgb(255 255 255 / 0.06), 0 8px 20px -10px rgb(0 0 0 / 0.6)',
+    },
+    accent: '#26303d',
+    accentDark: '#e6e9ef',
+    radius: 16,
+    font: 'system',
+    minContrast: 7,
+    glow: false,
+    darkFirst: false,
+  },
+  // White tiles with a line of grout between them. The accent is the glaze: the page mixes the day, the
+  // folders and the grout from it (looks/tones.ts), so these greys have hardly a hue of their own.
+  glaze: {
+    light: {
+      bg: '#f3f5f3',
+      surface: '#ffffff',
+      fg: '#131b18',
+      muted: '#3b4743',
+      border: '#c9d1cd',
+      danger: '#8f1028',
+      warning: '#6b3d00',
+      success: '#0c5233',
+      shadow: 'none',
+    },
+    dark: {
+      bg: '#0e1412',
+      surface: '#17201d',
+      fg: '#f1f5f2',
+      muted: '#b8c4be',
+      border: '#37443f',
+      danger: '#ffa8b0',
+      warning: '#f3c468',
+      success: '#8fdcb4',
+      shadow: 'none',
+    },
+    accent: '#0b4f3c',
+    accentDark: '#8fd3b4',
+    radius: 3,
+    font: 'system',
+    minContrast: 7,
+    glow: false,
+    darkFirst: false,
+  },
+  // Printed in black on white, or the other way round, with one red (`danger`), for today and for what
+  // is overdue. A warning is a word in the ink, so amber and green are left to the page's small marks.
+  leaf: {
+    light: {
+      bg: '#ffffff',
+      surface: '#ffffff',
+      fg: '#111111',
+      muted: '#4a4a4a',
+      border: '#bdbdbd',
+      danger: '#9c0c17',
+      warning: '#5e3c00',
+      success: '#00561d',
+      shadow: 'none',
+    },
+    dark: {
+      bg: '#131313',
+      surface: '#131313',
+      fg: '#f3f3f0',
+      muted: '#b8b8b4',
+      border: '#4c4c4a',
+      danger: '#ff9d94',
+      warning: '#f3c468',
+      success: '#8fe39a',
+      shadow: 'none',
+    },
+    accent: '#111111',
+    accentDark: '#f3f3f0',
+    radius: 0,
+    font: 'system',
+    minContrast: 7,
+    glow: false,
+    darkFirst: false,
+  },
+  // Two colours, blotting paper and ink, which change places in the dark. The list stands on `bg`, what
+  // is open on the paler `surface`. No third colour says a state: a word does.
+  lines: {
+    light: {
+      bg: '#f7cdc6',
+      surface: '#fdeeeb',
+      fg: '#1b1d52',
+      muted: '#33355e',
+      border: '#cfa3a6',
+      danger: '#1b1d52',
+      warning: '#1b1d52',
+      success: '#1b1d52',
+      shadow: 'none',
+    },
+    dark: {
+      bg: '#171a3d',
+      surface: '#0f1130',
+      fg: '#f7cdc6',
+      muted: '#d9b3b4',
+      border: '#54557f',
+      danger: '#f7cdc6',
+      warning: '#f7cdc6',
+      success: '#f7cdc6',
+      shadow: 'none',
+    },
+    accent: '#1b1d52',
+    accentDark: '#f7cdc6',
+    radius: 0,
+    font: 'system',
+    minContrast: 7,
+    glow: false,
+    darkFirst: false,
+  },
+  // One ink on one paper, black on white or the other way round. Colour says only a state; the accent
+  // is the ink itself until the person chooses one, which then shows in links and in what is chosen.
+  terminal: {
+    light: {
+      bg: '#ffffff',
+      surface: '#ffffff',
+      fg: '#111111',
+      muted: '#444444',
+      border: '#8a8a8a',
+      danger: '#a30000',
+      warning: '#5e3c00',
+      success: '#00561d',
+      shadow: 'none',
+    },
+    dark: {
+      bg: '#0a0a0a',
+      surface: '#0a0a0a',
+      fg: '#e6e6e6',
+      muted: '#b2b2b2',
+      border: '#6e6e6e',
+      danger: '#ff9c9c',
+      warning: '#ffd75f',
+      success: '#8fe39a',
+      shadow: 'none',
+    },
+    accent: '#111111',
+    accentDark: '#e6e6e6',
+    radius: 0,
+    font: 'mono',
+    minContrast: 7,
+    glow: false,
+    darkFirst: false,
+  },
+  // The standard before `day`: contrast's pure page colours and 7:1 text (WCAG AAA), with a second text level
   // that reads as second, quiet hairlines and one soft shadow. The second level keeps 7:1 also on
   // the mist gradient itself (light: #e7e2ef at its darkest, dark: #1e2633 at its lightest), where
   // the pages around the board set text without a plate.
@@ -492,6 +663,94 @@ export const STYLE_PRESETS: Record<ThemeStyle, StylePreset> = {
   },
 };
 
+/**
+ * The ready-made variants of a look (`variant` in theme.json), each a preset in the place of the
+ * style's own. Those of `day` are the styles from before it: a board can have their colours, corners,
+ * font and shadow with the day as its headline. A look without variants is not in the table.
+ */
+export const STYLE_VARIANTS: Partial<Record<ThemeStyle, Partial<Record<ThemeVariant, StylePreset>>>> = {
+  day: {
+    calm: STYLE_PRESETS.calm,
+    atelier: STYLE_PRESETS.atelier,
+    clean: STYLE_PRESETS.clean,
+    paper: STYLE_PRESETS.paper,
+    soft: STYLE_PRESETS.soft,
+    neon: STYLE_PRESETS.neon,
+  },
+  // Other pairs of paper and ink, which change places in the dark as the look's own do.
+  lines: {
+    // Mint and forest.
+    mint: {
+      ...STYLE_PRESETS.lines,
+      light: { bg: '#cfe6d6', surface: '#eef7f0', fg: '#0f3b2e', muted: '#27493d', border: '#9dbfac', danger: '#0f3b2e', warning: '#0f3b2e', success: '#0f3b2e', shadow: 'none' },
+      dark: { bg: '#0e2f24', surface: '#09211a', fg: '#cfe6d6', muted: '#b0cdbc', border: '#4b6f61', danger: '#cfe6d6', warning: '#cfe6d6', success: '#cfe6d6', shadow: 'none' },
+      accent: '#0f3b2e',
+      accentDark: '#cfe6d6',
+    },
+    // Butter and plum.
+    butter: {
+      ...STYLE_PRESETS.lines,
+      light: { bg: '#f6e1a6', surface: '#fdf5df', fg: '#4a1d2c', muted: '#5a3340', border: '#d0b985', danger: '#4a1d2c', warning: '#4a1d2c', success: '#4a1d2c', shadow: 'none' },
+      dark: { bg: '#3b1623', surface: '#2a0f19', fg: '#f6e1a6', muted: '#dcc38f', border: '#7b5059', danger: '#f6e1a6', warning: '#f6e1a6', success: '#f6e1a6', shadow: 'none' },
+      accent: '#4a1d2c',
+      accentDark: '#f6e1a6',
+    },
+    // Sky and oxblood.
+    sky: {
+      ...STYLE_PRESETS.lines,
+      light: { bg: '#cbdff0', surface: '#edf4fa', fg: '#5b1616', muted: '#692c2c', border: '#a6bccd', danger: '#5b1616', warning: '#5b1616', success: '#5b1616', shadow: 'none' },
+      dark: { bg: '#451212', surface: '#310c0c', fg: '#cbdff0', muted: '#b5c8da', border: '#815050', danger: '#cbdff0', warning: '#cbdff0', success: '#cbdff0', shadow: 'none' },
+      accent: '#5b1616',
+      accentDark: '#cbdff0',
+    },
+    // Stone and black.
+    stone: {
+      ...STYLE_PRESETS.lines,
+      light: { bg: '#e4e2dc', surface: '#f6f5f2', fg: '#1c1c1a', muted: '#3d3c38', border: '#bebbb2', danger: '#1c1c1a', warning: '#1c1c1a', success: '#1c1c1a', shadow: 'none' },
+      dark: { bg: '#20201e', surface: '#161614', fg: '#e4e2dc', muted: '#c4c1b9', border: '#5d5c57', danger: '#e4e2dc', warning: '#e4e2dc', success: '#e4e2dc', shadow: 'none' },
+      accent: '#1c1c1a',
+      accentDark: '#e4e2dc',
+    },
+  },
+  // Other inks on their paper.
+  terminal: {
+    // Green phosphor; in light, green ink.
+    green: {
+      ...STYLE_PRESETS.terminal,
+      light: { bg: '#f5faf5', surface: '#f5faf5', fg: '#0b3d1c', muted: '#2a5437', border: '#86a890', danger: '#a30000', warning: '#5e3c00', success: '#00561d', shadow: 'none' },
+      dark: { bg: '#07100a', surface: '#07100a', fg: '#8cf5a4', muted: '#74c98a', border: '#33704a', danger: '#ff9c9c', warning: '#ffd75f', success: '#8fe39a', shadow: 'none' },
+      accent: '#0b3d1c',
+      accentDark: '#8cf5a4',
+    },
+    // Amber phosphor; in light, brown ink.
+    amber: {
+      ...STYLE_PRESETS.terminal,
+      light: { bg: '#fffaf0', surface: '#fffaf0', fg: '#4a2c00', muted: '#5f420f', border: '#b59a6b', danger: '#a30000', warning: '#5e3c00', success: '#00561d', shadow: 'none' },
+      dark: { bg: '#120c04', surface: '#120c04', fg: '#ffc04d', muted: '#d6a04a', border: '#7d5d28', danger: '#ff9c9c', warning: '#ffd75f', success: '#8fe39a', shadow: 'none' },
+      accent: '#4a2c00',
+      accentDark: '#ffc04d',
+    },
+    // White on blue; in light, blue ink.
+    blue: {
+      ...STYLE_PRESETS.terminal,
+      light: { bg: '#f3f5ff', surface: '#f3f5ff', fg: '#14237a', muted: '#36428a', border: '#8f9acb', danger: '#960000', warning: '#5e3c00', success: '#00561d', shadow: 'none' },
+      dark: { bg: '#0b1a5e', surface: '#0b1a5e', fg: '#f0f2ff', muted: '#c3cbf2', border: '#6372c4', danger: '#ffa8a8', warning: '#ffd75f', success: '#8fe39a', shadow: 'none' },
+      accent: '#14237a',
+      accentDark: '#f0f2ff',
+    },
+  },
+};
+
+/** The names of a style's variants, in the order the settings offer them. */
+export function variantsOf(style: ThemeStyle): ThemeVariant[] {
+  return Object.keys(STYLE_VARIANTS[style] ?? {}) as ThemeVariant[];
+}
+
+/** The preset a theme starts from: its variant's, where its style has that one, else the style's own. */
+export function presetOf({ style, variant }: Pick<ThemeFile, 'style' | 'variant'>): StylePreset {
+  return own(STYLE_VARIANTS[style] ?? {}, variant) ?? STYLE_PRESETS[style];
+}
+
 export const FONT_STACKS: Record<ThemeFont, string> = {
   // The page loads Plus Jakarta Sans for its own chrome. A widget's frame cannot load it (the widget
   // policy allows fonts only as data: addresses), so in a tile this stack falls to the system font
@@ -547,7 +806,7 @@ export function hexToRgb(hex: string): Rgb {
   return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as Rgb;
 }
 
-function rgbToHex(rgb: Rgb): string {
+export function rgbToHex(rgb: Rgb): string {
   return `#${rgb.map((c) => Math.round(Math.min(1, Math.max(0, c)) * 255).toString(16).padStart(2, '0')).join('')}`;
 }
 
@@ -613,7 +872,7 @@ function fromOklch(L: number, C: number, h: number): string {
  * `color`, or the nearest shade of it (same hue, lighter or darker in OKLCH) that has at least `min`
  * contrast with every colour in `against`. Text colours move darker in light mode, lighter in dark.
  */
-function ensureContrast(color: string, against: readonly string[], min: number, direction: 'darker' | 'lighter'): string {
+export function ensureContrast(color: string, against: readonly string[], min: number, direction: 'darker' | 'lighter'): string {
   const passes = (c: string) => against.every((bg) => contrastRatio(c, bg) >= min);
   if (passes(color)) return color;
   const [L, C, h] = toOklch(color);
@@ -665,9 +924,9 @@ export function accentForeground(accent: string): string {
 // --- resolving --------------------------------------------------------------------------------
 
 /** The light or dark scheme a theme shows on a system that prefers `systemPrefersDark`. */
-export function themeScheme(theme: Pick<ThemeFile, 'mode' | 'style'>, systemPrefersDark: boolean): 'light' | 'dark' {
+export function themeScheme(theme: Pick<ThemeFile, 'mode' | 'style' | 'variant'>, systemPrefersDark: boolean): 'light' | 'dark' {
   if (theme.mode !== 'auto') return theme.mode;
-  if (own(STYLE_PRESETS, theme.style)?.darkFirst) return 'dark';
+  if (own(STYLE_PRESETS, theme.style) && presetOf(theme).darkFirst) return 'dark';
   return systemPrefersDark ? 'dark' : 'light';
 }
 
@@ -687,16 +946,26 @@ function own<T>(table: Readonly<Record<string, T>>, key: unknown): T | undefined
   return typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : undefined;
 }
 
-export function resolveTheme(theme: ThemeFile, systemPrefersDark: boolean): ThemeTokens {
+/** The own accent of a style, or of its variant, in light or dark. */
+export function presetAccent(theme: Pick<ThemeFile, 'style' | 'variant'>, mode: 'light' | 'dark'): string {
+  const preset = presetOf(theme);
+  return (mode === 'dark' ? preset.accentDark : undefined) ?? preset.accent;
+}
+
+export function resolveTheme(file: ThemeFile, systemPrefersDark: boolean): ThemeTokens {
   // A style that is missing or unknown is the standard look's; validateTheme never leaves one out.
-  const style: ThemeStyle = own(STYLE_PRESETS, theme.style) ? theme.style : DEFAULT_THEME.style;
-  const preset = STYLE_PRESETS[style];
-  const mode = themeScheme({ mode: theme.mode, style }, systemPrefersDark);
+  const style: ThemeStyle = own(STYLE_PRESETS, file.style) ? file.style : DEFAULT_THEME.style;
+  const look = STYLE_LOOKS[style];
+  const theme = wornTheme({ ...file, style });
+  // A variant that is none of this style's says nothing.
+  const variant = own(STYLE_VARIANTS[style] ?? {}, theme.variant) ? theme.variant : undefined;
+  const preset = presetOf({ style, variant });
+  const mode = themeScheme({ mode: theme.mode, style, variant }, systemPrefersDark);
   const plate = own(COLOR_PLATES, theme.palette);
   const palette = plate ? plate[mode] : preset[mode];
   const customPalette = plate !== undefined;
   const tileOpacity = effectiveTileOpacity(theme);
-  const chosen = normalizeHexColor(theme.accent ?? '') ?? preset.accent;
+  const chosen = normalizeHexColor(theme.accent ?? '') ?? presetAccent({ style, variant }, mode);
   const direction = mode === 'light' ? 'darker' : 'lighter';
 
   // Where text sits: tiles and the page, and while tiles are translucent the worst a tile can be.
@@ -742,12 +1011,13 @@ export function resolveTheme(theme: ThemeFile, systemPrefersDark: boolean): Them
   return {
     mode,
     style,
+    ...(variant ? { variant } : {}),
     bg: palette.bg,
     surface: palette.surface,
     ...colours,
     border: palette.border,
     radius: theme.radius ?? preset.radius,
-    font: own(FONT_STACKS, theme.font ?? preset.font) ?? FONT_STACKS.system,
+    font: (theme.font === undefined ? look.font : undefined) ?? own(FONT_STACKS, theme.font ?? preset.font) ?? FONT_STACKS.system,
     gap: own(GAPS, theme.density) ?? GAPS.comfortable,
     density: theme.density,
     fontSize,
@@ -760,7 +1030,7 @@ export function resolveTheme(theme: ThemeFile, systemPrefersDark: boolean): Them
 
 export function themeTokenSet(theme: ThemeFile): ThemeTokenSet {
   // A dark-first style shows dark for `auto`, before the shell answers too.
-  const mode = theme.mode === 'auto' && own(STYLE_PRESETS, theme.style)?.darkFirst ? 'dark' : theme.mode;
+  const mode = theme.mode === 'auto' && own(STYLE_PRESETS, theme.style) && presetOf(theme).darkFirst ? 'dark' : theme.mode;
   return { mode, light: resolveTheme(theme, false), dark: resolveTheme(theme, true) };
 }
 
@@ -773,15 +1043,15 @@ export function themeWithoutBackground(theme: ThemeFile): ThemeFile {
 }
 
 /**
- * What a tile of another account gets of the viewer's own theme: light or dark, the style preset and
- * the text size, which the person may need to read it, and of everything else the preset's own
+ * What a tile of another account gets of the viewer's own theme: light or dark, the style preset or
+ * its variant, and the text size, which the person may need to read it, and of everything else the preset's own
  * (its palette, accent, radius and font, comfortable spacing, solid tiles). The tile reads its theme,
  * and can send what it reads to its owner in a query or a write: the free values (an accent colour, a
  * radius, the tiles' opacity) and the rest of the person's choices together would tell viewers apart,
  * and the same viewer in every tile.
  */
-export function themeForAnotherAccount(theme: Pick<ThemeFile, 'mode' | 'style' | 'fontSize'>): ThemeFile {
-  return { version: 1, mode: theme.mode, style: theme.style, fontSize: theme.fontSize, density: 'comfortable', background: { kind: 'none' }, tileOpacity: 1 };
+export function themeForAnotherAccount(theme: Pick<ThemeFile, 'mode' | 'style' | 'variant' | 'fontSize'>): ThemeFile {
+  return { version: 1, mode: theme.mode, style: theme.style, ...(theme.variant ? { variant: theme.variant } : {}), fontSize: theme.fontSize, density: 'comfortable', background: { kind: 'none' }, tileOpacity: 1 };
 }
 
 /** The same for the page, from the viewer's resolved tokens: what the hub put into the tile's document, in the scheme in effect. */

@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
 import { LANGUAGES, listStarters, loadStarter, renderStarter, starterExample } from '../render.mjs';
 import { fileProblems, keyboardProblems, layoutProblemsInPage, oneLineProblemsInPage, structureInPage, unlocalizedText } from './checks.mjs';
-import { closeBrowser, NOW, openBoard, sizesFor, TODAY, tokens, until } from './harness.mjs';
+import { BASE_SIZE, closeBrowser, NOW, openBoard, sizesFor, TODAY, tokens, until } from './harness.mjs';
 import { starterNotes } from '../shared.mjs';
 
 const LOCALES = { en: 'en-GB', de: 'de-DE' };
@@ -101,7 +101,7 @@ for (const name of listStarters()) {
                 assert.equal(background, hex(tokens(mode).surface), `${at}: the body is not painted with the board's surface`);
                 // The base size of every tile, and figures of one width throughout.
                 const type = await frame.evaluate(() => [getComputedStyle(document.body).fontSize, [...document.body.querySelectorAll('*')].filter((e) => getComputedStyle(e).fontVariantNumeric !== 'tabular-nums').length]);
-                assert.deepEqual(type, ['13px', 0], `${at}: the body's size, and elements without tabular figures`);
+                assert.deepEqual(type, [BASE_SIZE, 0], `${at}: the body's size, and elements without tabular figures`);
                 assert.deepEqual(await frame.evaluate(layoutProblemsInPage), [], `${at}: layout`);
                 // A frame at most 100 px high: one line, nothing to press.
                 if (size.height <= 100) assert.deepEqual(await frame.evaluate(oneLineProblemsInPage), [], `${at}: one line`);
@@ -150,12 +150,17 @@ for (const name of listStarters()) {
     it('has the same shape in German and in English', async (t) => {
       const en = renderStarter(name, 'en', { starter });
       const de = renderStarter(name, 'de', { starter });
+      // At its own width, and so high that every row has room: at its own height longer words can wrap, and
+      // the language with more lines shows fewer rows (board.fitRows).
+      const roomy = { ...sizes.own, height: 2400 };
+      const leftOut = () => (document.getElementById('more')?.getClientRects().length ?? 0) > 0;
       for (const data of [starterExample(name, 'en', { starter, today: TODAY, now: NOW }), null]) {
-        const board = await openBoard({ en: { html: en, data, ...sizes.own }, de: { html: de, data, ...sizes.own } });
+        const board = await openBoard({ en: { html: en, data, ...roomy }, de: { html: de, data, ...roomy } });
         if (!board) return t.skip('Playwright has no Chromium here');
         try {
           const [a, b] = [await board.frame('en').evaluate(structureInPage), await board.frame('de').evaluate(structureInPage)];
           assert.equal(b, a, data ? 'with the English example in both' : 'with no data');
+          if (en.includes('board.fitRows')) for (const lang of LANGUAGES) assert.equal(await board.frame(lang).evaluate(leftOut), false, `${lang}: every row is compared`);
           // Every control in the page, shown or not: what fits may differ with the length of the words.
           const count = () => document.querySelectorAll('button, input, select, textarea, a[href], [tabindex]').length;
           assert.equal(await board.frame('de').evaluate(count), await board.frame('en').evaluate(count), 'the same number of controls');
@@ -166,3 +171,31 @@ for (const name of listStarters()) {
     });
   });
 }
+
+// The marks of a starter where the viewer may only look: a tick or a dot, no box and no circle that asks for a press.
+const MARKS = { todo: '.check', countdown: '.check', 'who-does-what': '.check', shopping: '.t-check', habits: '#list .day', chores: '.done' };
+
+describe('a starter shared only to look at draws its marks flat', () => {
+  for (const [name, selector] of Object.entries(MARKS)) {
+    it(name, async (t) => {
+      // In a look that draws the box as a box.
+      const w = { html: renderStarter(name, 'en'), data: starterExample(name, 'en', { today: TODAY, now: NOW }), theme: { style: 'day' }, ...sizesFor(loadStarter(name).manifest.size).opened };
+      const board = await openBoard({ look: { ...w, readOnly: true, user: { id: 'u_eve', name: 'Eve' } }, own: { ...w, widget: 'own' } });
+      if (!board) return t.skip('Playwright has no Chromium here');
+      // How many marks can be seen, how many of them have a line around them, and how many are filled with a colour.
+      const seen = (frame) => board.frame(frame).evaluate((sel) => {
+        const marks = [...document.querySelectorAll(sel)].filter((e) => e.getBoundingClientRect().width > 0).map((e) => getComputedStyle(e));
+        const clear = 'rgba(0, 0, 0, 0)';
+        return { marks: marks.length, lined: marks.filter((s) => s.borderTopWidth !== '0px' && s.borderTopColor !== clear).length, filled: marks.filter((s) => s.backgroundColor !== clear).length };
+      }, selector);
+      try {
+        const own = await until(async () => { const now = await seen('own'); return now.marks > 0 && now; }, { message: 'the marks of the own tile' });
+        assert.ok(own.lined > 0, 'the own tile has marks to press');
+        const look = await until(async () => { const now = await seen('look'); return now.marks > 0 && now; }, { message: 'the marks of the tile to look at' });
+        assert.deepEqual([look.lined, look.filled], [0, 0]);
+      } finally {
+        await board.close();
+      }
+    });
+  }
+});

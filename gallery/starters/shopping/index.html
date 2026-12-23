@@ -5,13 +5,12 @@
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
-  body { display: flex; flex-direction: column; gap: 8px; overflow: hidden; padding: var(--board-gap, 16px); }
+  body { display: flex; flex-direction: column; gap: 8px; overflow: hidden; padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px); }
 
   .add { display: flex; }
-  .count { font-size: var(--t-s); }
-  /* The cover: how many, the first three, and how many more; opened, the whole list. */
-  :root[data-view='cover'] .count { font-size: var(--t-l); font-weight: 650; color: var(--board-fg); }
-  .first { flex: none; }
+  /* The cover: how many, the first ones, as many as fit, and how many more; opened, the whole list. */
+  .count.t-muted { font-size: var(--t-s); }
+  .first { flex: none; margin: 0 -4px; }
   .more { margin: 0; font-size: var(--t-s); }
   .tiny { display: none; flex: none; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tiny b { font-weight: 650; }
@@ -29,15 +28,8 @@
     border: 0; border-radius: var(--t-radius); background: none; cursor: pointer;
   }
   .item:hover { background: color-mix(in srgb, var(--board-fg) 5%, var(--board-surface)); }
-  .box {
-    flex: none; width: 18px; height: 18px; display: grid; place-items: center;
-    border: 1.5px solid var(--board-muted); border-radius: 5px; color: var(--board-accent-fg);
-  }
-  .box svg { width: 11px; height: 11px; visibility: hidden; }
   .qty { flex: none; color: var(--board-muted); }
   .text { min-width: 0; overflow-wrap: anywhere; }
-  .done .box { background: var(--board-accent); border-color: var(--board-accent); }
-  .done .box svg { visibility: visible; }
   .done .text, .done .qty { color: var(--board-muted); text-decoration: line-through; }
   .del {
     flex: none; opacity: 0; border: 0; padding: 0 6px; border-radius: 6px; cursor: pointer;
@@ -50,7 +42,7 @@
   .again { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
   .again > span { color: var(--board-muted); font-size: var(--t-s); margin-right: 2px; }
   .chip {
-    padding: 2px 9px; border-radius: 999px; cursor: pointer; font-size: var(--t-s);
+    padding: 2px 9px; border-radius: var(--t-pill, 999px); cursor: pointer; font-size: var(--t-s);
     border: 1px dashed var(--board-border); background: none;
   }
   .chip:hover { border-color: var(--board-accent); color: var(--board-accent); }
@@ -59,6 +51,7 @@
 
   body.read-only .add, body.read-only .del, body.read-only .link, body.read-only .again { display: none; }
   body.read-only .item { cursor: default; }
+  body.read-only .item:hover { background: none; }
 
   @media (max-height: 260px) { .again, .by { display: none; } }
   @media (max-height: 170px) { body:not(.blank) .add, .empty span, .empty svg, .more { display: none; } }
@@ -107,14 +100,13 @@
   const AISLES = ['produce', 'bakery', 'dairy', 'meat', 'frozen', 'pantry', 'sweets', 'drinks', 'household', 'other'];
   const RECENT_MAX = 20;
   const AGAIN_SHOWN = 8;
-  const FIRST = 3;           // items the cover shows; the opened tile shows them all
   const $ = (id) => document.getElementById(id);
+  if (document.documentElement.dataset.view === 'cover') $('count').className = 'count t-lead';
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
     return fill(new Intl.PluralRules(board.locale).select(n) === 'one' ? one : other, { n });
   };
-  const CHECK = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2 5 8.6l4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const same = (a, b) => a.toLocaleLowerCase(board.locale) === b.toLocaleLowerCase(board.locale);
 
@@ -178,27 +170,21 @@
   }
 
   // Show a change at once, then store it; on failure go back to what is stored and say so.
-  // This frame's own changes go out one after another, so that they never compete with each other
-  // for the same version (and keep their order); a change someone else made meanwhile is still
-  // taken in by board.update.
-  let queue = Promise.resolve();
-  const inTurn = (send) => {
-    const sent = queue.then(send, send);
-    queue = sent.catch(() => {});
-    return sent;
-  };
+  // Several changes at once keep their order in board.update, also while the network is away; a change
+  // someone else made meanwhile is still taken in by it.
   function change(fn) {
     if (board.readOnly) return;
     const own = { fn, seen: [], stored: false };
     pending.push(own);
     show();
-    inTurn(() => board.update((data) => ({ ...asObject(data), ...fn(normalize(data)) })))
+    board.update((data) => ({ ...asObject(data), ...fn(normalize(data)) }))
       .then((value) => {
         // Stored. It stays on top until its data comes back through onData; maybe that happened already.
         own.stored = true;
         own.json = JSON.stringify(value);
         if (!own.seen.includes(own.json)) return;
-        pending = pending.filter((p) => p !== own);
+        // The ones before it are stored with it: left on top, they would undo it on the screen.
+        pending = pending.slice(pending.indexOf(own) + 1);
         show();
       })
       .catch((err) => {
@@ -229,7 +215,7 @@
     check.setAttribute('aria-checked', String(item.done));
     check.setAttribute('aria-label', label);
     check.disabled = board.readOnly;
-    check.innerHTML = `<span class="box">${CHECK}</span>`;
+    check.innerHTML = '<span class="t-check"></span>';
     if (item.qty) {
       const qty = document.createElement('span');
       qty.className = 'qty';
@@ -301,10 +287,11 @@
       if (here.length) parts.push(section(T[`aisle${cap(aisle)}`], here));
       walk.push(...here);
     }
-    $('first').replaceChildren(...walk.slice(0, FIRST).map((item) => row(item, false)));
     $('first').hidden = walk.length === 0;
-    $('more').hidden = walk.length <= FIRST;
-    $('more').textContent = fill(T.more, { n: walk.length - FIRST });
+    board.fitRows($('first'), walk, (item) => row(item, false), (n) => {
+      $('more').hidden = n === 0;
+      $('more').textContent = fill(T.more, { n });
+    });
     if (basket.length) {
       const clear = document.createElement('button');
       clear.type = 'button';

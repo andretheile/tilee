@@ -24,6 +24,7 @@ import { CheckHub, probeOrigins } from './checks.ts';
 import { UploadStore } from './uploads.ts';
 import { AgentStore } from './agents.ts';
 import { AssetStore } from './assets.ts';
+import { FitHub } from './fits.ts';
 import { GivenFileStore } from './given-files.ts';
 import { PictureLane } from './picture-lane.ts';
 import { createShellApp } from './api.ts';
@@ -31,7 +32,7 @@ import type { Env } from './auth.ts';
 import { folderBoards, snapshotBoards } from './boards.ts';
 import { ChatHub } from './chat.ts';
 import { TileChatStore } from './tile-chats.ts';
-import { reported } from './said.ts';
+import { reported, say } from './said.ts';
 import { BusyNowFile } from './busy.ts';
 import { ConnectHub } from './connects.ts';
 import { DEFAULT_UPLOADS_LIMIT_MB, devicePushOn, LOCAL_USER, type HubConfig } from './config.ts';
@@ -57,6 +58,7 @@ import { LoginHub } from './logins.ts';
 import { ModelSettings } from './models.ts';
 import { LineTells } from './line-tells.ts';
 import { NowLines, NowZone, TileLines } from './now.ts';
+import { FinishedLines } from './now-done.ts';
 import { ADMIN_STREAM, InvitationHub } from './invitations.ts';
 import { addressKey } from './addresses.ts';
 import { CodeHub } from './codes.ts';
@@ -71,11 +73,16 @@ import { ProvisionHub, type ProvisionTimes } from './provisioning.ts';
 import { PushStore } from './push.ts';
 import { JobHub } from './jobs.ts';
 import { AssistantGrantStore } from './assistant-grants.ts';
+import { checkShown, NotesHub } from './notes-api.ts';
+import { EntryShares } from './entry-shares.ts';
+import { HandleMisses } from './handle-misses.ts';
 import { TablesAndKeptHub } from './tables-and-kept.ts';
 import { QueryHub } from './queries.ts';
 import { UsageStore } from './usage.ts';
 import { RoutineHub } from './routines.ts';
 import { ArrangedBoards } from './arranged.ts';
+import { AskHub } from './asks.ts';
+import { TileNewsHub } from './tile-news.ts';
 import { RuntimeErrorLog } from './runtime-errors.ts';
 import { SecretReports } from './secret-reports.ts';
 import { MailboxStore } from './mailboxes.ts';
@@ -84,7 +91,7 @@ import { sdkSource } from './sdk.ts';
 import { loadOrCreateSecret, Sealer, UrlSigner } from './secrets.ts';
 import { PeopleStore } from './people.ts';
 import { SharingStore } from './sharing.ts';
-import { folderByKey, folderOf, hasPinnedWidget, parseWidgetRef, tileConversation, type BoardView, type PublicEvent } from './shared/types.ts';
+import { folderByKey, isFolder, folderOf, hasPinnedWidget, parseWidgetRef, tileConversation, type BoardView, type PublicEvent } from './shared/types.ts';
 import { SnapshotStore } from './snapshots.ts';
 import { DataStore } from './store.ts';
 import { TriggerHub } from './triggers.ts';
@@ -106,6 +113,7 @@ import { PublishHub } from './publish.ts';
 import { PUBLISH_SITE_BODY_MAX_BYTES } from './publish-api.ts';
 import { ProjectHub } from './projects.ts';
 import { ProjectSettingsStore } from './project-settings.ts';
+import { proposedTo } from './proposed-api.ts';
 import { adminNoticesChanged, noticesChanged } from './notice-events.ts';
 import { NoticeStore } from './notices.ts';
 import { sharedWidget } from './shares.ts';
@@ -158,6 +166,10 @@ export interface HubOptions {
   routineTickMs?: number;
   /** How often the hub looks for a tile's lines due on the phone; 0 starts no timer (tests call tick()). */
   lineTellTickMs?: number;
+  /** How often the hub looks for questions whose time is up; 0 starts no timer (tests call tick()). */
+  askTickMs?: number;
+  /** Tests only: the times of the check of what must fit; `timer` false starts none (tests call tick()). */
+  fits?: { gatherMs?: number; mostMs?: number; timer?: boolean };
   /** How often the devices' outbox is looked at besides when something is queued; 0 starts no timer (tests call pump()). */
   deviceTickMs?: number;
   /**
@@ -269,6 +281,8 @@ const SIGN_IN_WINDOW_MS = 15 * 60 * 1000;
 const PLAYBOOK_SWEEP_MS = 30_000;
 /** How often the authorization server of apps with access takes away its expired codes, tokens and apps. */
 const OAUTH_SWEEP_MS = 10 * 60_000;
+/** How often tiles' earlier contents that are older than they are kept are deleted, also in files nobody writes to. */
+const EARLIER_SWEEP_MS = 6 * 60 * 60_000;
 export const PASSWORD_CHECKS = 2;
 
 function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions, store: DataStore, workers: HubWorkers): ServerParts {
@@ -312,6 +326,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
   // before a text's addresses were reserved keeps its handle, the address is the text's, and the start
   // names the account.
   logOperatorTexts(config, accounts, log);
+  /** Of what this account shows of its notes, what is no longer in them goes. */
+  const lookAtShown = (user: string) => void checkShown(parts, user).catch((error: unknown) => (options.log ?? console.error)(`shown.check ${(error as Error).name}`));
   const triggers = new TriggerHub({
     timeoutMs: options.triggerTimeoutMs,
     onOutcome: (user, outcome, record, timedOut) => {
@@ -384,6 +400,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         parts.channels.runnerBack(user);
         // What a source published while the workspace slept goes now.
         parts.publishes.dispatch(user);
+        // What it deleted meanwhile, nobody else sees any more.
+        lookAtShown(user);
       }
       else {
         parts.logins.workspaceOffline(user);
@@ -435,8 +453,16 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       parts.channels.runEnded(user, run);
       // An app's tool call that waits for this run goes on.
       parts.mcpWaits?.ended(user, run.id);
+      // It may have deleted a note that somebody else sees.
+      lookAtShown(user);
     },
     proposals: (user, run) => parts.routines.proposedBy(user, run).length,
+    // An answer says what its run changed in tiles, those shared with the person included.
+    contentsChanged: (user, tile, run) => {
+      const ref = parseWidgetRef(tile);
+      if (!ref) return store.changesOfRun(user, tile, run, null);
+      return accounts.user(ref.owner) ? store.changesOfRun(ref.owner, ref.name, run, user) : null;
+    },
     // A builder's answer says when it changed a tile that is in this server's gallery.
     offered: (user, widget) => {
       const entry = parts.library.entryOf(user, widget);
@@ -444,6 +470,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     },
     // A run its widget asked for also only while that is still allowed.
     routineAllowed: (user, routine, run) => parts.routines.mayStart(user, routine, run),
+    // A runner from before such runs would let one change the notes, which the person was told it cannot.
+    routineBeyond: (user, routine) => (parts.routines.get(user, routine)?.tidies && !parts.triggers.knows(user, 'notes-look') ? say('chat.runner_before_look') : null),
     // A routine runs only once allowed, so its level is what the user allowed.
     routineInternet: (user, routine) => parts.routines.get(user, routine)?.internet ?? null,
     internetLevels: (user, agent) => parts.agents.agent(user, agent)?.internetLevels ?? null,
@@ -469,6 +497,24 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       if (folder && tileChats.get(user, folder)) return folder;
       return tileChats.get(user, widget) ? widget : null;
     },
+    // A tile's chat has its own notes, a folder's its own and those of the tiles in it now, the board's
+    // every one, and it can pass something on to each that is or could be opened. A routine uses those of the chat it answers in; one of a tile that answers in the
+    // board's chat, since the tile has none, the tile's or its folder's all the same.
+    // The one that goes through the notes, to suggest what to tidy, looks at every one and changes none.
+    notesFor: (user, chat, routine) => {
+      const pinned = pinnedOf(user);
+      const its = !chat && routine ? parts.routines.get(user, routine) : null;
+      if (its?.tidies) return { own: null, read: 'all', look: true };
+      const widget = its?.widget ?? null;
+      const key = chat ?? (widget && !parseWidgetRef(widget) ? (folderOf(pinned, widget)?.folder ?? widget) : null);
+      if (!key) {
+        const chats = [...tileChats.list(user).map((t) => t.widget), ...pinned.map((entry) => (isFolder(entry) ? entry.folder : entry.widget))];
+        return { own: null, read: 'all', make: [...new Set(chats)].filter((w) => !parseWidgetRef(w)) };
+      }
+      const tiles = folderByKey(pinned, key)?.subTiles.map((sub) => sub.widget) ?? [];
+      return { own: key, read: tiles.filter((w) => w !== key && !parseWidgetRef(w)) };
+    },
+    wishFor: (user, set) => parts.notes.wish(user, set),
     // A tile chat's key is a tile's name or a folder's key: a folder's chat is about the folder's own tiles.
     tileChatContext: (user, key) => {
       const row = tileChats.get(user, key);
@@ -484,6 +530,13 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       // A tile no longer on the board is not named to the agent.
       return { title: row.title, folder: false, widgets: hasPinnedWidget(pinned, key) ? [key] : null, playbooks: playbooks([key]), introduced: row.introducedSession };
     },
+    // Without a topic of its own in Telegram, a tile chat's reports arrive where the board's assistant answers.
+    phoneChats: (user) =>
+      tileChats
+        .list(user)
+        .filter((chat) => chat.threadId === null || !parts.channels.topicsOn())
+        .map((chat) => ({ conversation: tileConversation(chat.widget), key: chat.widget, title: chat.title })),
+    settledAsks: (user, since, tiles, most) => parts.asks.settledSince(user, since, tiles, most),
     tileChatIntroduced: (user, widget, session) => tileChats.introduced(user, widget, session),
     tileChatGone: (user, files) => {
       for (const id of files) parts.uploads.delete(user, id);
@@ -616,6 +669,9 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     arranged: new ArrangedBoards({ store, timezone: (user) => accounts.timezone(user) ?? 'UTC', now: options.now }),
     // Made with the context, below.
     lineTells: null as unknown as LineTells,
+    asks: null as unknown as AskHub,
+    fits: null as unknown as FitHub,
+    tileNews: null as unknown as TileNewsHub,
     // Made with the context below, where the server has notifications on devices on.
     devices: null,
     deviceWaits: null,
@@ -694,6 +750,19 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         // A table the assistant asks for is a notice.
         if (event === 'assistant-grants') noticesChanged(bus, user);
       }, now: options.now }),
+    notes: new NotesHub({ db, now: options.now }),
+    entryShares: new EntryShares({
+      db,
+      store,
+      accounts,
+      now: options.now,
+      changed: (owner, people) => {
+        for (const user of new Set([owner, ...people])) bus.publish(user, { event: 'shown-notes', data: {} });
+        // Being shown something is asked in the bell, until there is an answer or nothing left to look at.
+        for (const person of people) noticesChanged(bus, person);
+      },
+    }),
+    handleMisses: new HandleMisses(),
     jobs: new JobHub({
       db,
       triggers,
@@ -873,7 +942,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     projectSettings,
     // Set in createHub, once the context it works on exists.
     deletions: null as unknown as AccountDeletions,
-    notices: new NoticeStore(db, { tileRuns: tileRunInfos, sharedTile: sharedWidget, hubNative: isHubNativeBoard }, options.now),
+    notices: new NoticeStore(db, { tileRuns: tileRunInfos, sharedTile: sharedWidget, hubNative: isHubNativeBoard, proposed: proposedTo }, options.now),
     // Apps with access, only while MCP is on.
     oauth,
     oauthClients:
@@ -1001,7 +1070,7 @@ interface ViteLike {
 export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
   // Events are handed on in slices; all at once with the work inline (tests).
   const bus = new EventBus({ slices: !options.workersInline });
-  const store = new DataStore(config.dataDir, { limitBytes: config.dataLimitBytes, answersBudgetBytes: options.answersBudgetBytes, now: options.now });
+  const store = new DataStore(config.dataDir, { limitBytes: config.dataLimitBytes, answersBudgetBytes: options.answersBudgetBytes, now: options.now, log: options.log });
   // The numbers for Prometheus, counted as things happen (the workers' times, the listeners' answers).
   let metricsRef: HubMetrics | null = null;
   // Started with the hub (start), or as a task needs one before; ended with it.
@@ -1088,6 +1157,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
     nowZone: new NowZone(store, options.now),
     nowLines: new NowLines(store, options.now),
     tileLines: new TileLines(store, options.now),
+    finishedLines: new FinishedLines(options.now),
     bus,
     runtimeErrors: new RuntimeErrorLog(),
     openStreams: new Set(),
@@ -1149,6 +1219,17 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
     });
   }
   if (server) server.lineTells = new LineTells({ db: server.db, context, now: options.now, tickMs: options.lineTellTickMs, log: options.log ?? ((line) => console.error(line)) });
+  if (server) server.asks = new AskHub({ db: server.db, context, now: options.now, tickMs: options.askTickMs, log: options.log ?? ((line) => console.error(line)) });
+  // What must fit: every write of a tile's data is heard here, and what else decides which tiles a person has.
+  if (server) {
+    const fits = new FitHub({ db: server.db, context: () => context, now: options.now, log: options.log ?? ((line) => console.error(line)), ...options.fits });
+    server.fits = fits;
+    bus.watch((user, event) => {
+      if (event.event === 'data') fits.dataChanged(user, event.data.name);
+      else if (event.event === 'board' || event.event === 'widget' || event.event === 'shares' || event.event === 'shared' || event.event === 'shared-widget') fits.changed(user);
+    });
+  }
+  if (server) server.tileNews = new TileNewsHub({ db: server.db, context, now: options.now });
   if (server) server.deletions = new AccountDeletions(context, { log: options.log ?? ((line) => console.error(line)), now: options.now, times: options.deletionTimes, afterStep: options.deletionAfterStep });
   // Every write into an account's folders asks whether it still stands.
   const unregisterAccountCheck = server ? registerAccountCheck(config.dataDir, (user) => server.accounts.stands(user)) : () => {};
@@ -1156,6 +1237,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
   if (server) server.deletions.alsoForget((user) => server.tileExports.forget(user));
   // When an account is deleted, the fetches of tile libraries waiting for it are let go.
   server?.deletions.alsoForget((user) => libraries.forget(user));
+  server?.deletions.alsoForget((user) => server.fits.forget(user));
   const shellApp = createShellApp(context);
   const widgetApp = createWidgetApp(context);
   server?.deletions.alsoForget((user) => widgetApp.compressedBodies.forget(user));
@@ -1170,6 +1252,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
   let libraryRun: AbortController | null = null;
   // Apps with access: what has expired is taken away from start() until close().
   let oauthSweep: NodeJS.Timeout | null = null;
+  let earlierSweep: NodeJS.Timeout | null = null;
 
   const listen = (httpServer: http.Server, port: number, host = config.host): Promise<void> =>
     new Promise((resolve, reject) => {
@@ -1343,6 +1426,15 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         oauthSweep.unref();
       }
 
+      // Copies of notes that nobody sees any more: what a hub that stopped in between left behind.
+      const sweepShown = () => void server?.entryShares.sweep().catch((error: unknown) => (options.log ?? console.error)(`shown.sweep ${(error as Error).name}`));
+      sweepShown();
+      earlierSweep = setInterval(() => {
+        void context.store.sweepEarlier();
+        sweepShown();
+      }, EARLIER_SWEEP_MS);
+      earlierSweep.unref();
+
       // The collector of a tile's libraries, and the round that tries again what failed for a while.
       if (libraries.mode === 'hub') {
         libraryRun = new AbortController();
@@ -1369,6 +1461,8 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       libraries.close();
       if (oauthSweep) clearInterval(oauthSweep);
       oauthSweep = null;
+      if (earlierSweep) clearInterval(earlierSweep);
+      earlierSweep = null;
       // The tool calls of apps that wait for a run end now, before the chat closes.
       context.server?.mcpWaits?.close();
       context.server?.triggers.close();
@@ -1381,6 +1475,8 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       context.server?.chat.close();
       context.server?.routines.close();
       context.server?.lineTells.close();
+      context.server?.asks.close();
+      context.server?.fits.close();
       context.server?.devices?.close();
       context.server?.deviceWaits?.close();
       context.server?.queries.close();

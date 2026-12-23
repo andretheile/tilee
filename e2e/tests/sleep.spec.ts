@@ -23,11 +23,13 @@ import path from 'node:path';
 import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page } from '@playwright/test';
 import { test } from '../support/browser.ts';
 import { StandInProvisioner, type StandInJob } from '../../hub/test/stand-in-provisioner.ts';
+import { memoryManifest } from '../../rules/tile-kinds.ts';
 import { FakeRunner, type AgentState, type FakeRunnerOptions, type Files } from '../support/fake-runner.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { boardFiles, createAccount, expect, pinned, signIn } from '../support/server.ts';
 import { G } from '../support/german.ts';
-import { boardHistory, noticeOf, openNotices, openSetting, settingsWindow, tileMenuEntry } from '../support/menu.ts';
+import { notedPage } from '../support/known-pages.ts';
+import { boardHistory, noticeOf, openNotices, openSetting, tileMenuEntry } from '../support/menu.ts';
 import { sideways } from '../support/page.ts';
 
 const MEMORY = 1610612736;
@@ -201,9 +203,10 @@ async function tabTo(page: Page, target: Locator, most = 80): Promise<void> {
   throw new Error(`not reached with ${most} presses of Tab`);
 }
 
+/** The setting `item`, opened as a person does; `account`: what the button above it is called. A page loaded at a settings address opens the window by itself, and openSetting waits for that one. */
 async function openMenu(page: Page, account: string, item: string): Promise<void> {
-  if (!(await settingsWindow(page).isVisible())) await page.getByRole('button', { name: account }).click();
   await openSetting(page, item);
+  await expect(page.locator('.account > button')).toHaveAccessibleName(account);
 }
 
 test('the board of a sleeping workspace opens at once and says that it is waking, in English and German, until its runner is there', async ({ browser }) => {
@@ -237,6 +240,34 @@ test('the board of a sleeping workspace opens at once and says that it is waking
   await finishWake(ada, start);
   await expect(page.locator('.ws-offline')).toHaveCount(0);
   expect(listed(ada.handle)).toMatch(/^\S+\s+awake\s.*woke for page/);
+});
+
+test('the tile of what the assistant knows says that the workspace is starting, and asks it once it is there', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const ada = await person(browser, 'memory', { notes: { 'memory/board/emil.md': notedPage('emil00', 'Emil', 'person', 'Your son.', [{ text: 'Likes the slide by the lake.', ago: 1 }]) } });
+  const board = files();
+  await ada.runner.commit('Memory', {
+    ...board,
+    'board.json': JSON.stringify({ version: 1, title: 'Sleepy board', pinned: [{ widget: 'memory', x: 0, y: 0, w: 4, h: 4 }] }),
+    'widgets/memory/widget.json': memoryManifest(),
+  });
+  await putToSleep(ada);
+
+  const from = env.stand.jobs.length;
+  const page = await ada.context.newPage();
+  await page.goto('/');
+  const rest = page.getByTestId('memory-rest');
+  await expect(rest).toHaveText('Your workspace is starting.');
+  const start = await nextStart(ada.handle, from);
+  // At rest it only waits; opened, its request does.
+  const asked = () => ada.runner.received.filter((trigger) => trigger.type.startsWith('notes-'));
+  expect(asked()).toHaveLength(0);
+  await rest.click();
+  await expect(page.locator('.memory-empty')).toContainText('Waiting for your workspace…');
+  await finishWake(ada, start);
+  await expect(page.getByTestId('memory-picture').getByRole('button', { name: 'Emil, Person' })).toBeVisible();
+  await page.goto('/');
+  await expect(rest.locator('.memory-line')).toHaveText('Likes the slide by the lake.');
 });
 
 test('a message and a job started while the workspace wakes say beside themselves that they wait, and are carried out once its runner is there', async ({ browser }) => {
@@ -386,7 +417,7 @@ test('the account switches sleeping off in the Agents view, the workspace\'s ent
   const page = await ada.context.newPage();
   await page.goto('/');
   const settings = page.locator('dialog.settings-dialog');
-  await openMenu(page, 'Account: Ada Example', 'Agent sign-in');
+  await openMenu(page, 'Account: Ada Example', 'Your AI');
   await expect(settings.getByTestId('sleep-choice')).toHaveCount(0);
   await settings.getByRole('button', { name: 'Done' }).click();
 
@@ -395,10 +426,10 @@ test('the account switches sleeping off in the Agents view, the workspace\'s ent
   await inventory();
   await page.reload();
   await openMenu(page, 'Account: Ada Example', 'Look');
-  await expect(settings.getByTestId('language-choice')).toBeVisible();
+  await expect(settings.getByTestId('drawing-choice')).toBeVisible();
   await expect(settings.getByTestId('sleep-choice')).toHaveCount(0);
   await settings.getByRole('button', { name: 'Done' }).click();
-  await openMenu(page, 'Account: Ada Example', 'Agent sign-in');
+  await openMenu(page, 'Account: Ada Example', 'Your AI');
   const choice = settings.getByTestId('sleep-choice');
   const toggle = choice.getByRole('checkbox', { name: 'Let your workspace sleep' });
   await expect(toggle).toBeChecked();
@@ -418,8 +449,8 @@ test('the account switches sleeping off in the Agents view, the workspace\'s ent
 
   // Kept across a reload.
   await page.reload();
-  await openMenu(page, 'Account: Ada Example', 'Agent sign-in');
-  const inAgents = page.getByRole('dialog', { name: 'Agent sign-in' }).getByTestId('sleep-choice');
+  await openMenu(page, 'Account: Ada Example', 'Your AI');
+  const inAgents = page.getByRole('dialog', { name: 'Your AI' }).getByTestId('sleep-choice');
   await expect(inAgents.getByRole('checkbox', { name: 'Let your workspace sleep' })).not.toBeChecked();
   await expect(inAgents.locator('.field-hint')).toHaveText(/^Your workspace stays awake all the time\./);
   await settings.getByRole('button', { name: 'Done' }).click();
@@ -427,7 +458,7 @@ test('the account switches sleeping off in the Agents view, the workspace\'s ent
   // In German, the same, still off.
   expect(await ada.api('PUT', '/api/me', { language: 'de' })).toBe(200);
   await page.reload();
-  await openMenu(page, 'Konto: Ada Example', 'Anmeldung der Agenten');
+  await openMenu(page, 'Konto: Ada Example', 'Deine KI');
   const german = settings.getByTestId('sleep-choice');
   await expect(german.getByRole('heading', { name: 'Schlafen' })).toBeVisible();
   const schalter = german.getByRole('checkbox', { name: 'Arbeitsbereich schlafen lassen' });
@@ -441,8 +472,8 @@ test('the account switches sleeping off in the Agents view, the workspace\'s ent
   await expect.poll(() => listed(ada.handle)).not.toMatch(/sleeping switched off/);
   await settings.getByRole('button', { name: 'Fertig' }).click();
   await page.reload();
-  await openMenu(page, 'Konto: Ada Example', 'Anmeldung der Agenten');
-  await expect(page.getByRole('dialog', { name: 'Anmeldung der Agenten' }).getByRole('checkbox', { name: 'Arbeitsbereich schlafen lassen' })).toBeChecked();
+  await openMenu(page, 'Konto: Ada Example', 'Deine KI');
+  await expect(page.getByRole('dialog', { name: 'Deine KI' }).getByRole('checkbox', { name: 'Arbeitsbereich schlafen lassen' })).toBeChecked();
 });
 
 test('a restore, a secret and a connection started while the workspace wakes say beside themselves that they wait, the connection with the keyboard, and are carried out once its runner is there', async ({ browser }) => {
@@ -490,13 +521,15 @@ test('a restore, a secret and a connection started while the workspace wakes say
   await expect(settings).toHaveCount(0);
 
   // The connection, with the keyboard: its dialog says that it waits.
-  // Tab to the tile's three dots, Enter, then Tab to its Connect entry.
+  // Tab to the tile's three dots, Enter, then Tab to "More…", Enter, and Tab to its Connect entry.
   await tabTo(page, page.locator(pinned('strava')).getByRole('button', { name: 'More for Strava' }));
   await page.keyboard.press('Enter');
-  const connect = page.getByRole('menuitem', { name: 'Connect Strava' });
-  for (let i = 0; i < 12 && !(await connect.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
-  await expect(connect).toBeFocused();
-  await page.keyboard.press('Enter');
+  for (const name of ['More…', 'Connect Strava']) {
+    const entry = page.getByRole('menuitem', { name });
+    for (let i = 0; i < 12 && !(await entry.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+    await expect(entry).toBeFocused();
+    await page.keyboard.press('Enter');
+  }
   const dialog = page.getByRole('dialog', { name: 'Connect Strava' });
   await expect(dialog.locator('.signin-waiting')).toHaveText('Waiting for your workspace…');
   // Nothing reached the workspace yet.
@@ -539,8 +572,8 @@ test('a sign-in and a refresh started while the workspace wakes say in German th
   await expect(weather.locator('.tile-refresh')).toHaveAttribute('data-waiting', '');
 
   // The sign-in: the Agents view says that the workspace wakes, and the sign-in's dialog that it waits.
-  await openMenu(page, 'Konto: Ada Example', 'Anmeldung der Agenten');
-  const agents = page.getByRole('dialog', { name: 'Anmeldung der Agenten' });
+  await openMenu(page, 'Konto: Ada Example', 'Deine KI');
+  const agents = page.getByRole('dialog', { name: 'Deine KI' });
   await expect(agents.getByText('Dein Arbeitsbereich wird geweckt. Was du hier startest, wartet einen Moment auf ihn.')).toBeVisible();
   await agents.locator('[data-agent="codex"]').getByRole('button', { name: 'Verbinden' }).click();
   const signin = page.getByRole('dialog', { name: 'Bei Codex anmelden' });
@@ -619,7 +652,7 @@ test('sharing a widget that asks the database says, in English and German, that 
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   dialog = await share('echo', 'Share “Echo”');
-  await expect(dialog.getByRole('heading', { name: 'Public link' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Anyone with the link' })).toBeVisible();
   await expect(dialog.getByTestId('share-awake-hint')).toHaveCount(0);
   await page.keyboard.press('Escape');
 
@@ -638,6 +671,6 @@ test('sharing a widget that asks the database says, in English and German, that 
   await inventory();
   await page.reload();
   dialog = await share('numbers', '„Numbers“ teilen', 'Teilen');
-  await expect(dialog.getByRole('heading', { name: 'Öffentlicher Link' })).toBeVisible();
+  await expect(dialog.getByRole('heading', { name: 'Alle mit dem Link' })).toBeVisible();
   await expect(dialog.getByTestId('share-awake-hint')).toHaveCount(0);
 });

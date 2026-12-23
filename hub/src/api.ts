@@ -1,5 +1,6 @@
 // The shell origin: hub API and, in production, the built shell.
 
+import { hasOwnPage, tileReach } from '@tilee/rules/tile-kinds';
 import { registerChannelRoutes } from './channels-api.ts';
 import { shownRevision } from './given-files.ts';
 import { Hono, type Context } from 'hono';
@@ -13,11 +14,15 @@ import { registerCheckRoutes } from './checks-api.ts';
 import { registerAssetRoutes } from './assets-api.ts';
 import { registerGivenFileRoutes } from './given-files-api.ts';
 import { registerEditRoutes } from './edit-api.ts';
-import { authEnded, authMiddleware, boardTokenGuard, runTokenMayWriteShared, sourceTokenGuard, type Env } from './auth.ts';
+import { authEnded, authMiddleware, boardTokenGuard, runTokenMayWriteShared, sourceTokenGuard, writerOfRequest, type Env } from './auth.ts';
 import { registerPublishIntake, registerSourceRoutes } from './publish-api.ts';
 import { registerChatRoutes } from './chat-api.ts';
 import { registerConnectRoutes } from './connect-api.ts';
+import { registerContentsRoutes } from './contents-api.ts';
+import { registerIntakeRoutes } from './intakes-api.ts';
+import { registerProposedRoutes } from './proposed-api.ts';
 import { registerQueryRoutes } from './db-api.ts';
+import { registerNotesRoutes } from './notes-api.ts';
 import { registerTablesAndKeptRoutes } from './tables-and-kept.ts';
 import { registerJobRoutes } from './jobs-api.ts';
 import { registerEmbedRoutes } from './embed-api.ts';
@@ -40,6 +45,7 @@ import { RateLimiter } from './limiter.ts';
 const WORKSPACE_DATA_WRITES_PER_MINUTE = 120;
 import { registerPushIntake, registerPushRoutes } from './push-api.ts';
 import { registerArrangeRoutes } from './arrange-api.ts';
+import { registerFitRoutes } from './fits-api.ts';
 import { registerRoutineRoutes } from './routines-api.ts';
 import { registerSecretRoutes } from './secrets-api.ts';
 import { registerMailboxRoutes } from './mailboxes-api.ts';
@@ -48,7 +54,10 @@ import { problemOf, say } from './said.ts';
 import { boardFrameHosts, dataBody, embedInfo, resolveReferences } from './shares.ts';
 import { isEmptyAudience } from './sharing.ts';
 import { registerSharingRoutes } from './sharing-api.ts';
+import { registerShownRoutes } from './shown-api.ts';
 import { registerPeopleRoutes } from './people-api.ts';
+import { registerAskRoutes } from './asks-api.ts';
+import { byThemself, lookedToo, registerTileNewsRoutes } from './tile-news-api.ts';
 import { sendPageBuild } from './page-build.ts';
 import { madeForPeople, peopleInfo, whosePage } from './people.ts';
 import { sessionStream } from './session-streams.ts';
@@ -57,6 +66,7 @@ import { isPageRoute, MANIFEST_PATH, serveManifest, serveShell } from './static.
 import {
   allPinnedWidgets,
   BOARD_VIEWS,
+  cleanEventNote,
   WIDGET_NAME_PATTERN,
   type BoardResponse,
   type BoardView,
@@ -171,6 +181,9 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerQueryRoutes(app, ctx);
   // The tables an assistant may write, and the kept originals.
   registerTablesAndKeptRoutes(app, ctx);
+  // What the person's assistants know, for the person.
+  registerNotesRoutes(app, ctx);
+  registerShownRoutes(app, ctx);
   registerJobRoutes(app, ctx);
   // What a workspace (its token or a run's), a connector or an app the person let in writes is held to
   // a rate, its own widgets' data and the data of widgets others share with its user in one count,
@@ -183,8 +196,18 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     return apiError(c, 429, 'too_many_requests', `a workspace writes widget data at most ${WORKSPACE_DATA_WRITES_PER_MINUTE} times a minute; try again in a moment`);
   };
   registerSharingRoutes(app, ctx, workspaceWriteRate);
+  // What a tile's data was before, for its owner, and putting it back.
+  registerContentsRoutes(app, ctx, workspaceWriteRate);
+  // What the assistant proposes to put into a tile, and the person's answer.
+  registerProposedRoutes(app, ctx, workspaceWriteRate);
+  // A file for a tile that knows its kind: read in the workspace without AI, and proposed.
+  registerIntakeRoutes(app, ctx, workspaceWriteRate);
   // A tile that knows its people.
   registerPeopleRoutes(app, ctx);
+  // Questions to the people who have a tile.
+  registerAskRoutes(app, ctx);
+  // What others changed in a tile since the person last looked.
+  registerTileNewsRoutes(app, ctx);
   registerPublicRoutes(app, ctx);
   registerPageRoutes(app, ctx);
   registerAgentRoutes(app, ctx);
@@ -194,6 +217,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerChatRoutes(app, ctx);
   registerChannelRoutes(app, ctx);
   registerNowRoutes(app, ctx);
+  registerFitRoutes(app, ctx);
   registerRoutineRoutes(app, ctx);
   // The board that arranges itself: the summary and the order of the arranging routine's run, the person's way back.
   registerArrangeRoutes(app, ctx);
@@ -248,6 +272,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     for (const [name, widget] of Object.entries(snapshot.widgets)) {
       // A widget's pictures are part of what its frame shows.
       const info: WidgetInfo = { manifest: widget.manifest, revision: shownRevision(ctx.server?.givenFiles, user, name, widget.revision), url: widgetUrl(ctx, user, name, view) };
+      // The page draws what the assistant knows itself: there is no document to frame.
+      if (widget.manifest.kind === 'memory') info.url = '';
       // An embed frames its address once the user allowed its host.
       if (widget.manifest.kind === 'embed' && widget.manifest.embed) {
         const embed = ctx.server ? embedInfo(ctx.server, user, widget.manifest) : null;
@@ -282,6 +308,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     // Widgets other users share, referenced as @owner/name.
     const references = await resolveReferences(ctx, user, board);
     Object.assign(widgets, references.widgets);
+    // What others changed in a tile, for the person themself; `?visit=1`: the page begins a visit.
+    if (ctx.server && view === 'draft' && byThemself(c)) ctx.server.tileNews.addTo(user, widgets, c.req.query('visit') === '1');
     const body: BoardResponse = {
       appName: config.appName,
       mode: config.mode,
@@ -290,7 +318,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       board,
       theme: snapshot.theme,
       widgets,
-      nowLines: boardNowLines(ctx, user, board.pinned, widgets, view === 'draft'),
+      nowLines: boardNowLines(ctx, user, board.pinned, (widget) => (Object.hasOwn(widgets, widget) ? (widgets[widget]!.shared?.access ?? 'edit') : null), view === 'draft'),
       nowNote: ctx.nowZone.note(user),
       problems: [
         ...snapshot.problems,
@@ -300,6 +328,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
         ...(ctx.server ? await connectorProblems(ctx.server, user) : []),
       ],
     };
+    if (Object.keys(references.ended).length > 0) body.ended = references.ended;
     if (ctx.server) {
       body.view = view;
       body.hasUnpublishedChanges = await ctx.server.snapshots.differ(user);
@@ -327,11 +356,18 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     if (!WIDGET_NAME_PATTERN.test(name)) {
       return apiError(c, 400, 'invalid_widget_name', 'widget names are lowercase letters, digits and hyphens, at most 40 characters');
     }
-    if (!(await boards.widgetExists(c.get('user'), name))) {
+    // An app the person let in learns nothing of what the assistant knows, not even that it has a tile.
+    if (!(await boards.widgetExists(c.get('user'), name)) || (c.get('auth') === 'mcp' && (await keptBack(c, name)))) {
       return apiError(c, 404, 'unknown_widget', `there is no widget "${name}" in the workspace (widgets/${name}/)`);
     }
     return name;
   };
+
+  /**
+   * Whether the tile holds nothing here and nobody but its owner ever gets it: what the assistant knows.
+   * What the hub may still keep under its name, from a tile that was there before, is not given for it.
+   */
+  const keptBack = async (c: Context<Env>, name: string): Promise<boolean> => tileReach((await boards.load(c.get('user'), 'draft')).widgets[name]?.manifest) === 'owner';
 
   /** A connector reads and writes only the tiles it runs with the person's yes. */
   const connectorRight = async (c: Context<Env>, name: string): Promise<Response | null> => {
@@ -346,6 +382,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     if (typeof name !== 'string') return name;
     const refused = await connectorRight(c, name);
     if (refused) return refused;
+    if (await keptBack(c, name)) return c.json(dataBody(ctx, null, true));
     // The owner sees who changed it, editors included.
     return c.json(dataBody(ctx, ctx.store.get(c.get('user'), name), true, { owner: c.get('user'), widget: name }));
   });
@@ -392,14 +429,16 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     if (typeof name !== 'string') return name;
     const refused = await connectorRight(c, name);
     if (refused) return refused;
+    if (await keptBack(c, name)) return apiError(c, 409, 'no_contents', `"${name}" shows what the assistant knows and has no data of its own; nothing is kept for it here`);
     const base = baseParam(c);
     if (base instanceof Response) return base;
     const user = c.get('user');
     // A person in a browser is recorded as who changed it; a script or an agent is not. Local mode
     // cannot tell the two apart, so it records nobody.
     const by = c.get('auth') === 'session' ? user : null;
-    const written = await writeData(ctx, c, { owner: user, widget: name, by, base, named: true, right: () => ownRight(c, name), full: ownerFull });
+    const written = await writeData(ctx, c, { owner: user, widget: name, by, writer: writerOfRequest(c), base, named: true, right: () => ownRight(c, name), full: ownerFull });
     if (written instanceof Response) return written;
+    lookedToo(ctx, c, name, written.updatedAt);
     // A script that changed rows says so by writing the widget's data, and the
     // widget, hearing board.onData, asks again. A write from the workspace (a script's or an agent's
     // token) therefore forgets the answers the hub keeps in memory for 10 seconds, so that the
@@ -547,7 +586,7 @@ async function libraryProblems(ctx: HubContext, user: string, view: BoardView, s
   }
   const pages = new Map<string, string>();
   for (const [name, widget] of Object.entries(snapshot.widgets)) {
-    if (widget.manifest.kind === 'embed' || widget.manifest.kind === 'site') continue;
+    if (!hasOwnPage(widget.manifest)) continue;
     const html = await ctx.boards.html(user, name, view);
     if (html !== null) pages.set(name, html);
   }
@@ -557,13 +596,15 @@ async function libraryProblems(ctx: HubContext, user: string, view: BoardView, s
 /**
  * A refresh script of the draft that failed at its last run, wherever it ran (the workspace or a
  * connector), as a warning of its widget with the end of what it said: the builder reads it with
- * bin/board check, also of a script it cannot run itself.
+ * bin/board check, also of a script it cannot run itself. What a script prints often quotes the
+ * service it asked, so it stands there marked as text from outside, in one line and quoted as JSON,
+ * so that nothing in it can end the quotation or start a line of its own.
  */
 function refreshProblems(statuses: Readonly<Record<string, RefreshStatus>>, draft: WorkspaceSnapshot): Problem[] {
   const problems: Problem[] = [];
   for (const [name, status] of Object.entries(statuses)) {
     if (status.ok !== false || !draft.widgets[name]?.manifest.refresh) continue;
-    problems.push(problemOf('warning', `widgets/${name}/widget.json`, say('problem.refresh_failed', { message: status.message.slice(-500) })));
+    problems.push(problemOf('warning', `widgets/${name}/widget.json`, say('problem.refresh_failed', { message: JSON.stringify(cleanEventNote(status.message.slice(-500)) ?? '') })));
   }
   return problems;
 }

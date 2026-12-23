@@ -318,6 +318,29 @@ export function message(lines: string[]): Buffer {
   return Buffer.from(`${lines.join('\r\n')}\r\n`, 'utf8');
 }
 
+/** One part of a mail: its headers as they are, and its content, in base64 unless they say otherwise. */
+export function filePart(headers: string[], content: Buffer | string): string[] {
+  const bytes = Buffer.isBuffer(content) ? content : Buffer.from(content, 'utf8');
+  if (headers.some((h) => /^content-transfer-encoding:/i.test(h))) return [...headers, '', bytes.toString('latin1')];
+  return [...headers, 'Content-Transfer-Encoding: base64', '', ...(bytes.toString('base64').match(/.{1,76}/g) ?? [])];
+}
+
+/** The headers of an attachment with this name and type. */
+export const attached = (name: string, type = 'application/octet-stream'): string[] => [`Content-Type: ${type}`, `Content-Disposition: attachment; filename="${name}"`];
+
+/** A mail of these parts; `end` false leaves out the line that closes it, as in a mail that broke off. */
+export function mailOf(subject: string, parts: string[][], end = true): Buffer {
+  const head = ['From: Station Office <office@example.org>', 'To: bob@example.org', `Subject: ${subject}`, 'Date: Mon, 21 Dec 2026 15:00:00 +0100', 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="p1"', ''];
+  return message([...head, ...parts.flatMap((p) => ['--p1', ...p]), ...(end ? ['--p1--'] : [])]);
+}
+
+/** A folder with one mail that brings `file`, as a plan comes every month. */
+export function planFolder(name: string, file: Buffer): StandInFolder {
+  const text = ['Content-Type: text/plain; charset=utf-8', '', 'Here is the plan for January.'];
+  const raw = mailOf('Plan for January', [text, filePart(attached(name), file)]);
+  return { name: 'Plans', uidValidity: 812, messages: [{ uid: 1, flags: [], received: new Date('2026-12-21T15:00:00Z'), raw }] };
+}
+
 /** The mailbox the tests read: plain and HTML parts, odd encodings, an attachment, a large message, messages that try to inject. */
 export function standInFolders(): StandInFolder[] {
   const day = (d: string) => new Date(`${d}T08:00:00Z`);

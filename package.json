@@ -1,6 +1,6 @@
 {
   "name": "tilee",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -16,6 +16,8 @@
     "hub:admin": "node --disable-warning=ExperimentalWarning hub/src/admin.ts",
     "test": "pnpm --filter @tilee/hub test",
     "e2e": "pnpm build && playwright test -c e2e/playwright.config.ts",
+    "looks": "playwright test -c e2e/looks/playwright.config.ts",
+    "films": "playwright test -c e2e/films/playwright.config.ts",
     "typecheck": "pnpm --filter @tilee/hub typecheck && pnpm --filter @tilee/shell typecheck && pnpm --filter @tilee/provisioner typecheck && tsc -p e2e/tsconfig.json",
     "runner:build": "pnpm --filter @tilee/runner build",
     "runner:test": "pnpm --filter @tilee/runner test",

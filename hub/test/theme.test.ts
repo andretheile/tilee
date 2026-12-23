@@ -3,14 +3,17 @@
 
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { STYLE_LOOKS } from '../src/shared/looks.ts';
 import {
   COLOR_PLATES,
   contrastRatio,
   DEFAULT_THEME,
   effectiveTileOpacity,
   FONT_STACKS,
+  presetOf,
   resolveTheme,
   STYLE_PRESETS,
+  STYLE_VARIANTS,
   themeCssVariables,
   themeBase,
   themeForAnotherAccount,
@@ -18,10 +21,11 @@ import {
   themeWithoutBackground,
   TILE_BACKDROP,
   tokensForAnotherAccount,
+  variantsOf,
   worstTileColour,
   type ThemeTokens,
 } from '../src/shared/theme.ts';
-import { THEME_PALETTES, THEME_STYLES, type Problem, type ThemeFile, type ThemePalette, type ThemeStyle } from '../src/shared/types.ts';
+import { THEME_PALETTES, THEME_PATTERNS, THEME_STYLES, THEME_VARIANTS, type Problem, type ThemeFile, type ThemePalette, type ThemeStyle, type ThemeVariant } from '../src/shared/types.ts';
 import { checkThemeBody, validateTheme } from '../src/validate.ts';
 
 /** Accents people pick, and the hard ones: pure yellow, pure blue, white, black, grey. */
@@ -37,9 +41,10 @@ function spread(count: number): string[] {
 const ACCENTS: (string | undefined)[] = [undefined, ...NAMED, ...spread(60)];
 const OPACITIES = [1, 0.9, 0.75, 0.6];
 
-function theme(style: ThemeStyle, mode: 'light' | 'dark', accent: string | undefined, tileOpacity: number, palette?: ThemePalette): ThemeFile {
+function theme(style: ThemeStyle, mode: 'light' | 'dark', accent: string | undefined, tileOpacity: number, palette?: ThemePalette, variant?: ThemeVariant): ThemeFile {
   return {
     ...themeBase(style),
+    ...(variant ? { variant } : {}),
     mode,
     ...(palette ? { palette } : {}),
     ...(accent ? { accent } : {}),
@@ -59,16 +64,20 @@ function lowest(text: string, on: readonly string[]): number {
   return Math.min(...on.map((ground) => contrastRatio(text, ground)));
 }
 
-describe('contrast of every style and colour plate', () => {
-  for (const style of THEME_STYLES.filter((s) => s !== 'clean')) {
-    const min = STYLE_PRESETS[style].minContrast ?? 0;
+/** Every style, and every variant of one. */
+const DRAWN: { style: ThemeStyle; variant?: ThemeVariant }[] = THEME_STYLES.flatMap((style) => [{ style }, ...variantsOf(style).map((variant) => ({ style, variant }))]);
+
+describe('contrast of every style, variant and colour plate', () => {
+  for (const { style, variant } of DRAWN.filter((drawn) => drawn.style !== 'clean' && drawn.variant !== 'clean')) {
+    const min = presetOf({ style, variant }).minContrast ?? 0;
     for (const mode of ['light', 'dark'] as const) {
-      it(`${style}, ${mode}: all text at ${min}:1 or more, with ${ACCENTS.length} accents and translucent tiles`, () => {
+      it(`${style}${variant ? `, variant ${variant}` : ''}, ${mode}: all text at ${min}:1 or more, with ${ACCENTS.length} accents and translucent tiles`, () => {
         const failures: string[] = [];
         for (const accent of ACCENTS) {
           for (const opacity of OPACITIES) {
-            const tokens = resolveTheme(theme(style, mode, accent, opacity), mode === 'dark');
+            const tokens = resolveTheme(theme(style, mode, accent, opacity, undefined, variant), mode === 'dark');
             expect(tokens.mode).toBe(mode);
+            expect(tokens.variant).toBe(variant);
             const on = grounds(tokens);
             const texts = { fg: tokens.fg, muted: tokens.muted, accent: tokens.accent, danger: tokens.danger, warning: tokens.warning, success: tokens.success };
             for (const [name, colour] of Object.entries(texts)) {
@@ -94,7 +103,9 @@ describe('contrast of every style and colour plate', () => {
           for (const accent of ACCENTS) {
             for (const opacity of [1, 0.6]) {
               const tokens = resolveTheme(theme(style, mode, accent, opacity, palette), mode === 'dark');
-              expect(tokens.bg).toBe(COLOR_PLATES[palette][tokens.mode].bg);
+              // A look that brings its own colours keeps them under every plate.
+              const own = STYLE_LOOKS[style].own?.includes('palette');
+              expect(tokens.bg).toBe(own ? resolveTheme(theme(style, mode, accent, opacity), mode === 'dark').bg : COLOR_PLATES[palette][tokens.mode].bg);
               const on = grounds(tokens);
               const texts = { fg: tokens.fg, muted: tokens.muted, accent: tokens.accent, danger: tokens.danger, warning: tokens.warning, success: tokens.success };
               for (const [name, colour] of Object.entries(texts)) {
@@ -111,21 +122,33 @@ describe('contrast of every style and colour plate', () => {
     }
   }
 
-  it('calm and contrast meet AAA (7:1) and every other style AA (4.5:1)', () => {
+  it('day, glaze, leaf, lines, terminal, calm and contrast meet AAA (7:1) and every other style AA (4.5:1)', () => {
+    expect(STYLE_PRESETS.day.minContrast).toBe(7);
+    expect(STYLE_PRESETS.glaze.minContrast).toBe(7);
+    expect(STYLE_PRESETS.leaf.minContrast).toBe(7);
+    expect(STYLE_PRESETS.lines.minContrast).toBe(7);
+    expect(STYLE_PRESETS.terminal.minContrast).toBe(7);
     expect(STYLE_PRESETS.calm.minContrast).toBe(7);
     expect(STYLE_PRESETS.contrast.minContrast).toBe(7);
     for (const style of ['atelier', 'soft', 'neon', 'paper'] as const) expect(STYLE_PRESETS[style].minContrast).toBe(4.5);
+    // A variant keeps what its look keeps; those of `day` keep what the styles they come from keep.
+    for (const variant of [...variantsOf('lines'), ...variantsOf('terminal')]) {
+      const { minContrast } = presetOf({ style: variantsOf('lines').includes(variant) ? 'lines' : 'terminal', variant });
+      expect(minContrast, variant).toBe(7);
+    }
   });
 
-  it('calm keeps its text at 7:1 on every colour of the mist gradient, where the pages around the board set text without a plate', () => {
+  it('day and calm keep their text at 7:1 on every colour of the mist gradient, where the page sets text without a plate', () => {
     const source = fs.readFileSync(new URL('../../shell/src/components/Backdrop.tsx', import.meta.url), 'utf8');
     const mist = /mist: \{\s*light:\s*'([^']+)',\s*dark:\s*'([^']+)'/.exec(source);
     expect(mist).not.toBeNull();
     for (const [mode, css] of [['light', mist![1]!], ['dark', mist![2]!]] as const) {
       const stops = css.match(/#[0-9a-f]{6}/g) ?? [];
       expect(stops.length).toBeGreaterThan(2);
-      const tokens = resolveTheme({ ...DEFAULT_THEME, mode }, mode === 'dark');
-      for (const text of [tokens.fg, tokens.muted]) expect(lowest(text, stops)).toBeGreaterThanOrEqual(7);
+      for (const style of ['day', 'calm'] as const) {
+        const tokens = resolveTheme({ ...DEFAULT_THEME, style, mode }, mode === 'dark');
+        for (const text of [tokens.fg, tokens.muted]) expect(lowest(text, stops), style).toBeGreaterThanOrEqual(7);
+      }
     }
   });
 
@@ -156,21 +179,20 @@ describe('a board that names no style shows the standard look; a named style is 
   const atelierStack = FONT_STACKS.atelier;
   const systemStack = FONT_STACKS.system;
 
-  it('is calm in light on the mist gradient with the stone-grey accent, wherever no theme was chosen', () => {
+  it('is day in light on the mist gradient, wherever no theme was chosen', () => {
     expect(DEFAULT_THEME).toEqual({
       version: 1,
       mode: 'light',
-      style: 'calm',
+      style: 'day',
       fontSize: 'medium',
       density: 'comfortable',
       background: { kind: 'gradient', preset: 'mist' },
       tileOpacity: 1,
-      accent: '#57534e',
     });
     const standard = {
-      mode: 'light', style: 'calm', bg: '#ffffff', surface: '#ffffff', fg: '#000000', muted: '#494949', accent: '#57534e', accentFg: '#ffffff',
-      danger: '#a3001b', warning: '#5e3c00', success: '#00592c', border: '#cccccc', radius: 12, font: systemStack, gap: 16, density: 'comfortable',
-      fontSize: 'medium', zoom: 1, shadow: '0 1px 2px rgb(0 0 0 / 0.06), 0 4px 16px rgb(0 0 0 / 0.05)', glow: 'none', tileOpacity: 1,
+      mode: 'light', style: 'day', bg: '#f4f5f7', surface: '#ffffff', fg: '#000000', muted: '#494949', accent: '#26303d', accentFg: '#ffffff',
+      danger: '#a3001b', warning: '#5e3c00', success: '#00592c', border: '#dcdfe4', radius: 16, font: systemStack, gap: 16, density: 'comfortable',
+      fontSize: 'medium', zoom: 1, shadow: STYLE_PRESETS.day.light.shadow, glow: 'none', tileOpacity: 1,
     };
     // Light on every system, before a board, for a file that is missing, no object, empty or names no style that exists.
     for (const dark of [false, true]) expect(resolveTheme(DEFAULT_THEME, dark)).toEqual(standard);
@@ -189,14 +211,14 @@ describe('a board that names no style shows the standard look; a named style is 
     expect(themeTokenSet(validated)).toEqual({
       mode: 'auto',
       light: {
-        mode: 'light', style: 'calm', bg: '#ffffff', surface: '#ffffff', fg: '#000000', muted: '#494949', accent: '#294ccc', accentFg: '#ffffff',
-        danger: '#a3001b', warning: '#5e3c00', success: '#00592c', border: '#cccccc', radius: 14, font: systemStack, gap: 16, density: 'comfortable',
-        fontSize: 'medium', zoom: 1, shadow: '0 1px 2px rgb(0 0 0 / 0.06), 0 4px 16px rgb(0 0 0 / 0.05)', glow: 'none', tileOpacity: 1,
+        mode: 'light', style: 'day', bg: '#f4f5f7', surface: '#ffffff', fg: '#000000', muted: '#494949', accent: '#2445c5', accentFg: '#ffffff',
+        danger: '#a3001b', warning: '#5e3c00', success: '#00592c', border: '#dcdfe4', radius: 14, font: systemStack, gap: 16, density: 'comfortable',
+        fontSize: 'medium', zoom: 1, shadow: STYLE_PRESETS.day.light.shadow, glow: 'none', tileOpacity: 1,
       },
       dark: {
-        mode: 'dark', style: 'calm', bg: '#000000', surface: '#000000', fg: '#ffffff', muted: '#b3b3b3', accent: '#6f97ff', accentFg: '#0b0b10',
-        danger: '#ff9aa8', warning: '#ffd27a', success: '#6ff0ae', border: '#3d3d3d', radius: 14, font: systemStack, gap: 16, density: 'comfortable',
-        fontSize: 'medium', zoom: 1, shadow: '0 1px 2px rgb(0 0 0 / 0.5), 0 4px 16px rgb(0 0 0 / 0.4)', glow: 'none', tileOpacity: 1,
+        mode: 'dark', style: 'day', bg: '#0c0d10', surface: '#17191d', fg: '#ffffff', muted: '#b9bdc4', accent: '#7ba1ff', accentFg: '#0b0b10',
+        danger: '#ff9aa8', warning: '#ffd27a', success: '#6ff0ae', border: '#2c3037', radius: 14, font: systemStack, gap: 16, density: 'comfortable',
+        fontSize: 'medium', zoom: 1, shadow: STYLE_PRESETS.day.dark.shadow, glow: 'none', tileOpacity: 1,
       },
     });
   });
@@ -395,7 +417,7 @@ describe('styles, colour plates, fonts and sizes', () => {
         // What the style has of its own; the three that pass do.
         expect(given).toEqual(themeTokenSet(plain));
         for (const tokens of [given.light, given.dark]) {
-          expect(tokens).toMatchObject({ style, fontSize: 'large', radius: STYLE_PRESETS[style].radius, font: FONT_STACKS[STYLE_PRESETS[style].font], density: 'comfortable', tileOpacity: 1 });
+          expect(tokens).toMatchObject({ style, fontSize: 'large', radius: STYLE_PRESETS[style].radius, font: STYLE_LOOKS[style].font ?? FONT_STACKS[STYLE_PRESETS[style].font], density: 'comfortable', tileOpacity: 1 });
           expect(JSON.stringify(tokens)).not.toContain('12ab34');
         }
         // The page gives the frame the same, in the scheme in effect, from the person's own tokens.
@@ -405,12 +427,18 @@ describe('styles, colour plates, fonts and sizes', () => {
         }
       }
     }
-    // Light or dark, the style and the text size do pass.
+    // Light or dark, the style and its variant, and the text size do pass.
     const base: ThemeFile = { ...themeBase('soft'), mode: 'light' };
     const one = themeTokenSet(themeForAnotherAccount(base));
     expect(themeTokenSet(themeForAnotherAccount({ ...base, mode: 'dark' }))).not.toEqual(one);
     expect(themeTokenSet(themeForAnotherAccount({ ...base, style: 'paper' }))).not.toEqual(one);
     expect(themeTokenSet(themeForAnotherAccount({ ...base, fontSize: 'xlarge' }))).not.toEqual(one);
+    for (const { style, variant } of DRAWN.filter((drawn) => drawn.variant)) {
+      const own: ThemeFile = { ...themeBase(style), variant, accent: '#12ab34', font: 'mono', today: 'card', chat: 'float' };
+      const given = themeTokenSet(themeForAnotherAccount(own));
+      expect(given).toEqual(themeTokenSet({ ...themeBase(style), variant }));
+      expect(given.light).toMatchObject({ style, variant, radius: presetOf({ style, variant }).radius });
+    }
   });
 
   it('gives a widget, one\'s own or another account\'s, its fixed set of fields and never the name of a colour plate', () => {
@@ -424,14 +452,18 @@ describe('styles, colour plates, fonts and sizes', () => {
       expect(JSON.stringify(set)).not.toContain('palette');
       if (palette) expect(JSON.stringify(set)).not.toContain(`"${palette}"`);
     }
+    // The name of a variant is one more, where the board has one; where Today and the chat are is none, nor is the pattern.
+    const adjusted: ThemeFile = { ...DEFAULT_THEME, variant: 'paper', today: 'card', chat: 'float', pattern: 'none' };
+    expect(Object.keys(resolveTheme(adjusted, false)).sort()).toEqual([...fields, 'variant'].sort());
   });
 
   it('never reads past its own tables, even for a theme that was not validated', () => {
     for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf']) {
-      const unchecked = { ...DEFAULT_THEME, style: name, palette: name, font: name, fontSize: name, density: name } as unknown as ThemeFile;
+      const unchecked = { ...DEFAULT_THEME, style: name, variant: name, palette: name, font: name, fontSize: name, density: name } as unknown as ThemeFile;
       for (const dark of [false, true]) {
         const tokens = resolveTheme(unchecked, dark);
         expect(tokens.style).toBe(DEFAULT_THEME.style);
+        expect(tokens.variant).toBeUndefined();
         expect(tokens.bg).toBe(resolveTheme(DEFAULT_THEME, dark).bg);
         expect(tokens.font).toBe(FONT_STACKS.system);
         expect(tokens.gap).toBe(16);
@@ -480,7 +512,7 @@ describe('theme.json and its fields', () => {
     });
     expect(validated).toEqual(DEFAULT_THEME);
     expect(messages).toEqual([
-      'error: style must be "calm", "atelier", "clean", "paper", "contrast", "soft" or "neon"; using "calm"',
+      'error: style must be "day", "glaze", "leaf", "lines", "terminal", "calm", "atelier", "clean", "paper", "contrast", "soft" or "neon"; using "day"',
       'error: palette must be "travertine", "alabaster", "linen", "sage", "slate" or "clay"; using the style\'s own',
       'error: font must be "atelier", "system", "serif", "mono" or "rounded"; using the style\'s own, "system"',
       'error: fontSize must be "small", "medium", "large" or "xlarge"; using "medium"',
@@ -493,8 +525,8 @@ describe('theme.json and its fields', () => {
       'error: radius must be from 0 to 24; using the style\'s own, 10',
     ]);
     expect(validate({ accent: 'blue', radius: 40 }).messages).toEqual([
-      'error: accent must be a hex colour such as "#4f7cff"; using "#57534e"',
-      'error: radius must be from 0 to 24; using the style\'s own, 12',
+      'error: accent must be a hex colour such as "#4f7cff"; using the style\'s own, "#26303d"',
+      'error: radius must be from 0 to 24; using the style\'s own, 16',
     ]);
   });
 
@@ -544,5 +576,54 @@ describe('the first paint', () => {
     expect(dark).toEqual(expected(waiting.dark));
     expect(html).toContain(`<meta name="theme-color" content="${waiting.light.bg}" media="(prefers-color-scheme: light)" />`);
     expect(html).toContain(`<meta name="theme-color" content="${waiting.dark.bg}" media="(prefers-color-scheme: dark)" />`);
+  });
+});
+
+describe('the variants of a look', () => {
+  it('are the styles from before the looks for day, whose names are the variants\'; each is offered by one look', () => {
+    expect(variantsOf('day')).toEqual(THEME_STYLES.filter((style) => STYLE_LOOKS[style].variantOf === 'day'));
+    for (const variant of variantsOf('day')) expect(presetOf({ style: 'day', variant }), variant).toBe(STYLE_PRESETS[variant as ThemeStyle]);
+    expect(Object.values(STYLE_VARIANTS).flatMap((of) => Object.keys(of)).sort()).toEqual([...THEME_VARIANTS].sort());
+  });
+
+  it('are a whole preset in the place of the look\'s own, light and dark, under the look\'s name', () => {
+    const day = resolveTheme({ ...themeBase('day'), variant: 'paper' }, false);
+    const paper = resolveTheme(themeBase('paper'), false);
+    expect(day).toEqual({ ...paper, style: 'day', variant: 'paper' });
+    // Neon is dark first, as a variant too; light or dark is the person's.
+    expect(resolveTheme({ ...themeBase('day'), variant: 'neon' }, false).mode).toBe('dark');
+    expect(themeTokenSet({ ...themeBase('day'), variant: 'neon' }).mode).toBe('dark');
+    expect(resolveTheme({ ...themeBase('day'), variant: 'neon', mode: 'light' }, true).mode).toBe('light');
+    // Another accent, plate, corners and font go over a variant as over a style.
+    expect(resolveTheme({ ...themeBase('day'), variant: 'paper', palette: 'sage', radius: 3, font: 'mono' }, false)).toMatchObject({ bg: COLOR_PLATES.sage.light.bg, radius: 3, font: FONT_STACKS.mono });
+  });
+
+  it('say nothing in a look that does not have them', () => {
+    for (const style of THEME_STYLES) {
+      for (const variant of THEME_VARIANTS.filter((name) => !variantsOf(style).includes(name))) {
+        expect(resolveTheme({ ...themeBase(style), variant }, false), `${style} ${variant}`).toEqual(resolveTheme(themeBase(style), false));
+      }
+    }
+  });
+
+  it('are checked with their look; the places of Today and the chat are two names each, the pattern is one of five', () => {
+    const read = (raw: unknown) => {
+      const problems: Problem[] = [];
+      return { theme: validateTheme(raw, problems), problems: problems.map((p) => p.message) };
+    };
+    expect(read({ style: 'day', variant: 'paper', today: 'card', chat: 'float' })).toEqual({ theme: { ...themeBase('day'), variant: 'paper', today: 'card', chat: 'float' }, problems: [] });
+    // In whatever order the file has them.
+    expect(read({ variant: 'amber', style: 'terminal' })).toEqual({ theme: { ...themeBase('terminal'), variant: 'amber' }, problems: [] });
+    expect(read({ style: 'lines', variant: 'paper' })).toEqual({ theme: themeBase('lines'), problems: ['variant is "paper", which "lines" does not have (it has "mint", "butter", "sky" or "stone"); using the style\'s own'] });
+    expect(read({ style: 'glaze', variant: 'paper' }).problems).toEqual(['variant is "paper", which "glaze" does not have; using the style\'s own']);
+    expect(read({ style: 'day', variant: '#ff0000' }).problems.join()).toMatch(/^variant must be "calm", .* or "blue"; using the style's own$/);
+    expect(read({ today: 'left' }).problems).toEqual(['today must be "headline" or "card"; using the style\'s own']);
+    expect(read({ chat: 'top' }).problems).toEqual(['chat must be "bar" or "float"; using the style\'s own']);
+    for (const pattern of THEME_PATTERNS) expect(read({ style: 'glaze', pattern })).toEqual({ theme: { ...themeBase('glaze'), pattern }, problems: [] });
+    expect(read({ style: 'glaze', pattern: 'stripes' })).toEqual({ theme: themeBase('glaze'), problems: ['pattern must be "arches", "leaves", "diamonds", "checks" or "none"; using the style\'s own'] });
+    // The board page's own change is refused as a whole.
+    expect(checkThemeBody({ ...themeBase('glaze'), pattern: 'name' })).toMatchObject({ ok: false });
+    expect(checkThemeBody({ ...DEFAULT_THEME, variant: 'paper', today: 'card' })).toEqual({ ok: true, theme: { ...DEFAULT_THEME, variant: 'paper', today: 'card' } });
+    expect(checkThemeBody({ ...DEFAULT_THEME, variant: 'mint' })).toMatchObject({ ok: false });
   });
 });

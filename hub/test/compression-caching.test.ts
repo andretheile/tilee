@@ -82,6 +82,8 @@ describe('shell static asset caching, pre-compression, and BREACH guards', () =>
     // A font: hashed under /assets/ (Vite's names), unhashed outside it; never compressed again.
     fs.writeFileSync(path.join(shellDir, 'fonts', 'inter.woff2'), Buffer.from('wOF2'.repeat(300)));
     fs.writeFileSync(path.join(shellDir, 'assets', 'inter-1a2b3c.woff2'), Buffer.from('wOF2'.repeat(300)));
+    // A film, whose bytes say where they stand in it.
+    fs.writeFileSync(path.join(shellDir, 'assets', 'clip-1a2b3c.mp4'), Buffer.from(Array.from({ length: 1000 }, (_, n) => n % 251)));
     // Dynamic index.html (must never be cached or compressed).
     fs.writeFileSync(path.join(shellDir, 'index.html'), `<!doctype html><html><head><title>Tilee</title></head><body>${'x'.repeat(2000)}</body></html>`);
 
@@ -133,6 +135,65 @@ describe('shell static asset caching, pre-compression, and BREACH guards', () =>
     expect(unhashed.status).toBe(200);
     expect(unhashed.headers.get('cache-control')).toBe('no-cache');
     expect(unhashed.headers.get('content-encoding')).toBeNull();
+  });
+
+  it('serves a film whole or the piece that is asked for, as Safari asks for it, and says so of a piece after its end', async () => {
+    await setupShellHub();
+    const ask = (headers: Record<string, string> = {}) => hub!.shellApp.request(`${BASE}/assets/clip-1a2b3c.mp4`, { headers });
+    const bytes = async (res: Response) => [...new Uint8Array(await res.arrayBuffer())];
+    const all = Array.from({ length: 1000 }, (_, n) => n % 251);
+
+    const whole = await ask({ 'accept-encoding': 'zstd, br, gzip' });
+    expect(whole.status).toBe(200);
+    expect(whole.headers.get('content-type')).toBe('video/mp4');
+    expect(whole.headers.get('accept-ranges')).toBe('bytes');
+    expect(whole.headers.get('content-encoding')).toBeNull();
+    expect(whole.headers.get('cache-control')).toBe('public, max-age=31536000, immutable');
+    expect(await bytes(whole)).toEqual(all);
+
+    for (const [range, start, end] of [
+      ['bytes=0-1', 0, 1],
+      ['bytes=300-', 300, 999],
+      ['bytes=-50', 950, 999],
+      ['bytes=990-5000', 990, 999],
+      ['bytes=-5000', 0, 999],
+    ] as const) {
+      const piece = await ask({ range });
+      expect(piece.status, range).toBe(206);
+      expect(piece.headers.get('content-range'), range).toBe(`bytes ${start}-${end}/1000`);
+      expect(piece.headers.get('content-type'), range).toBe('video/mp4');
+      expect(await bytes(piece), range).toEqual(all.slice(start, end + 1));
+    }
+
+    for (const range of ['bytes=1000-', 'bytes=-0']) {
+      const after = await ask({ range });
+      expect(after.status, range).toBe(416);
+      expect(after.headers.get('content-range'), range).toBe('bytes */1000');
+      expect(await bytes(after), range).toEqual([]);
+    }
+
+    // Several pieces, or what is not a range, get the whole; so does a piece of a film that has changed since.
+    for (const range of ['bytes=0-1,5-6', 'bytes=9-3', 'bytes=-', 'lines=1-2']) expect((await ask({ range })).status, range).toBe(200);
+    const etag = whole.headers.get('etag')!;
+    expect((await ask({ range: 'bytes=0-1', 'if-range': etag })).status).toBe(206);
+    expect((await ask({ range: 'bytes=0-1', 'if-range': '"another"' })).status).toBe(200);
+    // Nothing else is sent in pieces.
+    const script = await hub!.shellApp.request(`${BASE}/assets/index-abc123.js`, { headers: { range: 'bytes=0-1' } });
+    expect(script.status).toBe(200);
+    expect(script.headers.get('accept-ranges')).toBeNull();
+  });
+
+  it('answers a file of the build that is gone with a plain 404, never with the page: a page left open over an update asks for old names of its parts', async () => {
+    await setupShellHub();
+    // The German catalog and the help's texts are files the page loads when it needs them, by names
+    // that change with every build (shell/src/chunks.ts). The page must see a failure, not its HTML.
+    for (const address of ['/assets/de-OLDHASH.js', '/assets/help-OLDHASH.js', '/assets/missing.css']) {
+      const res = await hub!.shellApp.request(`${BASE}${address}`, { headers: { 'accept-encoding': 'zstd, br, gzip', accept: '*/*' } });
+      expect(res.status, address).toBe(404);
+      expect(res.headers.get('content-type'), address).toMatch(/^text\/plain/);
+      expect(res.headers.get('cache-control'), address).toBe('no-store');
+      expect(await res.text(), address).toBe('Not found');
+    }
   });
 
   it('never caches or compresses dynamic shell HTML or authenticated /api/* JSON (BREACH guard)', async () => {

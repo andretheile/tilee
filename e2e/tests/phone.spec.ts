@@ -259,9 +259,8 @@ test('arranging with a finger: a swipe over the tiles scrolls the board, and a t
   const cdp = await page.context().newCDPSession(page);
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
 
-  // The tile near the top of the screen (what others share with everyone on the server makes the tray
-  // above the grid taller), and the board at rest: a finger that lands on a page still gliding stops
-  // it instead of holding a tile.
+  // The tile near the top of the screen, and the board at rest: a finger that lands on a page still
+  // gliding stops it instead of holding a tile.
   const rest = await layer.evaluate((el) => Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY - 60)));
   const settle = () =>
     expect
@@ -298,9 +297,8 @@ test('arranging with a finger: a swipe over the tiles scrolls the board, and a t
   expect(await page.evaluate(() => window.scrollY)).toBe(rest);
   const edit = await runner.waitForTrigger('board-edit', (t) => Boolean(t.layout?.pinned.some((p) => p.widget === 'echo' && p.x === 2)));
   expect(edit.layout?.pinned.find((p) => p.widget === 'echo')).toMatchObject({ x: 2, y: 0 });
-  // The corner and the remove button take a finger.
+  // The corner takes a finger.
   await expectTappable(page.locator('.arrange-layer[data-widget="echo"] .arrange-resize'), 'the corner');
-  await expectTappable(page.locator('.arrange-layer[data-widget="echo"] .arrange-remove'), 'the remove button');
 });
 
 test('on a phone on its side, nothing is under the notch or the home indicator', async ({ world, browserName }) => {
@@ -336,7 +334,7 @@ test('a sign-in that waits for a pasted code is still there after the page was l
   await user.runner.reportAgents({ claude: { ...agent, signedIn: false, method: null } });
   const { page, runner } = user;
   await page.goto('/');
-  await openSetting(page, 'Agent sign-in');
+  await openSetting(page, 'Your AI');
   await page.locator('[data-agent="claude"]').getByRole('button', { name: 'Connect' }).click();
   const dialog = page.getByRole('dialog', { name: 'Sign in to Claude Code' });
   await dialog.getByRole('button', { name: 'Start sign-in' }).click();
@@ -367,8 +365,8 @@ test('the agents panel with points not built yet, and one\'s own page that is of
   for (const size of PHONES) {
     await page.setViewportSize(size);
     await page.goto('/');
-    await openSetting(page, 'Agent sign-in');
-    const dialog = page.getByRole('dialog', { name: 'Agent sign-in' });
+    await openSetting(page, 'Your AI');
+    const dialog = page.getByRole('dialog', { name: 'Your AI' });
     await expect(dialog).toBeVisible();
     const d = await box(dialog);
     for (const name of ['opencode', 'antigravity']) {

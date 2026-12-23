@@ -717,6 +717,10 @@ export class AccountDeletions {
     if (mark.mailTo) server.mail?.forgetTo(mark.mailTo, ADMIN_MAIL_KINDS);
     const job = mark.job !== null && mark.job.startsWith('pj_') ? mark.job : '';
     const jobs = (db.prepare('SELECT id FROM workspace_jobs WHERE handle = ? AND id != ?').all(user, job) as { id: string }[]).map((r) => r.id);
+    // Its questions and answers go with its row; those they concern hear of it once they are gone.
+    const askedLeft = server.asks.leaving(user);
+    // So do the rights to notes it showed or was shown; the copies that only it saw go right after.
+    const notesLeft = server.entryShares.leaving(user);
     // What the step deletes is overwritten in the database's file, not only freed.
     secureDelete(db, () => transaction(db, () => {
       // The invitation it accepted is marked (its account deleted), and names it no more;
@@ -750,25 +754,30 @@ export class AccountDeletions {
       // The workspace's other jobs (the remove step ended every one); the `remove` stays until it ends.
       db.prepare('DELETE FROM workspace_jobs WHERE handle = ? AND id != ?').run(user, job);
       db.prepare('DELETE FROM mail_waiting WHERE lower(recipient) = lower(?) AND kind NOT IN (SELECT value FROM json_each(?))').run(mark.mailTo ?? '', JSON.stringify(ADMIN_MAIL_KINDS));
+      // What the logs of others say of sharing with it, by name and handle.
+      db.prepare("DELETE FROM share_log WHERE CASE WHEN json_valid(said) THEN json_extract(said, '$.values.handle') END = ?").run(user);
       // Everything else refers to the account by a foreign key, and goes with its row.
       db.prepare('DELETE FROM users WHERE id = ?').run(user);
     }));
+    askedLeft();
+    notesLeft();
     for (const id of jobs) server.provisioning?.forgetJob(id);
     return true;
   }
 
   /**
-   * The owners whose tiles `person` may change: those that share one for editing with a list the person
-   * is on, or with everyone on this server. The person's own page accounts are not among them: what a
+   * The owners whose tiles `person` may change: those that share one for editing with them, with a list
+   * they are on, or with everyone on this server. The person's own page accounts are not among them: what a
    * manager writes as the page account names the page account.
    */
   #couldWrite(person: string): string[] {
     const rows = this.#server.db
       .prepare(
         `SELECT a.owner_id AS owner FROM audience_lists a JOIN list_members m ON m.list_id = a.list_id WHERE a.access = 'edit' AND m.user_id = ?
+         UNION SELECT owner_id AS owner FROM person_shares WHERE access = 'edit' AND person_id = ?
          UNION SELECT owner_id AS owner FROM instance_shares WHERE access = 'edit'`,
       )
-      .all(person) as { owner: string }[];
+      .all(person, person) as { owner: string }[];
     return rows.map((r) => r.owner).filter((owner) => owner !== person);
   }
 

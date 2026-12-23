@@ -1,7 +1,7 @@
 // The runner's way to change and read files in the repo. It never
 // does so with its own rights: every operation goes to the repo's helper (runner/exec/board-repo),
-// which a container's work service starts as work (inside memory/, which work cannot enter, the
-// quiet service as quiet), and which opens every part of a path without following a link and writes
+// which a container's work service starts as work (inside memory/, which work cannot enter and whose
+// folders are the runner's, it is the runner itself), and which opens every part of a path without following a link and writes
 // a file under a random name before renaming it. Without users (one machine) the helper runs as the
 // runner itself, the same way.
 
@@ -11,7 +11,7 @@ import { plainSpawn, pythonCommand, type Spawner } from './exec.ts';
 
 /** runner/exec/board-repo, next to src/ and dist/. */
 const HELPER_SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'exec', 'board-repo');
-/** Where the image installs it; the work and quiet services start it by this full path only. */
+/** Where the image installs it; the work service starts it by this full path only. */
 export const IMAGE_HELPER = '/opt/board/runner/exec/board-repo';
 
 type EntryType = 'file' | 'dir' | 'link' | 'other';
@@ -39,7 +39,7 @@ type Result = Record<string, unknown> & { ok: boolean; code?: string; message?: 
 interface RepoFilesOptions {
   /** The repo (or the folder the paths are relative to); it is opened as it is, everything below without links. */
   root: string;
-  /** How the helper is started: the work (or quiet) service in a container, a plain spawn otherwise. */
+  /** How the helper is started: the work service in a container, a plain spawn otherwise (and for memory/). */
   spawner?: Spawner;
   /** The helper: its full path in a container; on one machine `python3 -I -B <script>`. */
   command?: string;
@@ -170,14 +170,38 @@ export class RepoFiles {
   }
 
   /**
-   * Makes memory/ a folder of the helper's user (the runner) and `group`, mode 2770 (board_fs.keep_memory):
+   * Makes memory/ a folder of the helper's user (the runner) and `group`, mode 2750 (board_fs.keep_memory):
    * anything else by that name is moved aside, and the runner's folder that was renamed gets its name back.
+   * Then opens the sets of notes in it that `notes` names, and closes every other one (board_fs.settle_notes).
    */
-  async keepMemory(group: number): Promise<MemoryKept> {
-    const r = await this.one({ op: 'memory', group });
+  async keepMemory(group: number, notes: RunNotes | 'closed'): Promise<MemoryKept> {
+    const r = await this.one({ op: 'memory', group, notes });
     const name = (v: unknown) => (typeof v === 'string' ? v : null);
-    return { aside: name(r.aside), restored: name(r.restored), made: r.made === true, mode: r.mode === true, others: Array.isArray(r.others) ? r.others.filter((o): o is string => typeof o === 'string') : [] };
+    const names = (v: unknown) => (Array.isArray(v) ? v.filter((o): o is string => typeof o === 'string') : []);
+    return { aside: name(r.aside), restored: name(r.restored), made: r.made === true, mode: r.mode === true, others: names(r.others), moved: typeof r.moved === 'number' ? r.moved : 0, stuck: names(r.stuck) };
   }
+}
+
+/**
+ * Whose notes an assistant or routine run uses: `own` is the key of the tile or folder whose chat it
+ * is (null: the board's), `read` the keys of those it may read besides, or all of them, and `make`
+ * the keys whose folder is made when it is missing, for the board's chat to pass something on: only
+ * the runner can make one. With `look` it goes through them, suggests what to tidy and changes none
+ * (notes-look.ts).
+ */
+export interface RunNotes {
+  own: string | null;
+  read: 'all' | readonly string[];
+  make?: readonly string[];
+  look?: boolean;
+}
+
+/** The notes of the board's chat, which may read all others: also those of a run no one names notes for. */
+export const BOARD_NOTES: RunNotes = { own: null, read: 'all' };
+
+/** The folder of the notes of a tile's or folder's chat, or of the board's (null), in the repo. */
+export function notesFolder(key: string | null): string {
+  return key === null ? 'memory/board' : `memory/tiles/${key}`;
 }
 
 /** What putting memory/ right did: what it moved aside, the folder it gave the name back, whether it made a new one or set its group or mode. */
@@ -186,6 +210,10 @@ export interface MemoryKept {
   restored: string | null;
   made: boolean;
   mode: boolean;
-  /** Other folders of the runner's notes, left as they are when there were several. */
+  /** Other folders of the runner's notes, closed and left where they are when there were several. */
   others: string[];
+  /** How many notes from before there were sets moved into the board's. */
+  moved: number;
+  /** Those that could not be moved. */
+  stuck: string[];
 }

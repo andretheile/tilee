@@ -10,18 +10,24 @@
 # address, nothing else, no name lookups). It never looks a name up itself: it connects to the
 # address the runner looked up and checked, and checks the server's certificate against the name.
 #
-#   in   {"op": "test" | "folders" | "list" | "search" | "read", "address", "port", "host", "user",
-#         "password", "seconds", "ca"?, "folder"?, "since"? (YYYY-MM-DD), "unread"?, "limit"?,
-#         "words"?, "id"? ("<uidvalidity>-<uid>")}
+#   in   {"op": "test" | "folders" | "list" | "search" | "read" | "save", "address", "port", "host",
+#         "user", "password", "seconds", "ca"?, "folder"?, "since"? (YYYY-MM-DD), "unread"?, "limit"?,
+#         "words"?, "id"? ("<uidvalidity>-<uid>"), "number"? (which attachment, from 1, as `read` names them)}
 #   out  {"ok": true, ...} or {"ok": false, "error": <code>}, codes: input, connect, timeout,
-#        certificate, tls, auth, unavailable, protocol, no_folder, no_message, changed, too_large
+#        certificate, tls, auth, unavailable, protocol, no_folder, no_message, changed, too_large,
+#        and of `save` alone: no_attachment, damaged, file_too_large, mail_too_large
+#        `save` answers {"ok": true, "op": "save", "name", "type", "bytes": n}, a line feed, and the n
+#        bytes of the file as they are. What they are is the runner's to look at.
 #
 # Every folder is opened read-only (EXAMINE) and every message is fetched with BODY.PEEK, so that
 # nothing is marked as read; nothing is ever stored, moved, deleted or sent. What it gives back is
-# bounded: so many messages, so many characters of a field and of a text, the names of attachments
-# and never their content, and no more than MAX_TRANSFER bytes read from the server in all.
+# bounded: so many messages, so many characters of a field and of a text, the names of attachments,
+# the content of one of them only for `save`, and no more than MAX_TRANSFER bytes read from the server in all.
+import base64
+import binascii
 import datetime
 import email
+import email.errors
 import email.policy
 import html.parser
 import imaplib
@@ -41,6 +47,13 @@ MAX_LINE = 100_000
 # How much of a message `read` fetches; the rest is not asked for.
 READ_BYTES = 1024 * 1024
 MAX_SECONDS = 30
+# `save` alone. How much of a message it fetches, as one literal: a file of SAVE_MAX bytes takes 13.7 MB
+# of it (base64, in lines); MAX_TRANSFER holds for it as for every other call. And its time.
+SAVE_FETCH = 15 * 1024 * 1024
+SAVE_MAX = 10 * 1024 * 1024
+SAVE_SECONDS = 60
+# A mail with more lines that could begin a part is made to be hard to read; no person sends one.
+SAVE_PARTS = 5000
 LIST_MAX = 50
 FOLDERS_MAX = 200
 FIELD_CHARS = 300
@@ -147,6 +160,63 @@ def decoded(part):
     return raw.decode('utf-8', 'replace') if isinstance(raw, bytes) else str(raw)
 
 
+def said(look):
+    """What a part's header says, or '' where it has none or one the parser cannot take."""
+    try:
+        return look() or ''
+    except Exception:  # noqa: BLE001
+        return ''
+
+
+def filename_of(part, limit):
+    return flat(said(part.get_filename), limit)
+
+
+def files_of(msg):
+    """
+    The parts of a message that are files, at most ATTACHMENTS_MAX, in the order they stand in it; and
+    whether the last of them is the message's last part. `read` numbers them and `save` takes one by its
+    number, so both ask here. Looked for at every depth, as some programs put a file beside the text of
+    one version of the message; left out are the first plain and the first HTML text without a name (the
+    message's own words) and the pictures an HTML text shows by itself. A mail in a mail is one file.
+    """
+    files, words, last = [], set(), None
+    stack = [(msg, False)]
+    while stack:
+        part, related = stack.pop()
+        inner = part.get_payload() if part.get_content_maintype() == 'multipart' else None
+        if isinstance(inner, list):
+            stack.extend((p, part.get_content_subtype() == 'related') for p in reversed(inner))
+            continue
+        last = part
+        attached = said(part.get_content_disposition) == 'attachment'
+        kind = part.get_content_type()
+        if not attached and kind in ('text/plain', 'text/html') and kind not in words and not filename_of(part, 1):
+            words.add(kind)
+        elif not (related and not attached and said(lambda: part.get('content-id')) and part.get_content_maintype() == 'image'):
+            files.append(part)
+    return files[:ATTACHMENTS_MAX], bool(files) and files[-1] is last and len(files) <= ATTACHMENTS_MAX
+
+
+def file_content(part):
+    """The bytes of a file as it was sent. One whose encoding is broken is refused, never guessed at."""
+    encoding = str(said(lambda: part.get('content-transfer-encoding')) or '7bit').strip().lower()
+    if part.is_multipart():
+        return b''  # a mail in a mail: no kind of file the runner takes
+    if encoding == 'base64':
+        try:
+            text = re.sub(rb'[ \t\r\n]+', b'', part.get_payload().encode('ascii', 'surrogateescape'))
+            return base64.b64decode(text + b'=' * (-len(text) % 4), validate=True)
+        except (binascii.Error, ValueError):
+            raise Fail('damaged')
+    if encoding not in ('7bit', '8bit', 'binary', 'quoted-printable'):
+        raise Fail('damaged')
+    content = part.get_payload(decode=True)
+    if not isinstance(content, bytes):
+        raise Fail('damaged')
+    return content
+
+
 def parse_message(raw):
     msg = email.message_from_bytes(raw, policy=email.policy.default)
     try:
@@ -161,18 +231,12 @@ def parse_message(raw):
     text, cut = body_text(text)
     attachments = []
     try:
-        for att in msg.iter_attachments():
-            if len(attachments) >= ATTACHMENTS_MAX:
-                break
-            try:
-                name = att.get_filename() or ''
-            except Exception:  # noqa: BLE001
-                name = ''
+        for att in files_of(msg)[0]:
             try:
                 size = len(att.get_payload(decode=True) or b'')
             except Exception:  # noqa: BLE001
                 size = 0
-            attachments.append({'name': flat(name, 100) or '(no name)', 'type': flat(att.get_content_type(), 100), 'bytes': size})
+            attachments.append({'name': filename_of(att, 100) or '(no name)', 'type': flat(att.get_content_type(), 100), 'bytes': size})
     except Exception:  # noqa: BLE001 - a structure the parser cannot follow: no attachments named
         pass
     return {
@@ -187,6 +251,7 @@ class Pinned(imaplib.IMAP4_SSL):
     def __init__(self, address, port, host, context, timeout):
         self.board_address = address
         self.board_moved = 0
+        self.board_literal = MAX_LITERAL
         super().__init__(host, port, ssl_context=context, timeout=timeout)
 
     def _create_socket(self, timeout):
@@ -199,7 +264,7 @@ class Pinned(imaplib.IMAP4_SSL):
             raise Fail('too_large')
 
     def read(self, size):
-        if size > MAX_LITERAL:
+        if size > self.board_literal:
             raise Fail('too_large')
         self.board_count(size)
         return super().read(size)
@@ -383,7 +448,8 @@ def op_search(conn, req):
     return {'folder': folder, 'found': len(uids), 'messages': summaries(conn, validity, uids[:limit])}
 
 
-def op_read(conn, req):
+def message_of(conn, req, most):
+    """The message `id` names, its first `most` bytes: (its id, the folder, the FETCH line's items, the bytes)."""
     folder = req.get('folder', 'INBOX')
     m = ID.match(req.get('id') or '')
     if not m:
@@ -393,19 +459,49 @@ def op_read(conn, req):
         raise Fail('changed')
     uid = int(m.group(2))
     try:
-        typ, data = conn.uid('FETCH', str(uid), f'(UID FLAGS RFC822.SIZE BODY.PEEK[]<0.{READ_BYTES}>)')
+        typ, data = conn.uid('FETCH', str(uid), f'(UID FLAGS RFC822.SIZE BODY.PEEK[]<0.{most}>)')
     except imaplib.IMAP4.error:
         raise Fail('protocol')
     checked(typ, data)
     for prefix, raw in fetched(data):
-        if number(prefix, b'UID') != uid:
-            continue
-        size = number(prefix, b'RFC822.SIZE') or len(raw)
-        out = parse_message(raw[:READ_BYTES])
-        out.update({'id': f'{validity}-{uid}', 'folder': folder, 'unread': '\\Seen' not in flags(prefix), 'bytes': size})
-        out['cut'] = out['cut'] or size > READ_BYTES
-        return out
+        if number(prefix, b'UID') == uid:
+            return f'{validity}-{uid}', folder, prefix, raw[:most]
     raise Fail('no_message')
+
+
+def op_read(conn, req):
+    known, folder, prefix, raw = message_of(conn, req, READ_BYTES)
+    size = number(prefix, b'RFC822.SIZE') or len(raw)
+    out = parse_message(raw)
+    out.update({'id': known, 'folder': folder, 'unread': '\\Seen' not in flags(prefix), 'bytes': size})
+    out['cut'] = out['cut'] or size > READ_BYTES
+    return out
+
+
+def op_save(conn, req):
+    which = req.get('number')
+    if type(which) is not int or not 1 <= which <= ATTACHMENTS_MAX:
+        raise Fail('input')
+    conn.board_literal = SAVE_FETCH
+    _, _, _, raw = message_of(conn, req, SAVE_FETCH)
+    # As much as was asked for came, so there may be more: what stands last in it may be a part of a file.
+    more = len(raw) >= SAVE_FETCH
+    if raw.count(b'\n--') + raw.count(b'\r--') > SAVE_PARTS:
+        raise Fail('protocol')
+    msg = email.message_from_bytes(raw, policy=email.policy.default)
+    files, ends = files_of(msg)
+    if which > len(files):
+        raise Fail('mail_too_large' if more else 'no_attachment')
+    if ends and which == len(files):
+        if more:
+            raise Fail('mail_too_large')
+        if any(isinstance(d, email.errors.CloseBoundaryNotFoundDefect) for part in msg.walk() for d in part.defects):
+            raise Fail('damaged')
+    part = files[which - 1]
+    content = file_content(part)
+    if len(content) > SAVE_MAX:
+        raise Fail('file_too_large')
+    return {'name': filename_of(part, FIELD_CHARS), 'type': flat(part.get_content_type(), 100), 'bytes': len(content), 'file': content}
 
 
 def op_test(conn, _req):
@@ -413,7 +509,7 @@ def op_test(conn, _req):
     return {}
 
 
-OPS = {'test': op_test, 'folders': op_folders, 'list': op_list, 'search': op_search, 'read': op_read}
+OPS = {'test': op_test, 'folders': op_folders, 'list': op_list, 'search': op_search, 'read': op_read, 'save': op_save}
 
 
 def request():
@@ -432,7 +528,7 @@ def request():
     if type(req.get('port')) is not int or not 1 <= req['port'] <= 65535:
         raise Fail('input')
     seconds = req.get('seconds', MAX_SECONDS)
-    if type(seconds) is not int or not 1 <= seconds <= MAX_SECONDS:
+    if type(seconds) is not int or not 1 <= seconds <= (SAVE_SECONDS if req['op'] == 'save' else MAX_SECONDS):
         raise Fail('input')
     return req, seconds
 
@@ -507,8 +603,12 @@ def main():
             out = {'ok': False, 'error': 'protocol'}
         finally:
             signal.alarm(0)
+    file = out.pop('file', None)
     sys.stdout.write(json.dumps(out, ensure_ascii=True))
     sys.stdout.flush()
+    if file is not None:
+        sys.stdout.buffer.write(b'\n' + file)
+        sys.stdout.buffer.flush()
     return 0
 
 

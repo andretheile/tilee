@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { MARK_FRAME_BURST, MARK_FRAME_GAP_MS, MARK_FRAME_WINDOW_MS, nowLinesOf, type PeopleState, type QueryAnswer, type ShellToWidgetMessage, type ThemeTokens, type WidgetDataState } from '@tilee/hub/shared';
-import { ChangedError, HubError, type DataEntry, type DataSource } from '../client.ts';
+import { MARK_FRAME_BURST, MARK_FRAME_GAP_MS, MARK_FRAME_WINDOW_MS, nowLinesOf, tileLook, type FrameAsks, type PeopleState, type QueryAnswer, type ShellToWidgetMessage, type ThemeTokens, type TileAskRequest, type WidgetDataState } from '@tilee/hub/shared';
+import { ChangedError, HubError, type DataEntry, type DataSource, type WriteHow } from '../client.ts';
 import { cameInByItself, guardFrame, ownWidgetVerdict, pressedToUse, takeKeyboard, type Evidence, type Verdict } from '../focus-guard.ts';
 import { useLabelClear } from '../float-clear.ts';
 import { frameAddress } from '../frame-address.ts';
-import { actedIn, openWidgetLink, pressedOn, registerFrame } from '../frames.ts';
+import { actedIn, keyFrom, openWidgetLink, pressedOn, registerFrame } from '../frames.ts';
 import { t, useLanguage } from '../i18n/index.ts';
+import { sendFonts } from '../looks/fonts.ts';
 import { KeyboardIcon } from './icons.tsx';
 
 export type TileView = 'cover' | 'open';
@@ -26,10 +27,11 @@ interface FrameProps {
   tokens: ThemeTokens;
   source: DataSource;
   /**
-   * Stores new data, on top of `base` when board.update sent one. Null when
-   * the widget is read-only here.
+   * Stores new data, on top of `base` when board.update sent one; `how` says which earlier write of
+   * this frame it holds too, and hears whether it waits for the hub. Null when the widget is
+   * read-only here.
    */
-  write: ((data: unknown, base?: string | null) => Promise<unknown>) | null;
+  write: ((data: unknown, base?: string | null, how?: WriteHow) => Promise<string>) | null;
   /**
    * Who is looking, to tell the widget whether the last change was theirs (`byMe`). The widget is
    * never told who it is, unless the tile knows its people (`people`). Null for
@@ -43,6 +45,17 @@ interface FrameProps {
    * Fixed for the frame's life.
    */
   people?: boolean;
+  /**
+   * The tile's open questions to its people, as its page is told them. Only the board's own tiles,
+   * references and "Shared with me" ever have them; a page, a public link and a preview never do.
+   */
+  asks?: FrameAsks;
+  /**
+   * Opens the page's window "Ask the others" with what the tile filled in; it asks nobody by itself.
+   * `offered`: the page could not tell the person's press in the tile from the one that opened it, so
+   * the tile only gets a line above it, and the person's press on that line opens the window.
+   */
+  onAsk?: (request: TileAskRequest, offered: boolean) => void;
   /**
    * Whether a write needs the person to have just acted on the page:
    * for someone else's widget that the person may edit, which could otherwise write by itself
@@ -69,9 +82,13 @@ interface FrameProps {
   onEmpty?: (empty: boolean) => void;
   /**
    * Where its cover draws something (`board:extent`), for the band a phone shows: only from a frame
-   * that was answered, in its cover view.
+   * that was answered, in its cover view, or with `fit`.
    */
   onExtent?: (extent: FrameExtent) => void;
+  /** An open tile shown as high as what it draws: its page says that too (`onExtent`). Fixed for the frame's life. */
+  fit?: boolean;
+  /** A file is dragged over the frame, and the tile takes none itself (`board:file-drag`). */
+  onFileDrag?: () => void;
 }
 
 /** The band of a cover in which something is drawn, in the frame's pixels, and whether more runs below it. */
@@ -79,6 +96,8 @@ export interface FrameExtent {
   top: number;
   bottom: number;
   more: boolean;
+  /** In a frame of one line: the page has no form that fits it. */
+  cut: boolean;
 }
 
 // What the shell tells a widget's code is for its developer, the agent, and stays English; what the
@@ -107,11 +126,24 @@ const NO_PEOPLE = 'This tile does not know its people here, so it has no marks.'
 // i18n-ignore
 const TOO_FAST = 'The board did not set this mark: a tile changes marks at most once a second and three times in five seconds. One press is one change.';
 
+/** What a tile is told when it wants to ask its people without the person's own press on its own frame. */
+// i18n-ignore
+const NO_PRESS_ASK = 'The board did not open the question: board.ask works only right after the person looking pressed, tapped or typed in this tile. Call it in a click or submit handler.';
+// i18n-ignore
+const NO_ASK = 'Nobody can be asked from here: only the tile\'s owner and the people who may change it ask, on their own board. board.canAsk says whether.';
+// i18n-ignore
+const BAD_ASK = 'board.ask takes { text, answers, need, until, change }: a text, 2 to 5 answers of which the first is the yes, need as a number or "all", until as an ISO time, and one small change of the tile\'s data.';
+
 /**
  * A board.update that met newer data tries again on it, after the answer came back: that is still
  * the change the person made, so it needs no new gesture for this long.
  */
 const RETRY_GRACE_MS = 10_000;
+/**
+ * How often in a row it may: board.update gives up after five tries (UPDATE_TRIES, widget-sdk.js),
+ * the first of them the person's own. Their next action in the tile starts anew.
+ */
+const RETRY_MOST = 4;
 
 /**
  * A frame whose last answer to a query was `stale: true`, where the page
@@ -225,9 +257,13 @@ function WidgetDocument({
   onRuntimeError,
   foreign = false,
   people = false,
+  asks,
+  onAsk,
   onOpen,
   onEmpty,
   onExtent,
+  fit = false,
+  onFileDrag,
   onTookKeyboard,
 }: FrameProps & { onTookKeyboard: () => void }) {
   const ref = useRef<HTMLIFrameElement>(null);
@@ -239,8 +275,10 @@ function WidgetDocument({
   // signed URLs; a new src would reload the widget (and count as navigating away).
   const [src] = useState(() => frameAddress(url, view));
   const [coverView] = useState(view === 'cover');
+  const [fits] = useState(fit);
   const tokensRef = useRef(tokens);
-  const callbacks = useRef({ onFault, onRuntimeError, write, viewer, onOpen, onEmpty, onExtent, inUse: use.open });
+  const asksRef = useRef(asks);
+  const callbacks = useRef({ onFault, onRuntimeError, write, viewer, onAsk, onOpen, onEmpty, onExtent, onFileDrag, inUse: use.open });
   // Fixed for the frame's life, like the address: a widget never becomes writable after it started.
   const [readOnly] = useState(write === null);
   const [needsGesture] = useState(writesNeedGesture);
@@ -250,12 +288,16 @@ function WidgetDocument({
   const initialized = useRef(false);
   /** The version a refused board.update may try again on without a new gesture, and since when. */
   const retryOn = useRef<{ base: string | null; at: number } | null>(null);
+  /** How many writes in a row were let through as such a new try. */
+  const retries = useRef(0);
+  /** The frame's last write, for the next one that was made of it (`after`). */
+  const lastWrite = useRef<{ id: number | string; done: Promise<string> } | null>(null);
   /** board:init is sent once per frame instance; later board:ready messages are ignored. */
   const answeredReady = useRef(false);
   const loads = useRef(0);
 
   useEffect(() => {
-    callbacks.current = { onFault, onRuntimeError, write, viewer, onOpen, onEmpty, onExtent, inUse: use.open };
+    callbacks.current = { onFault, onRuntimeError, write, viewer, onAsk, onOpen, onEmpty, onExtent, onFileDrag, inUse: use.open };
   });
 
   // The keyboard only after the person's own action in or towards this frame.
@@ -346,8 +388,10 @@ function WidgetDocument({
           // looking is one of them; every other frame's board:init carries no people.
           void Promise.all([source.ensureData(dataKey), knowsPeople && source.ensurePeople ? source.ensurePeople(dataKey) : Promise.resolve(null)]).then(([entry, known]) => {
             given = known;
-            post({ type: 'board:init', name, theme: tokensRef.current, readOnly, ...stateOf(entry, who()), ...(known ? { people: known } : {}) });
+            const { style } = tokensRef.current;
+            post({ type: 'board:init', name, theme: tokensRef.current, look: tileLook(tokensRef.current), readOnly, ...stateOf(entry, who()), ...(known ? { people: known } : {}), ...(asksRef.current ? { asks: asksRef.current } : {}), ...(fits ? { fit: true as const } : {}) });
             initialized.current = true;
+            sendFonts(style, post);
           });
           break;
         case 'board:mark': {
@@ -386,6 +430,43 @@ function WidgetDocument({
           );
           break;
         }
+        case 'board:ask': {
+          const refuse = (code: string, error: string) => post({ type: 'board:ask-result', id: message.id, ok: false, error, code });
+          const open = callbacks.current.onAsk;
+          if (!open || !asksRef.current?.can) {
+            refuse('not_here', NO_ASK);
+            break;
+          }
+          // The person's own press in this very frame, judged as for a mark: a tile, also one made by a
+          // stranger, cannot bring the window up by itself. What then asks is the window's own button.
+          const frameElement = ref.current;
+          if (!frameElement || !pressedOn(frameElement)) {
+            refuse('no_press', NO_PRESS_ASK);
+            callbacks.current.onRuntimeError(
+              t('A question was not opened. The board opens one only right after the person looking pressed, tapped or typed in this tile. Ask in answer to what they do, in a click or submit handler.'),
+              '',
+            );
+            break;
+          }
+          if (message.request === null) {
+            refuse('invalid_ask', BAD_ASK);
+            break;
+          }
+          // In the seconds after the person opened the tile, a press in it looks like the one that opened it.
+          if (cameInByItself(frameElement)) {
+            open(message.request, true);
+            post({ type: 'board:ask-result', id: message.id, ok: true });
+            break;
+          }
+          // The keyboard leaves the frame first, for the tile's menu button, which gets it back when the
+          // window closes: given back to the frame it would look as if the tile had taken it by itself.
+          const back = frameElement.closest('article')?.querySelector<HTMLElement>('.tile-menu-button');
+          if (back) back.focus({ preventScroll: true });
+          else frameElement.blur();
+          open(message.request, false);
+          post({ type: 'board:ask-result', id: message.id, ok: true });
+          break;
+        }
         case 'board:set-data': {
           const store = readOnly ? null : callbacks.current.write;
           if (!store) {
@@ -395,11 +476,13 @@ function WidgetDocument({
           // Someone else's widget writes only while the person has just acted in this very frame
           // (frames.ts), so that it cannot write by itself, or at their next press anywhere on the
           // board, to learn from `by` who is looking and when. A board.update trying again on the
-          // version it was refused with is still that action. The owner's own widgets need none.
+          // version it was refused with is still that action, a few times. The owner's own widgets
+          // need none.
+          const acted = !needsGesture || actedIn(ref.current);
           const retry = retryOn.current;
-          const again = 'base' in message && retry !== null && retry.base === (message.base ?? null) && Date.now() - retry.at < RETRY_GRACE_MS;
+          const again = !acted && 'base' in message && retry !== null && retry.base === (message.base ?? null) && Date.now() - retry.at < RETRY_GRACE_MS;
           retryOn.current = null;
-          if (needsGesture && !again && !actedIn(ref.current)) {
+          if (!acted && !again) {
             post({ type: 'board:set-data-result', id: message.id, ok: false, error: NO_GESTURE, code: 'no_gesture' });
             // Also among the widget's runtime errors, where its author (the agent) finds it, even
             // when the widget swallows the refusal.
@@ -411,12 +494,23 @@ function WidgetDocument({
             );
             break;
           }
-          const written = 'base' in message ? store(message.data, message.base ?? null) : store(message.data);
+          retries.current = again ? retries.current + 1 : 0;
+          // A press lets through the writes made with it and no other: each is taken here at once, with
+          // its data, also when it then waits for the hub.
+          const { id } = message;
+          const last = lastWrite.current;
+          const written = store(message.data, 'base' in message ? (message.base ?? null) : undefined, {
+            ...(last && message.after === last.id ? { after: last.done } : {}),
+            waits: (waiting) => post({ type: 'board:set-data-waits', id, waiting }),
+          });
+          lastWrite.current = { id, done: written };
           written.then(
-            (updatedAt) => post({ type: 'board:set-data-result', id: message.id, ok: true, ...(typeof updatedAt === 'string' ? { updatedAt } : {}) }),
+            (updatedAt) => post({ type: 'board:set-data-result', id: message.id, ok: true, updatedAt }),
             (error: unknown) => {
+              // Nobody is there any more to try again, or to say it.
+              if (!active) source.changeLost?.(dataKey, error);
               // Someone else changed it meanwhile: board.update tries again on what is stored now.
-              if (error instanceof ChangedError) retryOn.current = { base: error.current.updatedAt, at: Date.now() };
+              if (error instanceof ChangedError && retries.current < RETRY_MOST) retryOn.current = { base: error.current.updatedAt, at: Date.now() };
               post({
                 type: 'board:set-data-result',
                 id: message.id,
@@ -488,13 +582,19 @@ function WidgetDocument({
           if (coverView && open && frameElement && pressedOn(frameElement) && frameElement.matches(':hover') && (!isForeign || inUse)) open();
           break;
         }
+        case 'board:file-drag':
+          callbacks.current.onFileDrag?.();
+          break;
+        case 'board:key':
+          if (!isForeign || callbacks.current.inUse) keyFrom(ref.current, message.key);
+          break;
         case 'board:empty':
           // Only from a frame that was answered: its page drew its data.
           if (initialized.current) callbacks.current.onEmpty?.(message.empty);
           break;
         case 'board:extent':
-          // Only from a frame that was answered, and only of its cover: the band it drew there.
-          if (initialized.current && coverView) callbacks.current.onExtent?.({ top: message.top, bottom: message.bottom, more: message.more });
+          // Only from a frame that was answered, and only of its cover or where it was asked: the band it drew there.
+          if (initialized.current && (coverView || fits)) callbacks.current.onExtent?.({ top: message.top, bottom: message.bottom, more: message.more, cut: message.cut === true });
           break;
       }
     });
@@ -538,10 +638,23 @@ function WidgetDocument({
 
   useEffect(() => {
     if (tokensRef.current === tokens) return;
+    const styleBefore = tokensRef.current.style;
     tokensRef.current = tokens;
     const frame = ref.current?.contentWindow;
-    if (frame && initialized.current) frame.postMessage({ type: 'board:theme', theme: tokens } satisfies ShellToWidgetMessage, '*');
+    if (!frame || !initialized.current) return;
+    const post = (message: ShellToWidgetMessage) => frame.postMessage(message, '*');
+    post({ type: 'board:theme', theme: tokens, look: tileLook(tokens) });
+    if (tokens.style !== styleBefore) sendFonts(tokens.style, post);
   }, [tokens]);
+
+  // Its open questions anew, only when what this frame is told of them changed.
+  useEffect(() => {
+    const before = asksRef.current;
+    asksRef.current = asks;
+    const frame = ref.current?.contentWindow;
+    if (!before || !asks || before === asks || !frame || !initialized.current || JSON.stringify(before) === JSON.stringify(asks)) return;
+    frame.postMessage({ type: 'board:asks', asks } satisfies ShellToWidgetMessage, '*');
+  }, [asks]);
 
   const frameElement = (
     <iframe

@@ -1709,6 +1709,231 @@ export const MIGRATIONS: readonly string[] = [
   CREATE INDEX oauth_tokens_by_grant ON oauth_tokens (grant_id);
   ALTER TABLE chat_messages ADD COLUMN app TEXT;
   `,
+  // 68: a tile shared with one person (sharing.ts). person_shares: whom the owner shares a widget with
+  // by handle, without a list, and what that person may do; it goes with either account. A hub that
+  // does not know the table admits nobody by it. shared_titles: for each tile of another account on a
+  // person's board, the title it had when the board last showed it (JSON: the manifest's `title`, and
+  // that of `en` and `de`), so that the board can still name a tile whose share ended. It is written
+  // only while the person may see the tile, and goes when the tile leaves their board, and with
+  // either account.
+  `
+  CREATE TABLE person_shares (
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    access    TEXT NOT NULL CHECK (access IN ('view', 'edit')),
+    shared_at TEXT NOT NULL,
+    PRIMARY KEY (owner_id, widget, person_id),
+    CHECK (person_id <> owner_id)
+  ) STRICT;
+  CREATE INDEX person_shares_by_person ON person_shares (person_id);
+  CREATE TABLE shared_titles (
+    viewer_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    title     TEXT NOT NULL,
+    PRIMARY KEY (viewer_id, owner_id, widget)
+  ) STRICT;
+  CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
+  `,
+  // 69: questions to the people who have a tile (asks.ts). asks: a question about one tile, by the one
+  // who asked it: its text and answers (JSON, the first is the yes), after how many of them it is
+  // settled (`need`; 0: once everyone has answered), when it ends by itself (`until_at`; `timed`: the
+  // asker gave that time), and how it ended; `gone` counts those who cannot answer any more, without a
+  // name. With a change of the tile's contents: the change (JSON, rules/item-change.ts), what stood in
+  // its place when the question was sent, and what became of it. ask_people: whom it was sent to, how
+  // often, and their answer. Both go with the tile's owner and with the asker, a person's row with their
+  // account. ask_sent: who was asked by whom within the last day, for the limits, without the question.
+  // ask_tile_stops and ask_person_stops: the tiles and the people a person wants no more questions from.
+  `
+  CREATE TABLE asks (
+    id        TEXT PRIMARY KEY,
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    asker_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    text      TEXT NOT NULL,
+    answers   TEXT NOT NULL,
+    need      INTEGER NOT NULL CHECK (need >= 0),
+    asked_at  TEXT NOT NULL,
+    until_at  TEXT NOT NULL,
+    timed     INTEGER NOT NULL CHECK (timed IN (0, 1)),
+    ended_at  TEXT,
+    ending    TEXT CHECK (ending IN ('settled', 'short', 'time', 'closed')),
+    gone      INTEGER NOT NULL DEFAULT 0,
+    change    TEXT,
+    place     TEXT,
+    entered   TEXT,
+    CHECK ((ended_at IS NULL) = (ending IS NULL))
+  ) STRICT;
+  CREATE INDEX asks_by_tile ON asks (owner_id, widget);
+  CREATE INDEX asks_by_asker ON asks (asker_id);
+  CREATE INDEX asks_open ON asks (until_at) WHERE ended_at IS NULL;
+  CREATE INDEX asks_ended ON asks (ended_at) WHERE ended_at IS NOT NULL;
+  CREATE TABLE ask_people (
+    ask_id      TEXT NOT NULL REFERENCES asks (id) ON DELETE CASCADE,
+    person_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    times       INTEGER NOT NULL DEFAULT 1,
+    asked_at    TEXT NOT NULL,
+    answer      INTEGER,
+    answered_at TEXT,
+    PRIMARY KEY (ask_id, person_id)
+  ) STRICT;
+  CREATE INDEX ask_people_by_person ON ask_people (person_id);
+  CREATE TABLE ask_sent (
+    send      TEXT NOT NULL,
+    asker_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    at        TEXT NOT NULL,
+    PRIMARY KEY (send, person_id)
+  ) STRICT;
+  CREATE INDEX ask_sent_by_asker ON ask_sent (asker_id, at);
+  CREATE INDEX ask_sent_by_person ON ask_sent (person_id);
+  CREATE TABLE ask_tile_stops (
+    id        TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    at        TEXT NOT NULL,
+    UNIQUE (person_id, owner_id, widget)
+  ) STRICT;
+  CREATE INDEX ask_tile_stops_by_tile ON ask_tile_stops (owner_id, widget);
+  CREATE TABLE ask_person_stops (
+    id        TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    asker_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    at        TEXT NOT NULL,
+    UNIQUE (person_id, asker_id)
+  ) STRICT;
+  CREATE INDEX ask_person_stops_by_asker ON ask_person_stops (asker_id);
+  `,
+  // 70: when a person last looked at a tile that others may change (tile-news.ts), their own or one
+  // shared with them, so that the tile can say what others changed since; `quiet`: they do not want it
+  // to. Shown to nobody, the tile's owner included. It goes with the share, the tile and either account.
+  `
+  CREATE TABLE tile_looks (
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    looked_at TEXT NOT NULL,
+    quiet     INTEGER NOT NULL DEFAULT 0 CHECK (quiet IN (0, 1)),
+    PRIMARY KEY (person_id, owner_id, widget)
+  ) STRICT;
+  CREATE INDEX tile_looks_by_tile ON tile_looks (owner_id, widget);
+  `,
+  // 71: what must fit, a person's rules (fits.ts). `rule`: the rule as JSON (rules/fits.ts). `tiles`: for
+  // each tile it reads, its title, its owner's name and the `dataVersion` it had when the rule was made
+  // (JSON). `watched` 0: an assistant's proposal, which the person has not allowed. `result`: what its last
+  // check found (JSON, null before the first and while it is off). `known`: the day of the last check that
+  // could be made, and the hashes of the entries that did not fit then (JSON). `hidden`: the hashes of those
+  // the person hid (JSON). `later`: until when they put its line off. `news`: since when its line has
+  // something new to tell. They are the account's alone and go with it.
+  `
+  CREATE TABLE fit_rules (
+    id           TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    rule         TEXT NOT NULL,
+    tiles        TEXT NOT NULL,
+    watched      INTEGER NOT NULL CHECK (watched IN (0, 1)),
+    enabled      INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    proposed_run TEXT,
+    replaces     TEXT,
+    created_at   TEXT NOT NULL,
+    result       TEXT,
+    known        TEXT,
+    hidden       TEXT NOT NULL DEFAULT '[]',
+    later        TEXT,
+    news         TEXT
+  ) STRICT;
+  CREATE INDEX fit_rules_by_user ON fit_rules (user_id);
+  `,
+  // 72: questions prepared by an assistant, the one reminder, and questions in Telegram (asks.ts,
+  // channels.ts). ask_prepared: a question a run wrote for its person (`asker_id`), about the tile
+  // `widget` of `owner_id`, sent to nobody; ask_prepared_people: whom it would go to. `run`, and
+  // `routine_id` and `routine_title` for a routine's: where it came from. `ask_id`: the question it
+  // became, once the person pressed for that; before, it is null, and a prepared question the person
+  // does not want is deleted. ask_people.remind_at: when whoever has not answered is reminded, null
+  // when never (or no more); `reminded_at`: when they were. channel_links.asks: the switch "Questions
+  // from people I share tiles with", for `telegram` 0 or 1, for `device` with the values of `waits`,
+  // whose choice it takes over; nothing reads it for `mail`. telegram_outbox.ask: the row is a question
+  // to be answered there, or a prepared one, whose words are made when it is sent. All of it goes with
+  // the accounts.
+  `
+  CREATE TABLE ask_prepared (
+    id            TEXT PRIMARY KEY,
+    asker_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    owner_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget        TEXT NOT NULL,
+    text          TEXT NOT NULL,
+    answers       TEXT NOT NULL,
+    need          INTEGER NOT NULL,
+    until_at      TEXT,
+    change        TEXT,
+    run           TEXT NOT NULL,
+    routine_id    TEXT,
+    routine_title TEXT,
+    made_at       TEXT NOT NULL,
+    ask_id        TEXT UNIQUE REFERENCES asks (id) ON DELETE CASCADE
+  ) STRICT;
+  CREATE INDEX ask_prepared_by_asker ON ask_prepared (asker_id);
+  CREATE INDEX ask_prepared_by_tile ON ask_prepared (owner_id, widget);
+  CREATE TABLE ask_prepared_people (
+    prepared_id TEXT NOT NULL REFERENCES ask_prepared (id) ON DELETE CASCADE,
+    person_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    PRIMARY KEY (prepared_id, person_id)
+  ) STRICT;
+  CREATE INDEX ask_prepared_people_by_person ON ask_prepared_people (person_id);
+  ALTER TABLE ask_people ADD COLUMN remind_at TEXT;
+  ALTER TABLE ask_people ADD COLUMN reminded_at TEXT;
+  CREATE INDEX ask_people_to_remind ON ask_people (remind_at) WHERE remind_at IS NOT NULL;
+  ALTER TABLE channel_links ADD COLUMN asks INTEGER NOT NULL DEFAULT 1 CHECK (asks IN (0, 1, 2));
+  UPDATE channel_links SET asks = waits WHERE channel = 'device';
+  ALTER TABLE telegram_outbox ADD COLUMN ask TEXT;
+  `,
+  // 73: how each of a person's assistants should be, in the person's own words (notes-api.ts). notes_set
+  // is the key of the tile or folder whose chat it is, as that chat's notes have it, and '' the board's.
+  // The assistants' notes themselves are files of the workspace and never here.
+  `
+  CREATE TABLE assistant_wishes (
+    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    notes_set  TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, notes_set)
+  ) STRICT;
+  `,
+  // 74: the routine that goes through its person's assistants' notes and suggests what to tidy
+  // (chat.ts, TIDY_PARAGRAPH). routines.tidies: 1 for that one routine, 0 for every other; only a
+  // session sets it.
+  `
+  ALTER TABLE routines ADD COLUMN tidies INTEGER NOT NULL DEFAULT 0 CHECK (tidies IN (0, 1));
+  `,
+  // 75: single notes that a person shows to others (entry-shares.ts). entry_shares: that `person_id` may
+  // see the entry `entry` of `owner_id`'s notes, a page's head (`p-…`) or a fact (`f-…`), in the words whose
+  // hash is `sha`, and since when. The words are no part of it: a copy of them stands in the owner's
+  // data.sqlite (shown_notes), and a right without its copy shows nothing. entry_share_people: what a
+  // person answered to being shown notes by this owner: `asked` (not yet), `yes`, or `never` (nothing from
+  // this person). Both go with either account. A hub that does not know the tables shows nobody anything.
+  `
+  CREATE TABLE entry_shares (
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    entry     TEXT NOT NULL,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    sha       TEXT NOT NULL,
+    since     TEXT NOT NULL,
+    PRIMARY KEY (owner_id, entry, person_id),
+    CHECK (person_id <> owner_id)
+  ) STRICT;
+  CREATE INDEX entry_shares_by_person ON entry_shares (person_id, owner_id);
+  CREATE TABLE entry_share_people (
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    answer    TEXT NOT NULL CHECK (answer IN ('asked', 'yes', 'never')),
+    asked_at  TEXT NOT NULL,
+    PRIMARY KEY (owner_id, person_id),
+    CHECK (person_id <> owner_id)
+  ) STRICT;
+  CREATE INDEX entry_share_people_by_person ON entry_share_people (person_id);
+  `,
 ];
 
 /** The schema version this code works with. */

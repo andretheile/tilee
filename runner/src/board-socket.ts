@@ -24,7 +24,9 @@
 // own user, never the runner's), GET /runner/files/kept for every caller it can place (a page of the
 // list of kept originals, from their ledger). And two for mail (mail.ts): POST /runner/mail for the
 // commands of an assistant or routine run at a web level that opens no page, GET
-// /runner/connections for every run, what is connected and whether that run may read it.
+// /runner/connections for every run, what is connected and whether that run may read it. And one for a
+// run of either kind: POST /runner/intake, which has a tile's own script read a file of the file space,
+// fenced and without AI, and proposes what it read (intake.ts).
 //
 // Node cannot ask a socket who is at its other end, so a small front (board_exec.py front, as the
 // runner) accepts each connection, reads the peer's user id, process id, session and chain of
@@ -209,6 +211,9 @@ const BODY_MAX = 2 * 1024 * 1024;
 const ROUTINE_RUN_BODY_MAX = 8 * 1024;
 /** What `bin/board project` may send: a lock of packages with room for its other fields. */
 const PROJECT_BODY_MAX = PACKAGE_LOCK_MAX_BYTES + 64 * 1024;
+/** The runner's own path for `bin/board data propose --file`: a tile's own reader of a file (intake.ts). */
+const INTAKE_PATH = '/runner/intake';
+const INTAKE_BODY_MAX = 16 * 1024;
 /** A project's command, which the script on an assistant run's search path asks the runner to run. */
 const PROJECT_COMMAND_PATH = /^\/runner\/projects\/[^/]+\/run\/[^/]+$/;
 
@@ -371,6 +376,8 @@ interface BoardSocketOptions {
    * /runner/projects/<name>/run/<command>, which a project's command on an assistant run's path asks.
    */
   projectAction?: (run: RunPlace, method: string, pathname: string, body: unknown) => Promise<SocketAnswer>;
+  /** POST /runner/intake for a run: a tile's own reader reads a file (intake.ts). */
+  intake?: (run: RunPlace, body: unknown) => Promise<SocketAnswer>;
   /** POST /runner/mail and GET /runner/connections (mail.ts), which decide who may themselves. */
   mail?: {
     ask: (peer: Peer, placement: Exclude<Placement, { kind: 'refused' }>, body: string) => Promise<SocketAnswer>;
@@ -578,7 +585,8 @@ export class BoardSocket {
     const mailPath = url.pathname === MAIL_PATH;
     const connectionsPath = url.pathname === CONNECTIONS_PATH;
     const windowEnd = url.pathname === WINDOW_END_PATH;
-    const local = url.pathname === '/runner/usage' || offerCheck !== null || routineRun || windowEnd || fileKeep || fileKept || giveFile || dbEnsure || isProjects || mailPath || connectionsPath;
+    const intake = url.pathname === INTAKE_PATH;
+    const local = url.pathname === '/runner/usage' || offerCheck !== null || routineRun || windowEnd || fileKeep || fileKept || giveFile || dbEnsure || isProjects || mailPath || connectionsPath || intake;
     if (!url.pathname.startsWith('/api/') && !local) return reply(404, 'not_found', 'the runner passes on /api/ paths only');
     const placement = this.opts.decide(peer);
     const caller = placement.kind === 'run' ? `run ${placement.run.run}` : placement.kind === 'script' ? `script of ${placement.script.widget}` : 'nobody';
@@ -628,6 +636,7 @@ export class BoardSocket {
       return;
     }
     if (giveFile) return this.giveFile(req, res, peer, placement, reply);
+    if (intake) return this.intake(req, res, placement, reply);
     if (mailPath || connectionsPath) return this.mail(req, res, peer, placement, mailPath, reply);
     if (dbEnsure) {
       // A builder run, script or job that uses the database creates it on demand;
@@ -717,6 +726,31 @@ export class BoardSocket {
       this.opts.log.warn('socket.forward-failed', { caller, path: url.pathname.slice(0, 120), error: errorText(error) });
       reply(502, unreachable ? 'hub_unreachable' : 'forward_failed', unreachable ? 'The runner cannot reach the hub right now.' : 'The runner could not pass the request on.');
     }
+  }
+
+  /** `bin/board data propose --file` of a run: which tile and which file, and what came of it. */
+  private async intake(req: http.IncomingMessage, res: http.ServerResponse, placement: Exclude<Placement, { kind: 'refused' }>, reply: (status: number, code: string, message: string) => void): Promise<void> {
+    if (placement.kind !== 'run') {
+      req.resume();
+      return reply(403, 'not_for_scripts', "A tile's own reader of a file works for a run of the board's chat or a routine, not for a script or a job.");
+    }
+    if (req.method !== 'POST') {
+      req.resume();
+      return reply(405, 'method_not_allowed', 'POST only');
+    }
+    if (!this.opts.intake) {
+      req.resume();
+      return reply(404, 'not_found', 'This runner reads no files for a tile.');
+    }
+    const read = await readBody(req, INTAKE_BODY_MAX);
+    if (read === 'too_large') return reply(413, 'too_large', "a tile's name and a file's path are far smaller than this");
+    let body: unknown;
+    try {
+      body = JSON.parse(read === 'unreadable' ? '' : read.toString('utf8'));
+    } catch {
+      return reply(400, 'invalid_json', 'expected a JSON object');
+    }
+    sendAnswer(res, await this.opts.intake(placement.run, body));
   }
 
   /** `bin/board mail` and `bin/board connections`: the body read bounded, the answer mail.ts's own. */

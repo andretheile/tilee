@@ -12,8 +12,10 @@ test('an invite leads to an account, its first visit and a board served from an 
 
   await page.goto(link);
   await expect(page.getByRole('heading', { name: "You're invited" })).toBeVisible();
-  await page.getByRole('textbox', { name: /^Your handle/ }).fill(handle);
+  // A handle is suggested from the name; the person may type another.
   await page.getByLabel('Your name').fill('Ann Example');
+  await expect(page.getByRole('textbox', { name: /^Your handle/ })).toHaveValue('ann');
+  await page.getByRole('textbox', { name: /^Your handle/ }).fill(handle);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Create my board' }).click();
 
@@ -23,8 +25,11 @@ test('an invite leads to an account, its first visit and a board served from an 
   await page.getByRole('button', { name: 'Go to my board' }).click();
   await expect(page).toHaveURL(`${server.url}/`);
   await expect(page.getByRole('button', { name: 'Account: Ann Example' })).toBeVisible();
-  // The workspace has not connected yet: the First steps card says so, and only the card.
-  await expect(page.getByTestId('first-steps').getByTestId('workspace-strip')).toContainText('Setting up your workspace');
+  // The workspace has not connected yet: the First steps card says so, and only the card; the chat
+  // that nobody could answer stays closed, and the tiles can be chosen already.
+  await expect(page.getByTestId('first-steps')).toContainText('Your workspace is being set up, which takes about a minute. You can choose already.');
+  await expect(page.getByTestId('first-steps').getByRole('button', { name: 'Continue to the suggestions' })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Chat' })).toHaveCount(0);
   await expect(page.getByTestId('workspace-wait')).toHaveCount(0);
   await workspaceOffline(page, false);
 
@@ -104,9 +109,8 @@ test('the history lists the commits, and a restore makes a new commit with the o
   await expect(oldest.getByText('Restoring…')).toBeVisible();
 
   // The runner restored: a new commit on top, history kept, the board back at version 1.
-  await expect(panel.locator('[data-current] .commit-message')).toHaveText(
-    new RegExp(`^Restore the board from \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d \\(${first.sha.slice(0, 7)}\\)$`),
-  );
+  await expect(panel.locator('[data-current] .commit-message')).toHaveText(/^Back to the version of \w+ \d+, \d+:\d\d [AP]M$/);
+  await expect(panel.locator('[data-current] .commit-meta')).toContainText('· you');
   await expect(panel.locator('.commit')).toHaveCount(4);
   await expect(panel.getByText(/^Restored the version from/)).toBeVisible();
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 1');

@@ -45,11 +45,12 @@ The board puts `window.board` into the page before any of its scripts run:
 | `board.onData(fn)` | Calls `fn(data)` once the data is known, and again after every change. `data` is `null` until something is stored. Render from here |
 | `board.data` | The data as last delivered (`undefined` before the first delivery) |
 | `board.setData(value)` | Replaces the whole data; returns a promise that rejects on failure and while `board.readOnly` is true |
-| `board.update(fn)` | Stores what `fn(data)` returns for the current data; if someone changed it meanwhile, calls `fn` again with the newer data. Use it for every change that depends on the current data |
+| `board.update(fn)` | Stores what `fn(data)` returns for the current data; if someone changed it meanwhile, calls `fn` again with the newer data. Use it for every change that depends on the current data, and call it at once: several changes keep their order, and while the network is away their promises stay open until they are stored |
 | `board.readOnly` | True where the viewer may not change the data (a shared view, a public page): hide or disable editing then |
 | `board.theme`, `board.onTheme(fn)` | The theme's values; rarely needed, as the CSS variables follow the theme by themselves. A widget shared with someone else gets their light or dark, style and text size, and the style's own accent, radius, font and colours |
 | `board.lang`, `board.locale` | The language of the page the widget is on (`"en"` or `"de"`) and its locale, such as `"de-AT"`: write numbers and dates with `Intl.*(board.locale)`. Fixed while the widget is shown; the page loads its widgets again when the person switches |
 | `board.people`, `board.me`, `board.marks`, `board.onPeople(fn)`, `board.onMarks(fn)`, `board.setMark(key, value)`, `board.clearMark(key)`, `board.clearMarks(key)` | For a widget whose `widget.json` says `"people": true` (below), where the account's person shared it with people by name and let it know them: the people who agreed to show their names, the one looking when they are one of them, and marks that only each person sets for themself, right after their own press in the widget. Everywhere else `board.people` and `board.marks` are `null`, and the widget must work without them. A name told to a tile is for showing; whoever may write a tile's data can write anything into it, so nothing in the data proves who did what: use marks for that |
+| `board.canAsk`, `board.ask({ text, answers, need, until, change })`, `board.asks`, `board.onAsks(fn)` | Asking the people the widget is shared with by name: while `board.canAsk` is true, `board.ask` opens the board's own window with the question filled in, right after the person's own press in the widget; their press there asks, never the widget. `change` is one small change of the data that the first yes enters (`{ "list": "rides", "id": "r1", "set": { "who": "$name" } }`). `board.asks` holds the open questions that concern the person looking, with a number for each answer. On a page, a public link and in a preview `board.canAsk` is false and `board.asks` is `null` |
 
 The data is the person's: the widget's own writes and yours (below) both change it, and everyone who sees the widget sees it live. Write it as `textContent`, never as `innerHTML`.
 
@@ -69,7 +70,7 @@ The data is the person's: the widget's own writes and yours (below) both change 
 | `people` | `true`, or left out: the widget is made to know the people it is shared with. It switches nothing on: only the account's person does, when sharing it, and each of those people agrees or not |
 | `en`, `de` | Each `{ "title", "description" }`, as `title` and `description`, either left out: the widget's title and description in English and in German. The page names the tile in its own language where one is given, else by `title` |
 
-Nothing else: a field the hub does not know is refused. A published widget has no `refresh` and no `connect` script, no `jobs`, no `queries`, no `secrets`, names no `project`, is no `embed` and no `site` (a site is published on its own path, below). Leave `from` out too: the hub writes `"from": { "source": "<your source's name>", "version": "<your version>" }` into the copy the account keeps, which is how it knows the widget is yours. The account keeps a `widget.json` written anew from these fields as checked (`size` 4 by 3 and `dataVersion` 1 when you left them out), not your text.
+Nothing else: a field the hub does not know is refused. A published widget has no `refresh` and no `connect` script, no `jobs`, no `queries`, no `secrets`, names no `project`, is no `embed`, no `memory` and no `site` (a site is published on its own path, below). Leave `from` out too: the hub writes `"from": { "source": "<your source's name>", "version": "<your version>" }` into the copy the account keeps, which is how it knows the widget is yours. The account keeps a `widget.json` written anew from these fields as checked (`size` 4 by 3 and `dataVersion` 1 when you left them out), not your text.
 
 ### What else the hub refuses in a widget
 
@@ -80,7 +81,7 @@ Both files are searched, as written and with HTML entities and JavaScript and CS
 
 ### Examples
 
-The 15 starters of the gallery are good widgets to read: `gallery/starters/<name>/index.html` in this repository (`todo`, `weather`, `budget`, `countdown`, `habits`, `shopping`, `who-does-what` for a widget that knows its people, …). Their `{{t.…}}` places are filled in from `strings.json` when the hub renders them; a widget of your own writes its words directly, and its `widget.json` is as above.
+The 18 starters of the gallery are good widgets to read: `gallery/starters/<name>/index.html` in this repository (`todo`, `weather`, `budget`, `countdown`, `habits`, `shopping`, `who-does-what` for a widget that knows its people, …). Their `{{t.…}}` places are filled in from `strings.json` when the hub renders them; a widget of your own writes its words directly, and its `widget.json` is as above.
 
 ### Publishing it
 

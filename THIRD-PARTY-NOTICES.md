@@ -19,6 +19,56 @@ repository others made, under which licence, and what a copy has to carry.
 - **What a copy carries:** `shell/src/fonts/OFL.txt`, which holds these copyright lines and the
   licence's whole text.
 
+### Font: Iosevka Tilee, made from Iosevka
+
+- **Where:** `shell/src/looks/fonts/`, two WOFF2 files. A built shell carries them too, under hashed
+  names.
+- **Origin:** changed copies of files of the npm package `@fontsource/iosevka`, version 5.3.1: fewer
+  signs, and drawn larger. `iosevka_tilee.py` in the same folder makes them.
+- **Licence:** SIL Open Font License 1.1.
+- **Copyright:** Copyright (c) 2015-2023, Renzhi Li (aka. Belleve Invis, belleve@typeof.net)
+- **What a copy carries:** `shell/src/looks/fonts/OFL.txt`, which holds this copyright line and the
+  licence's whole text.
+
+### Font: Familjen Grotesk
+
+- **Where:** `shell/src/looks/fonts/`, two WOFF2 files (Latin and Latin Extended). A built shell
+  carries them too, under hashed names.
+- **Origin:** unchanged copies of files of the npm package
+  `@fontsource-variable/familjen-grotesk`, version 5.3.1.
+- **Licence:** SIL Open Font License 1.1.
+- **Copyright:** Copyright 2021 The Familjen Grotesk Project Authors
+  (https://github.com/Familjen-Sthlm/Familjen-Grotesk)
+- **What a copy carries:** `shell/src/looks/fonts/OFL.txt`, which holds this copyright line and the
+  licence's whole text.
+
+### Fonts: Besley Tilee and Libre Franklin Tilee, from Besley and Libre Franklin
+
+- **Where:** `shell/src/looks/fonts/`, four WOFF2 files (Latin and Latin Extended-A of each). A built
+  shell carries them too, under hashed names.
+- **Origin:** changed copies of files of the npm packages `@fontsource-variable/besley` and
+  `@fontsource-variable/libre-franklin`, version 5.3.1, with fewer signs and weights, and Besley with
+  a lower line. `leaf_fonts.py` in the same folder makes them.
+- **Licence:** SIL Open Font License 1.1.
+- **Copyright:** Copyright 2020 The Besley Project Authors
+  (https://github.com/indestructible-type/Besley); Copyright 2020 The Libre Franklin Project Authors
+  (https://github.com/googlefonts/Libre-Franklin)
+- **What a copy carries:** `shell/src/looks/fonts/OFL.txt`, which holds these copyright lines and the
+  licence's whole text.
+
+### Font: Atkinson Tilee, from Atkinson Hyperlegible Next
+
+- **Where:** `shell/src/looks/fonts/`, two WOFF2 files (Latin and Latin Extended-A). A built shell
+  carries them too, under hashed names.
+- **Origin:** changed copies of files of the npm package
+  `@fontsource-variable/atkinson-hyperlegible-next`, version 5.3.1, with fewer signs and weights.
+  `lines_fonts.py` in the same folder makes them.
+- **Licence:** SIL Open Font License 1.1.
+- **Copyright:** Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors
+  (https://github.com/googlefonts/atkinson-hyperlegible-next)
+- **What a copy carries:** `shell/src/looks/fonts/OFL.txt`, which holds this copyright line and the
+  licence's whole text.
+
 ### The example of EmbeddingGemma's model card
 
 - **Where:** `embed/reference.json`.

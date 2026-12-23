@@ -52,6 +52,7 @@ beforeEach(async () => {
     now: () => Date.now() + skew,
     routineTickMs: 0,
     lineTellTickMs: 0,
+    fits: { timer: false },
     triggerTimeoutMs: 60_000,
     telegramTimes: TIMES,
     config: { appName: 'Example', telegram: { tokenFile, apiUrl: telegram.url } },
@@ -187,6 +188,36 @@ describe('when a line goes', () => {
     expect(world.log.some((line) => line.startsWith('phone.late @alice todo'))).toBe(true);
   });
 
+  it('not a line whose matter is done before its time, nor one put off until tomorrow a second time', async () => {
+    await paired(82007);
+    await phone('todo');
+    expect((await world.api('PUT', '/api/data/todo', { as: 'alice', body: { items: [{ id: 'a', done: false }, { id: 'b', done: false }] } })).status).toBe(200);
+    const done = (id: string) => ({ list: 'items', id, set: { done: true } });
+    const start = now() + 10 * MINUTE;
+    await pageSays('todo', [
+      { text: 'Pay the rent', from: iso(start), until: iso(start + 48 * 60 * MINUTE), done: done('a') },
+      { text: 'Ring Ben', from: iso(start), until: iso(start + 48 * 60 * MINUTE), done: done('b') },
+    ]);
+    // The assistant ticks one, and the tile's page does not run.
+    expect((await world.api('PUT', '/api/data/todo', { token: 'alice', body: { items: [{ id: 'a', done: true }, { id: 'b', done: false }] } })).status).toBe(200);
+    skew = 10 * MINUTE + 1000;
+    await tick();
+    expect(await toPhone(82007)).toEqual(['Tile "Todo": Ring Ben']);
+    const off = await world.api<{ until: string }>('POST', '/api/now-lines/later', { as: 'alice', body: { widget: 'todo', text: 'Ring Ben' } });
+    expect(off.status).toBe(200);
+    expect((await board()).nowLines.find((line) => line.text === 'Ring Ben')).toMatchObject({ later: off.body.until });
+    skew = Date.parse(off.body.until) - Date.now() + MINUTE;
+    // The tile says its lines again that day, as its page does when the board is opened.
+    await pageSays('todo', [{ text: 'Ring Ben', from: iso(start), until: iso(start + 47 * 60 * MINUTE), done: done('b') }]);
+    await tick();
+    expect((await board()).nowLines.map((line) => [line.text, line.later, line.tick])).toEqual([['Ring Ben', undefined, 'open']]);
+    expect(await toPhone(82007)).toEqual(['Tile "Todo": Ring Ben']);
+    // What was unticked again is no news either.
+    expect((await world.api('PUT', '/api/data/todo', { token: 'alice', body: { items: [{ id: 'a', done: false }, { id: 'b', done: false }] } })).status).toBe(200);
+    await tick();
+    expect(await toPhone(82007)).toEqual(['Tile "Todo": Ring Ben']);
+  });
+
   it('a script’s line goes too, without a page or a workspace online', async () => {
     await paired(81012);
     expect((await phone('todo')).status).toBe(200);
@@ -278,5 +309,58 @@ describe('a shared tile', () => {
     await tick();
     expect(await toPhone(81031)).toHaveLength(1);
     expect(server().lineTells.state('bob').on).toEqual([]);
+  });
+});
+
+describe('the line of a person’s rule about the tile', () => {
+  const HOUR = 3600_000;
+  const day = (days: number) => iso(now() + days * 24 * HOUR).slice(0, 10);
+  const entry = (name: string, date: string) => ({ title: name, date, who: '' });
+  const store = async (days: unknown[]) => {
+    expect((await world.api('PUT', '/api/data/plan', { as: 'alice', body: { days } })).status).toBe(200);
+    await server().fits.check('alice');
+    await tick();
+  };
+  /** The lines, without the tile's name and the days. */
+  const told = async (chat: number) => (await toPhone(chat)).map((text) => text.replace(/^Tile "Plan": | · .*$/g, ''));
+
+  it('goes when something newly does not fit, not when one of several is solved; what the day brought goes at eight', async () => {
+    await paired(81050);
+    // Noon, by the account's calendar (UTC).
+    const noon = Math.ceil(Date.now() / (24 * HOUR)) * 24 * HOUR + 12 * HOUR;
+    skew = noon - Date.now();
+    await phone('plan');
+    await store([entry('A', day(1)), entry('B', day(2))]);
+    const rule = { say: 'Every day has somebody', each: { tile: 'plan', list: 'days', day: 'date', within: 5 }, must: { filled: ['who'] }, gap: '{title}: nobody yet', gaps: '{n} days: nobody yet' };
+    const made = await server().fits.propose('alice', rule, 'run_1', null);
+    if ('refused' in made) throw new Error(made.refused.detail);
+    await server().fits.watch('alice', made.info.id);
+    await tick();
+    expect((await board()).nowLines).toHaveLength(1);
+    // What the person has just read is no news.
+    expect(await told(81050)).toEqual([]);
+    const known = [entry('A', day(1)), entry('B', day(2)), entry('C', day(3))];
+    await store(known);
+    expect(await told(81050)).toEqual(['3 days: nobody yet']);
+    await store(known.slice(0, 2));
+    await store(known.slice(0, 1));
+    expect(await told(81050)).toHaveLength(1);
+    // Solved and wrong again; with one that comes into view tomorrow.
+    await store([...known.slice(0, 2), entry('F', day(6))]);
+    expect(await told(81050)).toEqual(['3 days: nobody yet', '2 days: nobody yet']);
+    skew += 12 * HOUR;
+    await server().fits.check('alice');
+    await tick();
+    skew += 7.9 * HOUR;
+    await tick();
+    expect((await board()).nowLines[0]!.text).toMatch(/^3 days: nobody yet/);
+    expect(await told(81050)).toHaveLength(2);
+    skew += 0.15 * HOUR;
+    await tick();
+    expect(await told(81050)).toEqual(['3 days: nobody yet', '2 days: nobody yet', '3 days: nobody yet']);
+    // Hidden, and then only fewer: nothing more.
+    await world.api('POST', '/api/now-lines/dismiss', { as: 'alice', body: { widget: 'plan', text: (await board()).nowLines[0]!.text } });
+    await store([entry('B', day(1))]);
+    expect(await told(81050)).toHaveLength(3);
   });
 });

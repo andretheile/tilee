@@ -153,9 +153,9 @@ describe('the shopping starter on a board', () => {
       await board.locator('bob').getByRole('checkbox', { name: 'Brot' }).click();
       await add('ann', 'Äpfel');
       await add('bob', 'Kaffee');
-      // Each frame sends its own changes one after another: one write each is on its way, the
-      // second waits in its frame behind it. Each sees both own changes at once all the same.
-      await until(async () => (await board.shell(() => window.fakeShell.queued())) === 2, { message: 'a write of each on its way' });
+      // Each frame's two writes are with the board, its second made of its first, and each sees both
+      // own changes at once.
+      await until(async () => (await board.shell(() => window.fakeShell.queued())) === 4, { message: 'both writes of each on their way' });
       assert.equal(await board.locator('ann').getByRole('checkbox', { name: 'Milch' }).getAttribute('aria-checked'), 'true');
       assert.equal(await board.locator('ann').getByRole('checkbox', { name: 'Äpfel' }).getAttribute('aria-checked'), 'false');
       await board.shell(() => window.fakeShell.release());
@@ -172,7 +172,7 @@ describe('the shopping starter on a board', () => {
     }
   });
 
-  it('shows the count, the first three to get and how many more on its cover, ticks there, and follows the opened tile', async (t) => {
+  it('shows the count, as many to get as fit and how many more on its cover, ticks there, and follows the opened tile', async (t) => {
     const html = renderStarter('shopping', 'en');
     const data = starterExample('shopping', 'en', { today: TODAY, now: NOW });
     const board = await openBoard({ cover: { html, data, view: 'cover', width: 270, height: 254 }, open: { html, data, view: 'open', width: 758, height: 786 } });
@@ -182,8 +182,10 @@ describe('the shopping starter on a board', () => {
     try {
       const open = (await board.stored()).items.filter((i) => !i.done).length;
       assert.equal(await cover.locator('#count').textContent(), `${open} things to get`);
-      assert.equal((await shown()).length, 3);
-      assert.equal(await cover.getByText(`+ ${open - 3} more`).isVisible(), true);
+      const rows = (await shown()).length;
+      assert.ok(rows > 3 && rows < open, `${rows} of ${open} rows on the cover`);
+      assert.equal(await cover.getByText(`+ ${open - rows} more`).isVisible(), true);
+      assert.ok(await cover.locator('#more').evaluate((more) => more.getBoundingClientRect().bottom <= window.innerHeight - 15), 'nothing is cut');
       // Nothing of the opened tile: no field, no other aisles, no chips of before, no delete.
       for (const hidden of [cover.getByRole('textbox'), cover.locator('#list'), cover.locator('#again'), cover.getByRole('button', { name: /^Delete/ })]) {
         assert.equal(await hidden.first().isVisible(), false);
@@ -193,10 +195,11 @@ describe('the shopping starter on a board', () => {
       assert.equal(await board.locator('open').locator('#more').isVisible(), false);
       assert.equal(await board.locator('open').locator('#list .item').count(), (await board.stored()).items.length);
       // Ticked off on the cover: the next one comes up.
-      const [first, , , fourth] = (await board.locator('open').locator('#list .item').evaluateAll((items) => items.map((i) => i.getAttribute('aria-label'))));
+      const items = (await board.locator('open').locator('#list .item').evaluateAll((items) => items.map((i) => i.getAttribute('aria-label'))));
+      const first = items[0];
       assert.deepEqual((await shown())[0], first);
       await cover.getByRole('checkbox', { name: first }).click();
-      await until(async () => (await shown())[2] === fourth, { message: 'the fourth comes up' });
+      await until(async () => (await shown())[rows - 1] === items[rows], { message: 'the next one comes up' });
       assert.equal((await board.stored()).items.find((i) => `${i.qty ? `${i.qty} ` : ''}${i.text}` === first).done, true);
       // Added in the opened tile: the cover counts it.
       const input = board.locator('open').getByRole('textbox', { name: 'New item' });

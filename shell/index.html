@@ -8,8 +8,8 @@
     <meta name="referrer" content="same-origin" />
     <!-- No page of a board is for search engines, public links least of all. -->
     <meta name="robots" content="noindex, nofollow" />
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c0d10" media="(prefers-color-scheme: dark)" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <!-- On a phone's home screen: the icon, and on the app's own documents its name and manifest. The
          hub writes the operator's app name into the meta, and takes both lines out of the document of
@@ -18,9 +18,36 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="apple-mobile-web-app-title" content="Tilee" />
     <title>Tilee</title>
+    <!-- For the sentence in the root element below. The page's own code cannot say it: a browser that is
+         too old does not even read the code. So the style asks the browser itself, by the newest thing
+         the page is drawn with (color-mix in shell/src/styles.css: Chrome 111, Safari 16.2). A browser
+         that knows it never shows the sentence, however slow its connection is. In one that does not,
+         the sentence waits five seconds, because the page may still start there, only drawn badly. -->
+    <style>
+      .too-old {
+        max-width: 480px;
+        margin: 20vh auto 0;
+        padding: 0 24px;
+        font: 17px/1.5 system-ui, -apple-system, sans-serif;
+        text-align: center;
+        animation: too-old-waits 5s;
+      }
+      @keyframes too-old-waits {
+        from, to { visibility: hidden; }
+      }
+      @supports (color: color-mix(in srgb, red, blue)) {
+        .too-old { display: none; }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- In both languages, as no code chooses one here. React takes it away when the page starts. -->
+    <div id="root">
+      <div class="too-old">
+        <p lang="en"><strong>This browser is too old for Tilee.</strong><br />It needs Safari 16.4, Chrome 111, Firefox 121 or a newer one.</p>
+        <p lang="de"><strong>Dieser Browser ist zu alt für Tilee.</strong><br />Nötig ist Safari 16.4, Chrome 111, Firefox 121 oder neuer.</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

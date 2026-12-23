@@ -359,7 +359,7 @@ describe('a run proposes a value, the person sets it', () => {
     };
     await refusal(propose(assistant, 'COACH_CYCLE', 'true'), 403, 'consent_setting', 'only the person turns it on, themselves, in Settings, Projects. Never propose it');
     await refusal(propose(assistant, 'COACH_TZ', 'Europe/Lisbon'), 409, 'account_setting', "COACH_TZ is always the account's time zone, never set for the project: the person changes it in Settings, Time zone");
-    await refusal(propose(assistant, 'COACH_LANGUAGE', 'de'), 409, 'account_setting', 'Settings, Look');
+    await refusal(propose(assistant, 'COACH_LANGUAGE', 'de'), 409, 'account_setting', 'Settings, Language');
     await refusal(propose(assistant, 'COACH_MOOD', 'calm'), 404, 'unknown_setting', 'coach_tool declares no setting COACH_MOOD: bin/board project settings coach_tool lists them.');
     // The same sentence the person gets under the field, with the name.
     await refusal(propose(assistant, 'COACH_NAME', 'K'.repeat(41)), 400, 'invalid_value', 'COACH_NAME: Must be at most 40 characters. Nothing was proposed.');

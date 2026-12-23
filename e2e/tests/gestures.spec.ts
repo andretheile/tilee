@@ -5,6 +5,8 @@
 // own widgets write freely, a widget that
 // saves when it loads or on a timer included. What an editor's copy of such a widget gets is an error
 // that the widget and the editor both see: its promise rejects with the reason, and the tile shows it.
+// A save that met somebody else's change may be tried again without a new action, as board.update
+// does, and no more often than that.
 //
 // Playwright's tracing takes its snapshots with a user gesture (CDP's userGesture), which would count
 // as the person acting on the page, so it is off here; and nothing looks into the page while the
@@ -132,6 +134,63 @@ test('the owner\'s own widget saves when it loads and on a timer; for an editor 
   await bob.page.getByRole('heading', { level: 1 }).click();
   await expect(shared.locator('#noteResult')).toHaveText('saved');
   expect(await stored()).toMatchObject({ data: { when: 'note:milk' }, by: { id: bob.handle } });
+});
+
+/**
+ * Saves on a click with messages of its own instead of the SDK's: refused for newer data, it tries
+ * again on that, the first time six seconds later, and goes on until something else is the answer.
+ */
+const STUBBORN_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">${STYLE}</head><body>
+<button id="save" type="button">Save</button>
+<p id="answer">idle</p>
+<script>
+  var tries = 0;
+  function save(base) {
+    tries += 1;
+    parent.postMessage({ type: 'board:set-data', id: 'own-' + tries, data: { tries: tries }, base: base }, '*');
+  }
+  window.addEventListener('message', function (event) {
+    var m = event.data;
+    if (event.source !== parent || !m || m.type !== 'board:set-data-result' || m.id !== 'own-' + tries) return;
+    if (m.code === 'changed' && tries < 12) setTimeout(function () { save(m.updatedAt); }, tries === 1 ? 6000 : 0);
+    else document.getElementById('answer').textContent = tries + ' ' + (m.ok ? 'saved' : m.code);
+  });
+  document.getElementById('save').addEventListener('click', function () { tries = 0; save(null); });
+</script>
+</body></html>`;
+
+test('after one press a save that keeps meeting newer data is tried again four times and no more; the next press starts anew', async ({ world, server }) => {
+  const alice = await world.user('own', { name: 'Ada Example', files: () => ({ ...saverFiles(), 'widgets/saver/index.html': STUBBORN_HTML }) });
+  const bob = await world.user('edi', { name: 'Bob Example', files: () => editorFiles(alice.handle) });
+  const list = (await (await alice.page.request.post('/api/lists', { headers: { origin: server.url }, data: { name: 'Family' } })).json()) as { id: string };
+  expect(await apiCall(alice.page, server, 'PUT', `/api/lists/${list.id}/members/${bob.handle}`)).toBe(200);
+  expect(await apiCall(alice.page, server, 'PUT', '/api/shares/saver', { lists: [{ id: list.id, access: 'edit' }], instance: false })).toBe(200);
+
+  // Every save meets a newer version, as if somebody else were always a moment faster.
+  let saves = 0;
+  await bob.page.route(`**/api/shared/${alice.handle}/saver/data**`, async (route) => {
+    if (route.request().method() !== 'PUT') return route.continue();
+    saves += 1;
+    await route.fulfill({
+      status: 409,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { code: 'changed', message: 'changed' }, data: { saves }, updatedAt: new Date(Date.now() + saves * 1000).toISOString(), by: null }),
+    });
+  });
+  await bob.page.goto('/');
+  const ref = `@${alice.handle}/saver`;
+  const shared = frame(bob.page, ref);
+  await expect(shared.locator('#answer')).toHaveText('idle');
+  await putToUse(bob.page.locator(pinned(ref)));
+  for (const round of [1, 2]) {
+    await shared.getByRole('button', { name: 'Save', exact: true }).click();
+    // The browser counts the press for five seconds; what comes after them is let through as a new
+    // try only. Nothing looks into the page meanwhile.
+    await bob.page.waitForTimeout(8000);
+    // The press's own save and four tries, as many as board.update makes; the sixth is refused.
+    await expect(shared.locator('#answer')).toHaveText('6 no_gesture');
+    expect(saves).toBe(5 * round);
+  }
 });
 
 function escape(text: string): string {

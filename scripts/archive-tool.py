@@ -1108,7 +1108,19 @@ def write_new(path, data):
 # --------------------------------------------------------------------------- putting a part down
 
 def repo_dir_mode(rel):
-    return 0o2770 if rel.split('/', 1)[0] in ('.git', 'memory') else 0o2775
+    """
+    memory/, memory/tiles/ and the folders of the sets of notes in them get the modes that preparing
+    the volumes and the runner give them (runner/exec/board_fs.py, settle_notes): every set closed.
+    What an older archive has in memory/ beside them, the preparing step moves into memory/board/.
+    """
+    parts = rel.split('/')
+    if parts[0] == 'memory':
+        if parts in (['memory'], ['memory', 'tiles']):
+            return 0o2750
+        if parts == ['memory', 'board'] or (parts[1] == 'tiles' and len(parts) == 3):
+            return 0o2700
+        return 0o2770
+    return 0o2770 if parts[0] == '.git' else 0o2775
 
 
 def repo_file_mode(rel, mode):
@@ -1181,7 +1193,10 @@ def cmd_extract(args):
             if not args.with_chown:
                 return None, None, m & 0o777
             if top == 'memory':
-                return ids['runner'][0], ids['memory_gid'], m
+                # A folder an agent made in memory/ before there were sets, by the name of one of
+                # theirs, is no set: not the runner's, it moves into memory/board/ with the rest.
+                notes = old_notes and rel.split('/')[1:2] in (['board'], ['tiles'])
+                return ids['quiet' if notes else 'runner'][0], ids['memory_gid'], 0o2770 if notes and kind == 'dir' else m
             return ids['work'][0], ids['repo_gid'], m
         if part == 'files':
             if not args.with_chown:
@@ -1211,6 +1226,8 @@ def cmd_extract(args):
         if args.with_chown:
             os.fchown(root, 0, 0)
 
+    # memory/ as it was before there were sets of notes: its group could write in it (2770).
+    old_notes = False
     rules = PartRules(part, args.allowance)
     # The folders of the current path, open: names come in name order, so a folder's entries follow it.
     stack = []  # (segment, fd)
@@ -1243,6 +1260,8 @@ def cmd_extract(args):
             if rel is None:
                 continue
             segments = rel.split('/')
+            if part == 'repo' and rel == 'memory' and m.kind == 'dir':
+                old_notes = bool(m.mode & 0o020)
             if part == 'home' and (segments[0] in skip or segments[0] in GONE_HOME_USERS):
                 continue
             at = parent_fd(segments[:-1])

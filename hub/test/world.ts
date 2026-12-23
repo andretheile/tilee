@@ -38,7 +38,7 @@ export interface World {
   request(method: string, path: string, init?: RequestInit): Promise<Response>;
   api<T = any>(method: string, path: string, init?: RequestInit): Promise<{ status: number; body: T; text: string }>;
   /** The runner's trigger stream, held open with the user's workspace token. */
-  runner(handle: string): Promise<EventStream>;
+  runner(handle: string, knows?: string): Promise<EventStream>;
   /** The user's event stream, as the page holds it open. */
   shell(handle: string): Promise<EventStream>;
   /** Answers a trigger as the runner. */
@@ -105,11 +105,11 @@ export async function createWorld(options: HubOptions & { config?: Partial<HubCo
       }
       return { status: res.status, body, text };
     },
-    async runner(handle) {
+    async runner(handle, knows = 'folders, notes, notes-look, intake') {
       const controller = new AbortController();
-      // As the runner says it: it knows folders (runner/src/hub.ts).
+      // As a runner in its container says it (runner/src/hub.ts).
       const res = await hub.shellApp.request(`${BASE}/api/workspace/triggers`, {
-        headers: { authorization: `Bearer ${world.tokenFor(handle)}`, 'x-board-knows': 'folders' },
+        headers: { authorization: `Bearer ${world.tokenFor(handle)}`, 'x-board-knows': knows },
         signal: controller.signal,
       });
       const stream = await readEvents(res, controller);

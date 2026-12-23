@@ -6,7 +6,8 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ADAPTERS } from '../src/agents/index.ts';
 import { reportedModel } from '../src/agents/common.ts';
-import { ASSISTANT_PREAMBLE, PROMPT_PREFIX } from '../src/chat.ts';
+import { ASSISTANT_PREAMBLE, PROMPT_PREFIX, notesLine } from '../src/chat.ts';
+import { BOARD_NOTES } from '../src/repo-files.ts';
 import { agentWorkspace, call, setControl, signIn, startAgentRunner } from './agents-helpers.ts';
 import { cleanupTmp, until } from './helpers.ts';
 import { MODEL_CHOICES, MockHub, type ChatRun, type RunEvent } from './mock-hub.ts';
@@ -269,7 +270,7 @@ describe('raw messages', () => {
     const next = await send(s, 'And now?', 'assistant');
     await ended(s, next);
     expect(after(argvOf(s, next.id)[0]!, '--model')).toBe('sonnet');
-    expect(allPrompts(s).flat()).toContain(`${ASSISTANT_PREAMBLE}\n\nAnd now?`);
+    expect(allPrompts(s).flat()).toContain(`${ASSISTANT_PREAMBLE}\n${notesLine(BOARD_NOTES)}\n\nAnd now?`);
   });
 
   it('a routine run never goes raw', async () => {
@@ -277,7 +278,7 @@ describe('raw messages', () => {
     const prompt = 'This is the routine "R", running by itself.\n\n/not-a-command';
     await until(async () => (await s.hub.sendTrigger('ann', { type: 'agent-run', run: 'run_r', agent: 'claude', prompt, conversation: 'routine:rt_r', newConversation: true, mode: 'assistant', origin: 'routine', model: null, effort: null, runToken: `br_${'c'.repeat(43)}`, raw: true }).outcome).ok, 10_000, 'taken');
     await until(() => s.log.events.some((e) => e.event === 'run.end' && e.fields.run === 'run_r'), 10_000, 'run_r');
-    expect(allPrompts(s)).toContainEqual([`${ASSISTANT_PREAMBLE}\n\n${prompt}`]);
+    expect(allPrompts(s)).toContainEqual([`${ASSISTANT_PREAMBLE}\n${notesLine(BOARD_NOTES)}\n\n${prompt}`]);
   });
 });
 

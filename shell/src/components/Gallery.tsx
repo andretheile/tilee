@@ -16,10 +16,13 @@ import { saidText } from '../i18n/said.ts';
 import { showWhenThere } from '../show-place.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { language, t, useLanguage, type Language } from '../i18n/index.ts';
-import { BackToBoard, EditNotice, firstSteps, ToTop, TopBar } from './Chrome.tsx';
+import { BackToBoard, EditNotice, firstSteps, openSettingsFrom, ToTop, TopBar } from './Chrome.tsx';
 import { usePageChat } from './Chat.tsx';
 import { PageFoot } from './Foot.tsx';
+import { hasAssistantHere } from './Knows.tsx';
+import { MemoryCard, memoryFits } from './MemoryCard.tsx';
 import { CheckIcon, KeyIcon, PlugIcon, SearchIcon, SpinnerIcon, SparkIcon } from './icons.tsx';
+import { BarOrnament } from './Ornament.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { problemPlace, takeBackError } from './ShareCopies.tsx';
 import { useSharing } from './ShareDialog.tsx';
@@ -28,6 +31,7 @@ import { joinAnd } from './Tile.tsx';
 import { takeLabel, useTake, type TakeAction } from './Take.tsx';
 import { onBoardLine, TileUpdateDialog, updateLabel } from './TileUpdate.tsx';
 import { waitingWord } from './Waking.tsx';
+import { offersOwnWorkspace } from './WorkspaceSettings.tsx';
 
 interface Props {
   board: BoardResponse;
@@ -161,10 +165,12 @@ export function GalleryView({ board, tokens, state, client }: Props) {
   const loading = source === null && !(q ? searchError : allError);
   const chat = usePageChat({ board, state, client, tokens });
   const ideaFilter = !noBuilder && (filter === 'all' || filter === 'ideas');
+  // Ready-made too, but no entry anybody else could take: the page's own card (MemoryCard.tsx).
+  const memory = hasAssistantHere(board, state) && (!q || memoryFits(q)) ? <MemoryCard key="memory" board={board} client={client} /> : null;
 
   return (
-    <div className="page page-sub gallery-page" data-has-dock="" data-chat-open={chat.open ? '' : undefined}>
-      <TopBar bar={bar} board={board} state={state} client={client} place="gallery" heading={<BackToBoard board={board} />} onFirstSteps={firstSteps(state, client)} />
+    <div className="page page-sub gallery-page" data-has-dock={chat.inBar ? undefined : ''} data-chat-open={chat.open ? '' : undefined}>
+      <TopBar bar={bar} board={board} state={state} client={client} place="gallery" heading={<BackToBoard board={board} />} ornament={<BarOrnament board={board} tokens={tokens} />} chat={chat.bar} onFirstSteps={firstSteps(state, client)} />
       <ActingBanner state={state} client={client} />
       {state.editNotice && <EditNotice message={state.editNotice.message} tone={state.editNotice.tone} onDismiss={() => client.dismissEditNotice()} />}
       <main className="sub-main">
@@ -212,7 +218,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
           </label>
         </div>
         <p className="sr-only" role="status" aria-live="polite">
-          {q && found?.q === q ? t('{n} tile found|{n} tiles found', { n: entries.length }) : ''}
+          {q && found?.q === q ? t('{n} tile found|{n} tiles found', { n: entries.length + (memory ? 1 : 0) }) : ''}
         </p>
         {(q ? searchError : allError) && (
           <p className="panel-notice" data-tone="danger" role="alert">
@@ -222,7 +228,8 @@ export function GalleryView({ board, tokens, state, client }: Props) {
         {loading && <p className="sub-empty">{t('Loading…')}</p>}
 
         {source && q && filter !== 'ideas' && (
-          <GallerySection heading={t('Tiles that fit')} empty={t('No tile here fits “{q}”.', { q })} count={entries.length} id="gallery-found">
+          <GallerySection heading={t('Tiles that fit')} empty={t('No tile here fits “{q}”.', { q })} count={entries.length + (memory ? 1 : 0)} id="gallery-found">
+            {memory}
             {entries.map((entry) => (
               <EntryCard key={entry.id} entry={entry} {...cardProps} />
             ))}
@@ -248,11 +255,12 @@ export function GalleryView({ board, tokens, state, client }: Props) {
             heading={t('Starters')}
             text={t('They come with {app} and work without an account, a key or a secret.', { app: board.appName })}
             empty={t('No starters are shown on this server.')}
-            count={starters.length}
+            count={starters.length + (memory ? 1 : 0)}
             id="gallery-starters"
           >
+            {memory}
             {starters.map((entry) => (
-              <EntryCard key={entry.id} entry={entry} {...cardProps} />
+              <EntryCard key={entry.id} entry={entry} {...cardProps} starterSaid />
             ))}
           </GallerySection>
         )}
@@ -289,7 +297,7 @@ export function GalleryView({ board, tokens, state, client }: Props) {
       {/* The server's links. */}
       <PageFoot options={state.mailOptions} />
       <ToTop bar={bar} />
-      {chat.dock}
+      {!chat.inBar && chat.dock}
       {chat.panel}
       {sharing.dialog}
     </div>
@@ -369,9 +377,10 @@ export function GallerySection({
 
 /**
  * Watches the cards' previews and keeps at most 12 of those near the visible part live. `observe`
- * is the ref of a card's preview, which carries its id.
+ * is the ref of a card's preview, which carries its id. `margin` is how far beyond the visible part
+ * a card counts as near.
  */
-export function useLivePreviews(order: readonly string[]): { ids: ReadonlySet<string>; observe: (id: string) => (element: HTMLElement | null) => void } {
+export function useLivePreviews(order: readonly string[], margin = NEAR_MARGIN): { ids: ReadonlySet<string>; observe: (id: string) => (element: HTMLElement | null) => void } {
   const [near, setNear] = useState<ReadonlySet<string>>(() => new Set());
   const observer = useRef<IntersectionObserver | null>(null);
   const elements = useRef(new Map<string, HTMLElement>());
@@ -393,7 +402,7 @@ export function useLivePreviews(order: readonly string[]): { ids: ReadonlySet<st
           return next;
         });
       },
-      { rootMargin: NEAR_MARGIN },
+      { rootMargin: margin },
     );
     observer.current = watcher;
     for (const element of elements.current.values()) watcher.observe(element);
@@ -401,7 +410,7 @@ export function useLivePreviews(order: readonly string[]): { ids: ReadonlySet<st
       watcher.disconnect();
       observer.current = null;
     };
-  }, []);
+  }, [margin]);
 
   const observe = useCallback((id: string) => {
     let ref = refs.current.get(id);
@@ -438,7 +447,7 @@ export function useLivePreviews(order: readonly string[]): { ids: ReadonlySet<st
 /** The entries with their files and examples this page loaded, by id, version and language. */
 const fullEntries = new Map<string, Promise<LibraryEntryFull>>();
 
-function loadFull(client: BoardClient, entry: LibraryEntry, lang: Language): Promise<LibraryEntryFull> {
+export function loadFull(client: BoardClient, entry: LibraryEntry, lang: Language): Promise<LibraryEntryFull> {
   const key = `${entry.id}@${entry.version}@${lang}`;
   let loading = fullEntries.get(key);
   if (!loading) {
@@ -470,6 +479,8 @@ interface CardProps {
   admin: boolean;
   /** The board lives on the hub, without a workspace: a tile with a script or a project cannot be taken yet. */
   hubBoard: boolean;
+  /** It stands under the heading "Starters". */
+  starterSaid?: boolean;
 }
 
 /** Who made it: "Starter", "by <name>", or for an idea of a gallery where it comes from. */
@@ -493,19 +504,35 @@ interface CardFaceProps {
   needsWorkspace: boolean;
   /** The board lives on the hub: what the instructions for the assistant come to. */
   hubBoard: boolean;
+  /** The heading above the card says that it is a starter: the card does not say it again. */
+  starterSaid?: boolean;
 }
 
 /**
- * What a card shows of a tile, the same for a signed-in person and a visitor: its live preview with
- * the made-up example, its title, its description and its facts. The actions are each card's own.
+ * What a card shows of a tile, the same for a signed-in person and a visitor: its name with "Try it"
+ * beside it and its description, its live preview with the made-up example, and its facts. The actions
+ * are each card's own.
  */
-export function CardFace({ entry, titleId, live, example, tokens, observe, onStale, appName, needsWorkspace: needs, hubBoard }: CardFaceProps) {
-  /** Where the preview puts "Try it": among the buttons, but before the frame in the page. */
+export function CardFace({ entry, titleId, live, example, tokens, observe, onStale, appName, needsWorkspace: needs, hubBoard, starterSaid = false }: CardFaceProps) {
+  /** Where the preview puts "Try it": beside the name, and so before the frame in the page. */
   const [trySlot, setTrySlot] = useState<HTMLElement | null>(null);
   const preview = entry.preview;
+  const by = starterSaid && entry.starter ? null : byline(entry, appName);
+  const contacts = entry.hasScript && entry.contacts.length > 0;
+  const facts = by !== null || contacts || entry.project || entry.wantsSecrets.length > 0 || entry.playbook || needs;
   return (
     <>
-      <div className="preview-try-slot" ref={setTrySlot} />
+      <div className="gallery-card-head">
+        <h3 id={titleId} className="gallery-card-title">
+          {entry.title}
+        </h3>
+        <div className="preview-try-slot" ref={setTrySlot} />
+      </div>
+      {entry.description && (
+        <p className="gallery-card-desc" title={entry.description}>
+          {entry.description}
+        </p>
+      )}
       <div className="tile gallery-preview" ref={observe(entry.id)} data-entry={entry.id} data-live={live && example && preview ? '' : undefined}>
         {live && example && preview ? (
           // Keyed by the version: every listing seals a new address, and a frame keeps the one it loaded.
@@ -518,6 +545,7 @@ export function CardFace({ entry, titleId, live, example, tokens, observe, onSta
             tokens={tokens}
             onStale={onStale}
             tryIn={trySlot}
+            opens
           />
         ) : (
           <div className="gallery-plain" aria-hidden="true">
@@ -525,19 +553,11 @@ export function CardFace({ entry, titleId, live, example, tokens, observe, onSta
           </div>
         )}
       </div>
-      <div className="gallery-card-text">
-        <h3 id={titleId} className="gallery-card-title">
-          {entry.title}
-        </h3>
-        {entry.description && (
-          <p className="gallery-card-desc" title={entry.description}>
-            {entry.description}
-          </p>
-        )}
+      {facts && (
         <ul className="gallery-facts">
-          <li className="gallery-by">{byline(entry, appName)}</li>
+          {by !== null && <li className="gallery-by">{by}</li>}
           {entry.gallery && entry.by.name && <li className="gallery-credit">{t('by {name}', { name: entry.by.name })}</li>}
-          {entry.hasScript && entry.contacts.length > 0 && (
+          {contacts && (
             <li>
               <PlugIcon size={11} /> {t('Gets its data from {hosts}', { hosts: joinAnd(entry.contacts) })}
             </li>
@@ -558,12 +578,12 @@ export function CardFace({ entry, titleId, live, example, tokens, observe, onSta
           {entry.playbook && <li data-testid="gallery-playbook">{playbookSentence(entry, hubBoard)}</li>}
           {needs && <li data-testid="gallery-needs-workspace">{t('Needs your workspace')}</li>}
         </ul>
-      </div>
+      )}
     </>
   );
 }
 
-function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onStale, appName, onBoard, noBuilder, admin, hubBoard }: CardProps) {
+function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onStale, appName, onBoard, noBuilder, admin, hubBoard, starterSaid }: CardProps) {
   // Said before the press, so that a take can no longer fail after it for want of a workspace.
   const needs = needsWorkspace(entry, hubBoard);
   const isLive = live.has(entry.id);
@@ -650,6 +670,7 @@ function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onSta
         appName={appName}
         needsWorkspace={needs}
         hubBoard={hubBoard}
+        starterSaid={starterSaid}
       />
       {chosen === entry.id && (
         <p className="gallery-chosen" role="status">
@@ -685,7 +706,16 @@ function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onSta
           <p className="gallery-added" role="status">
             <CheckIcon size={13} />
             <span>{t('Added.')}</span>
-            <a ref={boardLink} className="button button-small" href="/" onClick={linkTo('/')}>
+            <a
+              ref={boardLink}
+              className="button button-small"
+              href="/"
+              onClick={(event) => {
+                linkTo('/')(event);
+                // Opened here and not in a tab of its own: the board goes to the tile.
+                if (event.defaultPrevented) client.showTile(state.widget);
+              }}
+            >
               {t('Open my board')}
             </a>
           </p>
@@ -695,7 +725,9 @@ function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onSta
             className="button button-primary"
             aria-describedby={titleId}
             onClick={() => {
-              client.showFirstSteps('workspace');
+              // The settings have every way to one; a server that offers none has no such entry, and the card says so.
+              if (offersOwnWorkspace(client.getState())) return openSettingsFrom('workspace');
+              client.showFirstSteps('ai');
               navigate('/');
             }}
           >

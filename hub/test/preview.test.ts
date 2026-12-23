@@ -11,7 +11,7 @@ import { PREVIEW_DATA_MAX_BYTES, previewAnswerer } from '../../shell/src/preview
 import { PREVIEW_UPDATED_AT, type ThemeTokens } from '../src/shared/index.ts';
 
 const SHELL = path.resolve(import.meta.dirname, '..', '..', 'shell', 'src');
-const THEME = { mode: 'dark', bg: '#000', surface: '#111', fg: '#fff', muted: '#999', border: '#222', accent: '#4f7cff', accentFg: '#fff', danger: '#f00', warning: '#fa0', success: '#0f0', font: 'sans-serif', density: 'comfortable', radius: 14, gap: 16 } as unknown as ThemeTokens;
+const THEME = { mode: 'dark', style: 'calm', bg: '#000', surface: '#111', fg: '#fff', muted: '#999', border: '#222', accent: '#4f7cff', accentFg: '#fff', danger: '#f00', warning: '#fa0', success: '#0f0', font: 'sans-serif', density: 'comfortable', radius: 14, gap: 16 } as unknown as ThemeTokens;
 
 function answerer(example: unknown = { items: [{ id: 'a', done: false }] }) {
   let theme = THEME;
@@ -24,7 +24,7 @@ describe('a preview frame', () => {
     const { a } = answerer();
     expect(a.ready).toBe(false);
     expect(a.receive({ type: 'board:ready' })).toEqual([
-      { type: 'board:init', name: 'todo', theme: THEME, readOnly: false, data: { items: [{ id: 'a', done: false }] }, updatedAt: PREVIEW_UPDATED_AT, by: null, byMe: false },
+      { type: 'board:init', name: 'todo', theme: THEME, look: '', readOnly: false, data: { items: [{ id: 'a', done: false }] }, updatedAt: PREVIEW_UPDATED_AT, by: null, byMe: false },
     ]);
     expect(a.ready).toBe(true);
     expect(a.receive({ type: 'board:ready' })).toEqual([]);
@@ -104,7 +104,7 @@ describe('a preview frame', () => {
     expect(a.theme(light)).toEqual([]);
     setTheme(light);
     expect(a.receive({ type: 'board:ready' })[0]).toMatchObject({ theme: { mode: 'light' } });
-    expect(a.theme(THEME)).toEqual([{ type: 'board:theme', theme: THEME }]);
+    expect(a.theme(THEME)).toEqual([{ type: 'board:theme', theme: THEME, look: '' }]);
   });
 });
 
@@ -124,7 +124,10 @@ describe('the code that answers previews stays apart from the code that answers 
   it('the preview\'s frame uses preview.ts and a listener of its own, never the client, frames.ts or WidgetFrame', () => {
     const used = imports('components/Preview.tsx');
     expect(used).toContain('../preview.ts');
-    expect(used.filter((m) => m?.startsWith('.')).sort()).toEqual(['../focus-guard.ts', '../frame-address.ts', '../i18n/index.ts', '../preview.ts', './icons.tsx']);
+    expect(used.filter((m) => m?.startsWith('.')).sort()).toEqual(['../focus-guard.ts', '../frame-address.ts', '../i18n/index.ts', '../looks/fonts.ts', '../preview.ts', './icons.tsx']);
+    // The fonts of the look the page shows: files of the page itself, the same for everyone, and nothing told to anyone.
+    expect(imports('looks/fonts.ts')).toEqual(['@tilee/hub/shared', './font-store.ts']);
+    expect(imports('looks/font-store.ts')).toEqual(['@tilee/hub/shared']);
     // The frame's address, shared with the board's frames, knows only the page's language.
     expect(imports('frame-address.ts').filter((m) => m?.startsWith('.'))).toEqual(['./i18n/index.ts']);
     // The watch of the keyboard talks to nobody either.

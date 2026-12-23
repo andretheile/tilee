@@ -4,12 +4,15 @@
 // without going through the catalog; and the catalog holds nothing the page does not say. Then
 // the runtime: the sentences, their plurals and the dates in both languages.
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { de } from '../../shell/src/i18n/de.ts';
-import { formatDate, formatFixed, formatNumber, formatRelative, setLanguage, t, tx } from '../../shell/src/i18n/index.ts';
+import { formatDate, formatFixed, formatNumber, formatRelative, loadGerman, setLanguage, t, tx } from '../../shell/src/i18n/index.ts';
 import { ERROR_SENTENCES, secretNameText } from '../../shell/src/i18n/errors.ts';
 import { secretNameProblem } from '../src/shared/types.ts';
 import { englishOf, placesOf, scanShell, type Found } from './i18n-scan.ts';
+
+// The German catalog is a file of its own in the page; here it is loaded once, before the first switch to German.
+beforeAll(loadGerman);
 
 const catalog: Record<string, string> = de;
 const scan = scanShell();

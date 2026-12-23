@@ -31,7 +31,7 @@ const STEP_MAX = 8;
 const STEP_MIN = 3;
 const GAP = 8;
 /** Where the person is at the log's end, as Chat.tsx follows it. */
-const AT_END = 48;
+export const AT_END = 48;
 /** With a finger, or where the chat is the whole screen (Chat.tsx): the list, not marks to aim at. */
 const LIST_ONLY = '(pointer: coarse), (max-width: 720px)';
 
@@ -99,12 +99,15 @@ interface ChatTopicsProps {
   atBottom: React.RefObject<boolean>;
   /** After "jump to the newest": the focus to the composer. */
   onNewest: () => void;
+  /** A message to bring into view as soon as the log has it (client.showAnswer), and that it is. */
+  show: string | null;
+  onShown: () => void;
   /** The log. */
   children: React.ReactNode;
 }
 
 /** The log with its marks, or its "Questions" button, and "jump to the newest". */
-export function ChatTopics({ logRef, messages, atBottom, onNewest, children }: ChatTopicsProps) {
+export function ChatTopics({ logRef, messages, atBottom, onNewest, show, onShown, children }: ChatTopicsProps) {
   const topics = useMemo(() => topicsOf(messages), [messages]);
   const marks = topics.filter((topic) => topic.kind !== 'tick');
   // The list's headings: the first mark's, and one after each gap (a tick's gap passes to the next mark).
@@ -214,10 +217,22 @@ export function ChatTopics({ logRef, messages, atBottom, onNewest, children }: C
     const box = log.getBoundingClientRect();
     const scale = box.height ? log.clientHeight / box.height : 1;
     log.scrollTo({ top: log.scrollTop + (target.getBoundingClientRect().top - box.top) * scale - 12, behavior: smooth() });
+    if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
     target.focus({ preventScroll: true });
     target.dataset.flash = '';
     window.setTimeout(() => delete target.dataset.flash, 1200);
   };
+
+  // Asked for from elsewhere: once, when its message is there. One the log no longer has is not waited for.
+  useEffect(() => {
+    if (show === null || messages.length === 0) return;
+    const frame = window.requestAnimationFrame(() => {
+      jump(show);
+      onShown();
+    });
+    return () => window.cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `jump` and `onShown` are this render's
+  }, [show, messages.length > 0]);
 
   const newest = () => {
     const log = logRef.current;

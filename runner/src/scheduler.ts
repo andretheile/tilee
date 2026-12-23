@@ -10,7 +10,11 @@
 // A script with a refresh window (rules/refresh-window.ts) runs at the window's interval during its
 // hours in the account's time zone, which the hub tells, until the script ends the window for the
 // day (endWindow, `bin/board window end`); when it ended is reported with its status and seeded back.
+// A script that fails run after run is reported with how many times in a row and since when, which is
+// seeded back too, so that a restart of the runner does not count anew.
 // Each script gets that zone as BOARD_TIME_ZONE, and the account's language as BOARD_LANGUAGE.
+// When the person enters a secret, the scripts that declare it run at once (secretEntered), in the same
+// queue and within the same limits as the scheduled ones; `retrying` says so in their status meanwhile.
 // A script of a widget whose project lacks a required setting is not started either (the refusal
 // says so, `waits`): that is no failure of the script, and its status keeps no outcome of a run.
 
@@ -53,6 +57,8 @@ interface Record_ {
   messageSaid: Said | null;
   /** Declared secrets that were not set for that run. */
   missing: string[];
+  /** How many runs in a row failed, that one among them, and when the first started; null when that one did not fail or did not start. */
+  failing: { times: number; since: number } | null;
 }
 
 interface Entry {
@@ -61,6 +67,10 @@ interface Entry {
   queued: boolean;
   running: ScriptHandle | null;
   waiters: Array<(result: RunResult) => void>;
+  /** A secret it declares changed since the run that is going began. */
+  outdated: boolean;
+  /** Those who asked for a run since then: the next run answers them. */
+  nextWaiters: Array<(result: RunResult) => void>;
 }
 
 interface SchedulerOptions {
@@ -99,6 +109,12 @@ function tail(text: string, limit = MESSAGE_LIMIT): string {
   return trimmed.length <= limit ? trimmed : trimmed.slice(-limit);
 }
 
+/** The count of failures the hub kept, as it answers it; null when it is none. */
+function failingOf(raw: RefreshState['failing']): Record_['failing'] {
+  const since = raw ? Date.parse(raw.since) : NaN;
+  return raw && Number.isSafeInteger(raw.times) && raw.times > 0 && Number.isFinite(since) ? { times: raw.times, since } : null;
+}
+
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
 
 export class RefreshScheduler {
@@ -119,6 +135,11 @@ export class RefreshScheduler {
   private words = 'en';
   /** When each script last ended its window, kept when a widget disappears for a moment, as its record. */
   private readonly ended = new Map<string, number>();
+  /**
+   * The scripts that run again because the person entered a secret they declare: `due` until that run
+   * starts, `running` until it ends. Kept when a widget disappears for a moment, as its record.
+   */
+  private readonly retries = new Map<string, 'due' | 'running'>();
 
   constructor(opts: SchedulerOptions) {
     this.opts = { ...opts, timeLimitMs: opts.timeLimitMs ?? 60_000, maxConcurrent: opts.maxConcurrent ?? 2 };
@@ -163,7 +184,7 @@ export class RefreshScheduler {
           if (!current.running) this.release(current, entry.error);
         }
       } else {
-        this.entries.set(name, { entry, nextRun: next, queued: false, running: null, waiters: [] });
+        this.entries.set(name, { entry, nextRun: next, queued: false, running: null, waiters: [], outdated: false, nextWaiters: [] });
       }
     }
     if (changed) {
@@ -172,8 +193,9 @@ export class RefreshScheduler {
     }
   }
 
-  /** When a widget that (re)appears should run: now if it never ran with this command, else on its interval. */
+  /** When a widget that (re)appears should run: now if it never ran with this command or is to run again, else on its interval. */
   private firstRun(name: string, spec: RefreshSpec, now: number): number {
+    if (this.retries.get(name) === 'due') return now;
     const record = this.records.get(name);
     if (!record || (record.command !== null && record.command !== spec.command) || record.lastRun === null) return now;
     return Math.max(now, this.after(name, spec, record.lastRun));
@@ -259,6 +281,8 @@ export class RefreshScheduler {
       const ended = s.windowEnded ? Date.parse(s.windowEnded) : NaN;
       if (!this.ended.has(name) && Number.isFinite(ended)) this.ended.set(name, ended);
       if (this.records.has(name)) continue;
+      // The runner stopped before the run a new secret asked for.
+      if (s.retrying) this.retries.set(name, 'due');
       const lastRun = s.lastRun ? Date.parse(s.lastRun) : NaN;
       if (!Number.isFinite(lastRun)) continue;
       const lastSuccess = s.lastSuccess ? Date.parse(s.lastSuccess) : NaN;
@@ -270,6 +294,7 @@ export class RefreshScheduler {
         message: typeof s.message === 'string' ? s.message : '',
         messageSaid: s.messageSaid ?? null,
         missing: s.missingSecrets ?? [],
+        failing: failingOf(s.failing),
       });
       const entry = this.entries.get(name);
       if (entry && !entry.running && !entry.queued && !isProblem(entry.entry)) entry.nextRun = this.firstRun(name, entry.entry, now);
@@ -316,16 +341,19 @@ export class RefreshScheduler {
 
   /** Answers everyone waiting for a run that will not happen. */
   private release(entry: Entry, message: string): void {
-    for (const resolve of entry.waiters.splice(0)) resolve({ ok: false, message });
+    for (const resolve of [...entry.waiters.splice(0), ...entry.nextWaiters.splice(0)]) resolve({ ok: false, message });
   }
 
-  /** Runs a widget's script now (a `refresh` trigger). Joins a run that is already going. */
+  /**
+   * Runs a widget's script now (a `refresh` trigger). Joins a run that is already going, unless a
+   * secret it declares changed since that one began: then it runs once more after it.
+   */
   runNow(name: string): Promise<RunResult> {
     const entry = this.entries.get(name);
     if (this.stopped) return Promise.resolve({ ok: false, message: 'the runner is shutting down' });
     if (!entry) return Promise.resolve({ ok: false, message: `widget "${name}" has no refresh script` });
     if (isProblem(entry.entry)) return Promise.resolve({ ok: false, message: entry.entry.error });
-    const result = new Promise<RunResult>((resolve) => entry.waiters.push(resolve));
+    const result = new Promise<RunResult>((resolve) => (entry.running && entry.outdated ? entry.nextWaiters : entry.waiters).push(resolve));
     if (!entry.running) {
       if (entry.queued) this.unqueue(name, entry);
       entry.queued = true;
@@ -333,6 +361,32 @@ export class RefreshScheduler {
       this.pump();
     }
     return result;
+  }
+
+  /** The values of these secrets changed, whoever stored them: a run that is going may have the ones from before. */
+  secretsChanged(names: readonly string[]): void {
+    for (const entry of this.entries.values()) {
+      if (entry.running && !isProblem(entry.entry) && entry.entry.secrets.some((s) => names.includes(s))) entry.outdated = true;
+    }
+  }
+
+  /**
+   * The person entered the secret `name`: every script that declares it is due now. One that is
+   * running got the values from before, and runs once more when it has ended.
+   */
+  secretEntered(name: string): void {
+    if (this.stopped) return;
+    const now = Date.now();
+    let changed = false;
+    for (const [widget, entry] of this.entries) {
+      if (isProblem(entry.entry) || !entry.entry.secrets.includes(name)) continue;
+      this.retries.set(widget, 'due');
+      if (!entry.running) entry.nextRun = now;
+      changed = true;
+    }
+    if (!changed) return;
+    this.opts.onStatus();
+    this.tick();
   }
 
   status(): Record<string, RefreshState> {
@@ -361,6 +415,8 @@ export class RefreshScheduler {
         ...(same && record.messageSaid ? { messageSaid: record.messageSaid } : {}),
         ...(same && record.missing.length ? { missingSecrets: record.missing } : {}),
         ...(ended !== undefined ? { windowEnded: new Date(ended).toISOString() } : {}),
+        ...(same && record.failing ? { failing: { times: record.failing.times, since: new Date(record.failing.since).toISOString() } } : {}),
+        ...(this.retries.has(name) ? { retrying: true } : {}),
       };
     }
     return out;
@@ -424,6 +480,8 @@ export class RefreshScheduler {
     const store = this.opts.secrets;
     const startedAt = Date.now();
     this.running += 1;
+    entry.outdated = false;
+    if (this.retries.has(name)) this.retries.set(name, 'running');
     let timedOut = false;
     let stopRequested = false;
     let child: ScriptHandle | null = null;
@@ -492,26 +550,31 @@ export class RefreshScheduler {
         message = stderr ? (timedOut ? tail(`${stderr}\n(${reason.text})`) : stderr) : reason.text;
         if (!stderr) messageSaid = reason.said;
       }
-      const previous = this.records.get(name);
+      const last = this.records.get(name);
+      const previous = last && (last.command === spec.command || last.command === null) ? last : null;
       const record: Record_ = {
         command: spec.command,
         lastRun: startedAt,
-        lastSuccess: ok ? startedAt : previous && (previous.command === spec.command || previous.command === null) ? previous.lastSuccess : null,
+        lastSuccess: ok ? startedAt : (previous?.lastSuccess ?? null),
         // A script that waits for the person did not run: no outcome, so no failure of it.
         ok: waiting ? null : ok,
         message,
         messageSaid,
         missing,
+        // A script that was not started did not fail, whatever kept it.
+        failing: ok || refused ? null : { times: (previous?.failing?.times ?? 0) + 1, since: previous?.failing?.since ?? startedAt },
       };
       this.records.set(name, record);
       this.running -= 1;
       entry.running = null;
+      if (this.retries.get(name) === 'running') this.retries.delete(name);
       // The schedule follows the start time; a run that overran its slot waits a full interval.
       const current = entry.entry;
       if (!isProblem(current)) {
         const next = this.after(name, current, startedAt);
         entry.nextRun = next > finishedAt ? next : this.after(name, current, finishedAt);
         if (current.command !== spec.command) entry.nextRun = finishedAt; // settings changed while it ran
+        if (this.retries.get(name) === 'due') entry.nextRun = finishedAt; // a secret was entered while it ran
       }
       const fields = { widget: name, ok, ms: finishedAt - startedAt, nextRun: iso(entry.nextRun) ?? undefined, missingSecrets: missing.join(',') || undefined };
       if (ok) log.info('refresh.done', fields);
@@ -522,6 +585,15 @@ export class RefreshScheduler {
         : { ok, message, ...(messageSaid ? { messageSaid } : {}) };
       const waiters = entry.waiters.splice(0);
       for (const resolve of waiters) resolve(answer);
+      if (entry.nextWaiters.length) {
+        if (this.stopped) this.release(entry, 'the runner is shutting down');
+        else if (this.entries.get(name) !== entry || isProblem(entry.entry)) this.release(entry, `widget "${name}" no longer has a refresh script`);
+        else {
+          entry.waiters.push(...entry.nextWaiters.splice(0));
+          entry.queued = true;
+          this.queue.unshift(name);
+        }
+      }
       if (this.stopped) return exit;
       this.opts.onStatus();
       this.tick();

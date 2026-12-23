@@ -1,6 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   DEFAULT_THEME,
+  STYLE_LOOKS,
+  lookTones,
   themeCssVariables,
   TILE_BACKDROP,
   withAlpha,
@@ -9,6 +11,7 @@ import {
 } from '@tilee/hub/shared';
 import { formatDate, formatRelative, t } from './i18n/index.ts';
 import { drawnTheme, still } from './lite.ts';
+import { lookFonts } from './looks/fonts.ts';
 
 // --- theme --------------------------------------------------------------------------------
 
@@ -20,12 +23,14 @@ function subscribeDark(callback: () => void): () => void {
   return () => media.removeEventListener('change', callback);
 }
 
+export const prefersDark = (): boolean => window.matchMedia(darkQuery).matches;
+
 /** Theme tokens for theme.json as this device draws them (lite.ts), following the system colour scheme when the mode is `auto`. */
 export function useThemeTokens(theme: ThemeFile | undefined): ThemeTokens {
-  const prefersDark = useSyncExternalStore(subscribeDark, () => window.matchMedia(darkQuery).matches);
+  const dark = useSyncExternalStore(subscribeDark, prefersDark);
   const key = JSON.stringify(theme ?? DEFAULT_THEME);
   // Keyed on content: a board refresh with an unchanged theme must not restyle every widget.
-  return useMemo(() => drawnTheme(JSON.parse(key) as ThemeFile, prefersDark), [key, prefersDark]);
+  return useMemo(() => drawnTheme(JSON.parse(key) as ThemeFile, dark), [key, dark]);
 }
 
 /**
@@ -36,6 +41,12 @@ export function useThemeTokens(theme: ThemeFile | undefined): ThemeTokens {
  */
 let revealUntil = 0;
 const REVEAL_WITHIN_MS = 1000;
+
+/** Puts the newest look on the root. A transition calls it a moment later, when the look may have changed again. */
+let applyNewest: () => void = () => {};
+
+/** The variables a look has set on the root besides the board's own (lookTones), to take away with it. */
+let tonesSet: readonly string[] = [];
 
 export function revealNextLook(): void {
   revealUntil = performance.now() + REVEAL_WITHIN_MS;
@@ -51,20 +62,28 @@ export function revealNextLook(): void {
  * on this page animates with the View Transitions API where the browser has it and the page is not
  * still (lite.ts); nothing else does. `standard` says that the tokens are the standard look's, shown
  * because no board's look is there (`data-standard` on the root), so that a page opened next keeps
- * the standard look whole (StandardLookUnlessBoard).
+ * the standard look whole (StandardLookUnlessBoard). The look's fonts, where it brings any, are
+ * loaded now; until they are there its text shows in the next font of the stack.
  */
 export function useApplyTheme(tokens: ThemeTokens, known = true, standard = false): void {
+  useEffect(() => void lookFonts(tokens.style), [tokens.style]);
   useLayoutEffect(() => {
     const root = document.documentElement;
     const prevKey = root.dataset.themeKey;
     // A colour plate shows in the page colour; its name is not among the tokens.
-    const nextKey = `${tokens.mode}:${tokens.style}:${tokens.bg}`;
+    const nextKey = `${tokens.mode}:${tokens.style}:${tokens.variant ?? ''}:${tokens.bg}`;
     const apply = () => {
       for (const [name, value] of Object.entries(themeCssVariables(tokens))) root.style.setProperty(name, value);
+      const tones = lookTones(tokens);
+      for (const name of tonesSet) if (!(name in tones)) root.style.removeProperty(name);
+      for (const [name, value] of Object.entries(tones)) root.style.setProperty(name, value);
+      tonesSet = Object.keys(tones);
       root.style.colorScheme = tokens.mode;
       root.dataset.mode = tokens.mode;
       root.dataset.density = tokens.density;
       root.dataset.style = tokens.style;
+      if (tokens.variant) root.dataset.variant = tokens.variant;
+      else delete root.dataset.variant;
       root.dataset.fontSize = tokens.fontSize;
       root.dataset.themeKey = nextKey;
       if (standard) root.dataset.standard = '';
@@ -72,6 +91,9 @@ export function useApplyTheme(tokens: ThemeTokens, known = true, standard = fals
       if (known) delete root.dataset.look;
       else root.dataset.look = 'pending';
       root.style.setProperty('--fs', String(tokens.zoom));
+      const { gap } = STYLE_LOOKS[tokens.style];
+      if (gap === undefined) root.style.removeProperty('--grid-gap');
+      else root.style.setProperty('--grid-gap', `${gap}px`);
       if (tokens.tileOpacity < 1) {
         root.dataset.translucent = '';
         root.style.setProperty('--tile-fill', withAlpha(tokens.surface, tokens.tileOpacity));
@@ -83,12 +105,13 @@ export function useApplyTheme(tokens: ThemeTokens, known = true, standard = fals
       }
     };
 
+    applyNewest = apply;
     const asked = performance.now() < revealUntil;
     revealUntil = 0;
     const startViewTransition = (document as Document & { startViewTransition?: (cb: () => void) => unknown }).startViewTransition;
     if (asked && known && prevKey && prevKey !== nextKey && !still() && typeof startViewTransition === 'function') {
       try {
-        startViewTransition.call(document, apply);
+        startViewTransition.call(document, () => applyNewest());
         return;
       } catch {
         // Fall through to synchronous update when a transition cannot start.
@@ -113,6 +136,19 @@ function subscribePath(callback: () => void): () => void {
 
 export function usePath(): string {
   return useSyncExternalStore(subscribePath, () => window.location.pathname);
+}
+
+/** Whether the window meets a media query, now and whenever that changes. */
+export function useMedia(query: string): boolean {
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const media = window.matchMedia(query);
+      media.addEventListener('change', onChange);
+      return () => media.removeEventListener('change', onChange);
+    },
+    [query],
+  );
+  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches);
 }
 
 /** The address's query (`?full`), which the page reads besides its path. */
@@ -272,14 +308,18 @@ export function useReveal(ref: React.RefObject<HTMLElement | null>, active: bool
  * bottom of the screen, as from a tile low on a phone, it opens above the button (`at.above` is the
  * button's top) or as high as the screen lets it, so that all of it can be reached.
  */
-export function useOnScreen(ref: React.RefObject<HTMLElement | null>, at: { top: number; above: number }): void {
+export function useOnScreen(ref: React.RefObject<HTMLElement | null>, at: { top: number; above: number; right?: number }): void {
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const height = element.getBoundingClientRect().height;
+    const { height, width } = element.getBoundingClientRect();
+    // With larger text the popover is zoomed, and its own pixels with it.
+    const zoom = Number(getComputedStyle(element).zoom) || 1;
     const bottom = window.innerHeight - 8;
     const top = at.top + height <= bottom ? at.top : Math.max(8, Math.min(at.above - 6 - height, bottom - height));
-    element.style.top = `${top}px`;
+    element.style.top = `${top / zoom}px`;
+    // Its right edge is the button's: from a button near the screen's start it moves in from the left edge.
+    if (at.right !== undefined) element.style.right = `${Math.max(8, Math.min(at.right, window.innerWidth - 8 - width)) / zoom}px`;
   }, [ref, at]);
 }
 

@@ -17,6 +17,7 @@
 // the database (db.ts), keeps the allowance for the file space and the database (usage.ts), and
 // runs a widget's jobs when the user starts them (jobs.ts).
 
+import { localDate } from '@tilee/rules/wall-clock';
 import path from 'node:path';
 import { answer, failure, plain, say, type Sentence } from './said.ts';
 import { AgentAccess, DEFAULT_ACCESS_TIMINGS, systemClock, type AccessTimings, type Clock } from './access.ts';
@@ -26,7 +27,7 @@ import { AgentMonitor } from './agents-report.ts';
 import { BoardEditor, DEFAULT_EDIT_TIMINGS, NO_RUNS, type EditTimings } from './board-edit.ts';
 import { commandRunner, type CommandPlace } from './agents/common.ts';
 import { BoardSocket, place, type ScriptPlace } from './board-socket.ts';
-import { AGENT_USER, BINARY_USER, IMAGE_GIT, plainExec, plainSpawn, type Exec, type ExecUser } from './exec.ts';
+import { AGENT_USER, BINARY_USER, IMAGE_GIT, plainExec, plainSpawn, type Exec, type ExecUser, type Spawner } from './exec.ts';
 import type { Adapter, AgentName, RunCommand } from './agents/types.ts';
 import { isAgentName } from './agents/types.ts';
 import { Chat } from './chat.ts';
@@ -34,9 +35,12 @@ import { AgentChecks, type CheckTimings } from './check.ts';
 import { ConnectSession, DEFAULT_CONNECT_TIMINGS, type ConnectTimings } from './connect.ts';
 import { NO_DATABASE, type Database } from './db.ts';
 import { Jobs, type JobTimings, type ProjectPlace } from './jobs.ts';
+import { NotesLook } from './notes-look.ts';
+import { Notes } from './notes.ts';
 import { TablesAndKept } from './tables-and-kept.ts';
 import { buildExport, exportBody, exportFailedBody } from './export.ts';
 import { Allowance, walkFiles, type AllowanceTimings, type FilesMeasure } from './usage.ts';
+import { Intakes } from './intake.ts';
 import { IMAGE_UPLOAD, Uploads } from './uploads.ts';
 import type { Git } from './git.ts';
 import { HubError, TriggerStream, answerTrigger, postAnswer, takeTrigger, type ConnectStep, type HubClient, type LoginStep, type Trigger, type TriggerResult } from './hub.ts';
@@ -52,7 +56,7 @@ import { withoutRunnerKeys, type Launch, type ScriptSlot } from './process.ts';
 import { offerInFolder, prepareCopy } from './offers.ts';
 import { restore, restoreWidget } from './restore.ts';
 import { foldersInBoard } from './folders.ts';
-import { checkTile, parseTake, parseUpdate, parseUpdateCheck, takeEntry, updateEntry } from './take.ts';
+import { checkTile, parseTake, parseUpdate, parseUpdateCheck, takeEntry, takeMemoryTile, updateEntry } from './take.ts';
 import { parsePlaybookSet, setPlaybook } from './playbooks.ts';
 import { parsePublishedSite, parsePublishedWidget, parsePublishTrigger, PUBLISH_SITE_MAX_BYTES, PUBLISH_WIDGET_MAX_BYTES, publishedBy, publishWidget, type PublishResult } from './publish.ts';
 import { publishSite } from './site-publish.ts';
@@ -200,6 +204,8 @@ export interface RunnerOptions {
    * (whose key it is encrypted for), the runner keeps no mail.
    */
   mail?: Pick<MailOptions, 'file' | 'withoutUsers' | 'python' | 'testHosts' | 'ca' | 'lookup' | 'closed' | 'bounds'>;
+  /** For tests on one machine: a stand-in for the helper of a tile's reader, started as the runner (intake.ts). Without separate users no tile reads a file. */
+  intake?: { spawner: Spawner; command: string; args?: readonly string[] };
   /** The workspace's database; without it there is none. */
   database?: Database;
   /**
@@ -240,16 +246,16 @@ export interface RunnerOptions {
 
 const NO_AGENTS: TriggerResult = { ok: false, message: 'agents are not set up in this runner' };
 /** Triggers answered on paths of their own, never with POST /api/workspace/triggers/:id/result. */
-const OWN_ANSWER: ReadonlySet<string> = new Set(['db-query', 'db-info', 'job-start', 'job-stop', 'publish', 'project-apply', 'project-remove', 'project-settings', 'export', ...TablesAndKept.OWN_ANSWER]);
+const OWN_ANSWER: ReadonlySet<string> = new Set(['db-query', 'db-info', 'job-start', 'job-stop', 'publish', 'project-apply', 'project-remove', 'project-settings', 'export', 'intake', ...Notes.TRIGGERS, ...TablesAndKept.OWN_ANSWER]);
 /**
  * What only reads or sets something for later (a widget's query, the
  * database's view, the agents' access, a pause). The hub sends these to a connected runner whatever
  * its state, without waking it, so after a yes to `sleep` they neither end its readiness nor start
  * its schedules; everything else reaches it only once the hub has kept it awake, and is work.
  */
-const QUIET: ReadonlySet<string> = new Set(['db-query', 'db-info', 'access-set', 'pause', 'resume', 'export', 'project-settings', ...TablesAndKept.QUIET]);
+const QUIET: ReadonlySet<string> = new Set(['db-query', 'db-info', 'access-set', 'pause', 'resume', 'export', 'project-settings', ...Notes.QUERIES, ...TablesAndKept.QUIET]);
 /** A query, whoever asks it, is no reason to say no to `sleep`; nor is reading the board's files for a download. */
-const QUERIES: ReadonlySet<string> = new Set(['db-query', 'db-info', 'export', ...TablesAndKept.QUERIES]);
+const QUERIES: ReadonlySet<string> = new Set(['db-query', 'db-info', 'export', ...Notes.QUERIES, ...TablesAndKept.QUERIES]);
 const NO_SECRETS: TriggerResult = { ok: false, message: 'secrets are not set up in this runner' };
 const NO_MAIL: TriggerResult = answer(false, say('mail.not_set_up'));
 
@@ -312,8 +318,11 @@ export class Runner {
   private readonly jobProcesses = new Map<number, string>();
   private readonly database: Database;
   private readonly allowance: Allowance | null;
+  /** The tiles' own readers of files (intake.ts). */
+  private readonly intakes: Intakes;
   /** The tables an assistant may write, and the kept originals. */
   private readonly tablesAndKept: TablesAndKept;
+  private readonly notes: Notes;
   private readonly jobs: Jobs;
   /** Projects that exist as repositories, at the commits of the hub's record. */
   private readonly projects: ProjectManager;
@@ -363,6 +372,7 @@ export class Runner {
           spawner: this.exec.ids?.imap !== undefined ? this.exec.spawner('imap') : null,
           log: this.log,
           onChange: () => this.uploads.mark('mailbox'),
+          files: () => this.uploadsFor(opts),
         })
       : null;
     const database = this.database;
@@ -389,6 +399,14 @@ export class Runner {
         })
       : null;
     this.tablesAndKept = new TablesAndKept({ database, allowance: this.allowance, exec: this.exec, filesDir: opts.allowance?.filesDir ?? null, workspaceDir: this.dir, hub: this.hub, log: this.log });
+    const notesFiles = this.exec.memoryFiles(this.dir);
+    this.notes = new Notes({
+      files: notesFiles,
+      betweenRuns: (write) => (this.chat ? this.chat.betweenRuns(write) : write()),
+      today: () => localDate(Date.now(), this.scheduler.timeZone),
+      hub: this.hub,
+      log: this.log,
+    });
     database.onStateChange?.((state) => {
       if (state.state === 'ready' || state.state === 'absent' || state.state === 'failed') {
         void this.allowance?.refreshDatabase();
@@ -397,13 +415,19 @@ export class Runner {
     this.scriptEnv = opts.scriptEnv ?? process.env;
     // A changed secret is reported, and both snapshots are checked again: a widget file that holds a
     // value is left out of them.
-    this.store?.onChange(() => {
+    this.store?.onChange((names) => {
+      this.scheduler.secretsChanged(names);
       this.uploads.mark('secrets');
       this.uploads.mark('draft');
       this.uploads.mark('published');
       this.uploads.mark('tile-runs');
       // A prepared copy that holds a value goes up redacted, with a fault.
       this.uploads.mark('offers');
+    });
+    // The tiles that declare it load their data now, not at their next scheduled run. A secret that
+    // reads a repository is given to no script (scriptSecrets).
+    this.store?.onEntered((name) => {
+      if (!this.projects.fetchSecretNames().has(name)) this.scheduler.secretEntered(name);
     });
     const store = this.store;
     // Each project runs as a user of its own; a runner without them keeps none.
@@ -509,6 +533,7 @@ export class Runner {
           redact: store ? (text) => store.redact(text) : undefined,
           startAtEnd: store ? (text) => store.startAtEnd(text) : undefined,
           uploads: this.uploadsFor(opts),
+          notesLook: new NotesLook({ files: notesFiles, stateFile: `${this.agents.stateDir}/notes-look.json` }),
         })
       : null;
     const chat = this.chat;
@@ -666,6 +691,18 @@ export class Runner {
       onGitChange: () => void this.headCheck.request(),
     });
     this.sitesWatcher = new SitesWatcher(this.dir, () => this.uploads.mark('sites'));
+    // Fenced as `intake`, or not at all: a runner without that user reads no file for a tile.
+    this.intakes = new Intakes({
+      dir: this.dir,
+      repo: this.git.files,
+      spawner: this.exec.ids?.intake !== undefined ? this.exec.spawner('intake') : (opts.intake?.spawner ?? null),
+      ...(opts.intake?.command ? { command: opts.intake.command, args: opts.intake.args ?? [] } : {}),
+      hub: this.hub,
+      uploads: this.uploadsFor(opts),
+      account: () => ({ timeZone: this.scheduler.timeZone, language: this.scheduler.language }),
+      log: this.log,
+    });
+    if (this.intakes.able) this.hub.knows.add('intake');
     this.socket = new BoardSocket({
       listen: opts.socket?.listen ?? null,
       listenFd: opts.socket?.listenFd ?? null,
@@ -679,6 +716,7 @@ export class Runner {
       ...this.tablesAndKept.socket(),
       ensureDatabase: () => this.ensureDatabase(),
       endWindow: (widget) => this.scheduler.endWindow(widget),
+      intake: (run, body) => this.intakes.ask(run, body),
       ...(this.mail ? { mail: { ask: (peer, placement, body) => this.mail!.ask(peer, placement, body), connections: (peer, placement) => this.mail!.connections(peer, placement) } } : {}),
       log: this.log,
     });
@@ -740,6 +778,9 @@ export class Runner {
         this.preparing = false;
       }
     }
+    // No run is going: every set of notes is closed, also one that a run had open when the container
+    // was stopped, and what lies in memory/ from before there were sets moves into the board's.
+    await this.chat?.closeNotes();
     await this.socket.start();
     this.allowance?.start();
     this.tablesAndKept.start();
@@ -978,6 +1019,17 @@ export class Runner {
       await this.afterLibraryWrite({ headCheck: true, schedules: true });
     }
     return { ok: result.ok, message: result.message, ...(result.messageSaid ? { messageSaid: result.messageSaid } : {}), ...(result.widget ? { widget: result.widget } : {}) };
+  }
+
+  /** `memory-tile`: the tile of what the assistant knows, written and committed as a take is. */
+  private async takeMemory(trigger: Trigger): Promise<TriggerResult> {
+    await this.editor.flush();
+    const { commit, ...result } = await this.asLibraryWriter(() => takeMemoryTile(this.git, trigger));
+    if (result.ok) {
+      this.log.info('take.memory', { widget: result.widget, commit: commit?.slice(0, 7) });
+      await this.afterLibraryWrite({ headCheck: true, schedules: false });
+    }
+    return result;
   }
 
   /** `library-update-check`: the facts of a taken tile as it is now, for the update's dialog; nothing is written. */
@@ -1267,6 +1319,9 @@ export class Runner {
         case 'library-take':
           result = await this.take(trigger);
           break;
+        case 'memory-tile':
+          result = await this.takeMemory(trigger);
+          break;
         case 'library-update-check':
           result = await this.checkUpdate(trigger);
           break;
@@ -1291,8 +1346,11 @@ export class Runner {
         case 'export':
           result = await this.exportFiles(trigger.id);
           break;
+        case 'intake':
+          result = await this.intakes.trigger(trigger);
+          break;
         default:
-          result = TablesAndKept.TRIGGERS.has(trigger.type) ? await this.tablesAndKept.trigger(trigger) : { ok: false, message: `unknown trigger type "${String(trigger.type)}"` };
+          result = Notes.TRIGGERS.has(trigger.type) ? await this.notes.trigger(trigger) : TablesAndKept.TRIGGERS.has(trigger.type) ? await this.tablesAndKept.trigger(trigger) : { ok: false, message: `unknown trigger type "${String(trigger.type)}"` };
       }
     } catch (error) {
       result = { ok: false, message: errorText(error) };

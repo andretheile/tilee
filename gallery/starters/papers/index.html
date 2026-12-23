@@ -7,26 +7,25 @@
   html, body { margin: 0; height: 100%; }
   body {
     position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
-    padding: var(--board-gap, 16px);
+    padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px);
   }
 
   /* What matters most, in one line: the paper to renew next, with its state first. */
   .top { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
   .lead { flex: 1; min-width: 0; }
-  .headline { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: clamp(14px, 5vmin, 17px); font-weight: 650; }
+  .headline { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
   .headline .what { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sub { color: var(--board-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .chip { flex: none; padding: 1px 8px; font-size: var(--t-xs); background: color-mix(in srgb, var(--board-success) 16%, var(--board-surface)); }
-  .renew .chip { background: color-mix(in srgb, var(--board-warning) 22%, var(--board-surface)); }
-  .expired .chip { background: var(--board-danger); color: var(--board-surface); }
+  .chip { flex: none; }
+  .chip:not(.t-warn, .t-urgent) { background: color-mix(in srgb, var(--board-success) 16%, var(--board-surface)); }
   /* The smallest tile: one short sentence, with a dot in the state's colour. */
   .tiny { display: none; flex: none; margin: 0; font-size: var(--t-l); font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tiny::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; vertical-align: 1px; background: var(--board-success); }
-  .tiny.renew::before { background: var(--board-warning); }
-  .tiny.expired::before { background: var(--board-danger); }
+  .tiny:is(.renew, .soon)::before { background: var(--board-warning); }
+  .tiny:is(.urgent, .expired)::before { background: var(--board-danger); }
   .add {
     flex: none; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; cursor: pointer;
-    border: 1px solid var(--board-border); border-radius: 50%; background: var(--board-surface);
+    border: 1px solid var(--board-border); border-radius: var(--t-pill, 50%); background: var(--board-surface);
   }
   .add:hover { border-color: var(--board-accent); }
   .add svg { width: 14px; height: 14px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
@@ -37,13 +36,13 @@
   .track { stroke: var(--board-border); stroke-width: 2; stroke-linecap: round; }
   .tick { fill: var(--board-muted); font-size: 10px; }
   .dot { fill: var(--board-accent); stroke: var(--board-surface); stroke-width: 2; }
-  .dot.renew { fill: var(--board-warning); }
-  .dot.expired { fill: var(--board-danger); }
+  .dot:is(.renew, .soon) { fill: var(--board-warning); }
+  .dot:is(.urgent, .expired) { fill: var(--board-danger); }
   .now { fill: var(--board-fg); }
 
   ul { list-style: none; margin: 0 -6px; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
   li + li { border-top: 1px solid var(--board-border); }
-  /* The cover: what to do first, and the next three papers to run out, to read; opened, every paper,
+  /* The cover: what to do first, and the next papers to run out, as many as fit, to read; opened, every paper,
      each a button to change it, and the button to add one. */
   #first { flex: none; overflow: visible; }
   .more { flex: none; margin: 0; font-size: var(--t-s); }
@@ -55,13 +54,13 @@
   button.row:hover { background: color-mix(in srgb, var(--board-fg) 5%, var(--board-surface)); }
   div.row { cursor: default; }
   .icon { width: 22px; height: 22px; fill: none; stroke: var(--board-muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-  li.renew .icon { stroke: var(--board-warning); }
-  li.expired .icon { stroke: var(--board-danger); }
+  li:is(.renew, .soon) .icon { stroke: var(--board-warning); }
+  li:is(.urgent, .expired) .icon { stroke: var(--board-danger); }
   .text { min-width: 0; }
   .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .who { color: var(--board-muted); font-weight: 400; }
   .state { color: var(--board-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  li.renew .state, li.expired .state { color: var(--board-fg); }
+  li:is(.renew, .soon, .urgent, .expired) .state { color: var(--board-fg); }
   .date { text-align: right; white-space: nowrap; }
 
   .empty .pill { justify-self: center; margin-top: 6px; }
@@ -107,7 +106,7 @@
 <body>
 <div class="top">
   <div class="lead" id="lead">
-    <div class="headline" id="headline"></div>
+    <div class="headline t-lead" id="headline"></div>
     <div class="sub" id="sub"></div>
   </div>
   <button class="add t-detail" id="add" type="button" aria-label="{{t.add}}" title="{{t.add}}"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2v10M2 7h10"/></svg></button>
@@ -176,7 +175,6 @@
   const T = /*STRINGS*/{};   // this page's words, in the page's language (the hub fills them in from the strings block)
   const KINDS = ['passport', 'id', 'car', 'health', 'card', 'other'];
   const $ = (id) => document.getElementById(id);
-  const FIRST = 3;   // papers the cover shows; the opened tile shows them all
   const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values[key] ?? ''));
   const plural = (text, n) => {
     const [one, other = one] = text.split('|');
@@ -213,6 +211,13 @@
     return ahead && ahead.unit === 'months' ? addMonths(expires, -n) : addDays(expires, -7 * n);
   }
 
+  // One rule for a day by which to act, the same in Contracts, Warranties and Papers, so that a nearer
+  // day is never marked less than a later one: from 30 days before it, and strongly in its last 7. A
+  // paper is marked from the day renewing should start, too, which is a day to act on however far its end.
+  const SOON_DAYS = 30;
+  const URGENT_DAYS = 7;
+  const mark = (days) => (days <= URGENT_DAYS ? 'urgent' : days <= SOON_DAYS ? 'soon' : '');
+
   /** Where a paper stands on `day`: { state: "fine" | "renew" | "expired" | "nodate", expires?, renewFrom? }. */
   function standing(p, day) {
     const expires = lastDay(p);
@@ -220,6 +225,12 @@
     const from = renewFrom(expires, p.renewAhead);
     const state = day > expires ? 'expired' : day >= from ? 'renew' : 'fine';
     return { state, expires, renewFrom: from };
+  }
+
+  /** The classes of a paper's row, dot and headline: its state, and the mark of a last day that is near. */
+  function classes(s, day) {
+    const near = s.state === 'fine' || s.state === 'renew' ? mark(toDays(s.expires) - toDays(day)) : '';
+    return near ? `${s.state} ${near}` : s.state;
   }
 
   // ------------------------------------------------------------ data
@@ -256,7 +267,7 @@
     const latest = localDay(day, AHEAD_DAYS);
     const lines = rows
       .filter((r) => r.s.state === 'renew' || r.s.state === 'fine')
-      .map((r) => ({ text: plainLine(fill(T.nowRenew, { name: nameWho(r.p) })), from: localDay(r.s.renewFrom), until: localDay(r.s.expires, 1) }))
+      .map((r) => ({ text: plainLine(fill(T.nowRenew, { name: nameWho(r.p) })), from: localDay(r.s.renewFrom), until: localDay(r.s.expires, 1), due: r.s.renewFrom }))
       .map((line) => ({ ...line, until: line.until > latest ? latest : line.until }))
       .filter((line) => line.from < line.until)
       .slice(0, LINES);
@@ -292,7 +303,7 @@
   /** One paper; a button that opens it in the form, but on the cover (`cover`) only to read. */
   function rowFor(p, s, day, cover = false) {
     const li = document.createElement('li');
-    li.className = s.state;
+    li.className = classes(s, day);
     const row = document.createElement(board.readOnly || cover ? 'div' : 'button');
     row.className = 'row';
     row.dataset.id = p.id;
@@ -363,7 +374,7 @@
       if (s.state === 'nodate') continue;
       const d = Math.max(start, Math.min(end, toDays(s.expires)));
       if (toDays(s.expires) > end) continue;
-      const dot = el('circle', { class: `dot ${s.state}`, cx: x(d), cy: 9, r: 5.5 });
+      const dot = el('circle', { class: `dot ${classes(s, day)}`, cx: x(d), cy: 9, r: 5.5 });
       dot.append(el('title', {}, `${nameWho(p)}: ${dateText(s.expires, p.monthOnly)}`));
       svg.append(dot);
     }
@@ -382,17 +393,20 @@
     const first = rows.find((r) => r.s.state === 'expired') || rows.find((r) => r.s.state === 'renew') || rows.find((r) => r.s.state === 'fine');
     $('headline').replaceChildren();
     $('sub').textContent = '';
-    $('lead').className = `lead ${first ? first.s.state : ''}`;
+    $('lead').className = `lead ${first ? classes(first.s, day) : ''}`;
     if (first) {
       const chip = document.createElement('span');
-      chip.className = 'chip t-chip';
-      chip.textContent = CHIP[first.s.state];
+      const state = classes(first.s, day);
+      chip.className = `chip t-chip ${/urgent|expired/.test(state) ? 't-urgent' : /soon|renew/.test(state) ? 't-warn' : ''}`;
+      const left = toDays(first.s.expires) - toDays(day);
+      // One that is still valid but runs out soon says when, not "Valid".
+      chip.textContent = first.s.state === 'fine' && mark(left) ? span(left) : CHIP[first.s.state];
       const what = document.createElement('span');
       what.className = 'what';
       what.textContent = nameWho(first.p);
       $('headline').append(chip, what);
-      $('tiny').className = `tiny ${first.s.state}`;
-      $('tiny').textContent = fill({ renew: T.tinyRenew, expired: T.tinyExpired, fine: T.tinyFine }[first.s.state], { name: first.p.name, when: span(toDays(first.s.expires) - toDays(day)) });
+      $('tiny').className = `tiny ${classes(first.s, day)}`;
+      $('tiny').textContent = fill({ renew: T.tinyRenew, expired: T.tinyExpired, fine: T.tinyFine }[first.s.state], { name: first.p.name, when: span(left) });
       const when = dateText(first.s.expires, first.p.monthOnly || /^\d{4}-\d{2}$/.test(first.p.expires));
       $('sub').textContent = first.s.state === 'renew'
         ? fill(T.subRenew, { date: when, takes: aheadText(first.p.renewAhead) })
@@ -401,10 +415,11 @@
       $('headline').textContent = T.noDate;
     }
     const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : undefined;
-    $('first').replaceChildren(...rows.slice(0, FIRST).map((r) => rowFor(r.p, r.s, day, true)));
     $('first').hidden = rows.length === 0;
-    $('more').hidden = rows.length <= FIRST;
-    $('more').textContent = fill(T.more, { n: rows.length - FIRST });
+    board.fitRows($('first'), rows, (r) => rowFor(r.p, r.s, day, true), (n) => {
+      $('more').hidden = n === 0;
+      $('more').textContent = fill(T.more, { n });
+    });
     $('list').replaceChildren(...rows.map((r) => rowFor(r.p, r.s, day)));
     focusRow(focusNext ?? focused);
     $('list').hidden = rows.length === 0;

@@ -53,11 +53,27 @@ describe('bin/board check and the extended theme', () => {
     // The Atelier look: the style, a colour plate, its font and its gradients.
     expect(await check({ version: 1, style: 'atelier', palette: 'sage', font: 'atelier', background: { kind: 'gradient', preset: 'travertine' } })).toEqual([]);
     for (const palette of ['travertine', 'alabaster', 'linen', 'sage', 'slate', 'clay']) expect(await check({ style: 'clean', palette })).toEqual([]);
+    // A look adjusted: one of its variants, Today on a card, the chat floating. Without a style it is the standard look's.
+    expect(await check({ version: 1, style: 'day', variant: 'paper', today: 'card', chat: 'float' })).toEqual([]);
+    expect(await check({ version: 1, variant: 'neon', today: 'headline', chat: 'bar' })).toEqual([]);
+    expect(await check({ version: 1, style: 'terminal', variant: 'amber' })).toEqual([]);
+    for (const pattern of ['arches', 'leaves', 'diamonds', 'checks', 'none']) expect(await check({ style: 'glaze', pattern })).toEqual([]);
+    // A style this workspace does not know yet may have variants it does not know.
+    expect((await check({ version: 1, style: 'glitter', variant: 'gold' })).join()).not.toContain('variant');
   });
 
   it('reports wrong values as errors and fields that do nothing as warnings', { timeout: MANY_PROCESSES_MS }, async () => {
     const cases: Array<[unknown, string]> = [
-      [{ style: 'glitter' }, 'error    theme.json  "style" must be one of "calm", "atelier", "clean", "paper", "contrast", "soft", "neon"'],
+      // A name the board may know before this workspace does is no mistake; what can be no name is.
+      [{ style: 'glitter' }, 'warning  theme.json  "style" is "glitter", which this workspace does not know yet. A style chosen on the board page is right as it stands: leave it.'],
+      [{ style: '#c44628' }, 'error    theme.json  "style" must be one of "day", "glaze", "leaf", "lines", "terminal", "calm", "atelier", "clean", "paper", "contrast", "soft", "neon"'],
+      // A variant is one of its own look's.
+      [{ style: 'lines', variant: 'paper' }, 'error    theme.json  "variant" of the style "lines" must be one of "mint", "butter", "sky", "stone"'],
+      [{ style: 'glaze', variant: 'paper' }, 'error    theme.json  "variant" does not go with the style "glaze", which has none'],
+      [{ variant: 'constructor' }, '"variant" of the style "day" must be one of "calm", "atelier", "clean", "paper", "soft", "neon"'],
+      [{ today: 'left' }, '"today" must be one of "headline", "card"'],
+      [{ chat: true }, '"chat" must be one of "bar", "float"'],
+      [{ style: 'glaze', pattern: 'stripes' }, 'error    theme.json  "pattern" must be one of "arches", "leaves", "diamonds", "checks", "none"'],
       // A colour plate is a name of the list, never a colour.
       [{ palette: 'marble' }, 'error    theme.json  "palette" must be one of "travertine", "alabaster", "linen", "sage", "slate", "clay"'],
       [{ palette: '#ff0000' }, '"palette" must be one of "travertine", "alabaster", "linen", "sage", "slate", "clay"'],
@@ -133,6 +149,16 @@ describe('bin/board routine --widget and --wants-write', () => {
     const many = await board(['routine', 'add', '--title', 'Many', '--every', '60', '--prompt', 'x', '--wants-write', 'todo,weather', '--wants-write', 'todo']);
     expect(many.status, many.stderr).toBe(0);
     expect(user().routines.at(-1)).toMatchObject({ widget: null, wantsWrites: ['todo', 'weather'] });
+  });
+
+  it('names the routine that goes through the notes, and its day of the month', async () => {
+    const add = await board(['routine', 'add', '--title', 'Tidy notes', '--every', '60', '--prompt', 'x']);
+    expect(add.status, add.stderr).toBe(0);
+    // As the person makes it, on the page.
+    Object.assign(user().routines[0]!, { schedule: { kind: 'monthly', day: 22, time: '10:00' }, tidies: true });
+    const list = (await board(['routine', 'list'])).stdout;
+    expect(list).toContain('"Tidy notes"  on day 22 of every month at 10:00');
+    expect(list).toContain('goes through the notes (the user chose it)');
   });
 
   it('shows an orphaned routine', async () => {

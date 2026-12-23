@@ -43,8 +43,15 @@ function tokens(text: string, comments: Array<[number, number]> = []): string[] 
   return out;
 }
 
-/** The bound on the inlined SDK's size: a little over its 40,840 bytes of 2026-12-17 (see the test below). */
-const SDK_MAX_BYTES = 41_000;
+/**
+ * The bound on the inlined SDK's size: a little over its 55,031 bytes since board.update keeps several
+ * changes in order while the hub cannot be reached, a tile can open a question to the people who have
+ * it and read its open ones, takes the CSS and the fonts of the board's look, and has the parts a look
+ * draws (a figure, a box to tick, a meter) and board.fitRows from the base, a file dragged over a tile
+ * is told to the board, and a tile on one line of a list says whether it has a form that fits there
+ * (610 bytes; only the tile can see that) (see the test below).
+ */
+const SDK_MAX_BYTES = 55_100;
 
 describe('widget SDK source', () => {
   it('is inlined without its comment lines, and every other token is as in the file', () => {
@@ -180,6 +187,48 @@ describe('widget SDK source', () => {
   });
 });
 
+describe('a file dragged over the tile', () => {
+  /** Runs the SDK in a page with or without a field for files, and what it posts for a drag of `types`. */
+  function over(types: string[], { field = false, handled = false } = {}): unknown[] {
+    const posted: unknown[] = [];
+    const listeners: Record<string, ((e: unknown) => void)[]> = {};
+    const doc = {
+      readyState: 'complete',
+      documentElement: { getAttribute: () => null, setAttribute: () => {}, style: { setProperty: () => {}, removeProperty: () => {}, colorScheme: '' } },
+      addEventListener: () => {},
+      querySelector: (selector: string) => (selector === 'input[type=file]' && field ? {} : null),
+      createElement: () => ({ setAttribute: () => {}, textContent: '' }),
+      head: { firstChild: null, insertBefore: () => {} },
+    };
+    const win: Record<string, unknown> = {
+      parent: { postMessage: (m: unknown) => posted.push(m) },
+      location: { hash: '' },
+      matchMedia: () => ({ matches: false }),
+      addEventListener: (type: string, fn: (e: unknown) => void) => (listeners[type] ??= []).push(fn),
+      setTimeout: () => 0,
+      clearTimeout: () => {},
+    };
+    const tag = sdkScriptTag({ name: 'todo', shellOrigin: 'http://localhost:4400', theme: themeTokenSet(DEFAULT_THEME) });
+    new Function('window', 'document', 'setTimeout', 'TextEncoder', tag.replace(/^<script data-board-sdk>/, '').replace(/<\/script>$/, ''))(win, doc, () => 0, TextEncoder);
+    posted.length = 0;
+    for (const fn of listeners.dragover ?? []) fn({ dataTransfer: { types }, defaultPrevented: handled });
+    return posted;
+  }
+
+  it('is told to the board, and nothing of the file with it', () => {
+    expect(over(['Files'])).toEqual([{ type: 'board:file-drag' }]);
+    expect(over(['application/x-moz-file', 'Files'])).toEqual([{ type: 'board:file-drag' }]);
+  });
+
+  it("stays the tile's own when it handles the drag or has a field for files, and when it is no file from outside", () => {
+    expect(over(['Files'], { handled: true })).toEqual([]);
+    expect(over(['Files'], { field: true })).toEqual([]);
+    expect(over(['text/plain'])).toEqual([]);
+    // A picture of the page itself.
+    expect(over(['text/uri-list', 'text/html', 'Files'])).toEqual([]);
+  });
+});
+
 describe('board.lang and board.locale', () => {
   /**
    * Runs the SDK with `extra` in its config, at an address whose query is `search`, in a page whose
@@ -272,7 +321,10 @@ function fakePage() {
   };
   const writes = () => posted.filter((m) => m.type === 'board:set-data');
   const flush = () => new Promise((r) => setTimeout(r, 5));
-  return { board, posted, deliver, writes, flush };
+  /** The answer timeouts that run now. */
+  const waited = () => timers.size;
+  const runOut = () => [...timers].forEach(([id, fn]) => (timers.delete(id), fn()));
+  return { board, posted, deliver, writes, flush, waited, runOut };
 }
 
 describe('board.update, board.by and board.byMe', () => {
@@ -351,6 +403,98 @@ describe('board.update, board.by and board.byMe', () => {
     await expect(again).resolves.toEqual({ n: 1 });
   });
 
+  it('makes a change of the one before it that is still on its way, and settles each with the write that stored it', async () => {
+    const page = fakePage();
+    init(page);
+    const add = (text: string) => page.board.update((data) => ({ items: [...(data.items ?? []), text] }));
+    const answer = (at: number, fields: Record<string, unknown>) => page.deliver({ type: 'board:set-data-result', id: page.writes()[at]!.id, ...fields });
+    const first = add('a');
+    await page.flush();
+    const second = add('b');
+    await page.flush();
+    const third = add('c');
+    await page.flush();
+    const [a, b, c] = page.writes();
+    expect(a).toEqual({ type: 'board:set-data', id: a!.id, data: { items: ['a'] }, base: 't1' });
+    expect(b).toEqual({ type: 'board:set-data', id: b!.id, data: { items: ['a', 'b'] }, base: 't1', after: a!.id });
+    expect(c).toEqual({ type: 'board:set-data', id: c!.id, data: { items: ['a', 'b', 'c'] }, base: 't1', after: b!.id });
+    // The first is stored; the second gave its place to the third, which holds it.
+    answer(0, { ok: true, updatedAt: 't2' });
+    await expect(first).resolves.toEqual({ items: ['a'] });
+    answer(1, { ok: false, error: 'replaced' });
+    // The third meets somebody else's change: what is not stored yet is made again, in its order.
+    answer(2, { ok: false, code: 'changed', data: { items: ['a', 'x'] }, updatedAt: 't3' });
+    await page.flush();
+    expect(page.writes()).toHaveLength(4);
+    expect(page.writes()[3]).toMatchObject({ data: { items: ['a', 'x', 'b', 'c'] }, base: 't3' });
+    expect(page.writes()[3]).not.toHaveProperty('after');
+    answer(3, { ok: true, updatedAt: 't4' });
+    await expect(second).resolves.toEqual({ items: ['a', 'x', 'b', 'c'] });
+    await expect(third).resolves.toEqual({ items: ['a', 'x', 'b', 'c'] });
+  });
+
+  it('loses only the change that was refused, not the one before it or the one after it', async () => {
+    const page = fakePage();
+    init(page);
+    const add = (n: number) => page.board.update((data) => ({ n: data.n + n }));
+    const first = add(1);
+    await page.flush();
+    const second = add(10);
+    const throws = page.board.update(() => {
+      throw new Error('no');
+    });
+    void second.catch(() => {});
+    await expect(throws).rejects.toThrow('no');
+    await page.flush();
+    expect(page.writes().map((w) => w.data)).toEqual([{ n: 2 }, { n: 12 }]);
+    page.deliver({ type: 'board:set-data-result', id: page.writes()[1]!.id, ok: false, error: 'no press', code: 'no_gesture' });
+    await expect(second).rejects.toThrow('no press');
+    const third = add(100);
+    await page.flush();
+    expect(page.writes()[2]).toMatchObject({ data: { n: 102 }, after: page.writes()[0]!.id });
+    page.deliver({ type: 'board:set-data-result', id: page.writes()[0]!.id, ok: true, updatedAt: 't2' });
+    page.deliver({ type: 'board:set-data-result', id: page.writes()[2]!.id, ok: true, updatedAt: 't3' });
+    await expect(first).resolves.toEqual({ n: 2 });
+    await expect(third).resolves.toEqual({ n: 102 });
+  });
+
+  it('keeps every change on a board that knows nothing of `after`', async () => {
+    const page = fakePage();
+    init(page);
+    const first = page.board.update((data) => ({ n: data.n + 1 }));
+    await page.flush();
+    const second = page.board.update((data) => ({ n: data.n + 1 }));
+    await page.flush();
+    page.deliver({ type: 'board:data', data: { n: 2 }, updatedAt: 't2', by: null, byMe: false });
+    page.deliver({ type: 'board:set-data-result', id: page.writes()[0]!.id, ok: true, updatedAt: 't2' });
+    page.deliver({ type: 'board:set-data-result', id: page.writes()[1]!.id, ok: false, code: 'changed', data: { n: 2 }, updatedAt: 't2' });
+    await first;
+    await page.flush();
+    expect(page.writes()[2]).toMatchObject({ data: { n: 3 }, base: 't2' });
+    page.deliver({ type: 'board:set-data-result', id: page.writes()[2]!.id, ok: true, updatedAt: 't3' });
+    await expect(second).resolves.toEqual({ n: 3 });
+  });
+
+  it('gives up on an answer after its time, but never while the board says the write waits for the hub', async () => {
+    const page = fakePage();
+    init(page);
+    const done = page.board.update(() => ({ n: 2 }));
+    void done.catch(() => {});
+    await page.flush();
+    const { id } = page.writes()[0]!;
+    expect(page.waited()).toBe(1);
+    page.deliver({ type: 'board:set-data-waits', id, waiting: true });
+    expect(page.waited()).toBe(0);
+    page.deliver({ type: 'board:set-data-waits', id, waiting: false });
+    expect(page.waited()).toBe(1);
+    page.runOut();
+    await expect(done).rejects.toThrow('board.update: the board did not answer');
+    // The next change is made of what is stored.
+    void page.board.update((data) => ({ n: data.n + 5 }));
+    await page.flush();
+    expect(page.writes()[1]).toEqual({ type: 'board:set-data', id: expect.any(Number), data: { n: 6 }, base: 't1' });
+  });
+
   it('rejects at once when read-only, or when the error is not about a change; waits for the first data', async () => {
     const viewer = fakePage();
     init(viewer, { readOnly: true });
@@ -372,6 +516,57 @@ describe('board.update, board.by and board.byMe', () => {
   });
 });
 
+describe('board.ask, board.asks and board.canAsk', () => {
+  const init = (page: ReturnType<typeof fakePage>, fields: Record<string, unknown> = {}) =>
+    page.deliver({ type: 'board:init', name: 'todo', theme: {}, readOnly: false, data: { n: 1 }, updatedAt: 't1', by: null, byMe: false, ...fields });
+  type Asking = { asks: { text: string }[] | null; canAsk: boolean; ask(request: unknown): Promise<void>; onAsks(fn: (asks: unknown) => void): () => void };
+  const of = (page: ReturnType<typeof fakePage>) => page.board as unknown as Asking;
+  const question = { id: 'as_1', text: 'Who can drive?', answers: ['Yes', 'No'], need: 1, until: '2027-01-08T08:00:00.000Z', asked: 3, counts: [0, 1], named: [], change: null };
+
+  it('are null and false where the board gives none (a page, a public link, a preview), and asking is refused there without a message', async () => {
+    const page = fakePage();
+    const heard: unknown[] = [];
+    of(page).onAsks((asks) => heard.push(asks));
+    init(page);
+    expect([of(page).asks, of(page).canAsk, heard]).toEqual([null, false, [null]]);
+    await expect(of(page).ask({ text: 'Who can drive?' })).rejects.toMatchObject({ code: 'not_here' });
+    // Nothing that comes later opens it either.
+    page.deliver({ type: 'board:asks', asks: { asks: [question], can: true } });
+    expect(of(page).asks).toBeNull();
+    expect(page.posted.filter((m) => m.type === 'board:ask')).toEqual([]);
+  });
+
+  it('hold the open questions, frozen, and tell the listeners of every change after the data', () => {
+    const page = fakePage();
+    const heard: unknown[] = [];
+    page.board.onData(() => heard.push('data'));
+    of(page).onAsks((asks) => heard.push((asks as unknown[]).length));
+    init(page, { asks: { asks: [], can: true } });
+    page.deliver({ type: 'board:asks', asks: { asks: [question], can: false } });
+    expect(heard).toEqual(['data', 0, 1]);
+    expect(of(page).asks).toEqual([question]);
+    expect(of(page).canAsk).toBe(false);
+    expect(Object.isFrozen(of(page).asks![0])).toBe(true);
+  });
+
+  it('hands the question to the board, and rejects with the board’s code', async () => {
+    const page = fakePage();
+    init(page, { asks: { asks: [], can: true } });
+    const asking = of(page).ask({ text: 'Who can drive?', until: new Date('2027-01-08T08:00:00Z'), change: { list: 'rides', id: 'r1', set: { who: '$name' } } });
+    await page.flush();
+    const [message] = page.posted.filter((m) => m.type === 'board:ask');
+    expect(message!.request).toEqual({ text: 'Who can drive?', until: '2027-01-08T08:00:00.000Z', change: { list: 'rides', id: 'r1', set: { who: '$name' } } });
+    page.deliver({ type: 'board:ask-result', id: message!.id, ok: true });
+    await expect(asking).resolves.toBeUndefined();
+
+    const refused = of(page).ask({ text: 'Who can drive?' });
+    await page.flush();
+    page.deliver({ type: 'board:ask-result', id: page.posted.filter((m) => m.type === 'board:ask')[1]!.id, ok: false, code: 'no_press', error: 'press first' });
+    await expect(refused).rejects.toMatchObject({ code: 'no_press', message: 'board.ask: press first' });
+    for (const wrong of [undefined, 'Who can drive?', { answers: ['Yes', 'No'] }]) await expect(of(page).ask(wrong)).rejects.toMatchObject({ code: 'invalid_ask' });
+  });
+});
+
 describe('board.setNow', () => {
   const init = (page: ReturnType<typeof fakePage>) => page.deliver({ type: 'board:init', name: 'todo', theme: {}, readOnly: false, data: null, updatedAt: null, by: null, byMe: false });
   const setNow = (page: ReturnType<typeof fakePage>, lines: unknown) => (page.board as unknown as { setNow(l: unknown): Promise<void> }).setNow(lines);
@@ -379,7 +574,7 @@ describe('board.setNow', () => {
 
   it('sends the lines once the board is there, with Dates as ISO times, and resolves on the answer', async () => {
     const page = fakePage();
-    const done = setNow(page, [{ text: 'Maya turns 30 tomorrow', from: new Date('2026-12-15T23:00:00Z'), until: new Date('2026-12-16T23:00:00Z') }, { text: 'Bin day', until: '2026-12-16T07:00:00Z' }]);
+    const done = setNow(page, [{ text: 'Maya turns 30 tomorrow', from: new Date('2026-12-15T23:00:00Z'), until: new Date('2026-12-16T23:00:00Z') }, { text: 'Bin day', until: '2026-12-16T07:00:00Z', due: '2026-12-16' }, { text: 'Tax', until: '2026-12-16T07:00:00Z', due: new Date(2026, 0, 5, 23, 30), done: { list: 'items', id: 7, set: { done: true } } }]);
     await page.flush();
     expect(said(page)).toEqual([]);
     init(page);
@@ -390,7 +585,9 @@ describe('board.setNow', () => {
       id: message!.id,
       lines: [
         { text: 'Maya turns 30 tomorrow', from: '2026-12-15T23:00:00.000Z', until: '2026-12-16T23:00:00.000Z' },
-        { text: 'Bin day', until: '2026-12-16T07:00:00Z' },
+        { text: 'Bin day', until: '2026-12-16T07:00:00Z', due: '2026-12-16' },
+        // The day as the person looking has it.
+        { text: 'Tax', until: '2026-12-16T07:00:00Z', due: '2026-01-05', done: { list: 'items', id: 7, set: { done: true } } },
       ],
     });
     page.deliver({ type: 'board:now-result', id: message!.id, ok: true });

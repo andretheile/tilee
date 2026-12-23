@@ -3,30 +3,41 @@
 // language's own, as Markdown (i18n/help/en.ts and de.ts); the page renders them (components/Help.tsx).
 
 import type { Registration, SigninOptions } from '@tilee/hub/shared';
+import { fold, searchWords } from './fold.ts';
 
 /**
- * The parts, in the page's order. Each part's id is its address on the page
- * (`/help#agent`, `/hilfe#agent`): the same in both languages, and never changed when its heading is.
+ * The parts in their groups, in the page's order. A part's id is its address: `/help#agent` in the
+ * short help, `/help/agent` for its own page with everything about it (`/hilfe` alike). It is the same
+ * in both languages, and never changed when its heading or its group is.
  */
-export const HELP_PARTS = [
-  'tiles',
-  'gallery',
-  'arranging',
-  'folders',
-  'agent',
-  'chats',
-  'now',
-  'notices',
-  'sharing',
-  'look',
-  'account',
-  'own-computer',
-  'keyboard',
-  'who-reads-what',
-  'more-help',
+export const HELP_GROUPS = [
+  { id: 'board', parts: ['tiles', 'gallery', 'arranging', 'folders', 'look', 'wall'] },
+  { id: 'day', parts: ['chats', 'now', 'notices', 'agent', 'own-computer'] },
+  { id: 'others', parts: ['sharing', 'who-reads-what'] },
+  { id: 'account', parts: ['account', 'keyboard', 'more-help'] },
 ] as const;
 
-export type HelpPartId = (typeof HELP_PARTS)[number];
+export type HelpGroupId = (typeof HELP_GROUPS)[number]['id'];
+export type HelpPartId = (typeof HELP_GROUPS)[number]['parts'][number];
+
+/** Every part, in the page's order. */
+export const HELP_PARTS: readonly HelpPartId[] = HELP_GROUPS.flatMap((group): readonly HelpPartId[] => group.parts);
+
+export const isHelpPart = (id: string): id is HelpPartId => (HELP_PARTS as readonly string[]).includes(id);
+
+const HELP_ADDRESS = /^(\/(?:help|hilfe))(?:\/([^/]+))?\/?$/;
+
+/**
+ * What an address of the help shows: the page of one part, or the short help (`part` null), which an
+ * address below it that names no part shows too. `base` is `/help` or `/hilfe`, which the help's own
+ * links keep. Null for an address that is not the help's.
+ */
+export function helpAddress(pathname: string): { base: string; part: HelpPartId | null } | null {
+  const found = HELP_ADDRESS.exec(pathname);
+  if (!found) return null;
+  const part = found[2] ?? '';
+  return { base: found[1]!, part: isHelpPart(part) ? part : null };
+}
 
 /**
  * What the help may say of this server, from the answer every page without a session may
@@ -115,12 +126,13 @@ export const HELP_DEPENDS: Record<HelpPartId, readonly (keyof HelpFacts)[]> = {
   gallery: ['galleryProposals'],
   arranging: [],
   folders: [],
-  agent: ['ownComputer', 'mailboxes'],
+  agent: ['ownComputer', 'managedOnRequest', 'mailboxes'],
   chats: [],
   now: ['mail', 'telegram', 'devices'],
   notices: ['devices'],
   sharing: ['pages'],
   look: [],
+  wall: [],
   account: ['mail', 'telegram', 'devices', 'passkeys', 'registration', 'ownComputer', 'terms', 'apps'],
   'own-computer': ['ownComputer', 'managedOnRequest'],
   keyboard: [],
@@ -128,11 +140,26 @@ export const HELP_DEPENDS: Record<HelpPartId, readonly (keyof HelpFacts)[]> = {
   'more-help': ['mail', 'registration', 'privacy', 'imprint'],
 };
 
-/** One part as a language writes it: a heading, Markdown, and the parts it points to. */
+/** The clips of the documentation's pages: short films of the page, in English and without sound (shell/src/clips/, made by `pnpm films`). */
+export type HelpClipName = 'file' | 'start';
+
+/** A clip on a part's page. */
+export interface HelpClip {
+  name: HelpClipName;
+  /** What it shows, for those who do not play it and for those who cannot see it; it stands under the clip. */
+  about: string;
+}
+
+/** One part as a language writes it: a heading, both texts in Markdown, and the parts it points to. */
 interface HelpPart {
   title: string;
+  /** The part in the short help: a few lines, what most people need of it. */
+  short: string;
+  /** Its own page: everything about it, under headings (`# … {#address}`) where it is long. */
   body: string;
-  /** Other parts that say more, linked under it. */
+  /** Clips on its page, each after the section with that address. */
+  clips?: Readonly<Record<string, HelpClip>>;
+  /** Other parts that say more, linked at the end of its page. */
   see?: readonly HelpPartId[];
 }
 
@@ -140,15 +167,12 @@ interface HelpPart {
 export interface HelpText {
   /** The sentence under the page's heading. */
   lead: string;
+  /** The headings of the groups. */
+  groups: Record<HelpGroupId, string>;
   parts: Record<HelpPartId, HelpPart>;
 }
 
 export type HelpWriter = (facts: HelpFacts) => HelpText;
-
-/** The parts as the list at the top names them: every part, in the page's order. */
-export function contents(text: HelpText): { id: HelpPartId; title: string }[] {
-  return HELP_PARTS.map((id) => ({ id, title: text.parts[id].title }));
-}
 
 /** A text that is not Markdown (a label, the server's name), with what Markdown would read escaped. */
 export function plain(text: string): string {
@@ -161,6 +185,115 @@ export function label(text: string): string {
 }
 
 /** Of three texts, the one for a fact that is true, unknown (null) or false. */
-export function by(fact: boolean | null, yes: string, unknown: string, no: string): string {
+export function by<T>(fact: boolean | null, yes: T, unknown: T, no: T): T {
   return fact === true ? yes : fact === null ? unknown : no;
+}
+
+/** A piece of a part's page under a heading of its own; what stands before the first heading has none. */
+export interface HelpSection {
+  /** Its address on the page (`/help/tiles#files`). */
+  id: string | null;
+  title: string | null;
+  body: string;
+}
+
+const HEADING = /^# (.+) \{#([a-z-]+)\}$/;
+
+/** A part's page in its sections. */
+export function sections(body: string): HelpSection[] {
+  const found: HelpSection[] = [{ id: null, title: null, body: '' }];
+  for (const block of body.split('\n\n')) {
+    const heading = HEADING.exec(block);
+    const last = found.at(-1)!;
+    if (heading) found.push({ id: heading[2]!, title: heading[1]!, body: '' });
+    else last.body = last.body ? `${last.body}\n\n${block}` : block;
+  }
+  return found.filter((section) => section.body !== '');
+}
+
+/** A section as the search reads it: its words without Markdown's marks, and each text folded for comparing. */
+export interface HelpPlace {
+  part: HelpPartId;
+  id: string | null;
+  topic: string;
+  title: string | null;
+  text: string;
+  /** The first section of its page, which a search for the part's name finds. */
+  first: boolean;
+  folded: { topic: string; title: string; text: string };
+}
+
+/** Every section of every part's page, in the page's order. */
+export function helpPlaces(text: HelpText): HelpPlace[] {
+  return HELP_PARTS.flatMap((part) => {
+    const topic = text.parts[part].title;
+    return sections(text.parts[part].body).map(({ id, title, body }, index) => {
+      const words = body
+        .replace(/^- /gm, '')
+        .replace(/\*\*|`/g, '')
+        .replace(/\\([\\`*_[\]<>#|~])/g, '$1')
+        .replace(/\s+/g, ' ');
+      return { part, id, topic, title, text: words, first: index === 0, folded: { topic: fold(topic), title: fold(title ?? ''), text: fold(words) } };
+    });
+  });
+}
+
+/** What a search found: a section, and the piece of its text around the first word found there (`match` empty when only its name has it). */
+export interface HelpFound {
+  place: HelpPlace;
+  before: string;
+  match: string;
+  after: string;
+}
+
+/** The most a search shows. */
+const MOST_FOUND = 8;
+
+/**
+ * The sections a search finds, the best first: those with every word, one in a part's name or a
+ * heading before one in the text; where none has them all ("how do I change the font"), those with
+ * the most of its longer words, as in the settings.
+ */
+export function searchHelp(places: readonly HelpPlace[], query: string): HelpFound[] {
+  const words = searchWords(query);
+  if (words.length === 0) return [];
+  const worth = ({ first, folded }: HelpPlace, word: string) =>
+    (first && folded.topic.includes(word) ? 8 : 0) + (folded.title.includes(word) ? 4 : 0) + (folded.text.includes(word) ? 1 : 0);
+  // The part's name counts for a word of several ("delete account"), but never makes every section of its page a hit.
+  const has = (place: HelpPlace, word: string) => worth(place, word) > 0 || place.folded.topic.includes(word);
+  const own = places.filter((place) => words.some((word) => worth(place, word) > 0));
+  let hits = own.filter((place) => words.every((word) => has(place, word)));
+  if (hits.length === 0) {
+    const longer = words.filter((word) => word.length > 3);
+    const counts = own.map((place) => longer.filter((word) => has(place, word)).length);
+    const most = Math.max(0, ...counts);
+    hits = most === 0 ? [] : own.filter((_, index) => counts[index] === most);
+  }
+  const score = (place: HelpPlace) => words.reduce((sum, word) => sum + worth(place, word), 0);
+  return hits
+    .map((place) => ({ place, score: score(place) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, MOST_FOUND)
+    .map(({ place }) => ({ place, ...excerpt(place.text, words) }));
+}
+
+/** The piece of `text` around the first of `words` in it, cut between words. */
+function excerpt(text: string, words: readonly string[]): { before: string; match: string; after: string } {
+  // Where each folded letter stands in the text: folding drops marks and hyphens and doubles "ß".
+  let folded = '';
+  const at: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const letters = fold(text[i]!);
+    folded += letters;
+    for (let n = 0; n < letters.length; n++) at.push(i);
+  }
+  const [hit] = words
+    .map((word) => ({ from: folded.indexOf(word), length: word.length }))
+    .filter(({ from }) => from >= 0)
+    .sort((a, b) => a.from - b.from);
+  const from = hit ? at[hit.from]! : 0;
+  const to = hit ? at[hit.from + hit.length - 1]! + 1 : 0;
+  const start = from <= 40 ? 0 : Math.min(from, text.indexOf(' ', from - 40) + 1);
+  const end = text.length <= to + 80 ? text.length : Math.max(to, text.lastIndexOf(' ', to + 80));
+  return { before: `${start > 0 ? '…\u00a0' : ''}${text.slice(start, from)}`, match: text.slice(from, to), after: `${text.slice(to, end)}${end < text.length ? '\u00a0…' : ''}` };
 }

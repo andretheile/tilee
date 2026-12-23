@@ -20,6 +20,7 @@
 // Events about a widget go only to the users and page streams that check admits at the moment of
 // sending; a share that ends therefore ends its events at once.
 
+import { hasOwnPage, tileReach } from '@tilee/rules/tile-kinds';
 import { noticesChanged } from './notice-events.ts';
 import { problemOf, say, type Sentence } from './said.ts';
 import { shownRevision } from './given-files.ts';
@@ -44,11 +45,13 @@ import {
   type DataBy,
   type DataResponse,
   type EmbedInfo,
+  type EndedShare,
   type PageResponse,
   type PageViewer,
   type PageWidget,
   type Problem,
   type ShareAccess,
+  type SharedTitle,
   type SharedWidget,
   type ThemeFile,
   type TilePeople,
@@ -137,11 +140,10 @@ export function sharedWidgetNow(ctx: HubContext, visitor: Visitor | string, owne
   if (!admission) return null;
   const widget = server.snapshots.current(owner, 'published')?.snapshot.widgets[name];
   if (!widget) return null;
-  const embed = widget.manifest.kind === 'embed';
-  if (embed && !embedInfo(server, owner, widget.manifest)?.allowed) return null;
-  // A site is shown to others on its owner's page only, at its public address.
-  const site = widget.manifest.kind === 'site';
-  if (site && !admission.via.includes(VIA_PAGE)) return null;
+  if (widget.manifest.kind === 'embed' && !embedInfo(server, owner, widget.manifest)?.allowed) return null;
+  // How far it may go: a site is shown to others on its owner's page only, at its public address.
+  const reach = tileReach(widget.manifest);
+  if (reach === 'owner' || (reach === 'page' && !admission.via.includes(VIA_PAGE))) return null;
   const ownerRecord = server.accounts.user(owner);
   if (!ownerRecord) return null;
   return {
@@ -152,8 +154,8 @@ export function sharedWidgetNow(ctx: HubContext, visitor: Visitor | string, owne
     manifest: viewerManifest(widget.manifest),
     // Its pictures are part of what a viewer's frame shows.
     revision: shownRevision(server.givenFiles, owner, name, widget.revision),
-    // An embed and a site have no data of their own to change.
-    access: embed || site ? 'view' : admission.access,
+    // Without a page of its own it has no data to change.
+    access: hasOwnPage(widget.manifest) ? admission.access : 'view',
     named: admission.named,
   };
 }
@@ -225,16 +227,21 @@ function peopleOf(ctx: HubContext, viewer: string, target: SharedTarget): { peop
 
 /**
  * The references (`@owner/name`) on a board: the ones shared with `user`
- * as widgets for `/api/board`, every other one as a warning.
+ * as widgets for `/api/board`, every other one as a warning. While a tile is shared, its title is kept
+ * for this board (sharing.ts, noteTitle), so that a share that ended still has a name: `ended` says
+ * what the board itself showed before, and nothing the hub knows since. Every reason it ended for
+ * reads the same; a reference this board never showed is not in it.
  */
 export async function resolveReferences(
   ctx: HubContext,
   user: string,
   board: BoardFile,
-): Promise<{ widgets: Record<string, WidgetInfo>; problems: Problem[] }> {
+): Promise<{ widgets: Record<string, WidgetInfo>; problems: Problem[]; ended: Record<string, EndedShare> }> {
   const widgets: Record<string, WidgetInfo> = {};
+  const ended: Record<string, EndedShare> = {};
   const problems: Problem[] = [];
   const refs = new Set([...allPinnedWidgets(board.pinned), ...board.now.map((e) => e.widget)].filter((w) => w.startsWith('@')));
+  ctx.server?.sharing.keepTitles(user, refs);
   for (const ref of refs) {
     const parsed = parseWidgetRef(ref);
     if (!parsed) continue;
@@ -249,8 +256,11 @@ export async function resolveReferences(
     const target = await sharedWidget(ctx, user, parsed.owner, parsed.name);
     if (!target) {
       problems.push(problemOf('warning', 'board.json', say('problem.not_shared', { ref })));
+      const kept = ctx.server.sharing.keptTitle(user, parsed.owner, parsed.name);
+      if (kept) ended[ref] = kept;
       continue;
     }
+    ctx.server.sharing.noteTitle(user, parsed.owner, parsed.name, titleOnly(target.manifest));
     const embed = embedInfo(ctx.server, target.owner.id, target.manifest);
     widgets[ref] = {
       manifest: target.manifest,
@@ -263,7 +273,14 @@ export async function resolveReferences(
       ...(target.manifest.kind === 'site' ? await othersSiteInfo(ctx, target.owner.id, target.manifest, target.revision) : {}),
     };
   }
-  return { widgets, problems };
+  return { widgets, problems, ended };
+}
+
+/** What a tile is called, in each language its manifest has. */
+function titleOnly(manifest: WidgetManifest): SharedTitle {
+  const en = manifest.en?.title;
+  const de = manifest.de?.title;
+  return { title: manifest.title, ...(en !== undefined ? { en: { title: en } } : {}), ...(de !== undefined ? { de: { title: de } } : {}) };
 }
 
 /**
@@ -302,7 +319,7 @@ export async function boardFrameHosts(ctx: HubContext, user: string): Promise<st
 // --- live updates -------------------------------------------------------------------------------
 
 /**
- * The users who may see the widget right now and could hear about it: members of its lists, and,
+ * The users who may see the widget right now and could hear about it: whom it is shared with by name, and,
  * when it is shared with everyone, every user with an open stream. Each one passes the same check
  * as a read.
  */
@@ -421,7 +438,8 @@ export function afterPublishedUpload(ctx: HubContext, owner: string, previous: W
   for (const [widget, audience] of server.sharing.audiences(owner)) {
     if (isEmptyAudience(audience)) continue;
     const after = current.widgets[widget];
-    if (!after) {
+    // One that became what the assistant knows is shared with nobody any more, as if it had left.
+    if (!after || tileReach(after.manifest) === 'owner') {
       unshare(ctx, owner, widget, UNPUBLISHED_CHANGE);
       continue;
     }
@@ -443,11 +461,11 @@ export function afterPublishedUpload(ctx: HubContext, owner: string, previous: W
     }
     if (revisionChanged && !manifestChanged) server.pageBus.publish(owner, { kind: 'widget', name: widget, revision: shown });
   }
-  server.sharing.dropPageShares(owner, new Set(Object.keys(current.widgets)), UNPUBLISHED_CHANGE);
+  server.sharing.dropPageShares(owner, new Set(Object.keys(current.widgets).filter((name) => tileReach(current.widgets[name]!.manifest) !== 'owner')), UNPUBLISHED_CHANGE);
   // A switch whose published page changed hands or no longer asks for it goes.
   settlePeople(ctx, owner);
-  // A push address goes with its widget too, and an embed has none.
-  const pushable = new Set(Object.entries(current.widgets).filter(([, w]) => w.manifest.kind !== 'embed' && w.manifest.kind !== 'site').map(([name]) => name));
+  // A push address goes with its widget too, and one without contents has none.
+  const pushable = new Set(Object.entries(current.widgets).filter(([, w]) => hasOwnPage(w.manifest)).map(([name]) => name));
   if (server.push.dropExcept(owner, pushable).length > 0) ctx.bus.publish(owner, { event: 'push-addresses', data: {} });
   // The layout, a manifest or the theme may have changed; each page stream sees whether its view did.
   pageChanged(ctx, owner);

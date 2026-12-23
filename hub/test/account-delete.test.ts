@@ -305,6 +305,9 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
   expect((await w.api('PUT', `/api/lists/${hers}/members/quentin`, as('rosa'))).status).toBe(200);
   expect((await w.api('PUT', '/api/shares/todo', { ...as('quentin'), body: { lists: [{ id: mine, access: 'edit' }], instance: 'view', page: true } })).status).toBe(200);
   expect((await w.api('PUT', '/api/shares/todo', { ...as('rosa'), body: { lists: [{ id: hers, access: 'edit' }], instance: false } })).status).toBe(200);
+  // And with each other by name, without a list.
+  expect((await w.api('PUT', '/api/shares/todo/people/rosa', { ...as('quentin'), body: { access: 'view' } })).status).toBe(200);
+  expect((await w.api('PUT', '/api/shares/todo/people/quentin', { ...as('rosa'), body: { access: 'view' } })).status).toBe(200);
   expect((await w.api('PUT', '/api/data/todo', { ...as('quentin'), body: { mine: true } })).status).toBe(200);
   // A longer first version, whose freed bytes in her file would name him.
   const first = await w.api('PUT', '/api/shared/rosa/todo/data', { ...as('quentin'), body: { written: 'by her friend, at first at much greater length than in the end' } });
@@ -430,6 +433,12 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
   expect((await w.api('POST', `/api/workspace/triggers/${(tile.data as { id: string }).id}/result`, { ...runner(rosaToken), body: { ok: true, message: '', widget: 'tapcount' } })).status).toBe(200);
   expect(db.prepare("SELECT ref, author_name, author_id FROM widget_origins WHERE owner_id = 'rosa' AND widget = 'tapcount'").get()).toEqual({ ref: tap.body.id, author_name: 'Quentin', author_id: 'quentin' });
   expect(db.prepare("SELECT offered_by, offered_by_id FROM workspace_projects WHERE user_id = 'rosa' AND name = 'tapcount'").get()).toEqual({ offered_by: 'Quentin', offered_by_id: 'quentin' });
+  // Notes he shows to her, and one of hers, about him, that she shows to him alone.
+  const notes = (id: string, title: string) => ({ path: 'x.md', sha: 'a'.repeat(64), id: `p-${id}`, head: { title, kind: 'person' as const, about: '' }, facts: [{ id: `f-${id}`, page: `p-${id}`, date: null, text: `A note of ${title}`, links: [], linksSha: 'b'.repeat(64) }] });
+  expect(server.entryShares.show('quentin', 'rosa', null, notes('quentins1', 'Quentin'), ['f-quentins1'])).toBe('ok');
+  expect(server.entryShares.show('rosa', 'quentin', null, notes('rosas0001', 'My friend Quentin'), ['f-rosas0001'])).toBe('ok');
+  server.entryShares.answer('quentin', 'rosa', 'look');
+  expect(server.entryShares.shownTo('quentin')).toHaveLength(1);
   // A new address being proven (a code challenge in memory), a chat attachment waiting, a hold.
   expect((await w.api('POST', '/api/me/address', { ...as('quentin'), body: { address: 'quentin.new@example.org', password: PASSWORD } })).status).toBe(202);
   const upload = await w.request('POST', '/api/chat/uploads', { ...as('quentin'), headers: { 'x-upload-name': 'notes.txt', 'content-type': 'text/plain' }, raw: Buffer.from('some notes') });
@@ -722,7 +731,10 @@ describe('the order of the steps', () => {
   });
 
   it('a runner that does not answer is waited for 30 seconds at most (here shorter); one that is not connected not at all', async () => {
-    world = await createMailWorld({ config: { registration: 'invite', workspaceMode: 'provisioned' }, hub: { deletionTimes: { ...TIMES, logoutMs: 400 } } });
+    // Longer than all else a deletion does, the password's hash included, takes on a busy machine: only
+    // then does the time tell whether it was waited for.
+    const logoutMs = 3000;
+    world = await createMailWorld({ config: { registration: 'invite', workspaceMode: 'provisioned' }, hub: { deletionTimes: { ...TIMES, logoutMs } } });
     const w = world;
     const server = w.hub.context.server!;
     expect(DELETION_TIMES.logoutMs).toBe(30_000);
@@ -737,12 +749,12 @@ describe('the order of the steps', () => {
     let started = Date.now();
     expect((await w.api('DELETE', '/api/me', { as: 'quentin', body: { password: PASSWORD, handle: 'quentin' } })).status).toBe(202);
     await server.deletions.settled();
-    expect(Date.now() - started).toBeGreaterThanOrEqual(390);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(logoutMs - 10);
     expect(runner.events.some((e) => e.event === 'trigger')).toBe(true);
     started = Date.now();
     expect((await w.api('DELETE', '/api/me', { as: 'olga', body: { password: PASSWORD, handle: 'olga' } })).status).toBe(202);
     await server.deletions.settled();
-    expect(Date.now() - started).toBeLessThan(390);
+    expect(Date.now() - started).toBeLessThan(logoutMs - 10);
     expect(w.log.filter((line) => line.startsWith('account.logout @olga'))).toEqual([]);
     expect(server.accounts.user('quentin')).toBeFalsy();
     expect(server.accounts.user('olga')).toBeFalsy();

@@ -4,9 +4,11 @@
 // cannot be read means, and what a board that goes from the hub to a workspace may hold.
 //
 // One text that the hub and the runner both import (the workspace package @tilee/rules);
-// hub/test/board-rules.test.ts holds the runner's use of it together. It imports nothing, so that
-// Node runs it as it is in the hub's image and in a workspace's. The page reads the board's model
-// from it too (through hub/src/shared), so it uses nothing that only Node has.
+// hub/test/board-rules.test.ts holds the runner's use of it together. It imports only the kinds of
+// tiles beside it, so that Node runs it as it is in the hub's image and in a workspace's. The page reads
+// the board's model from it too (through hub/src/shared), so it uses nothing that only Node has.
+
+import { hasOwnPage } from './tile-kinds.ts';
 
 /** A widget's name: `widgets/<name>/` in the workspace. */
 export const WIDGET_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -538,14 +540,16 @@ function namedScript(command: unknown, kind: 'refresh' | 'connect' | 'job'): str
 }
 
 /**
- * Why a manifest that came from someone else is no tile any board takes, or null: no queries, embed
+ * Why a manifest that came from someone else is no tile any board takes, or null: no queries, reader of files, embed
  * or site; a project only when `project` vouches for it, and jobs only beside such a project.
  */
 function manifestShapeProblem(manifest: unknown, project?: ProjectVouch): string | null {
   if (!isJsonObject(manifest)) return 'widget.json is not a JSON object';
   if (manifest.queries !== undefined) return 'widget.json declares queries, which an entry may not have';
+  if (manifest.intake !== undefined) return 'widget.json declares a script that reads files (intake), which an entry may not have yet';
   if (manifest.kind === 'embed' || manifest.embed !== undefined) return 'widget.json is an embed, which an entry cannot be';
   if (manifest.kind === 'site' || manifest.site !== undefined) return 'widget.json is a site, which an entry cannot be';
+  if (!hasOwnPage(manifest)) return 'widget.json is a tile without a page of its own, which an entry cannot be';
   // An entry carries the word that it is made to know its people, never more.
   if (manifest.people !== undefined && manifest.people !== true) return 'widget.json says "people" other than true, which an entry may not';
   // A tile around a project is an entry only with a project of packages the caller vouches for.

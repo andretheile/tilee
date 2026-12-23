@@ -9,7 +9,7 @@
   /** A query's answer comes within its 5 seconds and the hub's 5 more; past this the board did not answer. */
   var QUERY_TIMEOUT_MS = 20000;
   var MAX_DATA_BYTES = 1024 * 1024;
-  /** board.update tries this often in all before it gives up. */
+  /** board.update tries this often in all before it gives up; the page lets no more through (RETRY_MOST, WidgetFrame.tsx). */
   var UPDATE_TRIES = 5;
   /**
    * Before each new try, board.update waits a moment, at random and a little longer each time, so
@@ -51,7 +51,9 @@
     --t-xs: 11px; --t-s: 12px; --t-m: 13px; --t-l: 14px; --t-xl: 18px;
     --t-2xl: clamp(24px, 9vmin, 36px);
     --t-gap-s: 6px; --t-gap: 10px;
-    --t-radius: calc(var(--board-radius, 14px) * 0.5);
+    --t-radius: calc(var(--board-radius, 14px) * 0.5); --t-pill: 999px;
+    /* The room above the content, under the tile's title: the body's padding-top. */
+    --t-top: var(--board-gap, 16px);
   }
   body {
     font: var(--t-m)/1.4 var(--board-font, system-ui, sans-serif);
@@ -68,15 +70,46 @@
     margin: 0; font-size: var(--t-xs); font-weight: 600; letter-spacing: 0.05em;
     text-transform: uppercase; color: var(--board-muted);
   }
+  /* The number a tile is about, and the line that leads one without a number. */
+  .t-figure { font-size: clamp(26px, 11vmin, 40px); font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; white-space: nowrap; }
+  .t-lead { font-size: clamp(16px, 6.5vmin, 20px); font-weight: 650; line-height: 1.25; }
   .t-row { display: flex; align-items: center; gap: var(--t-gap); padding: 7px 0; }
   .t-row + .t-row { border-top: 1px solid var(--board-border); }
   .t-chip {
-    display: inline-block; padding: 0 7px; border-radius: 999px; white-space: nowrap;
+    display: inline-block; padding: 0 7px; border-radius: var(--t-pill); white-space: nowrap;
     font-size: var(--t-s); font-weight: 600; color: var(--board-fg);
     background: color-mix(in srgb, var(--board-muted) 14%, var(--board-surface));
   }
+  .t-chip.t-warn { background: color-mix(in srgb, var(--board-warning) 22%, var(--board-surface)); }
+  .t-chip.t-urgent { background: var(--board-danger); color: var(--board-surface); }
+  /* What is today, on a card of its own. */
+  .t-now {
+    padding: 12px 14px; border-radius: calc(var(--board-radius, 14px) * 0.8);
+    background: var(--board-accent); color: var(--board-accent-fg); box-shadow: var(--board-glow);
+  }
+  .t-now .t-muted { color: inherit; opacity: 0.85; }
+  .t-now :focus-visible { outline-color: currentColor; }
+  /* A box to tick: a button that says aria-checked or aria-pressed, or a span in one. */
+  .t-check {
+    position: relative; box-sizing: border-box; flex: none; display: inline-grid; place-items: center; padding: 0;
+    width: var(--t-check-size, 18px); height: var(--t-check-size, 18px); cursor: inherit;
+    border: 1.5px solid var(--board-muted); border-radius: 5px; background: none; color: var(--board-accent-fg);
+  }
+  button.t-check { cursor: pointer; }
+  .t-check::before {
+    content: ''; width: 28%; height: 52%; margin-top: -12%; visibility: hidden; transform: rotate(42deg);
+    border: solid currentColor; border-width: 0 calc(var(--t-check-size, 18px) / 10) calc(var(--t-check-size, 18px) / 10) 0;
+  }
+  .t-check:is([aria-checked='true'], [aria-pressed='true']), :is([aria-checked='true'], [aria-pressed='true']) > .t-check { background: var(--board-accent); border-color: var(--board-accent); }
+  .t-check:is([aria-checked='true'], [aria-pressed='true'])::before, :is([aria-checked='true'], [aria-pressed='true']) > .t-check::before { visibility: visible; }
+  /* Only to look at: a dot for what is open, a tick for what is done, and no box that asks for a press. */
+  .t-check:disabled, :disabled > .t-check { cursor: default; border-color: transparent; background: radial-gradient(circle, var(--board-muted) 2.5px, transparent 3px); color: var(--board-accent); }
+  .t-check:disabled:is([aria-checked='true'], [aria-pressed='true']), :disabled:is([aria-checked='true'], [aria-pressed='true']) > .t-check { background: none; }
+  /* How much of something: the element in it is as wide as that is. */
+  .t-meter { display: block; height: 6px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--board-accent) 14%, var(--board-surface)); }
+  .t-meter > * { display: block; height: 100%; border-radius: 3px; background: var(--board-accent); }
   .t-button {
-    box-sizing: border-box; padding: 5px 12px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+    box-sizing: border-box; padding: 5px 12px; border-radius: var(--t-pill); cursor: pointer; white-space: nowrap;
     border: 1px solid var(--board-border); background: var(--board-surface); color: var(--board-fg); font-weight: 600;
   }
   .t-button:hover { border-color: var(--board-accent); }
@@ -99,6 +132,8 @@
   .t-empty strong { color: var(--board-fg); font-weight: 600; }
   /* In a frame of one line the empty title stays on that line and ends with an ellipsis. */
   @media (max-height: 100px) {
+    .t-figure { font-size: 22px; }
+    .t-lead { font-size: var(--t-l); }
     .t-empty { grid-template-columns: minmax(0, 1fr); }
     .t-empty strong { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   }
@@ -113,6 +148,7 @@
   @media (pointer: coarse) {
     .t-button, .t-field { min-height: 44px; }
     .t-field { font-size: 16px; }
+    button.t-check::after { content: ''; position: absolute; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; }
   }
   /* The view the board shows the tile in: at rest its cover leaves out what is only for the opened
      tile (t-detail); opened, the tile leaves out what only the cover says (t-cover). */
@@ -170,8 +206,8 @@
   /**
    * `updatedAt` is the version of `data` a board.update is based on; `by` and `byMe` say who changed
    * it last. Who is looking the widget is told only where it knows its people:
-   * `people`, `me` and `marks` stay null everywhere else.
-   * @type {{ data: unknown, updatedAt: string | null, by: BoardBy | null, byMe: boolean, theme: BoardThemeTokens, readOnly: boolean, initialized: boolean, people: ReadonlyArray<BoardPerson> | null, me: BoardPerson | null, marks: Readonly<Record<string, ReadonlyArray<BoardMark>>> | null }}
+   * `people`, `me` and `marks` stay null everywhere else. `asks` stays null off a person's own board.
+   * @type {{ data: unknown, updatedAt: string | null, by: BoardBy | null, byMe: boolean, theme: BoardThemeTokens, readOnly: boolean, initialized: boolean, people: ReadonlyArray<BoardPerson> | null, me: BoardPerson | null, marks: Readonly<Record<string, ReadonlyArray<BoardMark>>> | null, asks: ReadonlyArray<BoardAsk> | null, canAsk: boolean }}
    */
   var state = {
     data: undefined,
@@ -184,6 +220,8 @@
     people: null,
     me: null,
     marks: null,
+    asks: null,
+    canAsk: false,
   };
   /** @type {Array<(data: unknown) => void>} */
   var dataListeners = [];
@@ -191,12 +229,32 @@
   var peopleListeners = [];
   /** @type {Array<(marks: Readonly<Record<string, ReadonlyArray<BoardMark>>> | null, key: string | null) => void>} */
   var marksListeners = [];
+  /** @type {Array<(asks: ReadonlyArray<BoardAsk> | null) => void>} */
+  var asksListeners = [];
   /** @type {Map<number, { key: string | null, resolve: (marks: any) => void, reject: (error: Error) => void, timer: number }>} */
   var marking = new Map();
   /** @type {Array<(theme: BoardThemeTokens) => void>} */
   var themeListeners = [];
-  /** @type {Map<number, { resolve: (value?: unknown) => void, reject: (error: Error) => void, timer: number }>} */
+  /** @type {Map<number, { resolve: (value?: unknown) => void, reject: (error: Error) => void, timer: number, wait: (waiting: boolean) => void }>} */
   var pending = new Map();
+  /**
+   * The board.update calls without an outcome, oldest first; `made`: the value the next write takes
+   * holds the change already.
+   * @type {Array<{ fn: (data: unknown) => unknown, tries: number, made: boolean, resolve: (value: unknown) => void, reject: (error: unknown) => void }>}
+   */
+  var updates = [];
+  /**
+   * Their writes on the way, oldest first. Each holds what the ones before it hold, and more.
+   * @type {Array<{ id: number, data: unknown, holds: typeof updates }>}
+   */
+  var sent = [];
+  /** What the next write is made of: the value, and the stored version it all began with. @type {{ data: unknown, base: string | null } | null} */
+  var top = null;
+  /** What was stored when a write was refused, for the next try. @type {{ data: unknown, updatedAt: string | null } | null} */
+  var newest = null;
+  var making = false;
+  /** A write was refused for newer data: nothing is made until every write on its way was answered, and a moment passed. */
+  var halted = false;
   /** @type {Map<number, { resolve: (value: BoardQueryAnswer) => void, reject: (error: Error) => void, timer: number }>} */
   var queries = new Map();
   /** @type {Array<(value?: unknown) => void>} */
@@ -512,6 +570,30 @@
     });
   }
 
+  /** @param {unknown} css The CSS of the board's look for its tiles; an older board says none, and the tile keeps what it has. */
+  function receiveLook(css) {
+    if (typeof css === 'string' && css !== look.textContent) look.textContent = css;
+  }
+
+  /**
+   * The look's fonts, as bytes: the policy lets a tile load none. One that cannot be made is left
+   * out, and the next font of the stack shows.
+   * @param {unknown} fonts
+   */
+  function receiveFonts(fonts) {
+    if (!Array.isArray(fonts)) return;
+    fonts.forEach(function (font) {
+      var key = font.family + ' ' + font.weight;
+      if (fontsMade[key]) return;
+      try {
+        document.fonts.add(new FontFace(font.family, font.data, { weight: font.weight }));
+        fontsMade[key] = true;
+      } catch (_) {
+        // No such font here.
+      }
+    });
+  }
+
   /** @param {unknown} theme */
   function receiveTheme(theme) {
     if (!theme || typeof theme !== 'object') return;
@@ -554,21 +636,33 @@
    * Sends one write to the shell. With `base` (an updatedAt, or null for "nothing stored"), the
    * board stores it only when that is still the stored version; otherwise it rejects with
    * `changed` set and the current data.
+   * `after`: the write whose data this one was made of, while its answer is not there: the board
+   * stores this one on top of it, or in its place. While the board says that a write waits for the
+   * hub, no time runs out.
    * @param {string} who
+   * @param {number} id
    * @param {unknown} data
    * @param {string | null} [base]
+   * @param {number} [after]
    */
-  function send(who, data, base) {
+  function send(who, id, data, base, after) {
     return new Promise(function (resolve, reject) {
-      var id = nextId++;
-      var timer = window.setTimeout(function () {
-        pending.delete(id);
-        reject(new Error(who + ': the board did not answer'));
-      }, SET_DATA_TIMEOUT_MS);
-      pending.set(id, { resolve: resolve, reject: reject, timer: timer });
+      /** @param {boolean} waiting */
+      function wait(waiting) {
+        window.clearTimeout(request.timer);
+        if (waiting) return;
+        request.timer = window.setTimeout(function () {
+          pending.delete(id);
+          reject(new Error(who + ': the board did not answer'));
+        }, SET_DATA_TIMEOUT_MS);
+      }
+      var request = { resolve: resolve, reject: reject, timer: 0, wait: wait };
+      wait(false);
+      pending.set(id, request);
       /** @type {Record<string, unknown>} */
       var message = { type: 'board:set-data', id: id, data: data };
       if (base !== undefined) message.base = base;
+      if (after !== undefined) message.after = after;
       post(message);
     });
   }
@@ -580,7 +674,7 @@
     if ('error' in checked) return Promise.reject(checked.error);
     var data = checked.data;
     return written(function () {
-      return send('board.setData', data);
+      return send('board.setData', nextId++, data);
     }).then(function () {});
   }
 
@@ -589,49 +683,157 @@
    * calls `fn` again with the newer data and tries again, UPDATE_TRIES times in all.
    * `fn` gets a copy, so a careless `fn` cannot change board.data. Resolves with the
    * stored value.
+   *
+   * Changes made while an earlier one is on its way are made of its value and sent at once, so that
+   * they keep their order, never compete with each other, and none is lost while the hub cannot be
+   * reached: the board keeps the newest, which holds them all.
    * @param {(data: unknown) => unknown} fn
    */
   function update(fn) {
     if (typeof fn !== 'function') return Promise.reject(new TypeError('board.update expects a function'));
     if (state.readOnly) return Promise.reject(new Error('board.update: this widget is read-only here'));
-    var tries = 0;
-    /**
-     * @param {unknown} data
-     * @param {string | null} base
-     * @returns {Promise<unknown>}
-     */
-    function attempt(data, base) {
-      tries++;
-      return Promise.resolve()
-        .then(function () {
-          return fn(data === null || data === undefined ? null : JSON.parse(JSON.stringify(data)));
-        })
-        .then(function (next) {
-          var checked = jsonValue('board.update', next);
-          if ('error' in checked) throw checked.error;
-          var stored = checked.data;
-          return send('board.update', stored, base).then(function () {
-            return stored;
-          });
-        })
-        .catch(function (error) {
-          var changed = error && error.changed;
-          if (!changed) throw error;
-          if (tries >= UPDATE_TRIES) {
-            throw new Error('board.update: the data kept changing while this change was saved; it was tried ' + UPDATE_TRIES + ' times');
-          }
-          return new Promise(function (resolve) {
-            window.setTimeout(resolve, Math.random() * UPDATE_BACKOFF_MS * tries);
-          }).then(function () {
-            return attempt(changed.data, changed.updatedAt);
-          });
-        });
-    }
     return written(function () {
-      return whenInitialized().then(function () {
-        if (state.readOnly) throw new Error('board.update: this widget is read-only here');
-        return attempt(state.data, state.updatedAt);
+      return new Promise(function (resolve, reject) {
+        updates.push({ fn: fn, tries: 1, made: false, resolve: resolve, reject: reject });
+        whenInitialized().then(make);
       });
+    });
+  }
+
+  /** Makes the value of every change that no write holds yet, one after the other, and sends it. */
+  function make() {
+    if (making || halted) return;
+    var next = updates.find(function (one) {
+      return !one.made;
+    });
+    if (!next) return;
+    if (state.readOnly) return drop(updates, new Error('board.update: this widget is read-only here'));
+    var one = next;
+    if (!top) {
+      var from = newest || state;
+      top = { data: from.data, base: from.updatedAt };
+      newest = null;
+    }
+    var on = top;
+    making = true;
+    Promise.resolve()
+      .then(function () {
+        return one.fn(on.data === null || on.data === undefined ? null : JSON.parse(JSON.stringify(on.data)));
+      })
+      .then(function (value) {
+        var checked = jsonValue('board.update', value);
+        if ('error' in checked) throw checked.error;
+        // A write was refused meanwhile: every change is made again, of the newer data.
+        if (top !== on) return;
+        on.data = checked.data;
+        one.made = true;
+        if (updates.every(function (u) { return u.made; })) sendMade(on);
+      })
+      .catch(function (error) {
+        if (top !== on) return;
+        drop([one], error);
+        // The ones before it are made, and maybe still to be sent.
+        if (updates.every(function (u) { return u.made; })) sendMade(on);
+      })
+      .then(function () {
+        making = false;
+        make();
+      });
+  }
+
+  /**
+   * One write of every change without an outcome.
+   * @param {{ data: unknown, base: string | null }} on
+   */
+  function sendMade(on) {
+    var last = sent[sent.length - 1];
+    var holds = last ? last.holds : [];
+    if (updates.every(function (one) { return holds.indexOf(one) >= 0; })) return;
+    var write = { id: nextId++, data: on.data, holds: updates.slice() };
+    sent.push(write);
+    send('board.update', write.id, write.data, on.base, last && last.id).then(
+      function (updatedAt) {
+        var at = sent.indexOf(write);
+        if (at < 0) return;
+        // What it holds is stored, also what an earlier write would have.
+        sent = sent.slice(at + 1);
+        updates = updates.filter(function (one) {
+          return write.holds.indexOf(one) < 0;
+        });
+        write.holds.forEach(function (one) {
+          one.resolve(write.data);
+        });
+        newest = null;
+        if (top && typeof updatedAt === 'string') top.base = updatedAt;
+        if (!updates.length) top = null;
+        if (halted) answered();
+      },
+      function (error) {
+        var at = sent.indexOf(write);
+        if (at < 0) return;
+        sent.splice(at, 1);
+        if (error.changed) {
+          newest = error.changed;
+          halted = true;
+          top = null;
+          return answered();
+        }
+        // Only what no other write on its way holds is lost with it.
+        drop(
+          write.holds.filter(function (one) {
+            return !sent.some(function (other) {
+              return other.holds.indexOf(one) >= 0;
+            });
+          }),
+          error,
+        );
+        if (halted) return answered();
+        var before = sent[sent.length - 1];
+        // The newest one failed: the next is made of the one before it, or of what is stored.
+        if (at === sent.length) again(before ? { data: before.data, base: on.base } : null, before ? before.holds : []);
+      },
+    );
+  }
+
+  /** After a write refused for newer data: once no other is on its way, the changes left are tried again. */
+  function answered() {
+    if (sent.length) return;
+    var tries = 0;
+    updates.forEach(function (one) {
+      if (one.tries >= UPDATE_TRIES) {
+        drop([one], new Error('board.update: the data kept changing while this change was saved; it was tried ' + UPDATE_TRIES + ' times'));
+      } else tries = Math.max(tries, one.tries++);
+    });
+    window.setTimeout(function () {
+      halted = false;
+      again(null, []);
+    }, Math.random() * UPDATE_BACKOFF_MS * tries);
+  }
+
+  /**
+   * Goes on from `value`, which holds the changes in `holds`; null is what is stored now.
+   * @param {typeof top} value
+   * @param {typeof updates} holds
+   */
+  function again(value, holds) {
+    top = value;
+    updates.forEach(function (one) {
+      one.made = holds.indexOf(one) >= 0;
+    });
+    make();
+  }
+
+  /**
+   * Ends changes that are not stored.
+   * @param {typeof updates} list
+   * @param {unknown} error
+   */
+  function drop(list, error) {
+    updates = updates.filter(function (one) {
+      return list.indexOf(one) < 0;
+    });
+    list.forEach(function (one) {
+      one.reject(error);
     });
   }
 
@@ -705,12 +907,26 @@
   // A call replaces the tile's lines; an empty list clears them. The board checks them (count,
   // length, times) and refuses lines that are not lines; where it takes none (a page, a public link,
   // a preview) the call resolves all the same.
-  /** @type {Map<number, { resolve: () => void, reject: (error: Error) => void, timer: number }>} */
+  /** @type {Map<number, { who: string, resolve: () => void, reject: (error: Error) => void, timer: number }>} */
   var saying = new Map();
 
   /** @param {unknown} time */
   function timeText(time) {
     return time instanceof Date ? (Number.isNaN(time.getTime()) ? 'Invalid Date' : time.toISOString()) : time;
+  }
+
+  /**
+   * A line's `due` as a day: a Date is the day it is for the person looking.
+   * @param {unknown} day
+   */
+  function dayText(day) {
+    if (!(day instanceof Date)) return day;
+    if (Number.isNaN(day.getTime())) return 'Invalid Date';
+    /** @param {number} n @param {number} width */
+    var padded = function (n, width) {
+      return String(n).padStart(width, '0');
+    };
+    return padded(day.getFullYear(), 4) + '-' + padded(day.getMonth() + 1, 2) + '-' + padded(day.getDate(), 2);
   }
 
   /**
@@ -725,17 +941,30 @@
       /** @type {Record<string, unknown>} */
       var copy = { text: line.text, until: timeText(line.until) };
       if (line.from !== undefined && line.from !== null) copy.from = timeText(line.from);
+      if (line.due !== undefined && line.due !== null) copy.due = dayText(line.due);
+      if (line.done !== undefined && line.done !== null) copy.done = line.done;
       return copy;
     });
+    return tellBoard('board.setNow', { type: 'board:now', lines: sent });
+  }
+
+  /**
+   * Sends the board a message that it answers with `ok`, or with why not.
+   * @param {string} who
+   * @param {Record<string, unknown>} message
+   * @returns {Promise<any>}
+   */
+  function tellBoard(who, message) {
     return whenInitialized().then(function () {
       return new Promise(function (resolve, reject) {
         var id = nextId++;
         var timer = window.setTimeout(function () {
           saying.delete(id);
-          reject(new Error('board.setNow: the board did not answer'));
+          reject(new Error(who + ': the board did not answer'));
         }, SET_DATA_TIMEOUT_MS);
-        saying.set(id, { resolve: function () { resolve(); }, reject: reject, timer: timer });
-        post({ type: 'board:now', id: id, lines: sent });
+        saying.set(id, { who: who, resolve: function () { resolve(undefined); }, reject: reject, timer: timer });
+        message.id = id;
+        post(message);
       });
     });
   }
@@ -743,16 +972,46 @@
   window.addEventListener('message', function (event) {
     if (event.source !== shell || event.origin !== shellOrigin) return;
     var message = event.data;
-    if (!message || typeof message !== 'object' || message.type !== 'board:now-result') return;
+    if (!message || typeof message !== 'object' || (message.type !== 'board:now-result' && message.type !== 'board:ask-result')) return;
     var asked = saying.get(message.id);
     if (!asked) return;
     saying.delete(message.id);
     window.clearTimeout(asked.timer);
     if (message.ok) return asked.resolve();
-    var refused = /** @type {Error & { code?: string }} */ (new Error('board.setNow: ' + (message.error ? String(message.error) : 'the lines were not taken')));
-    refused.code = typeof message.code === 'string' ? message.code : 'now_failed';
-    asked.reject(refused);
+    asked.reject(refusal(asked.who, message.error ? String(message.error) : 'the board refused it', message.code));
   });
+
+  /** @param {string} who @param {string} why @param {unknown} code */
+  function refusal(who, why, code) {
+    var error = /** @type {Error & { code?: string }} */ (new Error(who + ': ' + why));
+    error.code = typeof code === 'string' ? code : 'failed';
+    return error;
+  }
+
+  /**
+   * The tile's open questions as the board tells them, and whether the person looking may ask here.
+   * @param {any} given
+   */
+  function receiveAsks(given) {
+    state.asks = given && Array.isArray(given.asks) ? deepFreeze(JSON.parse(JSON.stringify(given.asks))) : null;
+    state.canAsk = state.asks !== null && given.can === true;
+  }
+
+  /**
+   * Opens the board's own window with a question filled in, only right after the person's own press on
+   * this tile. It resolves once the window is open, or a line at the tile offers it (in the first seconds
+   * after they opened the tile): whether they then ask anyone is theirs, and `board.asks` holds the
+   * question when they did.
+   * @param {any} request
+   */
+  function ask(request) {
+    var copy = request && typeof request.text === 'string' ? JSON.parse(JSON.stringify(request)) : null;
+    if (!copy) return Promise.reject(refusal('board.ask', 'expects { text, answers, need, until, change }', 'invalid_ask'));
+    return whenInitialized().then(function () {
+      if (state.asks === null) throw refusal('board.ask', 'nobody can be asked from here', 'not_here');
+      return tellBoard('board.ask', { type: 'board:ask', request: copy });
+    });
+  }
 
   /** @type {BoardSdk} */
   var board = Object.freeze({
@@ -789,6 +1048,12 @@
     get marks() {
       return state.marks;
     },
+    get asks() {
+      return state.asks;
+    },
+    get canAsk() {
+      return state.canAsk;
+    },
     /** @param {(data: unknown) => void} fn */
     onData: function (fn) {
       if (typeof fn !== 'function') throw new TypeError('board.onData expects a function');
@@ -800,6 +1065,7 @@
     update: update,
     query: query,
     picture: picture,
+    fitRows: fitRows,
     /** @param {(people: ReadonlyArray<BoardPerson> | null) => void} fn */
     onPeople: function (fn) {
       if (typeof fn !== 'function') throw new TypeError('board.onPeople expects a function');
@@ -834,6 +1100,14 @@
     clearMarks: function (key) {
       return mark('board.clearMarks', key, { clear: 'all' });
     },
+    ask: ask,
+    /** @param {(asks: ReadonlyArray<BoardAsk> | null) => void} fn */
+    onAsks: function (fn) {
+      if (typeof fn !== 'function') throw new TypeError('board.onAsks expects a function');
+      asksListeners.push(fn);
+      if (state.initialized) notify([fn], state.asks);
+      return remover(asksListeners, fn);
+    },
     setNow: setNow,
     /** @param {(theme: BoardThemeTokens) => void} fn */
     onTheme: function (fn) {
@@ -851,6 +1125,13 @@
   base.textContent = BASE_CSS;
   var head = document.head || root;
   head.insertBefore(base, head.firstChild);
+  // The look's own rules after it, in the same layer.
+  var look = document.createElement('style');
+  look.setAttribute('data-board-look', '');
+  look.textContent = config.look || '';
+  head.insertBefore(look, base.nextSibling);
+  /** @type {Record<string, boolean>} */
+  var fontsMade = {};
   // Before the tile's own page is parsed, so that nothing of the other view is ever painted.
   if (VIEW) root.setAttribute('data-view', VIEW);
   applyTheme(state.theme);
@@ -864,20 +1145,30 @@
         if (state.initialized) return;
         state.initialized = true;
         state.readOnly = message.readOnly === true;
+        receiveLook(message.look);
         receiveTheme(message.theme);
         // Given only where the tile knows its people; listeners hear it after the data.
         if (message.people && typeof message.people === 'object') receivePeople(message.people, true);
+        // The tile's open questions, only on a board of the person's; listeners hear of them after the data too.
+        receiveAsks(message.asks);
         receiveData(message);
         notify(peopleListeners, state.people);
         notifyMarks(null);
+        notify(asksListeners, state.asks);
         waitingForInit.splice(0).forEach(function (resolve) {
           resolve();
         });
         watchEmpty();
-        if (VIEW === 'cover') watchExtent();
+        if (VIEW === 'cover' || message.fit) watchExtent();
         break;
       case 'board:people':
         if (state.initialized) receivePeople(message.people);
+        break;
+      case 'board:asks':
+        if (state.initialized && state.asks !== null) {
+          receiveAsks(message.asks);
+          notify(asksListeners, state.asks);
+        }
         break;
       case 'board:marks':
         if (state.initialized) receiveMarks(message.key, message.marks);
@@ -913,7 +1204,12 @@
         if (state.initialized) receiveData(message);
         break;
       case 'board:theme':
+        receiveLook(message.look);
         receiveTheme(message.theme);
+        fitAll();
+        break;
+      case 'board:fonts':
+        receiveFonts(message.fonts);
         break;
       case 'board:query-result': {
         var asked = queries.get(message.id);
@@ -929,13 +1225,18 @@
         asked.reject(refused);
         break;
       }
+      case 'board:set-data-waits': {
+        var held = pending.get(message.id);
+        if (held) held.wait(message.waiting === true);
+        break;
+      }
       case 'board:set-data-result': {
         var request = pending.get(message.id);
         if (!request) return;
         pending.delete(message.id);
         window.clearTimeout(request.timer);
         if (message.ok) {
-          request.resolve();
+          request.resolve(message.updatedAt);
           break;
         }
         var failure = /** @type {Error & { changed?: { data: unknown, updatedAt: string | null } }} */ (
@@ -976,6 +1277,8 @@
   var EXTENT_MOST_ELEMENTS = 3000;
   /** At most four reports of the band a second; the last one wins. */
   var EXTENT_GAP_MS = 250;
+  /** A frame up to this high shows a tile's form of one line (`@media (max-height: 100px)`). */
+  var LINE_MOST = 100;
   /** Elements that are drawn as themselves; the measure does not look into them. */
   /** @type {Record<string, true>} */
   var DRAWN = { img: true, svg: true, canvas: true, video: true, input: true, select: true, textarea: true, button: true, progress: true, meter: true, iframe: true, object: true, embed: true };
@@ -1013,20 +1316,34 @@
    * itself (images, controls, charts) and elements with a background, border or shadow of their own
    * (not html or body), each clipped by the ancestors that clip it and capped at the frame. Hidden
    * subtrees do not count. With `t-fill` on the body, or past EXTENT_MOST_ELEMENTS, the whole frame.
-   * Null while the frame has no height (a collapsed tile).
-   * @returns {{ top: number, bottom: number, more: boolean } | null}
+   * In a frame of one line `cut` says that the page has no form that fits it: something it draws is cut
+   * off at the foot, or it draws nothing; also with `t-fill`. Null while the frame has no height (a
+   * collapsed tile).
+   * @returns {{ top: number, bottom: number, more: boolean, cut: boolean } | null}
    */
   function measureExtent() {
     var height = window.innerHeight;
+    var oneLine = height <= LINE_MOST;
     var width = window.innerWidth;
     var body = document.body;
     if (!body || !(height > 0)) return null;
-    if (body.classList.contains('t-fill')) return { top: 0, bottom: height, more: false };
+    if (body.classList.contains('t-fill') && !oneLine) return { top: 0, bottom: height, more: false, cut: false };
     var top = Infinity;
     var bottom = -Infinity;
     var more = false;
+    var cut = false;
     var count = 0;
     var whole = false;
+    /**
+     * In a frame of one line: whether a line of text, or what is drawn as itself, ends lower than what
+     * can be seen of it. What a clamp or a box of one line hides below itself was made to be hidden.
+     * @param {{ top: number, bottom: number }} rect
+     * @param {{ bottom: number }} clip
+     */
+    var tellCut = function (rect, clip) {
+      var low = Math.min(clip.bottom, height);
+      if (rect.bottom > low + 3 && (rect.top < low - 3 || low > height - 12)) cut = true;
+    };
     var range = document.createRange();
     /**
      * @param {{ left: number, top: number, right: number, bottom: number }} rect
@@ -1064,6 +1381,7 @@
           var first = lines[0];
           var last = lines[lines.length - 1];
           var span = range.getBoundingClientRect();
+          if (oneLine) for (var i = 0; i < lines.length; i++) tellCut(/** @type {DOMRect} */ (lines[i]), clip);
           var above = first ? Math.max(0, (line - first.height) / 2) : 0;
           var below = last ? Math.max(0, (line - last.height) / 2) : 0;
           add({ left: span.left, right: span.right, top: span.top - above, bottom: span.bottom + below }, clip, scrolls);
@@ -1081,6 +1399,7 @@
         var rect = style.display === 'contents' ? null : node.getBoundingClientRect();
         var drawn = DRAWN[node.localName] === true;
         if (rect && visible && (drawn || paints(style))) add(rect, clip, scrolls);
+        if (oneLine && rect && visible && drawn && rect.height > 0) tellCut(rect, clip);
         if (drawn) continue;
         var inner = clip;
         var innerScrolls = scrolls;
@@ -1091,9 +1410,8 @@
         walk(node, inner, innerScrolls, visible, lineOf(style));
       }
     };
-    // Lengths of the page's styles are in its own pixels, which the board's font size zooms (the root's zoom).
     var bodyStyle = window.getComputedStyle(body);
-    var zoom = (parseFloat(window.getComputedStyle(root).getPropertyValue('zoom')) || 1) * (parseFloat(bodyStyle.getPropertyValue('zoom')) || 1);
+    var zoom = zoomOf(bodyStyle);
     /** @param {CSSStyleDeclaration} style */
     var lineOf = function (style) {
       var size = parseFloat(style.lineHeight);
@@ -1102,11 +1420,100 @@
     // The root and the body clip at the frame anyway (the base keeps the cover from scrolling): what
     // runs past it is what `more` tells.
     walk(body, { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity }, false, bodyStyle.visibility === 'visible', lineOf(bodyStyle));
-    if (whole) return { top: 0, bottom: height, more: false };
+    if (whole) return { top: 0, bottom: height, more: false, cut: oneLine };
+    cut = cut || (oneLine && more);
     var padTop = (parseFloat(bodyStyle.paddingTop) || 0) * zoom;
     var padBottom = (parseFloat(bodyStyle.paddingBottom) || 0) * zoom;
-    if (top === Infinity) return { top: 0, bottom: Math.min(height, Math.ceil(padTop + padBottom)), more: more };
-    return { top: Math.max(0, Math.floor(top - padTop)), bottom: Math.min(height, Math.ceil(bottom + padBottom)), more: more };
+    if (top === Infinity) return { top: 0, bottom: Math.min(height, Math.ceil(padTop + padBottom)), more: more, cut: oneLine };
+    return { top: Math.max(0, Math.floor(top - padTop)), bottom: Math.min(height, Math.ceil(bottom + padBottom)), more: more, cut: cut };
+  }
+
+  /**
+   * Lengths of the page's styles are in its own pixels, which the board's font size zooms (the root's
+   * zoom); a box on the screen is measured in the frame's.
+   * @param {CSSStyleDeclaration} bodyStyle
+   */
+  function zoomOf(bodyStyle) {
+    return (parseFloat(window.getComputedStyle(root).getPropertyValue('zoom')) || 1) * (parseFloat(bodyStyle.getPropertyValue('zoom')) || 1);
+  }
+
+  /**
+   * Rows board.fitRows shows where nothing can be measured, as in a tile folded to its bar, and at most
+   * on a phone, where the board shows a tile as high as its content.
+   */
+  var ROWS_UNSEEN = 3;
+  var ROWS_PHONE = 5;
+  /** What fills each list of board.fitRows again. @type {Map<Element, () => void>} */
+  var fitted = new Map();
+
+  /**
+   * Whether what the page shows runs past its lower padding, or past a part of it that scrolls or cuts.
+   * @param {Element} list
+   */
+  function runsOver(list) {
+    var body = document.body;
+    var style = window.getComputedStyle(body);
+    var end = root.clientHeight - ((parseFloat(style.paddingBottom) || 0) + (parseFloat(style.marginBottom) || 0)) * zoomOf(style) + 1;
+    for (var part = /** @type {Element | null} */ (list); part && part !== body; part = part.parentElement) {
+      if (part.scrollHeight > part.clientHeight + 1 && window.getComputedStyle(part).overflowY !== 'visible') return true;
+    }
+    return Array.from(body.children).some(function (child) {
+      var box = child.getBoundingClientRect();
+      return box.height > 0 && box.bottom > end && !/^(absolute|fixed)$/.test(window.getComputedStyle(child).position);
+    });
+  }
+
+  /**
+   * Fills a list on the cover with as many rows as the tile has room for, at least one, and again
+   * when the tile, the text's size or its font changes. `left` hears how many items are left out.
+   * @param {Element} list
+   * @param {ReadonlyArray<any>} items
+   * @param {(item: any, index: number) => Element} row
+   * @param {(n: number) => void} [left]
+   */
+  function fitRows(list, items, row, left) {
+    if (!(list instanceof Element) || !Array.isArray(items) || typeof row !== 'function') {
+      throw new TypeError('board.fitRows expects an element, a list and a function');
+    }
+    /** @type {Element[]} */
+    var rows = [];
+    var shown = 0;
+    /** @param {number} n */
+    var show = function (n) {
+      for (; shown < n; shown++) list.append(rows[shown] || (rows[shown] = row(items[shown], shown)));
+      while (shown > n) /** @type {Element} */ (rows[--shown]).remove();
+      if (left) left(items.length - shown);
+    };
+    var fit = function () {
+      if (!root.clientHeight || !list.getClientRects().length) return;
+      var most = window.matchMedia('(pointer: coarse) and (max-width: 480px)').matches ? Math.min(items.length, ROWS_PHONE) : items.length;
+      if (shown > most) show(most);
+      while (shown > 1 && runsOver(list)) show(shown - 1);
+      while (shown < most) {
+        show(shown + 1);
+        if (!runsOver(list)) continue;
+        show(shown - 1);
+        break;
+      }
+    };
+    if (!fitted.size) {
+      window.addEventListener('resize', fitAll);
+      if (document.fonts) document.fonts.addEventListener('loadingdone', fitAll);
+    }
+    fitted.set(list, fit);
+    list.replaceChildren();
+    show(Math.min(items.length, ROWS_UNSEEN));
+    fit();
+    // Once more when the page has drawn the rest of its cover.
+    Promise.resolve().then(function () {
+      if (fitted.get(list) === fit) fit();
+    });
+  }
+
+  function fitAll() {
+    fitted.forEach(function (fit) {
+      fit();
+    });
   }
 
   /**
@@ -1118,9 +1525,9 @@
    * changed, at most four a second. Nothing while the frame has no height.
    */
   function watchExtent() {
-    /** @type {{ top: number, bottom: number, more: boolean } | null} */
+    /** @type {{ top: number, bottom: number, more: boolean, cut: boolean } | null} */
     var said = null;
-    /** @type {{ top: number, bottom: number, more: boolean } | null} */
+    /** @type {{ top: number, bottom: number, more: boolean, cut: boolean } | null} */
     var waiting = null;
     var sentAt = 0;
     var sendTimer = 0;
@@ -1142,7 +1549,7 @@
       said = waiting;
       waiting = null;
       sentAt = Date.now();
-      post({ type: 'board:extent', top: said.top, bottom: said.bottom, more: said.more });
+      post({ type: 'board:extent', top: said.top, bottom: said.bottom, more: said.more, cut: said.cut });
     };
     var measure = function () {
       if (!asked) return;
@@ -1151,7 +1558,7 @@
       window.clearTimeout(fallback);
       var extent = measureExtent();
       if (!extent) return;
-      var same = said !== null && Math.abs(extent.top - said.top) < 1 && Math.abs(extent.bottom - said.bottom) < 1 && extent.more === said.more;
+      var same = said !== null && Math.abs(extent.top - said.top) < 1 && Math.abs(extent.bottom - said.bottom) < 1 && extent.more === said.more && extent.cut === said.cut;
       waiting = same ? null : extent;
       if (waiting) send();
     };
@@ -1221,6 +1628,59 @@
   }
   window.addEventListener('click', onLinkClick, true);
   window.addEventListener('auxclick', onLinkClick, true);
+
+  // The board's own keys while the keyboard is in the tile, which the board does not see there:
+  // Escape, and Cmd+K for the chat. The tile's own use of the key wins, so the board hears of it only
+  // once the page's own listeners are through: not when one of them stopped it (`preventDefault`,
+  // `stopPropagation`), nor when Escape closed or changed anything here (a dialog, a field, the page).
+  // Only the key's name is told, never anything typed.
+  window.addEventListener('keydown', function (event) {
+    var escape = event.key === 'Escape';
+    if (!escape && !(event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k')) return;
+    if (!event.isTrusted || event.repeat || event.isComposing) return;
+    var at = /** @type {HTMLInputElement | null} */ (event.composedPath()[0] instanceof Element ? event.composedPath()[0] : null);
+    if (!escape && at && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName))) return;
+    var layer = null;
+    try {
+      layer = document.fullscreenElement || document.querySelector(':modal, :popover-open');
+    } catch (_) {
+      layer = document.querySelector('dialog[open]');
+    }
+    if (escape && layer) return;
+    var focused = document.activeElement;
+    var value = at && at.value;
+    var changed = false;
+    /** @param {MutationRecord[]} records */
+    var look = function (records) {
+      // An attribute set to what it was (`hidden` on what is hidden already) is no change.
+      changed = changed || records.some(function (record) {
+        return record.type !== 'attributes' || /** @type {Element} */ (record.target).getAttribute(record.attributeName || '') !== record.oldValue;
+      });
+    };
+    var observer = new MutationObserver(look);
+    if (escape) observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeOldValue: true });
+    var through = false;
+    // Added now, it comes after every listener of the page's own.
+    window.addEventListener('keydown', function () {
+      through = !event.defaultPrevented;
+      if (through && !escape) event.preventDefault();
+    }, { once: true });
+    setTimeout(function () {
+      look(observer.takeRecords());
+      observer.disconnect();
+      if (!through || changed || (escape && (event.defaultPrevented || document.activeElement !== focused || (at && at.value !== value)))) return;
+      post({ type: 'board:key', key: escape ? 'Escape' : 'Meta+K' });
+    }, 0);
+  }, true);
+
+  // A file dragged over a tile that takes none itself is for the board, which lays its own drop field
+  // over the tile. A tile that handles the drag, or has a field for files, keeps it, and so does a
+  // picture dragged within a page, which comes with its HTML. Nothing of the file is told: the board
+  // has it once it is dropped there.
+  window.addEventListener('dragover', function (event) {
+    var types = event.dataTransfer ? event.dataTransfer.types : [];
+    if (!event.defaultPrevented && types.indexOf('Files') >= 0 && types.indexOf('text/html') < 0 && !document.querySelector('input[type=file]')) post({ type: 'board:file-drag' });
+  });
 
   // A press on a free spot of the tile at rest (its cover view, whether or not the page marks
   // t-cover or t-detail) asks the board to open the tile. A spot is free when it is

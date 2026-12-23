@@ -27,6 +27,7 @@ import type { Env } from './auth.ts';
 import { isProtected, workspaceStatus, type HubContext, type ServerParts } from './context.ts';
 import { apiError, readBody, bodyMax, workspaceOffline } from './http.ts';
 import { RateLimiter } from './limiter.ts';
+import { RunnerAnswers } from './runner-answers.ts';
 import { ASSISTANT_DB_PRIVILEGES, KEPT_NAME_PATTERN, KEPT_REF_PATTERN, WIDGET_NAME_PATTERN, type AssistantTableFacts, type KeptFileInfo, type KeptResponse } from './shared/types.ts';
 import type { DirectTrigger, TriggerHub } from './triggers.ts';
 
@@ -92,46 +93,10 @@ const keptRemovedSchema = z.strictObject({
   failed: z.array(z.strictObject({ ref: z.string().max(400), message: text(200) })).max(200),
 });
 
-/** Questions to the runner that it answers on a path of its own; what it answered, or why there is nothing. */
-class Answers {
-  readonly #pending = new Map<string, { user: string; resolve: (answer: unknown) => void }>();
-
-  ask(user: string, send: (id: string) => boolean, ms: number): Promise<unknown | 'offline' | 'timeout'> {
-    const id = randomUUID();
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.#pending.delete(id);
-        resolve('timeout');
-      }, ms);
-      timer.unref?.();
-      this.#pending.set(id, {
-        user,
-        resolve: (answer) => {
-          clearTimeout(timer);
-          resolve(answer);
-        },
-      });
-      if (!send(id)) {
-        clearTimeout(timer);
-        this.#pending.delete(id);
-        resolve('offline');
-      }
-    });
-  }
-
-  answer(user: string, id: string, body: unknown): boolean {
-    const pending = this.#pending.get(id);
-    if (!pending || pending.user !== user) return false;
-    this.#pending.delete(id);
-    pending.resolve(body);
-    return true;
-  }
-}
-
 /** The hub's state for the assistant's tables and the kept originals: the store, the questions on their way, the limits. */
 export class TablesAndKeptHub {
   readonly store: AssistantGrantStore;
-  readonly answers = new Answers();
+  readonly answers = new RunnerAnswers();
   readonly #triggers: TriggerHub;
   readonly #publish: (user: string, event: 'assistant-grants' | 'kept') => void;
   readonly #confirmations = new Map<string, Array<() => void>>();

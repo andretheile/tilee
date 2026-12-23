@@ -17,7 +17,8 @@
 // runner's POST /api/workspace/routines/run is how a widget's refresh script or job asks.
 //
 // Whether a routine arranges the board (`arranges`) is the user's alone, like `writes`: a token that
-// sends it, true or false, is refused. Marking one takes the mark off the user's other routines.
+// sends it, true or false, is refused. Marking one takes the mark off the user's other routines. The
+// same holds for whether one goes through the assistants' notes (`tidies`).
 //
 // An app the person let in (mcp-api.ts) proposes as an assistant's run does: what it makes waits for
 // the user, its `proposedRun` is APP_PROPOSED, and it asks for nothing more than an assistant may.
@@ -50,6 +51,7 @@ import {
   EVENT_RUNS_MAX,
   eventKeyUnshown,
   INTERNET_LEVELS,
+  ROUTINE_DAY_MAX,
   ROUTINE_TIMES_MAX,
   WEEKDAYS,
   WIDGET_NAME_PATTERN,
@@ -100,8 +102,17 @@ const schedule = z.discriminatedUnion(
         .max(7)
         .optional(),
     }),
+    z.object({
+      kind: z.literal('monthly'),
+      day: z
+        .number({ error: 'day must be a number' })
+        .int({ error: 'day must be a whole number' })
+        .min(1, { error: 'day is a day of the month, from 1' })
+        .max(ROUTINE_DAY_MAX, { error: `day may be at most ${ROUTINE_DAY_MAX}, which every month has` }),
+      time: z.string({ error: 'a time is HH:MM' }).regex(TIME_PATTERN, { error: 'a time is HH:MM, from 00:00 to 23:59' }),
+    }),
   ],
-  { error: 'schedule is { "kind": "every", "minutes" } or { "kind": "daily", "times": ["HH:MM", ...], "days" }' },
+  { error: 'schedule is { "kind": "every", "minutes" }, { "kind": "daily", "times": ["HH:MM", ...], "days" } or { "kind": "monthly", "day", "time": "HH:MM" }' },
 );
 
 const widgetName = z.string({ error: 'a widget name' }).regex(WIDGET_NAME_PATTERN, { error: 'must be a widget name of yours' });
@@ -138,6 +149,8 @@ const createSchema = z.object({
   wantsTell: channels.optional(),
   // It arranges the board each morning (arranged.ts): the user's alone, at most one routine.
   arranges: z.boolean({ error: 'arranges must be true or false' }).optional(),
+  // It goes through the assistants' notes: the user's alone too, at most one routine, of no tile.
+  tidies: z.boolean({ error: 'tidies must be true or false' }).optional(),
 });
 
 const patchSchema = createSchema.partial();
@@ -197,6 +210,10 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
   /** `arranges` from a token: refused, whatever its value (the user marks the routine in the routines panel). */
   const arrangesNeedsUser = (c: Context) =>
     apiError(c, 403, 'arranges_needs_user', 'only the user lets a routine arrange the board, in the routines panel');
+
+  /** `tidies` from a token: the same. */
+  const tidiesNeedsUser = (c: Context) =>
+    apiError(c, 403, 'tidies_needs_user', "only the user lets a routine go through the assistants' notes, on the board");
 
   const needsUser = (c: Context, what: string) =>
     apiError(c, 403, 'approval_needs_user', `only the user ${what}, in the routines panel; a routine an agent makes or changes waits for that`);
@@ -341,6 +358,7 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
     const session = c.get('auth') === 'session';
     if (!session && body.approved !== undefined) return needsUser(c, 'allows a routine');
     if (!session && body.arranges !== undefined) return arrangesNeedsUser(c);
+    if (!session && body.tidies !== undefined) return tidiesNeedsUser(c);
     const extra = await widgetFields(c, body, null);
     if (extra instanceof Response) return extra;
     const events = eventFields(c, body, extra.widget ?? null);
@@ -367,6 +385,7 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
       tell: told.tell ?? [],
       wantsTell: told.wantsTell ?? [],
       arranges: body.arranges ?? false,
+      tidies: body.tidies ?? false,
     };
     const routine = routines.create(c.get('user'), fields);
     if (!routine) return apiError(c, 409, 'too_many_routines', `you can have at most ${ROUTINES_MAX} routines`);
@@ -389,6 +408,7 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
     const session = c.get('auth') === 'session';
     if (!session && body.approved !== undefined) return needsUser(c, 'allows a routine');
     if (!session && body.arranges !== undefined) return arrangesNeedsUser(c);
+    if (!session && body.tidies !== undefined) return tidiesNeedsUser(c);
     const extra = await widgetFields(c, body, current);
     if (extra instanceof Response) return extra;
     const events = eventFields(c, body, extra.widget !== undefined ? extra.widget : current.widget);
@@ -400,6 +420,7 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (session) {
       if (body.approved !== undefined) patch.approved = body.approved;
       if (body.arranges !== undefined) patch.arranges = body.arranges;
+      if (body.tidies !== undefined) patch.tidies = body.tidies;
     } else {
       // Anything about what it does, when, how loudly or for which widget is a new proposal: it
       // waits for the user, and writes nothing shared.
@@ -465,7 +486,7 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
       case 'unavailable':
         return apiError(c, 409, 'agent_unavailable', result.message ?? 'your agent is paused, or the time you chose for it is up');
       case 'took_over':
-        return apiError(c, 409, 'agent_took_over', 'another agent took over the chat by itself when yours was signed out; choose the agent for routines in Settings, Agent sign-in first');
+        return apiError(c, 409, 'agent_took_over', 'another agent took over the chat by itself when yours was signed out; choose the agent for routines in Settings, Your AI, first');
     }
   });
 

@@ -1,4 +1,43 @@
--- user_version 67
+-- user_version 75
+
+-- index ask_people_by_person on ask_people
+CREATE INDEX ask_people_by_person ON ask_people (person_id);
+
+-- index ask_people_to_remind on ask_people
+CREATE INDEX ask_people_to_remind ON ask_people (remind_at) WHERE remind_at IS NOT NULL;
+
+-- index ask_person_stops_by_asker on ask_person_stops
+CREATE INDEX ask_person_stops_by_asker ON ask_person_stops (asker_id);
+
+-- index ask_prepared_by_asker on ask_prepared
+CREATE INDEX ask_prepared_by_asker ON ask_prepared (asker_id);
+
+-- index ask_prepared_by_tile on ask_prepared
+CREATE INDEX ask_prepared_by_tile ON ask_prepared (owner_id, widget);
+
+-- index ask_prepared_people_by_person on ask_prepared_people
+CREATE INDEX ask_prepared_people_by_person ON ask_prepared_people (person_id);
+
+-- index ask_sent_by_asker on ask_sent
+CREATE INDEX ask_sent_by_asker ON ask_sent (asker_id, at);
+
+-- index ask_sent_by_person on ask_sent
+CREATE INDEX ask_sent_by_person ON ask_sent (person_id);
+
+-- index ask_tile_stops_by_tile on ask_tile_stops
+CREATE INDEX ask_tile_stops_by_tile ON ask_tile_stops (owner_id, widget);
+
+-- index asks_by_asker on asks
+CREATE INDEX asks_by_asker ON asks (asker_id);
+
+-- index asks_by_tile on asks
+CREATE INDEX asks_by_tile ON asks (owner_id, widget);
+
+-- index asks_ended on asks
+CREATE INDEX asks_ended ON asks (ended_at) WHERE ended_at IS NOT NULL;
+
+-- index asks_open on asks
+CREATE INDEX asks_open ON asks (until_at) WHERE ended_at IS NULL;
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -32,6 +71,15 @@ CREATE INDEX device_outbox_due ON device_outbox (due_at) WHERE sending = 0;
 
 -- index devices_by_user on devices
 CREATE INDEX devices_by_user ON devices (user_id);
+
+-- index entry_share_people_by_person on entry_share_people
+CREATE INDEX entry_share_people_by_person ON entry_share_people (person_id);
+
+-- index entry_shares_by_person on entry_shares
+CREATE INDEX entry_shares_by_person ON entry_shares (person_id, owner_id);
+
+-- index fit_rules_by_user on fit_rules
+CREATE INDEX fit_rules_by_user ON fit_rules (user_id);
 
 -- index gallery_contributions_by_user on gallery_contributions
 CREATE INDEX gallery_contributions_by_user ON gallery_contributions (user_id, made_at);
@@ -111,6 +159,9 @@ CREATE INDEX people_answers_by_person ON people_answers (person_id);
 -- index people_marks_by_person on people_marks
 CREATE INDEX people_marks_by_person ON people_marks (person_id);
 
+-- index person_shares_by_person on person_shares
+CREATE INDEX person_shares_by_person ON person_shares (person_id);
+
 -- index project_requests_user on project_requests
 CREATE INDEX project_requests_user ON project_requests (user_id, status, requested_at);
 
@@ -141,6 +192,9 @@ CREATE INDEX sessions_by_user ON sessions (user_id);
 -- index share_log_by_owner on share_log
 CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 
+-- index shared_titles_by_owner on shared_titles
+CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
+
 -- index sqlite_autoindex_account_addresses_1 on account_addresses
 
 -- index sqlite_autoindex_account_addresses_2 on account_addresses
@@ -159,9 +213,31 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 
 -- index sqlite_autoindex_agent_state_1 on agent_state
 
+-- index sqlite_autoindex_ask_people_1 on ask_people
+
+-- index sqlite_autoindex_ask_person_stops_1 on ask_person_stops
+
+-- index sqlite_autoindex_ask_person_stops_2 on ask_person_stops
+
+-- index sqlite_autoindex_ask_prepared_1 on ask_prepared
+
+-- index sqlite_autoindex_ask_prepared_2 on ask_prepared
+
+-- index sqlite_autoindex_ask_prepared_people_1 on ask_prepared_people
+
+-- index sqlite_autoindex_ask_sent_1 on ask_sent
+
+-- index sqlite_autoindex_ask_tile_stops_1 on ask_tile_stops
+
+-- index sqlite_autoindex_ask_tile_stops_2 on ask_tile_stops
+
+-- index sqlite_autoindex_asks_1 on asks
+
 -- index sqlite_autoindex_assistant_db_grants_1 on assistant_db_grants
 
 -- index sqlite_autoindex_assistant_db_versions_1 on assistant_db_versions
+
+-- index sqlite_autoindex_assistant_wishes_1 on assistant_wishes
 
 -- index sqlite_autoindex_audience_lists_1 on audience_lists
 
@@ -196,6 +272,12 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 -- index sqlite_autoindex_devices_2 on devices
 
 -- index sqlite_autoindex_embed_hosts_1 on embed_hosts
+
+-- index sqlite_autoindex_entry_share_people_1 on entry_share_people
+
+-- index sqlite_autoindex_entry_shares_1 on entry_shares
+
+-- index sqlite_autoindex_fit_rules_1 on fit_rules
 
 -- index sqlite_autoindex_gallery_ideas_1 on gallery_ideas
 
@@ -285,6 +367,8 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 
 -- index sqlite_autoindex_people_switches_1 on people_switches
 
+-- index sqlite_autoindex_person_shares_1 on person_shares
+
 -- index sqlite_autoindex_playbook_consents_1 on playbook_consents
 
 -- index sqlite_autoindex_project_requests_1 on project_requests
@@ -333,6 +417,8 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 
 -- index sqlite_autoindex_sessions_1 on sessions
 
+-- index sqlite_autoindex_shared_titles_1 on shared_titles
+
 -- index sqlite_autoindex_taken_playbooks_1 on taken_playbooks
 
 -- index sqlite_autoindex_tile_chats_1 on tile_chats
@@ -350,6 +436,8 @@ CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
 -- index sqlite_autoindex_tile_library_parts_1 on tile_library_parts
 
 -- index sqlite_autoindex_tile_library_views_1 on tile_library_views
+
+-- index sqlite_autoindex_tile_looks_1 on tile_looks
 
 -- index sqlite_autoindex_tile_phone_1 on tile_phone
 
@@ -396,6 +484,9 @@ CREATE INDEX tile_library_names_by_time ON tile_library_names (view, named_at);
 
 -- index tile_library_parts_by_path on tile_library_parts
 CREATE INDEX tile_library_parts_by_path ON tile_library_parts (path);
+
+-- index tile_looks_by_tile on tile_looks
+CREATE INDEX tile_looks_by_tile ON tile_looks (owner_id, widget);
 
 -- index tile_phone_by_widget on tile_phone
 CREATE INDEX tile_phone_by_widget ON tile_phone (widget);
@@ -491,6 +582,91 @@ CREATE TABLE agent_state (
     chosen_by   TEXT
   ) STRICT;
 
+-- table ask_people on ask_people
+CREATE TABLE ask_people (
+    ask_id      TEXT NOT NULL REFERENCES asks (id) ON DELETE CASCADE,
+    person_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    times       INTEGER NOT NULL DEFAULT 1,
+    asked_at    TEXT NOT NULL,
+    answer      INTEGER,
+    answered_at TEXT, remind_at TEXT, reminded_at TEXT,
+    PRIMARY KEY (ask_id, person_id)
+  ) STRICT;
+
+-- table ask_person_stops on ask_person_stops
+CREATE TABLE ask_person_stops (
+    id        TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    asker_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    at        TEXT NOT NULL,
+    UNIQUE (person_id, asker_id)
+  ) STRICT;
+
+-- table ask_prepared on ask_prepared
+CREATE TABLE ask_prepared (
+    id            TEXT PRIMARY KEY,
+    asker_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    owner_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget        TEXT NOT NULL,
+    text          TEXT NOT NULL,
+    answers       TEXT NOT NULL,
+    need          INTEGER NOT NULL,
+    until_at      TEXT,
+    change        TEXT,
+    run           TEXT NOT NULL,
+    routine_id    TEXT,
+    routine_title TEXT,
+    made_at       TEXT NOT NULL,
+    ask_id        TEXT UNIQUE REFERENCES asks (id) ON DELETE CASCADE
+  ) STRICT;
+
+-- table ask_prepared_people on ask_prepared_people
+CREATE TABLE ask_prepared_people (
+    prepared_id TEXT NOT NULL REFERENCES ask_prepared (id) ON DELETE CASCADE,
+    person_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    PRIMARY KEY (prepared_id, person_id)
+  ) STRICT;
+
+-- table ask_sent on ask_sent
+CREATE TABLE ask_sent (
+    send      TEXT NOT NULL,
+    asker_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    at        TEXT NOT NULL,
+    PRIMARY KEY (send, person_id)
+  ) STRICT;
+
+-- table ask_tile_stops on ask_tile_stops
+CREATE TABLE ask_tile_stops (
+    id        TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    at        TEXT NOT NULL,
+    UNIQUE (person_id, owner_id, widget)
+  ) STRICT;
+
+-- table asks on asks
+CREATE TABLE asks (
+    id        TEXT PRIMARY KEY,
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    asker_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    text      TEXT NOT NULL,
+    answers   TEXT NOT NULL,
+    need      INTEGER NOT NULL CHECK (need >= 0),
+    asked_at  TEXT NOT NULL,
+    until_at  TEXT NOT NULL,
+    timed     INTEGER NOT NULL CHECK (timed IN (0, 1)),
+    ended_at  TEXT,
+    ending    TEXT CHECK (ending IN ('settled', 'short', 'time', 'closed')),
+    gone      INTEGER NOT NULL DEFAULT 0,
+    change    TEXT,
+    place     TEXT,
+    entered   TEXT,
+    CHECK ((ended_at IS NULL) = (ending IS NULL))
+  ) STRICT;
+
 -- table assistant_db_grants on assistant_db_grants
 CREATE TABLE assistant_db_grants (
     user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
@@ -517,6 +693,15 @@ CREATE TABLE assistant_db_versions (
     version      INTEGER NOT NULL,
     confirmed    INTEGER NOT NULL DEFAULT -1,
     confirmed_at TEXT
+  ) STRICT;
+
+-- table assistant_wishes on assistant_wishes
+CREATE TABLE assistant_wishes (
+    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    notes_set  TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, notes_set)
   ) STRICT;
 
 -- table audience_lists on audience_lists
@@ -549,7 +734,7 @@ CREATE TABLE "channel_links" (
     channel   TEXT NOT NULL CHECK (channel IN ('telegram', 'mail', 'device')),
     chat_id   TEXT,
     assistant INTEGER NOT NULL DEFAULT 0,
-    since     TEXT NOT NULL, waits INTEGER NOT NULL DEFAULT 1 CHECK (waits IN (0, 1, 2)),
+    since     TEXT NOT NULL, waits INTEGER NOT NULL DEFAULT 1 CHECK (waits IN (0, 1, 2)), asks INTEGER NOT NULL DEFAULT 1 CHECK (asks IN (0, 1, 2)),
     PRIMARY KEY (user_id, channel)
   ) STRICT;
 
@@ -698,6 +883,45 @@ CREATE TABLE embed_hosts (
     host     TEXT NOT NULL,
     added_at TEXT NOT NULL,
     PRIMARY KEY (user_id, host)
+  ) STRICT;
+
+-- table entry_share_people on entry_share_people
+CREATE TABLE entry_share_people (
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    answer    TEXT NOT NULL CHECK (answer IN ('asked', 'yes', 'never')),
+    asked_at  TEXT NOT NULL,
+    PRIMARY KEY (owner_id, person_id),
+    CHECK (person_id <> owner_id)
+  ) STRICT;
+
+-- table entry_shares on entry_shares
+CREATE TABLE entry_shares (
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    entry     TEXT NOT NULL,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    sha       TEXT NOT NULL,
+    since     TEXT NOT NULL,
+    PRIMARY KEY (owner_id, entry, person_id),
+    CHECK (person_id <> owner_id)
+  ) STRICT;
+
+-- table fit_rules on fit_rules
+CREATE TABLE fit_rules (
+    id           TEXT PRIMARY KEY,
+    user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    rule         TEXT NOT NULL,
+    tiles        TEXT NOT NULL,
+    watched      INTEGER NOT NULL CHECK (watched IN (0, 1)),
+    enabled      INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    proposed_run TEXT,
+    replaces     TEXT,
+    created_at   TEXT NOT NULL,
+    result       TEXT,
+    known        TEXT,
+    hidden       TEXT NOT NULL DEFAULT '[]',
+    later        TEXT,
+    news         TEXT
   ) STRICT;
 
 -- table gallery_account on gallery_account
@@ -1235,6 +1459,17 @@ CREATE TABLE people_switches (
     PRIMARY KEY (owner_id, widget)
   ) STRICT;
 
+-- table person_shares on person_shares
+CREATE TABLE person_shares (
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    access    TEXT NOT NULL CHECK (access IN ('view', 'edit')),
+    shared_at TEXT NOT NULL,
+    PRIMARY KEY (owner_id, widget, person_id),
+    CHECK (person_id <> owner_id)
+  ) STRICT;
+
 -- table playbook_consents on playbook_consents
 CREATE TABLE playbook_consents (
     user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
@@ -1419,7 +1654,7 @@ CREATE TABLE routines (
     waiting_since  TEXT,
     tell           TEXT NOT NULL DEFAULT '[]',
     wants_tell     TEXT NOT NULL DEFAULT '[]'
-  , arranges INTEGER NOT NULL DEFAULT 0 CHECK (arranges IN (0, 1))) STRICT;
+  , arranges INTEGER NOT NULL DEFAULT 0 CHECK (arranges IN (0, 1)), tidies INTEGER NOT NULL DEFAULT 0 CHECK (tidies IN (0, 1))) STRICT;
 
 -- table run_tokens on run_tokens
 CREATE TABLE run_tokens (
@@ -1459,6 +1694,15 @@ CREATE TABLE share_log (
     widget   TEXT NOT NULL,
     change   TEXT NOT NULL,
     said     TEXT
+  ) STRICT;
+
+-- table shared_titles on shared_titles
+CREATE TABLE shared_titles (
+    viewer_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    title     TEXT NOT NULL,
+    PRIMARY KEY (viewer_id, owner_id, widget)
   ) STRICT;
 
 -- table sqlite_sequence on sqlite_sequence
@@ -1506,7 +1750,7 @@ CREATE TABLE telegram_outbox (
     notify    INTEGER NOT NULL DEFAULT 1,
     file      TEXT,
     follows   INTEGER
-  , tile TEXT, thread_id INTEGER) STRICT;
+  , tile TEXT, thread_id INTEGER, ask TEXT) STRICT;
 
 -- table telegram_topic_ends on telegram_topic_ends
 CREATE TABLE telegram_topic_ends (
@@ -1585,6 +1829,16 @@ CREATE TABLE tile_library_views (
     view    TEXT NOT NULL CHECK (view IN ('draft', 'published')),
     digest  TEXT NOT NULL,
     PRIMARY KEY (user_id, view)
+  ) STRICT;
+
+-- table tile_looks on tile_looks
+CREATE TABLE tile_looks (
+    person_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    looked_at TEXT NOT NULL,
+    quiet     INTEGER NOT NULL DEFAULT 0 CHECK (quiet IN (0, 1)),
+    PRIMARY KEY (person_id, owner_id, widget)
   ) STRICT;
 
 -- table tile_phone on tile_phone

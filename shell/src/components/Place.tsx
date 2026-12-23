@@ -86,6 +86,8 @@ export function PlaceButton({ widgetRef, title, ownerName, size, state, client }
           }}
           onPut={() => {
             setAsking(false);
+            // Back on the board, the person finds it there: it goes to the tile.
+            client.showTile(widgetRef);
             act(() => client.putOnBoard(widgetRef, size));
           }}
         />

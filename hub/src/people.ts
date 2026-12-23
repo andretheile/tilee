@@ -11,12 +11,12 @@
 //   entry or starter into that name, or of the last publish of a source, by its id.
 //
 // The answers and the marks go with the switch (the foreign key), and with the person's account.
-// Who the tile's people are is never stored: it is the owner and the members of the owner's lists in
-// the tile's audience at this moment (sharing.ts, listPeople), so a person who leaves a list is no
-// longer one of them at once; settlePeople() then deletes what they left behind.
+// Who the tile's people are is never stored: it is the owner, whoever the tile is shared with one by
+// one, and the members of the owner's lists in its audience at this moment (sharing.ts, listPeople), so
+// a person who leaves is no longer one of them at once; settlePeople() then deletes what they left behind.
 //
 // tilePeople() is the one decision whether a tile knows its people now: the switch is on for the page
-// that is published, its manifest is made for it, it is shared with a list and with nobody unnamed,
+// that is published, its manifest is made for it, it is shared by name and with nobody unnamed,
 // and it has at most 30 people. Every path of people-api.ts and every answer that carries
 // `people` asks it. The published board decides, in the owner's draft view too.
 //
@@ -25,10 +25,12 @@
 
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import { transaction } from './accounts.ts';
 import type { HubContext } from './context.ts';
 import { say, type Sentence } from './said.ts';
 import { ideaBy } from './library.ts';
+import { sharedByName } from './sharing.ts';
 import {
   ENTRY_ID_PATTERN,
   MARK_KEYS_MAX,
@@ -76,9 +78,9 @@ type SetMarkResult = 'ok' | 'off' | 'too_many_keys';
 /** A tile's id for a person, `pp_` and 16 url-safe characters. */
 const newTileId = (): string => `pp_${randomBytes(12).toString('base64url')}`;
 
-/** The manifest says the tile is made to know its people. An embed and a site never are. */
+/** The manifest says the tile is made to know its people; only one with a page of its own can be. */
 export function madeForPeople(manifest: WidgetManifest | undefined): boolean {
-  return manifest !== undefined && manifest.people === true && manifest.kind === undefined;
+  return manifest !== undefined && manifest.people === true && hasOwnPage(manifest);
 }
 
 interface PeopleStoreOptions {
@@ -380,7 +382,7 @@ export function originPending(ctx: HubContext, owner: string, widget: string, ma
 // --- the decision and what follows from it ----------------------------------------------------------
 
 /**
- * The owner and the people its lists name, owner first, as they are now, suspended or not: whose
+ * The owner and the people it is shared with by name, owner first, as they are now, suspended or not: whose
  * answers and marks are kept, since suspending deletes nothing.
  */
 function listedPeople(ctx: HubContext, owner: string, widget: string): string[] {
@@ -408,7 +410,7 @@ function publishedManifest(ctx: HubContext, owner: string, widget: string): Widg
 /**
  * The tile's people when it knows them now, owner first; null otherwise. On
  * the published snapshot as the hub holds it (the caller reads it first): the switch is on for the
- * page that is published, the manifest is made for it, the tile is shared with at least one list and
+ * page that is published, the manifest is made for it, the tile is shared with someone by name and
  * not with everyone on the server, and it has at most 30 people.
  */
 export function tilePeople(ctx: HubContext, owner: string, widget: string): string[] | null {
@@ -419,7 +421,7 @@ export function tilePeople(ctx: HubContext, owner: string, widget: string): stri
   const manifest = publishedManifest(ctx, owner, widget);
   if (!manifest || !madeForPeople(manifest) || whosePage(ctx, owner, widget, manifest).key !== record.author) return null;
   const audience = server.sharing.audience(owner, widget);
-  if (audience.lists.length === 0 || audience.instance) return null;
+  if (!sharedByName(audience) || audience.instance) return null;
   const people = namedPeople(ctx, owner, widget);
   return people.length <= TILE_PEOPLE_MAX ? people : null;
 }
@@ -457,7 +459,7 @@ function marksOf(rows: readonly MarkRow[], named: ReadonlyMap<string, TilePerson
 }
 
 /** The people who said yes, by handle, as the tile is told them: by its id for them, owner first and then by name. */
-function yesPeople(ctx: HubContext, owner: string, widget: string, people: readonly string[]): Map<string, TilePerson> {
+export function yesPeople(ctx: HubContext, owner: string, widget: string, people: readonly string[]): Map<string, TilePerson> {
   const server = ctx.server;
   if (!server) return new Map();
   const answers = server.people.answers(owner, widget);
@@ -530,11 +532,12 @@ export function notifyPeople(ctx: HubContext, owner: string, widget: string, per
 
 /**
  * After something that may change a tile's people (an audience, a list, its members, a new published
- * board): a switch whose tile is no longer shared with a list, or with everyone on the server, or whose
+ * board): a switch whose tile is no longer shared by name, or is with everyone on the server, or whose
  * published page is no longer the one it was switched on for or no longer asks for it, goes with every
  * answer and mark, and the share log says so; the answers and marks of anyone no longer among a tile's
  * people go. Everyone concerned hears of it. A published snapshot the hub does not hold yet is
- * judged later.
+ * judged later. The questions to the people of the owner's tiles follow (asks.ts), and what is kept of
+ * when each person last looked at them (tile-news.ts).
  */
 export function settlePeople(ctx: HubContext, owner: string): void {
   const server = ctx.server;
@@ -549,7 +552,7 @@ export function settlePeople(ctx: HubContext, owner: string): void {
       ctx.bus.publish(owner, { event: 'shares', data: {} });
     };
     const audience = server.sharing.audience(owner, widget);
-    if (audience.lists.length === 0) {
+    if (!sharedByName(audience)) {
       end(say('share.people_ended_lists'));
       continue;
     }
@@ -573,4 +576,6 @@ export function settlePeople(ctx: HubContext, owner: string): void {
     const gone = server.people.keepOnly(owner, widget, new Set(listedPeople(ctx, owner, widget)));
     if (gone.length > 0) notifyPeople(ctx, owner, widget, [...people, ...gone]);
   }
+  server.asks.settle(owner);
+  server.tileNews.settle(owner);
 }

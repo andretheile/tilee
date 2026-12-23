@@ -13,7 +13,7 @@ import type { AgentState } from '../support/fake-runner.ts';
 import { expect as localExpect, test as localTest } from '../support/hub.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { boardFiles, createAccount, expect, isSamePage, markPage, PASSWORD, signIn, test, uniqueHandle, type World } from '../support/server.ts';
-import { boardHistory, chooseInMenu, openSetting, openSettings, tileMenuEntry } from '../support/menu.ts';
+import { boardHistory, chooseInMenu, moreWays, openSetting, openSettings, tileMenuEntry } from '../support/menu.ts';
 import { G } from '../support/german.ts';
 
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
@@ -101,15 +101,15 @@ test('the choice in the settings changes the page at once, is saved to the accou
   await expect.poll(async () => (await me(page)).language).toBe('en');
 
   await account.click();
-  await openSetting(page, 'Look');
-  const dialog = page.getByRole('dialog', { name: 'Look' });
+  await openSetting(page, 'Language');
+  const dialog = page.getByRole('dialog', { name: 'Language' });
   const choice = dialog.getByRole('radiogroup', { name: 'Language' });
   await expect(choice.getByRole('radio', { name: 'English' })).toBeChecked();
   await markPage(page);
   await choice.getByText('Deutsch').click();
 
   // At once, in the open dialog and behind it, without loading the page again.
-  const german = page.getByRole('dialog', { name: G('Look') });
+  const german = page.getByRole('dialog', { name: G('Language') });
   await expect(german).toBeVisible();
   await expect(german.getByRole('radiogroup', { name: G('Language') }).getByRole('radio', { name: 'Deutsch' })).toBeChecked();
   await expect(german.locator('nav.settings-nav').getByRole('link', { name: G('Models and internet') })).toBeVisible();
@@ -132,9 +132,9 @@ test('the choice in the settings changes the page at once, is saved to the accou
     await expect(second.page.getByRole('button', { name: G('Account: {name}', { name: 'Greta Beispiel' }) })).toBeVisible();
     await expect(second.page.locator('html')).toHaveAttribute('lang', 'de');
     // Switched back there, it is English for the account, also in the first browser after a reload.
-    await openSetting(second.page, G('Look'));
-    await second.page.getByRole('dialog', { name: G('Look') }).getByText('English').click();
-    await expect(second.page.getByRole('dialog', { name: 'Look' })).toBeVisible();
+    await openSetting(second.page, G('Language'));
+    await second.page.getByRole('radiogroup', { name: G('Language') }).getByText('English').click();
+    await expect(second.page.getByRole('dialog', { name: 'Language' })).toBeVisible();
     await expect.poll(async () => (await me(second.page)).language).toBe('en');
   } finally {
     await second.context.close();
@@ -204,9 +204,9 @@ test("a tile is in the page's language: its strings, its board.lang and board.lo
 
   await markPage(tab);
   await tab.getByRole('button', { name: 'Account: Kim Kachel' }).click();
-  await openSetting(tab, 'Look');
-  await tab.getByRole('dialog', { name: 'Look' }).getByRole('radiogroup', { name: 'Language' }).getByText('Deutsch').click();
-  await tab.getByRole('dialog', { name: G('Look') }).getByRole('button', { name: G('Close') }).click();
+  await openSetting(tab, 'Language');
+  await tab.getByRole('dialog', { name: 'Language' }).getByRole('radiogroup', { name: 'Language' }).getByText('Deutsch').click();
+  await tab.getByRole('dialog', { name: G('Language') }).getByRole('button', { name: G('Close') }).click();
   // The frame loaded again, in German; the page did not. An English browser has no German locale: the language alone.
   await expect(frame.locator('#hi')).toHaveText('Hallo');
   await expect(frame.locator('#said')).toHaveText('de de de Hallo');
@@ -277,29 +277,31 @@ test('dates, numbers and plurals are in the language of the page', async ({ worl
     const answer = (await (await route.fetch()).json()) as object;
     await route.fulfill({ json: { ...answer, used: Math.round(8.5 * 1024 * 1024), limit: 10 * 1024 * 1024 } });
   });
-  const look = async () => {
+  const look = async (language: 'en' | 'de') => {
     await page.goto('/');
+    // The account's language arrives with the page's first requests, and German then loads its catalog.
+    await expect(page.locator('html')).toHaveAttribute('lang', language);
     const date = (await page.locator('.board-date').textContent()) ?? '';
     await openSettings(page);
     await expect(page.getByTestId('storage')).toBeVisible();
     const storage = (await page.getByTestId('storage').textContent()) ?? '';
     await page.keyboard.press('Escape');
     await page.goto('/lists');
+    await expect(page.locator('html')).toHaveAttribute('lang', language);
     const family = page.locator('.list-card').filter({ hasText: 'Family' });
     const club = page.locator('.list-card').filter({ hasText: 'Club' });
     await expect(family).toBeVisible();
     return { date, storage, family: (await family.textContent()) ?? '', club: (await club.textContent()) ?? '' };
   };
 
-  const english = await look();
+  const english = await look('en');
   expect(english.date).toMatch(/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}$/);
   expect(english.storage).toMatch(/^Tile data: \d+\.\d MB of \d+ MB$/);
   expect(english.family).toContain('1 person');
   expect(english.club).toContain('2 people');
 
   expect((await api(page, 'PUT', '/api/me', { language: 'de' })).status).toBe(200);
-  const german = await look();
-  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  const german = await look('de');
   expect(german.date).toMatch(/^(Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonntag), \d{1,2}\. (Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)$/);
   // "8,5 MB" of "10 MB": a decimal comma, in the catalog's sentence.
   const sizes = /(\d+,\d MB)\D+(\d+ MB)$/.exec(german.storage);
@@ -309,7 +311,7 @@ test('dates, numbers and plurals are in the language of the page', async ({ worl
   expect(german.club).toContain(G('{n} person|{n} people', { n: 2 }));
   // A relative time: the list page of an English browser in German says when, in German.
   await page.goto('/');
-  await expect(await boardHistory(page, G('Look'))).toContainText(new RegExp(`${G('just now')}|vor \\d+ (Sekunden|Minuten?)`));
+  await expect(await boardHistory(page, G('Board history'))).toContainText(new RegExp(`${G('just now')}|vor \\d+ (Sekunden|Minuten?)`));
 });
 
 // --- the walk: the main screens in German, at two widths -----------------------------------------
@@ -331,8 +333,8 @@ async function cutOff(page: Page): Promise<string[]> {
       if (box.width === 0 || box.height === 0) continue;
       const style = getComputedStyle(el);
       if (style.visibility === 'hidden' || style.display === 'contents') continue;
-      // Not words of the page: what a person or an agent wrote (titles of widgets, names).
-      if (el.closest('.tile-title, .board-title, .menu-name, .chat-bubble, .widget-frame')) continue;
+      // Not words of the page: what a person or an agent wrote (titles of widgets, names). Nor what is only read out.
+      if (el.closest('.sr-only, .tile-title, .board-title, .menu-name, .chat-bubble, .widget-frame')) continue;
       if (!/[A-Za-zÄÖÜäöüß]/.test(el.textContent ?? '')) continue;
       const clips = style.overflowX !== 'visible' || style.textOverflow === 'ellipsis';
       if (clips && el.scrollWidth > el.clientWidth + 1) {
@@ -433,18 +435,19 @@ for (const width of WIDTHS) {
       // The settings, with its list and some entries.
       await openSetting(page, G('Look'));
       const settings = page.locator('dialog.settings-dialog');
-      await expect(settings.getByRole('radiogroup', { name: G('Language') })).toBeVisible();
+      await expect(settings.getByRole('radiogroup', { name: G('Drawing') })).toBeVisible();
       await done('settings-look');
-      for (const tab of ['Models and internet', 'Secrets', 'Database', 'Page settings'] as const) {
+      for (const tab of ['Language', 'Sign out', 'Models and internet', 'Secrets', 'Database', 'Page settings'] as const) {
         await openSetting(settings.page(), G(tab));
         await expect(settings).toHaveAccessibleName(G(tab));
         await done(`settings-${tab.toLowerCase().replace(/ /g, '-')}`);
       }
       await settings.getByRole('button', { name: G('Close') }).click();
+      await expect(settings).toHaveCount(0);
 
       // The agents panel.
-      await openSetting(page, G('Agent sign-in'));
-      const agents = page.getByRole('dialog', { name: G('Agent sign-in') });
+      await openSetting(page, G('Your AI'));
+      const agents = page.getByRole('dialog', { name: G('Your AI') });
       await expect(agents).toBeVisible();
       await done('agents');
       await page.keyboard.press('Escape');
@@ -485,7 +488,7 @@ for (const width of WIDTHS) {
       await expect(chat).toHaveCount(0);
 
       // History.
-      await boardHistory(page, G('Look'));
+      await boardHistory(page, G('Board history'));
       await done('history');
       // Escape; at a phone's width the first goes back to the settings' list.
       await page.keyboard.press('Escape');
@@ -498,6 +501,8 @@ for (const width of WIDTHS) {
       const share = page.getByRole('dialog', { name: G('Share “{title}”', { title: 'Echo' }) });
       await expect(share).toBeVisible();
       await done('share');
+      await moreWays(share);
+      await done('share-more-ways');
       await share.getByRole('button', { name: G('Create public link') }).click();
       await expect(share.getByRole('button', { name: G('Create public link') })).toHaveCount(0);
       await done('share-public-link');

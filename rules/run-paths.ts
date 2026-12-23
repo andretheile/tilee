@@ -34,14 +34,30 @@ export type RunTokenKind = 'builder' | 'assistant' | 'routine';
  *   DELETE          /api/workspace/files/:id    (bin/board file remove); giving is the runner's own path
  * An assistant or routine run only:
  *   PUT, DELETE     /api/now-note                         the assistant's note at the top of Today
+ *   GET, HEAD       /api/rules                            the person's rules and what does not fit (bin/board rule list)
  *   POST            /api/workspace/runs/:run/suggestion   its own run (chat-api.ts)
  *   POST            /api/workspace/runs/:run/tell         its own run, to the person's channels (bin/board tell)
+ *   GET, HEAD       /api/workspace/asks                   the questions its user sees, and those prepared for
+ *                                                         them (bin/board ask list, show)
+ *   GET, HEAD       /api/workspace/asks/people/:widget, …/people/:owner/:widget   whom its user may ask about a
+ *                                                         tile (bin/board ask people)
+ *   POST            /api/workspace/runs/:run/asks         its own run prepares a question (bin/board ask), which
+ *                                                         its user sends or not; no run ever reaches /api/asks
  *   GET, HEAD       /api/workspace/arrange                the summary of the person's board (bin/board arrange)
  *   PUT             /api/workspace/runs/:run/arrange      its own run, the day's order of the board
  *                                                         (arrange-api.ts refuses all but the arranging routine's)
+ *   POST            /api/workspace/runs/:run/propose      its own run, new contents for a tile that wait for the
+ *                                                         person's yes (bin/board data propose; proposed-api.ts
+ *                                                         takes a routine's for the person's own tiles only)
  * An assistant's run in a chat only (no routine's):
  *   GET, HEAD, PUT  /api/shared/:owner/:widget/data       a widget another user shares with its
  *                                                         user; writing needs the share's `edit`
+ *   GET, HEAD       /api/workspace/shown-notes            the notes others show its user (bin/board notes show @…);
+ *                                                         shown-api.ts refuses all but the board's own chat
+ *   POST            /api/workspace/runs/:run/undo         its own run, the last change its user's assistant made
+ *                                                         to a widget's data (bin/board data undo; contents-api.ts)
+ *   POST            /api/rules                            proposes a rule (bin/board rule add), which the person
+ *                                                         watches or not; none is ever switched or deleted by a run
  * A builder run only:
  *   POST            /api/workspace/refresh/:widget
  *   GET, HEAD       /api/workspace/secrets      the names, never values
@@ -65,18 +81,23 @@ export function runTokenMay(kind: RunTokenKind, method: string, pathname: string
   if (pathname === '/api/now') return read || method === 'PUT';
   if (pathname.startsWith('/api/now/')) return method === 'DELETE';
   if (pathname === '/api/now-note') return mode === 'assistant' && (method === 'PUT' || method === 'DELETE');
+  if (pathname === '/api/rules') return mode === 'assistant' && (read || (kind === 'assistant' && method === 'POST'));
   if (pathname === '/api/routines') return read || method === 'POST';
   if (/^\/api\/routines\/[^/]+$/.test(pathname)) return method === 'PATCH' || method === 'DELETE';
   if (/^\/api\/workspace\/runs\/[^/]+\/suggestion$/.test(pathname)) return mode === 'assistant' && method === 'POST';
-  // A routine's next steps are answered with why nobody can press them.
   if (/^\/api\/workspace\/runs\/[^/]+\/next$/.test(pathname)) return method === 'POST';
   if (/^\/api\/workspace\/projects\/[^/]+\/settings\/proposals$/.test(pathname)) return method === 'POST';
   if (/^\/api\/workspace\/runs\/[^/]+\/tell$/.test(pathname)) return mode === 'assistant' && method === 'POST';
+  if (pathname === '/api/workspace/asks' || /^\/api\/workspace\/asks\/people\/[^/]+(\/[^/]+)?$/.test(pathname)) return mode === 'assistant' && read;
+  if (/^\/api\/workspace\/runs\/[^/]+\/asks$/.test(pathname)) return mode === 'assistant' && method === 'POST';
+  if (/^\/api\/workspace\/runs\/[^/]+\/propose$/.test(pathname)) return mode === 'assistant' && method === 'POST';
   if (pathname === '/api/workspace/arrange') return mode === 'assistant' && read;
   if (/^\/api\/workspace\/runs\/[^/]+\/arrange$/.test(pathname)) return mode === 'assistant' && method === 'PUT';
   if (pathname === '/api/workspace/files') return read;
   if (/^\/api\/workspace\/files\/[^/]+$/.test(pathname)) return method === 'DELETE';
   if (/^\/api\/shared\/[^/]+\/[^/]+\/data$/.test(pathname)) return kind === 'assistant' && (read || method === 'PUT');
+  if (pathname === '/api/workspace/shown-notes') return kind === 'assistant' && read;
+  if (/^\/api\/workspace\/runs\/[^/]+\/undo$/.test(pathname)) return kind === 'assistant' && method === 'POST';
   if (mode !== 'builder') return false;
   if (/^\/api\/workspace\/refresh\/[^/]+$/.test(pathname)) return method === 'POST';
   if (pathname === '/api/workspace/secrets') return read;

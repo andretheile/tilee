@@ -8,6 +8,7 @@ import { z } from 'zod';
 import type { Env } from './auth.ts';
 import { BUILDER_OFF_MESSAGE } from './builder-switch.ts';
 import { CHAT_TEXT_MAX, NEXT_STEPS_MAX, nextStepProblem, QUEUE_MAX, SUGGESTION_MAX } from './chat.ts';
+import { withStanding } from './contents-api.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { apiError, sayingError, readBody, bodyMax } from './http.ts';
 import type { Sentence } from './said.ts';
@@ -244,14 +245,14 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json({ ok: true });
   });
 
-  app.get('/api/chat', (c) => {
+  app.get('/api/chat', async (c) => {
     const asked = c.req.query('conversation') || DEFAULT_CONVERSATION;
     if (!isConversation(asked)) return apiError(c, 400, 'invalid_conversation', CONVERSATION_IS);
     const user = c.get('user');
     if (!hasConversation(server, user, asked)) return apiError(c, 404, 'unknown_tile_chat', NO_TILE_CHAT);
     const sessionHash = c.get('session');
     const state = server.chat.state(user, asked);
-    const messages = state.messages.map((message) => {
+    const messages = (await withStanding(ctx, user, state.messages)).map((message) => {
       if (message.role !== 'agent' && message.notice !== 'told') return message;
       const files = server.givenFiles.resolveRefsForChat(user, message.text, sessionHash, server.sealer, ctx.config.widgetOrigin);
       return files.length > 0 ? { ...message, files } : message;
@@ -343,7 +344,7 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
   });
 
-  // --- the next steps under an answer (`bin/board suggest`), any chat run's ---------------
+  // --- the next steps under an answer (`bin/board suggest`), any run's --------------------
 
   app.post('/api/workspace/runs/:run/next', bodyMax(4 * 1024), async (c) => {
     const run = c.get('run');
@@ -361,9 +362,10 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (answer.result === 'not_found') return unknownRun(c);
     if (answer.result === 'ended') return ended(c);
     // Nobody can press a button there: said, and nothing is kept.
-    if (answer.result === 'routine') return c.json({ shown: false, reason: 'routine' });
     if (answer.result === 'channel') return c.json({ shown: false, reason: 'channel', channel: answer.channel });
-    return c.json({ shown: true });
+    // A routine's report may also go where there are none.
+    const also = run.routine ? (server.routines.get(c.get('user'), run.routine)?.tell ?? []) : [];
+    return c.json({ shown: true, ...(also.length > 0 ? { also } : {}) });
   });
 
   // --- the assistant's side ------------------------------------------

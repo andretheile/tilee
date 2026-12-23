@@ -25,6 +25,7 @@ import {
   EVENT_RUNS_DEFAULT,
   EVENT_RUNS_MAX,
   INTERNET_LEVELS,
+  ROUTINE_DAY_MAX,
   ROUTINE_TIMES_MAX,
   ROUTINE_WAIT_MINUTES,
   internetFit,
@@ -42,7 +43,7 @@ import {
   type Weekday,
 } from '@tilee/hub/shared';
 import { availability, untilText } from '../availability.ts';
-import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type ClientState } from '../client.ts';
+import { canReach, errorSentence, HubError, isWaking, notWoken, offlineSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatDate, formatNumber, language, t, tx } from '../i18n/index.ts';
 import { cannotText, inlineLevelName, levelName, levelText, ROUTINE_WANTS } from '../internet.ts';
@@ -74,13 +75,13 @@ function errorText(error: unknown): string {
   if (error instanceof HubError) {
     switch (error.code) {
       case 'workspace_offline':
-        return t('Your workspace is offline. Start it, then try again.');
+        return offlineSentence(error);
       case 'routine_running':
         return t('A routine is running already. Try again when it is done.');
       case 'daily_limit':
         return t('Today’s routine runs are used up. Routines wait for tomorrow.');
       case 'no_active_agent':
-        return t('Connect an agent first.');
+        return t('Connect your AI first.');
       case 'not_signed_in':
         return t('Sign in to your agent again first.');
       case 'not_approved':
@@ -101,7 +102,8 @@ function timesText(times: readonly string[]): string {
 }
 
 /**
- * "Every day at 07:00", "Weekdays at 07:00 and 19:00", "Mon, Wed at 18:30", "Every hour", "Every 45 minutes".
+ * "Every day at 07:00", "Weekdays at 07:00 and 19:00", "Mon, Wed at 18:30", "Every hour", "Every 45 minutes",
+ * "On day 22 of the month at 10:00".
  * `inline` is the form inside a sentence: all lowercase in English; in German only the
  * first letter, and not of a list of days ("Mo., Mi. um 18:30"), whose names keep their capitals.
  */
@@ -122,6 +124,7 @@ function scheduleWords(schedule: RoutineSchedule): string {
     if (minutes % 60 === 0) return minutes === 60 ? t('Every hour') : t('Every {hours} hours', { hours: minutes / 60 });
     return t('Every {minutes} minutes', { minutes });
   }
+  if (schedule.kind === 'monthly') return t('On day {day} of the month at {time}', { day: schedule.day, time: schedule.time });
   const days = schedule.days ?? [];
   const time = timesText(schedule.times);
   if (days.length === 0 || days.length === 7) return t('Every day at {time}', { time });
@@ -589,6 +592,11 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
                               {t('Arranges your board')}
                             </span>
                           )}
+                          {routine.tidies && (
+                            <span className="routine-quiet routine-tidies" data-testid="routine-tidies" title={t('Its runs look through what your assistant noted, and change none of it')}>
+                              {t('Goes through the notes')}
+                            </span>
+                          )}
                           {routine.internet !== null && (
                             <span className="routine-quiet routine-internet" data-level={routine.internet} title={t('Its own level of internet: {text}', { text: levelText(routine.internet) })}>
                               <GlobeIcon size={10} />
@@ -876,6 +884,8 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
   const [times, setTimes] = useState<string[]>(initial?.kind === 'daily' ? initial.times : ['07:00']);
   const [days, setDays] = useState<Weekday[]>(initial?.kind === 'daily' ? (initial.days ?? []) : []);
   const [minutes, setMinutes] = useState(String(initial?.kind === 'every' ? initial.minutes : 60));
+  const [monthDay, setMonthDay] = useState(String(initial?.kind === 'monthly' ? initial.day : 1));
+  const [monthTime, setMonthTime] = useState(initial?.kind === 'monthly' ? initial.time : '10:00');
   const [quiet, setQuiet] = useState(routine?.quiet ?? true);
   const [widget, setWidget] = useState(routine?.widget ?? '');
   const [internet, setInternet] = useState<InternetLevel | ''>(routine?.internet ?? '');
@@ -885,11 +895,15 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
   const [maxEventRuns, setMaxEventRuns] = useState(String(routine?.maxEventRuns ?? EVENT_RUNS_DEFAULT));
   // Whether it arranges the board each morning: at most one routine does, and the hub moves the mark.
   const [arranges, setArranges] = useState(routine?.arranges ?? false);
+  // Whether it goes through the assistant's notes: at most one does, and none that keeps a tile current.
+  const [tidies, setTidies] = useState(routine?.tidies ?? false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   // "Every [ 60 ] minutes": one sentence with the field in its place, in each language.
   const [everyBefore = '', everyAfter = ''] = t('Every {minutes} minutes#field', { minutes: '{minutes}' }).split('{minutes}').map((part) => part.trim());
+  // "On day [ 22 ] of the month at [ 10:00 ]", as a sentence too.
+  const month = t('On day {day} of the month at {time}#field', { day: '{day}', time: '{time}' }).split(/(\{day\}|\{time\})/).map((part) => part.trim()).filter(Boolean);
 
   useEffect(() => titleRef.current?.focus(), []);
 
@@ -899,7 +913,13 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
       if (!Number.isInteger(n) || n < EVERY_MIN) return t('Run it every {minutes} minutes or less often.', { minutes: EVERY_MIN });
       return { kind: 'every', minutes: n };
     }
-    if (times.some((time) => !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(time))) return t('Choose a time of day.');
+    const isTime = (time: string) => /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(time);
+    if (kind === 'monthly') {
+      const day = Number(monthDay);
+      if (!Number.isInteger(day) || day < 1 || day > ROUTINE_DAY_MAX) return t('Choose a day from 1 to {max}: every month has it.', { max: ROUTINE_DAY_MAX });
+      return isTime(monthTime) ? { kind: 'monthly', day, time: monthTime } : t('Choose a time of day.');
+    }
+    if (!times.every(isTime)) return t('Choose a time of day.');
     // Each time once, in order; no day, or all of them, is every day.
     const chosen = [...new Set(times)].sort();
     return days.length === 0 || days.length === 7 ? { kind: 'daily', times: chosen } : { kind: 'daily', times: chosen, days };
@@ -926,6 +946,7 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
         onEvent: Boolean(widget) && onEvent,
         ...(widget && onEvent ? { maxEventRuns: max } : {}),
         ...(arranges !== (routine?.arranges ?? false) ? { arranges } : {}),
+        ...((!widget && tidies) !== (routine?.tidies ?? false) ? { tidies: !widget && tidies } : {}),
       });
     } catch (failure) {
       setError(errorText(failure));
@@ -948,7 +969,7 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
 
       <fieldset className="field routine-when">
         <legend className="field-label">{t('When')}</legend>
-        <div className="segmented" role="radiogroup" aria-label={t('Kind of schedule')}>
+        <div className="segmented segmented-wrap" role="radiogroup" aria-label={t('Kind of schedule')}>
           <label>
             <input type="radio" name="kind" checked={kind === 'daily'} onChange={() => setKind('daily')} />
             <span>{t('At a time of day')}</span>
@@ -956,6 +977,10 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
           <label>
             <input type="radio" name="kind" checked={kind === 'every'} onChange={() => setKind('every')} />
             <span>{t('Every few minutes')}</span>
+          </label>
+          <label>
+            <input type="radio" name="kind" checked={kind === 'monthly'} onChange={() => setKind('monthly')} />
+            <span>{t('Once a month')}</span>
           </label>
         </div>
         {kind === 'daily' ? (
@@ -999,6 +1024,29 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
               ))}
             </div>
             <span className="field-hint">{days.length === 0 || days.length === 7 ? t('Every day.') : t('Only on the days you picked.')}</span>
+          </div>
+        ) : kind === 'monthly' ? (
+          <div className="routine-every">
+            {month.map((part) =>
+              part === '{day}' ? (
+                <input
+                  key={part}
+                  className="input routine-minutes"
+                  type="number"
+                  aria-label={t('Day of the month')}
+                  min={1}
+                  max={ROUTINE_DAY_MAX}
+                  step={1}
+                  inputMode="numeric"
+                  value={monthDay}
+                  onChange={(e) => setMonthDay(e.target.value)}
+                />
+              ) : part === '{time}' ? (
+                <input key={part} className="input routine-time" type="time" aria-label={t('Time of day')} step={60} required value={monthTime} onChange={(e) => setMonthTime(e.target.value)} />
+              ) : (
+                <span key={part}>{part}</span>
+              ),
+            )}
           </div>
         ) : (
           <div className="routine-every">
@@ -1110,6 +1158,19 @@ function RoutineForm({ routine, widgets, taken, routineLevel, levelNote, onSave,
           <span className="field-hint">{t('Its runs also put your tiles in the order of what matters today. One routine arranges your board: switched on here, it no longer does in another.')}</span>
         </span>
       </label>
+
+      {!widget && (
+        <label className="page-switch routine-arranges-option">
+          <span className="switch">
+            <input type="checkbox" role="switch" aria-label={t('Goes through the notes')} checked={tidies} onChange={(e) => setTidies(e.target.checked)} />
+            <span aria-hidden="true" />
+          </span>
+          <span className="page-switch-text">
+            <span className="page-switch-name">{t('Goes through the notes')}</span>
+            <span className="field-hint">{t('Its runs look through what your assistant noted and change none of it: what disagrees, is over or stands there twice then waits for you under “To check”. One routine does this: switched on here, it no longer does in another.')}</span>
+          </span>
+        </label>
+      )}
 
       {error && (
         <p className="form-error" role="alert">

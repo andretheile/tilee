@@ -10,9 +10,9 @@
 // Every file of the repo is read and written through the repo's helper as
 // work (git.files), never with the runner's own rights and through no link. memory/ itself is made
 // by preparing the volumes (board-prep, as root), because work may not make a folder of the group
-// memory; at the start the runner only says when it is missing, someone else's or open (before each
-// assistant or routine run it puts a folder that is not its own right, chat.ts), and when it is not
-// the mount of its own that the workspace's container gets (scripts/add-workspace).
+// memory; here the runner only says when it is missing, someone else's or open (it puts that right
+// once the workspace is prepared, and again before each assistant or routine run, chat.ts), and when
+// it is not the mount of its own that the workspace's container gets (scripts/add-workspace).
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -74,8 +74,9 @@ async function ensureIdentity(git: Git, log: Logger): Promise<void> {
  * memory/ is for the group memory only (the runner, the CLI users and quiet), so that a
  * script, which can read the rest of the repo, cannot read the assistant's notes. It must be the
  * runner's: work, which owns the repo, could otherwise have put a folder of its own in its place.
- * Preparing the volumes makes it and puts it right, and so does the runner before each assistant
- * or routine run (chat.ts, keepMemory); at the start the runner says when it is missing, someone
+ * Preparing the volumes makes it and puts it right, and so does the runner at its start and before
+ * each assistant or routine run (chat.ts, keepMemory), which also opens and closes the sets of notes
+ * in it; memory/ itself only the runner can write (2750). At the start the runner says when it is missing, someone
  * else's or open. The workspace's container mounts it on its own (scripts/add-workspace,
  * compose.workspace.yaml), as /files/kept, so that work cannot rename it at all; a container made
  * before that has only the putting right, and the runner says so.
@@ -92,11 +93,11 @@ async function checkMemory(git: Git, groups: { memory: number; runner?: number }
   }
   if (!mounted) log.warn('workspace.memory-not-a-mount', { path: 'memory', fix: 'scripts/add-workspace <handle> --recreate mounts it (on one\'s own computer: docker compose -f compose.workspace.yaml up -d)' });
   if (groups.runner !== undefined && stat.uid !== groups.runner) {
-    log.warn('workspace.memory-not-the-runners', { path: 'memory', uid: stat.uid, fix: 'the next assistant run, or scripts/add-workspace <handle>, moves it aside' });
+    log.warn('workspace.memory-not-the-runners', { path: 'memory', uid: stat.uid, fix: 'the runner moves it aside now' });
     return;
   }
-  if (stat.gid !== groups.memory || (stat.mode & 0o7777) !== 0o2770) {
-    log.warn('workspace.memory-open', { path: 'memory', fix: 'scripts/add-workspace <handle> closes it' });
+  if (stat.gid !== groups.memory || (stat.mode & 0o7777) !== 0o2750) {
+    log.warn('workspace.memory-open', { path: 'memory', fix: 'the runner puts it right now' });
   }
 }
 
@@ -183,17 +184,18 @@ export async function prepareWorkspace(opts: PrepareOptions): Promise<{ created:
     await git.text(['init', '--quiet', '--initial-branch=main', '--shared=0660']);
     for (const key of ['core.sharedRepository', 'receive.denyNonFastforwards']) await git.run(['config', '--unset', key]);
     await ensureIdentity(git, log);
+    // Before the first commit: the folder may hold notes already.
+    await excludeMemory(git, log);
     await git.text(['add', '--all']);
     const identity = await git.identityArgs();
     await git.text([...identity, 'commit', '--quiet', '--allow-empty', '-m', INITIAL_MESSAGE]);
     log.info('git.initial-commit', { head: (await git.head()) ?? undefined });
   } else {
     await ensureIdentity(git, log);
+    await excludeMemory(git, log);
   }
 
-  // The assistant's notes stay out of git, and an existing workspace gets the current
-  // helper CLI and manuals (tooling.ts).
-  await excludeMemory(git, log);
+  // An existing workspace gets the current helper CLI and manuals (tooling.ts).
   if (opts.groups) await checkMemory(git, opts.groups, isMounted(path.resolve(dir, 'memory'), opts.mountinfo), log);
   await updateTooling({ dir, templateDir, git, log });
   // A repository that exists takes the hub's board on top, as a commit of its own.

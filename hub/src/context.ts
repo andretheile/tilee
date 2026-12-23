@@ -3,6 +3,8 @@ import type { PublishHub } from './publish.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import type { AccountStore } from './accounts.ts';
 import type { ArrangedBoards } from './arranged.ts';
+import type { AskHub } from './asks.ts';
+import type { TileNewsHub } from './tile-news.ts';
 import type { AgentAccessStore } from './agent-access.ts';
 import type { CheckHub } from './checks.ts';
 import type { CodeHub } from './codes.ts';
@@ -21,6 +23,7 @@ import type { ConnectHub } from './connects.ts';
 import type { LoginHub } from './logins.ts';
 import type { ModelSettings } from './models.ts';
 import type { NowLines, NowZone, TileLines } from './now.ts';
+import type { FinishedLines } from './now-done.ts';
 import type { InvitationHub } from './invitations.ts';
 import type { OnboardingHub } from './onboarding.ts';
 import type { OperatorTexts } from './operator-texts.ts';
@@ -30,10 +33,12 @@ import type { AccountDeletions } from './deletions.ts';
 import type { PushStore } from './push.ts';
 import type { JobHub } from './jobs.ts';
 import type { UploadStore } from './uploads.ts';
+import type { NotesHub } from './notes-api.ts';
 import type { TablesAndKeptHub } from './tables-and-kept.ts';
 import type { QueryHub } from './queries.ts';
 import type { UsageStore } from './usage.ts';
 import type { LineTells } from './line-tells.ts';
+import type { FitHub } from './fits.ts';
 import type { RoutineHub } from './routines.ts';
 import { USER_ID_PATTERN, type HubConfig } from './config.ts';
 import type { EmbedIndex } from './embed.ts';
@@ -51,6 +56,8 @@ import type { MailboxStore } from './mailboxes.ts';
 import type { SessionStreams } from './session-streams.ts';
 import type { Sealer, UrlSigner } from './secrets.ts';
 import type { PeopleStore } from './people.ts';
+import type { EntryShares } from './entry-shares.ts';
+import type { HandleMisses } from './handle-misses.ts';
 import type { SharingStore, Visitor } from './sharing.ts';
 import type { BoardView, DataBy, PublicEvent, WorkspaceStatus } from './shared/types.ts';
 import type { SnapshotStore } from './snapshots.ts';
@@ -106,6 +113,10 @@ export interface ServerParts {
   sharing: SharingStore;
   /** The switch per tile, each person's answer and the marks. */
   people: PeopleStore;
+  /** Questions to the people who have a tile, their answers, and the timer that ends them. */
+  asks: AskHub;
+  /** When each person last looked at a tile others may change, and what these changed since. */
+  tileNews: TileNewsHub;
   /** Sealed addresses of shared and public widget documents. */
   sealer: Sealer;
   /** Event streams of the public pages, keyed by the hash of the link's token. */
@@ -136,6 +147,8 @@ export interface ServerParts {
   tileChats: TileChatStore;
   /** Routines and their scheduler. */
   routines: RoutineHub;
+  /** What must fit: the person's rules, and the check that holds them against their tiles (fits.ts). Set once the hub's context exists. */
+  fits: FitHub;
   /** The board's order for a day, which the routine that arranges the board sent (arranged.ts). */
   arranged: ArrangedBoards;
   /** A tile's lines on the phone: the switches, and the timer that sends them. */
@@ -168,6 +181,12 @@ export interface ServerParts {
   queries: QueryHub;
   /** Tables an assistant's run may write, and the kept originals. */
   tablesAndKept: TablesAndKeptHub;
+  /** What the person's assistants know: the questions to the runner, and the person's wishes. */
+  notes: NotesHub;
+  /** Single notes people show to others: who sees which. */
+  entryShares: EntryShares;
+  /** The one count of handles that nobody has, for every way to name a person. */
+  handleMisses: HandleMisses;
   /** Jobs and the builder's requests to start one. */
   jobs: JobHub;
   /** Files attached to chat messages, until the runner has them. */
@@ -273,6 +292,8 @@ export interface HubContext {
   nowLines: NowLines;
   /** The lines a person's own tiles say for Now from a script or a job: the tile's. */
   tileLines: TileLines;
+  /** What people finished from Today a moment ago, so that they can undo it; in memory. */
+  finishedLines: FinishedLines;
   /** Null in local mode. */
   server: ServerParts | null;
   /** The worker threads of the hub's heavy work beside its main loop. */

@@ -7,18 +7,16 @@
   html, body { margin: 0; height: 100%; }
   body {
     position: relative; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
-    padding: var(--board-gap, 16px);
+    padding: var(--t-top, 16px) var(--board-gap, 16px) var(--board-gap, 16px);
   }
 
   /* What is left this month, large; how much a day; whether spending keeps pace. The cover is the
      figure and the pace; the day's share, the categories, the expenses and the forms are the opened tile's. */
   .total { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; min-width: 0; }
-  .amount { font-size: var(--t-2xl); font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; white-space: nowrap; }
   .of { color: var(--board-muted); }
   body.over .amount { color: var(--board-danger); }
   .line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-top: 3px; min-width: 0; }
   .chip.under { background: color-mix(in srgb, var(--board-success) 18%, var(--board-surface)); }
-  .chip.behind { background: color-mix(in srgb, var(--board-warning) 22%, var(--board-surface)); }
 
   .scroll { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -6px; }
   ul { list-style: none; margin: 0; padding: 0; }
@@ -32,8 +30,7 @@
   .name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .figures { white-space: nowrap; color: var(--board-muted); }
   .figures b { color: var(--board-fg); font-weight: 600; }
-  .meter { grid-column: 1 / -1; height: 6px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--board-accent) 14%, var(--board-surface)); }
-  .meter span { display: block; height: 100%; border-radius: 3px; background: var(--board-accent); }
+  .meter { grid-column: 1 / -1; }
   li.over .meter span { background: var(--board-danger); }
   li.over .figures b { color: var(--board-danger); }
   h3 { margin: 10px 6px 2px; }
@@ -59,7 +56,7 @@
   fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
   legend { padding: 0; margin-bottom: 4px; }
   .choices { display: flex; flex-wrap: wrap; gap: 6px; }
-  .choice { position: relative; padding: 3px 10px; border: 1px solid var(--board-border); border-radius: 999px; cursor: pointer; }
+  .choice { position: relative; padding: 3px 10px; border: 1px solid var(--board-border); border-radius: var(--t-pill, 999px); cursor: pointer; }
   .choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
   .choice:has(input:checked) { background: var(--board-accent); border-color: var(--board-accent); color: var(--board-accent-fg); }
   .choice:has(input:focus-visible) { outline: 2px solid var(--board-accent); outline-offset: 1px; }
@@ -75,7 +72,6 @@
   @media (max-height: 100px) {
     body { justify-content: center; gap: 0; }
     .line, .empty .add { display: none; }
-    .amount { font-size: 22px; }
     .total { flex-wrap: nowrap; }
     .of { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   }
@@ -86,7 +82,7 @@
 </head>
 <body>
 <header class="top" id="top">
-  <div class="total"><span class="amount" id="amount">–</span><span class="of" id="of"></span></div>
+  <div class="total"><span class="amount t-figure" id="amount">–</span><span class="of" id="of"></span></div>
   <div class="line"><span class="t-detail" id="perday"></span><span class="chip t-chip" id="pace" hidden></span></div>
 </header>
 <div class="scroll t-fade t-detail" id="scroll">
@@ -246,7 +242,7 @@
     const used = document.createElement('b');
     used.textContent = number(c.spent);
     figures.append(used, ` / ${euros(c.limit)}`);
-    const meter = span('meter', '');
+    const meter = span('meter t-meter', '');
     const bar = span('', '');
     bar.style.width = `${c.limit ? Math.min(100, (c.spent / c.limit) * 100) : c.spent ? 100 : 0}%`;
     meter.append(bar);
@@ -284,7 +280,7 @@
     $('perday').textContent = s.left > 0 ? plural(T.perDay, s.daysLeft, { amount: euros(s.perDay, Math.floor) }) : T.nothingLeft;
     const pace = Math.round(s.pace / 100);
     $('pace').hidden = s.budget === 0;
-    $('pace').className = `chip t-chip ${pace > 0 ? 'under' : pace < 0 ? 'behind' : ''}`;
+    $('pace').className = `chip t-chip ${pace > 0 ? 'under' : pace < 0 ? 't-warn' : ''}`;
     $('pace').textContent = pace === 0 ? T.onPlan : fill(pace > 0 ? T.underPlan : T.overPlan, { amount: euros(Math.abs(s.pace)) });
     const rows = s.categories.map(categoryRow);
     if (s.other) rows.push(categoryRow({ id: '', name: T.other, limit: 0, spent: s.other, over: false }));

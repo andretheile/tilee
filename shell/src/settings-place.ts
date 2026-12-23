@@ -8,9 +8,11 @@ import { t } from './i18n/index.ts';
 export type SettingsEntry =
   | 'look'
   | 'arrange'
+  | 'history'
   | 'agents'
   | 'agent'
   | 'routines'
+  | 'fits'
   | 'channels'
   | 'playbooks'
   | 'secrets'
@@ -28,12 +30,14 @@ export type SettingsEntry =
   | 'accounts'
   | 'new-accounts'
   | 'proposals'
+  | 'language'
   | 'address'
   | 'timezone'
   | 'passkeys'
   | 'sign-ins'
   | 'apps'
-  | 'account';
+  | 'account'
+  | 'sign-out';
 
 /** The two entries that lead out of the window, to a page of their own. */
 export type LeavingEntry = 'your-page' | 'lists';
@@ -57,10 +61,12 @@ export function offersAccountSettings(state: NameState): boolean {
 const NAMES: Record<SettingsEntry, (state: NameState | null) => string> = {
   look: () => t('Look'),
   arrange: () => t('Arrange each morning'),
-  agents: () => t('Agent sign-in'),
+  history: () => t('Board history'),
+  agents: () => t('Your AI'),
   agent: () => t('Models and internet'),
   routines: () => t('Routines'),
-  channels: () => t('Messages outside the board'),
+  fits: () => t('What must fit'),
+  channels: () => t('Notifications'),
   playbooks: () => t('Instructions for the assistant'),
   secrets: () => t('Secrets'),
   mailbox: () => t('Mailbox'),
@@ -77,21 +83,25 @@ const NAMES: Record<SettingsEntry, (state: NameState | null) => string> = {
   accounts: () => t('Accounts'),
   'new-accounts': () => t('New accounts'),
   proposals: () => t('Proposed for everyone'),
+  language: () => t('Language'),
   address: () => t('E-mail address'),
   timezone: () => t('Time zone'),
   passkeys: () => t('Passkeys'),
   'sign-ins': () => t('Sign-ins'),
   apps: () => t('Apps with access'),
   account: (state) => (state === null || offersAccountSettings(state) ? t('Download and delete') : t('Download your tiles')),
+  'sign-out': () => t('Sign out'),
 };
 
 /** The address of each entry the window shows: `/settings/<this>`. */
 const SLUGS: Record<ShownEntry, string> = {
   look: 'look',
   arrange: 'arrange-each-morning',
+  history: 'board-history',
   agents: 'agent-sign-in',
   agent: 'models-and-internet',
   routines: 'routines',
+  fits: 'what-must-fit',
   channels: 'messages',
   playbooks: 'instructions-for-the-assistant',
   secrets: 'secrets',
@@ -107,12 +117,14 @@ const SLUGS: Record<ShownEntry, string> = {
   accounts: 'accounts',
   'new-accounts': 'new-accounts',
   proposals: 'proposed-for-everyone',
+  language: 'language',
   address: 'e-mail-address',
   timezone: 'time-zone',
   passkeys: 'passkeys',
   'sign-ins': 'sign-ins',
   apps: 'apps-with-access',
   account: 'account',
+  'sign-out': 'sign-out',
 };
 
 export function isLeaving(entry: SettingsEntry): entry is LeavingEntry {
