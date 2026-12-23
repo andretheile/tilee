@@ -123,11 +123,11 @@ export async function startInternet(names: readonly string[]): Promise<Internet>
   };
 }
 
-/** Two servers of real people, `anna.test` and `mira.test`, and `evil.test`, where a test puts what it wants. */
+/** Two servers of real people, `anna.test` and `mira.test`, and names where a test puts what it wants (`at`): one for each test, since a server keeps the first key it saw at a name. */
 export const test = base.extend<{ here: World; there: World }, { internet: Internet; annas: ServerHub; miras: ServerHub }>({
   internet: [
     async ({}, use) => {
-      const internet = await startInternet(['anna', 'mira', 'evil']);
+      const internet = await startInternet(['anna', 'mira', 'evil', 'changed', 'rekeyed', 'flood']);
       await use(internet);
       await internet.close();
     },

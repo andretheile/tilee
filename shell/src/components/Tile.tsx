@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import {
   hasOwnPage,
   hasPinnedWidget,
+  isFarOwner,
   isFolder,
   parseWidgetRef,
   type AccountUser,
@@ -1330,7 +1331,7 @@ function OwnerMark({ owner, editable = false }: { owner: AccountUser; editable?:
         {initials(owner.name)}
       </span>
       <span className="tile-owner-name">{owner.name}</span>
-      <span className="tile-owner-handle">@{owner.id}</span>
+      <span className={isFarOwner(owner.id) ? 'tile-owner-handle far-address' : 'tile-owner-handle'}>@{owner.id}</span>
     </span>
   );
 }

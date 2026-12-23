@@ -3943,6 +3943,7 @@ button.tile-news-text {
 }
 
 .far-confirm-title {
+  margin: 0;
   font-size: var(--fs-l);
   font-weight: var(--fw-strong);
   outline: none;
@@ -3963,11 +3964,6 @@ button.tile-news-text {
 .far-facts dd {
   margin: 0;
   font-weight: var(--fw-strong);
-}
-
-/* An address is never cut: it says who is meant. */
-.far-address {
-  overflow-wrap: anywhere;
 }
 
 .far-official {
@@ -4742,6 +4738,23 @@ button.tile-news-text {
 .row-handle {
   color: var(--board-muted);
   font-weight: var(--fw-regular);
+}
+
+/* An address on another server can be long, and says who is meant: it breaks, and is never cut or covered. */
+.far-address,
+:is(.row-handle, .member-handle, .owner-handle, .tile-owner-handle).far-address {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.far-row .row-text {
+  flex: 1 1 240px;
+}
+
+.far-row .row-meta {
+  flex-wrap: wrap;
 }
 
 /*

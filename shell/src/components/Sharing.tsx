@@ -6,7 +6,7 @@ import { useAction } from '../action.ts';
 import { BarOrnament } from './Ornament.tsx';
 import { MarkNotice } from './People.tsx';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { parseWidgetRef, PERSON_ADDRESS_MAX, type BoardResponse, type MemberOf, type OwnedList, type SharedWidget, type SharesResponse, type ThemeTokens } from '@tilee/hub/shared';
+import { isFarOwner, parseWidgetRef, PERSON_ADDRESS_MAX, type BoardResponse, type MemberOf, type OwnedList, type SharedWidget, type SharesResponse, type ThemeTokens } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, linkTo, relativeTime, useNow, useSearch } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
@@ -16,7 +16,7 @@ import { PageFoot } from './Foot.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { PlaceButton } from './Place.tsx';
 import { BackIcon, CheckIcon, CloseIcon, PencilIcon, PlusIcon, SpinnerIcon, TrashIcon, UsersIcon } from './icons.tsx';
-import { FarRecord, GiveBack, Offers, UnprovenMark } from './OtherServers.tsx';
+import { FarRecord, GiveBack, Offers } from './OtherServers.tsx';
 import { NotesShared } from './OthersNotes.tsx';
 import { initials } from './people.ts';
 import { unknownSentence } from './SharePerson.tsx';
@@ -208,7 +208,7 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
       <div className="sub-intro">
         <h1 className="sub-title">{t('Shared with me')}</h1>
         <p className="sub-lead">
-          {tx('Tiles other people here share with you. They update live. To put one on your board, press {put}.', {
+          {tx('Tiles other people share with you. They update live. To put one on your board, press {put}.', {
             put: <strong>{t('Put on my board')}</strong>,
           })}
         </p>
@@ -230,9 +230,7 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
               </span>
               <div className="owner-names">
                 <h2 className="owner-name">{owner.name}</h2>
-                <p className="owner-handle">
-                  @{owner.id} {owned[0]?.server && <UnprovenMark server={owned[0].server} />}
-                </p>
+                <p className={isFarOwner(owner.id) ? 'owner-handle far-address' : 'owner-handle'}>@{owner.id}</p>
               </div>
               <span className="owner-count">{t('{n} tile|{n} tiles', { n: owned.length })}</span>
             </header>

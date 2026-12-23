@@ -83,7 +83,7 @@ export function FarConfirm({ proposal, client, onAgain, onDone, onBack }: { prop
         {t('Whoever runs {server} can read what is in this tile too. You can stop at any time, but what they saw until then they have seen.', { server })}
         {standing === 'unproven' && ` ${t('This server cannot prove that it runs an unchanged Tilee, so share only what you would tell the person who runs it.')}`}
       </p>
-      <p className="share-hint">{t('This counts for this tile and this person only. You confirm it here, on your own server, and nobody can ask you for it anywhere else.')}</p>
+      <p className="share-hint">{t('This counts for this tile and this person only. You are only ever asked for it here, on your own server.')}</p>
       <div className="confirm-actions">
         <button type="button" className="button button-primary" aria-busy={busy !== null || undefined} onClick={() => busy === null && void run(confirm)}>
           {busy && <SpinnerIcon size={13} />}
@@ -115,8 +115,9 @@ export function FarRows({ shares, client, onStopped }: { shares: GivenAway[]; cl
               {initials(share.name ?? share.person)}
             </span>
             <span className="member-names">
-              <span className="member-name">{share.name ?? `@${share.person}`}</span>
-              <span className="member-handle">{share.name === null ? stands(share) : `@${share.person}`}</span>
+              {share.name !== null && <span className="member-name">{share.name}</span>}
+              <span className={share.name === null ? 'member-name far-address' : 'member-handle far-address'}>@{share.person}</span>
+              {share.name === null && <span className="share-far-state">{stands(share)}</span>}
             </span>
             {share.name !== null && <span className="share-far-state">{stands(share)}</span>}
             <button
@@ -198,7 +199,7 @@ function OfferRow({ offer, client }: { offer: TakenIn; client: BoardClient }) {
   const { busy, error, run } = useAction();
   const title = sharedTitle(offer.title);
   return (
-    <li className="row" data-offer={offer.ref}>
+    <li className="row far-row" data-offer={offer.ref}>
       <FarRowText share={offer} />
       <span className="row-actions">
         <button type="button" className="button button-small button-primary" aria-label={t('Take “{title}”', { title })} disabled={busy !== null} onClick={() => void run(() => client.takeFar(offer), 'take')}>
@@ -221,7 +222,7 @@ function OfferRow({ offer, client }: { offer: TakenIn; client: BoardClient }) {
 
 function ReceivedRow({ share, client }: { share: TakenIn; client: BoardClient }) {
   return (
-    <li className="row" data-taken={share.ref}>
+    <li className="row far-row" data-taken={share.ref}>
       <FarRowText share={share} />
       <GiveBack share={share} client={client} />
     </li>
@@ -237,7 +238,7 @@ function FarRowText({ share }: { share: TakenIn }) {
       <span className="row-text">
         <span className="row-title">{sharedTitle(share.title)}</span>
         <span className="row-meta">
-          {share.owner.name} <span className="row-handle">@{share.owner.id}</span> <UnprovenMark server={share.server} />
+          {share.owner.name} <span className="row-handle far-address">@{share.owner.id}</span> <UnprovenMark server={share.server} />
         </span>
       </span>
     </>

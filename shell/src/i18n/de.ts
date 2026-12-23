@@ -344,8 +344,8 @@ export const de = {
   Sharing: 'Teilen',
   Admin: 'Admin',
   'Your lists': 'Deine Listen',
-  'Tiles other people here share with you. They update live. To put one on your board, press {put}.':
-    'Kacheln, die andere hier mit dir teilen. Sie aktualisieren sich live. Um eine auf dein Board zu legen, drück {put}.',
+  'Tiles other people share with you. They update live. To put one on your board, press {put}.':
+    'Kacheln, die andere mit dir teilen. Sie aktualisieren sich live. Um eine auf dein Board zu legen, drück {put}.',
   'Nothing is shared with you yet': 'Mit dir ist noch nichts geteilt',
   'When someone shares a tile with you, or with everyone on this server, it shows up here.':
     'Wenn jemand eine Kachel mit dir oder mit allen auf diesem Server teilt, erscheint sie hier.',
@@ -411,8 +411,8 @@ export const de = {
     'Wer {server} betreibt, kann den Inhalt dieser Kachel auch lesen. Du kannst das Teilen jederzeit beenden, aber was bis dahin zu sehen war, wurde gesehen.',
   'This server cannot prove that it runs an unchanged Tilee, so share only what you would tell the person who runs it.':
     'Dieser Server kann nicht nachweisen, dass dort ein unverändertes Tilee läuft. Teile nur, was du auch der Person sagen würdest, die ihn betreibt.',
-  'This counts for this tile and this person only. You confirm it here, on your own server, and nobody can ask you for it anywhere else.':
-    'Das gilt nur für diese Kachel und diese Person. Du bestätigst es hier, auf deinem eigenen Server, und nirgendwo sonst.',
+  'This counts for this tile and this person only. You are only ever asked for it here, on your own server.':
+    'Das gilt nur für diese Kachel und diese Person. Danach gefragt wirst du nur hier, auf deinem eigenen Server.',
   'Yes, share it': 'Ja, teilen',
   'On other servers': 'Auf anderen Servern',
   'Their server has yet to hear of it': 'Der andere Server weiß noch nichts davon',

@@ -194,6 +194,9 @@ test('at a phone’s width and in German everything of it can be read and presse
   const offered = mira.page.locator(`[data-offer="${ref}"]`);
   await expect(offered).toBeVisible(COMES);
   await fits(mira.page, offered);
+  // Whose it is can be read before anything is pressed: the address is covered by nothing.
+  const whose = offered.getByText(`@${anna.handle}@anna.test`);
+  expect(await whose.evaluate((el) => [...el.getClientRects()].every((r) => [r.left + 1, r.right - 1].every((x) => document.elementFromPoint(x, r.top + r.height / 2) === el)))).toBe(true);
   await offered.getByRole('button', { name: '„Aufgaben“ annehmen' }).click();
   const tile = mira.page.locator(`article.tile[data-widget="${ref}"]`);
   await expect(tile).toBeVisible(COMES);
