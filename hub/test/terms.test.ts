@@ -493,7 +493,7 @@ describe('the start says what the operator is to know', () => {
 
   it('an account made before with one of the addresses as its handle keeps it, and every start names it', async () => {
     const first = await start();
-    first.hub.context.server!.db.prepare("INSERT INTO users (id, name, password, created_at) VALUES ('terms', 'Terms From Before', 'x', '2026-11-01T00:00:00Z')").run();
+    first.hub.context.server!.db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES ('terms', 'terms', 'Terms From Before', 'x', '2026-11-01T00:00:00Z')").run();
     await first.close();
     world = null;
     const again = await start({ termsFile: await fileOf(TERMS) }, first.dataDir);

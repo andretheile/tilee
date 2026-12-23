@@ -510,7 +510,7 @@ describe('accepting an invitation', () => {
     // One made before the rule: written into the database as the hub made accounts then.
     const db = new DatabaseSync(path.join(world.dataDir, 'hub.sqlite'));
     try {
-      db.prepare("INSERT INTO users (id, name, password, created_at) VALUES ('board', 'Board From Before', 'x', ?)").run(new Date().toISOString());
+      db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES ('board', 'board', 'Board From Before', 'x', ?)").run(new Date().toISOString());
     } finally {
       db.close();
     }

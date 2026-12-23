@@ -2,7 +2,7 @@
 // data takes, Sign out and the Time zone. Signing in is in Account.tsx.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { AccountUser, StorageResponse } from '@tilee/hub/shared';
+import { personAddress, type AccountUser, type StorageResponse } from '@tilee/hub/shared';
 import { useAction } from '../action.ts';
 import { browserTimeZone, type BoardClient } from '../client.ts';
 import { navigate } from '../hooks.ts';
@@ -28,6 +28,8 @@ interface AccountMenuProps {
   /** The person signed in; null on a board without accounts, whose bar has a "…" button with the same menu. */
   user: string | null;
   me: AccountUser | null;
+  /** This server's name, for the account's full address; null until the hub has said it. */
+  serverName?: string | null;
   client: BoardClient;
   /** What belongs to the page the bar is on (Arrange, a folder's Rename…), first. */
   page?: readonly MoreEntry[];
@@ -44,7 +46,7 @@ interface AccountMenuProps {
  * belongs to the page, then the help, then the person, in groups with a hairline between them.
  * Arrow up and down, Home and End move through the entries; Escape gives the focus back to the button.
  */
-export function AccountMenu({ user, me, client, page = [], onSettings, onFirstSteps, actor = null }: AccountMenuProps) {
+export function AccountMenu({ user, me, serverName = null, client, page = [], onSettings, onFirstSteps, actor = null }: AccountMenuProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -112,7 +114,7 @@ export function AccountMenu({ user, me, client, page = [], onSettings, onFirstSt
           </span>
         )}
       </button>
-      {open && <AccountPopover ref={ref} name={name} user={user} actor={actor} groups={groups} onClose={close} onEscape={closeAndReturn} />}
+      {open && <AccountPopover ref={ref} name={name} user={user} serverName={serverName} actor={actor} groups={groups} onClose={close} onEscape={closeAndReturn} />}
     </div>
   );
 }
@@ -122,6 +124,7 @@ interface PopoverProps {
   /** The person's name and handle, in the menu's head; null on a board without accounts. */
   name: string | null;
   user: string | null;
+  serverName: string | null;
   actor: AccountUser | null;
   groups: readonly (readonly MoreEntry[])[];
   onClose: () => void;
@@ -191,13 +194,18 @@ export function StorageNote({ storage }: { storage: StorageResponse }) {
   );
 }
 
-function AccountPopover({ ref, name, user, actor, groups, onClose, onEscape }: PopoverProps) {
+function AccountPopover({ ref, name, user, serverName, actor, groups, onClose, onEscape }: PopoverProps) {
   return (
     <MenuPopover ref={ref} label={name === null ? t('More') : t('Account')} className="account-menu" toggle=".account > button" groups={groups} onClose={onClose} onEscape={onEscape}>
       {name !== null && (
         <div className="menu-head">
           <p className="menu-name">{name}</p>
           <p className="menu-handle">{actor ? t('@{handle} · page account', { handle: user ?? '' }) : `@${user}`}</p>
+          {user !== null && serverName !== null && (
+            <p className="menu-address" title={t('This account’s name on other servers. It is not an e-mail address.')}>
+              {personAddress(user, serverName)}
+            </p>
+          )}
           {actor && <p className="menu-actor">{tx('You are {name} {handle}', { name: actor.name, handle: <span className="menu-actor-handle">@{actor.id}</span> })}</p>}
         </div>
       )}
