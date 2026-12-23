@@ -193,7 +193,7 @@ describe('bin/board new --embed and check', () => {
       expect(site).toContain('an embed has no data, so it has no refresh script: remove "refresh"');
       expect(site).toContain('an embed shows its "embed.url" and never this file');
       const feed = lines(out, 'widgets/feed').join('\n');
-      expect(feed).toContain('"kind" must be "embed", "site" or "memory", or left out');
+      expect(feed).toContain('"kind" must be "embed", "site", "memory" or "script", or left out');
       expect(feed).toContain('"refresh.secrets": "BOARD_TOKEN": a secret name may not start with BOARD_');
       expect(feed).toContain('connect script ./connect.mjs does not exist');
       const page = lines(out, 'board.json').join('\n');
