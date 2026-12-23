@@ -2,7 +2,7 @@
 // HTTPS listener on this machine that stands where each server's own proxy would. The hubs reach it only
 // because a test gives them, in code, a lookup, an address policy and an authority, like the galleries'
 // stand-in. Anything else than a hub can stand at a name too: one that is switched off, or one that
-// misbehaves (rogue-server.ts).
+// misbehaves (server-by-hand.ts).
 
 import https from 'node:https';
 import type { AddressInfo } from 'node:net';

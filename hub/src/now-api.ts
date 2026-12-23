@@ -3,6 +3,7 @@
 // Every route acts for c.get('user'). `by` comes from how the request was authenticated, never from
 // the request.
 
+import { TILE_ADDRESS_MAX } from '@tilee/rules/addresses';
 import { ASCII_CONTROL } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
@@ -261,7 +262,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
   const small = bodyMax(4 * 1024, 'the body may have at most 4 KB');
   // Three lines, each with how it is done.
   const saying = bodyMax(16 * 1024, 'the body may have at most 16 KB');
-  const widgetField = z.string({ error: 'widget is the tile whose lines these are' }).max(100);
+  const widgetField = z.string({ error: 'widget is the tile whose lines these are' }).max(TILE_ADDRESS_MAX);
 
   app.put('/api/now-lines', saying, async (c) => {
     const body = await readBody(c, z.object({ widget: widgetField, lines: z.unknown() }));

@@ -5,6 +5,8 @@
 // (crates/servers/tests/two_servers.rs); a server that misbehaves is in other-servers-rogue.test.ts.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { loadConfig } from '../src/config.ts';
+import { seedHubBoard } from '../src/hub-board.ts';
 import type { BoardResponse, DataResponse, GivenAway, NoticesResponse, OtherServersResponse, ShareProposal, SharedResponse, TakenIn } from '../src/shared/types.ts';
 import { removeTempDirs, waitFor } from './helpers.ts';
 import { publish, startServers, type Servers } from './servers-world.ts';
@@ -162,6 +164,32 @@ describe('a tile from another server', () => {
     expect((await mira.api('GET', `/api/shared/${andi()}/plans/data`, { as: 'mira' })).status).toBe(404);
   });
 
+  it('is put on a board that the server keeps, once it is taken, and only by whoever took it', async () => {
+    mira.addUser('zoe', 'Zoe');
+    mira.hub.context.server!.accounts.moveWorkspace('zoe', 'hub');
+    await seedHubBoard(mira.hub.context, 'zoe', 'en');
+    const place = () => mira.api('PUT', '/api/layout', { as: 'zoe', body: { pinned: [{ widget: ref(), x: 0, y: 0, w: 4, h: 3 }] } });
+    const share = await offer('budget', 'zoe');
+    expect(await place()).toMatchObject({ status: 400, body: { error: { code: 'invalid_layout' } } });
+    expect((await answer(share, 'zoe')).status).toBe(200);
+    await waitFor(async () => (await place()).status === 202 || undefined);
+    expect((await board('zoe')).widgets[ref()]?.manifest.title).toBe('Budget');
+  });
+
+  it('may have its lines in Today, which stay on this server, and is one of those the assistant hears of', async () => {
+    const line = { widget: ref(), lines: [{ text: '240 left', until: new Date(Date.now() + 3_600_000).toISOString() }] };
+    expect((await mira.api('PUT', '/api/now-lines', { as: 'mira', body: line })).status).toBe(404);
+    await taken();
+    expect((await mira.api('PUT', '/api/now-lines', { as: 'mira', body: line })).status).toBe(200);
+    expect((await mira.api('GET', '/api/now', { as: 'mira' })).body.lines).toMatchObject([{ widget: ref(), text: '240 left' }]);
+    expect((await mira.api('POST', '/api/now-lines/dismiss', { as: 'mira', body: { widget: ref(), text: '240 left' } })).status).toBe(200);
+    expect((await mira.api('GET', '/api/now', { as: 'mira' })).body.lines).toEqual([]);
+    const { widgets } = (await mira.api('GET', '/api/workspace/shared-with-me', { token: 'mira' })).body;
+    expect(widgets).toMatchObject([{ ref: ref(), owner: { id: andi(), name: 'Andi' }, name: 'budget', via: ['server'], access: 'view' }]);
+    // None of it went to Andi's server.
+    expect(servers.requests.some((r) => r.body.includes('240 left'))).toBe(false);
+  });
+
   it('follows what its owner changes while somebody looks', async () => {
     await taken();
     const page = await mira.shell('mira');
@@ -238,6 +266,18 @@ describe('a tile from another server', () => {
     await answer(plans);
     expect(await waitFor(async () => (await received()).find((s) => s.share === share.share && s.state === 'ended'))).toMatchObject({ why: 'stopped' });
     await waitFor(async () => (await given()).every((s) => !s.onItsWay) || undefined);
+  });
+});
+
+describe('SERVERS', () => {
+  const read = (env: Record<string, string>) => loadConfig({ MODE: 'server', ...env }, []).servers;
+
+  it('is off unless it is switched on, and needs an address that other servers can check', () => {
+    expect([read({}), read({ SERVERS: 'off' }), loadConfig({ MODE: 'local', SERVERS: 'on' }, []).servers]).toEqual([false, false, false]);
+    expect(read({ SERVERS: 'on', PUBLIC_ORIGIN: 'https://board.example.org' })).toBe(true);
+    for (const origin of ['http://board.example.org', 'http://localhost:4400']) expect(() => read({ SERVERS: 'on', PUBLIC_ORIGIN: origin }), origin).toThrow(/SERVERS=on needs an https PUBLIC_ORIGIN/);
+    for (const origin of ['https://192.0.2.7', 'https://[2001:db8::1]:8443']) expect(() => read({ SERVERS: 'on', PUBLIC_ORIGIN: origin }), origin).toThrow(/with a name/);
+    expect(() => read({ SERVERS: 'maybe' })).toThrow(/SERVERS must be "on" or "off"/);
   });
 });
 

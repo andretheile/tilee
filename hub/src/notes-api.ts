@@ -34,7 +34,7 @@
 //   prompt, quoted (chat.ts, wishLine).
 
 import type { DatabaseSync } from 'node:sqlite';
-import { PERSON_ADDRESS_MAX } from '@tilee/rules/addresses';
+import { PERSON_ADDRESS_MAX, TILE_ADDRESS_MAX } from '@tilee/rules/addresses';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { normalizeHandle } from './accounts.ts';
@@ -102,7 +102,7 @@ const checksSchema = z.strictObject({
   noOffer: z.boolean(),
 });
 const outlineSchema = z.strictObject({
-  entries: z.array(z.strictObject({ ...entrySchema, facts: count, links: z.array(z.strictObject({ fact: line(40).nullable(), ...linkSchema })).max(100), tiles: z.array(z.strictObject({ tile: line(100), facts: count })).max(100).optional() })).max(NOTE_LIMITS.files),
+  entries: z.array(z.strictObject({ ...entrySchema, facts: count, links: z.array(z.strictObject({ fact: line(40).nullable(), ...linkSchema })).max(100), tiles: z.array(z.strictObject({ tile: line(TILE_ADDRESS_MAX), facts: count })).max(100).optional() })).max(NOTE_LIMITS.files),
   left: z.array(z.strictObject({ path: line(2000), why: z.enum(NOTE_LEFT) })).max(1000),
   more: count,
   sets: z.array(z.strictObject({ key: z.string().regex(WIDGET_NAME_PATTERN), files: count })).max(1000).nullable(),
