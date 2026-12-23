@@ -4,8 +4,19 @@
 
 import { createRequire } from 'node:module';
 
+/** What the tiles hold (crates/storage). Questions, options and what is said are JSON; store.ts has their types. */
+export interface NativeTiles {
+  /** `now` in milliseconds; `contents`: those of a tile that the question brings or the answer holds. */
+  ask(account: string, stands: boolean, now: number, question: string, contents?: string): Promise<{ said: string; contents?: string }>;
+  sweep(now: number): Promise<string>;
+  forgetPerson(person: { id: string; handle: string }, accounts: string[], everywhere: boolean, now: number): Promise<string>;
+  close(): Promise<void>;
+}
+
 /** Everything the addon offers, part by part. */
-export interface Native {}
+export interface Native {
+  Tiles: new (dataDir: string, options: string) => NativeTiles;
+}
 
 function load(): Native {
   try {

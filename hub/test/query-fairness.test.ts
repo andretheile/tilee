@@ -15,7 +15,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { QUEUE_MAX, QueryHub, RUNNING_MAX, VISITOR_WIDGET_PER_MINUTE, VISITORS_PER_MINUTE, VISITORS_RUNNING_MAX, type QueryAsker } from '../src/queries.ts';
 import type { WidgetQuery } from '../src/shared/types.ts';
-import { ANSWERS_PER_QUERY, DataStore } from '../src/store.ts';
+import { DataStore } from '../src/store.ts';
+import { keptAnswers } from './data-files.ts';
 import type { TriggerHub } from '../src/triggers.ts';
 import { boardFiles, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
@@ -125,7 +126,8 @@ describe('turns and lines', () => {
 
 describe('kept answers are a cache', () => {
   it('do not count toward the limit for stored data; the owner\'s own sets are kept apart from visitors\'', async () => {
-    const store = new DataStore(await tempDir('kept-'), { limitBytes: 64 * 1024 });
+    const dir = await tempDir('kept-');
+    const store = new DataStore(dir, { limitBytes: 64 * 1024 });
     try {
       const answer = (marker: string) => JSON.stringify({ ...ROWS, rows: [[marker, 'x'.repeat(10_000)]] });
       expect(await store.keepAnswer('alice', 'runs', 'one', 'own-key', 'h', answer('own'), '2026-11-27T10:00:00.000Z', 'owner')).toBe(true);
@@ -134,7 +136,7 @@ describe('kept answers are a cache', () => {
       expect((await store.usage('alice')).used).toBe(0);
       expect((await store.write('alice', 'notes', JSON.stringify({ text: 'y'.repeat(60_000) }), {})).ok).toBe(true);
       // Visitors' twelve sets kept their ten newest; the owner's own is still there.
-      expect(await store.answerUsage('alice')).toMatchObject({ count: ANSWERS_PER_QUERY + 1, owner: 1 });
+      expect(keptAnswers(dir, 'alice')).toMatchObject({ count: 11, owner: 1 });
       expect((await store.lastAnswer('alice', 'runs', 'one', 'own-key', 'h'))?.json).toContain('own');
       expect(await store.lastAnswer('alice', 'runs', 'one', 'v0', 'h')).toBeNull();
       expect((await store.lastAnswer('alice', 'runs', 'one', 'v11', 'h'))?.json).toContain('visitor-11');
@@ -144,7 +146,8 @@ describe('kept answers are a cache', () => {
   });
 
   it('have a budget of their own: the oldest go first, visitors\' before the owner\'s own', async () => {
-    const store = new DataStore(await tempDir('budget-'), { answersBudgetBytes: 100_000 });
+    const dir = await tempDir('budget-');
+    const store = new DataStore(dir, { budgets: { answers: 100_000 } });
     try {
       const answer = (marker: string) => JSON.stringify({ ...ROWS, rows: [[marker, 'x'.repeat(30_000)]] });
       let second = 0;
@@ -152,7 +155,7 @@ describe('kept answers are a cache', () => {
       await store.keepAnswer('alice', 'runs', 'one', 'own-1', 'h', answer('own-1'), at(), 'owner');
       await store.keepAnswer('alice', 'runs', 'two', 'own-2', 'h', answer('own-2'), at(), 'owner');
       for (let i = 0; i < 5; i++) await store.keepAnswer('alice', 'runs', 'one', `v${i}`, 'h', answer(`visitor-${i}`), at(), 'visitor');
-      const usage = await store.answerUsage('alice');
+      const usage = keptAnswers(dir, 'alice');
       expect(usage.bytes).toBeLessThanOrEqual(100_000);
       // Visitors' oldest went; the owner's two stay.
       expect(usage.owner).toBe(2);
@@ -160,7 +163,7 @@ describe('kept answers are a cache', () => {
       expect(await store.lastAnswer('alice', 'runs', 'one', 'v0', 'h')).toBeNull();
       // The owner's own alone over the budget: the owner's oldest go.
       for (let i = 3; i <= 5; i++) await store.keepAnswer('alice', 'runs', 'one', `own-${i}`, 'h', answer(`own-${i}`), at(), 'owner');
-      expect((await store.answerUsage('alice')).bytes).toBeLessThanOrEqual(100_000);
+      expect(keptAnswers(dir, 'alice').bytes).toBeLessThanOrEqual(100_000);
       expect(await store.lastAnswer('alice', 'runs', 'one', 'own-5', 'h')).not.toBeNull();
       expect(await store.lastAnswer('alice', 'runs', 'one', 'own-1', 'h')).toBeNull();
       // An answer larger than the whole budget is not kept.
@@ -168,31 +171,6 @@ describe('kept answers are a cache', () => {
     } finally {
       await store.close();
     }
-  });
-
-  it('a file whose kept answers lack whose question they were is not opened, and nothing in it is changed', async () => {
-    const dir = await tempDir('other-answers-');
-    const first = new DataStore(dir);
-    await first.write('alice', 'notes', '{"keep":true}');
-    const file = first.pathFor('alice');
-    await first.close();
-    const db = new DatabaseSync(file);
-    db.exec(`DROP TABLE query_answers;
-      CREATE TABLE query_answers (widget TEXT NOT NULL, query TEXT NOT NULL, key TEXT NOT NULL, sql_hash TEXT NOT NULL, answer TEXT NOT NULL, as_of TEXT NOT NULL, size INTEGER NOT NULL, PRIMARY KEY (widget, query, key)) STRICT;
-      INSERT INTO query_answers VALUES ('runs', 'one', 'k', 'h', '{}', '2026-11-27T10:00:00.000Z', 102);`);
-    db.close();
-    const bytes = fs.readFileSync(file);
-    const again = new DataStore(dir);
-    try {
-      const refused = 'users/alice/data.sqlite has another form than this hub writes (query_answers without asker); it was not opened, and nothing in it was changed';
-      await expect(again.answerUsage('alice')).rejects.toThrow(refused);
-      await expect(again.get('alice', 'notes')).rejects.toThrow(refused);
-      await expect(again.keepAnswer('alice', 'runs', 'one', 'k', 'h', '{"rows":[]}', '2026-11-27T10:00:01.000Z', 'visitor')).rejects.toThrow(refused);
-    } finally {
-      await again.close();
-    }
-    expect(fs.readFileSync(file).equals(bytes)).toBe(true);
-    expect(fs.existsSync(`${file}-wal`)).toBe(false);
   });
 });
 
@@ -246,7 +224,7 @@ describe('the kept answers under a stranger\'s load, through the hub', () => {
       expect(grow.status, grow.text).toBe(200);
       expect((await world.api('PUT', '/api/data/notes', { token: 'alice', body: { fetched: 'z'.repeat(300 * 1024) } })).status).toBe(200);
       const store = world.hub.context.store;
-      expect((await store.answerUsage('alice')).bytes + (await store.usage('alice')).used).toBeGreaterThan(3 * MB);
+      expect(keptAnswers(world.dataDir, 'alice').bytes + (await store.usage('alice')).used).toBeGreaterThan(3 * MB);
       // The workspace restarts: the owner's board gets its own last answer, marked stale.
       runner.close();
       await waitFor(() => (world.hub.context.server!.triggers.isOnline('alice') ? undefined : true));

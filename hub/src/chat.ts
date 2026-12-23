@@ -22,7 +22,7 @@
 import { RUN_TOKEN_PATTERN, RUN_TOKEN_PREFIX } from '@tilee/rules/agent-words';
 import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { oneLine } from '@tilee/rules/text';
-import { CHANGE_LISTS_MAX, CHANGE_NAME_MAX } from '@tilee/rules/data-changes';
+import { CHANGE_NAME_MAX } from '@tilee/rules/data-changes';
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { chatContext, CONTEXT_LIMITS, newsSince, routineContext, saysNothing, settledAsks, type PhoneChat, type SettledAsk } from './chat-context.ts';
@@ -415,7 +415,7 @@ export interface AnswerParts {
   playbooks?: string[];
   /** The tiles whose contents the run changed, and what: never in an archive (withoutContents). */
   contents?: RunContents[];
-  /** The changes of tiles the run proposed, by the proposal's id (proposed-data.ts): never in an archive either. */
+  /** The changes of tiles the run proposed, by the proposal's id (store.ts): never in an archive either. */
   proposed?: RunProposed[];
   next?: string[];
 }
@@ -493,7 +493,7 @@ export function withoutContents(raw: string | null): string | null {
 
 /** Under an answer stand at most this many names of one kind of change, of at most this many lists. */
 const ANSWER_NAMES_MAX = 3;
-const ANSWER_LISTS_MAX = Math.min(3, CHANGE_LISTS_MAX);
+const ANSWER_LISTS_MAX = 3;
 const CHANGE_KINDS = ['added', 'removed', 'ticked', 'unticked', 'changed'] as const;
 
 const isTile = (tile: unknown): tile is string => typeof tile === 'string' && (WIDGET_NAME_PATTERN.test(tile) || WIDGET_REF_PATTERN.test(tile));
