@@ -115,6 +115,7 @@ import { ProjectHub } from './projects.ts';
 import { ProjectSettingsStore } from './project-settings.ts';
 import { proposedTo } from './proposed-api.ts';
 import { adminNoticesChanged, noticesChanged } from './notice-events.ts';
+import { libraryChanged } from './library-events.ts';
 import { NoticeStore } from './notices.ts';
 import { sharedWidget } from './shares.ts';
 import { tileRunInfos } from './connectors-api.ts';
@@ -823,12 +824,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       log,
       now: options.now,
       changed: () => {
-        for (const user of bus.users()) {
-          bus.publish(user, { event: 'library', data: {} });
-          // A gallery's newer version of a tile someone took is a notice of theirs.
-          noticesChanged(bus, user);
-        }
-        parts.embed?.libraryChanged();
+        libraryChanged(bus, parts, 'ideas');
         // An idea the gallery no longer lists takes the instructions for the assistant it brought out of every workspace.
         void parts.playbooks.sweep().catch((error: unknown) => log(`playbooks.sweep ${(error as Error).name}`));
       },
@@ -860,8 +856,12 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       db,
       triggers,
       draft: async (user) => (await parts.snapshots.get(user, 'draft'))?.snapshot ?? null,
-      // The page reads them again, and its board, whose tiles' menus say which have them.
-      changed: (user) => bus.publish(user, { event: 'playbooks', data: {} }),
+      // The page reads them again, and its board, whose tiles' menus say which have them; and the
+      // notices, which say what the hub switched off by itself.
+      changed: (user) => {
+        bus.publish(user, { event: 'playbooks', data: {} });
+        noticesChanged(bus, user);
+      },
       // The runs that waited for a switch off go now.
       released: (user) => parts.chat.dispatch(user),
       language: (user) => accounts.language(user) ?? 'en',
