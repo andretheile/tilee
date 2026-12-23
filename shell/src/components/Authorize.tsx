@@ -16,8 +16,8 @@
 // that address is https (or a program on this computer) at the host it showed.
 //
 // The request waits in this browser's session storage: a sign-in through another service, which lands
-// on `/`, comes back here once (resumeAuthorization, App.tsx), and a confirmation through a sign-in,
-// which comes back to this page without its query, finds it again. App.tsx routes the page, keeps the
+// on `/`, comes back here once (resumeAuthorization, BoardApp.tsx), and a confirmation through a sign-in,
+// which comes back to this page without its query, finds it again. BoardApp.tsx routes the page, keeps the
 // request and brings it back only where the server lets apps in (`apps` of the sign-in options).
 
 import { useEffect, useId, useState } from 'react';
@@ -27,11 +27,11 @@ import { navigate, replaceSearch } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { errorText } from '../i18n/errors.ts';
 import { settingsPlace } from '../settings-place.ts';
-import { AuthLayout } from './Account.tsx';
+import { AuthLayout } from './AuthLayout.tsx';
 import { CheckIcon, SpinnerIcon, WarningIcon } from './icons.tsx';
 import { confirmationFor, usePasswordAgain } from './SignIns.tsx';
 
-/** The page's address; App.tsx routes it. */
+/** The page's address; BoardApp.tsx routes it. */
 export const AUTHORIZE_ROUTE = /^\/oauth\/authorize\/?$/;
 
 // --- the request that waits in this browser -------------------------------------------------------

@@ -7,7 +7,7 @@ For a contributor: the parts of Tilee, what talks to what, where trust ends, and
 | Part | What it does | Where |
 |---|---|---|
 | Hub | The server: accounts, sessions, boards, tile data, sharing, chat, routines, the gallery, publishing, mail and Telegram. Serves the page and the API on one port (4400) and the tiles' documents on a second origin (4401). SQLite through `node:sqlite`. Never runs an agent or git | `hub/src/` (`main.ts`, `hub.ts` wires it together) |
-| Page | The web page: the board, chat, settings, gallery, sharing. React, built with Vite; in development the hub runs Vite inside itself | `shell/src/` |
+| Page | The web page: the board, chat, settings, gallery, sharing. React, built with Vite; in development the hub runs Vite inside itself. It loads in parts, so that a visitor of a public link or a page does without the code of the board (`shell/src/App.tsx`, `BoardApp.tsx`, `SignedIn.tsx`) | `shell/src/` |
 | Tile SDK | `window.board` inside every tile document: its data, its writes, the theme | `hub/src/sdk/widget-sdk.js` |
 | Workspace | One person's Docker container: their board as a git repository, their agent CLIs, a PostgreSQL database, a file space | `docker/workspace.Dockerfile` |
 | Runner | The program in a workspace that talks to the hub: uploads the board, runs agents, refresh scripts and jobs, answers the hub's requests | `runner/src/` (`runner.ts`; one adapter per agent CLI in `agents/`) |

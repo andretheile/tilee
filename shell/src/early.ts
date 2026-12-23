@@ -1,22 +1,34 @@
-// The first script of the page, a few lines long. The page's own script is large, and the German
-// catalog is a file of its own that only a page in German needs; if its request waited for the main
-// script to be read and run, a German page would pay a round trip more than it did when the catalog
-// was part of it. This script is small and runs first, decides the page's language by the same rule
-// as the page (i18n/which.ts), and starts the request for what that page needs while the main script
-// is still on its way. The page's CSP allows it: the files are the page's own (hub/src/static.ts).
-// What it asks for is the same module the page imports later, so the browser asks once; and a failed
-// request is the page's to handle (chunks.ts), not this script's.
+// The first script of the page, a few lines long. The page's own script holds what every page needs; what
+// an address needs besides is in files of their own: the board, the help, the German catalog (chunks.ts).
+// If their requests waited for the main script to be read and run, a page would pay a round trip more
+// than it did when they were part of it. This script is small and runs first, decides by the address and
+// by the page's language (the same rule as the page's, i18n/which.ts), and starts the requests for what
+// that page needs while the main script is still on its way. The page's CSP allows it: the files are the
+// page's own (hub/src/static.ts). What it asks for is the same module the page imports later, so the
+// browser asks once; and a failed request is the page's to handle (chunks.ts), not this script's.
 
+import { boardShownLast } from './board-shown.ts';
 import { unsignedLanguage } from './i18n/which.ts';
 
+const path = window.location.pathname;
+/** The board's own addresses. One that is missing here only loads a moment later: App.tsx decides. */
+const BOARD = /^\/(?:$|(?:folder|forgot|gallery|invite|lists|oauth|reset|settings|shared|signup|welcome|widget)(?:\/|$))/;
+const HELP = /^\/(?:help|hilfe)(?:\/|$)/;
+
 const language = unsignedLanguage();
-// A visit that starts on the help needs that language's text of it too. Each import stands alone:
-// the bundler preloads what a statement may import, and one statement naming both languages would
-// have the browser fetch both texts.
-const onHelp = /^\/(?:help|hilfe)(?:\/|$)/.test(window.location.pathname);
 if (language === 'de') {
   void import('./i18n/de.ts').catch(() => {});
-  if (onHelp) void import('./i18n/help/de.ts').catch(() => {});
-} else if (onHelp) {
-  void import('./i18n/help/en.ts').catch(() => {});
+  void import('./i18n/said-table.ts').catch(() => {});
+}
+if (BOARD.test(path)) {
+  void import('./BoardApp.tsx').catch(() => {});
+  // Its larger half, which the sign-in page does without: where a board showed last, one will again.
+  if (boardShownLast()) void import('./SignedIn.tsx').catch(() => {});
+}
+if (HELP.test(path)) {
+  void import('./components/Help.tsx').catch(() => {});
+  // That language's text of it too. Each import stands alone: the bundler preloads what a statement may
+  // import, and one statement naming both languages would have the browser fetch both texts.
+  if (language === 'de') void import('./i18n/help/de.ts').catch(() => {});
+  else void import('./i18n/help/en.ts').catch(() => {});
 }

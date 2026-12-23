@@ -143,14 +143,17 @@ test('a steady stream of events does not make a steady stream of board requests'
 
   // Every board answer takes a while, as over a slow network, and the requests are counted.
   const starts: number[] = [];
+  const begun = gate();
   await page.route(/\/api\/board(\?|$)/, async (route: Route) => {
     starts.push(Date.now());
+    begun.open();
     const response = await route.fetch();
     await new Promise((resolve) => setTimeout(resolve, 400));
     await route.fulfill({ response });
   });
   await runner.edit({ ...boardFiles(2) });
-  await expect.poll(() => starts.length).toBeGreaterThan(0);
+  // Not asked for again and again (expect.poll waits longer each time): the next event has to come while this answer is held.
+  await begun.wait();
   // One tile written again every 300 ms for about four seconds, as by an agent at work: the hub tells
   // the page only the tile's new version, and each answer has such an event behind it.
   for (let i = 3; i < 15; i++) {
@@ -167,6 +170,35 @@ test('a steady stream of events does not make a steady stream of board requests'
   // apart, as long as an answer is held; the bound lies between, for a machine that is late to see one.
   const followUps = starts.slice(1);
   for (let i = 1; i < followUps.length; i++) expect(followUps[i]! - followUps[i - 1]!).toBeGreaterThanOrEqual(700);
+  await letGo(page);
+});
+
+test('a burst of events asks for the board twice, and what came last is shown, also when the first answer is an error', async ({ world, server }) => {
+  const { page } = await person(world, 'gap-burst');
+  await page.goto('/');
+  await live(page);
+  // The page's own first requests are over.
+  await page.waitForLoadState('networkidle');
+
+  let asked = 0;
+  const first = gate();
+  await page.route(/\/api\/board(\?|$)/, async (route: Route) => {
+    asked += 1;
+    if (asked > 1) return route.continue();
+    await first.wait();
+    await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal', message: 'try again' } }) });
+  });
+  // Each of these is a `now` event, all while the first request is on its way.
+  const until = new Date(Date.now() + 3_600_000).toISOString();
+  for (let i = 1; i <= 8; i++) expect(await apiCall(page, server, 'PUT', '/api/now', { entries: [{ widget: 'weather', reason: `Reason ${i}`, until }] })).toBe(200);
+  await expect.poll(() => asked).toBe(1);
+  await page.waitForTimeout(300);
+  first.open();
+
+  await expect(page.getByText('Reason 8')).toBeVisible();
+  // Longer than the wait between two such requests: no third one follows.
+  await page.waitForTimeout(1500);
+  expect(asked).toBe(2);
   await letGo(page);
 });
 

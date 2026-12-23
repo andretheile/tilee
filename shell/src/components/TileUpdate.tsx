@@ -14,13 +14,13 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import type { TakenTile, TileUpdate, TileUpdatePlaybook, TileUpdateScript, TriggerOutcome } from '@tilee/hub/shared';
 import { errorSentence, HubError, notWoken, offlineSentence, type BoardClient } from '../client.ts';
-import { secretsItGets } from '../gallery.ts';
+import { othersPageSentence, outsidePageSentence, secretsItGets } from '../gallery.ts';
 import { formatNumber, language, t } from '../i18n/index.ts';
+import { joinAnd } from '../tile-names.ts';
 import { saidText } from '../i18n/said.ts';
 import { AlertIcon, CheckIcon, CloseIcon, KeyIcon, SpinnerIcon } from './icons.tsx';
-import { FollowBox, othersPageSentence, outsidePageSentence, playbookReachSentence, ProjectPart, ShownText } from './Take.tsx';
+import { FollowBox, playbookReachSentence, ProjectPart, ShownText } from './Take.tsx';
 import { lineDiff } from '../line-diff.ts';
-import { joinAnd } from './Tile.tsx';
 import { settingsPlace } from '../settings-place.ts';
 
 /** The menu's and the card's word for an update to version `to` (null: a starter, which has no number). */

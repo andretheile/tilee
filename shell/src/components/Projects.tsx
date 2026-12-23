@@ -10,7 +10,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { projectTitle, type ProjectLicence, type PackagesRequestView, type ProjectRequestView, type ProjectView, type RepositoryRequestView } from '@tilee/hub/shared';
-import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
+import { useAction } from '../action.ts';
+import type { BoardClient, ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { FromPyPI, Hosts, MainPackage, PackagesList, Reach } from './ProjectParts.tsx';
 import { ProjectSettingsForm, SettingProposals } from './ProjectSettings.tsx';
@@ -204,8 +205,7 @@ const STATE: Record<ProjectView['state'], () => string> = {
  * "Settings" comes into view and takes the focus once the list is there.
  */
 export function ProjectsSettings({ state, client, project = null }: { state: ClientState; client: BoardClient; project?: string | null }) {
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const ref = useRef<HTMLDivElement>(null);
   const shown = useRef<string | null>(null);
 
@@ -227,18 +227,6 @@ export function ProjectsSettings({ state, client, project = null }: { state: Cli
   const open = requests.filter((r) => r.status === 'pending' || r.status === 'applying');
   const answered = requests.filter((r) => r.status !== 'pending' && r.status !== 'applying').slice(0, 5);
 
-  const act = async (id: string, fn: () => Promise<unknown>) => {
-    setBusyId(id);
-    setError(null);
-    try {
-      await fn();
-    } catch (err) {
-      setError(errorSentence(err));
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   return (
     <div className="settings-body projects-settings" ref={ref}>
       <p className="field-hint">
@@ -257,9 +245,9 @@ export function ProjectsSettings({ state, client, project = null }: { state: Cli
               <RequestCard
                 key={r.id}
                 r={r}
-                busy={busyId === r.id}
-                onApprove={() => void act(r.id, () => client.approveProjectRequest(r.id))}
-                onDecline={() => void act(r.id, () => client.declineProjectRequest(r.id))}
+                busy={busy === r.id}
+                onApprove={() => void run(() => client.approveProjectRequest(r.id), r.id)}
+                onDecline={() => void run(() => client.declineProjectRequest(r.id), r.id)}
               />
             ))}
           </div>
@@ -312,9 +300,9 @@ export function ProjectsSettings({ state, client, project = null }: { state: Cli
                   <button
                     type="button"
                     className="button button-small"
-                    disabled={busyId === p.name}
+                    disabled={busy === p.name}
                     onClick={() => {
-                      if (window.confirm(t('Remove the project {name}? Its folder in the workspace is emptied; its tiles stop working until it is added again.', { name: titleOf(p) }))) void act(p.name, () => client.removeProject(p.name));
+                      if (window.confirm(t('Remove the project {name}? Its folder in the workspace is emptied; its tiles stop working until it is added again.', { name: titleOf(p) }))) void run(() => client.removeProject(p.name), p.name);
                     }}
                   >
                     {t('Remove')}

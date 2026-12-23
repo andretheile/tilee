@@ -44,7 +44,8 @@ import {
   UsersIcon,
 } from './icons.tsx';
 import { JobStrip, JobsWindow, useHasJobs, useJobRunning } from './Jobs.tsx';
-import { EmbedBody, EmbedConsentDialog, EmbedNote } from './Embed.tsx';
+import { EmbedBody, EmbedNote } from './Embed.tsx';
+import { EmbedConsentDialog } from './EmbedConsent.tsx';
 import { SiteBody, siteProblems } from './Site.tsx';
 import { PushAddressDialog, TileMenu, type TileMenuEntry, type TilePhone, type TileSwitch } from './PushAddress.tsx';
 import { chatAboutRun } from './Chat.tsx';
@@ -68,7 +69,7 @@ import { openTile } from '../sheet.ts';
 import { useLooked } from '../looked.ts';
 import { keepEmpty, lastEmpty, setQuiet } from '../collapse.ts';
 import { useFit } from '../fit.ts';
-import { endedSentence, endedText, endedTitle, shownConnect, shownTitle } from '../tile-names.ts';
+import { endedSentence, endedText, endedTitle, joinAnd, shownConnect, shownTitle } from '../tile-names.ts';
 import { wall } from '../wall.ts';
 
 /**
@@ -302,12 +303,6 @@ export function tileStrips({ info, board, onHub, runsAt, jobRunning, routineErro
 /** Whether a strip shows under the bar: then the tile has something to tell, and never collapses by itself. */
 export function stripShown(strips: TileStrips): boolean {
   return strips.refresh !== null || strips.runLine !== null || strips.needsWorkspace || strips.job || strips.routineError !== null;
-}
-
-/** "A", "A and B", "A, B and C": names joined as a sentence says them. */
-export function joinAnd(items: readonly string[]): string {
-  if (items.length <= 1) return items[0] ?? '';
-  return t('{items} and {last}', { items: items.slice(0, -1).join(', '), last: items.at(-1) ?? '' });
 }
 
 /** Problems that belong to one widget's directory. */

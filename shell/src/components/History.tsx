@@ -8,12 +8,11 @@ import type { BoardResponse, HistoryCommit, HistoryResponse } from '@tilee/hub/s
 import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type ClientState, type TriggerState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
-import { joinAnd } from './Tile.tsx';
 import { AlertIcon, CheckIcon, CloseIcon, SpinnerIcon } from './icons.tsx';
 import { saidText } from '../i18n/said.ts';
 import { versionLines } from '../restored.ts';
 import { waitingWord } from './Waking.tsx';
-import { shownTitle } from '../tile-names.ts';
+import { joinAnd, shownTitle } from '../tile-names.ts';
 
 interface HistoryProps {
   state: ClientState;

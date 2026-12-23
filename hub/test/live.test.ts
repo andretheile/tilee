@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHub, type Hub } from '../src/hub.ts';
-import { copyFixture, freePort, openEvents, removeTempDirs, tempDir, testConfig, waitFor, writeJson } from './helpers.ts';
+import { copyFixture, freePort, openEvents, removeTempDirs, serverConfig, tempDir, testConfig, waitFor, writeJson } from './helpers.ts';
 
 let hub: Hub;
 let workspace: string;
@@ -109,6 +109,53 @@ describe('running hub', () => {
     await hub.close();
     expect(hub.context.bus.count()).toBe(0);
     expect(hub.context.openStreams.size).toBe(0);
+  });
+
+  it('tells the pages when to come back: at once where they are few, apart where they are many', async () => {
+    /** The `retry` fields of a stream, in milliseconds, once it ended: what a browser waits is the last one. */
+    const waitsOf = async (): Promise<number[]> => {
+      const res = await fetch(`${base}/api/events`);
+      const text = res.text();
+      return new Promise((resolve) => void text.then((all) => resolve([...all.matchAll(/^retry: (\d+)$/gm)].map((m) => Number(m[1])))));
+    };
+    const few = Array.from({ length: 5 }, waitsOf);
+    await waitFor(() => (hub.context.openStreams.size === 5 ? true : undefined));
+    await hub.close();
+    for (const waits of await Promise.all(few)) expect(waits).toEqual([2000, 2000]);
+
+    hub = createHub(hub.config);
+    await hub.start();
+    for (let i = 0; i < 10_000; i++) hub.context.openStreams.add(() => {});
+    // As many as one person may have open.
+    const many = Array.from({ length: 12 }, waitsOf);
+    await waitFor(() => (hub.context.openStreams.size === 10_012 ? true : undefined));
+    await hub.close();
+    const waits = await Promise.all(many);
+    // Should its stream break, a page comes back within ten seconds; when the hub ends them all, over two minutes.
+    for (const [broken] of waits) expect(broken! >= 2000 && broken! <= 10_000).toBe(true);
+    const last = waits.map((of) => of.at(-1)!).sort((a, b) => a - b);
+    expect(waits.every((of) => of.length === 2)).toBe(true);
+    expect(last[0]! >= 2000 && last.at(-1)! <= 120_000).toBe(true);
+    // Twelve draws all lie in the first ten seconds once in 10^12 times.
+    expect(last.at(-1)!).toBeGreaterThan(12_000);
+    expect(new Set(last).size).toBeGreaterThan(1);
+    hub.context.openStreams.clear();
+  });
+
+  it('ends a page’s stream whole at shutdown, its last word included, also with a workspace connected', async () => {
+    const config = serverConfig(await tempDir('hub-data-'), { port: await freePort(), widgetPort: await freePort() });
+    const server = createHub(config, { routineTickMs: 0 });
+    await server.start();
+    const { accounts } = server.context.server!;
+    expect(accounts.acceptInvite(accounts.createInvite(null), { id: 'alice', name: 'Alice', password: 'not used' }).ok).toBe(true);
+    const runner = await openEvents(`${config.publicOrigin}/api/workspace/triggers`, { authorization: `Bearer ${accounts.createWorkspaceToken('alice')}` });
+    const res = await fetch(`${config.publicOrigin}/api/events`, { headers: { cookie: `board_session=${accounts.createSession('alice')}` } });
+    // A connection cut in the middle of the answer makes this throw; a proxy may not tell the browser of one.
+    const text = res.text();
+    await waitFor(() => (server.context.openStreams.size === 2 ? true : undefined));
+    await server.close();
+    expect((await text).endsWith('retry: 2000\n\n')).toBe(true);
+    await runner.ended;
   });
 
   it('keeps data across a restart', async () => {

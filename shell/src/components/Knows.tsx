@@ -47,6 +47,7 @@ import {
   type Thing,
   type TileAddress,
 } from '@tilee/hub/shared';
+import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState, type DataEntry } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import type { NotesNews } from '../notes-reader.ts';
@@ -294,8 +295,7 @@ function Noted({
 }) {
   const [outline, setOutline] = useState<NotesOutline | null>(read.get(set) ?? null);
   const [error, setError] = useState<string | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, error: failed, run } = useAction();
   const [asking, setAsking] = useState(false);
   const [all, setAll] = useState(false);
   const [query, setQuery] = useState('');
@@ -326,17 +326,6 @@ function Noted({
   }, [client, set, read]);
   useEffect(() => void load(), [load]);
 
-  const act = async (work: () => Promise<unknown>) => {
-    setBusy(true);
-    setFailed(null);
-    try {
-      await work();
-    } catch (failure) {
-      setFailed(errorSentence(failure));
-    } finally {
-      setBusy(false);
-    }
-  };
   const entries = outline?.entries ?? [];
   const pages = entries.filter((e) => e.page).sort((a, b) => (b.newest ?? '').localeCompare(a.newest ?? '') || a.title.localeCompare(b.title));
   const older = entries.filter((e) => !e.page);
@@ -410,9 +399,9 @@ function Noted({
                 <button
                   type="button"
                   className="button button-small"
-                  disabled={busy}
+                  disabled={busy !== null}
                   onClick={() =>
-                    void act(async () => {
+                    void run(async () => {
                       await askAssistant(client, state, set, sortRequest());
                       onChat();
                     })
@@ -436,9 +425,9 @@ function Noted({
                         type="button"
                         className="icon-button"
                         aria-label={t('Delete {title}', { title: left.path })}
-                        disabled={busy}
+                        disabled={busy !== null}
                         onClick={() =>
-                          void act(async () => {
+                          void run(async () => {
                             await client.changeNotes(set, { do: 'delete', path: left.path, sha: null });
                             onDone({ what: 'deleted', undo: null });
                             await load();
@@ -468,9 +457,9 @@ function Noted({
                   <button
                     type="button"
                     className="button button-small button-danger"
-                    disabled={busy}
+                    disabled={busy !== null}
                     onClick={() =>
-                      void act(async () => {
+                      void run(async () => {
                         setAsking(false);
                         // Also when some of it stayed: what is left is shown.
                         try {

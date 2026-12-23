@@ -17,60 +17,30 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SigninOptions } from '@tilee/hub/shared';
-import { knownSigninOptions, type BoardClient } from '../client.ts';
-import { chunk } from '../chunks.ts';
+import { chunk, type Chunk } from '../chunks.ts';
 import { HELP_GROUPS, HELP_PARTS, helpFacts, sections, type HelpFacts, type HelpPartId, type HelpSection, type HelpText, type HelpWriter } from '../help.ts';
-import { linkTo, useMedia } from '../hooks.ts';
+import { linkTo, useChunk, useMedia } from '../hooks.ts';
+import { askSigninOptions, knownAppName, knownSigninOptions } from '../signin-options.ts';
 import { t, tx, useLanguage, type Language } from '../i18n/index.ts';
 import { StandardLookUnlessBoard } from './Backdrop.tsx';
 import { PageFoot } from './Foot.tsx';
 import { HelpClip } from './HelpClip.tsx';
 import { HelpSearch } from './HelpSearch.tsx';
 import { BackIcon, BoardMark } from './icons.tsx';
-import { knownAppName } from './Mail.tsx';
 import { Markdown } from './Markdown.tsx';
 
 /** Each language's text, loaded on the first use and kept; a load that failed is asked for again (chunks.ts). */
-const loadWriter: Record<Language, () => Promise<HelpWriter>> = {
+const loadWriter: Record<Language, Chunk<HelpWriter>> = {
   en: chunk(() => import('../i18n/help/en.ts').then((module) => module.helpEn)),
   de: chunk(() => import('../i18n/help/de.ts').then((module) => module.helpDe)),
 };
-const writers: Partial<Record<Language, HelpWriter>> = {};
-
-/**
- * The help's text in `language`: null while it loads, and `failed` when it did not come (`retry`
- * asks again). A text that was loaded before is there at once. The text of another language is never
- * shown for this one: the help names the page's own labels, which are in the page's language.
- */
-function useHelpWriter(language: Language): { writer: HelpWriter | null; failed: boolean; retry: () => void } {
-  const [, update] = useState(0);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const writer = writers[language] ?? null;
-  useEffect(() => {
-    if (writers[language]) return;
-    let active = true;
-    setFailed(false);
-    loadWriter[language]().then(
-      (loaded) => {
-        writers[language] = loaded;
-        if (active) update((n) => n + 1);
-      },
-      () => active && setFailed(true),
-    );
-    return () => {
-      active = false;
-    };
-  }, [language, attempt]);
-  return { writer, failed: failed && !writer, retry: () => setAttempt((n) => n + 1) };
-}
 
 /** Room for the list of all parts beside the text, and for the page's headings on its other side (styles.css has the same widths). */
 const ROOM_FOR_TOPICS = '(min-width: 1024px)';
 const ROOM_FOR_HEADINGS = '(min-width: 1280px)';
 
 /** /help and /hilfe (`base`), and below them the page of one `part`. */
-export function HelpPage({ client, base, part }: { client: BoardClient; base: string; part: HelpPartId | null }) {
+export function HelpPage({ base, part }: { base: string; part: HelpPartId | null }) {
   const language = useLanguage();
   // undefined while the answer is on its way; null when there is none (the page then says "if your server offers it").
   // Reached from another page of the hub, the page knows it already and asks nothing.
@@ -78,15 +48,16 @@ export function HelpPage({ client, base, part }: { client: BoardClient; base: st
   useEffect(() => {
     if (knownSigninOptions()) return;
     let active = true;
-    client.signinOptions().then(
+    askSigninOptions().then(
       (answer) => active && setOptions(answer),
       () => active && setOptions(null),
     );
     return () => {
       active = false;
     };
-  }, [client]);
-  const { writer, failed, retry } = useHelpWriter(language);
+  }, []);
+  // The text of another language is never shown for this one: the help names the page's own labels, which are in the page's language.
+  const { part: writer, failed, retry } = useChunk(loadWriter[language]);
   // Loaded: the server's answer and the text are both there (browser tests wait for it).
   const loaded = options !== undefined && writer !== null;
   const facts = useMemo(() => helpFacts(options ?? null), [options]);

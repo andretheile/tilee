@@ -7,12 +7,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { hasPinnedWidget } from '@tilee/hub/shared';
 import { boardWithEdits, canReach, isWaking, type BoardClient, type ClientState } from '../client.ts';
+import { othersPageSentence } from '../gallery.ts';
 import { t } from '../i18n/index.ts';
 import { CheckIcon, CloseIcon, PinIcon, RemoveIcon, SpinnerIcon } from './icons.tsx';
-import { othersPageSentence } from './Take.tsx';
 import { waitingWord } from './Waking.tsx';
 
-interface PlaceButtonProps {
+export interface PlaceButtonProps {
   /** `@owner/name` */
   widgetRef: string;
   title: string;

@@ -90,6 +90,7 @@ import { SecretReports } from './secret-reports.ts';
 import { MailboxStore } from './mailboxes.ts';
 import { SessionStreams } from './session-streams.ts';
 import { sdkSource } from './sdk.ts';
+import { endStreams } from './sse.ts';
 import { loadOrCreateSecret, Sealer, UrlSigner } from './secrets.ts';
 import { PeopleStore } from './people.ts';
 import { SharingStore } from './sharing.ts';
@@ -1474,7 +1475,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       // The tries that run end, or wait a moment for the relay, before the database closes.
       const mailClosed = context.server?.mail?.close();
       context.server?.busyNow.close();
-      for (const close of [...context.openStreams]) close();
+      await endStreams(context.openStreams);
       await Promise.all(watchers.map((w) => w.close()));
       watchers.length = 0;
       await vite?.close();

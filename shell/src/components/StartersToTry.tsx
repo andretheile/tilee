@@ -1,5 +1,5 @@
 // Three of the product's starters under the form of the sign-in page, to touch before signing up:
-// only on a hub where anyone may register, and only where no task waits for the sign-in (App.tsx).
+// only on a hub where anyone may register, and only where no task waits for the sign-in (BoardApp.tsx).
 // They are the cards of the visitor's gallery (VisitorGallery.tsx), "Sign up to take it" included.
 //
 // The page is for signing in first, and most who open it do that and never scroll. So the first screen
@@ -14,7 +14,7 @@ import type { BoardClient } from '../client.ts';
 import { linkTo } from '../hooks.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { useServerOptions } from './Foot.tsx';
-import { useLivePreviews } from './Gallery.tsx';
+import { useLivePreviews } from './GalleryCards.tsx';
 import { VisitorCard } from './VisitorGallery.tsx';
 
 /** The shopping list, shared costs and chores: what people share a home with, and each needs no script. */

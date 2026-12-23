@@ -18,6 +18,7 @@
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { askDays, checkAnswer, type JobAsk, type JobDefinition, type JobRequest, type JobRun, type JobsResponse } from '@tilee/hub/shared';
+import { useAction } from '../action.ts';
 import { errorSentence, HubError, notWoken, offlineSentence, type BoardClient } from '../client.ts';
 import { relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
 import { formatDate, formatNumber, t, tx } from '../i18n/index.ts';
@@ -420,24 +421,12 @@ export function JobStrip({ widget, client }: { widget: string; client: BoardClie
 /** A builder's request to start a job, under the run's answer in the chat. */
 export function JobRequestCard({ request, client, widgetTitle }: { request: JobRequest; client: BoardClient; widgetTitle: string }) {
   const jobs = useJobs(client);
-  const [busy, setBusy] = useState<'start' | 'decline' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction(jobErrorText);
   const waking = useWaking(client);
   const job = jobs?.jobs.find((j) => j.widget === request.widget && j.job === request.job);
   const title = request.title || job?.title || request.job;
   // The question as it was when the builder asked, with the answer it proposed picked.
   const answer = useJobAnswer(request.definition.ask, request.input);
-  const act = async (start: boolean) => {
-    setBusy(start ? 'start' : 'decline');
-    setError(null);
-    try {
-      await client.answerJobRequest(request.id, start, start ? answer.input : undefined);
-    } catch (failure) {
-      setError(jobErrorText(failure));
-    } finally {
-      setBusy(null);
-    }
-  };
   if (request.state !== 'waiting') {
     const ended = request.state === 'expired' || request.state === 'changed';
     return (
@@ -475,11 +464,11 @@ export function JobRequestCard({ request, client, widgetTitle }: { request: JobR
       <JobDefinitionView definition={request.definition} />
       <JobAskField answer={answer} disabled={busy !== null} />
       <div className="routine-proposal-actions">
-        <button type="button" className="button button-small button-primary" disabled={busy !== null || !answer.ready} data-waiting={busy === 'start' && waking ? '' : undefined} onClick={() => void act(true)}>
+        <button type="button" className="button button-small button-primary" disabled={busy !== null || !answer.ready} data-waiting={busy === 'start' && waking ? '' : undefined} onClick={() => void run(() => client.answerJobRequest(request.id, true, answer.input), 'start')}>
           {busy === 'start' ? <SpinnerIcon size={12} /> : <PlayIcon size={11} />}
           {busy === 'start' && waking ? waitingWord() : t('Start')}
         </button>
-        <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void act(false)}>
+        <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void run(() => client.answerJobRequest(request.id, false, undefined), 'decline')}>
           {busy === 'decline' ? <SpinnerIcon size={12} /> : null}
           {t('Not now')}
         </button>

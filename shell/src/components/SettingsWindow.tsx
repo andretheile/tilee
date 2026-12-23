@@ -5,12 +5,12 @@
 // phone's width the window fills the screen: the list first, and an entry over it with a way back.
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { loadPage, type BoardClient, type ClientState } from '../client.ts';
+import type { BoardClient, ClientState } from '../client.ts';
 import { focusByPage } from '../focus.ts';
-import { navigate } from '../hooks.ts';
+import { loadPage, navigate } from '../hooks.ts';
 import { LANGUAGE_NAMES, t, useLanguage } from '../i18n/index.ts';
 import { entryName, isLeaving, offersAccountSettings, settingsPath, type SettingsEntry, type ShownEntry } from '../settings-place.ts';
-import { SignOutPanel, StorageNote, TimezonePanel, useStorage, zoneLabel } from './Account.tsx';
+import { SignOutPanel, StorageNote, TimezonePanel, useStorage, zoneLabel } from './AccountMenu.tsx';
 import { AgentsPanel } from './Agents.tsx';
 import { AppsSettings } from './Apps.tsx';
 import { ArrangeMorningEntry } from './ArrangeMorning.tsx';

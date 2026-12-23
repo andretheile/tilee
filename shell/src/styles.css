@@ -13832,7 +13832,7 @@ button.ws-offline:hover {
 
 /*
  * The filter is one row. Where it does not fit (a phone), it scrolls sideways, without a scrollbar,
- * and the chosen segment is scrolled into view (Gallery.tsx).
+ * and the chosen segment is scrolled into view (GalleryCards.tsx).
  */
 .gallery-filters {
   position: relative;

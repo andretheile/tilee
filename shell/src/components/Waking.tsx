@@ -2,7 +2,7 @@
 // word everywhere: a control whose request the hub holds while the workspace wakes shows its pending
 // state as it does, with "Waiting for your workspace…" in its words (a button's label, the line of a
 // dialog that starts something), or this line where it has none. A request whose wake failed says so
-// with notWokenSentence (client.ts). Without sleeping (no `workspace.sleep`) none of it shows.
+// with notWokenSentence (error-sentence.ts). Without sleeping (no `workspace.sleep`) none of it shows.
 
 import { useSyncExternalStore } from 'react';
 import { isWaking, type BoardClient } from '../client.ts';

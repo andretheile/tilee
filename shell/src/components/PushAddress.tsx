@@ -6,6 +6,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import type { PublishedFrom } from '@tilee/hub/shared';
+import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
@@ -365,8 +366,11 @@ function dataNote(): string {
 export function PushAddressDialog({ name, title, client, onClose }: { name: string; title: string; client: BoardClient; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const state = useSyncExternalStore(client.subscribe, client.getState);
-  const [busy, setBusy] = useState<'create' | 'replace' | 'revoke' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction((failure) =>
+    failure instanceof HubError && failure.code === 'not_published'
+      ? t('“{title}” is not in your published board yet. A push address can be made once your agent has committed the tile.', { title })
+      : errorSentence(failure),
+  );
   const [copied, setCopied] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
   const now = useNow(30_000);
@@ -384,22 +388,11 @@ export function PushAddressDialog({ name, title, client, onClose }: { name: stri
     return () => window.clearTimeout(timer);
   }, [copied]);
 
-  const run = async (key: 'create' | 'replace' | 'revoke', action: () => Promise<unknown>) => {
-    setBusy(key);
-    setError(null);
-    try {
+  const change = (key: 'create' | 'replace' | 'revoke', action: () => Promise<unknown>) =>
+    run(async () => {
       await action();
       setConfirmRevoke(false);
-    } catch (failure) {
-      setError(
-        failure instanceof HubError && failure.code === 'not_published'
-          ? t('“{title}” is not in your published board yet. A push address can be made once your agent has committed the tile.', { title })
-          : errorSentence(failure),
-      );
-    } finally {
-      setBusy(null);
-    }
-  };
+    }, key);
   const copy = async (url: string) => {
     try {
       await navigator.clipboard.writeText(url);
@@ -459,7 +452,7 @@ export function PushAddressDialog({ name, title, client, onClose }: { name: stri
             {confirmRevoke ? (
               <div className="secret-confirm" role="group" aria-label={t('Revoke the push address?')}>
                 <p>{t('Revoke it? Whatever sends to it gets an error from then on.')}</p>
-                <button type="button" className="button button-small button-danger" disabled={busy !== null} onClick={() => void run('revoke', () => client.revokePushAddress(name))}>
+                <button type="button" className="button button-small button-danger" disabled={busy !== null} onClick={() => void change('revoke', () => client.revokePushAddress(name))}>
                   {busy === 'revoke' && <SpinnerIcon size={12} />} {t('Revoke')}
                 </button>
                 <button type="button" className="button button-small" disabled={busy !== null} onClick={() => setConfirmRevoke(false)}>
@@ -468,7 +461,7 @@ export function PushAddressDialog({ name, title, client, onClose }: { name: stri
               </div>
             ) : (
               <div className="push-actions">
-                <button type="button" className="button" disabled={busy !== null} onClick={() => void run('replace', () => client.createPushAddress(name))}>
+                <button type="button" className="button" disabled={busy !== null} onClick={() => void change('replace', () => client.createPushAddress(name))}>
                   {busy === 'replace' ? <SpinnerIcon size={13} /> : <RefreshIcon size={13} />}
                   {t('New address')}
                 </button>
@@ -488,7 +481,7 @@ export function PushAddressDialog({ name, title, client, onClose }: { name: stri
               {t('This tile has no push address. Anyone who has one can replace the tile’s data, also what the people you share it with see, so make one only for a system you trust.')}
             </p>
             <p className="share-hint">{dataNote()}</p>
-            <button type="button" className="button button-primary" disabled={busy !== null} onClick={() => void run('create', () => client.createPushAddress(name))}>
+            <button type="button" className="button button-primary" disabled={busy !== null} onClick={() => void change('create', () => client.createPushAddress(name))}>
               {busy === 'create' ? <SpinnerIcon size={13} /> : <PushIcon size={13} />}
               {t('Make a push address')}
             </button>

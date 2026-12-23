@@ -42,10 +42,12 @@ import {
   type ProposalView,
   type ThemeTokens,
 } from '@tilee/hub/shared';
+import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { consentText, fixRequest, galleryProjectConsentText, galleryProposalConsentText, isPinFault, linesOf, pinRequest, prepareRequest, proposalOpen, proposalStateText } from '../gallery.ts';
 import { navigate, relativeTime, useNow } from '../hooks.ts';
 import { language, t, useLanguage } from '../i18n/index.ts';
+import { joinAnd } from '../tile-names.ts';
 import { saidText } from '../i18n/said.ts';
 import { showWhenThere } from '../show-place.ts';
 import { sizeText } from '../attachments.ts';
@@ -53,7 +55,6 @@ import { AlertIcon, CheckIcon, KeyIcon, PlugIcon, SpinnerIcon, WrenchIcon } from
 import { PreviewFrame } from './Preview.tsx';
 import { Hosts, MainPackage, PackagesList } from './ProjectParts.tsx';
 import { ShownText } from './Take.tsx';
-import { joinAnd } from './Tile.tsx';
 import { scriptLine } from './TileUpdate.tsx';
 
 type Copy =
@@ -892,8 +893,7 @@ function EveryoneStage({
   /** The gallery's side changed: the entry is loaded again. */
   onStale: () => void;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction(takeBackError);
   const title = t('In the gallery for everyone');
 
   if (!entry) {
@@ -917,17 +917,7 @@ function EveryoneStage({
     );
   }
   const proposal = shown.proposal ?? null;
-  const takeBack = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await client.withdrawProposal(shown.id);
-    } catch (failure) {
-      setError(takeBackError(failure));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const takeBack = () => run(() => client.withdrawProposal(shown.id));
   const errors = (
     <>
       {error && (
@@ -946,7 +936,7 @@ function EveryoneStage({
       <Stage n={3} stage="everyone" state={again ? 'open' : 'waits'} title={title}>
         <ProposalLine proposal={proposal} deciding={state.admin} />
         {proposal.state === 'waiting' && (
-          <button type="button" className="button button-small" disabled={busy} onClick={() => void takeBack()}>
+          <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void takeBack()}>
             {busy && <SpinnerIcon size={12} />} {t('Take it back')}
           </button>
         )}

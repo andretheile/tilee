@@ -39,6 +39,7 @@ import {
   type ThemeTokens,
   type TileChat,
 } from '@tilee/hub/shared';
+import { useAction } from '../action.ts';
 import { makePreview, MAX_FILE_BYTES, MAX_FILES, sizeText, unavailableText, uploadErrorText, uploadFile, type PendingFile } from '../attachments.ts';
 import { atText, availability, canRun, deadlines, untilText } from '../availability.ts';
 import { canReach, errorSentence, HubError, isWaking, neverConnected, notWoken, SUGGESTION_PREFIX, UnreachableError, type BoardClient, type ChatView, type ClientState } from '../client.ts';
@@ -855,8 +856,7 @@ function ChatPanel({ board, state, client, tokens, onClose, onAgents, onInternet
  */
 function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResponse; state: ClientState; client: BoardClient; tab: Conversation; tileChat: TileChat | null }) {
   const tileChats = state.tileChats ?? [];
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const [asking, setAsking] = useState(false);
   // The question belongs to the tile chat it was asked for.
   useEffect(() => setAsking(false), [tab]);
@@ -871,13 +871,6 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
       if (!open.has(key) && !addable.some((a) => a.widget === key)) addable.push({ widget: key, title });
     }
   }
-  const act = (work: () => Promise<unknown>) => {
-    setBusy(true);
-    setError(null);
-    void work()
-      .catch((failure: unknown) => setError(errorSentence(failure)))
-      .finally(() => setBusy(false));
-  };
   const chip = (conversation: Conversation, label: string, offBoard = false) => {
     const selected = tab === conversation;
     return (
@@ -923,11 +916,11 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
           <select
             className="chat-tile-add"
             aria-label={t('Open a chat for one tile')}
-            disabled={busy}
+            disabled={busy !== null}
             value=""
             onChange={(event) => {
               const picked = addable.find((a) => a.widget === event.target.value);
-              if (picked) act(() => client.openTileChat(picked.widget, picked.title));
+              if (picked) void run(() => client.openTileChat(picked.widget, picked.title));
             }}
           >
             <option value="">{t('+ Tile chat…')}</option>
@@ -950,7 +943,7 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
               ...(tileChat.telegramLink
                 ? [{ key: 'telegram', label: t('Open its topic in Telegram'), icon: <ExternalIcon size={13} />, href: tileChat.telegramLink, external: true }]
                 : []),
-              { key: 'remove', label: t('Remove this tile chat'), icon: <TrashIcon size={13} />, disabled: busy, onSelect: () => setAsking(true) },
+              { key: 'remove', label: t('Remove this tile chat'), icon: <TrashIcon size={13} />, disabled: busy !== null, onSelect: () => setAsking(true) },
             ]}
           />
         </div>
@@ -966,10 +959,10 @@ function TileChatRow({ board, state, client, tab, tileChat }: { board: BoardResp
               ? t('What it noted about you stays, and a new chat of this folder finds it.')
               : t('What it noted about you stays, and a new chat of this tile finds it.')}
           </p>
-          <button type="button" className="button button-danger" disabled={busy} onClick={() => act(() => client.removeTileChat(tileChat.widget))}>
+          <button type="button" className="button button-danger" disabled={busy !== null} onClick={() => void run(() => client.removeTileChat(tileChat.widget))}>
             {t('Remove')}
           </button>
-          <button ref={keep} type="button" className="button" disabled={busy} onClick={keepIt}>
+          <button ref={keep} type="button" className="button" disabled={busy !== null} onClick={keepIt}>
             {t('Keep')}
           </button>
         </div>

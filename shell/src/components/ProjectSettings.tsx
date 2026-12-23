@@ -19,6 +19,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { checkValue, settingRequired, type DeclaredSetting, type ProjectSettingsResponse, type ProjectSettingProposal, type ProjectSettingsSummary, type ProjectSettingView, type SettingWords } from '@tilee/hub/shared';
+import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { navigate, SETTINGS_ENTRY } from '../hooks.ts';
 import { formatDate, language, t, tx } from '../i18n/index.ts';
@@ -265,8 +266,7 @@ function proposalError(failure: unknown): string {
  * value). [Set] makes it the person's own value; [Not now] puts it away.
  */
 export function SettingProposalCard({ proposal, client, place }: { proposal: ProjectSettingProposal; client: BoardClient; place: 'chat' | 'card' }) {
-  const [busy, setBusy] = useState<'set' | 'drop' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction(proposalError);
   const cut = place === 'chat';
   const label = labelOf(proposal.setting);
   const values = {
@@ -274,18 +274,6 @@ export function SettingProposalCard({ proposal, client, place }: { proposal: Pro
     project: proposal.projectTitle,
     old: proposalValue(proposal.setting, proposal.current, cut),
     new: <strong className="setting-proposal-value">{proposalValue(proposal.setting, proposal.value, cut)}</strong>,
-  };
-  const act = async (set: boolean) => {
-    setBusy(set ? 'set' : 'drop');
-    setError(null);
-    try {
-      if (set) await client.setSettingProposal(proposal.project, proposal.id);
-      else await client.dropSettingProposal(proposal.project, proposal.id);
-    } catch (failure) {
-      setError(proposalError(failure));
-    } finally {
-      setBusy(null);
-    }
   };
   return (
     <div
@@ -303,11 +291,11 @@ export function SettingProposalCard({ proposal, client, place }: { proposal: Pro
         </span>
       </p>
       <div className="routine-proposal-actions">
-        <button type="button" className="button button-small button-primary" disabled={busy !== null} onClick={() => void act(true)}>
+        <button type="button" className="button button-small button-primary" disabled={busy !== null} onClick={() => void run(() => client.setSettingProposal(proposal.project, proposal.id), 'set')}>
           {busy === 'set' && <SpinnerIcon size={12} />}
           {t('Set')}
         </button>
-        <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void act(false)}>
+        <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void run(() => client.dropSettingProposal(proposal.project, proposal.id), 'drop')}>
           {busy === 'drop' && <SpinnerIcon size={12} />}
           {t('Not now')}
         </button>
