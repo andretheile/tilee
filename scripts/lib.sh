@@ -10,6 +10,7 @@
 #
 # Settings (environment):
 #   BOARD_HUB_CONTAINER    the hub container           (default board-hub, see compose.yaml)
+#   BOARD_PROVISIONER_CONTAINER  the provisioner       (default board-provisioner)
 #   BOARD_WORKSPACE_IMAGE  the workspace image          (default board-workspace:latest)
 #   BOARD_HUB_URL          the hub as workspaces see it (default http://hub:4400)
 #   BOARD_WS_SUBNETS       the range a new workspace network takes its subnet from (default
@@ -20,6 +21,7 @@
 #                          against the host's routes at its start, or left-out (check_range_routes)
 
 HUB_CONTAINER="${BOARD_HUB_CONTAINER:-board-hub}"
+PROVISIONER_CONTAINER="${BOARD_PROVISIONER_CONTAINER:-board-provisioner}"
 WORKSPACE_IMAGE="${BOARD_WORKSPACE_IMAGE:-board-workspace:latest}"
 HUB_URL="${BOARD_HUB_URL:-http://hub:4400}"
 WS_SUBNETS="${BOARD_WS_SUBNETS:-10.84.0.0/16}"
@@ -372,13 +374,18 @@ human_bytes() {
 }
 
 # The hub's admin CLI, its output on standard output; while a script puts things back
-# (PUTTING_BACK=1), out of reach of a Ctrl-C (steady).
+# (PUTTING_BACK=1), out of reach of a Ctrl-C (steady). On a machine whose hub is on another one it goes
+# through the provisioner, and the hub answers only what is about the workspaces it had made here
+# (hub/src/machine-admin.ts).
 hub_admin() {
-  if [[ "$PUTTING_BACK" == 1 ]]; then
-    steady docker exec "$HUB_CONTAINER" node --disable-warning=ExperimentalWarning hub/dist/admin.js "$@" </dev/null
-  else
-    docker exec "$HUB_CONTAINER" node --disable-warning=ExperimentalWarning hub/dist/admin.js "$@"
-  fi
+  local cli=(docker exec "$HUB_CONTAINER" node --disable-warning=ExperimentalWarning hub/dist/admin.js)
+  if hub_is_elsewhere; then cli=(docker exec "$PROVISIONER_CONTAINER" board-provisioner hub-admin); fi
+  if [[ "$PUTTING_BACK" == 1 ]]; then steady "${cli[@]}" "$@" </dev/null; else "${cli[@]}" "$@"; fi
+}
+
+# The command a person types here for what hub_admin does with these words.
+hub_admin_by_hand() {
+  if hub_is_elsewhere; then echo "docker exec $PROVISIONER_CONTAINER board-provisioner hub-admin $*"; else echo "docker exec $HUB_CONTAINER node hub/dist/admin.js $*"; fi
 }
 
 # Whether a workspace's database volume holds a database.
@@ -427,7 +434,7 @@ allowance_bytes() {
 # of $1 runs with separate users (on) or no longer does (off). Secrets, Connect and Check are offered
 # only with the mark and the runner's report together; the report alone counts for nothing.
 mark_separate_users() {
-  docker exec "$HUB_CONTAINER" node --disable-warning=ExperimentalWarning hub/dist/admin.js separate-users "$1" "$2"
+  hub_admin separate-users "$1" "$2"
 }
 
 container_running() { [[ "$(docker_ container inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" == "true" ]]; }
