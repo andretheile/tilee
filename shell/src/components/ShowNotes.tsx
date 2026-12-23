@@ -333,7 +333,7 @@ export function ShowDialog({ client, state, set, shown: first, place, onShown, o
                 </ul>
               </section>
             )}
-            {known === null ? <Loading /> : <PersonField field={field} known={known} suggest={known.filter((one) => !readers.some(({ id }) => id === one.id))} disabled={false} action={t('Next')} only="view" onShare={async (handle) => choose(handle)} />}
+            {known === null ? <Loading /> : <PersonField field={field} known={known} suggest={known.filter((one) => !readers.some(({ id }) => id === one.id))} serverName={state.server} disabled={false} action={t('Next')} only="view" onShare={async (handle) => choose(handle)} />}
           </>
         ) : (
           <>

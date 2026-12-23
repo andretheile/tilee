@@ -122,6 +122,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   workspace_still_listed: () => t('A provisioner still reports this workspace on its machine. It can be marked removed once its report no longer names it.'),
   unknown_page_account: () => t('You manage no page account with this handle.'),
   unknown_user: () => t('Nobody here has that handle. Ask them for it: it starts with @.'),
+  other_server: () => t('That address is on another server. Here you can only name people who have an account on this one.'),
   onboarding_done: () => t('The first visit is over already.'),
   // Publishing.
   source_exists: () => t('There is a source of this name already: end it first, or choose another name.'),

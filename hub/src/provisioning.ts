@@ -735,6 +735,11 @@ export class ProvisionHub {
     return this.#machines.inventories();
   }
 
+  /** Whether the hub had the workspace of `handle` made on `machine`. */
+  madeOn(machine: string, handle: string): boolean {
+    return this.#machines.madeOn(machine, handle);
+  }
+
   // --- start and stop of workspaces that sleep -----------------------------------------------
 
   /** One job as stored, or null. */

@@ -1,5 +1,5 @@
 // Questions to the people who have a tile: "Who can drive on Saturday?", with two to five answers of
-// one press each. Kept in hub.sqlite beside the shares (schema step 69), in no archive of an account.
+// one press each. Kept in hub.sqlite beside the shares, in no archive of an account.
 //
 // Who asks and who is asked is decided here, at the moment of the press (askable):
 // - The owner asks the people the tile is shared with by name, one by one or through a list. Somebody who

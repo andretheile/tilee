@@ -6,7 +6,7 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { addToFolder, dissolved, folderKeyFor, moveIntoFolder, newFolderWith, putBackAt, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutTile } from '../../shell/src/folders.ts';
-import { boardCameToHub, foldersOnHub, takeIntoHubBoard } from '../src/hub-board.ts';
+import { boardCameToHub, takeIntoHubBoard } from '../src/hub-board.ts';
 import * as rules from '@tilee/rules/board-rules';
 import {
   allPinnedWidgets,
@@ -434,60 +434,20 @@ describe('the rewrite of the shape from before folders', () => {
   });
 });
 
-describe('the hub writes folders into the boards it holds', () => {
+describe('a restore on the hub brings no board from before folders back', () => {
   let world: World;
   afterEach(() => world?.close());
   const old = [{ ...tile('todo', 0, 0), groupTitle: 'Daily', subMode: 'drill', subTiles: [tile('notes', 0, 0)] }];
   const asFolder = { folder: 'todo', groupTitle: 'Daily', cover: 'todo', x: 0, y: 0, w: 4, h: 3, subTiles: [tile('todo', 0, 0, 6, 3), tile('notes', 0, 3)] };
-  const pinnedNow = async (as = 'alice') => (await world.api<BoardResponse>('GET', '/api/board', { as })).body.board.pinned;
-  const setUp = async () => {
-    world = await createWorld({ routineTickMs: 0 });
-    for (const handle of ['alice', 'bob']) {
-      world.addUser(handle);
-      const files = boardFiles({ 'board.json': JSON.stringify({ version: 1, title: 'T', pinned: old }) });
-      for (const kind of ['published', 'draft']) expect((await world.api('PUT', `/api/workspace/snapshot/${kind}`, { token: handle, body: { commit: 'aaa1234', files } })).status).toBe(200);
-    }
-    // Alice's board lives on the hub, Bob's in his workspace; both were there before the step.
-    await toHub(world, 'alice');
-    world.hub.context.server!.db.prepare("INSERT INTO board_folders_due (user_id) SELECT id FROM users WHERE workspace_mode = 'hub'").run();
-  };
-  const due = () => world.hub.context.server!.accounts.foldersDue();
-
-  it('a board on the hub of the old shape has folders after the step, in both views and its history; run again, the step does nothing; an account with a workspace is left alone', async () => {
-    await setUp();
-    expect(due()).toEqual(['alice']);
-    expect(await pinnedNow()).toEqual([tile('todo', 0, 0)]);
-    foldersOnHub(world.hub.context);
-    await waitFor(() => (due().length === 0 ? true : undefined));
-    expect(await pinnedNow()).toEqual([asFolder]);
-    expect((await world.api<BoardResponse>('GET', '/api/board?view=published', { as: 'alice' })).body.board.pinned).toEqual([asFolder]);
-    const history = (await world.api('GET', '/api/history', { as: 'alice' })).body as { commits: { message: string }[] };
-    expect(history.commits[0]?.message).toBe(rules.FOLDERS_MESSAGE);
-    // Run again (a second start): nothing is due, nothing is written.
-    foldersOnHub(world.hub.context);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(((await world.api('GET', '/api/history', { as: 'alice' })).body as { commits: unknown[] }).commits).toHaveLength(history.commits.length);
-    // Bob's board is his workspace's: the hub does not write it, and it shows the problem until his runner starts.
-    expect(await pinnedNow('bob')).toEqual([tile('todo', 0, 0)]);
-  });
-
-  it('a step interrupted before it was done goes on at the next start; one that finds no change takes the account off the list', async () => {
-    await setUp();
-    // Done already by an earlier start that stopped before it said so.
-    foldersOnHub(world.hub.context);
-    await waitFor(() => (due().length === 0 ? true : undefined));
-    world.hub.context.server!.db.prepare("INSERT INTO board_folders_due (user_id) VALUES ('alice')").run();
-    const before = ((await world.api('GET', '/api/history', { as: 'alice' })).body as { commits: unknown[] }).commits.length;
-    foldersOnHub(world.hub.context);
-    await waitFor(() => (due().length === 0 ? true : undefined));
-    expect(((await world.api('GET', '/api/history', { as: 'alice' })).body as { commits: unknown[] }).commits).toHaveLength(before);
-    expect(await pinnedNow()).toEqual([asFolder]);
-  });
+  const pinnedNow = async () => (await world.api<BoardResponse>('GET', '/api/board', { as: 'alice' })).body.board.pinned;
 
   it('a state of the history from before folders comes back with folders', async () => {
-    await setUp();
-    foldersOnHub(world.hub.context);
-    await waitFor(() => (due().length === 0 ? true : undefined));
+    world = await createWorld({ routineTickMs: 0 });
+    world.addUser('alice');
+    const files = boardFiles({ 'board.json': JSON.stringify({ version: 1, title: 'T', pinned: old }) });
+    for (const kind of ['published', 'draft']) expect((await world.api('PUT', `/api/workspace/snapshot/${kind}`, { token: 'alice', body: { commit: 'aaa1234', files } })).status).toBe(200);
+    await toHub(world, 'alice');
+    expect(await pinnedNow()).toEqual([tile('todo', 0, 0)]);
     const history = (await world.api('GET', '/api/history', { as: 'alice' })).body as { commits: { sha: string; message: string }[] };
     const first = history.commits.at(-1)!;
     const back = await world.api('POST', '/api/history/restore', { as: 'alice', body: { sha: first.sha } });

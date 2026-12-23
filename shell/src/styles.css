@@ -1885,6 +1885,13 @@ button.tile-collapse:disabled {
   font-size: var(--fs-m);
 }
 
+/* As long as a server's name can be: it wraps, and never widens the menu. */
+.menu-address {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+  overflow-wrap: anywhere;
+}
+
 /* How much of the limit the widgets' data takes: one quiet line. */
 .menu-storage {
   margin-top: 4px;

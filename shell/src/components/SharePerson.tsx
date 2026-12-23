@@ -8,7 +8,7 @@
 // is answered as on the lists page.
 
 import { useId, useState, type RefObject } from 'react';
-import type { AccountUser, Audience, ShareAccess } from '@tilee/hub/shared';
+import { parsePersonAddress, personAddress, PERSON_ADDRESS_MAX, type AccountUser, type Audience, type ShareAccess } from '@tilee/hub/shared';
 import { errorSentence, HubError, type ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { CloseIcon, SpinnerIcon } from './icons.tsx';
@@ -42,7 +42,11 @@ export function knownPeople(state: ClientState): AccountUser[] {
   return [...all.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
-const handleOf = (text: string) => text.trim().replace(/^@/, '').toLowerCase();
+/** The handle in what was typed; a full address with this server's name is that person's handle, and any other stays whole. */
+function handleOf(text: string, serverName: string | null): string {
+  const person = parsePersonAddress(text, serverName ?? '');
+  return person ? personAddress(person.handle, person.server) : text.trim().replace(/^@/, '').toLowerCase();
+}
 
 /** Who is meant by what was typed: a handle, or a name to pick from, or nobody that a handle could be. */
 type Meant = { handle: string } | { pick: AccountUser[] } | null;
@@ -52,9 +56,9 @@ type Meant = { handle: string } | { pick: AccountUser[] } | null;
  * handle, so a name decides nothing: the user picks the person, whose handle then stands in the field.
  * It asks from what the page knows alone, so it does not tell whether a stranger has that handle.
  */
-function whoIsMeant(text: string, known: readonly AccountUser[]): Meant {
+function whoIsMeant(text: string, known: readonly AccountUser[], serverName: string | null): Meant {
   const wanted = text.trim().toLowerCase();
-  const handle = handleOf(text);
+  const handle = handleOf(text, serverName);
   if (!wanted.startsWith('@')) {
     const named = known.filter((person) => person.id !== handle && person.name.trim().toLowerCase() === wanted);
     // Whoever has it as their handle stands first.
@@ -63,8 +67,8 @@ function whoIsMeant(text: string, known: readonly AccountUser[]): Meant {
   return handle === '' || /\s/.test(handle) ? null : { handle };
 }
 
-function matching(text: string, known: readonly AccountUser[]): AccountUser[] {
-  const wanted = handleOf(text);
+function matching(text: string, known: readonly AccountUser[], serverName: string | null): AccountUser[] {
+  const wanted = handleOf(text, serverName);
   if (known.some((person) => person.id === wanted)) return [];
   return known.filter((person) => wanted === '' || person.id.includes(wanted) || person.name.toLowerCase().includes(wanted)).slice(0, SUGGESTED);
 }
@@ -84,6 +88,8 @@ interface PersonFieldProps {
   suggest: readonly AccountUser[];
   /** Everyone the user knows, so that a name typed in full asks which person is meant. */
   known: readonly AccountUser[];
+  /** This server's name, so that a full address is read as the handle it is here. */
+  serverName: string | null;
   disabled: boolean;
   /** Shares with them, or goes on with them where they can only look; it rejects with the hub's error. */
   onShare: (handle: string, access: ShareAccess) => Promise<void>;
@@ -95,7 +101,7 @@ interface PersonFieldProps {
 }
 
 /** A name or handle, what they may do, and the button that shares: the first thing in the dialog. */
-export function PersonField({ suggest, known, disabled, onShare, action, only, field }: PersonFieldProps) {
+export function PersonField({ suggest, known, serverName, disabled, onShare, action, only, field }: PersonFieldProps) {
   const id = useId();
   const [text, setText] = useState('');
   const [access, setAccess] = useState<ShareAccess>('view');
@@ -103,14 +109,14 @@ export function PersonField({ suggest, known, disabled, onShare, action, only, f
   const [failed, setFailed] = useState<string | null>(null);
   // Asked which person is meant: they stay to pick from until something else is typed.
   const [asked, setAsked] = useState<AccountUser[]>([]);
-  const suggestions = asked.length > 0 ? asked : matching(text, suggest);
+  const suggestions = asked.length > 0 ? asked : matching(text, suggest, serverName);
   const type = (next: string) => {
     setText(next);
     setFailed(null);
     setAsked([]);
   };
   const share = async () => {
-    const meant = whoIsMeant(text, known);
+    const meant = whoIsMeant(text, known, serverName);
     if (meant === null || 'pick' in meant) {
       setAsked(meant?.pick ?? []);
       setFailed(meant === null ? unknownSentence() : t('Everyone chooses their own name. Pick the person below, or type their handle with @ in front.'));
@@ -151,7 +157,7 @@ export function PersonField({ suggest, known, disabled, onShare, action, only, f
         autoComplete="off"
         autoCorrect="off"
         spellCheck={false}
-        maxLength={80}
+        maxLength={PERSON_ADDRESS_MAX}
         value={text}
         disabled={disabled}
         aria-invalid={failed !== null || undefined}

@@ -122,6 +122,14 @@ export class Machines {
     return best?.machine ?? null;
   }
 
+  /** Whether the hub had the workspace of `handle` made on `machine`: by its own record, whatever the machine reports. */
+  madeOn(machine: string, handle: string): boolean {
+    const made = this.#db.prepare("SELECT machine FROM workspace_jobs WHERE handle = ? AND type = 'create' AND state = 'done' ORDER BY created_at DESC, rowid DESC LIMIT 1").get(handle) as
+      | { machine: string | null }
+      | undefined;
+    return made?.machine === machine;
+  }
+
   /** Whether the workspace of `handle` is counted in the last inventory of `machine`. */
   lists(machine: string, handle: string): boolean {
     return this.#reported.get(machine)?.handles.has(handle) ?? false;

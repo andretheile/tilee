@@ -1,6 +1,6 @@
 // The hub's own authorization server for apps with access (oauth-api.ts): the apps as they identified
 // themselves (oauth_clients), what a person allowed one (oauth_grants), authorization codes
-// (oauth_codes) and access and refresh tokens (oauth_tokens), in hub.sqlite (schema.ts, step 67).
+// (oauth_codes) and access and refresh tokens (oauth_tokens), in hub.sqlite (schema.ts).
 // Every code, token and client secret is kept as its SHA-256 alone (hashSecret), shown once to the
 // one it is for, and never logged; this file logs nothing at all. Secrets are compared in constant
 // time (safeEqual); a lookup goes by the hash. All times are milliseconds of the injected clock.

@@ -89,6 +89,7 @@ export function TopBar({ bar, board, state, client, place, heading, ornament = n
         <AccountMenu
           user={server ? board.user : null}
           me={state.me}
+          serverName={state.server}
           client={client}
           page={more}
           onSettings={server ? onSettings : undefined}

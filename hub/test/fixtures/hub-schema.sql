@@ -1,4 +1,4 @@
--- user_version 76
+-- user_version 77
 
 -- index ask_people_by_person on ask_people
 CREATE INDEX ask_people_by_person ON ask_people (person_id);
@@ -92,9 +92,6 @@ CREATE INDEX entry_shares_by_person ON entry_shares (person_id, owner_id);
 
 -- index fit_rules_by_user on fit_rules
 CREATE INDEX fit_rules_by_user ON fit_rules (user_id);
-
--- index gallery_contributions_by_user on gallery_contributions
-CREATE INDEX gallery_contributions_by_user ON gallery_contributions (user_id, made_at);
 
 -- index gallery_proposals_by_entry on gallery_proposals
 CREATE INDEX gallery_proposals_by_entry ON gallery_proposals (entry_id);
@@ -268,8 +265,6 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 -- index sqlite_autoindex_assistant_wishes_1 on assistant_wishes
 
 -- index sqlite_autoindex_audience_lists_1 on audience_lists
-
--- index sqlite_autoindex_board_folders_due_1 on board_folders_due
 
 -- index sqlite_autoindex_channel_days_1 on channel_days
 
@@ -475,6 +470,8 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 
 -- index sqlite_autoindex_users_1 on users
 
+-- index sqlite_autoindex_users_2 on users
+
 -- index sqlite_autoindex_widget_origins_1 on widget_origins
 
 -- index sqlite_autoindex_widget_vectors_1 on widget_vectors
@@ -623,7 +620,9 @@ CREATE TABLE ask_people (
     times       INTEGER NOT NULL DEFAULT 1,
     asked_at    TEXT NOT NULL,
     answer      INTEGER,
-    answered_at TEXT, remind_at TEXT, reminded_at TEXT,
+    answered_at TEXT,
+    remind_at   TEXT,
+    reminded_at TEXT,
     PRIMARY KEY (ask_id, person_id)
   ) STRICT;
 
@@ -740,17 +739,13 @@ CREATE TABLE assistant_wishes (
 
 -- table audience_lists on audience_lists
 CREATE TABLE audience_lists (
-    owner_id TEXT NOT NULL,
-    widget   TEXT NOT NULL,
-    list_id  TEXT NOT NULL,
-    access   TEXT NOT NULL DEFAULT 'view' CHECK (access IN ('view', 'edit')), shared_at TEXT,
+    owner_id  TEXT NOT NULL,
+    widget    TEXT NOT NULL,
+    list_id   TEXT NOT NULL,
+    access    TEXT NOT NULL DEFAULT 'view' CHECK (access IN ('view', 'edit')),
+    shared_at TEXT,
     PRIMARY KEY (owner_id, widget, list_id),
     FOREIGN KEY (list_id, owner_id) REFERENCES lists (id, owner_id) ON DELETE CASCADE
-  ) STRICT;
-
--- table board_folders_due on board_folders_due
-CREATE TABLE board_folders_due (
-    user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE
   ) STRICT;
 
 -- table channel_days on channel_days
@@ -763,12 +758,14 @@ CREATE TABLE channel_days (
   ) STRICT;
 
 -- table channel_links on channel_links
-CREATE TABLE "channel_links" (
+CREATE TABLE channel_links (
     user_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     channel   TEXT NOT NULL CHECK (channel IN ('telegram', 'mail', 'device')),
     chat_id   TEXT,
     assistant INTEGER NOT NULL DEFAULT 0,
-    since     TEXT NOT NULL, waits INTEGER NOT NULL DEFAULT 1 CHECK (waits IN (0, 1, 2)), asks INTEGER NOT NULL DEFAULT 1 CHECK (asks IN (0, 1, 2)),
+    since     TEXT NOT NULL,
+    waits     INTEGER NOT NULL DEFAULT 1 CHECK (waits IN (0, 1, 2)),
+    asks      INTEGER NOT NULL DEFAULT 1 CHECK (asks IN (0, 1, 2)),
     PRIMARY KEY (user_id, channel)
   ) STRICT;
 
@@ -799,8 +796,9 @@ CREATE TABLE chat_messages (
     suggestions   TEXT,
     said          TEXT,
     offers        TEXT,
-    channel       TEXT
-  , app TEXT) STRICT;
+    channel       TEXT,
+    app           TEXT
+  ) STRICT;
 
 -- table chat_runs on chat_runs
 CREATE TABLE chat_runs (
@@ -834,8 +832,9 @@ CREATE TABLE chat_runs (
     internet_note      TEXT,
     error_said         TEXT,
     internet_note_said TEXT,
-    offers             TEXT
-  , sent_by TEXT) STRICT;
+    offers             TEXT,
+    sent_by            TEXT
+  ) STRICT;
 
 -- table chat_sessions on chat_sessions
 CREATE TABLE chat_sessions (
@@ -967,19 +966,6 @@ CREATE TABLE gallery_account (
     failure    TEXT
   ) STRICT;
 
--- table gallery_contributions on gallery_contributions
-CREATE TABLE gallery_contributions (
-    user_id       TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    entry_id      TEXT NOT NULL,
-    entry_version INTEGER NOT NULL,
-    name          TEXT NOT NULL,
-    idea_version  INTEGER NOT NULL,
-    consent       TEXT NOT NULL,
-    made_by       TEXT NOT NULL,
-    made_at       TEXT NOT NULL,
-    hash          TEXT NOT NULL
-  ) STRICT;
-
 -- table gallery_ideas on gallery_ideas
 CREATE TABLE gallery_ideas (
     gallery       TEXT NOT NULL,
@@ -996,7 +982,8 @@ CREATE TABLE gallery_ideas (
     wants_secrets TEXT NOT NULL,
     size          INTEGER NOT NULL,
     bytes         INTEGER NOT NULL,
-    judged_at     TEXT NOT NULL, project TEXT,
+    judged_at     TEXT NOT NULL,
+    project       TEXT,
     PRIMARY KEY (gallery, name, source)
   ) STRICT;
 
@@ -1076,8 +1063,10 @@ CREATE TABLE gallery_proposals (
     ended_at        TEXT,
     asked_at        TEXT,
     checked_at      TEXT,
-    check_failed_at TEXT
-  , project TEXT, replaced_by TEXT) STRICT;
+    check_failed_at TEXT,
+    project         TEXT,
+    replaced_by     TEXT
+  ) STRICT;
 
 -- table gallery_refusals on gallery_refusals
 CREATE TABLE gallery_refusals (
@@ -1138,9 +1127,10 @@ CREATE TABLE hub_settings (
 
 -- table instance_shares on instance_shares
 CREATE TABLE instance_shares (
-    owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    widget   TEXT NOT NULL,
-    access   TEXT NOT NULL DEFAULT 'view' CHECK (access IN ('view', 'edit')), shared_at TEXT,
+    owner_id  TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    widget    TEXT NOT NULL,
+    access    TEXT NOT NULL DEFAULT 'view' CHECK (access IN ('view', 'edit')),
+    shared_at TEXT,
     PRIMARY KEY (owner_id, widget)
   ) STRICT;
 
@@ -1168,8 +1158,9 @@ CREATE TABLE job_requests (
     state      TEXT NOT NULL,
     created_at TEXT NOT NULL,
     digest     TEXT,
-    definition TEXT
-  , input TEXT) STRICT;
+    definition TEXT,
+    input      TEXT
+  ) STRICT;
 
 -- table jobs on jobs
 CREATE TABLE jobs (
@@ -1187,8 +1178,10 @@ CREATE TABLE jobs (
     stop_requested INTEGER NOT NULL DEFAULT 0,
     limit_ms       INTEGER NOT NULL,
     code           TEXT,
-    message_said   TEXT
-  , input TEXT, put_away_at TEXT) STRICT;
+    message_said   TEXT,
+    input          TEXT,
+    put_away_at    TEXT
+  ) STRICT;
 
 -- table library_entries on library_entries
 CREATE TABLE library_entries (
@@ -1255,7 +1248,8 @@ CREATE TABLE library_versions (
     shown         TEXT NOT NULL,
     consent       TEXT NOT NULL,
     offered_by    TEXT NOT NULL,
-    offered_at    TEXT NOT NULL, project TEXT,
+    offered_at    TEXT NOT NULL,
+    project       TEXT,
     PRIMARY KEY (entry_id, version)
   ) STRICT;
 
@@ -1574,8 +1568,11 @@ CREATE TABLE project_settings_versions (
 
 -- table provisioners on provisioners
 CREATE TABLE provisioners (
-    machine TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL,
-    inventory TEXT, reported_at TEXT
+    machine     TEXT PRIMARY KEY,
+    token_hash  TEXT NOT NULL UNIQUE,
+    created_at  TEXT NOT NULL,
+    inventory   TEXT,
+    reported_at TEXT
   ) STRICT;
 
 -- table public_links on public_links
@@ -1687,8 +1684,10 @@ CREATE TABLE routines (
     recent_runs    TEXT NOT NULL DEFAULT '[]',
     waiting_since  TEXT,
     tell           TEXT NOT NULL DEFAULT '[]',
-    wants_tell     TEXT NOT NULL DEFAULT '[]'
-  , arranges INTEGER NOT NULL DEFAULT 0 CHECK (arranges IN (0, 1)), tidies INTEGER NOT NULL DEFAULT 0 CHECK (tidies IN (0, 1))) STRICT;
+    wants_tell     TEXT NOT NULL DEFAULT '[]',
+    arranges       INTEGER NOT NULL DEFAULT 0 CHECK (arranges IN (0, 1)),
+    tidies         INTEGER NOT NULL DEFAULT 0 CHECK (tidies IN (0, 1))
+  ) STRICT;
 
 -- table run_tokens on run_tokens
 CREATE TABLE run_tokens (
@@ -1767,9 +1766,10 @@ CREATE TABLE telegram_inbox (
 
 -- table telegram_offset on telegram_offset
 CREATE TABLE telegram_offset (
-    id   INTEGER PRIMARY KEY CHECK (id = 1),
-    next INTEGER NOT NULL
-  , topics INTEGER NOT NULL DEFAULT 0) STRICT;
+    id     INTEGER PRIMARY KEY CHECK (id = 1),
+    next   INTEGER NOT NULL,
+    topics INTEGER NOT NULL DEFAULT 0
+  ) STRICT;
 
 -- table telegram_outbox on telegram_outbox
 CREATE TABLE telegram_outbox (
@@ -1783,8 +1783,11 @@ CREATE TABLE telegram_outbox (
     sending   INTEGER NOT NULL DEFAULT 0,
     notify    INTEGER NOT NULL DEFAULT 1,
     file      TEXT,
-    follows   INTEGER
-  , tile TEXT, thread_id INTEGER, ask TEXT) STRICT;
+    follows   INTEGER,
+    tile      TEXT,
+    thread_id INTEGER,
+    ask       TEXT
+  ) STRICT;
 
 -- table telegram_topic_ends on telegram_topic_ends
 CREATE TABLE telegram_topic_ends (
@@ -1913,19 +1916,21 @@ CREATE TABLE tile_runs (
 
 -- table users on users
 CREATE TABLE users (
-    id         TEXT PRIMARY KEY,
-    name       TEXT NOT NULL,
-    password   TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    timezone   TEXT,
-    kind       TEXT NOT NULL DEFAULT 'person',
-    language   TEXT,
+    id                TEXT PRIMARY KEY,
+    handle            TEXT NOT NULL UNIQUE,
+    name              TEXT NOT NULL,
+    password          TEXT NOT NULL,
+    created_at        TEXT NOT NULL,
+    timezone          TEXT,
+    kind              TEXT NOT NULL DEFAULT 'person',
+    language          TEXT,
     workspace_mode    TEXT NOT NULL DEFAULT 'provisioned',
     suspended_at      TEXT,
     board_handover    TEXT,
     terms_hash        TEXT,
-    terms_accepted_at TEXT
-  , builder_off_at TEXT) STRICT;
+    terms_accepted_at TEXT,
+    builder_off_at    TEXT
+  ) STRICT;
 
 -- table widget_origins on widget_origins
 CREATE TABLE widget_origins (
@@ -1934,7 +1939,8 @@ CREATE TABLE widget_origins (
     kind        TEXT NOT NULL CHECK (kind IN ('entry', 'starter', 'source')),
     ref         TEXT NOT NULL,
     author_name TEXT,
-    at          TEXT NOT NULL, author_id TEXT,
+    at          TEXT NOT NULL,
+    author_id   TEXT,
     PRIMARY KEY (owner_id, widget)
   ) STRICT;
 
@@ -1952,13 +1958,21 @@ CREATE TABLE widget_vectors (
 
 -- table workspace_jobs on workspace_jobs
 CREATE TABLE workspace_jobs (
-    id TEXT PRIMARY KEY, handle TEXT NOT NULL,
-    type TEXT NOT NULL,
-    state TEXT NOT NULL,
-    step TEXT, code TEXT, message TEXT, image TEXT, machine TEXT,
-    attempts INTEGER NOT NULL DEFAULT 0, held_until TEXT,
-    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-    token_hash TEXT, ready_at TEXT
+    id         TEXT PRIMARY KEY,
+    handle     TEXT NOT NULL,
+    type       TEXT NOT NULL,
+    state      TEXT NOT NULL,
+    step       TEXT,
+    code       TEXT,
+    message    TEXT,
+    image      TEXT,
+    machine    TEXT,
+    attempts   INTEGER NOT NULL DEFAULT 0,
+    held_until TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    token_hash TEXT,
+    ready_at   TEXT
   ) STRICT;
 
 -- table workspace_projects on workspace_projects
@@ -1983,7 +1997,13 @@ CREATE TABLE workspace_projects (
     state_lock    TEXT,
     state_env     TEXT,
     state_message TEXT,
-    state_at      INTEGER, offered_by TEXT, offered_by_id TEXT, contract_json TEXT, settings_json TEXT, commands_offered_json TEXT, settings_saved_at TEXT,
+    state_at      INTEGER,
+    offered_by    TEXT,
+    offered_by_id TEXT,
+    contract_json         TEXT,
+    settings_json         TEXT,
+    commands_offered_json TEXT,
+    settings_saved_at     TEXT,
     PRIMARY KEY (user_id, name),
     CHECK (CASE source
       WHEN 'repository' THEN url IS NOT NULL AND commit_id IS NOT NULL AND package IS NULL AND lock IS NULL AND lock_sha256 IS NULL AND state_lock IS NULL

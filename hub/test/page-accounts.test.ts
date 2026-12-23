@@ -170,6 +170,8 @@ describe('acting for a page account', () => {
     expect((await call(cookie, 'POST', '/api/page-accounts', { handle: 'second', name: 'Second' })).body.managers).toEqual([{ id: 'alice', name: 'Alice Example' }]);
     // The account is not a manager of anything, and cannot be added as one.
     expect((await world.api('PUT', '/api/page-accounts/bobsthing/managers/projectx', { as: 'bob' })).body.error.code).toBe('unknown_user');
+    // Nor is somebody on another server; the full address on this one names the person.
+    expect((await world.api('PUT', `/api/page-accounts/bobsthing/managers/${encodeURIComponent('alice@example.org')}`, { as: 'bob' })).body.error.code).toBe('other_server');
     // The page accounts listed while acting are the person's.
     expect((await call(cookie, 'GET', '/api/page-accounts')).body.accounts.map((a: { id: string }) => a.id)).toEqual(['projectx', 'second']);
   });

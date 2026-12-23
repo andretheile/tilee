@@ -135,7 +135,10 @@ export interface WorkspaceMove {
 }
 
 export interface UserRecord {
+  /** What everything that is kept for the account names it by; for the hub alone. */
   id: string;
+  /** Its name in addresses, `anna` for `@anna`: what people, workspaces and agents know it by. */
+  handle: string;
   name: string;
   createdAt: string;
   kind: AccountKind;
@@ -353,6 +356,7 @@ const OPEN_INVITE = 'i.used_at IS NULL AND i.withdrawn_at IS NULL AND i.expires_
 
 interface UserRow {
   id: string;
+  handle: string;
   name: string;
   password: string;
   created_at: string;
@@ -389,6 +393,18 @@ function deletionRecord(row: DeletionRow): DeletionRecord {
     days: row.days,
   };
 }
+
+/** The columns of `users` that make a UserRecord, and the password. */
+const USER_COLUMNS = 'id, handle, name, password, created_at, kind, workspace_mode';
+
+const userRecord = (row: Omit<UserRow, 'password'>): UserRecord => ({
+  id: row.id,
+  handle: row.handle,
+  name: row.name,
+  createdAt: row.created_at,
+  kind: kindOf(row.kind),
+  workspaceMode: workspaceModeOf(row.workspace_mode),
+});
 
 const kindOf = (value: string): AccountKind => (value === 'page' ? 'page' : 'person');
 const workspaceModeOf = (value: string): UserWorkspaceMode => (value === 'hub' || value === 'byo' ? value : 'provisioned');
@@ -588,17 +604,24 @@ export class AccountStore {
   userWithPassword(id: string): (UserRecord & { password: string }) | null {
     const user = this.#row(id);
     if (!user || user.kind !== 'person') return null;
-    return { id: user.id, name: user.name, password: user.password, createdAt: user.created_at, kind: 'person', workspaceMode: workspaceModeOf(user.workspace_mode) };
+    return { ...userRecord(user), password: user.password };
   }
 
   #row(id: string): UserRow | null {
     if (!USER_ID_PATTERN.test(id)) return null;
-    return (this.#db.prepare('SELECT id, name, password, created_at, kind, workspace_mode FROM users WHERE id = ?').get(id) as UserRow | undefined) ?? null;
+    return (this.#db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`).get(id) as UserRow | undefined) ?? null;
   }
 
   user(id: string): UserRecord | null {
     const row = this.#row(id);
-    return row ? { id: row.id, name: row.name, createdAt: row.created_at, kind: kindOf(row.kind), workspaceMode: workspaceModeOf(row.workspace_mode) } : null;
+    return row ? userRecord(row) : null;
+  }
+
+  /** The account with this handle, or null. */
+  byHandle(handle: string): UserRecord | null {
+    if (!USER_ID_PATTERN.test(handle)) return null;
+    const row = this.#db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE handle = ?`).get(handle) as UserRow | undefined;
+    return row ? userRecord(row) : null;
   }
 
   /** A person, never a page account: who may sign in, manage page accounts and be on lists. */
@@ -723,19 +746,15 @@ export class AccountStore {
   users(): UserListing[] {
     const rows = this.#db
       .prepare(
-        `SELECT u.id, u.name, u.created_at, u.kind, u.workspace_mode, t.user_id IS NOT NULL AS has_token, s.last_seen_at
+        `SELECT u.id, u.handle, u.name, u.created_at, u.kind, u.workspace_mode, t.user_id IS NOT NULL AS has_token, s.last_seen_at
          FROM users u
          LEFT JOIN workspace_tokens t ON t.user_id = u.id
          LEFT JOIN workspace_state s ON s.user_id = u.id
          ORDER BY u.id`,
       )
-      .all() as { id: string; name: string; created_at: string; kind: string; workspace_mode: string; has_token: number; last_seen_at: string | null }[];
+      .all() as unknown as (Omit<UserRow, 'password'> & { has_token: number; last_seen_at: string | null })[];
     return rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      createdAt: r.created_at,
-      kind: kindOf(r.kind),
-      workspaceMode: workspaceModeOf(r.workspace_mode),
+      ...userRecord(r),
       hasToken: r.has_token === 1,
       lastSeen: r.last_seen_at,
     }));
@@ -1042,13 +1061,13 @@ export class AccountStore {
     this.#beforeMade?.(account.id);
     const terms = given.terms ?? null;
     this.#db
-      .prepare(`INSERT INTO users (id, name, password, created_at, language, timezone, workspace_mode, terms_hash, terms_accepted_at, builder_off_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${NEW_BUILDER_OFF})`)
-      .run(account.id, account.name, account.password, now, account.language ?? null, account.timezone ?? null, mode, terms, terms === null ? null : now, now);
+      .prepare(`INSERT INTO users (id, handle, name, password, created_at, language, timezone, workspace_mode, terms_hash, terms_accepted_at, builder_off_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NEW_BUILDER_OFF})`)
+      .run(account.id, account.id, account.name, account.password, now, account.language ?? null, account.timezone ?? null, mode, terms, terms === null ? null : now, now);
     if (given.address) {
       this.#db.prepare('INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES (?, ?, ?, ?)').run(account.id, given.address.lookup, given.address.display, now);
     }
     if (given.identity) insertIdentity(this.#db, { ...given.identity, userId: account.id }, now);
-    return { ok: true, user: { id: account.id, name: account.name, createdAt: now, kind: 'person', workspaceMode: mode } };
+    return { ok: true, user: this.user(account.id)! };
   }
 
   /**
@@ -1314,12 +1333,12 @@ export class AccountStore {
     const hash = hashSecret(id);
     const row = this.#db
       .prepare(
-        `SELECT u.id, u.name, u.created_at, u.kind, u.workspace_mode, u.suspended_at, s.last_used_at, s.acting_as,
+        `SELECT u.id, u.handle, u.name, u.created_at, u.kind, u.workspace_mode, u.suspended_at, s.last_used_at, s.acting_as,
            EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id = u.id) AS deleting
          FROM sessions s JOIN users u ON u.id = s.user_id
          WHERE s.hash = ?`,
       )
-      .get(hash) as { id: string; name: string; created_at: string; kind: string; workspace_mode: string; suspended_at: string | null; last_used_at: string; acting_as: string | null; deleting: number } | undefined;
+      .get(hash) as (Omit<UserRow, 'password'> & { suspended_at: string | null; last_used_at: string; acting_as: string | null; deleting: number }) | undefined;
     // A session of a page account cannot exist; if one did, it would count for nothing. Nor does one of
     // a suspended account, which suspending ended already, or of one
     // that is being deleted, whose mark ended them.
@@ -1338,7 +1357,7 @@ export class AccountStore {
       actingAs = this.manages(row.id, row.acting_as) && !this.suspended(row.acting_as) ? this.user(row.acting_as) : null;
       if (!actingAs) this.#db.prepare('UPDATE sessions SET acting_as = NULL WHERE hash = ?').run(hash);
     }
-    return { user: { id: row.id, name: row.name, createdAt: row.created_at, kind: 'person', workspaceMode: workspaceModeOf(row.workspace_mode) }, actingAs, renewed };
+    return { user: userRecord(row), actingAs, renewed };
   }
 
   /**
@@ -1384,22 +1403,22 @@ export class AccountStore {
   managedBy(user: string): UserRecord[] {
     const rows = this.#db
       .prepare(
-        `SELECT a.id, a.name, a.created_at, a.workspace_mode FROM page_managers m JOIN users a ON a.id = m.account_id AND a.kind = 'page'
+        `SELECT a.id, a.handle, a.name, a.created_at, a.kind, a.workspace_mode FROM page_managers m JOIN users a ON a.id = m.account_id AND a.kind = 'page'
          WHERE m.manager_id = ? ORDER BY a.name COLLATE NOCASE, a.id`,
       )
-      .all(user) as { id: string; name: string; created_at: string; workspace_mode: string }[];
-    return rows.map((r) => ({ id: r.id, name: r.name, createdAt: r.created_at, kind: 'page', workspaceMode: workspaceModeOf(r.workspace_mode) }));
+      .all(user) as unknown as Omit<UserRow, 'password'>[];
+    return rows.map(userRecord);
   }
 
   /** The managers of a page account, the longest-standing first (its owner). */
   managers(account: string): UserRecord[] {
     const rows = this.#db
       .prepare(
-        `SELECT p.id, p.name, p.created_at, p.workspace_mode FROM page_managers m JOIN users p ON p.id = m.manager_id AND p.kind = 'person'
+        `SELECT p.id, p.handle, p.name, p.created_at, p.kind, p.workspace_mode FROM page_managers m JOIN users p ON p.id = m.manager_id AND p.kind = 'person'
          WHERE m.account_id = ? ORDER BY m.added_at, m.rowid`,
       )
-      .all(account) as { id: string; name: string; created_at: string; workspace_mode: string }[];
-    return rows.map((r) => ({ id: r.id, name: r.name, createdAt: r.created_at, kind: 'person', workspaceMode: workspaceModeOf(r.workspace_mode) }));
+      .all(account) as unknown as Omit<UserRow, 'password'>[];
+    return rows.map(userRecord);
   }
 
   /**
@@ -1428,11 +1447,11 @@ export class AccountStore {
       if (maxAccounts !== undefined && this.accountCount() >= maxAccounts) return { ok: false, reason: 'accounts_full' };
       const now = this.#iso();
       this.#beforeMade?.(handle);
-      this.#db.prepare("INSERT INTO users (id, name, password, created_at, kind) VALUES (?, ?, '', ?, 'page')").run(handle, name, now);
+      this.#db.prepare("INSERT INTO users (id, handle, name, password, created_at, kind) VALUES (?, ?, ?, '', ?, 'page')").run(handle, handle, name, now);
       // Its maker is its first manager, and so its owner while they manage it.
       this.#db.prepare('INSERT INTO page_managers (account_id, manager_id, added_at) VALUES (?, ?, ?)').run(handle, manager, now);
       if (options.perDay !== undefined) this.#db.prepare('INSERT INTO page_accounts_made (person_id, made_at) VALUES (?, ?)').run(manager, now);
-      return { ok: true, account: { id: handle, name, createdAt: now, kind: 'page', workspaceMode: 'provisioned' } };
+      return { ok: true, account: this.user(handle)! };
     });
   }
 
@@ -1563,16 +1582,6 @@ export class AccountStore {
   boardsBack(): { user: string; back: 'taken' | 'waited' }[] {
     const rows = this.#db.prepare('SELECT id, board_handover FROM users WHERE board_handover IN (?, ?)').all(BACK_TAKEN, BACK_WAITED) as { id: string; board_handover: string }[];
     return rows.map((r) => ({ user: r.id, back: r.board_handover === BACK_TAKEN ? 'taken' : 'waited' }));
-  }
-
-  /** The accounts whose board on the hub waits to get folders (schema step 55), for the hub's start. */
-  foldersDue(): string[] {
-    return (this.#db.prepare('SELECT user_id FROM board_folders_due ORDER BY user_id').all() as { user_id: string }[]).map((r) => r.user_id);
-  }
-
-  /** The account's board has folders, or is no board on the hub: it is due no more. */
-  foldersDone(userId: string): void {
-    this.#db.prepare('DELETE FROM board_folders_due WHERE user_id = ?').run(userId);
   }
 
   /** The board is brought back (boardCameToHub did it): nothing waits any more, if it is still that. */

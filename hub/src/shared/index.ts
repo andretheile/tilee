@@ -3,6 +3,7 @@ export * from './theme.ts';
 export * from './looks.ts';
 export * from './looks/tones.ts';
 export * from './names.ts';
+export { parsePersonAddress, personAddress, PERSON_ADDRESS_MAX } from '@tilee/rules/addresses';
 export * from '@tilee/rules/model-names';
 export * from './setup.ts';
 export * from './refresh-trouble.ts';
