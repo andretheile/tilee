@@ -259,6 +259,33 @@ function run(s, rest) {
     save(s);
     finish(0);
   }
+  if (interactive && r.flags.has('--rm') && r.image === 'board-link:latest') {
+    // scripts/join-hub: this machine's end of the link, before it runs. Its volume holds what `accept`
+    // took (state.link), and a code is JSON here; the program itself has tests of its own (crates/link).
+    const [command] = r.command;
+    if (command === 'accept') {
+      const code = readStdin().trim();
+      if (!code.startsWith('{')) fail('tilee-link: this is no code of scripts/machines add');
+      s.link = JSON.parse(code);
+      save(s);
+      out(`${s.link.machine}\n`);
+      finish(0);
+    }
+    if (command === 'code-token') {
+      out(`${JSON.parse(readStdin()).token}\n`);
+      finish(0);
+    }
+    if (command === 'name') {
+      if (!s.link) fail('tilee-link: this machine belongs to no hub yet: scripts/join-hub');
+      out(`${s.link.machine}\n`);
+      finish(0);
+    }
+    if (command === 'check') {
+      if (s.faults.linkCheck) fail(`tilee-link: ${s.faults.linkCheck}`);
+      finish(0);
+    }
+    fail(`fake docker: link command ${r.command.join(' ')}`, 2);
+  }
   if (interactive && r.flags.has('--rm')) {
     // A short-lived container: board-prep (scripts/lib.sh prepare_volumes).
     readStdin();
@@ -311,7 +338,7 @@ function run(s, rest) {
 
 function record() {
   const entry = { args, env: { ...process.env } };
-  const interactive = args[0] === 'run' && (args.includes('-i') || args.includes('--interactive'));
+  const interactive = (args[0] === 'run' || args[2] === 'board-link') && (args.includes('-i') || args.includes('--interactive'));
   if (interactive) entry.stdin = readStdin();
   fs.appendFileSync(CALLS, `${JSON.stringify(entry)}\n`);
 }
@@ -579,6 +606,30 @@ function main() {
       finish(0);
     }
     fail(`fake docker: provisioner command ${command}`, 2);
+  }
+  if (a0 === 'exec' && args[3] === '/usr/local/bin/tilee-link') {
+    // scripts/machines: the hub's end of the link, with the machines it lets in in state.machines.
+    const c = s.containers[args[2]];
+    if (!c || !c.running) fail(`Error response from daemon: container ${args[2]} is not running`);
+    s.machines ??= {};
+    const [command, machine, address] = args.slice(4);
+    if (command === 'invite') {
+      s.machines[machine] = address;
+      save(s);
+      out(`${JSON.stringify({ machine, address, token: readStdin().trim() })}\n`);
+      finish(0);
+    }
+    if (command === 'machines') {
+      out(Object.keys(s.machines).sort().map((m) => `${m} since 2026-12-01T00:00:00Z\n`).join(''));
+      finish(0);
+    }
+    if (command === 'forget') {
+      if (!(machine in s.machines)) fail(`tilee-link: no machine ${machine} is let in (see: machines)`);
+      delete s.machines[machine];
+      save(s);
+      finish(0);
+    }
+    fail(`fake docker: link command ${args.slice(4).join(' ')}`, 2);
   }
   if (a0 === 'exec') {
     // Only the hub's admin CLI, as the scripts without the provisioner's flags call it.

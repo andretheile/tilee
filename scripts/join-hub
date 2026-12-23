@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# Makes this machine run workspaces for a hub on another machine, or starts its two containers again
+# after an update. Run on a machine without a hub, in a copy of this repository at the hub's version
+# (docker/README.md, "Workspaces on other machines").
+#
+#   scripts/join-hub              the first time: read the code that scripts/machines add printed at the
+#                                 hub, from the terminal or standard input, and join. Later: build and
+#                                 start again as the same machine
+#   scripts/join-hub --new-code   join with a new code, for example after scripts/machines remove
+#   scripts/join-hub --no-build   start the images board-link:latest and board-provisioner:latest as they are
+#   scripts/join-hub --leave      stop and remove the two containers; the volumes and the workspaces stay
+#
+# Its two containers: this machine's end of the link (crates/link), which stands in for the hub here and
+# so has the hub's name, board-hub: the provisioner finds the hub's socket in the volume board-provision,
+# every workspace finds the hub at hub:4400 on its own network, and the other scripts find it where they
+# look for the hub. It publishes no port; it calls the hub. Its key lies in the volume board-link-state,
+# which only its user (4412) opens. And the provisioner, started by scripts/start-provisioner with this
+# machine's settings, PROVISION_* in .env.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$here/lib.sh"
+
+LINK_IMAGE="${BOARD_LINK_IMAGE:-board-link:latest}"
+LINK_VOLUME="${BOARD_LINK_VOLUME:-board-link-state}"
+LINK_NETWORK="${BOARD_LINK_NETWORK:-board-link}"
+PROVISION_VOLUME="${BOARD_PROVISION_VOLUME:-board-provision}"
+
+usage() {
+  sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'
+  exit 2
+}
+
+build=1
+new_code=0
+leave=0
+for arg in "$@"; do
+  case "$arg" in
+    --no-build) build=0 ;;
+    --new-code) new_code=1 ;;
+    --leave) leave=1 ;;
+    -h | --help) usage ;;
+    *) die "unknown option $arg" ;;
+  esac
+done
+
+remove_link() {
+  container_exists "$HUB_CONTAINER" || return 0
+  docker rm --force "$HUB_CONTAINER" >/dev/null
+  echo "Removed $HUB_CONTAINER, this machine's end of the link (its volume $LINK_VOLUME is kept)"
+}
+
+if container_exists "$HUB_CONTAINER" && ! hub_is_elsewhere; then
+  die "this machine has a hub ($HUB_CONTAINER), which makes its workspaces here itself; run scripts/join-hub on another machine"
+fi
+
+if [[ "$leave" == 1 ]]; then
+  "$here/start-provisioner" --stop
+  remove_link
+  echo "This machine's workspaces and volumes are left as they are. They reach no hub until scripts/join-hub runs again."
+  exit 0
+fi
+
+image="$(env_setting PROVISION_IMAGE)"
+image="${image:-board-workspace:latest}"
+docker image inspect "$image" >/dev/null 2>&1 \
+  || die "the image $image is not on this machine, and every workspace needs it; build it first: docker build -f docker/workspace.Dockerfile -t $image ."
+if [[ "$build" == 1 ]]; then
+  echo "Building $LINK_IMAGE"
+  docker build --quiet -f "$here/../docker/link.Dockerfile" -t "$LINK_IMAGE" "$here/.." >/dev/null
+fi
+docker image inspect "$LINK_IMAGE" >/dev/null 2>&1 \
+  || die "image $LINK_IMAGE not found; build it with: docker build -f docker/link.Dockerfile -t $LINK_IMAGE ."
+
+for volume in "$LINK_VOLUME" "$PROVISION_VOLUME"; do
+  if ! volume_exists "$volume"; then
+    docker volume create --label "$LINK_LABEL" "$volume" >/dev/null
+    echo "Created volume $volume"
+  elif [[ "$(volume_label "$volume" "${LINK_LABEL%=*}")" != "${LINK_LABEL#*=}" ]]; then
+    die "a volume named $volume exists that scripts/join-hub did not make (it lacks the label $LINK_LABEL); nothing was changed"
+  fi
+done
+if ! network_exists "$LINK_NETWORK"; then
+  docker network create --label "$LINK_LABEL" "$LINK_NETWORK" >/dev/null
+  echo "Created network $LINK_NETWORK"
+fi
+
+# The link's container, with as few rights as it needs: both its uses below have these.
+contained=(--pull never --network "$LINK_NETWORK" --read-only --cap-drop ALL --security-opt no-new-privileges:true
+  --mount "type=volume,source=$LINK_VOLUME,target=/var/lib/tilee-link")
+link() { docker run --rm --interactive "${contained[@]}" "$LINK_IMAGE" "$@"; }
+
+# The code: once, or anew with --new-code. It is read before anything of an earlier one is replaced.
+code=""
+if [[ "$new_code" == 1 ]] || ! link name </dev/null >/dev/null 2>&1; then
+  if [[ -t 0 ]]; then
+    read -r -s -p "The code from the hub (scripts/machines add): " code || true
+    echo >&2
+  else
+    code="$(head -c 16384)"
+  fi
+  link accept <<<"$code" >/dev/null || die "nothing was joined"
+fi
+machine="$(link name </dev/null)"
+
+# The hub's end lets a new machine in within seconds.
+asked=""
+for _ in 1 2 3 4 5; do
+  if asked="$(link check </dev/null 2>&1)"; then
+    asked=""
+    break
+  fi
+  sleep 1
+done
+[[ -z "$asked" ]] || die "the hub was not reached: $(terminal_safe <<<"${asked#tilee-link: }")"
+
+remove_link
+docker run --detach \
+  --name "$HUB_CONTAINER" \
+  --label "$LINK_LABEL" \
+  --restart unless-stopped \
+  "${contained[@]}" \
+  --mount "type=volume,source=$PROVISION_VOLUME,target=/run/board-provision" \
+  --memory 512m --memory-swap 512m --pids-limit 256 \
+  --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
+  "$LINK_IMAGE" machine >/dev/null
+echo "Started $HUB_CONTAINER, this machine's end of the link: it is \"$machine\" at its hub"
+
+export PROVISIONER_SOCKET=/run/board-provision/hub.sock PROVISION_MACHINE="$machine"
+"$here/connect-hub"
+options=()
+if [[ "$build" == 0 ]]; then options+=(--no-build); fi
+if [[ -n "$code" ]]; then
+  link code-token <<<"$code" | "$here/start-provisioner" ${options[@]+"${options[@]}"} --token-stdin
+else
+  "$here/start-provisioner" ${options[@]+"${options[@]}"}
+fi
