@@ -1298,16 +1298,14 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         watchers.push(watcher);
       }
 
-      if (config.frontProgram && !config.dev) {
-        front = new Front({ program: config.frontProgram, host: config.host, page: config.port, tiles: config.widgetPort, headersMs: options.bodyTimeoutMs ?? BODY_TIMEOUT_MS, log: options.log ?? ((line) => console.error(line)) });
-      }
-      const listener = front?.listener(shellApp) ?? getRequestListener(shellApp.fetch);
-      // How long the hub waits for a request's body. Node's server
-      // gives every request at most the time of an upload of a file (UPLOAD_TIMEOUT_MS), and its
-      // headers at most BODY_TIMEOUT_MS, checked every second; a request with a body that is not a
-      // file has BODY_TIMEOUT_MS from its headers on (bodyDeadline). Each ends in a 408 of the
-      // hub's. A stream is not affected: its request has no body and is complete with its headers.
+      // How long the hub waits for a request's body. Its headers have BODY_TIMEOUT_MS at the web front.
+      // Node's server gives every request at most the time of an upload of a file (UPLOAD_TIMEOUT_MS),
+      // checked every second; a request with a body that is not a file has BODY_TIMEOUT_MS from its
+      // headers on (bodyDeadline). Each ends in a 408 of the hub's. A stream is not affected: its request
+      // has no body and is complete with its headers.
       const bodyTimeout = options.bodyTimeoutMs ?? BODY_TIMEOUT_MS;
+      front = new Front({ program: config.frontProgram, host: config.host, page: config.port, tiles: config.widgetPort, headersMs: bodyTimeout, log: options.log ?? ((line) => console.error(line)) });
+      const listener = front.listener(shellApp);
       const uploadLimit = Math.max(options.uploadTimeoutMs ?? UPLOAD_TIMEOUT_MS, bodyTimeout);
       const serverOptions: http.ServerOptions = {
         requestTimeout: uploadLimit,
@@ -1339,7 +1337,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
           vite.middlewares(req, res, () => void honoShell(req, res));
         }
       });
-      const widgetListener = front?.listener(widgetApp) ?? getRequestListener(widgetApp.fetch);
+      const widgetListener = front.listener(widgetApp);
       const widgetServer = http.createServer(serverOptions, (req, res) => {
         res.once('finish', () => metrics.recordHttpResponse('widget', res.statusCode));
         void widgetListener(req, res);
@@ -1371,7 +1369,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         servers.push(mServer);
       }
 
-      if (config.dev) vite = await startVite(config, shellServer);
+      if (config.dev) vite = await startVite(config);
 
       // The relay is checked at start, without sending anything; the
       // hub starts whatever the answer (mail.ready, or mail.unreachable and mail down for 5 minutes).
@@ -1431,11 +1429,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         libraries.start(libraryRun.signal, options.libraryCollect);
       }
 
-      if (front) await front.start(shellServer, widgetServer);
-      else {
-        await listen(shellServer, config.port);
-        await listen(widgetServer, config.widgetPort);
-      }
+      await front.start(shellServer, widgetServer);
     },
 
     async close() {
@@ -1561,8 +1555,8 @@ function answerClientError(error: Error & { code?: string }, socket: import('nod
   socket.destroy(error);
 }
 
-/** Dev mode: the shell is served by Vite inside the hub, so everything is on one port with HMR. */
-async function startVite(config: HubConfig, server: http.Server): Promise<ViteLike> {
+/** Dev mode: the shell is served by Vite inside the hub; only its hot reload has a port of its own, the one after the tiles'. */
+async function startVite(config: HubConfig): Promise<ViteLike> {
   const { createServer } = await import('vite');
   return createServer({
     root: config.shellSourceDir,
@@ -1581,8 +1575,8 @@ async function startVite(config: HubConfig, server: http.Server): Promise<ViteLi
       },
     ],
     server: {
-      middlewareMode: { server },
-      ws: { server },
+      middlewareMode: true,
+      ws: { port: config.widgetPort + 1 },
       // Hosts are checked before Vite sees a request (shellDecision); this keeps the HMR socket working on PUBLIC_ORIGIN.
       allowedHosts: [new URL(config.publicOrigin).hostname],
     },

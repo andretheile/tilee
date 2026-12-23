@@ -3,10 +3,9 @@
 // request with a stream. Every connection is cleaned up when the client goes away, or when the hub shuts
 // down.
 //
-// Who carries the bytes to the reader depends on how the request came (caller.ts). Behind the web front
-// the front does: it has the connection, what waits for it and its signs of life, and the hub says each
-// thing once, however many streams it goes to. A request on a connection of the hub's own (development,
-// the provisioner's socket, the tests) is carried here.
+// The web front carries the bytes to the reader (caller.ts): it has the connection, what waits for it and
+// its signs of life, and the hub says each thing once, however many streams it goes to. Only the
+// provisioner's stream, on a socket of the hub's own, is carried here.
 //
 // What waits to be sent is bounded either way. Here, the HTTP server takes the next event of a stream only
 // when the connection has sent the one before; until then events wait in the stream's queue. A stream whose

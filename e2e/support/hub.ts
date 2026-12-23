@@ -60,7 +60,7 @@ const ENTRY = path.join(ROOT, 'hub', 'dist', 'main.js');
 const ADMIN = path.join(ROOT, 'hub', 'dist', 'admin.js');
 
 function requireBuild(): void {
-  if (!fs.existsSync(ENTRY) || !fs.existsSync(ADMIN) || !fs.existsSync(path.join(ROOT, 'shell', 'dist', 'index.html'))) {
+  if (!fs.existsSync(ENTRY) || !fs.existsSync(ADMIN) || !fs.existsSync(path.join(ROOT, 'shell', 'dist', 'index.html')) || !fs.existsSync(path.join(ROOT, 'target', 'release', 'tilee-front'))) {
     throw new Error('The end-to-end tests run against the production build. Run "pnpm build" first (pnpm e2e does).');
   }
 }

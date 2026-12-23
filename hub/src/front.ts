@@ -192,7 +192,7 @@ export class Front {
     try {
       await Promise.race([
         start(),
-        ended.then((why) => Promise.reject(new Error(`the web front ${program} did not start: ${why}`))),
+        ended.then((why) => Promise.reject(new Error(`the web front ${program} did not start: ${why} ("pnpm front" builds it)`))),
         new Promise((_, reject) => (late = setTimeout(() => reject(new Error(`the web front ${program} did not start in ${START_MS / 1000} seconds`)), START_MS))),
       ]);
     } catch (error) {

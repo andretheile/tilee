@@ -10,7 +10,7 @@ const MOST_THREADS: usize = 4;
 
 fn main() -> ExitCode {
     let Some(folder) = std::env::args_os().nth(1).map(PathBuf::from) else {
-        eprintln!("usage: tilee-front <folder>  (the hub starts it: FRONT_PROGRAM in docs/rust.md)");
+        eprintln!("usage: tilee-front <folder>  (the hub starts it: hub/src/front.ts)");
         return ExitCode::from(2);
     };
     let log = Log::to_stdout();

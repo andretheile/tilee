@@ -9,12 +9,13 @@
     "node": ">=22.22"
   },
   "scripts": {
-    "dev": "node --disable-warning=ExperimentalWarning --watch-path=hub/src --watch-preserve-output hub/src/main.ts --dev",
+    "front": "cargo build --release --locked --package tilee-front",
+    "dev": "pnpm front && node --disable-warning=ExperimentalWarning --watch-path=hub/src --watch-preserve-output hub/src/main.ts --dev",
     "dev:init": "node hub/scripts/dev-init.mjs",
-    "build": "pnpm --filter @tilee/shell build && pnpm --filter @tilee/hub build",
+    "build": "pnpm front && pnpm --filter @tilee/shell build && pnpm --filter @tilee/hub build",
     "start": "node --disable-warning=ExperimentalWarning hub/dist/main.js",
     "hub:admin": "node --disable-warning=ExperimentalWarning hub/src/admin.ts",
-    "test": "pnpm --filter @tilee/hub test",
+    "test": "pnpm front && pnpm --filter @tilee/hub test",
     "e2e": "pnpm build && playwright test -c e2e/playwright.config.ts",
     "looks": "playwright test -c e2e/looks/playwright.config.ts",
     "films": "playwright test -c e2e/films/playwright.config.ts",

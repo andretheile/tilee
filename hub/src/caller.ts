@@ -1,6 +1,6 @@
-// How a request reached the hub: over a connection of its own, or through the web front (front.ts),
-// which has the caller's connection and tells the hub about it beside the request, where no caller can
-// write. Whoever needs something of the connection asks here.
+// How a request reached the hub: through the web front (front.ts), which has the caller's connection and
+// tells the hub about it beside the request, where no caller can write; or, for the provisioner alone, over
+// its socket (provisioner-api.ts). Whoever needs something of the connection asks here.
 
 import type { Context } from 'hono';
 
