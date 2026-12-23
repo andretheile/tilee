@@ -35,7 +35,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { setImmediate as yieldToLoop } from 'node:timers/promises';
 import { busyRound, type InProgress } from './busy.ts';
-import { cleanJobMessage, type ProvisionHub, type JobRow, type ProvisionerInventory } from './provisioning.ts';
+import type { ProvisionerInventory } from './machines.ts';
+import { cleanJobMessage, type JobRow, type ProvisionHub } from './provisioning.ts';
 import type { RefreshWakes } from './refresh-wakes.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import type { TriggerHub } from './triggers.ts';
@@ -555,7 +556,7 @@ export class SleepHub {
     const reasons = this.#reasons(user, asking.why !== 'idle');
     if (reasons.length > 0) return back(reasons.join('; '));
     // A stop that no provisioner would take now (none connected, or one that holds a stop for its pause) would only wait.
-    const away = this.#noStops();
+    const away = this.#noStopOf(user);
     if (away) return back(away);
     const queued = this.#options.provisioning?.queueSleepJob(user, 'stop');
     if (!queued?.ok) return back(queued ? `a ${queued.open.type} job of this workspace is open (${queued.open.id})` : 'there is no provisioner');
@@ -563,15 +564,10 @@ export class SleepHub {
     this.#armStop(user);
   }
 
-  /**
-   * Why no runner is asked now, or null: no provisioner holds its job stream, or the one that
-   * does said that it holds a stop for its pause and has accepted nothing since.
-   */
-  #noStops(): string | null {
-    const provisioning = this.#options.provisioning;
-    if (!provisioning?.connected()) return 'no provisioner is connected';
-    if (!provisioning.readyForStops()) return 'the provisioner holds what it is given for its pause';
-    return null;
+  /** Why the runner of `user` is not asked now, or null: its machine's provisioner would not take the stop. */
+  #noStopOf(user: string): string | null {
+    const { provisioning } = this.#options;
+    return provisioning ? provisioning.noStopOf(user) : 'no provisioner is connected';
   }
 
   /** The stop's 90 seconds from the runner's yes (the stop's queueing), looked at again by every round too. */
@@ -1083,7 +1079,7 @@ export class SleepHub {
     if (!this.#options.triggers.isOnline(user)) return 'its runner is not connected';
     if (this.#asking.has(user)) return 'it is being asked already';
     // Its stop would wait for a provisioner, and the runner's yes does not wait for ever.
-    const away = this.#noStops();
+    const away = this.#noStopOf(user);
     if (away) return away;
     if (!byHand && (this.#notBefore.get(user) ?? 0) > at) return 'it said no a moment ago';
     const connected = this.#connectedAt.get(user);
@@ -1098,7 +1094,7 @@ export class SleepHub {
   /** Asks the runner to get ready; its answer (answered) queues the stop. */
   #fallAsleep(user: string, why: 'idle' | 'budget' | 'admin'): void {
     // No runner is asked while no provisioner would take its stop.
-    const away = this.#noStops();
+    const away = this.#noStopOf(user);
     const record = away ? null : this.#options.triggers.send(user, { type: 'sleep' });
     if (!record) {
       if (why === 'budget') this.#madeNoRoom(user);
