@@ -214,7 +214,7 @@ test.describe('a server with terms of use, whose invitations ask for no address'
         await acceptOnForm(page, lang, { label: 'Your name', value: 'Ida Invited' }, 'Create my board', `invitation-${lang}-refused`);
         await expect(page).toHaveURL(/\/(welcome)?$/);
         const me = await page.evaluate(async () => (await fetch('/api/me')).json());
-        expect(me).toMatchObject({ user: { id: handle } });
+        expect(me).toMatchObject({ user: { handle } });
         // Accepted with the account: nothing to tell.
         expect(me).not.toHaveProperty('terms');
       } finally {

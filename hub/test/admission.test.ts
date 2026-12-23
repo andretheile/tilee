@@ -9,6 +9,7 @@ import { audienceViewers } from '../src/shares.ts';
 import { ANONYMOUS, asUser, SharingStore, type Visitor } from '../src/sharing.ts';
 import type { ShareAccess } from '../src/shared/types.ts';
 import { boardFiles, idFor, removeTempDirs } from './helpers.ts';
+import { askedOnPurpose } from './numbers-only.ts';
 import { createWorld, type World } from './world.ts';
 
 const [ann, ben, cleo, suspended, leaving, olga, band, me] = ['ann', 'ben', 'cleo', 'suspended', 'leaving', 'olga', 'band', 'me'].map((handle) => idFor(handle)) as [string, string, string, string, string, string, string, string];
@@ -16,7 +17,9 @@ const [ann, ben, cleo, suspended, leaving, olga, band, me] = ['ann', 'ben', 'cle
 const PEOPLE = ['ann', 'ben', 'cleo', 'suspended', 'leaving'];
 /** Everybody who may be asked about; `band` is a page account, `me` an account older than the reserved handles. */
 const ACCOUNTS = [ann, ben, cleo, suspended, leaving, olga, band, me];
-const ASKED = [...ACCOUNTS, idFor('nobody-here'), '0', '', 'ann', '@ann', "' OR 1 --"];
+const NO_NUMBERS = ['ann', '@ann', "' OR 1 --"];
+askedOnPurpose(...NO_NUMBERS);
+const ASKED = [...ACCOUNTS, idFor('nobody-here'), '0', '', ...NO_NUMBERS];
 /** Who shares: a person with a page, and one whose handle can have none. */
 const OWNERS = [olga, me];
 const TILES = ['todo', 'notes'];

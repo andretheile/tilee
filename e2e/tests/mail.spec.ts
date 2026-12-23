@@ -404,7 +404,7 @@ test('the invitation in German, with the German mail', async ({ browser, mail })
     await typeAndEnter(page, PASSWORD);
     await expect(page).toHaveURL(`${mail.server.url}/welcome`);
     const me = await page.evaluate(async () => (await fetch('/api/me')).json());
-    expect(me).toMatchObject({ user: { id: handle }, language: 'de' });
+    expect(me).toMatchObject({ user: { handle }, language: 'de' });
   } finally {
     await context.close();
   }

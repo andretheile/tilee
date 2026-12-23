@@ -13,6 +13,12 @@ const WRITTEN_OUT = new RegExp(`\\b(${NUMBERS})\\s*(?:=|<>|!=|IS NOT|IS)\\s*'([^
 const ID_OF_USERS = /\b(?:FROM|UPDATE)\s+users\b(?:\s+SET\b[^;]*?)?\s+WHERE\s+(id)\s*=\s*(\?\d*)/gi;
 
 const found: string[] = [];
+const onPurpose = new Set<string>();
+
+/** For a test that asks for what is no account's number, to see that it finds nobody. */
+export function askedOnPurpose(...values: string[]): void {
+  for (const value of values) onPurpose.add(value);
+}
 
 /** Which of a statement's parameters, counted from 0, are the number of an account. */
 function numbersOf(sql: string): { at: number; column: string }[] {
@@ -30,7 +36,7 @@ function numbersOf(sql: string): { at: number; column: string }[] {
 }
 
 /** Whether `value` can be an account's number: 15 digits, or the 0 that is nobody's; or the one user of a board on a person's own computer. */
-const isNumber = (value: string): boolean => /^\d*$/.test(value) || value === 'local';
+const isNumber = (value: string): boolean => /^\d*$/.test(value) || value === 'local' || onPurpose.has(value);
 
 function wrong(column: string, value: string, sql: string): void {
   const from = new Error().stack?.split('\n').slice(3, 8).join('\n') ?? '';
