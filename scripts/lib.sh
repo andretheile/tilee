@@ -660,3 +660,22 @@ make_workspace_network() {
     die "no network was made for $name: docker network create said: $(head -n 3 <<<"$output")"
   done
 }
+
+# Where the official builds come from (scripts/official-build): the repository whose release workflow
+# signs them, and the published name of an image. Another repository, such as a fork with releases of
+# its own, through OFFICIAL_BUILD_REPOSITORY.
+OFFICIAL_REPOSITORY="${OFFICIAL_BUILD_REPOSITORY:-andretheile/tilee}"
+official_name() { printf 'ghcr.io/%s/tilee-%s' "$(tr '[:upper:]' '[:lower:]' <<<"${OFFICIAL_REPOSITORY%%/*}")" "$1"; }
+
+# The published name and checksum (<name>@sha256:…) that the image $1 (a name or an id) was fetched
+# under as the part $2 (hub, workspace); empty for an image built here. Docker keeps this from the pull.
+fetched_as() {
+  local name digest
+  name="$(official_name "$2")"
+  while IFS= read -r digest; do
+    if [[ "$digest" =~ ^"$name"@sha256:[0-9a-f]{64}$ ]]; then
+      printf '%s\n' "$digest"
+      return 0
+    fi
+  done < <(docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$1" 2>/dev/null)
+}

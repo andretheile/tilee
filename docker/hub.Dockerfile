@@ -61,12 +61,19 @@ FROM ${NODE_IMAGE}
 # The commit the image is built from, which /api/health names: --build-arg REVISION=$(git rev-parse
 # HEAD). Left out, the hub names none.
 ARG REVISION=
+# The release this is (v0.6.0), which only .github/workflows/release.yml sets, and the repository it is
+# built from, an https address: whoever builds from changed code names theirs, and the hub then says
+# that it is a changed build (own-build.ts of the hub).
+ARG BUILD_RELEASE=
+ARG BUILD_SOURCE=
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=4400 \
     WIDGET_PORT=4401 \
     DATA_DIR=/data \
-    REVISION=${REVISION}
+    REVISION=${REVISION} \
+    BUILD_RELEASE=${BUILD_RELEASE} \
+    BUILD_SOURCE=${BUILD_SOURCE}
 WORKDIR /app
 COPY --from=deps /app/node_modules node_modules
 COPY --from=deps /app/hub/node_modules hub/node_modules
