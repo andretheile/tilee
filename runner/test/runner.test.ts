@@ -172,14 +172,57 @@ describe('runner with a hub', () => {
     const { dir, env } = workspace();
     const { log } = await startRunner(dir, env, url, token);
     await until(() => log.events.filter((e) => e.event === 'triggers.connect-failed').length >= 3, 5000, 'failed attempts');
-    const delays = log.events.filter((e) => e.event === 'triggers.connect-failed').map((e) => e.fields.retryInMs);
-    expect(delays.slice(0, 3)).toEqual([50, 100, 200]);
+    // Each wait is drawn from the second half of 50, 100 and 200 ms.
+    const delays = log.events.filter((e) => e.event === 'triggers.connect-failed').map((e) => e.fields.retryInMs as number);
+    for (const [i, most] of [50, 100, 200].entries()) {
+      expect(delays[i]).toBeGreaterThanOrEqual(most / 2);
+      expect(delays[i]).toBeLessThanOrEqual(most);
+    }
 
     const hub = await startHub({ port });
     hub.addToken('ann', token);
     const user = hub.user('ann');
     await hub.waitFor(() => user.snapshots.draft && user.snapshots.published && user.history && user.refresh, 5000, 'uploads once the hub is up');
     expect(hub.online('ann')).toBe(true);
+  });
+
+  it('waits as long as the hub says: all of it for a busy hub, only the history when that came too often', async () => {
+    const hub = await startHub();
+    const token = hub.issueToken('ann');
+    const { dir, env } = workspace();
+    // Once each: the stream, the first draft and the first history are refused with a time.
+    const refuse = new Map([
+      ['GET /api/workspace/triggers', [503, 'busy']],
+      ['PUT /api/workspace/snapshot/draft', [503, 'busy']],
+      ['PUT /api/workspace/history', [429, 'too_many_requests']],
+    ] as Array<[string, [number, string]]>);
+    const refusedAt = new Map<string, number>();
+    const cameAgain = new Map<string, number>();
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      const what = `${init.method} ${new URL(url).pathname}`;
+      const answer = refuse.get(what);
+      if (answer) {
+        refuse.delete(what);
+        refusedAt.set(what, Date.now());
+        return new Response(JSON.stringify({ error: { code: answer[1], message: 'in a moment' } }), { status: answer[0], headers: { 'retry-after': '1' } });
+      }
+      if (refusedAt.has(what) && !cameAgain.has(what)) cameAgain.set(what, Date.now());
+      return fetch(url, init);
+    }) as unknown as typeof fetch;
+    const log = memoryLogger();
+    const runner = new Runner({ dir, git: new Git(dir, env), hub: new HubClient(hub.url, token, fetchImpl), log, launch: createLauncher(env), timings: FAST });
+    await runner.start();
+    cleanups.push(() => runner.stop());
+    const user = hub.user('ann');
+    await hub.waitFor(() => user.refresh, 10_000, 'everything but the history');
+    expect(user.history).toBeUndefined();
+    await hub.waitFor(() => user.history, 5000, 'the history, by itself');
+    for (const [what, at] of refusedAt) {
+      const waited = cameAgain.get(what)! - at;
+      expect(waited, what).toBeGreaterThanOrEqual(990);
+      expect(waited, what).toBeLessThan(3000);
+    }
+    expect(log.events.filter((e) => e.event === 'upload.held').map((e) => e.fields.kind)).toEqual(['history']);
   });
 
   it('carries out a restore trigger end to end', async () => {

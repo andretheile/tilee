@@ -11,7 +11,7 @@ import type { HistoryBody } from './widget-history.ts';
 import type { PublicJwk } from './login-crypto.ts';
 import type { Snapshot } from './snapshot.ts';
 import { SseParser, type SseEvent } from './sse.ts';
-import { backoffDelay, sleep } from './timing.ts';
+import { retryDelay, sleep } from './timing.ts';
 
 /** The hub answered with an error status. */
 export class HubError extends Error {
@@ -37,15 +37,20 @@ export class HubError extends Error {
 /** The hub could not be reached at all. */
 export class HubUnreachable extends Error {}
 
-/** An error answer as a HubError: the hub's `{ "error": { code, message } }`, else the start of its text. */
-function hubError(method: string, route: string, status: number, text: string, retryAfterMs?: number): HubError {
+/**
+ * An error answer as a HubError: the hub's `{ "error": { code, message } }`, else the start of its text,
+ * and how long the hub said to wait (Retry-After in seconds; a date is not read). It reads the answer's body.
+ */
+async function hubError(method: string, route: string, res: Response): Promise<HubError> {
+  const text = await res.text().catch(() => '');
+  const seconds = Number(res.headers.get('retry-after'));
   let err: { code?: string; message?: string } | undefined;
   try {
     err = (JSON.parse(text) as { error?: { code?: string; message?: string } }).error;
   } catch {
     err = undefined;
   }
-  return new HubError(method, route, status, err?.code ?? '', err?.message ?? text.slice(0, 200), retryAfterMs);
+  return new HubError(method, route, res.status, err?.code ?? '', err?.message ?? text.slice(0, 200), Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined);
 }
 
 export interface RefreshState {
@@ -206,8 +211,8 @@ export class HubClient {
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
     });
+    if (!res.ok) throw await hubError(method, route, res);
     const text = await res.text().catch(() => '');
-    if (!res.ok) throw hubError(method, route, res.status, text);
     try {
       return text ? JSON.parse(text) : null;
     } catch {
@@ -284,7 +289,7 @@ export class HubClient {
   async fetchUpload(id: string, signal: AbortSignal): Promise<Response> {
     const route = `/api/workspace/uploads/${encodeURIComponent(id)}`;
     const res = await this.send('GET', route, { headers: this.headers(undefined, 'application/octet-stream'), signal });
-    if (!res.ok) throw hubError('GET', route, res.status, await res.text().catch(() => ''));
+    if (!res.ok) throw await hubError('GET', route, res);
     return res;
   }
 
@@ -295,7 +300,7 @@ export class HubClient {
   async fetchPublish(id: string, max: number): Promise<Buffer> {
     const route = `/api/workspace/publish/${encodeURIComponent(id)}`;
     const answer = await this.send('GET', route, { headers: this.headers(undefined, 'application/octet-stream'), signal: AbortSignal.timeout(5 * 60_000) });
-    if (!answer.ok) throw hubError('GET', route, answer.status, await answer.text().catch(() => ''));
+    if (!answer.ok) throw await hubError('GET', route, answer);
     const declared = Number(answer.headers.get('content-length'));
     if (Number.isFinite(declared) && declared > max) throw new HubError('GET', route, 413, 'too_large', `more than ${max} bytes`);
     const reader = answer.body?.getReader();
@@ -393,20 +398,17 @@ export class HubClient {
   async putExport(id: string, body: Buffer): Promise<void> {
     const route = `/api/workspace/export/${encodeURIComponent(id)}`;
     const res = await this.send('PUT', route, { headers: this.headers('application/octet-stream'), body, signal: AbortSignal.timeout(60_000) });
-    const text = await res.text().catch(() => '');
-    if (!res.ok) throw hubError('PUT', route, res.status, text);
+    if (!res.ok) throw await hubError('PUT', route, res);
+    await res.text().catch(() => '');
   }
 
   /** A whole site, binary files as they are (the body's form is sites.ts's). */
   async putSite(view: 'draft' | 'published', name: string, body: Buffer): Promise<void> {
     const route = `/api/workspace/sites/${view}/${encodeURIComponent(name)}`;
     const res = await this.send('PUT', route, { headers: this.headers('application/octet-stream'), body, signal: AbortSignal.timeout(120_000) });
-    const text = await res.text().catch(() => '');
-    if (!res.ok) {
-      // Beyond 30 an hour the hub says when it takes sites again.
-      const seconds = Number(res.headers.get('retry-after'));
-      throw hubError('PUT', route, res.status, text, Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined);
-    }
+    // Beyond 30 an hour the hub says when it takes sites again.
+    if (!res.ok) throw await hubError('PUT', route, res);
+    await res.text().catch(() => '');
   }
 
   /** The site's folder is gone, or no longer a site. */
@@ -562,7 +564,7 @@ export function takeTrigger(
  * Posts an answer the hub waits for (`<what>`: its log lines are `<what>-rejected` and
  * `<what>-failed`): `tries` tries with `waitMs` between them, none after a refusal or once `stopped`.
  */
-export async function postAnswer(post: () => Promise<unknown>, o: { what: string; fields: Record<string, unknown>; log: Logger; tries: number; waitMs: (attempt: number) => number; stopped: () => boolean }): Promise<void> {
+export async function postAnswer(post: () => Promise<unknown>, o: { what: string; fields: Record<string, unknown>; log: Logger; tries: number; waitMs: (attempt: number, failure: unknown) => number; stopped: () => boolean }): Promise<void> {
   for (let attempt = 0; attempt < o.tries && !o.stopped(); attempt++) {
     try {
       await post();
@@ -573,7 +575,7 @@ export async function postAnswer(post: () => Promise<unknown>, o: { what: string
         return;
       }
       if (attempt === o.tries - 1) o.log.warn(`${o.what}-failed`, { ...o.fields, error: errorText(error) });
-      else await new Promise((r) => setTimeout(r, o.waitMs(attempt)));
+      else await new Promise((r) => setTimeout(r, o.waitMs(attempt, error)));
     }
   }
 }
@@ -583,7 +585,7 @@ export async function postAnswer(post: () => Promise<unknown>, o: { what: string
  * are all that is useful: four tries, none after a refusal or once `stopped`.
  */
 export function answerTrigger(post: () => Promise<unknown>, o: { id: string; log: Logger; retryMinMs: number; stopped: () => boolean }): Promise<void> {
-  return postAnswer(post, { what: 'trigger.answer', fields: { id: o.id }, log: o.log, tries: 4, waitMs: (attempt) => backoffDelay(attempt, o.retryMinMs, 8000), stopped: o.stopped });
+  return postAnswer(post, { what: 'trigger.answer', fields: { id: o.id }, log: o.log, tries: 4, waitMs: (attempt, failure) => retryDelay(attempt, o.retryMinMs, 8000, failure), stopped: o.stopped });
 }
 
 interface TriggerStreamOptions {
@@ -635,6 +637,7 @@ export class TriggerStream {
       this.current = controller;
       let idle: ReturnType<typeof setTimeout> | undefined;
       let outcome = { event: 'triggers.disconnected', reason: 'the hub closed the stream' };
+      let failure: unknown;
       const resetIdle = () => {
         if (idle) clearTimeout(idle);
         idle = setTimeout(() => controller.abort(new Error('no keep-alive from the hub')), this.opts.idleTimeoutMs);
@@ -643,14 +646,8 @@ export class TriggerStream {
         resetIdle();
         const res = await this.opts.open(controller.signal);
         if (!res.ok || !res.body) {
-          const text = await res.text().catch(() => '');
-          let code = '';
-          try {
-            code = (JSON.parse(text) as { error?: { code?: string } }).error?.code ?? '';
-          } catch {
-            /* not JSON */
-          }
-          throw new HubError('GET', '/api/workspace/triggers', res.status, code, res.status === 401 ? 'the hub does not accept BOARD_TOKEN' : '');
+          const refused = await hubError('GET', '/api/workspace/triggers', res);
+          throw res.status === 401 ? new HubError('GET', '/api/workspace/triggers', 401, refused.code, 'the hub does not accept BOARD_TOKEN') : refused;
         }
         attempt = 0;
         this.connected = true;
@@ -677,6 +674,7 @@ export class TriggerStream {
           reader.releaseLock();
         }
       } catch (error) {
+        failure = error;
         if (error instanceof HubError && error.status === 401) this.refused = true;
         const reason = controller.signal.aborted ? errorText(controller.signal.reason) : errorText(error);
         outcome = { event: this.connected ? 'triggers.disconnected' : 'triggers.connect-failed', reason };
@@ -686,7 +684,7 @@ export class TriggerStream {
         controller.abort();
       }
       if (this.stopper.signal.aborted) break;
-      const delay = backoffDelay(attempt++, this.opts.minDelayMs, this.opts.maxDelayMs);
+      const delay = retryDelay(attempt++, this.opts.minDelayMs, this.opts.maxDelayMs, failure);
       log.warn(outcome.event, { reason: outcome.reason, retryInMs: delay });
       await sleep(delay, this.stopper.signal);
     }

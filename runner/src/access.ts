@@ -50,7 +50,7 @@ import { AGENT_USER } from './exec.ts';
 import type { TriggerResult } from './hub.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
-import { backoffDelay, sleep } from './timing.ts';
+import { retryDelay, sleep } from './timing.ts';
 
 /** The runner's clock. Tests move it by hand. */
 export interface Clock {
@@ -410,7 +410,7 @@ export class AgentAccess {
         this.applyFromHub(body, before);
         return;
       } catch (error) {
-        const delay = backoffDelay(attempt, this.opts.retryMinMs, this.opts.retryMaxMs);
+        const delay = retryDelay(attempt, this.opts.retryMinMs, this.opts.retryMaxMs, error);
         log.warn('access.fetch-failed', { error: errorText(error), retryInMs: delay });
         await sleep(delay, this.stopper.signal);
       }

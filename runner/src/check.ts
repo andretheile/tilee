@@ -61,7 +61,7 @@ import { checkedSessionId } from './sessions.ts';
 import { giveInternet, internetOfTrigger, siteAllows, type InternetAsk, type InternetLevel } from './internet.ts';
 import { notesFolder, type RepoFiles } from './repo-files.ts';
 import { plain, say, type RunnerCode, type Said, type SayValue, type Sentence } from './said.ts';
-import { backoffDelay } from './timing.ts';
+import { retryDelay } from './timing.ts';
 
 /**
  * `open` for the network at the level `open`, the user's choice and no pass or failure.
@@ -859,7 +859,7 @@ export class AgentChecks {
           this.opts.log.warn('check.report-failed', { check, error: errorText(error) });
           return;
         }
-        await new Promise((r) => setTimeout(r, backoffDelay(attempt, this.timings.retryMinMs, this.timings.retryMaxMs)));
+        await new Promise((r) => setTimeout(r, retryDelay(attempt, this.timings.retryMinMs, this.timings.retryMaxMs, error)));
       }
     }
   }
