@@ -15,7 +15,7 @@ import path from 'node:path';
 import { PROVISIONER_TOKEN_PATTERN } from './checks.ts';
 import { COMMAND_USAGE, parseCommand, sendCommand } from './commands.ts';
 import { loadSettings, SettingsError, type Settings } from './config.ts';
-import { readToken } from './hub.ts';
+import { HubClient, readToken } from './hub.ts';
 import { createLogger, errorText } from './log.ts';
 import { Provisioner, storedStatus } from './provisioner.ts';
 import { StateError, StateStore, writeFileAtomically } from './state.ts';
@@ -103,6 +103,22 @@ function storeToken(settings: Settings): number {
   return 0;
 }
 
+/**
+ * hub-admin: the hub's admin CLI for the scripts of a machine without a hub (scripts/lib.sh, hub_admin),
+ * through the hub's socket. It ends as the command did there.
+ */
+async function hubAdmin(args: string[]): Promise<number> {
+  const settings = settingsOrExit();
+  const answer = await new HubClient({ socket: settings.socket, tokenFile: settings.tokenFile }).admin(args);
+  if (!answer) {
+    process.stderr.write('board-provisioner hub-admin: the hub gave no answer to this; is it the same version?\n');
+    return 1;
+  }
+  for (const line of answer.out) process.stdout.write(`${line}\n`);
+  for (const line of answer.err) process.stderr.write(`${line}\n`);
+  return answer.code;
+}
+
 async function command(words: string[]): Promise<number> {
   const parsed = parseCommand(words);
   if (typeof parsed === 'string') {
@@ -142,6 +158,7 @@ async function main(argv: string[]): Promise<number | null> {
       return 1;
     }
   }
+  if (first === 'hub-admin' && rest.length > 0) return hubAdmin(rest);
   if (!first || first === 'help' || first === '--help' || first === '-h') {
     process.stdout.write(`${COMMAND_USAGE}\n`);
     return first ? 0 : 2;

@@ -365,9 +365,25 @@ function holdCheck() {
   process.exit(0);
 }
 
+/**
+ * On a machine whose hub is on another one (scripts/join-hub) the container of the hub's name is the
+ * link, which has no Node, and the scripts ask the hub through the provisioner: that question is the
+ * hub's admin CLI's here too, once it is recorded as it was asked.
+ */
+function throughTheProvisioner() {
+  const hub = args[0] === 'exec' ? load().containers[args[2] === 'board-provisioner' ? 'board-hub' : args[1]] : undefined;
+  const elsewhere = hub?.labels['board.role'] === 'link-machine';
+  if (args[3] === 'hub-admin') {
+    if (!elsewhere) fail('fake docker: hub-admin on the hub\'s own machine', 2);
+    args.splice(1, 3, 'board-hub', 'node', 'hub/dist/admin.js');
+  } else if (elsewhere && args[2] === 'node') fail('OCI runtime exec failed: exec: "node": executable file not found in $PATH', 127);
+}
+
 function main() {
-  holdCheck();
+  if (args[3] !== 'hub-admin') holdCheck();
   record();
+  throughTheProvisioner();
+  holdCheck();
   // A docker run that a test holds: it waits outside the lock, so that everything else goes on.
   if (args[0] === 'run' && !args.includes('--rm')) {
     const name = args[args.indexOf('--name') + 1];

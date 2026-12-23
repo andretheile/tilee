@@ -127,6 +127,26 @@ describe('scripts/join-hub', () => {
     expect(flag(started(docker, 'board-provisioner'), '--env')).toContain('PROVISION_MACHINE=three');
   });
 
+  it('the scripts there ask the hub through the provisioner: a workspace made again, and one removed', () => {
+    const { docker, run } = machine('');
+    expect(run('join-hub', ['--no-build'], code).code).toBe(0);
+    docker.addHandMade('ann');
+    docker.clearCalls();
+    const again = run('add-workspace', ['ann', '--recreate', '--no-wait']);
+    expect(again.code, again.stderr).toBe(0);
+    const removed = run('remove-workspace', ['ann']);
+    expect(removed.code, removed.stderr).toBe(0);
+    expect(removed.stdout).toContain('Revoked the workspace token');
+    const asked = docker.calls().filter((c) => c.args[0] === 'exec' && c.args[3] === 'hub-admin');
+    expect(asked.map((c) => c.args.slice(1))).toEqual([
+      ['board-provisioner', 'board-provisioner', 'hub-admin', 'hold', 'ann', '--check'],
+      ['board-provisioner', 'board-provisioner', 'hub-admin', 'workspace-token', 'ann'],
+      ['board-provisioner', 'board-provisioner', 'hub-admin', 'separate-users', 'ann', 'on'],
+      ['board-provisioner', 'board-provisioner', 'hub-admin', 'hold', 'ann', '--check'],
+      ['board-provisioner', 'board-provisioner', 'hub-admin', 'revoke-token', 'ann'],
+    ]);
+  });
+
   it('changes nothing that runs when the hub is not reached, and says why', () => {
     const { docker, run } = machine('');
     expect(run('join-hub', ['--no-build'], code).code).toBe(0);
