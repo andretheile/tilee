@@ -234,6 +234,16 @@ mod tests {
     }
 
     #[test]
+    fn the_examples_in_the_documentation_are_read_as_they_say() {
+        let page = include_str!("../../../docs/between-servers.md");
+        let said = page.split("### What is said").nth(1).unwrap();
+        let mut examples = said.split("```json\n").skip(1).map(|rest| rest.split("```").next().unwrap());
+        assert!(matches!(read_say(examples.next().unwrap().as_bytes()), Some(Say::Offer { to, from, .. }) if to == "mira" && from.name == "Andi"));
+        assert!(matches!(read_tile(examples.next().unwrap().as_bytes()), Some(Tile { page: Some(_), data: Some(_), .. })));
+        assert!(examples.next().is_none());
+    }
+
+    #[test]
     fn data_goes_through_as_it_was_written() {
         let body = br#"{"from":{"id":"1","handle":"andi","name":"Andi"},"manifest":{"title":"Budget"},"data":{"version":"3","at":null,"value":{"n":12345678901234567890.10}}}"#;
         let tile = read_tile(body).unwrap();

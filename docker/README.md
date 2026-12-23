@@ -491,6 +491,36 @@ The app opens the board's consent page, `https://BOARD_HOST/oauth/authorize`, wh
 
 **Switching it off.** Set `MCP=off` (or take it out) and run `scripts/up --no-build`. The endpoint, the documents and the consent page are gone, and the apps people let in stop working.
 
+### Sharing with other servers
+
+A person can share a tile with somebody on another Tilee server, by their full address such as `mira@mira.example`. That person can look at it on their own board and change nothing, and either side ends it with one press. What the servers say to each other, how they know each other and who may take part is in [Between servers](../docs/between-servers.md).
+
+**Switching it on.** Set `SERVERS=on` in `.env` and run `scripts/up --no-build`. It needs `PUBLIC_ORIGIN` on https with a name, which a proxy variant always gives, and other servers must reach it from the internet: a board that only your home network or a VPN reaches can neither offer a tile nor take one. The people on the server then type a full address where they type a handle, and find what others offer them under "Shared with me".
+
+**Before you do**, settle on the server's name. `BOARD_HOST` is the name by which other servers know this one and its people: after a change of name it is another server to them, and what was shared under the old name no longer reaches them.
+
+**What it opens.** Two addresses at `BOARD_HOST`, which every proxy variant here passes on as it is: `/.well-known/tilee-server` and `/api/servers/inbox`. A CDN or WAF in front must let both through without a challenge, and must change neither the body nor the headers `Content-Digest`, `Signature-Input` and `Signature`. The hub itself goes to the other servers on https, and once a day to GitHub for the list of official releases.
+
+**Official or unproven.** A server with an image from a release counts as official to the others for a year after that release; one that built its image itself is marked "unproven" there, and both can share. A hub built from code you changed says so (`BUILD_SOURCE`) and cannot take part ([Official builds](#official-builds)). It works as before for its own people.
+
+**Your privacy notice.** What a person shares this way is copied to the other server, together with their name and full address, and whoever runs that server can read it. Say so, and that ending a share does not take back what was seen.
+
+**Looking after it**, with the admin CLI:
+
+```sh
+docker exec board-hub node hub/dist/admin.js servers                       # who is known, and how each stands
+docker exec board-hub node hub/dist/admin.js servers block bad.example     # every share with it ends, and it is not heard
+docker exec board-hub node hub/dist/admin.js servers trust mira.example    # take the new key it shows, after asking its operator
+```
+
+A server that shows another key than before is in doubt, and nothing is exchanged with it. Often its operator lost the old key; it can also be somebody else at the same name. Ask them, not through Tilee, for the key's id that `servers` shows on their side, compare it, and only then say `trust`.
+
+**The key** of this server is `server-key` in the hub's data, and `scripts/backup` has it. Without it, every server that knows this one would be in doubt about it. If somebody else may have it, `servers new-key` makes another that the old one vouches for: restart the hub after it (`docker restart board-hub`), and make a backup, since an older one brings the old key back.
+
+**What the log shows.** `docker logs board-hub 2>&1 | grep '^servers\.'`: messages that could not be sent or read, never what was in them.
+
+**Switching it off.** Set `SERVERS=off` (or take it out) and run `scripts/up --no-build`. Both addresses are gone, tiles from other servers leave the boards, and other servers show theirs for up to seven days more. Nothing is deleted, and everything goes on when you switch it on again. To end the shares for good, block the servers first, wait a minute until they have been told, and then switch it off.
+
 ### Finding widgets by meaning
 
 Before the builder makes a new tile, it asks whether one of the person's own tiles or the gallery's already does it (`bin/board library search`). On its own the hub answers by words. With the embedding service it answers by meaning: a small model on this server, Google's EmbeddingGemma 2 (Apache 2.0, text only), turns every published tile and every request into a vector, and the hub compares them. Nothing leaves the server for this.
@@ -1009,6 +1039,8 @@ What a machine that you add could do in the wrong hands is in [`docs/operator-gu
 | `library list`, `library remove <id>`, `library restore <id>` | The library: entries people offered (`le_…`), starters (`st_<name>`) and gallery ideas (`gi_<gallery>_<name>`). `remove` withdraws an entry or hides a starter or idea for everyone; copies already taken stay |
 | `mirror [list]`, `mirror block <path>`, `mirror unblock <path>` | The scripts the hub keeps for tiles: what it keeps and fetched today against its bounds, the accounts that hold and fetched the most, what is blocked; taking one file down ([Tiles' libraries](#tiles-libraries)) |
 | `galleries`, `galleries fetch`, `galleries hide\|show <gallery>` | [Galleries of tile ideas](#galleries-of-tile-ideas) |
+| `servers [list]`, `servers block\|unblock <server>`, `servers trust <server>`, `servers new-key` | The other Tilee servers this one knows, shutting one out, taking a server's new key, and a new key for this one ([Sharing with other servers](#sharing-with-other-servers)) |
+| `event-account <handle>`, `event-account acc_…` | What an account is called in the events for a monitoring program, or whose such a name is ([What happens on a server](../docs/events.md)) |
 | `site-host [<handle> <name> <host> \| --remove <host>]` | [A site at a host name of its own](#a-site-at-a-host-name-of-its-own) |
 | `load` | What the running hub wrote of its load in the last 10 seconds: its main loop's delay, open streams, connected runners, waiting triggers, the index's and the mail's waiting work, its worker threads' tasks. Exit code 1 when the hub has not written it for 30 seconds. The hub's log has the same every hour (`load.hour`) and after a minute with a pause over 200 ms (`load.slow`) |
 | `gc-snapshots` | Removes the board files no board uses any more (the hub does this itself every hour; safe while it runs) and says whether boards can share files on this disk |
@@ -1142,7 +1174,7 @@ scripts/backup /srv/backups/board ann bob    # only these workspaces (and the hu
 
 It writes a folder named after the UTC time with:
 
-- `board-hub-data.tar.gz`: the hub's data (accounts, boards, tile data, history, everything in `/data`, also `vapid-key.pem`, the key every device's notifications are bound to: [Notifications on devices](#notifications-on-devices));
+- `board-hub-data.tar.gz`: the hub's data (accounts, boards, tile data, history, everything in `/data`, also `vapid-key.pem`, the key every device's notifications are bound to ([Notifications on devices](#notifications-on-devices)), and `server-key`, the key by which other servers know this one ([Sharing with other servers](#sharing-with-other-servers)));
 - one `board-ws-<handle>-repo.tar.gz` per workspace: the board's files and their git history, and the assistant's notes in `memory/`;
 - one `board-ws-<handle>-db.dump` per workspace: its database, dumped by its own server (`pg_dump` of what the workspace made, consistent without a pause: the schema `public`, the schema of each of its projects with what the project keeps there, and the large objects; not the schema `board`, the extensions or the rights, which the workspace's own set-up makes). Not in it: a project's environment, which its runner builds again, and its sign-in. For a workspace that is not running, `board-ws-<handle>-db.tar.gz` with the stopped server's files, readable only by the same major version; nothing for a workspace without a database;
 - `SHA256SUMS`.

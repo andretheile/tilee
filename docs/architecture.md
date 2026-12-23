@@ -22,6 +22,8 @@ For a contributor: the parts of Tilee, what talks to what, where trust ends, and
 | Publishing tools | Check and send a tile or site from another repository | `tools/publish/` |
 | Server scripts and images | Starting the hub, making and updating workspaces, backups; the Dockerfiles and their fixed configurations | `scripts/`, `docker/`, `compose*.yaml` |
 | Link | Carries the connections of a further machine's provisioner and workspaces to the hub, encrypted; one program for both ends, only with `compose.link.yaml` | `crates/link/` |
+| Other servers | A tile shared with somebody on another Tilee server: this server's key, signed messages, what is shared with whom ([`between-servers.md`](between-servers.md)). The Rust crate knows and decides all of it; the hub's side carries its messages and shows the tiles. Only in server mode with `SERVERS=on` | `crates/servers/`; `hub/src/other-servers.ts` |
+| Way out for events | What happens on the server, for a monitoring program of its operator's ([`events.md`](events.md)). Only with `compose.events.yaml` | `crates/events/`; `hub/src/events-out.ts` |
 | Parts in Rust | The backend moves to Rust one part at a time; what they share and the rules they follow are in [`rust.md`](rust.md) | `crates/` |
 | Browser tests | Playwright against the built hub, with a fake runner | `e2e/` |
 | Benchmark | Fixed tasks for the builder and the assistant, run against a hub as a test account and checked by program; a table across runs | `eval/` |
@@ -44,13 +46,15 @@ flowchart LR
     Page -->|outbound| Outside["Mail relay, Telegram,<br/>galleries"]
     CI["Another repository's CI"] -->|"PUT /api/publish/…"| Proxy
     Vendor["An AI app's vendor<br/>(an app a person let in)"] -->|"POST /api/mcp, /api/oauth/…"| Proxy
+    Others["Other Tilee servers"] <-->|"signed messages"| Proxy
+    Watch["Monitoring programs<br/>of the operator's"] -->|"internal network:<br/>numbers and events"| Page
 ```
 
 - **The page** talks to the hub's API with its session cookie, and gets live updates on one event stream (`GET /api/events`). It never talks to a workspace.
 - **A tile** runs in a sandboxed frame from the second origin. It talks only to the page, by `postMessage`, through the SDK; the page reads and writes its data at the hub. The tile never sees the session or who is looking.
 - **A runner** always connects to the hub, never the other way round. It holds a stream open (`GET /api/workspace/triggers`) on which the hub sends requests (a chat message, a sign-in, a restore, a query of a tile), answers each (`POST /api/workspace/triggers/:id/result`), and uploads the board's files (`PUT /api/workspace/snapshot/draft` and `…/published`) and its history. While the stream is open, the workspace is online. On a server a workspace reaches the hub at `http://hub:4400` on its own Docker network; a workspace on a person's own computer uses HTTPS.
 - **The provisioner** connects to the hub's third listener, a Unix socket in a volume only the two share, receives jobs, and runs `scripts/add-workspace` and the like with the Docker socket.
-- **The hub** reaches out only to the embedding service on an internal network, to a mail relay, to Telegram, to the galleries it follows; with `TILE_LIBRARIES=hub` (the default), to the two code hosts of tiles' libraries, `cdn.jsdelivr.net` and `cdnjs.cloudflare.com`, for a file a stored page names; with the gallery's App (`compose.gallery.yaml`), to GitHub's API at `api.github.com` to propose tiles; with `OIDC_FILE`, to the identity providers it names, at the addresses their issuers and discovery documents give, which may be private; with `DEVICE_NOTIFICATIONS` on, to the push services of Apple, Google, Mozilla and Microsoft when a message goes to a person's device; and, with `MCP=on`, to the https address of an app's metadata document when a signed-in person opens that app's consent page. The galleries, the code hosts, the push services and the metadata documents are reached at public addresses only (`net-guard.ts`).
+- **The hub** reaches out only to the embedding service on an internal network, to a mail relay, to Telegram, to the galleries it follows; with `TILE_LIBRARIES=hub` (the default), to the two code hosts of tiles' libraries, `cdn.jsdelivr.net` and `cdnjs.cloudflare.com`, for a file a stored page names; with the gallery's App (`compose.gallery.yaml`), to GitHub's API at `api.github.com` to propose tiles; with `OIDC_FILE`, to the identity providers it names, at the addresses their issuers and discovery documents give, which may be private; with `DEVICE_NOTIFICATIONS` on, to the push services of Apple, Google, Mozilla and Microsoft when a message goes to a person's device; and, with `MCP=on`, to the https address of an app's metadata document when a signed-in person opens that app's consent page; and, with `SERVERS=on`, to the other servers that a person here shares a tile with or that say something to this one, and to GitHub for the list of official releases. The galleries, the code hosts, the push services, the metadata documents and the other servers are reached at public addresses only (`net-guard.ts`).
 - **An AI app a person let in** calls the hub from its vendor's servers, never from the browser: discovery at `/.well-known/oauth-*`, sign-in through the consent page `/oauth/authorize` in the person's browser, tokens at `/api/oauth/token`, and its tool calls at `POST /api/mcp`. The hub never calls the app.
 
 ## Where the data is
@@ -58,6 +62,8 @@ flowchart LR
 | Data | Where |
 |---|---|
 | Accounts, lists and shares, chat, routines, questions about a tile with their answers, rules of what must fit, a person's words on how their assistants should be, the library, tokens (as hashes) | `hub.sqlite` in the hub's data folder; its schema version and migrations are in `hub/src/schema.ts` |
+| This server's key for other servers; the servers it knows, what is shared with people on them, and the copies of tiles from there | `server-key` and `servers.sqlite` in the hub's data folder, opened by `crates/servers` alone |
+| The last week's events for a monitoring program | `events.sqlite` in the hub's data folder, opened by `crates/events` alone |
 | A tile's data, what it was before its last changes (`hub/src/earlier-data.ts`), the contents proposed for it that wait for the person's yes (`hub/src/proposed-data.ts`), and the Now zone | `users/<handle>/data.sqlite` |
 | The board's files as the hub serves them | `users/<handle>/snapshots/` (a draft and the last commit), files shared between boards by content in `snapshots/blobs/` |
 | A board the hub keeps for an account without a workspace | `users/<handle>/hub-history/` and the snapshots |

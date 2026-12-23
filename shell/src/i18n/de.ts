@@ -160,6 +160,8 @@ export const de = {
   'days to go': 'Tage noch',
   'Source on GitHub': 'Quellcode auf GitHub',
   'Gallery on GitHub': 'Galerie auf GitHub',
+  // On the help's page "Who can read what", under the program that watches over the server.
+  'Everything such a program can learn': 'Alles, was so ein Programm erfahren kann',
 
   // --- Errors of signing in and of an invitation (Account.tsx) -------------------------------------
   'The server is restarting. Try again in a moment.': 'Der Server startet gerade neu. Versuch es gleich nochmal.',
@@ -457,7 +459,7 @@ export const de = {
   'the other server did not take it': 'vom anderen Server nicht angenommen',
   'it was replaced by a newer one': 'durch ein neueres Angebot ersetzt',
   // Warum es nicht geht (errors.ts)
-  'Name somebody on another server by their full address, such as {example}.': 'Gib für jemanden auf einem anderen Server die ganze Adresse an, etwa {example}.',
+  'Name somebody on another server by their full address, such as {example}.': 'Gib für jemanden auf einem anderen Server die volle Adresse an, etwa {example}.',
   'Only a tile with a page of its own can go to another server.': 'Nur eine Kachel mit eigener Seite kann auf einen anderen Server.',
   'That server did not answer as a Tilee that shares with others. Check the address, or ask the person for it.':
     'Dieser Server hat nicht wie ein Tilee geantwortet, das mit anderen teilt. Prüf die Adresse oder frag die Person danach.',
