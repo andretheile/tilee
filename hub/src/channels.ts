@@ -57,6 +57,7 @@ import { FailureLimiter, RateLimiter } from './limiter.ts';
 import type { MailHub } from './mail.ts';
 import { tilePath } from './devices.ts';
 import { markdownAsPlainText } from './markdown-text.ts';
+import { repeat, type Repeated } from './repeat.ts';
 import { say, type HubCode } from './said.ts';
 import { localDate } from '@tilee/rules/wall-clock';
 import { cleanUploadName, UPLOAD_NAME_MAX, type UploadInfo } from './uploads.ts';
@@ -404,15 +405,19 @@ export class ChannelHub {
   /** While the loop runs (start()): its controller. */
   #running: AbortController | null = null;
   #polling: Promise<void> | null = null;
-  #pumping = false;
-  #pumpingTopics = false;
+  /**
+   * What goes out, in three lanes that do not wait for each other: the texts, the files (one at a time,
+   * taking turns by account), and the topics of tile chats. Nothing goes while the loop does not run.
+   */
+  readonly #texts: Repeated;
+  readonly #files: Repeated;
+  readonly #topics: Repeated;
   /** When this process last asked the bot (getMe), by Date.now(). */
   #askedBot = 0;
-  /** Files go in a lane of their own, one at a time, taking turns by account. */
-  #pumpingFiles = false;
   /** When each account's last file went (in memory: a restart only begins the turns anew). */
   readonly #fileTurns = new Map<string, number>();
-  #outboxTimer: NodeJS.Timeout | null = null;
+  /** The look at every lane and at the inbox, while the loop runs. */
+  #looks: Repeated | null = null;
   #outboxNext: NodeJS.Timeout | null = null;
   readonly #draining = new Set<string>();
   readonly #presses: RateLimiter;
@@ -442,6 +447,10 @@ export class ChannelHub {
     this.#triesInAll = new FailureLimiter(TRIES_IN_ALL, PAIRING_MS, this.#now, 1, 'refuse');
     this.#strangerAnswers = new RateLimiter(STRANGER_ANSWERS_PER_MINUTE, 60_000, this.#now, 1);
     this.#presses = new RateLimiter(PRESSES_PER_MINUTE, 60_000, this.#now, 10_000);
+    const lane = (name: string, work: () => Promise<void>) => repeat({ name: `telegram.${name}`, everyMs: 0, work, log: options.log });
+    this.#texts = lane('outbox', () => this.#pumpTexts());
+    this.#files = lane('files', () => this.#pumpFiles());
+    this.#topics = lane('topics', () => this.#pumpTopics());
   }
 
   /** Whether the server has a bot. */
@@ -722,28 +731,17 @@ export class ChannelHub {
       this.#options.log(`telegram.outbox-failed: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
     }
     this.#polling = this.#poll(controller.signal);
-    this.#outboxTimer = setInterval(() => {
-      void this.#pumpOutbox();
-      void this.#pumpFiles();
-      // Tile chats opened by another process, or before the bot's topics were switched on, get theirs.
-      void this.#pumpTopics();
-      // What waits for a runner is looked at again: it goes on, or is refused once it waited long enough.
-      this.#drainAll();
-    }, this.#times.outboxEveryMs);
-    this.#outboxTimer.unref();
-    void this.#pumpOutbox();
-    void this.#pumpFiles();
-    void this.#pumpTopics();
-    this.#drainAll();
+    this.#looks = repeat({ name: 'telegram.drain', everyMs: this.#times.outboxEveryMs, work: () => this.#look(), log: this.#options.log });
+    void this.#looks.now();
   }
 
-  /** Every account with messages in the inbox; a failure is logged, never thrown. */
-  #drainAll(): void {
-    try {
-      for (const { user_id } of this.#db.prepare('SELECT DISTINCT user_id FROM telegram_inbox').all() as { user_id: string }[]) this.#drain(user_id);
-    } catch (error) {
-      if (!this.#closed) this.#options.log(`telegram.drain-failed: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
-    }
+  #look(): void {
+    void this.#texts.now();
+    void this.#files.now();
+    // Tile chats opened by another process, or before the bot's topics were switched on, get theirs.
+    void this.#topics.now();
+    // What waits for a runner is looked at again: it goes on, or is refused once it waited long enough.
+    for (const { user_id } of this.#db.prepare('SELECT DISTINCT user_id FROM telegram_inbox').all() as { user_id: string }[]) this.#drain(user_id);
   }
 
   /** Stops the loop; resolves once its poll has ended. */
@@ -751,9 +749,8 @@ export class ChannelHub {
     const running = this.#running;
     this.#running = null;
     running?.abort();
-    if (this.#outboxTimer) clearInterval(this.#outboxTimer);
+    this.#looks?.close();
     if (this.#outboxNext) clearTimeout(this.#outboxNext);
-    this.#outboxTimer = null;
     this.#outboxNext = null;
     await this.#polling;
     this.#polling = null;
@@ -761,6 +758,7 @@ export class ChannelHub {
 
   async close(): Promise<void> {
     this.#closed = true;
+    for (const lane of [this.#texts, this.#files, this.#topics]) lane.close();
     await this.stop();
   }
 
@@ -787,7 +785,7 @@ export class ChannelHub {
           if (topics !== this.topicsOn()) {
             this.#db.prepare('UPDATE telegram_offset SET topics = ? WHERE id = 1').run(topics ? 1 : 0);
             this.#options.log(`telegram.topics ${topics ? 'on' : 'off'}`);
-            if (topics) void this.#pumpTopics();
+            if (topics) void this.#topics.now();
           }
         }
         const offset = this.#offset();
@@ -1089,7 +1087,7 @@ export class ChannelHub {
       this.#options.log(`telegram.paired @${user}${replaced ? ' (in place of its chat before)' : ''}`);
       this.#options.publish(user);
       if (before) this.#options.publish(before.user_id);
-      void this.#pumpTopics();
+      void this.#topics.now();
     });
   }
 
@@ -1521,7 +1519,7 @@ export class ChannelHub {
         .prepare('INSERT INTO telegram_outbox (user_id, chat_id, body, queued_at, due_at, notify, file, follows, tile, thread_id, ask) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .run(user, chatId, text, now, now, notify ? 1 : 0, file?.file ?? null, file?.follows ?? null, place.tile ?? null, isThread(place.thread) ? place.thread : null, place.ask ?? null).lastInsertRowid,
     );
-    queueMicrotask(() => void (file ? this.#pumpFiles() : this.#pumpOutbox()));
+    queueMicrotask(() => void (file ? this.#files : this.#texts).now());
     return id;
   }
 
@@ -1532,17 +1530,12 @@ export class ChannelHub {
    * it arrived after 10 s, 1 and 5 minutes), one it refused or that may have arrived is given up, and
    * one not sent within an hour is dropped; the board is told of each but the hub's own replies.
    */
-  async #pumpOutbox(): Promise<void> {
+  async #pumpTexts(): Promise<void> {
     const running = this.#running;
-    if (this.#pumping || !running || !this.#api || this.#closed) return;
-    this.#pumping = true;
+    if (!running || !this.#api || this.#closed) return;
     try {
       await this.#pumpRows(running);
-    } catch (error) {
-      // Nothing that goes wrong here ends the hub; the next look tries again.
-      if (!this.#closed) this.#options.log(`telegram.outbox-failed: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
     } finally {
-      this.#pumping = false;
       this.#scheduleOutbox();
     }
   }
@@ -1605,7 +1598,7 @@ export class ChannelHub {
         this.#sendFailed(row, error instanceof TelegramError ? error : new TelegramError('network', { mayHaveArrived: true }));
       }
       // A text that went (or was given up) lets its files go.
-      void this.#pumpFiles();
+      void this.#files.now();
     }
   }
 
@@ -1643,8 +1636,7 @@ export class ChannelHub {
    */
   async #pumpFiles(): Promise<void> {
     const running = this.#running;
-    if (this.#pumpingFiles || !running || !this.#api || this.#closed) return;
-    this.#pumpingFiles = true;
+    if (!running || !this.#api || this.#closed) return;
     try {
       for (;;) {
         if (this.#running !== running || this.#closed) return;
@@ -1663,10 +1655,7 @@ export class ChannelHub {
         await this.#sendFile(row, running);
         if (this.#fileTurns.size > 10_000) this.#fileTurns.clear();
       }
-    } catch (error) {
-      if (!this.#closed) this.#options.log(`telegram.files-failed: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
     } finally {
-      this.#pumpingFiles = false;
       this.#scheduleOutbox();
     }
   }
@@ -1772,7 +1761,7 @@ export class ChannelHub {
 
   /** A tile chat was opened: its topic is made by the process that holds the duty, now if it is this one. */
   tileChatOpened(): void {
-    queueMicrotask(() => void this.#pumpTopics());
+    queueMicrotask(() => void this.#topics.now());
   }
 
   /**
@@ -1792,7 +1781,7 @@ export class ChannelHub {
     const name = removedTopicName(chat.title, this.#language(user));
     const now = this.#now();
     this.#db.prepare('INSERT INTO telegram_topic_ends (user_id, chat_id, thread_id, name, queued_at, due_at) VALUES (?, ?, ?, ?, ?, ?)').run(user, link.chatId, chat.threadId, name, now, now);
-    queueMicrotask(() => void this.#pumpTopics());
+    queueMicrotask(() => void this.#topics.now());
   }
 
   /**
@@ -1806,61 +1795,54 @@ export class ChannelHub {
    */
   async #pumpTopics(): Promise<void> {
     const running = this.#running;
-    if (this.#pumpingTopics || !running || !this.#api || this.#closed) return;
-    this.#pumpingTopics = true;
+    if (!running || !this.#api || this.#closed) return;
     const api = this.#api;
     const options = { timeoutMs: this.#times.requestMs, signal: running.signal };
-    try {
-      for (const end of this.#db.prepare('SELECT * FROM telegram_topic_ends WHERE due_at <= ? ORDER BY id LIMIT ?').all(this.#now(), TOPICS_PER_LOOK) as {
-        id: number;
-        user_id: string;
-        chat_id: string;
-        thread_id: number;
-        name: string | null;
-        queued_at: number;
-      }[]) {
-        if (this.#running !== running || this.#closed) return;
-        try {
-          if (end.name === null) await api.call('deleteForumTopic', { chat_id: end.chat_id, message_thread_id: end.thread_id }, options);
-          else await api.call('editForumTopic', { chat_id: end.chat_id, message_thread_id: end.thread_id, name: end.name }, options);
+    for (const end of this.#db.prepare('SELECT * FROM telegram_topic_ends WHERE due_at <= ? ORDER BY id LIMIT ?').all(this.#now(), TOPICS_PER_LOOK) as {
+      id: number;
+      user_id: string;
+      chat_id: string;
+      thread_id: number;
+      name: string | null;
+      queued_at: number;
+    }[]) {
+      if (this.#running !== running || this.#closed) return;
+      try {
+        if (end.name === null) await api.call('deleteForumTopic', { chat_id: end.chat_id, message_thread_id: end.thread_id }, options);
+        else await api.call('editForumTopic', { chat_id: end.chat_id, message_thread_id: end.thread_id, name: end.name }, options);
+        this.#db.prepare('DELETE FROM telegram_topic_ends WHERE id = ?').run(end.id);
+      } catch (error) {
+        if (running.signal.aborted || this.#closed) return;
+        const short = error instanceof TelegramError ? error.short : 'error';
+        const later = error instanceof TelegramError && error.kind === 'refused' && error.status === 429 ? (error.retryAfter ?? 5) * 1000 : TOPIC_RETRY_MS;
+        // Refused (gone, say, or not for this chat), or not done within the hour: left as it is, and said in the log.
+        if ((error instanceof TelegramError && error.kind === 'refused' && error.status !== 429 && (error.status ?? 0) < 500) || this.#now() - end.queued_at > SEND_DROP_MS) {
           this.#db.prepare('DELETE FROM telegram_topic_ends WHERE id = ?').run(end.id);
-        } catch (error) {
-          if (running.signal.aborted || this.#closed) return;
-          const short = error instanceof TelegramError ? error.short : 'error';
-          const later = error instanceof TelegramError && error.kind === 'refused' && error.status === 429 ? (error.retryAfter ?? 5) * 1000 : TOPIC_RETRY_MS;
-          // Refused (gone, say, or not for this chat), or not done within the hour: left as it is, and said in the log.
-          if ((error instanceof TelegramError && error.kind === 'refused' && error.status !== 429 && (error.status ?? 0) < 500) || this.#now() - end.queued_at > SEND_DROP_MS) {
-            this.#db.prepare('DELETE FROM telegram_topic_ends WHERE id = ?').run(end.id);
-            this.#options.log(`telegram.topic-not-${end.name === null ? 'deleted' : 'renamed'} @${end.user_id}: ${short}`);
-          } else this.#db.prepare('UPDATE telegram_topic_ends SET due_at = ? WHERE id = ?').run(this.#now() + later, end.id);
-        }
+          this.#options.log(`telegram.topic-not-${end.name === null ? 'deleted' : 'renamed'} @${end.user_id}: ${short}`);
+        } else this.#db.prepare('UPDATE telegram_topic_ends SET due_at = ? WHERE id = ?').run(this.#now() + later, end.id);
       }
-      if (!this.topicsOn()) return;
-      const tileChats = this.#options.server().tileChats;
-      for (const chat of tileChats.waitingForTopics(this.#now(), TOPICS_PER_LOOK)) {
-        if (this.#running !== running || this.#closed) return;
-        try {
-          const made = await api.call<{ message_thread_id?: unknown }>('createForumTopic', { chat_id: chat.chatId, name: [...chat.title].slice(0, 128).join('') }, options);
-          const thread = isObject(made) && isThread(made.message_thread_id) ? made.message_thread_id : null;
-          if (thread === null) throw new TelegramError('invalid', { detail: 'createForumTopic' });
-          // Still the same opening of the tile chat, in the same chat: it is its topic. Otherwise it is deleted again.
-          if (this.#link(chat.user, 'telegram')?.chatId === chat.chatId && tileChats.setThread(chat.user, chat.id, thread)) {
-            this.#options.log(`telegram.topic-made @${chat.user}`);
-          } else {
-            const now = this.#now();
-            this.#db.prepare('INSERT INTO telegram_topic_ends (user_id, chat_id, thread_id, name, queued_at, due_at) VALUES (?, ?, ?, NULL, ?, ?)').run(chat.user, chat.chatId, thread, now, now);
-          }
-        } catch (error) {
-          if (running.signal.aborted || this.#closed) return;
-          const wait = error instanceof TelegramError && error.kind === 'refused' && error.status === 429 ? (error.retryAfter ?? 5) * 1000 : TOPIC_RETRY_MS;
-          tileChats.waitForTopic(chat.user, chat.id, this.#now() + wait);
-          this.#options.log(`telegram.topic-failed @${chat.user}: ${error instanceof TelegramError ? error.short : 'error'}`);
+    }
+    if (!this.topicsOn()) return;
+    const tileChats = this.#options.server().tileChats;
+    for (const chat of tileChats.waitingForTopics(this.#now(), TOPICS_PER_LOOK)) {
+      if (this.#running !== running || this.#closed) return;
+      try {
+        const made = await api.call<{ message_thread_id?: unknown }>('createForumTopic', { chat_id: chat.chatId, name: [...chat.title].slice(0, 128).join('') }, options);
+        const thread = isObject(made) && isThread(made.message_thread_id) ? made.message_thread_id : null;
+        if (thread === null) throw new TelegramError('invalid', { detail: 'createForumTopic' });
+        // Still the same opening of the tile chat, in the same chat: it is its topic. Otherwise it is deleted again.
+        if (this.#link(chat.user, 'telegram')?.chatId === chat.chatId && tileChats.setThread(chat.user, chat.id, thread)) {
+          this.#options.log(`telegram.topic-made @${chat.user}`);
+        } else {
+          const now = this.#now();
+          this.#db.prepare('INSERT INTO telegram_topic_ends (user_id, chat_id, thread_id, name, queued_at, due_at) VALUES (?, ?, ?, NULL, ?, ?)').run(chat.user, chat.chatId, thread, now, now);
         }
+      } catch (error) {
+        if (running.signal.aborted || this.#closed) return;
+        const wait = error instanceof TelegramError && error.kind === 'refused' && error.status === 429 ? (error.retryAfter ?? 5) * 1000 : TOPIC_RETRY_MS;
+        tileChats.waitForTopic(chat.user, chat.id, this.#now() + wait);
+        this.#options.log(`telegram.topic-failed @${chat.user}: ${error instanceof TelegramError ? error.short : 'error'}`);
       }
-    } catch (error) {
-      if (!this.#closed) this.#options.log(`telegram.topics-failed: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
-    } finally {
-      this.#pumpingTopics = false;
     }
   }
 
@@ -1877,8 +1859,8 @@ export class ChannelHub {
     }
     if (next.at === null) return;
     this.#outboxNext = setTimeout(() => {
-      void this.#pumpOutbox();
-      void this.#pumpFiles();
+      void this.#texts.now();
+      void this.#files.now();
     }, Math.max(0, next.at - this.#now()));
     this.#outboxNext.unref();
   }
