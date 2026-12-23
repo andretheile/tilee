@@ -66,6 +66,17 @@ flowchart LR
 
 An account's board lives in one of three places: on the hub alone, with no workspace; in a workspace of the person's own; or in a workspace the server made. The hub edits a board itself only in the first case; otherwise every change goes through the runner and becomes a commit.
 
+## How the hub stays quick with many accounts
+
+The hub is one process with one main loop, and SQLite answers on that loop. So whatever is worked out for every account, on a timer or for one person's request, holds everybody up once there are many. These rules keep it from growing with the accounts; a change that adds a timer, a query or an event follows them:
+
+- **A timer reads what is live, not a table.** Work that comes again and again is a `repeat()` (`hub/src/repeat.ts`): never two rounds at once, and a fault ends its round, not the hub. Its statements find their rows by an index of those that are due, running or waiting. `hub/test/query-plans.test.ts` runs the timers of a whole hub, asks SQLite how it answers each statement, and fails when one reads a whole table that grows with the accounts; the exceptions stand there with their reasons.
+- **Who is concerned is asked once.** What goes to everybody who may see a tile asks `SharingStore.admittedAmong()` about all of them together, and never `admission()` in a loop; both decide by the same rule, `admit()` in `hub/src/sharing.ts`. What only some accounts can care about is told to those (`hub/src/library-events.ts`, `hub/src/fits.ts`).
+- **What takes long leaves the main loop.** Reading, checking and compressing large things goes to `HubWorkers.run(kind, payload)` (`hub/src/workers.ts`): data goes in, a promise comes back, and each kind has its own limits. What a workspace has to do goes to it as a request (`hub/src/triggers.ts`), whose kinds stand once in `hub/src/shared/triggers.ts`.
+- **Nobody comes back at the same moment.** When the hub restarts, each page is told its own time to connect again (`comeBackMs()` in `hub/src/sse.ts`), the further apart the more pages there are, and each runner draws its own waits and heeds the hub's `Retry-After` (`retryDelay()` in `runner/src/timing.ts`).
+
+[`eval/README.md`, "The hub under load"](../eval/README.md#the-hub-under-load) measures it with made-up accounts.
+
 ## Where trust ends
 
 1. **The page and the tiles.** A tile is code an agent or a stranger wrote. It runs on another origin, in a sandbox, under a policy that refuses network access, and gets its data only through the page. Its document is served only at an address the hub signed or sealed (`hub/src/widget-server.ts`).
