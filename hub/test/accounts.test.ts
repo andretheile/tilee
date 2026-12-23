@@ -403,6 +403,49 @@ describe('password reset links', () => {
     server().accounts.createPasswordReset('alice');
     expect(await (await request(`/api/password-resets/${first}`)).json()).toEqual({ valid: false, handle: null });
   });
+
+  it('a new password ends every way into the account, whether an administrator sets it or a link does; another account keeps its own', () => {
+    const { db, accounts } = server();
+    // One of everything that lets somebody, or something, act for the person.
+    const letIn = (user: string) => {
+      const at = '2026-01-01T00:00:00.000Z';
+      accounts.createSession(user);
+      db.prepare("INSERT INTO devices (id, user_id, endpoint, p256dh, auth, label, created_at) VALUES (?, ?, ?, 'k', 'a', 'Phone', ?)").run(`device-${user}`, user, `https://push.example/${user}`, at);
+      db.prepare("INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, rp_id, origin, name, device_type, created_at) VALUES (?, ?, ?, x'00', -7, 'localhost', ?, 'Key', 'singleDevice', ?)").run(`key-${user}`, user, `credential-${user}`, ORIGIN, at);
+      db.prepare("INSERT INTO account_identities (id, user_id, provider, issuer, subject, created_at) VALUES (?, ?, 'google', 'https://issuer.example', ?, ?)").run(`identity-${user}`, user, user, at);
+      db.prepare("INSERT INTO connectors (id, user_id, name, hash, created_at, first_used_at) VALUES (?, ?, 'House', ?, ?, ?)").run(`connector-${user}`, user, `hash-${user}`, at, at);
+      db.prepare("INSERT INTO oauth_grants (id, user_id, client_id, client_name, redirect_host, scope, rotates, created_at) VALUES (?, ?, 'c', 'App', 'app.example', 'board:read', 0, 0)").run(`grant-${user}`, user);
+      db.prepare("INSERT INTO oauth_codes (hash, user_id, client_id, client_name, redirect_uri, redirect_host, challenge, scope, rotates, expires_at) VALUES (?, ?, 'c', 'App', 'https://app.example/', 'app.example', 'x', 'board:read', 0, 0)").run(`code-${user}`, user);
+      db.prepare("INSERT INTO workspace_tokens (user_id, hash, created_at, own) VALUES (?, ?, ?, 1)").run(user, `token-${user}`, at);
+    };
+    const tables = ['sessions', 'devices', 'passkeys', 'account_identities', 'oauth_grants', 'oauth_codes', 'workspace_tokens', '(SELECT * FROM connectors WHERE hash IS NOT NULL)'];
+    const waysIn = (user: string) => tables.map((table) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ?`).get(user) as { n: number }).n);
+    const all = (n: number) => tables.map(() => n);
+    for (const handle of ['alice', 'bob', 'carol']) {
+      const code = accounts.createInvite(null);
+      expect(accounts.acceptInvite(code, { id: handle, name: handle, password: 'x' }, { workspaceMode: 'hub' }).ok).toBe(true);
+      db.prepare("UPDATE users SET workspace_mode = 'byo' WHERE id = ?").run(handle);
+      letIn(handle);
+      expect(waysIn(handle), handle).toEqual(all(1));
+    }
+    const links = (user: string) => db.prepare('SELECT used_at IS NOT NULL AS used FROM password_resets WHERE user_id = ?').all(user);
+
+    accounts.createPasswordReset('alice');
+    const set = accounts.setPassword('alice', 'set');
+    const link = accounts.createPasswordReset('bob');
+    const reset = accounts.completePasswordReset(link, 'reset');
+    for (const [handle, done] of [['alice', set], ['bob', reset]] as const) {
+      expect(waysIn(handle), handle).toEqual(all(0));
+      expect(done, handle).toMatchObject({ user: { id: handle, workspaceMode: 'hub' }, passkeysRemoved: 1, identitiesRemoved: 1 });
+      expect(done!.move, handle).toMatchObject({ from: 'byo', to: 'hub' });
+      // The connector itself stays, with what the person allowed it.
+      expect(db.prepare('SELECT first_used_at FROM connectors WHERE user_id = ?').all(handle), handle).toEqual([{ first_used_at: null }]);
+    }
+    // A link that waited is gone with the password set for the person; the one that was used is kept as used.
+    expect(links('alice')).toEqual([]);
+    expect(links('bob')).toEqual([{ used: 1 }]);
+    expect(waysIn('carol')).toEqual(all(1));
+  });
 });
 
 describe('workspace tokens', () => {

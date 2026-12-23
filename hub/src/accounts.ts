@@ -196,6 +196,23 @@ interface UserListing extends UserRecord {
 
 export type HandleProblem = 'invalid' | 'reserved' | 'taken';
 
+/** A person's account to be made; `password` is its hash. The caller has checked the name. */
+interface NewPerson {
+  id: string;
+  name: string;
+  password: string;
+  language?: Language | null;
+  timezone?: string | null;
+}
+
+/** What a new password did: how many passkeys and identities it ended, and the board's move back to the hub, if any. */
+interface PasswordSet {
+  user: UserRecord;
+  move: WorkspaceMove | null;
+  passkeysRemoved: number;
+  identitiesRemoved: number;
+}
+
 type AcceptResult =
   | { ok: true; user: UserRecord }
   | { ok: false; reason: 'invalid_invite' | 'handle_mismatch' | 'registration_closed' | 'no_places_left' | 'address_taken' | 'identity_taken' | HandleProblem };
@@ -967,7 +984,7 @@ export class AccountStore {
    * `rules.onboarding`, the account gets its onboarding record in the same transaction. The caller
    * has checked the name.
    */
-  acceptInvite(code: string, account: { id: string; name: string; password: string; language?: Language | null; timezone?: string | null }, rules: AcceptRules = {}): AcceptResult {
+  acceptInvite(code: string, account: NewPerson, rules: AcceptRules = {}): AcceptResult {
     assertDisplayName(account.name);
     return transaction(this.#db, () => {
       const invite = this.invite(code);
@@ -980,24 +997,15 @@ export class AccountStore {
       if (problem) return { ok: false, reason: problem };
       const mode = rules.workspaceMode ?? 'provisioned';
       if (mode === 'provisioned' && rules.total !== undefined && this.places(rules.total).used + 1 > rules.total) return { ok: false, reason: 'no_places_left' };
-      if (rules.address && this.#db.prepare('SELECT 1 FROM account_addresses WHERE address = ?').get(rules.address.lookup)) return { ok: false, reason: 'address_taken' };
-      if (rules.identity && identityTaken(this.#db, rules.identity)) return { ok: false, reason: 'identity_taken' };
-      const now = this.#iso();
-      this.#beforeMade?.(account.id);
-      const terms = rules.terms ?? null;
-      this.#db
-        .prepare(`INSERT INTO users (id, name, password, created_at, language, timezone, workspace_mode, terms_hash, terms_accepted_at, builder_off_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${NEW_BUILDER_OFF})`)
-        .run(account.id, account.name, account.password, now, account.language ?? null, account.timezone ?? null, mode, terms, terms === null ? null : now, now);
-      if (rules.address) {
-        this.#db.prepare('INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES (?, ?, ?, ?)').run(account.id, rules.address.lookup, rules.address.display, now);
-      }
-      if (rules.identity) insertIdentity(this.#db, { ...rules.identity, userId: account.id }, now);
+      const made = this.#makePerson(account, mode, rules);
+      if (!made.ok) return made;
+      const now = made.user.createdAt;
       this.#db.prepare('UPDATE invites SET used_at = ?, used_by = ? WHERE hash = ?').run(now, account.id, hashSecret(code));
       if (mode === 'provisioned') {
         if (rules.onboarding) this.#db.prepare("INSERT INTO onboarding (user_id, state, created_at) VALUES (?, 'agent', ?)").run(account.id, now);
         rules.queue?.(this.#db, account.id, now);
       }
-      return { ok: true, user: { id: account.id, name: account.name, createdAt: now, kind: 'person', workspaceMode: mode } };
+      return made;
     });
   }
 
@@ -1006,32 +1014,41 @@ export class AccountStore {
    * hub (`hub`), within MAX_ACCOUNTS, which counts every account, persons and page accounts, and within
    * MAX_PEOPLE where it is set, which counts persons only.
    */
-  createOpenAccount(
-    account: { id: string; name: string; password: string; language?: Language | null; timezone?: string | null },
-    rules: OpenSignupRules,
-  ): OpenSignupResult {
+  createOpenAccount(account: NewPerson, rules: OpenSignupRules): OpenSignupResult {
     assertDisplayName(account.name);
     return transaction(this.#db, () => {
       if (rules.registration !== 'open') return { ok: false, reason: 'registration_closed' };
       const problem = this.handleProblem(account.id);
       if (problem) return { ok: false, reason: problem };
       if (personLimitMet(this.accountCounts(), { maxAccounts: rules.maxAccounts, maxPeople: rules.maxPeople ?? null })) return { ok: false, reason: 'accounts_full' };
-      if (this.#db.prepare('SELECT 1 FROM account_addresses WHERE address = ?').get(rules.address.lookup)) {
-        return { ok: false, reason: 'address_taken' };
-      }
-      if (rules.identity && identityTaken(this.#db, rules.identity)) return { ok: false, reason: 'identity_taken' };
-      const now = this.#iso();
-      this.#beforeMade?.(account.id);
-      const terms = rules.terms ?? null;
-      this.#db
-        .prepare(`INSERT INTO users (id, name, password, created_at, language, timezone, workspace_mode, terms_hash, terms_accepted_at, builder_off_at) VALUES (?, ?, ?, ?, ?, ?, 'hub', ?, ?, ${NEW_BUILDER_OFF})`)
-        .run(account.id, account.name, account.password, now, account.language ?? null, account.timezone ?? null, terms, terms === null ? null : now, now);
-      this.#db
-        .prepare('INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES (?, ?, ?, ?)')
-        .run(account.id, rules.address.lookup, rules.address.display, now);
-      if (rules.identity) insertIdentity(this.#db, { ...rules.identity, userId: account.id }, now);
-      return { ok: true, user: { id: account.id, name: account.name, createdAt: now, kind: 'person', workspaceMode: 'hub' } };
+      return this.#makePerson(account, 'hub', rules);
     });
+  }
+
+  /**
+   * Makes a person's account with what it is made with: its confirmed address, its sign-in through a
+   * provider and the terms accepted, where there are any. Refused when another account has the address or
+   * the identity. Inside the caller's transaction, which has checked everything else (the handle, the
+   * places, whether the server takes anybody), so that no account ever stands without its way in.
+   */
+  #makePerson(
+    account: NewPerson,
+    mode: 'hub' | 'provisioned',
+    given: { address?: { lookup: string; display: string }; identity?: NewIdentity; terms?: string | null },
+  ): { ok: true; user: UserRecord } | { ok: false; reason: 'address_taken' | 'identity_taken' } {
+    if (given.address && this.#db.prepare('SELECT 1 FROM account_addresses WHERE address = ?').get(given.address.lookup)) return { ok: false, reason: 'address_taken' };
+    if (given.identity && identityTaken(this.#db, given.identity)) return { ok: false, reason: 'identity_taken' };
+    const now = this.#iso();
+    this.#beforeMade?.(account.id);
+    const terms = given.terms ?? null;
+    this.#db
+      .prepare(`INSERT INTO users (id, name, password, created_at, language, timezone, workspace_mode, terms_hash, terms_accepted_at, builder_off_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${NEW_BUILDER_OFF})`)
+      .run(account.id, account.name, account.password, now, account.language ?? null, account.timezone ?? null, mode, terms, terms === null ? null : now, now);
+    if (given.address) {
+      this.#db.prepare('INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES (?, ?, ?, ?)').run(account.id, given.address.lookup, given.address.display, now);
+    }
+    if (given.identity) insertIdentity(this.#db, { ...given.identity, userId: account.id }, now);
+    return { ok: true, user: { id: account.id, name: account.name, createdAt: now, kind: 'person', workspaceMode: mode } };
   }
 
   /**
@@ -1214,25 +1231,32 @@ export class AccountStore {
    * links stop working, and the account's passkeys and identities are removed. Null for an account
    * that is not a person.
    */
-  setPassword(userId: string, passwordHash: string): { user: UserRecord; move: WorkspaceMove | null; passkeysRemoved: number; identitiesRemoved: number } | null {
+  setPassword(userId: string, passwordHash: string): PasswordSet | null {
     return transaction(this.#db, () => {
       if (!this.person(userId)) return null;
-      this.#db.prepare('UPDATE users SET password = ? WHERE id = ?').run(passwordHash, userId);
-      this.#endSessions(userId);
       this.#db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(userId);
-      // A new password ends the workspace token the person made; the board comes back to the hub,
-      // and the caller awaits boardCameToHub.
-      const move = this.#endOwnToken(userId);
-      // And the tokens of its connectors; each keeps its tiles' yes, and gets a new token in its settings.
-      this.#db.prepare('UPDATE connectors SET hash = NULL, first_used_at = NULL WHERE user_id = ?').run(userId);
-      // And every app the person let in (apps with access): its grant, its tokens with it, and its codes.
-      this.#endAppGrants(userId);
-      // A reset ends the passkeys and the identities with the sessions.
-      const passkeysRemoved = Number(this.#db.prepare('DELETE FROM passkeys WHERE user_id = ?').run(userId).changes);
-      const identitiesRemoved = Number(this.#db.prepare('DELETE FROM account_identities WHERE user_id = ?').run(userId).changes);
-      const user = this.user(userId);
-      return user ? { user, move, passkeysRemoved, identitiesRemoved } : null;
+      return this.#replacePassword(userId, passwordHash);
     });
+  }
+
+  /**
+   * The person's new password, and the end of every other way into the account, so that whoever knew the
+   * old one, or got in with it, is out: a way in that is added to the hub ends here too. Its sessions with
+   * the devices they allowed, its passkeys and identities, the tokens of its connectors, the apps it let
+   * in, and the workspace token the person made; with that one the board comes back to the hub, and the
+   * caller awaits boardCameToHub (`move`). Inside the caller's transaction, which has checked that whoever
+   * asks may, and sees to the links for a new password: the one that is used is kept as used.
+   */
+  #replacePassword(userId: string, passwordHash: string): PasswordSet {
+    this.#db.prepare('UPDATE users SET password = ? WHERE id = ?').run(passwordHash, userId);
+    this.#endSessions(userId);
+    const move = this.#endOwnToken(userId);
+    // A connector keeps its tiles' yes, and gets a new token in its settings.
+    this.#db.prepare('UPDATE connectors SET hash = NULL, first_used_at = NULL WHERE user_id = ?').run(userId);
+    this.#endAppGrants(userId);
+    const passkeysRemoved = Number(this.#db.prepare('DELETE FROM passkeys WHERE user_id = ?').run(userId).changes);
+    const identitiesRemoved = Number(this.#db.prepare('DELETE FROM account_identities WHERE user_id = ?').run(userId).changes);
+    return { user: this.user(userId)!, move, passkeysRemoved, identitiesRemoved };
   }
 
   // --- password resets ---------------------------------------------------------------------
@@ -1260,21 +1284,12 @@ export class AccountStore {
   }
 
   /** Sets the new password, uses up the code, signs the user out everywhere and removes their passkeys and identities. Null for a bad code. */
-  completePasswordReset(code: string, passwordHash: string): { user: UserRecord; move: WorkspaceMove | null; passkeysRemoved: number; identitiesRemoved: number } | null {
+  completePasswordReset(code: string, passwordHash: string): PasswordSet | null {
     return transaction(this.#db, () => {
       const reset = this.passwordReset(code);
       if (!reset) return null;
       this.#db.prepare('UPDATE password_resets SET used_at = ? WHERE hash = ?').run(this.#iso(), hashSecret(code));
-      this.#db.prepare('UPDATE users SET password = ? WHERE id = ?').run(passwordHash, reset.userId);
-      this.#endSessions(reset.userId);
-      const move = this.#endOwnToken(reset.userId);
-      this.#db.prepare('UPDATE connectors SET hash = NULL, first_used_at = NULL WHERE user_id = ?').run(reset.userId);
-      this.#endAppGrants(reset.userId);
-      // A reset ends the passkeys and the identities with the sessions.
-      const passkeysRemoved = Number(this.#db.prepare('DELETE FROM passkeys WHERE user_id = ?').run(reset.userId).changes);
-      const identitiesRemoved = Number(this.#db.prepare('DELETE FROM account_identities WHERE user_id = ?').run(reset.userId).changes);
-      const user = this.user(reset.userId);
-      return user ? { user, move, passkeysRemoved, identitiesRemoved } : null;
+      return this.#replacePassword(reset.userId, passwordHash);
     });
   }
 
