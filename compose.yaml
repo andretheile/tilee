@@ -22,6 +22,10 @@ services:
     build:
       context: .
       dockerfile: docker/hub.Dockerfile
+      args:
+        # For a hub built from changed code: the address of its repository, from .env. The hub then
+        # says to other servers that it is a changed build.
+        BUILD_SOURCE: ${BUILD_SOURCE:-}
     container_name: board-hub
     restart: unless-stopped
     init: true
@@ -97,6 +101,9 @@ services:
       # way to let a Prometheus container read it. No port of it is ever published.
       METRICS_PORT: ${METRICS_PORT:-}
       METRICS_HOST: ${METRICS_HOST:-}
+      # The published image this container runs, with its checksum, for the hub to name to other servers:
+      # set by scripts/up --no-build when it starts an official build, empty for a hub built here.
+      HUB_IMAGE: ${HUB_IMAGE:-}
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:4400:4400"
       - "${BIND_ADDRESS:-127.0.0.1}:4401:4401"
