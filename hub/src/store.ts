@@ -1175,9 +1175,13 @@ export class DataStore {
     // LOG_KEPT_BYTES, so that an account's file and its log take little more than its rows.
     db.exec(`PRAGMA journal_mode = WAL; PRAGMA secure_delete = ON; PRAGMA wal_autocheckpoint = ${LOG_PAGES}; PRAGMA journal_size_limit = ${LOG_KEPT_BYTES};`);
     db.exec(SCHEMA);
+    // The two indexes of `size` are for #count, at every opening of the file: `size` lies behind the
+    // contents in its row, so a sum over the tables reads the whole file.
     db.exec(`
       CREATE INDEX IF NOT EXISTS widget_data_gone ON widget_data (gone_since) WHERE gone_since IS NOT NULL;
       CREATE INDEX IF NOT EXISTS widget_data_present ON widget_data (widget) WHERE gone_since IS NULL;
+      CREATE INDEX IF NOT EXISTS widget_data_size ON widget_data (size);
+      CREATE INDEX IF NOT EXISTS query_answers_size ON query_answers (asker, size);
     `);
     this.#count(user, db);
     this.#databases.set(user, db);

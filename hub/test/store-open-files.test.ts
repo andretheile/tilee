@@ -1,9 +1,12 @@
 // The data store keeps a bounded number of accounts' files open: touching more accounts than the
 // bound closes the files used longest ago, what it kept of them in memory is counted again at their
-// next open, and a file in a transaction (a write whose right is checked meanwhile) is never closed.
+// next open without reading the contents, and a file in a transaction (a write whose right is checked
+// meanwhile) is never closed.
 
 import fs from 'node:fs';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DatabaseSync } from 'node:sqlite';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Database } from '../src/sqlite-db.ts';
 import { DataStore } from '../src/store.ts';
 import { removeTempDirs, tempDir } from './helpers.ts';
 
@@ -15,10 +18,12 @@ const account = (i: number) => `person${String(i).padStart(3, '0')}`;
 const descriptors = () => fs.readdirSync('/dev/fd').length;
 
 describe('open files', () => {
+  let dataDir: string;
   let store: DataStore;
 
   beforeEach(async () => {
-    store = new DataStore(await tempDir('open-files-'), { openFiles: BOUND });
+    dataDir = await tempDir('open-files-');
+    store = new DataStore(dataDir, { openFiles: BOUND });
   });
   afterEach(() => store.close());
 
@@ -45,6 +50,24 @@ describe('open files', () => {
     expect(store.usage(account(0))).toEqual(used);
     expect(store.answerUsage(account(0))).toEqual(answers);
     expect(JSON.parse(store.get(account(0), 'list')!.json)).toEqual([1, 2, 3]);
+  });
+
+  it('counts a file it opens without reading the contents in it', () => {
+    store.set(account(0), 'notes', JSON.stringify({ text: 'x'.repeat(1000) }));
+    store.close();
+    const asked = vi.spyOn(Database.prototype, 'prepare');
+    try {
+      store = new DataStore(dataDir, { openFiles: BOUND });
+      expect(store.usage(account(0)).used).toBeGreaterThan(1000);
+      const reads = [...new Set(asked.mock.calls.map(([sql]) => sql))].filter((sql) => /FROM (widget_data|query_answers)/.test(sql));
+      expect(reads.length).toBeGreaterThan(0);
+      const file = new DatabaseSync(store.pathFor(account(0)));
+      // From an index that holds all the statement asks for, never from the rows.
+      for (const sql of reads) expect(file.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(), sql).toEqual([expect.objectContaining({ detail: expect.stringContaining('USING COVERING INDEX') })]);
+      file.close();
+    } finally {
+      asked.mockRestore();
+    }
   });
 
   it('closes the file used longest ago, not the one opened longest ago', () => {
