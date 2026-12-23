@@ -8,14 +8,16 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use anyhow::Result;
+use tilee_disk::{dir_is_real, expect_real_dir, make_real_dirs, regular_file, sha256, unless_gone};
 
-use crate::disk::{self, dir_is_real, expect_real_dir, make_real_dirs, regular_file, sha256, unless_gone};
-use crate::{LEFTOVER, Tidied, UNSHARED, Views, checked, record};
+use crate::{Tidied, UNSHARED, Views, checked, record};
 
 const UNFINISHED: &str = ".tmp-";
+/// What an interrupted sharing left goes once it is this old: a younger one may be one still going.
+const LEFTOVER: Duration = Duration::from_secs(10 * 60);
 
 /// What [`Views::sweep`] did on one shelf.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -44,10 +46,10 @@ impl Views {
         if !dir_is_real(&shelf) {
             return Ok(done);
         }
-        for name in disk::names(&shelf)? {
+        for name in tilee_disk::names(&shelf)? {
             let file = shelf.join(&name);
             if name.starts_with(UNFINISHED) {
-                done.leftovers += u32::from(disk::remove_if_older(&file, SystemTime::now() - LEFTOVER)?);
+                done.leftovers += u32::from(tilee_disk::remove_if_older(&file, SystemTime::now() - LEFTOVER)?);
             } else if let Some(bytes) = remove_unused(&file)? {
                 done.removed += 1;
                 done.removed_bytes += bytes;
@@ -78,7 +80,7 @@ impl Views {
         let shelf = sha256.get(..2)?;
         let (file, meta) = regular_file(&self.data, &format!("snapshots/blobs/{shelf}/{sha256}"))?;
         let bytes = fs::read(file).ok().filter(|bytes| bytes.len() as u64 == meta.len())?;
-        (disk::sha256(&bytes) == sha256).then(|| String::from_utf8(bytes).ok())?
+        (tilee_disk::sha256(&bytes) == sha256).then(|| String::from_utf8(bytes).ok())?
     }
 
     /// Gives every file of a view one place on the disk with the store's equal copy. What the store has
@@ -169,7 +171,7 @@ mod tests {
     use super::*;
     use crate::{File, Head, View};
 
-    fn views(data: &Path, link: disk::Link) -> Views {
+    fn views(data: &Path, link: crate::Link) -> Views {
         Views { data: data.to_owned(), link }
     }
 
@@ -201,8 +203,8 @@ mod tests {
         assert_eq!(views.cannot_share().unwrap(), None, "nobody has a board yet");
         put(&views, "ann");
         assert_eq!(views.cannot_share().unwrap(), None);
-        assert_eq!(disk::names(&data.path().join("users")).unwrap(), ["ann"]);
-        assert_eq!(disk::names(&views.blobs()).unwrap(), [""; 0]);
+        assert_eq!(tilee_disk::names(&data.path().join("users")).unwrap(), ["ann"]);
+        assert_eq!(tilee_disk::names(&views.blobs()).unwrap(), [""; 0]);
     }
 
     #[test]

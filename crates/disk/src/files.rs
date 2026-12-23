@@ -5,12 +5,10 @@ use std::io::{self, ErrorKind, Write as _};
 use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, anyhow, bail};
 use aws_lc_rs::digest::{SHA256, digest};
 
-/// How a file gets a second name.
-pub type Link = fn(&Path, &Path) -> io::Result<()>;
-
+/// The hex of a SHA-256.
 pub fn sha256(bytes: &[u8]) -> String {
     digest(&SHA256, bytes).as_ref().iter().map(|byte| format!("{byte:02x}")).collect()
 }
@@ -19,6 +17,12 @@ pub fn sha256(bytes: &[u8]) -> String {
 pub fn below(root: &Path, path: &str) -> Option<PathBuf> {
     let plain = !path.is_empty() && Path::new(path).components().all(|part| matches!(part, Component::Normal(_)));
     plain.then(|| root.join(path))
+}
+
+/// An account's folder in the hub's data folder.
+pub fn account_folder(data: &Path, account: &str) -> Result<PathBuf> {
+    let one_name = !account.starts_with('.') && !account.contains('/');
+    below(&data.join("users"), account).filter(|_| one_name).ok_or_else(|| anyhow!("{account:?} is no account"))
 }
 
 pub fn dir_is_real(dir: &Path) -> bool {

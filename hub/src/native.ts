@@ -6,16 +6,25 @@ import { createRequire } from 'node:module';
 
 /** Everything the addon offers, part by part. */
 export interface Native {
-  Views: new (dataDir: string) => Views;
+  Views: new (dataDir: string) => NativeViews;
   /** What a view takes on the disk with its record, before it is written. */
   viewSize(head: ViewHead, files: readonly { path: string; bytes: number }[]): number;
+  Sites: new (dataDir: string) => NativeSites;
+}
+
+/** Something an account's folder holds, written whole beside what it replaces and seen by nobody yet. */
+export interface Written {
+  /** Swaps it in before it returns; the promise ends once what it replaced is removed. */
+  putInPlace(): Promise<void>;
+  /** Removes it. */
+  discard(): Promise<void>;
 }
 
 /**
  * The files of every board on the disk (crates/views): an account's two views, `draft` and `published`,
  * and one copy of what boards have in common. The calls for one account come one after another.
  */
-export interface Views {
+export interface NativeViews {
   /** Writes a view beside the one in use; nobody sees it before `putInPlace`. */
   write(account: string, view: string, head: ViewHead, files: readonly { path: string; text: string }[]): Promise<NewView>;
   /** A view, each of its files checked; null when there is none. */
@@ -42,12 +51,8 @@ export interface ViewHead {
 }
 
 /** A view that is written whole. */
-export interface NewView {
+export interface NewView extends Written {
   files(): { path: string; sha256: string; bytes: number }[];
-  /** Swaps it in before it returns; the promise ends once the view it replaced is removed. */
-  putInPlace(): Promise<void>;
-  /** Removes it. */
-  discard(): Promise<void>;
 }
 
 export interface StoredView {
@@ -58,6 +63,37 @@ export interface StoredView {
   files: { path: string; sha256: string; bytes: number; text?: string }[];
   /** What the folder has in the place of a record of its files; they are then not read. */
   unrecorded?: string;
+}
+
+/**
+ * The files of the sites that workspaces publish (crates/sites), each site in one of an account's two
+ * views. What a site is, is JSON; sites.ts has its type. The calls that write in one view of an account
+ * come one after another.
+ */
+export interface NativeSites {
+  names(account: string, view: string): Promise<string[]>;
+  /** What the site is; null when there is none. */
+  index(account: string, view: string, name: string): Promise<string | null>;
+  /** A file of the site as it is now, and the tag of what it holds; null when there is none. */
+  file(account: string, view: string, name: string, path: string): Promise<{ bytes: Buffer; tag: string } | null>;
+  /** Writes a site beside the one in use; nobody sees it before `putInPlace`. */
+  write(account: string, view: string, name: string, head: SiteHead, files: readonly { path: string; bytes: Uint8Array }[]): Promise<NewSite>;
+  /** Whether there was one. */
+  remove(account: string, view: string, name: string): Promise<boolean>;
+}
+
+/** What is recorded with a site's files. */
+export interface SiteHead {
+  commit: string | undefined;
+  hash: string;
+  /** As JSON. */
+  manifest: string;
+  uploadedAt: string;
+}
+
+/** A site that is written whole. */
+export interface NewSite extends Written {
+  index(): string;
 }
 
 function load(): Native {

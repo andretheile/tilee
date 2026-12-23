@@ -16,29 +16,28 @@
 //! Those for different accounts, and [`Views::sweep`] beside all of them, may come at once and from
 //! several processes.
 
-mod disk;
 mod record;
 mod store;
 
 use std::collections::HashMap;
 use std::fmt;
 use std::fs;
-use std::io::{self, ErrorKind};
+use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
 
-use anyhow::{Context, Result, anyhow, bail};
-use tempfile::TempDir;
+use anyhow::{Context, Result};
+use tilee_disk::{NewFolder, Place, account_folder, below, dir_is_real, make_real_dirs, regular_file, sha256, write_new};
 
-use disk::{Link, below, dir_is_real, make_real_dirs, regular_file, sha256};
 use record::RECORD;
 pub use record::{Head, Recorded, size_on_disk};
 pub use store::Swept;
+pub use tilee_disk::Replaced;
 
 /// In a view that was written with files its account did not have yet: they may have an equal in the store.
 const UNSHARED: &str = ".unshared";
-/// What an interrupted write left goes once it is this old: a younger one may be a write still going.
-const LEFTOVER: Duration = Duration::from_secs(10 * 60);
+
+/// How a file gets a second name.
+type Link = fn(&Path, &Path) -> io::Result<()>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum View {
@@ -120,7 +119,7 @@ impl Views {
     pub fn write(&self, account: &str, view: View, head: &Head, files: &[File]) -> Result<NewView> {
         let home = self.home(account)?;
         make_real_dirs(&self.data, &home)?;
-        let folder = tempfile::Builder::new().prefix(&format!(".incoming-{view}-")).tempdir_in(&home)?;
+        let folder = Place::new(&home, view.name()).begin()?;
         let mut copies = self.own_files(&home);
         let mut recorded = Vec::with_capacity(files.len());
         let mut wrote = false;
@@ -132,26 +131,27 @@ impl Views {
             let sha256 = sha256(text.as_bytes());
             let linked = copies.get(&sha256).is_some_and(|copy| self.link_equal(copy, text.as_bytes(), &target));
             if !linked {
-                disk::write_new(&target, text.as_bytes(), false).with_context(|| path.clone())?;
+                write_new(&target, text.as_bytes(), false).with_context(|| path.clone())?;
                 wrote = true;
             }
             recorded.push((path.clone(), Recorded { sha256: sha256.clone(), bytes: text.len() as u64 }));
             copies.insert(sha256, target);
         }
         if wrote {
-            disk::write_new(&folder.path().join(UNSHARED), b"", false)?;
+            write_new(&folder.path().join(UNSHARED), b"", false)?;
         }
         // The record is on the disk before the swap: it is what finds a file that a power cut damaged.
         let text = record::text(head, recorded.iter().map(|(path, file)| (path.as_str(), file)))?;
-        disk::write_new(&folder.path().join(RECORD), text.as_bytes(), true)?;
-        Ok(NewView { folder, place: home.join(view.name()), files: recorded })
+        write_new(&folder.path().join(RECORD), text.as_bytes(), true)?;
+        Ok(NewView { folder, files: recorded })
     }
 
     /// A view, each of its files checked. None when there is none.
     pub fn read(&self, account: &str, view: View) -> Result<Option<Stored>> {
         let home = self.home(account)?;
-        let folder = home.join(view.name());
-        bring_back(&home, view, &folder);
+        let place = Place::new(home, view.name());
+        place.bring_back();
+        let folder = place.folder();
         if !dir_is_real(&folder) {
             return Ok(None);
         }
@@ -175,7 +175,7 @@ impl Views {
 
     /// Every account with a folder.
     pub fn accounts(&self) -> Result<Vec<String>> {
-        let names = disk::names(&self.data.join("users"))?;
+        let names = tilee_disk::names(&self.data.join("users"))?;
         Ok(names.into_iter().filter(|name| !name.starts_with('.')).collect())
     }
 
@@ -185,7 +185,7 @@ impl Views {
         let home = self.home(account)?;
         let mut done = Tidied::default();
         for view in View::BOTH {
-            done.leftovers += remove_leftovers(&home, view)?;
+            done.leftovers += Place::new(&home, view.name()).remove_leftovers()?;
         }
         // Both views, though one may be marked alone: the other can have the same copies.
         if share && View::BOTH.iter().any(|view| home.join(view.name()).join(UNSHARED).exists()) {
@@ -197,11 +197,7 @@ impl Views {
     }
 
     fn home(&self, account: &str) -> Result<PathBuf> {
-        if account.starts_with('.') || account.contains('/') {
-            bail!("{account:?} is no account");
-        }
-        let home = below(&self.data.join("users"), account).ok_or_else(|| anyhow!("{account:?} is no account"))?;
-        Ok(home.join("snapshots"))
+        Ok(account_folder(&self.data, account)?.join("snapshots"))
     }
 
     /// What the account has already, by its hash.
@@ -225,8 +221,7 @@ impl Views {
 
 /// A view that is written whole and that nobody sees yet.
 pub struct NewView {
-    folder: TempDir,
-    place: PathBuf,
+    folder: NewFolder,
     files: Vec<(String, Recorded)>,
 }
 
@@ -238,32 +233,7 @@ impl NewView {
     /// Puts it in the place of the one in use: two renames and nothing else, so that a caller can do it in
     /// the same step as its last look at whether the account still stands.
     pub fn put_in_place(self) -> io::Result<Replaced> {
-        let name = self.folder.path().file_name().unwrap_or_default().to_string_lossy().replacen(".incoming-", ".old-", 1);
-        let aside = self.folder.path().with_file_name(name);
-        let replaces = match fs::rename(&self.place, &aside) {
-            Ok(()) => true,
-            Err(error) if error.kind() == ErrorKind::NotFound => false,
-            Err(error) => return Err(error),
-        };
-        if let Err(error) = fs::rename(self.folder.path(), &self.place) {
-            if replaces {
-                fs::rename(&aside, &self.place)?;
-            }
-            return Err(error);
-        }
-        // Its old name is nobody's to remove any more.
-        let _ = self.folder.keep();
-        Ok(Replaced(replaces.then_some(aside)))
-    }
-}
-
-/// The folder that a new view took the place of.
-#[must_use = "it stays on the disk until it is removed"]
-pub struct Replaced(Option<PathBuf>);
-
-impl Replaced {
-    pub fn remove(self) -> io::Result<()> {
-        self.0.map_or(Ok(()), fs::remove_dir_all)
+        self.folder.put_in_place()
     }
 }
 
@@ -275,34 +245,4 @@ fn checked(folder: &Path, path: &str, recorded: &Recorded) -> Option<String> {
     }
     let bytes = fs::read(file).ok()?;
     (sha256(&bytes) == recorded.sha256).then(|| String::from_utf8(bytes).ok())?
-}
-
-/// The names in `home` that a write of `view` made beside it, by how they begin.
-fn beside(home: &Path, view: View, kind: &str) -> io::Result<Vec<PathBuf>> {
-    let prefix = format!(".{kind}-{view}-");
-    Ok(disk::names(home)?.into_iter().filter(|name| name.starts_with(&prefix)).map(|name| home.join(name)).collect())
-}
-
-/// A crash between the two renames of a swap leaves no view, and the old one beside its place.
-fn bring_back(home: &Path, view: View, folder: &Path) {
-    if fs::symlink_metadata(folder).is_ok() {
-        return;
-    }
-    if let Some(old) = beside(home, view, "old").unwrap_or_default().pop() {
-        // Another process may have been first.
-        let _ = fs::rename(old, folder);
-    }
-}
-
-fn remove_leftovers(home: &Path, view: View) -> Result<u32> {
-    let mut leftovers = beside(home, view, "incoming")?;
-    // An old view without its successor is what bring_back needs.
-    if home.join(view.name()).exists() {
-        leftovers.extend(beside(home, view, "old")?);
-    }
-    let mut removed = 0;
-    for folder in leftovers {
-        removed += u32::from(disk::remove_if_older(&folder, SystemTime::now() - LEFTOVER)?);
-    }
-    Ok(removed)
 }

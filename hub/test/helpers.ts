@@ -240,3 +240,9 @@ export const storedCopyOf = (dataDir: string, text: string): string => path.join
 
 /** The upload with one more file that no disk takes (its name is too long), so that writing it fails after the others. */
 export const unwritable = (upload: CheckedUpload): CheckedUpload => ({ ...upload, files: [...upload.files, [`widgets/${'x'.repeat(300)}/index.html`, '']] });
+
+/** The body of a site's upload, as the runner makes it. */
+export function siteUploadBody(upload: { commit: string | null; hash: string; manifestText: string; files: { path: string; bytes: Uint8Array }[] }): Buffer {
+  const header = JSON.stringify({ version: 1, commit: upload.commit ?? '', hash: upload.hash, site: upload.manifestText, files: upload.files.map((f) => ({ path: f.path, size: f.bytes.length })) });
+  return Buffer.concat([Buffer.from(`${header}\n`), ...upload.files.map((f) => Buffer.from(f.bytes))]);
+}

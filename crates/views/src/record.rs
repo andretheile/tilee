@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use serde_json::value::RawValue;
 
-use crate::disk::{below, regular_file};
+use tilee_disk::{below, regular_file};
 
 pub const RECORD: &str = ".snapshot.json";
 /// The hex of a SHA-256.

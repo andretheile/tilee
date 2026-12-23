@@ -10,9 +10,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { hashSecret } from '../src/secrets.ts';
-import { siteUploadBody } from '../src/sites.ts';
 import type { MadeSourceResponse, SourcesResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, removeTempDirs, siteUploadBody, type EventStream, waitFor } from './helpers.ts';
 import { BASE, createWorld, type World } from './world.ts';
 
 const WIDGETS = 'http://localhost:4401';

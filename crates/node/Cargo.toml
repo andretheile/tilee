@@ -16,6 +16,8 @@ doctest = false
 anyhow.workspace = true
 napi = { version = "3", default-features = false, features = ["napi9", "dyn-symbols"] }
 napi-derive = { version = "3", default-features = false }
+tilee-disk.workspace = true
+tilee-sites = { path = "../sites" }
 tilee-views = { path = "../views" }
 
 [build-dependencies]

@@ -11,6 +11,7 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { Written } from './native.ts';
 
 const checks = new Map<string, Set<(user: string) => boolean>>();
 
@@ -50,6 +51,28 @@ export class AccountGone extends Error {
 
 export function assertAccountStands(dataDir: string, user: string): void {
   if (!accountStands(dataDir, user)) throw new AccountGone(user);
+}
+
+/**
+ * Puts what was written for an account in its place. The account is asked for again in the very step
+ * that swaps, so that nothing of a deleted one comes back; `before` runs right before it, when all is on
+ * the disk and nothing is seen yet. When either says no, what was written is removed and nothing changed.
+ */
+export async function putInPlace(dataDir: string, user: string, written: Written, log: (line: string) => void, before?: () => void): Promise<void> {
+  let replacedGone: Promise<void>;
+  try {
+    before?.();
+    if (!accountStands(dataDir, user)) {
+      await fs.promises.rm(path.join(dataDir, 'users', user), { recursive: true, force: true });
+      throw new AccountGone(user);
+    }
+    replacedGone = written.putInPlace();
+  } catch (error) {
+    await written.discard();
+    throw error;
+  }
+  // The new one stands whether or not the old one can be removed; that is tried again later.
+  await replacedGone.catch((error: Error) => log(`account.replaced-left @${user}: ${error.message}`));
 }
 
 /** The parts of the data folder that hold a folder per account. */

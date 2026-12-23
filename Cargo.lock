@@ -571,6 +571,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-disk"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aws-lc-rs",
+ "tempfile",
+]
+
+[[package]]
 name = "tilee-link"
 version = "0.1.0"
 dependencies = [
@@ -597,7 +606,22 @@ dependencies = [
  "napi",
  "napi-build",
  "napi-derive",
+ "tilee-disk",
+ "tilee-sites",
  "tilee-views",
+]
+
+[[package]]
+name = "tilee-sites"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aws-lc-rs",
+ "base64",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tilee-disk",
 ]
 
 [[package]]
@@ -605,10 +629,10 @@ name = "tilee-views"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "aws-lc-rs",
  "serde",
  "serde_json",
  "tempfile",
+ "tilee-disk",
 ]
 
 [[package]]

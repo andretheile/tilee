@@ -14,9 +14,8 @@ import { PUBLISH_SITE_BODY_MAX_BYTES } from '../src/publish-api.ts';
 import type { HubConfig } from '../src/config.ts';
 import type { HubOptions } from '../src/hub.ts';
 import { sessionCookieName } from '../src/auth.ts';
-import { siteUploadBody } from '../src/sites.ts';
 import type { MadeSourceResponse, SourcesResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, removeTempDirs, siteUploadBody, type EventStream, waitFor } from './helpers.ts';
 import { BASE, createWorld, type World } from './world.ts';
 
 const MB = 1024 * 1024;

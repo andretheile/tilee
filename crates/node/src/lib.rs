@@ -10,5 +10,6 @@
 // A test build leaves out what registers the functions with Node, and nothing else calls them.
 #![cfg_attr(test, allow(dead_code))]
 
+mod sites;
 mod views;
 mod work;

@@ -297,7 +297,7 @@ function relativePath(rest: string, entry: string): string | null {
 async function serve(c: Context, ctx: HubContext, s: Serving): Promise<Response> {
   const server = ctx.server as ServerParts;
   const rel = relativePath(s.rest, s.index.manifest.entry);
-  const file = rel === null ? null : await server.sites.store.file(s.user, s.view, s.name, rel, s.index);
+  const file = rel === null ? null : await server.sites.store.file(s.user, s.view, s.index, rel);
   if (!file) return notFound(c, ctx.config);
   siteHeaders(c, ctx.config, s);
   const tag = `"${file.tag}"`;

@@ -13,12 +13,10 @@
 
 import { oneLine } from '@tilee/rules/text';
 import { createHash } from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { AccountGone, accountStands, assertAccountStands } from './account-stands.ts';
+import { assertAccountStands, putInPlace } from './account-stands.ts';
 import { USER_ID_PATTERN } from './config.ts';
-import { native, type StoredView, type ViewHead, type Views } from './native.ts';
+import { native, type NativeViews, type StoredView, type ViewHead } from './native.ts';
 import { problemOf, say } from './said.ts';
 import { BOARD_MAX_WIDGETS, BOARD_VIEWS, type BoardView, type Problem } from './shared/types.ts';
 import { isPlainObject } from './validate.ts';
@@ -368,7 +366,7 @@ const keyOf = (user: string, view: BoardView): string => `${user}/${view}`;
 
 export class SnapshotStore {
   readonly #dataDir: string;
-  readonly #views: Views;
+  readonly #views: NativeViews;
   readonly #cache = new Map<string, CacheEntry>();
   readonly #pages = new Map<string, SharedPage>();
   /** Keys held in memory for a check at the moment of a write (hold), with how many hold each. */
@@ -708,21 +706,7 @@ export class SnapshotStore {
     assertAccountStands(this.#dataDir, user);
     const next = await this.#views.write(user, view, headOf(upload, uploadedAt), upload.files.map(([rel, text]) => ({ path: rel, text })));
     const files = new Map(next.files().map(({ path: rel, sha256, bytes }) => [rel, { sha256, bytes }]));
-    let replacedGone: Promise<void>;
-    try {
-      beforeSwap?.();
-      // Asked again in the step that swaps, so that nothing of a deleted account is put in place.
-      if (!accountStands(this.#dataDir, user)) {
-        await fs.rm(path.join(this.#dataDir, 'users', user), { recursive: true, force: true });
-        throw new AccountGone(user);
-      }
-      replacedGone = next.putInPlace();
-    } catch (error) {
-      await next.discard();
-      throw error;
-    }
-    // The new view stands whether or not the old one can be removed; the collector tries that again.
-    await replacedGone.catch((error: Error) => this.#log(`snapshots.replaced-left @${user} ${view}: ${error.message}`));
+    await putInPlace(this.#dataDir, user, next, this.#log, beforeSwap);
     return files;
   }
 
