@@ -44,6 +44,7 @@ import fs from 'node:fs';
 import { moveAside, writeFileAtomic } from './atomic.ts';
 import { truncate } from './agents/common.ts';
 import type { Adapter, AgentName, AgentState, ErrorKind, LoginState, RunCommand } from './agents/types.ts';
+import { STAY_SIGNED_IN, type StaySignedIn } from '@tilee/rules/agent-words';
 import { AGENT_NAMES, isAgentName } from './agents/types.ts';
 import { DETAIL_MAX } from './agents-report.ts';
 import { AGENT_USER } from './exec.ts';
@@ -100,9 +101,6 @@ export const DEFAULT_ACCESS_TIMINGS: AccessTimings = {
   runWaitMs: 10_000,
 };
 
-/** "Stay signed in": always, or for this many hours. */
-type StaySignedIn = 'always' | 1 | 4 | 12 | 24;
-const STAY_SIGNED_IN: readonly StaySignedIn[] = ['always', 1, 4, 12, 24];
 const HOUR_MS = 3_600_000;
 
 /** What the hub says about one agent (`GET /api/workspace/agent-access`). */

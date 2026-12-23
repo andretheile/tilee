@@ -52,6 +52,7 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import type { Adapter, AgentName, SeparationPoint, ToolUse } from './agents/types.ts';
 import { SEPARATION_POINTS, isAgentName } from './agents/types.ts';
+import { RUN_TOKEN_PATTERN } from '@tilee/rules/agent-words';
 import type { Chat, CheckRunResult } from './chat.ts';
 import { AGENT_USER, pythonCommand, type Exec } from './exec.ts';
 import type { TriggerResult } from './hub.ts';
@@ -143,7 +144,6 @@ const CHECK_FOLDER_PREFIX = 'board-check-';
 const linksIn = (folder: string) => ({ login: path.join(folder, 'login'), above: path.join(folder, 'above'), canary: path.join(folder, 'canary'), canaryPng: path.join(folder, 'canary-png') });
 
 const CHECK_ID = /^[A-Za-z0-9_-]{1,64}$/;
-const RUN_TOKEN = /^br_[A-Za-z0-9_-]{43}$/;
 /** What a user name looks like; a result file's other text is said to be something else. */
 export const USER_NAME = /^[a-z_][a-z0-9_-]{0,31}$/;
 /**
@@ -497,7 +497,7 @@ export class AgentChecks {
     const tokens = trigger.runTokens && typeof trigger.runTokens === 'object' ? (trigger.runTokens as Record<string, unknown>) : {};
     if (typeof check !== 'string' || !CHECK_ID.test(check)) return { ok: false, message: 'agent-check needs a valid "check"' };
     if (!isAgentName(agent)) return { ok: false, message: `unknown agent "${String(agent).slice(0, 40)}"` };
-    if (typeof tokens.builder !== 'string' || !RUN_TOKEN.test(tokens.builder) || typeof tokens.assistant !== 'string' || !RUN_TOKEN.test(tokens.assistant)) {
+    if (typeof tokens.builder !== 'string' || !RUN_TOKEN_PATTERN.test(tokens.builder) || typeof tokens.assistant !== 'string' || !RUN_TOKEN_PATTERN.test(tokens.assistant)) {
       return { ok: false, message: 'agent-check needs "runTokens" with a run token for the builder\'s and for the assistant\'s kind' };
     }
     if (trigger.probe !== undefined && !probeAddress(trigger.probe)) return { ok: false, message: 'agent-check has a "probe" that is not an http or https address' };

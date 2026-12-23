@@ -14,6 +14,7 @@ import { WIDGET_NAME_PATTERN } from './shared/types.ts';
 import type { AgentName, TriggerOutcome, Said } from './shared/types.ts';
 import type { DirectTrigger, TriggerRequest, TriggerType } from './shared/triggers.ts';
 import { reported, say, type Sentence } from './said.ts';
+import type { Ability } from '@tilee/rules/abilities';
 import type { TileFacts } from '@tilee/rules/taken';
 
 export type { DirectTrigger, RunNotes } from './shared/triggers.ts';
@@ -100,8 +101,8 @@ function idsForOutcome(record: TriggerRecord): Omit<TriggerIds, 'run' | 'check' 
 interface Connection {
   send(trigger: Trigger | DirectTrigger): void;
   close(): void;
-  /** What the runner said it knows when it connected (`x-board-knows`), such as `folders`. */
-  knows?: ReadonlySet<string>;
+  /** What the runner said it knows when it connected (rules/abilities.ts). */
+  knows?: ReadonlySet<Ability>;
 }
 
 interface Pending {
@@ -144,7 +145,7 @@ export class TriggerHub {
   }
 
   /** Whether the user's connected runner said it knows `ability`; false without a runner. */
-  knows(user: string, ability: string): boolean {
+  knows(user: string, ability: Ability): boolean {
     return this.#connections.get(user)?.knows?.has(ability) ?? false;
   }
 

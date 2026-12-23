@@ -21,6 +21,7 @@
 // POST /api/workspace/assistant-answers/:id) with what the database says of it, for the person's
 // question. Everything here comes from the hub or from board-db and is checked for its shape.
 
+import { ASSISTANT_DB_PRIVILEGES } from '@tilee/rules/agent-words';
 import type { Database } from './db.ts';
 import type { AssistantTable } from './db.ts';
 import type { TriggerResult } from './hub.ts';
@@ -28,7 +29,6 @@ import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 
 const TABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
-const RIGHTS = ['insert', 'update', 'delete'] as const;
 const MAX_TABLES = 200;
 const REASONS = new Set(['invalid', 'gone', 'changed', 'not_a_table', 'has_rule', 'has_children', 'cascade', 'no_database', 'database_starting', 'over_allowance', 'failed']);
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -61,11 +61,11 @@ function parseList(raw: unknown): AssistantTable[] | string {
     const { table, oid, privileges, shape } = item as Record<string, unknown>;
     if (typeof table !== 'string' || !TABLE_NAME.test(table)) return 'a grant names a table of letters, digits and underscores';
     if (typeof oid !== 'number' || !Number.isSafeInteger(oid) || oid <= 0 || oid >= 2 ** 32) return `the grant for ${table} has no identity`;
-    if (!Array.isArray(privileges) || privileges.length === 0 || privileges.some((p) => !(RIGHTS as readonly unknown[]).includes(p))) return `the grant for ${table} names insert, update or delete`;
+    if (!Array.isArray(privileges) || privileges.length === 0 || privileges.some((p) => !(ASSISTANT_DB_PRIVILEGES as readonly unknown[]).includes(p))) return `the grant for ${table} names insert, update or delete`;
     if (typeof shape !== 'string' || !/^[0-9a-f]{64}$/.test(shape)) return `the grant for ${table} names no columns`;
     if (seen.has(table)) return `${table} is named twice`;
     seen.add(table);
-    out.push({ table, oid, privileges: RIGHTS.filter((r) => privileges.includes(r)), shape });
+    out.push({ table, oid, privileges: ASSISTANT_DB_PRIVILEGES.filter((r) => privileges.includes(r)), shape });
   }
   return out;
 }

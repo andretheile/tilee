@@ -6,6 +6,7 @@ import type { AgentState, ErrorKind } from './agents/types.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 import { WIDGET_NAME } from './limits.ts';
+import { abilitiesHeader, type Ability } from '@tilee/rules/abilities';
 import type { HistoryBody } from './widget-history.ts';
 import type { PublicJwk } from './login-crypto.ts';
 import type { Snapshot } from './snapshot.ts';
@@ -218,7 +219,7 @@ export class HubClient {
   handover: string | null = null;
 
   /** What this runner knows, said when it connects (`X-Board-Knows`): the hub asks nothing else of one that does not say it. */
-  readonly knows = new Set(['folders', 'memory', 'notes', 'notes-entries', 'notes-look']);
+  readonly knows = new Set<Ability>(['folders', 'memory', 'notes', 'notes-entries', 'notes-look']);
 
   /**
    * The board the hub holds for this workspace to take over, or null when there is none
@@ -512,7 +513,7 @@ export class HubClient {
 
   /** The trigger stream: the workspace's, or with `route` a connector's (/api/connector/triggers). */
   openTriggers(signal: AbortSignal, route = '/api/workspace/triggers'): Promise<Response> {
-    return this.send('GET', route, { headers: { ...this.headers(undefined, 'text/event-stream'), 'x-board-knows': [...this.knows].join(', ') }, signal });
+    return this.send('GET', route, { headers: { ...this.headers(undefined, 'text/event-stream'), 'x-board-knows': abilitiesHeader(this.knows) }, signal });
   }
 }
 

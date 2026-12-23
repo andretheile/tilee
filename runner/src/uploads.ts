@@ -24,13 +24,10 @@ import { plainSpawn, pythonCommand, type Spawner } from './exec.ts';
 import { HubError, HubUnreachable } from './hub.ts';
 import type { Logger } from './log.ts';
 import { HUB_ID } from './limits.ts';
+import { UPLOAD_MAX_BYTES, UPLOADS_PER_MESSAGE } from '@tilee/rules/passed-files';
 import { errorText } from './log.ts';
 import { formatBytes } from './usage.ts';
 
-/** At most this many bytes per file, whatever the hub says its size is. */
-const UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
-/** At most this many files per message. */
-const UPLOADS_PER_MESSAGE = 5;
 const UPLOAD_NAME_CHARS = 100;
 /** What the file system needs on top of the 100 characters (a name has at most 255 bytes there). */
 const UPLOAD_NAME_BYTES = 240;

@@ -5,28 +5,24 @@
 // judges it by its own list of faults and makes an entry of exactly those bytes when the owner
 // offers it.
 //
-// What goes up is only the files a prepared copy may have (OFFER_FILE), each within its limits, and
+// What goes up is only the files a prepared copy may have (ENTRY_FILE_PATTERN), each within its limits, and
 // never the value of a secret: a file that holds one goes up with the value replaced by the secret's
 // name, and with a fault that names the secret and the line, so that it can never be offered as it
 // is (the hub never sees a value). Everything else in the folder is named as a fault and left out.
 
 import { createHash } from 'node:crypto';
+import { ENTRY_FILE_PATTERN, OFFERS_MAX, TAKE_FILE_MAX_BYTES, TAKE_TOTAL_MAX_BYTES } from '@tilee/rules/board-rules';
 import type { Git } from './git.ts';
 import { WIDGET_NAME } from './limits.ts';
 import type { RepoFiles } from './repo-files.ts';
 
-/**
- * The names a prepared copy may have: a job.* script too, which the hub takes only beside a project
- * of packages of the owner's record (the runner cannot judge that, and does not), and playbook.md, the
- * tile's instructions for the assistant, which the hub judges by the form of a playbook.
- */
-const OFFER_FILE = /^(?:index\.html|widget\.json|example\.json|playbook\.md|(?:refresh|connect|job)\.[a-z0-9]{1,8})$/;
-/** A file of more than 256 KB is a fault. */
-export const OFFER_FILE_MAX_BYTES = 256 * 1024;
-/** All files of a copy together, at most 512 KB. */
-export const OFFER_TOTAL_MAX_BYTES = 512 * 1024;
+// Of the names a copy may have (ENTRY_FILE_PATTERN), the hub takes a job.* script only beside a project of
+// packages of the owner's record (the runner cannot judge that, and does not), and judges playbook.md, the
+// tile's instructions for the assistant, by the form of a playbook.
+// A larger file, or a larger copy, is a fault: nobody could take it.
+export { TAKE_FILE_MAX_BYTES as OFFER_FILE_MAX_BYTES, TAKE_TOTAL_MAX_BYTES as OFFER_TOTAL_MAX_BYTES };
 /** At most this many prepared copies are uploaded per workspace (the first by name). */
-export const MAX_OFFERS = 50;
+export { OFFERS_MAX as MAX_OFFERS };
 const OFFERS_DIR = 'offers';
 
 type OfferProblemReason = 'not_allowed' | 'too_large' | 'too_large_total' | 'not_text' | 'link' | 'secret_value';
@@ -87,11 +83,11 @@ export function prepareCopy(entries: readonly RawEntry[], secrets: ValueFinder |
       problems.push({ file: entry.name, line: null, reason: 'link' });
       continue;
     }
-    if (entry.kind === 'other' || !OFFER_FILE.test(entry.name)) {
+    if (entry.kind === 'other' || !ENTRY_FILE_PATTERN.test(entry.name)) {
       problems.push({ file: entry.name, line: null, reason: 'not_allowed' });
       continue;
     }
-    if (entry.kind === 'too_large' || (entry.data?.length ?? 0) > OFFER_FILE_MAX_BYTES) {
+    if (entry.kind === 'too_large' || (entry.data?.length ?? 0) > TAKE_FILE_MAX_BYTES) {
       problems.push({ file: entry.name, line: null, reason: 'too_large' });
       continue;
     }
@@ -107,8 +103,8 @@ export function prepareCopy(entries: readonly RawEntry[], secrets: ValueFinder |
     files.push({ path: entry.name, content: found.length > 0 && secrets ? secrets.redactValues(text) : text });
   }
   const total = files.reduce((sum, f) => sum + Buffer.byteLength(f.content), 0);
-  const kept = total > OFFER_TOTAL_MAX_BYTES ? [] : files;
-  if (total > OFFER_TOTAL_MAX_BYTES) problems.push({ file: '.', line: null, reason: 'too_large_total' });
+  const kept = total > TAKE_TOTAL_MAX_BYTES ? [] : files;
+  if (total > TAKE_TOTAL_MAX_BYTES) problems.push({ file: '.', line: null, reason: 'too_large_total' });
   const hash = createHash('sha256').update(JSON.stringify({ files: kept, problems })).digest('hex');
   return { files: kept, problems, hash };
 }
@@ -153,11 +149,11 @@ export async function offersAt(git: Git, commit: string): Promise<{ offers: Map<
       if (item.type === 'blob' && (item.mode === '100644' || item.mode === '100755')) {
         // A name a prepared copy may not have is a fault whatever it holds, and one over the limit too:
         // neither is read.
-        if (!OFFER_FILE.test(item.name)) {
+        if (!ENTRY_FILE_PATTERN.test(item.name)) {
           entries.push({ name: item.name, kind: 'file' });
           continue;
         }
-        if (item.size > OFFER_FILE_MAX_BYTES) {
+        if (item.size > TAKE_FILE_MAX_BYTES) {
           entries.push({ name: item.name, kind: 'too_large' });
           continue;
         }
@@ -188,14 +184,14 @@ export async function offerInFolder(files: RepoFiles, widget: string): Promise<R
   if (!found?.ok || found.type === 'missing') return null;
   if (found.type !== 'dir') return [{ name: '.', kind: found.type === 'link' ? 'link' : 'other' }];
   const listed = await files.list(folder);
-  const reads = listed.filter((e) => e.type === 'file' && OFFER_FILE.test(e.name));
-  const results = await files.batch(reads.map((e) => ({ op: 'read', path: `${folder}/${e.name}`, max: OFFER_FILE_MAX_BYTES })));
+  const reads = listed.filter((e) => e.type === 'file' && ENTRY_FILE_PATTERN.test(e.name));
+  const results = await files.batch(reads.map((e) => ({ op: 'read', path: `${folder}/${e.name}`, max: TAKE_FILE_MAX_BYTES })));
   const byName = new Map(reads.map((e, i) => [e.name, results[i]]));
   return listed.map((e): RawEntry => {
     if (e.type === 'dir') return { name: e.name, kind: 'dir' };
     if (e.type === 'link') return { name: e.name, kind: 'link' };
     if (e.type !== 'file') return { name: e.name, kind: 'other' };
-    if (!OFFER_FILE.test(e.name)) return { name: e.name, kind: 'file' };
+    if (!ENTRY_FILE_PATTERN.test(e.name)) return { name: e.name, kind: 'file' };
     const r = byName.get(e.name);
     if (r && !r.ok && r.code === 'EFBIG') return { name: e.name, kind: 'too_large' };
     if (!r?.ok || r.type !== 'file') return { name: e.name, kind: r?.ok && r.type === 'link' ? 'link' : 'other' };
