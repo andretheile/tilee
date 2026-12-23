@@ -15,13 +15,14 @@
 
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runAdmin, runSleepCommand } from '../src/admin-commands.ts';
 import { submitMessage } from '../src/chat-api.ts';
 import type { HubConfig } from '../src/config.ts';
 import type { HubOptions } from '../src/hub.ts';
 import type { SleepState } from '../src/sleep.ts';
 import type { AccountSettingsResponse, BoardResponse, PostMessageResponse, WorkspaceStatus } from '../src/shared/types.ts';
+import { BusyError } from '../src/workers.ts';
 import { boardFiles, freePort, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 import { StandInProvisioner, type StandInJob } from './stand-in-provisioner.ts';
@@ -306,6 +307,24 @@ describe('falling asleep', () => {
     expect(jobsOf('start', 'carol')).toHaveLength(0);
     // A workspace the server runs has no such field.
     expect(await status('alice')).not.toHaveProperty('ownMachine');
+  });
+});
+
+describe('a round that meets a fault', () => {
+  beforeEach(() => setUp());
+
+  it('goes on with the other accounts, and the hub with the next round: one whose board cannot be read while the workers are busy is looked at again', async () => {
+    const { snapshots } = server();
+    const get = snapshots.get.bind(snapshots);
+    let busy = true;
+    vi.spyOn(snapshots, 'get').mockImplementation((user, view) => (busy && user === 'alice' ? Promise.reject(new BusyError('snapshot-load', 'waiting')) : get(user, view)));
+    await idle();
+    expect(triggers('alice', 'sleep')).toHaveLength(0);
+    await nextTrigger('bob', 'sleep');
+    expect(world.log).toContain('sleep.look-failed accounts=1, the first @alice BusyError');
+    busy = false;
+    await sleep().tick();
+    await nextTrigger('alice', 'sleep');
   });
 });
 
