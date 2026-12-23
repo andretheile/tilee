@@ -33,7 +33,7 @@ import type { EarlierRecord } from './earlier-data.ts';
 import { apiError, bodyMax, readBody } from './http.ts';
 import { writerOf } from './people.ts';
 import { sharedWidget } from './shares.ts';
-import { parseWidgetRef, WIDGET_NAME_PATTERN, type ChatMessage, type ContentsWriter, type EarlierContentsResponse, type PutDataResponse, type RunContents } from './shared/types.ts';
+import { parseWidgetRef, WIDGET_NAME_PATTERN, type ChatMessage, type ContentsWriter, type EarlierContentsResponse, type RunContents } from './shared/types.ts';
 
 const MAX_BODY_BYTES = 16 * 1024;
 
@@ -53,14 +53,14 @@ function isOtherVersion(kept: number | null, now: number | null): boolean {
 /** Writes one of the earlier contents back, if the person may and nothing came between. */
 export async function putBack(ctx: HubContext, c: Context<Env>, write: Omit<DataWrite, 'writer'>, id: number, secondYes: boolean): Promise<Response> {
   const now = await dataVersionOf(ctx, write.owner, write.widget, write.snapshot?.view ?? 'draft');
-  const kept = ctx.store.earlierContents(write.owner, write.widget, id);
+  const kept = await ctx.store.earlierContents(write.owner, write.widget, id);
   if (!kept) return apiError(c, 404, 'not_kept', 'these earlier contents are no longer kept');
   if (!secondYes && isOtherVersion(kept.dataVersion, now)) {
     return apiError(c, 409, 'other_version', 'these contents may have another form than the tile reads now, so it may not show them correctly; send "otherVersion": true to put them back all the same');
   }
   const writer = { ...writerOfRequest(c), putBack: { storedAt: kept.storedAt, dataVersion: kept.dataVersion } };
   const written = await writeValue(ctx, c, { ...write, writer }, JSON.parse(kept.json) as unknown);
-  return written instanceof Response ? written : c.json(written satisfies PutDataResponse);
+  return written instanceof Response ? written : c.json(written.answer);
 }
 
 /**
@@ -77,10 +77,10 @@ export async function undoRun(ctx: HubContext, c: Context<Env>, write: Omit<Data
 const undoes = (write: Pick<DataWrite, 'by' | 'owner'>): string | null => (write.by === write.owner ? null : write.by);
 
 async function undo(ctx: HubContext, c: Context<Env>, write: Omit<DataWrite, 'writer' | 'base'>, run: string, secondYes: boolean): Promise<Response> {
-  const before = ctx.store.beforeRun(write.owner, write.widget, run, undoes(write));
-  if (before === 'none') return apiError(c, 404, 'not_kept', 'nothing is kept of a change by this run');
-  if (before === 'changed') return apiError(c, 409, 'changed', 'the tile was changed again since this run changed it');
-  return putBack(ctx, c, { ...write, base: before.base }, before.id, secondYes);
+  const change = await ctx.store.runChange(write.owner, write.widget, run, undoes(write));
+  if (!change) return apiError(c, 404, 'not_kept', 'nothing is kept of a change by this run');
+  if (!change.undo) return apiError(c, 409, 'changed', 'the tile was changed again since this run changed it');
+  return putBack(ctx, c, { ...write, base: change.undo.base }, change.undo.id, secondYes);
 }
 
 /**
@@ -99,8 +99,8 @@ export async function withStanding(ctx: HubContext, user: string, messages: read
   const standing = async ({ tile, changes }: RunContents, run: string): Promise<RunContents> => {
     if (!(await mayChange(tile))) return { tile, changes, stands: 'gone' };
     const ref = parseWidgetRef(tile);
-    const stands = ref ? ctx.store.runStands(ref.owner, ref.name, run, user) : ctx.store.runStands(user, tile, run, null);
-    return { tile, changes, ...(stands === 'kept' ? {} : { stands }) };
+    const change = await (ref ? ctx.store.runChange(ref.owner, ref.name, run, user) : ctx.store.runChange(user, tile, run, null));
+    return { tile, changes, ...(!change ? { stands: 'gone' } : change.back ? { stands: 'back' } : {}) };
   };
   return Promise.all(
     messages.map(async (message) => {
@@ -138,14 +138,14 @@ export function registerContentsRoutes(app: Hono<Env>, ctx: HubContext, workspac
     if (typeof widget !== 'string') return widget;
     const owner = c.get('user');
     const dataVersion = await dataVersionOf(ctx, owner, widget, 'draft');
-    const present = ctx.store.presentWriter(owner, widget);
+    const { updatedAt, present, earlier } = await ctx.store.history(owner, widget);
     const told = (writer: EarlierRecord['writer']): ContentsWriter => ({ kind: writer.kind, own: !writer.other, by: writerOf(ctx, owner, widget, writer.by).tell });
     const body: EarlierContentsResponse = {
       widget,
-      updatedAt: ctx.store.get(owner, widget)?.updatedAt ?? null,
+      updatedAt,
       dataVersion,
-      present: present && { writer: told(present.writer), replaced: present.change },
-      earlier: ctx.store.earlier(owner, widget).map((kept) => ({
+      present: present && { writer: told(present.writer), replaced: present.replaced },
+      earlier: earlier.map((kept) => ({
         ...kept,
         writer: told(kept.writer),
         otherVersion: isOtherVersion(kept.dataVersion, dataVersion),
@@ -158,7 +158,7 @@ export function registerContentsRoutes(app: Hono<Env>, ctx: HubContext, workspac
   app.delete('/api/widgets/:widget/contents', async (c) => {
     const widget = await ownWidget(c);
     if (typeof widget !== 'string') return widget;
-    return c.json({ deleted: ctx.store.dropEarlier(c.get('user'), widget) });
+    return c.json({ deleted: await ctx.store.dropEarlier(c.get('user'), widget) });
   });
 
   app.post('/api/widgets/:widget/contents/undo', limit, async (c) => {
@@ -201,7 +201,7 @@ export function registerContentsRoutes(app: Hono<Env>, ctx: HubContext, workspac
     const refused = await rightNow(ctx, write);
     if (refused) return refused;
     // Only what is there now, and only when the person's own assistant wrote it.
-    const last = ctx.store.presentWriter(write.owner, write.widget)?.run ?? null;
+    const last = (await ctx.store.history(write.owner, write.widget)).present?.run ?? null;
     if (last === null || !ctx.server?.chat.isAssistantRun(user, last)) {
       return apiError(c, 409, 'not_last', 'the last change of this tile was not made by this assistant, or is not known to be');
     }

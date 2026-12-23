@@ -348,14 +348,15 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
     }
     projectThere = true;
   }
+  // The names whose data the hub still keeps: a copy never gets someone's old data.
+  const avoid = await ctx.store.widgetsWithData(user);
   const trigger = server.triggers.send(user, {
     type: 'library-take',
     entry: id,
     version,
     title,
     name: body.as ?? name,
-    // The names whose data the hub still keeps: a copy never gets someone's old data.
-    avoid: ctx.store.widgetsWithData(user),
+    avoid,
     files: toWrite,
     place: body.place ?? true,
     ...(project ? { project: { name: project.name, lockSha256: project.lockSha256 } } : {}),
@@ -385,7 +386,7 @@ export function failTake(ctx: HubContext, waiting: ProjectTake, sentence: Return
 /** When a take's or an update's project is done, the tile follows, naming it; or the page hears why not. */
 export function finishProjectTakes(parts: TakeParts): void {
   const { ctx, server, projectTakes } = parts;
-  server.projects.onDone((user, request, ok, message) => {
+  server.projects.onDone(async (user, request, ok, message) => {
     const waiting = projectTakes.get(request);
     if (!waiting || waiting.user !== user) return { waited: false };
     projectTakes.delete(request);
@@ -396,6 +397,8 @@ export function finishProjectTakes(parts: TakeParts): void {
       return { waited: true };
     }
     // The project is there: now the tile, naming it, so that the runner checks its own record for it.
+    // The names whose data the hub still keeps, as they are now: a copy never gets old data.
+    const avoid = waiting.update ? [] : await ctx.store.widgetsWithData(user);
     const update = waiting.update;
     const sent = update
       ? server.triggers.send(user, { type: 'library-update', widget: update.widget, entry: waiting.entry, version: waiting.version, base: update.base, files: waiting.files, project: waiting.project, ...waiting.playbook })
@@ -405,7 +408,7 @@ export function finishProjectTakes(parts: TakeParts): void {
           version: waiting.version,
           title: waiting.title,
           name: waiting.name,
-          avoid: ctx.store.widgetsWithData(user),
+          avoid,
           files: waiting.files,
           place: waiting.place,
           project: waiting.project,

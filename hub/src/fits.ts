@@ -317,10 +317,11 @@ export class FitHub {
       if (!found) return { refused: { reason: 'unchecked', detail: `"${tile}" is not on the board; the tiles there are ${listed(board.names)}` } };
       tiles.push(found);
     }
-    const now = this.#now();
     const contents = this.#contents(user);
-    const outcome = checkFit(rule, contents, now, this.#zone(user));
-    const wrong = refusedOf(rule, outcome, contents);
+    await contents.read(tiles);
+    const now = this.#now();
+    const outcome = checkFit(rule, contents.of, now, this.#zone(user));
+    const wrong = refusedOf(rule, outcome, contents.of);
     if (wrong) return { refused: { reason: 'unchecked', detail: wrong } };
     const id = `f_${randomBytes(9).toString('base64url')}`;
     transaction(this.#db, () => {
@@ -330,7 +331,7 @@ export class FitHub {
       this.#db
         .prepare('INSERT INTO fit_rules (id, user_id, rule, tiles, watched, proposed_run, replaces, created_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?)')
         .run(id, user, json, JSON.stringify(tiles), run, replaces, new Date(now).toISOString());
-      this.#held(user, this.#row(user, id)!, tiles, tiles, contents);
+      this.#held(user, this.#row(user, id)!, tiles, tiles, contents.of);
     });
     this.#changedRules(user);
     return { info: this.#info(this.#row(user, id)!) };
@@ -599,11 +600,12 @@ export class FitHub {
       await new Promise((resolve) => setImmediate(resolve));
       const found: (StoredTile | null)[] = [];
       for (const { tile } of reads) found.push(await board.tile(tile));
+      if (!found.includes(null)) await contents.read(reads);
       if (this.#closed) return;
       // From here on without waiting: the rule as it is now, and the contents the person may read now.
       const row = this.#row(user, id);
       if (!row || row.enabled === 0) continue;
-      const after = this.#held(user, row, reads, found, contents);
+      const after = this.#held(user, row, reads, found, contents.of);
       if (!after) continue;
       listChanged = true;
       if (row.watched === 0) continue;
@@ -683,17 +685,20 @@ export class FitHub {
     return { names, tile };
   }
 
-  /** A tile's contents as stored; each is read and parsed once. */
-  #contents(user: string): (tile: string) => unknown {
+  /** Tiles' contents as stored: each is read and parsed once, before a rule is held against it. */
+  #contents(user: string): { read(tiles: readonly Pick<StoredTile, 'tile'>[]): Promise<void>; of(tile: string): unknown } {
     const { store } = this.#options.context();
-    const read = new Map<string, unknown>();
-    return (tile) => {
-      if (!read.has(tile)) {
-        const ref = parseWidgetRef(tile);
-        const stored = ref ? store.get(ref.owner, ref.name) : store.get(user, tile);
-        read.set(tile, stored ? (JSON.parse(stored.json) as unknown) : null);
-      }
-      return read.get(tile);
+    const contents = new Map<string, unknown>();
+    return {
+      read: async (tiles) => {
+        for (const { tile } of tiles) {
+          if (contents.has(tile)) continue;
+          const ref = parseWidgetRef(tile);
+          const stored = await (ref ? store.get(ref.owner, ref.name) : store.get(user, tile));
+          contents.set(tile, stored ? (JSON.parse(stored.json) as unknown) : null);
+        }
+      },
+      of: (tile) => contents.get(tile) ?? null,
     };
   }
 }

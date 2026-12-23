@@ -132,7 +132,7 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!owner || !who || !pages.isOn(owner)) return noPage(c);
     const target = await sharedWidget(ctx, who.visitor, owner, c.req.param('widget') ?? '');
     if (!target) return noPage(c);
-    const stored = hasOwnPage(target.manifest) ? ctx.store.get(owner, target.name) : undefined;
+    const stored = hasOwnPage(target.manifest) ? await ctx.store.get(owner, target.name) : undefined;
     // Who changed it last only for a visitor on one of the owner's lists or a user of the server.
     return c.json(dataBody(ctx, stored, target.named, { owner, widget: target.name }) satisfies DataResponse);
   });

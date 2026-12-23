@@ -11,8 +11,23 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 | `crates/front` | The web front: the program that answers on the hub's two ports, sends the page's own files, passes requests on to the hub and holds the live connections |
 | `crates/link` | The link between the hub and the other machines that workspaces run on. A program, both ends of it in one image (`docker/link.Dockerfile`) |
 | `crates/log` | The log of every Rust program: one line per event, in the form the provisioner and the runner write |
+| `crates/node` | What the hub's Node process loads: one addon, `hub/native/tilee.node`, for all of the hub's parts written in Rust |
 
-`rustup` installs the toolchain that `rust-toolchain.toml` names by itself, with the first `cargo` command in the repository. The hub does not run without the web front, so `pnpm dev`, `pnpm build` and `pnpm test` build it first (`pnpm front`, into `target/release/`, where the hub looks for it in its image too).
+`rustup` installs the toolchain that `rust-toolchain.toml` names by itself, with the first `cargo` command in the repository. The hub needs it, because parts of it are written in Rust: `pnpm dev`, `pnpm build` and `pnpm test` build them first. Nobody needs Rust to work on the page, the runner or the provisioner.
+
+## The hub's parts
+
+The hub is a Node process. In front of it stands a program of its own, the web front (`crates/front`), which the hub starts and which nothing but its sockets connects to it ([architecture](architecture.md)). Everything else in Rust the hub loads, as one addon. There is one for all of them, so that there is one file to build, to carry in the image and to load, and one copy of every library in it.
+
+- **The part itself** is a crate of its own that knows nothing of Node.
+- **Its binding** is one file in `crates/node/src/`, with one class or a few functions that only pass calls on.
+- **Its types** stand in `hub/src/native.ts`, the one place that loads the addon. The rest of the hub imports `native` from there.
+
+`pnpm native` builds the web front, at `target/release/tilee-front`, and the addon, which it puts at `hub/native/tilee.node`; when nothing changed, that takes a moment. The hub's image builds the same two in a stage of its own.
+
+A call that only computes may answer at once. Whatever opens a file or may take longer than about a millisecond answers with a promise, and works on a thread of Rust's: the hub's main thread serves every person on the server.
+
+**A database file is opened by one side only.** Node and Rust each carry a SQLite of their own, and two of them in one process undo each other's file locks. A file that Rust opens is not opened with `node:sqlite` in the same process, in tests neither.
 
 ## Before you propose a change
 
@@ -40,4 +55,4 @@ The check "Rust" of `.github/workflows/test.yml` runs these three. `cargo test -
 
 A program is built in a stage of its Dockerfile from the official Rust image, fixed by digest at the version of `rust-toolchain.toml`: on Alpine for a program that stands alone in an empty image, on Debian for what runs beside Node. Build with `cargo build --release --locked --package <name>`. Leave `rust-toolchain.toml` out of the stage, or `rustup` there fetches the tools for development too. The Dockerfiles build with Docker's classic builder, as every image here ([`docker/README.md`](../docker/README.md#without-the-buildx-plugin)).
 
-**Raising Rust's version** is a commit of its own: `rust-toolchain.toml`, and the version and digest of the Rust images in `docker/`.
+**Raising Rust's version** is a commit of its own: `rust-toolchain.toml`, and the version and digest of the Rust images in `docker/` (["Raising a version"](../docker/README.md#raising-a-version)).

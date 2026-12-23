@@ -2,7 +2,7 @@
 
 ## Getting the tree running
 
-You need macOS or Linux, Node.js 22.22 or later (the images use Node 24), [pnpm](https://pnpm.io/) 10, git, and Rust through [`rustup`](https://rustup.rs/), which fetches the version the repository names by itself. Docker is needed only for the images and for the tests that start containers.
+You need macOS or Linux, Node.js 22.22 or later (the images use Node 24), [pnpm](https://pnpm.io/) 10, [Rust](https://rustup.rs) and git. Parts of the hub are written in Rust ([`docs/rust.md`](docs/rust.md)); `pnpm dev`, `pnpm build` and `pnpm test` build them, the first time in about a minute. Docker is needed only for the images and for the tests that start containers.
 
 ```sh
 pnpm install

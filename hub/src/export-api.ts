@@ -54,7 +54,7 @@ const UNREACHABLE: Record<UnreachableReason, string> = {
 /** A file of the archive, read when its part is made. */
 interface Item {
   path: string;
-  read: () => Uint8Array | null;
+  read: () => Uint8Array | null | Promise<Uint8Array | null>;
   executable: boolean;
 }
 
@@ -153,7 +153,7 @@ export function registerExportRoutes(app: Hono<Env>, ctx: HubContext): void {
       }
       const tiles = [...new Set(files.flatMap((f) => (f.path.startsWith('widgets/') ? [f.path.split('/')[1]!] : [])))].sort();
       const filesBytes = files.reduce((sum, f) => sum + f.bytes.byteLength, 0);
-      const dataBytes = ctx.store.usage(user).used;
+      const dataBytes = (await ctx.store.usage(user)).used;
       if (filesBytes + dataBytes > EXPORT_MAX_BYTES) {
         return apiError(c, 413, 'export_too_large', 'the board holds more than one archive takes (1 GB with its data)');
       }
@@ -180,8 +180,8 @@ export function registerExportRoutes(app: Hono<Env>, ctx: HubContext): void {
         ...tiles.map((tile) => ({
           path: `data/${tile}.json`,
           // Read when its part is made, a row at a time; a tile without data has no file.
-          read: () => {
-            const stored = ctx.store.get(user, tile);
+          read: async () => {
+            const stored = await ctx.store.get(user, tile);
             return stored ? Buffer.from(stored.json, 'utf8') : null;
           },
           executable: false,
@@ -399,7 +399,7 @@ async function* archiveParts(
     return part.records;
   };
   for (const item of items) {
-    const bytes = item.read();
+    const bytes = await item.read();
     if (bytes === null) continue;
     batch.push({ path: `${name}/${item.path}`, bytes, executable: item.executable });
     batchBytes += bytes.byteLength;

@@ -331,7 +331,7 @@ describe('taking a gallery\'s tile with a project', () => {
     expect((await s.w.api('POST', `/api/workspace/triggers/${data.id}/result`, { token: 'bob', body: { ok: true, message: '', widget: 'example-sync' } })).status).toBe(200);
     const outcome = await page.waitFor((e) => e.event === 'trigger' && (e.data as { id?: string }).id === taken.body.trigger);
     expect(outcome.data).toMatchObject({ ok: true, widget: 'example-sync' });
-    expect(s.w.hub.context.store.get('bob', 'example-sync')).toBeNull();
+    expect(await s.w.hub.context.store.get('bob', 'example-sync')).toBeNull();
   });
 
   it('the yes names the hosts shown: a project that gains a host under the same lock and idea version is not set up under the yes to what was shown, and the take answers with what is now so', async () => {

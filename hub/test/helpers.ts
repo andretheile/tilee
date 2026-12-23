@@ -8,7 +8,7 @@ import { LOCAL_USER, type HubConfig } from '../src/config.ts';
 
 export const FIXTURE = fileURLToPath(new URL('./fixtures/workspace', import.meta.url));
 
-/** The web front as `pnpm front` builds it. */
+/** The web front as `pnpm native` builds it. */
 export const FRONT_PROGRAM = fileURLToPath(new URL('../../target/release/tilee-front', import.meta.url));
 
 const created: string[] = [];

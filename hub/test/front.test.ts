@@ -53,7 +53,7 @@ it('a front that ends by itself is started again; its live connections end, and 
 
 it('the hub does not start without the front, and says what is missing', async () => {
   const hub = await made({ frontProgram: '/nowhere/tilee-front' });
-  await expect(hub.start()).rejects.toThrow(/the web front \/nowhere\/tilee-front did not start: .*ENOENT.*"pnpm front" builds it/);
+  await expect(hub.start()).rejects.toThrow(/the web front \/nowhere\/tilee-front did not start: .*ENOENT.*"pnpm native" builds it/);
 });
 
 it('the hub does not start on a port that is taken, and says which', async () => {

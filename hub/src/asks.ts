@@ -52,6 +52,7 @@ import { noticesChanged } from './notice-events.ts';
 import { tilePeople, yesPeople } from './people.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import { sharedWidgetNow } from './shares.ts';
+import type { StoredData } from './store.ts';
 import {
   ASK_ANSWER_MAX,
   ASK_ANSWERS_MAX,
@@ -320,6 +321,7 @@ export class AskHub {
   /** Sends a question the person pressed for. `still` is asked once more at the moment it is kept: whether their sign-in holds. */
   async send(asker: string, ask: NewAsk, still: () => boolean = () => true): Promise<{ ok: true; id: string } | { ok: false; reason: AskRefusal | 'ended' }> {
     const { owner, widget } = ask;
+    const stored = await this.#ctx.store.get(owner, widget);
     const release = await this.#server.snapshots.hold(owner, 'published');
     try {
       if (!still()) return { ok: false, reason: 'ended' };
@@ -342,7 +344,7 @@ export class AskHub {
       if (people.length === 0) return { ok: false, reason: 'nobody_asked' };
       if (people.length > ASK_PEOPLE_MAX) return { ok: false, reason: 'too_many_asked' };
       if (ask.need !== ASK_NEED_ALL && ask.need > people.length) return { ok: false, reason: 'ask_need' };
-      const change = this.#changeOf(prepared ? { ...ask, change: parsed(prepared.change) } : ask);
+      const change = this.#changeOf(prepared ? { ...ask, change: parsed(prepared.change) } : ask, stored);
       if (typeof change === 'string') return { ok: false, reason: change };
       this.#endDue();
       const id = newId('as');
@@ -402,14 +404,13 @@ export class AskHub {
     return { text, answers: answers as string[], until: new Date(until).toISOString() };
   }
 
-  /** The change the question carries, checked, with what stands in its place now; null without one. */
-  #changeOf(ask: Pick<NewAsk, 'owner' | 'widget' | 'change'>): { change: ItemChange; place: PlainValues } | null | 'ask_change' | 'ask_place' {
+  /** The change the question carries, checked, with what stands in its place in the tile's data now; null without one. */
+  #changeOf(ask: Pick<NewAsk, 'owner' | 'widget' | 'change'>, stored: StoredData | null): { change: ItemChange; place: PlainValues } | null | 'ask_change' | 'ask_place' {
     if (ask.change === undefined || ask.change === null) return null;
     const checked = itemChangeOf(ask.change, ASK_WORDS);
     if ('error' in checked) return 'ask_change';
     const { change } = checked;
     if (wordsIn(change).has('$person') && !tilePeople(this.#ctx, ask.owner, ask.widget)) return 'ask_change';
-    const stored = this.#ctx.store.get(ask.owner, ask.widget);
     const data = stored ? (JSON.parse(stored.json) as unknown) : null;
     const place = itemPlace(data, change);
     if (place === null || itemState(data, change) === 'made') return 'ask_place';
@@ -472,6 +473,7 @@ export class AskHub {
     const [owner, widget] = ref ? [ref.owner, ref.name] : [person, ask.widget];
     if (!WIDGET_NAME_PATTERN.test(widget)) return { ok: false, reason: 'not_found' };
     const accounts = this.#server.accounts;
+    const stored = await this.#ctx.store.get(owner, widget);
     const release = await this.#server.snapshots.hold(owner, 'published');
     try {
       if (!still()) return { ok: false, reason: 'ended' };
@@ -488,7 +490,7 @@ export class AskHub {
       if (found.length === 0) return { ok: false, reason: 'nobody_asked' };
       if (found.length > ASK_PEOPLE_MAX) return { ok: false, reason: 'too_many_asked' };
       if (need !== ASK_NEED_ALL && need > found.length) return { ok: false, reason: 'ask_need' };
-      const change = this.#changeOf({ owner, widget, change: ask.change });
+      const change = this.#changeOf({ owner, widget, change: ask.change }, stored);
       if (typeof change === 'string') return { ok: false, reason: change };
       const from = this.#db.prepare("SELECT routine_id, routine_title FROM chat_runs WHERE id = ? AND user_id = ? AND origin = 'routine'").get(run, person) as { routine_id: string | null; routine_title: string | null } | undefined;
       const id = newId('pa');
@@ -506,7 +508,8 @@ export class AskHub {
       });
       if (refused) return { ok: false, reason: refused };
       this.#publish([person], from?.routine_id ? [person] : []);
-      return { ok: true, prepared: this.#preparedView(this.#preparedRow(person, id)!, language)! };
+      const row = this.#preparedRow(person, id)!;
+      return { ok: true, prepared: { ...this.#preparedView(row, language)!, ...(await this.#carried(row)) } };
     } finally {
       release();
     }
@@ -529,12 +532,11 @@ export class AskHub {
     return [...out];
   }
 
-  /** A prepared question as its person sees it, and nobody else; null when they may not ask about the tile now. The published snapshot must be at hand. */
-  #preparedView(row: PreparedRow, lang: Language): PreparedAsk | null {
+  /** A prepared question as its person sees it, and nobody else; null when they may not ask about the tile now. The published snapshot must be at hand. Without what a yes enters (#carried). */
+  #preparedView(row: PreparedRow, lang: Language): Omit<PreparedAsk, 'change'> | null {
     const { asker_id: asker, owner_id: owner, widget } = row;
     if (!this.#mayAsk(asker, owner, widget)) return null;
     const to = new Set((this.#db.prepare('SELECT person_id FROM ask_prepared_people WHERE prepared_id = ?').all(row.id) as { person_id: string }[]).map((one) => one.person_id));
-    const change = parsed<ItemChange>(row.change);
     return {
       id: row.id,
       ref: asker === owner ? widget : widgetRef(owner, widget),
@@ -544,7 +546,6 @@ export class AskHub {
       need: row.need,
       until: row.until_at,
       people: [...this.#askable(asker, owner, widget)].flatMap(([person, askable]) => (to.has(person) ? [askable] : [])),
-      ...(change ? { change: { list: change.list, id: change.id, item: this.#itemName(row, change), values: changedValues(change) } } : {}),
       run: row.run,
       routine: row.routine_id === null ? null : (row.routine_title ?? ''),
       at: row.made_at,
@@ -566,7 +567,7 @@ export class AskHub {
       const release = await this.#server.snapshots.hold(row.owner_id, 'published');
       try {
         const view = this.#preparedView(row, lang);
-        if (view) out.push(view);
+        if (view) out.push({ ...view, ...(await this.#carried(row)) });
       } finally {
         release();
       }
@@ -1083,9 +1084,10 @@ export class AskHub {
 
   /**
    * The question as `person` sees it, or null when it is none of theirs now: they do not have the tile, or
-   * they were asked and it ended without them. The one place that decides who gets a name.
+   * they were asked and it ended without them. The one place that decides who gets a name. What a yes
+   * enters is not in it (#carried).
    */
-  #view(row: AskRow, person: string, lang: Language): Ask | null {
+  #view(row: AskRow, person: string, lang: Language): Omit<Ask, 'change'> | null {
     const server = this.#server;
     const { owner_id: owner, widget, asker_id: asker } = row;
     if (!this.#has(person, owner, widget)) return null;
@@ -1100,7 +1102,6 @@ export class AskHub {
     const ids = person === owner ? null : this.#known(asker, owner, widget);
     const list = tilePeople(this.#ctx, owner, widget);
     const named = list?.includes(person) ? yesPeople(this.#ctx, owner, widget, list) : new Map<string, TilePerson>();
-    const change = parsed<ItemChange>(row.change);
     const againFrom = person === asker && row.ended_at === null ? this.#againFrom(row.id) : null;
     return {
       id: row.id,
@@ -1134,14 +1135,16 @@ export class AskHub {
       ...(named.size > 0
         ? { named: people.flatMap((p) => (p.answer !== null && named.has(p.person_id) ? [{ id: named.get(p.person_id)!.id, name: named.get(p.person_id)!.name, answer: p.answer }] : [])) }
         : {}),
-      ...(change ? { change: { list: change.list, id: change.id, item: this.#itemName(row, change), values: changedValues(change) } } : {}),
       ...(row.entered ? { entered: row.entered } : {}),
     };
   }
 
-  #itemName(row: Pick<AskRow, 'owner_id' | 'widget'>, change: ItemChange): string {
-    const stored = this.#ctx.store.get(row.owner_id, row.widget);
-    return stored ? changedItemName(JSON.parse(stored.json), change) : '';
+  /** What the first yes enters into the tile, with the name the item has in its data now; nothing for a question without. */
+  async #carried(row: Pick<AskRow, 'owner_id' | 'widget' | 'change'>): Promise<Pick<Ask, 'change'>> {
+    const change = parsed<ItemChange>(row.change);
+    if (!change) return {};
+    const stored = await this.#ctx.store.get(row.owner_id, row.widget);
+    return { change: { list: change.list, id: change.id, item: stored ? changedItemName(JSON.parse(stored.json), change) : '', values: changedValues(change) } };
   }
 
   /** Every question that concerns the person: the open ones, then the ended ones, newest first. */
@@ -1171,7 +1174,7 @@ export class AskHub {
       const release = await snapshots.hold(row.owner_id, 'published');
       try {
         const ask = this.#view(row, person, lang);
-        if (ask) out.push(ask);
+        if (ask) out.push({ ...ask, ...(await this.#carried(row)) });
       } finally {
         release();
       }

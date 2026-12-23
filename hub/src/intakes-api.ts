@@ -107,7 +107,7 @@ export function registerIntakeRoutes(app: Hono<Env>, ctx: HubContext, workspaceW
       name = upload.name;
       from = { upload };
     } else {
-      const made = ctx.store.proposedContents(user, body.proposal);
+      const made = await ctx.store.proposedContents(user, body.proposal);
       if (!made?.read || made.tile !== widget || made.state !== 'open') return apiError(c, 404, 'not_kept', 'this proposed change is no longer kept');
       name = made.from;
       from = { file: made.read.file };

@@ -166,7 +166,7 @@ export interface TakeOrigin {
  * whether a take still waits for it. A project a take made for nobody who waits any more is taken
  * away again.
  */
-type DoneListener = (user: string, id: string, ok: boolean, message: string | null) => { waited: boolean };
+type DoneListener = (user: string, id: string, ok: boolean, message: string | null) => Promise<{ waited: boolean }>;
 
 /** Two lists of hosts are the same set. */
 function sameHosts(a: readonly string[], b: readonly string[]): boolean {
@@ -683,7 +683,7 @@ export class ProjectHub {
   }
 
   /** The runner's word on an apply: the record changes only when it went well (until then the old commit or lock stays). */
-  done(user: string, id: string, ok: boolean, message: string | undefined): boolean {
+  async done(user: string, id: string, ok: boolean, message: string | undefined): Promise<boolean> {
     const row = this.#request(user, id);
     if (!row || row.status !== 'applying') return false;
     const body = parse<Record<string, unknown>>(row.body, {});
@@ -739,7 +739,7 @@ export class ProjectHub {
     if (take) {
       // A take waits for this; when none does any more (it gave up, or the hub started again),
       // the project it made for it is taken away again. One an update changed stays as it is now.
-      const heard = this.#doneListener?.(user, id, ok, reason) ?? { waited: false };
+      const heard = (await this.#doneListener?.(user, id, ok, reason)) ?? { waited: false };
       if (ok && !heard.waited && row.kind === 'add') this.remove(user, row.name);
     }
     return true;

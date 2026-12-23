@@ -28,8 +28,8 @@ const KEPT_MS = PROPOSED_DAYS * 24 * 60 * 60_000;
 
 /** The states a row is stored with; `changed`, and what a tile that is gone means, are worked out when it is read. */
 export type StoredState = Exclude<ProposedState, 'changed'>;
-/** What the person can answer an open one with. */
-export type ProposedAnswer = 'no' | 'again';
+/** What becomes of a proposal (DataStore.answerProposed). */
+export type ProposedAnswer = { taken: { at: string; earlier: number | null } } | 'no' | 'again' | 'gone' | 'back';
 
 export const PROPOSED_SCHEMA = `
   -- Contents proposed for a tile (proposed-data.ts), for the account whose file this is to decide on.
@@ -82,8 +82,10 @@ export interface ProposedRecord {
   read: { file: string; unsure: Unsure | null } | null;
 }
 
-export interface NewProposal extends Pick<ProposedRecord, 'tile' | 'base' | 'from' | 'run' | 'routine' | 'conversation' | 'dataVersion' | 'changes' | 'read'> {
+export interface NewProposal extends Pick<ProposedRecord, 'tile' | 'base' | 'from' | 'run' | 'routine' | 'conversation' | 'dataVersion' | 'read'> {
+  /** The new contents, and those they were made from; null for a tile without any. JSON text, both. */
   json: string;
+  before: string | null;
 }
 
 /** The column `summary` of what a tile's own reader made; of what the assistant made it is the changes alone, or NULL. */
@@ -120,12 +122,12 @@ const cutoff = (now: number): string => iso(now - KEPT_MS);
 const CLOSE = 'UPDATE proposed_data SET state = ?, json = NULL, summary = NULL, size = 0 WHERE';
 
 /** Keeps a proposal and returns its id, and how many that waited it took the place of. */
-export function keepProposed(db: DatabaseSync, made: NewProposal, now: number, budgetBytes: number): { id: number; replaced: number } {
+export function keepProposed(db: DatabaseSync, made: NewProposal, changes: DataChanges | null, now: number, budgetBytes: number): { id: number; replaced: number } {
   dropOldProposed(db, now);
   const { changes: replaced } = db
     .prepare(`${CLOSE} tile = ? AND state = 'open' AND (run = ? OR source = ? OR (routine IS NOT NULL AND routine = ?))`)
     .run('replaced', made.tile, made.run, made.from, made.routine);
-  const summary = made.read ? JSON.stringify({ changes: made.changes, ...made.read } satisfies ReadSummary) : made.changes && JSON.stringify(made.changes);
+  const summary = made.read ? JSON.stringify({ changes, ...made.read } satisfies ReadSummary) : changes && JSON.stringify(changes);
   const size = Buffer.byteLength(made.json, 'utf8') + Buffer.byteLength(summary ?? '', 'utf8') + 200;
   const { lastInsertRowid } = db
     .prepare(
@@ -195,12 +197,12 @@ export function takenOver(db: DatabaseSync, id: number, taken: { at: string; ear
 }
 
 /** What was there before one that was taken over is there again. */
-export function takenBack(db: DatabaseSync, id: number): void {
-  db.prepare("UPDATE proposed_data SET state = 'back' WHERE id = ? AND state = 'taken'").run(id);
+export function takenBack(db: DatabaseSync, id: number): boolean {
+  return db.prepare("UPDATE proposed_data SET state = 'back' WHERE id = ? AND state = 'taken'").run(id).changes > 0;
 }
 
 /** One that waits is answered without being taken over, or its tile is no longer the person's to change (`gone`). False when it no longer waited. */
-export function closeProposed(db: DatabaseSync, id: number, state: ProposedAnswer | 'gone'): boolean {
+export function closeProposed(db: DatabaseSync, id: number, state: 'no' | 'again' | 'gone'): boolean {
   return db.prepare(`${CLOSE} id = ? AND state = 'open'`).run(state, id).changes > 0;
 }
 

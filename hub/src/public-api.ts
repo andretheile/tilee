@@ -107,7 +107,7 @@ export function registerPublicRoutes(app: Hono<Env>, ctx: HubContext): void {
     const target = await publicTarget(server, c.req.param('token') ?? '');
     if (!target) return gone(c);
     const { link } = target;
-    const stored = ctx.store.get(link.owner, link.widget);
+    const stored = await ctx.store.get(link.owner, link.widget);
     const theme = (await server.snapshots.get(link.owner, 'published'))?.snapshot.theme;
     if (!theme) return gone(c);
     const body: PublicResponse = {

@@ -46,6 +46,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
+      - run: rustup toolchain install
       - run: pnpm typecheck
       - run: pnpm runner:typecheck
       - run: pnpm build
@@ -84,6 +85,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       # One of its tests loads a tile's page in Chromium.
       - run: pnpm exec playwright install --with-deps chromium
+      - run: rustup toolchain install
       - run: pnpm test
 
   runner:
@@ -114,6 +116,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       # gallery:test drives the starters in Chromium.
       - run: pnpm exec playwright install --with-deps chromium
+      # One of the provisioner's tests runs a real hub, with its parts written in Rust.
+      - run: rustup toolchain install
       - run: pnpm provisioner:test
       - run: pnpm deploy:test
       # The runner image has shellcheck.
@@ -144,6 +148,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: pnpm exec playwright install --with-deps chromium
+      - run: rustup toolchain install
       - run: pnpm build
       # The 3 stands here and in the job's name and matrix.
       - run: pnpm exec playwright test -c e2e/playwright.config.ts --shard=${{ matrix.shard }}/3 --reporter=list,html

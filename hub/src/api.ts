@@ -71,7 +71,6 @@ import {
   type BoardView,
   type CheckResponse,
   type Problem,
-  type PutDataResponse,
   type RefreshStatus,
   type WidgetInfo,
 } from './shared/types.ts';
@@ -254,7 +253,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     if (typeof view !== 'string') return view;
     const snapshot = await boards.load(user, view);
     // The Now zone is data, shown as board.now.
-    const board = { ...snapshot.board, now: boardNow(ctx, user) };
+    const today = await ctx.store.today(user);
+    const board = { ...snapshot.board, now: boardNow(ctx, today) };
     const statuses = ctx.server ? ctx.server.records.refreshStatus(user) : {};
     const kept = ctx.server ? ctx.server.routines.byWidget(user) : new Map();
     // The user's own tiles that know their people, and those the share dialog
@@ -308,7 +308,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     const references = await resolveReferences(ctx, user, board);
     Object.assign(widgets, references.widgets);
     // What others changed in a tile, for the person themself; `?visit=1`: the page begins a visit.
-    if (ctx.server && view === 'draft' && byThemself(c)) ctx.server.tileNews.addTo(user, widgets, c.req.query('visit') === '1');
+    if (ctx.server && view === 'draft' && byThemself(c)) await ctx.server.tileNews.addTo(user, widgets, c.req.query('visit') === '1');
     const body: BoardResponse = {
       appName: config.appName,
       mode: config.mode,
@@ -317,8 +317,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       board,
       theme: snapshot.theme,
       widgets,
-      nowLines: boardNowLines(ctx, user, board.pinned, (widget) => (Object.hasOwn(widgets, widget) ? (widgets[widget]!.shared?.access ?? 'edit') : null), view === 'draft'),
-      nowNote: ctx.nowZone.note(user),
+      nowLines: await boardNowLines(ctx, user, today, board.pinned, (widget) => (Object.hasOwn(widgets, widget) ? (widgets[widget]!.shared?.access ?? 'edit') : null), view === 'draft'),
+      nowNote: ctx.nowZone.note(today),
       problems: [
         ...snapshot.problems,
         ...references.problems,
@@ -343,7 +343,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
         body.phone = ctx.server.lineTells.state(user);
       }
       // Today's order of the board, on the owner's own working board alone.
-      const arranged = view === 'draft' && c.get('auth') === 'session' ? ctx.server.arranged.shown(user) : null;
+      const arranged = view === 'draft' && c.get('auth') === 'session' ? ctx.server.arranged.shown(user, today) : null;
       if (arranged) body.arranged = arranged;
     }
     return c.json(body);
@@ -383,7 +383,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     if (refused) return refused;
     if (await keptBack(c, name)) return c.json(dataBody(ctx, null, true));
     // The owner sees who changed it, editors included.
-    return c.json(dataBody(ctx, ctx.store.get(c.get('user'), name), true, { owner: c.get('user'), widget: name }));
+    return c.json(dataBody(ctx, await ctx.store.get(c.get('user'), name), true, { owner: c.get('user'), widget: name }));
   });
 
   /**
@@ -437,13 +437,13 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     const by = c.get('auth') === 'session' ? user : null;
     const written = await writeData(ctx, c, { owner: user, widget: name, by, writer: writerOfRequest(c), base, named: true, right: () => ownRight(c, name), full: ownerFull });
     if (written instanceof Response) return written;
-    lookedToo(ctx, c, name, written.updatedAt);
+    lookedToo(ctx, c, name, written.answer.updatedAt);
     // A script that changed rows says so by writing the widget's data, and the
     // widget, hearing board.onData, asks again. A write from the workspace (a script's or an agent's
     // token) therefore forgets the answers the hub keeps in memory for 10 seconds, so that the
     // widget gets the new rows. A write from the page changes no database and keeps them.
     if (c.get('auth') === 'token' || c.get('auth') === 'run' || c.get('auth') === 'connector') ctx.server?.queries.forget(user);
-    return c.json(written satisfies PutDataResponse);
+    return c.json(written.answer);
   });
 
   app.get('/api/events', (c) => {
@@ -499,7 +499,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       return source ? { ...e, message: PUBLISHED_ERROR_TEXT, stack: '', source } : e;
     });
     // The agent sees which references on its board, and in its Now zone, are not shared with its user.
-    const board = { ...snapshot.board, now: boardNow(ctx, user) };
+    const board = { ...snapshot.board, now: boardNow(ctx, await ctx.store.today(user)) };
     const problems = [
       ...snapshot.problems,
       ...(await resolveReferences(ctx, user, board)).problems,

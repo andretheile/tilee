@@ -379,9 +379,9 @@ describe('stored data without who wrote it', () => {
       const bytes = fs.readFileSync(file);
       const store = new DataStore(dir);
       const refused = `users/erin/data.sqlite has another form than this hub writes (${found}); it was not opened, and nothing in it was changed`;
-      expect(() => store.get('erin', 'todo'), found).toThrow(refused);
-      expect(() => store.write('erin', 'todo', '{}', { base: '2026-11-01T00:00:00.000Z', by: 'bob', allowed: () => true }), found).toThrow(refused);
-      store.close();
+      await expect(store.get('erin', 'todo'), found).rejects.toThrow(refused);
+      await expect(store.write('erin', 'todo', '{}', { base: '2026-11-01T00:00:00.000Z', by: 'bob' }), found).rejects.toThrow(refused);
+      await store.close();
       expect(fs.readFileSync(file).equals(bytes), found).toBe(true);
     }
   });

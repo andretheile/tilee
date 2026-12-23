@@ -159,7 +159,7 @@ async function bobShares(w: World): Promise<void> {
     'widgets/diary/index.html': page(BOB_PAGE),
     'widgets/diary/widget.json': json({ title: 'Diary', size: { w: 3, h: 3 } }),
   });
-  w.hub.context.store.set('bob', 'diary', JSON.stringify({ text: BOB_DATA }));
+  await w.hub.context.store.write('bob', 'diary', JSON.stringify({ text: BOB_DATA }));
   await shareWith(w, 'bob', 'diary', 'alice');
 }
 
@@ -201,11 +201,11 @@ describe('the archive', () => {
     // A tile Alice shares is hers: it is in the archive, with its data.
     await shareWith(w, 'alice', 'notes', 'bob');
     const store = w.hub.context.store;
-    store.set('alice', 'notes', JSON.stringify({ items: ['milk', 'bread'] }));
-    store.set('alice', 'chart', JSON.stringify({ points: [1, 2, 3] }));
-    store.set('alice', 'keys', JSON.stringify({ status: 'ok' }));
+    await store.write('alice', 'notes', JSON.stringify({ items: ['milk', 'bread'] }));
+    await store.write('alice', 'chart', JSON.stringify({ points: [1, 2, 3] }));
+    await store.write('alice', 'keys', JSON.stringify({ status: 'ok' }));
     // Data of a tile that left the board, which the hub still keeps for a while: not a tile of the archive.
-    store.set('alice', 'gone', JSON.stringify({ old: true }));
+    await store.write('alice', 'gone', JSON.stringify({ old: true }));
 
     const guard = (text: string) => containsValue(text, [{ name: 'API_KEY', value: KEY }]);
     const { res, put } = await exportThroughRunner(w, 'alice', async () => runnerExport.exportBody(await runnerExport.buildExport(repo.git, guard)));
@@ -271,7 +271,7 @@ describe('the archive', () => {
     // The workspace goes, and the board comes to the hub, which keeps it from then on.
     server(w).accounts.revokeWorkspaceToken('carol');
     await boardCameToHub(w.hub.context, 'carol', server(w).accounts.moveWorkspace('carol', 'hub'));
-    w.hub.context.store.set('carol', 'pace', JSON.stringify({ km: 5 }));
+    await w.hub.context.store.write('carol', 'pace', JSON.stringify({ km: 5 }));
     const res = await w.request('POST', '/api/me/export', { as: 'carol', body: {} });
     expect(res.status).toBe(200);
     expect(res.headers.get('x-export-from')).toBe('hub');
@@ -290,7 +290,7 @@ describe('the archive', () => {
     w.addUser('dave');
     const repo = await aliceRepo();
     await upload(w, 'dave', snapshotOf(repo.files));
-    w.hub.context.store.set('dave', 'notes', JSON.stringify({ items: [1] }));
+    await w.hub.context.store.write('dave', 'notes', JSON.stringify({ items: [1] }));
     const ask = () => w.api('POST', '/api/me/export', { as: 'dave', body: {} });
 
     // No runner connected: refused at once, and not counted.
@@ -491,7 +491,7 @@ describe('nobody keeps the others from downloading', () => {
     for (const handle of ['alice', 'bob', 'carol']) {
       w.addUser(handle);
       // Data that hardly compresses, about 600 KB: an archive of about 460 KB, given some 2.4 s by its size.
-      for (const tile of tiles) w.hub.context.store.set(handle, tile, JSON.stringify({ blob: randomBytes(150 * 1024).toString('base64') }));
+      for (const tile of tiles) await w.hub.context.store.write(handle, tile, JSON.stringify({ blob: randomBytes(150 * 1024).toString('base64') }));
       await upload(w, handle, { ...board, 'board.json': json({ version: 1, pinned: tiles.map((t, i) => ({ widget: t, x: i * 3, y: 0, w: 3, h: 3 })) }), 'widgets/more/index.html': page('MORE'), 'widgets/most/index.html': page('MOST') });
     }
     /** Reads a slice of 64 KB every `pause` ms, `slices` at most: the archive, or why it was cut. */
@@ -803,7 +803,7 @@ describe('an account being deleted gets no download', () => {
     const w = world;
     w.addUser('alice');
     await upload(w, 'alice', { 'board.json': json({ version: 1, pinned: [{ widget: 'notes', x: 0, y: 0, w: 3, h: 3 }] }), 'theme.json': json(THEME), 'widgets/notes/index.html': page('NOTES') });
-    w.hub.context.store.set('alice', 'notes', JSON.stringify({ items: [1] }));
+    await w.hub.context.store.write('alice', 'notes', JSON.stringify({ items: [1] }));
     // One download this hour, so that there is a count to forget.
     const before = await w.request('POST', '/api/me/export', { as: 'alice', body: { from: 'hub' } });
     expect(before.status).toBe(200);

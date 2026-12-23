@@ -1,0 +1,28 @@
+[package]
+name = "tilee-node"
+description = "Tilee's Rust as the hub's Node process loads it: an addon that only passes calls on"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+# Its symbols of Node are there only once Node has loaded it: the hub's suite tests it.
+test = false
+doctest = false
+
+[dependencies]
+napi = { version = "3", default-features = false, features = ["napi9", "dyn-symbols"] }
+napi-derive = { version = "3", default-features = false }
+
+[build-dependencies]
+napi-build = "2"
+
+# Not the workspace's lints: the binding's macros need `unsafe`, which those forbid. Nothing here is
+# written with it.
+[lints.rust]
+unsafe_code = "allow"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

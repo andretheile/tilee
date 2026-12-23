@@ -80,7 +80,7 @@ flowchart LR
 
 ## Try it on your computer
 
-This is a board of its own, without an account or Docker. You need macOS or Linux, Node.js 22.22 or later, [pnpm](https://pnpm.io/) 10, git, and Rust through [`rustup`](https://rustup.rs/). In a copy of this repository:
+This is a board of its own, without an account or Docker. You need macOS or Linux, Node.js 22.22 or later, [pnpm](https://pnpm.io/) 10, [Rust](https://rustup.rs) and git. In a copy of this repository:
 
 ```sh
 pnpm install
