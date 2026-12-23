@@ -16,6 +16,8 @@ anyhow = "1"
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
 base64 = "0.22"
 rusqlite = { version = "0.44", default-features = false, features = ["bundled", "cache"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
 tempfile = "3"
 thiserror = "2"
 tilee-log = { path = "crates/log" }
