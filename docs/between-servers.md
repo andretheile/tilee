@@ -38,7 +38,7 @@ A key is named by its id: the first 16 bytes of the SHA-256 of its 32 public byt
 
 The answer is signed with `key`, as every answer is ([below](#answers)). `before` is empty until the server changes its key, newest first, ten at most. `build` is `"changed"` for a changed Tilee, and is missing where the server cannot tell what it runs ([Who may take part](#who-may-take-part)).
 
-A server fetches a card over https at a public address only, follows no redirect, and takes 64 KB at most. It reads the card anew when the one it has is a day old, before it says or believes anything more.
+A server fetches a card over https at a public address only, follows no redirect, and takes 64 KB at most. It reads the card anew when the one it has is a day old or the server did not answer as itself the last time, before it says or believes anything more, and whenever somebody is about to share with a person there.
 
 ### Which key belongs to a server
 

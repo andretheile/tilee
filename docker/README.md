@@ -501,7 +501,7 @@ A person can share a tile with somebody on another Tilee server, by their full a
 
 **What it opens.** Two addresses at `BOARD_HOST`, which every proxy variant here passes on as it is: `/.well-known/tilee-server` and `/api/servers/inbox`. A CDN or WAF in front must let both through without a challenge, and must change neither the body nor the headers `Content-Digest`, `Signature-Input` and `Signature`. The hub itself goes to the other servers on https, and once a day to GitHub for the list of official releases.
 
-**Official or unproven.** A server with an image from a release counts as official to the others for a year after that release; one that built its image itself is marked "unproven" there, and both can share. A hub built from code you changed says so (`BUILD_SOURCE`) and cannot take part ([Official builds](#official-builds)). It works as before for its own people.
+**Official or unproven.** A server with an image from a release counts as official to the others for a year after that release; one that built its image itself is marked "unproven" there, and both can share. A hub built from code you changed says so (`BUILD_SOURCE`) and cannot take part ([Official builds](#official-builds)). It works as before for its own people, and tells them so when they want to share with somebody elsewhere.
 
 **Your privacy notice.** What a person shares this way is copied to the other server, together with their name and full address, and whoever runs that server can read it. Say so, and that ending a share does not take back what was seen.
 

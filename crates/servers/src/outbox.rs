@@ -192,7 +192,11 @@ impl Servers {
         let Some(Flying { to, what }) = self.flying.remove(id) else { return Ok(Vec::new()) };
         let What::Message { share, side, said, signature } = what else {
             let news = answer.map(|answer| self.met(&to, answer)).transpose()?.flatten();
-            self.answered(&to, news.is_some());
+            if news.is_some() {
+                self.lanes.remove(&to);
+            } else {
+                self.unanswered(&to)?;
+            }
             return Ok(news.unwrap_or_default());
         };
         // An answer that the other server did not sign says nothing, not even that a share is over.
@@ -204,15 +208,11 @@ impl Servers {
             None => None,
         };
         let Some(reply) = reply.filter(|reply| !matches!(reply, Err(Refusal::SlowDown | Refusal::NotSigned))) else {
-            if answer.is_some() {
-                // One of the two may have a new key.
-                self.db.execute("UPDATE peers SET card_at = 0 WHERE server = ?1", [&to])?;
-            }
-            self.answered(&to, false);
+            self.unanswered(&to)?;
             self.unsaid(&to, &share, said)?;
             return Ok(Vec::new());
         };
-        self.answered(&to, true);
+        self.lanes.remove(&to);
         match (said, reply) {
             (Said::Offer | Said::Accept | Said::End, Ok(_)) | (Said::End, Err(_)) => {
                 self.said(&to, &share, side, said)?;
@@ -258,17 +258,17 @@ impl Servers {
         Ok(())
     }
 
-    fn answered(&mut self, server: &ServerName, well: bool) {
+    /// A server that did not answer, or not as itself, is left alone for a while. One of the two may have a new key,
+    /// or somebody else that name by now, so its card is read before anything more is said to it.
+    fn unanswered(&mut self, server: &ServerName) -> Result<()> {
         let now = self.now();
-        if well {
-            self.lanes.remove(server);
-            return;
-        }
+        self.db.execute("UPDATE peers SET card_at = 0 WHERE server = ?1", [server])?;
         self.lanes.retain(|_, lane| lane.until > now - DAY);
         let lane = self.lanes.entry(server.clone()).or_default();
         lane.until = now + PATIENCE[lane.failures.min(PATIENCE.len() - 1)];
         lane.tried = now;
         lane.failures += 1;
+        Ok(())
     }
 
     /// Somebody waits for this server now: it is tried again a minute after the last time, however often it did not answer.

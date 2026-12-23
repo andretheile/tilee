@@ -58,6 +58,11 @@ export class Person extends Visitor {
     this.handle = handle;
   }
 
+  /** What people on other servers type to share with them. */
+  get address(): string {
+    return `${this.handle}@${this.tilee.host}`;
+  }
+
   /** A new person with an invitation in hand, at the page it leads to. */
   static async invited(browser: Browser, tilee: Tilee, name: string, handle: string, options: BrowserContextOptions = {}): Promise<Person> {
     const { line, page } = await Visitor.browse(browser, options);
@@ -127,9 +132,10 @@ export class Person extends Visitor {
     await expect(this.page.locator('.conn')).toHaveAttribute('data-connection', 'live', { timeout });
   }
 
-  /** A tile on the board; one that `owner` shares is on it under their name. */
+  /** A tile on the board; one that `owner` shares is on it under their name, with their server if that is another one. */
   tile(name: string, owner?: Person): Locator {
-    return this.page.locator(`[data-zone="pinned"][data-widget="${owner ? `@${owner.handle}/${name}` : name}"]`);
+    const whose = owner && `@${owner.tilee === this.tilee ? owner.handle : owner.address}/`;
+    return this.page.locator(`[data-zone="pinned"][data-widget="${whose ?? ''}${name}"]`);
   }
 
   /** What a tile shows on the board. */
@@ -208,6 +214,37 @@ export class Person extends Visitor {
     const notice = noticeOf(await openNotices(this.page), 'share');
     await expect(notice).toContainText(`${owner.name} shares “${title}” with you`);
     await notice.getByRole('button', { name: 'Show' }).click();
+    await this.#putOnBoard(name, title, owner);
+  }
+
+  /** Types the address of somebody on another server into a tile's Share window, and what the page says to that. */
+  async shareWith(address: string, name: string, title: string): Promise<Locator> {
+    const window = await this.sharing(name, title);
+    await window.getByRole('textbox', { name: 'Name or handle' }).fill(`@${address}`);
+    await window.getByRole('button', { name: 'Share', exact: true }).click();
+    return window;
+  }
+
+  /** Offers a tile to somebody on another server: the address, a second look at what goes where, and the yes. */
+  async offer(name: string, title: string, other: Person): Promise<void> {
+    const window = await this.shareWith(other.address, name, title);
+    await expect(window.getByTestId('far-confirm')).toContainText(`@${other.address}`);
+    await window.getByRole('button', { name: 'Yes, share it' }).click();
+    await expect(window.locator('.share-told')).toContainText(`Offered to @${other.address}`);
+    await window.getByRole('button', { name: 'Done' }).click();
+  }
+
+  /** Finds the offer of `owner`, who is on another server, among the notices, takes the tile and puts it on the board. */
+  async takeOffered(name: string, title: string, owner: Person): Promise<void> {
+    const notice = noticeOf(await openNotices(this.page), 'tile-offer');
+    await expect(notice).toContainText(`${owner.name} offers you “${title}”`);
+    await expect(notice).toContainText(`From @${owner.address}.`);
+    await notice.getByRole('button', { name: 'Look at it' }).click();
+    await this.page.getByRole('button', { name: `Take “${title}”` }).click();
+    await this.#putOnBoard(name, title, owner);
+  }
+
+  async #putOnBoard(name: string, title: string, owner: Person): Promise<void> {
     await this.page.getByRole('button', { name: `Put ${title} on my board` }).click();
     await this.page.getByRole('dialog').getByRole('button', { name: 'Put on my board' }).click();
     await this.page.goto(this.tilee.url);

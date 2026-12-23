@@ -144,6 +144,8 @@ function refused(c: Context, why: ShareRefusal, server = 'that server'): Respons
     }
   }
   switch (why) {
+    case 'own_build':
+      return apiError(c, 403, 'own_build_changed', 'this server runs a changed Tilee, which cannot take part between servers');
     case 'already':
       return apiError(c, 409, 'already_shared', 'this tile is shared with that person or offered to them already');
     case 'full':

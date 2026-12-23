@@ -465,6 +465,7 @@ export const de = {
     'Dieser Server hat nicht wie ein Tilee geantwortet, das mit anderen teilt. Prüf die Adresse oder frag die Person danach.',
   'That server shows another key than before. The administrator of this server has to look at it first.':
     'Dieser Server zeigt einen anderen Schlüssel als bisher. Das muss sich zuerst der Admin dieses Servers ansehen.',
+  'This server runs a changed Tilee, and those cannot share with others.': 'Auf diesem Server läuft ein verändertes Tilee, und die können nicht mit anderen teilen.',
   'That server says it runs a changed Tilee, and those cannot share with others.': 'Dieser Server gibt an, dass dort ein verändertes Tilee läuft, und die können nicht mit anderen teilen.',
   'The administrator of this server does not allow sharing with that one.': 'Der Admin dieses Servers erlaubt es nicht, mit jenem zu teilen.',
   'This tile is shared with that person or offered to them already.': 'Diese Kachel ist mit dieser Person schon geteilt oder ihr schon angeboten.',

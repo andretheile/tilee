@@ -82,6 +82,9 @@ impl Servers {
     }
 
     fn may_give(&self, wish: &Wish) -> Result<Standing> {
+        if self.changed() {
+            return Err(Error::No(No::OwnBuild));
+        }
         let standing = self.takes_part(&wish.server)?.map_err(|trouble| Error::No(No::Server(trouble)))?;
         let (people, already) = self.db.query_row(
             "SELECT count(*), coalesce(sum(server = ?3 AND handle = ?4), 0) FROM given WHERE owner = ?1 AND widget = ?2 AND state <> 'ended'",

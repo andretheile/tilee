@@ -89,6 +89,8 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum No {
+    /// This server runs a changed Tilee, with which no other one exchanges anything.
+    OwnBuild,
     /// Nothing is exchanged with that server.
     Server(Trouble),
     /// The tile is shared with this person already, or offered to them.
@@ -256,6 +258,11 @@ impl Servers {
     /// What this server's key is called, for an operator to compare.
     pub fn key_id(&self) -> KeyId {
         self.key.public.id()
+    }
+
+    /// Whether this server runs a changed Tilee itself.
+    fn changed(&self) -> bool {
+        matches!(self.build, Some(Build::Changed(_)))
     }
 
     /// Replaces this server's key. The servers that know the old one take the new one over by its signature.

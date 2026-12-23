@@ -126,6 +126,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   // Tiles between servers.
   no_address: () => t('Name somebody on another server by their full address, such as {example}.', { example: '@mira@tilee.example' }),
   stays_here: () => t('Only a tile with a page of its own can go to another server.'),
+  own_build_changed: () => t('This server runs a changed Tilee, and those cannot share with others.'),
   server_unknown: () => t('That server did not answer as a Tilee that shares with others. Check the address, or ask the person for it.'),
   server_doubted: () => t('That server shows another key than before. The administrator of this server has to look at it first.'),
   server_changed: () => t('That server says it runs a changed Tilee, and those cannot share with others.'),

@@ -98,12 +98,12 @@ impl Servers {
         Ok(self.takes_part(server)?.ok())
     }
 
-    /// The question for a server's card, unless what is known of it is of today.
+    /// The question for a server's card, for somebody who is about to share with a person there: whoever
+    /// answers at that name now is who it is, unless that was asked a moment ago.
     pub fn meet(&mut self, server: &ServerName) -> Result<Option<Sending>> {
         let now = self.now();
-        // Whoever asks after a server that was in doubt wants to know whether it still is.
-        let fresh = self.peer(server)?.is_some_and(|peer| !peer.card_is_old(now) && (peer.doubted.is_none() || now - peer.card_at < MINUTE));
-        let ask = !fresh && *server != self.name && !self.blocked(server)?;
+        let fresh = self.peer(server)?.is_some_and(|peer| (peer.card_at..peer.card_at + MINUTE).contains(&now));
+        let ask = !fresh && *server != self.name && !self.changed() && !self.blocked(server)?;
         Ok(ask.then(|| self.ask_card(server)))
     }
 

@@ -45,8 +45,9 @@ const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 /** What is due is looked at this often besides when something comes up; what was put off comes at its time. */
 const SEND_EVERY_MS = MINUTE_MS;
-/** The longest a request to another server may take. */
+/** The longest a request to another server may take, and one for its card, for which a person may be waiting. */
 const ANSWER_WITHIN_MS = 20_000;
+const CARD_WITHIN_MS = 10_000;
 /** The most a card may have, and any other answer, a tile's page and data among them (CARD_MOST and MESSAGE_MOST, crates/servers). */
 const CARD_MAX_BYTES = 64 * 1024;
 const ANSWER_MAX_BYTES = 5 * 1024 * 1024;
@@ -239,7 +240,7 @@ export class OtherServers {
     const answer = await requestBounded(
       new URL(path, `https://${to}`),
       message ? { method: 'POST', headers, body: message.body } : { method: 'GET', headers },
-      { ...this.#options.net, timeoutMs: ANSWER_WITHIN_MS, maxBytes: message ? ANSWER_MAX_BYTES : CARD_MAX_BYTES, signal: this.#closing.signal },
+      { ...this.#options.net, timeoutMs: message ? ANSWER_WITHIN_MS : CARD_WITHIN_MS, maxBytes: message ? ANSWER_MAX_BYTES : CARD_MAX_BYTES, signal: this.#closing.signal },
     );
     const said = Object.entries(answer.headers).filter((header): header is [string, string] => typeof header[1] === 'string');
     return { status: answer.status, headers: Object.fromEntries(said), body: Buffer.from(answer.body).toString('utf8') };

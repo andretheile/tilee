@@ -64,7 +64,7 @@ export interface Servers {
   /** What is to be sent now, and in how many milliseconds there may be more. How each went is said by sent(). */
   due(): Promise<{ sendings: ServerSending[]; wait: number | null }>;
   sent(id: string, answer: ServerAnswer | null): Promise<ServerNews[]>;
-  /** The request for a server's card, unless it was read today. */
+  /** The request for a server's card, before somebody shares with a person there; null when it was just read. */
   meet(server: string): Promise<ServerSending | null>;
   /** How a server stands; null while nothing is exchanged with it. */
   standing(server: string): Promise<ServerStanding | null>;
@@ -107,7 +107,7 @@ export type ServerSending = { id: string; to: string; path: string; message: { h
 export type ServerPerson = { id: string; handle: string; name: string };
 /** What a person asked for, or why it cannot be done. */
 export type Decided<T> = { done: T } | { refused: ShareRefusal };
-export type ShareRefusal = { server: 'unknown' | 'doubted' | 'changed' | 'blocked' } | 'already' | 'full' | 'code' | 'different' | 'gone';
+export type ShareRefusal = 'own_build' | { server: 'unknown' | 'doubted' | 'changed' | 'blocked' } | 'already' | 'full' | 'code' | 'different' | 'gone';
 
 export type ServerStep = { step: 'answer'; answer: ServerAnswer; news: ServerNews[] } | { step: 'ask'; question: string; about: ServerAbout };
 /** What only the hub knows. */

@@ -20,7 +20,7 @@ let tilee: World;
 let mira: World;
 
 beforeEach(async () => {
-  servers = await startServers(['tilee', 'mira']);
+  servers = await startServers(['tilee', 'mira', 'changed']);
   tilee = await servers.hub('tilee');
   mira = await servers.hub('mira');
   tilee.addUser('andi', 'Andi');
@@ -282,6 +282,17 @@ describe('SERVERS', () => {
 });
 
 describe('a server that does not take part', () => {
+  it('is a changed Tilee, which tells its own people so and asks nobody', async () => {
+    const changed = await servers.hub('changed', { config: { ownBuild: 'changed' } });
+    changed.addUser('eva', 'Eva');
+    await publish(changed, 'eva', { budget: BUDGET });
+    const refused = await changed.api('POST', '/api/other-servers/given', { as: 'eva', body: { widget: 'budget', person: person('mira') } });
+    expect(refused).toMatchObject({ status: 403, body: { error: { code: 'own_build_changed' } } });
+    expect(servers.requests).toEqual([]);
+    // Nor does anybody share with a person there, who is told why.
+    expect(await propose({ person: `eva@${servers.name('changed')}` })).toMatchObject({ status: 403, body: { error: { code: 'server_changed' } } });
+  });
+
   it('has none of the addresses', async () => {
     const alone = await servers.hub('mira', { config: { servers: false } });
     alone.addUser('zoe');
