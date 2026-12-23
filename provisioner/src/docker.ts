@@ -70,6 +70,32 @@ function startedAt(value: unknown): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
+/**
+ * Whether an inspect failed only for containers that do not exist. A Docker that cannot be reached
+ * prints an empty list too and ends with the same code, and nobody may take that for an empty machine.
+ */
+function onlyMissing(r: RunResult): boolean {
+  const said = r.stderr.split('\n').filter((line) => line.trim() !== '');
+  return said.length > 0 && said.every((line) => /no such container/i.test(line));
+}
+
+/** What the checks need of one entry of `docker container inspect`. */
+function containerInfo(c: Record<string, unknown>): ContainerInfo {
+  const config = (c.Config ?? {}) as Record<string, unknown>;
+  const state = (c.State ?? {}) as Record<string, unknown>;
+  const host = (c.HostConfig ?? {}) as Record<string, unknown>;
+  return {
+    id: String(c.Id ?? ''),
+    name: String(c.Name ?? '').replace(/^\//, ''),
+    labels: labelsOf(config.Labels),
+    running: state.Running === true,
+    memory: typeof host.Memory === 'number' ? host.Memory : 0,
+    image: String(c.Image ?? ''),
+    startedAt: startedAt(state.StartedAt),
+    stopTimeout: typeof config.StopTimeout === 'number' && Number.isInteger(config.StopTimeout) && config.StopTimeout >= 0 ? config.StopTimeout : null,
+  };
+}
+
 export class Docker {
   private readonly opts: DockerOptions;
 
@@ -91,36 +117,35 @@ export class Docker {
     return stdout.split('\n').map((l) => l.trim()).filter(Boolean);
   }
 
-  /** Every container, running or not, with what the checks need. */
-  async containers(): Promise<ContainerInfo[]> {
-    const ids = this.names(await this.must(['container', 'ls', '--all', '--quiet', '--no-trunc']));
+  /**
+   * Every container of the machine, or only those that run: what a count or a budget is made of. It
+   * costs Docker a description of each, so one container is asked for by its name (container).
+   */
+  async containers(which: 'all' | 'running' = 'all'): Promise<ContainerInfo[]> {
+    const ids = this.names(await this.must(['container', 'ls', ...(which === 'all' ? ['--all'] : []), '--quiet', '--no-trunc']));
     if (ids.length === 0) return [];
     // One that went away between the two calls makes inspect fail for it alone: once more.
     for (let attempt = 0; ; attempt++) {
       const r = await this.run(['container', 'inspect', ...ids]);
       if (r.code === 0 || attempt >= 1) {
-        if (r.code !== 0 && !r.stdout.trim().startsWith('[')) throw new DockerError(`docker container inspect failed: ${r.stderr.trim().slice(0, 300)}`);
-        return asArray(r.stdout, 'container inspect').map((c) => {
-          const config = (c.Config ?? {}) as Record<string, unknown>;
-          const state = (c.State ?? {}) as Record<string, unknown>;
-          const host = (c.HostConfig ?? {}) as Record<string, unknown>;
-          return {
-            id: String(c.Id ?? ''),
-            name: String(c.Name ?? '').replace(/^\//, ''),
-            labels: labelsOf(config.Labels),
-            running: state.Running === true,
-            memory: typeof host.Memory === 'number' ? host.Memory : 0,
-            image: String(c.Image ?? ''),
-            startedAt: startedAt(state.StartedAt),
-            stopTimeout: typeof config.StopTimeout === 'number' && Number.isInteger(config.StopTimeout) && config.StopTimeout >= 0 ? config.StopTimeout : null,
-          };
-        });
+        if (r.code !== 0 && !onlyMissing(r)) throw new DockerError(`docker container inspect failed: ${(r.error ?? r.stderr).trim().slice(0, 300)}`);
+        return asArray(r.stdout, 'container inspect').map(containerInfo);
       }
     }
   }
 
-  async container(name: string): Promise<ContainerInfo | null> {
-    return (await this.containers()).find((c) => c.name === name) ?? null;
+  /**
+   * The container of that name or of that whole id; null only when Docker says there is none. Whoever
+   * asks deletes volumes or ends an adoption on a null, so every other failure throws.
+   */
+  async container(nameOrId: string): Promise<ContainerInfo | null> {
+    const r = await this.run(['container', 'inspect', nameOrId]);
+    if (r.code !== 0) {
+      if (onlyMissing(r)) return null;
+      throw new DockerError(`docker container inspect failed: ${(r.error ?? r.stderr).trim().slice(0, 300)}`);
+    }
+    // Docker also takes the beginning of an id: a container found that way is not the one asked for.
+    return asArray(r.stdout, 'container inspect').map(containerInfo).find((c) => c.name === nameOrId || c.id === nameOrId) ?? null;
   }
 
   async volumes(names: readonly string[]): Promise<VolumeInfo[]> {
