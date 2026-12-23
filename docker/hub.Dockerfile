@@ -63,7 +63,7 @@ FROM ${NODE_IMAGE}
 ARG REVISION=
 # The release this is (v0.6.0), which only .github/workflows/release.yml sets, and the repository it is
 # built from, an https address: whoever builds from changed code names theirs, and the hub then says
-# that it is a changed build (hub/src/own-build.ts).
+# that it is a changed build (own-build.ts of the hub).
 ARG BUILD_RELEASE=
 ARG BUILD_SOURCE=
 ENV NODE_ENV=production \
