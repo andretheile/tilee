@@ -25,6 +25,9 @@
 // container, answers as the provisioner does, from state.provisionerPaused;
 // state.faults.provisionerSilent makes it not answer. state.faults.runFailsWith is the words of a
 // workspace's docker run that fails.
+// `docker pull` fetches from state.registry[<name>:<tag>] = { digest, labels, signedBy }, `docker tag`
+// names an image, and a run of cosign (scripts/official-build) finds the signature good when the
+// identity it asks for is the image's signedBy.
 // `docker exec <hub> ... hub/dist/admin.js busy|agents <handle>` runs the real admin CLI
 // of a hub of the tests when state.hubAdmin = { node, script, env } says where, and the other admin
 // commands too; without it, `busy` answers from state.busy[handle] (lines of reasons), `agents`
@@ -157,7 +160,11 @@ function template(t, kind, o) {
   if (kind === 'network' && t === '{{range .IPAM.Config}}{{println .Subnet}}{{end}}') return o.subnet ? `${o.subnet}\n` : '';
   if (kind === 'network' && t === '{{range .Containers}}{{println .Name}}{{end}}') return o.containers.map((c) => `${c}\n`).join('');
   if ((kind === 'volume' || kind === 'network') && (m = /^\{\{index \.Labels "([^"]+)"\}\}$/.exec(t))) return o.labels[m[1]] ?? '';
-  if (kind === 'image' && t === '{{.Id}}') return o.id;
+  if (kind === 'image') {
+    if (t === '{{.Id}}') return o.id;
+    if (t === '{{range .RepoDigests}}{{println .}}{{end}}') return (o.repoDigests ?? []).map((d) => `${d}\n`).join('');
+    if ((m = /^\{\{with \.Config\.Labels\}\}\{\{index \. "([^"]+)"\}\}\{\{end\}\}$/.exec(t))) return (o.labels ?? {})[m[1]] ?? '';
+  }
   fail(`fake docker: unsupported template for ${kind}: ${t}`, 2);
 }
 
@@ -209,6 +216,39 @@ function inspect(kind, table, rest, json, notFound) {
   finish(code);
 }
 
+// ------------------------------------------------------------------------ published images
+
+/** What the registry holds under <name>:<tag> or <name>@<digest>. */
+function published(s, ref) {
+  const [name, digest] = ref.split('@');
+  return digest ? Object.entries(s.registry ?? {}).find(([n, x]) => n.slice(0, n.lastIndexOf(':')) === name && x.digest === digest)?.[1] : (s.registry ?? {})[ref];
+}
+
+function pull(s, rest) {
+  const quiet = rest.includes('--quiet');
+  const ref = rest.find((a) => !a.startsWith('--'));
+  const found = published(s, ref);
+  if (!found) fail(`Error response from daemon: failed to resolve reference "${ref}": ${ref}: not found`);
+  const name = ref.includes('@') ? ref.split('@')[0] : ref.slice(0, ref.lastIndexOf(':'));
+  // The image's id is not the digest it was fetched under, as in Docker's classic store.
+  const image = `sha256:${networkId(found.digest)}`;
+  s.images[ref] = image;
+  (s.imageInfo ??= {})[image] = { repoDigests: [`${name}@${found.digest}`], labels: found.labels ?? {} };
+  save(s);
+  out(quiet ? `${ref}\n` : `Pulling from ${name}\nDigest: ${found.digest}\nStatus: Downloaded newer image for ${ref}\n${ref}\n`);
+  finish(0);
+}
+
+function cosign(s, command) {
+  const value = (flag) => command[command.indexOf(flag) + 1];
+  const found = published(s, command[command.length - 1]);
+  if (command[0] !== 'verify-attestation' || value('--type') !== 'slsaprovenance1' || value('--certificate-oidc-issuer') !== 'https://token.actions.githubusercontent.com') fail(`fake docker: cosign ${command.join(' ')}`, 2);
+  if (!found?.signedBy) fail('Error: no matching attestations: \u001b[31mnone', 1);
+  if (found.signedBy !== value('--certificate-identity')) fail(`Error: no matching attestations: expected ${value('--certificate-identity')}, got ${found.signedBy}`, 1);
+  out('{"payloadType":"application/vnd.in-toto+json"}\n');
+  finish(0);
+}
+
 // ------------------------------------------------------------------------ docker run
 
 const RUN_VALUE = new Set(['--name', '--hostname', '--label', '--network', '--restart', '--stop-timeout', '--memory', '--memory-swap', '--cpus', '--pids-limit', '--security-opt', '--cap-drop', '--cap-add', '--env', '-e', '--volume', '-v', '--user', '--entrypoint', '--mount', '--pull', '--workdir', '-w', '--tmpfs', '--group-add', '--log-driver', '--log-opt']);
@@ -235,6 +275,7 @@ function run(s, rest) {
   const name = one('--name');
   const interactive = r.flags.has('-i') || r.flags.has('--interactive');
   if (!r.image) fail('fake docker: run without an image', 2);
+  if (r.image.startsWith('ghcr.io/sigstore/cosign/cosign@sha256:')) return cosign(s, r.command);
   if (!s.images[r.image]) {
     if (one('--pull') === 'never') fail(`docker: Error response from daemon: No such image: ${r.image}`, 125);
     // What Docker would do: pull it. Recorded, so that a test sees it happened.
@@ -380,7 +421,18 @@ function main() {
     out(Object.values(s.containers).filter((c) => c.running || rest.includes('--all')).map((c) => `${names ? c.name : c.id}\n`).join(''));
     finish(0);
   }
-  if (a0 === 'image' && a1 === 'inspect') return inspect('image', (n) => (s.images[n] ? { id: s.images[n] } : null), rest, (o) => ({ Id: o.id }), 'image');
+  if (a0 === 'pull') return pull(s, args.slice(1));
+  if (a0 === 'tag') {
+    if (!s.images[a1]) fail(`Error response from daemon: No such image: ${a1}`);
+    s.images[rest[0]] = s.images[a1];
+    save(s);
+    finish(0);
+  }
+  const imageTable = (n) => {
+    const image = s.images[n] ?? Object.values(s.images).find((x) => x === n);
+    return image ? { id: image, ...(s.imageInfo ?? {})[image] } : null;
+  };
+  if (a0 === 'image' && a1 === 'inspect') return inspect('image', imageTable, rest, (o) => ({ Id: o.id }), 'image');
   const networkTable = (n) => s.networks[n] ?? Object.values(s.networks).find((x) => (x.id ?? networkId(x.name)) === n);
   if (a0 === 'network' && a1 === 'inspect') return inspect('network', networkTable, rest, (n) => ({ Id: n.id ?? networkId(n.name), Name: n.name, Labels: n.labels, Containers: n.containers, IPAM: { Config: n.subnet ? [{ Subnet: n.subnet }] : [] } }), 'network');
   if (a0 === 'volume' && a1 === 'inspect') return inspect('volume', (n) => s.volumes[n], rest, (v) => ({ Name: v.name, Labels: v.labels, CreatedAt: v.createdAt }), 'volume');

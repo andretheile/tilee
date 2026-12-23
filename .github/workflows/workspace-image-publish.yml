@@ -41,9 +41,10 @@
 # secret is used. Every action is pinned to a commit, its tag beside it, and BuildKit, the builder's own
 # image, by its digest, its version beside it (docker/README.md, "Raising a version").
 #
-# One more image is one more `part` here and in "publish", and its name in scripts/official-build. A
-# package GitHub makes at the first publication is private until its owner makes it public in the
-# package's settings; until then "check" fails.
+# One more image is one more `part` in "build" and in "publish", and its name in scripts/official-build.
+# At the very first push of a new image GitHub may refuse one of the two architectures ("denied") while
+# the other one's push makes the package: run the workflow again. Should the new package be private,
+# "check" fails until its owner makes it public in the package's settings.
 name: Publish a release
 
 on:
@@ -398,6 +399,17 @@ jobs:
         with:
           persist-credentials: false
       - run: scripts/official-build get --version "$VERSION" hub workspace
+      # The check above is worth something only if it can fail: the same image, asked for as another's.
+      - name: A signer that is not this run is refused
+        run: |
+          for other in "${OFFICIAL_BUILD_SIGNER%@*}@refs/heads/another" "another/tilee/${OFFICIAL_BUILD_SIGNER#*/*/}"; do
+            if said="$(OFFICIAL_BUILD_SIGNER="$other" scripts/official-build get --version "$VERSION" 2>&1)"; then
+              echo "::error::The image was taken as signed by $other"
+              exit 1
+            fi
+            echo "$said"
+            grep -q 'has no good signature' <<< "$said"
+          done
       - name: The hub starts, and is the official build
         run: |
           scripts/up --no-build

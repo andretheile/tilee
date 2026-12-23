@@ -13,8 +13,9 @@
 #
 # The check: GitHub's release workflow of that repository, running for exactly that version's tag, signed
 # exactly this image, and the signature is in the public log. Sigstore's cosign does it, in a container
-# of a fixed version with no rights and nothing of this server. It needs to reach ghcr.io and
-# tuf-repo-cdn.sigstore.dev, where Sigstore publishes its current keys.
+# of a fixed version with no rights and nothing of this server. It needs to reach ghcr.io with its store
+# pkg-containers.githubusercontent.com, and tuf-repo-cdn.sigstore.dev, where Sigstore publishes its
+# current keys.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -26,7 +27,7 @@ source "$here/lib.sh"
 COSIGN_IMAGE="ghcr.io/sigstore/cosign/cosign@sha256:14c59b6bf8c81a92558aef3628978860e0ca4997797cff8d1bb363d61266134d"
 
 usage() {
-  sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
