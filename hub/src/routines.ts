@@ -41,6 +41,7 @@ import type { AccountStore } from './accounts.ts';
 import type { AgentAccessStore } from './agent-access.ts';
 import type { AgentStore } from './agents.ts';
 import type { ChatHub, EndedRun } from './chat.ts';
+import { repeat, type Repeated } from './repeat.ts';
 import {
   AGENT_LABELS,
   CHANNEL_NAMES,
@@ -359,7 +360,7 @@ export class RoutineHub {
   readonly #db: DatabaseSync;
   readonly #options: RoutineHubOptions;
   readonly #now: () => number;
-  readonly #timer: NodeJS.Timeout | null;
+  readonly #rounds: Repeated;
   /** Users whose waiting routines are being served now: a start ends no run, but it is not served twice at once. */
   readonly #serving = new Set<string>();
   /** While a run starts, the ends that come at once (`#start`); null otherwise. */
@@ -369,13 +370,11 @@ export class RoutineHub {
     this.#db = options.db;
     this.#options = options;
     this.#now = options.now ?? Date.now;
-    const tickMs = options.tickMs ?? ROUTINE_TICK_MS;
-    this.#timer = tickMs > 0 ? setInterval(() => this.tick(), tickMs) : null;
-    this.#timer?.unref();
+    this.#rounds = repeat({ name: 'routine.round', everyMs: options.tickMs ?? ROUTINE_TICK_MS, work: () => this.tick(), log: options.log });
   }
 
   close(): void {
-    if (this.#timer) clearInterval(this.#timer);
+    this.#rounds.close();
   }
 
   #iso(ms = this.#now()): string {

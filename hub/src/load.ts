@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { createHistogram, performance, type RecordableHistogram } from 'node:perf_hooks';
+import { repeat, type Repeated } from './repeat.ts';
 import { TASK_KINDS, type KindStats, type TaskKind } from './workers.ts';
 import type { LaneStats } from './picture-lane.ts';
 import type { GivenAnswers } from './given-files.ts';
@@ -134,8 +135,7 @@ interface LoadMonitorOptions {
 export class LoadMonitor {
   readonly watch: LoopWatch;
   readonly #options: LoadMonitorOptions;
-  #write: NodeJS.Timeout | null = null;
-  #hourly: NodeJS.Timeout | null = null;
+  readonly #rounds: Repeated[] = [];
   #writing: Promise<void> | null = null;
   /** The last report made (every 10 seconds, and for the log), for what must not ask the database itself. */
   #last: LoadReport | null = null;
@@ -148,21 +148,19 @@ export class LoadMonitor {
   }
 
   start(): void {
-    if (this.#write) return;
+    if (this.#rounds.length > 0) return;
     this.watch.start();
-    this.#write = setInterval(() => void this.write(), LOAD_WRITE_MS);
-    this.#write.unref();
-    this.#hourly = setInterval(() => this.#options.log(loadLine(this.report(), 'hour')), HOUR_MS);
-    this.#hourly.unref();
+    const { log } = this.#options;
+    this.#rounds.push(
+      repeat({ name: 'load.write', everyMs: LOAD_WRITE_MS, work: () => this.write(), log }),
+      repeat({ name: 'load.hour', everyMs: HOUR_MS, work: () => log(loadLine(this.report(), 'hour')), log }),
+    );
     void this.write();
   }
 
   async close(): Promise<void> {
     this.watch.stop();
-    if (this.#write) clearInterval(this.#write);
-    if (this.#hourly) clearInterval(this.#hourly);
-    this.#write = null;
-    this.#hourly = null;
+    for (const round of this.#rounds.splice(0)) round.close();
     await this.#writing;
   }
 

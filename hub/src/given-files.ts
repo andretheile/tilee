@@ -18,6 +18,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { AccountGone, accountStands, assertAccountStands } from './account-stands.ts';
 import { transaction } from './accounts.ts';
 import { USER_ID_PATTERN } from './config.ts';
+import { repeat, type Repeated } from './repeat.ts';
 import type { Sealer } from './secrets.ts';
 import { revisionOf } from './workspace.ts';
 import {
@@ -227,7 +228,7 @@ export class GivenFileStore {
   readonly #bytesPerDay: number;
   readonly bodyMs: number;
   readonly #now: () => number;
-  readonly #timer: NodeJS.Timeout | null;
+  readonly #rounds: Repeated;
   /** What `/f/` answered (widget-server.ts counts, the metrics read). */
   readonly answers: GivenAnswers = { served: 0, notValid: 0, notFound: 0, tooMany: 0 };
   /** The bodies on their way, by their arrival's number. */
@@ -252,19 +253,7 @@ export class GivenFileStore {
     fs.mkdirSync(this.#arrivingDir, { recursive: true, mode: 0o700 });
     this.#removeOrphans();
 
-    const sweepMs = options.sweepMs ?? GIVEN_SWEEP_MS;
-    if (sweepMs > 0) {
-      this.#timer = setInterval(() => {
-        try {
-          this.sweep();
-        } catch {
-          // The next tick tries again.
-        }
-      }, sweepMs);
-      this.#timer.unref();
-    } else {
-      this.#timer = null;
-    }
+    this.#rounds = repeat({ name: 'given.sweep', everyMs: options.sweepMs ?? GIVEN_SWEEP_MS, work: () => this.sweep() });
   }
 
   get limitBytes(): number {
@@ -280,7 +269,7 @@ export class GivenFileStore {
   }
 
   close(): void {
-    if (this.#timer) clearInterval(this.#timer);
+    this.#rounds.close();
   }
 
   #userDir(user: string): string {

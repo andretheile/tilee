@@ -22,6 +22,7 @@ import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { AccountGone, accountStands, assertAccountStands } from './account-stands.ts';
 import { USER_ID_PATTERN } from './config.ts';
+import { repeat, type Repeated } from './repeat.ts';
 import type { ChatAttachment } from './shared/types.ts';
 
 /** At most this much per file, this many per message, this much waiting per user. */
@@ -119,7 +120,7 @@ export class UploadStore {
   readonly #now: () => number;
   readonly #maxBytes: number;
   readonly #waitingMax: number;
-  readonly #timer: NodeJS.Timeout | null;
+  readonly #rounds: Repeated;
   /** Bytes of each user's uploads that are arriving now. */
   readonly #arriving = new Map<string, number>();
 
@@ -134,13 +135,11 @@ export class UploadStore {
     // What a stop of the hub left behind: halves of files, and files without their row.
     this.#tidy(true);
     this.sweep();
-    const every = options.sweepMs ?? UPLOAD_SWEEP_MS;
-    this.#timer = every > 0 ? setInterval(() => this.sweep(), every) : null;
-    this.#timer?.unref();
+    this.#rounds = repeat({ name: 'uploads.sweep', everyMs: options.sweepMs ?? UPLOAD_SWEEP_MS, work: () => this.sweep() });
   }
 
   close(): void {
-    if (this.#timer) clearInterval(this.#timer);
+    this.#rounds.close();
   }
 
   /** The largest file taken (UPLOAD_MAX_BYTES unless the tests set less). */

@@ -28,7 +28,7 @@ import {
   type ProvisionerRow,
 } from './provisioning.ts';
 import { SecretReports } from './secret-reports.ts';
-import { agentLines, busyReasons, readInProgress } from './busy.ts';
+import { agentLines, busyReasons, busyRound, readInProgress } from './busy.ts';
 import { Gallery, LibraryStore } from './library.ts';
 import { visibleText } from './library-check.ts';
 import { GALLERY_ID_PATTERN, GALLERY_IDEA_ID_PATTERN, GALLERY_PROJECT_ID_PATTERN, isLibraryId, STARTER_ID_PATTERN, WIDGET_NAME_PATTERN } from './shared/types.ts';
@@ -498,9 +498,9 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
           for (const reason of reasons) io.out(reason);
           return reasons.length > 0 ? 3 : 0;
         }
-        const inProgress = readInProgress(config.dataDir);
+        const busy = busyRound(db, now(), readInProgress(config.dataDir));
         for (const user of accounts.users()) {
-          const reasons = busyReasons(db, config.dataDir, user.id, now(), inProgress);
+          const reasons = busy(user.id);
           if (reasons.length > 0) io.out(`${user.id}: ${reasons.join('; ')}`);
         }
         return 0;

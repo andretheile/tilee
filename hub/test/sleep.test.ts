@@ -15,13 +15,14 @@
 
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runAdmin, runSleepCommand } from '../src/admin-commands.ts';
 import { submitMessage } from '../src/chat-api.ts';
 import type { HubConfig } from '../src/config.ts';
 import type { HubOptions } from '../src/hub.ts';
 import type { SleepState } from '../src/sleep.ts';
 import type { AccountSettingsResponse, BoardResponse, PostMessageResponse, WorkspaceStatus } from '../src/shared/types.ts';
+import { BusyError } from '../src/workers.ts';
 import { boardFiles, freePort, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 import { StandInProvisioner, type StandInJob } from './stand-in-provisioner.ts';
@@ -306,6 +307,24 @@ describe('falling asleep', () => {
     expect(jobsOf('start', 'carol')).toHaveLength(0);
     // A workspace the server runs has no such field.
     expect(await status('alice')).not.toHaveProperty('ownMachine');
+  });
+});
+
+describe('a round that meets a fault', () => {
+  beforeEach(() => setUp());
+
+  it('goes on with the other accounts, and the hub with the next round: one whose board cannot be read while the workers are busy is looked at again', async () => {
+    const { snapshots } = server();
+    const get = snapshots.get.bind(snapshots);
+    let busy = true;
+    vi.spyOn(snapshots, 'get').mockImplementation((user, view) => (busy && user === 'alice' ? Promise.reject(new BusyError('snapshot-load', 'waiting')) : get(user, view)));
+    await idle();
+    expect(triggers('alice', 'sleep')).toHaveLength(0);
+    await nextTrigger('bob', 'sleep');
+    expect(world.log).toContain('sleep.look-failed accounts=1, the first @alice BusyError');
+    busy = false;
+    await sleep().tick();
+    await nextTrigger('alice', 'sleep');
   });
 });
 
@@ -981,6 +1000,56 @@ describe('refresh while asleep', () => {
     expect(jobsOf('start')).toHaveLength(0);
   });
 
+  it('the draft of a workspace that sleeps is read once, not in every round, and one stored while it sleeps counts from then on', async () => {
+    await draft(false);
+    await fallAsleep();
+    const get = vi.spyOn(server().snapshots, 'get');
+    const reads = () => get.mock.calls.filter(([user, view]) => user === 'alice' && view === 'draft').length;
+    await sleep().tick();
+    const before = reads();
+    for (let i = 0; i < 5; i++) {
+      advance(20 * MIN);
+      await sleep().tick();
+    }
+    expect(reads()).toBe(before);
+    expect(state()).toBe('asleep');
+    // It has slept more than SLEEP_REFRESH_EVERY; its script's next time is a quarter of an hour away.
+    await draft(true);
+    await sleep().tick();
+    expect(state()).toBe('asleep');
+    advance(16 * MIN);
+    await sleep().tick();
+    await nextJob('start');
+    expect(rows('SELECT reason FROM workspace_wakes WHERE user_id = ?', 'alice').at(-1)).toEqual({ reason: 'scheduled-refresh' });
+  });
+
+  it('a draft stored while it sleeps, whose script wakes it no more, lets it sleep', async () => {
+    await draft(true);
+    await fallAsleep();
+    await sleep().tick();
+    await draft(false);
+    advance(5 * 60 * MIN);
+    await sleep().tick();
+    expect(state()).toBe('asleep');
+  });
+
+  it('after a restart of the hub a sleeping workspace is woken for it as before', async () => {
+    await draft(true);
+    await fallAsleep();
+    await provisioner.disconnect();
+    const dataDir = world.dataDir;
+    await world.hub.close();
+    world = await createWorld({ routineTickMs: 0, tokenCheckMs: 100, now, provisionSyncMs: 0, sleepTimes: { tickMs: 0, youngMs: 0, wakeMs: WAKE_MS }, config: { ...ports, provisionerSocket: socket, sleepAfterMs: AFTER, sleepRefreshEveryMs: 60 * MIN, dataDir } });
+    await world.hub.start();
+    provisioner = new StandInProvisioner(socket, provisioner.token);
+    expect(await provisioner.connect()).toBe(200);
+    await sleep().tick();
+    expect(state()).toBe('asleep');
+    advance(61 * MIN);
+    await sleep().tick();
+    await nextJob('start');
+  });
+
   it('a whileAsleep that is not true or false is a warning and is ignored', async () => {
     for (const kind of ['published', 'draft']) {
       await world.api('PUT', `/api/workspace/snapshot/${kind}`, { token: 'alice', body: { commit: 'abc1234', files: boardFiles({ 'widgets/steps/index.html': '<p>s</p>', 'widgets/steps/widget.json': JSON.stringify({ version: 1, title: 'Steps', refresh: { command: './refresh.mjs', every: '15m', whileAsleep: 'yes' } }) }) } });
@@ -1073,6 +1142,16 @@ describe('a refresh window', () => {
     advance(2 * MIN);
     await sleep().tick();
     await nextJob('start');
+  });
+
+  it('a time zone chosen while the workspace sleeps moves the window with it', async () => {
+    await fallAsleep();
+    await sleep().tick();
+    // Helsinki is an hour ahead of Berlin: 05:00 there is 04:00 in Berlin, a quarter of an hour ago.
+    server().accounts.setTimezone('alice', 'Europe/Helsinki');
+    await sleep().tick();
+    await nextJob('start');
+    expect(rows('SELECT reason FROM workspace_wakes WHERE user_id = ?', 'alice').at(-1)).toEqual({ reason: 'scheduled-refresh' });
   });
 
   it('hub admin sleep says no while a window is open', async () => {

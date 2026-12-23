@@ -29,6 +29,7 @@ import { localDate, zonedTime } from '@tilee/rules/wall-clock';
 import { NO_SNAPSHOT_MESSAGE } from './boards.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { noticesChanged } from './notice-events.ts';
+import { repeat, type Repeated } from './repeat.ts';
 import { sharedWidget } from './shares.ts';
 import { allPinnedWidgets, FIT_PROPOSALS_MAX, FIT_RULES_MAX, manifestTitle, NOW_LINE_TEXT_MAX, parseWidgetRef, type FitResult, type FitRuleInfo, type FitTile, type Language, type NowLine } from './shared/types.ts';
 import { transaction } from './sqlite-db.ts';
@@ -81,18 +82,50 @@ interface Known {
   keys: string[];
 }
 
-/** A person who has rules: the data they read, and when to look. */
+/** A person who has rules: when to look at them. */
 interface Person {
-  /** `owner/widget` of every tile their rules read, and those owners. */
-  reads: Set<string>;
-  owners: Set<string>;
   /** Their next midnight, when every rule is looked at again. */
   midnight: number;
-  /** What changed since the last check: when first, when to look, and the tiles as `reads` names them, null for everything. */
+  /** What changed since the last check: when first, when to look, and the tiles as `owner/widget`, null for everything. */
   changed: { first: number; at: number; tiles: Set<string> | null } | null;
 }
 
 const dueAt = (person: Person): number => Math.min(person.midnight, person.changed?.at ?? Infinity);
+
+/**
+ * Whose rules read which tiles, kept both ways: every write to any tile asks for its readers, who are few or
+ * none, however many people have rules. A tile is `owner/widget`.
+ */
+class Readers {
+  readonly #reads = new Map<string, ReadonlySet<string>>();
+  /** By tile, and by the owner alone. */
+  readonly #readers = new Map<string, Set<string>>();
+
+  /** What `user`'s rules read from now on, in place of what they read before; nothing when they have none. */
+  set(user: string, tiles: ReadonlySet<string>): void {
+    for (const key of this.#keys(this.#reads.get(user))) {
+      const readers = this.#readers.get(key)!;
+      readers.delete(user);
+      if (readers.size === 0) this.#readers.delete(key);
+    }
+    if (tiles.size > 0) this.#reads.set(user, tiles);
+    else this.#reads.delete(user);
+    for (const key of this.#keys(tiles)) {
+      const readers = this.#readers.get(key);
+      if (readers) readers.add(user);
+      else this.#readers.set(key, new Set([user]));
+    }
+  }
+
+  /** Whose rules read the tile `owner/widget`, or, for an owner alone, any tile of theirs. */
+  of(tileOrOwner: string): Iterable<string> {
+    return this.#readers.get(tileOrOwner) ?? [];
+  }
+
+  #keys(tiles: ReadonlySet<string> = new Set()): Set<string> {
+    return new Set([...tiles].flatMap((tile) => [tile, tile.slice(0, tile.indexOf('/'))]));
+  }
+}
 
 /** Why a rule is not taken, or not watched. */
 export type FitRefusal = { reason: 'unknown' | 'too_many' | 'already_watched' | 'unchecked'; detail?: string };
@@ -142,11 +175,12 @@ export class FitHub {
   readonly #gatherMs: number;
   readonly #mostMs: number;
   readonly #people = new Map<string, Person>();
+  readonly #readers = new Readers();
   /** Per person, the check that runs now (and those asked after it, in turn), and when the last whole one ended. */
   readonly #checking = new Map<string, Promise<void>>();
   readonly #checked = new Map<string, number>();
   #timer: { at: number; timer: NodeJS.Timeout } | null = null;
-  #ticking = false;
+  readonly #rounds: Repeated;
   #closed = false;
   /** When #findPeople last looked. */
   #known: number;
@@ -160,6 +194,8 @@ export class FitHub {
     this.#gatherMs = options.gatherMs ?? GATHER_MS;
     this.#mostMs = options.mostMs ?? MOST_MS;
     this.#known = this.#now();
+    // Its time is no interval but the next person's (#wake).
+    this.#rounds = repeat({ name: 'rules.round', everyMs: 0, work: () => this.#round(), log: options.log });
     this.#findPeople();
     this.#wake();
   }
@@ -181,20 +217,22 @@ export class FitHub {
         this.#add(user, n++ * START_GAP_MS);
         continue;
       }
-      Object.assign(person, this.#readsOf(user));
-      if (unseen === 1) this.#soon(user, person, null);
+      this.#readers.set(user, this.#readsOf(user));
+      if (unseen === 1) this.#soon(user, null);
     }
   }
 
   #add(user: string, afterMs: number): Person {
     const now = this.#now();
-    const person: Person = { ...this.#readsOf(user), midnight: Infinity, changed: { first: now, at: now + this.#gatherMs + afterMs, tiles: null } };
+    const person: Person = { midnight: Infinity, changed: { first: now, at: now + this.#gatherMs + afterMs, tiles: null } };
     this.#people.set(user, person);
+    this.#readers.set(user, this.#readsOf(user));
     return person;
   }
 
   close(): void {
     this.#closed = true;
+    this.#rounds.close();
     if (this.#timer) clearTimeout(this.#timer.timer);
     this.#timer = null;
   }
@@ -231,11 +269,11 @@ export class FitHub {
     return this.#rows(user).map((row) => this.#info(row));
   }
 
-  /** What `user`'s rules read, whether or not they may at the moment. */
-  #readsOf(user: string): Pick<Person, 'reads' | 'owners'> {
+  /** The tiles `user`'s rules read, whether or not they may at the moment. */
+  #readsOf(user: string): Set<string> {
     const reads = new Set<string>();
     for (const row of this.#rows(user)) if (row.enabled === 1) for (const { tile } of JSON.parse(row.tiles) as StoredTile[]) reads.add(this.#place(user, tile));
-    return { reads, owners: new Set([...reads].map((place) => place.slice(0, place.indexOf('/')))) };
+    return reads;
   }
 
   #place(user: string, tile: string): string {
@@ -245,15 +283,12 @@ export class FitHub {
 
   /** After a change to the person's rules: what they read, and the next midnight. */
   #changedRules(user: string): void {
-    const reads = this.#readsOf(user);
-    if (this.#rows(user).length === 0) {
-      this.#people.delete(user);
-      this.#checked.delete(user);
-    } else {
-      const person = this.#people.get(user);
-      if (person) Object.assign(person, reads);
-      else this.#people.set(user, { ...reads, midnight: this.#midnight(user), changed: null });
-      this.#wake();
+    if (this.#rows(user).length === 0) this.forget(user);
+    else {
+      const person = this.#people.get(user) ?? { midnight: this.#midnight(user), changed: null };
+      this.#people.set(user, person);
+      this.#readers.set(user, this.#readsOf(user));
+      this.#wake(dueAt(person));
     }
     this.#publish(user);
   }
@@ -348,6 +383,7 @@ export class FitHub {
   /** The person has no rules any more: their account is gone and its rows with it, or another process took them away. */
   forget(user: string): void {
     this.#people.delete(user);
+    this.#readers.set(user, new Set());
     this.#checked.delete(user);
   }
 
@@ -435,7 +471,7 @@ export class FitHub {
   /** The data of `owner`'s tile changed: whoever has a rule that reads it is looked at soon. */
   dataChanged(owner: string, widget: string): void {
     const place = `${owner}/${widget}`;
-    for (const [user, person] of this.#people) if (person.reads.has(place)) this.#soon(user, person, place);
+    for (const user of this.#readers.of(place)) this.#soon(user, place);
   }
 
   /**
@@ -444,16 +480,18 @@ export class FitHub {
    * those who have a page open only.
    */
   changed(account: string): void {
-    for (const [user, person] of this.#people) if (user === account || person.owners.has(account)) this.#soon(user, person, null);
+    for (const user of new Set([account, ...this.#readers.of(account)])) this.#soon(user, null);
   }
 
-  #soon(user: string, person: Person, place: string | null): void {
+  #soon(user: string, place: string | null): void {
+    const person = this.#people.get(user);
+    if (!person) return;
     const now = this.#now();
     person.changed ??= { first: now, at: now, tiles: new Set() };
     person.changed.at = Math.min(now + this.#gatherMs, person.changed.first + this.#mostMs);
     if (place === null) person.changed.tiles = null;
     else person.changed.tiles?.add(place);
-    this.#wake();
+    this.#wake(dueAt(person));
   }
 
   #midnight(user: string): number {
@@ -468,13 +506,10 @@ export class FitHub {
     return this.#options.context().server!;
   }
 
-  /** Sets the one timer to the next person's time. */
-  #wake(): void {
-    if (this.#closed || this.#options.timer === false || this.#ticking) return;
+  /** Sets the one timer to `at`, the time of a person just changed, unless it is earlier already; without, to the next time of all. */
+  #wake(at = this.#nextTime()): void {
+    if (this.#closed || this.#options.timer === false) return;
     const now = this.#now();
-    let at = Infinity;
-    for (const person of this.#people.values()) at = Math.min(at, dueAt(person));
-    at = Math.min(at, this.#known + LOOK_MS);
     if (this.#timer && this.#timer.at <= at) return;
     if (this.#timer) clearTimeout(this.#timer.timer);
     const timer = setTimeout(() => {
@@ -485,10 +520,19 @@ export class FitHub {
     this.#timer = { at, timer };
   }
 
+  #nextTime(): number {
+    let at = this.#known + LOOK_MS;
+    for (const person of this.#people.values()) at = Math.min(at, dueAt(person));
+    return at;
+  }
+
   /** Looks at everyone whose time has come. */
-  async tick(): Promise<void> {
-    if (this.#ticking || this.#closed) return;
-    this.#ticking = true;
+  tick(): Promise<void> {
+    return this.#rounds.now();
+  }
+
+  async #round(): Promise<void> {
+    if (this.#closed) return;
     try {
       const now = this.#now();
       if (now - this.#known >= LOOK_MS || now < this.#known) this.#findPeople();
@@ -498,7 +542,6 @@ export class FitHub {
         await this.#look(user, false);
       }
     } finally {
-      this.#ticking = false;
       this.#wake();
     }
   }

@@ -26,6 +26,7 @@ import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { chatContext, CONTEXT_LIMITS, newsSince, routineContext, saysNothing, settledAsks, type PhoneChat, type SettledAsk } from './chat-context.ts';
 import { choicesFor, INTERNET_DEFAULTS, isModelName, MODEL_DEFAULTS, type ModelSettings } from './models.ts';
+import { repeat, type Repeated } from './repeat.ts';
 import { cannotSentence, plain, reported, say, sentences, storedSaid, type HubCode, type Sentence } from './said.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import {
@@ -758,7 +759,7 @@ export class ChatHub {
   /** Per run, the last batch of its events that took its place (turn()), until it is done. */
   readonly #batches = new Map<string, Promise<void>>();
   readonly #timers = new Set<NodeJS.Timeout>();
-  readonly #sweep: NodeJS.Timeout;
+  readonly #rounds: Repeated;
 
   constructor(options: ChatHubOptions) {
     this.#db = options.db;
@@ -768,8 +769,7 @@ export class ChatHub {
     this.#staleMs = options.staleMs ?? RUN_STALE_MS;
     // Tokens of runs that ended while the hub was down.
     this.#db.prepare("DELETE FROM run_tokens WHERE run_id NOT IN (SELECT id FROM chat_runs WHERE status = 'running')").run();
-    this.#sweep = setInterval(() => this.sweep(), options.sweepMs ?? SWEEP_MS);
-    this.#sweep.unref();
+    this.#rounds = repeat({ name: 'chat.sweep', everyMs: options.sweepMs ?? SWEEP_MS, work: () => this.sweep(), log: this.#log });
   }
 
   /**
@@ -783,7 +783,7 @@ export class ChatHub {
   }
 
   close(): void {
-    clearInterval(this.#sweep);
+    this.#rounds.close();
     for (const timer of this.#timers) clearTimeout(timer);
     this.#timers.clear();
   }

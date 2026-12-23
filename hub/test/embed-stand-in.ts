@@ -14,6 +14,8 @@ export interface StandIn {
   down: boolean;
   /** 503 loading on every path. */
   loading: boolean;
+  /** A text with this word is refused with 413, as one that is too long for the service. */
+  refuses: string | null;
   /** How long an embed request takes before it is answered. */
   delayMs: number;
   /** Every embed request, as received: task and texts. */
@@ -46,6 +48,7 @@ export function standIn(): StandIn {
     model: 'hash',
     down: false,
     loading: false,
+    refuses: null,
     delayMs: 0,
     requests: [],
     maxAtOnce: 0,
@@ -61,6 +64,8 @@ export function standIn(): StandIn {
       if (self.loading) return json(503, { error: { code: 'loading' } });
       const body = JSON.parse(String(init.body)) as { task: string; texts: string[] };
       self.requests.push(body);
+      const { refuses } = self;
+      if (refuses !== null && body.texts.some((text) => text.includes(refuses))) return json(413, { error: { code: 'too_large' } });
       atOnce += 1;
       self.maxAtOnce = Math.max(self.maxAtOnce, atOnce);
       try {

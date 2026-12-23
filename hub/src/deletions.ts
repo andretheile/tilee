@@ -34,6 +34,7 @@ import { USER_ID_PATTERN } from './config.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import type { JobRow } from './provisioning.ts';
 import { accountDeletedMail, ADMIN_MAILS, adminMail } from './mail-texts.ts';
+import { repeat, type Repeated } from './repeat.ts';
 import { SCRUB_VACUUM_MAX_BYTES } from './sqlite-scrub.ts';
 import { AGENT_NAMES } from './shared/types.ts';
 import { removeSiteHostsOf } from './site-hosts.ts';
@@ -211,7 +212,7 @@ export class AccountDeletions {
   #cleanup: Cleanup | null = null;
   /** Data files held back for all the tries, which the next deletion's tries take up again (in this process). */
   readonly #heldFiles = new Set<string>();
-  #timer: NodeJS.Timeout | undefined;
+  readonly #rounds: Repeated;
   #closed = false;
 
   constructor(ctx: HubContext, options: AccountDeletionsOptions) {
@@ -240,10 +241,7 @@ export class AccountDeletions {
     });
     // What a hub that stopped began, and what the admin CLI marks, goes on from here.
     setImmediate(() => this.sync());
-    if (this.#times.syncMs > 0) {
-      this.#timer = setInterval(() => this.sync(), this.#times.syncMs);
-      this.#timer.unref();
-    }
+    this.#rounds = repeat({ name: 'account.sync', everyMs: this.#times.syncMs, work: () => this.sync(), log: options.log });
   }
 
   /** Something else that holds an account in memory and forgets it with the rest. */
@@ -382,7 +380,7 @@ export class AccountDeletions {
 
   close(): void {
     this.#closed = true;
-    clearInterval(this.#timer);
+    this.#rounds.close();
     if (this.#cleanup?.timer) clearTimeout(this.#cleanup.timer);
     this.#cleanup = null;
   }
