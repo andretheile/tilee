@@ -32,6 +32,8 @@ export class Tilee {
   readonly tilesHost: string;
   /** Where people open it, such as https://north.internal. */
   readonly url: string;
+  /** The machines beside its own that run workspaces for it. */
+  readonly #others: Machine[] = [];
 
   private constructor(name: string, machine: Machine, host: string, tilesHost: string) {
     this.name = name;
@@ -67,6 +69,20 @@ export class Tilee {
       await tilee.close();
       throw error;
     }
+  }
+
+  /**
+   * One more machine that runs workspaces for this Tilee, joined as docker/README.md says ("Workspaces on
+   * other machines"); `env` are lines of that machine's own .env. This Tilee was set up with
+   * compose.link.yaml.
+   */
+  async withMachine(name: string, env: Record<string, string> = {}): Promise<Machine> {
+    const machine = await Machine.rent(name);
+    this.#others.push(machine);
+    await machine.bring('/srv/tilee', CHECKOUT.map((part) => path.join(ROOT, part)));
+    await machine.write('/srv/tilee/.env', Object.entries(env).map(([key, value]) => `${key}=${value}\n`).join(''));
+    await machine.run('scripts/join-hub --no-build', { input: `${await this.machine.run(`scripts/machines add '${name}'`)}\n` });
+    return machine;
   }
 
   /** scripts/up, the command for every start and every update, with the images the server has. */
@@ -125,21 +141,24 @@ export class Tilee {
     return (await this.admin('invite')).split('\n').at(-1)!;
   }
 
-  /** Whether the workspace of `handle` runs, sleeps or is not there. */
-  async workspace(handle: string): Promise<'running' | 'stopped' | 'none'> {
-    const state = await this.machine.run(`docker container inspect --format '{{.State.Running}}' 'board-ws-${handle}' 2>/dev/null || true`);
+  /** Whether the workspace of `handle` runs, sleeps or is not there: on this Tilee's machine, or `on` another. */
+  async workspace(handle: string, on = this.machine): Promise<'running' | 'stopped' | 'none'> {
+    const state = await on.run(`docker container inspect --format '{{.State.Running}}' 'board-ws-${handle}' 2>/dev/null || true`);
     return state === '' ? 'none' : state === 'true' ? 'running' : 'stopped';
   }
 
   /** What each part of it logged, by the name of its container, for the report of a test that failed. */
   async logs(): Promise<Record<string, string>> {
-    const names = (await this.machine.run("docker ps --all --format '{{.Names}}'")).split('\n').filter(Boolean);
-    const logs = await Promise.all(names.map(async (name) => [name, await this.machine.run(`docker logs --timestamps --tail 2000 '${name}' 2>&1`)] as const));
-    return Object.fromEntries(logs);
+    const ofOne = async (machine: Machine, where: string) => {
+      const names = (await machine.run("docker ps --all --format '{{.Names}}'")).split('\n').filter(Boolean);
+      return Promise.all(names.map(async (name) => [`${name}${where}`, await machine.run(`docker logs --timestamps --tail 2000 '${name}' 2>&1`)] as const));
+    };
+    const logs = await Promise.all([ofOne(this.machine, ''), ...this.#others.map((machine) => ofOne(machine, ` on ${machine.name}`))]);
+    return Object.fromEntries(logs.flat());
   }
 
-  close(): Promise<void> {
-    return this.machine.giveBack();
+  async close(): Promise<void> {
+    for (const machine of [...this.#others, this.machine]) await machine.giveBack();
   }
 }
 
