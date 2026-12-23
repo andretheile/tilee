@@ -379,7 +379,7 @@ test('the first step: two answers, four tiles suggested, three ticked and added 
 
     await step(page).getByRole('button', { name: 'Continue with 3 tiles' }).click();
     const added = card(page).getByTestId('first-steps-brought');
-    await expect(added).toHaveText('Added: Chores, Shared to-dos and Shopping list. Press a tile to make your first entry.');
+    await expect(added).toHaveText('Added 3 tiles. Press one to make your first entry.');
     await expect(page.locator('.grid .tile')).toHaveCount(3);
     await expect(card(page).getByText('Step 2 of 2')).toBeVisible();
     await expect(step(page).getByRole('heading')).toHaveText('Choose your look');
@@ -652,6 +652,8 @@ test('the second step in German on small phones: the looks three in a row, as la
     await german.getByRole('button', { name: G('Continue to the suggestions') }).click();
     await german.locator('.first-step-actions .button-primary').click();
     await expect(german.getByRole('heading', { name: G('Choose your look') })).toBeVisible();
+    // As long whatever the tiles are called: the step stands below it.
+    await expect(german.getByTestId('first-steps-brought')).toHaveText(G('Added 1 tile. Press it to make your first entry.|Added {n} tiles. Press one to make your first entry.', { n: 3 }));
     const cards = german.getByRole('radio');
     // The one long word of the names stands whole, in the widest letters too.
     const long = german.locator('.style-name', { hasText: G('Tear-off calendar') });
@@ -679,13 +681,18 @@ test('the second step in German on small phones: the looks three in a row, as la
       // The day, in the look that is tried, shows below the card: a good part of it.
       expect((await page.locator('section.today').boundingBox())!.y, `${width}`).toBeLessThan(844 - 140);
     }
-    // In every other look it begins on the same screen too, also where the bar or the letters take more room.
-    for (const look of await cards.all()) {
-      await look.tap();
-      await expect(look).toBeChecked();
-      for (const width of [390, 360]) {
-        await page.setViewportSize({ width, height: 844 });
-        await expect.poll(async () => (await page.locator('section.today').boundingBox())!.y, { message: `${await look.getAttribute('aria-label')} ${width}` }).toBeLessThan(844 - 50);
+    // In every look it begins on the same screen, also where the bar takes more room, and in letters as
+    // wide as a system's font has them.
+    for (const font of [null, "'DejaVu Sans', Verdana"]) {
+      if (font) await page.addStyleTag({ content: `:root { --board-font: ${font} !important; }` });
+      for (const look of await cards.all()) {
+        await look.tap();
+        await expect(look).toBeChecked();
+        for (const width of [390, 360]) {
+          await page.setViewportSize({ width, height: 844 });
+          const message = `${await page.locator('html').getAttribute('data-style')}, ${width}, ${font ?? 'its own font'}`;
+          await expect.poll(async () => (await page.locator('section.today').boundingBox())!.y, { message }).toBeLessThan(844 - 50);
+        }
       }
     }
   } finally {
@@ -741,7 +748,7 @@ test('a board with a workspace and no tile: the first step suggests Weather too,
     await expect(step(page).getByText('Suggested for you')).toBeVisible();
     expect(await suggestedTitles(page)).toEqual(['Shopping list', 'To-do', 'Weather']);
     await step(page).getByRole('button', { name: 'Continue with 3 tiles' }).click();
-    await expect(card(page).getByTestId('first-steps-brought')).toHaveText('Added: Shopping list, To-do and Weather. Press a tile to make your first entry.');
+    await expect(card(page).getByTestId('first-steps-brought')).toHaveText('Added 3 tiles. Press one to make your first entry.');
     expect(runner.received.filter((trigger) => trigger.type === 'library-take').map((take) => take.entry)).toEqual(['st_shopping', 'st_todo', 'st_weather']);
     await expect(page.locator('.grid .tile')).toHaveCount(3);
   } finally {
@@ -1069,7 +1076,7 @@ test('an invited person without an AI: tiles chosen while the workspace is still
       await runner.commit('Initial board', { 'board.json': JSON.stringify({ version: 1, title: 'My board', pinned: [] }), 'theme.json': JSON.stringify(DEFAULT_THEME) });
       await runner.connect();
       await expect(page.locator('.grid .tile')).toHaveCount(3);
-      await expect(card(page).getByTestId('first-steps-brought')).toContainText('Added: ');
+      await expect(card(page).getByTestId('first-steps-brought')).toHaveText('Added 3 tiles. Press one to make your first entry.');
       await expect(card(page).getByText('Step 2 of 2')).toBeVisible();
       await context.close();
     }

@@ -36,7 +36,6 @@ import { AiOffer } from './AiOffer.tsx';
 import { ChooseLook } from './ChooseLook.tsx';
 import { HELP_PATH } from './Foot.tsx';
 import { SuggestTiles } from './SuggestTiles.tsx';
-import { joinAnd } from './Tile.tsx';
 import { Step } from './Steps.tsx';
 import { offersOwnWorkspace } from './WorkspaceSettings.tsx';
 import { isStandardLook } from '../theme-file.ts';
@@ -422,7 +421,7 @@ export function FirstSteps({ board, tokens, state, client, card, covered, onWork
                     card.skip();
                   }}
                   onAdded={(titles) => {
-                    setBrought({ text: t('Added: {titles}. Press a tile to make your first entry.', { titles: joinAnd(titles) }), from: 'tiles', over: null });
+                    setBrought({ text: t('Added 1 tile. Press it to make your first entry.|Added {n} tiles. Press one to make your first entry.', { n: titles.length }), from: 'tiles', over: null });
                     tilesOver();
                   }}
                 />
