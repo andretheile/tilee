@@ -289,9 +289,12 @@ export class WebPush {
         if (done) return;
         done = true;
         clearTimeout(timer);
+        // The signal lives as long as the hub: a listener left on it would keep every request sent, with its body.
+        options.signal?.removeEventListener('abort', closing);
         request.destroy();
         resolve(answer);
       };
+      const closing = () => finish({ failed: 'timeout', detail: 'the hub is closing' });
       const request = https.request({
         protocol: 'https:',
         hostname: url.hostname,
@@ -306,7 +309,7 @@ export class WebPush {
         headers,
       });
       const timer = setTimeout(() => finish({ failed: 'timeout', detail: `${url.hostname} did not answer in time` }), timeoutMs);
-      options.signal?.addEventListener('abort', () => finish({ failed: 'timeout', detail: 'the hub is closing' }), { once: true });
+      options.signal?.addEventListener('abort', closing, { once: true });
       request.on('error', (error: NodeJS.ErrnoException) => finish({ failed: 'connect', detail: `${url.hostname}: ${error.code ?? error.name}` }));
       request.on('response', (response) => {
         const status = response.statusCode ?? 0;
