@@ -40,7 +40,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { AccountGone, accountStands, assertAccountStands } from './account-stands.ts';
-import { isAccountId } from './account-ids.ts';
+import { isAccountId, NOBODY } from './account-ids.ts';
 import { isInside, isNotFound, readInside, realRoot, swapDir } from './files.ts';
 import { problemOf, say } from './said.ts';
 import { randomSecret } from './secrets.ts';
@@ -842,6 +842,7 @@ export class SnapshotStore {
   }
 
   async #cachedOrLoaded(user: string, view: BoardView): Promise<LoadedSnapshot | null> {
+    if (user === NOBODY) return null;
     const key = keyOf(user, view);
     const hit = this.#cache.get(key);
     if (hit) {

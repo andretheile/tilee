@@ -203,6 +203,8 @@ const libraryScript = (s: Seen) => /^widgets GET \/(npm|gh|ajax\/libs)\//.test(s
 describe('every route of both origins', () => {
   it('walks every route with made-up parameters, and every kind of REAL at its real address, which answers 200', async () => {
     const seen = [...(await walk('shell')), ...(await walk('widgets'))];
+    // A name that nobody has is refused as any other, and is no fault of the hub.
+    expect(seen.filter((s) => s.status >= 500).map((s) => `${s.where} → ${s.status}`)).toEqual([]);
     for (const name of ['shell', 'widgets'] as const) {
       for (const [kind, addresses] of Object.entries(REAL[name])) {
         expect(addresses.length, kind).toBeGreaterThan(0);
