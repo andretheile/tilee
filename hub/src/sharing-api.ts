@@ -10,6 +10,7 @@
 // with the person's right; a workspace token, a builder's and a routine's run never. Whether the user
 // may write is what sharedWidget() says (shares.ts), and nothing else.
 
+import { PERSON_ADDRESS_MAX } from '@tilee/rules/addresses';
 import { ASCII_CONTROL } from '@tilee/rules/text';
 import { tileReach } from '@tilee/rules/tile-kinds';
 import type { Context, Hono } from 'hono';
@@ -93,7 +94,7 @@ const manySchema = z.object({
   lists: audienceSchema.shape.lists,
   // People one by one, by their exact handle; a page from before there were such shares names none.
   persons: z
-    .array(z.strictObject({ id: z.string().max(64), access }, { error: 'persons holds { "id", "access" }' }), { error: 'persons must be an array of { "id", "access" }' })
+    .array(z.strictObject({ id: z.string().max(PERSON_ADDRESS_MAX), access }, { error: 'persons holds { "id", "access" }' }), { error: 'persons must be an array of { "id", "access" }' })
     .max(PERSONS_PER_TILE, { error: `at most ${PERSONS_PER_TILE} people` })
     .optional()
     .default([]),
@@ -222,7 +223,7 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
   app.put('/api/lists/:id/members/:handle', (c) => {
     const owner = c.get('user');
     const id = c.req.param('id') ?? '';
-    const member = normalizeHandle(c.req.param('handle') ?? '');
+    const member = server.handleMisses.handleIn(c.req.param('handle') ?? '');
     const blocked = tooManyMisses(c, [member]);
     if (blocked) return blocked;
     switch (sharing.addMember(owner, id, member)) {
@@ -343,7 +344,7 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
     if (!(await isPublished(owner, name))) return notPublished(c, name);
     const stays = await staysBack(c, owner, name, 'people');
     if (stays) return stays;
-    const person = normalizeHandle(c.req.param('handle') ?? '');
+    const person = server.handleMisses.handleIn(c.req.param('handle') ?? '');
     const blocked = tooManyMisses(c, [person]);
     if (blocked) return blocked;
     switch (changeAudience(ctx, owner, name, () => sharing.sharePerson(owner, name, person, body.access))) {
@@ -375,7 +376,7 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
     if (body instanceof Response) return body;
     const owner = c.get('user');
     const widgets = [...new Set(body.widgets)];
-    const persons = [...new Map(body.persons.map((p) => [normalizeHandle(p.id), { id: normalizeHandle(p.id), access: p.access }])).values()];
+    const persons = [...new Map(body.persons.map((p) => [server.handleMisses.handleIn(p.id), p.access])).entries()].map(([id, access]) => ({ id, access }));
     if (body.lists.length === 0 && persons.length === 0 && !body.instance) return apiError(c, 400, 'nobody', 'name a person, a list or everyone on the server');
     for (const name of widgets) {
       if (!(await isPublished(owner, name))) return notPublished(c, name);

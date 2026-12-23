@@ -22,7 +22,7 @@ describe('account_addresses', () => {
         { name: 'verified_at', notnull: 1, pk: 0 },
       ]);
       db.exec('PRAGMA foreign_keys = ON');
-      const user = db.prepare("INSERT INTO users (id, name, password, created_at) VALUES (?, ?, 'not used', '2026-11-27T12:00:00.000Z')");
+      const user = db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES (?1, ?1, ?, 'not used', '2026-11-27T12:00:00.000Z')");
       user.run('anna', 'Anna Example');
       user.run('ben', 'Ben Example');
       const insert = db.prepare("INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES (?, ?, ?, '2026-11-27T12:00:00.000Z')");

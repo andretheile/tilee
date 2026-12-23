@@ -21,6 +21,7 @@ For a contributor: the parts of Tilee, what talks to what, where trust ends, and
 | Gallery | The starters, ideas in words, and the copy of the shared gallery | `gallery/` |
 | Publishing tools | Check and send a tile or site from another repository | `tools/publish/` |
 | Server scripts and images | Starting the hub, making and updating workspaces, backups; the Dockerfiles and their fixed configurations | `scripts/`, `docker/`, `compose*.yaml` |
+| Link | Carries the connections of a further machine's provisioner and workspaces to the hub, encrypted; one program for both ends, only with `compose.link.yaml` | `crates/link/` |
 | Parts in Rust | The backend moves to Rust one part at a time; what they share and the rules they follow are in [`rust.md`](rust.md) | `crates/` |
 | Browser tests | Playwright against the built hub, with a fake runner | `e2e/` |
 | Benchmark | Fixed tasks for the builder and the assistant, run against a hub as a test account and checked by program; a table across runs | `eval/` |
@@ -66,6 +67,8 @@ flowchart LR
 | The workspace's own tables and big files | Its database volume and file space |
 
 Every question to the store of tiles' data is answered with a promise, and what is asked of one account takes effect in the order it was asked. So whoever writes checks the right in the same step as the call, with nothing awaited between the two (`hub/src/data-write.ts`), and a read asked after a write sees it. Where a change follows from what was read, it is written only over exactly that: a tile's data with the version it was made from (`base`), a text of Today over the text that was there (`changeToday` in `hub/src/now.ts`).
+
+**Handles and addresses.** People read handles: `anna`, and `@anna/budget` for a tile somebody else shares. The full address names the server too, `anna@tilee.example` and `@anna@tilee.example/budget`; the server's name is the host of `PUBLIC_ORIGIN`, so whoever moves a server to another address changes the full addresses of everybody on it. An address with this server's own name is the short one, before anything is looked up or stored. `rules/addresses.ts` is the one place that reads and writes them, and `docs/test-vectors/addresses.json` holds the cases for programs in other languages.
 
 An account's board lives in one of three places: on the hub alone, with no workspace; in a workspace of the person's own; or in a workspace the server made. The hub edits a board itself only in the first case; otherwise every change goes through the runner and becomes a commit.
 

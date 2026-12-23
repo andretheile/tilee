@@ -323,7 +323,7 @@ describe('the main loop while the heavy work runs', () => {
     const db = w.hub.context.server!.db;
     const now = new Date().toISOString();
     db.exec('BEGIN');
-    const user = db.prepare("INSERT INTO users (id, name, password, created_at) VALUES (?, ?, '', ?)");
+    const user = db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES (?1, ?1, ?, '', ?)");
     const entry = db.prepare('INSERT INTO library_entries (id, user_id, widget, version, created_at, removed_at, taken) VALUES (?, ?, ?, 1, ?, NULL, 0)');
     const version = db.prepare(
       "INSERT INTO library_versions (entry_id, version, title, description, files, example, contacts, wants_secrets, has_script, size, shown, consent, offered_by, offered_at) VALUES (?, 1, ?, ?, '[]', 'null', '[]', '[]', 0, 1000, ?, '1', ?, ?)",

@@ -209,9 +209,10 @@ describe('the five rules', () => {
     expect(club.text).toBe(nobody.text.replace('nobody', 'club'));
     expect((await show('ann', ['f-train001'])).body).toMatchObject({ error: { code: 'own_notes' } });
     expect((await world.api('POST', '/api/notes/show', { as: 'ann', body: { set: null, path: 'lindau.md', sha: 'a'.repeat(64), person: '*', facts: ['f-train001'] } })).body.error.code).toBe('unknown_user');
+    expect((await show('nora@example.org', ['f-train001'])).body).toMatchObject({ error: { code: 'other_server' } });
     expect(server().db.prepare('SELECT COUNT(*) AS n FROM entry_shares').get()).toEqual({ n: 0 });
 
-    await show('nora', ['f-train001']);
+    await show('@nora@localhost:4400', ['f-train001']);
     await say('nora', 'look');
     // What she sees is nobody's to share on, and she cannot change it: there is only the list, and her answer.
     for (const [method, route, body] of [

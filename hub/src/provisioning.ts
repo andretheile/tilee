@@ -34,6 +34,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { transaction, type AccountStore, type WorkspaceMove } from './accounts.ts';
+import { Machines, type ProvisionerInventory } from './machines.ts';
 import { workspaceFailedNotice, workspaceReadyNotice, type Notice } from './mail.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
@@ -86,6 +87,9 @@ type ProvisionerCode = (typeof PROVISIONER_CODES)[number];
 
 /** The codes of a create that is queued once more. */
 const TRIED_AGAIN: ReadonlySet<string> = new Set(['docker_error', 'prepare_failed', 'start_failed', 'no_connect', 'timeout']);
+
+/** The codes of a create that another machine may still have room for. */
+const NO_ROOM: ReadonlySet<string> = new Set(['full', 'memory_budget']);
 
 /** A provisioner's token: `bp_` and 43 url-safe characters. */
 export const PROVISIONER_TOKEN_PATTERN = /^bp_[A-Za-z0-9_-]{43}$/;
@@ -325,13 +329,6 @@ interface ProvisionHubOptions {
 /** How long a request for a managed workspace waits for its workspace. */
 const MANAGED_REQUEST_TTL_MS = 24 * 60 * 60_000;
 
-/** An inventory as the socket takes it (provisioner-api.ts); `sleep` is for workspaces that sleep. */
-export interface ProvisionerInventory {
-  machine: string;
-  workspaces: { handle: string; running: boolean; managed: boolean; memory: number | string | null; deleteAt: string | null; sleep?: boolean }[];
-  capacity: { maxWorkspaces: number; workspaces: number; memoryBudget: number | string; memoryCommitted: number | string };
-}
-
 export class ProvisionHub {
   readonly #db: DatabaseSync;
   readonly #options: ProvisionHubOptions;
@@ -339,6 +336,9 @@ export class ProvisionHub {
   readonly #times: ProvisionTimes;
   /** The provisioners' streams, by machine, in the order they connected. */
   readonly #connections = new Map<string, Connection>();
+  readonly #machines: Machines;
+  /** The machines that had no room for a create, by its id. In memory: after a restart each is asked again. */
+  readonly #hadNoRoom = new Map<string, Set<string>>();
   /** What the hub last knew of each job that has not ended, to notice a change another process made. */
   readonly #seen = new Map<string, string>();
   /**
@@ -365,6 +365,7 @@ export class ProvisionHub {
     this.#options = options;
     this.#now = options.now ?? Date.now;
     this.#times = { ...PROVISION_TIMES, ...options.times };
+    this.#machines = new Machines(options.db);
     for (const row of this.#live()) this.#seen.set(row.id, signature(row));
     // The limits of jobs from before a restart: due ones at once, the others when they are due.
     this.#schedule();
@@ -413,7 +414,8 @@ export class ProvisionHub {
    * are queued, sent or held come first, oldest first, each with a new token; never one that
    * is accepted, whose script runs with the token it was given (a retry that waits its 60 seconds
    * comes when they are over), nor one of a workspace held while its archive is written or read (it
-   * goes when the hold ends, as #dispatch sends it). Returns the disconnect function.
+   * goes when the hold ends, as #dispatch sends it), nor one that is another machine's (#machineOf).
+   * Returns the disconnect function.
    */
   connect(machine: string, connection: Connection): () => void {
     const previous = this.#connections.get(machine);
@@ -423,9 +425,7 @@ export class ProvisionHub {
     previous?.close();
     this.#options.log(`provision.connected ${machine}`);
     for (const row of this.#open()) {
-      if (row.state === 'accepted') continue;
-      if (row.machine !== null && row.machine !== machine && this.#connections.has(row.machine)) continue;
-      if (!this.#due(row)) continue;
+      if (row.state === 'accepted' || !this.#due(row) || this.#machineOf(row) !== machine) continue;
       // This connection is the one it waited for: held, it goes to it when the hold ends.
       this.#unanswered.delete(row.id);
       if (this.#held(row)) continue;
@@ -439,23 +439,35 @@ export class ProvisionHub {
     };
   }
 
-  /** Whether a provisioner holds its job stream now (no runner is asked to sleep without one). */
-  connected(): boolean {
-    return this.#connections.size > 0;
-  }
-
   /** Whether the provisioner of `machine` holds its job stream to this process now. */
   connectedTo(machine: string): boolean {
     return this.#connections.has(machine);
   }
 
   /**
-   * Whether a stop would be taken now: a provisioner holds its job stream
-   * and has not said since its connection that it holds a start or a stop for its pause, or has said
-   * something else of a start or a stop since (an acceptance, or an end).
+   * Why a stop of the workspace of `handle` would not be taken now, or null: the provisioner of its
+   * machine does not hold its job stream, or said since its connection that it holds a start or a stop
+   * for its pause, and nothing else of a start or a stop since (an acceptance, or an end).
    */
-  readyForStops(): boolean {
-    return [...this.#connections.keys()].some((machine) => !this.#paused.has(machine));
+  noStopOf(handle: string): string | null {
+    const machine = this.#machineOf({ handle, type: 'stop', machine: null });
+    if (machine === null) return this.#connections.size === 0 ? 'no provisioner is connected' : "its machine's provisioner is not connected";
+    return this.#paused.has(machine) ? 'the provisioner holds what it is given for its pause' : null;
+  }
+
+  /**
+   * The connected machine that `job` goes to, or null while there is none: the home of its workspace,
+   * and, for a workspace that has none yet, the machine with most room. A create that a machine had no
+   * room for goes to one that was not asked yet.
+   */
+  #machineOf(job: Pick<JobRow, 'handle' | 'type' | 'machine'> & { id?: string }): string | null {
+    const home = this.#machines.home(job, new Set(this.#connections.keys()));
+    if (home !== null) return this.#connections.has(home) ? home : null;
+    const asked = job.id === undefined ? undefined : this.#hadNoRoom.get(job.id);
+    const candidates = [...this.#connections.keys()].filter((machine) => !asked?.has(machine));
+    if (job.type !== 'create' || candidates.length < 2) return candidates[0] ?? null;
+    const given = this.#open().filter((row) => row.type === 'create' && row.state !== 'queued');
+    return this.#machines.roomiest(candidates, (machine) => given.filter((row) => row.machine === machine && !this.#machines.lists(machine, row.handle)).length);
   }
 
   #open(): JobRow[] {
@@ -479,13 +491,13 @@ export class ProvisionHub {
     return true;
   }
 
-  /** Writes queued jobs that are due to a provisioner that is connected: its own machine's, or the first. */
+  /** Writes queued jobs that are due, each to the provisioner of its machine (#machineOf); the others wait. */
   #dispatch(): void {
     if (this.#connections.size === 0) return;
     for (const row of this.#open()) {
       if (row.state !== 'queued' || !this.#due(row) || this.#unanswered.has(row.id) || this.#held(row)) continue;
-      const machine = row.machine !== null && this.#connections.has(row.machine) ? row.machine : [...this.#connections.keys()][0]!;
-      this.#write(row.id, machine, this.#connections.get(machine)!);
+      const machine = this.#machineOf(row);
+      if (machine !== null) this.#write(row.id, machine, this.#connections.get(machine)!);
     }
   }
 
@@ -613,17 +625,24 @@ export class ProvisionHub {
 
   /**
    * A job failed: with a code tried again, a create that failed for the first time is queued once more
-   * after 60 seconds; otherwise it fails for good, the token it made is revoked, and the
+   * after 60 seconds; one its machine had no room for goes to a machine that was not asked yet, while
+   * one is connected; otherwise it fails for good, the token it made is revoked, and the
    * administrators are told. The provisioner's message is for the administrators only.
    */
   #fail(id: string, code: string, message: string, image: string | null = null): void {
     const now = this.#iso();
-    const outcome = transaction(this.#db, (): 'again' | 'failed' | null => {
+    const outcome = transaction(this.#db, (): 'again' | 'elsewhere' | 'failed' | null => {
       const row = this.#row(id);
       if (!row || row.state === 'failed' || (row.state === 'done' && (row.type !== 'create' || row.ready_at !== null))) return null;
       // A create is queued again only for an account that is managed at this moment; any other fails
       // for good here.
       const managed = this.#options.accounts.user(row.handle)?.workspaceMode === 'provisioned';
+      if (row.type === 'create' && NO_ROOM.has(code) && managed && this.#roomElsewhere(row)) {
+        this.#db
+          .prepare("UPDATE workspace_jobs SET state = 'queued', machine = NULL, code = ?, message = ?, step = NULL, held_until = NULL, updated_at = ? WHERE id = ?")
+          .run(code, message, now, id);
+        return 'elsewhere';
+      }
       if (row.type === 'create' && TRIED_AGAIN.has(code) && row.attempts === 0 && managed) {
         try {
           this.#db
@@ -648,7 +667,8 @@ export class ProvisionHub {
     if (outcome === null) return;
     this.#unanswered.delete(id);
     const row = this.#row(id)!;
-    this.#options.log(`provision.failed ${id} ${row.type} @${row.handle} ${code}${outcome === 'again' ? ', tried again in a moment' : ', for good'}`);
+    this.#options.log(`provision.failed ${id} ${row.type} @${row.handle} ${code}${{ again: ', tried again in a moment', elsewhere: ', tried on another machine', failed: ', for good' }[outcome]}`);
+    if (outcome === 'failed') this.#hadNoRoom.delete(id);
     if (outcome === 'failed' && row.type === 'create') this.#options.notify(workspaceFailedNotice(this.#options.appName, row.handle, code, message));
     // A requested workspace that failed for good leaves no account in a mode it
     // cannot leave: it is a board on the hub again, and its place is free.
@@ -659,10 +679,20 @@ export class ProvisionHub {
     }
     this.#changed(row.handle);
     if (outcome === 'failed' && row.type === 'create') this.#options.failedChanged?.(row.handle);
+    if (outcome === 'elsewhere') this.#dispatch();
     this.#schedule();
     if (isSleepJob(row.type)) this.#options.sleepJobEnded?.(row, false, code);
     // A removal the provisioner did not do (`invalid_job` while its removals are off).
     if (row.type === 'remove') this.#options.removeEnded?.(row, false, code);
+  }
+
+  /** Remembers that the machine of this create had no room, and says whether a connected one is left to ask. */
+  #roomElsewhere(row: JobRow): boolean {
+    if (row.machine === null) return false;
+    const asked = this.#hadNoRoom.get(row.id) ?? new Set<string>();
+    this.#hadNoRoom.set(row.id, asked.add(row.machine));
+    const next = this.#machineOf({ ...row, machine: null });
+    return next !== null && !asked.has(next);
   }
 
   /** The workspace is there: its runner connected after a create. */
@@ -696,22 +726,13 @@ export class ProvisionHub {
 
   /** The inventory a provisioner reported, checked already. */
   inventory(machine: string, inventory: ProvisionerInventory): void {
-    this.#db.prepare('UPDATE provisioners SET inventory = ?, reported_at = ? WHERE machine = ?').run(JSON.stringify(inventory), this.#iso(), machine);
+    this.#machines.report(machine, inventory, this.#iso());
     this.#options.inventoryArrived?.(machine, inventory);
   }
 
-  /** Every machine's last inventory, as stored, with when it came (sleeping reads them at start). */
-  inventories(): { machine: string; reportedAt: string; inventory: ProvisionerInventory }[] {
-    const out: { machine: string; reportedAt: string; inventory: ProvisionerInventory }[] = [];
-    for (const row of listProvisioners(this.#db)) {
-      if (!row.inventory || !row.reported_at) continue;
-      try {
-        out.push({ machine: row.machine, reportedAt: row.reported_at, inventory: JSON.parse(row.inventory) as ProvisionerInventory });
-      } catch {
-        // A damaged row: the next inventory replaces it.
-      }
-    }
-    return out;
+  /** Every machine's last inventory, with when it came. */
+  inventories(): ReturnType<Machines['inventories']> {
+    return this.#machines.inventories();
   }
 
   // --- start and stop of workspaces that sleep -----------------------------------------------
@@ -970,11 +991,12 @@ export class ProvisionHub {
   }
 
   /**
-   * Looks for what the admin CLI changed from its own process (`provision` queues a job), sends the
-   * events for it, and does what is due.
+   * Looks for what the admin CLI changed from its own process (`provision` queues a job,
+   * `forget-inventory` ends the waiting for a machine), sends the events for it, and does what is due.
    */
   sync(): void {
     if (this.#closed) return;
+    this.#machines.dropForgotten();
     const live = this.#live();
     const ids = new Set<string>();
     for (const row of live) {
@@ -985,7 +1007,7 @@ export class ProvisionHub {
       this.#seen.set(row.id, signature(row));
       this.#options.changed(row.handle);
     }
-    for (const id of [...this.#seen.keys()]) if (!ids.has(id)) this.#seen.delete(id);
+    for (const known of [this.#seen, this.#hadNoRoom]) for (const id of known.keys()) if (!ids.has(id)) known.delete(id);
     this.tick();
   }
 

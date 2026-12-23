@@ -12,6 +12,7 @@ This guide says what to do. [`docs/operator-guide.md`](../docs/operator-guide.md
 | `board-caddy` | Caddy, the TLS proxy (only with `compose.proxy.yaml`) | `board-caddy-data`, `board-caddy-config`; `board-hub-net` |
 | `board-ws-<handle>` | One person's workspace: the runner, the agent CLIs, the database | `board-ws-<handle>-repo` (the board's files and history), `-home` (the agents' sign-ins, the secrets), `-db` (the database), `-files` (the file space); network `board-ws-<handle>` |
 | `board-provisioner` | Makes workspaces for the hub (optional, [The provisioner](#the-provisioner)) | `board-provisioner-state`, `board-provisioner-token`, `board-provision` |
+| `board-link` | The hub's end of the link to other machines that run workspaces (optional, [Workspaces on other machines](#workspaces-on-other-machines)) | `board-link-state` (its key and the machines it lets in), `board-provision`; network `board-link` |
 | `board-embed` | Search by meaning (optional, [Finding widgets by meaning](#finding-widgets-by-meaning)) | network `board-embed` |
 
 A "widget" in commands, files and logs is what the page calls a tile. The admin CLI runs inside the hub's container: `docker exec board-hub node hub/dist/admin.js <command>` ([The admin CLI](#the-admin-cli)).
@@ -132,6 +133,7 @@ Never set the header without the range: anyone who reaches port 443 directly cou
 docker build -f docker/hub.Dockerfile -t board-hub:latest .
 docker build -f docker/workspace.Dockerfile -t board-workspace .
 docker build -f docker/embed.Dockerfile -t board-embed:latest .   # with compose.embed.yaml only
+docker build -f docker/link.Dockerfile -t board-link .            # with compose.link.yaml only
 scripts/up --no-build
 ```
 
@@ -921,6 +923,53 @@ docker exec board-hub node hub/dist/admin.js wake ann            # waits up to 9
 - **A new token**, for example after the hub's data came back from a backup or when its log says `hub.token-refused`: `scripts/start-provisioner --new-token`.
 - **Updating**: `scripts/up` replaces its container with the image of the new commit. Build the workspace image of the same commit too and update the workspaces with `scripts/update-workspaces` ([Updating](#updating)), which keeps the provisioner's workspaces its own. A job cut off by the update is reported to the hub at the next start, and the hub tries it again.
 - **Switching it off**: take `PROVISIONER_SOCKET` out of `.env` and run `scripts/up`. It removes `board-provisioner`, the hub no longer listens on the socket, and you make workspaces by hand again. The volumes `board-provisioner-state` and `board-provisioner-token` stay, and with them any pending deletion, which nothing carries out while it is off; `docker volume rm board-provisioner-state board-provisioner-token` removes them.
+
+## Workspaces on other machines
+
+Workspaces need far more memory than the hub, so a server that grows fills up with them first. They can then run on further machines, each with its own Docker. The hub, its data and the page stay where they are, and people notice nothing. A server with one machine needs none of this.
+
+On each further machine two containers run: the provisioner, as on the hub's machine, and one end of the link, a small program that stands in for the hub there. It has the hub's name, `board-hub`, so the provisioner finds the hub's socket and the workspaces find `http://hub:4400` as they do beside the real one. It carries every connection, encrypted, to the link's other end, `board-link` beside the hub.
+
+### Adding a machine
+
+On the hub's machine, once:
+
+1. Set `PROVISIONER_SOCKET` in `.env` ([The provisioner](#the-provisioner)), and add `compose.link.yaml` to `COMPOSE_FILE`.
+2. Open port 4443 (TCP) for the other machines in the firewall. Behind Cloudflare or another proxy of web pages the page's name does not lead to this port: set `LINK_ADDRESS` to a name or address that reaches the machine itself, such as `link.example.org:4443`.
+3. `scripts/up`
+
+Then for each machine:
+
+```sh
+# on the hub's machine: prints the machine's code, once
+scripts/machines add east
+
+# on the other machine, in a copy of this repository at the same commit
+docker build -f docker/workspace.Dockerfile -t board-workspace .
+scripts/join-hub                       # asks for the code
+```
+
+The other machine needs what [a server for workspaces](#how-much-a-server-needs) needs, and no open port: it calls the hub. Its own `.env` holds the `PROVISION_…` settings for its workspaces ([Its settings](#its-settings)), such as `PROVISION_MAX_WORKSPACES`, `PROVISION_MEMORY_BUDGET` and `PROVISION_SLEEP`; the machine's name and the socket come from the code. `scripts/join-hub` waits until the provisioner has reached the hub, and `docker exec board-hub node hub/dist/admin.js jobs` at the hub then lists the machine with its room.
+
+**The code** is a secret: it holds the machine's key and its provisioner's token. Hand it over as you would a password. `scripts/machines add` for a machine that is in already makes a new one, and the earlier one stops working.
+
+| Setting on the hub's machine | What it does | When not set |
+|---|---|---|
+| `LINK_ADDRESS` | Where the other machines call this hub, as `host:port` | the page's host with `LINK_PORT` |
+| `LINK_PORT`, `LINK_BIND_ADDRESS` | The port the link is published on, and the address | `4443`, `0.0.0.0` |
+
+### Which machine a workspace is on
+
+A new workspace goes to the connected machine with the most room, by the provisioners' `PROVISION_MAX_WORKSPACES` and `PROVISION_MEMORY_BUDGET`. When that one has filled up meanwhile, the next one is asked. With `PROVISION_MAX_WORKSPACES=0` on the hub's machine, that machine makes no more. A workspace then stays on its machine: every later job of it goes there, and waits while that machine is away.
+
+### Updating, removing, looking
+
+- **Updating.** Update the hub's machine first, then on each other machine `git pull` and `scripts/join-hub`: it builds both images and starts them again as the same machine. The workspaces there run on and connect again within seconds. `scripts/update-workspaces`, `scripts/backup` and `scripts/export-workspace` ask the hub itself and work only on the hub's machine so far.
+- **Removing.** `scripts/machines remove east` cuts the machine off within two seconds, and its token ends. Its workspaces and their volumes stay on it, without a hub, and the hub keeps their jobs waiting. When the machine is gone for good, `docker exec board-hub node hub/dist/admin.js forget-inventory east` ends that waiting, 15 minutes after the machine was last heard.
+- **Leaving**, on the other machine: `scripts/join-hub --leave` removes the two containers and keeps the volumes and workspaces.
+- **Looking.** `scripts/machines list` names the machines that are let in. `docker logs board-link` says when each one connects (`machine.connected`), and on the other machine `docker logs board-hub` says whether it reaches the hub (`hub.reached`, or `hub.away` with the reason).
+
+What a machine that you add could do in the wrong hands is in [`docs/operator-guide.md`](../docs/operator-guide.md#networks).
 
 ## Day to day
 

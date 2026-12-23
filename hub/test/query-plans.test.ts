@@ -30,6 +30,7 @@ const SMALL: Record<string, string> = {
   device_outbox: 'a queue: a row goes once it is sent or given up',
   invites: 'an administrator makes each, and one that ended goes after 90 days',
   gallery_marks: 'one row for an idea of the galleries, of which there are some hundreds',
+  provisioners: 'one row for each machine that workspaces run on',
   library_starters: 'one row for a starter, of which the build has a few dozen',
 };
 

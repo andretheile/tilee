@@ -2,6 +2,7 @@
 // with the language, the time zone or both, and the language an invitation gives the new account.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { serverName } from '../src/config.ts';
 import { createHub } from '../src/hub.ts';
 import type { MeResponse } from '../src/shared/types.ts';
 import { cookiesFrom, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
@@ -26,7 +27,7 @@ describe('the account’s language', () => {
     expect((await me()).body.language).toBeNull();
     const set = await put({ language: 'de' });
     expect(set.status).toBe(200);
-    expect(set.body).toEqual({ user: { id: 'alice', name: 'Alice Example' }, timezone: null, language: 'de', admin: false, onboarding: 'done', address: null, workspaceMode: 'provisioned' });
+    expect(set.body).toEqual({ user: { id: 'alice', name: 'Alice Example' }, server: serverName(world.hub.config), timezone: null, language: 'de', admin: false, onboarding: 'done', address: null, workspaceMode: 'provisioned' });
     // A second browser of the same account: a session of its own.
     const second = `board_session=${world.hub.context.server!.accounts.createSession('alice')}`;
     const other = await world.request('GET', '/api/me', { headers: { cookie: second } });

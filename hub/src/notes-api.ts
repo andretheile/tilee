@@ -34,6 +34,7 @@
 //   prompt, quoted (chat.ts, wishLine).
 
 import type { DatabaseSync } from 'node:sqlite';
+import { PERSON_ADDRESS_MAX } from '@tilee/rules/addresses';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { normalizeHandle } from './accounts.ts';
@@ -181,7 +182,7 @@ const wishBody = z.strictObject(
   { error: 'expected { "set", "text" }' },
 );
 
-const handleSchema = z.string().min(1).max(100);
+const handleSchema = z.string().min(1).max(PERSON_ADDRESS_MAX);
 const showBody = z.strictObject(
   { set: setSchema, path: pathSchema, sha, person: handleSchema, facts: z.array(z.string().regex(FACT_ID)).max(1000), beside: z.strictObject({ head: z.boolean() }).optional() },
   { error: 'expected { "set", "path", "sha", "person", "facts" }' },
@@ -428,7 +429,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     const { set, path } = body;
     const owner = c.get('user');
     if (!server.accounts.person(owner)) return apiError(c, 409, 'people_only', 'only a person shows their notes to somebody, not a page account');
-    const person = normalizeHandle(body.person);
+    const person = server.handleMisses.handleIn(body.person);
     if (person === owner) return apiError(c, 400, 'own_notes', 'you always see your own notes');
     const blocked = server.handleMisses.tooMany(c, [person], (handle) => server.sharing.knows(owner, handle) || server.entryShares.knows(owner, handle));
     if (blocked) return blocked;
