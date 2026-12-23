@@ -540,6 +540,7 @@ export class AccountDeletions {
           if (Date.now() - Date.parse(mark.stepAt) < this.#times.keepMs) return;
           if (!accounts.endDeletion(user, this.#owner)) return;
           this.#options.log(`account.deleted @${user}`);
+          this.#server.events?.tell('account.deleted', { account: user });
           this.#ended(mark);
           return;
         }

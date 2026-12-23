@@ -48,6 +48,7 @@ import { archiveCounts, archiveTarget, exportAccountArchive, hubJsonMaxBytes, im
 import { ARCHIVE_MAC_ALGORITHM, ARCHIVE_MAC_KEY, archiveMac, HOLD_MAX_MS, heldNow, holdReason, holdWorkspace, releaseWorkspace } from './workspace-hold.ts';
 import { HandoverState, type LeftFile } from './handover-state.ts';
 import { readInside, realRoot } from './files.ts';
+import { readEvents } from './events-out.ts';
 import { SnapshotStore } from './snapshots.ts';
 import { blockLibraryFile, HUB_RESERVE, libraryReport, SMALL_ACCOUNT, unblockLibraryFile } from './tile-libraries.ts';
 import { clearLeftoverFolders } from './account-stands.ts';
@@ -186,6 +187,8 @@ const ADMIN_USAGE = `Usage: node hub/dist/admin.js <command>   (or: pnpm hub:adm
                                ended.
   servers new-key              Make this server a new key, which the old one vouches for, when
                                somebody else may have the old one. Restart the hub after it.
+  event-account <handle>       What an account is called in the events that a monitoring program
+                               reads (docs/events.md), or, given that name (acc_...), whose it is.
   site-host [<handle> <name> <host> | --remove <host>]
                                Give a public site of an account (sites/<name>/ of its workspace) a host
                                name of its own: the hub then answers that host with the site and
@@ -493,6 +496,18 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         } else {
           io.err(changed ? `Took the mark away from the workspace of "${handle}": it offers no secrets, Connect or Check.` : `The workspace of "${handle}" was not marked.`);
         }
+        return 0;
+      }
+      case 'event-account': {
+        // Whoever reads the events knows accounts by these names alone (docs/events.md).
+        const named = rest[0] ?? '';
+        const inEvents = rest.length === 1 && named.startsWith('acc_');
+        const handle = inEvents ? '' : singleHandle(rest, command);
+        const events = readEvents(config.dataDir);
+        if (!events) throw new Error('this server keeps no events (EVENTS_TOKEN_FILE; docs/events.md)');
+        const whose = inEvents ? accounts.users().find((user) => events.account(user.id) === named) : accounts.byHandle(handle);
+        if (!whose) throw new Error(inEvents ? `no account of this server is called ${named} in the events: it may have been deleted since` : `there is no user "${handle}"`);
+        io.out(inEvents ? whose.handle : events.account(whose.id));
         return 0;
       }
       case 'busy':

@@ -134,6 +134,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   app.use('/api/*', async (c, next) => {
     c.header('Cache-Control', 'no-store');
     await next();
+    if (c.res.status === 429) ctx.server?.events?.tell('request.limited', { account: c.get('user') || null });
   });
   // Public links: the limit applies before anything else is looked at. One
   // table of client addresses for every public path, the page of a handle included.

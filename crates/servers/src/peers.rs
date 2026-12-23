@@ -9,7 +9,7 @@ use crate::name::ServerName;
 use crate::outbox::Sending;
 use crate::signed::{To, answer_holds};
 use crate::standing::{Build, Standing, standing};
-use crate::{Answer, DAY, MINUTE, Millis, Result, Servers};
+use crate::{Answer, DAY, MINUTE, Millis, News, Result, Servers};
 
 /// A card is read anew after this long, for a new key or another build.
 pub(crate) const CARD_COUNTS_FOR: Millis = DAY;
@@ -108,26 +108,28 @@ impl Servers {
     }
 
     /// Reads a server's card. Its first one is believed, because it came over https from that server's address;
-    /// every later one only if the key that is kept vouches for the key in it.
-    pub(crate) fn met(&mut self, server: &ServerName, answer: &Answer) -> Result<bool> {
+    /// every later one only if the key that is kept vouches for the key in it. Nothing for what is no card of that server.
+    pub(crate) fn met(&mut self, server: &ServerName, answer: &Answer) -> Result<Option<Vec<News>>> {
         let body = answer.body.as_bytes();
-        let Some(card) = (answer.status == 200 && body.len() <= CARD_MOST).then(|| serde_json::from_slice::<Card>(body).ok()).flatten() else { return Ok(false) };
+        let Some(card) = (answer.status == 200 && body.len() <= CARD_MOST).then(|| serde_json::from_slice::<Card>(body).ok()).flatten() else { return Ok(None) };
         if card.server != *server || !card.speaks.contains(&VERSION) || !answer_holds(&card.key, To::Card, answer.status, &answer.headers, body) {
-            return Ok(false);
+            return Ok(None);
         }
         let now = self.now();
         let known = self.peer(server)?;
-        if known.is_some_and(|peer| !succeeds(server, &peer.key, &card.key, &card.before)) {
+        if let Some(peer) = known.as_ref().filter(|peer| !succeeds(server, &peer.key, &card.key, &card.before)) {
             self.db.execute("UPDATE peers SET doubted = ?2, card_at = ?3 WHERE server = ?1", (server, card.key, now))?;
-            return Ok(true);
+            return Ok(Some(if peer.doubted == Some(card.key) { Vec::new() } else { vec![News::Doubted { server: server.clone() }] }));
         }
+        let stands = |build: Option<&Build>| standing(build, &self.releases, now);
+        let (before, after) = (known.map(|peer| stands(peer.build.as_ref())), stands(card.build.as_ref()));
         let build = card.build.map(|build| serde_json::to_string(&build).expect("a build is JSON"));
         self.db.execute(
             "INSERT INTO peers (server, key, build, met_at, card_at) VALUES (?1, ?2, ?3, ?4, ?4)
              ON CONFLICT DO UPDATE SET key = excluded.key, build = excluded.build, card_at = excluded.card_at, doubted = NULL",
             (server, card.key, build, now),
         )?;
-        Ok(true)
+        Ok(Some(if before == Some(after) { Vec::new() } else { vec![News::Met { server: server.clone(), standing: after }] }))
     }
 
     /// Every server this one knows or shuts out, by name.

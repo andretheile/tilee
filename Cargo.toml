@@ -20,8 +20,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 tempfile = "3"
 thiserror = "2"
+tilee-events = { path = "crates/events" }
 tilee-log = { path = "crates/log" }
 tilee-servers = { path = "crates/servers" }
+tilee-sqlite = { path = "crates/sqlite" }
 tokio = "1"
 
 [workspace.lints.rust]

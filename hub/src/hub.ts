@@ -108,8 +108,9 @@ import { SleepHub, type SleepTimes } from './sleep.ts';
 import { heldNow, holdReason } from './workspace-hold.ts';
 import { HubWorkers, type KindLimit, type TaskKind } from './workers.ts';
 import { LOAD_FILE, LoadMonitor, type LoadCounts } from './load.ts';
+import { EventsOut, type EventsOutOptions } from './events-out.ts';
 import { createMetricsServer, HubMetrics } from './metrics.ts';
-import { METRICS_DEFAULT_HOST, metricsTokenHash } from './metrics-settings.ts';
+import { eventsTokenHash, METRICS_DEFAULT_HOST, metricsTokenHash } from './metrics-settings.ts';
 import { logOperatorTexts, readOperatorTexts } from './operator-texts.ts';
 import { BODY_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, uploadTimeout } from './http.ts';
 import { SourceStore } from './sources.ts';
@@ -237,6 +238,8 @@ export interface HubOptions {
    * talks to servers at public addresses only, with the system's authorities.
    */
   otherServers?: Partial<OtherServersOptions>;
+  /** Tests only, in code: how long what is counted is counted together. */
+  events?: Partial<EventsOutOptions>;
   /** Tests only, in code: the fetch and the bounds of the requests to the gallery's host (their stand-in is at GALLERY_API_URL). */
   galleryHost?: { fetch?: typeof fetch; limits?: Partial<typeof HOST_LIMITS> };
   /**
@@ -463,6 +466,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       parts.channels.runEnded(user, run);
       // An app's tool call that waits for this run goes on.
       parts.mcpWaits?.ended(user, run.id);
+      events?.tell('run.ended', { account: user, cause: run.routine ? 'routine' : 'chat', outcome: run.status, seconds: run.seconds });
       // It may have deleted a note that somebody else sees.
       lookAtShown(user);
     },
@@ -585,6 +589,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     account: (user) => ({ timeZone: parts.routines.timezone(user), language: accounts.language(user) ?? 'en' }),
     now: options.now,
   });
+  const events = config.eventsTokenFile ? new EventsOut(config.dataDir, { log, ...options.events }) : null;
   // The authorization server of apps with access: its apps, grants, codes and tokens, only while MCP is on.
   const oauth = config.mcp ? new OauthStore(db, options.now) : null;
   const parts: ServerParts = {
@@ -626,7 +631,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     pictures: new PictureLane({ log: options.log ?? ((line) => console.error(line)), childUrl: options.pictureChildUrl, timeoutMs: options.pictureTimeoutMs }),
     signer: new UrlSigner(secret),
     // Whether pages exist is read on every check, so that "off" means off everywhere.
-    sharing: new SharingStore(db, Date.now, () => config.pages),
+    sharing: new SharingStore(db, Date.now, () => config.pages, (owner, change) => events?.shareChanged(owner, change)),
     // A yes that ends leaves no name on the tile's data.
     people: new PeopleStore(db, { yesEnded: (owner, widget, persons) => void store.forgetWriters(owner, widget, persons) }),
     sealer: new Sealer(secret),
@@ -965,6 +970,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         : null,
     mcpWaits: config.mcp ? new RunWaits() : null,
     others: null,
+    events,
   };
   // Nothing is in progress yet; a file a hub before this one left behind is replaced.
   busyNow.write();
@@ -1283,6 +1289,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       // listener for Prometheus on any address but a loopback one needs the token file.
       const metricsHost = config.metricsHost ?? METRICS_DEFAULT_HOST;
       const metricsHash = config.metricsPort !== undefined && config.metricsPort !== null ? metricsTokenHash(metricsHost, config.metricsTokenFile) : null;
+      const events = server?.events && config.eventsTokenFile ? { events: server.events, tokenHash: eventsTokenHash(config.eventsTokenFile, metricsHash) } : null;
       // Fails loudly here, not on the first widget request, if the SDK file is broken.
       sdkSource();
       workers.start();
@@ -1366,9 +1373,9 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         servers.push(socketServer);
       }
 
-      // The listener for Prometheus, apart from both origins.
+      // The listener for Prometheus and for who reads the events, apart from both origins.
       if (config.metricsPort !== undefined && config.metricsPort !== null) {
-        const mServer = createMetricsServer(metrics, serverOptions, metricsHash);
+        const mServer = createMetricsServer(metrics, serverOptions, metricsHash, events);
         mServer.on('clientError', answerClientError);
         await listen(mServer, config.metricsPort, metricsHost);
         metricsServer = mServer;
@@ -1398,6 +1405,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
 
       // Other servers are talked to by the hub's one process, until close().
       server?.others?.start();
+      server?.events?.start();
 
       // The collector of snapshot files runs by itself; what it removes no view links.
       if (server) {
@@ -1504,6 +1512,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         ),
       );
       servers.length = 0;
+      await context.server?.events?.close();
       await load.close();
       await workers.close();
       await mailClosed;

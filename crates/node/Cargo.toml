@@ -17,6 +17,7 @@ napi = { version = "3", default-features = false, features = ["napi9", "dyn-symb
 napi-derive = { version = "3", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
+tilee-events.workspace = true
 tilee-servers.workspace = true
 
 [build-dependencies]

@@ -2643,6 +2643,10 @@ export interface SigninOptions {
   apps?: true;
   /** There, and true, only where the server proposes tiles to the gallery through its account there. */
   galleryProposals?: true;
+  /** There, and true, only where tiles can be shared with people on other Tilee servers (SERVERS). */
+  otherServers?: true;
+  /** There, and true, only where a monitoring program can read what happens on the server (EVENTS_TOKEN_FILE; docs/events.md). */
+  events?: true;
   /**
    * There, and true, only where the server has terms of use (TERMS_FILE):
    * every page links /terms, and making an account takes their acceptance. Left out without them.

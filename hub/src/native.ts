@@ -9,6 +9,48 @@ import type { FarShare, ServerStanding, SharedTitle } from './shared/types.ts';
 /** Everything the addon offers, part by part. */
 export interface Native {
   Servers: { open(folder: string, name: string, build: OwnBuild): Servers };
+  Events: { open(file: string, countForMs: number): Events };
+}
+
+// --- events for a monitoring program (crates/events, docs/events.md) ------------------------------
+
+export interface Events {
+  /** Takes an event into memory. Throws for one that is not on the list. */
+  tell<K extends keyof EventFields>(kind: K, fields: EventFields[K]): void;
+  /** What an account is called in the events. */
+  account(id: string): string;
+  /** Writes down what waits in memory; `all` also what is still being counted. */
+  keep(all: boolean): Promise<void>;
+  after(last: string | null): Promise<EventPage>;
+}
+
+export type SharedWith = 'person' | 'list' | 'everyone' | 'page' | 'link';
+type ShareNow = 'offered' | 'accepted' | 'ended';
+
+/** The events the hub tells of, as crates/events/src/kinds.rs lists them; `events.lost` is that part's own. */
+export interface EventFields {
+  'account.made': { account: string; how: 'open' | 'invitation' | 'page' };
+  'account.deleted': { account: string };
+  'signin.done': { account: string; how: 'password' | 'passkey' | 'provider' | 'code' };
+  'signin.refused': { account: string | null; how: 'password' | 'passkey' };
+  'request.limited': { account: string | null };
+  'tile.shared': { account: string; with: SharedWith };
+  'tile.unshared': { account: string; with: SharedWith | 'all' };
+  'tile.given': { account: string; server: string; now: ShareNow };
+  'tile.received': { account: string; server: string; now: ShareNow };
+  'server.met': { server: string; standing: ServerStanding };
+  'server.doubted': { server: string };
+  'server.refused': { server: string | null; why: ServerRefusal };
+  'run.ended': { account: string; cause: 'chat' | 'routine'; outcome: 'done' | 'failed' | 'cancelled'; seconds: number };
+  'library.offered': { account: string };
+}
+
+export interface EventPage {
+  events: ({ id: string; at: string; kind: string } & Record<string, string | number | null>)[];
+  /** Where the next request goes on. */
+  next: string;
+  /** Events after the reader's last one were removed before it came for them. */
+  missed: boolean;
 }
 
 // --- other servers (crates/servers, docs/between-servers.md) --------------------------------------
@@ -80,9 +122,15 @@ export type ServerFact =
   | { fact: 'tile'; from: ServerPerson; manifest: string; page: { version: string; html: string } | null; data: { version: string; at: string | null; value: string } | null };
 
 export type ServerNews =
-  | { news: 'given'; share: GivenShare }
+  | { news: 'given' | 'heard'; share: GivenShare }
   | { news: 'offered' | 'outdated' | 'ended'; share: ReceivedShare }
-  | { news: 'changed'; share: ReceivedShare; parts: ('page' | 'data' | 'tile')[] };
+  | { news: 'changed'; share: ReceivedShare; parts: ('page' | 'data' | 'tile')[] }
+  | { news: 'met'; server: string; standing: ServerStanding }
+  | { news: 'doubted'; server: string }
+  | { news: 'refused'; server: string | null; why: ServerRefusal };
+
+/** Why a message of another server is refused. */
+type ServerRefusal = 'not_understood' | 'not_signed' | 'not_welcome' | 'gone' | 'not_now' | 'slow_down';
 
 interface ShareAnywhere extends Pick<FarShare, 'share' | 'state' | 'why'> {
   server: string;

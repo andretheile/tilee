@@ -309,6 +309,8 @@ export interface EndedRun {
   conversation: Conversation;
   routine: RoutineRef | null;
   status: Exclude<RunStatus, 'queued' | 'running'>;
+  /** How long it ran; 0 for one that never began. */
+  seconds: number;
   error: RunError | null;
   /** The level it was started with and what the runner said it gave (null: no start event said); null for a run without a level. */
   internet: { asked: InternetLevel; given: InternetLevel | null } | null;
@@ -1947,6 +1949,7 @@ export class ChatHub {
       conversation,
       routine: routine ?? null,
       status,
+      seconds: row.started_at === null ? 0 : Math.max(0, Math.round((this.#now() - Date.parse(row.started_at)) / 1000)),
       error: error ? { kind: error.kind, message: message ?? '', messageSaid: message === error.message.trim() ? errorSaid : null } : null,
       internet: asked ? { asked, given } : null,
       answer: told,

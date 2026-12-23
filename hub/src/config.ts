@@ -219,6 +219,8 @@ export interface HubConfig {
   metricsHost?: string;
   /** The file of its token (`METRICS_TOKEN_FILE`), needed on any address but a loopback one. */
   metricsTokenFile?: string | null;
+  /** The file of the token that reads the events there (`EVENTS_TOKEN_FILE`); without it nothing is kept of them. */
+  eventsTokenFile?: string | null;
   /**
    * PASSKEYS=on and PASSKEY_ALGORITHMS: the algorithms a server with passkeys
    * switched on accepts, in order of preference; null (or left out, as in a config made by hand) while

@@ -1,0 +1,15 @@
+# What happens on this server, for a monitoring program of your own: the hub keeps its events for a week
+# and gives them out where compose.metrics.yaml has it listen, which goes with this file. Needs the token
+# in the file ./events-token, mounted read-only. docs/events.md.
+services:
+  hub:
+    environment:
+      # Fixed: where the file below is mounted.
+      EVENTS_TOKEN_FILE: /run/secrets/events-token
+    volumes:
+      - type: bind
+        source: ./events-token
+        target: /run/secrets/events-token
+        read_only: true
+        bind:
+          create_host_path: false

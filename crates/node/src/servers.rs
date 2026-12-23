@@ -4,54 +4,23 @@
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use napi::bindgen_prelude::{AsyncTask, Error, Result, Unknown};
-use napi::{Env, ScopedTask};
+use napi::bindgen_prelude::{AsyncTask, Result};
 use napi_derive::napi;
 use serde::Serialize;
-use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tilee_servers as servers;
+
+use crate::call::{Call, call, failed, from_js, now};
 
 #[napi]
 pub struct Servers(Arc<Mutex<servers::Servers>>);
 
-type Work = Box<dyn FnOnce(&mut servers::Servers) -> Result<Value> + Send>;
-
-/// One call, away from the hub's main loop.
-pub struct Call {
-    servers: Arc<Mutex<servers::Servers>>,
-    work: Option<Work>,
-}
-
-impl<'task> ScopedTask<'task> for Call {
-    type Output = Value;
-    type JsValue = Unknown<'task>;
-
-    fn compute(&mut self) -> Result<Value> {
-        // A call that panicked left its transaction undone and nothing half said, so the next one can go on.
-        let mut servers = self.servers.lock().unwrap_or_else(PoisonError::into_inner);
-        self.work.take().map_or(Ok(Value::Null), |work| work(&mut servers))
-    }
-
-    fn resolve(&mut self, env: &'task Env, answer: Value) -> Result<Unknown<'task>> {
-        env.to_js_value(&answer)
-    }
-}
-
-fn failed(error: impl std::fmt::Display) -> Error {
-    Error::from_reason(error.to_string())
-}
-
-fn from_js<T: DeserializeOwned>(value: Value) -> Result<T> {
-    serde_json::from_value(value).map_err(failed)
-}
-
 impl Servers {
     fn call<T: Serialize>(&self, work: impl FnOnce(&mut servers::Servers) -> servers::Result<T> + Send + 'static) -> AsyncTask<Call> {
-        let work: Work = Box::new(move |servers| serde_json::to_value(work(servers).map_err(failed)?).map_err(failed));
-        AsyncTask::new(Call { servers: Arc::clone(&self.0), work: Some(work) })
+        let servers = Arc::clone(&self.0);
+        // A call that panicked left its transaction undone and nothing half said, so the next one can go on.
+        call(move || work(&mut servers.lock().unwrap_or_else(PoisonError::into_inner)))
     }
 
     /// For what a person asked for, which may be refused: `{ done }`, or `{ refused }` with the reason.
@@ -74,8 +43,7 @@ impl Servers {
     /// Opens the key and the file in the hub's data folder, and makes them the first time.
     #[napi(factory)]
     pub fn open(folder: String, name: String, build: Value) -> Result<Self> {
-        let clock = || SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX));
-        let options = servers::Options { folder: Path::new(&folder), name: &name, build: from_js(build)?, clock: Box::new(clock) };
+        let options = servers::Options { folder: Path::new(&folder), name: &name, build: from_js(build)?, clock: Box::new(now) };
         Ok(Self(Arc::new(Mutex::new(servers::Servers::open(options).map_err(failed)?))))
     }
 

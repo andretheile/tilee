@@ -39,7 +39,7 @@ pub use outbox::{Due, Sending, Signed};
 pub use peers::{Known, Trouble};
 pub use received::{Copy, Received};
 pub use standing::{Build, Standing};
-pub use words::{Data, MESSAGE_MOST, Page, Person, Title, Titles};
+pub use words::{Data, MESSAGE_MOST, Page, Person, Refusal, Title, Titles};
 
 use inbox::Asked;
 use keys::{KeyId, Random, ServerKey};
@@ -65,9 +65,7 @@ const END_TOLD: Millis = 30 * DAY;
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("servers.sqlite: {0}")]
-    Store(#[from] rusqlite::Error),
-    #[error("servers.sqlite was written by a newer Tilee")]
-    Newer,
+    Store(#[from] tilee_sqlite::Error),
     #[error("the server's key: {0}")]
     Key(#[from] std::io::Error),
     #[error(transparent)]
@@ -77,6 +75,12 @@ pub enum Error {
     /// What a person asked for cannot be done, and why.
     #[error("{0:?}")]
     No(No),
+}
+
+impl From<rusqlite::Error> for Error {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Store(error.into())
+    }
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
@@ -107,12 +111,14 @@ pub struct Answer {
     pub body: String,
 }
 
-/// What the hub should tell its people, because something happened that they did not do themselves.
+/// What the hub should know, because something happened that nobody of this server did.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "news", rename_all = "snake_case")]
 pub enum News {
-    /// The other person took a tile, declined or left it, it ended by itself, or their server has heard of the offer or its end.
+    /// The other person took a tile, declined or left it, or it ended by itself.
     Given { share: Given },
+    /// The other person's server has heard of the offer or of its end.
+    Heard { share: Given },
     /// Somebody on another server offers a tile.
     Offered { share: Received },
     /// The owner's server has something newer of a tile. It is fetched when somebody looks.
@@ -121,6 +127,12 @@ pub enum News {
     Changed { share: Received, parts: Vec<Part> },
     /// A tile or an offer is over.
     Ended { share: Received },
+    /// A server is known from now on, or stands differently by what it says of its build now.
+    Met { server: ServerName, standing: Standing },
+    /// A server shows a key that the one it had does not vouch for.
+    Doubted { server: ServerName },
+    /// A message was refused. The server that it is from stands here only if it is proven to be from there.
+    Refused { server: Option<ServerName>, why: Refusal },
 }
 
 store::words! {
@@ -198,7 +210,7 @@ pub struct Servers {
 impl Servers {
     pub fn open(options: Options<'_>) -> Result<Self> {
         let key_file = options.folder.join("server-key");
-        let db = store::open(&options.folder.join("servers.sqlite"))?;
+        let db = tilee_sqlite::open(&options.folder.join("servers.sqlite"), store::STEPS)?;
         let list: Option<String> = rusqlite::OptionalExtension::optional(db.query_row("SELECT list FROM releases", [], |row| row.get(0)))?;
         Ok(Self {
             name: ServerName::parse(options.name)?,

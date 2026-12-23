@@ -6,7 +6,7 @@
 // - It carries. What is due goes to the other server's address, and how that went is told; what comes
 //   in is handed over, and what the Rust part does not know, a person or a tile as its owner has it
 //   published, is looked up.
-// - It tells people's open pages what news there is.
+// - It tells people's open pages what news there is, and the monitoring program what happened (events-out.ts).
 // - It shows a received tile: its manifest is checked like any that comes from outside, and only a tile
 //   with a page of its own is shown.
 //
@@ -308,6 +308,7 @@ export class OtherServers {
 
   #gave(decided: Decided<GivenShare>): Decided<GivenShare> {
     if ('done' in decided) {
+      this.#givenIs(decided.done);
       notifyShares(this.#ctx, decided.done.owner);
       void this.#sending.now();
     }
@@ -324,7 +325,9 @@ export class OtherServers {
   /** The tile left the published board, or became one that is shared with nobody. */
   tileGone(owner: string, widget: string): void {
     this.#record(async () => {
-      if ((await this.#servers.tileGone(owner, widget)).length === 0) return;
+      const ended = await this.#servers.tileGone(owner, widget);
+      if (ended.length === 0) return;
+      for (const share of ended) this.#givenIs(share);
       notifyShares(this.#ctx, owner);
       void this.#sending.now();
     });
@@ -361,6 +364,7 @@ export class OtherServers {
 
   #took(decided: Decided<ReceivedShare>): Decided<ReceivedShare> {
     if ('done' in decided) {
+      this.#receivedIs(decided.done);
       notifySharedNotices(this.#ctx, [decided.done.person]);
       void this.#sending.now();
     }
@@ -452,10 +456,15 @@ export class OtherServers {
     for (const item of news) {
       switch (item.news) {
         case 'given':
+          this.#givenIs(item.share);
+          notifyShares(this.#ctx, item.share.owner);
+          break;
+        case 'heard':
           notifyShares(this.#ctx, item.share.owner);
           break;
         case 'offered':
         case 'ended':
+          this.#receivedIs(item.share);
           notifySharedNotices(this.#ctx, [item.share.person]);
           break;
         case 'outdated':
@@ -464,8 +473,25 @@ export class OtherServers {
           break;
         case 'changed':
           this.#record(() => this.#changed(item.share, item.parts));
+          break;
+        case 'met':
+          this.#server.events?.tell('server.met', { server: item.server, standing: item.standing });
+          break;
+        case 'doubted':
+          this.#server.events?.tell('server.doubted', { server: item.server });
+          break;
+        case 'refused':
+          this.#server.events?.tell('server.refused', { server: item.server, why: item.why });
       }
     }
+  }
+
+  #givenIs({ owner, server, state }: GivenShare): void {
+    this.#server.events?.tell('tile.given', { account: owner, server, now: state });
+  }
+
+  #receivedIs({ person, server, state }: ReceivedShare): void {
+    this.#server.events?.tell('tile.received', { account: person, server, now: state });
   }
 
   async #changed(share: ReceivedShare, parts: readonly ('page' | 'data' | 'tile')[]): Promise<void> {

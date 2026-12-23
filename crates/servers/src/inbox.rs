@@ -81,7 +81,10 @@ impl Servers {
         let Ok(claim) = read_request(&self.name, headers, body.as_bytes()) else {
             // There is no signature that an answer could be bound to, so nobody can take this one for more than it is.
             let body = json!(Refused { refused: Refusal::NotSigned }).to_string();
-            return Ok(Step::Answer { answer: Answer { status: Refusal::NotSigned.status(), headers: Headers::default(), body }, news: Vec::new() });
+            return Ok(Step::Answer {
+                answer: Answer { status: Refusal::NotSigned.status(), headers: Headers::default(), body },
+                news: vec![News::Refused { server: None, why: Refusal::NotSigned }],
+            });
         };
         let now = self.now();
         let made = Millis::try_from(claim.created).unwrap_or(Millis::MAX).saturating_mul(1000);
@@ -198,6 +201,7 @@ impl Servers {
     }
 
     fn refuse(&self, claim: &Claim, refused: Refusal) -> Step {
-        Step::Answer { answer: self.signed(To::Request(claim.signature()), refused.status(), &Refused { refused }), news: Vec::new() }
+        let server = (refused != Refusal::NotSigned).then(|| claim.from.clone());
+        Step::Answer { answer: self.signed(To::Request(claim.signature()), refused.status(), &Refused { refused }), news: vec![News::Refused { server, why: refused }] }
     }
 }

@@ -660,6 +660,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-events"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "base64",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tilee-log",
+ "tilee-servers",
+ "tilee-sqlite",
+]
+
+[[package]]
 name = "tilee-link"
 version = "0.1.0"
 dependencies = [
@@ -687,6 +703,7 @@ dependencies = [
  "napi-derive",
  "serde",
  "serde_json",
+ "tilee-events",
  "tilee-servers",
 ]
 
@@ -702,6 +719,16 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tilee-log",
+ "tilee-sqlite",
+]
+
+[[package]]
+name = "tilee-sqlite"
+version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]

@@ -601,7 +601,7 @@ fn a_server_that_is_off_hears_it_later() {
     net.down.borrow_mut().clear();
     net.settle();
     assert!(!net.given()[0].on_its_way);
-    assert!(matches!(&net.hub("tilee.app", |hub| hub.news.pop()), Some(News::Given { share }) if !share.on_its_way));
+    assert!(matches!(&net.hub("tilee.app", |hub| hub.news.pop()), Some(News::Heard { share }) if !share.on_its_way));
     net.accept("mira@mira.example", &share, "tilee.app").unwrap();
 
     // The owner's server is off: the copy is shown for a week, and no longer.

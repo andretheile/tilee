@@ -191,9 +191,9 @@ impl Servers {
     pub fn sent(&mut self, id: &Random, answer: Option<&Answer>) -> Result<Vec<News>> {
         let Some(Flying { to, what }) = self.flying.remove(id) else { return Ok(Vec::new()) };
         let What::Message { share, side, said, signature } = what else {
-            let met = answer.map(|answer| self.met(&to, answer)).transpose()?;
-            self.answered(&to, met == Some(true));
-            return Ok(Vec::new());
+            let news = answer.map(|answer| self.met(&to, answer)).transpose()?.flatten();
+            self.answered(&to, news.is_some());
+            return Ok(news.unwrap_or_default());
         };
         // An answer that the other server did not sign says nothing, not even that a share is over.
         let key = self.peer(&to)?.map(|peer| peer.key);
@@ -217,7 +217,7 @@ impl Servers {
             (Said::Offer | Said::Accept | Said::End, Ok(_)) | (Said::End, Err(_)) => {
                 self.said(&to, &share, side, said)?;
                 if side == Side::Given {
-                    return Ok(self.given_share(&share)?.map(|share| News::Given { share }).into_iter().collect());
+                    return Ok(self.given_share(&share)?.map(|share| News::Heard { share }).into_iter().collect());
                 }
                 if said == Said::Accept {
                     self.wanted.insert((to, share));

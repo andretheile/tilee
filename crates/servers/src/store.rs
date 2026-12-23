@@ -3,15 +3,8 @@
 //! Only this crate opens the file. People of this server stand in it by their account's id, which
 //! is what other servers know them by as well.
 
-use std::path::Path;
-use std::time::Duration;
-
-use rusqlite::{Connection, OpenFlags};
-
-use crate::Error;
-
-/// Each step takes the file one version further. A step that was released is never changed; a new one goes to the end.
-const STEPS: &[&str] = &[r"
+/// The steps that make the file (tilee-sqlite).
+pub const STEPS: &[&str] = &[r"
 CREATE TABLE peers (
   server TEXT PRIMARY KEY,
   -- The key that is believed to be its own, from its first card on.
@@ -115,22 +108,6 @@ CREATE TABLE releases (
 ) STRICT;
 "];
 
-pub fn open(file: &Path) -> Result<Connection, Error> {
-    let mut db = Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
-    db.busy_timeout(Duration::from_secs(5))?;
-    // An end that was answered with "done" is on the disk.
-    db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;")?;
-    let change = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-    let version: u32 = change.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-    let steps = STEPS.get(version as usize..).ok_or(Error::Newer)?;
-    for (step, version) in steps.iter().zip(version + 1..) {
-        change.execute_batch(step)?;
-        change.pragma_update(None, "user_version", version)?;
-    }
-    change.commit()?;
-    Ok(db)
-}
-
 /// A few words that are the same text in the file, in what the hub is told and in the code.
 macro_rules! words {
     ($(#[$doc:meta])* $name:ident { $($(#[$about:meta])* $word:ident = $text:literal,)+ }) => {
@@ -152,19 +129,3 @@ macro_rules! words {
     };
 }
 pub(crate) use words;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_file_is_made_once_and_a_newer_one_is_left_alone() {
-        let folder = tempfile::tempdir().unwrap();
-        let file = folder.path().join("servers.sqlite");
-        open(&file).unwrap().execute("INSERT INTO blocked VALUES ('a.example', 1)", []).unwrap();
-        let db = open(&file).unwrap();
-        assert_eq!(db.query_row("SELECT count(*) FROM blocked", [], |row| row.get::<_, i64>(0)).unwrap(), 1);
-        db.pragma_update(None, "user_version", 1000).unwrap();
-        assert!(matches!(open(&file), Err(Error::Newer)));
-    }
-}

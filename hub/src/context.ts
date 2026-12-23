@@ -49,6 +49,7 @@ import type { BusyNowFile } from './busy.ts';
 import type { CopyJudge, TakeWaits } from './library-api.ts';
 import type { PlaybookStore } from './playbooks.ts';
 import type { EventBus } from './events.ts';
+import type { EventsOut } from './events-out.ts';
 import type { ConcurrencyLimit, FailureLimiter, OpenCounts, RateLimiter } from './limiter.ts';
 import type { RuntimeErrorLog } from './runtime-errors.ts';
 import type { SecretReports } from './secret-reports.ts';
@@ -267,6 +268,8 @@ export interface ServerParts {
   mcpWaits: RunWaits | null;
   /** Other Tilee servers, and the tiles shared with people there; null while SERVERS is off. Set once the hub's context exists. */
   others: OtherServers | null;
+  /** What a monitoring program beside the hub reads; null without EVENTS_TOKEN_FILE. */
+  events: EventsOut | null;
 }
 
 /**
