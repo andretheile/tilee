@@ -183,7 +183,7 @@ describe('a tile from another server', () => {
     expect((await mira.api('PUT', '/api/now-lines', { as: 'mira', body: line })).status).toBe(200);
     expect((await mira.api('GET', '/api/now', { as: 'mira' })).body.lines).toMatchObject([{ widget: ref(), text: '240 left' }]);
     expect((await mira.api('POST', '/api/now-lines/dismiss', { as: 'mira', body: { widget: ref(), text: '240 left' } })).status).toBe(200);
-    expect((await mira.api('GET', '/api/now', { as: 'mira' })).body.lines).toEqual([]);
+    expect((await mira.api('GET', '/api/now', { as: 'mira' })).body.lines).toMatchObject([{ widget: ref(), dismissed: true }]);
     const { widgets } = (await mira.api('GET', '/api/workspace/shared-with-me', { token: 'mira' })).body;
     expect(widgets).toMatchObject([{ ref: ref(), owner: { id: andi(), name: 'Andi' }, name: 'budget', via: ['server'], access: 'view' }]);
     // None of it went to Andi's server.

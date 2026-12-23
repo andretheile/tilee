@@ -256,6 +256,8 @@ export class OtherServers {
       await this.#servers.setReleases(await this.#releases());
       this.#releasesAt = this.#now();
     } catch (error) {
+      // There is no list before the first signed release.
+      if (error instanceof FetchFailure && error.status === 404) return;
       this.#options.log(`servers.releases-failed: ${(error as Error).message}`);
     }
   }
