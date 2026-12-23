@@ -32,6 +32,7 @@ import type { Env } from './auth.ts';
 import { folderBoards, snapshotBoards } from './boards.ts';
 import { ChatHub } from './chat.ts';
 import { TileChatStore } from './tile-chats.ts';
+import { RefreshWakes } from './refresh-wakes.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import { reported, say } from './said.ts';
 import { BusyNowFile, type InProgress } from './busy.ts';
@@ -1014,6 +1015,15 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       removeEnded: (row, ok, code) => parts.deletions.removeEnded(row, ok, code),
     });
   }
+  const refreshWakes = new RefreshWakes({
+    draft: (user) => parts.snapshots.get(user, 'draft'),
+    status: (user) => records.refreshStatus(user),
+    timeZone: (user) => parts.routines.timezone(user),
+    now: options.now ?? Date.now,
+  });
+  parts.snapshots.whenStored((user, view) => {
+    if (view === 'draft') refreshWakes.forget(user);
+  });
   // Workspaces that sleep. Without a provisioner it never acts, and everything
   // behaves as without sleeping (status() is undefined, awake() answers whether the runner is connected).
   parts.sleep = new SleepHub({
@@ -1024,20 +1034,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     times: { afterMs: config.sleepAfterMs ?? 30 * 60_000, refreshEveryMs: config.sleepRefreshEveryMs ?? 60 * 60_000, ...options.sleepTimes },
     inProgress,
     checking: (user) => parts.checks.going(user) !== null,
-    refreshWakes: async (user) => {
-      const draft = await parts.snapshots.get(user, 'draft');
-      // A tile that runs at a connector never wakes the workspace.
-      const here = Object.entries(draft?.snapshot.widgets ?? {}).filter(([, w]) => w.manifest.refresh && !w.manifest.runsAt);
-      const statuses = here.length > 0 ? records.refreshStatus(user) : {};
-      const time = (iso: string | null | undefined): number | null => (typeof iso === 'string' && Number.isFinite(Date.parse(iso)) ? Date.parse(iso) : null);
-      const asleep = here.filter(([, w]) => w.manifest.refresh!.whileAsleep === true).map(([name]) => name);
-      const times = asleep.map((name) => time(statuses[name]?.nextRun)).filter((t): t is number => t !== null);
-      return {
-        timeZone: parts.routines.timezone(user),
-        whileAsleep: { any: asleep.length > 0, next: times.length > 0 ? Math.min(...times) : null },
-        windows: here.flatMap(([name, w]) => (w.manifest.refresh!.window ? [{ widget: name, window: w.manifest.refresh!.window, endedAt: time(statuses[name]?.windowEnded) }] : [])),
-      };
-    },
+    refreshWakes,
     awakeAgain: (user) => {
       chat.dispatch(user);
       parts.publishes.dispatch(user);
