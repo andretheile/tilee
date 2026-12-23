@@ -312,7 +312,9 @@ export class AccountDeletions {
     const fresh = marks.filter((m) => !this.#seen.has(m.user)).map((m) => m.user);
     if (fresh.length > 0) this.#marked(fresh);
     for (const mark of marks) {
-      if (stepIndex(mark.step) > stepIndex('disk') && !this.#forgotten.has(mark.user)) this.#forget(mark.user);
+      if (stepIndex(mark.step) > stepIndex('disk') && !this.#forgotten.has(mark.user)) {
+        void this.#forget(mark.user).catch((error: unknown) => this.#options.log(`account.forget-failed: ${(error as Error).name}`));
+      }
       if (!this.#running.has(mark.user) && !this.#stopped.has(mark.user)) void this.run(mark.user);
     }
     for (const set of [this.#forgotten, this.#seen]) for (const user of [...set]) if (!present.has(user)) set.delete(user);
@@ -585,7 +587,7 @@ export class AccountDeletions {
         await this.#disk(mark.user);
         return true;
       case 'memory':
-        this.#forget(mark.user);
+        await this.#forget(mark.user);
         return true;
       case 'workspace':
         return this.#workspace(mark);
@@ -758,7 +760,7 @@ export class AccountDeletions {
       db.prepare('DELETE FROM users WHERE id = ?').run(user);
     }));
     askedLeft();
-    notesLeft();
+    await notesLeft();
     for (const id of jobs) server.provisioning?.forgetJob(id);
     return true;
   }
@@ -790,7 +792,7 @@ export class AccountDeletions {
     if (!USER_ID_PATTERN.test(user)) return;
     const server = this.#server;
     const dataDir = this.#ctx.config.dataDir;
-    this.#ctx.store.forgetAccount(user);
+    await this.#ctx.store.forgetAccount(user);
     // In pieces, the loop let run between them; also where a share that ended earlier let the person
     // write.
     this.#scrubbed(await this.#ctx.store.forgetWriter(user, [], true));
@@ -818,7 +820,7 @@ export class AccountDeletions {
   }
 
   /** What this process's memory holds of the account, and its streams. */
-  #forget(user: string): void {
+  async #forget(user: string): Promise<void> {
     const server = this.#server;
     const ctx = this.#ctx;
     this.#forgotten.add(user);
@@ -826,7 +828,6 @@ export class AccountDeletions {
     server.pageBus.disconnect(user);
     ctx.sessionStreams.recheck();
     server.triggers.disconnect(user);
-    ctx.store.forgetAccount(user);
     ctx.runtimeErrors.forgetUser(user);
     server.snapshots.forget(user);
     server.sites.store.forget(user);
@@ -854,6 +855,7 @@ export class AccountDeletions {
     server.busyNow.changed();
     // What a late request of this process wrote after the disk's step (a file arriving when its token
     // ended) goes too: the account's row is gone, so nothing of the folder is anyone's.
+    await ctx.store.forgetAccount(user);
     if (USER_ID_PATTERN.test(user) && !server.accounts.user(user)) {
       const dataDir = this.#ctx.config.dataDir;
       for (const dir of [path.join(dataDir, 'users', user), path.join(dataDir, 'uploads', user), path.join(dataDir, 'publish', user)]) fs.rmSync(dir, { recursive: true, force: true });

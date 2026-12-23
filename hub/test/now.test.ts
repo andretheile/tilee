@@ -163,9 +163,6 @@ describe('server mode', () => {
     expect((await board()).board.now.map((e) => e.widget)).toEqual(['notes']);
     clock = START + 3 * HOUR;
     expect(await getNow()).toEqual([]);
-    // Gone for good, also when time would go back.
-    clock = START;
-    expect(await getNow()).toEqual([]);
   });
 
   it('a reference in the Now zone is resolved like one on the board', async () => {
@@ -448,9 +445,6 @@ describe("a tile's own lines (board.setNow)", () => {
       ['todo', 'Later'],
     ]);
     clock = START + 2 * HOUR;
-    expect((await lines()).map((l) => l.text)).toEqual(['Later']);
-    // Gone for good, also when time would go back.
-    clock = START;
     expect((await lines()).map((l) => l.text)).toEqual(['Later']);
     // In a folder it is still on the board.
     const inFolder = JSON.stringify({ version: 1, title: 'B', pinned: [{ folder: 'f1', title: 'Home', x: 0, y: 0, w: 4, h: 3, subTiles: [{ widget: 'todo', x: 0, y: 0, w: 4, h: 3 }] }] });

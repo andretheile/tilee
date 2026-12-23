@@ -16,18 +16,18 @@
 // a widget that is in neither snapshot is marked with when it left (`gone_since`), and deleted 7
 // days later; a widget that comes back before keeps its data (keepOnly, called after every upload).
 //
-// Every write asks `allowed` inside its transaction, right before it writes: the right of whoever
-// writes, checked at the moment it is used (data-write.ts).
+// Every call answers with a promise, and what is asked of one account takes effect in the order it was
+// asked. So whoever writes checks the right in the same step as the call, with nothing awaited between
+// them (data-write.ts), and a read asked after a write sees it, whether or not the write was awaited.
 //
 // At most OPEN_FILES accounts' files are open at once: the one used longest ago is closed when another
 // is opened, with what the store keeps of it in memory (its counts and data_version), which are taken
 // anew at its next open as at a first one. Every method uses its file's handle and statements within
-// one synchronous call, and none leaves the store; the one callback that runs while a handle is in use
-// (`allowed`, inside a write's transaction) could open other files, so a file in a transaction is
-// never the one closed.
+// one synchronous step, and none leaves the store.
 //
-// The same file keeps the board's order for a day that the routine which arranges the board sent
-// (arranged.ts): one row, never in an export; an import of an archive drops it.
+// The same file keeps the texts of the account's Today (TodayTexts), which their modules make and read
+// (now.ts, arranged.ts): the store knows only when they go. One is changed by `swapToday`, which
+// writes only over the text the change was made from.
 //
 // The same file keeps what a tile's data was before its last changes, so that one can be undone, and who
 // wrote what is there now (earlier-data.ts says what is kept and for how long). They do not count
@@ -53,6 +53,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Worker } from 'node:worker_threads';
+import type { DataChanges } from '@tilee/rules/data-changes';
 import { accountStands } from './account-stands.ts';
 import { USER_ID_PATTERN } from './config.ts';
 import {
@@ -74,6 +75,7 @@ import {
   presentWriter,
   runStands,
   UNKNOWN_WRITER,
+  type ChangeSince,
   type DataWriter,
   type EarlierRecord,
   type UnnamedWriters,
@@ -91,16 +93,17 @@ import {
   PROPOSED_BUDGET_BYTES,
   PROPOSED_COLUMNS,
   PROPOSED_SCHEMA,
+  proposedChanges,
   takenBack,
   takenOver,
   type NewProposal,
   type ProposedAnswer,
   type ProposedRecord,
 } from './proposed-data.ts';
-import { allCopies, dropCopies, hasCopies, keepCopies, oneCopy, SHOWN_COLUMNS, SHOWN_SCHEMA, type ShownCopy } from './shown-notes.ts';
+import { allCopies, dropCopies, hasCopies, keepCopies, SHOWN_COLUMNS, SHOWN_SCHEMA, type ShownCopy } from './shown-notes.ts';
 import { Database, secureDelete, transaction } from './sqlite-db.ts';
 import { scrubFile, type ScrubAnswer } from './sqlite-scrub.ts';
-import { WIDGET_NAME_PATTERN, WIDGET_REF_PATTERN } from './shared/types.ts';
+import { WIDGET_NAME_PATTERN, WIDGET_REF_PATTERN, type ContentsWriterKind } from './shared/types.ts';
 
 export interface StoredData {
   /** JSON text as stored. */
@@ -110,11 +113,44 @@ export interface StoredData {
   by: string | null;
 }
 
-/** The row of the board's order (board_arranged): its day, the orders sent that day, and the order while there is one. */
-export interface StoredArranged {
-  day: string;
-  writes: number;
-  order: { entries: string; run: string; routineId: string; routineTitle: string; at: string } | null;
+/**
+ * What an account's Today is made of, as its modules wrote it: the entries with the assistant's note, what
+ * the tiles' pages said for this person (by the tile's name or @owner/name), what the account's own tiles
+ * said from their scripts (by name), and the board's order for a day. Null, or no text, for what is not there.
+ */
+export interface TodayTexts {
+  entries: string | null;
+  page: Map<string, string>;
+  script: Map<string, string>;
+  order: string | null;
+}
+
+/** One of these texts; `widget` is '' for the entries and the order, of which there is one. */
+export interface TodayPlace {
+  kind: 'entries' | 'page' | 'script' | 'order';
+  widget: string;
+}
+
+/** What a widget's data is now, by whom, and what it was before. */
+export interface ContentsHistory {
+  updatedAt: string | null;
+  /** Who wrote it, in which run, and the earlier contents it replaced; null when that is not known. */
+  present: { writer: EarlierRecord['writer']; run: string | null; replaced: number | null } | null;
+  /** The newest first: when, by whom and what changed, never the contents. */
+  earlier: EarlierRecord[];
+}
+
+/** What a run changed in a widget's data so far; null when that cannot be told in one, as when somebody else's change stands between two of its. */
+export interface RunChanges {
+  changes: DataChanges | null;
+}
+
+/** How a run's change of a widget's data stands. */
+export interface RunChange {
+  /** Whether what was there before was put back, and nothing changed since. */
+  back: boolean;
+  /** The earlier contents that undoing it puts back, and the version they replace; null when the data was changed again since. */
+  undo: { id: number; base: string } | null;
 }
 
 interface Row {
@@ -133,17 +169,15 @@ interface WriteOptions {
    * replaces whatever is there.
    */
   base?: string | null;
-  /**
-   * Whether the writer may still write, asked inside the transaction right before the write. False
-   * writes nothing.
-   */
-  allowed: () => boolean;
 }
 
-type WriteResult =
-  | { ok: true; updatedAt: string }
+export type WriteResult =
+  /**
+   * `replaced`: the earlier contents that hold what was there before, or null when none were kept.
+   * `changed`: for a write of a run, what it changed so far; null when nothing of it is kept.
+   */
+  | { ok: true; updatedAt: string; replaced: number | null; changed: RunChanges | null }
   | { ok: false; reason: 'changed'; current: StoredData | null }
-  | { ok: false; reason: 'refused' }
   | { ok: false; reason: 'full'; used: number; limit: number };
 
 /** What a row costs besides its JSON: its name, its times, the row itself. */
@@ -189,6 +223,12 @@ export interface PresentQuery {
   widget: string;
   query: string;
   sqlHash: string;
+}
+
+/** An account's stored data as an archive holds it. */
+export interface UserData {
+  widgets: { widget: string; json: string; updatedAt: string; bySelf: boolean; goneSince: string | null }[];
+  nowZone: { entries: string; updatedAt: string } | null;
 }
 
 interface StoreOptions {
@@ -239,43 +279,14 @@ const SCHEMA = `
   ) STRICT;
   CREATE INDEX IF NOT EXISTS query_answers_age ON query_answers (asker, as_of);
 
-  -- The Now zone: one row, the entries as JSON. No row means the user never had Now data.
-  CREATE TABLE IF NOT EXISTS now_zone (
-    id         INTEGER PRIMARY KEY CHECK (id = 1),
-    entries    TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  ) STRICT;
-
-  -- Now: the lines each tile on the user's board said (board.setNow), as JSON, by its name or @owner/name.
-  -- A tile without lines has no row.
-  CREATE TABLE IF NOT EXISTS now_lines (
-    widget     TEXT PRIMARY KEY,
-    lines      TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  ) STRICT;
-
-  -- Now: the lines the user's own tiles say from a script or a job (bin/board now say), as JSON, by
-  -- the tile's name: the tile's, shown to its owner and to everyone it is shared with. A tile without
-  -- such lines has no row.
-  CREATE TABLE IF NOT EXISTS tile_lines (
-    widget     TEXT PRIMARY KEY,
-    lines      TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  ) STRICT;
-
-  -- The board's order for one day, which the routine that arranges the board sent (arranged.ts): one
-  -- row, for \`day\` (a date in the account's time zone); \`writes\`, how many orders were sent that day;
-  -- the order itself (\`entries\`, the entries' keys as JSON), the run, the routine and its title then,
-  -- and when, all NULL while that day has no order (none was sent, or it was dropped).
-  CREATE TABLE IF NOT EXISTS board_arranged (
-    id            INTEGER PRIMARY KEY CHECK (id = 1),
-    day           TEXT NOT NULL,
-    writes        INTEGER NOT NULL,
-    entries       TEXT,
-    run           TEXT,
-    routine_id    TEXT,
-    routine_title TEXT,
-    at            TEXT
+  -- What stands in the account's Today (TodayTexts), as JSON made by its modules. \`kind\`: 'entries', 'page',
+  -- 'script' or 'order'; \`widget\`: whose lines these are, '' for the entries and the order.
+  CREATE TABLE IF NOT EXISTS today_texts (
+    kind       TEXT NOT NULL,
+    widget     TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (kind, widget)
   ) STRICT;
 ${EARLIER_SCHEMA}${PROPOSED_SCHEMA}${SHOWN_SCHEMA}`;
 
@@ -283,10 +294,7 @@ ${EARLIER_SCHEMA}${PROPOSED_SCHEMA}${SHOWN_SCHEMA}`;
 const COLUMNS: Record<string, readonly string[]> = {
   widget_data: ['widget', 'json', 'updated_at', 'by_id', 'size', 'gone_since'],
   query_answers: ['widget', 'query', 'asker', 'key', 'sql_hash', 'answer', 'as_of', 'size'],
-  now_zone: ['id', 'entries', 'updated_at'],
-  now_lines: ['widget', 'lines', 'updated_at'],
-  tile_lines: ['widget', 'lines', 'updated_at'],
-  board_arranged: ['id', 'day', 'writes', 'entries', 'run', 'routine_id', 'routine_title', 'at'],
+  today_texts: ['kind', 'widget', 'text', 'updated_at'],
   ...EARLIER_COLUMNS,
   ...PROPOSED_COLUMNS,
   ...SHOWN_COLUMNS,
@@ -354,7 +362,7 @@ export class DataStore {
   }
 
   /** How much of the limit the user's data takes. */
-  usage(user: string): { used: number; limit: number } {
+  async usage(user: string): Promise<{ used: number; limit: number }> {
     this.#fresh(user, this.#db(user));
     return { used: this.#used.get(user) ?? 0, limit: this.#limit };
   }
@@ -365,7 +373,7 @@ export class DataStore {
     return path.join(this.#dataDir, 'users', user, 'data.sqlite');
   }
 
-  get(user: string, widget: string): StoredData | null {
+  async get(user: string, widget: string): Promise<StoredData | null> {
     assertWidget(widget);
     const row = this.#db(user)
       .prepare('SELECT json, updated_at, by_id FROM widget_data WHERE widget = ?')
@@ -377,27 +385,17 @@ export class DataStore {
    * The widgets the user has data of, also data left behind by a widget that is gone (kept 7 days):
    * a copy taken from the library never gets such a name.
    */
-  widgetsWithData(user: string): string[] {
+  async widgetsWithData(user: string): Promise<string[]> {
     return (this.#db(user).prepare('SELECT widget FROM widget_data ORDER BY widget').all() as { widget: string }[]).map((r) => r.widget).slice(0, 1000);
-  }
-
-  /**
-   * Replaces a widget's data, for the hub's own use and tests: no right to check, nobody recorded.
-   * `json` must already be valid JSON text. Returns the new `updatedAt`.
-   */
-  set(user: string, widget: string, json: string): string {
-    const result = this.write(user, widget, json, { allowed: () => true });
-    if (!result.ok) throw new Error(`the data of ${widget} was not written: ${result.reason}`);
-    return result.updatedAt;
   }
 
   /**
    * Writes a widget's data, with who wrote it, and only when `base` (if given) is still the stored
    * version; otherwise nothing changes and the current data comes back. The returned time is
    * strictly later than the previous one for this widget, so clients can order updates by it, and a
-   * base names exactly one version.
+   * base names exactly one version. `json` must already be valid JSON text.
    */
-  write(user: string, widget: string, json: string, options: WriteOptions): WriteResult {
+  async write(user: string, widget: string, json: string, options: WriteOptions = {}): Promise<WriteResult> {
     return this.#write(user, widget, json, options, true);
   }
 
@@ -409,10 +407,6 @@ export class DataStore {
     try {
       this.#fresh(user, db);
       const previous = db.prepare('SELECT json, updated_at, by_id, size FROM widget_data WHERE widget = ?').get(widget) as (Row & { size: number }) | undefined;
-      if (!options.allowed()) {
-        db.exec('COMMIT');
-        return { ok: false, reason: 'refused' };
-      }
       if (options.base !== undefined && options.base !== (previous?.updated_at ?? null)) {
         db.exec('COMMIT');
         return { ok: false, reason: 'changed', current: previous ? { json: previous.json, updatedAt: previous.updated_at, by: previous.by_id } : null };
@@ -424,16 +418,17 @@ export class DataStore {
         db.exec('COMMIT');
         return { ok: false, reason: 'full', used, limit: this.#limit };
       }
-      let time = Date.now();
+      let time = this.#now();
       if (previous) {
         const last = Date.parse(previous.updated_at);
         if (Number.isFinite(last) && time <= last) time = last + 1;
       }
       const updatedAt = new Date(time).toISOString();
+      let replaced: number | null = null;
       if (keep) {
         db.exec('SAVEPOINT earlier');
         try {
-          keepBefore(db, {
+          replaced = keepBefore(db, {
             widget,
             previous,
             json,
@@ -451,6 +446,7 @@ export class DataStore {
           // quote the contents, so only its kind is said.
           this.#log(`data.earlier-not-kept @${user} ${widget}: ${(error as { errstr?: string }).errstr ?? (error as Error).name}`);
           this.#unnamedOf(user).delete(widget);
+          replaced = null;
           // Some errors of the file (a full disk) end the whole transaction.
           if (!db.isTransaction) return this.#write(user, widget, json, options, false);
           db.exec('ROLLBACK TO earlier');
@@ -465,7 +461,8 @@ export class DataStore {
       ).run(widget, json, updatedAt, options.by ?? null, size);
       db.exec('COMMIT');
       this.#used.set(user, used - before + size);
-      return { ok: true, updatedAt };
+      const run = options.writer?.run ?? null;
+      return { ok: true, updatedAt, replaced, changed: run === null ? null : changesOfRun(db, widget, run, options.by ?? null, this.#now()) };
     } catch (error) {
       if (db.isTransaction) db.exec('ROLLBACK');
       throw error;
@@ -480,50 +477,40 @@ export class DataStore {
 
   // --- earlier contents (earlier-data.ts) ---------------------------------------------------------
 
-  /** What a widget's data was before its last changes, the newest first: when, by whom and what changed, never the contents. */
-  earlier(user: string, widget: string): EarlierRecord[] {
+  /** What a widget's data is now, and what it was before its last changes. */
+  async history(user: string, widget: string): Promise<ContentsHistory> {
     assertWidget(widget);
-    return listEarlier(this.#db(user), widget, this.#now());
+    const db = this.#db(user);
+    const now = db.prepare('SELECT updated_at FROM widget_data WHERE widget = ?').get(widget) as { updated_at: string } | undefined;
+    const present = presentWriter(db, widget);
+    return { updatedAt: now?.updated_at ?? null, present: present && { writer: present.writer, run: present.run, replaced: present.change }, earlier: listEarlier(db, widget, this.#now()) };
   }
 
-  /** One of them with its contents (JSON text), to be put back; null when it is gone. */
-  earlierContents(user: string, widget: string, id: number): (EarlierRecord & { json: string }) | null {
+  /** One of the earlier contents with what it holds (JSON text), to be put back; null when it is gone. */
+  async earlierContents(user: string, widget: string, id: number): Promise<(EarlierRecord & { json: string }) | null> {
     assertWidget(widget);
     return oneEarlier(this.#db(user), widget, id, this.#now());
   }
 
-  /** What the writers `counts` admits changed in the widget's data since a time (changesSince, earlier-data.ts). */
-  changesSince(user: string, widget: string, since: string, counts: (writer: EarlierRecord['writer']) => boolean): ReturnType<typeof changesSince> {
+  /** What others than `reader` changed in the widget's data since a time (changesSince, earlier-data.ts). */
+  async changesSince(user: string, widget: string, since: string, reader: string): Promise<{ changes: ChangeSince[]; gone: boolean }> {
     assertWidget(widget);
-    return changesSince(this.#db(user), widget, since, this.#now(), counts);
+    return changesSince(this.#db(user), widget, since, this.#now(), byOthers(user, reader));
   }
 
-  /** What undoing a run's change of the widget's data would put back (beforeRun, earlier-data.ts). */
-  beforeRun(user: string, widget: string, run: string, by: string | null): ReturnType<typeof beforeRun> {
+  /** How a run's change of the widget's data stands, null when nothing is kept of it; with `by`, only of a run whose writes are recorded as that person's. */
+  async runChange(user: string, widget: string, run: string, by: string | null): Promise<RunChange | null> {
     assertWidget(widget);
-    return beforeRun(this.#db(user), widget, run, by, this.#now());
-  }
-
-  /** What a run changed in the widget's data (changesOfRun, earlier-data.ts); null when nothing is kept of it. */
-  changesOfRun(user: string, widget: string, run: string, by: string | null): ReturnType<typeof changesOfRun> {
-    assertWidget(widget);
-    return changesOfRun(this.#db(user), widget, run, by, this.#now());
-  }
-
-  /** How a run's change of the widget's data stands: still to be undone, put back, or no longer kept. */
-  runStands(user: string, widget: string, run: string, by: string | null): ReturnType<typeof runStands> {
-    assertWidget(widget);
-    return runStands(this.#db(user), widget, run, by, this.#now());
-  }
-
-  /** Who wrote what the widget's data is now; null when that is not known. */
-  presentWriter(user: string, widget: string): ReturnType<typeof presentWriter> {
-    assertWidget(widget);
-    return presentWriter(this.#db(user), widget);
+    const db = this.#db(user);
+    const now = this.#now();
+    const stands = runStands(db, widget, run, by, now);
+    if (stands === 'gone') return null;
+    const undo = beforeRun(db, widget, run, by, now);
+    return { back: stands === 'back', undo: typeof undo === 'string' ? null : undo };
   }
 
   /** Deletes a widget's earlier contents, their bytes included; its data stays. Returns how many went. */
-  dropEarlier(user: string, widget: string): number {
+  async dropEarlier(user: string, widget: string): Promise<number> {
     assertWidget(widget);
     const db = this.#db(user);
     const gone = transaction(db, () => dropEarlier(db, widget));
@@ -533,55 +520,49 @@ export class DataStore {
 
   // --- proposed contents (proposed-data.ts) -------------------------------------------------------
 
-  /** Keeps contents proposed to the user for one of their tiles, or one shared with them. */
-  propose(user: string, made: NewProposal): { id: number; replaced: number } {
+  /**
+   * Keeps contents proposed to the user for one of their tiles, or one shared with them. Returns what
+   * taking them over changes, and how many that waited they took the place of; null when they change nothing.
+   */
+  async propose(user: string, made: NewProposal): Promise<{ id: number; replaced: number; changes: DataChanges | null } | null> {
+    const changes = proposedChanges(made.before, JSON.parse(made.json));
+    if (changes === 'same') return null;
     const db = this.#db(user);
-    return transaction(db, () => keepProposed(db, made, this.#now(), this.#proposedBudget));
+    return { ...transaction(db, () => keepProposed(db, made, changes, this.#now(), this.#proposedBudget)), changes };
   }
 
   /** What was proposed to the user, the newest first, without the contents. */
-  proposed(user: string): ProposedRecord[] {
+  async proposed(user: string): Promise<ProposedRecord[]> {
     return listProposed(this.#db(user), this.#now());
   }
 
   /** One of them, with its contents (JSON text) while it waits; null when it is not kept. */
-  proposedContents(user: string, id: number): (ProposedRecord & { json: string | null }) | null {
+  async proposedContents(user: string, id: number): Promise<(ProposedRecord & { json: string | null }) | null> {
     return oneProposed(this.#db(user), id, this.#now());
   }
 
-  /** The user took it over (`taken`: what the write stored, and the row of what was there before). Its contents go, their bytes included. */
-  proposedTaken(user: string, id: number, taken: { at: string; earlier: number | null }): void {
+  /**
+   * Answers one: `taken` over, with what the write stored; `no`, `again` or `gone`, without; or `back`, once
+   * what was there before one that was taken over is there again. Its contents go with the first answer, their
+   * bytes included. False when it no longer waited for this answer.
+   */
+  async answerProposed(user: string, id: number, answer: ProposedAnswer): Promise<boolean> {
     const db = this.#db(user);
-    if (takenOver(db, id, taken)) this.#emptyLog(db);
-  }
-
-  /** What was there before one that was taken over is there again. */
-  proposedBack(user: string, id: number): void {
-    takenBack(this.#db(user), id);
-  }
-
-  /** One that waits is answered without being taken over, or its tile is gone: its contents go, their bytes included. False when it no longer waited. */
-  proposedClosed(user: string, id: number, state: ProposedAnswer | 'gone'): boolean {
-    const db = this.#db(user);
-    const closed = closeProposed(db, id, state);
-    if (closed) this.#emptyLog(db);
-    return closed;
+    if (answer === 'back') return takenBack(db, id);
+    const answered = typeof answer === 'string' ? closeProposed(db, id, answer) : takenOver(db, id, answer.taken);
+    if (answered) this.#emptyLog(db);
+    return answered;
   }
 
   // --- notes shown to others (shown-notes.ts) -----------------------------------------------------
 
-  /** One copy of what the user shows, in the words of this hash; null when there is none. */
-  shownCopy(user: string, entry: string, sha: string): ShownCopy | null {
-    return oneCopy(this.#db(user), entry, sha);
-  }
-
   /** Every copy of what the user shows. */
-  shownCopies(user: string): ShownCopy[] {
+  async shownCopies(user: string): Promise<ShownCopy[]> {
     return allCopies(this.#db(user));
   }
 
   /** Keeps `copies` beside those there are, and deletes every one that is not in `wanted` (`<entry> <sha>`), its bytes included. */
-  setShownCopies(user: string, copies: readonly ShownCopy[], wanted: readonly string[]): void {
+  async setShownCopies(user: string, copies: readonly ShownCopy[], wanted: readonly string[]): Promise<void> {
     const db = this.#db(user);
     const gone = transaction(db, () => {
       keepCopies(db, copies);
@@ -593,30 +574,22 @@ export class DataStore {
   // --- every account's file -----------------------------------------------------------------------
 
   /**
-   * The pass over every account's file, also of accounts nobody writes to any more. Deletes the earlier
-   * contents and the proposed ones that are older than they are kept, and tells `showing` each account
-   * whose file holds a copy of a shown note: only the rights say which of them may stay (entry-shares.ts).
-   * Returns how many contents went. An account for which `showing` fails keeps no other from its turn: the
-   * first error is thrown once all had theirs. Ends early when the store is closed.
+   * The pass over every account's file, also of accounts nobody writes to any more: deletes the earlier
+   * contents and the proposed ones that are older than they are kept. Returns how many went, and the
+   * accounts whose file holds a copy of a shown note: only the rights say which of them may stay
+   * (entry-shares.ts). Ends early when the store is closed.
    */
-  async sweep(showing: (user: string) => void = () => {}): Promise<number> {
+  async sweep(): Promise<{ gone: number; showing: string[] }> {
     let gone = 0;
-    const errors: unknown[] = [];
+    const showing: string[] = [];
     for await (const user of this.#walk()) {
       if (this.#closed) break;
-      let shows = false;
       gone += this.#inFile(user, (db) => {
-        shows = hasCopies(db) && db.prepare('SELECT 1 FROM shown_notes LIMIT 1').get() !== undefined;
+        if (hasCopies(db) && db.prepare('SELECT 1 FROM shown_notes LIMIT 1').get() !== undefined) showing.push(user);
         return (hasTables(db) ? dropOld(db, this.#now()) : 0) + (hasProposed(db) ? dropOldProposed(db, this.#now()) : 0);
       });
-      try {
-        if (shows) showing(user);
-      } catch (error) {
-        errors.push(error);
-      }
     }
-    if (errors.length > 0) throw errors[0];
-    return gone;
+    return { gone, showing };
   }
 
   /**
@@ -639,7 +612,7 @@ export class DataStore {
    * `persons`, whose yes to the tile just ended, and so do they among its earlier contents; the data
    * and its version stay as they are. Returns whether it was one of them.
    */
-  forgetWriters(user: string, widget: string, persons: readonly string[]): boolean {
+  async forgetWriters(user: string, widget: string, persons: readonly string[]): Promise<boolean> {
     assertWidget(widget);
     if (persons.length === 0) return false;
     const db = this.#db(user);
@@ -674,7 +647,7 @@ export class DataStore {
    * Only rows without a mark are looked at to mark them, and only the named widgets to clear one, so
    * the cost does not grow with the rows that were left behind.
    */
-  keepOnly(user: string, present: Iterable<string>): string[] {
+  async keepOnly(user: string, present: Iterable<string>): Promise<string[]> {
     const db = this.#db(user);
     const names = JSON.stringify([...new Set(present)].filter((name) => WIDGET_NAME_PATTERN.test(name)));
     const now = new Date(this.#now()).toISOString();
@@ -690,8 +663,7 @@ export class DataStore {
       dropOldProposed(db, this.#now());
       // An own tile's lines in Now go at once with the tile: they are said again by its code alone.
       // Those of other people's tiles (`@owner/name`) go when the board is read (NowLines.list).
-      db.prepare("DELETE FROM now_lines WHERE widget NOT LIKE '@%' AND widget NOT IN (SELECT value FROM json_each(?))").run(names);
-      db.prepare('DELETE FROM tile_lines WHERE widget NOT IN (SELECT value FROM json_each(?))').run(names);
+      db.prepare("DELETE FROM today_texts WHERE kind IN ('page', 'script') AND widget NOT LIKE '@%' AND widget NOT IN (SELECT value FROM json_each(?))").run(names);
       return left;
     });
     const freed = gone.reduce((sum, row) => sum + (row.size ?? 0), 0);
@@ -706,7 +678,7 @@ export class DataStore {
    * go first, visitors' before the owner's own; an answer larger than the whole budget is not kept
    * (false). Nothing here counts toward the limit for stored data.
    */
-  keepAnswer(user: string, widget: string, query: string, key: string, sqlHash: string, json: string, asOf: string, asker: AnswerAsker = 'owner'): boolean {
+  async keepAnswer(user: string, widget: string, query: string, key: string, sqlHash: string, json: string, asOf: string, asker: AnswerAsker = 'owner'): Promise<boolean> {
     assertWidget(widget);
     const db = this.#db(user);
     const size = rowBytes(json);
@@ -748,7 +720,7 @@ export class DataStore {
    * The newest last answer kept for these parameters of this query, while its SQL is still
    * `sqlHash`, whoever asked it; null when there is none.
    */
-  lastAnswer(user: string, widget: string, query: string, key: string, sqlHash: string): KeptAnswer | null {
+  async lastAnswer(user: string, widget: string, query: string, key: string, sqlHash: string): Promise<KeptAnswer | null> {
     assertWidget(widget);
     const row = this.#db(user)
       .prepare('SELECT answer, as_of FROM query_answers WHERE widget = ? AND query = ? AND key = ? AND sql_hash = ? ORDER BY as_of DESC LIMIT 1')
@@ -761,7 +733,7 @@ export class DataStore {
    * has there, are deleted at once (they are kept as long as the widget is in a
    * snapshot). Returns how many were deleted.
    */
-  keepAnswersOnly(user: string, present: readonly PresentQuery[]): number {
+  async keepAnswersOnly(user: string, present: readonly PresentQuery[]): Promise<number> {
     const db = this.#db(user);
     const keep = JSON.stringify(present.map((q) => `${q.widget}\n${q.query}\n${q.sqlHash}`));
     const gone = transaction(db, () => {
@@ -777,141 +749,80 @@ export class DataStore {
   }
 
   /** How many last answers are kept for the user, and their bytes, in all and for the owner's own questions (tests and the account's view). */
-  answerUsage(user: string): { count: number; bytes: number; owner: number } {
+  async answerUsage(user: string): Promise<{ count: number; bytes: number; owner: number }> {
     const row = this.#db(user)
       .prepare("SELECT COUNT(*) AS count, COALESCE(SUM(size), 0) AS bytes, COALESCE(SUM(asker = 'owner'), 0) AS owner FROM query_answers")
       .get() as { count: number; bytes: number; owner: number };
     return { count: row.count, bytes: row.bytes, owner: row.owner };
   }
 
-  /** The user's Now entries as stored (JSON text), or null when the user never had Now data. */
-  getNow(user: string): string | null {
-    const row = this.#db(user).prepare('SELECT entries FROM now_zone WHERE id = 1').get() as { entries: string } | undefined;
-    return row?.entries ?? null;
-  }
-
-  /** Replaces the Now entries. */
-  setNow(user: string, entries: string): void {
-    const now = new Date().toISOString();
-    this.#db(user)
-      .prepare(
-        `INSERT INTO now_zone (id, entries, updated_at) VALUES (1, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET entries = excluded.entries, updated_at = excluded.updated_at`,
-      )
-      .run(entries, now);
-  }
-
-  /** Every tile's lines in Now as stored (JSON text), by widget. */
-  getNowLines(user: string): Map<string, string> {
-    const rows = this.#db(user).prepare('SELECT widget, lines FROM now_lines').all() as { widget: string; lines: string }[];
-    return new Map(rows.map((row) => [row.widget, row.lines]));
-  }
-
-  /** Replaces a tile's lines in Now; null takes them away. */
-  setNowLines(user: string, widget: string, lines: string | null): void {
-    if (!WIDGET_REF_PATTERN.test(widget)) assertWidget(widget);
-    const db = this.#db(user);
-    if (lines === null) {
-      db.prepare('DELETE FROM now_lines WHERE widget = ?').run(widget);
-      return;
+  /** What stands in the user's Today, as its modules wrote it. */
+  async today(user: string): Promise<TodayTexts> {
+    const texts: TodayTexts = { entries: null, page: new Map(), script: new Map(), order: null };
+    for (const { kind, widget, text } of this.#db(user).prepare('SELECT kind, widget, text FROM today_texts').all() as unknown as (TodayPlace & { text: string })[]) {
+      if (kind === 'page' || kind === 'script') texts[kind].set(widget, text);
+      else texts[kind] = text;
     }
-    db.prepare(
-      `INSERT INTO now_lines (widget, lines, updated_at) VALUES (?, ?, ?)
-       ON CONFLICT (widget) DO UPDATE SET lines = excluded.lines, updated_at = excluded.updated_at`,
-    ).run(widget, lines, new Date(this.#now()).toISOString());
-  }
-
-  /** The lines the user's own tiles say from a script (JSON text), by widget. */
-  getTileLines(user: string): Map<string, string> {
-    const rows = this.#db(user).prepare('SELECT widget, lines FROM tile_lines').all() as { widget: string; lines: string }[];
-    return new Map(rows.map((row) => [row.widget, row.lines]));
-  }
-
-  /** Replaces the lines a tile of the user says from a script; null takes them away. */
-  setTileLines(user: string, widget: string, lines: string | null): void {
-    assertWidget(widget);
-    const db = this.#db(user);
-    if (lines === null) {
-      db.prepare('DELETE FROM tile_lines WHERE widget = ?').run(widget);
-      return;
-    }
-    db.prepare(
-      `INSERT INTO tile_lines (widget, lines, updated_at) VALUES (?, ?, ?)
-       ON CONFLICT (widget) DO UPDATE SET lines = excluded.lines, updated_at = excluded.updated_at`,
-    ).run(widget, lines, new Date(this.#now()).toISOString());
+    return texts;
   }
 
   /**
-   * A widget's stored data reduced to its key `setup`, as `{ setup }`, when that is an object (setupDone
-   * in shared/setup.ts reads which steps are done from it), read in SQLite so that the rest of the data
-   * is never loaded; null otherwise.
+   * Puts `is` in place of `was`, the text it was made from; null is none. False, and nothing changed, when
+   * another one stands there by now: read again and change that (changeToday, now.ts).
    */
-  setupMarks(user: string, widget: string): unknown {
-    assertWidget(widget);
-    const row = this.#db(user)
-      .prepare("SELECT json_extract(json, '$.setup') AS setup FROM widget_data WHERE widget = ? AND json_valid(json) AND json_type(json, '$.setup') = 'object'")
-      .get(widget) as { setup: string } | undefined;
-    if (!row) return null;
-    try {
-      return { setup: JSON.parse(row.setup) as unknown };
-    } catch {
-      return null;
-    }
+  async swapToday(user: string, { kind, widget }: TodayPlace, was: string | null, is: string | null): Promise<boolean> {
+    if (widget !== '' && !WIDGET_REF_PATTERN.test(widget)) assertWidget(widget);
+    const db = this.#db(user);
+    return transaction(db, () => {
+      const now = db.prepare('SELECT text FROM today_texts WHERE kind = ? AND widget = ?').get(kind, widget) as { text: string } | undefined;
+      if ((now?.text ?? null) !== was) return false;
+      if (is === null) db.prepare('DELETE FROM today_texts WHERE kind = ? AND widget = ?').run(kind, widget);
+      else {
+        db.prepare(
+          `INSERT INTO today_texts (kind, widget, text, updated_at) VALUES (?, ?, ?, ?)
+           ON CONFLICT (kind, widget) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at`,
+        ).run(kind, widget, is, new Date(this.#now()).toISOString());
+      }
+      return true;
+    });
   }
 
-  /** The board's order for a day as stored (arranged.ts reads it), or null when there is no row. */
-  getArranged(user: string): StoredArranged | null {
-    const row = this.#db(user).prepare('SELECT day, writes, entries, run, routine_id, routine_title, at FROM board_arranged WHERE id = 1').get() as
-      | { day: string; writes: number; entries: string | null; run: string | null; routine_id: string | null; routine_title: string | null; at: string | null }
-      | undefined;
-    if (!row) return null;
-    const order =
-      row.entries !== null && row.run !== null && row.routine_id !== null && row.routine_title !== null && row.at !== null
-        ? { entries: row.entries, run: row.run, routineId: row.routine_id, routineTitle: row.routine_title, at: row.at }
-        : null;
-    return { day: row.day, writes: row.writes, order };
-  }
-
-  /** Replaces the row of the board's order: a day, its count of writes, and its order or none; null deletes the row. */
-  setArranged(user: string, value: StoredArranged | null): void {
-    if (value === null) {
-      this.#db(user).prepare('DELETE FROM board_arranged').run();
-      return;
-    }
-    const o = value.order;
-    this.#db(user)
+  /**
+   * Of each of these widgets whose stored data has an object `setup`, that part of it alone, as
+   * `{ setup }` (setupDone in shared/setup.ts reads which steps are done from it): the rest of the data is
+   * never loaded.
+   */
+  async setupMarks(user: string, widgets: readonly string[]): Promise<Map<string, unknown>> {
+    const rows = this.#db(user)
       .prepare(
-        `INSERT INTO board_arranged (id, day, writes, entries, run, routine_id, routine_title, at) VALUES (1, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET day = excluded.day, writes = excluded.writes, entries = excluded.entries, run = excluded.run,
-           routine_id = excluded.routine_id, routine_title = excluded.routine_title, at = excluded.at`,
+        `SELECT widget, json_extract(json, '$.setup') AS setup FROM widget_data
+         WHERE widget IN (SELECT value FROM json_each(?)) AND json_valid(json) AND json_type(json, '$.setup') = 'object'`,
       )
-      .run(value.day, value.writes, o?.entries ?? null, o?.run ?? null, o?.routineId ?? null, o?.routineTitle ?? null, o?.at ?? null);
+      .all(JSON.stringify(widgets)) as { widget: string; setup: string }[];
+    return new Map(rows.map((row) => [row.widget, { setup: JSON.parse(row.setup) as unknown }]));
   }
 
   /** Whether the user has any stored widget data or Now zone entries. */
-  hasUserData(user: string): boolean {
+  async hasUserData(user: string): Promise<boolean> {
     const file = this.pathFor(user);
     if (!fs.existsSync(file) && !this.#databases.has(user)) return false;
     const db = this.#db(user);
-    return Boolean(db.prepare('SELECT 1 FROM widget_data LIMIT 1').get() || db.prepare('SELECT 1 FROM now_zone LIMIT 1').get());
+    return Boolean(db.prepare('SELECT 1 FROM widget_data LIMIT 1').get() || db.prepare("SELECT 1 FROM today_texts WHERE kind = 'entries'").get());
   }
 
   /**
    * Exports all stored widget data and the Now zone of one user.
    * Query answer caches are transient and omitted. Does not create a database file if none exists.
    */
-  exportUserData(user: string): {
-    widgets: { widget: string; json: string; updatedAt: string; bySelf: boolean; goneSince: string | null }[];
-    nowZone: { entries: string; updatedAt: string } | null;
-  } {
+  async exportUserData(user: string): Promise<UserData> {
     const file = this.pathFor(user);
     if (!fs.existsSync(file) && !this.#databases.has(user)) return { widgets: [], nowZone: null };
     const db = this.#db(user);
     const widgetRows = db
       .prepare('SELECT widget, json, updated_at, by_id, gone_since FROM widget_data ORDER BY widget')
       .all() as { widget: string; json: string; updated_at: string; by_id: string | null; gone_since: string | null }[];
-    const nowRow = db.prepare('SELECT entries, updated_at FROM now_zone WHERE id = 1').get() as
-      | { entries: string; updated_at: string }
+    const nowRow = db.prepare("SELECT text, updated_at FROM today_texts WHERE kind = 'entries'").get() as
+      | { text: string; updated_at: string }
       | undefined;
     return {
       widgets: widgetRows.map((row) => ({
@@ -921,7 +832,7 @@ export class DataStore {
         bySelf: row.by_id === user,
         goneSince: row.gone_since,
       })),
-      nowZone: nowRow ? { entries: nowRow.entries, updatedAt: nowRow.updated_at } : null,
+      nowZone: nowRow ? { entries: nowRow.text, updatedAt: nowRow.updated_at } : null,
     };
   }
 
@@ -936,14 +847,7 @@ export class DataStore {
    * Rows written since `keepSince` (by the imported workspace's own runner, which starts before the
    * hub's rows are imported) are kept over the archive's.
    */
-  importUserData(
-    user: string,
-    data: {
-      widgets: readonly { widget: string; json: string; updatedAt: string; bySelf: boolean; goneSince: string | null }[];
-      nowZone: { entries: string; updatedAt: string } | null;
-    },
-    keepSince: string | null = null,
-  ): { kept: string[] } {
+  async importUserData(user: string, data: UserData, keepSince: string | null = null): Promise<{ kept: string[] }> {
     for (const item of data.widgets) assertWidget(item.widget);
     const db = this.#db(user);
     const kept = transaction(db, () => {
@@ -970,11 +874,11 @@ export class DataStore {
         insertWidget.run(item.widget, item.json, item.updatedAt, item.bySelf ? user : null, rowBytes(item.json), item.goneSince);
       }
       // A day's order of the board is the replaced board's: it goes, and an archive holds none.
-      db.prepare('DELETE FROM board_arranged').run();
-      const nowRow = db.prepare('SELECT updated_at FROM now_zone WHERE id = 1').get() as { updated_at: string } | undefined;
+      db.prepare("DELETE FROM today_texts WHERE kind = 'order'").run();
+      const nowRow = db.prepare("SELECT updated_at FROM today_texts WHERE kind = 'entries'").get() as { updated_at: string } | undefined;
       if (!(keepSince && nowRow && nowRow.updated_at >= keepSince)) {
-        db.prepare('DELETE FROM now_zone').run();
-        if (data.nowZone) db.prepare('INSERT INTO now_zone (id, entries, updated_at) VALUES (1, ?, ?)').run(data.nowZone.entries, data.nowZone.updatedAt);
+        db.prepare("DELETE FROM today_texts WHERE kind = 'entries'").run();
+        if (data.nowZone) db.prepare("INSERT INTO today_texts (kind, widget, text, updated_at) VALUES ('entries', '', ?, ?)").run(data.nowZone.entries, data.nowZone.updatedAt);
       }
       return newer;
     });
@@ -987,7 +891,7 @@ export class DataStore {
    * keeps of it in memory. A later call for it would make a new, empty file; the deletion removes the
    * account's folder after this, and forgets it again at its last step.
    */
-  forgetAccount(user: string): void {
+  async forgetAccount(user: string): Promise<void> {
     assertUser(user);
     // The file is deleted next: nothing of it is written back.
     this.#close(user, false);
@@ -1003,33 +907,29 @@ export class DataStore {
    * the person could write, found before the person's rows went), then, with `everywhere`, every
    * other account's file that exists (a share that ended earlier left the name where the person wrote
    * then). Only files that exist are opened (one that is not open here is opened for this alone). A
-   * file it changed is scrubbed (#scrub), so that its bytes hold the name no more; `held` are those
-   * another connection held back, which the deletion tries again. Returns how many rows changed and
-   * how long the longest piece held the loop.
+   * file it changed is scrubbed, so that its bytes hold the name no more; `held` are those another
+   * connection held back, which the deletion tries again.
    */
   async forgetWriter(
     person: string,
     owners: readonly string[],
     everywhere: boolean,
-  ): Promise<{ changed: number; longestMs: number; held: string[]; large: { user: string; bytes: number }[] }> {
+  ): Promise<{ changed: number; held: string[]; large: { user: string; bytes: number }[] }> {
     assertUser(person);
     let changed = 0;
-    let longestMs = 0;
     const held: string[] = [];
     // Files too large to be written anew (their log emptied only).
     const large: { user: string; bytes: number }[] = [];
     for await (const user of this.#walk(owners, everywhere)) {
       if (user === person) continue;
-      const started = performance.now();
       const rows = this.#forgetWriterOf(person, user);
-      longestMs = Math.max(longestMs, performance.now() - started);
       changed += rows;
       if (rows === 0) continue;
       const answer = await this.scrub(user);
       if (answer === 'busy') held.push(user);
       else if (answer.startsWith('large: ')) large.push({ user, bytes: Number(answer.slice('large: '.length)) });
     }
-    return { changed, longestMs, held, large };
+    return { changed, held, large };
   }
 
   #forgetWriterOf(person: string, user: string): number {
@@ -1076,7 +976,7 @@ export class DataStore {
     return scrubFile(this.pathFor(user), this.#scrubbing);
   }
 
-  close(): void {
+  async close(): Promise<void> {
     this.#closed = true;
     for (const worker of this.#scrubbing) void worker.terminate();
     this.#scrubbing.clear();
@@ -1187,6 +1087,22 @@ export class DataStore {
     if (version !== this.#versions.get(user)) this.#count(user, db);
   }
 }
+
+/** Who changes a widget's data as a person does, or has it done for them in that moment. */
+const PEOPLE: ReadonlySet<ContentsWriterKind> = new Set(['person', 'assistant', 'app']);
+
+/** Whether a writer of `owner`'s data is a person other than `reader`. */
+const byOthers =
+  (owner: string, reader: string) =>
+  ({ kind, by, other }: EarlierRecord['writer']): boolean => {
+    if (!PEOPLE.has(kind)) return false;
+    if (reader === owner) return other;
+    if (!other) return true;
+    // Somebody the hub may not name. What a person did themselves is never asked for by them, as it counts as
+    // a look (data-write.ts); what an assistant or an app did could be the reader's own.
+    if (by === null) return kind === 'person';
+    return by !== reader;
+  };
 
 function assertUser(user: string): void {
   if (!USER_ID_PATTERN.test(user)) throw new Error(`invalid user id: ${JSON.stringify(user)}`);

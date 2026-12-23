@@ -20,17 +20,14 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { DataChanges } from '@tilee/rules/data-changes';
 import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import type { HubContext, ServerParts } from './context.ts';
-import type { ChangeSince, EarlierRecord } from './earlier-data.ts';
+import type { ChangeSince } from './earlier-data.ts';
 import { writerOf } from './people.ts';
 import { asUser, namesTold } from './sharing.ts';
-import { parseWidgetRef, widgetRef, type ContentsWriterKind, type TileNews, type WidgetInfo } from './shared/types.ts';
+import { parseWidgetRef, widgetRef, type TileNews, type WidgetInfo } from './shared/types.ts';
 import { transaction } from './sqlite-db.ts';
 
 /** At most this many people are named; whoever else changed something is "and others". */
 const NAMES_MAX = 2;
-
-/** Who changes a tile as a person does, or has it done for them in that moment. */
-const PEOPLE: ReadonlySet<ContentsWriterKind> = new Set(['person', 'assistant', 'app']);
 
 type Did = TileNews['did'];
 const KINDS = ['added', 'removed', 'ticked', 'unticked', 'changed'] as const satisfies readonly Did[];
@@ -73,7 +70,7 @@ export class TileNewsHub {
    * board shows for the first time begins here. `widgets` are the board's tiles as this request may show
    * them, other people's included.
    */
-  addTo(person: string, widgets: Record<string, WidgetInfo>, visit: boolean): void {
+  async addTo(person: string, widgets: Record<string, WidgetInfo>, visit: boolean): Promise<void> {
     const editable = this.#server.sharing.editedByOthers(person);
     const tiles = Object.entries(widgets).flatMap(([key, info]) => {
       if (!hasOwnPage(info.manifest)) return [];
@@ -86,12 +83,14 @@ export class TileNewsHub {
       (this.#db.prepare('SELECT owner_id, widget, looked_at, quiet FROM tile_looks WHERE person_id = ?').all(person) as unknown as LookRow[]).map((row) => [widgetRef(row.owner_id, row.widget), row]),
     );
     this.#begin(person, tiles.filter(({ owner, widget }) => !rows.has(widgetRef(owner, widget))));
-    for (const { info, owner, widget, named } of tiles) {
-      const row = rows.get(widgetRef(owner, widget));
-      const on = row?.quiet !== 1;
-      const line = visit && on && row ? this.#line(person, owner, widget, named, row.looked_at) : null;
-      info.news = line ? { on, line } : { on };
-    }
+    await Promise.all(
+      tiles.map(async ({ info, owner, widget, named }) => {
+        const row = rows.get(widgetRef(owner, widget));
+        const on = row?.quiet !== 1;
+        const line = visit && on && row ? await this.#line(person, owner, widget, named, row.looked_at) : null;
+        info.news = line ? { on, line } : { on };
+      }),
+    );
   }
 
   /** From now on what others change in these tiles is news to `person`; only in tiles that are still theirs to see. */
@@ -110,17 +109,8 @@ export class TileNewsHub {
     return person === owner ? sharing.editedByOthers(owner).has(widget) : sharing.admission(asUser(person), owner, widget) !== null;
   }
 
-  #line(person: string, owner: string, widget: string, named: boolean, since: string): TileNews | null {
-    const others = ({ kind, by, other }: EarlierRecord['writer']): boolean => {
-      if (!PEOPLE.has(kind)) return false;
-      if (person === owner) return other;
-      if (!other) return true;
-      // Somebody the hub may not name. A press of `person`'s own never gets here, as it counts as a look
-      // (data-write.ts); what an assistant or an app did could be their own.
-      if (by === null) return kind === 'person';
-      return by !== person;
-    };
-    const { changes, gone } = this.#ctx.store.changesSince(owner, widget, since, others);
+  async #line(person: string, owner: string, widget: string, named: boolean, since: string): Promise<TileNews | null> {
+    const { changes, gone } = await this.#ctx.store.changesSince(owner, widget, since, person);
     if (gone) return { by: [], others: false, did: 'changed', n: null };
     if (changes.length === 0) return null;
     const told = changes.map(({ by }) => (named ? writerOf(this.#ctx, owner, widget, by).tell : null));

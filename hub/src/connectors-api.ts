@@ -612,7 +612,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     const before = server.records.refreshStatus(user);
     const updated = server.records.mergeRefreshStatus(user, statuses);
     if (Object.keys(updated).length > 0) bus.publish(user, { event: 'refresh', data: { widgets: updated } });
-    forgetLinesOfFailedRefreshes(ctx, user, updated);
+    await forgetLinesOfFailedRefreshes(ctx, user, updated);
     // Only a tile whose refresh turns into a problem, or out of one, changes the notices.
     if (refreshProblemsChanged(before, updated)) noticesChanged(bus, user);
     // The account's time zone, in which the refresh windows are, and its language (BOARD_LANGUAGE).

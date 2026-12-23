@@ -165,7 +165,7 @@ describe('read_tile_data', () => {
 
   it('1 MB of data comes as its outline, and a part of it as data', async () => {
     const items = Array.from({ length: 4500 }, (_, i) => ({ id: i, text: 't'.repeat(200) }));
-    world.hub.context.store.set('alice', 'todo', JSON.stringify({ items, owner: 'alice' }));
+    await world.hub.context.store.write('alice', 'todo', JSON.stringify({ items, owner: 'alice' }));
     const read = await tool('read_tile_data', { tile: 'todo' });
     expect(read.structuredContent.data).toBeUndefined();
     expect(read.structuredContent.too_large).toMatchObject({
@@ -196,17 +196,17 @@ describe('write_tile_data', () => {
     expect(between(stale)).toEqual(stale.structuredContent);
     const again = await tool('write_tile_data', { tile: 'todo', data: { items: ['a', 'b', 'c'] }, base: stale.structuredContent.current.updated_at });
     expect(again.isError).toBeUndefined();
-    expect(JSON.parse(world.hub.context.store.get('alice', 'todo')!.json)).toEqual({ items: ['a', 'b', 'c'] });
+    expect(JSON.parse((await world.hub.context.store.get('alice', 'todo'))!.json)).toEqual({ items: ['a', 'b', 'c'] });
     expect(errorOf(await tool('write_tile_data', { tile: 'todo', data: 1, base: 'yesterday' })).code).toBe('invalid_base');
     expect(errorOf(await tool('write_tile_data', { tile: 'todo', base: null })).code).toBe('invalid_arguments');
   });
 
   it('writes a tile shared to edit, and not one shared to view', async () => {
     expect((await tool('write_tile_data', { tile: '@bob/shop', data: { list: ['milk'] }, base: null })).structuredContent).toEqual({ tile: '@bob/shop', updated_at: expect.any(String) });
-    expect(JSON.parse(world.hub.context.store.get('bob', 'shop')!.json)).toEqual({ list: ['milk'] });
+    expect(JSON.parse((await world.hub.context.store.get('bob', 'shop'))!.json)).toEqual({ list: ['milk'] });
     const view = errorOf(await tool('write_tile_data', { tile: '@alice/notes', data: { text: 'x' }, base: null }, bob));
     expect(view.code).toBe('read_only');
-    expect(world.hub.context.store.get('alice', 'notes')).toBeNull();
+    expect(await world.hub.context.store.get('alice', 'notes')).toBeNull();
   });
 });
 
@@ -484,7 +484,7 @@ describe('Rule R, end to end', () => {
         expect(errorOf(result).code, `${what}: ${name}`).toBe('held_by_run');
         expect(result.content[0]!.text).toBe(`${PAUSED_BY_MANAGED_RUN} [held_by_run]`);
       }
-      expect(JSON.parse(world.hub.context.store.get('alice', 'todo')!.json)).toEqual({ a: 1 });
+      expect(JSON.parse((await world.hub.context.store.get('alice', 'todo'))!.json)).toEqual({ a: 1 });
       expect(server().routines.list('alice').routines).toEqual([]);
     };
     clubRun('running');
@@ -523,7 +523,7 @@ describe('arguments nested too deep', () => {
     const depth = 200_000;
     const deep = await tool('write_tile_data', {}, alice, `{"tile":"todo","base":null,"data":${'['.repeat(depth)}1${']'.repeat(depth)}}`);
     expect(errorOf(deep).code).toBe('invalid_arguments');
-    expect(world.hub.context.store.get('alice', 'todo')).toBeNull();
+    expect(await world.hub.context.store.get('alice', 'todo')).toBeNull();
     // The arguments are a level, so data may have one fewer.
     const over = ARGS_DEPTH_MAX;
     expect(errorOf(await tool('write_tile_data', {}, alice, `{"tile":"todo","base":null,"data":${'['.repeat(over)}1${']'.repeat(over)}}`)).code).toBe('invalid_arguments');

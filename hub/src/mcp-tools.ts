@@ -328,7 +328,7 @@ export const TOOLS: readonly Tool[] = [
       if (others.status !== 200) return refusedBy(others);
       const snapshot = await ctx.boards.load(act.user, 'draft');
       const pinned = allPinnedWidgets(snapshot.board.pinned);
-      const withData = new Set(ctx.store.widgetsWithData(act.user));
+      const withData = new Set(await ctx.store.widgetsWithData(act.user));
       const place = (name: string) => {
         const at = pinned.indexOf(name);
         return at < 0 ? Number.MAX_SAFE_INTEGER : at;

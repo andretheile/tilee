@@ -57,13 +57,15 @@ flowchart LR
 | Data | Where |
 |---|---|
 | Accounts, lists and shares, chat, routines, questions about a tile with their answers, rules of what must fit, a person's words on how their assistants should be, the library, tokens (as hashes) | `hub.sqlite` in the hub's data folder; its schema version and migrations are in `hub/src/schema.ts` |
-| A tile's data, what it was before its last changes (`hub/src/earlier-data.ts`), the contents proposed for it that wait for the person's yes (`hub/src/proposed-data.ts`), and the Now zone | `users/<handle>/data.sqlite` |
+| A tile's data, what it was before its last changes (`hub/src/earlier-data.ts`), the contents proposed for it that wait for the person's yes (`hub/src/proposed-data.ts`), and the texts of the person's Today | `users/<handle>/data.sqlite`, asked only through `DataStore` (`hub/src/store.ts`) |
 | The board's files as the hub serves them | `users/<handle>/snapshots/` (a draft and the last commit), files shared between boards by content in `snapshots/blobs/` |
 | A board the hub keeps for an account without a workspace | `users/<handle>/hub-history/` and the snapshots |
 | The board's source and its history | The workspace's git repository (volume `board-ws-<handle>-repo`) |
 | What the assistants noted about the person | The workspace's `memory/`, in the same volume as the repository and never committed; the hub only passes it on to its owner's page |
 | Agents' sign-ins, secrets for tiles' scripts | The workspace's home volume, never the hub |
 | The workspace's own tables and big files | Its database volume and file space |
+
+Every question to the store of tiles' data is answered with a promise, and what is asked of one account takes effect in the order it was asked. So whoever writes checks the right in the same step as the call, with nothing awaited between the two (`hub/src/data-write.ts`), and a read asked after a write sees it. Where a change follows from what was read, it is written only over exactly that: a tile's data with the version it was made from (`base`), a text of Today over the text that was there (`changeToday` in `hub/src/now.ts`).
 
 An account's board lives in one of three places: on the hub alone, with no workspace; in a workspace of the person's own; or in a workspace the server made. The hub edits a board itself only in the first case; otherwise every change goes through the runner and becomes a commit.
 

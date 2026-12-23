@@ -414,19 +414,19 @@ describe('who changed the data of a tile that knows its people', () => {
 });
 
 describe('a yes that ends leaves no name on what the person wrote', () => {
-  const stored = () => hub.context.store.get('alice', 'chores')?.by ?? null;
+  const stored = async () => (await hub.context.store.get('alice', 'chores'))?.by ?? null;
 
   it('a no, and a later yes with its new id: the write under the old yes is nobody\'s, also once the owner switches off', async () => {
     const id = await family();
     await answer('bob', 'alice', 'chores', 'yes');
     const first = idOf('bob');
     expect((await json<{ by: unknown }>(write('bob', { items: ['bins'] }))).by).toEqual({ id: first, name: 'Bob Brother' });
-    expect(stored()).toBe('bob');
-    const before = hub.context.store.get('alice', 'chores')!.updatedAt;
+    expect(await stored()).toBe('bob');
+    const before = (await hub.context.store.get('alice', 'chores'))!.updatedAt;
     await answer('bob', 'alice', 'chores', 'no');
     // In the same step as the answer: the data and its version stay, its writer is nobody.
-    expect(stored()).toBeNull();
-    expect(hub.context.store.get('alice', 'chores')!.updatedAt).toBe(before);
+    expect(await stored()).toBeNull();
+    expect((await hub.context.store.get('alice', 'chores'))!.updatedAt).toBe(before);
     expect(await byOf('carol')).toBeNull();
     await answer('bob', 'alice', 'chores', 'yes');
     expect(idOf('bob')).not.toBe(first);
@@ -442,24 +442,24 @@ describe('a yes that ends leaves no name on what the person wrote', () => {
     await answer('bob', 'alice', 'chores', 'yes');
     expect((await write('bob', { items: [1] })).status).toBe(200);
     expect((await share('alice', 'chores', { lists: [{ id, access: 'edit' }], people: false })).status).toBe(200);
-    expect(stored()).toBeNull();
+    expect(await stored()).toBeNull();
     expect(await byOf('alice')).toBeNull();
     // A member who leaves the list.
     expect((await share('alice', 'chores', { lists: [{ id, access: 'edit' }], people: true })).status).toBe(200);
     await answer('carol', 'alice', 'chores', 'yes');
     expect((await write('carol', { items: [2] })).status).toBe(200);
-    expect(stored()).toBe('carol');
+    expect(await stored()).toBe('carol');
     expect((await api('DELETE', `/api/lists/${id}/members/carol`, { as: 'carol' })).status).toBe(200);
-    expect(stored()).toBeNull();
+    expect(await stored()).toBeNull();
     expect(await byOf('alice')).toBeNull();
     // The switch ends by itself: its page says it came from an entry the hub has no record of.
     await answer('bob', 'alice', 'chores', 'yes');
     expect((await write('bob', { items: [3] })).status).toBe(200);
-    expect(stored()).toBe('bob');
+    expect(await stored()).toBe('bob');
     const taken = JSON.parse(widgetJsonWithFrom(JSON.stringify(PEOPLE), { entry: 'le_BBBBBBBBBBBB', version: 1, by: 'Mallory' })!) as Record<string, unknown>;
     await board('alice', { chores: taken, plain: PLAIN });
     expect(server().people.switched('alice', 'chores')).toBeNull();
-    expect(stored()).toBeNull();
+    expect(await stored()).toBeNull();
     expect(await byOf('alice')).toBeNull();
     // Without the switch, a change is named by its editor's handle.
     expect((await json<{ by: unknown }>(write('bob', { items: [4] }))).by).toEqual({ id: 'bob', name: 'Bob Brother' });
@@ -471,7 +471,7 @@ describe('a yes that ends leaves no name on what the person wrote', () => {
     await answer('carol', 'alice', 'chores', 'yes');
     expect((await write('carol', { items: ['carol'] })).status).toBe(200);
     await answer('bob', 'alice', 'chores', 'no');
-    expect(stored()).toBe('carol');
+    expect(await stored()).toBe('carol');
     expect(await byOf('alice')).toEqual({ id: idOf('carol'), name: 'Carol Cousin' });
   });
 });

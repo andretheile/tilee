@@ -331,7 +331,9 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
   // names the account.
   logOperatorTexts(config, accounts, log);
   /** Of what this account shows of its notes, what is no longer in them goes. */
-  const lookAtShown = (user: string) => void checkShown(parts, user).catch((error: unknown) => (options.log ?? console.error)(`shown.check ${(error as Error).name}`));
+  /** Work nobody waits for: a failure is logged, by its kind alone. */
+  const unasked = (name: string, work: Promise<unknown>) => void work.catch((error: unknown) => (options.log ?? console.error)(`${name} ${(error as Error).name}`));
+  const lookAtShown = (user: string) => unasked('shown.check', checkShown(parts, user));
   const triggers = new TriggerHub({
     timeoutMs: options.triggerTimeoutMs,
     onOutcome: (user, outcome, record, timedOut) => {
@@ -461,12 +463,6 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       lookAtShown(user);
     },
     proposals: (user, run) => parts.routines.proposedBy(user, run).length,
-    // An answer says what its run changed in tiles, those shared with the person included.
-    contentsChanged: (user, tile, run) => {
-      const ref = parseWidgetRef(tile);
-      if (!ref) return store.changesOfRun(user, tile, run, null);
-      return accounts.user(ref.owner) ? store.changesOfRun(ref.owner, ref.name, run, user) : null;
-    },
     // A builder's answer says when it changed a tile that is in this server's gallery.
     offered: (user, widget) => {
       const entry = parts.library.entryOf(user, widget);
@@ -622,7 +618,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     // Whether pages exist is read on every check, so that "off" means off everywhere.
     sharing: new SharingStore(db, Date.now, () => config.pages),
     // A yes that ends leaves no name on the tile's data.
-    people: new PeopleStore(db, { yesEnded: (owner, widget, persons) => void store.forgetWriters(owner, widget, persons) }),
+    people: new PeopleStore(db, { yesEnded: (owner, widget, persons) => unasked('data.forget-writers', store.forgetWriters(owner, widget, persons)) }),
     sealer: new Sealer(secret),
     publicBus: new EventBus<PublicEvent>(),
     publicClients: new OpenCounts(),
@@ -662,7 +658,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       // A routine due while its workspace sleeps runs as always, after the wake.
       sleeping: (user) => parts.sleep.wakeIfAsleep(user, 'routine'),
       // The day's order goes with the arranging routine's mark; the publish after it tells the page.
-      arrangeEnded: (user) => void parts.arranged.drop(user),
+      arrangeEnded: (user) => unasked('arranged.drop', parts.arranged.drop(user)),
       now: options.now,
       tickMs: options.routineTickMs,
       log: options.log ?? ((line) => console.error(line)),
@@ -1416,7 +1412,11 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       // The pass over every account's data file, at the start and every FILES_SWEEP_MS: earlier and proposed
       // contents past their days, and copies of notes that nobody sees any more, which a hub that stopped in
       // between left behind.
-      const files = repeat({ name: 'files.sweep', everyMs: FILES_SWEEP_MS, work: () => context.store.sweep((owner) => server?.entryShares.sweep(owner)), log: options.log });
+      const sweepFiles = async () => {
+        const { showing } = await context.store.sweep();
+        for (const owner of showing) await server?.entryShares.sweep(owner);
+      };
+      const files = repeat({ name: 'files.sweep', everyMs: FILES_SWEEP_MS, work: sweepFiles, log: options.log });
       void files.now();
       sweeps.push(files);
 
@@ -1495,7 +1495,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       await workers.close();
       await mailClosed;
       await channelsClosed;
-      context.store.close();
+      await context.store.close();
       unregisterAccountCheck();
       if (context.server) {
         try {

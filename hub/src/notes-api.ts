@@ -286,10 +286,10 @@ async function entriesNow(server: ServerParts, owner: string, set: SetKey, entri
  * each run, and when their workspace is back. It never wakes one; without an answer everything stays.
  */
 export async function checkShown(server: ServerParts, owner: string): Promise<void> {
-  for (const set of server.entryShares.sets(owner)) {
-    const asked = server.entryShares.entriesOf(owner, set);
+  for (const set of await server.entryShares.sets(owner)) {
+    const asked = await server.entryShares.entriesOf(owner, set);
     const pages = await entriesNow(server, owner, set, asked);
-    if (pages && server.accounts.stands(owner)) server.entryShares.check(owner, set, asked, pages);
+    if (pages && server.accounts.stands(owner)) await server.entryShares.check(owner, set, asked, pages);
   }
 }
 
@@ -333,10 +333,10 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   /** Who else sees anything of the page at `path`, by what the workspace has of it now. */
   const readersOf = async (entry: { owner: string; set: SetKey }, path: string, pages?: readonly PageEntries[]): Promise<NoteReader[]> => {
-    if (!server.entryShares.shows(entry.owner, entry.set)) return [];
-    const now = pages ?? (await entriesNow(server, entry.owner, entry.set, server.entryShares.entriesOf(entry.owner, entry.set)));
+    if (!(await server.entryShares.shows(entry.owner, entry.set))) return [];
+    const now = pages ?? (await entriesNow(server, entry.owner, entry.set, await server.entryShares.entriesOf(entry.owner, entry.set)));
     const page = now?.find((one) => one.path === path);
-    return page ? server.entryShares.readers(entry.owner, entry.set, page) : [];
+    return page ? await server.entryShares.readers(entry.owner, entry.set, page) : [];
   };
 
   /** What the runner refused, in the hub's words; a page that changed meanwhile comes with it. */
@@ -359,10 +359,10 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!outline.success) return refusal(c, entry, answer);
     const nothing: NotesOutline = { entries: [], left: [], more: 0, sets: null };
     if (!mayRead({ user: c.get('user') }, entry)) return c.json({ outline: nothing } satisfies NotesListResponse);
-    const shown = server.entryShares.entriesOf(entry.owner, entry.set);
+    const shown = await server.entryShares.entriesOf(entry.owner, entry.set);
     const pages = shown.length > 0 ? await entriesNow(server, entry.owner, entry.set, shown) : null;
-    if (pages) server.entryShares.check(entry.owner, entry.set, shown, pages);
-    const older = pages ? server.entryShares.older(entry.owner, entry.set, pages) : [];
+    if (pages) await server.entryShares.check(entry.owner, entry.set, shown, pages);
+    const older = pages ? await server.entryShares.older(entry.owner, entry.set, pages) : [];
     return c.json({ outline: { ...outline.data.outline, ...(older.length > 0 && { older }) } } satisfies NotesListResponse);
   });
 
@@ -390,10 +390,10 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (change.do === 'link') {
       // Only a page or a note that the person sees; every other one is answered alike.
       const far = farIn(change.to)!;
-      if (!server.entryShares.sees(entry.owner, far.owner, far.entry)) return apiError(c, 404, 'notes_gone', 'nobody shows you this note');
+      if (!(await server.entryShares.sees(entry.owner, far.owner, far.entry))) return apiError(c, 404, 'notes_gone', 'nobody shows you this note');
     }
     // What of these notes others see: right before the change and right after it.
-    const shown = server.entryShares.entriesOf(entry.owner, entry.set);
+    const shown = await server.entryShares.entriesOf(entry.owner, entry.set);
     const answer = await ask(entry.owner, (id) => ({ type: 'notes-change', id, set: body.set, change, ...(shown.length > 0 && { shown }) }));
     if (isUnanswered(answer)) return unanswered(c, answer);
     const changed = changedAnswer.safeParse(answer);
@@ -404,7 +404,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     const { page, was = [], now = [] } = changed.data;
     // Without the two (a workspace that went back to an older version) nothing is known to be there any more.
-    if (shown.length > 0) server.entryShares.follow(entry.owner, entry.set, shown, was, now);
+    if (shown.length > 0) await server.entryShares.follow(entry.owner, entry.set, shown, was, now);
     return c.json(pageFor({ user: c.get('user') }, entry, page, page ? await readersOf(entry, page.path, now) : []));
   });
 
@@ -412,10 +412,10 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   const beforeShown = (c: Context<Env>) => apiError(c, 409, 'runner_before_shown', 'your workspace runs a version from before notes could be shown to others; it needs an update');
 
-  app.get('/api/notes/shown', (c) => {
+  app.get('/api/notes/shown', async (c) => {
     if (c.get('auth') !== 'session') return apiError(c, 403, 'token_not_allowed', 'only the person, on the page, sees whom they show notes to');
     const user = c.get('user');
-    const shown = server.entryShares.overview(user);
+    const shown = await server.entryShares.overview(user);
     const listed = new Set(shown.map((person) => person.id));
     return c.json({ shown, known: server.sharing.known(user).filter((person) => !listed.has(person.id)) } satisfies ShownNotesResponse);
   });
@@ -446,7 +446,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!page) return apiError(c, ...REFUSED.gone);
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
     if (page.sha !== body.sha) return changed();
-    switch (server.entryShares.show(owner, person, set, page, body.facts, body.beside ?? null)) {
+    switch (await server.entryShares.show(owner, person, set, page, body.facts, body.beside ?? null)) {
       case 'changed':
         return changed();
       case 'never':
@@ -458,7 +458,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
       case 'too_long':
         return apiError(c, 409, 'note_too_long', `a note that is shown has at most ${NOTE_LIMITS.fact} characters`);
       case 'ok':
-        return c.json({ readers: server.entryShares.readers(owner, set, page) } satisfies NoteReadersResponse);
+        return c.json({ readers: await server.entryShares.readers(owner, set, page) } satisfies NoteReadersResponse);
     }
   });
 
@@ -467,7 +467,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (c.get('auth') !== 'session') return apiError(c, 403, 'token_not_allowed', 'only the person, on the page, ends what they show');
     const body = await readBody(c, unshowBody);
     if (body instanceof Response) return body;
-    server.entryShares.stop(c.get('user'), normalizeHandle(body.person), body.entry);
+    await server.entryShares.stop(c.get('user'), normalizeHandle(body.person), body.entry);
     return c.json({ ok: true });
   });
 
@@ -483,7 +483,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     const { widgets } = await ctx.boards.load(user, 'draft');
     const there = Object.keys(widgets).find((name) => widgets[name]!.manifest.kind === 'memory');
     if (there !== undefined) return apiError(c, 409, 'memory_there', `your board has this tile already: "${there}"`);
-    const trigger = server.triggers.send(user, { type: 'memory-tile', avoid: ctx.store.widgetsWithData(user) });
+    const trigger = server.triggers.send(user, { type: 'memory-tile', avoid: await ctx.store.widgetsWithData(user) });
     return trigger ? c.json({ trigger: trigger.id } satisfies MemoryTileResponse, 202) : workspaceOffline(c);
   });
 

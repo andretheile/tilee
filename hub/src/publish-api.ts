@@ -54,6 +54,7 @@ import {
 import { SITE_MAX_BYTES, SITES_MAX } from '@tilee/rules/sites';
 import { SITE_HEADER_MAX_BYTES } from './sites.ts';
 import type { CountedKind, SourceRecord } from './sources.ts';
+import type { WriteResult } from './store.ts';
 
 const CONTROL_OR_BIDI_ALL = new RegExp(CONTROL_OR_BIDI.source, 'g');
 
@@ -279,30 +280,25 @@ export function registerPublishIntake(app: Hono<Env>, ctx: HubContext, guard: Mi
       } catch {
         return apiError(c, 400, 'invalid_json', "the body must be JSON: the widget's new data");
       }
-      let refused: Response | null = null;
       const dataVersion = await dataVersionOf(ctx, user, name, 'published');
       // Held again for the moment of the write: one that fell out of the cache while the body arrived is read again.
       release = await server.snapshots.hold(user, 'published');
-      let result: ReturnType<typeof ctx.store.write>;
+      let asked: Promise<WriteResult>;
       try {
-        result = ctx.store.write(user, name, JSON.stringify(data), {
+        // At the moment of the write: the token still works and the widget is still the source's.
+        if (!sources.holds(source)) return invalidToken(c);
+        if (mine() !== 'yes') return apiError(c, 409, 'not_yours', 'this widget was not published by this source; a source publishes the data of its own widgets only');
+        asked = ctx.store.write(user, name, JSON.stringify(data), {
           by: null,
           // Another system's data, as a push is.
           writer: { kind: 'push', person: null, run: null, dataVersion },
-          // At the moment of the write: the token still works and the widget is still the source's.
-          allowed: () => {
-            if (!sources.holds(source)) refused = invalidToken(c);
-            else if (mine() !== 'yes') refused = apiError(c, 409, 'not_yours', 'this widget was not published by this source; a source publishes the data of its own widgets only');
-            return refused === null;
-          },
         });
       } finally {
         release();
       }
-      if (!result.ok) {
-        if (result.reason === 'full') return apiError(c, 413, 'storage_full', `the account's widgets have reached the ${megabytes(result.limit)} this server keeps for them; nothing was stored`);
-        return refused ?? apiError(c, 409, 'not_yours', 'this widget was not published by this source');
-      }
+      const result = await asked;
+      // Without a base, only a full storage refuses a write.
+      if (!result.ok) return apiError(c, 413, 'storage_full', `the account's widgets have reached the ${megabytes(result.reason === 'full' ? result.limit : 0)} this server keeps for them; nothing was stored`);
       await dataChanged(ctx, user, name, data, result.updatedAt, null);
       sources.note(source, { kind: 'data', name, version: null, outcome: 'stored', commit: null, message: null });
       ctx.bus.publish(user, { event: 'sources', data: {} });
@@ -324,11 +320,11 @@ export function registerPublishIntake(app: Hono<Env>, ctx: HubContext, guard: Mi
       if (text !== null) {
         // Nothing of a publish is stored once its source was ended.
         const dataVersion = await dataVersionOf(ctx, user, pending.name, 'published');
-        const result = ctx.store.write(user, pending.name, text, { by: null, writer: { kind: 'push', person: null, run: null, dataVersion }, allowed: () => !pending.ended && sources.holds(source) });
-        if (result.ok) {
+        const result = !pending.ended && sources.holds(source) ? await ctx.store.write(user, pending.name, text, { by: null, writer: { kind: 'push', person: null, run: null, dataVersion } }) : null;
+        if (result?.ok) {
           await dataChanged(ctx, user, pending.name, JSON.parse(text) as unknown, result.updatedAt, null);
           dataOutcome = 'stored';
-        } else dataOutcome = result.reason === 'full' ? 'storage_full' : 'not_stored';
+        } else dataOutcome = result?.reason === 'full' ? 'storage_full' : 'not_stored';
       }
     }
     const outcome = end.ok ? 'taken' : end.code;

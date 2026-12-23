@@ -84,8 +84,9 @@ async function linesOf(ctx: HubContext, user: string, widget: string): Promise<N
   let access: ShareAccess | null;
   if (ref) access = ref.owner === user ? null : ((await sharedWidget(ctx, user, ref.owner, ref.name))?.access ?? null);
   else access = (await ctx.boards.widgetExists(user, widget)) ? 'edit' : null;
+  const lines = await boardNowLines(ctx, user, await ctx.store.today(user), [{ widget } as PinnedEntry], () => access, false);
   const now = ctx.nowLines.time();
-  return boardNowLines(ctx, user, [{ widget } as PinnedEntry], () => access, false).filter((line) => isShown(line, now));
+  return lines.filter((line) => isShown(line, now));
 }
 
 /** Why not, for whoever pressed: whose storage is full makes a difference to them. */
@@ -101,7 +102,7 @@ export async function finishLine(ctx: HubContext, who: ItemWriter, widget: strin
   if (!line?.done) return { ok: false, reason: 'no_line' };
   const tile = tileOf(who.person, widget);
   // As it stands before the change: the tile's page takes the line away as soon as it hears of it.
-  const own = ctx.nowLines.list(who.person, [widget], false);
+  const own = ctx.nowLines.list(await ctx.store.today(who.person), [widget]);
   const at = own.findIndex((one) => one.text === text);
   const said = at === -1 ? null : { widget, line: inputOf(own[at]!), at };
   const written = await changeItem(ctx, who, tile, line.done, { words: { $today: localDate(ctx.nowLines.time(), timeZoneOf(ctx, who.person)) } });
@@ -118,7 +119,7 @@ export async function unfinishLine(ctx: HubContext, who: ItemWriter, id: string)
   if (!written.ok) return { ok: false, reason: told(written.reason, who.person, kept.tile) };
   ctx.finishedLines.drop(id);
   // Its page took the line away when it was done, and says it again when it hears of this: here it is back at once.
-  if (kept.said) ctx.nowLines.putBack(who.person, kept.said.widget, kept.said.line, kept.said.at);
+  if (kept.said) await ctx.nowLines.putBack(who.person, kept.said.widget, kept.said.line, kept.said.at);
   return { ok: true };
 }
 
@@ -130,8 +131,8 @@ export async function putLineOff(ctx: HubContext, user: string, widget: string, 
   if (until === undefined) return 'last_day';
   const tile = tileOf(user, widget);
   // The page's line and the script's with that text alike, as when the person hides one.
-  ctx.nowLines.putOff(user, widget, text, until);
-  ctx.tileLines.putOff(tile.owner, tile.widget, user, text, until);
+  await ctx.nowLines.putOff(user, widget, text, until);
+  await ctx.tileLines.putOff(tile.owner, tile.widget, user, text, until);
   ctx.server?.fits.putOff(user, widget, text, until);
   return { until };
 }

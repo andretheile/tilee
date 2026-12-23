@@ -22,6 +22,7 @@ import { errorScope, workspaceStatus } from './context.ts';
 import { NO_SNAPSHOT_MESSAGE } from './boards.ts';
 import { HANDOVER_TRIES, HandoverState, sameText, type Left, type LeftFile, type NotHeld } from './handover-state.ts';
 import { HubHistory, REVISION_ID_PATTERN, textHash, type HubRevision } from './hub-history.ts';
+import { InTurn } from './in-turn.ts';
 import { noteTaken } from './library.ts';
 import { RateLimiter } from './limiter.ts';
 import { megabytes } from './runner-uploads.ts';
@@ -93,7 +94,7 @@ export class HubBoards {
   readonly edits: RateLimiter;
   /** The limit of `GET /api/workspace/handover`, per account, as the runner's uploads. */
   readonly handovers: RateLimiter;
-  readonly #queues = new Map<string, Promise<unknown>>();
+  readonly #edits = new InTurn();
   readonly #taking = new Set<string>();
 
   constructor(dataDir: string, now: () => number = Date.now) {
@@ -105,17 +106,7 @@ export class HubBoards {
 
   /** Runs `fn` after every earlier piece of work of the account's queue: one writer at a time. */
   serial<T>(user: string, fn: () => Promise<T>): Promise<T> {
-    const previous = this.#queues.get(user) ?? Promise.resolve();
-    const next = previous.then(fn, fn);
-    const settled = next.then(
-      () => {},
-      () => {},
-    );
-    this.#queues.set(user, settled);
-    void settled.then(() => {
-      if (this.#queues.get(user) === settled) this.#queues.delete(user);
-    });
-    return next;
+    return this.#edits.run(user, fn);
   }
 
   #cameToHub: (user: string, move: WorkspaceMove) => Promise<void> = async () => {};
@@ -316,7 +307,7 @@ async function afterViewPut(ctx: HubContext, user: string, kind: BoardView, prev
   if (kind === 'draft') server.records.keepRefreshStatus(user, current.snapshot.widgetDirs);
   // The data of a widget in neither snapshot is deleted 7 days after it left.
   const keepWidgets = [...current.snapshot.widgetDirs, ...(other?.snapshot.widgetDirs ?? [])];
-  ctx.store.keepOnly(user, keepWidgets);
+  await ctx.store.keepOnly(user, keepWidgets);
   // Widget pictures leave with their widget, from a workspace's board and
   // from one on the hub alike; the page's list says so.
   if (server.givenFiles.pruneRemovedWidgets(user, keepWidgets).length > 0) ctx.bus.publish(user, { event: 'given-files', data: {} });
@@ -688,6 +679,7 @@ interface HubTakeOptions {
  */
 export async function takeIntoHubBoard(ctx: HubContext, userId: string, options: HubTakeOptions): Promise<HubAnswer> {
   const server = ctx.server!;
+  const withData = await ctx.store.widgetsWithData(userId);
   let chosen = '';
   const answer = await runEdit(
     ctx,
@@ -697,7 +689,7 @@ export async function takeIntoHubBoard(ctx: HubContext, userId: string, options:
       if (Math.max(widgetDirsOf(views.published).size, widgetDirsOf(views.draft).size) >= BOARD_MAX_WIDGETS) {
         return { refuse: { status: 413, code: 'too_many_widgets', message: `the board already has ${BOARD_MAX_WIDGETS} tiles; remove one first` } };
       }
-      const avoid = new Set([...dirs, ...ctx.store.widgetsWithData(userId)]);
+      const avoid = new Set([...dirs, ...withData]);
       for (let n = 1; n <= TAKE_MAX_TRIES && !chosen; n++) {
         const name = candidate(options.name, n);
         if (name && !avoid.has(name)) chosen = name;
