@@ -1,6 +1,5 @@
 // The hub's workspace API, seen from the runner.
 
-import type { TileFacts } from '@tilee/rules/taken';
 import type { Said } from './said.ts';
 import type { Handover } from './handover.ts';
 import type { AgentState, ErrorKind } from './agents/types.ts';
@@ -12,6 +11,9 @@ import type { PublicJwk } from './login-crypto.ts';
 import type { Snapshot } from './snapshot.ts';
 import { SseParser, type SseEvent } from './sse.ts';
 import { retryDelay, sleep } from './timing.ts';
+import type { Trigger, TriggerResult } from './trigger-kinds.ts';
+
+export type { Trigger, TriggerResult } from './trigger-kinds.ts';
 
 /** The hub answered with an error status. */
 export class HubError extends Error {
@@ -95,17 +97,6 @@ export function languageOf(body: unknown): string | null {
 export function timeZoneOf(body: unknown): string | null {
   const zone = body && typeof body === 'object' ? (body as { timezone?: unknown }).timezone : undefined;
   return typeof zone === 'string' && zone.length <= 64 ? zone : null;
-}
-
-/** `messageSaid`: the code of the runner's sentence; none for text no code covers. */
-export interface TriggerResult {
-  ok: boolean;
-  message: string;
-  messageSaid?: Said;
-  /** `library-take` and `library-update` only: the name the taken widget got, or the one updated. */
-  widget?: string;
-  /** `library-update-check` only: the tile's facts as it is now. */
-  tile?: TileFacts;
 }
 
 /** The body of `POST /api/workspace/logins/:login/steps` is one step of a guided sign-in. */
@@ -524,9 +515,6 @@ export class HubClient {
     return this.send('GET', route, { headers: { ...this.headers(undefined, 'text/event-stream'), 'x-board-knows': [...this.knows].join(', ') }, signal });
   }
 }
-
-/** A trigger as the hub sends it. */
-export type Trigger = { id: string; type: string } & Record<string, unknown>;
 
 /**
  * Reads a trigger of the stream and carries it out once: the same trigger twice (after a

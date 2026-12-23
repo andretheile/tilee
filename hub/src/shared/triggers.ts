@@ -1,6 +1,6 @@
 // Everything the hub asks of a workspace's runner or of a connector: each kind with what it carries,
-// as it goes over the trigger stream. The runner's side is runner/src/runner.ts. A hub and a runner are
-// updated separately, so what one of a kind carries is only ever added to.
+// as it goes over the trigger stream. The runner's side is runner/src/trigger-kinds.ts. A hub and a
+// runner are updated separately, so what one of a kind carries is only ever added to.
 
 import type { AgentName, ChatMode, EncryptedCode, InternetLevel, Language, NoteChange, PinnedEntry, QueryParam, RunnerAccess, RunOrigin, ThemeFile } from './types.ts';
 
