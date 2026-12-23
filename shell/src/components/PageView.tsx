@@ -22,7 +22,7 @@ import type {
 } from '@tilee/hub/shared';
 import { askQuery, loadPage, type BoardClient, type Connection, type DataEntry, type DataSource } from '../client.ts';
 import { heardPageBuild } from '../page-build.ts';
-import { hubGet } from '../reach.ts';
+import { hubGet, reconnectPause } from '../reach.ts';
 import { useApplyTheme, useThemeTokens } from '../hooks.ts';
 import { setLanguage, t } from '../i18n/index.ts';
 import { Backdrop, StandardBackdrop } from './Backdrop.tsx';
@@ -139,7 +139,7 @@ const REFRESH_MS = 60 * 60 * 1000;
  * first load and the first open, or while the stream was down (the hub restarted, or closed a
  * stream that fell behind), was not heard. The stream ends when the page is switched off or the
  * link revoked: on an error it asks at once whether it still works, and gives up if not, or opens a
- * new stream after 3 seconds if the browser closed this one. `listen` adds the stream's own events;
+ * new stream after a moment if the browser closed this one. `listen` adds the stream's own events;
  * a page build is heard on every stream. The page is loaded again every REFRESH_MS, for its
  * documents' addresses. `listen` and `reopened` are kept by the caller (useCallback), since a new
  * one opens a new stream.
@@ -169,7 +169,7 @@ export function useVisitorStream(address: string, load: () => Promise<boolean>, 
             setConnection('offline');
           } else if (stream.readyState === EventSource.CLOSED) {
             events = null;
-            retry = window.setTimeout(connect, 3000);
+            retry = window.setTimeout(connect, reconnectPause());
           }
         });
       };

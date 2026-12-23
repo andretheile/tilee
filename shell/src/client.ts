@@ -209,7 +209,7 @@ import { readingWords, type FileReading } from './file-reading.ts';
 import { EncryptionError, encryptLoginCode, encryptMailbox, encryptSecretValue } from './login-crypto.ts';
 import { readReports, reportsKey, writeReports, type KeptReports } from './chat-reports.ts';
 import { heardPageBuild } from './page-build.ts';
-import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack } from './reach.ts';
+import { hubDown, hubFetch, hubFetchWatched, hubGet, reconnectPause, UnreachableError, whenBack } from './reach.ts';
 import { settingsPlace } from './settings-place.ts';
 import { shownConnect, shownTitle } from './tile-names.ts';
 import { wall } from './wall.ts';
@@ -987,6 +987,8 @@ const NEW_VISIT_MS = 10 * 60 * 1000;
  * the library reaches every open page at once, and their requests spread over this time.
  */
 const NOTICES_SPREAD_MS = 3000;
+/** After the event stream was down, what the page holds beside what the person sees loads again within this time. */
+const RESYNC_REST_MS = 2000;
 /** Messages the chat keeps in memory; the hub keeps the last 500 and sends the last 100. */
 const CHAT_KEEP = 300;
 const ACTIVITY_KEEP = 20;
@@ -1514,6 +1516,8 @@ export class BoardClient implements DataSource {
   #connectorsHolders = 0;
   #events: EventSource | null = null;
   #retry: number | undefined;
+  /** The wait before the second half of a resync (#resyncRest). */
+  #restSoon: number | undefined;
   #urlTimer: number | undefined;
   #wasLive = false;
   /**
@@ -1644,6 +1648,7 @@ export class BoardClient implements DataSource {
   };
 
   #disconnect(): void {
+    window.clearTimeout(this.#restSoon);
     this.#events?.close();
     this.#events = null;
   }
@@ -1679,7 +1684,7 @@ export class BoardClient implements DataSource {
         window.clearTimeout(this.#retry);
         void this.refreshBoard().then(() => {
           if (!this.#running || this.#state.auth !== 'signed-in' || this.#events !== events) return;
-          this.#retry = window.setTimeout(() => this.#connect(), 3000);
+          this.#retry = window.setTimeout(() => this.#connect(), reconnectPause());
         });
       } else {
         this.#set({ connection: this.#wasLive ? 'reconnecting' : 'connecting' });
@@ -1838,33 +1843,46 @@ export class BoardClient implements DataSource {
     }
   }
 
+  /**
+   * Loads again what may have changed while the stream was down. At once what the person may have
+   * before them: the board, what its tiles read, the chats, and the views they opened. What every page
+   * holds besides follows after a moment (#resyncRest): many pages come back together after a restart,
+   * and each one's board should not wait behind the others' notices.
+   */
   #resync(): void {
     // The stream is back before the next look, and the board that is loaded now begins the visit.
     this.#sleptLong();
     void this.refreshBoard();
+    this.#reloadData();
     for (const key of [...this.#people.keys()]) void this.#reloadPeople(key);
     if (this.#state.peopleAnswers) void this.loadPeopleAnswers();
-    for (const key of LOAD_KEYS) if (this.#due(key, LOAD[key].resync)) void this.#load(key);
-    this.#reloadSharing();
     if (this.#server) void this.loadAgents();
     for (const conversation of this.#conversations()) if (this.#state.chats[conversation]) void this.loadChat(conversation);
     // A run that went in a conversation not loaded yet may have ended meanwhile: loading it tells.
     for (const conversation of Object.keys(this.#state.chatRuns) as Conversation[]) if (!this.#state.chats[conversation]) void this.loadChat(conversation);
+    for (const key of LOAD_KEYS) if (LOAD[key].resync === 'loaded' && this.#due(key, 'loaded')) void this.#load(key);
     if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
     void this.#askReading();
     void this.loadSecrets();
     void this.loadMailbox();
     void this.loadConnectors();
     if (this.#state.workspacePairing !== null) void this.loadWorkspacePairing().catch(() => {});
-    if (this.#server) void this.#builderChanged();
-    if (this.#server) void this.loadConnect();
-    if (this.#server) void this.loadOnboarding();
     this.#reloadAdmin();
-    this.#loadNoticesSoon();
     // Whatever shows the library, a connector's tiles, or the assistant's tables and the kept originals loads them again.
     const { libraryStamp, connectorsStamp, tablesAndKeptStamp } = this.#state;
     this.#set({ libraryStamp: libraryStamp + 1, connectorsStamp: connectorsStamp + 1, tablesAndKeptStamp: tablesAndKeptStamp + 1 });
-    this.#reloadData();
+    window.clearTimeout(this.#restSoon);
+    this.#restSoon = window.setTimeout(() => this.#resyncRest(), Math.random() * RESYNC_REST_MS);
+  }
+
+  /** The other half of #resync: what every page of the server keeps current, whether the person looks at it or not. */
+  #resyncRest(): void {
+    for (const key of LOAD_KEYS) if (LOAD[key].resync !== 'loaded' && this.#due(key, LOAD[key].resync)) void this.#load(key);
+    this.#reloadSharing();
+    if (this.#server) void this.#builderChanged();
+    if (this.#server) void this.loadConnect();
+    if (this.#server) void this.loadOnboarding();
+    this.#loadNoticesSoon();
   }
 
   #reloadSharing(): void {
