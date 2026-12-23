@@ -818,8 +818,8 @@ export class Provisioner {
     // Its outcome, so that a restart before the hub has taken it tells the same end.
     this.save();
     this.pump();
-    // What runs changed; the hub hears it now rather than in 5 minutes.
-    if (isSleepJob(a.type) && a.startedAt !== null) void this.sendInventory();
+    // What is here changed; the hub hears it now rather than in 5 minutes: which workspaces may sleep, and how much room is left.
+    if (a.startedAt !== null) void this.sendInventory();
   }
 
   /** The end of an accepted job; once the hub has taken it (or refused it for good), nothing more is told of it. */

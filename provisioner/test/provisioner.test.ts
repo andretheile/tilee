@@ -73,6 +73,15 @@ describe('a create', () => {
     expect(fs.readFileSync(path.join(w.stateDir, 'state.json'), 'utf8')).not.toContain(token.slice(3));
   });
 
+  it('the hub hears at once what a job changed here: the new workspace, whether it may sleep, and the room that is left', async () => {
+    const w = await make({ env: { PROVISION_SLEEP: 'on' } });
+    const heard = (workspaces: number) => () => w.hub.inventories.some((i: any) => i.capacity.workspaces === workspaces);
+    await until('the inventory of the connection', heard(0));
+    expect((await done(w, w.hub.queue('create', 'ann'))).ok).toBe(true);
+    await until('the inventory after the create', heard(1));
+    expect(w.hub.inventories.at(-1)).toMatchObject({ workspaces: [{ handle: 'ann', sleep: true }] });
+  });
+
   it('exists_unmanaged: a container, network or volume of that name without its label is left alone, and no script runs', async () => {
     const w = await make();
     const cases: Array<[string, () => void]> = [
