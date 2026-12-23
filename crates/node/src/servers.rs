@@ -116,6 +116,12 @@ impl Servers {
     }
 
     #[napi]
+    pub fn standing(&self, server: String) -> Result<AsyncTask<Call>> {
+        parsed!(server: servers::ServerName);
+        Ok(self.call(move |servers| servers.standing(&server)))
+    }
+
+    #[napi]
     pub fn propose(&self, wish: Value) -> Result<AsyncTask<Call>> {
         let wish = from_js(wish)?;
         Ok(self.decide(move |servers| servers.propose(wish)))

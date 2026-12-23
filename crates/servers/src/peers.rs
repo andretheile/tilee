@@ -93,6 +93,11 @@ impl Servers {
         })
     }
 
+    /// How a server stands, for whoever sees its name. Nothing while nothing is exchanged with it.
+    pub fn standing(&self, server: &ServerName) -> Result<Option<Standing>> {
+        Ok(self.takes_part(server)?.ok())
+    }
+
     /// The question for a server's card, unless what is known of it is of today.
     pub fn meet(&mut self, server: &ServerName) -> Result<Option<Sending>> {
         let now = self.now();

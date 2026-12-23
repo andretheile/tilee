@@ -115,10 +115,22 @@ pub enum News {
     Given { share: Given },
     /// Somebody on another server offers a tile.
     Offered { share: Received },
-    /// The owner's server has something newer of a tile, or it was just fetched.
-    Changed { share: Received },
+    /// The owner's server has something newer of a tile. It is fetched when somebody looks.
+    Outdated { share: Received },
+    /// A tile is another one now for the person who looks at it, in these parts.
+    Changed { share: Received, parts: Vec<Part> },
     /// A tile or an offer is over.
     Ended { share: Received },
+}
+
+store::words! {
+    /// What of a tile changed.
+    Part {
+        Page = "page",
+        Data = "data",
+        /// Its manifest, or whether it can be shown at all.
+        Tile = "tile",
+    }
 }
 
 store::words! {

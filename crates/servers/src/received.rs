@@ -8,7 +8,7 @@ use crate::given::titles;
 use crate::keys::Random;
 use crate::name::ServerName;
 use crate::words::{Data, Have, Page, Person, Tile, TileNamed, Titles};
-use crate::{DAY, END_TOLD, Error, HOUR, MINUTE, Millis, News, No, OFFER_STANDS, RECORD_KEPT, Reason, Result, Servers, State};
+use crate::{DAY, END_TOLD, Error, HOUR, MINUTE, Millis, News, No, OFFER_STANDS, Part, RECORD_KEPT, Reason, Result, Servers, State};
 
 /// How long a copy is shown without a word from the owner's server. A server that is gone for good takes its tiles along.
 const COPY_SHOWN: Millis = 7 * DAY;
@@ -185,7 +185,7 @@ impl Servers {
     pub(crate) fn outdated(&mut self, server: &ServerName, share: &Random) -> Result<Option<Vec<News>>> {
         self.db.prepare_cached("UPDATE received SET stale = 1 WHERE server = ?1 AND share = ?2 AND state = 'accepted'")?.execute((server, share))?;
         Ok(match self.received_share(server, share)? {
-            Some(share) if share.state == State::Accepted => Some(vec![News::Changed { share }]),
+            Some(share) if share.state == State::Accepted => Some(vec![News::Outdated { share }]),
             Some(share) if share.state == State::Offered => Some(Vec::new()),
             _ => None,
         })
@@ -220,7 +220,7 @@ impl Servers {
             .optional()?;
         self.db.prepare_cached("UPDATE received SET stale = 1, paused = max(paused, ?3) WHERE server = ?1 AND share = ?2")?.execute((server, share, paused))?;
         let news = if paused && before == Some(false) { self.received_share(server, share)? } else { None };
-        Ok(news.map(|share| News::Changed { share }).into_iter().collect())
+        Ok(news.map(|share| News::Changed { share, parts: vec![Part::Tile] }).into_iter().collect())
     }
 
     /// Keeps what a read brought. Nothing when it does not fit what is held: the versions it was answered for are no longer there.
@@ -233,18 +233,16 @@ impl Servers {
             .optional()?;
         let Some((paused, read_at)) = was else { return Ok(Some(Vec::new())) };
         let manifest = tile.manifest.get();
-        let mut new = paused || !read_at.is_some_and(|at| at > now - COPY_SHOWN);
+        let shown = !paused && read_at.is_some_and(|at| at > now - COPY_SHOWN);
         if let Some(page) = &tile.page {
-            new = true;
             change.execute(
                 "INSERT INTO copies (server, share, manifest, page_version, page) VALUES (?1, ?2, ?3, ?4, ?5)
                  ON CONFLICT DO UPDATE SET page_version = excluded.page_version, page = excluded.page",
                 (server, share, manifest, &page.version, &page.html),
             )?;
         }
-        new |= change.execute("UPDATE copies SET manifest = ?3 WHERE server = ?1 AND share = ?2 AND manifest <> ?3", (server, share, manifest))? > 0;
+        let other = change.execute("UPDATE copies SET manifest = ?3 WHERE server = ?1 AND share = ?2 AND manifest <> ?3", (server, share, manifest))? > 0;
         if let Some(data) = &tile.data {
-            new = true;
             change.execute(
                 "UPDATE copies SET data_version = ?3, data_at = ?4, data = ?5 WHERE server = ?1 AND share = ?2",
                 (server, share, &data.version, &data.at, data.value.get()),
@@ -258,8 +256,10 @@ impl Servers {
             (server, share, now, &tile.from.handle, &tile.from.name),
         )?;
         change.commit()?;
-        let share = if new { self.received_share(server, share)? } else { None };
-        Ok(Some(share.map(|share| News::Changed { share }).into_iter().collect()))
+        let parts = [(Part::Page, tile.page.is_some()), (Part::Data, tile.data.is_some()), (Part::Tile, other || !shown)];
+        let parts: Vec<Part> = parts.into_iter().filter(|(_, new)| *new).map(|(part, _)| part).collect();
+        let share = if parts.is_empty() { None } else { self.received_share(server, share)? };
+        Ok(Some(share.map(|share| News::Changed { share, parts }).into_iter().collect()))
     }
 
     pub(crate) fn expire_received(&mut self, now: Millis) -> Result<Vec<News>> {
