@@ -1,6 +1,6 @@
 // The hub's third listener: the Unix socket PROVISIONER_SOCKET, in the folder of the volume
 // board-provision, which only the hub and the provisioner mount. It serves the
-// provisioner's three paths and nothing else; on the two TCP listeners those paths answer 404
+// provisioner's four paths and nothing else; on the two TCP listeners those paths answer 404
 // (api.ts, widget-server.ts).
 //
 // Its one way in is a provisioner's token (`Authorization: Bearer bp_…`), compared by its
@@ -19,11 +19,14 @@ import { z } from 'zod';
 import { USER_ID_PATTERN } from './config.ts';
 import type { HubContext } from './context.ts';
 import { apiError, readCapped } from './http.ts';
+import { adminForMachine } from './machine-admin.ts';
 import type { ProvisionerInventory } from './machines.ts';
 import { cleanJobMessage, JOB_MESSAGE_MAX, JOB_STEPS, MACHINE_PATTERN, PROVISIONER_CODES, TOKEN_PREFIX_LENGTH, type JobReport, type ProvisionHub } from './provisioning.ts';
 
 /** The largest body of a job's report: a message of 500 characters, each escaped, and an image. */
 export const EVENT_BODY_MAX = 8 * 1024;
+/** The largest question of a machine's scripts: a command, a handle and a few options. */
+const ADMIN_BODY_MAX = 4 * 1024;
 /** The largest inventory: up to 1000 workspaces. */
 export const INVENTORY_BODY_MAX = 256 * 1024;
 const INVENTORY_WORKSPACES_MAX = 1000;
@@ -92,6 +95,9 @@ const inventoryBody = z.strictObject({
   }),
 });
 
+/** The words of an admin command (machine-admin.ts). */
+const adminBody = z.strictObject({ args: z.array(z.string().max(200)).min(1).max(12) });
+
 /** A report as provisioning.ts takes it, or null when the body is none of the three. */
 function parseReport(raw: unknown): JobReport | null {
   const step = stepBody.safeParse(raw);
@@ -114,7 +120,7 @@ type ProvisionerEnv = { Variables: { machine: string; token: string } };
 
 const BEARER = /^Bearer (bp_[A-Za-z0-9_-]{43})$/;
 
-/** The app the socket serves: the provisioner's three paths, and 404 for everything else. */
+/** The app the socket serves: the provisioner's four paths, and 404 for everything else. */
 export function createProvisionerApp(ctx: HubContext, provisioning: ProvisionHub, tokenCheckMs: number): Hono<ProvisionerEnv> {
   const app = new Hono<ProvisionerEnv>();
 
@@ -197,6 +203,15 @@ export function createProvisionerApp(ctx: HubContext, provisioning: ProvisionHub
     if (inventory.machine !== c.get('machine')) return apiError(c, 400, 'invalid_body', `this token is the machine "${c.get('machine')}"'s`);
     provisioning.inventory(inventory.machine, inventory);
     return c.json({ ok: true });
+  });
+
+  app.post('/api/provisioner/admin', async (c) => {
+    const body = await json(c.req.raw, ADMIN_BODY_MAX);
+    if (body === 'too_large') return apiError(c, 413, 'payload_too_large', `an admin command has at most ${ADMIN_BODY_MAX} bytes`);
+    const asked = body === 'invalid' ? null : adminBody.safeParse(body.value);
+    if (!asked?.success) return apiError(c, 400, 'invalid_body', 'the body is { "args": ["<command>", "<handle>", ...] }');
+    const machine = c.get('machine');
+    return c.json(await adminForMachine(asked.data.args, ctx.config, (handle) => provisioning.madeOn(machine, handle)));
   });
 
   app.all('*', (c) => apiError(c, 404, 'not_found', 'not found'));

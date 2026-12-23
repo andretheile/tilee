@@ -521,6 +521,8 @@ export interface ClientState {
   justSignedIn: { agent: AgentName; at: number } | null;
   /** Server mode: the confirmed address of the person who signed in, or null. */
   address: string | null;
+  /** Server mode: this server's name in full addresses (`tilee.example`); null until `/api/me` has said it. */
+  server: string | null;
   /**
    * Server mode: the person who signed in has not accepted the terms of use the server has now,
    * because there were none when the account was made (`new`) or they changed since (`changed`); null
@@ -1129,6 +1131,7 @@ function firstState(): ClientState {
     adminAccounts: null,
     justSignedIn: null,
     address: null,
+    server: null,
     terms: null,
     workspaceMode: null,
     workspacePairing: null,
@@ -1737,8 +1740,8 @@ export class BoardClient implements DataSource {
 
   async #loadMe(): Promise<void> {
     try {
-      const { user, timezone, actor, admin, language: chosen, address, workspaceMode, terms, noPassword, noBuilder } = await send<MeResponse>('GET', '/api/me');
-      this.#set({ me: user, timezone, actor: actor ?? null, admin: admin === true, address: address ?? null, terms: terms ?? null, workspaceMode: workspaceMode ?? null, noPassword: noPassword === true });
+      const { user, timezone, actor, admin, language: chosen, address, server, workspaceMode, terms, noPassword, noBuilder } = await send<MeResponse>('GET', '/api/me');
+      this.#set({ me: user, timezone, actor: actor ?? null, admin: admin === true, address: address ?? null, server: server ?? null, terms: terms ?? null, workspaceMode: workspaceMode ?? null, noPassword: noPassword === true });
       this.#setNoBuilder(noBuilder === true);
       // Whether mail is set up, for the account menu's address; the sign-ins through other services
       // where the server offers them, or where the account has nothing else to confirm with.

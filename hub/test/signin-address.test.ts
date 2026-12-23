@@ -57,6 +57,32 @@ describe('POST /api/session with a login', () => {
     expect((await signIn('anna@example.com')).status).toBe(401);
   });
 
+  it('takes the full address on this server, whose name the page is told, and none on another server', async () => {
+    await setUp({ config: { publicOrigin: 'https://board.example.org' } });
+    await world.person('anna', 'anna@example.org');
+    for (const login of ['anna@board.example.org', '@Anna@Board.example.org', 'anna@board.example.org:443', '@anna']) {
+      const res = await signIn(login);
+      expect(res.status, login).toBe(200);
+      expect(res.body, login).toMatchObject({ user: { id: 'anna' }, address: 'anna@example.org', server: 'board.example.org' });
+    }
+    for (const login of ['anna@board.example.org:4400', 'anna@other.example.org', '@@anna']) expect((await signIn(login)).status, login).toBe(401);
+    // Whose confirmed e-mail address it is comes first: it was proven, and the handle still signs its person in.
+    await world.person('bob', 'anna@board.example.org');
+    expect((await signIn('anna@board.example.org')).body.user.id).toBe('bob');
+    expect((await signIn('anna')).body.user.id).toBe('anna');
+  });
+
+  it('every spelling of a full address is one count', async () => {
+    await setUp();
+    await world.person('anna');
+    const browser = world.browser();
+    const spellings = ['anna@localhost:4400', '@anna@localhost:4400', ' ANNA@LOCALHOST:4400 '];
+    for (let i = 0; i < 5; i++) expect((await signIn(spellings[i % 3]!, 'wrong', browser)).status).toBe(401);
+    for (const login of spellings) expect((await signIn(login, PASSWORD, browser)).status, login).toBe(429);
+    for (let i = 0; i < 5; i++) expect((await signIn(i % 2 ? '@anna' : 'anna', 'wrong', browser)).status).toBe(401);
+    expect((await signIn('anna', PASSWORD, browser)).status).toBe(429);
+  });
+
   it('each login has its own count of 5 failures: the address in any case, and the handle apart', async () => {
     await setUp();
     await world.person('anna', 'anna@example.org');

@@ -348,10 +348,10 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
   app.put('/api/page-accounts/:handle/managers/:user', (c) => {
     const handle = managed(c);
     if (!handle) return unknownAccount(c);
-    const manager = normalizeHandle(c.req.param('user') ?? '');
+    const manager = server.handleMisses.handleIn(c.req.param('user') ?? '');
     switch (accounts.addManager(handle, manager, server.maxPageAccounts)) {
       case 'unknown_user':
-        return apiError(c, 404, 'unknown_user', `there is no person "${manager.slice(0, 40)}" here`);
+        return server.handleMisses.elsewhere(c, manager) ?? apiError(c, 404, 'unknown_user', `there is no person "${manager.slice(0, 40)}" here`);
       case 'too_many':
         return apiError(c, 409, 'too_many_page_accounts', `${manager} manages ${server.maxPageAccounts} page accounts already`);
       default:

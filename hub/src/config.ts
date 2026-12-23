@@ -2,12 +2,14 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { serverNameOf } from '@tilee/rules/addresses';
 import { parseAddress, parseMailbox } from './addresses.ts';
 import { readPasswordFile, type MailSettings } from './mail.ts';
 import { parseMcpSettings, type McpSettings } from './mcp-settings.ts';
 import { parseMetricsSettings } from './metrics-settings.ts';
 import type { OperatorFileSetting } from './operator-texts.ts';
 import { parseOidcFile, type OidcSettings } from './oidc-settings.ts';
+import { ownBuild, type OwnBuild } from './own-build.ts';
 import { parsePasskeySettings, type PasskeySettings } from './passkey-settings.ts';
 import { readTelegramToken, TELEGRAM_API } from './telegram.ts';
 import { GALLERY_API, readGalleryKey, type GalleryAccountSettings } from './gallery-host.ts';
@@ -106,6 +108,8 @@ export interface HubConfig {
    * which /api/health names; null (or left out, as in a config made by hand) for a build without it.
    */
   revision?: string | null;
+  /** What the hub may say of its own build to another server (own-build.ts); left out in a config made by hand. */
+  ownBuild?: OwnBuild;
   /** WORKSPACE_MODE: `provisioned` (the default), `byo`, or `hybrid`. Optional for hand-built test configs. */
   workspaceMode?: WorkspaceMode;
   /**
@@ -283,6 +287,11 @@ function parseOrigin(name: string, value: string | undefined, fallback: string):
   return url.origin;
 }
 
+/** This server's name in the full addresses of its people and tiles, such as `tilee.example` in `anna@tilee.example` (rules/addresses.ts). */
+export function serverName(config: Pick<HubConfig, 'publicOrigin'>): string {
+  return serverNameOf(config.publicOrigin);
+}
+
 function parseMode(value: string | undefined): HubMode {
   const mode = (value ?? '').trim().toLowerCase();
   if (mode === '' || mode === 'local') return 'local';
@@ -361,6 +370,7 @@ export function loadConfig(
     uploadsLimitBytes: parseMegabytes('UPLOADS_LIMIT_MB', env.UPLOADS_LIMIT_MB, DEFAULT_UPLOADS_LIMIT_MB),
     registration,
     revision: parseRevision(env.REVISION),
+    ownBuild: ownBuild(env),
     workspaceMode,
     provisionerSocket,
     embedUrl: parseEmbedUrl(env.EMBED_URL),

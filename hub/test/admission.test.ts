@@ -89,7 +89,7 @@ beforeEach(async () => {
   for (const handle of [...PEOPLE, 'olga']) world.addUser(handle);
   const { accounts, db } = server();
   expect(accounts.createPageAccount('band', 'The Band', 'cleo', 5).ok).toBe(true);
-  db.prepare("INSERT INTO users (id, name, password, created_at) VALUES ('me', 'Me', 'none', '2026-01-01T00:00:00.000Z')").run();
+  db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES ('me', 'me', 'Me', 'none', '2026-01-01T00:00:00.000Z')").run();
   accounts.setSuspended('suspended', true);
   expect(accounts.beginDeletion('leaving', { by: 'person', pageAccounts: 'all' }).ok).toBe(true);
   pagesOn = true;

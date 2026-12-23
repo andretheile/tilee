@@ -38,7 +38,7 @@ import { repeat, type Repeated } from './repeat.ts';
 import { reported, say } from './said.ts';
 import { BusyNowFile, type InProgress } from './busy.ts';
 import { ConnectHub } from './connects.ts';
-import { DEFAULT_UPLOADS_LIMIT_MB, devicePushOn, LOCAL_USER, type HubConfig } from './config.ts';
+import { DEFAULT_UPLOADS_LIMIT_MB, devicePushOn, LOCAL_USER, serverName, type HubConfig } from './config.ts';
 import { PairingNotices } from './pairing.ts';
 import { RunnerUploads } from './runner-uploads.ts';
 import { TileExports, type ExportBounds } from './export.ts';
@@ -54,7 +54,7 @@ import type { HOST_LIMITS } from './gallery-host.ts';
 import { GalleryProposals } from './gallery-proposals.ts';
 import { openLocalLibraryDb, tilePages, TileLibraries, type LibraryBounds, type LibraryFetch } from './tile-libraries.ts';
 import { DEFAULT_GALLERIES } from './gallery-settings.ts';
-import { boardCameToHub, bringBackBoards, foldersOnHub, HubBoards, isHubNativeBoard } from './hub-board.ts';
+import { boardCameToHub, bringBackBoards, HubBoards, isHubNativeBoard } from './hub-board.ts';
 import { EventBus } from './events.ts';
 import { ConcurrencyLimit, FailureLimiter, OpenCounts, RateLimiter } from './limiter.ts';
 import { LoginHub } from './logins.ts';
@@ -764,7 +764,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         for (const person of people) noticesChanged(bus, person);
       },
     }),
-    handleMisses: new HandleMisses(),
+    handleMisses: new HandleMisses(serverName(config)),
     jobs: new JobHub({
       db,
       triggers,
@@ -1282,8 +1282,6 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       void server?.pictures.check();
       // A board that came back to the hub and was not brought back yet.
       bringBackBoards(context);
-      // A board on the hub from before folders gets them, once (schema step 55).
-      foldersOnHub(context);
       // Server mode never reads a workspace folder.
       for (const [user, dir] of server ? [] : Object.entries(config.workspaces)) {
         const watcher = new WorkspaceWatcher(dir, {
