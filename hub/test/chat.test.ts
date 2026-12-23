@@ -354,6 +354,7 @@ describe('conversations', () => {
 describe('storage', () => {
   it('keeps the last 500 messages per user and shows the last 100', async () => {
     runner.close();
+    await waitFor(() => (world.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
     const chatHub = world.hub.context.server!.chat;
     for (let i = 0; i < MESSAGES_KEPT + 20; i++) chatHub.post('alice', 'builder', `message ${i}`, 'claude');
     const db = world.hub.context.server!.db;

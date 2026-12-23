@@ -118,7 +118,6 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       # One of the provisioner's tests runs a real hub, with its parts written in Rust.
       - run: rustup toolchain install
-      - run: pnpm native
       - run: pnpm provisioner:test
       - run: pnpm deploy:test
       # The runner image has shellcheck.

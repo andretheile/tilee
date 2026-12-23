@@ -60,7 +60,7 @@ const ENTRY = path.join(ROOT, 'hub', 'dist', 'main.js');
 const ADMIN = path.join(ROOT, 'hub', 'dist', 'admin.js');
 
 function requireBuild(): void {
-  if (!fs.existsSync(ENTRY) || !fs.existsSync(ADMIN) || !fs.existsSync(path.join(ROOT, 'shell', 'dist', 'index.html'))) {
+  if (!fs.existsSync(ENTRY) || !fs.existsSync(ADMIN) || !fs.existsSync(path.join(ROOT, 'shell', 'dist', 'index.html')) || !fs.existsSync(path.join(ROOT, 'target', 'release', 'tilee-front'))) {
     throw new Error('The end-to-end tests run against the production build. Run "pnpm build" first (pnpm e2e does).');
   }
 }
@@ -155,7 +155,7 @@ async function spawnHub(
   temp: string,
   extraEnv: Record<string, string>,
   fixed?: { port: number; widgetPort: number; publicOrigin?: string },
-): Promise<{ hub: Omit<RunningHub, 'workspace'> & Ports; env: NodeJS.ProcessEnv; stop: () => Promise<void>; kill: () => Promise<void> }> {
+): Promise<{ hub: Omit<RunningHub, 'workspace'> & Ports; env: NodeJS.ProcessEnv; stop: () => Promise<void>; kill: () => Promise<void>; killFront: () => void }> {
   const dataDir = extraEnv.DATA_DIR ?? path.join(temp, 'data');
   const [port, widgetPort] = fixed ? [fixed.port, fixed.widgetPort] : await freePorts(2);
   const url = extraEnv.PUBLIC_ORIGIN ?? fixed?.publicOrigin ?? `http://localhost:${port}`;
@@ -188,6 +188,10 @@ async function spawnHub(
       clearTimeout(timer);
     }
   };
+  const killFront = () => {
+    const ended = spawnSync('pkill', ['-KILL', '-P', String(child.pid), 'tilee-front'], { encoding: 'utf8' });
+    if (ended.status !== 0) throw new Error(`the hub has no web front to kill: ${ended.stderr}`);
+  };
   const stop = async () => {
     forget();
     await kill();
@@ -202,7 +206,7 @@ async function spawnHub(
     await stop();
     throw error;
   }
-  return { hub: { url, widgetOrigin, port, widgetPort, dataDir, output }, env, stop, kill };
+  return { hub: { url, widgetOrigin, port, widgetPort, dataDir, output }, env, stop, kill, killFront };
 }
 
 /**
@@ -226,6 +230,8 @@ interface RestartableHub extends ServerHub {
   cutStreams(): number;
   /** Stops the hub process, keeping its data. */
   kill(): Promise<void>;
+  /** Kills the web front alone, as a crash does; the hub goes on. */
+  killFront(): void;
   /** Starts it again on the same ports and data; `env` changes some of its settings, as a change of .env does. */
   restart(env?: Record<string, string>): Promise<void>;
   stop(): Promise<void>;
@@ -271,6 +277,8 @@ export async function startRestartableHub(extraEnv: Record<string, string> = {})
       }
       res.writeHead(answer.statusCode ?? 502, answer.headers);
       answer.pipe(res);
+      // An answer that breaks off breaks off for the visitor too, as Caddy and Traefik do it.
+      answer.on('error', () => res.destroy());
     });
     upstream.on('error', gone);
     // A stream the proxy cut ends at the hub too, as it would when the visitor's connection drops.
@@ -300,6 +308,7 @@ export async function startRestartableHub(extraEnv: Record<string, string> = {})
       return cut;
     },
     kill: () => running.kill(),
+    killFront: () => running.killFront(),
     restart: async (env = {}) => {
       Object.assign(extra, env);
       running = await spawnHub(temp, extra, { ...ports, publicOrigin: url });

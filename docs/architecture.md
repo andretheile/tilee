@@ -6,7 +6,8 @@ For a contributor: the parts of Tilee, what talks to what, where trust ends, and
 
 | Part | What it does | Where |
 |---|---|---|
-| Hub | The server: accounts, sessions, boards, tile data, sharing, chat, routines, the gallery, publishing, mail and Telegram. Serves the page and the API on one port (4400) and the tiles' documents on a second origin (4401). SQLite through `node:sqlite`. Never runs an agent or git | `hub/src/` (`main.ts`, `hub.ts` wires it together) |
+| Hub | The server: accounts, sessions, boards, tile data, sharing, chat, routines, the gallery, publishing, mail and Telegram. Answers for the page and the API on one site and for the tiles' documents on a second one, both behind the web front. SQLite through `node:sqlite`. Never runs an agent or git | `hub/src/` (`main.ts`, `hub.ts` wires it together) |
+| Web front | The program in Rust that holds the hub's two ports: 4400 for the page and the API, 4401 for the tiles. It sends the files of the page's build itself, passes every other request on to the hub and holds every live connection for it. The hub starts it and starts it again should it end; it has no settings of its own | `crates/front/`; the hub's side is `hub/src/front.ts` |
 | Page | The web page: the board, chat, settings, gallery, sharing. React, built with Vite; in development the hub runs Vite inside itself. It loads in parts, so that a visitor of a public link or a page does without the code of the board (`shell/src/App.tsx`, `BoardApp.tsx`, `SignedIn.tsx`) | `shell/src/` |
 | Tile SDK | `window.board` inside every tile document: its data, its writes, the theme | `hub/src/sdk/widget-sdk.js` |
 | Workspace | One person's Docker container: their board as a git repository, their agent CLIs, a PostgreSQL database, a file space | `docker/workspace.Dockerfile` |
@@ -35,25 +36,25 @@ The hub runs in one of two modes: `local`, one user and no sign-in, the board re
 ```mermaid
 flowchart LR
     Browser["Browser"] -->|HTTPS| Proxy["Proxy (Caddy or Traefik)"]
-    Proxy --> Page["Hub :4400<br/>page and API"]
-    Proxy --> TileOrigin["Hub :4401<br/>tile documents, sites"]
-    Page --- Data[("hub.sqlite,<br/>users/&lt;handle&gt;/")]
-    TileOrigin --- Data
-    Runner["Runner in a workspace<br/>(on the server or the person's computer)"] -->|"HTTPS, or http://hub:4400 on its own network"| Page
-    Provisioner["Provisioner"] -->|Unix socket| Page
+    Proxy --> Front["Web front in the hub's container<br/>:4400 page and API<br/>:4401 tile documents, sites"]
+    Front -->|"Unix sockets"| Hub["Hub"]
+    Hub --- Data[("hub.sqlite,<br/>users/&lt;handle&gt;/")]
+    Runner["Runner in a workspace<br/>(on the server or the person's computer)"] -->|"HTTPS, or http://hub:4400 on its own network"| Front
+    Provisioner["Provisioner"] -->|Unix socket| Hub
     Provisioner -->|Docker socket| Docker["Docker"]
-    Page -->|internal network| Embed["Embedding service"]
-    Page -->|outbound| Outside["Mail relay, Telegram,<br/>galleries"]
+    Hub -->|internal network| Embed["Embedding service"]
+    Hub -->|outbound| Outside["Mail relay, Telegram,<br/>galleries"]
     CI["Another repository's CI"] -->|"PUT /api/publish/…"| Proxy
     Vendor["An AI app's vendor<br/>(an app a person let in)"] -->|"POST /api/mcp, /api/oauth/…"| Proxy
     Others["Other Tilee servers"] <-->|"signed messages"| Proxy
-    Watch["Monitoring programs<br/>of the operator's"] -->|"internal network:<br/>numbers and events"| Page
+    Watch["Monitoring programs<br/>of the operator's"] -->|"internal network:<br/>numbers and events"| Hub
 ```
 
+- **The web front** and the hub talk over three Unix sockets in a folder only they share: one for the requests of each port, and a link on which the hub says what to send on which live connection and the front says which one its reader left. An event that goes to many crosses the link once. The front passes on the address each request came from (`hub/src/caller.ts`); who is asking and what they may do is the hub's to decide.
 - **The page** talks to the hub's API with its session cookie, and gets live updates on one event stream (`GET /api/events`). It never talks to a workspace.
 - **A tile** runs in a sandboxed frame from the second origin. It talks only to the page, by `postMessage`, through the SDK; the page reads and writes its data at the hub. The tile never sees the session or who is looking.
 - **A runner** always connects to the hub, never the other way round. It holds a stream open (`GET /api/workspace/triggers`) on which the hub sends requests (a chat message, a sign-in, a restore, a query of a tile), answers each (`POST /api/workspace/triggers/:id/result`), and uploads the board's files (`PUT /api/workspace/snapshot/draft` and `…/published`) and its history. While the stream is open, the workspace is online. On a server a workspace reaches the hub at `http://hub:4400` on its own Docker network; a workspace on a person's own computer uses HTTPS.
-- **The provisioner** connects to the hub's third listener, a Unix socket in a volume only the two share, receives jobs, and runs `scripts/add-workspace` and the like with the Docker socket.
+- **The provisioner** connects to the hub itself, over a Unix socket in a volume only the two share, receives jobs, and runs `scripts/add-workspace` and the like with the Docker socket.
 - **The hub** reaches out only to the embedding service on an internal network, to a mail relay, to Telegram, to the galleries it follows; with `TILE_LIBRARIES=hub` (the default), to the two code hosts of tiles' libraries, `cdn.jsdelivr.net` and `cdnjs.cloudflare.com`, for a file a stored page names; with the gallery's App (`compose.gallery.yaml`), to GitHub's API at `api.github.com` to propose tiles; with `OIDC_FILE`, to the identity providers it names, at the addresses their issuers and discovery documents give, which may be private; with `DEVICE_NOTIFICATIONS` on, to the push services of Apple, Google, Mozilla and Microsoft when a message goes to a person's device; and, with `MCP=on`, to the https address of an app's metadata document when a signed-in person opens that app's consent page; and, with `SERVERS=on`, to the other servers that a person here shares a tile with or that say something to this one, and to GitHub for the list of official releases. The galleries, the code hosts, the push services, the metadata documents and the other servers are reached at public addresses only (`net-guard.ts`).
 - **An AI app a person let in** calls the hub from its vendor's servers, never from the browser: discovery at `/.well-known/oauth-*`, sign-in through the consent page `/oauth/authorize` in the person's browser, tokens at `/api/oauth/token`, and its tool calls at `POST /api/mcp`. The hub never calls the app.
 
@@ -85,6 +86,7 @@ The hub is one process with one main loop, and SQLite answers on that loop. So w
 - **A timer reads what is live, not a table.** Work that comes again and again is a `repeat()` (`hub/src/repeat.ts`): never two rounds at once, and a fault ends its round, not the hub. Its statements find their rows by an index of those that are due, running or waiting. `hub/test/query-plans.test.ts` runs the timers of a whole hub, asks SQLite how it answers each statement, and fails when one reads a whole table that grows with the accounts; the exceptions stand there with their reasons.
 - **Who is concerned is asked once.** What goes to everybody who may see a tile asks `SharingStore.admittedAmong()` about all of them together, and never `admission()` in a loop; both decide by the same rule, `admit()` in `hub/src/sharing.ts`. What only some accounts can care about is told to those (`hub/src/library-events.ts`, `hub/src/fits.ts`).
 - **What takes long leaves the main loop.** Reading, checking and compressing large things goes to `HubWorkers.run(kind, payload)` (`hub/src/workers.ts`): data goes in, a promise comes back, and each kind has its own limits. What a workspace has to do goes to it as a request (`hub/src/triggers.ts`), whose kinds stand once in `hub/src/shared/triggers.ts`.
+- **Open pages cost the main loop nothing.** The web front sends the page's own files, and holds the live connections and keeps them alive, and a slow reader waits there, not in the hub. The hub writes an event once, however many it goes to (`LiveStreams` in `hub/src/sse.ts`).
 - **Nobody comes back at the same moment.** When the hub restarts, each page is told its own time to connect again (`comeBackMs()` in `hub/src/sse.ts`), the further apart the more pages there are, and each runner draws its own waits and heeds the hub's `Retry-After` (`retryDelay()` in `runner/src/timing.ts`).
 
 [`eval/README.md`, "The hub under load"](../eval/README.md#the-hub-under-load) measures it with made-up accounts.
