@@ -2,6 +2,7 @@
 // as it goes over the trigger stream. The runner's side is runner/src/trigger-kinds.ts. A hub and a
 // runner are updated separately, so what one of a kind carries is only ever added to.
 
+import type { TileScript } from '@tilee/rules/tile-script';
 import type { AgentName, ChatMode, EncryptedCode, InternetLevel, Language, NoteChange, PinnedEntry, QueryParam, RunnerAccess, RunOrigin, ThemeFile } from './types.ts';
 
 /**
@@ -152,6 +153,15 @@ export type TriggerRequest =
    * did not say it knows `memory` is not asked.
    */
   | { type: 'memory-tile'; avoid: string[] }
+  /**
+   * A script the person wrote on the page (rules/tile-script.ts): a new tile under the first free name for
+   * its title (skipping `avoid`, as a take), or in place of the script of `widget`, only while that
+   * tile's files are still those of `base`. The hub keeps nothing of it. One that did not say it knows
+   * `scripts` is not asked.
+   */
+  | ({ type: 'script-write'; script: TileScript } & ({ avoid: string[] } | { widget: string; base: string }))
+  /** The script of `widget` as it is now, for the person to change. The runner writes nothing. */
+  | { type: 'script-read'; widget: string }
   /**
    * Before an update of a taken tile: the runner reads `widgets/<widget>/` as it is now and answers
    * with its facts (rules/taken.ts, tileFacts), when its record names `entry`. It writes nothing.

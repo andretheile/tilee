@@ -2,11 +2,13 @@
 // with the outcome: ids only, by kind, never what a request carries.
 
 import { describe, expect, it } from 'vitest';
+import type { TileScript } from '@tilee/rules/tile-script';
 import { TriggerHub } from '../src/triggers.ts';
 
 type Sent = Parameters<TriggerHub['send']>[1];
 
 const code = { ephemeralKey: { kty: 'EC', crv: 'P-256', x: 'CARRIED-x', y: 'CARRIED-y' }, iv: 'CARRIED-iv', ciphertext: 'CARRIED-ciphertext' } as const;
+const SCRIPT = { title: 'CARRIED', language: 'python', code: 'CARRIED', every: '1h', whileAsleep: true, secrets: ['CARRIED'] } as const satisfies TileScript;
 
 /** Each kind with everything it can carry, what is kept of it, and what of that the page is not told. */
 const KINDS: { [T in Sent['type']]: Array<{ sent: Extract<Sent, { type: T }>; kept: object; untold?: string[] }> } = {
@@ -61,6 +63,11 @@ const KINDS: { [T in Sent['type']]: Array<{ sent: Extract<Sent, { type: T }>; ke
       kept: { entry: 'e1' },
     },
   ],
+  'script-write': [
+    { sent: { type: 'script-write', script: SCRIPT, avoid: ['CARRIED'] }, kept: {} },
+    { sent: { type: 'script-write', script: SCRIPT, widget: 'notes', base: 'CARRIED' }, kept: { widget: 'notes' } },
+  ],
+  'script-read': [{ sent: { type: 'script-read', widget: 'notes' }, kept: { widget: 'notes' } }],
   'memory-tile': [{ sent: { type: 'memory-tile', avoid: ['CARRIED'] }, kept: {} }],
   'library-update-check': [{ sent: { type: 'library-update-check', widget: 'notes', entry: 'e1' }, kept: { widget: 'notes', entry: 'e1' } }],
   'library-update': [

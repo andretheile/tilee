@@ -16,6 +16,7 @@ import type { DirectTrigger, TriggerRequest, TriggerType } from './shared/trigge
 import { reported, say, type Sentence } from './said.ts';
 import type { Ability } from '@tilee/rules/abilities';
 import type { TileFacts } from '@tilee/rules/taken';
+import type { ShownScript } from '@tilee/rules/tile-script';
 
 export type { DirectTrigger, RunNotes } from './shared/triggers.ts';
 
@@ -75,6 +76,8 @@ const IDS_OF: { [T in TriggerType]: (request: Extract<TriggerRequest, { type: T 
   'connect-cancel': ({ connect }) => ({ connect }),
   'library-take': ({ entry }) => ({ entry }),
   'memory-tile': () => ({}),
+  'script-write': (request) => ('widget' in request ? { widget: request.widget } : {}),
+  'script-read': ({ widget }) => ({ widget }),
   'library-update-check': ({ widget, entry }) => ({ widget, entry }),
   'library-update': ({ widget, entry }) => ({ widget, entry }),
   'playbook-set': ({ widget }) => ({ widget }),
@@ -119,7 +122,20 @@ interface SettledTrigger {
   timedOut: boolean;
   /** library-update-check: the tile's facts, as the runner answered them. */
   tile?: TileFacts;
+  /** script-read: the tile's script, as the runner answered it. */
+  script?: ShownScript;
 }
+
+/** What an answer may hold beside its message: each read of the kinds of trigger that ask for it, and of no other. */
+interface AnswerParts {
+  /** The name a new tile got. */
+  widget: string | null;
+  tile: TileFacts | null;
+  script: ShownScript | null;
+}
+const NO_PARTS: AnswerParts = { widget: null, tile: null, script: null };
+/** The kinds of trigger whose tile's name the runner chooses. */
+const NAMES_TILE: ReadonlySet<string> = new Set(['library-take', 'memory-tile', 'script-write']);
 
 interface TriggerHubOptions {
   timeoutMs?: number;
@@ -211,14 +227,15 @@ export class TriggerHub {
    * The runner's answer. Only the user the trigger was sent to can answer it; anything else, and
    * an answer after the timeout, is unknown (false).
    */
-  answer(user: string, id: string, ok: boolean, message: string, messageSaid: Said | null = null, widget: string | null = null, tile: TileFacts | null = null): boolean {
+  answer(user: string, id: string, ok: boolean, message: string, messageSaid: Said | null = null, parts: AnswerParts = NO_PARTS): boolean {
     const pending = this.#pending.get(id);
     if (!pending || pending.user !== user) return false;
-    // The name a take chose: only for a take, and only a widget's name.
-    const chosen = (pending.record.type === 'library-take' || pending.record.type === 'memory-tile') && widget !== null && WIDGET_NAME_PATTERN.test(widget) ? widget : null;
-    // A tile's facts: only for the check before an update.
-    const facts = pending.record.type === 'library-update-check' && ok ? tile : null;
-    this.#settle(user, id, ok, reported(message, messageSaid), false, chosen, facts);
+    const { type } = pending.record;
+    this.#settle(user, id, ok, reported(message, messageSaid), false, {
+      widget: NAMES_TILE.has(type) && parts.widget !== null && WIDGET_NAME_PATTERN.test(parts.widget) ? parts.widget : null,
+      tile: type === 'library-update-check' && ok ? parts.tile : null,
+      script: type === 'script-read' && ok ? parts.script : null,
+    });
     return true;
   }
 
@@ -243,7 +260,7 @@ export class TriggerHub {
     this.#connections.clear();
   }
 
-  #settle(user: string, id: string, ok: boolean, message: Sentence, timedOut: boolean, chosen: string | null = null, tile: TileFacts | null = null): void {
+  #settle(user: string, id: string, ok: boolean, message: Sentence, timedOut: boolean, { widget, tile, script }: AnswerParts = NO_PARTS): void {
     const pending = this.#pending.get(id);
     if (!pending) return;
     clearTimeout(pending.timer);
@@ -251,8 +268,8 @@ export class TriggerHub {
     const { record } = pending;
     // The runner's sentence, with its code when it gave one.
     const outcome: TriggerOutcome = { id, type: record.type, ok, message: message.text, ...(message.said ? { messageSaid: message.said } : {}), ...idsForOutcome(record) };
-    if (chosen !== null) outcome.widget = chosen;
+    if (widget !== null) outcome.widget = widget;
     this.#options.onOutcome(user, outcome, record, timedOut);
-    for (const waiter of pending.waiters) waiter({ outcome, timedOut, ...(tile ? { tile } : {}) });
+    for (const waiter of pending.waiters) waiter({ outcome, timedOut, ...(tile ? { tile } : {}), ...(script ? { script } : {}) });
   }
 }

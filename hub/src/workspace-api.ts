@@ -33,6 +33,7 @@ import {
 } from './shared/types.ts';
 import { transferOf } from './workers.ts';
 import { factsOf } from '@tilee/rules/taken';
+import { SCRIPT_OUTPUT_MAX, shownScriptOf } from '@tilee/rules/tile-script';
 import { markedTiles, refreshAtConnector } from './connectors-api.ts';
 import { own, readHistory, type HistoryAnswer, type HistoryQuestion, type HistoryUpload } from './history.ts';
 
@@ -63,6 +64,8 @@ export const refreshStatusSchema = z.object({
         message: z.string().optional(),
         // The code of a message that is the runner's own sentence.
         messageSaid: z.unknown().optional().transform((v) => saidOf(v)),
+        // What the last run printed, for a tile that shows it.
+        output: z.string().optional(),
         // Declared secrets that were not set for the last run.
         missingSecrets: z
           .array(z.string().refine(isSecretName, { error: 'missingSecrets holds secret names' }))
@@ -94,6 +97,7 @@ export function refreshStatuses(widgets: z.infer<typeof refreshStatusSchema>['wi
     };
     // Its code only with the whole message.
     if (s.messageSaid && (s.message ?? '').length <= 500) statuses[name]!.messageSaid = s.messageSaid;
+    if (s.output) statuses[name]!.output = s.output.slice(-SCRIPT_OUTPUT_MAX);
     if (s.missingSecrets && s.missingSecrets.length > 0) statuses[name]!.missingSecrets = [...new Set(s.missingSecrets)];
     if (s.windowEnded) statuses[name]!.windowEnded = new Date(s.windowEnded).toISOString();
     if (s.failing && s.ok === false) statuses[name]!.failing = s.failing;
@@ -118,6 +122,8 @@ export const triggerResultSchema = z.object({
   widget: z.unknown().optional().transform((v) => (typeof v === 'string' ? v : null)),
   // A tile's facts before an update; the hub reads them of that check only, and only facts.
   tile: z.unknown().optional().transform((v) => factsOf(v)),
+  // The script of a tile; the hub reads it of `script-read` only, and passes it on.
+  script: z.unknown().optional().transform((v) => shownScriptOf(v)),
 });
 
 const restoreSchema = z.object({ sha: z.string({ error: 'sha is required' }).regex(SHA, { error: 'sha must be a commit sha' }) });
@@ -314,7 +320,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
   // A report keeps a row only for a widget of the account's
   // draft (at most 200, as a board has), rows of widgets that left go, and only what changed is sent
   // to the account's pages. 30 reports a minute, counted before the body is read.
-  app.put('/api/workspace/refresh-status', bodyMax(1024 * 1024), async (c) => {
+  app.put('/api/workspace/refresh-status', bodyMax(4 * 1024 * 1024), async (c) => {
     const user = c.get('user');
     if (!refreshLimiter.take(user)) return tooMany(c, refreshLimiter.retryAfterMs(user), 'refresh status');
     const body = await readBody(c, refreshStatusSchema);
@@ -424,7 +430,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await readBody(c, triggerResultSchema);
     if (body instanceof Response) return body;
     // A code goes with the message only when the message came whole.
-    if (!TRIGGER_ID.test(id) || !server.triggers.answer(c.get('user'), id, body.ok, body.message, body.message.length < 2000 ? body.messageSaid : null, body.widget, body.tile)) {
+    if (!TRIGGER_ID.test(id) || !server.triggers.answer(c.get('user'), id, body.ok, body.message, body.message.length < 2000 ? body.messageSaid : null, body)) {
       return apiError(c, 404, 'unknown_trigger', 'no trigger with this id is waiting for an answer (it may have timed out)');
     }
     return c.json({ ok: true });

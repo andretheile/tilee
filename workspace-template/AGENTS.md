@@ -199,6 +199,10 @@ For "undo the last change to <widget>", look at `git log -- widgets/<name>` or `
 
 For a site the user already has, such as a dashboard, write an embed instead of rebuilding it: `bin/board new <name> --embed https://...` writes a `widget.json` of `"kind": "embed"`, without `index.html`. An embed has no data and no refresh script. You cannot allow a host: tell the user that the tile stays empty until they allow it in the settings of the board page, and that the site sees everyone who views the tile.
 
+## A script of the user's own
+
+The user can write a script on the page themselves, without you: a tile of `"kind": "script"` with `widget.json` and `refresh.py`, `refresh.mjs` or `refresh.sh`, whose tile shows what the script last printed. It is theirs: change one only when they ask, and keep its form (the `command` without arguments), so that they can still change it on the page.
+
 ## A site of the account (hosted boards)
 
 A whole web app of static files, such as a project's build, can be a site: `sites/<name>/` with `site.json`, which the hub serves as a page of its own, in a tile of `"kind": "site"`. Read `manual/sites.md` before you make or change one. Never put a secret or the user's private data into a site: on the page it is public.

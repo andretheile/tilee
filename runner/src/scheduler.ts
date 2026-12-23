@@ -23,6 +23,7 @@ import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 import type { RefreshState } from './hub.ts';
 import { isProblem, type RefreshEntry, type RefreshSpec } from './manifest.ts';
+import { SCRIPT_OUTPUT_MAX } from '@tilee/rules/tile-script';
 import { nextRefresh, windowOn, windowOpen } from '@tilee/rules/refresh-window';
 import type { Launch, ScriptExit, ScriptHandle } from './process.ts';
 import type { SecretRun } from './secrets.ts';
@@ -55,6 +56,8 @@ interface Record_ {
   ok: boolean | null;
   message: string;
   messageSaid: Said | null;
+  /** The end of what it printed, for a tile that shows it; empty for every other. */
+  output: string;
   /** Declared secrets that were not set for that run. */
   missing: string[];
   /** How many runs in a row failed, that one among them, and when the first started; null when that one did not fail or did not start. */
@@ -293,6 +296,7 @@ export class RefreshScheduler {
         ok: s.ok === true,
         message: typeof s.message === 'string' ? s.message : '',
         messageSaid: s.messageSaid ?? null,
+        output: typeof s.output === 'string' ? s.output : '',
         missing: s.missingSecrets ?? [],
         failing: failingOf(s.failing),
       });
@@ -363,6 +367,14 @@ export class RefreshScheduler {
     return result;
   }
 
+  /** The person changed the widget's script: it runs now. A run that is going has the old one, so the new one runs after it. */
+  scriptChanged(name: string): void {
+    const entry = this.entries.get(name);
+    if (!entry) return;
+    if (entry.running) entry.outdated = true;
+    void this.runNow(name);
+  }
+
   /** The values of these secrets changed, whoever stored them: a run that is going may have the ones from before. */
   secretsChanged(names: readonly string[]): void {
     for (const entry of this.entries.values()) {
@@ -413,6 +425,7 @@ export class RefreshScheduler {
         nextRun: iso(entry.nextRun),
         message: same ? record.message : '',
         ...(same && record.messageSaid ? { messageSaid: record.messageSaid } : {}),
+        ...(same && record.output ? { output: record.output } : {}),
         ...(same && record.missing.length ? { missingSecrets: record.missing } : {}),
         ...(ended !== undefined ? { windowEnded: new Date(ended).toISOString() } : {}),
         ...(same && record.failing ? { failing: { times: record.failing.times, since: new Date(record.failing.since).toISOString() } } : {}),
@@ -560,6 +573,8 @@ export class RefreshScheduler {
         ok: waiting ? null : ok,
         message,
         messageSaid,
+        // One that did not start printed nothing: the tile goes on showing what the last run printed.
+        output: refused || exit.error ? (previous?.output ?? '') : tail(redact(exit.stdout ?? ''), SCRIPT_OUTPUT_MAX),
         missing,
         // A script that was not started did not fail, whatever kept it.
         failing: ok || refused ? null : { times: (previous?.failing?.times ?? 0) + 1, since: previous?.failing?.since ?? startedAt },

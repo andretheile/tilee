@@ -369,6 +369,8 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
           return;
         // The update's dialog waits for this answer itself (library-api.ts).
         case 'library-update-check':
+        // As does the page's form of a script (scripts-api.ts).
+        case 'script-read':
           return;
         // A switch of a tile's instructions for the assistant: settled by its answer, which the page hears too.
         case 'playbook-set':

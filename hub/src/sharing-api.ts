@@ -152,7 +152,7 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
    */
   const staysBack = async (c: Context, owner: string, name: string, to: 'people' | 'page'): Promise<Response | null> => {
     const reach = tileReach((await server.snapshots.get(owner, 'published'))?.snapshot.widgets[name]?.manifest);
-    if (reach === 'owner') return apiError(c, 409, 'owner_only', `"${name}" shows what your assistant knows, which is for you alone: it cannot be shared, put on a page or given a link`);
+    if (reach === 'owner') return apiError(c, 409, 'owner_only', `"${name}" is for you alone: it cannot be shared, put on a page or given a link`);
     return reach === 'page' && to === 'people' ? apiError(c, 409, 'site_page_only', 'a site is shown to others only on your page, at its own public address: put it on your page instead') : null;
   };
 

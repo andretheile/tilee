@@ -151,7 +151,7 @@ describe('bin/board', () => {
     const pageless = JSON.parse(/const PAGELESS_KINDS = (\[[^\]]+\])/.exec(template)![1]!.replaceAll("'", '"')) as string[];
     const kinds = [...pageless, 'widget'];
     expect(pageless.every((kind) => tileKind({ kind }) === kind && !hasOwnPage({ kind }))).toBe(true);
-    expect(kinds.filter((kind) => tileReach({ kind }) === 'owner')).toEqual(['memory']);
+    expect(kinds.filter((kind) => tileReach({ kind }) === 'owner')).toEqual(['memory', 'script']);
     const list: Problem[] = [];
     validateManifest({ version: 1, title: 'x', kind: 'nothing' }, 'widgets/x/widget.json', list);
     for (const kind of kinds) expect(list[0]!.message).toContain(`"${kind}"`);
