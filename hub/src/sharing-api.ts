@@ -388,7 +388,7 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
     }
     const blocked = tooManyMisses(c, persons.map((p) => p.id));
     if (blocked) return blocked;
-    const before = widgets.flatMap((name) => audienceViewers(ctx, owner, name));
+    const before = audienceViewers(ctx, owner, ...widgets);
     const result = sharing.shareMany(owner, widgets, body.lists, persons, body.instance);
     if (!result.ok) {
       switch (result.reason) {
@@ -403,7 +403,7 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
       }
     }
     settlePeople(ctx, owner);
-    notifySharedNotices(ctx, [...before, ...widgets.flatMap((name) => audienceViewers(ctx, owner, name))]);
+    notifySharedNotices(ctx, [...before, ...audienceViewers(ctx, owner, ...widgets)]);
     notifyShares(ctx, owner);
     pageChanged(ctx, owner);
     const shared: SharesResponse['widgets'] = {};

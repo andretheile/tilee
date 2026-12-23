@@ -288,6 +288,7 @@ function titleOnly(manifest: WidgetManifest): SharedTitle {
  * their own embeds whose host they allowed, in either view, and the embeds of others
  * that they may see (on their board or shared with them), which the check only admits while their
  * owner allows the host. Nothing else, so the policy never lists a host only another account uses.
+ * Every load of the board asks it, so it looks only at the tiles of owners who allow a host.
  */
 export async function boardFrameHosts(ctx: HubContext, user: string): Promise<string[]> {
   const server = ctx.server;
@@ -300,17 +301,18 @@ export async function boardFrameHosts(ctx: HubContext, user: string): Promise<st
       const embed = embedInfo(server, user, widget.manifest);
       if (embed?.allowed) hosts.add(embed.host);
     }
-    for (const widget of allPinnedWidgets(snapshot?.board.pinned ?? [])) if (parseWidgetRef(widget)) refs.add(widget);
+    for (const widget of allPinnedWidgets(snapshot?.board.pinned ?? [])) refs.add(widget);
   }
-  for (const entry of boardNow(ctx, user)) if (parseWidgetRef(entry.widget)) refs.add(entry.widget);
-  const targets = await sharedWithMe(ctx, user);
-  for (const ref of refs) {
-    const parsed = parseWidgetRef(ref);
-    const target = parsed && parsed.owner !== user ? await sharedWidget(ctx, user, parsed.owner, parsed.name) : null;
-    if (target) targets.push(target);
-  }
-  for (const target of targets) {
-    const embed = embedInfo(server, target.owner.id, target.manifest);
+  for (const entry of boardNow(ctx, user)) refs.add(entry.widget);
+  for (const { owner, widget } of server.sharing.sharedWith(user)) refs.add(widgetRef(owner, widget));
+  const others = [...refs].flatMap((ref) => parseWidgetRef(ref) ?? []).filter(({ owner }) => owner !== user);
+  // The check reads the owner's published board, for each tile. An owner who allows no host has no embed
+  // that the check admits, and most owners of what is shared with everyone on the server allow none.
+  const allowing = server.pages.allowingHosts(others.map(({ owner }) => owner));
+  for (const { owner, name } of others) {
+    if (!allowing.has(owner)) continue;
+    const target = await sharedWidget(ctx, user, owner, name);
+    const embed = target && embedInfo(server, owner, target.manifest);
     if (embed?.allowed) hosts.add(embed.host);
   }
   return [...hosts].sort();
@@ -319,25 +321,34 @@ export async function boardFrameHosts(ctx: HubContext, user: string): Promise<st
 // --- live updates -------------------------------------------------------------------------------
 
 /**
- * The users who may see the widget right now and could hear about it: whom it is shared with by name, and,
- * when it is shared with everyone, every user with an open stream. Each one passes the same check
- * as a read.
+ * Who to ask about when a widget's event goes out: whom it is shared with by name and, when it is shared
+ * with everyone, every user with an open stream. Nobody else could hear of it.
  */
-export function audienceViewers(ctx: HubContext, owner: string, widget: string): string[] {
-  return audienceOf(ctx, owner, widget).map((v) => v.user);
+function listening(ctx: HubContext, server: ServerParts, owner: string, widget: string): string[] {
+  const { users, instance } = server.sharing.viewers(owner, widget);
+  return instance ? [...users, ...ctx.bus.users()] : users;
 }
 
+/**
+ * The users who may see at least one of these widgets right now and could hear about it, each once. They
+ * pass the same check as a read; whoever may see one of the widgets is not asked about the next.
+ */
+export function audienceViewers(ctx: HubContext, owner: string, ...widgets: string[]): string[] {
+  const server = ctx.server;
+  if (!server) return [];
+  const out = new Set<string>();
+  for (const widget of widgets) {
+    const left = listening(ctx, server, owner, widget).filter((user) => !out.has(user));
+    for (const user of server.sharing.admittedAmong(owner, widget, left).keys()) out.add(user);
+  }
+  return [...out];
+}
+
+/** The users of one widget (audienceViewers), each with whether they may be told who changes it. */
 export function audienceOf(ctx: HubContext, owner: string, widget: string): { user: string; named: boolean }[] {
   const server = ctx.server;
   if (!server) return [];
-  const { users, instance } = server.sharing.viewers(owner, widget);
-  const candidates = new Set(users);
-  if (instance) for (const user of ctx.bus.users()) candidates.add(user);
-  candidates.delete(owner);
-  return [...candidates].flatMap((user) => {
-    const admission = server.sharing.admission(asUser(user), owner, widget);
-    return admission ? [{ user, named: admission.named }] : [];
-  });
+  return [...server.sharing.admittedAmong(owner, widget, listening(ctx, server, owner, widget))].map(([user, { named }]) => ({ user, named }));
 }
 
 async function inPublished(server: ServerParts, owner: string, widget: string): Promise<boolean> {
@@ -446,15 +457,16 @@ export function afterPublishedUpload(ctx: HubContext, owner: string, previous: W
     const before = previous?.widgets[widget];
     const manifestChanged = JSON.stringify(before?.manifest ?? null) !== JSON.stringify(after.manifest);
     const revisionChanged = before?.revision !== after.revision;
-    const viewers = audienceOf(ctx, owner, widget).map((v) => v.user);
     const shown = shownRevision(server.givenFiles, owner, widget, after.revision);
+    // Who may see it is asked only for a widget that changed: most commits change one of the board's.
     if (manifestChanged) {
+      const viewers = audienceViewers(ctx, owner, widget);
       // Title or size changed: the list and the boards change; the notices name the title.
       if (!before || (['en', 'de'] as const).some((lang) => manifestTitle(before.manifest, lang) !== manifestTitle(after.manifest, lang))) notifySharedNotices(ctx, viewers);
       else notifyShared(ctx, viewers);
     } else if (revisionChanged) {
       const ref = widgetRef(owner, widget);
-      for (const viewer of viewers) ctx.bus.publish(viewer, { event: 'shared-widget', data: { ref, revision: shown } });
+      for (const viewer of audienceViewers(ctx, owner, widget)) ctx.bus.publish(viewer, { event: 'shared-widget', data: { ref, revision: shown } });
     }
     if (audience.public && (manifestChanged || revisionChanged || themeChanged)) {
       server.publicBus.publish(audience.public.hash, { event: 'widget', data: { revision: shown } });

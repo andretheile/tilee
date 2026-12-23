@@ -15,7 +15,8 @@
 // like one that does not exist. `admission` is the only place that decides whether a visitor may
 // see someone else's widget, and whether they may change its data: a
 // signed-in user, somebody who is not signed in (a page), or the stand-in the
-// owner's "view as" uses. shares.ts adds the published snapshot to it. Single notes that a person shows
+// owner's "view as" uses. `admittedAmong` is the same decision about many users at once.
+// shares.ts adds the published snapshot to it. Single notes that a person shows
 // to others are none of this: entry-shares.ts keeps and decides them.
 //
 // The admin CLI opens the same database from another process, so every multi-step change runs in
@@ -104,6 +105,47 @@ interface Admission {
   via: string[];
   access: ShareAccess;
   named: boolean;
+}
+
+/** What sharing knows a visitor as: the tile's owner, an account of this server, the owner's stand-in, or anybody else. */
+type Standing = 'owner' | 'account' | 'stand-in' | 'nobody';
+
+/** What a tile is shared with one visitor by name: with them alone, and through the owner's lists they are on (the most any of them allows). */
+interface NamedShare {
+  person: ShareAccess | null;
+  list: ShareAccess | null;
+}
+
+/** What a tile is shared with whoever comes: everyone on this server, and the visitors of the owner's page while it is on. */
+interface OpenShare {
+  instance: ShareAccess | null;
+  page: boolean;
+}
+
+/**
+ * The rule itself: whether a visitor may see somebody else's tile, by which ways, and what they may do
+ * with it. It stands here once: SharingStore's `admission` and `admittedAmong` only look up what it
+ * decides from.
+ */
+function admit(who: Standing, named: NamedShare, open: OpenShare): Admission | null {
+  if (who === 'owner') return null;
+  const instance = who === 'nobody' ? null : open.instance;
+  const via: string[] = [];
+  if (named.person) via.push(VIA_PERSON);
+  if (named.list) via.push(VIA_LIST);
+  if (instance) via.push(VIA_INSTANCE);
+  if (open.page) via.push(VIA_PAGE);
+  if (via.length === 0) return null;
+  // The strongest way in counts. Only an account that exists edits; a stand-in never writes.
+  const edit = who === 'account' && [named.person, named.list, instance].includes('edit');
+  return { via, access: edit ? 'edit' : 'view', named: namesTold(via) };
+}
+
+/** What each person may do by these shares; the strongest of a person's counts. */
+function accessByPerson(shares: readonly { person: string; access: string }[]): Map<string, ShareAccess> {
+  const out = new Map<string, ShareAccess>();
+  for (const { person, access } of shares) if (out.get(person) !== 'edit') out.set(person, accessOf(access));
+  return out;
 }
 
 /** A list in an audience, and what its members may do. */
@@ -688,47 +730,60 @@ export class SharingStore {
    * view. Names of editors are for those admitted by name or as users of the server.
    */
   admission(visitor: Visitor, owner: string, widget: string): Admission | null {
-    if (visitor.kind === 'user' && visitor.id === owner) return null;
-    const via: string[] = [];
-    let edit = false;
-    if (visitor.kind === 'user') {
-      const person = this.#db.prepare('SELECT access FROM person_shares WHERE owner_id = ? AND widget = ? AND person_id = ?').get(owner, widget, visitor.id) as
-        | { access: string }
-        | undefined;
-      if (person) via.push(VIA_PERSON);
-      const lists = this.#db
+    if (visitor.kind === 'user') return this.admittedAmong(owner, widget, [visitor.id]).get(visitor.id) ?? null;
+    const open = this.#openShare(owner, widget);
+    if (visitor.kind === 'anonymous') return admit('nobody', { person: null, list: null }, open);
+    const lists = this.#db
+      .prepare(
+        `SELECT l.id FROM audience_lists a JOIN lists l ON l.id = a.list_id AND l.owner_id = a.owner_id
+         WHERE a.owner_id = ? AND a.widget = ?`,
+      )
+      .all(owner, widget) as { id: string }[];
+    // What the lists allow is not asked: a stand-in only views.
+    return admit('stand-in', { person: null, list: lists.some((l) => visitor.lists.includes(l.id)) ? 'view' : null }, open);
+  }
+
+  /**
+   * `admission` of many signed-in users at once: each of `users` whom it admits, with what it says of
+   * them. For what goes to everybody who may see the widget, which can be everyone who has the board
+   * open: what the widget is shared with is read once, however many are asked about.
+   */
+  admittedAmong(owner: string, widget: string, users: Iterable<string>): Map<string, Admission> {
+    const asked = new Set(users);
+    const out = new Map<string, Admission>();
+    if (asked.size === 0) return out;
+    const open = this.#openShare(owner, widget);
+    // Of one user their own rows are read, of several everybody's: LISTS_PER_USER lists of LIST_MAX_MEMBERS at most.
+    const [only] = asked.size === 1 ? asked : [];
+    const narrow = (column: string) => (only === undefined ? '' : ` AND ${column} = ?`);
+    const args = only === undefined ? [owner, widget] : [owner, widget, only];
+    const persons = accessByPerson(
+      this.#db.prepare(`SELECT person_id AS person, access FROM person_shares WHERE owner_id = ? AND widget = ?${narrow('person_id')}`).all(...args) as { person: string; access: string }[],
+    );
+    const members = accessByPerson(
+      this.#db
         .prepare(
-          `SELECT a.access FROM audience_lists a
+          `SELECT m.user_id AS person, a.access FROM audience_lists a
            JOIN lists l ON l.id = a.list_id AND l.owner_id = a.owner_id
            JOIN list_members m ON m.list_id = a.list_id
-           WHERE a.owner_id = ? AND a.widget = ? AND m.user_id = ?`,
+           WHERE a.owner_id = ? AND a.widget = ?${narrow('m.user_id')}`,
         )
-        .all(owner, widget, visitor.id) as { access: string }[];
-      if (lists.length > 0) via.push(VIA_LIST);
-      edit = [...(person ? [person] : []), ...lists].some((r) => accessOf(r.access) === 'edit');
-    } else if (visitor.kind === 'stand-in') {
-      const wanted = new Set(visitor.lists);
-      const lists = this.#db
-        .prepare(
-          `SELECT l.id FROM audience_lists a JOIN lists l ON l.id = a.list_id AND l.owner_id = a.owner_id
-           WHERE a.owner_id = ? AND a.widget = ?`,
-        )
-        .all(owner, widget) as { id: string }[];
-      if (lists.some((l) => wanted.has(l.id))) via.push(VIA_LIST);
+        .all(...args) as { person: string; access: string }[],
+    );
+    const known = this.#db.prepare('SELECT u.id FROM json_each(?) asked JOIN users u ON u.id = asked.value').all(JSON.stringify([...asked])) as { id: string }[];
+    const accounts = new Set(known.map((row) => row.id));
+    for (const user of asked) {
+      const who = user === owner ? 'owner' : accounts.has(user) ? 'account' : 'nobody';
+      const admission = admit(who, { person: persons.get(user) ?? null, list: members.get(user) ?? null }, open);
+      if (admission) out.set(user, admission);
     }
-    const user = visitor.kind === 'user' && Boolean(this.#db.prepare('SELECT 1 FROM users WHERE id = ?').get(visitor.id));
-    const signedIn = visitor.kind === 'stand-in' || user;
-    const instance = signedIn
-      ? (this.#db.prepare('SELECT access FROM instance_shares WHERE owner_id = ? AND widget = ?').get(owner, widget) as { access: string } | undefined)
-      : undefined;
-    if (instance) {
-      via.push(VIA_INSTANCE);
-      if (accessOf(instance.access) === 'edit') edit = true;
-    }
-    if (this.#onPage(owner, widget)) via.push(VIA_PAGE);
-    if (via.length === 0) return null;
-    // Only an account that exists edits; a stand-in never writes.
-    return { via, access: edit && user ? 'edit' : 'view', named: namesTold(via) };
+    return out;
+  }
+
+  /** What a widget is shared with whoever comes. */
+  #openShare(owner: string, widget: string): OpenShare {
+    const instance = this.#db.prepare('SELECT access FROM instance_shares WHERE owner_id = ? AND widget = ?').get(owner, widget) as { access: string } | undefined;
+    return { instance: instance ? accessOf(instance.access) : null, page: this.#onPage(owner, widget) };
   }
 
   /** On the owner's page, and the page is on (a reserved handle never has one). */
