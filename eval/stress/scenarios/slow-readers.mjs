@@ -1,9 +1,9 @@
 // `slow-readers`: a hundred connections open the event streams of accounts that get many events
 // (their chats run without a pause and their pages write data several times a second) and never
 // read from their sockets, as a page whose network or tab stalled. First the other pages alone, as
-// the baseline. The hub's rule: a stream whose unsent events pass its backlog (STREAM_BACKLOG_BYTES
-// in hub/src/sse.ts, twice the data limit and 64 KiB) is cut, so what it holds for a reader that does
-// not read is bounded by that, per stream.
+// the baseline. The rule: the web front cuts a stream whose unsent events pass its backlog (BACKLOG in
+// crates/front/src/streams.rs, twice the data limit and 64 KiB), so what is held for a reader that does
+// not read is bounded by that, per stream. The memory is the hub's and the front's together.
 
 import { addressOf } from '../../load/seed.mjs';
 import { Recorder } from '../../load/stats.mjs';
@@ -20,7 +20,7 @@ const LOUD_ACCOUNTS = 10;
 /** Each loud page writes about 4 times a second, 64 KB each: events of 256 KB a second per account. */
 const WRITE_EVERY_MS = 250;
 const WRITE_BYTES = 64 * 1024;
-/** What the hub keeps at most for one stream that is not read (STREAM_BACKLOG_BYTES in hub/src/sse.ts). */
+/** What the front keeps at most for one stream that is not read (BACKLOG in crates/front/src/streams.rs). */
 const STREAM_BACKLOG_BYTES = 2 * 1024 * 1024 + 64 * 1024;
 /** Room above the backlogs for everything else the stage costs: the loud chats and writes themselves. */
 const MEMORY_ROOM_BYTES = 100 * 1e6;
