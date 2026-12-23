@@ -1941,18 +1941,21 @@ export const MIGRATIONS: readonly string[] = [
   // question about one account's enabled routines, reading those of all accounts for it.
   // query-plans.test.ts holds the hub's timers to such indexes.
   // routines_due: the routines that come due. routines_waiting: those that wait behind another one's run.
-  // chat_runs_running: the runs that go on, by when their runner was last heard. users_suspended: whom an
-  // administrator suspended. sessions_acting: the sessions that act for a page account, for when that
-  // account goes (the foreign key looks them up too). share_log_by_handle: the lines that name a person,
-  // which go with that person's account. workspace_jobs_live: the jobs that go on, and the creates whose
-  // runner has not come yet. ask_sent_by_time: what is older than a day. asks_to_enter: the settled
-  // questions whose change is still to be entered. given_files_to_expire: the chat's files that are still
-  // kept.
+  // chat_runs_running: the runs that go on, by when their runner was last heard. chat_runs_going: these and
+  // those that wait, in their order. project_requests_applying: the changes of projects being carried out.
+  // users_suspended: whom an administrator suspended. sessions_acting: the sessions that act for a page
+  // account, for when that account goes (the foreign key looks them up too). share_log_by_handle: the lines
+  // that name a person, which go with that person's account. workspace_jobs_live: the jobs that go on, and
+  // the creates whose runner has not come yet. ask_sent_by_time: what is older than a day. asks_to_enter:
+  // the settled questions whose change is still to be entered. given_files_to_expire: the chat's files that
+  // are still kept.
   `
   DROP INDEX routines_due;
   CREATE INDEX routines_due ON routines (next_run) WHERE enabled = 1 AND approved = 1 AND next_run IS NOT NULL;
   CREATE INDEX routines_waiting ON routines (user_id) WHERE waiting_since IS NOT NULL;
   CREATE INDEX chat_runs_running ON chat_runs (last_event_at) WHERE status = 'running';
+  CREATE INDEX chat_runs_going ON chat_runs (seq) WHERE status IN ('queued', 'running');
+  CREATE INDEX project_requests_applying ON project_requests (user_id) WHERE status = 'applying';
   CREATE INDEX users_suspended ON users (suspended_at) WHERE suspended_at IS NOT NULL;
   CREATE INDEX sessions_acting ON sessions (acting_as) WHERE acting_as IS NOT NULL;
   CREATE INDEX share_log_by_handle ON share_log (CASE WHEN json_valid(said) THEN json_extract(said, '$.values.handle') END)

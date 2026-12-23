@@ -1057,13 +1057,18 @@ export class SleepHub {
    * so that the workspace does not fall asleep before its turn, and is woken for it when it sleeps.
    */
   #routinesDue(at: number, only?: string): Map<string, number> {
-    // The + keeps one account's from being looked for among all that are switched on.
+    // In two halves, each with an index of its rows: with an OR between them SQLite reads every routine there is.
+    const one = only === undefined ? '' : ' AND user_id = ?';
+    const args = only === undefined ? [] : [only];
     const rows = this.#db
       .prepare(
-        `SELECT user_id, MIN(COALESCE(waiting_since, next_run)) AS next FROM routines
-         WHERE +enabled = 1 AND approved = 1 AND (waiting_since IS NOT NULL OR next_run <= ?)${only === undefined ? '' : ' AND user_id = ?'} GROUP BY user_id`,
+        `SELECT user_id, MIN(due) AS next FROM (
+           SELECT user_id, waiting_since AS due FROM routines WHERE enabled = 1 AND approved = 1 AND waiting_since IS NOT NULL${one}
+           UNION ALL
+           SELECT user_id, next_run FROM routines WHERE enabled = 1 AND approved = 1 AND next_run IS NOT NULL AND next_run <= ? AND waiting_since IS NULL${one}
+         ) GROUP BY user_id`,
       )
-      .all(this.#iso(at + DUE_SOON_MS), ...(only === undefined ? [] : [only])) as { user_id: string; next: string }[];
+      .all(...args, this.#iso(at + DUE_SOON_MS), ...args) as { user_id: string; next: string }[];
     return new Map(rows.map((row) => [row.user_id, Date.parse(row.next)]));
   }
 

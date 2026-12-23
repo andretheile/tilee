@@ -125,8 +125,8 @@ function at(iso: string | null): string {
  * names of the hub's own, never what a person wrote.
  *
  * One statement for each of them however many accounts there are, `only` narrows them to one account. None
- * of them reads what has ended: the runs and the requests kept for each account outnumber those in progress
- * by far, so they are found by account and status (through `users`), the others by what is in progress.
+ * of them reads what has ended, which outnumbers what is in progress by far: each finds its rows by an index
+ * of the live ones (schema.ts, step 76), and says what that index says in its WHERE.
  */
 export function busyRound(db: DatabaseSync, now: number, inProgress: readonly InProgress[], only?: string): (user: string) => readonly string[] {
   const found = new Map<string, string[]>();
@@ -139,7 +139,7 @@ export function busyRound(db: DatabaseSync, now: number, inProgress: readonly In
     db.prepare(`${from}${only === undefined ? '' : ' AND user_id = ?'} ORDER BY ${order}`).all(...params, ...(only === undefined ? [] : [only])) as Array<T & { user_id: string }>;
 
   for (const run of rows<{ id: string; status: string; conversation: string; origin: string; created_at: string; started_at: string | null }>(
-    "SELECT r.id, user_id, status, conversation, origin, r.created_at, started_at FROM users u CROSS JOIN chat_runs r WHERE user_id = u.id AND status IN ('queued', 'running')",
+    "SELECT id, user_id, status, conversation, origin, created_at, started_at FROM chat_runs WHERE status IN ('queued', 'running')",
     'seq',
   )) {
     const kind = run.origin === 'routine' ? 'a routine\'s run' : run.conversation.startsWith('assistant:') ? `a tile chat's run, of ${run.conversation.slice('assistant:'.length)}` : `the ${run.conversation}'s run`;
@@ -147,7 +147,7 @@ export function busyRound(db: DatabaseSync, now: number, inProgress: readonly In
   }
   for (const job of rows<{ id: string; started_at: string }>("SELECT id, user_id, started_at FROM jobs WHERE state = 'running'", 'started_at')) say(job.user_id, `a job runs (${job.id}, since ${at(job.started_at)})`);
   // A change of a project the person agreed to, being carried out.
-  for (const p of rows<{ name: string; answered_at: number | null }>("SELECT user_id, r.name, answered_at FROM users u CROSS JOIN project_requests r WHERE user_id = u.id AND status = 'applying'", 'answered_at')) {
+  for (const p of rows<{ name: string; answered_at: number | null }>("SELECT user_id, name, answered_at FROM project_requests WHERE status = 'applying'", 'answered_at')) {
     say(p.user_id, `a project is being changed (${p.name}, since ${p.answered_at ? new Date(p.answered_at).toISOString() : 'just now'})`);
   }
   for (const entry of inProgress) {
@@ -160,9 +160,8 @@ export function busyRound(db: DatabaseSync, now: number, inProgress: readonly In
   for (const routine of rows<{ id: string; next_run: string }>('SELECT id, user_id, next_run FROM routines WHERE enabled = 1 AND approved = 1 AND next_run IS NOT NULL AND next_run <= ?', 'next_run', soon)) {
     say(routine.user_id, `a routine is due at ${at(routine.next_run)} (${routine.id})`);
   }
-  // A routine that came due and waits for its turn is due now. The + keeps one account's from being looked
-  // for among all that are switched on.
-  for (const routine of rows<{ id: string; waiting_since: string }>('SELECT id, user_id, waiting_since FROM routines WHERE +enabled = 1 AND approved = 1 AND waiting_since IS NOT NULL', 'waiting_since')) {
+  // A routine that came due and waits for its turn is due now.
+  for (const routine of rows<{ id: string; waiting_since: string }>('SELECT id, user_id, waiting_since FROM routines WHERE enabled = 1 AND approved = 1 AND waiting_since IS NOT NULL', 'waiting_since')) {
     say(routine.user_id, `a routine waits for its turn since ${at(routine.waiting_since)} (${routine.id})`);
   }
   return (user) => found.get(user) ?? [];

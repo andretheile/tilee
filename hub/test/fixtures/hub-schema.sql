@@ -66,6 +66,9 @@ CREATE INDEX chat_runs_by_conversation ON chat_runs (user_id, conversation, stat
 -- index chat_runs_by_user on chat_runs
 CREATE INDEX chat_runs_by_user ON chat_runs (user_id, status, seq);
 
+-- index chat_runs_going on chat_runs
+CREATE INDEX chat_runs_going ON chat_runs (seq) WHERE status IN ('queued', 'running');
+
 -- index chat_runs_running on chat_runs
 CREATE INDEX chat_runs_running ON chat_runs (last_event_at) WHERE status = 'running';
 
@@ -173,6 +176,9 @@ CREATE INDEX people_marks_by_person ON people_marks (person_id);
 
 -- index person_shares_by_person on person_shares
 CREATE INDEX person_shares_by_person ON person_shares (person_id);
+
+-- index project_requests_applying on project_requests
+CREATE INDEX project_requests_applying ON project_requests (user_id) WHERE status = 'applying';
 
 -- index project_requests_user on project_requests
 CREATE INDEX project_requests_user ON project_requests (user_id, status, requested_at);
