@@ -133,6 +133,9 @@ export interface FakeState {
   /** What scripts/start-provisioner's store-token got on its standard input, and how many tokens the stand-in hub's admin CLI made. */
   storedToken?: string;
   tokensMade?: number;
+  /** The machines the stand-in link lets in, each with the address it calls (scripts/machines), and what this machine joined with (scripts/join-hub). */
+  machines?: Record<string, string>;
+  link?: { machine: string; address: string; token: string };
   /** The lines the stand-in `ip -4 route` prints besides one per network (null: the default ones). */
   hostRoutes?: string[] | null;
   /** Whether the stand-in provisioner is paused. */

@@ -1,0 +1,54 @@
+# Workspaces on other machines: the hub's end of the link (crates/link), which lets in the machines that
+# scripts/machines added and nobody else. Needs PROVISIONER_SOCKET, and LINK_PORT reachable from those
+# machines. docker/README.md, "Workspaces on other machines".
+
+services:
+  hub:
+    # A network of its own for the two, never the proxy's: the hub believes the proxy's address what it
+    # says of a client's (TRUSTED_PROXIES), and what comes through the link are workspaces.
+    networks:
+      - default
+      - link
+
+  link:
+    image: board-link:latest
+    build:
+      context: .
+      dockerfile: docker/link.Dockerfile
+    container_name: board-link
+    command: [gate]
+    restart: unless-stopped
+    depends_on:
+      - hub
+    ports:
+      - "${LINK_BIND_ADDRESS:-0.0.0.0}:${LINK_PORT:-4443}:4443"
+    volumes:
+      - link:/var/lib/tilee-link
+      # Without the image's own folder: while the volume is empty Docker would give it that folder's owner,
+      # and the hub, whose folder it is here, could make no socket in it.
+      - type: volume
+        source: provision
+        target: /run/board-provision
+        read_only: true
+        volume:
+          nocopy: true
+    networks:
+      - link
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  link:
+    name: board-link-state
+
+networks:
+  link:
+    name: board-link
