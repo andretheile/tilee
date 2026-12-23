@@ -386,10 +386,10 @@ export class OtherServers {
 
   #shown(share: ReceivedShare): ReceivedTile | null {
     if (!share.copy) return null;
-    const checked = validateManifest(JSON.parse(share.copy.manifest), 'widget.json', []);
-    const manifest = checked && viewerManifest(checked);
-    if (!manifest || !travels(manifest)) return null;
-    return { share, ref: tileAddress(share.owner.handle, share.server, share.widget), owner: farOwner(share), manifest, revision: share.copy.page };
+    // Whether it can be shown is asked before viewerManifest(), which leaves out what kind of tile it is.
+    const manifest = validateManifest(JSON.parse(share.copy.manifest), 'widget.json', []) ?? undefined;
+    if (!travels(manifest)) return null;
+    return { share, ref: tileAddress(share.owner.handle, share.server, share.widget), owner: farOwner(share), manifest: viewerManifest(manifest), revision: share.copy.page };
   }
 
   /** Every tile somebody took and that can be shown. */

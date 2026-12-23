@@ -45,12 +45,13 @@ import {
   TAKE_FILE_MAX_BYTES,
   TAKE_TOTAL_MAX_BYTES,
   WIDGET_NAME_PATTERN,
+  OWNER_PATTERN,
   WIDGET_REF_PATTERN,
   type PinnedEntry,
   type PinnedFolder,
   type PinnedTile,
 } from '@tilee/rules/board-rules';
-export { allPinnedWidgets, BOARD_MAX_WIDGETS, GRID_COLUMNS, GROUP_TITLE_MAX, isFolder, overlaps, PHONE_MAX, WIDGET_NAME_PATTERN, WIDGET_REF_PATTERN };
+export { allPinnedWidgets, BOARD_MAX_WIDGETS, GRID_COLUMNS, GROUP_TITLE_MAX, isFolder, overlaps, PHONE_MAX, OWNER_PATTERN, WIDGET_NAME_PATTERN, WIDGET_REF_PATTERN };
 export type { PinnedEntry, PinnedFolder, PinnedTile };
 
 /**
@@ -63,6 +64,9 @@ export function parseWidgetRef(value: string): { owner: string; name: string } |
   const match = WIDGET_REF_PATTERN.exec(value);
   return match ? { owner: match[1] ?? '', name: match[2] ?? '' } : null;
 }
+
+/** Whether the owner in a reference is on another server: they are named by their full address then. */
+export const isFarOwner = (owner: string): boolean => owner.includes('@');
 
 export function widgetRef(owner: string, name: string): string {
   return `@${owner}/${name}`;

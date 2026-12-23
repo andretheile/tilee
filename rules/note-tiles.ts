@@ -18,7 +18,7 @@ export interface TileAddress {
   stamp: string | null;
 }
 
-const ADDRESS = /^tile:((?:@[a-z0-9][a-z0-9_-]{0,39}\/)?[a-z0-9][a-z0-9-]{0,39})(?:#([A-Za-z0-9._:-]{1,80})(?:~([0-9a-f]{8}))?)?$/;
+const ADDRESS = /^tile:((?:@[a-z0-9][a-z0-9_-]{0,39}(?:@[a-z0-9_.-]{1,253}(?::[1-9][0-9]{0,4})?)?\/)?[a-z0-9][a-z0-9-]{0,39})(?:#([A-Za-z0-9._:-]{1,80})(?:~([0-9a-f]{8}))?)?$/;
 
 /** The tile that a source or a link names, or null when it names none. */
 export function tileIn(address: string | null): TileAddress | null {

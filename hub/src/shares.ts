@@ -43,6 +43,7 @@ import {
   boardOrderForPage,
   compactLayout,
   WIDGET_NAME_PATTERN,
+  isFarOwner,
   manifestTitle,
   parseWidgetRef,
   widgetRef,
@@ -188,6 +189,17 @@ export function dataBody(ctx: HubContext, stored: StoredData | null | undefined,
 function byOfTile(ctx: HubContext, tile: { owner: string; widget: string } | undefined, id: string | null): DataBy {
   // In a tile that knows its people, a person by the tile's id, or nobody.
   return tile ? writerOf(ctx, tile.owner, tile.widget, id).tell : byOf(ctx, id);
+}
+
+/**
+ * A tile that somebody else shares with `user`, here or from another server: whose it is, what it is
+ * called and what `user` may do with it. For what names a tile or puts it somewhere.
+ */
+export async function othersTile(ctx: HubContext, user: string, { owner, name }: { owner: string; name: string }): Promise<Pick<SharedTarget, 'owner' | 'manifest' | 'access'> | null> {
+  if (owner === user) return null;
+  if (!isFarOwner(owner)) return sharedWidget(ctx, user, owner, name);
+  const received = await ctx.server?.others?.tile(user, owner, name);
+  return received ? { owner: received.owner, manifest: received.manifest, access: 'view' } : null;
 }
 
 /** Everything other users share with `viewer` that can be shown, by owner name and then title. */

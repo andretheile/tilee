@@ -16,7 +16,7 @@ import type { ItemWriter, NotChanged } from './item-write.ts';
 import { RateLimiter } from './limiter.ts';
 import { boardNowLines } from './now.ts';
 import { finishLine, putLineOff, unfinishLine } from './now-done.ts';
-import { audienceViewers, sharedWidget } from './shares.ts';
+import { audienceViewers, othersTile, sharedWidget } from './shares.ts';
 import {
   manifestTitle,
   allPinnedWidgets,
@@ -151,8 +151,7 @@ export async function todayOf(ctx: HubContext, user: string): Promise<{ lines: N
       if (own) tiles.set(widget, { title: manifestTitle(own.manifest, lang) });
       continue;
     }
-    if (ref.owner === user) continue;
-    const target = await sharedWidget(ctx, user, ref.owner, ref.name);
+    const target = await othersTile(ctx, user, ref);
     if (!target) continue;
     shown.set(widget, target.access);
     tiles.set(widget, { title: manifestTitle(target.manifest, lang), owner: target.owner.name });
@@ -253,8 +252,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
     const user = c.get('user');
     const ref = parseWidgetRef(widget);
     if (ref) {
-      const shared = ref.owner !== user && (await sharedWidget(ctx, user, ref.owner, ref.name)) !== null;
-      return shared ? widget : apiError(c, 404, 'unknown_widget', `"${widget}" is not shared with you`);
+      return (await othersTile(ctx, user, ref)) ? widget : apiError(c, 404, 'unknown_widget', `"${widget}" is not shared with you`);
     }
     if (!WIDGET_NAME_PATTERN.test(widget)) return apiError(c, 400, 'invalid_widget_name', 'widget must be a widget name or a shared widget such as "@alex/shopping"');
     if (!(await ctx.boards.widgetExists(user, widget))) return apiError(c, 404, 'unknown_widget', `there is no widget "${widget}" in the workspace (widgets/${widget}/)`);

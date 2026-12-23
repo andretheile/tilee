@@ -521,7 +521,8 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
   });
 
   app.get('/api/workspace/shared-with-me', async (c) => {
-    const widgets = (await sharedWithMe(ctx, c.get('user'))).map(({ ref, owner, name, manifest, revision, via, access }) => ({
+    const tiles = [...(await sharedWithMe(ctx, c.get('user'))), ...(await receivedWidgets(ctx, c.get('user')))];
+    const widgets = tiles.map(({ ref, owner, name, manifest, revision, via, access }) => ({
       ref,
       owner,
       name,

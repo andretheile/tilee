@@ -8,7 +8,7 @@
 
 import { itemState } from '@tilee/rules/item-change';
 import type { HubContext } from './context.ts';
-import { allPinnedWidgets, isDueDay, lineDoneOf, NOW_BY, NOW_LINES_MAX, NOW_NOTE_BY, nowLinesOf, nowNoteOf, parseWidgetRef, type NowBy, type NowEntry, type NowItem, type NowLine, type NowLineInput, type NowNote, type PinnedEntry, type ShareAccess } from './shared/types.ts';
+import { allPinnedWidgets, isDueDay, isFarOwner, lineDoneOf, NOW_BY, NOW_LINES_MAX, NOW_NOTE_BY, nowLinesOf, nowNoteOf, parseWidgetRef, type NowBy, type NowEntry, type NowItem, type NowLine, type NowLineInput, type NowNote, type PinnedEntry, type ShareAccess } from './shared/types.ts';
 import type { DataStore } from './store.ts';
 import { nextDaily } from './timezones.ts';
 
@@ -415,6 +415,8 @@ export function boardNowLines(ctx: HubContext, user: string, pinned: readonly Pi
   const said = ctx.nowLines.list(user, widgets, draft);
   const owners = new Map<string, Map<string, StoredTileLine[]>>();
   const scriptLines = (owner: string, name: string): StoredTileLine[] => {
+    // What a tile's script says stays on its server.
+    if (isFarOwner(owner)) return [];
     let lines = owners.get(owner);
     if (!lines) {
       lines = ctx.tileLines.of(owner);
@@ -442,7 +444,7 @@ export function boardNowLines(ctx: HubContext, user: string, pinned: readonly Pi
       }
       lines.push({ widget, ...line, ...(dismissed ? { dismissed: true } : {}), ...(later === undefined ? {} : { later }), script: true });
     }
-    if (lines.some((line) => line.done)) {
+    if (lines.some((line) => line.done) && !isFarOwner(owner)) {
       const stored = ctx.store.get(owner, name);
       const data = stored ? (JSON.parse(stored.json) as unknown) : null;
       for (const line of lines) {

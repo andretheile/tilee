@@ -1,6 +1,6 @@
 // Entry point of the admin CLI: `node hub/dist/admin.js <command>`, or `pnpm hub:admin <command>`.
 
-import { runAdmin, runDeleteAccount, runEndHandover, runGcSnapshotsCommand, runMailTest, runRemovePasskeys, runSleepCommand } from './admin-commands.ts';
+import { runAdmin, runDeleteAccount, runEndHandover, runGcSnapshotsCommand, runMailTest, runRemovePasskeys, runServersCommand, runSleepCommand } from './admin-commands.ts';
 import { loadConfig } from './config.ts';
 
 let config;
@@ -32,4 +32,6 @@ process.exitCode =
             ? await runGcSnapshotsCommand(args.slice(1), config, io)
             : args[0] === 'delete-account'
               ? await runDeleteAccount(args.slice(1), config, io)
-              : runAdmin(args, config, io);
+              : args[0] === 'servers'
+                ? await runServersCommand(args.slice(1), config, io)
+                : runAdmin(args, config, io);

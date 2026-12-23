@@ -43,10 +43,7 @@ const board = async (as = 'mira') => (await mira.api<BoardResponse>('GET', '/api
 
 /** Both steps, and the offer has arrived. */
 async function offer(widget = 'budget', to = 'mira'): Promise<TakenIn> {
-  const { body, text } = await propose({ widget, person: person(to) });
-  if (!body.code) throw new Error(`${text}
-${tilee.log.join('\n')}
-${JSON.stringify(servers.requests)}`);
+  const { body } = await propose({ widget, person: person(to) });
   expect((await confirm(body.code)).status).toBe(201);
   return waitFor(async () => (await received(to)).find((share) => share.ref === ref(widget) && share.state === 'offered'));
 }
