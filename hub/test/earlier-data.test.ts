@@ -195,13 +195,13 @@ describe('limits', () => {
     const { id } = earlier()[0]!;
     later(30 * DAY - 1);
     expect(earlier()).toHaveLength(1);
-    expect(await store.sweepEarlier()).toBe(0);
+    expect(await store.sweep()).toBe(0);
     later(1);
     expect(earlier()).toEqual([]);
     expect(store.earlierContents('alice', 'list', id)).toBeNull();
     store.close();
     store = open();
-    expect(await store.sweepEarlier()).toBe(1);
+    expect(await store.sweep()).toBe(1);
     store.close();
     expect(onDisk('marmalade')).toBe(false);
     store = open();
@@ -350,7 +350,7 @@ describe('a file of the version before', () => {
 
   it('a deleted account’s name goes from it before this version opened it, and the sweep passes it by', async () => {
     before();
-    expect(await store.sweepEarlier()).toBe(0);
+    expect(await store.sweep()).toBe(0);
     expect((await store.forgetWriter('quentin', [], true)).changed).toBe(1);
     expect(onDisk('quentin')).toBe(false);
   });

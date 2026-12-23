@@ -281,8 +281,8 @@ const SIGN_IN_WINDOW_MS = 15 * 60 * 1000;
 const PLAYBOOK_SWEEP_MS = 30_000;
 /** How often the authorization server of apps with access takes away its expired codes, tokens and apps. */
 const OAUTH_SWEEP_MS = 10 * 60_000;
-/** How often tiles' earlier contents that are older than they are kept are deleted, also in files nobody writes to. */
-const EARLIER_SWEEP_MS = 6 * 60 * 60_000;
+/** How often the hub goes through every account's data file for what is no longer kept (DataStore.sweep), also those nobody writes to. */
+const FILES_SWEEP_MS = 6 * 60 * 60_000;
 export const PASSWORD_CHECKS = 2;
 
 function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions, store: DataStore, workers: HubWorkers): ServerParts {
@@ -1252,7 +1252,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
   let libraryRun: AbortController | null = null;
   // Apps with access: what has expired is taken away from start() until close().
   let oauthSweep: NodeJS.Timeout | null = null;
-  let earlierSweep: NodeJS.Timeout | null = null;
+  let filesSweep: NodeJS.Timeout | null = null;
 
   const listen = (httpServer: http.Server, port: number, host = config.host): Promise<void> =>
     new Promise((resolve, reject) => {
@@ -1426,14 +1426,14 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         oauthSweep.unref();
       }
 
-      // Copies of notes that nobody sees any more: what a hub that stopped in between left behind.
-      const sweepShown = () => void server?.entryShares.sweep().catch((error: unknown) => (options.log ?? console.error)(`shown.sweep ${(error as Error).name}`));
-      sweepShown();
-      earlierSweep = setInterval(() => {
-        void context.store.sweepEarlier();
-        sweepShown();
-      }, EARLIER_SWEEP_MS);
-      earlierSweep.unref();
+      // The pass over every account's data file, at the start and every FILES_SWEEP_MS: earlier and proposed
+      // contents past their days, and copies of notes that nobody sees any more, which a hub that stopped in
+      // between left behind. Only the copies' part can fail.
+      const sweepFiles = () =>
+        void context.store.sweep((owner) => server?.entryShares.sweep(owner)).catch((error: unknown) => (options.log ?? console.error)(`shown.sweep ${(error as Error).name}`));
+      sweepFiles();
+      filesSweep = setInterval(sweepFiles, FILES_SWEEP_MS);
+      filesSweep.unref();
 
       // The collector of a tile's libraries, and the round that tries again what failed for a while.
       if (libraries.mode === 'hub') {
@@ -1461,8 +1461,8 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       libraries.close();
       if (oauthSweep) clearInterval(oauthSweep);
       oauthSweep = null;
-      if (earlierSweep) clearInterval(earlierSweep);
-      earlierSweep = null;
+      if (filesSweep) clearInterval(filesSweep);
+      filesSweep = null;
       // The tool calls of apps that wait for a run end now, before the chat closes.
       context.server?.mcpWaits?.close();
       context.server?.triggers.close();

@@ -590,32 +590,48 @@ export class DataStore {
     if (gone > 0) this.#emptyLog(db);
   }
 
-  /** Accounts whose file holds a copy of anything: one file at a time, the loop let run between them. */
-  async withShownCopies(): Promise<string[]> {
-    const names = await fs.promises.readdir(path.join(this.#dataDir, 'users')).catch(() => [] as string[]);
-    const found: string[] = [];
-    for (const user of names) {
+  // --- every account's file -----------------------------------------------------------------------
+
+  /**
+   * The pass over every account's file, also of accounts nobody writes to any more. Deletes the earlier
+   * contents and the proposed ones that are older than they are kept, and tells `showing` each account
+   * whose file holds a copy of a shown note: only the rights say which of them may stay (entry-shares.ts).
+   * Returns how many contents went. An account for which `showing` fails keeps no other from its turn: the
+   * first error is thrown once all had theirs. Ends early when the store is closed.
+   */
+  async sweep(showing: (user: string) => void = () => {}): Promise<number> {
+    let gone = 0;
+    const errors: unknown[] = [];
+    for await (const user of this.#walk()) {
       if (this.#closed) break;
-      if (USER_ID_PATTERN.test(user) && this.#inFile(user, (db) => (hasCopies(db) && db.prepare('SELECT 1 FROM shown_notes LIMIT 1').get() ? 1 : 0)) > 0) found.push(user);
-      await new Promise((resolve) => setImmediate(resolve));
+      let shows = false;
+      gone += this.#inFile(user, (db) => {
+        shows = hasCopies(db) && db.prepare('SELECT 1 FROM shown_notes LIMIT 1').get() !== undefined;
+        return (hasTables(db) ? dropOld(db, this.#now()) : 0) + (hasProposed(db) ? dropOldProposed(db, this.#now()) : 0);
+      });
+      try {
+        if (shows) showing(user);
+      } catch (error) {
+        errors.push(error);
+      }
     }
-    return found;
+    if (errors.length > 0) throw errors[0];
+    return gone;
   }
 
   /**
-   * Deletes what is older than earlier contents and proposed ones are kept, in every account's file, also
-   * of accounts nobody writes to any more: one file at a time, the loop let run between them. Returns how
-   * many went.
+   * `first`, then, with `others`, everyone else who has a folder, each account once, for work in one file
+   * after the other: that work is synchronous, so the loop is let run after each, and no walk holds the
+   * hub however many accounts there are. It does not end when the store is closed: a deletion's walk that
+   * ended there would be taken for a whole one.
    */
-  async sweepEarlier(): Promise<number> {
-    const names = await fs.promises.readdir(path.join(this.#dataDir, 'users')).catch(() => [] as string[]);
-    let gone = 0;
-    for (const user of names) {
-      if (this.#closed) break;
-      if (USER_ID_PATTERN.test(user)) gone += this.#inFile(user, (db) => (hasTables(db) ? dropOld(db, this.#now()) : 0) + (hasProposed(db) ? dropOldProposed(db, this.#now()) : 0));
+  async *#walk(first: readonly string[] = [], others = true): AsyncGenerator<string> {
+    const found = others ? await fs.promises.readdir(path.join(this.#dataDir, 'users')).catch(() => [] as string[]) : [];
+    for (const user of new Set([...first, ...found])) {
+      if (!USER_ID_PATTERN.test(user)) continue;
+      yield user;
       await new Promise((resolve) => setImmediate(resolve));
     }
-    return gone;
   }
 
   /**
@@ -1002,30 +1018,16 @@ export class DataStore {
     const held: string[] = [];
     // Files too large to be written anew (their log emptied only).
     const large: { user: string; bytes: number }[] = [];
-    const done = new Set<string>([person]);
-    const piece = async (user: string): Promise<void> => {
-      if (done.has(user) || !USER_ID_PATTERN.test(user)) return;
-      done.add(user);
+    for await (const user of this.#walk(owners, everywhere)) {
+      if (user === person) continue;
       const started = performance.now();
       const rows = this.#forgetWriterOf(person, user);
       longestMs = Math.max(longestMs, performance.now() - started);
       changed += rows;
-      if (rows > 0) {
-        const answer = await this.scrub(user);
-        if (answer === 'busy') held.push(user);
-        else if (answer.startsWith('large: ')) large.push({ user, bytes: Number(answer.slice('large: '.length)) });
-      }
-      await new Promise((resolve) => setImmediate(resolve));
-    };
-    for (const owner of owners) await piece(owner);
-    if (everywhere) {
-      let names: string[] = [];
-      try {
-        names = await fs.promises.readdir(path.join(this.#dataDir, 'users'));
-      } catch {
-        names = [];
-      }
-      for (const user of names) await piece(user);
+      if (rows === 0) continue;
+      const answer = await this.scrub(user);
+      if (answer === 'busy') held.push(user);
+      else if (answer.startsWith('large: ')) large.push({ user, bytes: Number(answer.slice('large: '.length)) });
     }
     return { changed, longestMs, held, large };
   }

@@ -21,7 +21,8 @@
 //
 // The rights are in hub.sqlite (entry_shares), without a word of the notes; the copies in the owner's
 // data.sqlite (shown-notes.ts). A right ends before its copy does, so that a hub that stops in between
-// shows less and never more; copies without a right are looked for at every start and once a day.
+// shows less and never more; copies without a right are looked for at every start and every six hours, in
+// the pass over all accounts' files (DataStore.sweep).
 
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
@@ -434,8 +435,8 @@ export class EntryShares {
     };
   }
 
-  /** Copies that nobody has a right to, in any account's file: a hub stopped in between, or a file came from a backup. */
-  async sweep(): Promise<void> {
-    for (const owner of await this.#store.withShownCopies()) if (this.#accounts.stands(owner)) this.#tidy(owner);
+  /** The owner's copies that nobody has a right to go: a hub stopped in between, or the file came from a backup. */
+  sweep(owner: string): void {
+    if (this.#accounts.stands(owner)) this.#tidy(owner);
   }
 }
