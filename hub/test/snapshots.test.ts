@@ -6,8 +6,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHub, type Hub } from '../src/hub.ts';
 import { UrlSigner } from '../src/secrets.ts';
 import type { BoardResponse, CheckResponse, HubEvent } from '../src/shared/types.ts';
-import { blobFilePath, blobHash, checkSnapshotFiles, checkSnapshotUpload } from '../src/snapshots.ts';
-import { boardFiles, cookiesFrom, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
+import { checkSnapshotFiles, checkSnapshotUpload } from '../src/snapshots.ts';
+import { boardFiles, cookiesFrom, hashOf, removeTempDirs, serverConfig, storedCopyOf, tempDir } from './helpers.ts';
 
 const BASE = 'http://localhost:4400';
 const WIDGETS = 'http://localhost:4401';
@@ -106,11 +106,11 @@ describe('uploading a snapshot', () => {
     // After the collector's sharing, the view's file and the store's are one file, named by its
     // SHA-256; .snapshot.json records it.
     await hub.context.server!.snapshots.collect({ share: true });
-    const blob = blobFilePath(path.join(dataDir, 'snapshots', 'blobs'), blobHash('<!doctype html><p>todo v1</p>'));
+    const blob = storedCopyOf(dataDir, '<!doctype html><p>todo v1</p>');
     expect(fs.statSync(blob).ino).toBe(fs.statSync(path.join(dir, 'widgets/todo/index.html')).ino);
     const meta = JSON.parse(fs.readFileSync(path.join(dir, '.snapshot.json'), 'utf8')) as { commit: string; files: Record<string, { sha256: string; bytes: number }> };
     expect(meta.commit).toBe('9f2c1e7');
-    expect(meta.files['widgets/todo/index.html']).toEqual({ sha256: blobHash('<!doctype html><p>todo v1</p>'), bytes: 29 });
+    expect(meta.files['widgets/todo/index.html']).toEqual({ sha256: hashOf('<!doctype html><p>todo v1</p>'), bytes: 29 });
     const files = boardFiles();
     delete files['widgets/notes/index.html'];
     delete files['widgets/notes/widget.json'];

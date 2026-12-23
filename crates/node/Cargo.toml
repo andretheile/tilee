@@ -13,8 +13,10 @@ test = false
 doctest = false
 
 [dependencies]
+anyhow.workspace = true
 napi = { version = "3", default-features = false, features = ["napi9", "dyn-symbols"] }
 napi-derive = { version = "3", default-features = false }
+tilee-views = { path = "../views" }
 
 [build-dependencies]
 napi-build = "2"

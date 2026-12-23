@@ -8,14 +8,13 @@
 // - a view left half new is hashed whole, and a board on the hub can always make room.
 
 import fs from 'node:fs';
-import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { runEndHandover } from '../src/admin-commands.ts';
 import { HANDOVER_TRIES, LEFT_KEPT_MS } from '../src/handover-state.ts';
 import { boardCameToHub, bringBackBoards, seedHubBoard } from '../src/hub-board.ts';
 import { checkSnapshotUpload, SnapshotStore } from '../src/snapshots.ts';
-import { removeTempDirs, tempDir } from './helpers.ts';
+import { removeTempDirs, tempDir, unwritable } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 let world: World | null = null;
@@ -344,8 +343,8 @@ describe('a view left half new, and room on the hub', () => {
     for (const view of ['published', 'draft']) expect(fs.readdirSync(path.join(base, view, 'widgets', 'todo')).filter((f) => f.startsWith('.incoming-'))).toEqual([]);
   });
 
-  it('a patch that fails midway leaves the view and the store\'s memory as they were', async () => {
-    const dataDir = await tempDir('hub-patch-');
+  it('an edit that fails midway leaves the view and the store\'s memory as they were', async () => {
+    const dataDir = await tempDir('hub-midway-');
     const store = new SnapshotStore(dataDir, { log: () => {} });
     const board = { 'board.json': JSON.stringify({ version: 1, title: 'B', pinned: [] }), 'theme.json': JSON.stringify({ version: 1 }) };
     const upload = async (f: Record<string, string>) => {
@@ -356,18 +355,11 @@ describe('a view left half new, and room on the hub', () => {
     await store.put('alice', 'published', await upload(board));
     const before = store.current('alice', 'published');
     expect(before).toBeTruthy();
-    // The disk fills while the new widget's page is written.
-    const realWrite = fsp.writeFile.bind(fsp);
-    vi.spyOn(fsp, 'writeFile').mockImplementation(async (...args: Parameters<typeof fsp.writeFile>) => {
-      if (String(args[0]).endsWith(path.join('notes', 'index.html'))) throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
-      return realWrite(...args);
-    });
     const next = { ...board, 'widgets/notes/index.html': '<p>n</p>', 'widgets/notes/widget.json': '{"version":1,"title":"N"}' };
-    await expect(store.patch('alice', 'published', await upload(next), { write: ['widgets/notes/index.html', 'widgets/notes/widget.json'], remove: [] })).rejects.toThrow(/no space/);
-    vi.restoreAllMocks();
-    // Nothing of the patch is on disk, and memory says what the disk says.
+    await expect(store.put('alice', 'published', unwritable(await upload(next)))).rejects.toThrow(/too long/);
+    // Nothing of the edit is on disk, and memory says what the disk says.
     expect(store.current('alice', 'published')).toBe(before);
-    expect(fs.existsSync(path.join(store.dir('alice', 'published'), 'widgets'))).toBe(false);
+    expect(fs.existsSync(path.join(dataDir, 'users', 'alice', 'snapshots', 'published', 'widgets'))).toBe(false);
     expect((await new SnapshotStore(dataDir).get('alice', 'published'))?.digest).toBe(before?.digest);
   });
 

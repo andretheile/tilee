@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import net from 'node:net';
@@ -5,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LOCAL_USER, type HubConfig } from '../src/config.ts';
+import type { CheckedUpload } from '../src/snapshots.ts';
 
 export const FIXTURE = fileURLToPath(new URL('./fixtures/workspace', import.meta.url));
 
@@ -229,3 +231,12 @@ export function moment(): Moment {
   }
   return { at: performance.now(), waited };
 }
+
+/** SHA-256 of a text, as the names in the store of the boards' files are. */
+export const hashOf = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
+
+/** The path of the store's copy of a text. */
+export const storedCopyOf = (dataDir: string, text: string): string => path.join(dataDir, 'snapshots', 'blobs', hashOf(text).slice(0, 2), hashOf(text));
+
+/** The upload with one more file that no disk takes (its name is too long), so that writing it fails after the others. */
+export const unwritable = (upload: CheckedUpload): CheckedUpload => ({ ...upload, files: [...upload.files, [`widgets/${'x'.repeat(300)}/index.html`, '']] });

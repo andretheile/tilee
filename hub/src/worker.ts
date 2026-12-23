@@ -9,7 +9,7 @@ import { dot, median } from './embed.ts';
 import { prepareWidget } from './embed-text.ts';
 import { scanCopy } from './library-check.ts';
 import type { BoardView, LibraryFile } from './shared/types.ts';
-import { checkSnapshotUpload, loadSnapshotDir, type SnapshotLoad } from './snapshots.ts';
+import { checkSnapshotUpload, loadSnapshot, type SnapshotLoad } from './snapshots.ts';
 import { checkHistoryUpload, readHistory, type HistoryQuestion } from './history.ts';
 import { checkRunEvents } from './run-events.ts';
 import { checkPublishedWidgetFile } from './publish-check.ts';
@@ -92,8 +92,8 @@ const handlers: Record<string, Handler> = {
   prepare: (payload: { name: string; title: unknown; description: unknown; html: string | null }) =>
     prepareWidget(payload.name, { title: payload.title, description: payload.description }, payload.html),
   snapshot: (payload: { body: Uint8Array; view: BoardView }) => checkSnapshotUpload(payload.body, payload.view),
-  // Every file checked against its recorded hash; with `texts`, the files come back too.
-  'snapshot-load': (payload: SnapshotLoad) => loadSnapshotDir(payload.dir, { texts: payload.texts }),
+  // Every file checked against its recorded hash.
+  'snapshot-load': (payload: SnapshotLoad) => loadSnapshot(payload),
   // The runner's history, up to 8 MB, checked and made into what is stored; or read for a route.
   history: (payload: { upload: Uint8Array } | { read: Uint8Array; question: HistoryQuestion }) =>
     'upload' in payload ? checkHistoryUpload(payload.upload) : readHistory(payload.read, payload.question),

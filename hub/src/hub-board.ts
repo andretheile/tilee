@@ -476,9 +476,8 @@ async function runEdit(ctx: HubContext, user: string, plan: (views: Views, lang:
     if (!('files' in forPublished)) return { kind: 'refused', ...forPublished };
     const forDraft = draft === published ? forPublished : await check(draft);
     if (!('files' in forDraft)) return { kind: 'refused', ...forDraft };
-    // The files this edit left as they were: not written again, and their blobs kept.
+    // The files this edit left as they were: their blobs in the history are kept.
     const unchanged = new Set(Object.keys(published).filter((rel) => Object.hasOwn(views.published, rel) && views.published[rel] === published[rel]));
-    const draftAsPublished = new Set(Object.keys(draft).filter((rel) => Object.hasOwn(published, rel) && published[rel] === draft[rel]));
     // What the board keeps on the hub (both views and its history) counts toward the account's
     // UPLOADS_LIMIT_MB, as a workspace's uploads do; an edit that does not raise
     // it is always taken.
@@ -515,23 +514,14 @@ async function runEdit(ctx: HubContext, user: string, plan: (views: Views, lang:
     // The session's right, at the moment of the write.
     if (!may()) return { kind: 'ended' };
 
-    // Each view gets only the files this edit wrote or removed in it.
-    const changesOf = (before: Record<string, string>, after: Record<string, string>) => ({
-      write: Object.keys(after).filter((rel) => !Object.hasOwn(before, rel) || before[rel] !== after[rel]),
-      remove: Object.keys(before).filter((rel) => !Object.hasOwn(after, rel)),
-    });
     const otherBefore = await server.snapshots.get(user, 'draft');
     // A write that fails midway (a full disk) leaves no copy in memory that claims the board before it.
     boards.forget(user);
     // `before` runs once the published view's new folder is on the disk, right
     // before it is swapped in, and not at all when writing it fails.
-    const pub = views.none
-      ? await server.snapshots.put(user, 'published', forPublished, { beforeSwap: planned.before })
-      : await server.snapshots.patch(user, 'published', forPublished, changesOf(views.published, published), { beforeSwap: planned.before });
+    const pub = await server.snapshots.put(user, 'published', forPublished, { beforeSwap: planned.before });
     await afterViewPut(ctx, user, 'published', pub.previous, pub.current, otherBefore);
-    const dr = views.none
-      ? await server.snapshots.put(user, 'draft', forDraft, { linkFrom: { view: 'published', paths: draftAsPublished } })
-      : await server.snapshots.patch(user, 'draft', forDraft, changesOf(views.draft, draft));
+    const dr = await server.snapshots.put(user, 'draft', forDraft);
     await afterViewPut(ctx, user, 'draft', dr.previous, dr.current, pub.current);
     boards.remember(user, pub.current.digest, published);
     try {
@@ -1141,7 +1131,7 @@ async function cameToHub(ctx: HubContext, user: string, handedOver: boolean): Pr
       const body = new TextEncoder().encode(JSON.stringify({ commit: published.commit, files }));
       const checked = await ctx.workers.run<UploadCheck>('snapshot', { body, view: 'published' }, transferOf(body));
       if (checked.ok) {
-        const dr = await server.snapshots.put(user, 'draft', checked.upload, { linkFrom: { view: 'published', paths: new Set(Object.keys(files)) } });
+        const dr = await server.snapshots.put(user, 'draft', checked.upload);
         await afterViewPut(ctx, user, 'draft', dr.previous, dr.current, published);
       }
     }
@@ -1173,7 +1163,7 @@ async function cameToHub(ctx: HubContext, user: string, handedOver: boolean): Pr
   }
   const currentPublished = await server.snapshots.get(user, 'published');
   if (!draftBefore || draftBefore.digest !== currentPublished?.digest) {
-    const dr = await server.snapshots.put(user, 'draft', checked.upload, { linkFrom: { view: 'published', paths: new Set(Object.keys(files)) } });
+    const dr = await server.snapshots.put(user, 'draft', checked.upload);
     await afterViewPut(ctx, user, 'draft', dr.previous, dr.current, currentPublished);
   }
   await server.hubBoards.history.clear(user).catch(() => {});
