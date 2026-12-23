@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
-import { BUSY_FILE } from '../src/busy.ts';
+import { BUSY_FILE, busyReasons, busyRound, readInProgress } from '../src/busy.ts';
 import { removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, RUNS_WITH, type World } from './world.ts';
 
@@ -114,6 +114,36 @@ describe('busy <handle>', () => {
     const all = admin('busy');
     expect(all.code).toBe(0);
     expect(all.out).toEqual([expect.stringMatching(/^alice: a job runs \(/), expect.stringMatching(/^bob: a connection is in progress \(widget strava, /)]);
+  });
+
+  it('a whole round finds of each account what is asked of it alone, by five statements however many accounts there are', async () => {
+    const { db, jobs, routines, connects } = server();
+    for (const text of ['Add a widget', 'And another']) expect((await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text, conversation: 'builder' } })).status).toBe(202);
+    await world.runner('bob');
+    for (const handle of ['alice', 'bob']) {
+      expect(jobs.start(handle, 'garmin', 'import', 60_000, 'digest').ok).toBe(true);
+      expect(connects.start(handle, 'strava')).toMatchObject({ ok: true });
+      db.prepare(
+        "INSERT INTO project_requests (id, user_id, kind, name, source, commit_id, body, status, requested_at, answered_at) VALUES (?, ?, 'add', 'shop', 'repository', 'abc', '{}', 'applying', 1, 1765000000000)",
+      ).run(`pr_${handle}`, handle);
+      const fields = { title: 'Morning', prompt: 'Say hello', quiet: false, widget: null, writes: [], wantsWrites: [], proposedRun: null, internet: null, enabled: true, approved: true };
+      routines.create(handle, { ...fields, schedule: { kind: 'every', minutes: 1 } });
+      const waits = routines.create(handle, { ...fields, schedule: { kind: 'every', minutes: 600 } })!;
+      db.prepare('UPDATE routines SET waiting_since = ? WHERE id = ?').run(new Date().toISOString(), waits.id);
+    }
+    world.addUser('carol');
+    await settled();
+    const now = Date.now();
+    const inProgress = readInProgress(world.dataDir);
+    let statements = 0;
+    const counted = { prepare: (sql: string) => (statements++, db.prepare(sql)) } as unknown as typeof db;
+    const busy = busyRound(counted, now, inProgress);
+    expect(statements).toBe(5);
+    for (const handle of ['alice', 'bob', 'carol']) expect(busy(handle)).toEqual(busyReasons(db, world.dataDir, handle, now, inProgress));
+    const kinds = (handle: string) => busy(handle).map((reason) => reason.replace(/ \(.*| at \d.*| since \d.*/, ''));
+    expect(kinds('alice')).toEqual(['an agent run runs', 'an agent run waits', 'a job runs', 'a project is being changed', 'a connection is in progress', 'a routine is due', 'a routine waits for its turn']);
+    expect(kinds('bob')).toEqual(['a job runs', 'a project is being changed', 'a connection is in progress', 'a routine is due', 'a routine waits for its turn']);
+    expect(busy('carol')).toEqual([]);
   });
 
   it('refuses an account that does not exist, and more than one handle', () => {

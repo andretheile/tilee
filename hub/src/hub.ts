@@ -34,7 +34,7 @@ import { ChatHub } from './chat.ts';
 import { TileChatStore } from './tile-chats.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import { reported, say } from './said.ts';
-import { BusyNowFile } from './busy.ts';
+import { BusyNowFile, type InProgress } from './busy.ts';
 import { ConnectHub } from './connects.ts';
 import { DEFAULT_UPLOADS_LIMIT_MB, devicePushOn, LOCAL_USER, type HubConfig } from './config.ts';
 import { PairingNotices } from './pairing.ts';
@@ -551,17 +551,14 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
   const agents = new AgentStore(db);
   const usage = new UsageStore(db, options.now);
   const adminBus = new EventBus();
-  // What is in progress only in this process's memory, for `hub admin busy`.
-  const busyNow = new BusyNowFile({
-    dataDir: config.dataDir,
-    read: () => [
-      ...parts.logins.inProgress().map((l) => ({ user: l.user, kind: 'sign-in' as const, what: l.agent, since: l.startedAt })),
-      ...parts.connects.inProgress().map((c) => ({ user: c.user, kind: 'connection' as const, what: c.widget, since: c.startedAt })),
-      ...parts.takes.all().map((t) => ({ user: t.user, kind: 'take' as const, what: t.entry, since: t.since })),
-      ...parts.publishes.inProgress().map((p) => ({ user: p.user, kind: 'publish' as const, what: `${p.kind} ${p.name}`, since: p.since })),
-    ],
-    log,
-  });
+  /** What is in progress only in this process's memory, of every account: it keeps a workspace awake, and `hub admin busy` tells it. */
+  const inProgress = (): InProgress[] => [
+    ...parts.logins.inProgress().map((l) => ({ user: l.user, kind: 'sign-in' as const, what: l.agent, since: l.startedAt })),
+    ...parts.connects.inProgress().map((c) => ({ user: c.user, kind: 'connection' as const, what: c.widget, since: c.startedAt })),
+    ...parts.takes.all().map((t) => ({ user: t.user, kind: 'take' as const, what: t.entry, since: t.since })),
+    ...parts.publishes.inProgress().map((p) => ({ user: p.user, kind: 'publish' as const, what: `${p.kind} ${p.name}`, since: p.since })),
+  ];
+  const busyNow = new BusyNowFile({ dataDir: config.dataDir, read: inProgress, log });
   const invitations = new InvitationHub({
     accounts,
     admins: config.admins,
@@ -1025,12 +1022,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     triggers,
     provisioning: parts.provisioning,
     times: { afterMs: config.sleepAfterMs ?? 30 * 60_000, refreshEveryMs: config.sleepRefreshEveryMs ?? 60 * 60_000, ...options.sleepTimes },
-    inProgress: () => [
-      ...parts.logins.inProgress().map((l) => ({ user: l.user, kind: 'sign-in' as const, what: l.agent, since: l.startedAt })),
-      ...parts.connects.inProgress().map((c) => ({ user: c.user, kind: 'connection' as const, what: c.widget, since: c.startedAt })),
-      ...parts.takes.all().map((t) => ({ user: t.user, kind: 'take' as const, what: t.entry, since: t.since })),
-      ...parts.publishes.inProgress().map((p) => ({ user: p.user, kind: 'publish' as const, what: `${p.kind} ${p.name}`, since: p.since })),
-    ],
+    inProgress,
     checking: (user) => parts.checks.going(user) !== null,
     refreshWakes: async (user) => {
       const draft = await parts.snapshots.get(user, 'draft');
