@@ -85,7 +85,7 @@ struct Kind {
 
 /// What a file at `path` is; none for an address that is no file of the build, whatever lies there.
 fn kind_of(path: &str) -> Option<Kind> {
-    let plain = |part: &str| !part.is_empty() && !part.starts_with('.') && part.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b));
+    let plain = |part: &str| !part.is_empty() && !part.starts_with('.') && part.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.~".contains(&b));
     if path == "/index.html" || path.starts_with("/api/") || !path.strip_prefix('/')?.split('/').all(plain) {
         return None;
     }
@@ -277,7 +277,7 @@ mod tests {
 
     #[test]
     fn only_a_plain_address_is_a_file() {
-        for path in ["/assets/index-aB_1.js", "/icon-192.png", "/sw.js"] {
+        for path in ["/assets/index-aB_1.js", "/assets/shared~Wall~Board-aB1.js", "/icon-192.png", "/sw.js"] {
             assert!(kind_of(path).is_some(), "{path}");
         }
         for path in [
