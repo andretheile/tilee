@@ -5,6 +5,8 @@
 #   scripts/start-provisioner               build its image, make its token once, start or replace it
 #   scripts/start-provisioner --no-build    start the image board-provisioner:latest as it is
 #   scripts/start-provisioner --new-token   also make a new token: the hub revokes the earlier one
+#   scripts/start-provisioner --token-stdin take the token from standard input instead of the hub's admin
+#                                           CLI, for a machine without a hub (scripts/join-hub)
 #   scripts/start-provisioner --stop        stop and remove its container; its volumes stay
 #
 # Its token: made once with the hub's admin CLI (`provisioner-token <machine>`, which prints a new one
@@ -49,17 +51,19 @@ SOCKET_GROUP=4410
 ROLE_LABEL="board.role"
 
 usage() {
-  sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
 build=1
 new_token=0
+token_stdin=0
 stop=0
 for arg in "$@"; do
   case "$arg" in
     --no-build) build=0 ;;
     --new-token) new_token=1 ;;
+    --token-stdin) token_stdin=1 ;;
     --stop) stop=1 ;;
     -h | --help) usage ;;
     *) die "unknown option $arg" ;;
@@ -172,7 +176,14 @@ socket_group="$(once --volume "$DOCKER_SOCKET:/var/run/docker.sock" --entrypoint
 # The token: once, or anew with --new-token. Written by a short-lived container that gets it on its
 # standard input; the first container to mount the new volume gives it the folder's owner and mode.
 has_token() { once --mount "type=volume,source=$TOKEN_VOLUME,target=/run/secrets" "$PROVISIONER_IMAGE" board-provisioner token-check >/dev/null 2>&1; }
-if [[ "$new_token" == 1 ]] || ! has_token; then
+if [[ "$token_stdin" == 1 ]]; then
+  # board-provisioner checks its form, and says so when it is not one.
+  once --interactive --mount "type=volume,source=$TOKEN_VOLUME,target=/run/secrets" "$PROVISIONER_IMAGE" board-provisioner store-token \
+    || die "the provisioner's token could not be stored"
+elif [[ "$new_token" == 1 ]] || ! has_token; then
+  if hub_is_elsewhere; then
+    die "this machine's hub is on another one, which makes the token: run scripts/machines add there, and here scripts/join-hub --new-code with the code it prints"
+  fi
   token_output="$(docker exec "$HUB_CONTAINER" node hub/dist/admin.js provisioner-token "$machine" 2>&1)" \
     || die "the hub's admin CLI could not make a provisioner token: $(head -n 1 <<<"$token_output" | terminal_safe)"
   token="$(grep -oE 'bp_[A-Za-z0-9_-]{43}' <<<"$token_output" | head -n 1 || true)"

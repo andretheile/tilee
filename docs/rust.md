@@ -8,6 +8,7 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 
 | Crate | What it is |
 |---|---|
+| `crates/link` | The link between the hub and the other machines that workspaces run on. A program, both ends of it in one image (`docker/link.Dockerfile`) |
 | `crates/log` | The log of every Rust program: one line per event, in the form the provisioner and the runner write |
 | `crates/node` | What the hub's Node process loads: one addon, `hub/native/tilee.node`, for all of the hub's parts written in Rust |
 

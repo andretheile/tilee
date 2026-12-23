@@ -35,6 +35,9 @@ WORKSPACE_LABEL="board.workspace"
 # What the provisioner makes carries board.provisioned=<machine> (scripts/add-workspace
 # --managed), and its docker run never pulls an image (PULL, set by --managed; empty otherwise).
 PROVISIONED_LABEL="board.provisioned"
+# What scripts/join-hub makes on a machine whose hub is on another one: a container of the hub's name,
+# which carries every connection there, with its volumes and its network.
+LINK_LABEL="board.role=link-machine"
 PULL=()
 
 die() {
@@ -451,6 +454,9 @@ volume_exists() { docker_ volume inspect "$1" >/dev/null 2>&1; }
 container_label() { docker container inspect -f "{{index .Config.Labels \"$2\"}}" "$1" 2>/dev/null; }
 network_label() { docker network inspect -f "{{index .Labels \"$2\"}}" "$1" 2>/dev/null; }
 volume_label() { docker volume inspect -f "{{index .Labels \"$2\"}}" "$1" 2>/dev/null; }
+
+# Whether what runs here under the hub's name stands in for a hub on another machine (LINK_LABEL).
+hub_is_elsewhere() { [[ "$(container_label "$HUB_CONTAINER" "${LINK_LABEL%=*}")" == "${LINK_LABEL#*=}" ]]; }
 
 # The value of setting $1 as Docker Compose reads it for compose.yaml: from the
 # environment when it is set there, else from the last line NAME=value of .env next to compose.yaml
