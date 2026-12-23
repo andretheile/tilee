@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { BoardResponse, GalleryIdea, LibraryEntry, LibraryEntryFull, ProposalView, TakenTile, ThemeTokens } from '@tilee/hub/shared';
+import { useAction } from '../action.ts';
 import { HubError, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { canShareWithEveryone, changeRequest, entriesFor, ideasFor, needsWorkspace, proposalStateText, type GalleryFilter } from '../gallery.ts';
 import { chosenTile, forgetChosenTile } from '../chosen-tile.ts';
@@ -577,19 +578,8 @@ function OnBoard({ entry, tiles, client, titleId, onUpdated }: { entry: LibraryE
  * builder), it is here.
  */
 function ProposalState({ proposal, entry, client, takeBack, titleId, admin }: { proposal: ProposalView; entry: string; client: BoardClient; takeBack: boolean; titleId: string; admin: boolean }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const withdraw = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await client.withdrawProposal(entry);
-    } catch (failure) {
-      setError(takeBackError(failure));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { busy, error, run } = useAction(takeBackError);
+  const withdraw = () => run(() => client.withdrawProposal(entry));
   return (
     <div className="gallery-proposal" data-testid="proposal" data-state={proposal.state} data-proposal={proposal.id}>
       <p role="status">{proposalStateText(proposal.state, admin)}</p>
@@ -611,7 +601,7 @@ function ProposalState({ proposal, entry, client, takeBack, titleId, admin }: { 
         </a>
       )}
       {takeBack && proposal.state === 'waiting' && (
-        <button type="button" className="button button-small" aria-describedby={titleId} disabled={busy} onClick={() => void withdraw()}>
+        <button type="button" className="button button-small" aria-describedby={titleId} disabled={busy !== null} onClick={() => void withdraw()}>
           {busy && <SpinnerIcon size={12} />} {t('Take it back')}
         </button>
       )}

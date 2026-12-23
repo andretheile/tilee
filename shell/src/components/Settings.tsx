@@ -41,6 +41,7 @@ import {
   type ThemePalette,
   variantsOf,
 } from '@tilee/hub/shared';
+import { useAction } from '../action.ts';
 import { canReach, editWaits, errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { loadPage, prefersDark, revealNextLook, useReveal } from '../hooks.ts';
 import { formatNumber, t, tx } from '../i18n/index.ts';
@@ -637,40 +638,26 @@ interface BackgroundPickerProps {
 /** None, the gradient presets, or the user's own picture with upload and remove. */
 function BackgroundPicker({ draft, scheme, state, client, onChange }: BackgroundPickerProps) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState<'upload' | 'remove' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction((failure) => (failure instanceof HubError && failure.code === 'unsupported_image' ? t('Use a PNG, JPEG or WebP picture.') : errorSentence(failure)));
   const background = draft.background;
   const picture = state.assets?.background ?? null;
   const keep = { ...(background.kind !== 'none' && background.dim !== undefined ? { dim: background.dim } : {}), ...(background.kind !== 'none' && background.blur !== undefined ? { blur: background.blur } : {}) };
 
-  const upload = async (file: File) => {
-    setBusy('upload');
-    setError(null);
-    try {
-      await client.uploadBackground(file);
-      onChange({ kind: 'image', ...keep });
-    } catch (failure) {
-      if (failure instanceof HubError && failure.code === 'unsupported_image') setError(t('Use a PNG, JPEG or WebP picture.'));
-      else if (failure instanceof HubError && failure.status === 413) setError(errorSentence(failure));
-      else setError(errorSentence(failure));
-    } finally {
-      setBusy(null);
-      if (fileRef.current) fileRef.current.value = '';
-    }
-  };
+  const upload = (file: File) =>
+    run(async () => {
+      try {
+        await client.uploadBackground(file);
+        onChange({ kind: 'image', ...keep });
+      } finally {
+        if (fileRef.current) fileRef.current.value = '';
+      }
+    }, 'upload');
 
-  const remove = async () => {
-    setBusy('remove');
-    setError(null);
-    try {
+  const remove = () =>
+    run(async () => {
       await client.removeBackground();
       if (background.kind === 'image') onChange({ kind: 'none' });
-    } catch (failure) {
-      setError(errorSentence(failure));
-    } finally {
-      setBusy(null);
-    }
-  };
+    }, 'remove');
 
   return (
     <div className="background-picker">
@@ -1107,23 +1094,10 @@ function InternetChoice({ state, client, focus = false }: { state: ClientState; 
 /** The sites of the level `sites`: host names, a leading `*.` for a host and its subdomains. */
 function SiteList({ sites, client, used }: { sites: string[]; client: BoardClient; used: boolean }) {
   const [draft, setDraft] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, error, clear, run } = useAction();
   const full = sites.length >= INTERNET_SITES_MAX;
 
-  const save = async (next: string[]) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await client.setInternet({ sites: next });
-      return true;
-    } catch (failure) {
-      setError(errorSentence(failure));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
+  const save = (next: string[]) => run(() => client.setInternet({ sites: next }));
   const add = async () => {
     // The hub checks the name strictly; the page only takes away what a name never has.
     const site = draft.trim().toLowerCase();
@@ -1153,7 +1127,7 @@ function SiteList({ sites, client, used }: { sites: string[]; client: BoardClien
           {sites.map((site) => (
             <li key={site} className="internet-site">
               <code>{site}</code>
-              <button type="button" className="icon-button" aria-label={t('Remove {site}', { site })} disabled={busy} onClick={() => void save(sites.filter((s) => s !== site))}>
+              <button type="button" className="icon-button" aria-label={t('Remove {site}', { site })} disabled={busy !== null} onClick={() => void save(sites.filter((s) => s !== site))}>
                 <TrashIcon size={12} />
               </button>
             </li>
@@ -1181,10 +1155,10 @@ function SiteList({ sites, client, used }: { sites: string[]; client: BoardClien
           value={draft}
           onChange={(event) => {
             setDraft(event.target.value);
-            setError(null);
+            clear();
           }}
         />
-        <button type="submit" className="button" disabled={busy || full || !draft.trim()}>
+        <button type="submit" className="button" disabled={busy !== null || full || !draft.trim()}>
           {busy ? <SpinnerIcon size={13} /> : <PlusIcon size={13} />}
           {t('Add')}
         </button>

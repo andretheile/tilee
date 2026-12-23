@@ -42,6 +42,7 @@ import {
   type RoutineSchedule,
   type Weekday,
 } from '@tilee/hub/shared';
+import { useAction } from '../action.ts';
 import { availability, untilText } from '../availability.ts';
 import { canReach, errorSentence, HubError, isWaking, notWoken, offlineSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
@@ -286,26 +287,14 @@ interface ProposalProps {
  * its whole prompt. Allow lets it run; Discard deletes it. Once allowed, the chat's card says so.
  */
 export function RoutineProposal({ routine, client, titleOf = (name) => name, place }: ProposalProps) {
-  const [busy, setBusy] = useState<'allow' | 'discard' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction(errorText);
   const state = useSyncExternalStore(client.subscribe, client.getState);
   // The level the routine runs at needs the user's level for routines.
   useEffect(() => {
     if (!client.getState().models) void client.loadModels();
   }, [client]);
   const internet = routineInternet(state, routine);
-  const act = async (which: 'allow' | 'discard') => {
-    setBusy(which);
-    setError(null);
-    try {
-      if (which === 'allow') await client.updateRoutine(routine.id, { approved: true });
-      else await client.deleteRoutine(routine.id);
-    } catch (failure) {
-      setError(errorText(failure));
-    } finally {
-      setBusy(null);
-    }
-  };
+  const act = (which: 'allow' | 'discard') => run(() => (which === 'allow' ? client.updateRoutine(routine.id, { approved: true }) : client.deleteRoutine(routine.id)), which);
   if (routine.approved) {
     return (
       <div className="routine-proposal" data-state="allowed" data-routine={routine.id}>

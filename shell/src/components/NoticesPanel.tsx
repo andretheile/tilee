@@ -13,6 +13,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { AGENT_LABELS, failureWords, folderOf, hasOwnPage, hasPinnedWidget, parseWidgetRef, refreshCause, repairOffered, type AccountUser, type Ask, type BoardResponse, type Notice, type NoticeGroup, type PreparedAsk, type ProposedContents } from '@tilee/hub/shared';
+import { useAction } from '../action.ts';
 import { outcomeText } from '../ask-words.ts';
 import { canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, navigate, relativeTime, replaceSearch, SETTINGS_ENTRY, useNow, useSearch } from '../hooks.ts';
@@ -1028,20 +1029,8 @@ function useSeen(panel: React.RefObject<HTMLElement | null>, client: BoardClient
 }
 
 function NoticeItem({ entry, now, client, observe, onLeave }: { entry: Entry; now: number; client: BoardClient; observe: (element: HTMLElement | null) => void; onLeave: () => void }) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction(entry.kind.startsWith('job') ? jobErrorText : errorSentence);
   const titleId = useId();
-  const act = async (which: string, run: () => void | Promise<void>) => {
-    setBusy(which);
-    setError(null);
-    try {
-      await run();
-    } catch (failure) {
-      setError(entry.kind.startsWith('job') ? jobErrorText(failure) : errorSentence(failure));
-    } finally {
-      setBusy(null);
-    }
-  };
   const marked = entry.group === 'problems' ? (entry.quiet ? null : 'problem') : entry.group === 'waiting' || entry.unread ? 'waits' : null;
   return (
     <li
@@ -1074,7 +1063,7 @@ function NoticeItem({ entry, now, client, observe, onLeave }: { entry: Entry; no
             />
           </div>
         )}
-        {entry.ask && <AskAnswers ask={entry.ask} disabled={busy !== null} busy={busy} onAnswer={(answer) => void act(`answer:${answer}`, () => client.answerAsk(entry.ask!.id, answer))} />}
+        {entry.ask && <AskAnswers ask={entry.ask} disabled={busy !== null} busy={busy} onAnswer={(answer) => void run(() => client.answerAsk(entry.ask!.id, answer), `answer:${answer}`)} />}
         {(entry.action || entry.also) && (
           <div className="notice-actions">
             {[entry.action, entry.also].map(
@@ -1086,7 +1075,7 @@ function NoticeItem({ entry, now, client, observe, onLeave }: { entry: Entry; no
                     className={entry.ask ? 'link-button notice-action' : entry.group === 'waiting' ? 'button button-small button-primary notice-action' : 'button button-small notice-action'}
                     disabled={busy !== null || action.disabled}
                     onClick={() => {
-                      if (action.stays) void act('action', action.run);
+                      if (action.stays) void run(action.run, 'action');
                       else {
                         onLeave();
                         void action.run();
@@ -1119,7 +1108,7 @@ function NoticeItem({ entry, now, client, observe, onLeave }: { entry: Entry; no
             aria-label={entry.dismiss.name}
             title={entry.dismiss.label}
             disabled={busy !== null}
-            onClick={() => void act('dismiss', entry.dismiss!.run)}
+            onClick={() => void run(entry.dismiss!.run, 'dismiss')}
           >
             {busy === 'dismiss' ? <SpinnerIcon size={11} /> : <CloseIcon size={11} />}
           </button>

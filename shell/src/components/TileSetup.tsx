@@ -23,6 +23,7 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { settingsStepDone, setupAction, setupDone, SETUP_TITLE_MAX, type ProjectView, type TileRunInfo, type WidgetManifest, type WidgetSetupStep } from '@tilee/hub/shared';
+import { useAction } from '../action.ts';
 import type { BoardClient } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { keepTilePageChosen, tilePageChosen } from '../tile-setup.ts';
@@ -400,8 +401,7 @@ function StepAction({ step, name, manifest, client, online, onConnect, runsAt, h
 /** A job's start, as the Jobs list has it: what it runs, its question, the same checks, the same start. */
 function JobAction({ job, name, client, online }: { job: string; name: string; client: BoardClient; online: boolean }) {
   const jobs = useJobs(client);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction(jobErrorText);
   const waking = useWaking(client);
   const entry = jobs?.jobs.find((j) => j.widget === name && j.job === job);
   const answer = useJobAnswer(entry?.ask, entry?.run?.input ?? null);
@@ -410,26 +410,16 @@ function JobAction({ job, name, client, online }: { job: string; name: string; c
   if (running) return <p>{t('It is running. Its progress shows at the top of the tile.')}</p>;
   const why = jobsBlocked(jobs, online);
   const other = Boolean(jobs.running);
-  const start = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await client.startJob(name, job, entry.digest, answer.input);
-    } catch (failure) {
-      setError(jobErrorText(failure));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const start = () => run(() => client.startJob(name, job, entry.digest, answer.input));
   return (
     <>
       <JobDefinitionView definition={{ command: entry.command, secrets: entry.secrets, limit: entry.limit }} />
-      <JobAskField answer={answer} disabled={busy} />
+      <JobAskField answer={answer} disabled={busy !== null} />
       <div className="first-step-actions">
         <button
           type="button"
           className="button button-small button-primary"
-          disabled={busy || Boolean(why) || other || !answer.ready}
+          disabled={busy !== null || Boolean(why) || other || !answer.ready}
           title={why ?? (other ? t('Another job is running; one runs at a time') : undefined)}
           data-waiting={busy && waking ? '' : undefined}
           onClick={() => void start()}

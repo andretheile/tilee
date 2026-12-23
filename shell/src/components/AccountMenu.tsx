@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { AccountUser, StorageResponse } from '@tilee/hub/shared';
+import { useAction } from '../action.ts';
 import { browserTimeZone, type BoardClient } from '../client.ts';
 import { navigate } from '../hooks.ts';
 import { formatDate, formatFixed, formatNumber, t, tx } from '../i18n/index.ts';
@@ -260,24 +261,17 @@ export function SignOutPanel({ client }: { client: BoardClient }) {
 export function TimezonePanel({ timezone, client }: { timezone: string | null; client: BoardClient }) {
   const device = browserTimeZone();
   const [value, setValue] = useState(timezone ?? device ?? 'UTC');
-  const [busy, setBusy] = useState(false);
+  const { busy, error, run } = useAction(messageFor);
   const [saved, setSaved] = useState(false);
-  const [failed, setFailed] = useState<{ error: unknown } | null>(null);
   const zones = timeZones(timezone);
   const id = useId();
 
-  const save = async () => {
-    setBusy(true);
-    setFailed(null);
+  const save = () => {
     setSaved(false);
-    try {
+    return run(async () => {
       await client.setTimezone(value);
       setSaved(true);
-    } catch (failure) {
-      setFailed({ error: failure });
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return (
@@ -319,9 +313,9 @@ export function TimezonePanel({ timezone, client }: { timezone: string | null; c
           {t("Use this device's: {zone}", { zone: device.replace(/_/g, ' ') })}
         </button>
       )}
-      <FormError message={failed ? messageFor(failed.error) : null} />
+      <FormError message={error} />
       <div className="entry-actions">
-        <button type="submit" className="button button-primary" disabled={busy || value === timezone} aria-describedby={id}>
+        <button type="submit" className="button button-primary" disabled={busy !== null || value === timezone} aria-describedby={id}>
           {busy && <SpinnerIcon size={13} />}
           {t('Save')}
         </button>
