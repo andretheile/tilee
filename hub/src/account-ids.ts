@@ -31,7 +31,7 @@ const NUMBERS = 900_000_000_000_000n;
 
 /** A new account's id, drawn at random. */
 export function newAccountId(): string {
-  return String(LEAST + (randomBytes(16).readBigUInt64BE() % NUMBERS));
+  return String(LEAST + (randomBytes(8).readBigUInt64BE() % NUMBERS));
 }
 
 /** The id of the account with this handle, or NOBODY. */

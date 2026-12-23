@@ -4,13 +4,16 @@ import { chromium, expect, test as base, type BrowserContextOptions } from '@pla
 import { Person, Visitor } from './person.ts';
 import { Tilee, trustedKey, type Setup } from './tilee.ts';
 
+/** Where a person comes to, and the handle they choose there: one of their own, when left out. */
+type Arrival = BrowserContextOptions & { at?: Tilee; handle?: string };
+
 interface Journey {
   /** A new person, from the invitation to their own board with their AI connected. */
-  arrives(name: string, options?: BrowserContextOptions & { at?: Tilee }): Promise<Person>;
+  arrives(name: string, options?: Arrival): Promise<Person>;
   /** A new person who has only opened their invitation. */
-  invited(name: string, options?: BrowserContextOptions & { at?: Tilee }): Promise<Person>;
-  /** A person already here, on one more device. */
-  alsoOn(person: Person, options?: BrowserContextOptions): Promise<Person>;
+  invited(name: string, options?: Arrival): Promise<Person>;
+  /** A person already here, on one more device, signed in there with `as` (their handle, when left out). */
+  alsoOn(person: Person, options?: BrowserContextOptions & { as?: string }): Promise<Person>;
   /** Somebody without an account. */
   stranger(options?: BrowserContextOptions): Promise<Visitor>;
   /**
@@ -60,14 +63,14 @@ export const test = base.extend<{ journey: Journey; tilee: Tilee }, { shared: ()
         await person.arrive();
         return person;
       },
-      async invited(name, { at, ...options } = {}) {
+      async invited(name, { at, handle, ...options } = {}) {
         const tilee = at ?? (await shared());
         tilees.add(tilee);
         people += 1;
-        return come(await Person.invited(browser, tilee, name, `${name.toLowerCase()}${people}`, options));
+        return come(await Person.invited(browser, tilee, name, handle ?? `${name.toLowerCase()}${people}`, options));
       },
-      async alsoOn(person, options) {
-        return come(await person.onAnotherDevice(options));
+      async alsoOn(person, { as, ...options } = {}) {
+        return come(await person.onAnotherDevice(options, as));
       },
       async stranger(options) {
         return come(await Visitor.stranger(browser, options));
