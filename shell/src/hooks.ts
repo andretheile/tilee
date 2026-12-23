@@ -9,6 +9,7 @@ import {
   type ThemeFile,
   type ThemeTokens,
 } from '@tilee/hub/shared';
+import type { Chunk } from './chunks.ts';
 import { formatDate, formatRelative, t } from './i18n/index.ts';
 import { drawnTheme, still } from './lite.ts';
 import { lookFonts } from './looks/fonts.ts';
@@ -24,6 +25,9 @@ function subscribeDark(callback: () => void): () => void {
 }
 
 export const prefersDark = (): boolean => window.matchMedia(darkQuery).matches;
+
+/** The look while a board loads: the standard look in the system's light or dark. */
+export const WAITING_THEME: ThemeFile = { ...DEFAULT_THEME, mode: 'auto' };
 
 /** Theme tokens for theme.json as this device draws them (lite.ts), following the system colour scheme when the mode is `auto`. */
 export function useThemeTokens(theme: ThemeFile | undefined): ThemeTokens {
@@ -176,6 +180,14 @@ export function navigate(to: string, options: { replace?: boolean; state?: unkno
 }
 
 /**
+ * Goes to another page with a full load, so that the shell's policy is made for it: between the
+ * board and a page, and after the frame hosts changed.
+ */
+export function loadPage(url: string): void {
+  window.location.assign(url);
+}
+
+/**
  * Whether the history entry the browser shows now is one this page pushed with `marker` set in its
  * state (the settings window's, the chat's on a phone): closing what it opened goes back.
  */
@@ -196,6 +208,34 @@ export function linkTo(to: string) {
     event.preventDefault();
     navigate(to);
   };
+}
+
+// --- parts that load on their own ------------------------------------------------------------
+
+/**
+ * A part of the page that loads on its own (chunks.ts), asked for as soon as this is drawn: null until
+ * it is there, and `failed` when it did not come; `retry` asks again. One that was loaded before is
+ * there at once.
+ */
+export function useChunk<T>(chunk: Chunk<T>): { part: T | null; failed: boolean; retry: () => void } {
+  const [, update] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const part = chunk.loaded;
+  const there = part !== null;
+  useEffect(() => {
+    if (there) return;
+    let active = true;
+    setFailed(false);
+    chunk().then(
+      () => active && update((n) => n + 1),
+      () => active && setFailed(true),
+    );
+    return () => {
+      active = false;
+    };
+  }, [chunk, there, attempt]);
+  return { part, failed: failed && !there, retry: useCallback(() => setAttempt((n) => n + 1), []) };
 }
 
 // --- time ---------------------------------------------------------------------------------

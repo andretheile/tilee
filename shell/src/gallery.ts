@@ -6,6 +6,9 @@
 import { ENTRY_SCRIPT_PATTERN, PRODUCT_GALLERY, type EntryProjectView, type GalleryCardEntry, type GalleryIdea, type LibraryEntry, type LibraryFile, type ProposalState, type ProposalView } from '@tilee/hub/shared';
 import { t } from './i18n/index.ts';
 
+/** The gallery's address: for signed-in accounts of the server, and for visitors where anyone may register. */
+export const GALLERY_ROUTE = /^\/gallery\/?$/;
+
 /** At most this many previews are live at once; the others show their title on a plain tile. */
 const LIVE_PREVIEWS = 12;
 
@@ -268,4 +271,24 @@ export function visibleSegments(text: string): (string | { code: string })[] {
   }
   if (last < text.length) out.push(text.slice(last));
   return out;
+}
+
+/**
+ * Whose tile it is, said wherever another person's widget comes onto the person's board: a take of their
+ * entry, an update of it, and putting their shared widget on one's board. "Comes from", not "made by":
+ * they may have taken it from somebody else. "May see": a tile's page can pass on what is typed into it,
+ * and what an editor writes into a shared tile is its owner's data.
+ */
+export function othersPageSentence(name: string): string {
+  return t('This tile comes from {name}, who may see what you type into it. Only add it if you trust them.', { name });
+}
+
+/**
+ * The same for an idea of a gallery: its page was written by someone outside
+ * this server, by the name they gave or by none.
+ */
+export function outsidePageSentence(credit: string): string {
+  return credit
+    ? t('This tile comes from {name}, outside this server, who may see what you type into it. Only add it if you trust them.', { name: credit })
+    : t('This tile comes from someone outside this server, who may see what you type into it. Only add it if you trust them.');
 }

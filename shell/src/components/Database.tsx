@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { DbResponse, GivenFileInfo, WorkspaceUsage } from '@tilee/hub/shared';
 import { HubError, isWaking, notWokenSentence, wakeFailure, type BoardClient, type ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
-import { sizeText } from './Account.tsx';
+import { sizeText } from './AccountMenu.tsx';
 import { DatabaseIcon, FileIcon, ImageIcon, ReloadIcon, SpinnerIcon, TrashIcon, WarningIcon } from './icons.tsx';
 import { AssistantTables, KeptOriginals } from './TablesAndKept.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';

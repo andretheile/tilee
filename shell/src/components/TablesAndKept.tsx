@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { AssistantDbGrant, AssistantGrantsResponse, KeptFileInfo, KeptResponse } from '@tilee/hub/shared';
 import { HubError, type BoardClient, type ClientState } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';
-import { sizeText } from './Account.tsx';
+import { sizeText } from './AccountMenu.tsx';
 import { ReloadIcon, SpinnerIcon, WarningIcon } from './icons.tsx';
 
 const RIGHTS: Record<string, () => string> = {

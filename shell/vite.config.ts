@@ -21,6 +21,21 @@ function earlyScript(): Plugin {
   };
 }
 
+/**
+ * Which of the page's code goes into which file. Left alone, the bundler makes a file of its own for
+ * every set of parts (src/chunks.ts) that share some code, more than twenty of them. The first group
+ * that takes a module has it:
+ *
+ * - what the first script needs, which must stay small and is all it waits for;
+ * - what every page needs, one file: all that the main script imports itself;
+ * - what several parts share, a file for each set of them, but a small one goes into its neighbour's.
+ */
+const CHUNKS = [
+  { name: 'first', test: /[\\/]src[\\/](?:i18n[\\/]which|board-shown)\.ts$|preload-helper/ },
+  { name: 'base', tags: ['$initial' as const], test: (id: string) => !id.endsWith('early.ts') },
+  { name: 'shared', minShareCount: 2, entriesAware: true, entriesAwareMergeThreshold: 20_000 },
+];
+
 // In dev mode the hub runs this config in middleware mode (see hub/src/hub.ts), so the shell, the
 // API and hot reload all share http://localhost:4400.
 export default defineConfig({
@@ -31,6 +46,7 @@ export default defineConfig({
     target: 'es2022',
     rolldownOptions: {
       input: { index: 'index.html', early: 'src/early.ts' },
+      output: { codeSplitting: { groups: CHUNKS } },
     },
   },
 });

@@ -13,7 +13,6 @@ import {
   tileOfConversation,
   TILE_CHATS_MAX,
   widgetRef,
-  saidOf,
   type Said,
   type AccountUser,
   type AgentAccess,
@@ -45,8 +44,6 @@ import {
   type CodeStarted,
   type CodeVerified,
   type HandleCheck,
-  type OperatorText,
-  type OperatorTextResponse,
   type TermsResponse,
   type SigninOptions,
   type VisitorGalleryResponse,
@@ -199,6 +196,8 @@ import {
   type PinnedTile,
 } from '@tilee/hub/shared';
 import { withoutTile } from './folders.ts';
+import { ChangedError, ReplacedError, type DataEntry, type DataSource, type MarkAnswer, type MarkChange, type PeopleChange, type WriteHow } from './data-source.ts';
+import { errorSentence, notThereSentence, notWoken, notWokenSentence, NOT_THERE, NOT_WOKEN, offlineSentence } from './error-sentence.ts';
 import { errorText, secretNameText } from './i18n/errors.ts';
 import { languageMeant, rememberLanguage, setLanguage, t, type Language } from './i18n/index.ts';
 import { firstFree } from './layout.ts';
@@ -210,13 +209,17 @@ import { EncryptionError, encryptLoginCode, encryptMailbox, encryptSecretValue }
 import { readReports, reportsKey, writeReports, type KeptReports } from './chat-reports.ts';
 import { heardPageBuild } from './page-build.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, reconnectPause, UnreachableError, whenBack } from './reach.ts';
-import { settingsPlace } from './settings-place.ts';
+import { askQuery, errorFrom, HubError, send } from './request.ts';
+import { askSigninOptions } from './signin-options.ts';
 import { shownConnect, shownTitle } from './tile-names.ts';
 import { wall } from './wall.ts';
 import { rememberDevice, setIconBadge, thisDevice, unsubscribeHere } from './device-push.ts';
+import { loadPage } from './hooks.ts';
 import type { NotesNews } from './notes-reader.ts';
 
-export { UnreachableError };
+// What an error of the client's calls is and says: whoever calls the client gets it here too.
+export { errorSentence, HubError, notWoken, notWokenSentence, offlineSentence, UnreachableError };
+export type { DataEntry, DataSource, MarkAnswer, MarkChange, PeopleChange, WriteHow };
 
 export type Connection = 'connecting' | 'live' | 'reconnecting' | 'offline';
 
@@ -622,21 +625,6 @@ interface OutgoingAttachment {
   preview: string | null;
 }
 
-/** The embed hosts the shell's policy allows for this load; null when no policy says (dev mode). */
-export function loadedFrameHosts(): Set<string> | null {
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="board-frame-hosts"]');
-  if (!meta) return null;
-  return new Set(meta.content.split(' ').filter(Boolean));
-}
-
-/**
- * Goes to another page with a full load, so that the shell's policy is made for it: between the
- * board and a page, and after the frame hosts changed.
- */
-export function loadPage(url: string): void {
-  window.location.assign(url);
-}
-
 /** What an edit from the page changes: the layout, the look, or the page's arrangement. */
 export type EditKind = 'layout' | 'theme' | 'page';
 
@@ -704,20 +692,6 @@ export function editWaits(state: ClientState, edit: EditKind): boolean {
   return pending !== null && pending.trigger === null && isWaking(state.board?.workspace);
 }
 
-/** The mark of a request whose wake failed, among a HubError's details (#call). */
-const NOT_WOKEN = 'pageNotWoken';
-
-/**
- * The request waited for the workspace's wake, and the wake failed (the hub answered
- * `workspace_offline` on a server with sleeping). The page says that, not "offline".
- */
-export function notWoken(error: unknown): boolean {
-  return error instanceof HubError && error.code === 'workspace_offline' && error.details[NOT_WOKEN] === true;
-}
-
-/** The mark of a request to a workspace that has never connected, among a HubError's details (#call): why it is not there. */
-const NOT_THERE = 'pageNotThere';
-
 /**
  * Why the account's workspace is not there although it is meant to be: the server is still making it,
  * could not make it, or the board waits for the one on the person's own computer. Null for one that
@@ -732,27 +706,8 @@ function whyNotThere(state: ClientState): 'making' | 'failed' | 'waiting' | null
   return setup === 'failed' ? 'failed' : 'making';
 }
 
-function notThereSentence(why: unknown): string | null {
-  switch (why) {
-    case 'making':
-      return t('Your workspace is still being set up. Try again in a moment.');
-    case 'failed':
-      return t("Your workspace couldn't be set up yet, so this has to wait. The person who runs this server has been told.");
-    case 'waiting':
-      return t('Your board waits for the workspace on your own computer, and nothing on it can change until then. Start it there, or keep your board here in {place}.', { place: settingsPlace('workspace') });
-    default:
-      return null;
-  }
-}
-
 /** Why there is no workspace to reach yet, in a sentence; null once it has connected before. */
 export const neverConnected = (state: ClientState): string | null => notThereSentence(whyNotThere(state));
-
-/** What a control says when the workspace is not connected (`workspace_offline`): start it, unless it was never there. */
-export const offlineSentence = (error: HubError): string => notThereSentence(error.details[NOT_THERE]) ?? t('Your workspace is offline. Start it, then try again.');
-
-/** What a control says after notWoken. */
-export const notWokenSentence = () => t('Your workspace could not be woken. Try again in a moment.');
 
 /** The last wake failed, and why ("Try again"); null otherwise. */
 export function wakeFailure(workspace: WorkspaceStatus | null | undefined): 'start' | 'full' | null {
@@ -807,41 +762,6 @@ export function browserTimeZone(): string | null {
   }
 }
 
-export interface DataEntry {
-  data: unknown;
-  updatedAt: string | null;
-  /** Who changed it last; null for a script, an agent, or nobody this viewer may be told. */
-  by?: DataBy;
-}
-
-/**
- * A write based on an older version: the hub answered 409 `changed` with the data that is stored now,
- * for `board.update` to try again on.
- */
-export class ChangedError extends Error {
-  readonly current: DataEntry;
-
-  constructor(message: string, current: DataEntry) {
-    super(message);
-    this.current = current;
-  }
-}
-
-/** A write that a later one of the same tile holds too: only the later one is sent. */
-export class ReplacedError extends Error {
-  constructor() {
-    super(t('A newer change replaced this one.'));
-  }
-}
-
-/** What a tile's frame says with a write (putData). */
-export interface WriteHow {
-  /** The write of the same frame, as putData returned it, whose data this one was made of and holds too. */
-  after?: Promise<string>;
-  /** Hears `true` once the write waits because the hub cannot be reached, `false` once it is sent again. */
-  waits?: (waiting: boolean) => void;
-}
-
 /** One write of a tile's data on its way. */
 interface DataWrite {
   readonly name: string;
@@ -879,21 +799,6 @@ const RERUN_MS = 2500;
 type DataListener = (entry: DataEntry) => void;
 
 /**
- * What changed of a tile that knows its people, for its open frames: all of it
- * (`people` null once it no longer knows them here), or one key's marks.
- */
-export type PeopleChange = { kind: 'all'; people: PeopleState | null } | { kind: 'key'; key: string; marks: TileMark[] };
-
-/** The person's own mark under `key`, set or cleared; `all`, everyone's (the owner). */
-export type MarkChange = { key: string; value: unknown } | { key: string; keys?: string[]; clear: 'mine' | 'all' };
-
-/** What a mark change answered: the key's marks, and for several keys each one's. */
-export interface MarkAnswer {
-  marks: TileMark[];
-  keys?: Record<string, TileMark[]>;
-}
-
-/**
  * What the person's frames marked in their name lately, per tile, which the page says outside the
  * frames (MarkNotice). Gathered: one line per tile, counted.
  */
@@ -901,51 +806,6 @@ export interface MarkNoticeState {
   /** When the last of it happened, by the page's clock (ms). */
   at: number;
   tiles: { key: string; title: string; set: number; cleared: number; clearedAll: number }[];
-}
-
-/** Where a widget frame gets its data from: the board client, or a public page. */
-export interface DataSource {
-  ensureData(key: string): Promise<DataEntry>;
-  subscribeData(key: string, listener: (entry: DataEntry) => void): () => void;
-  /**
-   * One of the widget's named queries, asked on the hub's path for where the widget is shown. Rejects
-   * with a HubError that carries the hub's code.
-   */
-  query?(key: string, name: string, params: QueryParam[]): Promise<QueryAnswer>;
-  /**
-   * Calls `fn(true)` each time the runner of the widget's workspace is connected again after it was
-   * not, and `fn(false)` each time it goes away, where this page knows it (the account's own page,
-   * for its own widgets). Null where it does not (another person's widget, a page, a public link): a
-   * frame that was given an answer with `stale: true` then asks again on its own clock.
-   */
-  whenWorkspaceBack?(key: string, fn: (online: boolean) => void): (() => void) | null;
-  /**
-   * The people and marks of a tile that knows its people, for the person looking; null where it does
-   * not (any refusal). Only the board client has these: a page and a public link never ask.
-   */
-  ensurePeople?(key: string): Promise<PeopleState | null>;
-  subscribePeople?(key: string, listener: (change: PeopleChange) => void): () => void;
-  /** Sets or clears a mark for the person looking; the key's marks after it, or a HubError. */
-  mark?(key: string, change: MarkChange): Promise<MarkAnswer>;
-  /**
-   * Takes a tile's lines for Now (checked by nowLinesOf). Only the board client has it, and it takes
-   * the lines of the tiles on the person's board alone, their own and those shared with them.
-   */
-  setNowLines?(key: string, lines: readonly NowLineInput[]): void;
-  /** A write of a frame that is gone by now was refused: the person is told outside the tile. */
-  changeLost?(key: string, error: unknown): void;
-}
-
-/** Asks a widget's query at `url`; the hub's answer, or a HubError with its code. */
-export async function askQuery(url: string, params: QueryParam[]): Promise<QueryAnswer> {
-  let res: Response;
-  try {
-    res = await hubFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ params }) });
-  } catch {
-    throw new HubError(t("Can't reach the hub."), 'unreachable', 0, true);
-  }
-  if (!res.ok) throw await errorFrom(res);
-  return (await res.json()) as QueryAnswer;
 }
 
 /** The address of a widget's data: the user's own, or one someone shares (`@owner/name`). */
@@ -992,29 +852,6 @@ const RESYNC_REST_MS = 2000;
 /** Messages the chat keeps in memory; the hub keeps the last 500 and sends the last 100. */
 const CHAT_KEEP = 300;
 const ACTIVITY_KEEP = 20;
-
-/**
- * An error from the hub, with its code (`bad_credentials`, `workspace_offline`, ...). `own` marks one
- * the page made with its own sentence as the message, which errorSentence shows as it is.
- */
-export class HubError extends Error {
-  readonly code: string;
-  readonly status: number;
-  readonly own: boolean;
-  /** The code of `message`, where the hub's message is a sentence for a person (such as `agent_unavailable`). */
-  readonly said: Said | null;
-  /** The answer's other fields, beside `error` (a wrong code's `triesLeft`). */
-  readonly details: Record<string, unknown>;
-
-  constructor(message: string, code: string, status: number, own = false, details: Record<string, unknown> = {}, said: Said | null = null) {
-    super(message);
-    this.code = code;
-    this.status = status;
-    this.own = own;
-    this.details = details;
-    this.said = said;
-  }
-}
 
 /** What to tell the user when a sign-in step failed. */
 function loginErrorText(error: unknown): string {
@@ -1143,25 +980,6 @@ export function connectorSecretErrorText(error: unknown, name: string, deleting 
   return secretErrorText(error, deleting);
 }
 
-/**
- * An error as one sentence for the page: the page's own sentence for its code (i18n/errors.ts); for a
- * code the page does not know, the hub's message, which is English.
- */
-export function errorSentence(error: unknown): string {
-  // Never a status code of a proxy: the server is restarting (reach.ts).
-  if (error instanceof UnreachableError) return error.message;
-  if (notWoken(error)) return notWokenSentence();
-  if (error instanceof HubError) {
-    if (error.own) return error.message;
-    if (error.code === 'workspace_offline' && error.details[NOT_THERE]) return offlineSentence(error);
-    const own = errorText(error.code, error.message);
-    if (own) return own;
-    const text = error.message.replace(/^[a-z_]+: /, '');
-    return text.charAt(0).toUpperCase() + text.slice(1) + (/[.!?]$/.test(text) ? '' : '.');
-  }
-  return t("Can't reach the hub. Check your connection and try again.");
-}
-
 /** An error kept in the state for a panel: the page's own sentence for its code, else its message as it is. */
 function errorWords(error: unknown): string {
   if (error instanceof HubError && !error.own) return errorText(error.code, error.message) ?? error.message;
@@ -1188,53 +1006,8 @@ function saveFile(file: Blob, name: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-async function errorFrom(res: Response): Promise<HubError> {
-  try {
-    const body = (await res.json()) as { error?: { message?: string; code?: string; messageSaid?: unknown } & Record<string, unknown> };
-    if (body.error?.message) {
-      // The error's own fields beside its code and message (the place of a wrong home address) are details too.
-      const { error, ...others } = body;
-      const { message, code, messageSaid, ...own } = error;
-      return new HubError(message!, code ?? 'error', res.status, false, { ...own, ...others }, saidOf(messageSaid));
-    }
-  } catch {
-    // Not JSON.
-  }
-  return new HubError(t('The hub answered {status}', { status: String(res.status) }), 'error', res.status, true);
-}
-
 /** The answers of a step that asks for the password again: a 401 that says nothing of the session. */
 const PASSWORD_STEP_REFUSALS = new Set(['bad_credentials', 'confirmation_required']);
-
-/**
- * fetch with a JSON body; throws HubError for an error answer of the hub, and UnreachableError when
- * the hub did not answer (reach.ts). A read waits for the hub quietly. A write that is safe to send
- * twice (PUT, PATCH, DELETE: they set a state) is sent again once the hub is back, unless `again`
- * is false; a POST is not, because it could have arrived: its caller decides.
- */
-async function send<T>(method: string, url: string, body?: unknown, again = method !== 'POST'): Promise<T> {
-  const init: RequestInit = {
-    method,
-    headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  };
-  let res: Response;
-  let repeated = false;
-  for (;;) {
-    try {
-      res = method === 'GET' ? await hubGet(url, init) : await hubFetch(url, init);
-      break;
-    } catch (error) {
-      if (!(error instanceof UnreachableError) || !again) throw error;
-      await whenBack();
-      repeated = true;
-    }
-  }
-  // A deletion that arrived the first time finds nothing the second time: it is done.
-  if (repeated && method === 'DELETE' && res.status === 404) return {} as T;
-  if (!res.ok) throw await errorFrom(res);
-  return (await res.json()) as T;
-}
 
 // --- an account just deleted -------------------------------------------------------------
 
@@ -1244,44 +1017,6 @@ let deletedAccount: string | null = null;
 /** The account this page just deleted: the sign-in page says once that it was deleted. */
 export function justDeleted(): string | null {
   return deletedAccount;
-}
-
-// --- what the hub tells every page about itself ------------------------------------------
-
-let signinOptionsKnown: SigninOptions | null = null;
-let signinOptionsAsking: Promise<SigninOptions> | null = null;
-let signinOptionsTried = false;
-const signinOptionsListeners = new Set<() => void>();
-
-/**
- * `GET /api/signin/options`. A request already on its way is shared by whoever asks meanwhile, so
- * that a page and its foot that ask together ask once; every answer is kept for the foot.
- */
-function askSigninOptions(): Promise<SigninOptions> {
-  signinOptionsTried = true;
-  signinOptionsAsking ??= send<SigninOptions>('GET', '/api/signin/options')
-    .then((answer) => {
-      signinOptionsKnown = answer;
-      for (const listener of signinOptionsListeners) listener();
-      return answer;
-    })
-    .finally(() => {
-      signinOptionsAsking = null;
-    });
-  return signinOptionsAsking;
-}
-
-/** Asks for the sign-in options once in this page's life, unless some part of the page asked already. */
-export function askSigninOptionsOnce(): void {
-  if (!signinOptionsTried) askSigninOptions().catch(() => {});
-}
-
-/** The last answer of `GET /api/signin/options` in this page's life, or null before one. */
-export const knownSigninOptions = (): SigninOptions | null => signinOptionsKnown;
-
-export function subscribeSigninOptions(listener: () => void): () => void {
-  signinOptionsListeners.add(listener);
-  return () => signinOptionsListeners.delete(listener);
 }
 
 /** When a view loads again: always, in server mode only, or only where the page holds it already. */
@@ -2358,11 +2093,6 @@ export class BoardClient implements DataSource {
   /** The gallery for a visitor without an account, on a hub with open registration; the same answer for everyone. */
   visitorGallery(lang: Language): Promise<VisitorGalleryResponse> {
     return send<VisitorGalleryResponse>('GET', `/api/visitors/gallery?lang=${lang}`);
-  }
-
-  /** One of the operator's texts as its file has it (Markdown): the privacy notice, the imprint or the terms of use. */
-  async operatorText(text: OperatorText): Promise<string> {
-    return (await send<OperatorTextResponse>('GET', `/api/${text}`)).text;
   }
 
   /**

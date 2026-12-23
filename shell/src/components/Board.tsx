@@ -45,7 +45,7 @@ import { useNewTiles } from '../show-new-tiles.ts';
 import { canReach, editWaits, errorSentence, type BoardClient, type ClientState, type TodayHidden, type TriggerState } from '../client.ts';
 import { linkTo, navigate, pushedEntry, SETTINGS_ENTRY, useNowUntil, usePath, useSearch, useToday } from '../hooks.ts';
 import { boardSheetOf, closeFolder, closeSheet, folderOfPath, folderPageOf, isFullSearch, openFolder, openFromToday, openInstead, setSheetFull, tileAddress, WIDGET_ROUTE } from '../sheet.ts';
-import { nameWithout, shownTitle, tileNameOutside } from '../tile-names.ts';
+import { boardTitle, nameWithout, shownTitle, tileNameOutside } from '../tile-names.ts';
 import { lineShows, sameSaid, tilesDueToday, withFinished } from '../today.ts';
 import { openEntries, openRows, saidNow } from '../list.ts';
 import { useLook } from '../look.ts';
@@ -58,7 +58,7 @@ import { ArrangeBar, useArrangeGrid, useNarrow, useStagedLayout, withWidget, typ
 import { chatAboutRun, useChatDock } from './Chat.tsx';
 import { hasAssistantHere, KnowsDialog } from './Knows.tsx';
 import { TodayLineItem, type TodayLine } from './TodayLine.tsx';
-import { boardTitle, EditNotice, PublishedBanner, ToTop, TopBar } from './Chrome.tsx';
+import { EditNotice, PublishedBanner, ToTop, TopBar } from './Chrome.tsx';
 import { FirstSteps, useFirstSteps } from './FirstSteps.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { settingsOfPath, settingsPath, type ShownEntry } from '../settings-place.ts';

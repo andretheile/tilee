@@ -20,12 +20,12 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import type { EntryProjectView, LibraryEntry, LibraryEntryFull, LibraryFile, TriggerOutcome } from '@tilee/hub/shared';
 import { errorSentence, HubError, isWaking, notWoken, offlineSentence, type BoardClient } from '../client.ts';
-import { needsScriptStep, needsTakeStep, pageFile, playbookSentence, scriptFiles, secretsItGets, visibleSegments } from '../gallery.ts';
+import { needsScriptStep, needsTakeStep, othersPageSentence, outsidePageSentence, pageFile, playbookSentence, scriptFiles, secretsItGets, visibleSegments } from '../gallery.ts';
 import { language, t } from '../i18n/index.ts';
+import { joinAnd } from '../tile-names.ts';
 import { saidText } from '../i18n/said.ts';
 import { AlertIcon, CloseIcon, KeyIcon } from './icons.tsx';
 import { FromPyPI, Hosts, MainPackage, PackagesList, Reach } from './ProjectParts.tsx';
-import { joinAnd } from './Tile.tsx';
 import { onBoardLine } from './TileUpdate.tsx';
 import { settingsPlace } from '../settings-place.ts';
 
@@ -72,26 +72,6 @@ export function takeErrorText(error: unknown): string {
 /** How a take ended, when it did not: the runner's sentence, or the page's. */
 export function outcomeText(outcome: TriggerOutcome): string {
   return outcome.message ? saidText(outcome.message, outcome.messageSaid) : t('The workspace did not answer. Try again in a moment.');
-}
-
-/**
- * Whose tile it is, said wherever another person's widget comes onto the person's board: a take of their
- * entry, an update of it, and putting their shared widget on one's board. "Comes from", not "made by":
- * they may have taken it from somebody else. "May see": a tile's page can pass on what is typed into it,
- * and what an editor writes into a shared tile is its owner's data.
- */
-export function othersPageSentence(name: string): string {
-  return t('This tile comes from {name}, who may see what you type into it. Only add it if you trust them.', { name });
-}
-
-/**
- * The same for an idea of a gallery: its page was written by someone outside
- * this server, by the name they gave or by none.
- */
-export function outsidePageSentence(credit: string): string {
-  return credit
-    ? t('This tile comes from {name}, outside this server, who may see what you type into it. Only add it if you trust them.', { name: credit })
-    : t('This tile comes from someone outside this server, who may see what you type into it. Only add it if you trust them.');
 }
 
 /**

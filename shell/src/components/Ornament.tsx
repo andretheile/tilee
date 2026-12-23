@@ -4,8 +4,8 @@
 import type { BoardResponse, StyleLook, ThemeTokens } from '@tilee/hub/shared';
 import { memo, useMemo } from 'react';
 import { useLook } from '../look.ts';
+import { boardTitle } from '../tile-names.ts';
 import { MOTIFS, patternOf } from '../looks/ornament.ts';
-import { boardTitle } from './Chrome.tsx';
 
 const SPREAD = 1.03;
 

@@ -1,7 +1,7 @@
 // The page's own sentence for an error code of the hub. The hub's
 // `message` is for developers and agents and stays English; the page shows it only for a code that
 // is not here. A place that knows better words for a code (signing in, a secret, a share) keeps its
-// own and falls back to these through errorSentence (client.ts).
+// own and falls back to these through errorSentence (error-sentence.ts).
 //
 // Where the hub's message for a code is one fixed sentence for people, the English here is that
 // sentence with its first letter capitalised and a full stop at the end. Where it names values (a

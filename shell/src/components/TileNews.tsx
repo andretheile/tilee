@@ -8,10 +8,10 @@ import { useSyncExternalStore } from 'react';
 import type { BoardResponse, TileNews } from '@tilee/hub/shared';
 import type { BoardClient } from '../client.ts';
 import { t } from '../i18n/index.ts';
+import { joinAnd } from '../tile-names.ts';
 import { wall } from '../wall.ts';
 import { CloseIcon } from './icons.tsx';
 import type { TileSwitch } from './PushAddress.tsx';
-import { joinAnd } from './Tile.tsx';
 
 /** Whether the person is told what others change in a tile: only where others may change it, and never on a wall. */
 export const tellsNews = (board: BoardResponse | null, key: string): boolean => !wall && board?.widgets[key]?.news?.on === true;

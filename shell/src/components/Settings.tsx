@@ -41,16 +41,16 @@ import {
   type ThemePalette,
   variantsOf,
 } from '@tilee/hub/shared';
-import { canReach, editWaits, errorSentence, HubError, loadPage, type BoardClient, type ClientState } from '../client.ts';
-import { prefersDark, revealNextLook, useReveal } from '../hooks.ts';
+import { canReach, editWaits, errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
+import { loadPage, prefersDark, revealNextLook, useReveal } from '../hooks.ts';
 import { formatNumber, t, tx } from '../i18n/index.ts';
 import { chooseLite, drawnTheme, lite } from '../lite.ts';
 import { isAdjusted, layoutOf, lookStyle, tidyTheme, withLayout, withStyle, withVariant } from '../theme-file.ts';
 import { canStayAwake, chooseWall, keepNight, readNight, type Night } from '../wall.ts';
 import { screenHint } from './Wall.tsx';
 import { cannotText, levelName, levelText } from '../internet.ts';
+import { boardTitle } from '../tile-names.ts';
 import { GRADIENTS } from './Backdrop.tsx';
-import { boardTitle } from './Chrome.tsx';
 import { CheckIcon, ExternalIcon, ImageIcon, PlugIcon, PlusIcon, SpinnerIcon, TrashIcon, WarningIcon } from './icons.tsx';
 import { LookCards, lookText, PatternCards, VariantCards } from './StylePicker.tsx';
 import { WaitingForWorkspace } from './Waking.tsx';

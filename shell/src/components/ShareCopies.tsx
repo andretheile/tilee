@@ -46,6 +46,7 @@ import { errorSentence, HubError, type BoardClient, type ClientState } from '../
 import { consentText, fixRequest, galleryProjectConsentText, galleryProposalConsentText, isPinFault, linesOf, pinRequest, prepareRequest, proposalOpen, proposalStateText } from '../gallery.ts';
 import { navigate, relativeTime, useNow } from '../hooks.ts';
 import { language, t, useLanguage } from '../i18n/index.ts';
+import { joinAnd } from '../tile-names.ts';
 import { saidText } from '../i18n/said.ts';
 import { showWhenThere } from '../show-place.ts';
 import { sizeText } from '../attachments.ts';
@@ -53,7 +54,6 @@ import { AlertIcon, CheckIcon, KeyIcon, PlugIcon, SpinnerIcon, WrenchIcon } from
 import { PreviewFrame } from './Preview.tsx';
 import { Hosts, MainPackage, PackagesList } from './ProjectParts.tsx';
 import { ShownText } from './Take.tsx';
-import { joinAnd } from './Tile.tsx';
 import { scriptLine } from './TileUpdate.tsx';
 
 type Copy =

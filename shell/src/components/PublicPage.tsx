@@ -5,16 +5,18 @@
 
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import type { PublicResponse, QueryAnswer, QueryParam } from '@tilee/hub/shared';
-import { askQuery, type Connection, type DataEntry, type DataSource } from '../client.ts';
+import type { Connection } from '../client.ts';
+import type { DataEntry, DataSource } from '../data-source.ts';
 import { hubGet } from '../reach.ts';
 import { useApplyTheme, useThemeTokens } from '../hooks.ts';
+import { askQuery } from '../request.ts';
 import { t, tx } from '../i18n/index.ts';
-import { ConnectionIndicator } from './Chrome.tsx';
 import { AlertIcon, BoardMark, LockIcon, ReloadIcon } from './icons.tsx';
 import { StandardBackdrop } from './Backdrop.tsx';
+import { ConnectionIndicator } from './Connection.tsx';
 import { EmbedBody } from './Embed.tsx';
 import { HelpMark, PageFoot } from './Foot.tsx';
-import { AnsweredError, useVisitorStream, VisitorStatus } from './PageView.tsx';
+import { AnsweredError, useVisitorStream, VisitorStatus } from './Visitor.tsx';
 import { WidgetFrame, type FrameExtent } from './WidgetFrame.tsx';
 import { shownTitle } from '../tile-names.ts';
 

@@ -18,12 +18,12 @@ import { BackIcon, CheckIcon, CloseIcon, PencilIcon, PlusIcon, SpinnerIcon, Tras
 import { NotesShared } from './OthersNotes.tsx';
 import { initials } from './people.ts';
 import { unknownSentence } from './SharePerson.tsx';
-import { joinAnd, SharedTile } from './Tile.tsx';
+import { SharedTile } from './Tile.tsx';
 import { TileSheet, useHeldSheet } from './TileSheet.tsx';
 import { closeSheet, isFullSearch, openTile, setSheetFull } from '../sheet.ts';
 import { saidText } from '../i18n/said.ts';
 import { settingsPath } from '../settings-place.ts';
-import { endedSentence, endedText, shownTitle } from '../tile-names.ts';
+import { endedSentence, endedText, joinAnd, shownTitle } from '../tile-names.ts';
 
 const LISTS_PER_USER = 20;
 
