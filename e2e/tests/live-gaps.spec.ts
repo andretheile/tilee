@@ -101,6 +101,29 @@ test("a tile's data written between its read and the first open of the stream is
   await expect(frame(page, 'echo').locator('#value')).toContainText('new');
 });
 
+test('a share made between its read and the first open of the stream is shown', async ({ world, server }) => {
+  const { page } = await person(world, 'gap-share');
+  const friend = await world.user('gap-friend', { files: () => boardFiles(1) });
+  const asked = gate();
+  const release = gate();
+  await page.route(/\/api\/events(\?|$)/, async (route: Route) => {
+    asked.open();
+    await release.wait();
+    await route.continue();
+  });
+  // Nothing is shared when the page reads whom its tiles are shared with.
+  const read = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/shares');
+  await page.goto('/');
+  await asked.wait();
+  expect(await (await read).json()).toEqual({ widgets: {} });
+  await expect(page.locator(pinned('echo'))).toBeVisible();
+  expect(await apiCall(page, server, 'PUT', `/api/shares/echo/people/${friend.handle}`, { access: 'view' })).toBe(200);
+  release.open();
+
+  await live(page);
+  await expect(page.locator(`${pinned('echo')} .share-badge`)).toHaveCount(1);
+});
+
 test("a tile's data that is being read when the stream opens is read again", async ({ world }) => {
   const { runner, page } = await person(world, 'gap-reading');
   await runner.putData('echo', { text: 'old' });

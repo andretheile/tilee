@@ -1387,9 +1387,11 @@ export class BoardClient implements DataSource {
       else {
         // The first time the stream is up: what the hub said between the page's first reads and now
         // went past it. The board changes the most then (the page's own first requests make the
-        // hub tell it), and so does the data its tiles read; the rest loads again with the next event.
+        // hub tell it), and so does the data its tiles read. Whom a tile is shared with must not be an
+        // older state either; the rest loads again with the next event.
         void this.refreshBoard();
         this.#reloadData();
+        this.#reloadSharing();
       }
     };
     events.onerror = () => {
