@@ -16,7 +16,9 @@ doctest = false
 anyhow.workspace = true
 napi = { version = "3", default-features = false, features = ["napi9", "dyn-symbols"] }
 napi-derive = { version = "3", default-features = false }
+serde_json.workspace = true
 tilee-disk.workspace = true
+tilee-history = { path = "../history" }
 tilee-sites = { path = "../sites" }
 tilee-views = { path = "../views" }
 

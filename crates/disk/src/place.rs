@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime};
 
 use tempfile::TempDir;
 
-use crate::files::{names, remove_if_older, unless_gone};
+use crate::files::{names, remove, remove_if_older};
 
 const INCOMING: &str = ".incoming-";
 const OLD: &str = ".old-";
@@ -134,6 +134,6 @@ pub struct Replaced(Option<PathBuf>);
 
 impl Replaced {
     pub fn remove(self) -> io::Result<()> {
-        self.0.map_or(Ok(()), |folder| unless_gone(fs::remove_dir_all(folder), ()))
+        self.0.map_or(Ok(()), |folder| remove(&folder))
     }
 }

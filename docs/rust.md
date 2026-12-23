@@ -12,7 +12,8 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 | `crates/log` | The log of every Rust program: one line per event, in the form the provisioner and the runner write |
 | `crates/views` | The files of every board on the hub's disk: an account's two views, each replaced whole and read back checked, and one copy of what boards have in common |
 | `crates/sites` | The files of the sites that workspaces publish, each site replaced whole |
-| `crates/disk` | What these two keep files with: nothing is reached through a link, and a folder is the old one or the new one, never half of each |
+| `crates/history` | The last states of a board that lives on the hub |
+| `crates/disk` | What these three keep files with: nothing is reached through a link, and a folder is the old one or the new one, never half of each |
 | `crates/node` | What the hub's Node process loads: one addon, `hub/native/tilee.node`, for all of the hub's parts written in Rust |
 
 `rustup` installs the toolchain that `rust-toolchain.toml` names by itself, with the first `cargo` command in the repository. The hub needs it, because parts of it are written in Rust: `pnpm dev`, `pnpm build` and `pnpm test` build them first. Nobody needs Rust to work on the page, the runner or the provisioner.

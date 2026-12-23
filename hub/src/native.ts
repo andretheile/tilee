@@ -10,6 +10,7 @@ export interface Native {
   /** What a view takes on the disk with its record, before it is written. */
   viewSize(head: ViewHead, files: readonly { path: string; bytes: number }[]): number;
   Sites: new (dataDir: string) => NativeSites;
+  History: new (dataDir: string) => NativeHistory;
 }
 
 /** Something an account's folder holds, written whole beside what it replaces and seen by nobody yet. */
@@ -94,6 +95,26 @@ export interface SiteHead {
 /** A site that is written whole. */
 export interface NewSite extends Written {
   index(): string;
+}
+
+/**
+ * The last states of the boards that live on the hub (crates/history). What is JSON has its type in
+ * hub-history.ts. The calls that write for one account come one after another.
+ */
+export interface NativeHistory {
+  /** The states that are kept, newest first, as JSON. */
+  states(account: string): Promise<string>;
+  /** The text of a file of a state, when it is what its SHA-256 says. */
+  text(account: string, sha256: string): Promise<string | null>;
+  /** Adds the newest state; the oldest one beyond the twentieth goes. */
+  record(account: string, head: { id: string; at: string; message: string; author: string }, files: readonly { path: string; text: string }[]): Promise<void>;
+  /** The oldest states go until the history takes at most `most` bytes; the newest stays. */
+  trim(account: string, most: number): Promise<void>;
+  size(account: string): Promise<number>;
+  clear(account: string): Promise<void>;
+  /** The tiles the board took, as JSON. */
+  taken(account: string): Promise<string>;
+  noteTaken(account: string, name: string, entry: string, html: string, manifest: string): Promise<void>;
 }
 
 function load(): Native {

@@ -67,6 +67,45 @@ pub fn write_new(file: &Path, bytes: &[u8], synced: bool) -> io::Result<()> {
     if synced { file.sync_all() } else { Ok(()) }
 }
 
+/// Puts a file with these bytes in the place of `file`: a reader finds the old one or the new, never a
+/// part. It is not waited for until it is on the disk.
+pub fn replace(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    let folder = file.parent().unwrap_or(file);
+    let mut new = tempfile::Builder::new().prefix(".incoming-").tempfile_in(folder)?;
+    new.write_all(bytes)?;
+    new.persist(file)?;
+    Ok(())
+}
+
+/// What the files in a folder and below take together; 0 when it is not there. A link counts as nothing.
+pub fn folder_size(folder: &Path) -> io::Result<u64> {
+    let size = || {
+        let mut size = 0;
+        for entry in fs::read_dir(folder)? {
+            let entry = entry?;
+            // One that goes in this moment counts no more.
+            let Some(meta) = unless_gone(entry.metadata().map(Some), None)? else { continue };
+            size += if meta.is_dir() {
+                folder_size(&entry.path())?
+            } else if meta.is_file() {
+                meta.len()
+            } else {
+                0
+            };
+        }
+        Ok(size)
+    };
+    unless_gone(size(), 0)
+}
+
+/// Removes a file, a link or a folder with all that is in it, when it is there.
+pub fn remove(path: &Path) -> io::Result<()> {
+    let remove = || {
+        if fs::symlink_metadata(path)?.is_dir() { fs::remove_dir_all(path) } else { fs::remove_file(path) }
+    };
+    unless_gone(remove(), ())
+}
+
 /// The names in a folder, sorted; none when it is not there.
 pub fn names(dir: &Path) -> io::Result<Vec<String>> {
     let entries = match fs::read_dir(dir) {
@@ -80,19 +119,15 @@ pub fn names(dir: &Path) -> io::Result<Vec<String>> {
 
 /// Removes a file or a folder that nobody has touched since `time`. False when it is younger, or gone already.
 pub fn remove_if_older(path: &Path, time: SystemTime) -> io::Result<bool> {
-    let remove = || {
+    let old_one = || {
         let meta = fs::symlink_metadata(path)?;
         if meta.modified()? > time {
             return Ok(false);
         }
-        if meta.is_dir() {
-            fs::remove_dir_all(path)?
-        } else {
-            fs::remove_file(path)?
-        }
+        remove(path)?;
         Ok(true)
     };
-    unless_gone(remove(), false)
+    unless_gone(old_one(), false)
 }
 
 /// `gone` in place of an error that says the file is not there (any more).
