@@ -251,6 +251,12 @@ async function loadWidgets(
       widgets[name] = { manifest, revision: revisionOf(`site\n${manifest.site}`) };
       continue;
     }
+    if (manifest?.kind === 'script') {
+      // A person's own script: the page draws what it printed, which is in its last run's status.
+      if ((await root.read(htmlPath)).ok) problems.push(problemOf('warning', htmlPath, say('problem.script_html')));
+      widgets[name] = { manifest, revision: revisionOf('script') };
+      continue;
+    }
     if (manifest?.kind === 'memory') {
       // What the assistant knows: the page draws it for the owner, and a board has one.
       if ((await root.read(htmlPath)).ok) problems.push(problemOf('warning', htmlPath, say('problem.memory_html')));

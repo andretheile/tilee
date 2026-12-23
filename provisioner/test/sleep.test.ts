@@ -33,6 +33,7 @@ const calls = (w: World, first: string) => w.docker.calls().filter((c) => c.args
 async function made(w: World, handle: string): Promise<void> {
   const id = w.hub.queue('create', handle);
   expect((await done(w, id)).ok).toBe(true);
+  await until('the inventory that follows', () => w.hub.inventories.some((i: any) => i.workspaces.some((x: any) => x.handle === handle)));
 }
 
 /** The container started long enough ago (more than two minutes), on the provisioner's clock. */

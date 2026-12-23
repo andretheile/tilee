@@ -4,6 +4,7 @@ import {
   hasPinnedWidget,
   isFolder,
   parseWidgetRef,
+  refreshes,
   type AccountUser,
   type Audience,
   type BoardResponse,
@@ -52,6 +53,7 @@ import { chatAboutRun } from './Chat.tsx';
 import { WidgetFrame } from './WidgetFrame.tsx';
 import { saidText } from '../i18n/said.ts';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
+import { ScriptBody, ScriptDialog } from './Script.tsx';
 import { assistantName, hasAssistantHere, KnowsDialog, notesOfTile } from './Knows.tsx';
 import { MemoryLine, MemoryOpen, MemoryRest } from './Memory.tsx';
 import { waitingWord } from './Waking.tsx';
@@ -293,7 +295,7 @@ export function tileStrips({ info, board, onHub, runsAt, jobRunning, routineErro
     // On a board that lives on the hub, a tile whose script, query or job only a workspace runs stays as
     // it is and shows what it last had; it says so.
     needsWorkspace:
-      server && onHub && !canReach(board.workspace) && page && (info.manifest.refresh !== undefined || info.manifest.connect !== undefined || info.manifest.jobs !== undefined || info.manifest.queries !== undefined),
+      server && onHub && !canReach(board.workspace) && (page || refreshes(info.manifest)) && (info.manifest.refresh !== undefined || info.manifest.connect !== undefined || info.manifest.jobs !== undefined || info.manifest.queries !== undefined),
     // Jobs are offered on the owner's draft board only.
     job: jobRunning && server && (board.view ?? 'draft') === 'draft' && page && info.manifest.jobs !== undefined,
     routineError,
@@ -478,6 +480,8 @@ function OwnTile({
   const [updateOpen, setUpdateOpen] = useState(false);
   // What its assistant knows, from the tile's menu.
   const [knowsOpen, setKnowsOpen] = useState(false);
+  // The person's own script, to change it.
+  const [scriptOpen, setScriptOpen] = useState(false);
   const [fault, setFault] = useState<{ revision: string; message: string } | null>(null);
   const [runtimeError, setRuntimeError] = useState<{ revision: string; message: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -603,6 +607,7 @@ function OwnTile({
   const embed = info.embed;
   // A site of the account: no document and no data of its own.
   const site = info.manifest.kind === 'site' ? (info.site ?? { name: info.manifest.site ?? '', public: null }) : undefined;
+  const script = info.manifest.kind === 'script';
   const server = board.mode === 'server';
   // A sleeping workspace is woken for what is sent for it (a job's start, a
   // refresh, a routine run now, a connection, a restore), which waits for it meanwhile and says so.
@@ -634,6 +639,8 @@ function OwnTile({
   const notes = [routineShown?.label ?? refreshShown?.label, refreshWords, windowShown, shared ? audienceTitle(shared) : null].filter((note): note is string => Boolean(note));
   // A script that runs at the connector runs when the connector is there and has the yes.
   const refreshOnline = runsAt ? runsAt.state === 'approved' && runsAt.online : reachable;
+  // A script of the person's own is changed in its form, where the builder may change a tile too.
+  const change = changeTile(board, client, name, onHub === true);
   // Something of it is wrong: one mark in its bar; the notices say what.
   const wrong = tileWrong(board, name, triggers, currentFault !== null || currentError !== null) || folderCover?.wrong === true;
 
@@ -693,8 +700,9 @@ function OwnTile({
               }
               onChat={chatAbout(board, client, name, displayTitle)}
               onFile={files?.choose}
-              onChange={changeTile(board, client, name, onHub === true)}
-              onShare={onShare ? () => onShare(name) : undefined}
+              onChange={script ? undefined : change}
+              onScript={script && change ? { disabled: !reachable, title: reachable ? undefined : t('Your workspace is offline'), run: () => setScriptOpen(true) } : undefined}
+              onShare={onShare && !script ? () => onShare(name) : undefined}
               onAsk={mayAsk ? () => setAsking({ from: 'menu' }) : undefined}
               phone={phoneSwitch(board, name, client, !hasOwnPage(info.manifest))}
               news={newsSwitch(board, name, client)}
@@ -756,6 +764,8 @@ function OwnTile({
             ) : (
               <TileError heading={t('Sites need a hub in server mode')} details={[{ text: t('This tile would show the site in sites/{name}/.', { name: site.name }) }]} />
             )
+          ) : script ? (
+            <ScriptBody status={info.refresh} />
           ) : currentFault ? (
             <FaultNotice
               message={currentFault}
@@ -817,6 +827,7 @@ function OwnTile({
       {jobsFrom && <JobsWindow anchor={jobsFrom} widget={name} title={title} client={client} online={reachable} onClose={() => setJobsFrom(null)} />}
       {knowsOpen && <KnowsDialog set={notesOfTile(board, name)} client={client} onClose={() => setKnowsOpen(false)} />}
       {updateOpen && <TileUpdateDialog client={client} widget={name} title={title} onClose={() => setUpdateOpen(false)} />}
+      {scriptOpen && <ScriptDialog client={client} widget={name} title={title} onClose={() => setScriptOpen(false)} />}
     </article>
   );
 }

@@ -276,6 +276,8 @@ export interface RefreshState {
   lastSuccess: string | null;
   nextRun: string | null;
   message: string;
+  /** The end of what the last run printed, of a script whose tile shows it. */
+  output?: string;
   /** Declared secrets that were not set for the last run; left out when none. */
   missingSecrets?: string[];
   /** When the script last ended its refresh window; left out when never. */
@@ -1614,7 +1616,7 @@ export class MockHub {
         trigger: pending.trigger, ok: body.ok, message: (body.message as string | undefined) ?? '',
         ...(extra.messageSaid !== undefined ? { messageSaid: extra.messageSaid } : {}),
         // Only what puts a tile on the board names the widget it made.
-        ...((pending.trigger.type === 'library-take' || pending.trigger.type === 'memory-tile') && typeof extra.widget === 'string' && WIDGET_NAME.test(extra.widget) ? { widget: extra.widget } : {}),
+        ...(['library-take', 'memory-tile', 'script-write'].includes(pending.trigger.type) && typeof extra.widget === 'string' && WIDGET_NAME.test(extra.widget) ? { widget: extra.widget } : {}),
         ...(pending.trigger.type === 'library-update-check' && extra.tile !== undefined ? { tile: extra.tile } : {}),
       };
       user.outcomes.push(outcome);

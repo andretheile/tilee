@@ -3,7 +3,7 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
-  "description": "The rules the hub and the runner apply alike: a board's files, what changed in a tile's contents, a question about a tile, one small change to them, a tile's own reader of a file, what must fit in them, a taken tile, a job's question and its digest, the kinds of tiles, model names, an assistant's notes as linked pages and what they have to do with a tile, a project's request, a project's settings and the commands it offers, the wall clock in a time zone, a tile's refresh window, a playbook's form, what a text others read may not hold, one line of plain text and the characters it may not hold, the paths a run's token may use, how a sentence for a person is made, the names of an archive, a tile's files for a connector, a site, a snapshot and a mailbox, what a workspace's runner can do, how a person and a tile are named across servers, the words about agents and their runs, the names of secrets, the files on their way between a person and their workspace. TypeScript that Node runs as it is, with nothing to build and no dependency",
+  "description": "The rules the hub and the runner apply alike: a board's files, what changed in a tile's contents, a question about a tile, one small change to them, a tile's own reader of a file, what must fit in them, a taken tile, a job's question and its digest, the kinds of tiles, a script of the person's own, model names, an assistant's notes as linked pages and what they have to do with a tile, a project's request, a project's settings and the commands it offers, the wall clock in a time zone, a tile's refresh window, a playbook's form, what a text others read may not hold, one line of plain text and the characters it may not hold, the paths a run's token may use, how a sentence for a person is made, the names of an archive, a tile's files for a connector, a site, a snapshot and a mailbox, what a workspace's runner can do, how a person and a tile are named across servers, the words about agents and their runs, the names of secrets, the files on their way between a person and their workspace. TypeScript that Node runs as it is, with nothing to build and no dependency",
   "exports": {
     "./abilities": "./abilities.ts",
     "./addresses": "./addresses.ts",
@@ -35,6 +35,7 @@
     "./text": "./text.ts",
     "./tile-kinds": "./tile-kinds.ts",
     "./tile-runs": "./tile-runs.ts",
+    "./tile-script": "./tile-script.ts",
     "./refresh-window": "./refresh-window.ts",
     "./run-paths": "./run-paths.ts",
     "./said-engine": "./said-engine.ts",

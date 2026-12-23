@@ -111,6 +111,9 @@ import {
   type NotePageResponse,
   type NoteReadersResponse,
   type MemoryTileResponse,
+  type ScriptWrittenResponse,
+  type ShownScript,
+  type TileScript,
   type NotePageShown,
   type NotesFromOthersResponse,
   type NotesListResponse,
@@ -209,7 +212,7 @@ import { EncryptionError, encryptLoginCode, encryptMailbox, encryptSecretValue }
 import { readReports, reportsKey, writeReports, type KeptReports } from './chat-reports.ts';
 import { heardPageBuild } from './page-build.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, reconnectPause, UnreachableError, whenBack } from './reach.ts';
-import { askQuery, errorFrom, HubError, send } from './request.ts';
+import { askQuery, errorFrom, HubError, RefusedError, send } from './request.ts';
 import { askSigninOptions } from './signin-options.ts';
 import { shownConnect, shownTitle } from './tile-names.ts';
 import { TileWrites, type WriteAnswer, type WritesClient } from './tile-writes.ts';
@@ -305,17 +308,6 @@ export interface ConnectView {
   message: string;
   /** The code of `message`. */
   messageSaid?: Said | null;
-}
-
-/** The workspace did not store a secret, or did not delete it, and said why. */
-class RefusedError extends Error {
-  /** The code of the workspace's reason. */
-  readonly said: Said | null;
-
-  constructor(message: string, said: Said | null = null) {
-    super(message);
-    this.said = said;
-  }
 }
 
 /** One conversation of the chat as the panel shows it. */
@@ -4225,6 +4217,29 @@ export class BoardClient implements DataSource {
     const { trigger } = await this.#call<MemoryTileResponse>('POST', '/api/notes/tile', {});
     const outcome = await this.#outcomeOf(trigger, 75_000, () => ({ id: trigger, type: 'memory-tile', ok: false, message: t('The workspace did not answer. Look at the board: the tile may be there in a moment.') }));
     if (!outcome.ok || !outcome.widget) throw new RefusedError(outcome.message || t('The tile could not be added.'), outcome.message ? (outcome.messageSaid ?? null) : null);
+    await this.refreshBoard();
+    return outcome.widget;
+  }
+
+  /** Puts a script of the person's own on the board: the name of its tile, once the workspace wrote it. */
+  addScript(script: TileScript): Promise<string> {
+    return this.#writeScript('POST', '/api/scripts', { script });
+  }
+
+  /** The script of a tile as it is in the workspace now, to change it. */
+  readScript(widget: string): Promise<ShownScript> {
+    return this.#call<ShownScript>('GET', `/api/scripts/${encodeURIComponent(widget)}`);
+  }
+
+  /** `script` in place of the one that came with `base`; refused when that changed meanwhile. */
+  async changeScript(widget: string, script: TileScript, base: string): Promise<void> {
+    await this.#writeScript('PUT', `/api/scripts/${encodeURIComponent(widget)}`, { script, base });
+  }
+
+  async #writeScript(method: 'POST' | 'PUT', path: string, body: { script: TileScript; base?: string }): Promise<string> {
+    const { trigger } = await this.#call<ScriptWrittenResponse>(method, path, body);
+    const outcome = await this.#outcomeOf(trigger, 75_000, () => ({ id: trigger, type: 'script-write', ok: false, message: t('The workspace did not answer. Copy what you wrote, and look at the board: the script may be there in a moment.') }));
+    if (!outcome.ok || !outcome.widget) throw new RefusedError(outcome.message || t('The script could not be saved.'), outcome.message ? (outcome.messageSaid ?? null) : null);
     await this.refreshBoard();
     return outcome.widget;
   }
