@@ -8,6 +8,9 @@ import { LOCAL_USER, type HubConfig } from '../src/config.ts';
 
 export const FIXTURE = fileURLToPath(new URL('./fixtures/workspace', import.meta.url));
 
+/** The web front as `pnpm native` builds it. */
+export const FRONT_PROGRAM = fileURLToPath(new URL('../../target/release/tilee-front', import.meta.url));
+
 const created: string[] = [];
 
 /** A fresh copy of the fixture workspace (or an empty directory) in a temp folder. */
@@ -111,6 +114,7 @@ export function testConfig(workspaceDir: string, dataDir: string, ports = { port
     mail: null,
     privacyFile: null,
     workers: 2,
+    frontProgram: FRONT_PROGRAM,
   };
 }
 

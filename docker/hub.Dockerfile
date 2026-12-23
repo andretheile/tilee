@@ -18,11 +18,11 @@
 # read with `docker buildx imagetools inspect node:24.22.3-trixie-slim`. The same as in
 # workspace.Dockerfile.
 ARG NODE_IMAGE=node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4
+# Rust 1.97.0, the version of rust-toolchain.toml, on the same Debian: the Node above loads what it builds.
+# The digest of the multi-platform index of rust:1.97.0-slim-trixie.
+ARG RUST_IMAGE=rust:1.97.0-slim-trixie@sha256:686a437ead83701e8f871e66e838c3ec55f46b5fc235b025756396ac823bdc51
 # As "packageManager" in package.json.
 ARG PNPM_VERSION=10.33.4
-# Rust 1.97.0, the version of rust-toolchain.toml, on the same Debian: what it builds is loaded by the
-# Node above. The digest of the multi-platform index of rust:1.97.0-slim-trixie.
-ARG RUST_IMAGE=rust:1.97.0-slim-trixie@sha256:686a437ead83701e8f871e66e838c3ec55f46b5fc235b025756396ac823bdc51
 
 # ---------------------------------------------------------------- the hub's parts written in Rust
 # Without rust-toolchain.toml, which would have rustup fetch the tools for development too.
@@ -30,7 +30,7 @@ FROM ${RUST_IMAGE} AS native
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
-RUN cargo build --release --locked --package tilee-node
+RUN cargo build --release --locked --package tilee-front --package tilee-node
 
 # ---------------------------------------------------------------- build hub and shell
 FROM ${NODE_IMAGE} AS build
@@ -97,6 +97,8 @@ COPY --from=native /src/target/release/libtilee_node.so hub/native/tilee.node
 COPY --from=build /src/rules rules
 COPY --from=build /src/shell/dist shell/dist
 COPY --from=build /src/gallery gallery
+# Where the hub looks for it in a checkout too (its frontProgram).
+COPY --from=native /src/target/release/tilee-front target/release/tilee-front
 # The folder of the provisioner's socket: the hub's user owns
 # it, the group board-provision (gid 4410, which the provisioner's process is in) may enter it, and
 # its setgid bit gives the socket that group; a new volume board-provision mounted here takes all of

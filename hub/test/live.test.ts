@@ -2,9 +2,16 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import type { Context } from 'hono';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHub, type Hub } from '../src/hub.ts';
 import { copyFixture, freePort, openEvents, removeTempDirs, serverConfig, tempDir, testConfig, waitFor, writeJson } from './helpers.ts';
+
+/** A request whose stream nobody reads and nobody has to carry. */
+const NOBODY = {
+  req: { method: 'GET', raw: new Request('http://localhost/') },
+  env: { front: { peer: '', streams: { open: () => ({ headers: {}, write: () => {}, end: () => {} }) } } },
+} as unknown as Context;
 
 let hub: Hub;
 let workspace: string;
@@ -97,10 +104,10 @@ describe('running hub', () => {
   it('releases event-stream subscriptions when clients disconnect', async () => {
     const streams = await Promise.all([1, 2, 3].map(() => openEvents(`${base}/api/events`)));
     await waitFor(() => (hub.context.bus.count('local') === 3 ? true : undefined));
-    expect(hub.context.openStreams.size).toBe(3);
+    expect(hub.context.live.size).toBe(3);
     for (const s of streams) s.close();
     await waitFor(() => (hub.context.bus.count('local') === 0 ? true : undefined));
-    expect(hub.context.openStreams.size).toBe(0);
+    expect(hub.context.live.size).toBe(0);
   });
 
   it('closes open event streams on shutdown', async () => {
@@ -108,7 +115,7 @@ describe('running hub', () => {
     await waitFor(() => (hub.context.bus.count('local') === 1 ? true : undefined));
     await hub.close();
     expect(hub.context.bus.count()).toBe(0);
-    expect(hub.context.openStreams.size).toBe(0);
+    expect(hub.context.live.size).toBe(0);
   });
 
   it('tells the pages when to come back: at once where they are few, apart where they are many', async () => {
@@ -119,16 +126,16 @@ describe('running hub', () => {
       return new Promise((resolve) => void text.then((all) => resolve([...all.matchAll(/^retry: (\d+)$/gm)].map((m) => Number(m[1])))));
     };
     const few = Array.from({ length: 5 }, waitsOf);
-    await waitFor(() => (hub.context.openStreams.size === 5 ? true : undefined));
+    await waitFor(() => (hub.context.live.size === 5 ? true : undefined));
     await hub.close();
     for (const waits of await Promise.all(few)) expect(waits).toEqual([2000, 2000]);
 
     hub = createHub(hub.config);
     await hub.start();
-    for (let i = 0; i < 10_000; i++) hub.context.openStreams.add(() => {});
+    for (let i = 0; i < 10_000; i++) hub.context.live.answer(NOBODY, { subscribe: () => () => {} });
     // As many as one person may have open.
     const many = Array.from({ length: 12 }, waitsOf);
-    await waitFor(() => (hub.context.openStreams.size === 10_012 ? true : undefined));
+    await waitFor(() => (hub.context.live.size === 10_012 ? true : undefined));
     await hub.close();
     const waits = await Promise.all(many);
     // Should its stream break, a page comes back within ten seconds; when the hub ends them all, over two minutes.
@@ -139,7 +146,6 @@ describe('running hub', () => {
     // Twelve draws all lie in the first ten seconds once in 10^12 times.
     expect(last.at(-1)!).toBeGreaterThan(12_000);
     expect(new Set(last).size).toBeGreaterThan(1);
-    hub.context.openStreams.clear();
   });
 
   it('ends a page’s stream whole at shutdown, its last word included, also with a workspace connected', async () => {
@@ -152,7 +158,7 @@ describe('running hub', () => {
     const res = await fetch(`${config.publicOrigin}/api/events`, { headers: { cookie: `board_session=${accounts.createSession('alice')}` } });
     // A connection cut in the middle of the answer makes this throw; a proxy may not tell the browser of one.
     const text = res.text();
-    await waitFor(() => (server.context.openStreams.size === 2 ? true : undefined));
+    await waitFor(() => (server.context.live.size === 2 ? true : undefined));
     await server.close();
     expect((await text).endsWith('retry: 2000\n\n')).toBe(true);
     await runner.ended;

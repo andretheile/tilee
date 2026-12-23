@@ -1,18 +1,25 @@
-// Server-sent events for `GET /api/events`, the page and public link streams and the runner's
-// `GET /api/workspace/triggers`. Every connection is cleaned up when the client goes away, when the
-// stream is cancelled, or when the hub shuts down.
+// Server-sent events: the page's, the public pages' and links' streams, and those on which a workspace, a
+// connector and the provisioner wait for what the hub asks of them. LiveStreams is the one way to answer a
+// request with a stream. Every connection is cleaned up when the client goes away, or when the hub shuts
+// down.
 //
-// What waits to be sent is bounded. The HTTP server takes the next
-// event of a stream only when the connection has sent the one before; until then events wait in the
-// stream's queue. A stream whose queue would grow past STREAM_BACKLOG_BYTES has fallen behind: its
-// connection is cut, and the stream with it, which drops what waited, so nothing of it stays in the
-// hub's memory. The page connects again by itself and loads the current state, as it does
-// after a restart of the hub.
+// The web front carries the bytes to the reader (caller.ts): it has the connection, what waits for it and
+// its signs of life, and the hub says each thing once, however many streams it goes to. Only the
+// provisioner's stream, on a socket of the hub's own, is carried here.
+//
+// What waits to be sent is bounded either way. Here, the HTTP server takes the next event of a stream only
+// when the connection has sent the one before; until then events wait in the stream's queue. A stream whose
+// queue would grow past STREAM_BACKLOG_BYTES has fallen behind: its connection is cut, and the stream with
+// it, which drops what waited, so nothing of it stays in the hub's memory. The page connects again by itself
+// and loads the current state, as it does after a restart of the hub. The front does the same
+// (crates/front/src/streams.rs).
 //
 // An event that goes to many streams at once (the same object from one publish) is encoded once,
 // and every stream queues the same bytes. Events that the bus hands on together (events.ts) are
 // queued as one piece, the same bytes as one after the other.
 
+import type { Context } from 'hono';
+import { connectionOf, throughFront } from './caller.ts';
 import { MAX_DATA_BYTES } from './http.ts';
 
 const KEEPALIVE_MS = 25_000;
@@ -39,8 +46,14 @@ interface CloseOptions {
   retryMs?: number;
 }
 
-/** The hub's open connections: how to close each. sseResponse adds and removes them. */
-export type OpenStreams = Set<(options?: CloseOptions) => void>;
+/** One open stream, for whoever has something to say on it. After its end each of these does nothing. */
+export interface LiveStream {
+  send(event: SseEvent): void;
+  /** Several events at once, in their order. */
+  sendMany(events: SseEvent[]): void;
+  /** Ends the stream from the hub's side. */
+  close(options?: CloseOptions): void;
+}
 
 /** What a page waits before it connects again: at least this, and on a server with few pages all of them exactly this. */
 const COME_BACK_MS = 2000;
@@ -66,39 +79,18 @@ export function comeBackMs(open: number, latestMs: number): number {
   return COME_BACK_MS + Math.random() * Math.max(0, Math.min(open * COME_BACK_EACH_MS, latestMs) - COME_BACK_MS);
 }
 
-/**
- * Ends every open stream, for the hub's shutdown; each client is told its own time to come back.
- * Resolves once that is written, and only then may the connections be cut: when an answer breaks off
- * in the middle, a proxy in front of the hub may keep its own side open, and the page never knows.
- */
-export async function endStreams(open: OpenStreams): Promise<void> {
-  const count = open.size;
-  for (const close of [...open]) close({ retryMs: comeBackMs(count, COME_BACK_LATEST_MS) });
-  // The server writes what a stream queued last, and its end, within this turn of the main loop.
-  await new Promise((resolve) => setImmediate(resolve));
+interface StreamOptions {
+  /** Begins what the stream is for; called once, while the request is answered. Returns its clean-up. */
+  subscribe(stream: LiveStream): () => void;
+  /** Called every 25 seconds while the stream is open. */
+  onKeepalive?: () => void;
 }
 
-interface SseOptions {
-  /** Aborts when the client disconnects. */
-  signal: AbortSignal;
-  /**
-   * Registers a sender and returns its unsubscribe function. `close` ends the stream from the
-   * server side; `sendMany` sends several events at once, in their order.
-   */
-  subscribe(send: (event: SseEvent) => void, close: (options?: CloseOptions) => void, sendMany: (events: SseEvent[]) => void): () => void;
-  /** Where the connection is kept while it is open, so that shutdown can close it. */
-  open: OpenStreams;
-  keepaliveMs?: number;
-  /** Called with every keepalive comment. */
-  onKeepalive?: () => void;
-  /**
-   * Cuts the connection under the stream, for one that fell behind (connectionOf); false when there
-   * is no connection to cut. Without it, a reader that stopped would keep the last event in the
-   * connection's buffer for good.
-   */
-  cut?: () => boolean;
-  /** What may wait before the stream counts as fallen behind (tests shorten it). */
-  backlogBytes?: number;
+/** What brings a stream's bytes to its reader. */
+interface Carrier {
+  write(bytes: Uint8Array): void;
+  /** Ends the answer whole, after what was written. */
+  end(): void;
 }
 
 const SSE_HEADERS = {
@@ -109,6 +101,7 @@ const SSE_HEADERS = {
 };
 
 const encoder = new TextEncoder();
+const KEEPALIVE = encoder.encode(': keepalive\n\n');
 /** The bytes of an event, and of events handed on together, made once however many streams send them. */
 const encoded = new WeakMap<SseEvent | SseEvent[], Uint8Array>();
 
@@ -137,107 +130,136 @@ function encodeMany(events: SseEvent[]): Uint8Array {
   return bytes;
 }
 
-/**
- * How to cut the connection of a request served by @hono/node-server (its `outgoing` response), for
- * `cut`. Nothing for a request made in a test without a connection.
- */
-export function connectionOf(c: { env: unknown }): () => boolean {
-  return () => {
-    const outgoing = (c.env as { outgoing?: { destroy(): void } } | undefined)?.outgoing;
-    outgoing?.destroy();
-    return outgoing !== undefined;
-  };
-}
+/** The hub's open streams. */
+export class LiveStreams {
+  /** How to close each. */
+  readonly #open = new Set<LiveStream['close']>();
 
-/**
- * The answer to HEAD on a stream: the headers, and no subscription. Hono runs the GET handler for
- * HEAD and drops the body without reading or cancelling it, so a stream opened there would never be
- * cleaned up, and would count against the stream limits for good. Every stream handler checks
- * `c.req.method === 'HEAD'` first and answers with this.
- */
-export function sseHead(): Response {
-  return new Response(null, { headers: SSE_HEADERS });
-}
+  get size(): number {
+    return this.#open.size;
+  }
 
-export function sseResponse(options: SseOptions): Response {
-  const backlog = options.backlogBytes ?? STREAM_BACKLOG_BYTES;
-  let close: (how?: CloseOptions & { behind?: boolean }) => void = () => {};
+  /**
+   * Answers a request with a stream. HEAD gets the headers and no subscription: Hono runs the GET handler
+   * for HEAD and drops the body without reading or cancelling it, so a stream opened there would never be
+   * cleaned up, would count against the stream limits and would keep a workspace "online" for good.
+   */
+  answer(c: Context, options: StreamOptions): Response {
+    if (c.req.method === 'HEAD') return new Response(null, { headers: SSE_HEADERS });
+    const front = throughFront(c);
+    if (!front) return this.#carryHere(c, options);
+    const { headers, ...carrier } = front.streams.open(() => ended());
+    const ended = this.#begin(options, carrier);
+    // The caller left before the hub came to answer: nobody would ever read this one.
+    if (c.req.raw.signal.aborted) {
+      ended();
+      carrier.end();
+    }
+    return new Response(null, { headers: { ...SSE_HEADERS, ...headers } });
+  }
 
-  const body = new ReadableStream<Uint8Array>(
-    {
-      start(controller) {
-        let closed = false;
-        const write = (bytes: Uint8Array): void => {
-          if (closed) return;
-          // desiredSize is the room left in the queue; an event that goes straight to a waiting
-          // reader takes none.
-          if (bytes.byteLength > (controller.desiredSize ?? 0)) {
-            close({ behind: true });
-            return;
-          }
-          try {
-            controller.enqueue(bytes);
-          } catch {
-            close();
-          }
-        };
-        const unsubscribe = options.subscribe(
-          (event) => write(encode(event)),
-          (how) => close(how),
-          (events) => write(encodeMany(events)),
-        );
-        const keepalive = setInterval(() => {
-          write(encoder.encode(': keepalive\n\n'));
-          // It runs in a timer, where a throw
-          // would end the process; what it records is worth less than the process.
-          try {
-            options.onKeepalive?.();
-          } catch {
-            // Its account went meanwhile; the stream ends at its next check.
-          }
-        }, options.keepaliveMs ?? KEEPALIVE_MS);
-        const onAbort = (): void => close();
+  /**
+   * Ends every open stream, for the hub's shutdown; each client is told its own time to come back.
+   * Resolves once that is written, and only then may the connections be cut: when an answer breaks off
+   * in the middle, a proxy in front of the hub may keep its own side open, and the page never knows.
+   */
+  async endAll(): Promise<void> {
+    const count = this.#open.size;
+    for (const close of [...this.#open]) close({ retryMs: comeBackMs(count, COME_BACK_LATEST_MS) });
+    // The server writes what a stream queued last, and its end, within this turn of the main loop.
+    await new Promise((resolve) => setImmediate(resolve));
+  }
 
-        close = (how = {}) => {
-          if (closed) return;
-          if (how.retryMs !== undefined && !how.behind) write(encoder.encode(`retry: ${Math.round(how.retryMs)}\n\n`));
-          closed = true;
-          // The stream's own clean-up runs whatever the subscriber's does (a throw from it would leave
-          // the keepalive running, which would throw again every 25 seconds, from a timer).
-          try {
-            unsubscribe();
-          } catch {
-            // Logged by nobody: the subscriber's clean-up is its own to make safe.
-          }
-          clearInterval(keepalive);
-          options.signal.removeEventListener('abort', onAbort);
-          options.open.delete(close);
-          try {
-            if (how.behind) {
-              // The connection goes, with the event it was sending; the server then cancels the
-              // stream, which drops what waited. Without a connection (a test's request), the
-              // stream ends in an error, which drops it too.
-              if (!options.cut?.()) controller.error(new Error('the reader fell behind'));
-            } else {
-              controller.close();
-            }
-          } catch {
-            // Already closed or errored.
-          }
-        };
+  /** Runs a stream over `carrier`. The function it returns ends the stream when its reader is gone. */
+  #begin({ subscribe, onKeepalive }: StreamOptions, carrier: Carrier): () => void {
+    let closed = false;
+    let unsubscribe: (() => void) | null = null;
+    let alive: NodeJS.Timeout | undefined;
+    const write = (bytes: Uint8Array): void => {
+      if (!closed) carrier.write(bytes);
+    };
+    const over = (): void => {
+      closed = true;
+      clearInterval(alive);
+      this.#open.delete(close);
+      // The stream's own clean-up runs whatever the subscriber's does.
+      try {
+        unsubscribe?.();
+      } catch {
+        // Logged by nobody: the subscriber's clean-up is its own to make safe.
+      }
+    };
+    const close: LiveStream['close'] = (how = {}) => {
+      if (closed) return;
+      if (how.retryMs !== undefined) write(encoder.encode(`retry: ${Math.round(how.retryMs)}\n\n`));
+      // With its last word it fell behind.
+      if (closed) return;
+      over();
+      carrier.end();
+    };
+    const gone = (): void => {
+      if (!closed) over();
+    };
+    this.#open.add(close);
+    // Tell the client how soon to reconnect should the stream break, and flush the headers right away.
+    write(encoder.encode(`retry: ${Math.round(comeBackMs(this.#open.size, COME_BACK_BROKEN_MS))}\n: connected\n\n`));
+    const left = subscribe({ send: (event) => write(encode(event)), sendMany: (events) => write(encodeMany(events)), close });
+    unsubscribe = left;
+    // Closed by its own subscriber, before there was anything to clean up.
+    if (closed) left();
+    else if (onKeepalive) {
+      alive = setInterval(() => {
+        // It runs in a timer, where a throw would end the process; what it records is worth less than
+        // the process.
+        try {
+          onKeepalive();
+        } catch {
+          // Its account went meanwhile; the stream ends at its next check.
+        }
+      }, KEEPALIVE_MS);
+    }
+    return gone;
+  }
 
-        options.open.add(close);
-        if (options.signal.aborted) close();
-        else options.signal.addEventListener('abort', onAbort);
-        // Tell the client how soon to reconnect should the stream break, and flush the headers right away.
-        write(encoder.encode(`retry: ${Math.round(comeBackMs(options.open.size, COME_BACK_BROKEN_MS))}\n: connected\n\n`));
-      },
-      cancel() {
-        close();
-      },
-    },
-    { highWaterMark: backlog, size: (chunk) => chunk.byteLength },
-  );
-
-  return new Response(body, { headers: SSE_HEADERS });
+  /** Carries a stream on the hub's own connection. */
+  #carryHere(c: Context, options: StreamOptions): Response {
+    const { signal } = c.req.raw;
+    let gone = (): void => {};
+    let keepalive: NodeJS.Timeout | undefined;
+    let open = true;
+    /** Nothing is written any more, whoever ended it. */
+    const stop = (): void => {
+      open = false;
+      clearInterval(keepalive);
+      signal.removeEventListener('abort', leave);
+    };
+    const leave = (): void => {
+      stop();
+      gone();
+    };
+    const start = (controller: ReadableStreamDefaultController<Uint8Array>): void => {
+      const write = (bytes: Uint8Array): void => {
+        if (!open) return;
+        // desiredSize is the room left in the queue; an event that goes straight to a waiting
+        // reader takes none.
+        if (bytes.byteLength <= (controller.desiredSize ?? 0)) return controller.enqueue(bytes);
+        leave();
+        // The connection goes, with the event it was sending; the server then cancels the stream, which
+        // drops what waited. Without a connection (a test's request), the stream ends in an error, which
+        // drops it too.
+        if (!connectionOf(c)()) controller.error(new Error('the reader fell behind'));
+      };
+      const end = (): void => {
+        stop();
+        controller.close();
+      };
+      gone = this.#begin(options, { write, end });
+      if (!open) return gone();
+      keepalive = setInterval(() => write(KEEPALIVE), KEEPALIVE_MS);
+      signal.addEventListener('abort', leave);
+      if (signal.aborted) leave();
+    };
+    const body = new ReadableStream<Uint8Array>({ start, cancel: leave }, { highWaterMark: STREAM_BACKLOG_BYTES, size: (chunk) => chunk.byteLength });
+    return new Response(body, { headers: SSE_HEADERS });
+  }
 }

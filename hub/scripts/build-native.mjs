@@ -1,5 +1,6 @@
-// Builds the hub's parts written in Rust (crates/node) and puts them where src/native.ts loads them
-// from, native/tilee.node. Cargo builds only what changed, so this takes a moment when nothing did.
+// Builds the hub's parts written in Rust: the web front (crates/front), a program that src/front.ts starts
+// from where Cargo puts it, and the addon (crates/node), which goes where src/native.ts loads it from,
+// native/tilee.node. Cargo builds only what changed, so this takes a moment when nothing did.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const native = fileURLToPath(new URL('../native', import.meta.url));
 
-const { status, error } = spawnSync('cargo', ['build', '--release', '--locked', '--package', 'tilee-node'], { cwd: root, stdio: 'inherit' });
+const { status, error } = spawnSync('cargo', ['build', '--release', '--locked', '--package', 'tilee-front', '--package', 'tilee-node'], { cwd: root, stdio: 'inherit' });
 if (error?.code === 'ENOENT') {
   console.error('Parts of the hub are written in Rust, and there is no cargo here: install it with rustup (https://rustup.rs), then run this again. docs/rust.md says more.');
   process.exit(1);
