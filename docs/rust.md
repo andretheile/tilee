@@ -1,0 +1,41 @@
+# The parts written in Rust
+
+Tilee's backend moves from TypeScript to Rust one part at a time. The page and the tiles' scripts stay TypeScript and JavaScript. This page has the rules that every Rust part follows.
+
+## Where it is
+
+One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `rust-toolchain.toml` at its root, and each part a crate under `crates/`. A crate in `crates/link` is the package `tilee-link`.
+
+| Crate | What it is |
+|---|---|
+| `crates/log` | The log of every Rust program: one line per event, in the form the provisioner and the runner write |
+
+`rustup` installs the toolchain that `rust-toolchain.toml` names by itself, with the first `cargo` command in the repository. Nobody needs Rust to work on a part that is not in it.
+
+## Before you propose a change
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+```
+
+The check "Rust" of `.github/workflows/test.yml` runs these three. `cargo test --package tilee-log` tests one crate.
+
+## Rules
+
+- **What a part knows is behind a small interface.** A crate is a library that holds everything the part does, with tests. A program (`main.rs`) or a binding for Node is thin: it reads settings and calls the library.
+- **A part moves over in one go.** First the TypeScript around it gets one small interface that all callers use. Then the part is designed anew in Rust behind that interface, the same tests run against both, and the old code is deleted. Two versions of a part never stay side by side.
+- **A rule that several sides decide is written once.** The page, the hub and the runner share `rules/`. A Rust part that needs one of these rules does not copy it: it gets the answer from the side that has it, or the rule moves over for every side.
+- **Dependencies.** What more than one crate uses stands in `[workspace.dependencies]` of the root `Cargo.toml`, and a crate names it with `workspace = true`. Take a crate only for what would be hard to get right, and only the features in use.
+- **Cryptography is `aws-lc-rs`**, for signatures as well as for TLS (`rustls` with its `aws-lc-rs` provider), so that a program holds one such library and not two.
+- **Errors.** A library's error is a type of its own (`thiserror`) when its callers decide by it, and `anyhow` when somebody only reads it. Nothing that comes from outside may cause a panic. A panic unwinds, so it ends one task or one call and not the server.
+- **No `unsafe`.** The workspace forbids it. A binding whose macros need it (Node's) is a crate that does nothing else and has `[lints]` of its own.
+- **Logs** go through `tilee-log`: an event's name and its fields, never a token or a secret. What anybody on the internet can cause goes through `Log::seldom`.
+- **Tests** are Rust's own: beside the code for a unit, in the crate's `tests/` for what others use. They need neither Docker nor the network.
+
+## Images
+
+A program is built in a stage of its Dockerfile from the official Rust image, fixed by digest at the version of `rust-toolchain.toml`: on Alpine for a program that stands alone in an empty image, on Debian for what runs beside Node. Build with `cargo build --release --locked --package <name>`. Leave `rust-toolchain.toml` out of the stage, or `rustup` there fetches the tools for development too. The Dockerfiles build with Docker's classic builder, as every image here ([`docker/README.md`](../docker/README.md#without-the-buildx-plugin)).
+
+**Raising Rust's version** is a commit of its own: `rust-toolchain.toml`, and the version and digest of the Rust images in `docker/`.
