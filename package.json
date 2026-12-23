@@ -24,7 +24,7 @@
     "runner:build": "pnpm --filter @tilee/runner build",
     "runner:test": "pnpm --filter @tilee/runner test",
     "runner:typecheck": "pnpm --filter @tilee/runner typecheck",
-    "provisioner:test": "pnpm --filter @tilee/provisioner test",
+    "provisioner:test": "pnpm native && pnpm --filter @tilee/provisioner test",
     "gallery:check": "node gallery/render.mjs --check && node --disable-warning=ExperimentalWarning gallery/shared.mjs check",
     "gallery:index": "node --disable-warning=ExperimentalWarning gallery/shared.mjs index",
     "gallery:pull": "node --disable-warning=ExperimentalWarning gallery/shared.mjs pull",

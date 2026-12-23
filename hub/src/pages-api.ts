@@ -42,7 +42,7 @@ import {
   type PageViewer,
 } from './shared/types.ts';
 import { sessionStream } from './session-streams.ts';
-import { connectionOf, sseHead, sseResponse, type SseEvent } from './sse.ts';
+import type { SseEvent } from './sse.ts';
 import { sendPageBuild } from './page-build.ts';
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -146,7 +146,6 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!who) return noPage(c);
     const first = await pageFor(ctx, who.visitor, owner, who.viewer);
     if (!first) return noPage(c);
-    if (c.req.method === 'HEAD') return sseHead();
     const { visitor, viewer } = who;
     const streamKey = `${owner}\n${clientKey(c, ctx.config)}`;
     // Counted and subscribed in the same synchronous step, so the limits cannot be raced.
@@ -172,12 +171,10 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
       }
       return named ? made.named : made.unnamed;
     };
-    return sseResponse({
-      signal: c.req.raw.signal,
-      cut: connectionOf(c),
+    return ctx.live.answer(c, {
       onKeepalive: owned?.keepalive,
       // Switching the page off ends every stream at once (pageBus.disconnect).
-      subscribe: (send, close) => {
+      subscribe: ({ send, close }) => {
         const release = owned?.attach(close) ?? (() => {});
         const counted = server.pageClients.open(streamKey);
         sendPageBuild(ctx.config, send);
@@ -212,7 +209,6 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
           counted();
         };
       },
-      open: ctx.openStreams,
     });
   });
 

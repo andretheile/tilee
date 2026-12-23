@@ -21,6 +21,7 @@ import { handleProblemMessage, normalizeHandle, peopleLeft, personLimitMet, type
 import { maskAddress, parseAddress, type Address } from './addresses.ts';
 import { clearPendingCookie, pendingIdentity, type PendingIdentity } from './identities.ts';
 import { clientKey, sessionCookie, setSessionCookie, type Env } from './auth.ts';
+import { peerAddress } from './caller.ts';
 import { CHALLENGE_TTL_MS, sessionSecret, type Challenge, type CodeHub, type ResendResult, type VerifyResult } from './codes.ts';
 import { accountLimits, accountsLeftShown, effectiveMaxSignupsPerDay, effectiveWorkspaceMode, invitedMode, type HubConfig } from './config.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
@@ -93,7 +94,7 @@ export function fromProxyOnly(config: HubConfig): MiddlewareHandler<Env> {
       return apiError(c, 403, 'forbidden_origin', 'a request that changes something must carry the board’s own Origin');
     }
     if (config.trustedProxies.length > 0) {
-      const socket = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress ?? '';
+      const socket = peerAddress(c) ?? '';
       if (!isTrustedProxy(config.trustedProxies, socket)) {
         return apiError(c, 403, 'not_from_workspace', 'this path takes requests through the board’s proxy only, never from a workspace');
       }

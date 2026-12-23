@@ -36,8 +36,8 @@ const CHUNKS = [
   { name: 'shared', minShareCount: 2, entriesAware: true, entriesAwareMergeThreshold: 10_000 },
 ];
 
-// In dev mode the hub runs this config in middleware mode (see hub/src/hub.ts), so the shell, the
-// API and hot reload all share http://localhost:4400.
+// In dev mode the hub runs this config in middleware mode (see hub/src/hub.ts), so the shell
+// and the API share http://localhost:4400; the hot reload has the port after the tiles'.
 export default defineConfig({
   plugins: [react(), earlyScript()],
   build: {

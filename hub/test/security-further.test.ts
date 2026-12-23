@@ -77,7 +77,7 @@ describe('a live connection that is not read cannot fill the hub\'s memory', () 
       for (let i = 0; i < 24; i++) expect((await fetch(`${base}/api/data/notes`, { method: 'PUT', headers: json, body: BIG })).status).toBe(200);
       // Counted, not measured: every stream that fell behind was closed, and the hub holds none of it.
       await waitFor(() => (hub.context.bus.count(idFor('mallory')) === 0 ? true : undefined), 10_000);
-      await waitFor(() => (hub.context.openStreams.size === 0 ? true : undefined), 10_000);
+      await waitFor(() => (hub.context.live.size === 0 ? true : undefined), 10_000);
       for (const raw of sockets) raw.socket.destroy();
     } finally {
       await hub.close();
@@ -103,7 +103,7 @@ describe('a live connection that is not read cannot fill the hub\'s memory', () 
       const hash = server.sharing.publicLink(token!)!.hash;
       expect(server.publicBus.count(hash)).toBe(3);
       expect(server.pageBus.count(idFor('mallory'))).toBe(3);
-      for (let i = 0; i < 6; i++) expect((await world.request('PUT', '/api/data/notes', { token: 'mallory', body: BIG })).status).toBe(200);
+      for (let i = 0; i < 24; i++) expect((await world.request('PUT', '/api/data/notes', { token: 'mallory', body: BIG })).status).toBe(200);
       await waitFor(() => (server.publicBus.count(hash) === 0 && server.pageBus.count(idFor('mallory')) === 0 ? true : undefined));
       // What waited is gone: the stream ends in an error, not with the megabytes it had queued.
       for (const res of unread) await expect(drain(res)).rejects.toThrow();

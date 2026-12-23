@@ -51,7 +51,7 @@ const usage = (handle = 'alice', over = false) => world.api('PUT', '/api/workspa
 
 /** The page's upload: the file's bytes, its name percent-encoded in X-Upload-Name, its type in Content-Type. */
 const upload = (bytes: Buffer | ReadableStream<Uint8Array>, name = 'runs.csv', type = 'text/csv', init: { as?: string; token?: string; headers?: Record<string, string> } = { as: 'alice' }) =>
-  world.api('POST', '/api/chat/uploads', { ...init, raw: bytes, headers: { 'x-upload-name': encodeURIComponent(name), 'content-type': type, ...init.headers } });
+  world.api('POST', '/api/chat/uploads', { ...init, raw: bytes, headers: { 'x-upload-name': encodeURIComponent(name), 'content-type': type, ...init.headers }, inProcess: !Buffer.isBuffer(bytes) });
 const send = (text: string, attachments: string[] = [], extra: Record<string, unknown> = {}, conversation: 'assistant' | 'builder' = 'builder') =>
   world.api('POST', '/api/chat/messages', { as: 'alice', body: { text, conversation, attachments, ...extra } });
 const triggers = () => runner.events.filter((e) => e.event === 'trigger' && (e.data as Trigger).type === 'agent-run').map((e) => e.data as Trigger);

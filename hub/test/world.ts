@@ -26,6 +26,11 @@ export interface RequestInit {
   noOrigin?: boolean;
   /** A body as it is, such as a file's bytes or a stream; no Content-Type is set for it. */
   raw?: NonNullable<FetchInit>['body'];
+  /**
+   * Asked in the hub's process, not over the web front: the hub then sends or takes exactly what the test
+   * reads or gives. On the wire the system's buffers hold a few MB for a caller that takes nothing.
+   */
+  inProcess?: boolean;
 }
 
 export interface World {
@@ -94,7 +99,7 @@ export async function createWorld(options: HubOptions & { config?: Partial<HubCo
       // A browser sends the hub's own origin, whatever address the test reaches it at.
       if (method !== 'GET' && !init.noOrigin && !headers.has('origin')) headers.set('origin', hub.config.publicOrigin);
       const body = init.raw ?? (init.body === undefined ? undefined : typeof init.body === 'string' ? init.body : JSON.stringify(init.body));
-      return hub.shellApp.request(`${BASE}${path}`, { method, headers, body, ...(init.raw instanceof ReadableStream ? { duplex: 'half' } : {}) } as FetchInit);
+      return hub.shellApp.request(`${BASE}${path}`, { method, headers, body, ...(init.raw instanceof ReadableStream ? { duplex: 'half' } : {}) } as FetchInit, init.inProcess ? {} : undefined);
     },
     async api(method, path, init = {}) {
       const res = await world.request(method, path, init);

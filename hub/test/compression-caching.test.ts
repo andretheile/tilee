@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as zlib from 'node:zlib';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { compressPayload, etagFor, matchesIfNoneMatch, negotiateEncoding, SUPPORTED_ENCODINGS } from '../src/compress.ts';
+import { CompressedBodies, etagFor, matchesIfNoneMatch, negotiateEncoding, SUPPORTED_ENCODINGS } from '../src/compress.ts';
 import type { Hub } from '../src/hub.ts';
 import { createHub } from './test-hub.ts';
 import type { BoardResponse } from '../src/shared/types.ts';
@@ -51,7 +51,7 @@ describe('compression & ETag primitives', () => {
 
   it('skips tiny payloads and matches RFC 9110 If-None-Match', () => {
     const tiny = Buffer.from('hello world', 'utf8');
-    expect(compressPayload(tiny, 'br, gzip').encoding).toBeNull();
+    expect(new CompressedBodies({ compressBeside: async (data) => data }).body('alice', '/w/alice/tiny', 'a digest', () => tiny, 'br').encoding).toBeNull();
 
     const tag = etagFor(tiny, 'br');
     expect(matchesIfNoneMatch(tag, tag)).toBe(true);

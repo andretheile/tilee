@@ -101,7 +101,7 @@ describe('sharing one’s own entry with everyone', () => {
     const w = await setUp();
     const entry = await offer(w, 'tally');
     const sent = watchRequests();
-    const made = await w.api<ContributionResponse>('POST', `/api/library/${entry.id}/contribution`, { as: 'alice', body: TYPED });
+    const made = await w.api<ContributionResponse>('POST', `/api/library/${entry.id}/contribution`, { as: 'alice', body: TYPED, inProcess: true });
     expect(sent(), 'a request left the hub').toEqual([]);
     expect(made.status, made.text).toBe(201);
     expect(made.body.name).toBe('tap-tally');

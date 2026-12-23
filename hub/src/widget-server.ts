@@ -54,7 +54,7 @@ import { DEFAULT_THEME, themeForAnotherAccount, themeTokenSet, themeWithoutBackg
 import { BOARD_VIEWS, frameLanguage, WIDGET_NAME_PATTERN, type BoardView, type ThemeFile } from './shared/types.ts';
 import { renderTolerant } from '../../gallery/render.mjs';
 import { isPublicSitePath, isSitePath, registerSiteServing, siteHostRequests, siteLimiter, siteRefusals } from './site-server.ts';
-import { connectionOf } from './sse.ts';
+import { connectionOf } from './caller.ts';
 import { MIRROR_REQUESTS_PER_MINUTE } from './tile-libraries.ts';
 import { isMirrorPath, MIRROR_TYPE, replaceHosts, scriptSources, type TileLibrariesMode } from './tile-library-rules.ts';
 
