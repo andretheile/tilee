@@ -1,6 +1,6 @@
-// The hub's three paths on its Unix socket, as the provisioner uses them: it holds
+// The hub's paths on its Unix socket, as the provisioner uses them: it holds
 // `GET /api/provisioner/jobs`, reports with `POST /api/provisioner/jobs/:id/events` and sends
-// `PUT /api/provisioner/inventory`. It listens on nothing. The token is read from its file at every
+// `PUT /api/provisioner/inventory`; and `POST /api/provisioner/admin` for this machine's scripts. It listens on nothing. The token is read from its file at every
 // connection, so that a new one needs no restart, and goes nowhere but into the Authorization
 // header.
 
@@ -61,6 +61,21 @@ export class HubClient {
 
   /** One request on the socket with a JSON body; resolves with the status and the parsed answer. */
   async send(method: 'POST' | 'PUT', route: string, body: unknown): Promise<{ status: number; code: string }> {
+    const { status, text } = await this.request(method, route, body, this.opts.timeoutMs ?? 30_000);
+    return { status, code: errorCode(text) };
+  }
+
+  /**
+   * An admin command for a workspace of this machine, on behalf of the machine's scripts
+   * (hub/src/machine-admin.ts): the hub's exit code and lines, or null when it gave no such answer. The
+   * hub may take 90 seconds, to wake a workspace.
+   */
+  async admin(args: readonly string[]): Promise<{ code: number; out: string[]; err: string[] } | null> {
+    const { status, text } = await this.request('POST', '/api/provisioner/admin', { args }, 100_000);
+    return status === 200 ? adminAnswer(text) : null;
+  }
+
+  private request(method: 'POST' | 'PUT', route: string, body: unknown, timeout: number): Promise<{ status: number; text: string }> {
     const token = readToken(this.opts.tokenFile);
     const payload = Buffer.from(JSON.stringify(body));
     return new Promise((resolve, reject) => {
@@ -70,7 +85,7 @@ export class HubClient {
           method,
           path: route,
           headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'content-length': payload.length, connection: 'close' },
-          timeout: this.opts.timeoutMs ?? 30_000,
+          timeout,
         },
         (res) => {
           let text = '';
@@ -78,7 +93,7 @@ export class HubClient {
           res.on('data', (chunk: string) => {
             if (text.length < ANSWER_LIMIT) text += chunk.slice(0, ANSWER_LIMIT - text.length);
           });
-          res.on('end', () => resolve({ status: res.statusCode ?? 0, code: errorCode(text) }));
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, text }));
           res.on('error', reject);
         },
       );
@@ -123,6 +138,19 @@ function errorCode(text: string): string {
   } catch {
     return '';
   }
+}
+
+/** The hub's answer to an admin command, checked as anything another program sends. */
+function adminAnswer(text: string): { code: number; out: string[]; err: string[] } | null {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const { code, out, err } = (raw ?? {}) as Record<string, unknown>;
+  const lines = (v: unknown): v is string[] => Array.isArray(v) && v.every((line) => typeof line === 'string');
+  return Number.isInteger(code) && lines(out) && lines(err) ? { code: code as number, out, err } : null;
 }
 
 export function backoffDelay(attempt: number, minMs: number, maxMs: number): number {

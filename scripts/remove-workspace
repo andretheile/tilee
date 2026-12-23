@@ -158,7 +158,7 @@ fi
 # Revoke the token, so that it stops working wherever a copy of it is.
 revoke_token() {
   local output status=0
-  output="$(docker exec "$HUB_CONTAINER" node hub/dist/admin.js revoke-token "$handle" 2>&1)" || status=$?
+  output="$(hub_admin revoke-token "$handle" 2>&1)" || status=$?
   if [[ $status -eq 0 ]]; then
     echo "Revoked the workspace token"
     return 0
@@ -177,7 +177,7 @@ elif container_running "$HUB_CONTAINER"; then
 else
   revoked=0
   echo "The hub ($HUB_CONTAINER) is not running, so the workspace token was not revoked." >&2
-  echo "Revoke it later with: docker exec $HUB_CONTAINER node hub/dist/admin.js revoke-token $handle" >&2
+  echo "Revoke it later with: $(hub_admin_by_hand revoke-token "$handle")" >&2
 fi
 
 if network_exists "$NETWORK"; then
