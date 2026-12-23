@@ -37,7 +37,6 @@ import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { ANSWER_MAX, attachmentsOf, MESSAGES_KEPT, saidsOf, suggestionOf, suggestionsOf, withoutContents } from './chat.ts';
-import { transaction } from './sqlite-db.ts';
 import { cleanTileChatTitle, removedTopicName } from './tile-chats.ts';
 import { USER_ID_PATTERN } from './config.ts';
 import { ModelSettings } from './models.ts';
@@ -457,13 +456,13 @@ export function validateAccountArchive(raw: unknown): HubAccountArchive {
  * sign-in that counts only with `withLogins`. What it writes, an import of it takes: it is held to the
  * same schema before it is given out.
  */
-export function exportAccountArchive(
+export async function exportAccountArchive(
   db: DatabaseSync,
   store: DataStore,
   dataDir: string,
   account: string,
   options: { withTokens: boolean; withLogins: boolean; now?: () => number },
-): { archive: HubAccountArchiveInput; checked: HubAccountArchive } {
+): Promise<{ archive: HubAccountArchiveInput; checked: HubAccountArchive }> {
   const user = db.prepare('SELECT id, timezone, language, kind, workspace_mode, board_handover, created_at FROM users WHERE id = ?').get(account) as
     | { id: string; timezone: string | null; language: string | null; kind: string; workspace_mode: string; board_handover: string | null; created_at: string }
     | undefined;
@@ -471,7 +470,7 @@ export function exportAccountArchive(
   refuseOtherKinds(user.workspace_mode, HANDOVER_WAITS.test(user.board_handover ?? ''), account);
   const now = options.now ?? Date.now;
 
-  const widgets = store.exportUserData(account);
+  const widgets = await store.exportUserData(account);
   const routines = db
     .prepare(
       `SELECT id, title, prompt, schedule, enabled, quiet, next_run, last_run, created_at, widget, writes, wants_writes, orphaned,
@@ -714,7 +713,7 @@ interface ArchiveTarget {
   dataLimitBytes: number;
 }
 
-export function archiveTarget(db: DatabaseSync, store: DataStore, dataDir: string, account: string): ArchiveTarget {
+export async function archiveTarget(db: DatabaseSync, store: DataStore, dataDir: string, account: string): Promise<ArchiveTarget> {
   const row = db.prepare('SELECT kind, workspace_mode, board_handover FROM users WHERE id = ?').get(account) as { kind: string; workspace_mode: string; board_handover: string | null } | undefined;
   const mode = row ? (row.workspace_mode === 'hub' || row.workspace_mode === 'byo' ? row.workspace_mode : 'provisioned') : null;
   return {
@@ -724,7 +723,7 @@ export function archiveTarget(db: DatabaseSync, store: DataStore, dataDir: strin
     workspaceMode: mode,
     handover: row !== undefined && HANDOVER_WAITS.test(row.board_handover ?? ''),
     kept: row ? keptOnServer(db, account) : { givenFiles: 0, tilePeople: 0, projects: 0, projectSettings: 0 },
-    hubContent: row !== undefined && accountHasHubContent(db, store, account),
+    hubContent: row !== undefined && (await accountHasHubContent(db, store, account)),
     server: serverId(dataDir),
     dataLimitBytes: store.limitBytes,
   };
@@ -754,8 +753,8 @@ export function keptOnServer(db: DatabaseSync, account: string): { givenFiles: n
 }
 
 /** Whether `account` has rows that an import would replace. */
-function accountHasHubContent(db: DatabaseSync, store: DataStore, account: string): boolean {
-  if (store.hasUserData(account)) return true;
+async function accountHasHubContent(db: DatabaseSync, store: DataStore, account: string): Promise<boolean> {
+  if (await store.hasUserData(account)) return true;
   const tables: [string, string][] = [
     // What a move with --replace removes (keptOnServer): given files and a tile's people and origins.
     ['given_files', 'user_id'],
@@ -852,16 +851,16 @@ interface Item {
  * account (it exists, its kind is built, it has nothing that would be replaced unless `replace`),
  * the data limit, and whether it is a restore. Throws with what stops it.
  */
-export function planAccountImport(
+export async function planAccountImport(
   db: DatabaseSync,
   store: DataStore,
   dataDir: string,
   account: string,
   raw: unknown,
   options: { replace: boolean; evidence?: ArchiveEvidence },
-): { archive: HubAccountArchive; plan: ImportPlan; leftOut: Item[]; broughtBack: Item[] } {
+): Promise<{ archive: HubAccountArchive; plan: ImportPlan; leftOut: Item[]; broughtBack: Item[] }> {
   const archive = validateAccountArchive(raw);
-  const target = archiveTarget(db, store, dataDir, account);
+  const target = await archiveTarget(db, store, dataDir, account);
   if (!target.exists) throw new Error(`there is no account "${account}" on this server; it must exist before its workspace is imported`);
   refuseOtherKinds(target.workspaceMode ?? 'provisioned', target.handover, account);
   if (target.hubContent && !options.replace) throw new Error(`"${account}" has data on this hub that the import would replace; give --replace to replace it`);
@@ -1067,6 +1066,22 @@ function storedChat(m: HubAccountArchive['chat']['messages'][number]) {
   };
 }
 
+/**
+ * A transaction that waits for another file inside it: only for a process that does nothing else with
+ * this connection meanwhile, as the admin CLI's.
+ */
+async function wholeOrNothing<T>(db: DatabaseSync, fn: () => Promise<T>): Promise<T> {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = await fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
 interface ImportAccountResult {
   plan: ImportPlan;
   /** Widgets whose data the imported workspace's runner wrote meanwhile, kept over the archive's. */
@@ -1078,24 +1093,23 @@ interface ImportAccountResult {
  * written in one transaction, only for `account`. `keepSince`: rows of stored data written since
  * then are kept over the archive's (the imported workspace's own runner started before this).
  */
-export function importAccountArchive(
+export async function importAccountArchive(
   db: DatabaseSync,
   store: DataStore,
   dataDir: string,
   account: string,
   raw: unknown,
   options: { replace: boolean; keepSince?: string | null; now?: () => number; evidence?: ArchiveEvidence },
-): ImportAccountResult {
-  const { archive: a, plan, leftOut, broughtBack } = planAccountImport(db, store, dataDir, account, raw, options);
+): Promise<ImportAccountResult> {
+  const { archive: a, plan, leftOut, broughtBack } = await planAccountImport(db, store, dataDir, account, raw, options);
   const restore = plan.restore;
   // What the import saw, not what the archive says: tokens, sessions and sign-ins only from an encrypted one.
   const withTokens = a.withTokens && plan.encrypted;
   const withLogins = a.withLogins && plan.encrypted;
   const now = new Date((options.now ?? Date.now)()).toISOString();
-  let keptNewer: string[] = [];
   let givenGone: string[] = [];
 
-  transaction(db, () => {
+  const keptNewer = await wholeOrNothing(db, async () => {
     // What stays on this server with the account and is in no archive (keptOnServer): a restore finds
     // it where it was. A move puts another workspace's board in place of the account's, so that the
     // files and pictures the replaced workspace gave and its tiles' people, answers, marks
@@ -1287,7 +1301,8 @@ export function importAccountArchive(
 
     // The stored data last: its own file, its own transaction, within the data limit. Should it
     // fail, the transaction above is rolled back with it.
-    keptNewer = store.importUserData(account, { widgets: a.widgetData, nowZone: a.nowZone }, options.keepSince ?? null).kept;
+    const { kept } = await store.importUserData(account, { widgets: a.widgetData, nowZone: a.nowZone }, options.keepSince ?? null);
+    return kept;
   });
   // Their bytes, once the rows are gone for good.
   for (const id of givenGone) {

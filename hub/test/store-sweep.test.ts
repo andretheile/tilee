@@ -16,7 +16,7 @@ let now: number;
 
 const open = () => new DataStore(dir, { now: () => now });
 const write = (user: string, by: string, n: number) =>
-  store.write(user, 'list', JSON.stringify({ n }), { by, writer: { kind: 'person', person: by, run: null, dataVersion: 1 }, allowed: () => true });
+  store.write(user, 'list', JSON.stringify({ n }), { by, writer: { kind: 'person', person: by, run: null, dataVersion: 1 } });
 /** How many earlier contents the account's file holds, also past their days. */
 const kept = (user: string) => {
   const db = new DatabaseSync(store.pathFor(user), { readOnly: true });
@@ -33,47 +33,32 @@ beforeEach(async () => {
   store = open();
   // Everybody has one earlier contents; Ann and Cleo show a note to somebody. No file stays open.
   for (const user of PEOPLE) {
-    write(user, 'quentin', 1);
-    write(user, user, 2);
+    await write(user, 'quentin', 1);
+    await write(user, user, 2);
   }
-  for (const user of ['ann', 'cleo']) store.setShownCopies(user, [{ entry: 'f-train001', sha: 'a'.repeat(64), set: null, page: 'p-lindau01', words: '{}' }], [`f-train001 ${'a'.repeat(64)}`]);
-  store.close();
+  for (const user of ['ann', 'cleo']) await store.setShownCopies(user, [{ entry: 'f-train001', sha: 'a'.repeat(64), set: null, page: 'p-lindau01', words: '{}' }], [`f-train001 ${'a'.repeat(64)}`]);
+  await store.close();
   store = open();
 });
 afterEach(() => store.close());
 afterAll(removeTempDirs);
 
 it('one pass takes what is past its days from every file, and names the accounts that show notes', async () => {
-  const showing: string[] = [];
-  expect(await store.sweep((user) => showing.push(user))).toBe(0);
-  expect(showing.sort()).toEqual(['ann', 'cleo']);
+  const { gone, showing } = await store.sweep();
+  expect([gone, showing.sort()]).toEqual([0, ['ann', 'cleo']]);
   now += EARLIER_CONTENTS_DAYS * 24 * 60 * 60_000;
   expect(PEOPLE.map(kept)).toEqual([1, 1, 1, 1]);
-  expect(await store.sweep()).toBe(4);
-  expect(PEOPLE.map(kept)).toEqual([0, 0, 0, 0]);
-});
-
-it('an account whose copies cannot be looked after keeps no other from its turn, and the error is heard of', async () => {
-  now += EARLIER_CONTENTS_DAYS * 24 * 60 * 60_000;
-  const showing: string[] = [];
-  const pass = store.sweep((user) => {
-    showing.push(user);
-    throw new Error(`${user} is ill`);
-  });
-  await expect(pass).rejects.toThrow('is ill');
-  expect(showing.sort()).toEqual(['ann', 'cleo']);
+  expect((await store.sweep()).gone).toBe(4);
   expect(PEOPLE.map(kept)).toEqual([0, 0, 0, 0]);
 });
 
 it('a store that is closed meanwhile ends the pass, and not the walk of a deletion, which must be a whole one', async () => {
-  const told: string[] = [];
-  await store.sweep((user) => {
-    told.push(user);
-    store.close();
-  });
-  expect(told).toHaveLength(1);
+  now += EARLIER_CONTENTS_DAYS * 24 * 60 * 60_000;
+  const pass = store.sweep();
+  await store.close();
+  expect((await pass).gone).toBeLessThan(PEOPLE.length);
   store = open();
   const forgetting = store.forgetWriter('quentin', [], true);
-  store.close();
+  await store.close();
   expect((await forgetting).changed).toBe(PEOPLE.length);
 });

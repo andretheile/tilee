@@ -69,13 +69,13 @@ async function write<T>(ctx: HubContext, who: ItemWriter, tile: ItemTile, next: 
     // Before anything is said about the contents.
     const refused = await rightNow(ctx, value);
     if (refused) return { ok: false, reason: refused };
-    const stored = ctx.store.get(tile.owner, tile.widget);
+    const stored = await ctx.store.get(tile.owner, tile.widget);
     if (!stored) return { ok: false, reason: 'gone' };
     const change = next(JSON.parse(stored.json) as unknown);
     if (typeof change === 'string') return { ok: false, reason: change };
     const written = await writeWithout(ctx, { ...value, base: stored.updatedAt }, change.data);
     if (written.ok) return { ok: true, updatedAt: written.updatedAt, result: change.result };
-    if (written.reason === 'refused') return { ok: false, reason: written.refusal ?? 'not_shared' };
+    if (written.reason === 'refused') return { ok: false, reason: written.refusal };
     if (written.reason !== 'changed') return { ok: false, reason: written.reason };
   }
   return { ok: false, reason: 'busy' };

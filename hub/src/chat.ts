@@ -77,6 +77,7 @@ import {
   type RunStatus,
   runAgentLabel,
 } from './shared/types.ts';
+import type { RunChanges } from './store.ts';
 import type { RunNotes, TriggerHub, TriggerRecord } from './triggers.ts';
 
 export const CHAT_TEXT_MAX = 8000;
@@ -333,8 +334,6 @@ interface ChatHubOptions {
   onSettings?(user: string): void;
   /** Whether the user's widget is in this server's gallery now (an entry of theirs that no administrator removed). */
   offered?(user: string, widget: string): boolean;
-  /** What the run changed in the contents of `tile`, a tile of the user's or `@owner/name`; null when nothing is kept of it. */
-  contentsChanged?(user: string, tile: string, run: string): { changes: DataChanges | null } | null;
   /** How many routines the run proposed or changed that still wait for the user. */
   proposals?(user: string, run: string): number;
   /** Whether the user allowed this routine: a routine's run starts only then. */
@@ -1675,16 +1674,18 @@ export class ChatHub {
   }
 
   /**
-   * A run changed the contents of `tile` (data-write.ts): remembered with the run until it ends, when
-   * its answer says what changed. The first ANSWER_TILES_MAX tiles count.
+   * A run wrote the contents of `tile`, a tile of the user's or `@owner/name` (data-write.ts): what it
+   * changed there so far is remembered with the run, and its answer says it; null when nothing is kept
+   * of it. The first ANSWER_TILES_MAX tiles count.
    */
-  wroteContents(user: string, id: string, tile: string): void {
+  wroteContents(user: string, id: string, tile: string, changed: RunChanges | null): void {
     const row = this.#run(user, id);
     if (!row || row.status !== 'running') return;
     const parts = answerPartsOf(row.offers);
-    const contents = parts.contents ?? [];
-    if (contents.length >= ANSWER_TILES_MAX || contents.some((c) => c.tile === tile)) return;
-    this.#db.prepare('UPDATE chat_runs SET offers = ? WHERE id = ? AND user_id = ?').run(answerPartsJson({ ...parts, contents: [...contents, { tile, changes: null }] }), id, user);
+    const contents = new Map((parts.contents ?? []).map((c) => [c.tile, c]));
+    if (!changed) contents.delete(tile);
+    else if (contents.has(tile) || contents.size < ANSWER_TILES_MAX) contents.set(tile, { tile, changes: changed.changes });
+    this.#db.prepare('UPDATE chat_runs SET offers = ? WHERE id = ? AND user_id = ?').run(answerPartsJson({ ...parts, contents: [...contents.values()] }), id, user);
   }
 
   /**
@@ -1853,16 +1854,7 @@ export class ChatHub {
     // however it ended: the person reads what their assistant follows now.
     const playbooks = row.conversation === 'builder' ? (extra.playbooks ?? []).slice(0, ANSWER_TILES_MAX) : [];
     // What it changed in tiles, however it ended: that is when a person wants it back most.
-    const contents = (under.contents ?? []).flatMap(({ tile }) => {
-      try {
-        const kept = this.#options.contentsChanged?.(user, tile, id);
-        return kept ? [{ tile, changes: changesOf(kept.changes) }] : [];
-      } catch (error) {
-        // A tile's data that cannot be read now keeps no run from ending.
-        this.#options.log?.(`the changes of run ${id} could not be read: ${(error as Error).message}`);
-        return [];
-      }
-    });
+    const contents = under.contents ?? [];
     const parts = {
       ...(offers ? { offers } : {}),
       ...(copies.length ? { prepared: copies } : {}),

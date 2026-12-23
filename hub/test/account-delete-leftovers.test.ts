@@ -257,12 +257,12 @@ describe('a checkpoint that a reader holds back never holds the hub', () => {
 
 describe('the data files of other accounts hold the deleted handle no more', () => {
   /** quintessa writes rosa's data: some rows twice (a longer first version, freed), one that rosa writes over later. */
-  const written = (w: MailWorld) => {
+  const written = async (w: MailWorld) => {
     const store = w.hub.context.store;
-    for (let i = 0; i < 5; i++) expect(store.write('rosa', `todo${i}`, JSON.stringify({ item: i, note: 'a first, much longer version of the item'.repeat(i + 1) }), { by: 'quintessa', allowed: () => true }).ok).toBe(true);
-    for (let i = 0; i < 5; i++) expect(store.write('rosa', `todo${i}`, JSON.stringify({ item: i }), { by: 'quintessa', allowed: () => true }).ok).toBe(true);
-    expect(store.write('rosa', 'todo4', JSON.stringify({ item: 4, mine: true }), { by: 'rosa', allowed: () => true }).ok).toBe(true);
-    expect(store.get('rosa', 'todo0')?.by).toBe('quintessa');
+    for (let i = 0; i < 5; i++) expect((await store.write('rosa', `todo${i}`, JSON.stringify({ item: i, note: 'a first, much longer version of the item'.repeat(i + 1) }), { by: 'quintessa' })).ok).toBe(true);
+    for (let i = 0; i < 5; i++) expect((await store.write('rosa', `todo${i}`, JSON.stringify({ item: i }), { by: 'quintessa' })).ok).toBe(true);
+    expect((await store.write('rosa', 'todo4', JSON.stringify({ item: 4, mine: true }), { by: 'rosa' })).ok).toBe(true);
+    expect((await store.get('rosa', 'todo0'))?.by).toBe('quintessa');
   };
 
   it('rosa\'s data.sqlite, -wal and -shm hold "quintessa" nowhere once the deletion is done, also not in the bytes her earlier rows left; her data stays', async () => {
@@ -272,19 +272,19 @@ describe('the data files of other accounts hold the deleted handle no more', () 
     await w.person('quintessa', 'quintessa@example.org');
     await w.person('rosa', 'rosa@example.org');
     w.session('quintessa');
-    written(w);
+    await written(w);
     expect(rawBytes(w.dataDir, dataFiles('rosa'), ['quintessa']).length).toBeGreaterThan(0);
     expect((await w.api('DELETE', '/api/me', { as: 'quintessa', body: { password: PASSWORD, handle: 'quintessa' } })).status).toBe(202);
     await server.deletions.settled();
     await w.settle();
     await waitFor(() => (w.log.includes(CHECKPOINTED) ? true : undefined), 10_000);
     const store = w.hub.context.store;
-    expect(store.get('rosa', 'todo0')).toMatchObject({ json: JSON.stringify({ item: 0 }), by: null });
-    expect(store.get('rosa', 'todo4')).toMatchObject({ json: JSON.stringify({ item: 4, mine: true }), by: 'rosa' });
+    expect(await store.get('rosa', 'todo0')).toMatchObject({ json: JSON.stringify({ item: 0 }), by: null });
+    expect(await store.get('rosa', 'todo4')).toMatchObject({ json: JSON.stringify({ item: 4, mine: true }), by: 'rosa' });
     expect(rawBytes(w.dataDir, dataFiles('rosa'), ['quintessa'])).toEqual([]);
     // Her file still takes writes.
-    expect(store.write('rosa', 'todo5', '{"later":true}', { by: 'rosa', allowed: () => true }).ok).toBe(true);
-    expect(store.get('rosa', 'todo5')?.json).toBe('{"later":true}');
+    expect((await store.write('rosa', 'todo5', '{"later":true}', { by: 'rosa' })).ok).toBe(true);
+    expect((await store.get('rosa', 'todo5'))?.json).toBe('{"later":true}');
   }, 30_000);
 
   it('a file that another connection holds is tried again with the log, and scrubbed once it is let go', async () => {
@@ -294,7 +294,7 @@ describe('the data files of other accounts hold the deleted handle no more', () 
     await w.person('quintessa', 'quintessa@example.org');
     await w.person('rosa', 'rosa@example.org');
     w.session('quintessa');
-    written(w);
+    await written(w);
     // Another process reads rosa's file and keeps its snapshot.
     const reader = new DatabaseSync(path.join(w.dataDir, 'users', 'rosa', 'data.sqlite'), { readOnly: true });
     reader.exec('BEGIN');
@@ -304,7 +304,7 @@ describe('the data files of other accounts hold the deleted handle no more', () 
       await server.deletions.settled();
       await new Promise((resolve) => setTimeout(resolve, 500));
       // Her rows name nobody at once; the bytes wait for the reader.
-      expect(w.hub.context.store.get('rosa', 'todo0')?.by).toBeNull();
+      expect((await w.hub.context.store.get('rosa', 'todo0'))?.by).toBeNull();
     } finally {
       reader.exec('COMMIT');
       reader.close();
@@ -320,7 +320,7 @@ describe('the data files of other accounts hold the deleted handle no more', () 
     await w.person('quintessa', 'quintessa@example.org');
     await w.person('rosa', 'rosa@example.org');
     await w.person('zed', 'zed@example.org');
-    written(w);
+    await written(w);
     const reader = new DatabaseSync(path.join(w.dataDir, 'users', 'rosa', 'data.sqlite'), { readOnly: true });
     reader.exec('BEGIN');
     reader.prepare('SELECT COUNT(*) FROM widget_data').get();

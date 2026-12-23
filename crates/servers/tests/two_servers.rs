@@ -573,11 +573,10 @@ fn a_stranger_who_has_the_name_now_gets_nothing_until_an_administrator_says_so()
 
 #[test]
 fn a_stranger_who_has_the_name_now_is_noticed_before_anything_is_said_to_them() {
-    // Whoever shares sees who answers at that name now, however well the server was known a minute ago.
+    // Whoever shares sees who answers at that name now, however well the server was known until then.
     let mut net = Net::pair();
     net.shared();
     net.add("mira.example", &["mira"], None);
-    net.later(MINUTE);
     assert_eq!(net.propose("andi@tilee.app", "plans", "mira@mira.example"), Err(No::Server(Trouble::Doubted)));
 
     // An offer that found nobody there does not go to the next one who has the name.
@@ -765,11 +764,6 @@ fn a_card_is_asked_for_once_a_day_and_when_somebody_shares() {
     net.later(DAY);
     net.looks();
     assert_eq!(net.cards.get(), 4);
-    for _ in 0..5 {
-        net.propose("andi@tilee.app", "plans", "mira@mira.example").unwrap();
-    }
-    assert_eq!(net.cards.get(), 4);
-    net.later(MINUTE);
     net.propose("andi@tilee.app", "plans", "mira@mira.example").unwrap();
     assert_eq!(net.cards.get(), 5);
 }

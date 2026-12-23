@@ -64,7 +64,7 @@ export interface Servers {
   /** What is to be sent now, and in how many milliseconds there may be more. How each went is said by sent(). */
   due(): Promise<{ sendings: ServerSending[]; wait: number | null }>;
   sent(id: string, answer: ServerAnswer | null): Promise<ServerNews[]>;
-  /** The request for a server's card, before somebody shares with a person there; null when it was just read. */
+  /** The request for a server's card, before somebody shares with a person there; null for one that nobody shares with. */
   meet(server: string): Promise<ServerSending | null>;
   /** How a server stands; null while nothing is exchanged with it. */
   standing(server: string): Promise<ServerStanding | null>;

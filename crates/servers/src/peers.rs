@@ -9,7 +9,7 @@ use crate::name::ServerName;
 use crate::outbox::Sending;
 use crate::signed::{To, answer_holds};
 use crate::standing::{Build, Standing, standing};
-use crate::{Answer, DAY, MINUTE, Millis, News, Result, Servers};
+use crate::{Answer, DAY, Millis, News, Result, Servers};
 
 /// A card is read anew after this long, for a new key or another build.
 pub(crate) const CARD_COUNTS_FOR: Millis = DAY;
@@ -98,12 +98,10 @@ impl Servers {
         Ok(self.takes_part(server)?.ok())
     }
 
-    /// The question for a server's card, for somebody who is about to share with a person there: whoever
-    /// answers at that name now is who it is, unless that was asked a moment ago.
+    /// The question for a server's card, for somebody who is about to share with a person there: they are to
+    /// see who answers at that name now, however well it is known.
     pub fn meet(&mut self, server: &ServerName) -> Result<Option<Sending>> {
-        let now = self.now();
-        let fresh = self.peer(server)?.is_some_and(|peer| (peer.card_at..peer.card_at + MINUTE).contains(&now));
-        let ask = !fresh && *server != self.name && !self.changed() && !self.blocked(server)?;
+        let ask = *server != self.name && !self.changed() && !self.blocked(server)?;
         Ok(ask.then(|| self.ask_card(server)))
     }
 

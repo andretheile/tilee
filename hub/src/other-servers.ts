@@ -196,7 +196,7 @@ export class OtherServers {
     const found = published.snapshot.widgets[widget];
     const html = published.html.get(widget);
     if (!travels(found?.manifest) || html === undefined) return { fact: 'gone' };
-    const stored = this.#ctx.store.get(owner, widget);
+    const stored = await this.#ctx.store.get(owner, widget);
     const data = stored ? { version: stored.updatedAt, at: stored.updatedAt, value: stored.json } : { version: NO_DATA, at: null, value: 'null' };
     return {
       fact: 'tile',

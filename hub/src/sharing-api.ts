@@ -47,7 +47,6 @@ import {
   type Audience,
   type ListsResponse,
   type MemberOf,
-  type PutDataResponse,
   type ShareAccess,
   type ShareLogEntry,
   type SharedResponse,
@@ -453,7 +452,7 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
     const target = await sharedWidget(ctx, c.get('user'), c.req.param('owner') ?? '', c.req.param('widget') ?? '');
     // One answer for every reason: not shared, no such user or widget, not published, your own.
     if (!target) return notShared(c);
-    return c.json(dataBody(ctx, ctx.store.get(target.owner.id, target.name), target.named, { owner: target.owner.id, widget: target.name }));
+    return c.json(dataBody(ctx, await ctx.store.get(target.owner.id, target.name), target.named, { owner: target.owner.id, widget: target.name }));
   });
 
   // An editor changes the data, as the owner does in their browser. A person with a session gets here,
@@ -469,8 +468,8 @@ export function registerSharingRoutes(app: Hono<Env>, ctx: HubContext, workspace
     if (base instanceof Response) return base;
     const written = await writeData(ctx, c, { ...write, writer: writerOfRequest(c), base });
     if (written instanceof Response) return written;
-    lookedToo(ctx, c, widgetRef(write.owner, write.widget), written.updatedAt);
-    return c.json(written satisfies PutDataResponse);
+    lookedToo(ctx, c, widgetRef(write.owner, write.widget), written.answer.updatedAt);
+    return c.json(written.answer);
   });
 
   // The user no longer wants what this person shares with them one by one (a list is left at

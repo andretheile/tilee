@@ -269,7 +269,7 @@ export function registerProjectRoutes(app: Hono<Env>, ctx: HubContext): void {
       if (!REQUEST_ID.test(id)) return apiError(c, 404, 'not_found', 'There is no such request being carried out.');
       const body = await readBody(c, doneSchema);
       if (body instanceof Response) return body;
-      if (!server.projects.done(c.get('user'), id, body.ok, body.message)) return apiError(c, 404, 'not_found', 'There is no such request being carried out.');
+      if (!(await server.projects.done(c.get('user'), id, body.ok, body.message))) return apiError(c, 404, 'not_found', 'There is no such request being carried out.');
       return c.json({ ok: true });
     },
   );

@@ -196,7 +196,7 @@ describe('it never leaves the board', () => {
     expect(JSON.stringify(known).replaceAll('memory', 'nothing')).toBe(JSON.stringify(never));
     const written = await tool('write_tile_data', { tile: 'memory', data: { text: NOTE }, base: null });
     expect(written.isError).toBe(true);
-    expect(world.hub.context.store.get('alice', 'memory')).toBeNull();
+    expect(await world.hub.context.store.get('alice', 'memory')).toBeNull();
   });
 });
 
@@ -211,7 +211,7 @@ describe('putting it on the board', () => {
     const page = await world.shell('alice');
     expect(code(await add())).toEqual([409, 'workspace_offline']);
     const runner = await world.runner('alice', 'folders, notes, memory');
-    world.hub.context.store.set('alice', 'memory', JSON.stringify({ text: 'kept from an old tile' }));
+    await world.hub.context.store.write('alice', 'memory', JSON.stringify({ text: 'kept from an old tile' }));
     const sent = await add();
     expect(sent.status, sent.text).toBe(202);
     const trigger = (await runner.waitFor((e) => e.event === 'trigger')).data as Record<string, unknown>;

@@ -24,7 +24,7 @@ describe('the scrub writes only a small file anew, and a write meanwhile waits l
    * rosa's data file filled to about `bytes`, its log written back into it, and every third row written
    * over shorter by `writer`, so that space is freed.
    */
-  const filled = (store: DataStore, dir: string, bytes: number, writer: string) => {
+  const filled = async (store: DataStore, dir: string, bytes: number, writer: string) => {
     const value = JSON.stringify({ s: 'x'.repeat(200 * 1024) });
     const file = path.join(dir, 'users', 'rosa', 'data.sqlite');
     const checkpoint = () => {
@@ -38,11 +38,11 @@ describe('the scrub writes only a small file anew, and a write meanwhile waits l
     };
     let i = 0;
     for (;;) {
-      for (let k = 0; k < 4; k++, i++) expect(store.write('rosa', `w${i}`, value, { by: 'rosa', allowed: () => true }).ok).toBe(true);
+      for (let k = 0; k < 4; k++, i++) expect((await store.write('rosa', `w${i}`, value, { by: 'rosa' })).ok).toBe(true);
       checkpoint();
       if (fs.statSync(file).size >= bytes) break;
     }
-    for (let j = 0; j < i; j += 3) expect(store.write('rosa', `w${j}`, '{"short":1}', { by: writer, allowed: () => true }).ok).toBe(true);
+    for (let j = 0; j < i; j += 3) expect((await store.write('rosa', `w${j}`, '{"short":1}', { by: writer })).ok).toBe(true);
     checkpoint();
     return { file, size: () => fs.statSync(file).size };
   };
@@ -57,7 +57,7 @@ describe('the scrub writes only a small file anew, and a write meanwhile waits l
       let overlapped = 0;
       for (let attempt = 0; attempt < 10; attempt++) {
         // Filled anew each time: a scrub that ran shrank it.
-        const { file, size } = filled(store, dir, SCRUB_VACUUM_MAX_BYTES - 1024 * 1024, 'rosa');
+        const { file, size } = await filled(store, dir, SCRUB_VACUUM_MAX_BYTES - 1024 * 1024, 'rosa');
         expect(size()).toBeLessThanOrEqual(SCRUB_VACUUM_MAX_BYTES);
         let answeredAt = 0;
         const scrub = scrubFile(file, running).then((answer) => {
@@ -67,7 +67,7 @@ describe('the scrub writes only a small file anew, and a write meanwhile waits l
         // The thread starts and opens the file; the write comes at a different moment each time.
         await new Promise((resolve) => setTimeout(resolve, 4 + attempt * 4));
         const at = performance.now();
-        expect(store.write('rosa', 'todo', `{"n":${attempt}}`, { by: 'rosa', allowed: () => true }).ok).toBe(true);
+        expect((await store.write('rosa', 'todo', `{"n":${attempt}}`, { by: 'rosa' })).ok).toBe(true);
         waits.push(performance.now() - at);
         const answer = await scrub;
         if (answer === 'done' && answeredAt > at) overlapped++;
@@ -75,7 +75,7 @@ describe('the scrub writes only a small file anew, and a write meanwhile waits l
       expect(overlapped).toBeGreaterThan(0);
       expect(Math.max(...waits)).toBeLessThan(250);
     } finally {
-      store.close();
+      await store.close();
     }
   }, 120_000);
 
@@ -85,7 +85,7 @@ describe('the scrub writes only a small file anew, and a write meanwhile waits l
     const server = w.hub.context.server!;
     await w.person('quintessa', 'quintessa@example.org');
     await w.person('rosa', 'rosa@example.org');
-    const { file, size } = filled(w.hub.context.store, w.dataDir, SCRUB_VACUUM_MAX_BYTES * 1.5, 'quintessa');
+    const { file, size } = await filled(w.hub.context.store, w.dataDir, SCRUB_VACUUM_MAX_BYTES * 1.5, 'quintessa');
     expect(size()).toBeGreaterThan(SCRUB_VACUUM_MAX_BYTES);
     w.session('quintessa');
     expect((await w.api('DELETE', '/api/me', { as: 'quintessa', body: { password: PASSWORD, handle: 'quintessa' } })).status).toBe(202);

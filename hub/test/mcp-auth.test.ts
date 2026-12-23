@@ -180,7 +180,7 @@ describe('an app\'s call', () => {
     const res = await call(a, 'PUT', '/api/data/todo?base=', { a: 1 });
     expect(res.status).toBe(401);
     expect(res.body.error.code).toBe('invalid_token');
-    expect(world.hub.context.store.get('alice', 'todo')).toBeNull();
+    expect(await world.hub.context.store.get('alice', 'todo')).toBeNull();
 
     server().db.prepare('UPDATE users SET suspended_at = ? WHERE id = ?').run(new Date().toISOString(), 'alice');
     expect((await call(act(), 'GET', '/api/data/todo')).status).toBe(401);
@@ -284,7 +284,7 @@ describe('Rule R, while a run of a page account the person manages is going', ()
         expect(res.body.error.code).toBe('held_by_run');
         expect(res.body.error.message).toContain('page account you manage');
       }
-      expect(world.hub.context.store.get('alice', 'todo')).toBeNull();
+      expect(await world.hub.context.store.get('alice', 'todo')).toBeNull();
     };
     clubRun();
     expect(server().chat.runningRuns('club')).toHaveLength(1);

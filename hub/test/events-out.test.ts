@@ -300,14 +300,9 @@ describe('what is told', () => {
     ]);
     evil.key = makeKey();
     await publish(mira, 'mira', { cake: { manifest: { version: 1, title: 'Zitronenkuchen', size: { w: 4, h: 3 } }, html: '<!doctype html><p>Zitronenkuchen</p>' } });
-    const propose = (person = 'eve') => mira.api('POST', '/api/other-servers/given', { as: 'mira', body: { widget: 'cake', person: `${person}@${evil.name}` } });
-    await mira.api('POST', '/api/other-servers/given/confirm', { as: 'mira', body: { code: (await propose()).body.code } });
-    // Its answer is not signed with the key it had, so its card is read again.
-    await waitFor(async () => (await propose('adam')).status !== 201 || undefined);
-    expect(await here()).toEqual([
-      { kind: 'tile.given', account: 'mira', server: evil.name, now: 'offered' },
-      { kind: 'server.doubted', server: evil.name },
-    ]);
+    const refused = await mira.api('POST', '/api/other-servers/given', { as: 'mira', body: { widget: 'cake', person: `eve@${evil.name}` } });
+    expect(refused).toMatchObject({ status: 409, body: { error: { code: 'server_doubted' } } });
+    expect(await here()).toEqual([{ kind: 'server.doubted', server: evil.name }]);
   });
 });
 
