@@ -1,27 +1,50 @@
-# Publishes the workspace image without agent programs (every WITH_<CLI> at 0: it redistributes no
-# vendor's program) to GitHub's registry as ghcr.io/<owner>/tilee-workspace, for x86-64 and arm64
-# under one name: when a version tag v<major>.<minor>.<patch> is pushed, and by hand.
+# Publishes a release: the hub's image and the workspace image without agent programs (every
+# WITH_<CLI> at 0: it redistributes no vendor's program), in GitHub's registry as
+# ghcr.io/<owner>/tilee-hub and ghcr.io/<owner>/tilee-workspace, each for x86-64 and arm64 under one
+# name, signed, with an entry in Sigstore's public log; and on the release's page the checksums of its
+# images and the signed list of every release. docker/README.md, "Official builds", says what a server
+# does with them.
 #
-#   a tag v0.2.0         <version> (0.2.0) and latest
-#   a tag v0.2.0-rc.1    <version> (0.2.0-rc.1) only: latest stays at the last release
+#   a tag v0.6.0         <version> (0.6.0) and latest
+#   a tag v0.6.0-rc.1    <version> (0.6.0-rc.1) only: latest stays at the last release
 #   by hand on a tag     the same as its push
-#   by hand on a branch  sha-<the commit's first 12 characters> only
+#   by hand on a branch  sha-<the commit's first 12 characters> only, and nothing on a release's page: a
+#                        try of this workflow. It is signed too, but as this branch's, which no server
+#                        takes for a release
 #
-# Each architecture is built on a runner of its own (ubuntu-24.04, ubuntu-24.04-arm) and pushed by
-# its digest; the last job puts the two under the tags, with the source, the licence and the
-# description on the index, as each image carries them as labels. The owner is the repository's, in
-# lowercase, as the registry wants it. A package GitHub makes at the first publication is private
-# until its owner makes it public in the package's settings.
+# The order, so that no version has a name before everything it consists of is built and signed:
+# 1. "build": each image, for each architecture on a runner of its own (ubuntu-24.04,
+#    ubuntu-24.04-arm), from the commit alone: no cache of layers is read, which another run could have
+#    written. Pushed by its digest, without a name.
+# 2. "publish": one index per image over its two architectures, first under sha-<commit>, with the
+#    source, the licence and the description; GitHub's attestation (actions/attest) says which workflow
+#    built it from which commit and tag, signed with a certificate that lives for minutes, so there is
+#    no key to keep or lose. Only an index whose attestation checks out gets the version's name, and a
+#    version that has a name keeps its digest for good.
+# 3. "list": the release's checksums.json, and releases.json, the list of every release, made anew from
+#    the checksums.json of each published release whose attestation checks out. A release whose page (or
+#    whose checksums.json) was removed is no longer in the next list.
+# 4. "check": what a server does (scripts/official-build), without signing in, and the hub started.
 #
-# A version tag publishes only when its commit is on main: the first job reads the history and stops
-# the run for a tag on any other commit (a branch nobody reviewed, a commit of a fork), before
-# anything is built. The tags themselves are for the repository's settings to guard: a ruleset for
-# `v*` that lets only its maintainers create one, and nobody move or delete one.
+# The release's page is the one made with the tag (GitHub's page "Draft a new release", which makes the
+# tag). For a tag pushed without one, a draft is made: write its text and publish it. GitHub's "release
+# immutability" must stay off while releases are published before this workflow ran: it would refuse the
+# files.
 #
-# Only the jobs that push have `packages: write`; nothing else is written, no other secret is used.
-# Every action is pinned to a commit, its tag beside it, and BuildKit, the builder's own image, by
-# its digest, its version beside it (docker/README.md, "Raising a version").
-name: Publish the workspace image
+# A version tag publishes only when its commit is on main and package.json names its version: the first
+# job stops the run for a tag on any other commit (a branch nobody reviewed, a commit of a fork), before
+# anything is built. Whoever can make a version tag can still make a release with a workflow of their
+# own, because a tag's run takes the workflow from the tag's commit: the tags are for the repository's
+# settings to guard (docs/deployments.md, "Settings of the repository").
+#
+# Each job has only the rights it needs, and none that signs runs code of the repository; no other
+# secret is used. Every action is pinned to a commit, its tag beside it, and BuildKit, the builder's own
+# image, by its digest, its version beside it (docker/README.md, "Raising a version").
+#
+# One more image is one more `part` here and in "publish", and its name in scripts/official-build. A
+# package GitHub makes at the first publication is private until its owner makes it public in the
+# package's settings; until then "check" fails.
+name: Publish a release
 
 on:
   push:
@@ -37,15 +60,17 @@ concurrency:
 
 jobs:
   names:
-    name: Name and tags
+    name: Name and version
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
     outputs:
-      image: ${{ steps.names.outputs.image }}
+      registry: ${{ steps.names.outputs.registry }}
+      release: ${{ steps.names.outputs.release }}
       version: ${{ steps.names.outputs.version }}
-      tags: ${{ steps.names.outputs.tags }}
+      commit-tag: ${{ steps.names.outputs.commit-tag }}
+      published: ${{ steps.names.outputs.published }}
     steps:
       # The whole history, with every branch, for the question below whether a tag's commit is on main.
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -58,9 +83,10 @@ jobs:
           REF: ${{ github.ref }}
           SHA: ${{ github.sha }}
         run: |
-          image="ghcr.io/${OWNER,,}/tilee-workspace"
-          if [[ "$REF" =~ ^refs/tags/v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?)$ ]]; then
-            version="${BASH_REMATCH[1]}"
+          commit_tag="sha-${SHA:0:12}"
+          if [[ "$REF" =~ ^refs/tags/(v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?))$ ]]; then
+            release="${BASH_REMATCH[1]}"
+            version="${BASH_REMATCH[2]}"
             # A version is what people pull by name, `latest` included: only a commit that is on main
             # becomes one. Without main's history here, nothing is published either.
             if ! git rev-parse --quiet --verify 'refs/remotes/origin/main^{commit}' > /dev/null; then
@@ -71,34 +97,54 @@ jobs:
               echo "::error::$REF is on $SHA, which is not on main: nothing is published. Tag a commit of main."
               exit 1
             fi
-            tags="$image:$version"
-            if [[ "$version" != *-* ]]; then tags="$tags $image:latest"; fi
+            # scripts/official-build fetches the version package.json names.
+            named="$(jq -r .version package.json)"
+            if [[ "$version" != "$named" && "$version" != "$named"-* ]]; then
+              echo "::error::$REF is on a commit whose package.json names version $named: nothing is published."
+              exit 1
+            fi
           elif [[ "$REF" == refs/tags/* ]]; then
-            echo "::error::$REF is no version tag (v<major>.<minor>.<patch>, such as v0.2.0): nothing is published."
+            echo "::error::$REF is no version tag (v<major>.<minor>.<patch>, such as v0.6.0): nothing is published."
             exit 1
           else
-            version="sha-${SHA:0:12}"
-            tags="$image:$version"
+            release=""
+            version="$commit_tag"
           fi
           {
-            echo "image=$image"
+            echo "registry=ghcr.io/${OWNER,,}"
+            echo "release=$release"
             echo "version=$version"
-            echo "tags=$tags"
+            echo "commit-tag=$commit_tag"
+            echo "published=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } >> "$GITHUB_OUTPUT"
-          echo "Publishes $tags"
+          echo "Publishes ${release:-no release, only $commit_tag}"
 
   build:
-    name: Build and push for ${{ matrix.arch }}
+    name: Build the ${{ matrix.part }} for ${{ matrix.arch }}
     needs: names
     strategy:
       fail-fast: true
       matrix:
+        part: [hub, workspace]
+        arch: [amd64, arm64]
         include:
-          - arch: amd64
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
+          - part: hub
+            description: Tilee's hub
+            # What the hub says of its own build (hub/src/own-build.ts): a fork's names the fork.
+            build-args: |
+              REVISION=${{ github.sha }}
+              BUILD_RELEASE=${{ needs.names.outputs.release }}
+              BUILD_SOURCE=${{ github.server_url }}/${{ github.repository }}
+          - part: workspace
+            description: Tilee's workspace, without agent programs
+            build-args: |
+              WITH_CLAUDE=0
+              WITH_CODEX=0
+              WITH_GROK=0
+              WITH_ANTIGRAVITY=0
+              WITH_COPILOT=0
+              WITH_OPENCODE=0
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -119,53 +165,64 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: docker/workspace.Dockerfile
+          file: docker/${{ matrix.part }}.Dockerfile
           platforms: linux/${{ matrix.arch }}
-          build-args: |
-            WITH_CLAUDE=0
-            WITH_CODEX=0
-            WITH_GROK=0
-            WITH_ANTIGRAVITY=0
-            WITH_COPILOT=0
-            WITH_OPENCODE=0
+          build-args: ${{ matrix.build-args }}
           labels: |
-            org.opencontainers.image.title=tilee-workspace
-            org.opencontainers.image.description=Tilee's workspace, without agent programs
+            org.opencontainers.image.title=tilee-${{ matrix.part }}
+            org.opencontainers.image.description=${{ matrix.description }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.licenses=Apache-2.0
             org.opencontainers.image.version=${{ needs.names.outputs.version }}
             org.opencontainers.image.revision=${{ github.sha }}
-          outputs: type=image,name=${{ needs.names.outputs.image }},push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=${{ needs.names.outputs.registry }}/tilee-${{ matrix.part }},push-by-digest=true,name-canonical=true,push=true
+          # The statement of where an image comes from is the attestation of its index, below.
           provenance: false
-          # The layers the checks' builds left, where this run may read them; it writes none.
-          cache-from: type=gha,scope=workspace-${{ matrix.arch }}
+          no-cache: true
       - name: Keep the digest
         env:
+          PART: ${{ matrix.part }}
+          ARCH: ${{ matrix.arch }}
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::No digest from the build"; exit 1; }
           mkdir -p digests
-          touch "digests/${DIGEST#sha256:}"
+          echo "$DIGEST" > "digests/$PART-$ARCH"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: digest-${{ matrix.arch }}
+          name: digest-${{ matrix.part }}-${{ matrix.arch }}
           path: digests/*
           if-no-files-found: error
-          retention-days: 1
+          # For as long as a job that failed after the builds may be run again with the same images.
+          retention-days: 7
 
-  tags:
-    name: One name for both
+  publish:
+    name: Sign and name the ${{ matrix.part }}
     needs: [names, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: hub
+            description: Tilee's hub
+          - part: workspace
+            description: Tilee's workspace, without agent programs
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
+      # For the attestation: the certificate names this workflow, its commit and its tag.
+      id-token: write
+      attestations: write
+    env:
+      PART: ${{ matrix.part }}
+      IMAGE: ${{ needs.names.outputs.registry }}/tilee-${{ matrix.part }}
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: digests
-          pattern: digest-*
+          pattern: digest-${{ matrix.part }}-*
           merge-multiple: true
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -175,20 +232,176 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
-      - name: Tag the two architectures as one
+      - id: index
+        name: One index for the two architectures, under the commit's name
         env:
-          IMAGE: ${{ needs.names.outputs.image }}
-          TAGS: ${{ needs.names.outputs.tags }}
+          COMMIT_TAG: ${{ needs.names.outputs.commit-tag }}
           SOURCE: ${{ github.server_url }}/${{ github.repository }}
+          DESCRIPTION: ${{ matrix.description }}
         run: |
-          digests=(digests/*)
-          [[ "${#digests[@]}" == 2 ]] || { echo "::error::Expected the digests of two architectures, found ${#digests[@]}"; exit 1; }
-          args=()
-          for tag in $TAGS; do args+=(--tag "$tag"); done
-          for file in "${digests[@]}"; do args+=("$IMAGE@sha256:$(basename "$file")"); done
-          docker buildx imagetools create \
+          amd64="$(cat "digests/$PART-amd64")"
+          arm64="$(cat "digests/$PART-arm64")"
+          docker buildx imagetools create --metadata-file index.json --tag "$IMAGE:$COMMIT_TAG" \
             --annotation "index:org.opencontainers.image.source=$SOURCE" \
             --annotation "index:org.opencontainers.image.licenses=Apache-2.0" \
-            --annotation "index:org.opencontainers.image.description=Tilee's workspace, without agent programs" \
-            "${args[@]}"
-          for tag in $TAGS; do docker buildx imagetools inspect "$tag"; done
+            --annotation "index:org.opencontainers.image.description=$DESCRIPTION" \
+            "$IMAGE@$amd64" "$IMAGE@$arm64"
+          digest="$(jq -r '."containerimage.descriptor".digest' index.json)"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::No digest of the index"; exit 1; }
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          mkdir -p images
+          jq -n --arg part "$PART" --arg name "$IMAGE" --arg digest "$digest" --arg amd64 "$amd64" --arg arm64 "$arm64" \
+            '{($part): {name: $name, digest: $digest, platforms: {"linux/amd64": $amd64, "linux/arm64": $arm64}}}' | tee "images/$PART.json"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.index.outputs.digest }}
+          # Beside the image, where a server finds it without asking GitHub's API.
+          push-to-registry: true
+          create-storage-record: false
+      - name: The signature checks out
+        env:
+          DIGEST: ${{ steps.index.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+          SIGNER: ${{ github.workflow_ref }}
+        run: |
+          gh attestation verify "oci://$IMAGE@$DIGEST" --bundle-from-oci --deny-self-hosted-runners \
+            --repo "$GITHUB_REPOSITORY" --signer-workflow "${SIGNER%@*}" --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA"
+      - name: The version's name
+        if: needs.names.outputs.release != ''
+        env:
+          DIGEST: ${{ steps.index.outputs.digest }}
+          VERSION: ${{ needs.names.outputs.version }}
+        run: |
+          # What a version's name stands for never changes. The same digest again is a job run again.
+          if manifest="$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' 2> inspect.log)"; then
+            there="$(jq -r .digest <<< "$manifest")"
+            if [[ "$there" != "$DIGEST" ]]; then
+              echo "::error::$IMAGE:$VERSION is published already, as $there, and stays that: this run built $DIGEST. Publish a new version."
+              exit 1
+            fi
+          elif ! grep -q 'not found' inspect.log; then
+            cat inspect.log
+            echo "::error::Whether $IMAGE:$VERSION is published already cannot be told: it is not named."
+            exit 1
+          fi
+          tags=(--tag "$IMAGE:$VERSION")
+          if [[ "$VERSION" != *-* ]]; then tags+=(--tag "$IMAGE:latest"); fi
+          # The one index as it is: its digest, which is signed, stays.
+          docker buildx imagetools create --metadata-file named.json "${tags[@]}" "$IMAGE@$DIGEST"
+          named="$(jq -r '."containerimage.descriptor".digest' named.json)"
+          [[ "$named" == "$DIGEST" ]] || { echo "::error::$IMAGE:$VERSION became $named, not the signed $DIGEST"; exit 1; }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image-${{ matrix.part }}
+          path: images/*
+          if-no-files-found: error
+          retention-days: 7
+
+  list:
+    name: Checksums and the list of releases
+    needs: [names, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # One at a time, whatever the tag: each makes the list of all releases.
+    concurrency:
+      group: release-list
+      cancel-in-progress: false
+    permissions:
+      # The release's page and its files.
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE: ${{ needs.names.outputs.release }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: images
+          pattern: image-*
+          merge-multiple: true
+      - name: The checksums of this release
+        env:
+          # A try on a branch has no release's name; its files stay in this run.
+          NAME: ${{ needs.names.outputs.release || needs.names.outputs.version }}
+          PUBLISHED: ${{ needs.names.outputs.published }}
+        run: |
+          mkdir -p files
+          jq -s --arg release "$NAME" --arg published "$PUBLISHED" --arg commit "$GITHUB_SHA" \
+            '{release: $release, published: $published, commit: $commit, images: add}' images/*.json | tee files/checksums.json
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: files/checksums.json
+      - name: On the release's page
+        if: needs.names.outputs.release != ''
+        run: |
+          if ! gh release view "$RELEASE" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            prerelease=()
+            if [[ "$RELEASE" == *-* ]]; then prerelease=(--prerelease); fi
+            gh release create "$RELEASE" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Tilee ${RELEASE#v}" --notes '' "${prerelease[@]}"
+            echo "::notice::$RELEASE had no release page: a draft is made. Write its text and publish it."
+          fi
+          gh release upload "$RELEASE" files/checksums.json --repo "$GITHUB_REPOSITORY" --clobber
+      - name: The list of every release
+        env:
+          SIGNER: ${{ github.workflow_ref }}
+        run: |
+          mkdir -p all
+          # This release's own first: its page may still be a draft.
+          cp files/checksums.json all/this.json
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft | not) | select(any(.assets[]; .name == "checksums.json")) | .tag_name' > tags
+          while IFS= read -r tag; do
+            [[ "$tag" != "$RELEASE" ]] || continue
+            [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || { echo "::warning::A release's tag that is no version is left out"; continue; }
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern checksums.json --output "all/$tag.json"
+            # Signed by this workflow for that very tag, and not only by somebody who may change the page.
+            gh attestation verify "all/$tag.json" --deny-self-hosted-runners \
+              --repo "$GITHUB_REPOSITORY" --signer-workflow "${SIGNER%@*}" --source-ref "refs/tags/$tag"
+            jq -e --arg tag "$tag" '.release == $tag' "all/$tag.json" > /dev/null || { echo "::error::The checksums on the page of $tag are another release's"; exit 1; }
+          done < tags
+          jq -s --arg source "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            '{version: 1, source: $source, releases: (sort_by(.published) | reverse)}' all/*.json | tee files/releases.json
+      - id: list
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: files/releases.json
+      - name: The list's signature beside it
+        env:
+          BUNDLE: ${{ steps.list.outputs.bundle-path }}
+        run: |
+          jq -e '.verificationMaterial.tlogEntries | length > 0' "$BUNDLE" > /dev/null || { echo "::error::The signature has no entry in the public log"; exit 1; }
+          cp "$BUNDLE" files/releases.json.sigstore.json
+      - name: The list on the release's page
+        if: needs.names.outputs.release != ''
+        run: gh release upload "$RELEASE" files/releases.json files/releases.json.sigstore.json --repo "$GITHUB_REPOSITORY" --clobber
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-files
+          path: files/*
+          if-no-files-found: error
+
+  check:
+    name: As a server fetches it
+    needs: [names, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      OFFICIAL_BUILD_REPOSITORY: ${{ github.repository }}
+      OFFICIAL_BUILD_SIGNER: ${{ github.workflow_ref }}
+      VERSION: ${{ needs.names.outputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: scripts/official-build get --version "$VERSION" hub workspace
+      - name: The hub starts, and is the official build
+        run: |
+          scripts/up --no-build
+          health="$(curl --fail --silent --max-time 20 http://127.0.0.1:4400/api/health)"
+          echo "$health"
+          [[ "$(jq -r .revision <<< "$health")" == "$GITHUB_SHA" ]] || { echo "::error::The hub names another commit"; exit 1; }
+          scripts/official-build show

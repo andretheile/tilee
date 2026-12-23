@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# The official builds: fetches the images of a release instead of building them here, and says which
+# build the hub runs. docker/README.md, "Official builds", says what the signature proves.
+#
+#   scripts/official-build get                    fetch the hub of the version this folder holds
+#   scripts/official-build get hub workspace      and the workspace image, which has no agent programs
+#   scripts/official-build get --version 0.6.0    the images of another version (this folder must hold it)
+#   scripts/official-build show                   which build the hub runs; exit code 1 for no official one
+#
+# "get" pulls ghcr.io/andretheile/tilee-<part>:<version>, checks its signature, and only then names it
+# board-<part>:latest, the image that scripts/up --no-build and scripts/add-workspace start. Nothing that
+# runs changes. When one check fails, no image is named.
+#
+# The check: GitHub's release workflow of that repository, running for exactly that version's tag, signed
+# exactly this image, and the signature is in the public log. Sigstore's cosign does it, in a container
+# of a fixed version with no rights and nothing of this server. It needs to reach ghcr.io and
+# tuf-repo-cdn.sigstore.dev, where Sigstore publishes its current keys.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib.sh
+source "$here/lib.sh"
+
+# cosign v3.1.7, from the Sigstore project, by the digest of the multi-platform index
+# (docker/README.md, "Raising a version").
+COSIGN_IMAGE="ghcr.io/sigstore/cosign/cosign@sha256:14c59b6bf8c81a92558aef3628978860e0ca4997797cff8d1bb363d61266134d"
+
+usage() {
+  sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
+  exit 2
+}
+
+# Text of another program, with anything unprintable shown as "?".
+plain() { LC_ALL=C tr -c '[:print:]\n' '?'; }
+
+# Who must have signed the images of version $1: the release workflow, running for that version's tag.
+# OFFICIAL_BUILD_SIGNER is for that workflow's own check of what it just published.
+signer() { printf 'https://github.com/%s' "${OFFICIAL_BUILD_SIGNER:-$OFFICIAL_REPOSITORY/.github/workflows/release.yml@refs/tags/v$1}"; }
+
+# Fails, saying why, unless the image $1 (<name>@sha256:…) carries the signature for version $2.
+check_signature() {
+  local said
+  if ! said="$(docker run --rm --read-only --tmpfs /tmp --env HOME=/tmp --cap-drop ALL --security-opt no-new-privileges:true \
+    "$COSIGN_IMAGE" verify-attestation --type slsaprovenance1 \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-identity "$(signer "$2")" "$1" 2>&1 >/dev/null)"; then
+    tail -n 5 <<<"$said" | plain >&2
+    return 1
+  fi
+}
+
+image_label() { docker image inspect -f "{{with .Config.Labels}}{{index . \"$2\"}}{{end}}" "$1" 2>/dev/null | plain; }
+
+get() {
+  local version="" parts=() part name said digest commit tree fetched=() i
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --version)
+        [[ $# -ge 2 ]] || die "--version needs a version, such as 0.6.0"
+        version="${2#v}"
+        shift
+        ;;
+      hub | workspace) parts+=("$1") ;;
+      -h | --help) usage ;;
+      *) die "unknown argument $1; the images are hub and workspace" ;;
+    esac
+    shift
+  done
+  if [[ ${#parts[@]} -eq 0 ]]; then parts=(hub); fi
+  if [[ -z "$version" ]]; then version="$(sed -n 's/^  "version": "\([^"]*\)",\{0,1\}$/\1/p' "$here/../package.json")"; fi
+  # A name with the commit instead of a version is a try of the release workflow, never a release.
+  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ || (-n "${OFFICIAL_BUILD_SIGNER:-}" && "$version" =~ ^sha-[0-9a-f]{12}$) ]] \
+    || die "\"$(plain <<<"$version")\" is no version, such as 0.6.0"
+  # The scripts and compose files of this folder start the images: both must be of one commit. A folder
+  # without git (an unpacked archive) cannot tell.
+  tree="$(git -C "$here/.." rev-parse --verify --quiet HEAD 2>/dev/null || true)"
+
+  for part in "${parts[@]}"; do
+    name="$(official_name "$part")"
+    echo "Fetching $name:$version"
+    said="$(docker pull "$name:$version" 2>&1)" \
+      || die "$name:$version could not be fetched: $(tail -n 2 <<<"$said" | plain). Official builds exist from the first signed release on (https://github.com/$OFFICIAL_REPOSITORY/releases); without one, build here with scripts/up"
+    digest="$(sed -n 's/^Digest: \(sha256:[0-9a-f]\{64\}\)$/\1/p' <<<"$said")"
+    [[ -n "$digest" ]] || die "Docker did not say which image $name:$version is"
+    # Under its checksum too: that is what is checked, named and later shown, whatever the tag becomes.
+    docker pull --quiet "$name@$digest" >/dev/null || die "$name@$digest could not be fetched"
+    check_signature "$name@$digest" "$version" \
+      || die "$name:$version ($digest) has no good signature of $(signer "$version"), or it could not be checked (see above); nothing was changed"
+    commit="$(image_label "$name@$digest" org.opencontainers.image.revision)"
+    [[ -z "$tree" || "$commit" == "$tree" ]] \
+      || die "$name:$version is of commit $commit, and this folder holds $tree: take the release's own files first (git checkout v$version); nothing was changed"
+    fetched+=("$name@$digest")
+  done
+
+  for i in "${!parts[@]}"; do
+    docker tag "${fetched[$i]}" "board-${parts[$i]}:latest"
+    echo "board-${parts[$i]}:latest is the official build $version, signed: ${fetched[$i]}"
+  done
+  echo "Start with: scripts/up --no-build"
+}
+
+show() {
+  [[ $# -eq 0 ]] || usage
+  local image fetched version commit
+  container_exists "$HUB_CONTAINER" || die "there is no container $HUB_CONTAINER; start the hub with: scripts/up"
+  image="$(docker container inspect -f '{{.Image}}' "$HUB_CONTAINER")"
+  fetched="$(fetched_as "$image" hub)"
+  commit="$(docker container inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$HUB_CONTAINER" | sed -n 's/^REVISION=\([0-9a-f]\{40,64\}\)$/\1/p')"
+  if [[ -z "$fetched" ]]; then
+    echo "$HUB_CONTAINER runs no official build, but one made on this server${commit:+ from commit $commit}."
+    return 1
+  fi
+  version="$(image_label "$image" org.opencontainers.image.version)"
+  if ! check_signature "$fetched" "$version"; then
+    echo "$HUB_CONTAINER runs $fetched, which has no good signature as version $version, or it could not be checked (see above)."
+    return 1
+  fi
+  echo "$HUB_CONTAINER runs the official build $version, commit $commit."
+  echo "Its image, signed by the release workflow: $fetched"
+}
+
+command="${1:-}"
+if [[ $# -gt 0 ]]; then shift; fi
+case "$command" in
+  get) get "$@" ;;
+  show) show "$@" ;;
+  *) usage ;;
+esac
