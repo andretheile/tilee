@@ -634,7 +634,7 @@ export class ChannelHub {
     return this.#queueTelegram(user, chatId, '', false, null, { ask }) !== null;
   }
 
-  /** Whether the account's devices are told when something starts to wait (channel_links.waits, schema step 66). */
+  /** Whether the account's devices are told when something starts to wait (channel_links.waits). */
   #deviceWaits(user: string): boolean {
     const row = this.#db.prepare("SELECT waits FROM channel_links WHERE user_id = ? AND channel = 'device'").get(user) as { waits: number } | undefined;
     return row ? row.waits !== 0 : true;

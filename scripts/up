@@ -7,6 +7,9 @@
 #   scripts/up                 build and start (or update) the hub
 #   scripts/up <compose args>  extra arguments for `docker compose up`, such as --no-build
 #
+# With --no-build it starts the images as they are, such as an official build that
+# scripts/official-build fetched.
+#
 # When .env sets PROVISIONER_SOCKET, it then builds and starts the provisioner too
 # (scripts/start-provisioner); without it, no provisioner runs, and one
 # that scripts/start-provisioner started before is stopped and removed.
@@ -17,7 +20,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$here/lib.sh"
 
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
-  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 fi
 
@@ -28,12 +31,18 @@ for arg in "$@"; do
   if [[ "$arg" == "--no-build" ]]; then build=(); fi
 done
 
+# The published image the hub is started from, for the hub to name to other servers: empty for one built
+# here. An image cannot hold its own checksum, so the hub learns it from this script alone.
+HUB_IMAGE=""
+if [[ ${#build[@]} -eq 0 ]]; then HUB_IMAGE="$(fetched_as board-hub:latest hub)"; fi
+export HUB_IMAGE
+
 docker compose up --detach ${build[@]+"${build[@]}"} --wait "$@"
 "$here/connect-hub"
 
 # The provisioner, after the hub, only when .env switches it on.
 if [[ -n "$(env_setting PROVISIONER_SOCKET)" ]]; then
   if [[ ${#build[@]} -eq 0 ]]; then "$here/start-provisioner" --no-build; else "$here/start-provisioner"; fi
-elif container_exists "${BOARD_PROVISIONER_CONTAINER:-board-provisioner}"; then
+elif container_exists "$PROVISIONER_CONTAINER"; then
   "$here/start-provisioner" --stop
 fi

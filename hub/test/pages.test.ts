@@ -334,7 +334,7 @@ describe('switching the page off', () => {
   it('is refused for a handle that is a path of the shell, which keeps working otherwise', async () => {
     const server = world.hub.context.server!;
     // Written directly: no way of making an account allows such a handle, but a stored one may hold it.
-    server.db.prepare("INSERT INTO users (id, name, password, created_at) VALUES ('ab', 'Short', '', '2026-01-01T00:00:00Z')").run();
+    server.db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES ('ab', 'ab', 'Short', '', '2026-01-01T00:00:00Z')").run();
     const cookie = `board_session=${server.accounts.createSession('ab')}`;
     const res = await world.hub.shellApp.request(`${BASE}/api/me/page`, { method: 'PUT', headers: { cookie, origin: BASE, 'content-type': 'application/json' }, body: JSON.stringify({ enabled: true }) });
     expect(res.status).toBe(409);

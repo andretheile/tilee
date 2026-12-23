@@ -172,7 +172,7 @@ describe('only what a tile here names', () => {
       expect(sql, table).toMatch(/STRICT\s*$/);
     }
     // An account with names of each view and counts of a day, then gone.
-    db.prepare("INSERT INTO users (id, name, password, created_at) VALUES ('old', 'Old', 'x', '2026-11-01T00:00:00Z')").run();
+    db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES ('old', 'old', 'Old', 'x', '2026-11-01T00:00:00Z')").run();
     libraries.board('old', 'draft', 'one', new Map([['todo', pageNaming(`https://cdnjs.cloudflare.com${CDNJS}`)]]));
     libraries.shown('old', pageNaming(`https://cdn.jsdelivr.net${MODULE}`));
     await libraries.settled();

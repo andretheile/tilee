@@ -369,6 +369,7 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
             field={personField}
             known={known}
             suggest={known.filter((person) => !persons.some((p) => p.id === person.id))}
+            serverName={state.server}
             disabled={blocked}
             action={t('Share')}
             onShare={sharePerson}

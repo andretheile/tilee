@@ -4,7 +4,7 @@
 // `Tile "<title>": <line>`, to their devices as a notification titled with the tile's name whose body
 // is the line. Sent by the hub alone: no workspace, no agent, no run.
 //
-// - The hub keeps no line. One row per person and tile (tile_phone, schema step 56) holds when to look
+// - The hub keeps no line. One row per person and tile (tile_phone) holds when to look
 //   next (`next_at`), and at that time the hub reads what the tile says now through the same code that
 //   makes Today (todayOf in now-api.ts): a line replaced, cleared, ended, hidden, put off or done already
 //   is not sent, and one the person would not see in Today never is.

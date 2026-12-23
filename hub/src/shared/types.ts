@@ -1917,6 +1917,8 @@ export interface MeResponse {
    * Server mode: the confirmed address of the person who signed in, as typed, or null.
    */
   address?: string | null;
+  /** Server mode: this server's name in full addresses, `tilee.example` in `anna@tilee.example` (rules/addresses.ts). */
+  server?: string;
   /** Server mode: how this account's workspace runs (`hub`, `provisioned`, or `byo`). */
   workspaceMode?: UserWorkspaceMode;
   /**

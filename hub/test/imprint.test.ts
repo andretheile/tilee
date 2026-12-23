@@ -192,7 +192,7 @@ describe('the addresses are the texts\'', () => {
   it('an account that already has such a handle keeps it; the address is the text\'s, and every start names the account', async () => {
     const first = await start();
     // Written directly, as no way of making an account allows such a handle.
-    first.hub.context.server!.db.prepare("INSERT INTO users (id, name, password, created_at) VALUES ('imprint', 'Imprint From Before', 'x', '2026-11-01T00:00:00Z')").run();
+    first.hub.context.server!.db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES ('imprint', 'imprint', 'Imprint From Before', 'x', '2026-11-01T00:00:00Z')").run();
     await first.close();
     world = null;
     const again = await start({ imprintFile: await fileOf(IMPRINT) }, first.dataDir);

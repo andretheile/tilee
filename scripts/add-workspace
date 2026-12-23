@@ -211,7 +211,7 @@ done
 # docker exec would see it), only into the runner's own file in the home volume. With --token-stdin
 # it came on standard input above, from the hub by way of the provisioner.
 if [[ "$token_stdin" != 1 ]]; then
-  admin_output="$(docker exec "$HUB_CONTAINER" node hub/dist/admin.js workspace-token "$handle" 2>&1)" \
+  admin_output="$(hub_admin workspace-token "$handle" 2>&1)" \
     || die "the hub's admin CLI could not create a workspace token for \"$handle\": $(head -n 1 <<<"$admin_output" | terminal_safe)"
   token="$(grep -oE 'bw_[A-Za-z0-9_-]{43}' <<<"$admin_output" | head -n 1 || true)"
   unset admin_output
@@ -275,7 +275,7 @@ elif mark_separate_users "$handle" on >/dev/null 2>&1; then
 else
   echo "Warning: the hub's admin CLI could not mark $handle's workspace as running with separate users;" >&2
   echo "until it is marked, the hub offers it no secrets, Connect or Check. Mark it by hand:" >&2
-  echo "  docker exec $HUB_CONTAINER node hub/dist/admin.js separate-users $handle on" >&2
+  echo "  $(hub_admin_by_hand separate-users "$handle" on)" >&2
 fi
 
 # --no-wait: the hub waits for the runner itself.

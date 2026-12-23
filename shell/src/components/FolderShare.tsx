@@ -102,6 +102,7 @@ export function FolderShareDialog({ folder, name, board, state, client, onClose 
               field={personField}
               known={known}
               suggest={known.filter((person) => !persons.some((p) => p.id === person.id))}
+              serverName={state.server}
               disabled={busy}
               action={t('Add')}
               onShare={async (id, access) => setPersons([...persons.filter((p) => p.id !== id), { id, name: known.find((p) => p.id === id)?.name ?? `@${id}`, access }])}

@@ -1118,36 +1118,6 @@ export function bringBackBoards(ctx: HubContext): void {
 }
 
 /**
- * At the hub's start, every board on the hub that is due to get folders (schema step 55) gets them,
- * each in its queue: both views with board.json written by foldersFromTopics, as one new state of its
- * history. A board without the shape from before folders is left as it is. The account is due no more
- * once that is done, or once its board is not the hub's; an edit that fails leaves it due, for the
- * next start.
- */
-export function foldersOnHub(ctx: HubContext): void {
-  const server = ctx.server;
-  if (!server) return;
-  for (const user of server.accounts.foldersDue()) {
-    // A board that was never written is none to give folders, and none is made for it here.
-    void runEdit(ctx, user, (views) => views.none ? { refuse: { status: 404, code: 'no_board', message: 'there is no board on the hub' } } : {
-      outcome: { type: 'board-edit', edit: 'layout' },
-      message: FOLDERS_MESSAGE,
-      build: (files) => {
-        const folders = Object.hasOwn(files, 'board.json') ? foldersFromTopics(files['board.json']!) : null;
-        if (folders !== null) setFile(files, 'board.json', folders);
-        return { files };
-      },
-    }).then(
-      (answer) => {
-        if (answer.kind === 'not_hub' || (answer.kind === 'refused' && answer.code === 'no_board') || (answer.kind === 'done' && answer.outcome.ok)) server.accounts.foldersDone(user);
-        else console.error(`hubboard.folders ${user}: ${answer.kind === 'refused' ? answer.code : answer.kind}`);
-      },
-      (error: Error) => console.error(`hubboard.folders ${user}: ${error.name} ${String(error.message).slice(0, 200)}`),
-    );
-  }
-}
-
-/**
  * The board came (back) to the hub, by any of its ways (the person removing
  * their token, a new password, a request for a managed workspace that ended). `move` is what
  * `AccountStore.moveWorkspace` reported. When a workspace had taken the board over, the hub goes on

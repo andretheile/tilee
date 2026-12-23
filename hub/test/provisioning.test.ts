@@ -1,6 +1,6 @@
 // Making workspaces, over a real Unix socket in a temporary folder with a stand-in provisioner
 // (stand-in-provisioner.ts): the setting and the listener, who gets in, the job stream and its
-// tokens, every report and every refusal of the three paths, the 404 on TCP, the times (with a clock
+// tokens, every report and every refusal of the four paths, the 404 on TCP, the times (with a clock
 // the tests move, and once with real timers), trying again and failing for good, the restart of the
 // hub in every state, at most one open job per handle, the first visit's and the administrators'
 // view of it, the mail that is only logged, and the admin CLI.
@@ -267,7 +267,7 @@ describe('the listener', () => {
     expect(started.stdout).not.toMatch(/Board/);
   });
 
-  it('serves the three paths and nothing else; on both TCP listeners they answer 404', async () => {
+  it('serves the four paths and nothing else; on both TCP listeners they answer 404', async () => {
     const token = provisionerToken();
     for (const [method, url] of [
       ['GET', '/api/health'],
@@ -284,6 +284,7 @@ describe('the listener', () => {
       ['GET', '/api/provisioner/jobs'],
       ['POST', '/api/provisioner/jobs/pj_AAAAAAAAAAAAAAAAAAAAAA/events'],
       ['PUT', '/api/provisioner/inventory'],
+      ['POST', '/api/provisioner/admin'],
       ['GET', '/api/provisioner'],
     ] as const) {
       for (const port of [ports.port, ports.widgetPort]) {
@@ -872,6 +873,37 @@ describe('several machines', () => {
     provisioning().sync();
     const again = await provisioner('main', main.token);
     expect(await again.waitForJob()).toMatchObject({ type: 'create', handle: 'pia' });
+  });
+
+  it("a machine's scripts may ask the hub about the workspaces it had made there, whatever the machine reports", async () => {
+    const stands = await two(roomFor('main', 2), roomFor('east', 4));
+    await made('pia', stands);
+    await stands.east.disconnect();
+    await waitFor(() => (provisioning().connectedTo('east') ? undefined : true));
+    await made('quinn', { main: stands.main, east: stands.main });
+    expect(['pia', 'quinn'].map(machineOf)).toEqual(['east', 'main']);
+    // East says that it has both.
+    await socketRequest(socket, 'PUT', '/api/provisioner/inventory', { token: stands.east.token, body: roomFor('east', 4, ['pia', 'quinn']) });
+    const ask = async (...args: string[]) => {
+      const answer = await socketRequest(socket, 'POST', '/api/provisioner/admin', { token: stands.east.token, body: { args } });
+      expect(answer.status).toBe(200);
+      return answer.body as { code: number; out: string[]; err: string[] };
+    };
+    expect(await ask('busy', 'pia')).toEqual({ code: 0, out: [], err: [] });
+    expect((await ask('agents', 'pia')).out).toEqual(['reported never']);
+    const token = await ask('workspace-token', 'pia');
+    expect(token.code).toBe(0);
+    expect(server().accounts.tokenUser(token.out[0]!)).toBe('pia');
+    for (const command of ['workspace-token', 'busy', 'hold', 'revoke-token']) {
+      expect(await ask(command, 'quinn'), command).toEqual({ code: 1, out: [], err: ['the hub had no workspace of "quinn" made on this machine'] });
+    }
+    for (const args of [['invite'], ['reset-password', 'pia'], ['provisioner-token', 'main'], ['agents']]) expect((await ask(...args)).code, args[0]).toBe(2);
+    // The list of all says nothing of the others.
+    for (const handle of ['pia', 'quinn']) expect(admin('wake', handle).code).toBe(0);
+    const names = (lines: string[]) => lines.map((line) => line.split(' ')[0]).sort();
+    expect(names(admin('workspaces').out)).toEqual(['pia', 'quinn']);
+    expect(names((await ask('workspaces')).out)).toEqual(['pia']);
+    expect((await socketRequest(socket, 'POST', '/api/provisioner/admin', { token: stands.east.token, body: { args: [] } })).status).toBe(400);
   });
 
   it('a create a machine had no room for goes to the next one, and fails for good only when none has room', async () => {
