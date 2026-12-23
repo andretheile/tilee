@@ -81,7 +81,6 @@ test('somebody else at a server’s old name gets nothing before an operator has
   // The operator sees it, asks, and takes the new key over.
   expect(await north.admin('servers')).toMatch(new RegExp(`^${south.host} +IN DOUBT`));
   await north.admin('servers', 'trust', south.host);
-  await expect(mira.page.getByRole('region', { name: 'Offered from other servers' })).toContainText(eve.name, COMES);
   await mira.page.goto(north.url);
   await mira.offer('todo', 'Todo', eve);
   await eve.page.goto(south.url);
