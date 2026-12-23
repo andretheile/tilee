@@ -71,8 +71,9 @@ function behindFront(hub: hubModule.Hub): hubModule.Hub {
   let ways: Promise<Ways> | null = null;
   const start = async (): Promise<Ways> => {
     const { Front } = await import('../src/front.ts');
+    const { shellFiles } = await import('../src/static.ts');
     const ports = { shell: await freePort(), widget: await freePort() };
-    const front = new Front({ program: hub.config.frontProgram, host: '127.0.0.1', page: ports.shell, tiles: ports.widget, headersMs: 30_000, log: (line) => console.error(line) });
+    const front = new Front({ program: hub.config.frontProgram, host: '127.0.0.1', page: ports.shell, tiles: ports.widget, headersMs: 30_000, shell: shellFiles(hub.config), log: (line) => console.error(line) });
     const servers = [http.createServer(front.listener(site(hub.shellApp))), http.createServer(front.listener(site(hub.widgetApp)))];
     await front.start(servers[0]!, servers[1]!);
     return { front, servers, ports };

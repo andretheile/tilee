@@ -70,7 +70,7 @@ import { adminMail } from './mail-texts.ts';
 import { OnboardingHub } from './onboarding.ts';
 import { PageStore } from './pages.ts';
 import { servedPageBuild, withPageBuild } from './page-build.ts';
-import { isPublicDocument, MANIFEST_PATH, withHomeScreen } from './static.ts';
+import { isPublicDocument, MANIFEST_PATH, shellFiles, withHomeScreen } from './static.ts';
 import { createProvisionerApp, listenOnSocket } from './provisioner-api.ts';
 import { ProvisionHub, type ProvisionTimes } from './provisioning.ts';
 import { PushStore } from './push.ts';
@@ -1304,7 +1304,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       // headers on (bodyDeadline). Each ends in a 408 of the hub's. A stream is not affected: its request
       // has no body and is complete with its headers.
       const bodyTimeout = options.bodyTimeoutMs ?? BODY_TIMEOUT_MS;
-      front = new Front({ program: config.frontProgram, host: config.host, page: config.port, tiles: config.widgetPort, headersMs: bodyTimeout, log: options.log ?? ((line) => console.error(line)) });
+      front = new Front({ program: config.frontProgram, host: config.host, page: config.port, tiles: config.widgetPort, headersMs: bodyTimeout, shell: shellFiles(config), log: options.log ?? ((line) => console.error(line)) });
       const listener = front.listener(shellApp);
       const uploadLimit = Math.max(options.uploadTimeoutMs ?? UPLOAD_TIMEOUT_MS, bodyTimeout);
       const serverOptions: http.ServerOptions = {

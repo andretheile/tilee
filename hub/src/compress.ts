@@ -1,9 +1,9 @@
 // Compression of answers (zstd, Brotli, gzip) and their ETags, with Node's own
 // `node:zlib` and `node:crypto`.
 //
-// The hub compresses two kinds of answer and no other: a file of the page's build other than its
-// HTML (static.ts), and a widget document (widget-server.ts). Never: an answer under /api/, the
-// page's HTML, an event stream, a picture, a site's file, a refusal.
+// The hub compresses one kind of answer and no other: a widget document (widget-server.ts). The files of
+// the page's build are compressed when it is built, and the web front sends them. Never compressed: an
+// answer under /api/, the page's HTML, an event stream, a picture, a site's file, a refusal.
 //
 // Compressing takes time that grows with the body, which for a widget document is the account's
 // choice (up to 1 MB). So the main loop compresses a body only up to LOOP_COMPRESS_MAX_BYTES; a
@@ -19,34 +19,14 @@ export type ContentEncoding = 'zstd' | 'br' | 'gzip';
 /** Server preference order among equal-priority encodings accepted by the client. */
 export const SUPPORTED_ENCODINGS: readonly ContentEncoding[] = ['zstd', 'br', 'gzip'];
 
-const COMPRESSIBLE_EXTENSIONS = new Set(['.html', '.htm', '.js', '.mjs', '.css', '.json', '.map', '.svg', '.txt', '.webmanifest']);
-const SIDECAR_EXTENSIONS = new Set(['.br', '.gz', '.zst']);
-
 /** Below this a body is sent as it is: framing would eat what compression saves. */
-const DEFAULT_COMPRESS_MIN_BYTES = 512;
+const COMPRESS_MIN_BYTES = 512;
 /** The largest body the main loop compresses itself (about 1 ms of zstd or Brotli, a few of gzip). */
 export const LOOP_COMPRESS_MAX_BYTES = 64 * 1024;
 /** What CompressedBodies keeps at most, in bytes of compressed bodies. */
 const COMPRESSED_BODIES_MAX_BYTES = 32 * 1024 * 1024;
 /** The addresses CompressedBodies remembers the version of. */
 const COMPRESSED_BODIES_MAX_ADDRESSES = 4096;
-
-export function isCompressibleExt(ext: string): boolean {
-  return COMPRESSIBLE_EXTENSIONS.has(ext.toLowerCase());
-}
-
-/** True for a pre-compressed file of the build (`.br`, `.gz`, `.zst`), which is never served by its own address. */
-export function isPrecompressedSidecar(file: string): boolean {
-  const dot = file.lastIndexOf('.');
-  if (dot < 0) return false;
-  return SIDECAR_EXTENSIONS.has(file.slice(dot).toLowerCase());
-}
-
-export function sidecarSuffix(encoding: ContentEncoding): '.zst' | '.br' | '.gz' {
-  if (encoding === 'zstd') return '.zst';
-  if (encoding === 'br') return '.br';
-  return '.gz';
-}
 
 /**
  * Parses an HTTP `Accept-Encoding` header (RFC 9110 §12.5.3) and picks the best supported
@@ -110,25 +90,6 @@ export function compressBytes(data: Uint8Array, encoding: ContentEncoding): Uint
     });
   }
   return zlib.gzipSync(data, { level: 6 });
-}
-
-/**
- * Compresses `data` on the main loop if the client accepts a supported encoding, the body is at least
- * `minBytes` and at most LOOP_COMPRESS_MAX_BYTES, and the result is smaller. A larger body is sent as
- * it is.
- */
-export function compressPayload(
-  data: Uint8Array,
-  acceptEncoding: string | undefined,
-  options: { minBytes?: number; available?: readonly ContentEncoding[] } = {},
-): { body: Uint8Array; encoding: ContentEncoding | null } {
-  const minBytes = options.minBytes ?? DEFAULT_COMPRESS_MIN_BYTES;
-  if (data.byteLength < minBytes || data.byteLength > LOOP_COMPRESS_MAX_BYTES) return { body: data, encoding: null };
-  const encoding = negotiateEncoding(acceptEncoding, options.available ?? SUPPORTED_ENCODINGS);
-  if (!encoding) return { body: data, encoding: null };
-  const compressed = compressBytes(data, encoding);
-  if (compressed.byteLength >= data.byteLength) return { body: data, encoding: null };
-  return { body: compressed, encoding };
 }
 
 /** The first 24 hexadecimal digits of the SHA-256 of `data`: a version's name in its ETag. */
@@ -327,7 +288,7 @@ export class CompressedBodies {
       return kept.body ? { body: kept.body, encoding } : { body: document(), encoding: null };
     }
     const doc = document();
-    if (!encoding || !key || doc.byteLength < DEFAULT_COMPRESS_MIN_BYTES) return { body: doc, encoding: null };
+    if (!encoding || !key || doc.byteLength < COMPRESS_MIN_BYTES) return { body: doc, encoding: null };
     if (doc.byteLength <= this.#options.loopMaxBytes) {
       const compressed = compressBytes(doc, encoding);
       this.#stats.onLoop++;

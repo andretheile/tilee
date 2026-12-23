@@ -20,7 +20,7 @@ use tokio::time::timeout;
 const SOON: Duration = Duration::from_secs(5);
 
 struct World {
-    _folder: TempDir,
+    folder: TempDir,
     link: UnixStream,
     page: SocketAddr,
     front: JoinHandle<anyhow::Result<()>>,
@@ -40,9 +40,12 @@ async fn start(page: u16, tiles: u16) -> World {
     let path = folder.path().to_owned();
     let front = tokio::spawn(async move { tilee_front::run(&path, Log::new(Box::new(|line| eprintln!("{line}")))).await });
     let (mut link, _) = link.accept().await.unwrap();
-    let wanted = format!(r#"{{"host":"127.0.0.1","page":{page},"tiles":{tiles},"headersMs":300}}"#);
+    let wanted = format!(
+        r#"{{"host":"127.0.0.1","page":{page},"tiles":{tiles},"headersMs":300,"shell":{{"folder":{:?},"hosts":["x"],"headers":[["x-robots-tag","noindex"]]}}}}"#,
+        folder.path().join("shell")
+    );
     order(&mut link, 1, wanted.as_bytes()).await;
-    World { _folder: folder, link, page: ([127, 0, 0, 1], page).into(), front }
+    World { folder, link, page: ([127, 0, 0, 1], page).into(), front }
 }
 
 async fn world() -> World {
@@ -144,6 +147,49 @@ async fn a_request_and_its_answer_go_through_as_they_are() {
         assert!(answer.contains(said), "{said:?} is not in {answer}");
     }
     assert!(!answer.contains("6.6.6.6") && !answer.contains("x-hop"), "{answer}");
+}
+
+#[tokio::test]
+async fn a_file_of_the_build_is_answered_without_the_hub() {
+    let world = world().await;
+    let assets = world.folder.path().join("shell/assets");
+    std::fs::create_dir_all(&assets).unwrap();
+    for (name, content) in [("a-1.js", "long, long script"), ("a-1.js.br", "short"), ("b-1.mp4", "0123456789")] {
+        std::fs::write(assets.join(name), content).unwrap();
+    }
+    std::fs::write(world.folder.path().join("shell/index.html"), "a template").unwrap();
+    let ask = async |line: &str, headers: &str| world.ask(&format!("{line} HTTP/1.1\r\nhost: x\r\n{headers}connection: close\r\n\r\n")).await;
+
+    let whole = ask("GET /assets/a-1.js?v=1", "").await;
+    assert!(whole.starts_with("HTTP/1.1 200 ") && whole.ends_with("\r\n\r\nlong, long script"), "{whole}");
+    for header in [
+        "content-type: text/javascript; charset=utf-8",
+        "cache-control: public, max-age=31536000, immutable",
+        "vary: Accept-Encoding",
+        "x-robots-tag: noindex",
+        "content-length: 17",
+    ] {
+        assert!(whole.contains(header), "{header} in {whole}");
+    }
+    // The gzip of the file is not there and not made here: the build has every one that saves something.
+    assert!(ask("GET /assets/a-1.js", "accept-encoding: gzip\r\n").await.ends_with("long, long script"));
+    let compressed = ask("GET /assets/a-1.js", "accept-encoding: gzip, br\r\n").await;
+    assert!(compressed.contains("content-encoding: br\r\n") && compressed.ends_with("\r\n\r\nshort"), "{compressed}");
+    let etag = compressed.lines().find_map(|line| line.strip_prefix("etag: ")).unwrap();
+    let held = ask("GET /assets/a-1.js", &format!("accept-encoding: br\r\nif-none-match: {etag}\r\n")).await;
+    assert!(held.starts_with("HTTP/1.1 304 ") && held.ends_with("\r\n\r\n"), "{held}");
+    let head = ask("HEAD /assets/a-1.js", "").await;
+    assert!(head.contains("content-length: 17\r\n") && head.ends_with("\r\n\r\n"), "{head}");
+    let film = ask("GET /assets/b-1.mp4", "range: bytes=2-4\r\n").await;
+    assert!(film.starts_with("HTTP/1.1 206 ") && film.contains("content-range: bytes 2-4/10\r\n") && film.ends_with("\r\n\r\n234"), "{film}");
+
+    // Everything else is the hub's: what is no file, the page's document, another host, another method.
+    for line in ["GET /assets/gone-1.js", "GET /assets/a-1.js.br", "GET /index.html", "GET /../front.sock", "POST /assets/a-1.js"] {
+        let passed = ask(line, "content-length: 0\r\n").await;
+        assert!(passed.contains(&format!("page.sock {line}")), "{line}: {passed}");
+    }
+    let elsewhere = world.ask("GET /assets/a-1.js HTTP/1.1\r\nhost: y\r\nconnection: close\r\n\r\n").await;
+    assert!(elsewhere.contains("page.sock GET /assets/a-1.js"), "{elsewhere}");
 }
 
 #[tokio::test]

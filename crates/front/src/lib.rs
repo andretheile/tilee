@@ -1,11 +1,12 @@
 //! Tilee's web front. It answers on the hub's two ports, passes every request on to the hub over a Unix
 //! socket, and holds the live connections itself: the hub says once what goes to which of them, and what
 //! many open connections take (writing, waiting for slow readers, signs of life) happens here, off the hub's
-//! one main loop. Routes move from the hub into this program one at a time.
+//! one main loop. The files of the page's build it answers without the hub. Routes move from the hub into this program one at a time.
 //!
 //! The hub starts it (`hub/src/front.ts`) with a private folder that has three sockets of the hub's:
 //! `link.sock` ([`link`]), and `page.sock` and `tiles.sock`, which speak HTTP. It ends with the hub.
 
+mod files;
 pub mod link;
 mod pass;
 mod serve;
@@ -21,6 +22,7 @@ use tokio::io::BufReader;
 use tokio::net::{UnixStream, unix::OwnedWriteHalf};
 use tokio::sync::{mpsc, watch};
 
+use files::Files;
 use link::{Listen, Order, Refused, Report, read_order, write_report};
 use pass::Hub;
 use streams::Streams;
@@ -34,10 +36,11 @@ pub async fn run(folder: &Path, log: Log) -> anyhow::Result<()> {
     let link = UnixStream::connect(folder.join("link.sock")).await.context("no way to the hub")?;
     let (from_hub, mut to_hub) = link.into_split();
     let mut from_hub = BufReader::with_capacity(64 * 1024, from_hub);
-    let Some(Order::Listen(wanted)) = read_order(&mut from_hub).await? else {
+    let Some(Order::Listen(mut wanted)) = read_order(&mut from_hub).await? else {
         bail!("the hub did not say where to listen");
     };
 
+    let files = wanted.shell.take().map(Files::new).transpose()?;
     let (page, tiles) = match listeners(&wanted).await {
         Ok(both) => both,
         Err(refused) => {
@@ -49,8 +52,8 @@ pub async fn run(folder: &Path, log: Log) -> anyhow::Result<()> {
     let streams = Streams::new(gone);
     let (stop, stopping) = watch::channel(());
     let limit = Duration::from_millis(wanted.headers_ms);
-    for (listener, socket) in [(page, "page.sock"), (tiles, "tiles.sock")] {
-        let hub = Hub::new(&folder.join(socket), streams.clone(), log.clone());
+    for (listener, socket, files) in [(page, "page.sock", files), (tiles, "tiles.sock", None)] {
+        let hub = Hub::new(&folder.join(socket), streams.clone(), files, log.clone());
         tokio::spawn(serve::accept(listener, hub, limit, stopping.clone(), log.clone()));
     }
     drop(stopping);

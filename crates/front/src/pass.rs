@@ -21,6 +21,7 @@ use tilee_log::Log;
 use tokio::net::UnixStream;
 use tokio::sync::Notify;
 
+use crate::files::Files;
 use crate::link::StreamId;
 use crate::streams::Streams;
 
@@ -53,22 +54,29 @@ pub type AnswerBody = BoxBody<Bytes, hyper::Error>;
 pub struct Hub {
     client: Client<Socket, Incoming>,
     streams: Streams,
+    /// The files answered here before the hub is asked.
+    files: Option<Files>,
     log: Log,
 }
 
 impl Hub {
-    pub fn new(socket: &Path, streams: Streams, log: Log) -> Self {
+    pub fn new(socket: &Path, streams: Streams, files: Option<Files>, log: Log) -> Self {
         let client = Client::builder(TokioExecutor::new())
             .pool_timer(TokioTimer::new())
             .pool_idle_timeout(IDLE)
             // The caller's own Host goes on, and a request without one stays without.
             .set_host(false)
             .build(Socket::from(socket));
-        Self { client, streams, log }
+        Self { client, streams, files, log }
     }
 
     /// `cut` ends the caller's connection at once.
     pub async fn answer(&self, mut request: Request<Incoming>, peer: SocketAddr, cut: Arc<Notify>) -> Response<AnswerBody> {
+        if let Some(files) = &self.files
+            && let Some(answer) = files.answer(&request).await
+        {
+            return answer;
+        }
         let path = request.uri().path_and_query().map_or("/", |path| path.as_str());
         let Ok(uri) = Uri::try_from(format!("http://hub{path}")) else {
             return refusal(StatusCode::BAD_REQUEST, "bad_request", "the address of the request is not valid");
@@ -125,7 +133,7 @@ fn refusal(status: StatusCode, code: &str, message: &str) -> Response<AnswerBody
     response
 }
 
-fn never(never: Infallible) -> hyper::Error {
+pub fn never(never: Infallible) -> hyper::Error {
     match never {}
 }
 

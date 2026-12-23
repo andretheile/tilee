@@ -45,6 +45,15 @@ const STEADY_MS = 60_000;
 /** The front takes what it is sent at once; one with this much waiting hangs, and is replaced. */
 const LINK_BACKLOG_BYTES = 256 * 1024 * 1024;
 
+/** The files of the page's build, which the front answers by itself (crates/front/src/files.rs). */
+export interface ShellFiles {
+  folder: string;
+  /** The Host headers they are answered on. */
+  hosts: string[];
+  /** What every answer carries. */
+  headers: [name: string, value: string][];
+}
+
 interface FrontOptions {
   /** The program's file. */
   program: string;
@@ -54,6 +63,7 @@ interface FrontOptions {
   tiles: number;
   /** How long a request's headers may take. */
   headersMs: number;
+  shell: ShellFiles | null;
   log: (line: string) => void;
 }
 
@@ -165,7 +175,7 @@ export class Front {
 
   /** Starts the program and waits until it answers on both ports. */
   async #run(): Promise<void> {
-    const { program, host, page, tiles, headersMs, log } = this.#options;
+    const { program, host, page, tiles, headersMs, shell, log } = this.#options;
     const began = Date.now();
     const connected = new Promise<net.Socket>((resolve) => this.#linkServer.once('connection', resolve));
     // Nothing of the hub's settings is the program's business.
@@ -174,7 +184,7 @@ export class Front {
     const start = async (): Promise<void> => {
       const link = await connected;
       link.on('error', () => {});
-      link.write(frame(LISTEN, Buffer.from(JSON.stringify({ host, page, tiles, headersMs }))));
+      link.write(frame(LISTEN, Buffer.from(JSON.stringify({ host, page, tiles, headersMs, shell }))));
       const answered = new Promise<void>((resolve, reject) => {
         readFrames(link, (kind, body) => {
           if (kind === GONE) this.#gone(body.readUInt32BE(0));

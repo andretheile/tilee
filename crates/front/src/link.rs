@@ -8,6 +8,8 @@ use bytes::{Buf, Bytes, BytesMut};
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
+use crate::files::Shell;
+
 /// The number the hub gave a live connection. No number comes twice while the front runs, and each is
 /// larger than the ones before.
 pub type StreamId = u32;
@@ -48,6 +50,8 @@ pub struct Listen {
     pub tiles: u16,
     /// How long a request's headers may take.
     pub headers_ms: u64,
+    /// The files of the page; none in development, where they come from Vite.
+    pub shell: Option<Shell>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
