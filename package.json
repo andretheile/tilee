@@ -16,6 +16,7 @@
     "hub:admin": "node --disable-warning=ExperimentalWarning hub/src/admin.ts",
     "test": "pnpm --filter @tilee/hub test",
     "e2e": "pnpm build && playwright test -c e2e/playwright.config.ts",
+    "journeys": "playwright test -c e2e/journeys/playwright.config.ts",
     "looks": "playwright test -c e2e/looks/playwright.config.ts",
     "films": "playwright test -c e2e/films/playwright.config.ts",
     "typecheck": "pnpm --filter @tilee/hub typecheck && pnpm --filter @tilee/shell typecheck && pnpm --filter @tilee/provisioner typecheck && tsc -p e2e/tsconfig.json",
