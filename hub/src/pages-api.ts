@@ -244,12 +244,12 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     // Everyone who could see one of the page's widgets through the page hears about the change.
     const widgets = [...sharing.audiences(user)].filter(([, audience]) => audience.page).map(([name]) => name);
-    const before = widgets.flatMap((name) => audienceViewers(ctx, user, name));
+    const before = audienceViewers(ctx, user, ...widgets);
     const previous = pages.set(user, next);
     if (previous.enabled && !next.enabled) server.pageBus.disconnect(user);
     // Who saw a tile through the page alone has it no longer.
     if (previous.enabled !== next.enabled) server.tileNews.settle(user);
-    notifyShared(ctx, [...before, ...widgets.flatMap((name) => audienceViewers(ctx, user, name))]);
+    notifyShared(ctx, [...before, ...audienceViewers(ctx, user, ...widgets)]);
     pageChanged(ctx, user);
     ctx.bus.publish(user, { event: 'page', data: {} });
     return c.json(settingsBody(user));
@@ -273,9 +273,9 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (bad !== undefined) return apiError(c, 400, 'invalid_host', `"${bad.slice(0, 80)}" is not a host name such as "example.org" or "example.org:8443"`);
     const user = c.get('user');
     const embeds = [...sharing.audiences(user)].map(([name]) => name);
-    const before = embeds.flatMap((name) => audienceViewers(ctx, user, name));
+    const before = audienceViewers(ctx, user, ...embeds);
     pages.setEmbedHosts(user, hosts);
-    notifyShared(ctx, [...before, ...embeds.flatMap((name) => audienceViewers(ctx, user, name))]);
+    notifyShared(ctx, [...before, ...audienceViewers(ctx, user, ...embeds)]);
     pageChanged(ctx, user);
     ctx.bus.publish(user, { event: 'board', data: {} });
     return c.json({ hosts: pages.embedHosts(user) } satisfies EmbedHostsResponse);
