@@ -973,9 +973,9 @@ const ERROR_REPORT_WINDOW_MS = 30_000;
 /** Widget URLs are valid for 12 hours in server mode; fetch fresh ones well before. */
 const URL_REFRESH_MS = 60 * 60 * 1000;
 /**
- * The board is asked for again after an event changed it in place while its answer was on the way
- * (see #boardHeard); one such follow-up starts at most this often, so that a steady stream of events
- * (an agent that writes a tile's file again and again) does not become a steady stream of requests.
+ * The board is asked for once more after an event that a request may have missed (see #boardMoved); one
+ * such follow-up starts at most this often. So a burst of events costs two requests, and a steady stream
+ * of them (an agent that writes a tile's file again and again) not a steady stream of requests.
  */
 const BOARD_AGAIN_MS = 1000;
 /** The page asks for its notices again this often while it is open, besides the `notices` events. */
@@ -1538,13 +1538,21 @@ export class BoardClient implements DataSource {
   /** The refreshes the stream told of since the last request for the board began: its answer may be older than they are. */
   #refreshedSince: Record<string, RefreshStatus> = {};
   /**
-   * How many other events changed `state.board` in place so far (a widget's revision, the workspace).
-   * An answer of `refreshBoard` replaces the whole board, so one whose request began before such an
-   * event may not have it: the board is asked for once more (#boardAgain).
+   * How many other events changed the board so far: those that say it is another one (#boardMoved), and
+   * those that changed `state.board` in place (a widget's revision, the workspace). An answer of
+   * `refreshBoard` replaces the whole board, so one whose request began before such an event may not
+   * have it: the board is asked for once more (#askBoardAgain).
    */
   #boardHeard = 0;
+  /** How many of them the last answer is known to have. */
+  #boardHas = 0;
+  /** The newest request for the board has no outcome yet; when it began. */
+  #boardAsking = false;
+  #boardAskedAt = 0;
+  /** How many requests for the board failed since the last answer. */
+  #boardFailed = 0;
   #boardAgain: number | undefined;
-  /** When the last of those follow-ups began. */
+  /** When the last follow-up began. */
   #boardAgainAt = 0;
   #running = false;
   /** A request for the notices is on its way; `#noticesAgain`: one more is asked for after it. */
@@ -1696,7 +1704,7 @@ export class BoardClient implements DataSource {
     // Which build of the page the hub serves (page-build.ts).
     on<{ id: string }>('build', ({ id }) => heardPageBuild(id));
     on('board', () => {
-      void this.refreshBoard();
+      this.#boardMoved();
       // What the widgets want follows the draft, and so do their instructions for the assistant.
       void this.loadSecrets();
       if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
@@ -1737,7 +1745,7 @@ export class BoardClient implements DataSource {
       // Something was shared or unshared: forget cached data of other people's widgets, so a
       // widget shared again starts from what the hub says now.
       for (const key of [...this.#data.keys()]) if (key.startsWith('@')) this.#data.delete(key);
-      void this.refreshBoard();
+      this.#boardMoved();
       if (this.#state.shared) void this.loadShared();
       // Whoever left a tile's people hears its people anew (none).
       for (const key of [...this.#people.keys()]) if (key.startsWith('@')) void this.#reloadPeople(key);
@@ -1749,7 +1757,7 @@ export class BoardClient implements DataSource {
         return;
       }
       void this.#reloadPeople(ref);
-      void this.refreshBoard();
+      this.#boardMoved();
       if (this.#state.shared) void this.loadShared();
       if (this.#state.peopleAnswers) void this.loadPeopleAnswers();
     });
@@ -1775,14 +1783,14 @@ export class BoardClient implements DataSource {
     // The tiles' instructions for the assistant: switched, under way, written again or gone; the
     // board says which tiles have them.
     on('playbooks', () => {
-      void this.refreshBoard();
+      this.#boardMoved();
       if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
     });
 
     on<IntakeReading>('intake', (reading) => this.#readingMoved(reading));
 
     // The Now zone, as data: the board carries it.
-    on('now', () => void this.refreshBoard());
+    on('now', () => this.#boardMoved());
     // Secrets and connect scripts.
     on('secrets', () => {
       void this.loadSecrets();
@@ -1795,7 +1803,7 @@ export class BoardClient implements DataSource {
     on('connectors', () => {
       this.#set({ connectorsStamp: this.#state.connectorsStamp + 1 });
       void this.loadConnectors();
-      if (Object.values(this.#state.board?.widgets ?? {}).some((w) => w.runsAt)) void this.refreshBoard();
+      if (Object.values(this.#state.board?.widgets ?? {}).some((w) => w.runsAt)) this.#boardMoved();
     });
     on('shown-notes', () => this.#set({ shownNotesStamp: this.#state.shownNotesStamp + 1 }));
     on<ConnectEvent>('connect', (event) => this.#connectEvent(event));
@@ -1922,6 +1930,8 @@ export class BoardClient implements DataSource {
 
   async refreshBoard(): Promise<void> {
     const request = ++this.#boardRequest;
+    this.#boardAsking = true;
+    this.#boardAskedAt = Date.now();
     this.#refreshedSince = {};
     const view = this.#state.view;
     // This answer is the newest word on everything an event changed before the request began.
@@ -1943,8 +1953,10 @@ export class BoardClient implements DataSource {
       const newTiles = tilesNewOnBoard(this.#state.board, board, this.#state.newTiles);
       this.#set({ board, loadError: null, auth: 'signed-in', newTiles, ...(visit && { tileNews: newsOf(board) }) });
       if (visit) this.#visitDue = false;
+      this.#boardHas = heard;
+      this.#boardFailed = 0;
       // An event that changed the board while this answer was on its way may be missing from it: ask once more.
-      if (heard !== this.#boardHeard) this.#askBoardAgain();
+      if (this.#boardHas !== this.#boardHeard) this.#askBoardAgain();
       if (board.mode === 'server' && board.user) this.#reportsOnBoard(board.user, board.arranged?.at ?? null);
       this.#reconcileEdits();
       this.#flushOutbox();
@@ -1966,11 +1978,33 @@ export class BoardClient implements DataSource {
     } catch (error) {
       if (request === this.#boardRequest) {
         this.#set({ loadError: errorWords(error) });
+        this.#boardFailed++;
+        // What the events told of is still to come, and no later event may say so again.
+        if (this.#boardHas !== this.#boardHeard) this.#askBoardAgain();
       }
+    } finally {
+      if (request === this.#boardRequest) this.#boardAsking = false;
     }
   }
 
-  /** The board is asked for again, at once unless a follow-up began less than BOARD_AGAIN_MS ago. */
+  /**
+   * The hub said that the board is another one: it is asked for until an answer has what this event told
+   * of. At once for a single event; one that comes while a request is on its way, or less than
+   * BOARD_AGAIN_MS after one began, is a follow-up, and one follow-up is for all that came until then.
+   * What the person does themselves calls refreshBoard, which waits for nothing.
+   */
+  #boardMoved(): void {
+    this.#boardHeard++;
+    // The request on its way asks once more when it has its outcome.
+    if (this.#boardAsking) return;
+    if (Date.now() - this.#boardAskedAt < BOARD_AGAIN_MS) this.#askBoardAgain();
+    else void this.refreshBoard();
+  }
+
+  /**
+   * A follow-up: at once, unless the last one began less than BOARD_AGAIN_MS ago. After a failure the
+   * pause is twice as long, and twice that after the next, up to about a minute.
+   */
   #askBoardAgain(): void {
     window.clearTimeout(this.#boardAgain);
     this.#boardAgain = window.setTimeout(
@@ -1978,7 +2012,7 @@ export class BoardClient implements DataSource {
         this.#boardAgainAt = Date.now();
         void this.refreshBoard();
       },
-      Math.max(0, this.#boardAgainAt + BOARD_AGAIN_MS - Date.now()),
+      Math.max(0, this.#boardAgainAt + BOARD_AGAIN_MS * 2 ** Math.min(this.#boardFailed, 6) - Date.now()),
     );
   }
 
