@@ -64,9 +64,14 @@ impl Servers {
         Ok(Proposal { code, until, widget, titles, handle, server, standing })
     }
 
+    /// The widget that a code would share, for whoever is to see that it is still what was shown.
+    pub fn proposed(&self, session: &str, owner: &str, code: &Random) -> Option<&str> {
+        self.proposals.get(code).filter(|proposed| proposed.wish.session == session && proposed.wish.owner.id == owner).map(|proposed| proposed.wish.widget.as_str())
+    }
+
     /// The second step: `titles` is what the tile is called now. The code is used up, whatever comes of it.
     pub fn confirm(&mut self, session: &str, owner: &str, code: &Random, titles: &Titles) -> Result<Given> {
-        let theirs = self.proposals.get(code).is_some_and(|proposed| proposed.wish.session == session && proposed.wish.owner.id == owner);
+        let theirs = self.proposed(session, owner, code).is_some();
         let proposed = theirs.then(|| self.proposals.remove(code)).flatten().filter(|proposed| proposed.until > self.now());
         let Proposed { wish, standing, .. } = proposed.ok_or(Error::No(No::Code))?;
         if self.may_give(&wish)? != standing || *titles != wish.titles {

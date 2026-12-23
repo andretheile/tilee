@@ -1721,10 +1721,12 @@ export interface SiteInfo {
 
 interface SharedInfo {
   owner: AccountUser;
-  /** Why the user sees it: `person` (shared with them), `list` (they are on a list of the owner's; never which), `instance`, `page`. */
+  /** Why the user sees it: `person` (shared with them), `list` (they are on a list of the owner's; never which), `instance`, `page`; `server` for a tile from another server. */
   via: string[];
   /** Whether the user may change its data, or only see it. */
   access: ShareAccess;
+  /** Set for a tile from another server. */
+  server?: TileServer;
 }
 
 /** What a tile is called, as its manifest says it: only the parts that name it. */
@@ -1738,6 +1740,8 @@ export interface SharedTitle {
 export interface EndedShare {
   owner: AccountUser;
   title: SharedTitle;
+  /** Not over: the tile is on another server, which has not sent it yet or was not heard for days. */
+  waits?: true;
 }
 
 /** `GET /api/board` */
@@ -1919,6 +1923,8 @@ export interface MeResponse {
   address?: string | null;
   /** Server mode: this server's name in full addresses, `tilee.example` in `anna@tilee.example` (rules/addresses.ts). */
   server?: string;
+  /** Tiles can be shared with people on other servers. */
+  otherServers?: true;
   /** Server mode: how this account's workspace runs (`hub`, `provisioned`, or `byo`). */
   workspaceMode?: UserWorkspaceMode;
   /**
@@ -3325,6 +3331,67 @@ export interface SharedWidget {
   access: ShareAccess;
   /** The tile knows the people it is shared with, the user among them. */
   people?: TilePeople;
+  /** Set for a tile from another server. */
+  server?: TileServer;
+}
+
+// --- other Tilee servers (docs/between-servers.md) ------------------------------------------------
+
+/** What is known of another server: it says that it runs an official release, it does not say, or it says that it was changed. */
+export type ServerStanding = 'official' | 'unproven' | 'changed';
+
+/** The server a tile comes from; `standing` is null while nothing is exchanged with it. */
+export interface TileServer {
+  name: string;
+  standing: ServerStanding | null;
+}
+
+/** Where a share between two servers stands. `why` says how one ended. */
+export interface FarShare {
+  share: string;
+  title: SharedTitle;
+  state: 'offered' | 'accepted' | 'ended';
+  why: 'stopped' | 'declined' | 'left' | 'tile' | 'account' | 'expired' | 'blocked' | 'replaced' | 'refused' | null;
+  offeredAt: string;
+  answeredAt: string | null;
+  endedAt: string | null;
+}
+
+/** A tile of the account's, shared with somebody on another server or offered to them. */
+export interface GivenAway extends FarShare {
+  widget: string;
+  /** Their full address. */
+  person: string;
+  /** What they call themselves, once they took it. */
+  name: string | null;
+  /** The other server has yet to hear of the offer or of its end. */
+  onItsWay: boolean;
+}
+
+/** A tile that somebody on another server shares with the account, or offers. */
+export interface TakenIn extends FarShare {
+  /** `@andi@tilee.example/budget`, as board.json names it. */
+  ref: string;
+  /** By their full address. */
+  owner: AccountUser;
+  server: TileServer;
+}
+
+/** `GET /api/other-servers`, the newest first, with what ended within the last year. */
+export interface OtherServersResponse {
+  given: GivenAway[];
+  received: TakenIn[];
+}
+
+/** `POST /api/other-servers/given`: what would be shared, for the person to look at, and the code that confirms exactly this. */
+export interface ShareProposal {
+  code: string;
+  until: string;
+  widget: string;
+  title: SharedTitle;
+  person: string;
+  server: string;
+  standing: ServerStanding;
 }
 
 /** `GET /api/shared`: everything other users share with the session's user. */
@@ -4830,6 +4897,8 @@ export type NoticeFacts =
   | { kind: 'ask-prepared'; prepared: PreparedAsk; tile: NoticeTile }
   /** Somebody wants to show the account pages of their notes: how many, and no word of them. No device is told of it. */
   | { kind: 'shown-notes'; owner: AccountUser; pages: number }
+  /** Somebody on another server offers the account a tile. No device is told of it: anybody anywhere may offer one. */
+  | { kind: 'tile-offer'; offer: TakenIn }
   // Problems.
   | { kind: 'workspace-failed' }
   | { kind: 'wake-failed'; reason: 'start' | 'full' }
@@ -4868,7 +4937,7 @@ export type NoticeFacts =
 
 export type NoticeKind = NoticeFacts['kind'];
 
-/** The kinds of the group Waiting (notices.ts lists each only there) that a person's devices are told of (device-waits.ts): all but `shown-notes`, which can wait until they look. */
+/** The kinds of the group Waiting (notices.ts lists each only there) that a person's devices are told of (device-waits.ts): all but `shown-notes` and `tile-offer`, which can wait until they look. */
 export const NOTICE_WAITING_KINDS = ['routine-proposed', 'routine-wants', 'job-request', 'project-request', 'setting-proposal', 'table-grant', 'tile-run', 'proposed-data', 'signin', 'terms', 'address', 'ask', 'ask-prepared'] as const satisfies readonly NoticeKind[];
 export type WaitingNoticeKind = (typeof NOTICE_WAITING_KINDS)[number];
 /** An entry of the group Waiting. */

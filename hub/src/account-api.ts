@@ -191,6 +191,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
       // The address of the person who signed in, as typed; a page account has none.
       body.address = ctx.server.accounts.address(actor || user.id)?.display ?? null;
       body.server = serverName(config);
+      if (ctx.server.others) body.otherServers = true;
       // The person who signed in confirms through a provider instead of a password.
       if (!ctx.server.accounts.hasPassword(actor || user.id)) body.noPassword = true;
       // The builder is the person's who signed in, also while the session acts for a page account.

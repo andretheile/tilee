@@ -283,6 +283,7 @@ export const HUB_SAID = {
   'problem.not_shared_local': '{ref} is not shared with you: sharing needs a hub in server mode',
   'problem.own_ref': '{ref} is your own widget: write "{name}" instead',
   'problem.not_shared': '{ref} is not shared with you',
+  'problem.server_waits': '{ref} cannot be shown at the moment: the server it is from has not sent it',
   'problem.no_snapshot': 'nothing has been uploaded yet: the board appears once the workspace has started',
   // A stored file whose bytes on the server's disk are not what was uploaded, or that is missing.
   'problem.damaged': 'damaged on the server\'s disk, so it is left out; the next upload of the board brings it back',

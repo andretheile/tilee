@@ -182,7 +182,7 @@ pub struct Servers {
     db: Connection,
     clock: Box<dyn Fn() -> Millis + Send>,
     releases: Releases,
-    /// Messages from before are not taken: whether they were seen is not known any more.
+    /// Messages from before are not taken: whether they were seen is not known any more. In whole seconds, as they are dated.
     started: Millis,
     pace: Pace,
     /// Messages that wait for what only the hub knows.
@@ -207,7 +207,7 @@ impl Servers {
             build: options.build,
             db,
             releases: list.and_then(|list| Releases::read(&list).ok()).unwrap_or_default(),
-            started: (options.clock)(),
+            started: (options.clock)() / 1000 * 1000,
             clock: options.clock,
             pace: Pace::default(),
             asked: HashMap::new(),

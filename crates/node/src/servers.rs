@@ -128,6 +128,12 @@ impl Servers {
     }
 
     #[napi]
+    pub fn proposed(&self, session: String, owner: String, code: String) -> Result<AsyncTask<Call>> {
+        parsed!(code: servers::keys::Random);
+        Ok(self.call(move |servers| Ok(servers.proposed(&session, &owner, &code).map(str::to_owned))))
+    }
+
+    #[napi]
     pub fn confirm(&self, session: String, owner: String, code: String, titles: Value) -> Result<AsyncTask<Call>> {
         parsed!(code: servers::keys::Random);
         let titles = from_js(titles)?;

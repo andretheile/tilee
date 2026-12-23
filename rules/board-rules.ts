@@ -16,7 +16,7 @@ export const WIDGET_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
  * A widget someone else shares, as it appears in board.json: `@<owner handle>/<widget name>`.
  * The handle follows the pattern of a user id (USER_ID_PATTERN).
  */
-export const WIDGET_REF_PATTERN = /^@([a-z0-9][a-z0-9_-]{0,39})\/([a-z0-9][a-z0-9-]{0,39})$/;
+export const WIDGET_REF_PATTERN = /^@([a-z0-9][a-z0-9_-]{0,39}(?:@[a-z0-9_.-]{1,253}(?::[1-9][0-9]{0,4})?)?)\/([a-z0-9][a-z0-9-]{0,39})$/;
 /** A connector's name, which `runsAt` of a widget.json names. */
 export const CONNECTOR_NAME_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
 /** A place's name in `reaches` of a widget.json. */

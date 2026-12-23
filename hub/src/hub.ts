@@ -78,6 +78,7 @@ import { AssistantGrantStore } from './assistant-grants.ts';
 import { checkShown, NotesHub } from './notes-api.ts';
 import { EntryShares } from './entry-shares.ts';
 import { HandleMisses } from './handle-misses.ts';
+import { OtherServers, type OtherServersOptions } from './other-servers.ts';
 import { TablesAndKeptHub } from './tables-and-kept.ts';
 import { QueryHub } from './queries.ts';
 import { UsageStore } from './usage.ts';
@@ -231,6 +232,11 @@ export interface HubOptions {
    * no setting of the environment reaches this.
    */
   galleryFetch?: GalleryFetchOptions;
+  /**
+   * How the hub reaches other Tilee servers. Tests only, in code, like galleryFetch: without it the hub
+   * talks to servers at public addresses only, with the system's authorities.
+   */
+  otherServers?: Partial<OtherServersOptions>;
   /** Tests only, in code: the fetch and the bounds of the requests to the gallery's host (their stand-in is at GALLERY_API_URL). */
   galleryHost?: { fetch?: typeof fetch; limits?: Partial<typeof HOST_LIMITS> };
   /**
@@ -958,6 +964,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
           })
         : null,
     mcpWaits: config.mcp ? new RunWaits() : null,
+    others: null,
   };
   // Nothing is in progress yet; a file a hub before this one left behind is replaced.
   busyNow.write();
@@ -1220,6 +1227,9 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       else if (event.event === 'board' || event.event === 'widget' || event.event === 'shares' || event.event === 'shared' || event.event === 'shared-widget') fits.changed(user);
     });
   }
+  if (server && config.servers) {
+    server.others = new OtherServers(context, { net: { policy: PUBLIC_ONLY, lookup: systemLookup() }, now: options.now, log: options.log ?? ((line) => console.error(line)), ...options.otherServers });
+  }
   if (server) server.tileNews = new TileNewsHub({ db: server.db, context, now: options.now });
   if (server) server.deletions = new AccountDeletions(context, { log: options.log ?? ((line) => console.error(line)), now: options.now, times: options.deletionTimes, afterStep: options.deletionAfterStep });
   // Every write into an account's folders asks whether it still stands.
@@ -1229,6 +1239,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
   // When an account is deleted, the fetches of tile libraries waiting for it are let go.
   server?.deletions.alsoForget((user) => libraries.forget(user));
   server?.deletions.alsoForget((user) => server.fits.forget(user));
+  server?.deletions.alsoForget((user) => server.others?.forgetAccount(user));
   const shellApp = createShellApp(context);
   const widgetApp = createWidgetApp(context);
   server?.deletions.alsoForget((user) => widgetApp.compressedBodies.forget(user));
@@ -1315,8 +1326,8 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         res.once('finish', () => metrics.recordHttpResponse('shell', res.statusCode));
         const url = req.url ?? '/';
         const pathname = url.split('?')[0] ?? '/';
-        // With apps with access, the documents under /.well-known/ are the hub's, also in dev mode.
-        if (!vite || isApiPath(pathname) || pathname === MANIFEST_PATH || (config.mcp && pathname.startsWith('/.well-known/'))) {
+        // With apps with access or other servers, the documents under /.well-known/ are the hub's, also in dev mode.
+        if (!vite || isApiPath(pathname) || pathname === MANIFEST_PATH || ((config.mcp || config.servers) && pathname.startsWith('/.well-known/'))) {
           void honoShell(req, res);
           return;
         }
@@ -1385,6 +1396,9 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       server?.devices?.start();
       server?.deviceWaits?.start();
 
+      // Other servers are talked to by the hub's one process, until close().
+      server?.others?.start();
+
       // The collector of snapshot files runs by itself; what it removes no view links.
       if (server) {
         snapshotRun = new AbortController();
@@ -1431,6 +1445,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
     async close() {
       metricsServer = null;
       context.server?.deletions.close();
+      context.server?.others?.close();
       const channelsClosed = context.server?.channels.close();
       telegramRun?.abort();
       telegramRun = null;
