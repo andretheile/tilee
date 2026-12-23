@@ -108,9 +108,14 @@ interface Connection {
   knows?: ReadonlySet<Ability>;
 }
 
+/** Questions alone, which change nothing in the workspace: asked twice, they do no harm. */
+const ONLY_ASKS: ReadonlySet<Trigger['type']> = new Set(['script-read', 'library-update-check'] as const);
+
 interface Pending {
   user: string;
   record: TriggerRecord;
+  /** The trigger itself while it is one of ONLY_ASKS; of any other, nothing is kept but its record. */
+  question: Trigger | null;
   timer: NodeJS.Timeout;
   /** Who waits for the answer besides onOutcome (`POST /api/workspace/refresh/:widget?wait=1`). */
   waiters: ((settled: SettledTrigger) => void)[];
@@ -167,13 +172,15 @@ export class TriggerHub {
 
   /**
    * Registers a runner's stream. A newer connection replaces an older one (the runner
-   * reconnected, and the old socket may not have noticed yet). Returns the disconnect function.
+   * reconnected, and the old socket may not have noticed yet). What was asked meanwhile may have gone
+   * into the dead one, so the questions that still wait are asked again. Returns the disconnect function.
    */
   connect(user: string, connection: Connection): () => void {
     const previous = this.#connections.get(user);
     this.#connections.set(user, connection);
     if (previous) previous.close();
     else this.#options.onPresence(user, true);
+    for (const { user: asked, question } of this.#pending.values()) if (asked === user && question) connection.send(question);
     return () => {
       if (this.#connections.get(user) !== connection) return;
       this.#connections.delete(user);
@@ -200,7 +207,7 @@ export class TriggerHub {
       this.#settle(user, record.id, false, say('trigger.timeout', { n: Math.round(this.#timeoutMs / 1000) }), true);
     }, this.#timeoutMs);
     timer.unref();
-    this.#pending.set(record.id, { user, record, timer, waiters: [] });
+    this.#pending.set(record.id, { user, record, question: ONLY_ASKS.has(trigger.type) ? trigger : null, timer, waiters: [] });
     connection.send(trigger);
     return record;
   }

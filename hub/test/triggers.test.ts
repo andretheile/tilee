@@ -104,3 +104,34 @@ describe('what the hub keeps of a request to a runner', () => {
     });
   }
 });
+
+describe('a runner that comes back while the hub waits for its answer', () => {
+  const connected = (triggers: TriggerHub, user = 'ann') => {
+    const written: Array<{ id: string; type: string }> = [];
+    triggers.connect(user, { send: (trigger) => void written.push(trigger as never), close: () => {} });
+    return written;
+  };
+
+  it('is asked again what it was only asked, as what was sent may have gone into a dead connection', async () => {
+    const triggers = new TriggerHub({ onOutcome: () => {}, onPresence: () => {} });
+    connected(triggers);
+    const { id } = triggers.send('ann', { type: 'script-read', widget: 'notes' })!;
+    const answered = triggers.settled('ann', id)!;
+    expect(connected(triggers)).toEqual([{ id, type: 'script-read', widget: 'notes' }]);
+    expect(triggers.answer('ann', id, true, 'here it is')).toBe(true);
+    expect(await answered).toMatchObject({ timedOut: false, outcome: { id, ok: true } });
+    expect(connected(triggers), 'answered: not asked again').toEqual([]);
+    triggers.close();
+  });
+
+  it('is not sent again what changes something, nor what another person’s was asked', () => {
+    const triggers = new TriggerHub({ onOutcome: () => {}, onPresence: () => {} });
+    connected(triggers);
+    connected(triggers, 'ben');
+    triggers.send('ann', { type: 'script-write', script: SCRIPT, widget: 'notes', base: 'b' });
+    triggers.send('ann', { type: 'refresh', widget: 'notes' });
+    triggers.send('ben', { type: 'script-read', widget: 'notes' });
+    expect(connected(triggers)).toEqual([]);
+    triggers.close();
+  });
+});
