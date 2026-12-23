@@ -1020,6 +1020,7 @@ The images are built from fixed versions: the base images by digest, pnpm, and i
 | What | Where | How to find the new value |
 |---|---|---|
 | Base image | `NODE_IMAGE` in `hub.Dockerfile`, `workspace.Dockerfile` and `provisioner.Dockerfile`, the same value | `docker buildx imagetools inspect node:24.x.y-trixie-slim`: the first `Digest` (the multi-platform index); keep the exact tag next to it |
+| Rust | `RUST_IMAGE` in `hub.Dockerfile`, and `channel` in `rust-toolchain.toml`, the same version | `docker buildx imagetools inspect rust:1.x.y-slim-trixie`, as for the base image. The hub's libraries in Rust are fixed by `Cargo.lock` |
 | pnpm | `PNPM_VERSION` in the same three Dockerfiles, and `packageManager` in `package.json` | `npm view pnpm version` |
 | The provisioner's Docker client | `DOCKER_CLI_IMAGE` in `provisioner.Dockerfile` | `docker buildx imagetools inspect docker:<version>-cli`, as for the base image |
 | BuildKit, with which GitHub builds the workspace image | `driver-opts` of `docker/setup-buildx-action` in `.github/workflows/workspace-image.yml` and `workspace-image-publish.yml`, the same value in all three places | `docker buildx imagetools inspect moby/buildkit:buildx-stable-1`: the first `Digest`; `docker run --rm --entrypoint buildkitd moby/buildkit@<digest> --version` says the version to write before it |

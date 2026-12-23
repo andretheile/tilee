@@ -9,8 +9,23 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 | Crate | What it is |
 |---|---|
 | `crates/log` | The log of every Rust program: one line per event, in the form the provisioner and the runner write |
+| `crates/node` | What the hub's Node process loads: one addon, `hub/native/tilee.node`, for all of the hub's parts written in Rust |
 
-`rustup` installs the toolchain that `rust-toolchain.toml` names by itself, with the first `cargo` command in the repository. Nobody needs Rust to work on a part that is not in it.
+`rustup` installs the toolchain that `rust-toolchain.toml` names by itself, with the first `cargo` command in the repository. The hub needs it, because parts of it are written in Rust: `pnpm dev`, `pnpm build` and `pnpm test` build them first. Nobody needs Rust to work on the page, the runner or the provisioner.
+
+## The hub's parts
+
+The hub is a Node process that loads its Rust parts as one addon. There is one for all of them, so that there is one file to build, to carry in the image and to load, and one copy of every library in it.
+
+- **The part itself** is a crate of its own that knows nothing of Node.
+- **Its binding** is one file in `crates/node/src/`, with one class or a few functions that only pass calls on.
+- **Its types** stand in `hub/src/native.ts`, the one place that loads the addon. The rest of the hub imports `native` from there.
+
+`pnpm native` builds the addon and puts it at `hub/native/tilee.node`; when nothing changed, that takes a moment. The hub's image builds the same crate in a stage of its own.
+
+A call that only computes may answer at once. Whatever opens a file or may take longer than about a millisecond answers with a promise, and works on a thread of Rust's: the hub's main thread serves every person on the server.
+
+**A database file is opened by one side only.** Node and Rust each carry a SQLite of their own, and two of them in one process undo each other's file locks. A file that Rust opens is not opened with `node:sqlite` in the same process, in tests neither.
 
 ## Before you propose a change
 
@@ -38,4 +53,4 @@ The check "Rust" of `.github/workflows/test.yml` runs these three. `cargo test -
 
 A program is built in a stage of its Dockerfile from the official Rust image, fixed by digest at the version of `rust-toolchain.toml`: on Alpine for a program that stands alone in an empty image, on Debian for what runs beside Node. Build with `cargo build --release --locked --package <name>`. Leave `rust-toolchain.toml` out of the stage, or `rustup` there fetches the tools for development too. The Dockerfiles build with Docker's classic builder, as every image here ([`docker/README.md`](../docker/README.md#without-the-buildx-plugin)).
 
-**Raising Rust's version** is a commit of its own: `rust-toolchain.toml`, and the version and digest of the Rust images in `docker/`.
+**Raising Rust's version** is a commit of its own: `rust-toolchain.toml`, and the version and digest of the Rust images in `docker/` (["Raising a version"](../docker/README.md#raising-a-version)).

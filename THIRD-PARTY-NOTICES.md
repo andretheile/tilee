@@ -82,6 +82,8 @@ These are not part of this repository. Each comes under its own licence:
 
 - **The JavaScript packages** listed in `pnpm-lock.yaml`. Each one carries its licence in its own
   folder under `node_modules`, and a built image carries them that way too.
+- **The Rust packages** listed in `Cargo.lock`, which the programs and the hub's addon are built from.
+  Their licences are in their sources, which `cargo vendor` fetches.
 - **The Python packages** of the embedding service (`embed/requirements.txt`).
 - **The embedding model's files**, downloaded while `docker/embed.Dockerfile` is built:
   - Google's EmbeddingGemma 2 (Apache License 2.0)
