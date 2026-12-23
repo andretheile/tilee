@@ -365,7 +365,9 @@ describe('a tile that runs at a connector', () => {
     const lines = [{ text: 'The plug is off', until: new Date(Date.now() + 3600_000).toISOString() }];
     expect((await asConnector(token, 'PUT', '/api/tile-lines/plug', { lines })).status).toBe(200);
     expect((await asConnector(token, 'PUT', '/api/tile-lines/notes', { lines })).status).toBe(403);
-    expect((await world.api<{ nowLines: unknown[] }>('GET', '/api/board', { as: 'alice' })).body.nowLines).toEqual([{ widget: 'plug', ...lines[0], until: lines[0]!.until, script: true }]);
+    // In the last hour of a day the line reaches into the next one, and can be put off until then.
+    const midnight = new Date(new Date().setUTCHours(24, 0, 0, 0)).toISOString();
+    expect((await world.api<{ nowLines: unknown[] }>('GET', '/api/board', { as: 'alice' })).body.nowLines).toEqual([{ widget: 'plug', ...lines[0], script: true, ...(lines[0]!.until > midnight && { tomorrow: midnight }) }]);
     stream.close();
   });
 
