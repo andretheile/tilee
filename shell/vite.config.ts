@@ -33,7 +33,7 @@ function earlyScript(): Plugin {
 const CHUNKS = [
   { name: 'first', test: /[\\/]src[\\/](?:i18n[\\/]which|board-shown)\.ts$|preload-helper/ },
   { name: 'base', tags: ['$initial' as const], test: (id: string) => !id.endsWith('early.ts') },
-  { name: 'shared', minShareCount: 2, entriesAware: true, entriesAwareMergeThreshold: 20_000 },
+  { name: 'shared', minShareCount: 2, entriesAware: true, entriesAwareMergeThreshold: 10_000 },
 ];
 
 // In dev mode the hub runs this config in middleware mode (see hub/src/hub.ts), so the shell, the

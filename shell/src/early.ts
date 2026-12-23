@@ -16,7 +16,10 @@ const BOARD = /^\/(?:$|(?:folder|forgot|gallery|invite|lists|oauth|reset|setting
 const HELP = /^\/(?:help|hilfe)(?:\/|$)/;
 
 const language = unsignedLanguage();
-if (language === 'de') void import('./i18n/de.ts').catch(() => {});
+if (language === 'de') {
+  void import('./i18n/de.ts').catch(() => {});
+  void import('./i18n/said-table.ts').catch(() => {});
+}
 if (BOARD.test(path)) {
   void import('./BoardApp.tsx').catch(() => {});
   // Its larger half, which the sign-in page does without: where a board showed last, one will again.
