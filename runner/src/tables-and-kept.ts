@@ -22,10 +22,11 @@ import type { ScriptPlace } from './board-socket.ts';
 import type { Database } from './db.ts';
 import type { Exec } from './exec.ts';
 import { IMAGE_GIT, pythonCommand } from './exec.ts';
-import type { TriggerResult } from './hub.ts';
+import type { Trigger, TriggerResult } from './hub.ts';
 import { IMAGE_KEEP, KEEP_SCRIPT, KeptFiles } from './kept-files.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
+import type { TriggerKinds } from './trigger-kinds.ts';
 import type { Allowance } from './usage.ts';
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -42,13 +43,14 @@ interface TablesAndKeptOptions {
 }
 
 export class TablesAndKept {
-  /** Answered on paths of their own (the list: by the report of what holds). */
-  static readonly OWN_ANSWER: readonly string[] = ['db-assistant-grants', 'db-assistant-table', 'kept-list', 'kept-remove'];
-  /** Only reads or sets something for later: no reason to wake. */
-  static readonly QUIET: readonly string[] = ['db-assistant-grants', 'db-assistant-table', 'kept-list'];
-  /** A look, whoever asks it, is no reason to say no to `sleep`. */
-  static readonly QUERIES: readonly string[] = ['db-assistant-table', 'kept-list'];
-  static readonly TRIGGERS: ReadonlySet<string> = new Set(['db-assistant-grants', 'db-assistant-table', 'kept-list', 'kept-remove', 'kept-verify']);
+  /** What it carries out for the hub (trigger-kinds.ts); the list is answered by the report of what holds. */
+  readonly kinds: TriggerKinds = {
+    'db-assistant-grants': { answered: 'own', counts: 'setting', run: (trigger) => this.tables.received(trigger) },
+    'db-assistant-table': { answered: 'own', counts: 'look', run: (trigger) => this.tables.describe(trigger) },
+    'kept-list': { answered: 'own', counts: 'look', run: (trigger) => this.listKept(trigger) },
+    'kept-remove': { answered: 'own', counts: 'work', run: (trigger) => this.removeKept(trigger) },
+    'kept-verify': { answered: 'result', counts: 'work', run: (trigger) => this.verifyKept(trigger) },
+  };
 
   private readonly opts: TablesAndKeptOptions;
   readonly tables: AssistantTables;
@@ -94,36 +96,28 @@ export class TablesAndKept {
     };
   }
 
-  async trigger(trigger: { id: string; type: string } & Record<string, unknown>): Promise<TriggerResult> {
-    switch (trigger.type) {
-      case 'db-assistant-grants':
-        return this.tables.received(trigger);
-      case 'db-assistant-table':
-        return this.tables.describe(trigger);
-      case 'kept-list': {
-        if (!ID.test(trigger.id)) return { ok: false, message: 'a trigger needs a valid "id"' };
-        const offset = Number(trigger.offset ?? 0);
-        const limit = Number(trigger.limit ?? 50);
-        const body = !this.kept
-          ? { error: { code: 'no_file_space', message: 'this workspace has no file space (/files)' } }
-          : !Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 200
-            ? { error: { code: 'invalid', message: 'offset is a whole number, limit 1 to 200' } }
-            : await this.kept.list(offset, limit);
-        return this.answer('kept-answers', trigger.id, body);
-      }
-      case 'kept-remove': {
-        if (!ID.test(trigger.id)) return { ok: false, message: 'a trigger needs a valid "id"' };
-        const body = this.kept ? await this.kept.remove(trigger.refs as string[]) : { error: { code: 'no_file_space', message: 'this workspace has no file space (/files)' } };
-        return this.answer('kept-answers', trigger.id, body);
-      }
-      case 'kept-verify': {
-        if (!this.kept) return { ok: false, message: 'this workspace has no file space (/files)' };
-        const refs = trigger.refs === undefined || trigger.refs === null ? null : (trigger.refs as string[]);
-        return this.kept.verify(refs);
-      }
-      default:
-        return { ok: false, message: `unknown trigger type "${trigger.type}"` };
-    }
+  private async listKept(trigger: Trigger): Promise<TriggerResult> {
+    if (!ID.test(trigger.id)) return { ok: false, message: 'a trigger needs a valid "id"' };
+    const offset = Number(trigger.offset ?? 0);
+    const limit = Number(trigger.limit ?? 50);
+    const body = !this.kept
+      ? { error: { code: 'no_file_space', message: 'this workspace has no file space (/files)' } }
+      : !Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 200
+        ? { error: { code: 'invalid', message: 'offset is a whole number, limit 1 to 200' } }
+        : await this.kept.list(offset, limit);
+    return this.answer('kept-answers', trigger.id, body);
+  }
+
+  private async removeKept(trigger: Trigger): Promise<TriggerResult> {
+    if (!ID.test(trigger.id)) return { ok: false, message: 'a trigger needs a valid "id"' };
+    const body = this.kept ? await this.kept.remove(trigger.refs as string[]) : { error: { code: 'no_file_space', message: 'this workspace has no file space (/files)' } };
+    return this.answer('kept-answers', trigger.id, body);
+  }
+
+  private verifyKept(trigger: Trigger): TriggerResult | Promise<TriggerResult> {
+    if (!this.kept) return { ok: false, message: 'this workspace has no file space (/files)' };
+    const refs = trigger.refs === undefined || trigger.refs === null ? null : (trigger.refs as string[]);
+    return this.kept.verify(refs);
   }
 
   private async answer(path: string, id: string, body: Record<string, unknown>): Promise<TriggerResult> {

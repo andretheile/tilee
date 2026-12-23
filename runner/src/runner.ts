@@ -68,6 +68,7 @@ import { Mail, type MailOptions } from './mail.ts';
 import type { SseEvent } from './sse.ts';
 import { Coalescer, Debouncer, sleep } from './timing.ts';
 import { excludeCheckFolders } from './tooling.ts';
+import { kindOf, type TriggerKinds } from './trigger-kinds.ts';
 import { WorkspaceWatcher } from './watcher.ts';
 import { SitesWatcher } from './sites.ts';
 
@@ -245,17 +246,6 @@ export interface RunnerOptions {
 }
 
 const NO_AGENTS: TriggerResult = { ok: false, message: 'agents are not set up in this runner' };
-/** Triggers answered on paths of their own, never with POST /api/workspace/triggers/:id/result. */
-const OWN_ANSWER: ReadonlySet<string> = new Set(['db-query', 'db-info', 'job-start', 'job-stop', 'publish', 'project-apply', 'project-remove', 'project-settings', 'export', 'intake', ...Notes.TRIGGERS, ...TablesAndKept.OWN_ANSWER]);
-/**
- * What only reads or sets something for later (a widget's query, the
- * database's view, the agents' access, a pause). The hub sends these to a connected runner whatever
- * its state, without waking it, so after a yes to `sleep` they neither end its readiness nor start
- * its schedules; everything else reaches it only once the hub has kept it awake, and is work.
- */
-const QUIET: ReadonlySet<string> = new Set(['db-query', 'db-info', 'access-set', 'pause', 'resume', 'export', 'project-settings', ...Notes.QUERIES, ...TablesAndKept.QUIET]);
-/** A query, whoever asks it, is no reason to say no to `sleep`; nor is reading the board's files for a download. */
-const QUERIES: ReadonlySet<string> = new Set(['db-query', 'db-info', 'export', ...Notes.QUERIES, ...TablesAndKept.QUERIES]);
 const NO_SECRETS: TriggerResult = { ok: false, message: 'secrets are not set up in this runner' };
 const NO_MAIL: TriggerResult = answer(false, say('mail.not_set_up'));
 
@@ -289,6 +279,8 @@ export class Runner {
   private schedulerGrace: ReturnType<typeof setTimeout> | undefined;
   private gitLock: Promise<unknown> = Promise.resolve();
   private readonly triggers = new Map<string, Promise<TriggerResult>>();
+  /** What it carries out for the hub, by kind: its own and its parts'. */
+  readonly kinds: TriggerKinds;
   private readonly agents: AgentsSetup | null;
   private readonly cli: RunCommand | null;
   private readonly monitor: AgentMonitor | null;
@@ -737,6 +729,7 @@ export class Runner {
       maxDelayMs: this.timings.retryMaxMs,
       idleTimeoutMs: this.timings.streamIdleMs,
     });
+    this.kinds = { ...this.ownKinds(), ...this.notes.kinds, ...this.tablesAndKept.kinds };
   }
 
   /** Where each CLI's short commands run: as its user, in its home. */
@@ -1196,19 +1189,17 @@ export class Runner {
     const taken = takeTrigger(event, { seen: this.triggers, carryOut: (trigger) => this.handle(trigger), log: this.log, needsType: false });
     if (!taken) return;
     const { id, type } = taken.trigger;
-    // A query and the database's view are answered on their own path, once; a
-    // job reports through its events. None of these four gets a trigger result.
-    if (OWN_ANSWER.has(type)) return;
+    if (kindOf(this.kinds, type).answered === 'own') return;
     void taken.result.then((result) => answerTrigger(() => this.hub.postTriggerResult(id, result), { id, log: this.log, retryMinMs: this.timings.retryMinMs, stopped: () => this.stopped }));
   }
 
   private async handle(trigger: Trigger): Promise<TriggerResult> {
     const started = Date.now();
-    // Work the hub gives after a yes to `sleep` means it is not stopped after all (what only reads
-    // or sets something for later does not).
-    if (trigger.type !== 'sleep' && !QUIET.has(trigger.type)) this.awakeAgain(`the hub asked for ${String(trigger.type).slice(0, 40)}`);
-    // What it carries out for the hub keeps it from saying yes, a query aside.
-    const counted = trigger.type !== 'sleep' && !QUERIES.has(trigger.type);
+    const { counts } = kindOf(this.kinds, trigger.type);
+    // Work the hub gives after a yes to `sleep` means it is not stopped after all.
+    if (counts === 'work') this.awakeAgain(`the hub asked for ${String(trigger.type).slice(0, 40)}`);
+    // What it carries out for the hub keeps it from saying yes, a look aside.
+    const counted = counts !== 'look';
     if (counted) this.working++;
     try {
       return await this.carryOut(trigger, started);
@@ -1224,134 +1215,12 @@ export class Runner {
     this.log.info('trigger.received', {
       id: trigger.id, type: trigger.type, sha: field('sha'), widget: field('widget'), run: field('run'), login: field('login'), connect: field('connect'), agent: field('agent'), check: field('check'),
       until: trigger.type === 'access-set' ? String(trigger.signedInUntil).slice(0, 40) : trigger.type === 'pause' ? String(trigger.until ?? null).slice(0, 40) : undefined,
-      mode: field('mode'), origin: field('origin'), model: field('model'), effort: field('effort'), edit, name: trigger.type.startsWith('secret-') ? field('name') : undefined,
+      mode: field('mode'), origin: field('origin'), model: field('model'), effort: field('effort'), edit, name: String(trigger.type).startsWith('secret-') ? field('name') : undefined,
       job: field('job'), entry: field('entry'),
     });
     let result: TriggerResult;
     try {
-      switch (trigger.type) {
-        case 'restore':
-          if (typeof trigger.sha !== 'string') {
-            result = { ok: false, message: 'restore needs "sha"' };
-            break;
-          }
-          // With "widget", that widget's folder only; a name that is not a widget's is refused.
-          if (trigger.widget !== undefined && (typeof trigger.widget !== 'string' || !WIDGET_NAME.test(trigger.widget))) {
-            result = { ok: false, message: 'restore needs "widget" to be a widget name' };
-            break;
-          }
-          // Edits from the page get their own commit first, so the history says what they were.
-          await this.editor.flush();
-          result = await this.withGitLock(() => this.restore(trigger.sha as string, trigger.widget as string | undefined));
-          break;
-        case 'board-edit':
-          result = await this.editor.apply(trigger);
-          break;
-        case 'refresh':
-          result = typeof trigger.widget === 'string' ? await this.scheduler.runNow(trigger.widget) : { ok: false, message: 'refresh needs "widget"' };
-          break;
-        case 'sync':
-          result = await this.uploads.syncNow();
-          break;
-        case 'sleep':
-          result = await this.getReadyToSleep();
-          break;
-        case 'agent-run':
-          result = this.chat ? await this.startRun(this.chat, trigger, started) : NO_AGENTS;
-          break;
-        case 'run-cancel':
-          result = this.chat ? await this.chat.cancel(trigger.run) : NO_AGENTS;
-          break;
-        case 'agent-check':
-          result = this.checks ? this.checks.start(trigger) : NO_AGENTS;
-          break;
-        case 'login-start':
-          result = this.startLogin(trigger.login, trigger.agent);
-          break;
-        case 'login-code':
-          result = this.loginCode(trigger);
-          break;
-        case 'login-cancel':
-          result = await this.cancelLogin(trigger.login);
-          break;
-        case 'logout':
-          result = this.access ? await this.access.signOutRequested(trigger.agent) : NO_AGENTS;
-          break;
-        case 'access-set':
-        case 'pause':
-        case 'resume':
-          result = this.access ? await this.access.handleTrigger(trigger) : NO_AGENTS;
-          break;
-        case 'secret-set':
-          result = this.store ? await this.store.setEncrypted(trigger.name, { ephemeralKey: trigger.ephemeralKey, iv: trigger.iv, ciphertext: trigger.ciphertext }) : NO_SECRETS;
-          break;
-        case 'secret-delete':
-          result = this.store ? await this.store.remove(trigger.name) : NO_SECRETS;
-          break;
-        case 'mail-set':
-          result = this.mail ? await this.mail.set(trigger.server, { ephemeralKey: trigger.ephemeralKey, iv: trigger.iv, ciphertext: trigger.ciphertext }) : NO_MAIL;
-          break;
-        case 'mail-test':
-          result = this.mail ? await this.mail.test() : NO_MAIL;
-          break;
-        case 'mail-delete':
-          result = this.mail ? await this.mail.remove() : NO_MAIL;
-          break;
-        case 'connect-start':
-          result = await this.startConnect(trigger.connect, trigger.widget);
-          break;
-        case 'connect-code':
-          result = this.connectCode(trigger);
-          break;
-        case 'connect-cancel':
-          result = await this.cancelConnect(trigger.connect);
-          break;
-        case 'db-query':
-        case 'db-info':
-          result = await this.answerDatabase(trigger);
-          break;
-        case 'job-start':
-          result = await this.jobs.start(trigger);
-          break;
-        case 'job-stop':
-          result = await this.jobs.stop(trigger.id);
-          break;
-        case 'library-take':
-          result = await this.take(trigger);
-          break;
-        case 'memory-tile':
-          result = await this.takeMemory(trigger);
-          break;
-        case 'library-update-check':
-          result = await this.checkUpdate(trigger);
-          break;
-        case 'library-update':
-          result = await this.update(trigger);
-          break;
-        case 'playbook-set':
-          result = await this.setPlaybook(trigger);
-          break;
-        case 'publish':
-          result = await this.publish(trigger);
-          break;
-        case 'project-apply':
-          result = await this.projectRuns.apply(trigger);
-          break;
-        case 'project-remove':
-          result = await this.projects.remove(typeof trigger.name === 'string' ? trigger.name : '');
-          break;
-        case 'project-settings':
-          result = this.projectsRefused ? { ok: true, message: '' } : this.projects.setValues(trigger);
-          break;
-        case 'export':
-          result = await this.exportFiles(trigger.id);
-          break;
-        case 'intake':
-          result = await this.intakes.trigger(trigger);
-          break;
-        default:
-          result = Notes.TRIGGERS.has(trigger.type) ? await this.notes.trigger(trigger) : TablesAndKept.TRIGGERS.has(trigger.type) ? await this.tablesAndKept.trigger(trigger) : { ok: false, message: `unknown trigger type "${String(trigger.type)}"` };
-      }
+      result = await kindOf(this.kinds, trigger.type).run(trigger, started);
     } catch (error) {
       result = { ok: false, message: errorText(error) };
     }
@@ -1361,6 +1230,58 @@ export class Runner {
     if (result.ok) this.log.info('trigger.done', fields);
     else this.log.warn('trigger.failed', fields);
     return result;
+  }
+
+  /** The kinds the runner itself carries out, or hands to one of its parts. */
+  private ownKinds(): TriggerKinds {
+    return {
+      // The board and its copy at the hub.
+      restore: { answered: 'result', counts: 'work', run: (trigger) => this.restore(trigger) },
+      'board-edit': { answered: 'result', counts: 'work', run: (trigger) => this.editor.apply(trigger) },
+      sync: { answered: 'result', counts: 'work', run: () => this.uploads.syncNow() },
+      export: { answered: 'own', counts: 'look', run: (trigger) => this.exportFiles(trigger.id) },
+      // The question itself is no reason to say no.
+      sleep: { answered: 'result', counts: 'look', run: () => this.getReadyToSleep() },
+      // Agents: their runs, their check, their sign-ins and how long these hold.
+      'agent-run': { answered: 'result', counts: 'work', run: (trigger, received) => (this.chat ? this.startRun(this.chat, trigger, received) : NO_AGENTS) },
+      'run-cancel': { answered: 'result', counts: 'work', run: (trigger) => this.chat?.cancel(trigger.run) ?? NO_AGENTS },
+      'agent-check': { answered: 'result', counts: 'work', run: (trigger) => this.checks?.start(trigger) ?? NO_AGENTS },
+      'login-start': { answered: 'result', counts: 'work', run: (trigger) => this.startLogin(trigger.login, trigger.agent) },
+      'login-code': { answered: 'result', counts: 'work', run: (trigger) => this.loginCode(trigger) },
+      'login-cancel': { answered: 'result', counts: 'work', run: (trigger) => this.cancelLogin(trigger.login) },
+      logout: { answered: 'result', counts: 'work', run: (trigger) => this.access?.signOutRequested(trigger.agent) ?? NO_AGENTS },
+      'access-set': { answered: 'result', counts: 'setting', run: (trigger) => this.access?.handleTrigger(trigger) ?? NO_AGENTS },
+      pause: { answered: 'result', counts: 'setting', run: (trigger) => this.access?.handleTrigger(trigger) ?? NO_AGENTS },
+      resume: { answered: 'result', counts: 'setting', run: (trigger) => this.access?.handleTrigger(trigger) ?? NO_AGENTS },
+      // Secrets, the mailbox, and a tile's connection to a service.
+      'secret-set': { answered: 'result', counts: 'work', run: (trigger) => this.store?.setEncrypted(trigger.name, { ephemeralKey: trigger.ephemeralKey, iv: trigger.iv, ciphertext: trigger.ciphertext }) ?? NO_SECRETS },
+      'secret-delete': { answered: 'result', counts: 'work', run: (trigger) => this.store?.remove(trigger.name) ?? NO_SECRETS },
+      'mail-set': { answered: 'result', counts: 'work', run: (trigger) => this.mail?.set(trigger.server, { ephemeralKey: trigger.ephemeralKey, iv: trigger.iv, ciphertext: trigger.ciphertext }) ?? NO_MAIL },
+      'mail-test': { answered: 'result', counts: 'work', run: () => this.mail?.test() ?? NO_MAIL },
+      'mail-delete': { answered: 'result', counts: 'work', run: () => this.mail?.remove() ?? NO_MAIL },
+      'connect-start': { answered: 'result', counts: 'work', run: (trigger) => this.startConnect(trigger.connect, trigger.widget) },
+      'connect-code': { answered: 'result', counts: 'work', run: (trigger) => this.connectCode(trigger) },
+      'connect-cancel': { answered: 'result', counts: 'work', run: (trigger) => this.cancelConnect(trigger.connect) },
+      // The tiles' scripts, queries, jobs and readers of files.
+      refresh: { answered: 'result', counts: 'work', run: (trigger) => (typeof trigger.widget === 'string' ? this.scheduler.runNow(trigger.widget) : { ok: false, message: 'refresh needs "widget"' }) },
+      'db-query': { answered: 'own', counts: 'look', run: (trigger) => this.answerDatabase(trigger) },
+      'db-info': { answered: 'own', counts: 'look', run: (trigger) => this.answerDatabase(trigger) },
+      // A job reports through its events.
+      'job-start': { answered: 'own', counts: 'work', run: (trigger) => this.jobs.start(trigger) },
+      'job-stop': { answered: 'own', counts: 'work', run: (trigger) => this.jobs.stop(trigger.id) },
+      intake: { answered: 'own', counts: 'work', run: (trigger) => this.intakes.trigger(trigger) },
+      // Tiles that come from elsewhere, and what is written for one.
+      'library-take': { answered: 'result', counts: 'work', run: (trigger) => this.take(trigger) },
+      'library-update-check': { answered: 'result', counts: 'work', run: (trigger) => this.checkUpdate(trigger) },
+      'library-update': { answered: 'result', counts: 'work', run: (trigger) => this.update(trigger) },
+      'memory-tile': { answered: 'result', counts: 'work', run: (trigger) => this.takeMemory(trigger) },
+      'playbook-set': { answered: 'result', counts: 'work', run: (trigger) => this.setPlaybook(trigger) },
+      publish: { answered: 'own', counts: 'work', run: (trigger) => this.publish(trigger) },
+      // Projects.
+      'project-apply': { answered: 'own', counts: 'work', run: (trigger) => this.projectRuns.apply(trigger) },
+      'project-remove': { answered: 'own', counts: 'work', run: (trigger) => this.projects.remove(typeof trigger.name === 'string' ? trigger.name : '') },
+      'project-settings': { answered: 'own', counts: 'setting', run: (trigger) => (this.projectsRefused ? { ok: true, message: '' } : this.projects.setValues(trigger)) },
+    };
   }
 
   /** The service of a project's user or command user went; that project fails for now. */
@@ -1558,17 +1479,26 @@ export class Runner {
     return chat.start(trigger, received);
   }
 
-  private async restore(sha: string, widget?: string): Promise<TriggerResult> {
+  /** `restore`: the board as it was at a commit, or with `widget` that widget's folder only. */
+  private async restore(trigger: Trigger): Promise<TriggerResult> {
+    const { sha, widget } = trigger;
+    if (typeof sha !== 'string') return { ok: false, message: 'restore needs "sha"' };
+    // A name that is not a widget's is refused.
+    if (widget !== undefined && (typeof widget !== 'string' || !WIDGET_NAME.test(widget))) return { ok: false, message: 'restore needs "widget" to be a widget name' };
+    // Edits from the page get their own commit first, so the history says what they were.
+    await this.editor.flush();
     // A board of the shape from before folders that the restore brought back gets folders at once.
     const run = async () => {
       const result = await (widget === undefined ? restore(this.git, sha) : restoreWidget(this.git, widget, sha));
       if (result.ok) await foldersInBoard(this.git, this.log);
       return result;
     };
-    // An assistant run going on meanwhile must not take the restored files for its own changes.
-    const result = this.chat ? await this.chat.asRepoWriter(run) : await run();
-    if (result.ok) await this.headCheck.request(); // upload the new HEAD without waiting for the watcher
-    return { ok: result.ok, message: result.message, ...(result.messageSaid ? { messageSaid: result.messageSaid } : {}) };
+    return this.withGitLock(async () => {
+      // An assistant run going on meanwhile must not take the restored files for its own changes.
+      const result = this.chat ? await this.chat.asRepoWriter(run) : await run();
+      if (result.ok) await this.headCheck.request(); // upload the new HEAD without waiting for the watcher
+      return { ok: result.ok, message: result.message, ...(result.messageSaid ? { messageSaid: result.messageSaid } : {}) };
+    });
   }
 
   withGitLock<T>(fn: () => Promise<T>): Promise<T> {

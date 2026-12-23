@@ -15,12 +15,12 @@ import type { AccountUser, NoteFactShown, NoteLinkShown, NotePageResponse, NoteP
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { aboutHealth } from '../health-words.ts';
 import { t } from '../i18n/index.ts';
+import { joinAnd } from '../tile-names.ts';
 import { Head, useModal } from './FolderDialogs.tsx';
 import { SpinnerIcon } from './icons.tsx';
 import { dayText, Loading, pageKind, sourceText, type SetKey } from './NoteParts.tsx';
 import { initials } from './people.ts';
 import { PersonField } from './SharePerson.tsx';
-import { joinAnd } from './Tile.tsx';
 
 /** A page that is there, with who sees anything of it. */
 export type ShownPage = NotePageResponse & { page: NotePageShown };

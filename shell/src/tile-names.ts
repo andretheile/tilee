@@ -1,9 +1,10 @@
 // A tile's name for the person: its title in the page's language (manifestTitle). And a tile named
 // outside its folder: "{folder} · {tile}", so that a line of Now or a notice says where the tile is.
 // On the folder's own page, for a tile on the board itself, and for a tile whose folder has its name
-// (a folder without a name of its own takes its cover tile's), its title alone.
+// (a folder without a name of its own takes its cover tile's), its title alone. A board's own title, and
+// several names in one sentence, are here too.
 
-import { folderName, folderOf, manifestConnect, manifestStep, manifestTitle, parseWidgetRef, type BoardResponse, type EndedShare, type WidgetManifest, type WidgetSetupStep } from '@tilee/hub/shared';
+import { DEFAULT_BOARD_TITLE, folderName, folderOf, manifestConnect, manifestStep, manifestTitle, parseWidgetRef, type BoardResponse, type EndedShare, type WidgetManifest, type WidgetSetupStep } from '@tilee/hub/shared';
 import { language, t } from './i18n/index.ts';
 
 /** A tile's title in the page's language: from its widget.json's `en`/`de` where it gives one. */
@@ -54,4 +55,15 @@ export function nameWithout(board: BoardResponse, name: string): string {
   if (!parseWidgetRef(name)) return name;
   const ended = board.ended?.[name];
   return ended ? endedTitle(ended) : t('A tile that is not shared with you');
+}
+
+/** A board's title as the page shows it: a board that names none is "My board" in the page's language. */
+export function boardTitle(title: string): string {
+  return title === DEFAULT_BOARD_TITLE ? t('My board') : title;
+}
+
+/** "A", "A and B", "A, B and C": names joined as a sentence says them. */
+export function joinAnd(items: readonly string[]): string {
+  if (items.length <= 1) return items[0] ?? '';
+  return t('{items} and {last}', { items: items.slice(0, -1).join(', '), last: items.at(-1) ?? '' });
 }

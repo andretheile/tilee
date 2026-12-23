@@ -9,10 +9,10 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { AccountUser, ShownAnswer, ShownNotePage, ShownNotesResponse } from '@tilee/hub/shared';
+import { useAction } from '../action.ts';
 import type { BoardClient, ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { useOthersNotes } from '../others-notes.ts';
-import { useAct } from './AskOthers.tsx';
 import { Head, useModal } from './FolderDialogs.tsx';
 import { BackIcon, SpinnerIcon } from './icons.tsx';
 import { Loading, pageKind } from './NoteParts.tsx';
@@ -127,9 +127,9 @@ export function NoNotesDialog({ client, owner, onClose }: { client: BoardClient;
   const modal = useModal(() => onClose(false));
   const titleId = useId();
   const { answer } = useOthersNotes(client, false);
-  const { busy, error, act } = useAct();
+  const { busy, error, run } = useAction();
   const say = async (what: ShownAnswer) => {
-    if (await act(what, () => answer(owner.id, what))) onClose(true);
+    if (await run(() => answer(owner.id, what), what)) onClose(true);
   };
   return (
     <dialog {...modal} className="dialog" aria-labelledby={titleId} data-testid="no-notes">
@@ -175,7 +175,7 @@ export function PageOfOthers<Own extends { key: string; set: string | null; path
   const [no, setNo] = useState(false);
   const [asking, setAsking] = useState(false);
   const [same, setSame] = useState('');
-  const { busy, error, act } = useAct();
+  const { busy, error, run } = useAction();
   const field = useId();
   const pages = now?.from.find((one) => one.owner.id === owner.id)?.pages ?? [];
   const page = pages.find((one) => one.id === id);
@@ -192,7 +192,7 @@ export function PageOfOthers<Own extends { key: string; set: string | null; path
           onSubmit={(event) => {
             event.preventDefault();
             if (!chosen || busy !== null) return;
-            void act('same', () => client.changeNotes(chosen.set, { do: 'link', path: chosen.path, text: t('This is the same as a page that {owner} shows me.', { owner: `@${owner.id}` }), to: `@${owner.id}/${page.id}`, why: t('the same') })).then((done) => done && setAsking(false));
+            void run(() => client.changeNotes(chosen.set, { do: 'link', path: chosen.path, text: t('This is the same as a page that {owner} shows me.', { owner: `@${owner.id}` }), to: `@${owner.id}/${page.id}`, why: t('the same') }), 'same').then((done) => done && setAsking(false));
           }}
         >
           <label htmlFor={field}>{t('Which of your pages is the same?')}</label>
@@ -262,7 +262,7 @@ export function NotesShared({ client, state }: { client: BoardClient; state: Cli
   const [mine, setMine] = useState<ShownNotesResponse['shown']>([]);
   const [open, setOpen] = useState<{ owner: string; page: string | null } | null>(null);
   const [no, setNo] = useState<AccountUser | null>(null);
-  const { busy, error, act } = useAct();
+  const { busy, error, run } = useAction();
   const headingId = useId();
   const stamp = state.shownNotesStamp;
   useEffect(() => {
@@ -277,10 +277,10 @@ export function NotesShared({ client, state }: { client: BoardClient; state: Cli
   }, [client, stamp]);
   const { offers = [], from = [], never = [] } = now ?? {};
   const stop = (person: string, entry: string | null) =>
-    void act(`${person}\n${entry ?? ''}`, async () => {
+    void run(async () => {
       await client.unshowNotes(person, entry);
       setMine((await client.loadShownNotes()).shown);
-    });
+    }, `${person}\n${entry ?? ''}`);
   return (
     <>
       {offers.length + from.length + never.length > 0 && (
@@ -299,7 +299,7 @@ export function NotesShared({ client, state }: { client: BoardClient; state: Cli
                   className="button button-small button-primary"
                   disabled={busy !== null}
                   onClick={async () => {
-                    if (await act(owner.id, () => answer(owner.id, 'look'))) setOpen({ owner: owner.id, page: null });
+                    if (await run(() => answer(owner.id, 'look'), owner.id)) setOpen({ owner: owner.id, page: null });
                   }}
                 >
                   {t('Look#notes')}
@@ -330,7 +330,7 @@ export function NotesShared({ client, state }: { client: BoardClient; state: Cli
                       <span className="member-name">{owner.name}</span>
                       <span className="member-handle">@{owner.id}</span>
                     </span>
-                    <button type="button" className="button button-small" disabled={busy !== null} aria-label={t('Allow {name} again', { name: owner.name })} onClick={() => void act(owner.id, () => answer(owner.id, 'again'))}>
+                    <button type="button" className="button button-small" disabled={busy !== null} aria-label={t('Allow {name} again', { name: owner.name })} onClick={() => void run(() => answer(owner.id, 'again'), owner.id)}>
                       {t('Allow again')}
                     </button>
                   </li>

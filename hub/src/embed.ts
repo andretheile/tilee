@@ -21,6 +21,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { documentText, PREPARATION_VERSION, type PreparedWidget } from './embed-text.ts';
 import { referenceDocuments } from './embed-reference.ts';
 import type { LoadedSnapshot, SnapshotStore } from './snapshots.ts';
+import { transaction } from './sqlite-db.ts';
 import type { SearchResult, SearchTask, VectorRows } from './worker.ts';
 import { BusyError, TaskError, type HubWorkers } from './workers.ts';
 import type { WidgetSnapshot } from './workspace.ts';
@@ -229,6 +230,60 @@ function copyVector(blob: Uint8Array, out: Float32Array, row: number): boolean {
 
 const NO_ROWS: VectorRows = { vectors: new Float32Array(0), group: new Int32Array(0), groups: 0 };
 
+/** What the index remembers of one text, so that none is prepared, or sent to the service, again in vain. */
+interface Remembered {
+  /** What it gave when it was last prepared, and the key of what it was made from. */
+  prepared?: { key: string; hash: string; parts: number };
+  /** The hash of a prepared text the service refused (400, 413): not tried again until it changes. */
+  refused?: string;
+  /** The key of a text the preparation could not finish within its time: counted as one the service refused, and not prepared again until it changes. */
+  unpreparable?: string;
+  /** The library's only: the key whose vector is of the current model (or that counts as done, being refused). */
+  current?: string;
+}
+
+/**
+ * The texts remembered, by what they go away with: a widget by its account, a slot of the library by its
+ * entry. An upload or a withdrawal touches its own few, however many accounts there are.
+ */
+class Memory {
+  readonly #groups = new Map<string, Map<string, Remembered>>();
+
+  /** What is remembered of `name`, for the caller to read and to change; a text not known yet begins empty. */
+  of(group: string, name: string): Remembered {
+    const names = this.#groups.get(group) ?? new Map<string, Remembered>();
+    this.#groups.set(group, names);
+    const found = names.get(name) ?? {};
+    names.set(name, found);
+    return found;
+  }
+
+  /** The same without making anything, for a look only. */
+  known(group: string, name: string): Readonly<Remembered> {
+    return this.#groups.get(group)?.get(name) ?? {};
+  }
+
+  /** Everything in `group` that is not wanted any more goes. */
+  keep(group: string, wanted: (name: string) => boolean): void {
+    const names = this.#groups.get(group);
+    if (!names) return;
+    for (const name of names.keys()) if (!wanted(name)) names.delete(name);
+    if (names.size === 0) this.#groups.delete(group);
+  }
+
+  forget(group: string): void {
+    this.#groups.delete(group);
+  }
+
+  groups(): Iterable<string> {
+    return this.#groups.keys();
+  }
+
+  all(): Remembered[] {
+    return [...this.#groups.values()].flatMap((names) => [...names.values()]);
+  }
+}
+
 /** The index of every account's published widgets, and the queue that keeps it current. */
 export class EmbedIndex {
   readonly #db: DatabaseSync;
@@ -248,27 +303,17 @@ export class EmbedIndex {
   #matrix: LibraryMatrix | null = null;
   /** The library's vectors changed since the matrix was made: a search goes by words until the round made it again. */
   #matrixStale = true;
-  /**
-   * A widget or a slot of the library whose text the preparation could not finish within its time,
-   * by what its text depends on: counted as one the service refused, and not prepared
-   * again until it changes.
-   */
-  readonly #unpreparable = new Map<string, string>();
   readonly #workers: HubWorkers;
   /**
    * Accounts whose published widgets must be compared with their vectors, in the order marked, each
    * with how often it was marked: a mark that arrives while its account is worked on stays.
    */
   readonly #dirty = new Map<string, number>();
-  /** What each widget's files gave when they were last prepared, so that unchanged ones are not prepared again. */
-  readonly #prepared = new Map<string, { key: string; hash: string; parts: number }>();
-  /** A widget the service refused (400, 413), by its prepared text's hash: not tried again until it changes. */
-  readonly #refused = new Map<string, string>();
+  /** By account and widget. */
+  readonly #widgets = new Memory();
   readonly #library: LibrarySource | null;
-  /** What each slot of the library gave when it was last prepared: its key and the hash of its text. */
-  readonly #libraryPrepared = new Map<string, { key: string; hash: string }>();
-  /** The slots that have a vector of the current model (or that the service refused), with the key it was made for. */
-  readonly #libraryCurrent = new Map<string, string>();
+  /** By entry and language. */
+  readonly #slots = new Memory();
   #retryMs = RETRY_FIRST_MS;
   #timer: NodeJS.Timeout | null = null;
   #working = false;
@@ -319,11 +364,7 @@ export class EmbedIndex {
       for (const { widget } of this.#db.prepare('SELECT DISTINCT widget FROM widget_vectors WHERE user_id = ?').all(user) as { widget: string }[]) {
         if (!keep.has(widget)) this.#db.prepare('DELETE FROM widget_vectors WHERE user_id = ? AND widget = ?').run(user, widget);
       }
-      for (const memory of [this.#refused, this.#prepared, this.#unpreparable]) {
-        for (const key of memory.keys()) {
-          if (key.startsWith(`${user}/`) && !keep.has(key.slice(user.length + 1))) memory.delete(key);
-        }
-      }
+      this.#widgets.keep(user, (widget) => keep.has(widget));
     } catch (error) {
       this.#log(`embed.delete-failed ${user} ${(error as Error).name}`);
     }
@@ -342,8 +383,7 @@ export class EmbedIndex {
    * as its vector went with it in the database. A round would drop it too; a withdrawal should not wait.
    */
   forgetEntry(id: string): void {
-    for (const memory of [this.#libraryPrepared, this.#libraryCurrent]) for (const slot of [...memory.keys()]) if (slot.startsWith(`${id}\n`)) memory.delete(slot);
-    for (const memory of [this.#refused, this.#unpreparable]) for (const key of [...memory.keys()]) if (key.startsWith(`library/${id}\n`)) memory.delete(key);
+    this.#slots.forget(id);
   }
 
   /**
@@ -352,13 +392,12 @@ export class EmbedIndex {
    */
   forget(user: string): void {
     this.#dirty.delete(user);
-    for (const memory of [this.#refused, this.#prepared, this.#unpreparable]) for (const key of [...memory.keys()]) if (key.startsWith(`${user}/`)) memory.delete(key);
+    this.#widgets.forget(user);
   }
 
   /** How many slots of the library the index keeps something of in memory (tests). */
   libraryKept(): number {
-    const refused = [...this.#refused.keys(), ...this.#unpreparable.keys()].filter((k) => k.startsWith('library/')).length;
-    return this.#libraryPrepared.size + this.#libraryCurrent.size + refused;
+    return this.#slots.all().length;
   }
 
   close(): void {
@@ -431,7 +470,7 @@ export class EmbedIndex {
     this.#reference = null;
     this.#matrix = null;
     this.#matrixStale = true;
-    this.#libraryCurrent.clear();
+    for (const slot of this.#slots.all()) slot.current = undefined;
     if (known) for (const user of this.#users()) this.#mark(user);
   }
 
@@ -455,15 +494,18 @@ export class EmbedIndex {
    * A widget's or a slot's text for the index, prepared in a worker. Null when the
    * preparation could not finish within its time or failed on this text: then it counts as a text
    * the service refused, until `key` changes. Waiting too long for a worker fails the round, which is
-   * tried again later.
+   * tried again later. `whose` is what the log says of it: the account, or that it is the library's.
    */
-  async #prepare(memoryKey: string, key: string, name: string, manifest: { title?: unknown; description?: unknown }, html: string | null): Promise<PreparedWidget | null> {
+  async #prepare(text: Remembered, whose: string, key: string, name: string, manifest: { title?: unknown; description?: unknown }, html: string | null): Promise<PreparedWidget | null> {
     try {
-      return await this.#workers.run<PreparedWidget>('prepare', { name, title: manifest.title, description: manifest.description, html });
+      const prepared = await this.#workers.run<PreparedWidget>('prepare', { name, title: manifest.title, description: manifest.description, html });
+      text.unpreparable = undefined;
+      text.prepared = { key, hash: prepared.hash, parts: prepared.parts.length };
+      return prepared;
     } catch (error) {
       if (error instanceof TaskError || (error instanceof BusyError && (error.reason === 'time' || error.reason === 'ended'))) {
-        this.#unpreparable.set(memoryKey, key);
-        this.#log(`embed.unpreparable ${memoryKey.startsWith('library/') ? 'library' : memoryKey.slice(0, memoryKey.indexOf('/'))} ${error instanceof BusyError ? error.reason : 'failed'}`);
+        text.unpreparable = key;
+        this.#log(`embed.unpreparable ${whose} ${error instanceof BusyError ? error.reason : 'failed'}`);
         return null;
       }
       throw error;
@@ -497,17 +539,16 @@ export class EmbedIndex {
       if (this.#closed) return;
       const have = stored.get(name);
       // A widget whose files did not change since they were prepared is not prepared again.
-      const known = this.#prepared.get(`${user}/${name}`);
+      const text = this.#widgets.of(user, name);
+      const known = text.prepared;
       const key = preparedKey(widget);
       if (known?.key === key && have?.hash === known.hash && have.model === target && have.parts === known.parts) continue;
-      if (this.#unpreparable.get(`${user}/${name}`) === key) continue;
+      if (text.unpreparable === key) continue;
       // Preparing up to 1 MB of a page takes a while: a worker does it.
-      const prepared = await this.#prepare(`${user}/${name}`, key, name, widget.manifest, loaded?.html.get(name) ?? null);
+      const prepared = await this.#prepare(text, user, key, name, widget.manifest, loaded?.html.get(name) ?? null);
       if (!prepared) continue;
-      this.#unpreparable.delete(`${user}/${name}`);
-      this.#prepared.set(`${user}/${name}`, { key, hash: prepared.hash, parts: prepared.parts.length });
       if (have && have.hash === prepared.hash && have.model === target && have.parts === prepared.parts.length) continue;
-      if (this.#refused.get(`${user}/${name}`) === prepared.hash) continue;
+      if (text.refused === prepared.hash) continue;
       const vectors: Float32Array[] = [];
       const texts = prepared.parts.map((part) => documentText(prepared.title, part));
       try {
@@ -522,7 +563,7 @@ export class EmbedIndex {
       } catch (error) {
         // A text the service refuses is not sent again until it changes; anything else is tried again.
         if (error instanceof EmbedError && (error.status === 400 || error.status === 413)) {
-          this.#refused.set(`${user}/${name}`, prepared.hash);
+          text.refused = prepared.hash;
           // The account and the code only: a widget's name can say what it is about too.
           this.#log(`embed.refused ${user} ${error.code}`);
           continue;
@@ -546,16 +587,11 @@ export class EmbedIndex {
   #store(user: string, widget: string, hash: string, model: string, vectors: Float32Array[]): void {
     const at = new Date(this.#now()).toISOString();
     try {
-      this.#db.exec('BEGIN IMMEDIATE');
-      try {
+      transaction(this.#db, () => {
         this.#db.prepare('DELETE FROM widget_vectors WHERE user_id = ? AND widget = ?').run(user, widget);
         const insert = this.#db.prepare('INSERT INTO widget_vectors (user_id, widget, part, text_hash, model, vector, embedded_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
         vectors.forEach((v, part) => insert.run(user, widget, part, hash, model, vectorBlob(v), at));
-        this.#db.exec('COMMIT');
-      } catch (error) {
-        this.#db.exec('ROLLBACK');
-        throw error;
-      }
+      });
     } catch (error) {
       // The account was deleted meanwhile (the foreign key refuses), or the database is busy: the
       // next upload or start looks again.
@@ -583,43 +619,39 @@ export class EmbedIndex {
       } else stored.set(slot, { hash: row.text_hash, model: row.model });
     }
     // What the index keeps in memory of a slot that is gone, goes too.
-    for (const memory of [this.#libraryCurrent, this.#libraryPrepared]) for (const slot of [...memory.keys()]) if (!wanted.has(slot)) memory.delete(slot);
-    for (const memory of [this.#refused, this.#unpreparable]) {
-      for (const key of [...memory.keys()]) if (key.startsWith('library/') && !wanted.has(key.slice('library/'.length))) memory.delete(key);
-    }
+    for (const id of this.#slots.groups()) this.#slots.keep(id, (lang) => wanted.has(slotKey(id, lang)));
     for (const { id, lang, key } of slots) {
       if (this.#closed) return;
-      const slot = slotKey(id, lang);
-      if (this.#unpreparable.get(`library/${slot}`) === key) {
-        this.#libraryCurrent.set(slot, key);
+      const slot = this.#slots.of(id, lang);
+      if (slot.unpreparable === key) {
+        slot.current = key;
         continue;
       }
       // What a slot's text gives is prepared again only when its key (its version) changed.
-      let known = this.#libraryPrepared.get(slot);
+      let hash = slot.prepared?.key === key ? slot.prepared.hash : null;
       let prepared: PreparedWidget | null = null;
-      if (known?.key !== key) {
+      if (hash === null) {
         const text = source.text(id, lang);
         if (!text) continue;
-        prepared = await this.#prepare(`library/${slot}`, key, id, { title: text.title, description: text.description }, text.html);
+        prepared = await this.#prepare(slot, 'library', key, id, { title: text.title, description: text.description }, text.html);
         if (!prepared) {
-          this.#libraryCurrent.set(slot, key);
+          slot.current = key;
           continue;
         }
-        known = { key, hash: prepared.hash };
-        this.#libraryPrepared.set(slot, known);
+        hash = prepared.hash;
       }
-      const have = stored.get(slot);
-      if ((have && have.hash === known.hash && have.model === target) || this.#refused.get(`library/${slot}`) === known.hash) {
-        this.#libraryCurrent.set(slot, key);
+      const have = stored.get(slotKey(id, lang));
+      if ((have && have.hash === hash && have.model === target) || slot.refused === hash) {
+        slot.current = key;
         continue;
       }
-      this.#libraryCurrent.delete(slot);
+      slot.current = undefined;
       if (!prepared) {
         const text = source.text(id, lang);
         if (!text) continue;
-        prepared = await this.#prepare(`library/${slot}`, key, id, { title: text.title, description: text.description }, text.html);
+        prepared = await this.#prepare(slot, 'library', key, id, { title: text.title, description: text.description }, text.html);
         if (!prepared) {
-          this.#libraryCurrent.set(slot, key);
+          slot.current = key;
           continue;
         }
       }
@@ -633,8 +665,8 @@ export class EmbedIndex {
         vector = answer.vectors[0]!;
       } catch (error) {
         if (error instanceof EmbedError && (error.status === 400 || error.status === 413)) {
-          this.#refused.set(`library/${slot}`, prepared.hash);
-          this.#libraryCurrent.set(slot, key);
+          slot.refused = prepared.hash;
+          slot.current = key;
           this.#log(`embed.refused library ${error.code}`);
           continue;
         }
@@ -652,7 +684,7 @@ export class EmbedIndex {
           // a starter's and a gallery idea's are nobody's.
           .run(id, lang, prepared.hash, target, vectorBlob(vector), new Date(this.#now()).toISOString(), ENTRY_ID_PATTERN.test(id) ? id : null);
         this.#matrixStale = true;
-        this.#libraryCurrent.set(slot, key);
+        slot.current = key;
       } catch (error) {
         this.#log(`embed.store-failed library ${(error as Error).name}`);
       }
@@ -720,14 +752,15 @@ export class EmbedIndex {
       model !== null &&
       !this.#matrixStale &&
       this.#matrix?.model === indexModel(model) &&
-      this.#library.slots().every((s) => this.#libraryCurrent.get(slotKey(s.id, s.lang)) === s.key);
+      this.#library.slots().every((s) => this.#slots.known(s.id, s.lang).current === s.key);
     if (!ready && !this.#working) this.#schedule(0);
     return ready;
   }
 
   /** Whether the service refused this widget's text, or its preparation could not finish (it then counts as indexed for a search). */
   refusedNow(user: string, widget: string): boolean {
-    return this.#refused.has(`${user}/${widget}`) || this.#unpreparable.has(`${user}/${widget}`);
+    const { refused, unpreparable } = this.#widgets.known(user, widget);
+    return refused !== undefined || unpreparable !== undefined;
   }
 
   /** The asker's own vectors of `model`, read for one search: at most 200 widgets of up to 4 parts. */

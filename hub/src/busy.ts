@@ -118,42 +118,58 @@ function at(iso: string | null): string {
 }
 
 /**
- * Why the workspace of `user` is in use now, one sentence each; empty when it is not. From the database:
- * an agent run that waits or runs, a job that runs, a routine due within the next 2 minutes (switched on
- * and allowed, so that it will run); from the running hub's file: a sign-in or a connection in progress,
- * a take that waits. Ids and names of the hub's own, never what a person wrote.
+ * Why workspaces are in use now, read once for a round over the accounts: what is returned says it of one
+ * account, one sentence each, and nothing of one that is not in use. From the database: an agent run that
+ * waits or runs, a job that runs, a routine due within the next 2 minutes (switched on and allowed, so that
+ * it will run); from the running hub: a sign-in or a connection in progress, a take that waits. Ids and
+ * names of the hub's own, never what a person wrote.
+ *
+ * One statement for each of them however many accounts there are, `only` narrows them to one account. None
+ * of them reads what has ended, which outnumbers what is in progress by far: each finds its rows by an index
+ * of the live ones (schema.ts, step 76), and says what that index says in its WHERE.
  */
-export function busyReasons(db: DatabaseSync, dataDir: string, user: string, now: number, inProgress: InProgress[] = readInProgress(dataDir)): string[] {
-  const reasons: string[] = [];
-  const runs = db
-    .prepare("SELECT id, status, conversation, origin, created_at, started_at FROM chat_runs WHERE user_id = ? AND status IN ('queued', 'running') ORDER BY seq")
-    .all(user) as Array<{ id: string; status: string; conversation: string; origin: string; created_at: string; started_at: string | null }>;
-  for (const run of runs) {
+export function busyRound(db: DatabaseSync, now: number, inProgress: readonly InProgress[], only?: string): (user: string) => readonly string[] {
+  const found = new Map<string, string[]>();
+  const say = (user: string, reason: string): void => {
+    const reasons = found.get(user);
+    if (reasons) reasons.push(reason);
+    else found.set(user, [reason]);
+  };
+  const rows = <T>(from: string, order: string, ...params: string[]): Array<T & { user_id: string }> =>
+    db.prepare(`${from}${only === undefined ? '' : ' AND user_id = ?'} ORDER BY ${order}`).all(...params, ...(only === undefined ? [] : [only])) as Array<T & { user_id: string }>;
+
+  for (const run of rows<{ id: string; status: string; conversation: string; origin: string; created_at: string; started_at: string | null }>(
+    "SELECT id, user_id, status, conversation, origin, created_at, started_at FROM chat_runs WHERE status IN ('queued', 'running')",
+    'seq',
+  )) {
     const kind = run.origin === 'routine' ? 'a routine\'s run' : run.conversation.startsWith('assistant:') ? `a tile chat's run, of ${run.conversation.slice('assistant:'.length)}` : `the ${run.conversation}'s run`;
-    reasons.push(run.status === 'running' ? `an agent run runs (${run.id}, ${kind}, since ${at(run.started_at)})` : `an agent run waits (${run.id}, ${kind}, since ${at(run.created_at)})`);
+    say(run.user_id, run.status === 'running' ? `an agent run runs (${run.id}, ${kind}, since ${at(run.started_at)})` : `an agent run waits (${run.id}, ${kind}, since ${at(run.created_at)})`);
   }
-  const jobs = db.prepare("SELECT id, started_at FROM jobs WHERE user_id = ? AND state = 'running' ORDER BY started_at").all(user) as Array<{ id: string; started_at: string }>;
-  for (const job of jobs) reasons.push(`a job runs (${job.id}, since ${at(job.started_at)})`);
+  for (const job of rows<{ id: string; started_at: string }>("SELECT id, user_id, started_at FROM jobs WHERE state = 'running'", 'started_at')) say(job.user_id, `a job runs (${job.id}, since ${at(job.started_at)})`);
   // A change of a project the person agreed to, being carried out.
-  const projects = db.prepare("SELECT name, answered_at FROM project_requests WHERE user_id = ? AND status = 'applying' ORDER BY answered_at").all(user) as Array<{ name: string; answered_at: number | null }>;
-  for (const p of projects) reasons.push(`a project is being changed (${p.name}, since ${p.answered_at ? new Date(p.answered_at).toISOString() : 'just now'})`);
-  for (const entry of inProgress.filter((e) => e.user === user)) {
-    if (entry.kind === 'sign-in') reasons.push(`a sign-in is in progress (${entry.what}, since ${at(entry.since)})`);
-    else if (entry.kind === 'connection') reasons.push(`a connection is in progress (widget ${entry.what}, since ${at(entry.since)})`);
-    else if (entry.kind === 'take') reasons.push(`a take waits for the workspace's answer (${entry.what}, since ${at(entry.since)})`);
-    else if (entry.kind === 'publish') reasons.push(`a publish waits for the workspace (${entry.what}, since ${at(entry.since)})`);
+  for (const p of rows<{ name: string; answered_at: number | null }>("SELECT user_id, name, answered_at FROM project_requests WHERE status = 'applying'", 'answered_at')) {
+    say(p.user_id, `a project is being changed (${p.name}, since ${p.answered_at ? new Date(p.answered_at).toISOString() : 'just now'})`);
+  }
+  for (const entry of inProgress) {
+    if (entry.kind === 'sign-in') say(entry.user, `a sign-in is in progress (${entry.what}, since ${at(entry.since)})`);
+    else if (entry.kind === 'connection') say(entry.user, `a connection is in progress (widget ${entry.what}, since ${at(entry.since)})`);
+    else if (entry.kind === 'take') say(entry.user, `a take waits for the workspace's answer (${entry.what}, since ${at(entry.since)})`);
+    else if (entry.kind === 'publish') say(entry.user, `a publish waits for the workspace (${entry.what}, since ${at(entry.since)})`);
   }
   const soon = new Date(now + ROUTINE_SOON_MS).toISOString();
-  const routines = db
-    .prepare('SELECT id, next_run FROM routines WHERE user_id = ? AND enabled = 1 AND approved = 1 AND next_run IS NOT NULL AND next_run <= ? ORDER BY next_run')
-    .all(user, soon) as Array<{ id: string; next_run: string }>;
-  for (const routine of routines) reasons.push(`a routine is due at ${at(routine.next_run)} (${routine.id})`);
+  for (const routine of rows<{ id: string; next_run: string }>('SELECT id, user_id, next_run FROM routines WHERE enabled = 1 AND approved = 1 AND next_run IS NOT NULL AND next_run <= ?', 'next_run', soon)) {
+    say(routine.user_id, `a routine is due at ${at(routine.next_run)} (${routine.id})`);
+  }
   // A routine that came due and waits for its turn is due now.
-  const waiting = db
-    .prepare('SELECT id, waiting_since FROM routines WHERE user_id = ? AND enabled = 1 AND approved = 1 AND waiting_since IS NOT NULL ORDER BY waiting_since')
-    .all(user) as Array<{ id: string; waiting_since: string }>;
-  for (const routine of waiting) reasons.push(`a routine waits for its turn since ${at(routine.waiting_since)} (${routine.id})`);
-  return reasons;
+  for (const routine of rows<{ id: string; waiting_since: string }>('SELECT id, user_id, waiting_since FROM routines WHERE enabled = 1 AND approved = 1 AND waiting_since IS NOT NULL', 'waiting_since')) {
+    say(routine.user_id, `a routine waits for its turn since ${at(routine.waiting_since)} (${routine.id})`);
+  }
+  return (user) => found.get(user) ?? [];
+}
+
+/** Why the workspace of `user` is in use now (busyRound); empty when it is not. */
+export function busyReasons(db: DatabaseSync, dataDir: string, user: string, now: number, inProgress: readonly InProgress[] = readInProgress(dataDir)): readonly string[] {
+  return busyRound(db, now, inProgress, user)(user);
 }
 
 /**

@@ -4,6 +4,7 @@
 
 import type { DatabaseSync } from 'node:sqlite';
 import type { HistoryCommit, RefreshStatus, RemovedWidget, WidgetHistoryCommit } from './shared/types.ts';
+import { transaction } from './sqlite-db.ts';
 
 /** last_seen_at is written at most this often per user, apart from connects and disconnects. */
 const TOUCH_INTERVAL_MS = 20_000;
@@ -119,16 +120,11 @@ export class WorkspaceRecords {
        ON CONFLICT (user_id, widget) DO UPDATE SET status = excluded.status WHERE status IS NOT excluded.status`,
     );
     const changed: Record<string, RefreshStatus> = {};
-    this.#db.exec('BEGIN IMMEDIATE');
-    try {
+    transaction(this.#db, () => {
       for (const [widget, status] of Object.entries(statuses)) {
         if (statement.run(user, widget, JSON.stringify(status)).changes > 0) changed[widget] = status;
       }
-      this.#db.exec('COMMIT');
-    } catch (error) {
-      this.#db.exec('ROLLBACK');
-      throw error;
-    }
+    });
     return changed;
   }
 

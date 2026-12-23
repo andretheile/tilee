@@ -30,17 +30,12 @@ import path from 'node:path';
 import { moveAside, writeFileAtomic } from './atomic.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
+import { MAX_SECRETS, SECRET_VALUE_MAX_BYTES, secretNameFault } from '@tilee/rules/secret-names';
 import { CodeError, EcdhKey, SECRET_INFO, type EncryptedCode, type PublicJwk } from './login-crypto.ts';
 
-const SECRET_NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
-/** Names a secret may not have, so that it can never replace a login or change how a tool runs. */
-const RESERVED_PREFIXES = ['BOARD_', 'CLAUDE_', 'ANTHROPIC_', 'OPENAI_', 'CODEX_', 'CURSOR_', 'GROK_', 'XAI_', 'GEMINI_', 'GOOGLE_', 'AGY_', 'NODE_', 'NPM_', 'GIT_', 'LD_', 'DYLD_'] as const;
-const RESERVED_NAMES = ['PATH', 'HOME', 'USER', 'SHELL', 'TMPDIR', 'LANG'] as const;
-export const MAX_SECRETS = 50;
-/** "a value has at most 8 KB": 8,192 bytes of UTF-8. */
-const MAX_VALUE_BYTES = 8 * 1024;
+export { MAX_SECRETS };
 /** The encrypted value with its tag. */
-const MAX_SECRET_CIPHERTEXT_BYTES = MAX_VALUE_BYTES + 16;
+const MAX_SECRET_CIPHERTEXT_BYTES = SECRET_VALUE_MAX_BYTES + 16;
 /** What a script may write to BOARD_SECRETS_OUT: at most 50 lines of at most 8 KB, and a little. */
 const MAX_OUT_BYTES = 512 * 1024;
 /** Shorter values cannot be told from ordinary text, and are not redacted. */
@@ -50,15 +45,13 @@ const MIN_SEARCHED_LENGTH = 8;
 /** A piece of a value at the edge of a text (cut off by a tail, or by a script stopped mid-line). */
 const MIN_PIECE = 4;
 
-/** Why `name` cannot be a secret's name, or null. */
+/** Why `name` cannot be a secret's name (rules/secret-names.ts), as a manifest's problem says it; null when it can. */
 export function secretNameProblem(name: unknown): string | null {
-  if (typeof name !== 'string' || !SECRET_NAME.test(name)) {
-    return 'a secret name is 2 to 64 capital letters, digits and underscores, starting with a letter, such as STRAVA_CLIENT_ID';
-  }
-  const prefix = RESERVED_PREFIXES.find((p) => name.startsWith(p));
-  if (prefix) return `a secret name may not start with ${prefix}`;
-  if ((RESERVED_NAMES as readonly string[]).includes(name)) return `${name} cannot be a secret's name`;
-  return null;
+  const fault = secretNameFault(name);
+  if (!fault) return null;
+  if (fault.why === 'form') return 'a secret name is 2 to 64 capital letters, digits and underscores, starting with a letter, such as STRAVA_CLIENT_ID';
+  if (fault.why === 'prefix') return `a secret name may not start with ${fault.prefix}`;
+  return `${String(name)} cannot be a secret's name`;
 }
 
 /** A value the page sent or a script wrote: the ends trimmed, not empty, at most 8 KB, no NUL. */
@@ -71,7 +64,7 @@ export function checkValue(value: string): string | { error: string } {
 function checkedValue(value: string): string | Sentence {
   const trimmed = value.trim();
   if (!trimmed) return say('secret.value_empty');
-  if (Buffer.byteLength(trimmed) > MAX_VALUE_BYTES) return say('secret.value_too_large');
+  if (Buffer.byteLength(trimmed) > SECRET_VALUE_MAX_BYTES) return say('secret.value_too_large');
   if (trimmed.includes('\0')) return say('secret.value_nul');
   return trimmed;
 }

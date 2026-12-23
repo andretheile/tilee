@@ -9,7 +9,7 @@
 // run with a search path built from scratch, which has no node on it).
 //
 // Faults (state.faults): prepFails, runFails (the workspace's docker run), stopExit137,
-// networkCreateFails, lsFails (docker container ls, which the provisioner asks), imagePull
+// networkCreateFails, lsFails (docker container ls and inspect: a daemon that is away), imagePull
 // (what a docker run without --pull never does when the image is missing), wait (a container name
 // whose docker run waits until the file <dir>/go-<name> exists, after writing <dir>/waiting-<name>),
 // raceSubnets (subnets that another create takes the moment before this one asks
@@ -363,14 +363,21 @@ function main() {
     fail(`fake docker: info ${args.slice(1).join(' ')} is not supported`);
   }
   const containerTable = (n) => s.containers[n] ?? Object.values(s.containers).find((c) => c.id === n);
+  const away = () => fail('Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?');
+  if (a0 === 'container' && a1 === 'inspect' && s.faults.lsFails) {
+    // As Docker: the list of what it found, empty, all the same.
+    out('[]\n');
+    away();
+  }
   if (a0 === 'container' && a1 === 'inspect') return inspect('container', containerTable, rest, containerJson, 'container');
   if (a0 === 'container' && a1 === 'ls') {
     // scripts/update-workspaces asks for the names.
     const names = rest.join(' ') === '--all --format {{.Names}}';
     const known = ['--all', '--quiet', '--no-trunc'];
     if (!names && rest.some((x) => !known.includes(x))) fail(`fake docker: unknown container ls options ${rest.join(' ')}`, 2);
-    if (s.faults.lsFails) fail('Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?');
-    out(Object.values(s.containers).map((c) => `${names ? c.name : c.id}\n`).join(''));
+    if (s.faults.lsFails) away();
+    // As Docker: without --all only the containers that run.
+    out(Object.values(s.containers).filter((c) => c.running || rest.includes('--all')).map((c) => `${names ? c.name : c.id}\n`).join(''));
     finish(0);
   }
   if (a0 === 'image' && a1 === 'inspect') return inspect('image', (n) => (s.images[n] ? { id: s.images[n] } : null), rest, (o) => ({ Id: o.id }), 'image');

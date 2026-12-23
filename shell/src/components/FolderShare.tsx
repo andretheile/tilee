@@ -15,8 +15,7 @@ import { CheckIcon, GlobeIcon, SpinnerIcon, UsersIcon } from './icons.tsx';
 import { Head, NameField, useModal } from './FolderDialogs.tsx';
 import { AccessSelect, knownPeople, PersonField, PersonRows } from './SharePerson.tsx';
 import { peopleText } from './Sharing.tsx';
-import { joinAnd } from './Tile.tsx';
-import { shownTitle } from '../tile-names.ts';
+import { joinAnd, shownTitle } from '../tile-names.ts';
 
 /** A size for a tile whose manifest names none. */
 const DEFAULT_SIZE = { w: 4, h: 3 };

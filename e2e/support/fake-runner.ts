@@ -1515,7 +1515,7 @@ export class FakeRunner {
         .catch(() => {});
       return;
     }
-    if (FakeNotes.takes(trigger.type)) {
+    if (this.notes.takes(trigger.type)) {
       await this.notes.answer(trigger).catch(() => {});
       return;
     }

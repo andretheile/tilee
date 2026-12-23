@@ -43,6 +43,16 @@ const PROBE_TIMEOUT_MS = 6000;
 /** A write without an answer for this long has `/api/health` asked beside it, whether the hub is there at all. */
 const WATCH_MS = 8000;
 
+/**
+ * A pause of at most `ms` and at least half of it, by chance. Every page of a server loses the hub
+ * in the same moment; with equal pauses they would all ask in step, and all come in the second it is
+ * back.
+ */
+const about = (ms: number): number => ms * (1 - Math.random() / 2);
+
+/** How long a page waits, once the hub answers, before it opens anew an event stream that the browser gave up. */
+export const reconnectPause = (): number => about(3000);
+
 /** Asks the hub whether it is there: it answers itself, within a few seconds. */
 async function answers(): Promise<boolean> {
   const late = new AbortController();
@@ -73,9 +83,9 @@ function markDown(): void {
       return;
     }
     pause = Math.min(pause * 1.6, PROBE_MAX_MS);
-    window.setTimeout(() => void probe(), pause);
+    window.setTimeout(() => void probe(), about(pause));
   };
-  window.setTimeout(() => void probe(), PROBE_FIRST_MS);
+  window.setTimeout(() => void probe(), about(PROBE_FIRST_MS));
 }
 
 function markUp(): void {

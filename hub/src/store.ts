@@ -54,7 +54,6 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Worker } from 'node:worker_threads';
 import { accountStands } from './account-stands.ts';
-import { secureDelete, transaction } from './accounts.ts';
 import { USER_ID_PATTERN } from './config.ts';
 import {
   beforeRun,
@@ -99,7 +98,7 @@ import {
   type ProposedRecord,
 } from './proposed-data.ts';
 import { allCopies, dropCopies, hasCopies, keepCopies, oneCopy, SHOWN_COLUMNS, SHOWN_SCHEMA, type ShownCopy } from './shown-notes.ts';
-import { Database } from './sqlite-db.ts';
+import { Database, secureDelete, transaction } from './sqlite-db.ts';
 import { scrubFile, type ScrubAnswer } from './sqlite-scrub.ts';
 import { WIDGET_NAME_PATTERN, WIDGET_REF_PATTERN } from './shared/types.ts';
 
@@ -591,32 +590,48 @@ export class DataStore {
     if (gone > 0) this.#emptyLog(db);
   }
 
-  /** Accounts whose file holds a copy of anything: one file at a time, the loop let run between them. */
-  async withShownCopies(): Promise<string[]> {
-    const names = await fs.promises.readdir(path.join(this.#dataDir, 'users')).catch(() => [] as string[]);
-    const found: string[] = [];
-    for (const user of names) {
+  // --- every account's file -----------------------------------------------------------------------
+
+  /**
+   * The pass over every account's file, also of accounts nobody writes to any more. Deletes the earlier
+   * contents and the proposed ones that are older than they are kept, and tells `showing` each account
+   * whose file holds a copy of a shown note: only the rights say which of them may stay (entry-shares.ts).
+   * Returns how many contents went. An account for which `showing` fails keeps no other from its turn: the
+   * first error is thrown once all had theirs. Ends early when the store is closed.
+   */
+  async sweep(showing: (user: string) => void = () => {}): Promise<number> {
+    let gone = 0;
+    const errors: unknown[] = [];
+    for await (const user of this.#walk()) {
       if (this.#closed) break;
-      if (USER_ID_PATTERN.test(user) && this.#inFile(user, (db) => (hasCopies(db) && db.prepare('SELECT 1 FROM shown_notes LIMIT 1').get() ? 1 : 0)) > 0) found.push(user);
-      await new Promise((resolve) => setImmediate(resolve));
+      let shows = false;
+      gone += this.#inFile(user, (db) => {
+        shows = hasCopies(db) && db.prepare('SELECT 1 FROM shown_notes LIMIT 1').get() !== undefined;
+        return (hasTables(db) ? dropOld(db, this.#now()) : 0) + (hasProposed(db) ? dropOldProposed(db, this.#now()) : 0);
+      });
+      try {
+        if (shows) showing(user);
+      } catch (error) {
+        errors.push(error);
+      }
     }
-    return found;
+    if (errors.length > 0) throw errors[0];
+    return gone;
   }
 
   /**
-   * Deletes what is older than earlier contents and proposed ones are kept, in every account's file, also
-   * of accounts nobody writes to any more: one file at a time, the loop let run between them. Returns how
-   * many went.
+   * `first`, then, with `others`, everyone else who has a folder, each account once, for work in one file
+   * after the other: that work is synchronous, so the loop is let run after each, and no walk holds the
+   * hub however many accounts there are. It does not end when the store is closed: a deletion's walk that
+   * ended there would be taken for a whole one.
    */
-  async sweepEarlier(): Promise<number> {
-    const names = await fs.promises.readdir(path.join(this.#dataDir, 'users')).catch(() => [] as string[]);
-    let gone = 0;
-    for (const user of names) {
-      if (this.#closed) break;
-      if (USER_ID_PATTERN.test(user)) gone += this.#inFile(user, (db) => (hasTables(db) ? dropOld(db, this.#now()) : 0) + (hasProposed(db) ? dropOldProposed(db, this.#now()) : 0));
+  async *#walk(first: readonly string[] = [], others = true): AsyncGenerator<string> {
+    const found = others ? await fs.promises.readdir(path.join(this.#dataDir, 'users')).catch(() => [] as string[]) : [];
+    for (const user of new Set([...first, ...found])) {
+      if (!USER_ID_PATTERN.test(user)) continue;
+      yield user;
       await new Promise((resolve) => setImmediate(resolve));
     }
-    return gone;
   }
 
   /**
@@ -664,28 +679,24 @@ export class DataStore {
     const names = JSON.stringify([...new Set(present)].filter((name) => WIDGET_NAME_PATTERN.test(name)));
     const now = new Date(this.#now()).toISOString();
     const cutoff = new Date(this.#now() - GONE_DATA_KEPT_MS).toISOString();
-    db.exec('BEGIN IMMEDIATE');
-    try {
+    const gone = transaction(db, () => {
       db.prepare('UPDATE widget_data SET gone_since = ? WHERE gone_since IS NULL AND widget NOT IN (SELECT value FROM json_each(?))').run(now, names);
       db.prepare('UPDATE widget_data SET gone_since = NULL WHERE widget IN (SELECT value FROM json_each(?)) AND gone_since IS NOT NULL').run(names);
-      const gone = db.prepare('SELECT widget, size FROM widget_data WHERE gone_since IS NOT NULL AND gone_since <= ?').all(cutoff) as { widget: string; size: number }[];
+      const left = db.prepare('SELECT widget, size FROM widget_data WHERE gone_since IS NOT NULL AND gone_since <= ?').all(cutoff) as { widget: string; size: number }[];
       db.prepare('DELETE FROM widget_data WHERE gone_since IS NOT NULL AND gone_since <= ?').run(cutoff);
-      dropTiles(db, gone.map((row) => row.widget));
-      dropProposedFor(db, gone.map((row) => row.widget));
+      dropTiles(db, left.map((row) => row.widget));
+      dropProposedFor(db, left.map((row) => row.widget));
       dropOld(db, this.#now());
       dropOldProposed(db, this.#now());
       // An own tile's lines in Now go at once with the tile: they are said again by its code alone.
       // Those of other people's tiles (`@owner/name`) go when the board is read (NowLines.list).
       db.prepare("DELETE FROM now_lines WHERE widget NOT LIKE '@%' AND widget NOT IN (SELECT value FROM json_each(?))").run(names);
       db.prepare('DELETE FROM tile_lines WHERE widget NOT IN (SELECT value FROM json_each(?))').run(names);
-      db.exec('COMMIT');
-      const freed = gone.reduce((sum, row) => sum + (row.size ?? 0), 0);
-      if (freed > 0) this.#used.set(user, Math.max(0, (this.#used.get(user) ?? 0) - freed));
-      return gone.map((row) => row.widget);
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
+      return left;
+    });
+    const freed = gone.reduce((sum, row) => sum + (row.size ?? 0), 0);
+    if (freed > 0) this.#used.set(user, Math.max(0, (this.#used.get(user) ?? 0) - freed));
+    return gone.map((row) => row.widget);
   }
 
   /**
@@ -700,8 +711,7 @@ export class DataStore {
     const db = this.#db(user);
     const size = rowBytes(json);
     if (size > this.#answersBudget) return false;
-    db.exec('BEGIN IMMEDIATE');
-    try {
+    const kept = transaction(db, () => {
       const previous = db.prepare('SELECT size FROM query_answers WHERE widget = ? AND query = ? AND asker = ? AND key = ?').get(widget, query, asker, key) as { size: number } | undefined;
       let bytes = (this.#answerBytes.get(user) ?? 0) - (previous?.size ?? 0) + size;
       db.prepare(
@@ -728,13 +738,10 @@ export class DataStore {
           bytes -= row.size;
         }
       }
-      db.exec('COMMIT');
-      this.#answerBytes.set(user, Math.max(0, bytes));
-      return true;
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
+      return bytes;
+    });
+    this.#answerBytes.set(user, Math.max(0, kept));
+    return true;
   }
 
   /**
@@ -757,20 +764,16 @@ export class DataStore {
   keepAnswersOnly(user: string, present: readonly PresentQuery[]): number {
     const db = this.#db(user);
     const keep = JSON.stringify(present.map((q) => `${q.widget}\n${q.query}\n${q.sqlHash}`));
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      const gone = db
+    const gone = transaction(db, () => {
+      const left = db
         .prepare("SELECT widget, query, asker, key, size FROM query_answers WHERE widget || char(10) || query || char(10) || sql_hash NOT IN (SELECT value FROM json_each(?))")
         .all(keep) as { widget: string; query: string; asker: string; key: string; size: number }[];
-      for (const row of gone) db.prepare('DELETE FROM query_answers WHERE widget = ? AND query = ? AND asker = ? AND key = ?').run(row.widget, row.query, row.asker, row.key);
-      db.exec('COMMIT');
-      const freed = gone.reduce((sum, row) => sum + row.size, 0);
-      if (freed > 0) this.#answerBytes.set(user, Math.max(0, (this.#answerBytes.get(user) ?? 0) - freed));
-      return gone.length;
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
+      for (const row of left) db.prepare('DELETE FROM query_answers WHERE widget = ? AND query = ? AND asker = ? AND key = ?').run(row.widget, row.query, row.asker, row.key);
+      return left;
+    });
+    const freed = gone.reduce((sum, row) => sum + row.size, 0);
+    if (freed > 0) this.#answerBytes.set(user, Math.max(0, (this.#answerBytes.get(user) ?? 0) - freed));
+    return gone.length;
   }
 
   /** How many last answers are kept for the user, and their bytes, in all and for the owner's own questions (tests and the account's view). */
@@ -943,12 +946,11 @@ export class DataStore {
   ): { kept: string[] } {
     for (const item of data.widgets) assertWidget(item.widget);
     const db = this.#db(user);
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      const kept = keepSince
+    const kept = transaction(db, () => {
+      const newer = keepSince
         ? (db.prepare('SELECT widget FROM widget_data WHERE updated_at >= ? ORDER BY widget').all(keepSince) as { widget: string }[]).map((r) => r.widget)
         : [];
-      const keep = new Set(kept);
+      const keep = new Set(newer);
       let total = keepSince ? (db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM widget_data WHERE updated_at >= ?').get(keepSince) as { n: number }).n : 0;
       for (const item of data.widgets) if (!keep.has(item.widget)) total += rowBytes(item.json);
       if (total > this.#limit) throw new Error(`the stored widget data (${total} bytes) exceeds this server's data limit (${this.#limit} bytes)`);
@@ -974,13 +976,10 @@ export class DataStore {
         db.prepare('DELETE FROM now_zone').run();
         if (data.nowZone) db.prepare('INSERT INTO now_zone (id, entries, updated_at) VALUES (1, ?, ?)').run(data.nowZone.entries, data.nowZone.updatedAt);
       }
-      db.exec('COMMIT');
-      this.#count(user, db);
-      return { kept };
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
+      return newer;
+    });
+    this.#count(user, db);
+    return { kept };
   }
 
   /**
@@ -1019,30 +1018,16 @@ export class DataStore {
     const held: string[] = [];
     // Files too large to be written anew (their log emptied only).
     const large: { user: string; bytes: number }[] = [];
-    const done = new Set<string>([person]);
-    const piece = async (user: string): Promise<void> => {
-      if (done.has(user) || !USER_ID_PATTERN.test(user)) return;
-      done.add(user);
+    for await (const user of this.#walk(owners, everywhere)) {
+      if (user === person) continue;
       const started = performance.now();
       const rows = this.#forgetWriterOf(person, user);
       longestMs = Math.max(longestMs, performance.now() - started);
       changed += rows;
-      if (rows > 0) {
-        const answer = await this.scrub(user);
-        if (answer === 'busy') held.push(user);
-        else if (answer.startsWith('large: ')) large.push({ user, bytes: Number(answer.slice('large: '.length)) });
-      }
-      await new Promise((resolve) => setImmediate(resolve));
-    };
-    for (const owner of owners) await piece(owner);
-    if (everywhere) {
-      let names: string[] = [];
-      try {
-        names = await fs.promises.readdir(path.join(this.#dataDir, 'users'));
-      } catch {
-        names = [];
-      }
-      for (const user of names) await piece(user);
+      if (rows === 0) continue;
+      const answer = await this.scrub(user);
+      if (answer === 'busy') held.push(user);
+      else if (answer.startsWith('large: ')) large.push({ user, bytes: Number(answer.slice('large: '.length)) });
     }
     return { changed, longestMs, held, large };
   }
@@ -1175,9 +1160,13 @@ export class DataStore {
     // LOG_KEPT_BYTES, so that an account's file and its log take little more than its rows.
     db.exec(`PRAGMA journal_mode = WAL; PRAGMA secure_delete = ON; PRAGMA wal_autocheckpoint = ${LOG_PAGES}; PRAGMA journal_size_limit = ${LOG_KEPT_BYTES};`);
     db.exec(SCHEMA);
+    // The two indexes of `size` are for #count, at every opening of the file: `size` lies behind the
+    // contents in its row, so a sum over the tables reads the whole file.
     db.exec(`
       CREATE INDEX IF NOT EXISTS widget_data_gone ON widget_data (gone_since) WHERE gone_since IS NOT NULL;
       CREATE INDEX IF NOT EXISTS widget_data_present ON widget_data (widget) WHERE gone_since IS NULL;
+      CREATE INDEX IF NOT EXISTS widget_data_size ON widget_data (size);
+      CREATE INDEX IF NOT EXISTS query_answers_size ON query_answers (asker, size);
     `);
     this.#count(user, db);
     this.#databases.set(user, db);

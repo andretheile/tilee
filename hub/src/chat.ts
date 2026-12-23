@@ -19,6 +19,7 @@
 // the kind of run. Only its SHA-256 is stored, and it works only while its run is running: the
 // lookup joins the run and checks its status, and the row is deleted when the run ends.
 
+import { RUN_TOKEN_PATTERN, RUN_TOKEN_PREFIX } from '@tilee/rules/agent-words';
 import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { oneLine } from '@tilee/rules/text';
 import { CHANGE_LISTS_MAX, CHANGE_NAME_MAX } from '@tilee/rules/data-changes';
@@ -26,6 +27,7 @@ import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { chatContext, CONTEXT_LIMITS, newsSince, routineContext, saysNothing, settledAsks, type PhoneChat, type SettledAsk } from './chat-context.ts';
 import { choicesFor, INTERNET_DEFAULTS, isModelName, MODEL_DEFAULTS, type ModelSettings } from './models.ts';
+import { repeat, type Repeated } from './repeat.ts';
 import { cannotSentence, plain, reported, say, sentences, storedSaid, type HubCode, type Sentence } from './said.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import {
@@ -105,8 +107,6 @@ const ACTIVITY_KEEP = 20;
 /** After a stop request the runner could not carry out, how long the hub waits for its `end`. */
 const CANCEL_FALLBACK_MS = 5000;
 export const RUN_ID_PATTERN = /^run_[A-Za-z0-9_-]{8,64}$/;
-export const RUN_TOKEN_PREFIX = 'br_';
-const RUN_TOKEN_PATTERN = /^br_[A-Za-z0-9_-]{43}$/;
 
 /** What an assistant's answer says when it brings a suggestion and no text of its own. */
 export const SUGGESTION_ONLY_TEXT = say('chat.suggestion_only').text;
@@ -758,7 +758,7 @@ export class ChatHub {
   /** Per run, the last batch of its events that took its place (turn()), until it is done. */
   readonly #batches = new Map<string, Promise<void>>();
   readonly #timers = new Set<NodeJS.Timeout>();
-  readonly #sweep: NodeJS.Timeout;
+  readonly #rounds: Repeated;
 
   constructor(options: ChatHubOptions) {
     this.#db = options.db;
@@ -768,8 +768,7 @@ export class ChatHub {
     this.#staleMs = options.staleMs ?? RUN_STALE_MS;
     // Tokens of runs that ended while the hub was down.
     this.#db.prepare("DELETE FROM run_tokens WHERE run_id NOT IN (SELECT id FROM chat_runs WHERE status = 'running')").run();
-    this.#sweep = setInterval(() => this.sweep(), options.sweepMs ?? SWEEP_MS);
-    this.#sweep.unref();
+    this.#rounds = repeat({ name: 'chat.sweep', everyMs: options.sweepMs ?? SWEEP_MS, work: () => this.sweep(), log: this.#log });
   }
 
   /**
@@ -783,7 +782,7 @@ export class ChatHub {
   }
 
   close(): void {
-    clearInterval(this.#sweep);
+    this.#rounds.close();
     for (const timer of this.#timers) clearTimeout(timer);
     this.#timers.clear();
   }

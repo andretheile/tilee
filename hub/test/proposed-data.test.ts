@@ -116,7 +116,7 @@ describe('how much and how long', () => {
     expect(store.proposedContents('alice', id)).toBeNull();
     store.close();
     store = open();
-    expect(await store.sweepEarlier()).toBe(1);
+    expect(await store.sweep()).toBe(1);
     store.close();
     expect(onDisk('marmalade')).toBe(false);
     store = open();
@@ -158,7 +158,7 @@ describe('what goes with the rest', () => {
     db.exec('DROP TABLE proposed_data');
     db.close();
     store = open();
-    expect(await store.sweepEarlier()).toBe(0);
+    expect(await store.sweep()).toBe(0);
     expect((await store.forgetWriter('quentin', [], true)).changed).toBe(0);
     expect(states()).toEqual([]);
     expect(propose({ n: 2 }).replaced).toBe(0);

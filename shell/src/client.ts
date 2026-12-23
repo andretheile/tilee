@@ -13,7 +13,6 @@ import {
   tileOfConversation,
   TILE_CHATS_MAX,
   widgetRef,
-  saidOf,
   type Said,
   type AccountUser,
   type AgentAccess,
@@ -45,8 +44,6 @@ import {
   type CodeStarted,
   type CodeVerified,
   type HandleCheck,
-  type OperatorText,
-  type OperatorTextResponse,
   type TermsResponse,
   type SigninOptions,
   type VisitorGalleryResponse,
@@ -199,6 +196,8 @@ import {
   type PinnedTile,
 } from '@tilee/hub/shared';
 import { withoutTile } from './folders.ts';
+import { ChangedError, ReplacedError, type DataEntry, type DataSource, type MarkAnswer, type MarkChange, type PeopleChange, type WriteHow } from './data-source.ts';
+import { errorSentence, notThereSentence, notWoken, notWokenSentence, NOT_THERE, NOT_WOKEN, offlineSentence } from './error-sentence.ts';
 import { errorText, secretNameText } from './i18n/errors.ts';
 import { languageMeant, rememberLanguage, setLanguage, t, type Language } from './i18n/index.ts';
 import { firstFree } from './layout.ts';
@@ -209,14 +208,19 @@ import { readingWords, type FileReading } from './file-reading.ts';
 import { EncryptionError, encryptLoginCode, encryptMailbox, encryptSecretValue } from './login-crypto.ts';
 import { readReports, reportsKey, writeReports, type KeptReports } from './chat-reports.ts';
 import { heardPageBuild } from './page-build.ts';
-import { hubDown, hubFetch, hubFetchWatched, hubGet, UnreachableError, whenBack } from './reach.ts';
-import { settingsPlace } from './settings-place.ts';
+import { hubDown, hubFetch, hubFetchWatched, hubGet, reconnectPause, UnreachableError, whenBack } from './reach.ts';
+import { askQuery, errorFrom, HubError, send } from './request.ts';
+import { askSigninOptions } from './signin-options.ts';
 import { shownConnect, shownTitle } from './tile-names.ts';
+import { TileWrites, type WriteAnswer, type WritesClient } from './tile-writes.ts';
 import { wall } from './wall.ts';
 import { rememberDevice, setIconBadge, thisDevice, unsubscribeHere } from './device-push.ts';
+import { loadPage } from './hooks.ts';
 import type { NotesNews } from './notes-reader.ts';
 
-export { UnreachableError };
+// What an error of the client's calls is and says: whoever calls the client gets it here too.
+export { errorSentence, HubError, notWoken, notWokenSentence, offlineSentence, UnreachableError };
+export type { DataEntry, DataSource, MarkAnswer, MarkChange, PeopleChange, WriteHow };
 
 export type Connection = 'connecting' | 'live' | 'reconnecting' | 'offline';
 
@@ -622,21 +626,6 @@ interface OutgoingAttachment {
   preview: string | null;
 }
 
-/** The embed hosts the shell's policy allows for this load; null when no policy says (dev mode). */
-export function loadedFrameHosts(): Set<string> | null {
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="board-frame-hosts"]');
-  if (!meta) return null;
-  return new Set(meta.content.split(' ').filter(Boolean));
-}
-
-/**
- * Goes to another page with a full load, so that the shell's policy is made for it: between the
- * board and a page, and after the frame hosts changed.
- */
-export function loadPage(url: string): void {
-  window.location.assign(url);
-}
-
 /** What an edit from the page changes: the layout, the look, or the page's arrangement. */
 export type EditKind = 'layout' | 'theme' | 'page';
 
@@ -704,20 +693,6 @@ export function editWaits(state: ClientState, edit: EditKind): boolean {
   return pending !== null && pending.trigger === null && isWaking(state.board?.workspace);
 }
 
-/** The mark of a request whose wake failed, among a HubError's details (#call). */
-const NOT_WOKEN = 'pageNotWoken';
-
-/**
- * The request waited for the workspace's wake, and the wake failed (the hub answered
- * `workspace_offline` on a server with sleeping). The page says that, not "offline".
- */
-export function notWoken(error: unknown): boolean {
-  return error instanceof HubError && error.code === 'workspace_offline' && error.details[NOT_WOKEN] === true;
-}
-
-/** The mark of a request to a workspace that has never connected, among a HubError's details (#call): why it is not there. */
-const NOT_THERE = 'pageNotThere';
-
 /**
  * Why the account's workspace is not there although it is meant to be: the server is still making it,
  * could not make it, or the board waits for the one on the person's own computer. Null for one that
@@ -732,27 +707,8 @@ function whyNotThere(state: ClientState): 'making' | 'failed' | 'waiting' | null
   return setup === 'failed' ? 'failed' : 'making';
 }
 
-function notThereSentence(why: unknown): string | null {
-  switch (why) {
-    case 'making':
-      return t('Your workspace is still being set up. Try again in a moment.');
-    case 'failed':
-      return t("Your workspace couldn't be set up yet, so this has to wait. The person who runs this server has been told.");
-    case 'waiting':
-      return t('Your board waits for the workspace on your own computer, and nothing on it can change until then. Start it there, or keep your board here in {place}.', { place: settingsPlace('workspace') });
-    default:
-      return null;
-  }
-}
-
 /** Why there is no workspace to reach yet, in a sentence; null once it has connected before. */
 export const neverConnected = (state: ClientState): string | null => notThereSentence(whyNotThere(state));
-
-/** What a control says when the workspace is not connected (`workspace_offline`): start it, unless it was never there. */
-export const offlineSentence = (error: HubError): string => notThereSentence(error.details[NOT_THERE]) ?? t('Your workspace is offline. Start it, then try again.');
-
-/** What a control says after notWoken. */
-export const notWokenSentence = () => t('Your workspace could not be woken. Try again in a moment.');
 
 /** The last wake failed, and why ("Try again"); null otherwise. */
 export function wakeFailure(workspace: WorkspaceStatus | null | undefined): 'start' | 'full' | null {
@@ -807,91 +763,7 @@ export function browserTimeZone(): string | null {
   }
 }
 
-export interface DataEntry {
-  data: unknown;
-  updatedAt: string | null;
-  /** Who changed it last; null for a script, an agent, or nobody this viewer may be told. */
-  by?: DataBy;
-}
-
-/**
- * A write based on an older version: the hub answered 409 `changed` with the data that is stored now,
- * for `board.update` to try again on.
- */
-export class ChangedError extends Error {
-  readonly current: DataEntry;
-
-  constructor(message: string, current: DataEntry) {
-    super(message);
-    this.current = current;
-  }
-}
-
-/** A write that a later one of the same tile holds too: only the later one is sent. */
-export class ReplacedError extends Error {
-  constructor() {
-    super(t('A newer change replaced this one.'));
-  }
-}
-
-/** What a tile's frame says with a write (putData). */
-export interface WriteHow {
-  /** The write of the same frame, as putData returned it, whose data this one was made of and holds too. */
-  after?: Promise<string>;
-  /** Hears `true` once the write waits because the hub cannot be reached, `false` once it is sent again. */
-  waits?: (waiting: boolean) => void;
-}
-
-/** One write of a tile's data on its way. */
-interface DataWrite {
-  readonly name: string;
-  readonly data: unknown;
-  base: string | null | undefined;
-  after: DataWrite | null;
-  readonly waits: ((waiting: boolean) => void) | undefined;
-  /** Counts up over all writes: which one is the newer. */
-  readonly n: number;
-  /** Whose board the page showed when it was made; it is never sent for another account. */
-  readonly account: string | null;
-  /** The person pressed or typed just before: it is their change, not one the tile's page makes by itself. */
-  readonly pressed: boolean;
-  /** It was sent at least once, so it may have arrived. */
-  sent: boolean;
-  /** It has waited for the hub. */
-  waited: boolean;
-  /** Its outcome is known: `stored` is its version, `current` what a refused one met. */
-  ended: boolean;
-  stored: string | null;
-  current: DataEntry | null;
-  /** Resolves once it ended, or stands in the tile's line. */
-  readonly placed: Promise<void>;
-  readonly place: () => void;
-  readonly resolve: (updatedAt: string) => void;
-  readonly reject: (error: unknown) => void;
-}
-
-/**
- * How long a tile still counts as waiting after a write refused for newer data: board.update tries
- * again on it within moments (a frame out of sight has its timers held back by up to a second).
- */
-const RERUN_MS = 2500;
-
 type DataListener = (entry: DataEntry) => void;
-
-/**
- * What changed of a tile that knows its people, for its open frames: all of it
- * (`people` null once it no longer knows them here), or one key's marks.
- */
-export type PeopleChange = { kind: 'all'; people: PeopleState | null } | { kind: 'key'; key: string; marks: TileMark[] };
-
-/** The person's own mark under `key`, set or cleared; `all`, everyone's (the owner). */
-export type MarkChange = { key: string; value: unknown } | { key: string; keys?: string[]; clear: 'mine' | 'all' };
-
-/** What a mark change answered: the key's marks, and for several keys each one's. */
-export interface MarkAnswer {
-  marks: TileMark[];
-  keys?: Record<string, TileMark[]>;
-}
 
 /**
  * What the person's frames marked in their name lately, per tile, which the page says outside the
@@ -901,51 +773,6 @@ export interface MarkNoticeState {
   /** When the last of it happened, by the page's clock (ms). */
   at: number;
   tiles: { key: string; title: string; set: number; cleared: number; clearedAll: number }[];
-}
-
-/** Where a widget frame gets its data from: the board client, or a public page. */
-export interface DataSource {
-  ensureData(key: string): Promise<DataEntry>;
-  subscribeData(key: string, listener: (entry: DataEntry) => void): () => void;
-  /**
-   * One of the widget's named queries, asked on the hub's path for where the widget is shown. Rejects
-   * with a HubError that carries the hub's code.
-   */
-  query?(key: string, name: string, params: QueryParam[]): Promise<QueryAnswer>;
-  /**
-   * Calls `fn(true)` each time the runner of the widget's workspace is connected again after it was
-   * not, and `fn(false)` each time it goes away, where this page knows it (the account's own page,
-   * for its own widgets). Null where it does not (another person's widget, a page, a public link): a
-   * frame that was given an answer with `stale: true` then asks again on its own clock.
-   */
-  whenWorkspaceBack?(key: string, fn: (online: boolean) => void): (() => void) | null;
-  /**
-   * The people and marks of a tile that knows its people, for the person looking; null where it does
-   * not (any refusal). Only the board client has these: a page and a public link never ask.
-   */
-  ensurePeople?(key: string): Promise<PeopleState | null>;
-  subscribePeople?(key: string, listener: (change: PeopleChange) => void): () => void;
-  /** Sets or clears a mark for the person looking; the key's marks after it, or a HubError. */
-  mark?(key: string, change: MarkChange): Promise<MarkAnswer>;
-  /**
-   * Takes a tile's lines for Now (checked by nowLinesOf). Only the board client has it, and it takes
-   * the lines of the tiles on the person's board alone, their own and those shared with them.
-   */
-  setNowLines?(key: string, lines: readonly NowLineInput[]): void;
-  /** A write of a frame that is gone by now was refused: the person is told outside the tile. */
-  changeLost?(key: string, error: unknown): void;
-}
-
-/** Asks a widget's query at `url`; the hub's answer, or a HubError with its code. */
-export async function askQuery(url: string, params: QueryParam[]): Promise<QueryAnswer> {
-  let res: Response;
-  try {
-    res = await hubFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ params }) });
-  } catch {
-    throw new HubError(t("Can't reach the hub."), 'unreachable', 0, true);
-  }
-  if (!res.ok) throw await errorFrom(res);
-  return (await res.json()) as QueryAnswer;
 }
 
 /** The address of a widget's data: the user's own, or one someone shares (`@owner/name`). */
@@ -973,9 +800,9 @@ const ERROR_REPORT_WINDOW_MS = 30_000;
 /** Widget URLs are valid for 12 hours in server mode; fetch fresh ones well before. */
 const URL_REFRESH_MS = 60 * 60 * 1000;
 /**
- * The board is asked for again after an event changed it in place while its answer was on the way
- * (see #boardHeard); one such follow-up starts at most this often, so that a steady stream of events
- * (an agent that writes a tile's file again and again) does not become a steady stream of requests.
+ * The board is asked for once more after an event that a request may have missed (see #boardMoved); one
+ * such follow-up starts at most this often. So a burst of events costs two requests, and a steady stream
+ * of them (an agent that writes a tile's file again and again) not a steady stream of requests.
  */
 const BOARD_AGAIN_MS = 1000;
 /** The page asks for its notices again this often while it is open, besides the `notices` events. */
@@ -987,32 +814,11 @@ const NEW_VISIT_MS = 10 * 60 * 1000;
  * the library reaches every open page at once, and their requests spread over this time.
  */
 const NOTICES_SPREAD_MS = 3000;
+/** After the event stream was down, what the page holds beside what the person sees loads again within this time. */
+const RESYNC_REST_MS = 2000;
 /** Messages the chat keeps in memory; the hub keeps the last 500 and sends the last 100. */
 const CHAT_KEEP = 300;
 const ACTIVITY_KEEP = 20;
-
-/**
- * An error from the hub, with its code (`bad_credentials`, `workspace_offline`, ...). `own` marks one
- * the page made with its own sentence as the message, which errorSentence shows as it is.
- */
-export class HubError extends Error {
-  readonly code: string;
-  readonly status: number;
-  readonly own: boolean;
-  /** The code of `message`, where the hub's message is a sentence for a person (such as `agent_unavailable`). */
-  readonly said: Said | null;
-  /** The answer's other fields, beside `error` (a wrong code's `triesLeft`). */
-  readonly details: Record<string, unknown>;
-
-  constructor(message: string, code: string, status: number, own = false, details: Record<string, unknown> = {}, said: Said | null = null) {
-    super(message);
-    this.code = code;
-    this.status = status;
-    this.own = own;
-    this.details = details;
-    this.said = said;
-  }
-}
 
 /** What to tell the user when a sign-in step failed. */
 function loginErrorText(error: unknown): string {
@@ -1141,25 +947,6 @@ export function connectorSecretErrorText(error: unknown, name: string, deleting 
   return secretErrorText(error, deleting);
 }
 
-/**
- * An error as one sentence for the page: the page's own sentence for its code (i18n/errors.ts); for a
- * code the page does not know, the hub's message, which is English.
- */
-export function errorSentence(error: unknown): string {
-  // Never a status code of a proxy: the server is restarting (reach.ts).
-  if (error instanceof UnreachableError) return error.message;
-  if (notWoken(error)) return notWokenSentence();
-  if (error instanceof HubError) {
-    if (error.own) return error.message;
-    if (error.code === 'workspace_offline' && error.details[NOT_THERE]) return offlineSentence(error);
-    const own = errorText(error.code, error.message);
-    if (own) return own;
-    const text = error.message.replace(/^[a-z_]+: /, '');
-    return text.charAt(0).toUpperCase() + text.slice(1) + (/[.!?]$/.test(text) ? '' : '.');
-  }
-  return t("Can't reach the hub. Check your connection and try again.");
-}
-
 /** An error kept in the state for a panel: the page's own sentence for its code, else its message as it is. */
 function errorWords(error: unknown): string {
   if (error instanceof HubError && !error.own) return errorText(error.code, error.message) ?? error.message;
@@ -1186,53 +973,8 @@ function saveFile(file: Blob, name: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-async function errorFrom(res: Response): Promise<HubError> {
-  try {
-    const body = (await res.json()) as { error?: { message?: string; code?: string; messageSaid?: unknown } & Record<string, unknown> };
-    if (body.error?.message) {
-      // The error's own fields beside its code and message (the place of a wrong home address) are details too.
-      const { error, ...others } = body;
-      const { message, code, messageSaid, ...own } = error;
-      return new HubError(message!, code ?? 'error', res.status, false, { ...own, ...others }, saidOf(messageSaid));
-    }
-  } catch {
-    // Not JSON.
-  }
-  return new HubError(t('The hub answered {status}', { status: String(res.status) }), 'error', res.status, true);
-}
-
 /** The answers of a step that asks for the password again: a 401 that says nothing of the session. */
 const PASSWORD_STEP_REFUSALS = new Set(['bad_credentials', 'confirmation_required']);
-
-/**
- * fetch with a JSON body; throws HubError for an error answer of the hub, and UnreachableError when
- * the hub did not answer (reach.ts). A read waits for the hub quietly. A write that is safe to send
- * twice (PUT, PATCH, DELETE: they set a state) is sent again once the hub is back, unless `again`
- * is false; a POST is not, because it could have arrived: its caller decides.
- */
-async function send<T>(method: string, url: string, body?: unknown, again = method !== 'POST'): Promise<T> {
-  const init: RequestInit = {
-    method,
-    headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  };
-  let res: Response;
-  let repeated = false;
-  for (;;) {
-    try {
-      res = method === 'GET' ? await hubGet(url, init) : await hubFetch(url, init);
-      break;
-    } catch (error) {
-      if (!(error instanceof UnreachableError) || !again) throw error;
-      await whenBack();
-      repeated = true;
-    }
-  }
-  // A deletion that arrived the first time finds nothing the second time: it is done.
-  if (repeated && method === 'DELETE' && res.status === 404) return {} as T;
-  if (!res.ok) throw await errorFrom(res);
-  return (await res.json()) as T;
-}
 
 // --- an account just deleted -------------------------------------------------------------
 
@@ -1242,44 +984,6 @@ let deletedAccount: string | null = null;
 /** The account this page just deleted: the sign-in page says once that it was deleted. */
 export function justDeleted(): string | null {
   return deletedAccount;
-}
-
-// --- what the hub tells every page about itself ------------------------------------------
-
-let signinOptionsKnown: SigninOptions | null = null;
-let signinOptionsAsking: Promise<SigninOptions> | null = null;
-let signinOptionsTried = false;
-const signinOptionsListeners = new Set<() => void>();
-
-/**
- * `GET /api/signin/options`. A request already on its way is shared by whoever asks meanwhile, so
- * that a page and its foot that ask together ask once; every answer is kept for the foot.
- */
-function askSigninOptions(): Promise<SigninOptions> {
-  signinOptionsTried = true;
-  signinOptionsAsking ??= send<SigninOptions>('GET', '/api/signin/options')
-    .then((answer) => {
-      signinOptionsKnown = answer;
-      for (const listener of signinOptionsListeners) listener();
-      return answer;
-    })
-    .finally(() => {
-      signinOptionsAsking = null;
-    });
-  return signinOptionsAsking;
-}
-
-/** Asks for the sign-in options once in this page's life, unless some part of the page asked already. */
-export function askSigninOptionsOnce(): void {
-  if (!signinOptionsTried) askSigninOptions().catch(() => {});
-}
-
-/** The last answer of `GET /api/signin/options` in this page's life, or null before one. */
-export const knownSigninOptions = (): SigninOptions | null => signinOptionsKnown;
-
-export function subscribeSigninOptions(listener: () => void): () => void {
-  signinOptionsListeners.add(listener);
-  return () => signinOptionsListeners.delete(listener);
 }
 
 /** When a view loads again: always, in server mode only, or only where the page holds it already. */
@@ -1486,16 +1190,24 @@ export class BoardClient implements DataSource {
   readonly #peopleListeners = new Map<string, Set<(change: PeopleChange) => void>>();
   readonly #inflight = new Map<string, Promise<DataEntry>>();
   readonly #errorReports = new Map<string, number[]>();
-  /** Counts the data writes, and the newest one stored per tile: a replacing write never overtakes a newer one. */
-  #writeCount = 0;
-  readonly #writeStored = new Map<string, number>();
-  /** Every data write without an outcome yet; those of a tile that go in turn stand in its line, oldest first. */
-  readonly #writes = new Set<DataWrite>();
-  readonly #lines = new Map<string, DataWrite[]>();
+  /** The tiles' changes on their way to the hub. */
+  readonly #writes = new TileWrites({
+    account: () => this.#state.board?.user ?? null,
+    isStill: (account) => this.#isStill(account),
+    down: hubDown,
+    back: whenBack,
+    send: (write) => this.#sendData(write),
+    stored: (name) => this.#data.get(name) ?? EMPTY,
+    heard: (name, entry) => this.#apply(name, entry),
+    waiting: (waitingTiles) => this.#set({ waitingTiles }),
+    refused: (name, error, waited) => this.#dataRefused(name, error, waited),
+    notTheirs: () => {
+      this.#signedOut();
+      void this.refreshBoard();
+    },
+  });
   /** The titles of the tiles that wrote: one that is gone from the board can still be named (changeLost). */
   readonly #writeTitles = new Map<string, string>();
-  /** The writes by the promise their frame was given (WriteHow, `after`). */
-  readonly #writeOf = new WeakMap<Promise<string>, DataWrite>();
   /** Trigger outcomes that arrived before the request that started them returned. */
   readonly #earlyOutcomes = new Map<string, TriggerOutcome>();
   /** Loads of a widget's history started. */
@@ -1514,6 +1226,8 @@ export class BoardClient implements DataSource {
   #connectorsHolders = 0;
   #events: EventSource | null = null;
   #retry: number | undefined;
+  /** The wait before the second half of a resync (#resyncRest). */
+  #restSoon: number | undefined;
   #urlTimer: number | undefined;
   #wasLive = false;
   /**
@@ -1534,13 +1248,21 @@ export class BoardClient implements DataSource {
   /** The refreshes the stream told of since the last request for the board began: its answer may be older than they are. */
   #refreshedSince: Record<string, RefreshStatus> = {};
   /**
-   * How many other events changed `state.board` in place so far (a widget's revision, the workspace).
-   * An answer of `refreshBoard` replaces the whole board, so one whose request began before such an
-   * event may not have it: the board is asked for once more (#boardAgain).
+   * How many other events changed the board so far: those that say it is another one (#boardMoved), and
+   * those that changed `state.board` in place (a widget's revision, the workspace). An answer of
+   * `refreshBoard` replaces the whole board, so one whose request began before such an event may not
+   * have it: the board is asked for once more (#askBoardAgain).
    */
   #boardHeard = 0;
+  /** How many of them the last answer is known to have. */
+  #boardHas = 0;
+  /** The newest request for the board has no outcome yet; when it began. */
+  #boardAsking = false;
+  #boardAskedAt = 0;
+  /** How many requests for the board failed since the last answer. */
+  #boardFailed = 0;
   #boardAgain: number | undefined;
-  /** When the last of those follow-ups began. */
+  /** When the last follow-up began. */
   #boardAgainAt = 0;
   #running = false;
   /** A request for the notices is on its way; `#noticesAgain`: one more is asked for after it. */
@@ -1644,6 +1366,7 @@ export class BoardClient implements DataSource {
   };
 
   #disconnect(): void {
+    window.clearTimeout(this.#restSoon);
     this.#events?.close();
     this.#events = null;
   }
@@ -1679,7 +1402,7 @@ export class BoardClient implements DataSource {
         window.clearTimeout(this.#retry);
         void this.refreshBoard().then(() => {
           if (!this.#running || this.#state.auth !== 'signed-in' || this.#events !== events) return;
-          this.#retry = window.setTimeout(() => this.#connect(), 3000);
+          this.#retry = window.setTimeout(() => this.#connect(), reconnectPause());
         });
       } else {
         this.#set({ connection: this.#wasLive ? 'reconnecting' : 'connecting' });
@@ -1691,7 +1414,7 @@ export class BoardClient implements DataSource {
     // Which build of the page the hub serves (page-build.ts).
     on<{ id: string }>('build', ({ id }) => heardPageBuild(id));
     on('board', () => {
-      void this.refreshBoard();
+      this.#boardMoved();
       // What the widgets want follows the draft, and so do their instructions for the assistant.
       void this.loadSecrets();
       if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
@@ -1732,7 +1455,7 @@ export class BoardClient implements DataSource {
       // Something was shared or unshared: forget cached data of other people's widgets, so a
       // widget shared again starts from what the hub says now.
       for (const key of [...this.#data.keys()]) if (key.startsWith('@')) this.#data.delete(key);
-      void this.refreshBoard();
+      this.#boardMoved();
       if (this.#state.shared) void this.loadShared();
       // Whoever left a tile's people hears its people anew (none).
       for (const key of [...this.#people.keys()]) if (key.startsWith('@')) void this.#reloadPeople(key);
@@ -1744,7 +1467,7 @@ export class BoardClient implements DataSource {
         return;
       }
       void this.#reloadPeople(ref);
-      void this.refreshBoard();
+      this.#boardMoved();
       if (this.#state.shared) void this.loadShared();
       if (this.#state.peopleAnswers) void this.loadPeopleAnswers();
     });
@@ -1770,14 +1493,14 @@ export class BoardClient implements DataSource {
     // The tiles' instructions for the assistant: switched, under way, written again or gone; the
     // board says which tiles have them.
     on('playbooks', () => {
-      void this.refreshBoard();
+      this.#boardMoved();
       if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
     });
 
     on<IntakeReading>('intake', (reading) => this.#readingMoved(reading));
 
     // The Now zone, as data: the board carries it.
-    on('now', () => void this.refreshBoard());
+    on('now', () => this.#boardMoved());
     // Secrets and connect scripts.
     on('secrets', () => {
       void this.loadSecrets();
@@ -1790,7 +1513,7 @@ export class BoardClient implements DataSource {
     on('connectors', () => {
       this.#set({ connectorsStamp: this.#state.connectorsStamp + 1 });
       void this.loadConnectors();
-      if (Object.values(this.#state.board?.widgets ?? {}).some((w) => w.runsAt)) void this.refreshBoard();
+      if (Object.values(this.#state.board?.widgets ?? {}).some((w) => w.runsAt)) this.#boardMoved();
     });
     on('shown-notes', () => this.#set({ shownNotesStamp: this.#state.shownNotesStamp + 1 }));
     on<ConnectEvent>('connect', (event) => this.#connectEvent(event));
@@ -1838,33 +1561,46 @@ export class BoardClient implements DataSource {
     }
   }
 
+  /**
+   * Loads again what may have changed while the stream was down. At once what the person may have
+   * before them: the board, what its tiles read, the chats, and the views they opened. What every page
+   * holds besides follows after a moment (#resyncRest): many pages come back together after a restart,
+   * and each one's board should not wait behind the others' notices.
+   */
   #resync(): void {
     // The stream is back before the next look, and the board that is loaded now begins the visit.
     this.#sleptLong();
     void this.refreshBoard();
+    this.#reloadData();
     for (const key of [...this.#people.keys()]) void this.#reloadPeople(key);
     if (this.#state.peopleAnswers) void this.loadPeopleAnswers();
-    for (const key of LOAD_KEYS) if (this.#due(key, LOAD[key].resync)) void this.#load(key);
-    this.#reloadSharing();
     if (this.#server) void this.loadAgents();
     for (const conversation of this.#conversations()) if (this.#state.chats[conversation]) void this.loadChat(conversation);
     // A run that went in a conversation not loaded yet may have ended meanwhile: loading it tells.
     for (const conversation of Object.keys(this.#state.chatRuns) as Conversation[]) if (!this.#state.chats[conversation]) void this.loadChat(conversation);
+    for (const key of LOAD_KEYS) if (LOAD[key].resync === 'loaded' && this.#due(key, 'loaded')) void this.#load(key);
     if (this.#state.playbooks) void this.loadPlaybooks().catch(() => {});
     void this.#askReading();
     void this.loadSecrets();
     void this.loadMailbox();
     void this.loadConnectors();
     if (this.#state.workspacePairing !== null) void this.loadWorkspacePairing().catch(() => {});
-    if (this.#server) void this.#builderChanged();
-    if (this.#server) void this.loadConnect();
-    if (this.#server) void this.loadOnboarding();
     this.#reloadAdmin();
-    this.#loadNoticesSoon();
     // Whatever shows the library, a connector's tiles, or the assistant's tables and the kept originals loads them again.
     const { libraryStamp, connectorsStamp, tablesAndKeptStamp } = this.#state;
     this.#set({ libraryStamp: libraryStamp + 1, connectorsStamp: connectorsStamp + 1, tablesAndKeptStamp: tablesAndKeptStamp + 1 });
-    this.#reloadData();
+    window.clearTimeout(this.#restSoon);
+    this.#restSoon = window.setTimeout(() => this.#resyncRest(), Math.random() * RESYNC_REST_MS);
+  }
+
+  /** The other half of #resync: what every page of the server keeps current, whether the person looks at it or not. */
+  #resyncRest(): void {
+    for (const key of LOAD_KEYS) if (LOAD[key].resync !== 'loaded' && this.#due(key, LOAD[key].resync)) void this.#load(key);
+    this.#reloadSharing();
+    if (this.#server) void this.#builderChanged();
+    if (this.#server) void this.loadConnect();
+    if (this.#server) void this.loadOnboarding();
+    this.#loadNoticesSoon();
   }
 
   #reloadSharing(): void {
@@ -1879,7 +1615,7 @@ export class BoardClient implements DataSource {
     this.#disconnect();
     // A tile's change that still waits is never sent for whoever signs in next; the person is told.
     const lost = this.#state.waitingTiles.length > 0;
-    for (const write of [...this.#writes]) this.#end(write, new ReplacedError());
+    this.#writes.dropAll();
     window.clearTimeout(this.#todayTimer);
     this.#forgetDone();
     window.clearTimeout(this.#urlTimer);
@@ -1904,6 +1640,8 @@ export class BoardClient implements DataSource {
 
   async refreshBoard(): Promise<void> {
     const request = ++this.#boardRequest;
+    this.#boardAsking = true;
+    this.#boardAskedAt = Date.now();
     this.#refreshedSince = {};
     const view = this.#state.view;
     // This answer is the newest word on everything an event changed before the request began.
@@ -1925,8 +1663,10 @@ export class BoardClient implements DataSource {
       const newTiles = tilesNewOnBoard(this.#state.board, board, this.#state.newTiles);
       this.#set({ board, loadError: null, auth: 'signed-in', newTiles, ...(visit && { tileNews: newsOf(board) }) });
       if (visit) this.#visitDue = false;
+      this.#boardHas = heard;
+      this.#boardFailed = 0;
       // An event that changed the board while this answer was on its way may be missing from it: ask once more.
-      if (heard !== this.#boardHeard) this.#askBoardAgain();
+      if (this.#boardHas !== this.#boardHeard) this.#askBoardAgain();
       if (board.mode === 'server' && board.user) this.#reportsOnBoard(board.user, board.arranged?.at ?? null);
       this.#reconcileEdits();
       this.#flushOutbox();
@@ -1948,11 +1688,33 @@ export class BoardClient implements DataSource {
     } catch (error) {
       if (request === this.#boardRequest) {
         this.#set({ loadError: errorWords(error) });
+        this.#boardFailed++;
+        // What the events told of is still to come, and no later event may say so again.
+        if (this.#boardHas !== this.#boardHeard) this.#askBoardAgain();
       }
+    } finally {
+      if (request === this.#boardRequest) this.#boardAsking = false;
     }
   }
 
-  /** The board is asked for again, at once unless a follow-up began less than BOARD_AGAIN_MS ago. */
+  /**
+   * The hub said that the board is another one: it is asked for until an answer has what this event told
+   * of. At once for a single event; one that comes while a request is on its way, or less than
+   * BOARD_AGAIN_MS after one began, is a follow-up, and one follow-up is for all that came until then.
+   * What the person does themselves calls refreshBoard, which waits for nothing.
+   */
+  #boardMoved(): void {
+    this.#boardHeard++;
+    // The request on its way asks once more when it has its outcome.
+    if (this.#boardAsking) return;
+    if (Date.now() - this.#boardAskedAt < BOARD_AGAIN_MS) this.#askBoardAgain();
+    else void this.refreshBoard();
+  }
+
+  /**
+   * A follow-up: at once, unless the last one began less than BOARD_AGAIN_MS ago. After a failure the
+   * pause is twice as long, and twice that after the next, up to about a minute.
+   */
   #askBoardAgain(): void {
     window.clearTimeout(this.#boardAgain);
     this.#boardAgain = window.setTimeout(
@@ -1960,7 +1722,7 @@ export class BoardClient implements DataSource {
         this.#boardAgainAt = Date.now();
         void this.refreshBoard();
       },
-      Math.max(0, this.#boardAgainAt + BOARD_AGAIN_MS - Date.now()),
+      Math.max(0, this.#boardAgainAt + BOARD_AGAIN_MS * 2 ** Math.min(this.#boardFailed, 6) - Date.now()),
     );
   }
 
@@ -2306,11 +2068,6 @@ export class BoardClient implements DataSource {
   /** The gallery for a visitor without an account, on a hub with open registration; the same answer for everyone. */
   visitorGallery(lang: Language): Promise<VisitorGalleryResponse> {
     return send<VisitorGalleryResponse>('GET', `/api/visitors/gallery?lang=${lang}`);
-  }
-
-  /** One of the operator's texts as its file has it (Markdown): the privacy notice, the imprint or the terms of use. */
-  async operatorText(text: OperatorText): Promise<string> {
-    return (await send<OperatorTextResponse>('GET', `/api/${text}`)).text;
   }
 
   /**
@@ -5513,114 +5270,19 @@ export class BoardClient implements DataSource {
    * when that is still the stored version; otherwise it throws ChangedError with the data that is
    * stored now. Every frame of that widget hears about it before this resolves.
    *
-   * While the hub cannot be reached the write waits, in memory, and is sent once it is back: those
-   * with a base all, in their order; of those without one the newest, which is the value that counts.
-   * Sending one again is safe: if it had arrived already, it meets its own data and is taken as stored.
+   * While the hub cannot be reached the write waits, in memory, and is sent once it is back
+   * (tile-writes.ts says which, and in what order).
    */
   putData(name: string, data: unknown, base?: string | null, how: WriteHow = {}): Promise<string> {
-    let resolve!: (updatedAt: string) => void;
-    let reject!: (error: unknown) => void;
-    let place!: () => void;
-    const outcome = new Promise<string>((yes, no) => ((resolve = yes), (reject = no)));
-    const placed = new Promise<void>((yes) => (place = yes));
-    const write: DataWrite = {
-      name,
-      data,
-      base,
-      after: (how.after && this.#writeOf.get(how.after)) ?? null,
-      waits: how.waits,
-      n: ++this.#writeCount,
-      account: this.#state.board?.user ?? null,
-      // A browser that cannot tell counts as pressed.
-      pressed: (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive !== false,
-      sent: false,
-      waited: false,
-      ended: false,
-      stored: null,
-      current: null,
-      placed,
-      place,
-      resolve,
-      reject,
-    };
-    this.#writeOf.set(outcome, write);
-    this.#writes.add(write);
     const title = shownTitle(this.#state.board?.widgets[name]?.manifest) ?? shownTitle(this.#state.shared?.widgets.find((w) => w.ref === name)?.manifest);
     if (title) this.#writeTitles.set(name, title);
-    const line = this.#lines.get(name) ?? [];
-    const before = write.after;
-    if (before && !before.ended && !before.sent && line.at(-1) === before) {
-      // The one it was made of was never sent and nothing came after it: this one goes in its place.
-      write.base = before.base;
-      write.after = before.after;
-      line.pop();
-      this.#end(before, new ReplacedError());
-    }
-    if (line.length > 0 || (write.after && !write.after.ended)) this.#standInLine(write);
-    else void this.#deliver(write).then((ended) => ended || this.#standInLine(write));
-    return outcome;
-  }
-
-  /** Puts a write into its tile's line, by its age, and has the line go on. */
-  #standInLine(write: DataWrite): void {
-    if (write.ended) return;
-    const running = this.#lines.get(write.name);
-    const line = running ?? [];
-    const at = line.findIndex((other) => other.n > write.n);
-    line.splice(at < 0 ? line.length : at, 0, write);
-    this.#lines.set(write.name, line);
-    write.place();
-    if (hubDown()) this.#waitForHub(write);
-    if (!running) void this.#sendLine(write.name, line);
-  }
-
-  /** Sends the writes of a tile's line one after the other, each once the hub can be reached. */
-  async #sendLine(name: string, line: DataWrite[]): Promise<void> {
-    let checked = true;
-    for (;;) {
-      const write = line[0];
-      if (!write) break;
-      if (write.ended) {
-        line.shift();
-        continue;
-      }
-      const before = write.after;
-      if (before && !before.ended) {
-        // Sent before there was a line: it ends, or takes its place at the head of this one.
-        await before.placed;
-        continue;
-      }
-      if (hubDown()) {
-        checked = false;
-        for (const one of line) this.#waitForHub(one);
-        await whenBack();
-        continue;
-      }
-      if (!checked) {
-        // Meanwhile somebody else may have signed in, in another tab: what waited is not theirs to send.
-        const same = await this.#sameAccount(write.account);
-        if (same === null) continue;
-        checked = true;
-        if (!same) {
-          this.#signedOut();
-          void this.refreshBoard();
-        }
-        continue;
-      }
-      const newer = write.waited && write.base === undefined && ((this.#writeStored.get(name) ?? 0) > write.n || line.some((other) => other !== write && other.base === undefined));
-      if (newer) this.#end(write, new ReplacedError());
-      else {
-        if (write.waited) write.waits?.(false);
-        if (!(await this.#deliver(write))) continue;
-      }
-      const at = line.indexOf(write);
-      if (at >= 0) line.splice(at, 1);
-    }
-    this.#lines.delete(name);
+    // A browser that cannot tell counts as pressed.
+    const pressed = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive !== false;
+    return this.#writes.put(name, data, base, how, pressed);
   }
 
   /** Whether the hub still knows this browser as `account`; null when it could not be asked. */
-  async #sameAccount(account: string | null): Promise<boolean | null> {
+  async #isStill(account: string | null): Promise<boolean | null> {
     // A local hub has no accounts.
     if (account === null) return true;
     try {
@@ -5628,103 +5290,49 @@ export class BoardClient implements DataSource {
       if (res.ok) return ((await res.json()) as MeResponse).user.id === account;
       if (res.status === 401) return false;
     } catch {
-      // Asked again below, as after any other answer that says nothing about the account.
+      // As after any other answer that says nothing about the account.
     }
-    await new Promise((resolve) => window.setTimeout(resolve, 1000));
     return null;
   }
 
-  #waitForHub(write: DataWrite): void {
-    write.waited = true;
-    write.waits?.(true);
-    if (!this.#state.waitingTiles.includes(write.name)) this.#set({ waitingTiles: [...this.#state.waitingTiles, write.name] });
-  }
-
-  /** Sends a write once. False when the hub could not be reached: it is then still to be sent. */
-  async #deliver(write: DataWrite): Promise<boolean> {
-    const { name, after } = write;
-    if (after && after.stored === null) {
-      // It was made of a write that was refused: board.update makes it anew of what is stored now.
-      const current = after.current ?? this.#data.get(name) ?? EMPTY;
-      this.#end(write, new ChangedError(t('A newer change replaced this one.'), current));
-      return true;
-    }
-    const base = after ? after.stored : write.base;
+  /** Sends a tile's data once (WritesClient, `send`). */
+  async #sendData({ name, data, base, now }: Parameters<WritesClient['send']>[0]): Promise<WriteAnswer | null> {
     // Whoever changes something in a tile has looked at it; a change that waited for the network was made earlier.
-    const looked = write.pressed && !write.waited && this.#tellsNews(name);
+    const looked = now && this.#tellsNews(name);
     const params = [...(base === undefined ? [] : [`base=${base === null ? '' : encodeURIComponent(base)}`]), ...(looked ? ['looked=1'] : [])];
     const query = params.length > 0 ? `?${params.join('&')}` : '';
-    const again = write.sent;
-    write.sent = true;
     try {
       const res = await hubFetchWatched(`${dataPath(name)}${query}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(write.data),
+        body: JSON.stringify(data),
       });
-      // Signed out meanwhile: it has its outcome, and nothing of the account is kept.
-      if (write.ended) return true;
+      if (res.ok) {
+        const { updatedAt, by } = (await res.json()) as PutDataResponse;
+        return { as: 'stored', entry: { data, updatedAt, by: by ?? null } };
+      }
       if (res.status === 409) {
         const body = (await res.json().catch(() => null)) as ChangedResponse | null;
-        if (body?.error?.code === 'changed') {
-          const current: DataEntry = { data: body.data, updatedAt: body.updatedAt, by: body.by ?? null };
-          // Every frame of the widget sees what is stored now, the one that wrote included.
-          this.#apply(name, current);
-          // Sent again although it had arrived the first time, only its answer was lost: it met itself.
-          if (again && current.updatedAt !== null && (current.by?.id ?? null) === write.account && JSON.stringify(current.data) === JSON.stringify(write.data)) {
-            this.#end(write, null, current.updatedAt);
-            return true;
-          }
-          throw new ChangedError(body.error.message, current);
-        }
+        if (body?.error?.code === 'changed') return { as: 'changed', error: new ChangedError(body.error.message, { data: body.data, updatedAt: body.updatedAt, by: body.by ?? null }) };
       }
-      if (!res.ok) {
-        const error = await errorFrom(res);
-        // Refused while the frame still thought it could edit: the access changed, so the board is fetched again.
-        if (parseWidgetRef(name) && (error.code === 'read_only' || error.status === 404)) void this.refreshBoard();
-        const said = error.code === 'read_only' ? new HubError(t('This tile is read-only here: its owner no longer lets you change it.'), error.code, error.status, true) : error;
-        this.#end(write, said);
-        if (error.status === 401) this.#signedOut();
-        return true;
-      }
-      const { updatedAt, by } = (await res.json()) as PutDataResponse;
-      if (write.ended) return true;
-      this.#apply(name, { data: write.data, updatedAt, by: by ?? null });
-      this.#end(write, null, updatedAt);
+      const error = await errorFrom(res);
+      return { as: 'refused', error: error.code === 'read_only' ? new HubError(t('This tile is read-only here: its owner no longer lets you change it.'), error.code, error.status, true) : error };
     } catch (error) {
-      if (error instanceof UnreachableError) return write.ended;
-      this.#end(write, error);
+      if (error instanceof UnreachableError) return null;
+      throw error;
     }
-    return true;
   }
 
-  /** A write has its outcome: stored as `updatedAt`, or refused with `error`. */
-  #end(write: DataWrite, error: unknown, updatedAt: string | null = null): void {
-    if (write.ended) return;
-    write.ended = true;
-    write.after = null;
-    this.#writes.delete(write);
-    if (updatedAt !== null) {
-      write.stored = updatedAt;
-      this.#writeStored.set(write.name, Math.max(write.n, this.#writeStored.get(write.name) ?? 0));
-      write.resolve(updatedAt);
-    } else {
-      if (error instanceof ChangedError) write.current = error.current;
-      write.reject(error);
-      // It waited, so the person may long look elsewhere, and the tile that shows the error may be gone.
-      if (write.waited && !(error instanceof ChangedError || error instanceof ReplacedError)) this.changeLost(write.name, error);
-    }
-    write.place();
-    // The line under the tile's bar goes with the last write; after a refusal by newer data, board.update makes one more at once.
-    window.setTimeout(() => this.#nothingWaits(write.name), error instanceof ChangedError ? RERUN_MS : 0);
+  /** The hub did not take a tile's data, for another reason than newer data. */
+  #dataRefused(name: string, error: unknown, waited: boolean): void {
+    // The tile that shows the error may be gone.
+    if (waited) this.changeLost(name, error);
+    if (!(error instanceof HubError)) return;
+    // Refused while the frame still thought it could edit: the access changed, so the board is fetched again.
+    if (parseWidgetRef(name) && (error.code === 'read_only' || error.status === 404)) void this.refreshBoard();
+    if (error.status === 401) this.#signedOut();
   }
 
-  #nothingWaits(name: string): void {
-    if (!this.#state.waitingTiles.includes(name) || [...this.#writes].some((write) => write.name === name)) return;
-    this.#set({ waitingTiles: this.#state.waitingTiles.filter((one) => one !== name) });
-  }
-
-  /** A tile's change could not be stored, and the tile itself may not be there to say so. */
   changeLost(key: string, error: unknown): void {
     if (error instanceof ReplacedError) return;
     const title = this.#writeTitles.get(key) ?? key;

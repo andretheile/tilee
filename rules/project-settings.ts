@@ -33,6 +33,7 @@
 
 import { codePoints } from './text.ts';
 import { hiddenCharacterIn } from './project-request.ts';
+import { SECRET_NAME_PATTERN, SECRET_RESERVED_NAMES, SECRET_RESERVED_PREFIXES } from './secret-names.ts';
 
 export const SETTING_TYPES = ['text', 'number', 'switch', 'choice', 'choices', 'time_zone', 'language'] as const;
 export type SettingType = (typeof SETTING_TYPES)[number];
@@ -62,19 +63,18 @@ const LANGUAGE_KEY = /^[a-z]{2}$/;
 const LANGUAGES_MAX = 8;
 
 /** A setting's name: the name of an environment variable, as a secret's. */
-export const SETTING_NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
+export const SETTING_NAME = SECRET_NAME_PATTERN;
 /**
  * Names no setting has, so that no value of a person's can change where a program connects, which
- * code it runs or how the workspace's tools run: the secrets' reserved prefixes and names (as
- * runner/src/secrets.ts and hub/src/shared/types.ts have them; runner/test/project-settings.test.ts
- * holds them equal), the database's, Python's, the locale's and the project's own variables, and
+ * code it runs or how the workspace's tools run: the secrets' reserved prefixes and names, the
+ * database's, Python's, the locale's and the project's own variables, and
  * those of the proxy and the certificates.
  */
 export const SETTING_RESERVED_PREFIXES: readonly string[] = [
-  'BOARD_', 'CLAUDE_', 'ANTHROPIC_', 'OPENAI_', 'CODEX_', 'CURSOR_', 'GROK_', 'XAI_', 'GEMINI_', 'GOOGLE_', 'AGY_', 'NODE_', 'NPM_', 'GIT_', 'LD_', 'DYLD_',
+  ...SECRET_RESERVED_PREFIXES,
   'PG', 'PYTHON', 'LC_', 'PROJECT_', 'SSL_CERT_',
 ];
-export const SETTING_RESERVED_NAMES: readonly string[] = ['PATH', 'HOME', 'USER', 'SHELL', 'TMPDIR', 'LANG', 'TZ', 'NO_PROXY'];
+export const SETTING_RESERVED_NAMES: readonly string[] = [...SECRET_RESERVED_NAMES, 'TZ', 'NO_PROXY'];
 /** Parts of a name no setting has anywhere in it. */
 export const SETTING_RESERVED_PARTS: readonly string[] = ['PROXY', 'CA_BUNDLE'];
 

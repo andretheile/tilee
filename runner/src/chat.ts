@@ -35,6 +35,7 @@ import type { Git } from './git.ts';
 import { AssistantCheck, REVERTED_MAX, type CheckOutcome } from './guard.ts';
 import type { HubClient, RunEvent, TriggerResult } from './hub.ts';
 import type { Logger } from './log.ts';
+import { RUN_TOKEN_PATTERN } from '@tilee/rules/agent-words';
 import { modelNameProblem, modelNameText } from '@tilee/rules/model-names';
 import { errorText } from './log.ts';
 import { HUB_ID, MAX_WIDGETS, WIDGET_NAME } from './limits.ts';
@@ -133,7 +134,6 @@ export const PROTECTED_PATHS = ['widgets/', 'offers/', 'playbooks/', 'projects.j
 const COMMIT_SUBJECT_MAX = 72;
 /** The most of AGENTS.md that goes to a CLI with `passesManual`. */
 const MANUAL_MAX = 128 * 1024;
-const RUN_TOKEN = /^br_[A-Za-z0-9_-]{43}$/;
 const PROMPT_MAX = 32_000;
 /** The longest `ownMcp` (the hub's own MCP endpoint) the runner takes from a trigger. */
 const OWN_MCP_MAX = 300;
@@ -555,7 +555,7 @@ export class Chat {
     if (origin === 'routine' && mode !== 'assistant') return { ok: false, message: 'a routine runs as the assistant' };
     // Every run has a token of its own, builder runs too.
     const runToken = trigger.runToken;
-    if (typeof runToken !== 'string' || !RUN_TOKEN.test(runToken)) return { ok: false, message: `${mode === 'assistant' ? 'an assistant' : 'a builder'} run needs a valid "runToken"` };
+    if (typeof runToken !== 'string' || !RUN_TOKEN_PATTERN.test(runToken)) return { ok: false, message: `${mode === 'assistant' ? 'an assistant' : 'a builder'} run needs a valid "runToken"` };
     // The model and the thinking level, each null for the CLI's own.
     if (!('model' in trigger) || !('effort' in trigger)) return { ok: false, message: 'agent-run needs "model" and "effort" (each null for the CLI\'s own)' };
     const model = trigger.model;

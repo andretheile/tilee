@@ -28,6 +28,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { LATE_MS } from './channels.ts';
 import type { HubContext } from './context.ts';
 import { todayOf, type TodayTile } from './now-api.ts';
+import { repeat, type Repeated } from './repeat.ts';
 import type { Language, NowLine, PhoneState } from './shared/types.ts';
 import { localDate } from '@tilee/rules/wall-clock';
 
@@ -146,20 +147,17 @@ export class LineTells {
   readonly #db: DatabaseSync;
   readonly #options: LineTellsOptions;
   readonly #now: () => number;
-  readonly #timer: NodeJS.Timeout | null;
-  #ticking = false;
+  readonly #rounds: Repeated;
 
   constructor(options: LineTellsOptions) {
     this.#db = options.db;
     this.#options = options;
     this.#now = options.now ?? Date.now;
-    const tickMs = options.tickMs ?? TICK_MS;
-    this.#timer = tickMs > 0 ? setInterval(() => void this.tick(), tickMs) : null;
-    this.#timer?.unref();
+    this.#rounds = repeat({ name: 'phone.round', everyMs: options.tickMs ?? TICK_MS, work: () => this.#round(), log: options.log });
   }
 
   close(): void {
-    if (this.#timer) clearInterval(this.#timer);
+    this.#rounds.close();
   }
 
   #publish(user: string): void {
@@ -229,26 +227,24 @@ export class LineTells {
   }
 
   /** Sends what is due, for all accounts. */
-  async tick(): Promise<void> {
-    if (this.#ticking) return;
-    this.#ticking = true;
-    try {
-      const due = this.#db.prepare('SELECT * FROM tile_phone WHERE next_at IS NOT NULL AND next_at <= ? ORDER BY next_at LIMIT ?').all(this.#now(), DUE_PER_TICK) as unknown as Row[];
-      const byUser = new Map<string, string[]>();
-      for (const row of due) byUser.set(row.user_id, [...(byUser.get(row.user_id) ?? []), row.widget]);
-      for (const [user, widgets] of byUser) {
-        try {
-          await this.#serve(user, widgets);
-        } catch (error) {
-          this.#options.log(`phone.failed @${user}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
-          // Not again at every tick: in a few minutes, or at the next change to its lines.
-          this.#db
-            .prepare('UPDATE tile_phone SET next_at = ? WHERE user_id = ? AND widget IN (SELECT value FROM json_each(?))')
-            .run(this.#now() + RETRY_MS, user, JSON.stringify(widgets));
-        }
+  tick(): Promise<void> {
+    return this.#rounds.now();
+  }
+
+  async #round(): Promise<void> {
+    const due = this.#db.prepare('SELECT * FROM tile_phone WHERE next_at IS NOT NULL AND next_at <= ? ORDER BY next_at LIMIT ?').all(this.#now(), DUE_PER_TICK) as unknown as Row[];
+    const byUser = new Map<string, string[]>();
+    for (const row of due) byUser.set(row.user_id, [...(byUser.get(row.user_id) ?? []), row.widget]);
+    for (const [user, widgets] of byUser) {
+      try {
+        await this.#serve(user, widgets);
+      } catch (error) {
+        this.#options.log(`phone.failed @${user}: ${(error as NodeJS.ErrnoException).code ?? (error as Error).name}`);
+        // Not again at every tick: in a few minutes, or at the next change to its lines.
+        this.#db
+          .prepare('UPDATE tile_phone SET next_at = ? WHERE user_id = ? AND widget IN (SELECT value FROM json_each(?))')
+          .run(this.#now() + RETRY_MS, user, JSON.stringify(widgets));
       }
-    } finally {
-      this.#ticking = false;
     }
   }
 

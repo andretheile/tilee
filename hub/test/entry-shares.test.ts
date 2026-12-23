@@ -636,7 +636,7 @@ describe('what is kept, and for how long', () => {
     expect(await sees('nora')).toEqual({ 'Christmas in Lindau': ['Bring the red sledge.'] });
     store.setShownCopies('ann', [{ ...other, entry: 'f-orphan01' }], [...copies.map((copy) => `${copy.entry} ${copy.sha}`), `f-orphan01 ${other.sha}`]);
     expect(filesWith('FORGED')).not.toEqual([]);
-    await server().entryShares.sweep();
+    await store.sweep((owner) => server().entryShares.sweep(owner));
     expect(store.shownCopies('ann').map((copy) => copy.entry)).not.toContain('f-orphan01');
   });
 

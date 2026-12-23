@@ -16,7 +16,7 @@ import { linkTo, navigate } from '../hooks.ts';
 import { t, useLanguage } from '../i18n/index.ts';
 import { SignInPage } from './Account.tsx';
 import { HelpMark, PageFoot } from './Foot.tsx';
-import { CardFace, GalleryFilters, GallerySection, useLivePreviews } from './Gallery.tsx';
+import { CardFace, GalleryFilters, GallerySection, useLivePreviews } from './GalleryCards.tsx';
 import { BoardMark, SearchIcon } from './icons.tsx';
 import { noBoardLeft } from './Mail.tsx';
 

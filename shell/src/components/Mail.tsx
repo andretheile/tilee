@@ -9,14 +9,15 @@
 // screen for a registration, whose mail tells an address that has a board so instead.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { DEFAULT_APP_NAME, type CodeCurrent, type CodePurpose, type CodeResent, type CodeStarted, type CodeVerified, type SigninOptions, type SignupIdentityResponse } from '@tilee/hub/shared';
-import { HubError, knownSigninOptions, type BoardClient } from '../client.ts';
+import type { CodeCurrent, CodePurpose, CodeResent, CodeStarted, CodeVerified, SigninOptions, SignupIdentityResponse } from '@tilee/hub/shared';
+import { HubError, type BoardClient } from '../client.ts';
 import { chosenTile } from '../chosen-tile.ts';
 import { handlesFromName } from '../handle-from-name.ts';
 import { linkTo, navigate } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';
-import { AuthLayout, FormError, messageFor, PasswordField, SubmitButton } from './Account.tsx';
+import { FormError, messageFor, PasswordField, SubmitButton } from './Account.tsx';
+import { AuthLayout } from './AuthLayout.tsx';
 import { CheckIcon, SpinnerIcon } from './icons.tsx';
 import { IdentityGone, IdentityLine, ProviderButtons, usePasswordAgain, useSignupIdentity, confirmationFor, type SignupIdentity } from './SignIns.tsx';
 import { TermsBox, termsChanged, termsRefused, useAsksTerms, useTermsHash } from './Terms.tsx';
@@ -88,16 +89,6 @@ function mailMessage(error: unknown, where: Where, app: string): string {
 /** Whether an answer means the code is over and a new one is needed. */
 function codeIsOver(error: unknown): boolean {
   return error instanceof HubError && (error.code === 'code_expired' || (error.code === 'wrong_code' && Number(error.details.triesLeft ?? 0) <= 0));
-}
-
-/**
- * APP_NAME as the sign-in options last said it, for the brand of the pages without a session
- * (AuthLayout): the default name until a page of this visit has loaded them. It asks for nothing.
- * Whatever asks for the options (this page's `useSigninOptions`, the foot, the operator's texts, the
- * help) fills the one store in client.ts, so every page names the product from the same answer.
- */
-export function knownAppName(): string {
-  return knownSigninOptions()?.appName || DEFAULT_APP_NAME;
 }
 
 /** Fewer boards left than this, and the pages say how many. */

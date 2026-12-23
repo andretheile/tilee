@@ -16,13 +16,12 @@ import fs from 'node:fs';
 import { lineAt, scanCopy } from './library-check.ts';
 import { MAX_DATA_BYTES } from './http.ts';
 import { PUBLISH_VERSION_PATTERN, type LibraryFile, type Problem, type WidgetManifest } from './shared/types.ts';
+import { PUBLISH_FILE_MAX_BYTES } from '@tilee/rules/passed-files';
 import { SITE_MANIFEST_MAX_BYTES, SITE_MAX_FILES } from '@tilee/rules/sites';
 import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import { checkSiteFiles } from './site-rules.ts';
 import { isPlainObject, validateManifest } from './validate.ts';
 
-/** A file of a widget is at most 1 MB (1,048,576 bytes of UTF-8). */
-const PUBLISH_FILE_MAX_BYTES = 1024 * 1024;
 /** The body of a widget's publish: two files and the data, escaped as JSON, with room for the escaping. */
 export const PUBLISH_WIDGET_BODY_MAX_BYTES = 8 * 1024 * 1024;
 /** What a published widget is: its page and its manifest. */

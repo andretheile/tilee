@@ -261,6 +261,30 @@ describe('the queue that keeps the vectors current', () => {
     expect(vectorsOf(w, 'alice').map((r) => r.widget)).toEqual(['todo']);
   });
 
+  it('a text the service refuses is not sent again until it changes, or its widget left the board and came back; another account\'s widget of the same name is not concerned', async () => {
+    await setUp();
+    service.refuses = 'Tasks';
+    const sent = () => service.requests.filter((r) => r.texts[0]!.startsWith('title: Todo')).length;
+    const publishAnd = async (handle: string, board: Record<string, { title: string; description?: string; html?: string }>) => {
+      const before = sent();
+      expect((await publish(handle, files(board))).status).toBe(200);
+      await index().tick();
+      return sent() - before;
+    };
+    expect(await publishAnd('alice', { todo: TODO })).toBe(1);
+    expect([index().refusedNow('alice', 'todo'), index().refusedNow('bob', 'todo')]).toEqual([true, false]);
+    // Another widget comes and goes: nothing is sent of this one.
+    expect(await publishAnd('alice', { todo: TODO, weather: WEATHER })).toBe(0);
+    expect(await publishAnd('alice', { todo: TODO })).toBe(0);
+    expect(await publishAnd('bob', { todo: TODO })).toBe(1);
+    expect(await publishAnd('alice', { todo: { ...TODO, description: 'Tasks and errands' } })).toBe(1);
+    // Alice's leaves the board: Bob's stays known.
+    expect(await publishAnd('alice', { weather: WEATHER })).toBe(0);
+    expect([index().refusedNow('alice', 'todo'), index().refusedNow('bob', 'todo')]).toEqual([false, true]);
+    expect(await publishAnd('alice', { todo: { ...TODO, description: 'Tasks and errands' } })).toBe(1);
+    expect(await publishAnd('bob', { todo: TODO })).toBe(0);
+  });
+
   it('tries again when the service does not answer: after 5 seconds, then twice as long, at most every 10 minutes', async () => {
     const w = await setUp();
     service.down = true;

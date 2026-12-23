@@ -26,10 +26,11 @@ whenBuildServed(heardPageBuild);
 
 // A page that starts in German draws nothing until the German catalog is there, so that no English
 // text shows first. It never fails: without the catalog, the page starts in English (i18n/index.ts).
-await languageReady;
-
-createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+// Not awaited here: the parts of the page (chunks.ts) import this script, so they would wait with it.
+void languageReady.then(() =>
+  createRoot(root).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  ),
 );

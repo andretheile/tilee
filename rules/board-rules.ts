@@ -17,6 +17,16 @@ export const WIDGET_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
  * The handle follows the pattern of a user id (USER_ID_PATTERN).
  */
 export const WIDGET_REF_PATTERN = /^@([a-z0-9][a-z0-9_-]{0,39})\/([a-z0-9][a-z0-9-]{0,39})$/;
+/** A connector's name, which `runsAt` of a widget.json names. */
+export const CONNECTOR_NAME_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
+/** A place's name in `reaches` of a widget.json. */
+export const REACH_NAME_PATTERN = /^[a-z][a-z0-9_]{0,23}$/;
+/** A job's name in `jobs` of a widget.json: lower-case letters, digits and -, starting with a letter. */
+export const JOB_NAME_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
+/** At most this many jobs per widget. */
+export const JOBS_MAX = 10;
+/** The longest limit a job may ask for. */
+export const JOB_LIMIT_MAX_MS = 12 * 60 * 60 * 1000;
 export const GRID_COLUMNS = 12;
 /** The last row a tile of an edit may reach, as the runner checks an edit. */
 export const MAX_ROW = 10_000;
@@ -512,8 +522,16 @@ export function candidate(base: string, n: number): string | null {
 
 // ---------------------------------------------------------------- what a take may bring
 
+/**
+ * The files a prepared copy, an entry of this server and an idea of a gallery may have: the page, the
+ * manifest, the example, its scripts and its instructions for the assistant (`playbook.md`).
+ */
+export const ENTRY_FILE_PATTERN = /^(?:index\.html|widget\.json|example\.json|playbook\.md|(?:refresh|connect|job)\.[a-z0-9]{1,8})$/;
+/** At most this many prepared copies per workspace: one per folder of `offers/`. */
+export const OFFERS_MAX = 50;
 /** What a take may write: the files of an offer but example.json. */
 export const TAKE_FILE = /^(?:index\.html|widget\.json|(?:refresh|connect|job)\.[a-z0-9]{1,8})$/;
+/** One file of a take, and all of them together; so also a prepared copy's and an entry's. */
 export const TAKE_FILE_MAX_BYTES = 256 * 1024;
 export const TAKE_TOTAL_MAX_BYTES = 512 * 1024;
 /**

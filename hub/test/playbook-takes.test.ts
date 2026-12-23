@@ -310,7 +310,10 @@ describe('an idea the gallery no longer lists, or an administrator hides', () =>
     expect((await answer('bob', off.id)).status).toBe(200);
     await waitFor(async () => ((await packing())?.pending === false ? true : undefined));
     expect(await packing()).toMatchObject({ state: 'off', text: TEXT, taken: { stopped: 'dropped', hidden: false } });
-    expect(shell.events.some((e) => e.event === 'playbooks')).toBe(true);
+    const said = shell.events.findIndex((e) => e.event === 'playbooks');
+    expect(said).toBeGreaterThanOrEqual(0);
+    // The page asks for its notices once the hub has written down what it switched off.
+    expect(shell.events.slice(said).some((e) => e.event === 'notices')).toBe(true);
     const notices = await world.api<NoticesResponse>('GET', '/api/notices', { as: 'bob' });
     expect(notices.body.notices.find((n) => n.kind === 'playbook-stopped')).toMatchObject({ group: 'new', tile: { widget: 'packing' }, why: 'dropped' });
     // A sweep again does nothing more.

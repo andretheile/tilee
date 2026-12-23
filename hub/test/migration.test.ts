@@ -125,8 +125,8 @@ describe('the schema version', () => {
     expect(snapshotOf(failing)).toBe(before);
   });
 
-  it('a new folder, and an empty database file, are made at this hub\'s version, 75', async () => {
-    expect(SCHEMA_VERSION).toBe(75);
+  it('a new folder, and an empty database file, are made at this hub\'s version, 76', async () => {
+    expect(SCHEMA_VERSION).toBe(76);
     const fresh = await tempDir('hub-version-new-');
     openHubDb(fresh).close();
     const empty = await tempDir('hub-version-empty-');
@@ -955,6 +955,46 @@ describe('step 74: the routine that goes through the notes', () => {
     expect(() => after.prepare('UPDATE routines SET tidies = 2').run()).toThrow(/CHECK/);
     after.close();
     const fresh = await tempDir('hub-step-tidies-new-');
+    openHubDb(fresh).close();
+    const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
+    expect(objects(dataDir)).toEqual(objects(fresh));
+  });
+});
+
+describe('step 76: indexes of the rows that are live', () => {
+  it('a database at the step before gets them with its rows as they were; each holds the few rows its statement asks for, and that statement reads it; as a new one is made', async () => {
+    const dataDir = await tempDir('hub-step-live-');
+    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    db.exec('PRAGMA foreign_keys = ON;');
+    migrate(db, MIGRATIONS.slice(0, MIGRATIONS.findIndex((step) => step.includes('INDEX routines_waiting'))));
+    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 75 });
+    for (const id of ['alice', 'bob']) db.prepare("INSERT INTO users (id, name, password, created_at) VALUES (?, ?, 'x', '2026-12-01T00:00:00Z')").run(id, `${id} Example`);
+    const routine = db.prepare("INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, created_at, approved, next_run, waiting_since) VALUES (?, 'alice', ?, 'p', '{}', ?, 0, '2026-12-01T00:00:00Z', 1, ?, ?)");
+    routine.run('r_due', 'Morning', 1, '2026-12-02T07:00:00Z', null);
+    routine.run('r_off', 'Evening', 0, null, null);
+    routine.run('r_waits', 'Noon', 1, '2026-12-02T12:00:00Z', '2026-12-01T12:00:00Z');
+    // A line as the hub writes it, one of a list, one without a code, and one whose code cannot be read.
+    const line = db.prepare("INSERT INTO share_log (owner_id, at, widget, change, said) VALUES ('alice', '2026-12-01T00:00:00Z', 'todo', ?, ?)");
+    line.run('Shared with Bob', '{"code":"x","values":{"name":"Bob","handle":"bob"}}');
+    line.run('Shared with Family', '{"code":"x","values":{"list":"Family"}}');
+    line.run('Shared', null);
+    line.run('Shared', 'not JSON');
+    const before = [db.prepare('SELECT * FROM routines').all(), db.prepare('SELECT * FROM share_log').all()];
+    db.close();
+    const after = openHubDb(dataDir);
+    expect([after.prepare('SELECT * FROM routines').all(), after.prepare('SELECT * FROM share_log').all()]).toEqual(before);
+    const plan = (sql: string) => (after.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[]).map((r) => r.detail).join('; ');
+    const dueSql = 'SELECT id FROM routines WHERE enabled = 1 AND approved = 1 AND next_run IS NOT NULL AND next_run <= ? ORDER BY next_run';
+    expect(plan(dueSql)).toContain('INDEX routines_due (next_run>? AND next_run<?)');
+    expect(after.prepare(dueSql).all('2026-12-03')).toEqual([{ id: 'r_due' }, { id: 'r_waits' }]);
+    const namedSql = "DELETE FROM share_log WHERE CASE WHEN json_valid(said) THEN json_extract(said, '$.values.handle') END = ?";
+    expect(plan(namedSql)).toContain('INDEX share_log_by_handle');
+    expect(after.prepare(namedSql).run('bob').changes).toBe(1);
+    expect(after.prepare('SELECT COUNT(*) AS n FROM share_log').get()).toEqual({ n: 3 });
+    // A page account that goes: the foreign key finds the sessions that act for it without reading all of them.
+    expect(plan('DELETE FROM users WHERE id = ?')).toContain('INDEX sessions_acting (acting_as=?)');
+    after.close();
+    const fresh = await tempDir('hub-step-live-new-');
     openHubDb(fresh).close();
     const objects = (dir: string) => rows(dir, 'SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY name');
     expect(objects(dataDir)).toEqual(objects(fresh));

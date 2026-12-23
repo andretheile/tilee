@@ -109,7 +109,7 @@ describe('preparing the workspace', () => {
       hubUrl: 'http://hub:4400',
       git: g,
       log: memoryLogger(),
-      handoverRetryMs: [5],
+      handoverRetryMinMs: 5,
       fetchHandover: async () => {
         calls++;
         // Until the hub answers, the folder holds nothing of the template.

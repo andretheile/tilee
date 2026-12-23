@@ -8,9 +8,10 @@
 // the gallery's App, the person's own card says where its proposal for everyone stands.
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { BoardResponse, GalleryCardEntry, GalleryIdea, LibraryEntry, LibraryEntryFull, ProposalView, TakenTile, ThemeTokens } from '@tilee/hub/shared';
+import type { BoardResponse, GalleryIdea, LibraryEntry, LibraryEntryFull, ProposalView, TakenTile, ThemeTokens } from '@tilee/hub/shared';
+import { useAction } from '../action.ts';
 import { HubError, errorSentence, type BoardClient, type ClientState } from '../client.ts';
-import { canShareWithEveryone, changeRequest, chooseLive, entriesFor, gallerySource, ideasFor, needsWorkspace, playbookSentence, proposalStateText, type GalleryFilter } from '../gallery.ts';
+import { canShareWithEveryone, changeRequest, entriesFor, ideasFor, needsWorkspace, proposalStateText, type GalleryFilter } from '../gallery.ts';
 import { chosenTile, forgetChosenTile } from '../chosen-tile.ts';
 import { saidText } from '../i18n/said.ts';
 import { showWhenThere } from '../show-place.ts';
@@ -19,15 +20,14 @@ import { language, t, useLanguage, type Language } from '../i18n/index.ts';
 import { BackToBoard, EditNotice, firstSteps, openSettingsFrom, ToTop, TopBar } from './Chrome.tsx';
 import { usePageChat } from './Chat.tsx';
 import { PageFoot } from './Foot.tsx';
+import { CardFace, GalleryFilters, GallerySection, useLivePreviews } from './GalleryCards.tsx';
 import { hasAssistantHere } from './Knows.tsx';
 import { MemoryCard, memoryFits } from './MemoryCard.tsx';
-import { CheckIcon, KeyIcon, PlugIcon, SearchIcon, SpinnerIcon, SparkIcon } from './icons.tsx';
+import { CheckIcon, PlugIcon, SearchIcon, SpinnerIcon, SparkIcon } from './icons.tsx';
 import { BarOrnament } from './Ornament.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { problemPlace, takeBackError } from './ShareCopies.tsx';
 import { useSharing } from './ShareDialog.tsx';
-import { PreviewFrame } from './Preview.tsx';
-import { joinAnd } from './Tile.tsx';
 import { takeLabel, useTake, type TakeAction } from './Take.tsx';
 import { onBoardLine, TileUpdateDialog, updateLabel } from './TileUpdate.tsx';
 import { waitingWord } from './Waking.tsx';
@@ -42,8 +42,6 @@ interface Props {
 
 /** How long the search waits after the last key before it asks the hub. */
 const SEARCH_DELAY_MS = 350;
-/** How far beyond the visible part a card counts as near. */
-const NEAR_MARGIN = '400px 0px';
 
 type Listing = { entries: LibraryEntry[] } | null;
 
@@ -311,137 +309,6 @@ function searchErrorText(error: unknown): string {
   return errorSentence(error);
 }
 
-/** The filter by kind; `values` are the kinds a page offers. */
-export function GalleryFilters({ filter, values, onFilter }: { filter: GalleryFilter; values: readonly GalleryFilter[]; onFilter: (filter: GalleryFilter) => void }) {
-  const name = useId();
-  // One row that scrolls sideways on a phone (styles.css): the chosen segment is scrolled into it.
-  const row = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const box = row.current;
-    const label = box?.querySelector('input:checked')?.closest('label');
-    if (!box || !label) return;
-    const start = label.offsetLeft;
-    const end = start + label.offsetWidth;
-    if (start < box.scrollLeft) box.scrollLeft = start - 3;
-    else if (end > box.scrollLeft + box.clientWidth) box.scrollLeft = end - box.clientWidth + 3;
-  }, [filter]);
-  const labels: Record<GalleryFilter, () => string> = {
-    all: () => t('All'),
-    starters: () => t('Starters'),
-    people: () => t('From people here'),
-    galleries: () => t('From galleries'),
-    ideas: () => t('Ideas'),
-  };
-  return (
-    <div className="segmented gallery-filters" role="radiogroup" aria-label={t('Show')} ref={row}>
-      {values.map((value) => (
-        <label key={value}>
-          <input type="radio" name={name} checked={filter === value} onChange={() => onFilter(value)} />
-          <span>{labels[value]()}</span>
-        </label>
-      ))}
-    </div>
-  );
-}
-
-export function GallerySection({
-  heading,
-  text,
-  empty,
-  count,
-  id,
-  hideEmpty = false,
-  children,
-}: {
-  heading: string;
-  text?: string;
-  empty: string;
-  count: number;
-  id: string;
-  hideEmpty?: boolean;
-  children: React.ReactNode;
-}) {
-  if (count === 0 && hideEmpty) return null;
-  return (
-    <section className="gallery-section" aria-labelledby={id}>
-      <h2 id={id} className="gallery-heading">
-        {heading}
-      </h2>
-      {text && <p className="gallery-heading-text">{text}</p>}
-      {count === 0 ? <p className="sub-empty">{empty}</p> : <div className="gallery-grid">{children}</div>}
-    </section>
-  );
-}
-
-// --- which previews are live ------------------------------------------------------------
-
-/**
- * Watches the cards' previews and keeps at most 12 of those near the visible part live. `observe`
- * is the ref of a card's preview, which carries its id. `margin` is how far beyond the visible part
- * a card counts as near.
- */
-export function useLivePreviews(order: readonly string[], margin = NEAR_MARGIN): { ids: ReadonlySet<string>; observe: (id: string) => (element: HTMLElement | null) => void } {
-  const [near, setNear] = useState<ReadonlySet<string>>(() => new Set());
-  const observer = useRef<IntersectionObserver | null>(null);
-  const elements = useRef(new Map<string, HTMLElement>());
-  const refs = useRef(new Map<string, (element: HTMLElement | null) => void>());
-  const liveRef = useRef<string[]>([]);
-
-  useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') return;
-    const watcher = new IntersectionObserver(
-      (records) => {
-        setNear((before) => {
-          const next = new Set(before);
-          for (const record of records) {
-            const id = (record.target as HTMLElement).dataset.entry;
-            if (!id) continue;
-            if (record.isIntersecting) next.add(id);
-            else next.delete(id);
-          }
-          return next;
-        });
-      },
-      { rootMargin: margin },
-    );
-    observer.current = watcher;
-    for (const element of elements.current.values()) watcher.observe(element);
-    return () => {
-      watcher.disconnect();
-      observer.current = null;
-    };
-  }, [margin]);
-
-  const observe = useCallback((id: string) => {
-    let ref = refs.current.get(id);
-    if (!ref) {
-      ref = (element: HTMLElement | null) => {
-        const before = elements.current.get(id);
-        if (before && before !== element) {
-          observer.current?.unobserve(before);
-          elements.current.delete(id);
-          setNear((set) => {
-            if (!set.has(id)) return set;
-            const next = new Set(set);
-            next.delete(id);
-            return next;
-          });
-        }
-        if (element) {
-          elements.current.set(id, element);
-          observer.current?.observe(element);
-        }
-      };
-      refs.current.set(id, ref);
-    }
-    return ref;
-  }, []);
-
-  const ids = chooseLive(order, near, liveRef.current);
-  liveRef.current = ids;
-  return { ids: new Set(ids), observe };
-}
-
 // --- a card of an entry or a starter ---------------------------------------------------------------
 
 /** The entries with their files and examples this page loaded, by id, version and language. */
@@ -481,106 +348,6 @@ interface CardProps {
   hubBoard: boolean;
   /** It stands under the heading "Starters". */
   starterSaid?: boolean;
-}
-
-/** Who made it: "Starter", "by <name>", or for an idea of a gallery where it comes from. */
-function byline(entry: GalleryCardEntry, appName: string): string {
-  if (entry.gallery) return gallerySource(entry.gallery, appName);
-  return entry.starter ? t('Starter') : t('by {name}', { name: entry.by.name });
-}
-
-interface CardFaceProps {
-  entry: GalleryCardEntry;
-  titleId: string;
-  /** The preview may be live now (useLivePreviews). */
-  live: boolean;
-  /** Its made-up example, once loaded; null before. */
-  example: { value: unknown } | null;
-  tokens: ThemeTokens;
-  observe: (id: string) => (element: HTMLElement | null) => void;
-  onStale: () => void;
-  appName: string;
-  /** It says "Needs your workspace" (needsWorkspace). */
-  needsWorkspace: boolean;
-  /** The board lives on the hub: what the instructions for the assistant come to. */
-  hubBoard: boolean;
-  /** The heading above the card says that it is a starter: the card does not say it again. */
-  starterSaid?: boolean;
-}
-
-/**
- * What a card shows of a tile, the same for a signed-in person and a visitor: its name with "Try it"
- * beside it and its description, its live preview with the made-up example, and its facts. The actions
- * are each card's own.
- */
-export function CardFace({ entry, titleId, live, example, tokens, observe, onStale, appName, needsWorkspace: needs, hubBoard, starterSaid = false }: CardFaceProps) {
-  /** Where the preview puts "Try it": beside the name, and so before the frame in the page. */
-  const [trySlot, setTrySlot] = useState<HTMLElement | null>(null);
-  const preview = entry.preview;
-  const by = starterSaid && entry.starter ? null : byline(entry, appName);
-  const contacts = entry.hasScript && entry.contacts.length > 0;
-  const facts = by !== null || contacts || entry.project || entry.wantsSecrets.length > 0 || entry.playbook || needs;
-  return (
-    <>
-      <div className="gallery-card-head">
-        <h3 id={titleId} className="gallery-card-title">
-          {entry.title}
-        </h3>
-        <div className="preview-try-slot" ref={setTrySlot} />
-      </div>
-      {entry.description && (
-        <p className="gallery-card-desc" title={entry.description}>
-          {entry.description}
-        </p>
-      )}
-      <div className="tile gallery-preview" ref={observe(entry.id)} data-entry={entry.id} data-live={live && example && preview ? '' : undefined}>
-        {live && example && preview ? (
-          // Keyed by the version: every listing seals a new address, and a frame keeps the one it loaded.
-          <PreviewFrame
-            key={`${entry.id}:${entry.version}`}
-            url={preview}
-            name={entry.widget}
-            example={example.value}
-            title={entry.title}
-            tokens={tokens}
-            onStale={onStale}
-            tryIn={trySlot}
-            opens
-          />
-        ) : (
-          <div className="gallery-plain" aria-hidden="true">
-            <span>{entry.title}</span>
-          </div>
-        )}
-      </div>
-      {facts && (
-        <ul className="gallery-facts">
-          {by !== null && <li className="gallery-by">{by}</li>}
-          {entry.gallery && entry.by.name && <li className="gallery-credit">{t('by {name}', { name: entry.by.name })}</li>}
-          {contacts && (
-            <li>
-              <PlugIcon size={11} /> {t('Gets its data from {hosts}', { hosts: joinAnd(entry.contacts) })}
-            </li>
-          )}
-          {entry.project && (
-            <li data-testid="gallery-project">
-              <PlugIcon size={11} />{' '}
-              {entry.gallery
-                ? t('Sets up {package} {version} from PyPI, as the gallery has it, reaching {hosts}', { package: entry.project.package, version: entry.project.version, hosts: joinAnd(entry.project.hosts) })
-                : t('Sets up {package} {version} from PyPI, reaching {hosts}', { package: entry.project.package, version: entry.project.version, hosts: joinAnd(entry.project.hosts) })}
-            </li>
-          )}
-          {entry.wantsSecrets.map((name) => (
-            <li key={name}>
-              <KeyIcon size={11} /> {t('Needs {name}', { name })}
-            </li>
-          ))}
-          {entry.playbook && <li data-testid="gallery-playbook">{playbookSentence(entry, hubBoard)}</li>}
-          {needs && <li data-testid="gallery-needs-workspace">{t('Needs your workspace')}</li>}
-        </ul>
-      )}
-    </>
-  );
 }
 
 function EntryCard({ entry, client, chosen, tokens, live, observe, onGone, onStale, appName, onBoard, noBuilder, admin, hubBoard, starterSaid }: CardProps) {
@@ -811,19 +578,8 @@ function OnBoard({ entry, tiles, client, titleId, onUpdated }: { entry: LibraryE
  * builder), it is here.
  */
 function ProposalState({ proposal, entry, client, takeBack, titleId, admin }: { proposal: ProposalView; entry: string; client: BoardClient; takeBack: boolean; titleId: string; admin: boolean }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const withdraw = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await client.withdrawProposal(entry);
-    } catch (failure) {
-      setError(takeBackError(failure));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { busy, error, run } = useAction(takeBackError);
+  const withdraw = () => run(() => client.withdrawProposal(entry));
   return (
     <div className="gallery-proposal" data-testid="proposal" data-state={proposal.state} data-proposal={proposal.id}>
       <p role="status">{proposalStateText(proposal.state, admin)}</p>
@@ -845,7 +601,7 @@ function ProposalState({ proposal, entry, client, takeBack, titleId, admin }: { 
         </a>
       )}
       {takeBack && proposal.state === 'waiting' && (
-        <button type="button" className="button button-small" aria-describedby={titleId} disabled={busy} onClick={() => void withdraw()}>
+        <button type="button" className="button button-small" aria-describedby={titleId} disabled={busy !== null} onClick={() => void withdraw()}>
           {busy && <SpinnerIcon size={12} />} {t('Take it back')}
         </button>
       )}

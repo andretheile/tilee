@@ -33,10 +33,49 @@ export interface SseEvent {
 /** How a stream that the hub ends tells its client to come back. */
 interface CloseOptions {
   /**
-   * The client should wait this long before it connects again (an SSE `retry` field), for a stream
-   * that was closed because its user opened too many.
+   * The client should wait this long before it connects again (an SSE `retry` field): one whose
+   * user opened too many streams, or one of all that end at shutdown (endStreams).
    */
   retryMs?: number;
+}
+
+/** The hub's open connections: how to close each. sseResponse adds and removes them. */
+export type OpenStreams = Set<(options?: CloseOptions) => void>;
+
+/** What a page waits before it connects again: at least this, and on a server with few pages all of them exactly this. */
+const COME_BACK_MS = 2000;
+/**
+ * How far apart many pages come back, on average. One that does sends about 25 requests (13, and one
+ * for each tile's data), and the hub was measured to answer some 950 a second without its main loop
+ * falling behind (eval/LOAD.md).
+ */
+const COME_BACK_EACH_MS = 25;
+/** However many they are, the last one is back after this long when the hub ends them all. */
+const COME_BACK_LATEST_MS = 2 * 60_000;
+/**
+ * And after this long when a stream breaks. Then nobody knows whether the hub died with all its
+ * streams or one phone changed its network, and that one should not wait for the others.
+ */
+const COME_BACK_BROKEN_MS = 10_000;
+
+/**
+ * How long one of `open` pages waits before it connects again, so that they do not all come in the
+ * same second: its own random time, over a span that grows with their number up to `latestMs`.
+ */
+export function comeBackMs(open: number, latestMs: number): number {
+  return COME_BACK_MS + Math.random() * Math.max(0, Math.min(open * COME_BACK_EACH_MS, latestMs) - COME_BACK_MS);
+}
+
+/**
+ * Ends every open stream, for the hub's shutdown; each client is told its own time to come back.
+ * Resolves once that is written, and only then may the connections be cut: when an answer breaks off
+ * in the middle, a proxy in front of the hub may keep its own side open, and the page never knows.
+ */
+export async function endStreams(open: OpenStreams): Promise<void> {
+  const count = open.size;
+  for (const close of [...open]) close({ retryMs: comeBackMs(count, COME_BACK_LATEST_MS) });
+  // The server writes what a stream queued last, and its end, within this turn of the main loop.
+  await new Promise((resolve) => setImmediate(resolve));
 }
 
 interface SseOptions {
@@ -47,8 +86,8 @@ interface SseOptions {
    * server side; `sendMany` sends several events at once, in their order.
    */
   subscribe(send: (event: SseEvent) => void, close: (options?: CloseOptions) => void, sendMany: (events: SseEvent[]) => void): () => void;
-  /** Open connections, so that shutdown can close them. */
-  open: Set<() => void>;
+  /** Where the connection is kept while it is open, so that shutdown can close it. */
+  open: OpenStreams;
   keepaliveMs?: number;
   /** Called with every keepalive comment. */
   onKeepalive?: () => void;
@@ -190,8 +229,8 @@ export function sseResponse(options: SseOptions): Response {
         options.open.add(close);
         if (options.signal.aborted) close();
         else options.signal.addEventListener('abort', onAbort);
-        // Tell the client how soon to reconnect, and flush the headers right away.
-        write(encoder.encode('retry: 2000\n: connected\n\n'));
+        // Tell the client how soon to reconnect should the stream break, and flush the headers right away.
+        write(encoder.encode(`retry: ${Math.round(comeBackMs(options.open.size, COME_BACK_BROKEN_MS))}\n: connected\n\n`));
       },
       cancel() {
         close();

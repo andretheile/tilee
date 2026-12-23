@@ -4,6 +4,7 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { JOB_LIMIT_MAX_MS, JOB_NAME_PATTERN, JOBS_MAX } from '@tilee/rules/board-rules';
 import { WIDGET_NAME } from './limits.ts';
 import { SNAPSHOT_MAX_FILE_BYTES } from '@tilee/rules/snapshot';
 import type { RepoFiles } from './repo-files.ts';
@@ -53,14 +54,8 @@ export interface JobSpec extends ScriptSpec {
   ask?: JobAsk;
 }
 
-/** A job's name, as the hub takes it: lower-case letters, digits and -, starting with a letter. */
-const JOB_NAME = /^[a-z][a-z0-9-]{0,39}$/;
-/** The longest limit a job may ask for. */
-const MAX_JOB_MS = 12 * 3_600_000;
 /** A job that names no limit. */
 const DEFAULT_JOB_MS = 3_600_000;
-/** The hub's limit: at most 10 jobs per widget. */
-const MAX_JOBS = 10;
 
 /** The script that connects a widget to a service. */
 export interface ConnectSpec extends ScriptSpec {
@@ -110,7 +105,7 @@ export function parseJobLimit(limit: unknown): number | null {
   const match = /^(\d+)([mh])$/.exec(limit);
   if (!match) return null;
   const ms = Number(match[1]) * (match[2] === 'h' ? 3_600_000 : 60_000);
-  return ms >= 60_000 && ms <= MAX_JOB_MS ? ms : null;
+  return ms >= 60_000 && ms <= JOB_LIMIT_MAX_MS ? ms : null;
 }
 
 async function inside(folder: string, file: string): Promise<boolean> {
@@ -215,14 +210,14 @@ export async function resolveRefresh(widget: string, widgetDir: string, refresh:
 /** One job of a widget, read fresh from its widget.json when the user starts it. */
 export async function readJob(dir: string, widget: string, job: string, files?: RepoFiles): Promise<JobSpec | { error: string }> {
   if (!WIDGET_NAME.test(widget)) return { error: `"${widget.slice(0, 40)}" is not a widget name` };
-  if (!JOB_NAME.test(job)) return { error: `"${job.slice(0, 40)}" is not a job's name` };
+  if (!JOB_NAME_PATTERN.test(job)) return { error: `"${job.slice(0, 40)}" is not a job's name` };
   const widgetDir = path.join(dir, 'widgets', widget);
   const manifest = await readManifest(path.join(widgetDir, 'widget.json'), files);
   if (manifest === 'missing') return { error: `There is no widget "${widget}" in this workspace.` };
   if (manifest === 'unreadable') return { error: `widgets/${widget}/widget.json cannot be read right now.` };
   const jobs = manifest.jobs;
   if (!jobs || typeof jobs !== 'object' || Array.isArray(jobs)) return { error: `Widget "${widget}" has no jobs.` };
-  if (Object.keys(jobs).length > MAX_JOBS) return { error: `Widget "${widget}" declares more than ${MAX_JOBS} jobs.` };
+  if (Object.keys(jobs).length > JOBS_MAX) return { error: `Widget "${widget}" declares more than ${JOBS_MAX} jobs.` };
   const j = (jobs as Record<string, unknown>)[job] as { command?: unknown; title?: unknown; secrets?: unknown; limit?: unknown; database?: unknown; ask?: unknown } | undefined;
   if (!j || typeof j !== 'object' || Array.isArray(j)) return { error: `Widget "${widget}" has no job "${job}".` };
   const command = typeof j.command === 'string' ? j.command.trim() : '';

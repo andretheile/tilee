@@ -32,8 +32,10 @@ import type { Env } from './auth.ts';
 import { folderBoards, snapshotBoards } from './boards.ts';
 import { ChatHub } from './chat.ts';
 import { TileChatStore } from './tile-chats.ts';
+import { RefreshWakes } from './refresh-wakes.ts';
+import { repeat, type Repeated } from './repeat.ts';
 import { reported, say } from './said.ts';
-import { BusyNowFile } from './busy.ts';
+import { BusyNowFile, type InProgress } from './busy.ts';
 import { ConnectHub } from './connects.ts';
 import { DEFAULT_UPLOADS_LIMIT_MB, devicePushOn, LOCAL_USER, type HubConfig } from './config.ts';
 import { PairingNotices } from './pairing.ts';
@@ -88,6 +90,7 @@ import { SecretReports } from './secret-reports.ts';
 import { MailboxStore } from './mailboxes.ts';
 import { SessionStreams } from './session-streams.ts';
 import { sdkSource } from './sdk.ts';
+import { endStreams } from './sse.ts';
 import { loadOrCreateSecret, Sealer, UrlSigner } from './secrets.ts';
 import { PeopleStore } from './people.ts';
 import { SharingStore } from './sharing.ts';
@@ -115,6 +118,7 @@ import { ProjectHub } from './projects.ts';
 import { ProjectSettingsStore } from './project-settings.ts';
 import { proposedTo } from './proposed-api.ts';
 import { adminNoticesChanged, noticesChanged } from './notice-events.ts';
+import { libraryChanged } from './library-events.ts';
 import { NoticeStore } from './notices.ts';
 import { sharedWidget } from './shares.ts';
 import { tileRunInfos } from './connectors-api.ts';
@@ -281,8 +285,8 @@ const SIGN_IN_WINDOW_MS = 15 * 60 * 1000;
 const PLAYBOOK_SWEEP_MS = 30_000;
 /** How often the authorization server of apps with access takes away its expired codes, tokens and apps. */
 const OAUTH_SWEEP_MS = 10 * 60_000;
-/** How often tiles' earlier contents that are older than they are kept are deleted, also in files nobody writes to. */
-const EARLIER_SWEEP_MS = 6 * 60 * 60_000;
+/** How often the hub goes through every account's data file for what is no longer kept (DataStore.sweep), also those nobody writes to. */
+const FILES_SWEEP_MS = 6 * 60 * 60_000;
 export const PASSWORD_CHECKS = 2;
 
 function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions, store: DataStore, workers: HubWorkers): ServerParts {
@@ -550,17 +554,14 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
   const agents = new AgentStore(db);
   const usage = new UsageStore(db, options.now);
   const adminBus = new EventBus();
-  // What is in progress only in this process's memory, for `hub admin busy`.
-  const busyNow = new BusyNowFile({
-    dataDir: config.dataDir,
-    read: () => [
-      ...parts.logins.inProgress().map((l) => ({ user: l.user, kind: 'sign-in' as const, what: l.agent, since: l.startedAt })),
-      ...parts.connects.inProgress().map((c) => ({ user: c.user, kind: 'connection' as const, what: c.widget, since: c.startedAt })),
-      ...parts.takes.all().map((t) => ({ user: t.user, kind: 'take' as const, what: t.entry, since: t.since })),
-      ...parts.publishes.inProgress().map((p) => ({ user: p.user, kind: 'publish' as const, what: `${p.kind} ${p.name}`, since: p.since })),
-    ],
-    log,
-  });
+  /** What is in progress only in this process's memory, of every account: it keeps a workspace awake, and `hub admin busy` tells it. */
+  const inProgress = (): InProgress[] => [
+    ...parts.logins.inProgress().map((l) => ({ user: l.user, kind: 'sign-in' as const, what: l.agent, since: l.startedAt })),
+    ...parts.connects.inProgress().map((c) => ({ user: c.user, kind: 'connection' as const, what: c.widget, since: c.startedAt })),
+    ...parts.takes.all().map((t) => ({ user: t.user, kind: 'take' as const, what: t.entry, since: t.since })),
+    ...parts.publishes.inProgress().map((p) => ({ user: p.user, kind: 'publish' as const, what: `${p.kind} ${p.name}`, since: p.since })),
+  ];
+  const busyNow = new BusyNowFile({ dataDir: config.dataDir, read: inProgress, log });
   const invitations = new InvitationHub({
     accounts,
     admins: config.admins,
@@ -823,12 +824,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       log,
       now: options.now,
       changed: () => {
-        for (const user of bus.users()) {
-          bus.publish(user, { event: 'library', data: {} });
-          // A gallery's newer version of a tile someone took is a notice of theirs.
-          noticesChanged(bus, user);
-        }
-        parts.embed?.libraryChanged();
+        libraryChanged(bus, parts, 'ideas');
         // An idea the gallery no longer lists takes the instructions for the assistant it brought out of every workspace.
         void parts.playbooks.sweep().catch((error: unknown) => log(`playbooks.sweep ${(error as Error).name}`));
       },
@@ -860,8 +856,12 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       db,
       triggers,
       draft: async (user) => (await parts.snapshots.get(user, 'draft'))?.snapshot ?? null,
-      // The page reads them again, and its board, whose tiles' menus say which have them.
-      changed: (user) => bus.publish(user, { event: 'playbooks', data: {} }),
+      // The page reads them again, and its board, whose tiles' menus say which have them; and the
+      // notices, which say what the hub switched off by itself.
+      changed: (user) => {
+        bus.publish(user, { event: 'playbooks', data: {} });
+        noticesChanged(bus, user);
+      },
       // The runs that waited for a switch off go now.
       released: (user) => parts.chat.dispatch(user),
       language: (user) => accounts.language(user) ?? 'en',
@@ -1016,6 +1016,15 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       removeEnded: (row, ok, code) => parts.deletions.removeEnded(row, ok, code),
     });
   }
+  const refreshWakes = new RefreshWakes({
+    draft: (user) => parts.snapshots.get(user, 'draft'),
+    status: (user) => records.refreshStatus(user),
+    timeZone: (user) => parts.routines.timezone(user),
+    now: options.now ?? Date.now,
+  });
+  parts.snapshots.whenStored((user, view) => {
+    if (view === 'draft') refreshWakes.forget(user);
+  });
   // Workspaces that sleep. Without a provisioner it never acts, and everything
   // behaves as without sleeping (status() is undefined, awake() answers whether the runner is connected).
   parts.sleep = new SleepHub({
@@ -1024,27 +1033,9 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
     triggers,
     provisioning: parts.provisioning,
     times: { afterMs: config.sleepAfterMs ?? 30 * 60_000, refreshEveryMs: config.sleepRefreshEveryMs ?? 60 * 60_000, ...options.sleepTimes },
-    inProgress: () => [
-      ...parts.logins.inProgress().map((l) => ({ user: l.user, kind: 'sign-in' as const, what: l.agent, since: l.startedAt })),
-      ...parts.connects.inProgress().map((c) => ({ user: c.user, kind: 'connection' as const, what: c.widget, since: c.startedAt })),
-      ...parts.takes.all().map((t) => ({ user: t.user, kind: 'take' as const, what: t.entry, since: t.since })),
-      ...parts.publishes.inProgress().map((p) => ({ user: p.user, kind: 'publish' as const, what: `${p.kind} ${p.name}`, since: p.since })),
-    ],
+    inProgress,
     checking: (user) => parts.checks.going(user) !== null,
-    refreshWakes: async (user) => {
-      const draft = await parts.snapshots.get(user, 'draft');
-      // A tile that runs at a connector never wakes the workspace.
-      const here = Object.entries(draft?.snapshot.widgets ?? {}).filter(([, w]) => w.manifest.refresh && !w.manifest.runsAt);
-      const statuses = here.length > 0 ? records.refreshStatus(user) : {};
-      const time = (iso: string | null | undefined): number | null => (typeof iso === 'string' && Number.isFinite(Date.parse(iso)) ? Date.parse(iso) : null);
-      const asleep = here.filter(([, w]) => w.manifest.refresh!.whileAsleep === true).map(([name]) => name);
-      const times = asleep.map((name) => time(statuses[name]?.nextRun)).filter((t): t is number => t !== null);
-      return {
-        timeZone: parts.routines.timezone(user),
-        whileAsleep: { any: asleep.length > 0, next: times.length > 0 ? Math.min(...times) : null },
-        windows: here.flatMap(([name, w]) => (w.manifest.refresh!.window ? [{ widget: name, window: w.manifest.refresh!.window, endedAt: time(statuses[name]?.windowEnded) }] : [])),
-      };
-    },
+    refreshWakes,
     awakeAgain: (user) => {
       chat.dispatch(user);
       parts.publishes.dispatch(user);
@@ -1138,7 +1129,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
           suspensions: () => {
             const marks = server.db
               .prepare(
-                "SELECT (SELECT COUNT(*) FROM users WHERE suspended_at IS NOT NULL) AS n, (SELECT COALESCE(MAX(suspended_at), '') FROM users) AS at, (SELECT COUNT(*) FROM account_deletions) AS d, (SELECT COALESCE(MAX(started_at), '') FROM account_deletions) AS dat",
+                "SELECT (SELECT COUNT(*) FROM users WHERE suspended_at IS NOT NULL) AS n, (SELECT COALESCE(MAX(suspended_at), '') FROM users WHERE suspended_at IS NOT NULL) AS at, (SELECT COUNT(*) FROM account_deletions) AS d, (SELECT COALESCE(MAX(started_at), '') FROM account_deletions) AS dat",
               )
               .get() as { n: number; at: string; d: number; dat: string };
             return `${marks.n} ${marks.at} ${marks.d} ${marks.dat}`;
@@ -1250,9 +1241,8 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
   let snapshotRun: AbortController | null = null;
   let galleryRun: AbortController | null = null;
   let libraryRun: AbortController | null = null;
-  // Apps with access: what has expired is taken away from start() until close().
-  let oauthSweep: NodeJS.Timeout | null = null;
-  let earlierSweep: NodeJS.Timeout | null = null;
+  /** The sweeps the hub makes itself, for parts that have no timer of their own, from start() until close(). */
+  const sweeps: Repeated[] = [];
 
   const listen = (httpServer: http.Server, port: number, host = config.host): Promise<void> =>
     new Promise((resolve, reject) => {
@@ -1411,29 +1401,24 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
         server.galleries.start(galleryRun.signal);
         // An administrator hides an idea from another process (hub admin): the instructions for the
         // assistant it brought are switched off within PLAYBOOK_SWEEP_MS, and at the start.
-        const sweep = () => void server.playbooks.sweep().catch((error: unknown) => (options.log ?? console.error)(`playbooks.sweep ${(error as Error).name}`));
-        sweep();
-        const timer = setInterval(sweep, PLAYBOOK_SWEEP_MS);
-        timer.unref();
-        galleryRun.signal.addEventListener('abort', () => clearInterval(timer), { once: true });
+        const hidden = repeat({ name: 'playbooks.sweep', everyMs: PLAYBOOK_SWEEP_MS, work: () => server.playbooks.sweep(), log: options.log });
+        void hidden.now();
+        sweeps.push(hidden);
       }
 
       // Apps with access: expired codes, tokens and apps go at the start and every OAUTH_SWEEP_MS.
       const oauth = server?.oauth;
       if (oauth) {
         oauth.sweep();
-        oauthSweep = setInterval(() => oauth.sweep(), OAUTH_SWEEP_MS);
-        oauthSweep.unref();
+        sweeps.push(repeat({ name: 'oauth.sweep', everyMs: OAUTH_SWEEP_MS, work: () => oauth.sweep(), log: options.log }));
       }
 
-      // Copies of notes that nobody sees any more: what a hub that stopped in between left behind.
-      const sweepShown = () => void server?.entryShares.sweep().catch((error: unknown) => (options.log ?? console.error)(`shown.sweep ${(error as Error).name}`));
-      sweepShown();
-      earlierSweep = setInterval(() => {
-        void context.store.sweepEarlier();
-        sweepShown();
-      }, EARLIER_SWEEP_MS);
-      earlierSweep.unref();
+      // The pass over every account's data file, at the start and every FILES_SWEEP_MS: earlier and proposed
+      // contents past their days, and copies of notes that nobody sees any more, which a hub that stopped in
+      // between left behind.
+      const files = repeat({ name: 'files.sweep', everyMs: FILES_SWEEP_MS, work: () => context.store.sweep((owner) => server?.entryShares.sweep(owner)), log: options.log });
+      void files.now();
+      sweeps.push(files);
 
       // The collector of a tile's libraries, and the round that tries again what failed for a while.
       if (libraries.mode === 'hub') {
@@ -1459,10 +1444,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       libraryRun?.abort();
       libraryRun = null;
       libraries.close();
-      if (oauthSweep) clearInterval(oauthSweep);
-      oauthSweep = null;
-      if (earlierSweep) clearInterval(earlierSweep);
-      earlierSweep = null;
+      for (const sweep of sweeps.splice(0)) sweep.close();
       // The tool calls of apps that wait for a run end now, before the chat closes.
       context.server?.mcpWaits?.close();
       context.server?.triggers.close();
@@ -1493,7 +1475,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
       // The tries that run end, or wait a moment for the relay, before the database closes.
       const mailClosed = context.server?.mail?.close();
       context.server?.busyNow.close();
-      for (const close of [...context.openStreams]) close();
+      await endStreams(context.openStreams);
       await Promise.all(watchers.map((w) => w.close()));
       watchers.length = 0;
       await vite?.close();

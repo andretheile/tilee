@@ -28,7 +28,7 @@ export async function notesWorkspace(world: World, handle: string, files: Record
     const all = triggers();
     while (next < all.length) {
       const trigger = all[next++]!;
-      if (FakeNotes.takes(trigger.type)) void notes.answer(trigger);
+      if (notes.takes(trigger.type)) void notes.answer(trigger);
     }
   }, 2);
   return Object.assign(notes, {

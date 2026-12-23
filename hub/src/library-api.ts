@@ -59,6 +59,7 @@ import {
   type EntryRecord,
   type LoadedStarter,
 } from './library.ts';
+import { libraryChanged } from './library-events.ts';
 import { cardTextIn, type IdeaRecord, type ProjectRecord } from './galleries.ts';
 import type { PlaybookDelivery } from './playbooks.ts';
 import { changesOf, takenTiles } from './tile-updates.ts';
@@ -337,16 +338,6 @@ interface GalleryStanding {
 }
 /** Contributions an account may make in an hour: each is a judgment in a worker. */
 const CONTRIBUTIONS_PER_HOUR = 20;
-
-/** Tells every account with an open page that the library changed, and the index to look again. */
-function libraryChanged(ctx: HubContext): void {
-  for (const user of ctx.bus.users()) {
-    ctx.bus.publish(user, { event: 'library', data: {} });
-    // A newer version of a tile someone took is a notice of theirs.
-    noticesChanged(ctx.bus, user);
-  }
-  ctx.server?.embed?.libraryChanged();
-}
 
 /**
  * What the searches find of the library for an asker: every visible entry and starter with their
@@ -763,7 +754,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
     const entry = library.offer(user, body.widget, copy, body.consent, c.get('actor') || user);
-    libraryChanged(ctx);
+    libraryChanged(ctx.bus, server, { entry: entry.id, owner: user });
     return c.json(full(c, entry.id), 201);
   });
 
@@ -776,7 +767,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!library.withdraw(c.get('user'), id)) return unknownEntry(c);
     // What the index keeps of it goes with it.
     server.embed?.forgetEntry(id);
-    libraryChanged(ctx);
+    libraryChanged(ctx.bus, server, { entry: id, owner: c.get('user') });
     return c.json({ ok: true });
   });
 

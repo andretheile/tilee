@@ -14,6 +14,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import type { AdminAccount, AdminDeletionPreview, WorkspaceRemoval } from '@tilee/hub/shared';
+import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatDate, t } from '../i18n/index.ts';
@@ -266,19 +267,7 @@ export function AccountsSettings({ state, client }: { state: ClientState; client
 
 /** The workspaces of deleted accounts that no provisioner removed: each with its command, and "Removed". */
 function Removals({ removals, client }: { removals: WorkspaceRemoval[]; client: BoardClient }) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const removed = async (handle: string) => {
-    setBusy(handle);
-    setError(null);
-    try {
-      await client.workspaceRemoved(handle);
-    } catch (failure) {
-      setError(actionText(failure));
-    } finally {
-      setBusy(null);
-    }
-  };
+  const { busy, error, run } = useAction(actionText);
   return (
     <section className="settings-section" data-testid="workspace-removals">
       <h3 className="settings-heading">{t('Workspaces to remove')}</h3>
@@ -293,7 +282,7 @@ function Removals({ removals, client }: { removals: WorkspaceRemoval[]; client: 
       )}
       <ul className="inv-list" aria-label={t('Workspaces to remove')}>
         {removals.map((removal) => (
-          <RemovalRow key={removal.handle} removal={removal} busy={busy === removal.handle} onRemoved={() => void removed(removal.handle)} />
+          <RemovalRow key={removal.handle} removal={removal} busy={busy === removal.handle} onRemoved={() => void run(() => client.workspaceRemoved(removal.handle), removal.handle)} />
         ))}
       </ul>
     </section>

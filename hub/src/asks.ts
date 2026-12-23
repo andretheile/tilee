@@ -50,6 +50,7 @@ import { changeItem } from './item-write.ts';
 import { lineMessage, lineTitle, linksInTelegram } from './line-tells.ts';
 import { noticesChanged } from './notice-events.ts';
 import { tilePeople, yesPeople } from './people.ts';
+import { repeat, type Repeated } from './repeat.ts';
 import { sharedWidgetNow } from './shares.ts';
 import {
   ASK_ANSWER_MAX,
@@ -195,7 +196,7 @@ export class AskHub {
   readonly #db: DatabaseSync;
   readonly #options: AskHubOptions;
   readonly #now: () => number;
-  readonly #timer: NodeJS.Timeout | null;
+  readonly #rounds: Repeated;
   /** The questions whose change is being entered now. */
   readonly #entering = new Set<string>();
   #closed = false;
@@ -204,14 +205,12 @@ export class AskHub {
     this.#db = options.db;
     this.#options = options;
     this.#now = options.now ?? Date.now;
-    const tickMs = options.tickMs ?? TICK_MS;
-    this.#timer = tickMs > 0 ? setInterval(() => this.tick(), tickMs) : null;
-    this.#timer?.unref();
+    this.#rounds = repeat({ name: 'ask.round', everyMs: options.tickMs ?? TICK_MS, work: () => this.tick(), log: options.log });
   }
 
   close(): void {
     this.#closed = true;
-    if (this.#timer) clearInterval(this.#timer);
+    this.#rounds.close();
   }
 
   get #ctx(): HubContext {

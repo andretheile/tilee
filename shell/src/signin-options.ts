@@ -1,0 +1,51 @@
+// What the hub tells every page about itself (`GET /api/signin/options`): the app's name, how one signs
+// in, which texts of the operator there are. Asked for once and shared by every part of the page.
+
+import { DEFAULT_APP_NAME, type SigninOptions } from '@tilee/hub/shared';
+import { send } from './request.ts';
+
+let known: SigninOptions | null = null;
+let asking: Promise<SigninOptions> | null = null;
+let tried = false;
+const listeners = new Set<() => void>();
+
+/**
+ * `GET /api/signin/options`. A request already on its way is shared by whoever asks meanwhile, so
+ * that a page and its foot that ask together ask once; every answer is kept for the foot.
+ */
+export function askSigninOptions(): Promise<SigninOptions> {
+  tried = true;
+  asking ??= send<SigninOptions>('GET', '/api/signin/options')
+    .then((answer) => {
+      known = answer;
+      for (const listener of listeners) listener();
+      return answer;
+    })
+    .finally(() => {
+      asking = null;
+    });
+  return asking;
+}
+
+/** Asks for the sign-in options once in this page's life, unless some part of the page asked already. */
+export function askSigninOptionsOnce(): void {
+  if (!tried) askSigninOptions().catch(() => {});
+}
+
+/** The last answer of `GET /api/signin/options` in this page's life, or null before one. */
+export const knownSigninOptions = (): SigninOptions | null => known;
+
+export function subscribeSigninOptions(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/**
+ * APP_NAME as the sign-in options last said it, for the brand of the pages without a session
+ * (AuthLayout): the default name until a page of this visit has loaded them. It asks for nothing:
+ * whatever asks for the options (the sign-in page, the foot, the operator's texts, the help) keeps
+ * them here, so every page names the product from the same answer.
+ */
+export function knownAppName(): string {
+  return knownSigninOptions()?.appName || DEFAULT_APP_NAME;
+}

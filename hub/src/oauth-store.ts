@@ -42,9 +42,10 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { notSuspended, transaction } from './accounts.ts';
+import { notSuspended } from './accounts.ts';
 import { hashSecret, randomSecret, safeEqual } from './secrets.ts';
 import { APP_SCOPES, type AppScope } from './shared/types.ts';
+import { transaction } from './sqlite-db.ts';
 
 export const ACCESS_TOKEN_PREFIX = 'bma_',
   REFRESH_TOKEN_PREFIX = 'bmr_',

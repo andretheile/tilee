@@ -26,7 +26,6 @@
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { hasOwnPage } from '@tilee/rules/tile-kinds';
-import { transaction } from './accounts.ts';
 import type { HubContext } from './context.ts';
 import { say, type Sentence } from './said.ts';
 import { ideaBy } from './library.ts';
@@ -48,6 +47,7 @@ import {
   type WidgetManifest,
   WIDGET_NAME_PATTERN,
 } from './shared/types.ts';
+import { transaction } from './sqlite-db.ts';
 
 interface SwitchRecord {
   /** Whose page it was switched on for. */

@@ -26,7 +26,6 @@
 // group is the person's, as being one is.
 
 import type { DatabaseSync } from 'node:sqlite';
-import { transaction } from './accounts.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { REQUEST_TTL_MS } from './jobs.ts';
 import { own, type HistoryAnswer, type HistoryQuestion } from './history.ts';
@@ -35,6 +34,7 @@ import { PENDING_DAYS } from './projects.ts';
 import { channelsOf } from './routines.ts';
 import { storedSaid } from './said.ts';
 import type { SharedTarget } from './shares.ts';
+import { transaction } from './sqlite-db.ts';
 import { newerVersions, recordOf } from './tile-updates.ts';
 import { readSettings, type SettingWords } from '@tilee/rules/project-settings';
 import {

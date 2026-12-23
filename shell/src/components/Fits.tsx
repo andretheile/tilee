@@ -10,6 +10,7 @@
 
 import { Fragment, useEffect, useState } from 'react';
 import { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitResult, type FitRule, type FitRuleInfo, type FitTile, type FitWeekday } from '@tilee/hub/shared';
+import { useAction } from '../action.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { navigate } from '../hooks.ts';
 import { formatDate, formatNumber, t, tx } from '../i18n/index.ts';
@@ -214,23 +215,11 @@ function Doubts({ info: { rule, result } }: { info: FitRuleInfo }) {
  * Once the person watches it, the card in the chat says so.
  */
 export function FitProposal({ info, state, client }: { info: FitRuleInfo; state: ClientState; client: BoardClient }) {
-  const [busy, setBusy] = useState<'watch' | 'no' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const { rule } = info;
   const app = state.board?.appName ?? '';
   const replaced = info.replaces === null ? undefined : state.fits?.rules.find((one) => one.id === info.replaces);
-  const act = async (which: 'watch' | 'no') => {
-    setBusy(which);
-    setError(null);
-    try {
-      if (which === 'watch') await client.watchRule(info.id);
-      else await client.deleteRule(info.id);
-    } catch (failure) {
-      setError(errorSentence(failure));
-    } finally {
-      setBusy(null);
-    }
-  };
+  const act = (which: 'watch' | 'no') => run(() => (which === 'watch' ? client.watchRule(info.id) : client.deleteRule(info.id)), which);
   if (info.watched) {
     return (
       <div className="routine-proposal" data-state="allowed" data-rule={info.id}>

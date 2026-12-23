@@ -23,6 +23,7 @@ import {
   type AgentState,
   type StaySignedIn,
 } from '@tilee/hub/shared';
+import { useAction, type Action } from '../action.ts';
 import { AGENT_SERVICES, agentMark, agentRuns } from '../agent-names.ts';
 import { atText, availability, deadlines, leftText, PAUSE_CHOICES, STAY_LABELS, untilText, type Availability } from '../availability.ts';
 import { canReach, errorSentence, HubError, isWaking, notWoken, offlineSentence, type BoardClient, type ClientState, type LoginView } from '../client.ts';
@@ -185,7 +186,7 @@ interface AccessControlsProps {
   agent: AgentInfo;
   state: Availability;
   busy: string | null;
-  run: (key: string, action: () => Promise<unknown>) => Promise<void>;
+  run: Action['run'];
   client: BoardClient;
 }
 
@@ -197,7 +198,7 @@ function AccessControls({ name, agent, state, busy, run, client }: AccessControl
   if (state.kind === 'paused') {
     return (
       <div className="agent-access-actions">
-        <button type="button" className="button button-small button-primary" disabled={busy !== null} onClick={() => void run(`resume:${name}`, () => client.resumeAgent(name))}>
+        <button type="button" className="button button-small button-primary" disabled={busy !== null} onClick={() => void run(() => client.resumeAgent(name), `resume:${name}`)}>
           {busy === `resume:${name}` && <SpinnerIcon size={12} />}
           {t('Resume')}
         </button>
@@ -215,7 +216,7 @@ function AccessControls({ name, agent, state, busy, run, client }: AccessControl
             type="button"
             className="button button-small"
             disabled={busy !== null}
-            onClick={() => void run(`pause:${name}`, () => client.pauseAgent(name, choice.hours)).then(() => setChoosingPause(false))}
+            onClick={() => void run(() => client.pauseAgent(name, choice.hours), `pause:${name}`).then(() => setChoosingPause(false))}
           >
             {choice.label}
           </button>
@@ -237,7 +238,7 @@ function AccessControls({ name, agent, state, busy, run, client }: AccessControl
           disabled={busy !== null}
           onChange={(event) => {
             const value = event.target.value === 'always' ? 'always' : (Number(event.target.value) as StaySignedIn);
-            void run(`stay:${name}`, () => client.setStaySignedIn(name, value));
+            void run(() => client.setStaySignedIn(name, value), `stay:${name}`);
           }}
         >
           {STAY_SIGNED_IN.map((choice) => (
@@ -253,7 +254,7 @@ function AccessControls({ name, agent, state, busy, run, client }: AccessControl
           className="button button-small"
           title={t('Counts {duration} again from now', { duration: STAY_LABELS[stay] })}
           disabled={busy !== null}
-          onClick={() => void run(`stay:${name}`, () => client.setStaySignedIn(name, stay))}
+          onClick={() => void run(() => client.setStaySignedIn(name, stay), `stay:${name}`)}
         >
           {busy === `stay:${name}` && <SpinnerIcon size={12} />}
           {t('Extend')}
@@ -290,8 +291,7 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
   // The time left counts down, and a pause or a limit ends by itself, also while the panel is open.
   const ticking = useNow(15_000);
   const now = Math.max(ticking, useNowUntil(AGENT_NAMES.flatMap((name) => deadlines(state.agents?.agents[name]))));
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction(errorText);
   /** The agent the user just signed out here: the panel says what that did and did not end. */
   const [signedOut, setSignedOut] = useState<AgentName | null>(null);
   const agents = state.agents;
@@ -321,18 +321,6 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
   useEffect(() => {
     void client.loadAgents();
   }, [client]);
-
-  const run = async (key: string, action: () => Promise<unknown>) => {
-    setBusy(key);
-    setError(null);
-    try {
-      await action();
-    } catch (failure) {
-      setError(errorText(failure));
-    } finally {
-      setBusy(null);
-    }
-  };
 
   return (
       <div className="settings-body agents-panel">
@@ -436,7 +424,7 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
                           name="active-agent"
                           checked={active}
                           disabled={busy !== null}
-                          onChange={() => void run(`active:${name}`, () => client.setActiveAgent(name))}
+                          onChange={() => void run(() => client.setActiveAgent(name), `active:${name}`)}
                         />
                         <span>{t('Chat')}</span>
                       </label>
@@ -459,7 +447,7 @@ export function AgentsPanel({ state, client, onModels, onFirstSteps }: AgentsPan
                         title={signedOutText(name)}
                         disabled={!reachable || busy !== null || logout?.status === 'pending'}
                         data-waiting={busy === `logout:${name}` && waking ? '' : undefined}
-                        onClick={() => void run(`logout:${name}`, () => client.signOutAgent(name).then(() => setSignedOut(name)))}
+                        onClick={() => void run(() => client.signOutAgent(name).then(() => setSignedOut(name)), `logout:${name}`)}
                       >
                         {(busy === `logout:${name}` || logout?.status === 'pending') && <SpinnerIcon size={12} />}
                         {busy === `logout:${name}` && waking ? waitingWord() : t('Sign out now')}

@@ -1,4 +1,4 @@
--- user_version 75
+-- user_version 76
 
 -- index ask_people_by_person on ask_people
 CREATE INDEX ask_people_by_person ON ask_people (person_id);
@@ -24,6 +24,9 @@ CREATE INDEX ask_sent_by_asker ON ask_sent (asker_id, at);
 -- index ask_sent_by_person on ask_sent
 CREATE INDEX ask_sent_by_person ON ask_sent (person_id);
 
+-- index ask_sent_by_time on ask_sent
+CREATE INDEX ask_sent_by_time ON ask_sent (at);
+
 -- index ask_tile_stops_by_tile on ask_tile_stops
 CREATE INDEX ask_tile_stops_by_tile ON ask_tile_stops (owner_id, widget);
 
@@ -38,6 +41,9 @@ CREATE INDEX asks_ended ON asks (ended_at) WHERE ended_at IS NOT NULL;
 
 -- index asks_open on asks
 CREATE INDEX asks_open ON asks (until_at) WHERE ended_at IS NULL;
+
+-- index asks_to_enter on asks
+CREATE INDEX asks_to_enter ON asks (id) WHERE ending = 'settled' AND change IS NOT NULL AND entered IS NULL;
 
 -- index audience_lists_by_list on audience_lists
 CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
@@ -59,6 +65,12 @@ CREATE INDEX chat_runs_by_conversation ON chat_runs (user_id, conversation, stat
 
 -- index chat_runs_by_user on chat_runs
 CREATE INDEX chat_runs_by_user ON chat_runs (user_id, status, seq);
+
+-- index chat_runs_going on chat_runs
+CREATE INDEX chat_runs_going ON chat_runs (seq) WHERE status IN ('queued', 'running');
+
+-- index chat_runs_running on chat_runs
+CREATE INDEX chat_runs_running ON chat_runs (last_event_at) WHERE status = 'running';
 
 -- index chat_uploads_by_user on chat_uploads
 CREATE INDEX chat_uploads_by_user ON chat_uploads (user_id, created_at);
@@ -98,6 +110,9 @@ CREATE UNIQUE INDEX given_files_by_key ON given_files (user_id, widget, pic_key)
 
 -- index given_files_by_user on given_files
 CREATE INDEX given_files_by_user ON given_files (user_id, kind);
+
+-- index given_files_to_expire on given_files
+CREATE INDEX given_files_to_expire ON given_files (expires_at) WHERE kind = 'chat' AND expired = 0 AND expires_at IS NOT NULL;
 
 -- index given_log_by_user on given_log
 CREATE INDEX given_log_by_user ON given_log (user_id, at);
@@ -162,6 +177,9 @@ CREATE INDEX people_marks_by_person ON people_marks (person_id);
 -- index person_shares_by_person on person_shares
 CREATE INDEX person_shares_by_person ON person_shares (person_id);
 
+-- index project_requests_applying on project_requests
+CREATE INDEX project_requests_applying ON project_requests (user_id) WHERE status = 'applying';
+
 -- index project_requests_user on project_requests
 CREATE INDEX project_requests_user ON project_requests (user_id, status, requested_at);
 
@@ -184,10 +202,20 @@ CREATE INDEX routines_by_user ON routines (user_id, created_at);
 CREATE UNIQUE INDEX routines_by_widget ON routines (user_id, widget) WHERE widget IS NOT NULL;
 
 -- index routines_due on routines
-CREATE INDEX routines_due ON routines (enabled, next_run);
+CREATE INDEX routines_due ON routines (next_run) WHERE enabled = 1 AND approved = 1 AND next_run IS NOT NULL;
+
+-- index routines_waiting on routines
+CREATE INDEX routines_waiting ON routines (user_id) WHERE waiting_since IS NOT NULL;
+
+-- index sessions_acting on sessions
+CREATE INDEX sessions_acting ON sessions (acting_as) WHERE acting_as IS NOT NULL;
 
 -- index sessions_by_user on sessions
 CREATE INDEX sessions_by_user ON sessions (user_id);
+
+-- index share_log_by_handle on share_log
+CREATE INDEX share_log_by_handle ON share_log (CASE WHEN json_valid(said) THEN json_extract(said, '$.values.handle') END)
+    WHERE CASE WHEN json_valid(said) THEN json_extract(said, '$.values.handle') END IS NOT NULL;
 
 -- index share_log_by_owner on share_log
 CREATE INDEX share_log_by_owner ON share_log (owner_id, id);
@@ -494,11 +522,17 @@ CREATE INDEX tile_phone_by_widget ON tile_phone (widget);
 -- index tile_phone_due on tile_phone
 CREATE INDEX tile_phone_due ON tile_phone (next_at) WHERE next_at IS NOT NULL;
 
+-- index users_suspended on users
+CREATE INDEX users_suspended ON users (suspended_at) WHERE suspended_at IS NOT NULL;
+
 -- index widget_origins_by_author on widget_origins
 CREATE INDEX widget_origins_by_author ON widget_origins (author_id);
 
 -- index workspace_jobs_by_handle on workspace_jobs
 CREATE INDEX workspace_jobs_by_handle ON workspace_jobs (handle, created_at);
+
+-- index workspace_jobs_live on workspace_jobs
+CREATE INDEX workspace_jobs_live ON workspace_jobs (created_at) WHERE state NOT IN ('done', 'failed') OR (state = 'done' AND type = 'create' AND ready_at IS NULL);
 
 -- index workspace_jobs_open on workspace_jobs
 CREATE UNIQUE INDEX workspace_jobs_open ON workspace_jobs (handle) WHERE state NOT IN ('done', 'failed');

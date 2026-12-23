@@ -65,9 +65,23 @@ export class Coalescer {
   }
 }
 
-/** Exponential backoff: min, 2 min, 4 min, ... capped at max. `attempt` starts at 0. */
-export function backoffDelay(attempt: number, minMs: number, maxMs: number): number {
-  return Math.min(maxMs, minMs * 2 ** Math.min(attempt, 30));
+/** The longest a Retry-After is followed. The hub's own are a minute at most; a proxy in front of it may name an hour, and would keep a workspace away long after the hub is back. */
+const MOST_ASKED_MS = 60_000;
+
+/**
+ * How long to wait before the next try. `attempt` counts the failures before this one, from 0, and
+ * `failure` is what the last try threw.
+ *
+ * The wait doubles from `minMs` to `maxMs` and is drawn from the second half of that: when the hub
+ * restarts, every workspace loses it in the same instant, and with waits of exactly 1, 2, 4 and 8
+ * seconds they would all be back in the same instant too, each with its uploads. When the hub said
+ * how long to wait (HubError, retryAfterMs), no try comes sooner, and those that were told the same are
+ * spread over half as long again.
+ */
+export function retryDelay(attempt: number, minMs: number, maxMs: number, failure?: unknown, random: () => number = Math.random): number {
+  const backoff = Math.min(maxMs, minMs * 2 ** Math.min(attempt, 30));
+  const asked = Math.min(MOST_ASKED_MS, (failure as { retryAfterMs?: number } | null | undefined)?.retryAfterMs ?? 0);
+  return Math.round(Math.max(backoff / 2, asked) + (random() * Math.max(backoff, asked)) / 2);
 }
 
 /** Resolves after `ms`, or early when the signal aborts. */

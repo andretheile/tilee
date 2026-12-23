@@ -28,14 +28,14 @@
 
 import { answer, plain, say, type Said, type Sentence } from './said.ts';
 import type { TriggerResult } from './hub.ts';
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { writeFileAtomic } from './atomic.ts';
 import type { Spawner, ExecChild } from './exec.ts';
 import { plainSpawn } from './exec.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
-import { askDays, askDigestPart, ASK_TODAY_SLACK_DAYS, checkAnswer, utcDay, type JobAskRefusal } from '@tilee/rules/job-ask';
+import { askDays, ASK_TODAY_SLACK_DAYS, checkAnswer, utcDay, type JobAskRefusal } from '@tilee/rules/job-ask';
+import { jobDigest } from '@tilee/rules/job-digest';
 import type { JobSpec } from './manifest.ts';
 import { Outbox } from './outbox.ts';
 import { withoutTokens } from './process.ts';
@@ -44,35 +44,14 @@ import { layered } from './project-values.ts';
 import type { ScriptSecrets } from './scheduler.ts';
 import type { SecretRun } from './secrets.ts';
 
+export { jobDigest };
+
 /** A note is left out when the job gave none (the hub takes a note as text only). */
 /** `messageSaid`: the code of the runner's own sentence; a job's own words have none. */
 export type JobEvent =
   | { progress: number; note?: string }
   | { done: true; ok: boolean; message: string; messageSaid?: Said; code?: 'job_changed' }
   | { stopped: true; message: string; messageSaid?: Said };
-
-/**
- * What the page showed of a job, as the hub digests it: SHA-256, in
- * lower-case hex, of the JSON text {"command":…,"limit":<minutes>,"secrets":[…]} with the command
- * as the manifest has it (trimmed), the limit in whole minutes (60 when it names none) and the
- * names of its secrets without repeats, sorted. A job of a widget that names a project has the
- * project between: {"command":…,"limit":…,"project":…,
- * "secrets":[…]}, so that a job the person started cannot run as another project's user. A job
- * that asks the person something has its question first, as askDigestPart writes it:
- * {"ask":{…},"command":…}, so that an answer is never given to another question.
- */
-export function jobDigest(spec: Pick<JobSpec, 'command' | 'limitMs' | 'secrets' | 'project' | 'ask'>): string {
-  const limit = Math.round(spec.limitMs / 60_000);
-  const secrets = [...new Set(spec.secrets)].sort();
-  const text = JSON.stringify({
-    ...(spec.ask ? { ask: askDigestPart(spec.ask) } : {}),
-    command: spec.command,
-    limit,
-    ...(spec.project ? { project: spec.project } : {}),
-    secrets,
-  });
-  return createHash('sha256').update(text, 'utf8').digest('hex');
-}
 
 /** Why the answer that came with a start is not taken, as the tile shows it; null when it is. */
 function answerRefusal(spec: Pick<JobSpec, 'ask'>, input: unknown, now = Date.now()): Sentence | null {

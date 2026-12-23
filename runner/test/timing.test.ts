@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SseParser } from '../src/sse.ts';
-import { Coalescer, Debouncer, backoffDelay } from '../src/timing.ts';
+import { HubError, HubUnreachable } from '../src/hub.ts';
+import { Coalescer, Debouncer, retryDelay } from '../src/timing.ts';
 
 describe('the 400 ms debounce', () => {
   beforeEach(() => vi.useFakeTimers());
@@ -56,9 +57,35 @@ describe('Coalescer', () => {
   });
 });
 
-describe('backoff', () => {
-  it('goes from 1 to 30 seconds', () => {
-    expect([0, 1, 2, 3, 4, 5, 6, 50].map((a) => backoffDelay(a, 1000, 30_000))).toEqual([1000, 2000, 4000, 8000, 16_000, 30_000, 30_000, 30_000]);
+describe('the wait before the next try', () => {
+  const at = (random: number, failure?: unknown) => [0, 1, 2, 3, 4, 5, 6, 50].map((a) => retryDelay(a, 1000, 30_000, failure, () => random));
+
+  it('goes from 1 to 30 seconds, drawn from the second half of each step', () => {
+    expect(at(1)).toEqual([1000, 2000, 4000, 8000, 16_000, 30_000, 30_000, 30_000]);
+    expect(at(0)).toEqual([500, 1000, 2000, 4000, 8000, 15_000, 15_000, 15_000]);
+  });
+
+  it('is never shorter than the hub asked for, and spreads those that were told the same', () => {
+    const busy = new HubError('PUT', '/x', 503, 'busy', '', 10_000);
+    expect(at(0, busy)).toEqual([10_000, 10_000, 10_000, 10_000, 10_000, 15_000, 15_000, 15_000]);
+    expect(at(1, busy)).toEqual([15_000, 15_000, 15_000, 15_000, 18_000, 30_000, 30_000, 30_000]);
+    // A failure without a time of its own, and a time no hub names.
+    expect(at(1, new HubUnreachable('x'))).toEqual(at(1));
+    expect(retryDelay(0, 1000, 30_000, new HubError('PUT', '/x', 503, '', '', 24 * 3_600_000), () => 0)).toBe(60_000);
+  });
+
+  it('brings workspaces that lost the hub in one instant back one after another', () => {
+    // The hub is away for 5 seconds; each of 2,000 workspaces tries until it is back.
+    let seed = 1;
+    const random = () => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647;
+    const back = Array.from({ length: 2000 }, () => {
+      let now = 0;
+      for (let attempt = 0; now < 5000; attempt++) now += retryDelay(attempt, 1000, 30_000, undefined, random);
+      return now;
+    });
+    const perTenth = new Map<number, number>();
+    for (const t of back) perTenth.set(Math.floor(t / 100), (perTenth.get(Math.floor(t / 100)) ?? 0) + 1);
+    expect(Math.max(...perTenth.values())).toBeLessThan(200);
   });
 });
 

@@ -5,6 +5,7 @@
 // each answer is. No real push service is ever reached.
 
 import { randomBytes } from 'node:crypto';
+import { getEventListeners } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -183,6 +184,18 @@ describe('a send to a stand-in push service', () => {
     }
     status = 429;
     expect(await push.send({ endpoint, ...device }, plaintext, { topic: 't', nowMs: Date.now() })).toEqual({ status: 429, retryAfterS: 7 });
+  });
+
+  it('leaves nothing on the signal it was given, which lives as long as the hub; an abort ends the send that is going', async () => {
+    const closing = new AbortController();
+    const plaintext = Buffer.from('{}');
+    const options = { topic: 't', nowMs: Date.now(), signal: closing.signal };
+    expect(await push.send({ endpoint: `https://push.test:${standIn.port}/sub/1`, ...device }, plaintext, options)).toMatchObject({ status: 201 });
+    expect(getEventListeners(closing.signal, 'abort')).toEqual([]);
+    // A push service that takes the message and never answers.
+    standIn.answers.set('/sub/quiet', () => closing.abort());
+    expect(await push.send({ endpoint: `https://push.test:${standIn.port}/sub/quiet`, ...device }, plaintext, options)).toEqual({ failed: 'timeout', detail: 'the hub is closing' });
+    expect(getEventListeners(closing.signal, 'abort')).toEqual([]);
   });
 
   it('never posts to an address it does not know, nor to one inside: the hub’s own policy refuses this machine', async () => {
