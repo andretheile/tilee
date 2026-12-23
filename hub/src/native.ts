@@ -1,6 +1,6 @@
 // The hub's parts written in Rust (crates/node), as TypeScript sees them: the one place that loads
 // them, and what each part offers. The file is hub/native/tilee.node, beside src/ and dist/ alike;
-// `pnpm native` builds it, and so do `pnpm dev`, `pnpm build` and `pnpm test`.
+// `pnpm native` builds it, and so do `pnpm dev`, `pnpm build` and every command that runs tests of the hub.
 
 import { createRequire } from 'node:module';
 
