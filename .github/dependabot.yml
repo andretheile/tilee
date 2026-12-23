@@ -45,6 +45,25 @@ updates:
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
 
+  # The crates of the parts written in Rust, with the one Cargo.lock at the root (docs/rust.md). Rust
+  # itself is raised by hand, together with the images that build with it.
+  - package-ecosystem: cargo
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+      time: '05:00'
+      timezone: Europe/Berlin
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+    groups:
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
   # The actions of the workflows. They are pinned to a commit with the tag in a comment
   # (`@<commit> # v4.2.2`), and Dependabot keeps both. The workflows are found with the directory `/`;
   # the local action .github/actions/setup uses actions too, and is found only by its own directory.
