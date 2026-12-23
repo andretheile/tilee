@@ -44,13 +44,14 @@ import fs from 'node:fs';
 import { moveAside, writeFileAtomic } from './atomic.ts';
 import { truncate } from './agents/common.ts';
 import type { Adapter, AgentName, AgentState, ErrorKind, LoginState, RunCommand } from './agents/types.ts';
+import { STAY_SIGNED_IN, type StaySignedIn } from '@tilee/rules/agent-words';
 import { AGENT_NAMES, isAgentName } from './agents/types.ts';
 import { DETAIL_MAX } from './agents-report.ts';
 import { AGENT_USER } from './exec.ts';
 import type { TriggerResult } from './hub.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
-import { backoffDelay, sleep } from './timing.ts';
+import { retryDelay, sleep } from './timing.ts';
 
 /** The runner's clock. Tests move it by hand. */
 export interface Clock {
@@ -100,9 +101,6 @@ export const DEFAULT_ACCESS_TIMINGS: AccessTimings = {
   runWaitMs: 10_000,
 };
 
-/** "Stay signed in": always, or for this many hours. */
-type StaySignedIn = 'always' | 1 | 4 | 12 | 24;
-const STAY_SIGNED_IN: readonly StaySignedIn[] = ['always', 1, 4, 12, 24];
 const HOUR_MS = 3_600_000;
 
 /** What the hub says about one agent (`GET /api/workspace/agent-access`). */
@@ -410,7 +408,7 @@ export class AgentAccess {
         this.applyFromHub(body, before);
         return;
       } catch (error) {
-        const delay = backoffDelay(attempt, this.opts.retryMinMs, this.opts.retryMaxMs);
+        const delay = retryDelay(attempt, this.opts.retryMinMs, this.opts.retryMaxMs, error);
         log.warn('access.fetch-failed', { error: errorText(error), retryInMs: delay });
         await sleep(delay, this.stopper.signal);
       }

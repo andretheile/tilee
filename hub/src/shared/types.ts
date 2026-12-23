@@ -1,6 +1,7 @@
 // Types shared by the hub and the shell.
 
 import type { ThemeTokens } from './theme.ts';
+import type { TriggerType } from './triggers.ts';
 import type { WidgetSetupStep } from './setup.ts';
 import type { DataChanges } from '@tilee/rules/data-changes';
 import type { FitCannot, FitDays, FitGap, FitRule } from '@tilee/rules/fits';
@@ -16,6 +17,14 @@ export type { RefreshWindow } from '@tilee/rules/refresh-window';
 export type { ChangedThings, DataChanges, ListChanges } from '@tilee/rules/data-changes';
 export { FIT_LIST_MAX, FIT_WEEK, type FitEach, type FitEntries, type FitRule, type FitWeekday } from '@tilee/rules/fits';
 
+// What the hub and the runner say to each other about agents and files, for the page too.
+import { AGENT_NAMES, INTERNET_LEVELS, type AgentName, type AssistantDbPrivilege, type InternetLevel, type SeparationPoint, type StaySignedIn } from '@tilee/rules/agent-words';
+export { AGENT_NAMES, ASSISTANT_DB_PRIVILEGES, INTERNET_LEVELS, isAgentName, SEPARATION_POINTS, STAY_SIGNED_IN } from '@tilee/rules/agent-words';
+export type { AgentName, AssistantDbPrivilege, InternetLevel, SeparationPoint, StaySignedIn };
+import { PUBLISH_VERSION_PATTERN } from '@tilee/rules/passed-files';
+export { GIVEN_FILE_MAX_BYTES, KEPT_NAME_PATTERN, KEPT_REF_PATTERN, PICTURE_KEY_PATTERN, PUBLISH_VERSION_PATTERN, UPLOAD_MAX_BYTES, UPLOAD_PREVIEW_MAX_CHARS, UPLOADS_PER_MESSAGE } from '@tilee/rules/passed-files';
+import { secretNameFault } from '@tilee/rules/secret-names';
+
 import type { TileKind } from '@tilee/rules/tile-kinds';
 export { hasOwnPage, tileKind, tileReach, type TileKind, type TileReach } from '@tilee/rules/tile-kinds';
 
@@ -30,8 +39,11 @@ import {
   GRID_COLUMNS,
   GROUP_TITLE_MAX,
   isFolder,
+  OFFERS_MAX,
   overlaps,
   PHONE_MAX,
+  TAKE_FILE_MAX_BYTES,
+  TAKE_TOTAL_MAX_BYTES,
   WIDGET_NAME_PATTERN,
   WIDGET_REF_PATTERN,
   type PinnedEntry,
@@ -935,17 +947,13 @@ export interface WidgetReach {
   label: string;
 }
 
-/** A connector's name, which `runsAt` names. */
-export const CONNECTOR_NAME_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
-/** A place's name in `reaches`. */
-export const REACH_NAME_PATTERN = /^[a-z][a-z0-9_]{0,23}$/;
+export { CONNECTOR_NAME_PATTERN, REACH_NAME_PATTERN } from '@tilee/rules/board-rules';
 /** At most this many places in one tile's `reaches`. */
 export const MAX_REACHES = 8;
 /** At most this many characters of a place's label. */
 export const REACH_LABEL_MAX = 80;
 
-/** The image's users for projects, and so the most projects a workspace holds. */
-export const PROJECT_SLOTS = 4;
+export { PROJECT_SLOTS } from '@tilee/rules/project-request';
 /** The most characters of a gallery's project's purpose, in each language (project.json `purpose`). */
 export const GALLERY_PROJECT_PURPOSE_MAX = 300;
 
@@ -1230,26 +1238,15 @@ export interface WidgetConnect {
 
 // --- secrets (server mode) --------------------------------------------------------------------
 
-/** A secret's name: 2 to 64 capital letters, digits and underscores, starting with a letter. */
-export const SECRET_NAME_PATTERN = /^[A-Z][A-Z0-9_]{1,63}$/;
-/** Names a secret may not start with, so that it can never replace a login or change how a tool runs. */
-export const SECRET_RESERVED_PREFIXES: readonly string[] = ['BOARD_', 'CLAUDE_', 'ANTHROPIC_', 'OPENAI_', 'CODEX_', 'CURSOR_', 'GROK_', 'XAI_', 'GEMINI_', 'GOOGLE_', 'AGY_', 'NODE_', 'NPM_', 'GIT_', 'LD_', 'DYLD_'];
-/** Names a secret may not have. */
-export const SECRET_RESERVED_NAMES: readonly string[] = ['PATH', 'HOME', 'USER', 'SHELL', 'TMPDIR', 'LANG'];
-/** At most this many secrets per workspace. */
-export const MAX_SECRETS = 50;
-/** A value has at most 8 KB of UTF-8; encrypted, with its 16-byte tag, at most this plus 16. */
-export const SECRET_VALUE_MAX_BYTES = 8 * 1024;
+export { MAX_SECRETS, SECRET_NAME_PATTERN, SECRET_RESERVED_NAMES, SECRET_RESERVED_PREFIXES, SECRET_VALUE_MAX_BYTES } from '@tilee/rules/secret-names';
 
-/** Why `name` cannot be a secret's name, as one sentence; null when it can. */
+/** Why `name` cannot be a secret's name (rules/secret-names.ts), as one sentence; null when it can. */
 export function secretNameProblem(name: unknown): string | null {
-  if (typeof name !== 'string' || !SECRET_NAME_PATTERN.test(name)) {
-    return 'A secret name is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY.';
-  }
-  const prefix = SECRET_RESERVED_PREFIXES.find((p) => name.startsWith(p));
-  if (prefix) return `A secret name may not start with ${prefix}: such a name could change how the workspace's tools run.`;
-  if (SECRET_RESERVED_NAMES.includes(name)) return `${name} cannot be the name of a secret: it would change how the workspace's tools run.`;
-  return null;
+  const fault = secretNameFault(name);
+  if (!fault) return null;
+  if (fault.why === 'form') return 'A secret name is 2 to 64 capital letters, digits and underscores, starting with a letter, such as WEATHER_API_KEY.';
+  if (fault.why === 'prefix') return `A secret name may not start with ${fault.prefix}: such a name could change how the workspace's tools run.`;
+  return `${String(name)} cannot be the name of a secret: it would change how the workspace's tools run.`;
 }
 
 export function isSecretName(name: unknown): name is string {
@@ -2267,12 +2264,8 @@ export interface QueryAnswer {
 export const QUERY_ERROR_CODES = ['timeout', 'too_large', 'sql_error', 'unavailable'] as const;
 export type QueryErrorCode = (typeof QUERY_ERROR_CODES)[number];
 
-/** A job's name in the manifest. */
-export const JOB_NAME_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
-/** At most this many jobs per widget. */
-export const JOBS_MAX = 10;
-/** The longest limit a job may ask for, and the limit of one that asks for none. */
-export const JOB_LIMIT_MAX_MS = 12 * 60 * 60 * 1000;
+export { JOB_LIMIT_MAX_MS, JOB_NAME_PATTERN, JOBS_MAX } from '@tilee/rules/board-rules';
+/** The limit of a job that asks for none. */
 export const JOB_LIMIT_DEFAULT = '1h';
 
 /** One job of a widget's manifest. `limit` is a number followed by m or h. */
@@ -2383,10 +2376,6 @@ export interface DbTable {
   bytes: number;
 }
 
-/** What an assistant's run may be allowed to do to a table. */
-export const ASSISTANT_DB_PRIVILEGES = ['insert', 'update', 'delete'] as const;
-export type AssistantDbPrivilege = (typeof ASSISTANT_DB_PRIVILEGES)[number];
-
 /** What the runner read of a table in the workspace's database, for the person's question. */
 export interface AssistantTableFacts {
   table: string;
@@ -2442,12 +2431,6 @@ export interface AssistantGrantsResponse {
   confirmed: number;
   confirmedAt: string | null;
 }
-
-/** A kept original's name: one part of a path, no leading dot, no control character. */
-export const KEPT_NAME_PATTERN = /^[^./\\\u0000-\u001f\u007f][^/\\\u0000-\u001f\u007f]{0,179}$/;
-
-/** A kept file as the page and its removal name it: "<widget>/<name>". */
-export const KEPT_REF_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}\/[^./\\\u0000-\u001f\u007f][^/\\\u0000-\u001f\u007f]{0,179}$/;
 
 /** One original kept in /files/kept/<widget>/, as its ledger says. */
 export interface KeptFileInfo {
@@ -2919,66 +2902,6 @@ export interface WidgetHistoryResponse {
   /** Newest first; the first is the current version. */
   commits: WidgetHistoryCommit[];
 }
-
-export type TriggerType =
-  | 'restore'
-  | 'refresh'
-  | 'sync'
-  | 'logout'
-  | 'login-start'
-  | 'login-code'
-  | 'login-cancel'
-  | 'agent-run'
-  | 'run-cancel'
-  | 'board-edit'
-  | 'access-set'
-  | 'pause'
-  | 'resume'
-  | 'secret-set'
-  | 'secret-delete'
-  // The mailbox: taken (its sign-in sealed for the runner), tried once, forgotten.
-  | 'mail-set'
-  | 'mail-test'
-  | 'mail-delete'
-  | 'connect-start'
-  | 'connect-code'
-  | 'connect-cancel'
-  | 'agent-check'
-  // The runner gets ready to sleep, or says it is in the middle of something.
-  | 'sleep'
-  // Answered on their own paths, never with a trigger result.
-  | 'db-query'
-  | 'db-info'
-  | 'job-start'
-  | 'job-stop'
-  // Taking an entry of the library or a starter of the gallery, and updating a tile taken so.
-  | 'library-take'
-  | 'library-update-check'
-  | 'library-update'
-  // The tile of what the assistant knows, put on the board by the person.
-  | 'memory-tile'
-  // A tile's instructions for the assistant switched off or on by the person.
-  | 'playbook-set'
-  // A source's publish, answered on its own path, never with a trigger result.
-  | 'publish'
-  // The person's yes to a project's request, and a project removed.
-  | 'project-apply'
-  | 'project-remove'
-  // A project's settings: the values the person set, for its programs.
-  | 'project-settings'
-  // The person's tables for the assistant, a look at one table, and the kept originals.
-  | 'db-assistant-grants'
-  | 'db-assistant-table'
-  | 'kept-list'
-  | 'kept-remove'
-  | 'kept-verify'
-  // The person looks at their assistants' notes, or changes something there.
-  | 'notes-list'
-  | 'notes-page'
-  | 'notes-entries'
-  | 'notes-change'
-  // A connector: the tiles it runs, or the addresses they reach, changed.
-  | 'tiles';
 
 /**
  * How a trigger ended: answered by the runner, or failed after 60 seconds without an answer. It
@@ -3744,19 +3667,6 @@ export interface PublicResponse {
 
 // --- agents, guided sign-in and chat (server mode) --------------------------------------------
 
-/**
- * The agents, in the order the page lists them. A new agent is added here and then wherever the
- * compiler asks for it (every table keyed by AgentName), and in the runner's adapters
- * (runner/src/agents/), which hub/test/checks.test.ts and security.test.ts compare with the hub's
- * copies. GitHub Copilot CLI is the fifth.
- */
-export const AGENT_NAMES = ['claude', 'codex', 'grok', 'antigravity', 'copilot', 'opencode'] as const;
-export type AgentName = (typeof AGENT_NAMES)[number];
-
-export function isAgentName(value: unknown): value is AgentName {
-  return typeof value === 'string' && (AGENT_NAMES as readonly string[]).includes(value);
-}
-
 /** The refusal's sentence for a name that is not an agent's: 'agents are "claude", "codex", … and "opencode"'. */
 export const AGENT_NAMES_TEXT = `agents are ${AGENT_NAMES.slice(0, -1)
   .map((name) => `"${name}"`)
@@ -3842,10 +3752,6 @@ export interface LoginInfo {
   link: Extract<LoginStep, { step: 'link' }> | null;
 }
 
-/** "Stay signed in": always, or for this many hours. */
-export const STAY_SIGNED_IN = ['always', 1, 4, 12, 24] as const;
-export type StaySignedIn = (typeof STAY_SIGNED_IN)[number];
-
 /** The longest pause with an end, in hours (this hub's limit). */
 export const PAUSE_MAX_HOURS = 24 * 30;
 
@@ -3876,10 +3782,6 @@ export interface RunnerAccess {
 export interface WorkspaceAgentAccess {
   agents: Record<AgentName, RunnerAccess & { paused: boolean; pausedUntil: string | null }>;
 }
-
-/** The three points of separation: whether an agent can get at its own CLI's login. */
-export const SEPARATION_POINTS = ['commands', 'tools', 'network'] as const;
-export type SeparationPoint = (typeof SEPARATION_POINTS)[number];
 
 /**
  * A point as a check reports it: `not_possible` means the CLI has no way to do it at all. `open`
@@ -4080,14 +3982,7 @@ export type AgentChosenBy = (typeof AGENT_CHOSEN_BY)[number];
 export const RUN_KINDS = ['builder', 'assistant', 'routine'] as const;
 export type RunKind = (typeof RUN_KINDS)[number];
 
-/**
- * How much internet the CLI's own web tools have in an assistant or routine run, from the strictest:
- * none, web search, search and pages on the user's listed sites, any page.
- * The commands of such a run have no network at any level; a builder run always has the internet.
- */
-export const INTERNET_LEVELS = ['off', 'search', 'sites', 'open'] as const;
-export type InternetLevel = (typeof INTERNET_LEVELS)[number];
-/** The kinds of run that have a level. */
+/** The kinds of run that have a level of internet (INTERNET_LEVELS). */
 export const INTERNET_KINDS = ['assistant', 'routine'] as const;
 export type InternetKind = (typeof INTERNET_KINDS)[number];
 /** At most this many sites in the list. */
@@ -5271,11 +5166,7 @@ export function isLibraryId(id: unknown): id is string {
   return typeof id === 'string' && (ENTRY_ID_PATTERN.test(id) || STARTER_ID_PATTERN.test(id) || GALLERY_IDEA_ID_PATTERN.test(id));
 }
 
-/**
- * The files a prepared copy, an entry of this server and an idea of a gallery may have: the page, the
- * manifest, the example, its scripts and its instructions for the assistant (PLAYBOOK_FILE).
- */
-export const ENTRY_FILE_PATTERN = /^(?:index\.html|widget\.json|example\.json|playbook\.md|(?:refresh|connect|job)\.[a-z0-9]{1,8})$/;
+export { ENTRY_FILE_PATTERN } from '@tilee/rules/board-rules';
 /**
  * A tile's instructions for the assistant, its playbook (`playbooks/<widget>.md` of a workspace), as a
  * file of a prepared copy, an entry and an idea. It travels with them on the way to the product's
@@ -5291,10 +5182,10 @@ export const LIBRARY_LIMITS = {
   entriesPerAccount: 50,
   offersPerHour: 10,
   /** One file of a copy, and all of its files. */
-  fileBytes: 256 * 1024,
-  copyBytes: 512 * 1024,
+  fileBytes: TAKE_FILE_MAX_BYTES,
+  copyBytes: TAKE_TOTAL_MAX_BYTES,
   /** Prepared copies the hub keeps of one account: one per folder of `offers/`. */
-  preparedPerAccount: 50,
+  preparedPerAccount: OFFERS_MAX,
   /** The entries of one answer of the gallery's search. */
   searchEntries: 24,
   /** The offer cards under one answer, and the length of each one's sentence. */
@@ -6028,12 +5919,6 @@ export const PREVIEW_UPDATED_AT = '1970-01-01T00:00:00.000Z';
 export const SOURCE_TOKEN_PATTERN = /^bs_[A-Za-z0-9_-]{43}$/;
 /** A source's id: `ps_` and 12 url-safe characters. */
 export const SOURCE_ID_PATTERN = /^ps_[A-Za-z0-9_-]{12}$/;
-/**
- * The source's own word for what it publishes, such as a commit or a tag: at most 80
- * characters of letters, digits and `. _ + : @ / -`, starting with a letter or a digit. It stands in a
- * commit message and in a manifest that agents read, so it is a word and never a sentence.
- */
-export const PUBLISH_VERSION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+:@/-]{0,79}$/;
 
 export const PUBLISH_LIMITS = {
   /** Sources an account may have at once. */
@@ -6207,16 +6092,13 @@ export interface TellResponse {
 
 // --- Files and pictures from a workspace to its person ----------------------------------------
 
-/** At most 20 MB per file and 30 days for a chat's file; what an account keeps counts toward UPLOADS_LIMIT_MB. */
-export const GIVEN_FILE_MAX_BYTES = 20 * 1024 * 1024;
+/** A chat's file is there for 30 days; what an account keeps counts toward UPLOADS_LIMIT_MB. */
 export const GIVEN_FILE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 /** At most 20 pictures per widget. */
 export const WIDGET_PICTURES_MAX = 20;
 /** At most 4 files attached to a single `bin/board tell --file`. */
 export const TELL_FILES_MAX = 4;
 
-/** A widget picture's key (`--as <key>`): lowercase letters, digits, dots, hyphens, underscores. */
-export const PICTURE_KEY_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 /** The 24-hex id of a given file (`file:<id>`). */
 export const GIVEN_FILE_ID_PATTERN = /^[0-9a-f]{24}$/;
 /** Pattern matching `file:<id>` references in assistant/builder answers. */

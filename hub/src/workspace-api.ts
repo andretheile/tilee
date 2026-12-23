@@ -14,6 +14,7 @@ import { forgetLinesOfFailedRefreshes } from './now-api.ts';
 import { RateLimiter } from './limiter.ts';
 import { UNSHOWN } from './provisioning.ts';
 import { RUNNER_ARRIVING_RETRY_MS } from './runner-uploads.ts';
+import { abilitiesOf } from '@tilee/rules/abilities';
 import { SNAPSHOT_MAX_BYTES } from '@tilee/rules/snapshot';
 import type { UploadCheck } from './snapshots.ts';
 import { connectionOf, sseHead, sseResponse } from './sse.ts';
@@ -384,9 +385,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
       cut: connectionOf(c),
       open: ctx.openStreams,
       subscribe: (send, close) => {
-        // What the runner knows of the board's shape, in its own words: `folders`.
-        const knows = new Set((c.req.header('x-board-knows') ?? '').split(',').map((word) => word.trim()).filter((word) => /^[a-z][a-z-]{0,31}$/.test(word)).slice(0, 8));
-        const disconnect = server.triggers.connect(user, { send: (trigger) => send({ event: 'trigger', data: trigger }), close: () => close(), knows });
+        const disconnect = server.triggers.connect(user, { send: (trigger) => send({ event: 'trigger', data: trigger }), close: () => close(), knows: abilitiesOf(c.req.header('x-board-knows')) });
         // A workspace a provisioner made is ready when its runner connects.
         server.provisioning?.runnerConnected(user);
         // The person's tables for the assistant, at every connection, the empty list too.

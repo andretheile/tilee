@@ -1,0 +1,99 @@
+// What the hub keeps of a request to a runner while it waits for the answer, and what the page is told
+// with the outcome: ids only, by kind, never what a request carries.
+
+import { describe, expect, it } from 'vitest';
+import { TriggerHub } from '../src/triggers.ts';
+
+type Sent = Parameters<TriggerHub['send']>[1];
+
+const code = { ephemeralKey: { kty: 'EC', crv: 'P-256', x: 'CARRIED-x', y: 'CARRIED-y' }, iv: 'CARRIED-iv', ciphertext: 'CARRIED-ciphertext' } as const;
+
+/** Each kind with everything it can carry, what is kept of it, and what of that the page is not told. */
+const KINDS: { [T in Sent['type']]: Array<{ sent: Extract<Sent, { type: T }>; kept: object; untold?: string[] }> } = {
+  restore: [
+    { sent: { type: 'restore', sha: 'abc1234' }, kept: { sha: 'abc1234' } },
+    { sent: { type: 'restore', sha: 'abc1234', widget: 'notes' }, kept: { sha: 'abc1234', widget: 'notes' } },
+  ],
+  refresh: [{ sent: { type: 'refresh', widget: 'notes' }, kept: { widget: 'notes' } }],
+  sync: [{ sent: { type: 'sync' }, kept: {} }],
+  sleep: [{ sent: { type: 'sleep' }, kept: {} }],
+  logout: [{ sent: { type: 'logout', agent: 'claude' }, kept: { agent: 'claude' } }],
+  'login-start': [{ sent: { type: 'login-start', login: 'l1', agent: 'claude' }, kept: { login: 'l1', agent: 'claude' } }],
+  'login-code': [{ sent: { type: 'login-code', login: 'l1', ...code }, kept: { login: 'l1' } }],
+  'login-cancel': [{ sent: { type: 'login-cancel', login: 'l1' }, kept: { login: 'l1' } }],
+  'agent-run': [
+    {
+      sent: {
+        type: 'agent-run', run: 'r1', agent: 'codex', prompt: 'CARRIED', conversation: 'CARRIED', newConversation: true, mode: 'assistant', origin: 'chat', model: 'CARRIED', effort: 'CARRIED', raw: true, runToken: 'CARRIED',
+        notes: { own: 'CARRIED', read: 'all' }, routine: { id: 'CARRIED', title: 'CARRIED', quiet: true }, attachments: [{ id: 'CARRIED', name: 'CARRIED', size: 1, type: 'CARRIED' }], language: 'de', ownMcp: 'CARRIED',
+      },
+      kept: { run: 'r1', agent: 'codex' },
+      untold: ['run'],
+    },
+  ],
+  'run-cancel': [{ sent: { type: 'run-cancel', run: 'r1' }, kept: { run: 'r1' }, untold: ['run'] }],
+  'board-edit': [
+    { sent: { type: 'board-edit', layout: { pinned: [{ widget: 'CARRIED', x: 0, y: 0, w: 1, h: 1 }] } }, kept: { edit: 'layout' } },
+    { sent: { type: 'board-edit', theme: { version: 1, accent: 'CARRIED' } as never }, kept: { edit: 'theme' } },
+    { sent: { type: 'board-edit', page: null }, kept: { edit: 'page' } },
+  ],
+  'access-set': [{ sent: { type: 'access-set', agent: 'claude', choice: 'always', signedInUntil: 'CARRIED' } as never, kept: { agent: 'claude' } }],
+  pause: [{ sent: { type: 'pause', agent: 'claude', until: 'CARRIED' }, kept: { agent: 'claude' } }],
+  resume: [{ sent: { type: 'resume', agent: 'claude' }, kept: { agent: 'claude' } }],
+  'agent-check': [
+    {
+      sent: { type: 'agent-check', agent: 'claude', check: 'c1', runTokens: { builder: 'CARRIED', assistant: 'CARRIED' }, internet: 'sites', sites: ['CARRIED'], probe: 'CARRIED', probeRedirect: 'CARRIED' },
+      kept: { agent: 'claude', check: 'c1' },
+      untold: ['check'],
+    },
+  ],
+  'secret-set': [{ sent: { type: 'secret-set', name: 'TOKEN', ...code }, kept: { name: 'TOKEN' } }],
+  'secret-delete': [{ sent: { type: 'secret-delete', name: 'TOKEN' }, kept: { name: 'TOKEN' } }],
+  'mail-set': [{ sent: { type: 'mail-set', server: 'imap.example.org', ...code }, kept: { server: 'imap.example.org' }, untold: ['server'] }],
+  'mail-test': [{ sent: { type: 'mail-test' }, kept: {} }],
+  'mail-delete': [{ sent: { type: 'mail-delete' }, kept: {} }],
+  'connect-start': [{ sent: { type: 'connect-start', connect: 'n1', widget: 'notes' }, kept: { connect: 'n1', widget: 'notes' } }],
+  'connect-code': [{ sent: { type: 'connect-code', connect: 'n1', ...code }, kept: { connect: 'n1' } }],
+  'connect-cancel': [{ sent: { type: 'connect-cancel', connect: 'n1' }, kept: { connect: 'n1' } }],
+  'library-take': [
+    {
+      sent: { type: 'library-take', entry: 'e1', version: 1, title: 'CARRIED', name: 'CARRIED', avoid: ['CARRIED'], files: [{ path: 'CARRIED', content: 'CARRIED' }], place: true, project: { name: 'CARRIED', lockSha256: 'CARRIED' }, playbook: { text: 'CARRIED', sha256: 'CARRIED' } },
+      kept: { entry: 'e1' },
+    },
+  ],
+  'memory-tile': [{ sent: { type: 'memory-tile', avoid: ['CARRIED'] }, kept: {} }],
+  'library-update-check': [{ sent: { type: 'library-update-check', widget: 'notes', entry: 'e1' }, kept: { widget: 'notes', entry: 'e1' } }],
+  'library-update': [
+    {
+      sent: { type: 'library-update', widget: 'notes', entry: 'e1', version: 2, base: 'CARRIED', files: [{ path: 'CARRIED', content: 'CARRIED' }], playbook: { text: 'CARRIED', sha256: 'CARRIED' }, playbookBase: 'CARRIED' },
+      kept: { widget: 'notes', entry: 'e1' },
+    },
+  ],
+  'playbook-set': [
+    { sent: { type: 'playbook-set', widget: 'notes', on: false }, kept: { widget: 'notes' } },
+    { sent: { type: 'playbook-set', widget: 'notes', on: true, text: 'CARRIED', sha256: 'CARRIED' }, kept: { widget: 'notes' } },
+  ],
+  'kept-verify': [{ sent: { type: 'kept-verify', refs: ['CARRIED'] }, kept: {} }],
+  tiles: [{ sent: { type: 'tiles' }, kept: {} }],
+};
+
+describe('what the hub keeps of a request to a runner', () => {
+  for (const [type, cases] of Object.entries(KINDS)) {
+    it(`${type}: its ids, and the page hears those that are for it`, () => {
+      for (const { sent, kept, untold = [] } of cases) {
+        const written: unknown[] = [];
+        const ended: Array<{ outcome: object; record: object }> = [];
+        const triggers = new TriggerHub({ onOutcome: (_user, outcome, record) => void ended.push({ outcome, record }), onPresence: () => {} });
+        triggers.connect('ann', { send: (trigger) => void written.push(trigger), close: () => {} });
+        const { id } = triggers.send('ann', sent)!;
+        expect(written).toEqual([{ ...sent, id }]);
+        const waiting = triggers.pending('ann');
+        expect(waiting).toStrictEqual([{ id, type, ...kept }]);
+        expect(JSON.stringify(waiting)).not.toContain('CARRIED');
+        triggers.answer('ann', id, true, '');
+        const told = Object.fromEntries(Object.entries(kept).filter(([key]) => !untold.includes(key)));
+        expect(ended).toStrictEqual([{ outcome: { id, type, ok: true, message: '', ...told }, record: { id, type, ...kept } }]);
+      }
+    });
+  }
+});

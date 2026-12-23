@@ -2,15 +2,12 @@
 // on its own as soon as it is attached, with its progress, and a picture gets a small preview that
 // this page makes itself by drawing it to a canvas. The message then names the uploads.
 
-import type { UploadResponse, UploadsResponse } from '@tilee/hub/shared';
+import { UPLOAD_MAX_BYTES as MAX_FILE_BYTES, UPLOAD_PREVIEW_MAX_CHARS, UPLOADS_PER_MESSAGE as MAX_FILES, type UploadResponse, type UploadsResponse } from '@tilee/hub/shared';
 import { errorSentence, HubError } from './client.ts';
 import { formatFixed, t } from './i18n/index.ts';
 
 /** The limits of a message's files, as the page holds them before the hub has said its own. */
-export const MAX_FILE_BYTES = 25 * 1024 * 1024;
-export const MAX_FILES = 5;
-/** A preview's data URL has at most this many characters (the hub's check, uploads.ts). */
-const PREVIEW_MAX_CHARS = 64 * 1024;
+export { MAX_FILE_BYTES, MAX_FILES };
 /** The longest side of a preview, in pixels. */
 const PREVIEW_SIDE = 320;
 
@@ -142,7 +139,7 @@ export async function makePreview(file: File): Promise<string | null> {
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       for (const quality of [0.82, 0.65, 0.5]) {
         const url = canvas.toDataURL('image/jpeg', quality);
-        if (url.startsWith('data:image/jpeg;base64,') && url.length <= PREVIEW_MAX_CHARS) return url;
+        if (url.startsWith('data:image/jpeg;base64,') && url.length <= UPLOAD_PREVIEW_MAX_CHARS) return url;
       }
     }
     return null;

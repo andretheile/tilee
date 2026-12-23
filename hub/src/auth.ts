@@ -41,7 +41,7 @@ import { LOCAL_USER, type HubConfig } from './config.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { OPERATOR_TEXT_PATHS } from './operator-texts.ts';
 import { addressKey, resolveClientAddress } from './proxies.ts';
-import { RUN_TOKEN_PREFIX } from './chat.ts';
+import { RUN_TOKEN_PREFIX } from '@tilee/rules/agent-words';
 import { CONNECTOR_TOKEN_PREFIX } from './connectors.ts';
 import { hashSecret } from './secrets.ts';
 import { runTokenMay, type RunTokenKind } from '@tilee/rules/run-paths';

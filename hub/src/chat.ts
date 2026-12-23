@@ -19,6 +19,7 @@
 // the kind of run. Only its SHA-256 is stored, and it works only while its run is running: the
 // lookup joins the run and checks its status, and the row is deleted when the run ends.
 
+import { RUN_TOKEN_PATTERN, RUN_TOKEN_PREFIX } from '@tilee/rules/agent-words';
 import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { oneLine } from '@tilee/rules/text';
 import { CHANGE_LISTS_MAX, CHANGE_NAME_MAX } from '@tilee/rules/data-changes';
@@ -106,8 +107,6 @@ const ACTIVITY_KEEP = 20;
 /** After a stop request the runner could not carry out, how long the hub waits for its `end`. */
 const CANCEL_FALLBACK_MS = 5000;
 export const RUN_ID_PATTERN = /^run_[A-Za-z0-9_-]{8,64}$/;
-export const RUN_TOKEN_PREFIX = 'br_';
-const RUN_TOKEN_PATTERN = /^br_[A-Za-z0-9_-]{43}$/;
 
 /** What an assistant's answer says when it brings a suggestion and no text of its own. */
 export const SUGGESTION_ONLY_TEXT = say('chat.suggestion_only').text;

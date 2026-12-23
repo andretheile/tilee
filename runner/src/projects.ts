@@ -62,14 +62,10 @@ import {
 import { secretNameProblem } from './secrets.ts';
 import { commandsText, readContract, reportedReading, settingsText, storedReading, type ContractReading } from './project-contract.ts';
 import { EMPTY_COPY, layered, missingSentence, readValues, settingsLayer, valueSources, type AccountValues, type ValuesCopy } from './project-values.ts';
+import { PROJECT_SLOTS } from '@tilee/rules/project-request';
 import type { DeclaredSetting } from '@tilee/rules/project-settings';
 
-/**
- * The image's users for projects, and so the most projects a workspace holds. Each is a
- * user, an exec service that runs all the time, a rule of the packet filter and a port of the proxy;
- * four leave room beside the cases in view (a sync, a converter, a tool).
- */
-export const PROJECT_SLOTS = 4;
+export { PROJECT_SLOTS };
 /** The proxy's port of slot n (board-start's packet filter names the same: 4600 + n). */
 const PROXY_PORT_BASE = 4600;
 export const PROJECTS_ROOT = '/var/lib/board/projects';

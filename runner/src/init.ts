@@ -49,7 +49,7 @@ interface PrepareOptions {
    */
   fetchHandover?: () => Promise<Handover | null>;
   /** How long a failed fetch of the hand-over waits before the next (tests). */
-  handoverRetryMs?: readonly number[];
+  handoverRetryMinMs?: number;
   /** Ends the waiting for the hub (the runner is stopped). */
   signal?: AbortSignal;
 }
@@ -113,7 +113,7 @@ export async function prepareWorkspace(opts: PrepareOptions): Promise<{ created:
   const entries = (await git.files.list('.')).filter((entry) => !IGNORABLE.has(entry.name));
   const empty = entries.length === 0;
   // Asked before anything is written or committed, and again until the hub answers.
-  const handover = opts.fetchHandover ? await fetchHandover(opts.fetchHandover, log, { retryMs: opts.handoverRetryMs, signal: opts.signal }) : null;
+  const handover = opts.fetchHandover ? await fetchHandover(opts.fetchHandover, log, { retryMinMs: opts.handoverRetryMinMs, signal: opts.signal }) : null;
 
   if (empty) {
     try {

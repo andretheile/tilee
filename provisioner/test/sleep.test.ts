@@ -5,7 +5,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { STOPS_PER_HOUR, SLEEP_PLACES_PER_HOUR, YOUNG_MS } from '../src/provisioner.ts';
-import { cleanupTmp, IMAGE_ID, sleep, until, world, type World } from './helpers.ts';
+import { cleanupTmp, HUB, IMAGE_ID, sleep, until, world, type World } from './helpers.ts';
 import { newJobId } from './stand-in-hub.ts';
 
 let worlds: World[] = [];
@@ -70,6 +70,24 @@ describe('stop and start', () => {
     expect(status).toContain('Sleeping is on (PROVISION_SLEEP)');
     expect(status).toMatch(/ann\s+running\s+managed, may sleep \(1 of 6 stops in the last hour\)/);
     expect(status).toMatch(/stop ann: ok[\s\S]*start ann: ok/);
+  }, 60_000);
+
+  it('Docker is asked about that one workspace, and for a start about what runs, never about those that sleep', async () => {
+    const w = await make();
+    await made(w, 'ann');
+    aged(w, 'ann');
+    for (let i = 0; i < 25; i++) w.docker.addHandMade(`asleep${i}`, { running: false });
+    const hub = w.docker.read().containers[HUB]!.id;
+    const askedBefore = async (type: 'stop' | 'start') => {
+      w.docker.clearCalls();
+      expect((await done(w, w.hub.queue(type, 'ann'))).ok).toBe(true);
+      const all = w.docker.calls().map((c) => c.args);
+      return all.slice(0, all.findIndex((args) => args[0] === type));
+    };
+    expect(await askedBefore('stop')).toEqual([['container', 'inspect', 'board-ws-ann']]);
+    // The inventory that follows is of all of them; the look at each is its last question.
+    await until('the inventory', () => calls(w, 'container').some((c) => c.args.length > 25));
+    expect(await askedBefore('start')).toEqual([['container', 'inspect', 'board-ws-ann'], ['container', 'ls', '--quiet', '--no-trunc'], ['container', 'inspect', hub]]);
   }, 60_000);
 
   it('a stopped container is not stopped again, a running one not started again: ok, nothing done', async () => {

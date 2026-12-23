@@ -23,11 +23,11 @@ import type { DatabaseSync } from 'node:sqlite';
 import { AccountGone, accountStands, assertAccountStands } from './account-stands.ts';
 import { USER_ID_PATTERN } from './config.ts';
 import { repeat, type Repeated } from './repeat.ts';
-import type { ChatAttachment } from './shared/types.ts';
+import { UPLOAD_MAX_BYTES, UPLOAD_PREVIEW_MAX_CHARS, UPLOADS_PER_MESSAGE, type ChatAttachment } from './shared/types.ts';
 
-/** At most this much per file, this many per message, this much waiting per user. */
-export const UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
-export const UPLOADS_PER_MESSAGE = 5;
+// What one file and one message may have is agreed with the page and the runner.
+export { UPLOAD_MAX_BYTES, UPLOADS_PER_MESSAGE };
+/** At most this much waiting per user. */
 export const UPLOADS_WAITING_MAX_BYTES = 200 * 1024 * 1024;
 /** An upload no message named goes after this long; one that was named and never fetched after this long. */
 export const UNNAMED_KEEP_MS = 60 * 60_000;
@@ -37,8 +37,6 @@ const UPLOAD_SWEEP_MS = 5 * 60_000;
 /** A file's name as the page sends it, and its type, at most this long. */
 export const UPLOAD_NAME_MAX = 255;
 const UPLOAD_TYPE_MAX = 100;
-/** A picture's preview that the page made, at most this many characters as a data URL (64 KB). */
-const PREVIEW_MAX_CHARS = 64 * 1024;
 
 const UPLOAD_ID_PATTERN = /^up_[A-Za-z0-9_-]{32}$/;
 
@@ -102,11 +100,11 @@ const PREVIEW_TYPES: Record<string, (bytes: Buffer) => boolean> = {
 
 /**
  * Whether `preview` is what the page makes by drawing a picture to a canvas:
- * a data URL of PNG, JPEG or WebP, base64, at most PREVIEW_MAX_CHARS, whose bytes start as that
+ * a data URL of PNG, JPEG or WebP, base64, at most UPLOAD_PREVIEW_MAX_CHARS, whose bytes start as that
  * type's do. Never SVG, never anything else.
  */
 export function validPreview(preview: unknown): preview is string {
-  if (typeof preview !== 'string' || preview.length > PREVIEW_MAX_CHARS) return false;
+  if (typeof preview !== 'string' || preview.length > UPLOAD_PREVIEW_MAX_CHARS) return false;
   const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(preview);
   if (!match) return false;
   const bytes = Buffer.from(match[2]!, 'base64');

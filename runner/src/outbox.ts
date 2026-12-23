@@ -5,7 +5,7 @@
 import { HubError } from './hub.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
-import { backoffDelay, sleep } from './timing.ts';
+import { retryDelay, sleep } from './timing.ts';
 
 interface OutboxOptions<T> {
   send: (items: T[]) => Promise<unknown>;
@@ -85,7 +85,7 @@ export class Outbox<T> {
             log.warn(`${what}.dropped`, { ...fields, error: errorText(error) });
             break;
           }
-          const delay = backoffDelay(attempt, this.opts.retryMinMs ?? 1000, this.opts.retryMaxMs ?? 30_000);
+          const delay = retryDelay(attempt, this.opts.retryMinMs ?? 1000, this.opts.retryMaxMs ?? 30_000, error);
           log.warn(`${what}.retry`, { ...fields, error: errorText(error), retryInMs: delay });
           await sleep(delay, signal);
         }

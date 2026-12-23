@@ -10,13 +10,11 @@
 //
 // The digest and the bounds are the hub's too (rules/tile-runs.ts).
 
+import { CONNECTOR_NAME_PATTERN } from '@tilee/rules/board-rules';
 import { exportPathProblem } from '@tilee/rules/export-names';
 import { TILE_RUN_MAX_BYTES, TILE_RUN_MAX_FILES, tileRunDigest, type TileRunFile } from '@tilee/rules/tile-runs';
 import type { Git } from './git.ts';
 import { WIDGET_NAME } from './limits.ts';
-
-/** A connector's name, as the hub takes `runsAt`. */
-const CONNECTOR_NAME = /^[a-z][a-z0-9-]{0,39}$/;
 
 export interface TileRun {
   widget: string;
@@ -104,7 +102,7 @@ function namesConnector(bytes: Buffer | undefined): boolean {
   if (!bytes) return false;
   try {
     const manifest = JSON.parse(bytes.toString('utf8')) as unknown;
-    return typeof manifest === 'object' && manifest !== null && !Array.isArray(manifest) && typeof (manifest as { runsAt?: unknown }).runsAt === 'string' && CONNECTOR_NAME.test((manifest as { runsAt: string }).runsAt);
+    return typeof manifest === 'object' && manifest !== null && !Array.isArray(manifest) && typeof (manifest as { runsAt?: unknown }).runsAt === 'string' && CONNECTOR_NAME_PATTERN.test((manifest as { runsAt: string }).runsAt);
   } catch {
     return false;
   }

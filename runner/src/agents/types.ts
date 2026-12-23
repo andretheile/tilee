@@ -2,14 +2,11 @@
 // login state, how to start and recognise its own sign-in, how to sign out, and how to run a prompt
 // without a person and read what it prints.
 
+import type { AgentName, InternetLevel, SeparationPoint } from '@tilee/rules/agent-words';
 import type { Said } from '../said.ts';
 
-export const AGENT_NAMES = ['claude', 'codex', 'grok', 'antigravity', 'copilot', 'opencode'] as const;
-export type AgentName = (typeof AGENT_NAMES)[number];
-
-export function isAgentName(value: unknown): value is AgentName {
-  return typeof value === 'string' && (AGENT_NAMES as readonly string[]).includes(value);
-}
+export { AGENT_NAMES, isAgentName, SEPARATION_POINTS } from '@tilee/rules/agent-words';
+export type { AgentName, SeparationPoint };
 
 /** One entry of `PUT /api/workspace/agents`. Never an account name, an email address or a token. */
 export interface AgentState {
@@ -24,7 +21,7 @@ export interface AgentState {
   /** The code of `detail`. */
   detailSaid?: Said;
   /** The internet levels this CLI can give an assistant or routine run here, in order. */
-  internetLevels?: ReadonlyArray<'off' | 'search' | 'sites' | 'open'>;
+  internetLevels?: readonly InternetLevel[];
   /** The number of the way the runner runs this CLI (Adapter.separationRev). */
   separationRev?: number;
   /** The models the CLI listed for its signed-in account (Adapter.listModels); empty when none were read. */
@@ -191,10 +188,6 @@ export interface InvocationOptions {
    */
   denyMcpUrls?: readonly string[];
 }
-
-/** The three points that keep a CLI's login apart from its runs: its commands, its file tools, its own web tools. */
-export const SEPARATION_POINTS = ['commands', 'tools', 'network'] as const;
-export type SeparationPoint = (typeof SEPARATION_POINTS)[number];
 
 /**
  * What the runner knows of a CLI, per point, without a run: `built` (in place, and "Check" can

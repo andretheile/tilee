@@ -23,12 +23,12 @@
 
 import { oneLine } from '@tilee/rules/text';
 import { say, storedSaid, type Sentence } from './said.ts';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { repeat, type Repeated } from './repeat.ts';
 import type { TriggerHub } from './triggers.ts';
 import { isPlainObject, jobLimitMs } from './validate.ts';
-import { askDigestPart } from '@tilee/rules/job-ask';
+import { jobDigest as digestOf } from '@tilee/rules/job-digest';
 import type { JobDefinition, JobRequest, JobRun, JobState, Said, WidgetJob } from './shared/types.ts';
 
 /** After its limit, a job that said nothing more counts as failed after this much longer. */
@@ -93,27 +93,10 @@ export function jobDefinition(spec: WidgetJob, project?: string): JobDefinition 
   return { command: spec.command, secrets: [...(spec.secrets ?? [])], limit: spec.limit, ...(project ? { project } : {}), ...(spec.ask ? { ask: spec.ask } : {}) };
 }
 
-/**
- * The digest of a job's definition: the SHA-256, as lower-case hex, of
- * the JSON text {"command":…,"limit":<minutes>,"secrets":[…sorted…]}, with the limit in whole
- * minutes (60 when the job names none) and the secrets' names sorted. A project's job has
- * "project" before "secrets", and a job that asks has its question first, as askDigestPart writes
- * it: {"ask":{…},"command":…}. Null for a limit that is none.
- */
+/** The digest of a job's definition, as the runner makes it too (rules/job-digest.ts). Null for a limit that is none. */
 export function jobDigest(definition: JobDefinition): string | null {
-  const ms = jobLimitMs(definition.limit);
-  if (ms === null) return null;
-  const limit = Math.round(ms / 60_000);
-  const secrets = [...definition.secrets].sort();
-  // A project's job names the project (its user, its hosts).
-  const text = JSON.stringify({
-    ...(definition.ask ? { ask: askDigestPart(definition.ask) } : {}),
-    command: definition.command,
-    limit,
-    ...(definition.project ? { project: definition.project } : {}),
-    secrets,
-  });
-  return createHash('sha256').update(text, 'utf8').digest('hex');
+  const limitMs = jobLimitMs(definition.limit);
+  return limitMs === null ? null : digestOf({ ...definition, limitMs });
 }
 
 interface JobHubOptions {

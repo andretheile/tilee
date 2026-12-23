@@ -31,7 +31,7 @@ import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 import { HANDOVER_MESSAGE, handoverFiles } from '@tilee/rules/board-rules';
 import type { BuiltSnapshot } from './snapshot.ts';
-import { sleep } from './timing.ts';
+import { retryDelay, sleep } from './timing.ts';
 
 export { HANDOVER_MESSAGE } from '@tilee/rules/board-rules';
 
@@ -43,8 +43,9 @@ export interface Handover {
   fromOthers?: string[];
 }
 
-/** How long a failed fetch waits before the next, one after another; the last repeats. */
-const HANDOVER_RETRY_MS: readonly number[] = [1000, 2000, 5000, 15_000, 30_000, 60_000];
+/** How long a failed fetch waits at first and at most before the next (retryDelay). */
+const HANDOVER_RETRY_MIN_MS = 1000;
+const HANDOVER_RETRY_MAX_MS = 60_000;
 
 /** Thrown when the runner is stopped while it waits to try again. */
 export class HandoverStopped extends Error {}
@@ -53,14 +54,13 @@ export class HandoverStopped extends Error {}
  * Asks the hub until it answers: the hand-over, or null for none. Anything else (the hub away, 5xx,
  * 429, an answer that is not one) is tried again after a while; `signal` ends the waiting.
  */
-export async function fetchHandover(fetch: () => Promise<Handover | null>, log: Logger, options: { retryMs?: readonly number[]; signal?: AbortSignal } = {}): Promise<Handover | null> {
-  const delays = options.retryMs ?? HANDOVER_RETRY_MS;
+export async function fetchHandover(fetch: () => Promise<Handover | null>, log: Logger, options: { retryMinMs?: number; signal?: AbortSignal } = {}): Promise<Handover | null> {
   for (let attempt = 0; ; attempt++) {
     if (options.signal?.aborted) throw new HandoverStopped('stopped while waiting for the hub');
     try {
       return await fetch();
     } catch (error) {
-      const wait = delays[Math.min(attempt, delays.length - 1)] ?? 60_000;
+      const wait = retryDelay(attempt, options.retryMinMs ?? HANDOVER_RETRY_MIN_MS, HANDOVER_RETRY_MAX_MS, error);
       log.warn('handover.fetch-failed', { error: errorText(error), retryInMs: wait, effect: 'nothing is committed or uploaded until the hub answers' });
       await sleep(wait, options.signal);
     }

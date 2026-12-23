@@ -237,9 +237,9 @@ describe('what reaches the runner', () => {
     expect((await world.api('PUT', '/api/layout', { as: 'alice', body: { pinned: [tile('todo', 0, 0)] } })).status).toBe(202);
     plain.abort();
     await waitFor(() => (world.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
-    const runner = await runnerThatKnows('folders, other-word, BAD WORD');
+    // A newer runner says more than this hub knows, in any order: the word that counts is found behind all of them.
+    const runner = await runnerThatKnows('one, two, three, four, five, six, seven, eight, BAD WORD, folders');
     expect(world.hub.context.server!.triggers.knows('alice', 'folders')).toBe(true);
-    expect(world.hub.context.server!.triggers.knows('alice', 'other-word')).toBe(true);
     const res = await world.api('PUT', '/api/layout', { as: 'alice', body: { pinned: daily } });
     expect(res.status, res.text).toBe(202);
     runner.abort();

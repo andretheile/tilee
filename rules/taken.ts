@@ -12,12 +12,10 @@
 
 import { createHash } from 'node:crypto';
 import { TAKE_FILE } from './board-rules.ts';
+import { SECRET_NAME_PATTERN } from './secret-names.ts';
 
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
-
-/** A secret's name, as the hub and the runner accept one. */
-const SECRET_NAME = /^[A-Z][A-Z0-9_]{1,63}$/;
 
 /** A taken file: its name in the tile's folder and its text. */
 export interface TakenFile {
@@ -101,7 +99,7 @@ export function scriptKind(path: string): ScriptKind | null {
 
 /** The names of secrets in a list of widget.json, valid ones only. */
 function secretNames(raw: unknown): string[] {
-  return Array.isArray(raw) ? raw.filter((n): n is string => typeof n === 'string' && SECRET_NAME.test(n)) : [];
+  return Array.isArray(raw) ? raw.filter((n): n is string => typeof n === 'string' && SECRET_NAME_PATTERN.test(n)) : [];
 }
 
 /** The facts of a tile's taken files. */
@@ -148,7 +146,7 @@ export function factsOf(raw: unknown): TileFacts | null {
   if (!hex(raw.hash) || !(raw.page === null || hex(raw.page)) || !isObject(raw.scripts)) return null;
   const scripts = Object.entries(raw.scripts);
   if (scripts.length > 8 || scripts.some(([path, sha]) => !TAKE_FILE.test(path) || scriptKind(path) === null || !hex(sha))) return null;
-  if (!names(raw.secrets, 64, SECRET_NAME) || !names(raw.hosts, 20, /^[a-z0-9.:[\]-]{1,253}$/)) return null;
+  if (!names(raw.secrets, 64, SECRET_NAME_PATTERN) || !names(raw.hosts, 20, /^[a-z0-9.:[\]-]{1,253}$/)) return null;
   if (!(raw.project === null || (typeof raw.project === 'string' && raw.project.length <= 64))) return null;
   if (!Number.isInteger(raw.dataVersion) || (raw.dataVersion as number) < 1) return null;
   return {

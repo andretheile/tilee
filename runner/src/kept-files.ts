@@ -34,6 +34,7 @@ import type { ExecChild, Spawner } from './exec.ts';
 import type { Logger } from './log.ts';
 import { errorText } from './log.ts';
 import { WIDGET_NAME } from './limits.ts';
+import { KEPT_NAME_PATTERN, KEPT_REF_PATTERN } from '@tilee/rules/passed-files';
 
 /** runner/exec/board-keep, next to src/ and dist/: the runner's own half. */
 
@@ -43,8 +44,6 @@ type KeepingUser = 'script' | 'job' | `project${number}`;
 export const KEEP_SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'exec', 'board-keep');
 /** Where the image installs it: the caller's service starts the reading half by this full path. */
 export const IMAGE_KEEP = '/opt/board/runner/exec/board-keep';
-/** A kept name: one part of a path, no leading dot, no slash or control character, at most 180 (board-keep's NAME). */
-const KEPT_NAME_PATTERN = /^[^./\\\u0000-\u001f\u007f][^/\\\u0000-\u001f\u007f]{0,179}$/;
 /** The most one kept file may have. */
 export const KEEP_MAX_BYTES = 500 * 1024 * 1024;
 /** How long one keeping may take, the copy included. */
@@ -53,8 +52,6 @@ const KEEP_TIME_MS = 10 * 60_000;
 const KEEP_STALL_MS = 20_000;
 /** Once the reader has ended, the rest of its copy must have come within this; a pipe something else holds open ends it. */
 const KEEP_END_GRACE_MS = 5_000;
-/** "<widget>/<name>": a kept file, as the page and removal name it. */
-const KEPT_REF_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}\/[^./\\\u0000-\u001f\u007f][^/\\\u0000-\u001f\u007f]{0,179}$/;
 /** At most this many keepings an hour per widget: those that kept a file, or at least read one. */
 const KEEPS_PER_HOUR = 600;
 /** At most this many keepings of one widget that failed before anything was read, a minute; they touch no other widget. */

@@ -6,10 +6,18 @@
 //
 // No imports but the rules' own: Node runs it as it is in the hub's image and in a workspace's.
 
+import { SECRET_NAME_PATTERN } from './secret-names.ts';
 import { codePoints } from './text.ts';
 
 export const PROJECT_REQUEST_MAX_BYTES = 256 * 1024;
 const PROJECT_REQUEST_LOCK_FILES = ['requirements.lock', 'requirements.txt', 'uv.lock', 'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml'] as const;
+
+/**
+ * The image's users for projects, and so the most projects a workspace holds. Each is a
+ * user, an exec service that runs all the time, a rule of the packet filter and a port of the proxy;
+ * four leave room beside the cases in view (a sync, a converter, a tool).
+ */
+export const PROJECT_SLOTS = 4;
 
 /** A project's name, which is also its schema's in the workspace's database. */
 export const PROJECT_NAME_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
@@ -28,7 +36,6 @@ export function projectNameReserved(name: string): boolean {
   return PROJECT_RESERVED_NAMES.includes(name) || name.startsWith('pg_');
 }
 
-const SECRET = /^[A-Z][A-Z0-9_]{1,63}$/;
 
 /**
  * What no text from a repository shows as it is: Unicode's
@@ -237,7 +244,7 @@ const PROJECT_REQUEST_FIELDS: Readonly<Record<Exclude<keyof RepositoryRequestBod
   fromCommit: pattern(PROJECT_COMMIT_PATTERN, 'a full commit'),
   how: text(210),
   hosts: list(pattern(PROJECT_HOST_PATTERN, 'a host name'), 20),
-  fetchSecret: nullable(object({ name: pattern(SECRET, 'a secret name'), host: pattern(PROJECT_HOST_PATTERN, 'a host name') })),
+  fetchSecret: nullable(object({ name: pattern(SECRET_NAME_PATTERN, 'a secret name'), host: pattern(PROJECT_HOST_PATTERN, 'a host name') })),
   purpose: text(300),
   committedAt: text(40),
   licence: nullable(object({ file: text(100), line: text(160), spdx: text(80) }, ['file', 'line', 'spdx'])),

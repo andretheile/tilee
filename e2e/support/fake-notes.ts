@@ -32,8 +32,8 @@ export class FakeNotes {
     });
   }
 
-  static takes(type: string): boolean {
-    return Notes.TRIGGERS.has(type);
+  takes(type: string): boolean {
+    return Object.hasOwn(this.#notes.kinds, type);
   }
 
   async answer(trigger: { id: string; type: string }): Promise<void> {

@@ -42,7 +42,7 @@
 import { say, type Sentence } from './said.ts';
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { RUN_TOKEN_PREFIX } from './chat.ts';
+import { RUN_TOKEN_PATTERN, RUN_TOKEN_PREFIX } from '@tilee/rules/agent-words';
 import { hashSecret, randomSecret } from './secrets.ts';
 import { isPlainObject } from './validate.ts';
 import {
@@ -68,7 +68,6 @@ const CHECK_TIMEOUT_MS = 30 * 60_000;
 /** How long an ended check is remembered (its id and user only), so that a late report hears `check_ended`. */
 const ENDED_KEEP_MS = 2 * 60 * 60_000;
 const CHECK_ID_PATTERN = /^ck_[A-Za-z0-9_-]{16}$/;
-const RUN_TOKEN_PATTERN = /^br_[A-Za-z0-9_-]{43}$/;
 /** What replaces a `got` or an `expected` that looks like a login (with its code). */
 export const REMOVED = say('check.removed');
 export const REMOVED_TEXT = REMOVED.text;
