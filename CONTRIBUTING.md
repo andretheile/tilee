@@ -32,6 +32,7 @@ Run the checks and the suites your change can reach. None of these talks to a re
 | Command | What it tests | Needs |
 |---|---|---|
 | `pnpm typecheck`, `pnpm runner:typecheck` | Types of the hub, the page, the provisioner and the browser tests; the runner | Node |
+| `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked` | The parts written in Rust ([`docs/rust.md`](docs/rust.md)) | Rust, through `rustup` |
 | `pnpm test` | The hub (vitest), in local and in server mode, and its database across starts | Node |
 | `pnpm runner:test` | The runner, with stand-in CLIs | Node, git, Python 3 |
 | `pnpm provisioner:test` | The provisioner | Node |
@@ -55,15 +56,15 @@ The suites are held on Linux, where the workflow runs them. On macOS a few of th
 
 ### What runs on a pull request
 
-`.github/workflows/test.yml` runs on every pull request and every push to `main` and `dev`, without any secret: the type checks and the build; the suites of the hub, the runner and the provisioner, `pnpm deploy:test`, `pnpm gallery:check`, `pnpm gallery:test` and `pnpm eval:test`; and the browser tests, in three jobs (Playwright's `--shard`, about 8 minutes each) that the check "Browser suite" sums up. After all five checks passed for a push to `dev` or `main`, its job "Deploy to dev" or "Deploy to prod" waits until that stage runs the commit ([`docs/deployments.md`](docs/deployments.md)). It does not run the tests that need Docker (`BOARD_CONTAINER_TEST=1`, `E2E_CONTAINERS=1`), the real runner (`E2E_REAL_RUNNER=1`) or `tools/own-machine-check`: when your change reaches the images, the workspace, the provisioner or the scripts, run those yourself as the table says and say so in the pull request. `.github/workflows/workspace-image.yml` builds the workspace image without agent programs for x86-64 and for arm64 when a change reaches what goes into it; it runs none of its tests. `.github/workflows/release.yml` publishes that image to GitHub's registry for a version tag (`v*`), and by hand.
+`.github/workflows/test.yml` runs on every pull request and every push to `main` and `dev`, without any secret: the type checks and the build; the parts written in Rust; the suites of the hub, the runner and the provisioner, `pnpm deploy:test`, `pnpm gallery:check`, `pnpm gallery:test` and `pnpm eval:test`; and the browser tests, in three jobs (Playwright's `--shard`, about 8 minutes each) that the check "Browser suite" sums up. After all six checks passed for a push to `dev` or `main`, its job "Deploy to dev" or "Deploy to prod" waits until that stage runs the commit ([`docs/deployments.md`](docs/deployments.md)). It does not run the tests that need Docker (`BOARD_CONTAINER_TEST=1`, `E2E_CONTAINERS=1`), the real runner (`E2E_REAL_RUNNER=1`) or `tools/own-machine-check`: when your change reaches the images, the workspace, the provisioner or the scripts, run those yourself as the table says and say so in the pull request.
 
-Two more build an image when something that goes into it changes, for x86-64 and arm64, and publish nothing: `hub-image.yml`, which also starts the hub, and `workspace-image.yml`.
+Two more build an image when something that goes into it changes, for x86-64 and arm64, and publish nothing: `hub-image.yml`, which also starts the hub, and `workspace-image.yml`, for the workspace image without agent programs; neither runs a suite.
+
+Dependabot (`.github/dependabot.yml`) opens pull requests to `dev`, not to `main`, once a week: one for the minor and patch updates of the packages, one for those of the Rust crates, one for those of the actions, and one for each major update; a release has to be several days old before it is offered. It does not watch the base images in `docker/` (it does not read `ARG … _IMAGE=`): those are raised by hand, as [`docker/README.md`](docker/README.md) says. Its pull requests run the same checks as yours, and are read and merged like yours.
 
 ### A release
 
 Raise the version in `package.json` and in the README's status box, bring `dev` into `main`, and make a release on GitHub with the tag `v<version>` on that commit of `main`. `.github/workflows/release.yml` then builds, signs and publishes the images and puts the checksums on the release's page; its last job fetches them as a server does. A version that was published keeps its images: a mistake is corrected with a new version. The workflow can also be started by hand on a branch, to try a change to it: it then publishes only under the commit's name, which no server takes for a release.
-
-Dependabot (`.github/dependabot.yml`) opens pull requests to `dev`, not to `main`, once a week: one for the minor and patch updates of the packages, one for those of the actions, and one for each major update; a release has to be several days old before it is offered. It does not watch the base images in `docker/` (it does not read `ARG … _IMAGE=`): those are raised by hand, as [`docker/README.md`](docker/README.md) says. Its pull requests run the same checks as yours, and are read and merged like yours.
 
 ## Proposing a change
 

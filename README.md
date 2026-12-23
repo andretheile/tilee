@@ -167,6 +167,7 @@ In the page, `board.onData(fn)` reads the tile's data, `board.update(fn)` change
 | [`docker/README.md`](docker/README.md) | Running a server: settings, workspaces, sign-in, mail, updates, backups |
 | [`docs/operator-guide.md`](docs/operator-guide.md) | What a server keeps apart, what an agent can reach, what stays open |
 | [`docs/architecture.md`](docs/architecture.md) | The parts, what talks to what, and where each part lives in the tree |
+| [`docs/rust.md`](docs/rust.md) | The parts of the backend written in Rust, and the rules they follow |
 | [`docs/publishing.md`](docs/publishing.md) | Publishing a tile, its data or a static site from another repository |
 | [`docs/deployments.md`](docs/deployments.md) | Deploying a server from GitHub, branch by branch |
 | [`workspace-template/AGENTS.md`](workspace-template/AGENTS.md) | Building tiles, with chapters in [`manual/`](workspace-template/manual/) |
