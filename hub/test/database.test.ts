@@ -415,7 +415,7 @@ describe('the last answer, and nothing else of the rows', () => {
     // A cache with a budget of its own: the data's limit is not touched.
     const after = (await world.api<StorageResponse>('GET', '/api/me/storage', { as: 'alice' })).body.used;
     expect(after).toBe(before);
-    expect(world.hub.context.store.answerUsage('alice').count).toBe(1);
+    expect((await world.hub.context.store.answerUsage('alice')).count).toBe(1);
 
     // The workspace goes away: the widget gets what it had, said to be old, also a visitor.
     runner.close();
@@ -438,20 +438,20 @@ describe('the last answer, and nothing else of the rows', () => {
     // The query's SQL changes: its old answer is not served, and is gone.
     const changed = { ...RUNS_MANIFEST, queries: { ...RUNS_MANIFEST.queries, weeks: { sql: 'select week, km, runs from weekly where week >= $1', params: ['date'] } } };
     await upload('draft', files(changed));
-    expect(world.hub.context.store.answerUsage('alice').count).toBe(1);
+    expect((await world.hub.context.store.answerUsage('alice')).count).toBe(1);
     await upload('published', files(changed));
-    expect(world.hub.context.store.answerUsage('alice').count).toBe(0);
+    expect((await world.hub.context.store.answerUsage('alice')).count).toBe(0);
     expect((await own('weeks', ['2026-11-01'])).status).toBe(503);
     expect((await world.api<StorageResponse>('GET', '/api/me/storage', { as: 'alice' })).body.used).toBe(before);
   });
 
   it('goes with its widget, and is not kept when the data limit is reached', async () => {
     await asked(() => own('all'));
-    expect(world.hub.context.store.answerUsage('alice').count).toBe(1);
+    expect((await world.hub.context.store.answerUsage('alice')).count).toBe(1);
     const without = boardFiles({ 'widgets/other/index.html': '<p>other</p>', 'widgets/other/widget.json': JSON.stringify({ version: 1, title: 'Other' }) });
     await upload('draft', without);
     await upload('published', without);
-    expect(world.hub.context.store.answerUsage('alice').count).toBe(0);
+    expect((await world.hub.context.store.answerUsage('alice')).count).toBe(0);
   });
 });
 

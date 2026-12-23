@@ -215,8 +215,8 @@ export class TakeWaits {
  * The owner's stored data of a widget, as its JSON text, with its version (its `updatedAt`); null
  * when there is none. The worker reads the JSON: up to 1 MB of it.
  */
-function ownerData(ctx: HubContext, user: string, widget: string): { json: string | null; version: string | null } {
-  const stored = ctx.store.get(user, widget);
+async function ownerData(ctx: HubContext, user: string, widget: string): Promise<{ json: string | null; version: string | null }> {
+  const stored = await ctx.store.get(user, widget);
   return stored ? { json: stored.json, version: stored.updatedAt } : { json: null, version: null };
 }
 
@@ -579,7 +579,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
    * the account has had its judgments. The scan runs in a worker.
    */
   const judged = async (user: string, widget: string, read: ReadCopy): Promise<JudgedCopy | null> => {
-    const scanned = await server.judge.scan(user, read.files, ownerData(ctx, user, widget));
+    const scanned = await server.judge.scan(user, read.files, await ownerData(ctx, user, widget));
     return scanned ? { ...read, problems: orderedProblems([...read.problems, ...scanned]) } : null;
   };
 

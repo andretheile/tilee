@@ -200,7 +200,7 @@ describe('everything else', () => {
     try {
       expect(await (await named.shellApp.request(`${BASE}/api/health`)).json()).toEqual({ ok: true, revision: commit });
     } finally {
-      named.context.store.close();
+      await named.context.store.close();
     }
   });
 

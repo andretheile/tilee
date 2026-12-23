@@ -174,9 +174,10 @@ const sizeOf = (json: string, summary: string | null): number => Buffer.byteLeng
 
 /**
  * Before a write of a tile's data, in its transaction: keeps the contents it replaces as the rule at
- * the top says, and records who writes. Only what a person could want back is read and compared.
+ * the top says, and records who writes. Only what a person could want back is read and compared. Returns
+ * the row of the contents that the new ones replaced, or null when none is kept.
  */
-export function keepBefore(db: DatabaseSync, write: Replacing): void {
+export function keepBefore(db: DatabaseSync, write: Replacing): number | null {
   const { widget, previous, json, updatedAt, by, writer, owner, now, unnamed } = write;
   const at = iso(now);
   const other = writer.person !== null && writer.person !== owner;
@@ -196,7 +197,7 @@ export function keepBefore(db: DatabaseSync, write: Replacing): void {
     return gap >= 0 && gap <= BURST_GAP_MS && all <= BURST_MS;
   })();
 
-  const present = (since: string, change: number | null): void => {
+  const present = (since: string, change: number | null): number | null => {
     db.prepare(
       `INSERT INTO data_writers (widget, updated_at, writer, by_id, other, run, data_version, since, last_at, change_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (widget) DO UPDATE SET updated_at = excluded.updated_at, writer = excluded.writer, by_id = excluded.by_id, other = excluded.other, run = excluded.run,
@@ -204,6 +205,7 @@ export function keepBefore(db: DatabaseSync, write: Replacing): void {
     ).run(widget, updatedAt, writer.kind, by, Number(other), run, writer.dataVersion, since, alone ? null : at, change);
     if (other && by === null && writer.person !== null) unnamed.set(widget, { person: writer.person, run: writer.run });
     else unnamed.delete(widget);
+    return change;
   };
 
   if (!previous) return present(at, null);
@@ -222,7 +224,7 @@ export function keepBefore(db: DatabaseSync, write: Replacing): void {
   if (summary === NOTHING) {
     // Still what was written before; only its time is a new one.
     if (known) db.prepare('UPDATE data_writers SET updated_at = ?, data_version = ? WHERE widget = ?').run(updatedAt, writer.dataVersion ?? known.data_version, widget);
-    return;
+    return null;
   }
   if (bothMachines) return present(at, null);
 
@@ -253,8 +255,9 @@ export function keepBefore(db: DatabaseSync, write: Replacing): void {
       summary,
       previous.json,
     );
-  present(at, Number(lastInsertRowid));
+  const kept = present(at, Number(lastInsertRowid));
   keepWithin(db, widget, now, write.budgetBytes);
+  return kept;
 }
 
 /** The limits: what is too old, more than a tile keeps, and beyond the account's budget goes, the oldest first. */

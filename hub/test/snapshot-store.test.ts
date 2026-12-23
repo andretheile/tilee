@@ -627,7 +627,7 @@ describe('the cache is bounded by what it holds, and an eviction never changes a
     go();
     const answer = await edited;
     expect(answer.status, await answer.clone().text()).toBe(200);
-    expect(JSON.parse(world.hub.context.store.get('ann', 'todo')!.json)).toEqual({ items: ['edited'] });
+    expect(JSON.parse((await world.hub.context.store.get('ann', 'todo'))!.json)).toEqual({ items: ['edited'] });
   });
 });
 

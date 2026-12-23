@@ -844,49 +844,6 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         io.err(`One-time link for "${handle}" to set a new password, valid for ${RESET_TTL_MS / 3_600_000} hours. Earlier links stop working.`);
         return 0;
       }
-      case 'export-account': {
-        // The account's rows as hub.json on standard output; a line
-        // of JSON with its counts on standard error. Tokens only with --with-tokens (an encrypted
-        // archive), the agents' sessions and a sign-in's end only with --with-logins.
-        const flags = new Set(rest.filter((a) => a.startsWith('-')));
-        for (const flag of flags) if (flag !== '--with-tokens' && flag !== '--with-logins') throw new UsageError(`export-account: unknown option "${flag}"`);
-        const handle = singleHandle(rest.filter((a) => !a.startsWith('-')), 'export-account');
-        const store = new DataStore(config.dataDir, { limitBytes: config.dataLimitBytes, now });
-        try {
-          const { archive: rows, checked: archive } = exportAccountArchive(db, store, config.dataDir, handle, { withTokens: flags.has('--with-tokens'), withLogins: flags.has('--with-logins'), now });
-          io.out(JSON.stringify(rows));
-          io.err(
-            JSON.stringify({
-              summary: {
-                handle,
-                accountCreatedAt: archive.account.createdAt,
-                server: archive.server,
-                exportedAt: archive.exportedAt,
-                counts: archiveCounts(archive),
-                secrets: archive.secrets.names.map((n) => n.name),
-                loginsEnded: loginsEnded(archive, now()),
-                kept: keptOnServer(db, handle),
-              },
-            }),
-          );
-          return 0;
-        } finally {
-          store.close();
-        }
-      }
-      case 'archive-target': {
-        // What an account here is, as JSON, for scripts/export-workspace and
-        // scripts/import-workspace to show and judge.
-        const handle = singleHandle(rest, 'archive-target');
-        const store = new DataStore(config.dataDir, { limitBytes: config.dataLimitBytes, now });
-        try {
-          const target = archiveTarget(db, store, config.dataDir, handle);
-          io.out(JSON.stringify({ ...target, hubJsonMaxBytes: hubJsonMaxBytes(target.dataLimitBytes) }));
-          return 0;
-        } finally {
-          store.close();
-        }
-      }
       case 'archive-mac': {
         // This server's MAC of an archive's manifest (its exact bytes on
         // standard input), under a key drawn from the hub's secret for this alone; JSON on standard output.
@@ -951,6 +908,70 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         io.out(`Held the workspace of "${handle}" until ${taken.hold.until}: the hub neither starts nor stops it, gives the provisioner no job for it, and the scripts that would change it refuse.`);
         return 0;
       }
+      default:
+        throw new UsageError(`unknown command "${command}"`);
+    }
+  } catch (error) {
+    if (error instanceof UsageError) {
+      io.err(`${error.message}\n\n${ADMIN_USAGE}`);
+      return 2;
+    }
+    io.err(`Failed: ${(error as Error).message}`);
+    return 1;
+  } finally {
+    db.close();
+  }
+}
+
+/** The commands on an account's archive: they read and write what its tiles hold too, which takes a while. */
+export const ARCHIVE_COMMANDS: readonly string[] = ['export-account', 'archive-target', 'import-account'];
+
+/** Runs one of ARCHIVE_COMMANDS (workspace-archive.ts). Returns the exit code. */
+export async function runArchiveCommand(args: readonly string[], config: HubConfig, io: AdminIo, now: () => number = Date.now): Promise<number> {
+  const [command, ...rest] = args;
+  let db;
+  try {
+    db = openHubDb(config.dataDir);
+  } catch (error) {
+    io.err(`Cannot open the account database in ${config.dataDir}: ${(error as Error).message}`);
+    return 1;
+  }
+  const store = new DataStore(config.dataDir, { limitBytes: config.dataLimitBytes, now });
+  try {
+    switch (command) {
+      case 'export-account': {
+        // The account's rows as hub.json on standard output; a line
+        // of JSON with its counts on standard error. Tokens only with --with-tokens (an encrypted
+        // archive), the agents' sessions and a sign-in's end only with --with-logins.
+        const flags = new Set(rest.filter((a) => a.startsWith('-')));
+        for (const flag of flags) if (flag !== '--with-tokens' && flag !== '--with-logins') throw new UsageError(`export-account: unknown option "${flag}"`);
+        const handle = singleHandle(rest.filter((a) => !a.startsWith('-')), 'export-account');
+        const { archive: rows, checked: archive } = await exportAccountArchive(db, store, config.dataDir, handle, { withTokens: flags.has('--with-tokens'), withLogins: flags.has('--with-logins'), now });
+        io.out(JSON.stringify(rows));
+        io.err(
+          JSON.stringify({
+            summary: {
+              handle,
+              accountCreatedAt: archive.account.createdAt,
+              server: archive.server,
+              exportedAt: archive.exportedAt,
+              counts: archiveCounts(archive),
+              secrets: archive.secrets.names.map((n) => n.name),
+              loginsEnded: loginsEnded(archive, now()),
+              kept: keptOnServer(db, handle),
+            },
+          }),
+        );
+        return 0;
+      }
+      case 'archive-target': {
+        // What an account here is, as JSON, for scripts/export-workspace and
+        // scripts/import-workspace to show and judge.
+        const handle = singleHandle(rest, 'archive-target');
+        const target = await archiveTarget(db, store, config.dataDir, handle);
+        io.out(JSON.stringify({ ...target, hubJsonMaxBytes: hubJsonMaxBytes(target.dataLimitBytes) }));
+        return 0;
+      }
       case 'import-account': {
         // hub.json from standard input, checked as hostile, for
         // one account. With --framed the input is the manifest's exact bytes and this server's MAC of
@@ -989,18 +1010,13 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
           throw new Error('hub.json is not JSON');
         }
         const evidence = { manifest, mac, hubJson: framed ? hubJson : null, openedEncrypted };
-        const store = new DataStore(config.dataDir, { limitBytes: config.dataLimitBytes, now });
-        try {
-          if (checkOnly) {
-            io.out(JSON.stringify(planAccountImport(db, store, config.dataDir, handle, parsed, { replace, evidence }).plan));
-            return 0;
-          }
-          const result = importAccountArchive(db, store, config.dataDir, handle, parsed, { replace, keepSince, now, evidence });
-          io.out(JSON.stringify({ ...result.plan, keptNewer: result.keptNewer }));
+        if (checkOnly) {
+          io.out(JSON.stringify((await planAccountImport(db, store, config.dataDir, handle, parsed, { replace, evidence })).plan));
           return 0;
-        } finally {
-          store.close();
         }
+        const result = await importAccountArchive(db, store, config.dataDir, handle, parsed, { replace, keepSince, now, evidence });
+        io.out(JSON.stringify({ ...result.plan, keptNewer: result.keptNewer }));
+        return 0;
       }
       default:
         throw new UsageError(`unknown command "${command}"`);
@@ -1013,6 +1029,7 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
     io.err(`Failed: ${(error as Error).message}`);
     return 1;
   } finally {
+    await store.close();
     db.close();
   }
 }

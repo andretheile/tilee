@@ -136,7 +136,7 @@ describe('judging a copy has a price one account cannot raise for the others', (
     await setUp();
     for (let i = 0; i < 10; i++) await offer('alice', `w${i}`);
     const { data, text } = hostile();
-    world.hub.context.store.set('alice', 'slow', JSON.stringify(data));
+    await world.hub.context.store.write('alice', 'slow', JSON.stringify(data));
     expect((await upload('alice', 'slow', files({ 'index.html': text.slice(0, 240_000) }))).status).toBe(200);
     // The hash shown without a judgment: the structure alone.
     const shown = judgeCopy(files({ 'index.html': text.slice(0, 240_000) }), [], null, 'slow').shown;
@@ -164,7 +164,7 @@ describe('a take that waits holds nothing large, and an account has one at a tim
     const [trigger] = takeTriggers(runner);
     expect((await world.api('POST', `/api/workspace/triggers/${trigger!.id}/result`, { token: 'bob', body: { ok: true, widget: 'tally' } })).status).toBe(200);
     await waitFor(() => (world.hub.context.server!.takes.waiting('bob').length === 0 ? true : undefined));
-    expect(world.hub.context.store.get('bob', 'tally')).toBeFalsy();
+    expect(await world.hub.context.store.get('bob', 'tally')).toBeFalsy();
     // Once answered, the next take may go.
     expect((await take()).status).toBe(202);
   });

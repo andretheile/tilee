@@ -9,9 +9,10 @@
     "node": ">=22.22"
   },
   "scripts": {
-    "dev": "node --disable-warning=ExperimentalWarning --watch-path=hub/src --watch-preserve-output hub/src/main.ts --dev",
+    "dev": "pnpm native && node --disable-warning=ExperimentalWarning --watch-path=hub/src --watch-preserve-output hub/src/main.ts --dev",
     "dev:init": "node hub/scripts/dev-init.mjs",
     "build": "pnpm --filter @tilee/shell build && pnpm --filter @tilee/hub build",
+    "native": "pnpm --filter @tilee/hub native",
     "start": "node --disable-warning=ExperimentalWarning hub/dist/main.js",
     "hub:admin": "node --disable-warning=ExperimentalWarning hub/src/admin.ts",
     "test": "pnpm --filter @tilee/hub test",

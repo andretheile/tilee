@@ -97,8 +97,8 @@ describe('who may make, revoke and read a push address (refusals first)', () => 
     // Bob's "plan" is his own widget: revoking it touches nothing of Alice's.
     expect((await world.api('DELETE', '/api/widgets/plan/push-address', { as: 'bob' })).status).toBe(200);
     expect((await push(url, '{"day":"Tuesday"}')).status).toBe(204);
-    expect(JSON.parse(world.hub.context.store.get('alice', 'plan')!.json)).toEqual({ day: 'Tuesday' });
-    expect(world.hub.context.store.get('bob', 'plan')).toBeNull();
+    expect(JSON.parse((await world.hub.context.store.get('alice', 'plan'))!.json)).toEqual({ day: 'Tuesday' });
+    expect(await world.hub.context.store.get('bob', 'plan')).toBeNull();
   });
 
   it('only for a widget in the published board that has data of its own', async () => {
@@ -148,7 +148,7 @@ describe('a push (refusals first)', () => {
     const notJson = await push(url, 'day=Monday&token=private-looking-text-123');
     expect(notJson.status).toBe(400);
     expect(await notJson.text()).not.toContain('private-looking-text-123');
-    expect(world.hub.context.store.get('alice', 'plan')).toBeNull();
+    expect(await world.hub.context.store.get('alice', 'plan')).toBeNull();
     // Just under the limit is fine.
     expect((await push(url, JSON.stringify({ text: 'x'.repeat(1024 * 1024 - 20) }))).status).toBe(204);
   });
@@ -164,7 +164,7 @@ describe('a push (refusals first)', () => {
     expect(over.status).toBe(429);
     expect(Number(over.headers.get('retry-after'))).toBeGreaterThan(0);
     expect(over.headers.get('x-robots-tag')).toBe('noindex, nofollow');
-    expect(JSON.parse(world.hub.context.store.get('alice', 'plan')!.json)).toEqual({ n: PUSHES_PER_MINUTE - 1 });
+    expect(JSON.parse((await world.hub.context.store.get('alice', 'plan'))!.json)).toEqual({ n: PUSHES_PER_MINUTE - 1 });
     expect((await push(todo, '{"items":[]}', { from: '198.51.100.33' })).status).toBe(204);
   });
 
@@ -209,8 +209,8 @@ describe('a push (refusals first)', () => {
       if (suffix.startsWith('?')) expect(res.status).toBe(204);
       else expect(res.status, suffix).toBe(404);
     }
-    expect(world.hub.context.store.get('alice', 'todo')).toBeNull();
-    expect(JSON.parse(world.hub.context.store.get('alice', 'plan')!.json)).toEqual({ items: ['planted'] });
+    expect(await world.hub.context.store.get('alice', 'todo')).toBeNull();
+    expect(JSON.parse((await world.hub.context.store.get('alice', 'plan'))!.json)).toEqual({ items: ['planted'] });
     // Not a GET, and nothing else either.
     for (const method of ['GET', 'DELETE', 'PATCH']) {
       const res = await push(url, method === 'GET' ? undefined : '{}', { method });
@@ -247,12 +247,12 @@ describe('a push that works', () => {
     expect(ownerEvent.data).toMatchObject({ name: 'plan', data: { day: 'Monday', run: '10 km' }, by: null });
     const viewerEvent = await viewer.waitFor((e) => e.event === 'shared-data');
     expect(viewerEvent.data).toMatchObject({ ref: '@alice/plan', data: { day: 'Monday', run: '10 km' }, by: null });
-    expect(world.hub.context.store.get('alice', 'plan')).toMatchObject({ by: null });
+    expect(await world.hub.context.store.get('alice', 'plan')).toMatchObject({ by: null });
     // PUT is taken like POST.
     expect((await push(url, '{"day":"Tuesday"}', { method: 'PUT' })).status).toBe(204);
     expect((await world.api('GET', '/api/data/plan', { as: 'alice' })).body).toMatchObject({ data: { day: 'Tuesday' }, by: null });
     const used = (await world.api<PushAddressesResponse>('GET', '/api/push-addresses', { as: 'alice' })).body.widgets.plan!;
-    expect(used.lastUsed).toEqual(world.hub.context.store.get('alice', 'plan')!.updatedAt);
+    expect(used.lastUsed).toEqual((await world.hub.context.store.get('alice', 'plan'))!.updatedAt);
   });
 
   it('is deleted with its widget when the widget leaves the published board, and a new widget of that name does not get it', async () => {

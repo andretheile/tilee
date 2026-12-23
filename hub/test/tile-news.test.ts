@@ -49,9 +49,9 @@ async function change(as: string, data: unknown, { widget = 'todo', looked = fal
   expect(res.status, res.text).toBe(200);
 }
 /** A change by something else than a person in a browser. */
-function changeBy(by: string | null, writer: Partial<DataWriter>, data: unknown, widget = 'todo'): void {
+async function changeBy(by: string | null, writer: Partial<DataWriter>, data: unknown, widget = 'todo'): Promise<void> {
   pass(3 * MINUTE);
-  const written = world.hub.context.store.write('alice', widget, JSON.stringify(data), { by, writer: { kind: 'script', person: by, run: null, dataVersion: 1, ...writer }, allowed: () => true });
+  const written = await world.hub.context.store.write('alice', widget, JSON.stringify(data), { by, writer: { kind: 'script', person: by, run: null, dataVersion: 1, ...writer } });
   expect(written.ok).toBe(true);
 }
 
@@ -131,22 +131,22 @@ describe('what counts', () => {
     await give('mira', 'edit');
     await give('theo', 'edit');
     for (const who of ['alice', 'mira', 'theo']) await visit(who);
-    changeBy(null, { kind: 'script' }, things('1'));
-    changeBy(null, { kind: 'push' }, things('2'));
-    changeBy(null, { kind: 'routine', run: 'run_1', person: 'alice' }, things('3'));
-    changeBy(null, { kind: 'builder', run: 'run_2', person: 'alice' }, things('4'));
-    changeBy(null, { kind: 'unknown' }, things('5'));
+    await changeBy(null, { kind: 'script' }, things('1'));
+    await changeBy(null, { kind: 'push' }, things('2'));
+    await changeBy(null, { kind: 'routine', run: 'run_1', person: 'alice' }, things('3'));
+    await changeBy(null, { kind: 'builder', run: 'run_2', person: 'alice' }, things('4'));
+    await changeBy(null, { kind: 'unknown' }, things('5'));
     for (const who of ['alice', 'mira', 'theo']) expect(await news(who), who).toEqual({ on: true });
 
-    changeBy('mira', { kind: 'assistant', run: 'run_3' }, things('5', '6'));
+    await changeBy('mira', { kind: 'assistant', run: 'run_3' }, things('5', '6'));
     for (const who of ['alice', 'theo']) expect(await line(who), who).toEqual({ by: ['Mira'], others: false, did: 'added', n: 1 });
     expect(await line('mira')).toBeUndefined();
     await look('theo', '@alice/todo');
     // The owner's own assistant is recorded without a name, as `board.by` has it.
-    changeBy(null, { kind: 'assistant', run: 'run_4', person: 'alice' }, things('5', '6', '7'));
+    await changeBy(null, { kind: 'assistant', run: 'run_4', person: 'alice' }, things('5', '6', '7'));
     expect(await line('theo')).toEqual({ by: [], others: true, did: 'added', n: 1 });
     expect(await line('alice')).toEqual({ by: ['Mira'], others: false, did: 'added', n: 1 });
-    changeBy('mira', { kind: 'app' }, things('5', '6', '7', '8'));
+    await changeBy('mira', { kind: 'app' }, things('5', '6', '7', '8'));
     expect(await line('theo')).toEqual({ by: ['Mira'], others: true, did: 'added', n: 2 });
   });
 
@@ -246,7 +246,7 @@ describe('what it tells', () => {
     }
     // Theo's own, which the hub keeps without his name, is not told to him as somebody's.
     expect(await line('theo', 'chores')).toBeUndefined();
-    changeBy(null, { kind: 'assistant', run: 'run_9', person: 'theo' }, things('Sweep', 'Cook', 'Iron'), 'chores');
+    await changeBy(null, { kind: 'assistant', run: 'run_9', person: 'theo' }, things('Sweep', 'Cook', 'Iron'), 'chores');
     expect(await line('theo', 'chores')).toBeUndefined();
     await change('mira', things('Sweep'), { widget: 'chores' });
     expect(await line('theo', 'chores')).toEqual({ by: ['Mira'], others: false, did: 'removed', n: 2 });
@@ -305,8 +305,8 @@ describe('what is no longer kept', () => {
   it('a script between two people hides nothing and is no gap', async () => {
     await give('mira', 'edit');
     await visit('alice');
-    changeBy(null, { kind: 'script' }, things('Milk', 'Rain'));
-    changeBy(null, { kind: 'script' }, things('Milk', 'Sun'));
+    await changeBy(null, { kind: 'script' }, things('Milk', 'Rain'));
+    await changeBy(null, { kind: 'script' }, things('Milk', 'Sun'));
     await change('mira', things('Milk', 'Sun', 'Bread'));
     expect(await line('alice')).toEqual({ by: ['Mira'], others: false, did: 'added', n: 1 });
   });
@@ -376,9 +376,9 @@ describe('what goes with it', () => {
     };
     await remove('zoe');
     expect(looks().map((row) => row.person_id)).toEqual(['alice', 'mira']);
-    const { archive } = exportAccountArchive(server().db, world.hub.context.store, world.dataDir, 'alice', { withTokens: true, withLogins: true });
+    const { archive } = await exportAccountArchive(server().db, world.hub.context.store, world.dataDir, 'alice', { withTokens: true, withLogins: true });
     expect(JSON.stringify(archive)).not.toContain('looked_at');
-    importAccountArchive(server().db, world.hub.context.store, world.dataDir, 'alice', archive, { replace: true });
+    await importAccountArchive(server().db, world.hub.context.store, world.dataDir, 'alice', archive, { replace: true });
     expect(looks()).toEqual([]);
     await publish('alice', { todo: TODO });
     await give('mira', 'edit');

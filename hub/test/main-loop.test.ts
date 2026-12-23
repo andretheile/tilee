@@ -295,7 +295,7 @@ describe('the main loop while the heavy work runs', () => {
     let version = 0;
     // Each judgment with another version of the data, so that none is answered from what was kept.
     const judge = async () => {
-      w.hub.context.store.set('alice', 'slow', JSON.stringify({ list: data, version: ++version }));
+      await w.hub.context.store.write('alice', 'slow', JSON.stringify({ list: data, version: ++version }));
       const res = await w.request('GET', '/api/library/prepared/slow', { as: 'alice' });
       expect(res.status).toBe(200);
       await res.text();
