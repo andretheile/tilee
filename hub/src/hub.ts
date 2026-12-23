@@ -1138,7 +1138,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
           suspensions: () => {
             const marks = server.db
               .prepare(
-                "SELECT (SELECT COUNT(*) FROM users WHERE suspended_at IS NOT NULL) AS n, (SELECT COALESCE(MAX(suspended_at), '') FROM users) AS at, (SELECT COUNT(*) FROM account_deletions) AS d, (SELECT COALESCE(MAX(started_at), '') FROM account_deletions) AS dat",
+                "SELECT (SELECT COUNT(*) FROM users WHERE suspended_at IS NOT NULL) AS n, (SELECT COALESCE(MAX(suspended_at), '') FROM users WHERE suspended_at IS NOT NULL) AS at, (SELECT COUNT(*) FROM account_deletions) AS d, (SELECT COALESCE(MAX(started_at), '') FROM account_deletions) AS dat",
               )
               .get() as { n: number; at: string; d: number; dat: string };
             return `${marks.n} ${marks.at} ${marks.d} ${marks.dat}`;

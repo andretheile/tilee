@@ -1934,6 +1934,34 @@ export const MIGRATIONS: readonly string[] = [
   ) STRICT;
   CREATE INDEX entry_share_people_by_person ON entry_share_people (person_id);
   `,
+  // 76: indexes of the rows that are live, for the statements that run on a timer or for one account.
+  // Those rows are few whatever the server holds, while the tables grow with every account. All but one
+  // are partial: SQLite takes such an index only for a statement that says the same in its own WHERE.
+  // routines_due takes the place of the one on (enabled, next_run), by which SQLite also answered every
+  // question about one account's enabled routines, reading those of all accounts for it.
+  // query-plans.test.ts holds the hub's timers to such indexes.
+  // routines_due: the routines that come due. routines_waiting: those that wait behind another one's run.
+  // chat_runs_running: the runs that go on, by when their runner was last heard. users_suspended: whom an
+  // administrator suspended. sessions_acting: the sessions that act for a page account, for when that
+  // account goes (the foreign key looks them up too). share_log_by_handle: the lines that name a person,
+  // which go with that person's account. workspace_jobs_live: the jobs that go on, and the creates whose
+  // runner has not come yet. ask_sent_by_time: what is older than a day. asks_to_enter: the settled
+  // questions whose change is still to be entered. given_files_to_expire: the chat's files that are still
+  // kept.
+  `
+  DROP INDEX routines_due;
+  CREATE INDEX routines_due ON routines (next_run) WHERE enabled = 1 AND approved = 1 AND next_run IS NOT NULL;
+  CREATE INDEX routines_waiting ON routines (user_id) WHERE waiting_since IS NOT NULL;
+  CREATE INDEX chat_runs_running ON chat_runs (last_event_at) WHERE status = 'running';
+  CREATE INDEX users_suspended ON users (suspended_at) WHERE suspended_at IS NOT NULL;
+  CREATE INDEX sessions_acting ON sessions (acting_as) WHERE acting_as IS NOT NULL;
+  CREATE INDEX share_log_by_handle ON share_log (CASE WHEN json_valid(said) THEN json_extract(said, '$.values.handle') END)
+    WHERE CASE WHEN json_valid(said) THEN json_extract(said, '$.values.handle') END IS NOT NULL;
+  CREATE INDEX workspace_jobs_live ON workspace_jobs (created_at) WHERE state NOT IN ('done', 'failed') OR (state = 'done' AND type = 'create' AND ready_at IS NULL);
+  CREATE INDEX ask_sent_by_time ON ask_sent (at);
+  CREATE INDEX asks_to_enter ON asks (id) WHERE ending = 'settled' AND change IS NOT NULL AND entered IS NULL;
+  CREATE INDEX given_files_to_expire ON given_files (expires_at) WHERE kind = 'chat' AND expired = 0 AND expires_at IS NOT NULL;
+  `,
 ];
 
 /** The schema version this code works with. */
