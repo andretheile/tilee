@@ -288,6 +288,7 @@ function titleOnly(manifest: WidgetManifest): SharedTitle {
  * their own embeds whose host they allowed, in either view, and the embeds of others
  * that they may see (on their board or shared with them), which the check only admits while their
  * owner allows the host. Nothing else, so the policy never lists a host only another account uses.
+ * Every load of the board asks it, so it looks only at the tiles of owners who allow a host.
  */
 export async function boardFrameHosts(ctx: HubContext, user: string): Promise<string[]> {
   const server = ctx.server;
@@ -300,17 +301,18 @@ export async function boardFrameHosts(ctx: HubContext, user: string): Promise<st
       const embed = embedInfo(server, user, widget.manifest);
       if (embed?.allowed) hosts.add(embed.host);
     }
-    for (const widget of allPinnedWidgets(snapshot?.board.pinned ?? [])) if (parseWidgetRef(widget)) refs.add(widget);
+    for (const widget of allPinnedWidgets(snapshot?.board.pinned ?? [])) refs.add(widget);
   }
-  for (const entry of boardNow(ctx, user)) if (parseWidgetRef(entry.widget)) refs.add(entry.widget);
-  const targets = await sharedWithMe(ctx, user);
-  for (const ref of refs) {
-    const parsed = parseWidgetRef(ref);
-    const target = parsed && parsed.owner !== user ? await sharedWidget(ctx, user, parsed.owner, parsed.name) : null;
-    if (target) targets.push(target);
-  }
-  for (const target of targets) {
-    const embed = embedInfo(server, target.owner.id, target.manifest);
+  for (const entry of boardNow(ctx, user)) refs.add(entry.widget);
+  for (const { owner, widget } of server.sharing.sharedWith(user)) refs.add(widgetRef(owner, widget));
+  const others = [...refs].flatMap((ref) => parseWidgetRef(ref) ?? []).filter(({ owner }) => owner !== user);
+  // The check reads the owner's published board, for each tile. An owner who allows no host has no embed
+  // that the check admits, and most owners of what is shared with everyone on the server allow none.
+  const allowing = server.pages.allowingHosts(others.map(({ owner }) => owner));
+  for (const { owner, name } of others) {
+    if (!allowing.has(owner)) continue;
+    const target = await sharedWidget(ctx, user, owner, name);
+    const embed = target && embedInfo(server, owner, target.manifest);
     if (embed?.allowed) hosts.add(embed.host);
   }
   return [...hosts].sort();

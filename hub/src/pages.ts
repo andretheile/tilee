@@ -95,6 +95,12 @@ export class PageStore {
     return Boolean(this.#db.prepare('SELECT 1 FROM embed_hosts WHERE user_id = ? AND host = ?').get(user, host));
   }
 
+  /** Those of `users` who allow at least one host; nobody but its owner sees an embed of any of the others. */
+  allowingHosts(users: readonly string[]): ReadonlySet<string> {
+    const rows = this.#db.prepare('SELECT DISTINCT user_id FROM embed_hosts WHERE user_id IN (SELECT value FROM json_each(?))').all(JSON.stringify(users)) as { user_id: string }[];
+    return new Set(rows.map((r) => r.user_id));
+  }
+
   /** Replaces the list; the caller has checked each host and the count. */
   setEmbedHosts(user: string, hosts: readonly string[]): void {
     transaction(this.#db, () => {
