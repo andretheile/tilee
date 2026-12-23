@@ -401,7 +401,7 @@ describe('the words are the bell’s', () => {
 
   it('every kind of the group Waiting has words and a place, and the group has no kind the list does not name', () => {
     // Told to no device, and so without words for one: nobody's phone rings because somebody wants to show them something.
-    const inTheBellOnly = ['shown-notes'];
+    const inTheBellOnly = ['shown-notes', 'tile-offer'];
     // What notices.ts lists in the group Waiting, read from its source.
     const listed = new Set([...source('../src/notices.ts').matchAll(/add\('waiting',[\s\S]*?kind: '([a-z-]+)'/g)].map((m) => m[1]!));
     expect([...listed].sort()).toEqual([...NOTICE_WAITING_KINDS, ...inTheBellOnly].sort());
