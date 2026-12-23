@@ -72,7 +72,8 @@ export class Person extends Visitor {
     await this.page.getByRole('textbox', { name: /^Your handle/ }).fill(this.handle);
     await this.page.getByLabel('Password').fill(PASSWORD);
     await this.page.getByRole('button', { name: 'Create my board' }).click();
-    await expect(this.page).toHaveURL(`${this.tilee.url}/welcome`);
+    // Another Tilee may be setting up on this computer just then, and the new account is written to its disk.
+    await expect(this.page).toHaveURL(`${this.tilee.url}/welcome`, { timeout: SLOW });
   }
 
   /** From the welcome page to the board: the workspace is ready, and their AI is signed in there. */

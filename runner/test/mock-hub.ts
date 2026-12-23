@@ -668,7 +668,7 @@ export interface GivenRecord {
 /** One widget someone shares with the user (`GET /api/workspace/shared-with-me`). */
 export interface SharedWidget {
   ref: string;
-  owner: { id: string; name: string };
+  owner: { handle: string; name: string };
   name: string;
   manifest: Record<string, unknown>;
   revision: string;
@@ -3284,7 +3284,7 @@ export class MockHub {
         for (const r of user.routines) r.nextRun = r.enabled ? this.nextRunOf(user, r, Date.now()) : null;
         this.pushEvent(user, 'routines', {});
       }
-      this.json(res, 200, { user: { id: user.id, name: user.id, timezone: user.timezone } });
+      this.json(res, 200, { user: { handle: user.id, name: user.id, timezone: user.timezone } });
       return true;
     }
 

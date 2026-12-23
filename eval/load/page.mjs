@@ -190,7 +190,7 @@ export class StandInPage {
     const shared = this.options.account.sharedWithMe;
     if (!shared) return;
     const list = await this.call('page.shared-list', 'GET', '/api/shared');
-    const tile = list?.widgets?.find((w) => w.owner?.id === shared.owner && w.name === shared.widget);
+    const tile = list?.widgets?.find((w) => w.owner?.handle === shared.owner && w.name === shared.widget);
     if (tile?.url) await this.recorder.time('page.tile-doc', () => this.hub.text(tile.url));
     const route = `/api/shared/${shared.owner}/${shared.widget}/data`;
     const entry = await this.call('page.shared-data', 'GET', route);
