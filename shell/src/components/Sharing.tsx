@@ -2,6 +2,7 @@
 // owner, one shared widget on its own, and the user's lists with the lists they are on and the log
 // of their audience changes.
 
+import { useAction } from '../action.ts';
 import { BarOrnament } from './Ornament.tsx';
 import { MarkNotice } from './People.tsx';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
@@ -278,27 +279,6 @@ interface ListsProps {
   client: BoardClient;
 }
 
-/** Runs an action with a busy flag and an error message, in the page's language as it is now. */
-function useAction() {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [failed, setFailed] = useState<{ error: unknown } | null>(null);
-  const clear = useCallback(() => setFailed(null), []);
-  const run = async (key: string, action: () => Promise<unknown>): Promise<boolean> => {
-    setBusy(key);
-    setFailed(null);
-    try {
-      await action();
-      return true;
-    } catch (failure) {
-      setFailed({ error: failure });
-      return false;
-    } finally {
-      setBusy(null);
-    }
-  };
-  return { busy, error: failed ? messageFor(failed.error) : null, run, clear };
-}
-
 export function ListsView({ board, tokens, state, client }: ListsProps) {
   const title = t('Your lists');
   useEffect(() => {
@@ -352,7 +332,7 @@ export function ListsView({ board, tokens, state, client }: ListsProps) {
 
 function CreateList({ client, full }: { client: BoardClient; full: boolean }) {
   const [name, setName] = useState('');
-  const { busy, error, run, clear } = useAction();
+  const { busy, error, run, clear } = useAction(messageFor);
   useEffect(() => clear(), [name, clear]);
   return (
     <form
@@ -360,7 +340,7 @@ function CreateList({ client, full }: { client: BoardClient; full: boolean }) {
       onSubmit={(event) => {
         event.preventDefault();
         if (!name.trim()) return;
-        void run('create', () => client.createList(name.trim())).then((ok) => ok && setName(''));
+        void run(() => client.createList(name.trim()), 'create').then((ok) => ok && setName(''));
       }}
     >
       <input
@@ -389,7 +369,7 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [handle, setHandle] = useState('');
-  const { busy, error, run, clear } = useAction();
+  const { busy, error, run, clear } = useAction(messageFor);
   useEffect(() => clear(), [handle, renaming, clear]);
   const widgets = Object.entries(shares?.widgets ?? {})
     .filter(([, audience]) => audience.lists.some((l) => l.id === list.id))
@@ -404,7 +384,7 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
             className="list-rename"
             onSubmit={(event) => {
               event.preventDefault();
-              void run('rename', () => client.renameList(list.id, renaming.trim())).then((ok) => ok && setRenaming(null));
+              void run(() => client.renameList(list.id, renaming.trim()), 'rename').then((ok) => ok && setRenaming(null));
             }}
           >
             <input
@@ -464,7 +444,7 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
               : t('Delete “{name}”? Nothing is shared with it.', { name: list.name })}
           </p>
           <div className="confirm-actions">
-            <button type="button" className="button button-danger" disabled={busy !== null} onClick={() => void run('delete', () => client.deleteList(list.id))}>
+            <button type="button" className="button button-danger" disabled={busy !== null} onClick={() => void run(() => client.deleteList(list.id), 'delete')}>
               {busy === 'delete' && <SpinnerIcon size={13} />}
               {t('Delete list')}
             </button>
@@ -492,7 +472,7 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
                 aria-label={t('Remove {person} from {list}', { person: member.name, list: list.name })}
                 title={t('Remove from the list')}
                 disabled={busy !== null}
-                onClick={() => void run(`remove:${member.id}`, () => client.removeMember(list.id, member.id))}
+                onClick={() => void run(() => client.removeMember(list.id, member.id), `remove:${member.id}`)}
               >
                 {busy === `remove:${member.id}` ? <SpinnerIcon size={12} /> : <CloseIcon size={12} />}
               </button>
@@ -506,7 +486,7 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
         onSubmit={(event) => {
           event.preventDefault();
           if (!handle.trim()) return;
-          void run('add', () => client.addMember(list.id, handle)).then((ok) => ok && setHandle(''));
+          void run(() => client.addMember(list.id, handle), 'add').then((ok) => ok && setHandle(''));
         }}
       >
         <input
@@ -537,7 +517,7 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
 function MemberOfRow({ way, me, client }: { way: MemberOf; me: string; client: BoardClient }) {
   const { id, owner, tiles } = way;
   const [confirming, setConfirming] = useState(false);
-  const { busy, error, run } = useAction();
+  const { busy, error, run } = useAction(messageFor);
   const what = tiles.length > 0 ? joinAnd(tiles.map((tile) => t('“{title}”', { title: tile.title }))) : t('No tile now');
   return (
     <li className="row" data-owner={owner.id} data-list-id={id ?? undefined}>
@@ -552,7 +532,7 @@ function MemberOfRow({ way, me, client }: { way: MemberOf; me: string; client: B
       </span>
       {confirming ? (
         <span className="row-actions">
-          <button type="button" className="button button-small button-danger" disabled={busy !== null} onClick={() => void run('leave', () => (id === null ? client.leaveOwner(owner.id) : client.removeMember(id, me)))}>
+          <button type="button" className="button button-small button-danger" disabled={busy !== null} onClick={() => void run(() => (id === null ? client.leaveOwner(owner.id) : client.removeMember(id, me)), 'leave')}>
             {busy && <SpinnerIcon size={12} />}
             {t('Leave')}
           </button>

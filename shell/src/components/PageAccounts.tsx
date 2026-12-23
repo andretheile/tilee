@@ -6,7 +6,8 @@
 
 import { useEffect, useState } from 'react';
 import type { AccountUser, PageAccount } from '@tilee/hub/shared';
-import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
+import { useAction, type Action } from '../action.ts';
+import type { BoardClient, ClientState } from '../client.ts';
 import { t, tx } from '../i18n/index.ts';
 import { FlagIcon, PlusIcon, SpinnerIcon, SwitchIcon, TrashIcon } from './icons.tsx';
 import { DeletePageAccount } from './DeleteAccount.tsx';
@@ -48,28 +49,13 @@ export function ActingBanner({ state, client }: { state: ClientState; client: Bo
 export function PageAccountsPanel({ state, client }: { state: ClientState; client: BoardClient }) {
   const [handle, setHandle] = useState('');
   const [name, setName] = useState('');
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useAction();
   const data = state.pageAccounts;
   const me = state.actor ?? state.me;
 
   useEffect(() => {
     void client.loadPageAccounts();
   }, [client]);
-
-  const run = async (key: string, action: () => Promise<unknown>): Promise<boolean> => {
-    setBusy(key);
-    setError(null);
-    try {
-      await action();
-      return true;
-    } catch (failure) {
-      setError(errorSentence(failure));
-      return false;
-    } finally {
-      setBusy(null);
-    }
-  };
 
   const full = data !== null && data.accounts.length >= data.max;
   const canCreate = HANDLE.test(handle) && name.trim().length > 0 && !full;
@@ -103,7 +89,7 @@ export function PageAccountsPanel({ state, client }: { state: ClientState; clien
           onSubmit={(event) => {
             event.preventDefault();
             if (!canCreate) return;
-            void run('create', () => client.createPageAccount(handle, name.trim())).then((ok) => {
+            void run(() => client.createPageAccount(handle, name.trim()), 'create').then((ok) => {
               if (ok) {
                 setHandle('');
                 setName('');
@@ -160,7 +146,7 @@ interface CardProps {
   acting: boolean;
   deletable: boolean;
   busy: string | null;
-  run: (key: string, action: () => Promise<unknown>) => Promise<boolean>;
+  run: Action['run'];
   client: BoardClient;
 }
 
@@ -182,7 +168,7 @@ function PageAccountCard({ account, me, acting, deletable, busy, run, client }: 
         {acting ? (
           <span className="page-account-open">{t('Open now')}</span>
         ) : (
-          <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void run(`switch:${account.id}`, () => client.actAs(account.id))}>
+          <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void run(() => client.actAs(account.id), `switch:${account.id}`)}>
             {busy === `switch:${account.id}` ? <SpinnerIcon size={12} /> : <SwitchIcon size={12} />}
             {t('Switch to {name}', { name: account.name })}
           </button>
@@ -203,10 +189,10 @@ function PageAccountCard({ account, me, acting, deletable, busy, run, client }: 
                 aria-label={t('Remove {name} from managing {account}', { name: m.name, account: account.name })}
                 disabled={busy !== null}
                 onClick={() =>
-                  void run(`remove:${account.id}:${m.id}`, async () => {
+                  void run(async () => {
                     const what = await client.removePageManager(account.id, m.id);
                     setRemoved({ name: m.name, ...what });
-                  })
+                  }, `remove:${account.id}:${m.id}`)
                 }
               >
                 <TrashIcon size={11} />
@@ -233,7 +219,7 @@ function PageAccountCard({ account, me, acting, deletable, busy, run, client }: 
         onSubmit={(event) => {
           event.preventDefault();
           if (!manager.trim()) return;
-          void run(`add:${account.id}`, () => client.addPageManager(account.id, manager)).then((ok) => ok && setManager(''));
+          void run(() => client.addPageManager(account.id, manager), `add:${account.id}`).then((ok) => ok && setManager(''));
         }}
       >
         <input
