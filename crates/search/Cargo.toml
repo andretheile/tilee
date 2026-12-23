@@ -1,0 +1,12 @@
+[package]
+name = "tilee-search"
+description = "Finds what answers a request by meaning: compares vectors"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

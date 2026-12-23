@@ -5,7 +5,6 @@
 
 import { performance } from 'node:perf_hooks';
 import { parentPort } from 'node:worker_threads';
-import { dot, median } from './embed.ts';
 import { prepareWidget } from './embed-text.ts';
 import { scanCopy } from './library-check.ts';
 import type { BoardView, LibraryFile } from './shared/types.ts';
@@ -16,62 +15,6 @@ import { checkPublishedWidgetFile } from './publish-check.ts';
 import { compressBytes, type ContentEncoding } from './compress.ts';
 import { galleryTask, type GalleryTask } from './gallery-idea.ts';
 import { scanFetched, type CodeHost } from './tile-library-rules.ts';
-import { zipPart, type ZipEntry } from './zip.ts';
-
-/** The vectors of a search, each row 768 numbers, and which widget or entry each row belongs to. */
-export interface VectorRows {
-  vectors: Float32Array;
-  /** For each row, the index of its widget or entry; a widget with several parts has several rows. */
-  group: Int32Array;
-  groups: number;
-}
-
-export interface SearchTask {
-  query: Float32Array;
-  own: VectorRows;
-  library: VectorRows;
-  /** The fixed reference set's vectors (embed-reference.ts). */
-  reference: Float32Array;
-  floor: number;
-  margin: number;
-}
-
-export interface SearchResult {
-  /** The median of the request's cosines with the reference set: "the rest" of the rule. */
-  rest: number;
-  /** Per own widget its best part's cosine (-Infinity for one without a row). */
-  own: Float64Array;
-  /** The entries and starters that match by the rule, with their best score. */
-  library: [number, number][];
-}
-
-const DIM = 768;
-
-/** Per group the best cosine of its rows with the request. */
-function best(query: Float32Array, rows: VectorRows): Float64Array {
-  const out = new Float64Array(rows.groups).fill(-Infinity);
-  const count = Math.floor(rows.vectors.length / DIM);
-  for (let r = 0; r < count; r++) {
-    const g = rows.group[r]!;
-    const score = dot(query, rows.vectors.subarray(r * DIM, (r + 1) * DIM));
-    if (score > out[g]!) out[g] = score;
-  }
-  return out;
-}
-
-function search(task: SearchTask): SearchResult {
-  const reference: number[] = [];
-  for (let r = 0; r * DIM < task.reference.length; r++) reference.push(dot(task.query, task.reference.subarray(r * DIM, (r + 1) * DIM)));
-  const rest = median(reference);
-  const own = best(task.query, task.own);
-  const scores = best(task.query, task.library);
-  const library: [number, number][] = [];
-  for (let g = 0; g < scores.length; g++) {
-    const score = scores[g]!;
-    if (score >= task.floor && score - rest >= task.margin) library.push([g, score]);
-  }
-  return { rest, own, library };
-}
 
 type Handler = (payload: never) => unknown;
 
@@ -88,7 +31,6 @@ const handlers: Record<string, Handler> = {
     }
     return scanCopy(payload.files, data);
   },
-  search: (payload: SearchTask) => search(payload),
   prepare: (payload: { name: string; title: unknown; description: unknown; html: string | null }) =>
     prepareWidget(payload.name, { title: payload.title, description: payload.description }, payload.html),
   snapshot: (payload: { body: Uint8Array; view: BoardView }) => checkSnapshotUpload(payload.body, payload.view),
@@ -108,8 +50,6 @@ const handlers: Record<string, Handler> = {
   gallery: (payload: GalleryTask) => galleryTask(payload),
   // A file of a tile's library that the hub fetched, hashed and read for its parts.
   library: (payload: { bytes: Uint8Array; path: string; host: CodeHost }) => scanFetched(payload),
-  // A part of a person's download of their tiles, its files deflated into zip records.
-  archive: (payload: { entries: ZipEntry[]; offset: number; stamp: { time: number; date: number } }) => zipPart(payload.entries, payload.offset, payload.stamp),
 };
 
 /** One task, by its kind: what the pool sends a worker, and what a pool that runs on the main loop (tests) calls itself. */

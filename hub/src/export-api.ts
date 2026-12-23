@@ -6,8 +6,8 @@
 // The first is a session's, with the page's Origin (auth.ts refuses a workspace's and a run's token,
 // and a session's request without the Origin), for the account it acts for: a page account's board
 // while it acts for one. The second is the runner's, with the workspace token, and only while the hub
-// waits for that id. What the person gets is made beside the main loop (the workers' `archive`
-// kind) and sent as it is made, as a download no browser shows and nobody keeps.
+// waits for that id. What the person gets is made beside the main loop (crates/zip) and sent
+// as it is made, as a download no browser shows and nobody keeps.
 
 import type { Hono } from 'hono';
 import { z } from 'zod';
@@ -25,16 +25,17 @@ import {
   unpackableNames,
   type ExportLeft,
   type ExportSource,
+  type TileExports,
   type UnreachableReason,
 } from './export.ts';
+import { native, type ArchiveFile } from './native.ts';
 import { isHubNativeBoard } from './hub-board.ts';
 import { apiError, readBody, bodyMax } from './http.ts';
 import { RUNNER_ARRIVING_RETRY_MS } from './runner-uploads.ts';
-import { dosDay, zipEnd, type ZipEntry, type ZipPart } from './zip.ts';
 
 /** The runner's body: the line that names the files, and the files. */
 const EXPORT_BODY_MAX_BYTES = EXPORT_HEADER_MAX_BYTES + EXPORT_FILES_MAX_BYTES + 1;
-/** One task of the workers' `archive` kind takes files of about this many bytes. */
+/** A part of an archive takes files of about this many bytes. */
 const PART_BYTES = 8 * 1024 * 1024;
 const BUSY_RETRY_S = 10;
 /** The archive is handed to the reader in slices of this size, so that the rate it reads at is known. */
@@ -187,10 +188,10 @@ export function registerExportRoutes(app: Hono<Env>, ctx: HubContext): void {
           executable: false,
         })),
       ];
-      const parts = archiveParts(ctx, items, name, dosDay(day), (work) => exports.make(work));
+      const parts = archiveParts(items, name, day, exports);
       // Its time in all comes from its size.
       const sendMs = exportSendMs(exports.bounds, archiveBytesAtMost(name, items, Buffer.byteLength(readme) + filesBytes + dataBytes));
-      // The first part before the answer, so that a refusal of the workers is still a refusal.
+      // The first part before the answer, so that a failure there is still told as one.
       const first = await parts.next();
       const bounds = exports.bounds;
       const still = c.get('stillAuthorized');
@@ -371,32 +372,19 @@ async function readWithin(request: Request, max: number, ms: number): Promise<Ui
 }
 
 /**
- * The archive in parts, each made by a worker: the records of about 8 MB of files at a
- * time, under the top folder `name`, then the central directory and its end. A tile's data that went
- * meanwhile is left out.
+ * The archive in parts: the records of about 8 MB of files at a time, under the top folder `name`, then
+ * its directory. A tile's data that went meanwhile is left out.
  */
-async function* archiveParts(
-  ctx: HubContext,
-  items: readonly Item[],
-  name: string,
-  stamp: { time: number; date: number },
-  make: (work: () => Promise<ZipPart>) => Promise<ZipPart>,
-): AsyncGenerator<Uint8Array> {
-  let offset = 0;
-  let count = 0;
-  const centrals: Uint8Array[] = [];
-  let batch: ZipEntry[] = [];
+async function* archiveParts(items: readonly Item[], name: string, day: string, exports: TileExports): AsyncGenerator<Uint8Array> {
+  const archive = new native.Archive(day);
+  let batch: ArchiveFile[] = [];
   let batchBytes = 0;
+  // One of the hub's places for parts, held only while the part is made.
   const flush = async (): Promise<Uint8Array> => {
-    // One of the hub's places for parts, held only while the worker makes it.
-    const entries = batch;
-    const part = await make(() => ctx.workers.run<ZipPart>('archive', { entries, offset, stamp }));
-    offset += part.records.byteLength;
-    count += part.count;
-    centrals.push(part.central);
+    const part = await exports.make(() => archive.part(batch));
     batch = [];
     batchBytes = 0;
-    return part.records;
+    return part;
   };
   for (const item of items) {
     const bytes = await item.read();
@@ -408,7 +396,6 @@ async function* archiveParts(
     else await new Promise((resolve) => setImmediate(resolve));
   }
   if (batch.length > 0) yield await flush();
-  const central = Buffer.concat(centrals);
-  yield new Uint8Array(Buffer.concat([central, zipEnd(count, central.byteLength, offset)]));
+  yield archive.end();
 }
 

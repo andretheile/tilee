@@ -16,13 +16,12 @@
 //
 // Nothing of a widget's text or of a request is logged, and no vector leaves the hub.
 
-import os from 'node:os';
 import type { DatabaseSync } from 'node:sqlite';
 import { documentText, PREPARATION_VERSION, type PreparedWidget } from './embed-text.ts';
 import { referenceDocuments } from './embed-reference.ts';
 import type { LoadedSnapshot, SnapshotStore } from './snapshots.ts';
+import { native, type NativeFound, type NativeVectors } from './native.ts';
 import { transaction } from './sqlite-db.ts';
-import type { SearchResult, SearchTask, VectorRows } from './worker.ts';
 import { BusyError, TaskError, type HubWorkers } from './workers.ts';
 import type { WidgetSnapshot } from './workspace.ts';
 import { ENTRY_ID_PATTERN } from './shared/types.ts';
@@ -146,12 +145,6 @@ function normalized(v: Float32Array): Float32Array {
   return v;
 }
 
-export function dot(a: Float32Array, b: Float32Array): number {
-  let sum = 0;
-  for (let i = 0; i < a.length; i++) sum += a[i]! * b[i]!;
-  return sum;
-}
-
 /** 768 32-bit floats, little-endian. */
 function vectorBlob(v: Float32Array): Uint8Array {
   const out = new Uint8Array(v.length * 4);
@@ -200,35 +193,12 @@ interface EmbedIndexOptions {
   timers?: boolean;
   /** The library's entries and starters; none without it. */
   library?: LibrarySource;
-  /** Where a widget's text is prepared and a search compared, beside the main loop. */
+  /** Where a widget's text is prepared, beside the main loop. */
   workers: HubWorkers;
 }
 
-/** The vectors of the library's entries and starters of one model, in one buffer the workers share. */
-interface LibraryMatrix {
-  model: string;
-  /** The entry or starter of each group. */
-  ids: string[];
-  rows: VectorRows;
-}
-
-/** Rows of `library_vectors` read at a time when the matrix is made, so that the main loop answers others in between. */
-const MATRIX_CHUNK = 256;
-const LITTLE_ENDIAN = os.endianness() === 'LE';
-
-/** A vector as stored (768 32-bit floats, little-endian) into `out` at row `row`; false when it is not one. */
-function copyVector(blob: Uint8Array, out: Float32Array, row: number): boolean {
-  if (blob.byteLength !== EMBED_DIM * 4) return false;
-  if (LITTLE_ENDIAN) {
-    new Uint8Array(out.buffer, out.byteOffset + row * EMBED_DIM * 4, EMBED_DIM * 4).set(blob);
-  } else {
-    const view = new DataView(blob.buffer, blob.byteOffset, blob.byteLength);
-    for (let i = 0; i < EMBED_DIM; i++) out[row * EMBED_DIM + i] = view.getFloat32(i * 4, true);
-  }
-  return true;
-}
-
-const NO_ROWS: VectorRows = { vectors: new Float32Array(0), group: new Int32Array(0), groups: 0 };
+/** Rows of `library_vectors` read at a time, so that the main loop answers others in between. */
+const ENTRIES_CHUNK = 256;
 
 /** What the index remembers of one text, so that none is prepared, or sent to the service, again in vain. */
 interface Remembered {
@@ -297,12 +267,12 @@ export class EmbedIndex {
   #model: string | null = null;
   /** Whether the service answered the last round. */
   #ready = false;
-  /** The reference set's vectors for the current model (embed-reference.ts), in one buffer the workers share. */
-  #reference: Float32Array | null = null;
-  /** The library's vectors of the current model, for the searches (compared in a worker); null until a round made it. */
-  #matrix: LibraryMatrix | null = null;
-  /** The library's vectors changed since the matrix was made: a search goes by words until the round made it again. */
-  #matrixStale = true;
+  /** The reference set's vectors for the current model (embed-reference.ts). */
+  #reference: NativeVectors | null = null;
+  /** The library's entries and starters, with their vectors of one model, for the searches; null until a round read them. */
+  #entries: { model: string; vectors: NativeVectors } | null = null;
+  /** The library's vectors changed since they were read: a search goes by words until a round read them again. */
+  #entriesStale = true;
   readonly #workers: HubWorkers;
   /**
    * Accounts whose published widgets must be compared with their vectors, in the order marked, each
@@ -468,8 +438,8 @@ export class EmbedIndex {
     const known = this.#model !== null;
     this.#model = model;
     this.#reference = null;
-    this.#matrix = null;
-    this.#matrixStale = true;
+    this.#entries = null;
+    this.#entriesStale = true;
     for (const slot of this.#slots.all()) slot.current = undefined;
     if (known) for (const user of this.#users()) this.#mark(user);
   }
@@ -485,9 +455,9 @@ export class EmbedIndex {
       }
       vectors.push(...answer.vectors);
     }
-    const packed = new Float32Array(new SharedArrayBuffer(vectors.length * EMBED_DIM * 4));
-    vectors.forEach((v, i) => packed.set(v, i * EMBED_DIM));
-    this.#reference = packed;
+    const reference = new native.Vectors();
+    vectors.forEach((v, i) => reference.add(String(i), vectorBlob(v)));
+    this.#reference = reference;
   }
 
   /**
@@ -615,7 +585,7 @@ export class EmbedIndex {
       const slot = slotKey(row.entry_id, row.lang);
       if (!wanted.has(slot)) {
         this.#db.prepare('DELETE FROM library_vectors WHERE entry_id = ? AND lang = ?').run(row.entry_id, row.lang);
-        this.#matrixStale = true;
+        this.#entriesStale = true;
       } else stored.set(slot, { hash: row.text_hash, model: row.model });
     }
     // What the index keeps in memory of a slot that is gone, goes too.
@@ -683,62 +653,36 @@ export class EmbedIndex {
           // A person's entry's vector is linked to the entry, and goes with it and with its account;
           // a starter's and a gallery idea's are nobody's.
           .run(id, lang, prepared.hash, target, vectorBlob(vector), new Date(this.#now()).toISOString(), ENTRY_ID_PATTERN.test(id) ? id : null);
-        this.#matrixStale = true;
+        this.#entriesStale = true;
         slot.current = key;
       } catch (error) {
         this.#log(`embed.store-failed library ${(error as Error).name}`);
       }
     }
     if (this.#closed) return;
-    if (this.#matrixStale || this.#matrix?.model !== target) await this.#loadMatrix(target);
+    if (this.#entriesStale || this.#entries?.model !== target) await this.#readEntries(target);
   }
 
   /**
-   * The library's vectors of `model` into one buffer the workers share, read in pieces
-   * so that the main loop answers others in between; a search compares a request with all of them
-   * in a worker, and the main loop reads none of them for it.
+   * Reads the library's vectors of `model` for the searches, in pieces so that the main loop answers
+   * others in between; a search compares a request with all of them, and the main loop reads none for it.
    */
-  async #loadMatrix(model: string): Promise<void> {
-    this.#matrixStale = false;
-    const count = (this.#db.prepare('SELECT COUNT(*) AS n FROM library_vectors WHERE model = ?').get(model) as { n: number }).n;
-    let capacity = Math.max(1, count);
-    let vectors = new Float32Array(new SharedArrayBuffer(capacity * EMBED_DIM * 4));
-    let group = new Int32Array(new SharedArrayBuffer(capacity * 4));
-    const ids: string[] = [];
-    const index = new Map<string, number>();
-    let rows = 0;
+  async #readEntries(model: string): Promise<void> {
+    this.#entriesStale = false;
+    const vectors = new native.Vectors();
     let after: [string, string] = ['', ''];
     const next = this.#db.prepare(
       'SELECT entry_id, lang, vector FROM library_vectors WHERE model = ? AND (entry_id > ? OR (entry_id = ? AND lang > ?)) ORDER BY entry_id, lang LIMIT ?',
     );
     for (;;) {
-      const chunk = next.all(model, after[0], after[0], after[1], MATRIX_CHUNK) as { entry_id: string; lang: string; vector: Uint8Array }[];
-      for (const row of chunk) {
-        if (rows === capacity) {
-          // Stored meanwhile: the buffer grows.
-          capacity *= 2;
-          const more = new Float32Array(new SharedArrayBuffer(capacity * EMBED_DIM * 4));
-          more.set(vectors);
-          vectors = more;
-          const moreGroup = new Int32Array(new SharedArrayBuffer(capacity * 4));
-          moreGroup.set(group);
-          group = moreGroup;
-        }
-        if (!copyVector(row.vector, vectors, rows)) continue;
-        let g = index.get(row.entry_id);
-        if (g === undefined) {
-          g = ids.length;
-          ids.push(row.entry_id);
-          index.set(row.entry_id, g);
-        }
-        group[rows++] = g;
-      }
-      if (chunk.length < MATRIX_CHUNK || this.#closed) break;
+      const chunk = next.all(model, after[0], after[0], after[1], ENTRIES_CHUNK) as { entry_id: string; lang: string; vector: Uint8Array }[];
+      for (const row of chunk) vectors.add(row.entry_id, row.vector);
+      if (chunk.length < ENTRIES_CHUNK || this.#closed) break;
       const last = chunk[chunk.length - 1]!;
       after = [last.entry_id, last.lang];
       await new Promise((resolve) => setImmediate(resolve));
     }
-    this.#matrix = { model, ids, rows: { vectors: vectors.subarray(0, rows * EMBED_DIM), group: group.subarray(0, rows), groups: ids.length } };
+    this.#entries = { model, vectors };
   }
 
   /**
@@ -750,8 +694,8 @@ export class EmbedIndex {
     const model = this.#model;
     const ready =
       model !== null &&
-      !this.#matrixStale &&
-      this.#matrix?.model === indexModel(model) &&
+      !this.#entriesStale &&
+      this.#entries?.model === indexModel(model) &&
       this.#library.slots().every((s) => this.#slots.known(s.id, s.lang).current === s.key);
     if (!ready && !this.#working) this.#schedule(0);
     return ready;
@@ -764,54 +708,29 @@ export class EmbedIndex {
   }
 
   /** The asker's own vectors of `model`, read for one search: at most 200 widgets of up to 4 parts. */
-  #ownRows(user: string, model: string): { names: string[]; rows: VectorRows } {
-    const found = this.#db.prepare('SELECT widget, vector FROM widget_vectors WHERE user_id = ? AND model = ?').all(user, model) as unknown as { widget: string; vector: Uint8Array }[];
-    const vectors = new Float32Array(found.length * EMBED_DIM);
-    const group = new Int32Array(found.length);
-    const names: string[] = [];
-    const index = new Map<string, number>();
-    let rows = 0;
-    for (const row of found) {
-      if (!copyVector(row.vector, vectors, rows)) continue;
-      let g = index.get(row.widget);
-      if (g === undefined) {
-        g = names.length;
-        names.push(row.widget);
-        index.set(row.widget, g);
-      }
-      group[rows++] = g;
-    }
-    return { names, rows: { vectors: vectors.subarray(0, rows * EMBED_DIM), group: group.subarray(0, rows), groups: names.length } };
+  #ownVectors(user: string, model: string): NativeVectors {
+    const vectors = new native.Vectors();
+    const rows = this.#db.prepare('SELECT widget, vector FROM widget_vectors WHERE user_id = ? AND model = ?').all(user, model) as { widget: string; vector: Uint8Array }[];
+    for (const row of rows) vectors.add(row.widget, row.vector);
+    return vectors;
   }
 
   /**
    * Compares a search request with the asker's own vectors (when `withOwn`) and with the library's,
-   * by the rule for a match (MatchRule), in a worker: every own widget's score (of its best part),
-   * the entries and starters that match (of their better language), and the rest the rule measures
-   * against. Null before the reference set is embedded. Rejects with BusyError when the workers have
-   * too many searches waiting.
+   * by the rule for a match (MatchRule), beside the main loop: every own widget's score (of its best
+   * part), the entries and starters that match (of their better language), and the rest the rule
+   * measures against. Null before the reference set is embedded.
    */
   async compare(user: string, query: Float32Array, withOwn: boolean, rule: MatchRule): Promise<{ own: Map<string, number>; library: Map<string, number>; rest: number } | null> {
     const model = this.#model;
     const reference = this.#reference;
     if (!model || !reference) return null;
     const target = indexModel(model);
-    const own = withOwn ? this.#ownRows(user, target) : { names: [] as string[], rows: NO_ROWS };
-    const matrix = this.#matrix?.model === target ? this.#matrix : null;
-    const task: SearchTask = { query, own: own.rows, library: matrix?.rows ?? NO_ROWS, reference, floor: rule.floor, margin: rule.margin };
-    // The own vectors were read for this search alone: they move to the worker rather than being copied.
-    const result = await this.#workers.run<SearchResult>('search', task, withOwn ? [own.rows.vectors.buffer as ArrayBuffer, own.rows.group.buffer as ArrayBuffer] : []);
-    const ownScores = new Map<string, number>();
-    own.names.forEach((name, g) => {
-      const score = result.own[g]!;
-      if (score !== -Infinity) ownScores.set(name, score);
-    });
-    const library = new Map<string, number>();
-    for (const [g, score] of result.library) {
-      const id = matrix?.ids[g];
-      if (id !== undefined) library.set(id, score);
-    }
-    return { own: ownScores, library, rest: result.rest };
+    const own = withOwn ? this.#ownVectors(user, target) : new native.Vectors();
+    const entries = this.#entries?.model === target ? this.#entries.vectors : new native.Vectors();
+    const compared = await native.compare(query, own, entries, reference, rule.floor, rule.margin);
+    const scores = (found: NativeFound[]) => new Map(found.map(({ name, score }) => [name, score]));
+    return { own: scores(compared.own), library: scores(compared.library), rest: compared.rest };
   }
 
   /** Embeds a search request, within SEARCH_WAIT_MS; null when the service is not there in time. */
@@ -839,11 +758,4 @@ function preparedKey(widget: WidgetSnapshot): string {
 
 function slotKey(id: string, lang: string): string {
   return `${id}\n${lang}`;
-}
-
-/** The median of a list of numbers. */
-export function median(values: readonly number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
 }

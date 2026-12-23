@@ -18,7 +18,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { readZip } from '../../hub/src/zip.ts';
+import { readZip } from '../../hub/test/read-zip.ts';
 import { ROOT, type ServerHub } from '../support/hub.ts';
 import { apiCall, createAccount, expect, signIn, test, uniqueHandle } from '../support/server.ts';
 import { boardHistory, openSetting, tileMenuEntry, workspaceOffline } from '../support/menu.ts';

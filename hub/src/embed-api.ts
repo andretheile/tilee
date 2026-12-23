@@ -138,7 +138,7 @@ async function meaning(
   const query = await index.embedQuery(q);
   if (!query) return null;
   const rule = ruleFor(query.model);
-  // Compared in a worker: the library's entries come back only when they match.
+  // The library's entries come back only when they match.
   const compared = await index.compare(user, query.vector, withOwn, rule);
   if (!compared) return null;
   const { own, library, rest } = compared;

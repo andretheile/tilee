@@ -11,6 +11,8 @@
 #![cfg_attr(test, allow(dead_code))]
 
 mod history;
+mod search;
 mod sites;
 mod views;
 mod work;
+mod zip;

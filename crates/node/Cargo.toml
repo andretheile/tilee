@@ -19,8 +19,10 @@ napi-derive = { version = "3", default-features = false }
 serde_json.workspace = true
 tilee-disk.workspace = true
 tilee-history = { path = "../history" }
+tilee-search = { path = "../search" }
 tilee-sites = { path = "../sites" }
 tilee-views = { path = "../views" }
+tilee-zip = { path = "../zip" }
 
 [build-dependencies]
 napi-build = "2"

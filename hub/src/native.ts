@@ -11,6 +11,15 @@ export interface Native {
   viewSize(head: ViewHead, files: readonly { path: string; bytes: number }[]): number;
   Sites: new (dataDir: string) => NativeSites;
   History: new (dataDir: string) => NativeHistory;
+  /** An archive whose files are all of midnight of `day` ("2026-12-06"). */
+  Archive: new (day: string) => NativeArchive;
+  Vectors: new () => NativeVectors;
+  /**
+   * What answers a request by meaning (crates/search): everything in `own` with its score, by its best
+   * vector, and what of `library` scores at least `floor` and at least `margin` above `rest`, the
+   * median score of `reference`.
+   */
+  compare(request: Float32Array, own: NativeVectors, library: NativeVectors, reference: NativeVectors, floor: number, margin: number): Promise<{ own: NativeFound[]; library: NativeFound[]; rest: number }>;
 }
 
 /** Something an account's folder holds, written whole beside what it replaces and seen by nobody yet. */
@@ -115,6 +124,32 @@ export interface NativeHistory {
   /** The tiles the board took, as JSON. */
   taken(account: string): Promise<string>;
   noteTaken(account: string, name: string, entry: string, html: string, manifest: string): Promise<void>;
+}
+
+/** A zip archive that is made in parts and sent while it is made (crates/zip). */
+export interface NativeArchive {
+  /** The next bytes of the archive, with these files. The files' bytes may not change meanwhile. */
+  part(files: readonly ArchiveFile[]): Promise<Uint8Array>;
+  /** The last bytes. */
+  end(): Uint8Array;
+}
+
+export interface ArchiveFile {
+  path: string;
+  bytes: Uint8Array;
+  /** Whether it may be run. */
+  executable: boolean;
+}
+
+/** The vectors of things that can be found by meaning; one may have several. */
+export interface NativeVectors {
+  /** Adds a vector as the database holds it; false for what is not one. */
+  add(name: string, stored: Uint8Array): boolean;
+}
+
+export interface NativeFound {
+  name: string;
+  score: number;
 }
 
 function load(): Native {
