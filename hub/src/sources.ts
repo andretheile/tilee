@@ -10,6 +10,7 @@
 
 import type { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
+import { toldOf } from './account-ids.ts';
 import type { AccountStore } from './accounts.ts';
 import { hashSecret, randomSecret, safeEqual } from './secrets.ts';
 import { zonedTime } from '@tilee/rules/wall-clock';
@@ -263,7 +264,7 @@ export class SourceStore {
       ends: row.ends,
       ended: row.ends_at !== null && Date.parse(row.ends_at) <= this.#now(),
       createdAt: row.created_at,
-      createdBy: by ? { id: by.id, name: by.name } : null,
+      createdBy: by ? toldOf(by) : null,
       last,
     };
   }

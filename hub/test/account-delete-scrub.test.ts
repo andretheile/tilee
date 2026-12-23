@@ -8,7 +8,7 @@ import type { Worker } from 'node:worker_threads';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { DataStore } from '../src/store.ts';
 import { SCRUB_VACUUM_MAX_BYTES, scrubFile } from '../src/sqlite-scrub.ts';
-import { removeTempDirs, tempDir, waitFor } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir, waitFor } from './helpers.ts';
 import { createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
 
 const TIMES = { logoutMs: 300, syncMs: 50, keepMs: 0, removeWaitMs: 60_000, inventoryWaitMs: 0, checkpointMs: 50 };
@@ -26,7 +26,7 @@ describe('the scrub writes only a small file anew, and a write meanwhile waits l
    */
   const filled = async (store: DataStore, dir: string, bytes: number, writer: string) => {
     const value = JSON.stringify({ s: 'x'.repeat(200 * 1024) });
-    const file = path.join(dir, 'users', 'rosa', 'data.sqlite');
+    const file = path.join(dir, 'users', idFor('rosa'), 'data.sqlite');
     const checkpoint = () => {
       const db = new DatabaseSync(file);
       try {
@@ -38,11 +38,11 @@ describe('the scrub writes only a small file anew, and a write meanwhile waits l
     };
     let i = 0;
     for (;;) {
-      for (let k = 0; k < 4; k++, i++) expect((await store.write('rosa', `w${i}`, value, { by: 'rosa' })).ok).toBe(true);
+      for (let k = 0; k < 4; k++, i++) expect((await store.write(idFor('rosa'), `w${i}`, value, { by: idFor('rosa') })).ok).toBe(true);
       checkpoint();
       if (fs.statSync(file).size >= bytes) break;
     }
-    for (let j = 0; j < i; j += 3) expect((await store.write('rosa', `w${j}`, '{"short":1}', { by: writer })).ok).toBe(true);
+    for (let j = 0; j < i; j += 3) expect((await store.write(idFor('rosa'), `w${j}`, '{"short":1}', { by: idFor(writer) })).ok).toBe(true);
     checkpoint();
     return { file, size: () => fs.statSync(file).size };
   };
@@ -67,7 +67,7 @@ describe('the scrub writes only a small file anew, and a write meanwhile waits l
         // The thread starts and opens the file; the write comes at a different moment each time.
         await new Promise((resolve) => setTimeout(resolve, 4 + attempt * 4));
         const at = performance.now();
-        expect((await store.write('rosa', 'todo', `{"n":${attempt}}`, { by: 'rosa' })).ok).toBe(true);
+        expect((await store.write(idFor('rosa'), 'todo', `{"n":${attempt}}`, { by: idFor('rosa') })).ok).toBe(true);
         waits.push(performance.now() - at);
         const answer = await scrub;
         if (answer === 'done' && answeredAt > at) overlapped++;
@@ -92,7 +92,7 @@ describe('the scrub writes only a small file anew, and a write meanwhile waits l
     await server.deletions.settled();
     await waitFor(() => (w.log.some((line) => line.startsWith('account.scrub-large @rosa: ')) ? true : undefined), 10_000);
     expect(w.log.find((line) => line.startsWith('account.scrub-large @rosa: '))).toMatch(
-      /^account\.scrub-large @rosa: users\/rosa\/data\.sqlite is \d+\.\d MB, more than 8\.0 MB, and is not written anew; its log is emptied/,
+      /^account\.scrub-large @rosa: users\/\d{15}\/data\.sqlite is \d+\.\d MB, more than 8\.0 MB, and is not written anew; its log is emptied/,
     );
     // Not written anew: the space its shorter rows freed is still free (a VACUUM leaves none).
     const reader = new DatabaseSync(file, { readOnly: true });

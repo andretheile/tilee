@@ -319,7 +319,7 @@ export class Passkeys {
       rpName: this.#appName,
       rpID: this.rpId,
       userID: isoBase64URL.toBuffer(this.store.userHandle(person.id)),
-      userName: person.id,
+      userName: person.handle,
       userDisplayName: person.name,
       timeout: PASSKEY_CHALLENGE_MS,
       attestationType: 'none',

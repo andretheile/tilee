@@ -26,12 +26,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { checkFit, fitOther, fitTiles, type FitOutcome, type FitRule } from '@tilee/rules/fits';
 import { localDate, zonedTime } from '@tilee/rules/wall-clock';
+import { tileIn } from './account-ids.ts';
 import { NO_SNAPSHOT_MESSAGE } from './boards.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { noticesChanged } from './notice-events.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import { sharedWidget } from './shares.ts';
-import { allPinnedWidgets, FIT_PROPOSALS_MAX, FIT_RULES_MAX, manifestTitle, NOW_LINE_TEXT_MAX, parseWidgetRef, type FitResult, type FitRuleInfo, type FitTile, type Language, type NowLine } from './shared/types.ts';
+import { allPinnedWidgets, FIT_PROPOSALS_MAX, FIT_RULES_MAX, manifestTitle, NOW_LINE_TEXT_MAX, type FitResult, type FitRuleInfo, type FitTile, type Language, type NowLine } from './shared/types.ts';
 import { transaction } from './sqlite-db.ts';
 import { nextDaily } from './timezones.ts';
 
@@ -277,7 +278,7 @@ export class FitHub {
   }
 
   #place(user: string, tile: string): string {
-    const ref = parseWidgetRef(tile);
+    const ref = tileIn(this.#db, tile);
     return ref ? `${ref.owner}/${ref.name}` : `${user}/${tile}`;
   }
 
@@ -674,7 +675,7 @@ export class FitHub {
     const language = this.#server().accounts.language(user) ?? 'en';
     const tile = async (name: string): Promise<StoredTile | null> => {
       if (!pinned.has(name)) return null;
-      const ref = parseWidgetRef(name);
+      const ref = tileIn(this.#db, name);
       if (!ref) {
         const manifest = Object.hasOwn(widgets, name) ? widgets[name]!.manifest : null;
         return manifest && { tile: name, title: manifestTitle(manifest, language), version: manifest.dataVersion };
@@ -693,7 +694,7 @@ export class FitHub {
       read: async (tiles) => {
         for (const { tile } of tiles) {
           if (contents.has(tile)) continue;
-          const ref = parseWidgetRef(tile);
+          const ref = tileIn(this.#db, tile);
           const stored = await (ref ? store.get(ref.owner, ref.name) : store.get(user, tile));
           contents.set(tile, stored ? (JSON.parse(stored.json) as unknown) : null);
         }

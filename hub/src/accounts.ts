@@ -9,7 +9,9 @@ import { createHmac, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { LOCAL_USER, USER_ID_PATTERN } from './config.ts';
+import { HANDLE_PATTERN, isAccountNumber } from '@tilee/rules/addresses';
+import { isAccountId, newAccountId } from './account-ids.ts';
+import { LOCAL_USER } from './config.ts';
 import { identityTaken, insertIdentity, type NewIdentity } from './identity-store.ts';
 import { LOWEST_SCHEMA_VERSION, MIGRATIONS, SCHEMA, SCHEMA_VERSION } from './schema.ts';
 import { hashPassword, hashSecret, randomSecret } from './secrets.ts';
@@ -173,6 +175,7 @@ export const NOT_OWNER_MESSAGE = 'only the owner of this page account, its longe
 /** A row of adminAccounts' query. */
 interface AdminAccountRow {
   id: string;
+  handle: string;
   name: string;
   created_at: string;
   kind: string;
@@ -201,7 +204,7 @@ export type HandleProblem = 'invalid' | 'reserved' | 'taken';
 
 /** A person's account to be made; `password` is its hash. The caller has checked the name. */
 interface NewPerson {
-  id: string;
+  handle: string;
   name: string;
   password: string;
   language?: Language | null;
@@ -346,10 +349,14 @@ interface InviteRow {
   used_at: string | null;
   used_by: string | null;
   withdrawn_at: string | null;
+  account_handle: string | null;
   account_name: string | null;
 }
 
-const INVITE_COLUMNS = 'i.id, i.handle, i.note, i.made_by, i.created_at, i.expires_at, i.used_at, i.used_by, i.withdrawn_at, u.name AS account_name';
+/** An invitation, with the handles of who made it and of the account it made, while those exist. */
+const INVITES =
+  'SELECT i.id, i.handle, i.note, m.handle AS made_by, i.created_at, i.expires_at, i.used_at, i.used_by, i.withdrawn_at, u.handle AS account_handle, u.name AS account_name ' +
+  'FROM invites i LEFT JOIN users u ON u.id = i.used_by LEFT JOIN users m ON m.id = i.made_by';
 
 /** Whether an invite is open: not used, not withdrawn, not run out (`?` is now). */
 const OPEN_INVITE = 'i.used_at IS NULL AND i.withdrawn_at IS NULL AND i.expires_at > ?';
@@ -366,6 +373,7 @@ interface UserRow {
 
 interface DeletionRow {
   user_id: string;
+  handle: string;
   kind: string;
   workspace: string;
   by_whom: string;
@@ -381,6 +389,7 @@ interface DeletionRow {
 function deletionRecord(row: DeletionRow): DeletionRecord {
   return {
     user: row.user_id,
+    handle: row.handle,
     kind: kindOf(row.kind),
     workspace: workspaceModeOf(row.workspace),
     by: row.by_whom === 'admin' ? 'admin' : 'person',
@@ -437,6 +446,8 @@ function retiredHash(key: Buffer, handle: string): string {
 /** What an account is, at the moment it is marked as being deleted. */
 export interface DeletionRecord {
   user: string;
+  /** Its handle, which its workspace has on its machine and a mail names it by, also once its row is gone. */
+  handle: string;
   kind: AccountKind;
   /** The account's workspace mode then: `provisioned` is a workspace the server made. */
   workspace: UserWorkspaceMode;
@@ -488,30 +499,23 @@ export class AccountStore {
   readonly #now: () => number;
   /** The key of the retired handles' HMAC; null in tests that make no deletion. */
   readonly #retiredKey: Buffer | null;
+  readonly #newId: (handle: string, draw: number) => string;
   #unknownUserHash: Promise<string> | null = null;
-  /** What removes a folder an account to be made would take over (set by the hub and the admin CLI). */
-  #beforeMade: ((user: string) => void) | null = null;
 
   /**
    * `retiredKey` (retiredHandleKey of the hub's secret) is given by the hub and the admin CLI, so that a
-   * retired handle is taken for every way an account is made.
+   * retired handle is taken for every way an account is made. `newId` draws a new account's number, again
+   * (`draw` counts from 0) while the one drawn is taken; the tests give each handle a number of its own.
    */
-  constructor(db: DatabaseSync, now: () => number = Date.now, retiredKey: Buffer | null = null) {
+  constructor(db: DatabaseSync, now: () => number = Date.now, retiredKey: Buffer | null = null, newId: (handle: string, draw: number) => string = newAccountId) {
     this.#db = db;
     this.#now = now;
     this.#retiredKey = retiredKey;
+    this.#newId = newId;
   }
 
   #iso(offsetMs = 0): string {
     return new Date(this.#now() + offsetMs).toISOString();
-  }
-
-  /**
-   * `fn` runs for every account about to be made, after every check said yes and before its row is
-   * written, and removes what is in its folders.
-   */
-  beforeMade(fn: (user: string) => void): void {
-    this.#beforeMade = fn;
   }
 
   /** A moment and its end `ttlMs` later, from one reading of the clock: the end is exactly `ttlMs` after it. */
@@ -538,16 +542,17 @@ export class AccountStore {
    * accounts, which may have those names.
    */
   handleProblem(handle: string, options: { exceptInvite?: string | null; allowServerHandles?: boolean; takeListed?: boolean } = {}): HandleProblem | null {
-    if (!USER_ID_PATTERN.test(handle)) return 'invalid';
-    // Paths of the shell, and short handles; an account that has one keeps it.
-    if (handle === LOCAL_USER || isReservedHandle(handle)) return 'reserved';
+    if (!HANDLE_PATTERN.test(handle)) return 'invalid';
+    // Paths of the shell, and short handles; an account that has one keeps it. And no handle reads as an
+    // account's number.
+    if (handle === LOCAL_USER || isReservedHandle(handle) || isAccountNumber(handle)) return 'reserved';
     if (!options.allowServerHandles && isServerHandle(handle)) return 'reserved';
-    if (this.#db.prepare('SELECT 1 FROM users WHERE id = ?').get(handle)) return 'taken';
+    if (this.byHandle(handle)) return 'taken';
     // A retired handle is taken for 12 months, and so is one whose deletion
     // is not done or whose workspace still waits for the administrator: a new account must
     // never meet what the old one left on the machine.
     if (this.handleRetired(handle)) return 'taken';
-    if (this.#db.prepare('SELECT 1 FROM account_deletions WHERE user_id = ?').get(handle)) return 'taken';
+    if (this.#db.prepare('SELECT 1 FROM account_deletions WHERE handle = ?').get(handle)) return 'taken';
     if (this.#db.prepare('SELECT 1 FROM workspace_removals WHERE handle = ?').get(handle)) return 'taken';
     // A workspace that a provisioner still reports on its machine keeps its handle taken, also after
     // the 12 months, so that no new account's `create` meets its volumes. But not for the
@@ -608,7 +613,7 @@ export class AccountStore {
   }
 
   #row(id: string): UserRow | null {
-    if (!USER_ID_PATTERN.test(id)) return null;
+    if (!isAccountId(id)) return null;
     return (this.#db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`).get(id) as UserRow | undefined) ?? null;
   }
 
@@ -619,7 +624,7 @@ export class AccountStore {
 
   /** The account with this handle, or null. */
   byHandle(handle: string): UserRecord | null {
-    if (!USER_ID_PATTERN.test(handle)) return null;
+    if (!HANDLE_PATTERN.test(handle)) return null;
     const row = this.#db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE handle = ?`).get(handle) as UserRow | undefined;
     return row ? userRecord(row) : null;
   }
@@ -684,17 +689,6 @@ export class AccountStore {
     return { from, to, toHub: null };
   }
 
-  /** Display names for a set of user ids; unknown ids are left out. */
-  names(ids: Iterable<string>): Map<string, string> {
-    const out = new Map<string, string>();
-    const statement = this.#db.prepare('SELECT name FROM users WHERE id = ?');
-    for (const id of new Set(ids)) {
-      const row = statement.get(id) as { name: string } | undefined;
-      if (row) out.set(id, row.name);
-    }
-    return out;
-  }
-
   /** The user's IANA time zone, or null while it is not set. */
   timezone(id: string): string | null {
     const row = this.#db.prepare('SELECT timezone FROM users WHERE id = ?').get(id) as { timezone: string | null } | undefined;
@@ -734,8 +728,8 @@ export class AccountStore {
   personsWithoutTerms(hash: string, limit: number): { count: number; people: AccountUser[] } {
     const where = `u.kind != 'page' AND u.terms_hash IS NOT ? AND ${notSuspended('u')}`;
     const { n } = this.#db.prepare(`SELECT COUNT(*) AS n FROM users u WHERE ${where}`).get(hash) as { n: number };
-    const people = this.#db.prepare(`SELECT u.id, u.name FROM users u WHERE ${where} ORDER BY u.id LIMIT ?`).all(hash, limit) as unknown as AccountUser[];
-    return { count: n, people: people.map((p) => ({ id: p.id, name: p.name })) };
+    const people = this.#db.prepare(`SELECT u.handle, u.name FROM users u WHERE ${where} ORDER BY u.handle LIMIT ?`).all(hash, limit) as unknown as AccountUser[];
+    return { count: n, people: people.map((p) => ({ handle: p.handle, name: p.name })) };
   }
 
   /** Sets the time zone; the caller has checked the name. Returns false when nothing changed. */
@@ -750,7 +744,7 @@ export class AccountStore {
          FROM users u
          LEFT JOIN workspace_tokens t ON t.user_id = u.id
          LEFT JOIN workspace_state s ON s.user_id = u.id
-         ORDER BY u.id`,
+         ORDER BY u.handle`,
       )
       .all() as unknown as (Omit<UserRow, 'password'> & { has_token: number; last_seen_at: string | null })[];
     return rows.map((r) => ({
@@ -767,26 +761,27 @@ export class AccountStore {
    * `agentConnected`: where making an account's workspace stands, and whether an AI was ever connected
    * (onboarding.ts), asked only for an account with a workspace.
    */
-  adminAccounts(options: { sleep: boolean; admins: readonly string[]; setup: (handle: string) => WorkspaceSetup; agentConnected: (handle: string) => boolean }): AdminAccount[] {
+  adminAccounts(options: { sleep: boolean; admins: readonly string[]; setup: (user: string) => WorkspaceSetup; agentConnected: (user: string) => boolean }): AdminAccount[] {
     const rows = this.#db
       .prepare(
-        `SELECT u.id, u.name, u.created_at, u.kind, u.workspace_mode, u.suspended_at, u.builder_off_at,
+        `SELECT u.id, u.handle, u.name, u.created_at, u.kind, u.workspace_mode, u.suspended_at, u.builder_off_at,
                 a.display AS address, a.verified_at,
                 inv.n AS invited, inv.made_by, o.user_id IS NOT NULL AS onboarded,
                 pm.managers, ws.last_seen_at AS runner_seen, sl.state AS sleep,
                 s.seen AS person_seen, sp.seen AS page_seen, d.user_id IS NOT NULL AS deleting
          FROM users u
          LEFT JOIN account_addresses a ON a.user_id = u.id
-         LEFT JOIN (SELECT used_by, COUNT(*) AS n, MAX(made_by) AS made_by FROM invites WHERE used_by IS NOT NULL AND used_at IS NOT NULL GROUP BY used_by) inv ON inv.used_by = u.id
+         LEFT JOIN (SELECT i.used_by, COUNT(*) AS n, MAX(m.handle) AS made_by FROM invites i LEFT JOIN users m ON m.id = i.made_by
+                    WHERE i.used_by IS NOT NULL AND i.used_at IS NOT NULL GROUP BY i.used_by) inv ON inv.used_by = u.id
          LEFT JOIN onboarding o ON o.user_id = u.id
-         LEFT JOIN (SELECT account_id, json_group_array(manager_id) AS managers
-                    FROM (SELECT account_id, manager_id FROM page_managers ORDER BY account_id, added_at, rowid) GROUP BY account_id) pm ON pm.account_id = u.id
+         LEFT JOIN (SELECT account_id, json_group_array(handle) AS managers
+                    FROM (SELECT g.account_id, p.handle FROM page_managers g JOIN users p ON p.id = g.manager_id ORDER BY g.account_id, g.added_at, g.rowid) GROUP BY account_id) pm ON pm.account_id = u.id
          LEFT JOIN workspace_state ws ON ws.user_id = u.id
          LEFT JOIN workspace_sleep sl ON sl.user_id = u.id
          LEFT JOIN (SELECT user_id, MAX(last_used_at) AS seen FROM sessions GROUP BY user_id) s ON s.user_id = u.id
          LEFT JOIN (SELECT acting_as, MAX(last_used_at) AS seen FROM sessions WHERE acting_as IS NOT NULL GROUP BY acting_as) sp ON sp.acting_as = u.id
          LEFT JOIN account_deletions d ON d.user_id = u.id
-         ORDER BY u.created_at DESC, u.id`,
+         ORDER BY u.created_at DESC, u.handle`,
       )
       .all() as unknown as AdminAccountRow[];
     return rows.map((r) => {
@@ -795,7 +790,7 @@ export class AccountStore {
       const came: AccountCame =
         kind === 'page' ? { how: 'page' } : r.invited ? { how: 'invitation', by: r.made_by, recorded: true } : r.onboarded ? { how: 'invitation', by: null, recorded: false } : { how: 'registration' };
       return {
-        handle: r.id,
+        handle: r.handle,
         name: r.name,
         kind,
         managers: kind === 'page' && r.managers ? (JSON.parse(r.managers) as string[]) : [],
@@ -811,7 +806,7 @@ export class AccountStore {
         },
         lastSeen: kind === 'page' ? r.page_seen : r.person_seen,
         state: r.deleting ? 'deleting' : r.suspended_at !== null ? 'suspended' : 'active',
-        admin: kind === 'person' && options.admins.includes(r.id),
+        admin: kind === 'person' && options.admins.includes(r.handle),
         ...(kind === 'person' ? { builder: r.builder_off_at === null } : {}),
       };
     });
@@ -894,16 +889,16 @@ export class AccountStore {
       this.#db
         .prepare(
           `SELECT COUNT(*) AS n FROM (
-             SELECT u.id AS handle FROM users u
+             SELECT u.handle FROM users u
              WHERE u.workspace_mode = 'provisioned'
                AND (
                  EXISTS (SELECT 1 FROM workspace_tokens t WHERE t.user_id = u.id)
                  OR EXISTS (SELECT 1 FROM onboarding o WHERE o.user_id = u.id)
                  OR EXISTS (SELECT 1 FROM invites i WHERE i.used_by = u.id AND i.used_at IS NOT NULL)
-                 OR EXISTS (SELECT 1 FROM workspace_jobs j WHERE j.handle = u.id AND j.type = 'create' AND j.state != 'failed')
+                 OR EXISTS (SELECT 1 FROM workspace_jobs j WHERE j.handle = u.handle AND j.type = 'create' AND j.state != 'failed')
                )
              UNION
-             SELECT d.user_id FROM account_deletions d WHERE d.workspace = 'provisioned' AND d.job IS NOT NULL AND d.job NOT IN ('none', 'removed')
+             SELECT d.handle FROM account_deletions d WHERE d.workspace = 'provisioned' AND d.job IS NOT NULL AND d.job NOT IN ('none', 'removed')
              UNION
              SELECT r.handle FROM workspace_removals r
            )`,
@@ -927,15 +922,15 @@ export class AccountStore {
       endedAt: state === 'used' ? row.used_at : state === 'withdrawn' ? row.withdrawn_at : state === 'expired' ? row.expires_at : null,
       madeBy: row.made_by,
       handle: row.handle,
-      usedBy: row.used_at !== null ? row.used_by : null,
-      account: row.used_at !== null && row.used_by !== null && row.account_name !== null ? { id: row.used_by, name: row.account_name } : null,
+      usedBy: row.used_at !== null ? row.account_handle : null,
+      account: row.used_at !== null && row.account_handle !== null && row.account_name !== null ? { handle: row.account_handle, name: row.account_name } : null,
     };
   }
 
   /** One invitation by its id, or null. */
   invitation(id: string): InvitationRecord | null {
     if (!INVITATION_ID_PATTERN.test(id)) return null;
-    const row = this.#db.prepare(`SELECT ${INVITE_COLUMNS} FROM invites i LEFT JOIN users u ON u.id = i.used_by WHERE i.id = ?`).get(id) as InviteRow | undefined;
+    const row = this.#db.prepare(`${INVITES} WHERE i.id = ?`).get(id) as InviteRow | undefined;
     return row ? this.#record(row) : null;
   }
 
@@ -947,11 +942,11 @@ export class AccountStore {
     this.pruneInvitations();
     const now = this.#iso();
     const open = this.#db
-      .prepare(`SELECT ${INVITE_COLUMNS} FROM invites i LEFT JOIN users u ON u.id = i.used_by WHERE ${OPEN_INVITE} ORDER BY i.created_at, i.id`)
+      .prepare(`${INVITES} WHERE ${OPEN_INVITE} ORDER BY i.created_at, i.id`)
       .all(now) as unknown as InviteRow[];
     const ended = this.#db
       .prepare(
-        `SELECT ${INVITE_COLUMNS} FROM invites i LEFT JOIN users u ON u.id = i.used_by WHERE NOT (${OPEN_INVITE})
+        `${INVITES} WHERE NOT (${OPEN_INVITE})
          ORDER BY COALESCE(i.used_at, i.withdrawn_at, i.expires_at) DESC, i.id LIMIT ?`,
       )
       .all(now, ENDED_INVITATIONS_SHOWN) as unknown as InviteRow[];
@@ -1009,20 +1004,20 @@ export class AccountStore {
       const invite = this.invite(code);
       if (!invite) return { ok: false, reason: 'invalid_invite' };
       if (rules.registration === 'closed') return { ok: false, reason: 'registration_closed' };
-      if (invite.handle !== null && invite.handle !== account.id) return { ok: false, reason: 'handle_mismatch' };
+      if (invite.handle !== null && invite.handle !== account.handle) return { ok: false, reason: 'handle_mismatch' };
       // The invitation's own fixed handle is its own; the hub's paths always pass
       // `registration`, and without it these are the tests' accounts.
-      const problem = this.handleProblem(account.id, { exceptInvite: code, allowServerHandles: rules.registration === undefined });
+      const problem = this.handleProblem(account.handle, { exceptInvite: code, allowServerHandles: rules.registration === undefined });
       if (problem) return { ok: false, reason: problem };
       const mode = rules.workspaceMode ?? 'provisioned';
       if (mode === 'provisioned' && rules.total !== undefined && this.places(rules.total).used + 1 > rules.total) return { ok: false, reason: 'no_places_left' };
       const made = this.#makePerson(account, mode, rules);
       if (!made.ok) return made;
-      const now = made.user.createdAt;
-      this.#db.prepare('UPDATE invites SET used_at = ?, used_by = ? WHERE hash = ?').run(now, account.id, hashSecret(code));
+      const { id, createdAt: now } = made.user;
+      this.#db.prepare('UPDATE invites SET used_at = ?, used_by = ? WHERE hash = ?').run(now, id, hashSecret(code));
       if (mode === 'provisioned') {
-        if (rules.onboarding) this.#db.prepare("INSERT INTO onboarding (user_id, state, created_at) VALUES (?, 'agent', ?)").run(account.id, now);
-        rules.queue?.(this.#db, account.id, now);
+        if (rules.onboarding) this.#db.prepare("INSERT INTO onboarding (user_id, state, created_at) VALUES (?, 'agent', ?)").run(id, now);
+        rules.queue?.(this.#db, account.handle, now);
       }
       return made;
     });
@@ -1037,7 +1032,7 @@ export class AccountStore {
     assertDisplayName(account.name);
     return transaction(this.#db, () => {
       if (rules.registration !== 'open') return { ok: false, reason: 'registration_closed' };
-      const problem = this.handleProblem(account.id);
+      const problem = this.handleProblem(account.handle);
       if (problem) return { ok: false, reason: problem };
       if (personLimitMet(this.accountCounts(), { maxAccounts: rules.maxAccounts, maxPeople: rules.maxPeople ?? null })) return { ok: false, reason: 'accounts_full' };
       return this.#makePerson(account, 'hub', rules);
@@ -1058,16 +1053,29 @@ export class AccountStore {
     if (given.address && this.#db.prepare('SELECT 1 FROM account_addresses WHERE address = ?').get(given.address.lookup)) return { ok: false, reason: 'address_taken' };
     if (given.identity && identityTaken(this.#db, given.identity)) return { ok: false, reason: 'identity_taken' };
     const now = this.#iso();
-    this.#beforeMade?.(account.id);
+    const id = this.#drawId(account.handle);
     const terms = given.terms ?? null;
     this.#db
       .prepare(`INSERT INTO users (id, handle, name, password, created_at, language, timezone, workspace_mode, terms_hash, terms_accepted_at, builder_off_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NEW_BUILDER_OFF})`)
-      .run(account.id, account.id, account.name, account.password, now, account.language ?? null, account.timezone ?? null, mode, terms, terms === null ? null : now, now);
+      .run(id, account.handle, account.name, account.password, now, account.language ?? null, account.timezone ?? null, mode, terms, terms === null ? null : now, now);
     if (given.address) {
-      this.#db.prepare('INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES (?, ?, ?, ?)').run(account.id, given.address.lookup, given.address.display, now);
+      this.#db.prepare('INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES (?, ?, ?, ?)').run(id, given.address.lookup, given.address.display, now);
     }
-    if (given.identity) insertIdentity(this.#db, { ...given.identity, userId: account.id }, now);
-    return { ok: true, user: this.user(account.id)! };
+    if (given.identity) insertIdentity(this.#db, { ...given.identity, userId: id }, now);
+    return { ok: true, user: this.user(id)! };
+  }
+
+  /**
+   * A new account's number, inside the transaction that makes it. A number that an account has, or one
+   * that is still being deleted, is drawn again; a deleted account's is as good as never drawn a second
+   * time, among nine hundred trillion.
+   */
+  #drawId(handle: string): string {
+    const known = this.#db.prepare('SELECT 1 FROM users WHERE id = ?1 UNION ALL SELECT 1 FROM account_deletions WHERE user_id = ?1');
+    for (let draw = 0; ; draw++) {
+      const id = this.#newId(handle, draw);
+      if (!known.get(id)) return id;
+    }
   }
 
   /**
@@ -1091,7 +1099,7 @@ export class AccountStore {
       this.#db
         .prepare('INSERT INTO managed_requests (user_id, requested_at, ends_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET requested_at = excluded.requested_at, ends_at = excluded.ends_at')
         .run(userId, now, ends);
-      options.queue(this.#db, userId, now);
+      options.queue(this.#db, user.handle, now);
       return { ok: true };
     });
   }
@@ -1284,7 +1292,7 @@ export class AccountStore {
   createPasswordReset(userId: string): string {
     const user = this.user(userId);
     if (!user) throw new Error(`there is no user "${userId}"`);
-    if (user.kind !== 'person') throw new Error(`"${userId}" is a page account: it has no password, and its managers sign in as themselves`);
+    if (user.kind !== 'person') throw new Error(`"${user.handle}" is a page account: it has no password, and its managers sign in as themselves`);
     const code = randomSecret();
     transaction(this.#db, () => {
       this.#db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(userId);
@@ -1404,7 +1412,7 @@ export class AccountStore {
     const rows = this.#db
       .prepare(
         `SELECT a.id, a.handle, a.name, a.created_at, a.kind, a.workspace_mode FROM page_managers m JOIN users a ON a.id = m.account_id AND a.kind = 'page'
-         WHERE m.manager_id = ? ORDER BY a.name COLLATE NOCASE, a.id`,
+         WHERE m.manager_id = ? ORDER BY a.name COLLATE NOCASE, a.handle`,
       )
       .all(user) as unknown as Omit<UserRow, 'password'>[];
     return rows.map(userRecord);
@@ -1446,12 +1454,12 @@ export class AccountStore {
       // MAX_ACCOUNTS counts page accounts too.
       if (maxAccounts !== undefined && this.accountCount() >= maxAccounts) return { ok: false, reason: 'accounts_full' };
       const now = this.#iso();
-      this.#beforeMade?.(handle);
-      this.#db.prepare("INSERT INTO users (id, handle, name, password, created_at, kind) VALUES (?, ?, ?, '', ?, 'page')").run(handle, handle, name, now);
+      const id = this.#drawId(handle);
+      this.#db.prepare("INSERT INTO users (id, handle, name, password, created_at, kind) VALUES (?, ?, ?, '', ?, 'page')").run(id, handle, name, now);
       // Its maker is its first manager, and so its owner while they manage it.
-      this.#db.prepare('INSERT INTO page_managers (account_id, manager_id, added_at) VALUES (?, ?, ?)').run(handle, manager, now);
+      this.#db.prepare('INSERT INTO page_managers (account_id, manager_id, added_at) VALUES (?, ?, ?)').run(id, manager, now);
       if (options.perDay !== undefined) this.#db.prepare('INSERT INTO page_accounts_made (person_id, made_at) VALUES (?, ?)').run(manager, now);
-      return { ok: true, account: this.user(handle)! };
+      return { ok: true, account: this.user(id)! };
     });
   }
 
@@ -1726,23 +1734,23 @@ export class AccountStore {
   }
 
   /**
-   * The page accounts whose last manager `person` is: those it manages that have no other
+   * The page accounts whose last manager `person` is, by handle: those it manages that have no other
    * manager who is not being deleted.
    */
-  lastManagerOf(person: string): string[] {
+  lastManagerOf(person: string): UserRecord[] {
     const rows = this.#db
       .prepare(
-        `SELECT m.account_id FROM page_managers m JOIN users a ON a.id = m.account_id AND a.kind = 'page'
+        `SELECT a.id, a.handle, a.name, a.created_at, a.kind, a.workspace_mode FROM page_managers m JOIN users a ON a.id = m.account_id AND a.kind = 'page'
          WHERE m.manager_id = ?
            AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id = a.id)
            AND NOT EXISTS (
              SELECT 1 FROM page_managers o JOIN users p ON p.id = o.manager_id AND p.kind = 'person'
              WHERE o.account_id = m.account_id AND o.manager_id != m.manager_id
                AND NOT EXISTS (SELECT 1 FROM account_deletions d2 WHERE d2.user_id = p.id))
-         ORDER BY m.account_id`,
+         ORDER BY a.handle`,
       )
-      .all(person) as { account_id: string }[];
-    return rows.map((r) => r.account_id);
+      .all(person) as unknown as Omit<UserRow, 'password'>[];
+    return rows.map(userRecord);
   }
 
   /**
@@ -1770,25 +1778,26 @@ export class AccountStore {
       const takenOff: TakenOff[] = [];
       if (account.kind === 'person') {
         const last = this.lastManagerOf(user);
-        const named = options.pageAccounts === 'all' ? last : [...new Set(options.pageAccounts.map(normalizeHandle))].sort();
-        if (named.length !== last.length || named.some((handle, i) => handle !== last[i])) return { ok: false, reason: 'last_manager', pageAccounts: last };
-        going.push(...last);
+        const handles = last.map((page) => page.handle);
+        const named = options.pageAccounts === 'all' ? handles : [...new Set(options.pageAccounts.map(normalizeHandle))].sort();
+        if (named.length !== handles.length || named.some((handle, i) => handle !== handles[i])) return { ok: false, reason: 'last_manager', pageAccounts: handles };
+        going.push(...last.map((page) => page.id));
         // Off every page account it manages with others, at once.
         for (const other of this.managedBy(user)) {
-          if (last.includes(other.id) || this.beingDeleted(other.id)) continue;
+          if (going.includes(other.id) || this.beingDeleted(other.id)) continue;
           takenOff.push({ account: other.id, sources: this.#takeOff(other.id, user) });
         }
       }
       const now = this.#iso();
       const mark = this.#db.prepare(
-        'INSERT INTO account_deletions (user_id, kind, workspace, by_whom, started_at, step, step_at, mail_to, language) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO account_deletions (user_id, handle, kind, workspace, by_whom, started_at, step, step_at, mail_to, language) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       );
       const retire = this.#db.prepare('INSERT INTO retired_handles (hash, retired_at) VALUES (?, ?) ON CONFLICT (hash) DO UPDATE SET retired_at = excluded.retired_at');
       for (const id of going) {
         const one = this.user(id)!;
         const address = one.kind === 'person' ? this.address(id) : null;
-        mark.run(id, one.kind, one.workspaceMode, options.by, now, 'marked', now, address?.display ?? null, address ? this.language(id) : null);
-        retire.run(retiredHash(key, id), now);
+        mark.run(id, one.handle, one.kind, one.workspaceMode, options.by, now, 'marked', now, address?.display ?? null, address ? this.language(id) : null);
+        retire.run(retiredHash(key, one.handle), now);
         // Its sessions end, with the devices they allowed, and so does every session's acting for it; a link for a new password too.
         this.#endSessions(id);
         this.#db.prepare('UPDATE sessions SET acting_as = NULL WHERE acting_as = ?').run(id);
@@ -1803,7 +1812,7 @@ export class AccountStore {
 
   /** Every account that is being deleted, oldest first. */
   deletions(): DeletionRecord[] {
-    return (this.#db.prepare('SELECT * FROM account_deletions ORDER BY started_at, user_id').all() as unknown as DeletionRow[]).map(deletionRecord);
+    return (this.#db.prepare('SELECT * FROM account_deletions ORDER BY started_at, handle').all() as unknown as DeletionRow[]).map(deletionRecord);
   }
 
   /** The account's deletion, while it is being deleted; null otherwise. */
@@ -1938,9 +1947,9 @@ export class AccountStore {
     const since = this.#iso(-RETIRED_KEEP_MS);
     const retired = this.#db.prepare('SELECT 1 FROM retired_handles WHERE hash = ? AND retired_at > ? AND retired_at > ?');
     const users = this.#db
-      .prepare('SELECT u.id, u.created_at FROM users u WHERE NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id = u.id) ORDER BY u.id')
-      .all() as { id: string; created_at: string }[];
-    return users.filter((u) => retired.get(retiredHash(key, u.id), since, u.created_at)).map((u) => u.id);
+      .prepare('SELECT u.id, u.handle, u.created_at FROM users u WHERE NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id = u.id) ORDER BY u.handle')
+      .all() as { id: string; handle: string; created_at: string }[];
+    return users.filter((u) => retired.get(retiredHash(key, u.handle), since, u.created_at)).map((u) => u.id);
   }
 
   /**

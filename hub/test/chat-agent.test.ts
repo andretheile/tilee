@@ -6,9 +6,10 @@
 // chosen; a run that is going finishes with the agent it started with.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createHub, type Hub } from '../src/hub.ts';
+import type { Hub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { runAgentLabel, type AgentsResponse, type ChatResponse } from '../src/shared/types.ts';
-import { boardFiles, readEvents, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, readEvents, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { BASE, createWorld, REPORT, RUNS_WITH, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -128,8 +129,8 @@ describe('more than one signed in', () => {
   it('a waiting run of an agent this hub does not offer ends with a sentence, and never goes to another agent', async () => {
     await report({ claude: agent(true) });
     const db = world.hub.context.server!.db;
-    db.prepare("INSERT INTO chat_messages (id, user_id, role, text, at, conversation) VALUES ('msg_old', 'alice', 'user', 'From before', '2026-12-01T00:00:00.000Z', 'assistant')").run();
-    db.prepare("INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation) VALUES ('run_fromBefore', 'alice', 'queued', 'cursor', 'msg_old', 'cv_old', 0, '2026-12-01T00:00:00.000Z', 'assistant')").run();
+    db.prepare(`INSERT INTO chat_messages (id, user_id, role, text, at, conversation) VALUES ('msg_old', '${idFor('alice')}', 'user', 'From before', '2026-12-01T00:00:00.000Z', 'assistant')`).run();
+    db.prepare(`INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation) VALUES ('run_fromBefore', '${idFor('alice')}', 'queued', 'cursor', 'msg_old', 'cv_old', 0, '2026-12-01T00:00:00.000Z', 'assistant')`).run();
     const res = await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'Hello', conversation: 'assistant' } });
     expect(res.status, res.text).toBe(202);
     const started = await waitFor(() => triggers('agent-run')[0]);
@@ -146,8 +147,8 @@ describe('more than one signed in', () => {
   it('a finished run of an agent that left is its own: the API names it, and nothing offers it for choosing', async () => {
     await report({ claude: agent(true) });
     const db = world.hub.context.server!.db;
-    db.prepare("INSERT INTO chat_messages (id, user_id, role, text, at, conversation, client_key, run) VALUES ('msg_old', 'alice', 'user', 'From before', '2026-12-01T00:00:00.000Z', 'assistant', 'key-from-before', 'run_doneBefore')").run();
-    db.prepare("INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation) VALUES ('run_doneBefore', 'alice', 'done', 'cursor', 'msg_old', 'cv_old', 0, '2026-12-01T00:00:00.000Z', 'assistant')").run();
+    db.prepare(`INSERT INTO chat_messages (id, user_id, role, text, at, conversation, client_key, run) VALUES ('msg_old', '${idFor('alice')}', 'user', 'From before', '2026-12-01T00:00:00.000Z', 'assistant', 'key-from-before', 'run_doneBefore')`).run();
+    db.prepare(`INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation) VALUES ('run_doneBefore', '${idFor('alice')}', 'done', 'cursor', 'msg_old', 'cv_old', 0, '2026-12-01T00:00:00.000Z', 'assistant')`).run();
     // The same message sent again with its key: the hub answers with what it holds of it.
     const again = await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'From before', conversation: 'assistant', key: 'key-from-before' } });
     expect(again.body.run, again.text).toMatchObject({ id: 'run_doneBefore', agent: 'cursor', status: 'done' });
@@ -336,9 +337,9 @@ describe('the hub restarting', () => {
     };
     let hub = start();
     const accounts = hub.context.server!.accounts;
-    expect(accounts.acceptInvite(accounts.createInvite(null), { id: 'carol', name: 'Carol', password: 'not used' }).ok).toBe(true);
-    const cookie = `board_session=${accounts.createSession('carol')}`;
-    const token = accounts.createWorkspaceToken('carol');
+    expect(accounts.acceptInvite(accounts.createInvite(null), { handle: 'carol', name: 'Carol', password: 'not used' }).ok).toBe(true);
+    const cookie = `board_session=${accounts.createSession(idFor('carol'))}`;
+    const token = accounts.createWorkspaceToken(idFor('carol'));
     await call(hub, 'PUT', '/api/workspace/agents', { token, body: REPORT });
     // REPORT: Claude Code signed in, Codex not, Grok Build not installed.
     expect((await call(hub, 'GET', '/api/agents', { cookie })).body.active).toBe('claude');

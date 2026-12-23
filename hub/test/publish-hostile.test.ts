@@ -16,7 +16,7 @@ import type { HubOptions } from '../src/hub.ts';
 import { sessionCookieName } from '../src/auth.ts';
 import { siteUploadBody } from '../src/sites.ts';
 import type { MadeSourceResponse, SourcesResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { BASE, createWorld, type World } from './world.ts';
 
 const MB = 1024 * 1024;
@@ -59,7 +59,7 @@ function hanging(first: Uint8Array | null) {
 type Trigger = Record<string, any>;
 const publishTriggers = (stream: EventStream): Trigger[] => stream.events.filter((e) => e.event === 'trigger' && (e.data as Trigger).type === 'publish').map((e) => e.data as Trigger);
 const nextPublish = (stream: EventStream, count = 1) => waitFor(() => publishTriggers(stream)[count - 1], 4000);
-const leftovers = (handle: string) => (fs.existsSync(path.join(world.dataDir, 'publish', handle)) ? fs.readdirSync(path.join(world.dataDir, 'publish', handle)) : []);
+const leftovers = (handle: string) => (fs.existsSync(path.join(world.dataDir, 'publish', idFor(handle))) ? fs.readdirSync(path.join(world.dataDir, 'publish', idFor(handle))) : []);
 
 const SITE_JSON = JSON.stringify({ version: 1, title: 'Simulator', entry: 'index.html' });
 function siteBody(files: Record<string, Uint8Array | string>, manifest = SITE_JSON, version = 'build-1'): Buffer {
@@ -79,14 +79,14 @@ describe('what is on its way is bounded', () => {
     await world.runner('alice');
     const body = hanging(new TextEncoder().encode(widgetBody().slice(0, 40)));
     const answer = put(token, '/api/publish/widgets/budget', body.stream, { 'content-type': 'application/json' });
-    await waitFor(() => (leftovers('alice').some((f) => f.endsWith('.part') && fs.statSync(path.join(world.dataDir, 'publish', 'alice', f)).size === 40) ? true : undefined));
+    await waitFor(() => (leftovers('alice').some((f) => f.endsWith('.part') && fs.statSync(path.join(world.dataDir, 'publish', idFor('alice'), f)).size === 40) ? true : undefined));
     // While it arrives it is nothing the workspace is busy with.
     expect(server().publishes.inProgress()).toEqual([]);
-    expect(busyReasons(server().db, world.dataDir, 'alice', Date.now(), server().publishes.inProgress().map((p) => ({ user: p.user, kind: 'publish' as const, what: p.name, since: p.since })))).toEqual([]);
+    expect(busyReasons(server().db, world.dataDir, idFor('alice'), Date.now(), server().publishes.inProgress().map((p) => ({ user: p.user, kind: 'publish' as const, what: p.name, since: p.since })))).toEqual([]);
     body.more(new TextEncoder().encode(widgetBody().slice(40)));
     body.close();
     await waitFor(() => (server().publishes.inProgress().length === 1 ? true : undefined));
-    expect(server().publishes.inProgress()[0]).toMatchObject({ user: 'alice', kind: 'widget', name: 'budget' });
+    expect(server().publishes.inProgress()[0]).toMatchObject({ user: idFor('alice'), kind: 'widget', name: 'budget' });
     void answer;
   });
 
@@ -254,11 +254,11 @@ describe('a manager who leaves takes no source along', () => {
   it('removing a manager ends the sources that manager made for the page account, in the same step, and names the push addresses', async () => {
     await start();
     const accounts = server().accounts;
-    expect(accounts.createPageAccount('fieldnotes', 'Field Notes', 'alice', 5).ok).toBe(true);
-    expect(accounts.addManager('fieldnotes', 'bob', 5)).toBe('added');
+    expect(accounts.createPageAccount('fieldnotes', 'Field Notes', idFor('alice'), 5).ok).toBe(true);
+    expect(accounts.addManager(idFor('fieldnotes'), idFor('bob'), 5)).toBe('added');
     const act = (who: string) => {
-      const id = accounts.createSession(who);
-      accounts.setActingAs(id, 'fieldnotes');
+      const id = accounts.createSession(idFor(who));
+      accounts.setActingAs(id, idFor('fieldnotes'));
       return { cookie: `${sessionCookieName(world.hub.config)}=${id}` };
     };
     const bobs = await makeSource('', { name: 'bobs-pipeline' }, act('bob'));
@@ -286,17 +286,17 @@ describe('a manager removed by whatever path takes no source along', () => {
   it("the store's removal ends the manager's sources too, and what they had on its way is neither fetched nor taken", async () => {
     await start();
     const accounts = server().accounts;
-    expect(accounts.createPageAccount('fieldnotes', 'Field Notes', 'alice', 5).ok).toBe(true);
-    expect(accounts.addManager('fieldnotes', 'bob', 5)).toBe('added');
-    const id = accounts.createSession('bob');
-    accounts.setActingAs(id, 'fieldnotes');
+    expect(accounts.createPageAccount('fieldnotes', 'Field Notes', idFor('alice'), 5).ok).toBe(true);
+    expect(accounts.addManager(idFor('fieldnotes'), idFor('bob'), 5)).toBe('added');
+    const id = accounts.createSession(idFor('bob'));
+    accounts.setActingAs(id, idFor('fieldnotes'));
     const bobs = await makeSource('', { name: 'bobs-pipeline' }, { cookie: `${sessionCookieName(world.hub.config)}=${id}` });
     const runner = await world.runner('fieldnotes');
     const answer = put(bobs.token, '/api/publish/widgets/budget', widgetBody(), { 'content-type': 'application/json' });
     const trigger = await nextPublish(runner);
     // Not through the page's route: the account store's own step.
     let ended: { name: string }[] = [];
-    expect(accounts.removeManager('fieldnotes', 'bob', (sources) => (ended = sources))).toBe('removed');
+    expect(accounts.removeManager(idFor('fieldnotes'), idFor('bob'), (sources) => (ended = sources))).toBe('removed');
     expect(ended.map((s) => s.name)).toEqual(['bobs-pipeline']);
     expect((await world.request('GET', `/api/workspace/publish/${trigger.id}`, { token: 'fieldnotes' })).status).toBe(404);
     expect((await world.request('POST', `/api/workspace/publish/${trigger.id}/take`, { token: 'fieldnotes' })).status).toBe(410);
@@ -350,7 +350,7 @@ describe("what is on its way: one account's share of the room, and a body withou
       const first = hanging(null);
       held.push(first);
       answers.push(put(token, '/api/publish/sites/simulator', first.stream, { 'content-length': String(16 * MB) }));
-      await waitFor(() => (server().publishes.all().filter((p) => p.user === who).length === 1 ? true : undefined));
+      await waitFor(() => (server().publishes.all().filter((p) => p.user === idFor(who)).length === 1 ? true : undefined));
       // A second 16 MB of the same account is beyond its share: refused before its body is read.
       const second = hanging(null);
       held.push(second);

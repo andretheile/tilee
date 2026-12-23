@@ -26,6 +26,7 @@
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { hasOwnPage } from '@tilee/rules/tile-kinds';
+import { refOf } from './account-ids.ts';
 import type { HubContext } from './context.ts';
 import { say, type Sentence } from './said.ts';
 import { ideaBy } from './library.ts';
@@ -36,7 +37,6 @@ import {
   GALLERY_IDEA_ID_PATTERN,
   STARTER_ID_PATTERN,
   TILE_PEOPLE_MAX,
-  widgetRef,
   type DataBy,
   type PageAuthor,
   type PeopleAnswer,
@@ -458,17 +458,17 @@ function marksOf(rows: readonly MarkRow[], named: ReadonlyMap<string, TilePerson
   return out;
 }
 
-/** The people who said yes, by handle, as the tile is told them: by its id for them, owner first and then by name. */
+/** The people who said yes, by account, as the tile is told them: by its id for them, owner first and then by name. */
 export function yesPeople(ctx: HubContext, owner: string, widget: string, people: readonly string[]): Map<string, TilePerson> {
   const server = ctx.server;
   if (!server) return new Map();
   const answers = server.people.answers(owner, widget);
   const out: [string, TilePerson][] = [];
-  for (const handle of people) {
-    const given = answers.get(handle);
+  for (const person of people) {
+    const given = answers.get(person);
     if (given?.answer !== 'yes' || !given.tileId) continue;
-    const account = server.accounts.user(handle);
-    if (account) out.push([handle, { id: given.tileId, name: account.name, ...(handle === owner ? { owner: true as const } : {}) }]);
+    const account = server.accounts.user(person);
+    if (account) out.push([person, { id: given.tileId, name: account.name, ...(person === owner ? { owner: true as const } : {}) }]);
   }
   out.sort(([, a], [, b]) => Number(Boolean(b.owner)) - Number(Boolean(a.owner)) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
   return new Map(out);
@@ -508,14 +508,14 @@ export function keyMarks(ctx: HubContext, owner: string, widget: string, key: st
  * that write, so that nothing later can bring it back), and a person who said yes is told by
  * the tile's id for them, except while they are suspended (their yes tells
  * nothing then, and comes back with them). Anyone else is stored as the writer and told by their
- * account's id and name.
+ * handle and name.
  */
 export function writerOf(ctx: HubContext, owner: string, widget: string, writer: string | null): { store: string | null; tell: DataBy } {
   const server = ctx.server;
   if (!server || !writer) return { store: writer, tell: null };
   const account = server.accounts.user(writer);
   if (!server.people.switched(owner, widget) || !listedPeople(ctx, owner, widget).includes(writer)) {
-    return { store: writer, tell: account ? { id: account.id, name: account.name } : null };
+    return { store: writer, tell: account ? { id: account.handle, name: account.name } : null };
   }
   const given = server.people.answers(owner, widget).get(writer);
   if (given?.answer !== 'yes' || !given.tileId || !account) return { store: null, tell: null };
@@ -525,8 +525,10 @@ export function writerOf(ctx: HubContext, owner: string, widget: string, writer:
 
 /** Tells each of `persons` that something of the tile changed: one key's marks, or everything. */
 export function notifyPeople(ctx: HubContext, owner: string, widget: string, persons: Iterable<string>, change?: { key: string; marks: TileMark[] }): void {
+  if (!ctx.server) return;
+  const ref = refOf(ctx.server.db, owner, widget);
   for (const person of new Set(persons)) {
-    ctx.bus.publish(person, { event: 'people', data: { ref: person === owner ? widget : widgetRef(owner, widget), ...(change ?? {}) } });
+    ctx.bus.publish(person, { event: 'people', data: { ref: person === owner ? widget : ref, ...(change ?? {}) } });
   }
 }
 

@@ -84,7 +84,7 @@ test('an invitation with an address: the address, the code, then name, handle an
     await expect(page).toHaveURL(`${mail.server.url}/welcome`);
     await fitsWidth(page);
     const me = await page.evaluate(async () => (await fetch('/api/me')).json());
-    expect(me).toMatchObject({ user: { id: handle, name: 'Anna Berg' }, address: address.replace(/@.*$/, '@example.org'), onboarding: 'agent' });
+    expect(me).toMatchObject({ user: { handle, name: 'Anna Berg' }, address: address.replace(/@.*$/, '@example.org'), onboarding: 'agent' });
   } finally {
     await context.close();
   }

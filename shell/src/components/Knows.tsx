@@ -1012,7 +1012,7 @@ function Link({ link, tiles, others, onOpen, onTile, onLook }: { link: NoteLinkS
       {(link.why || theirs) && <bdi className="knows-link-why">{[link.why, theirs && t('from {name}', { name: theirs.owner.name })].filter(Boolean).join(', ')}</bdi>}
     </>
   );
-  const open = theirs ? () => onLook(theirs.owner.id, theirs.page.id) : link.page !== null ? () => onOpen(link.page!) : tile !== null ? () => onTile(tile) : null;
+  const open = theirs ? () => onLook(theirs.owner.handle, theirs.page.id) : link.page !== null ? () => onOpen(link.page!) : tile !== null ? () => onTile(tile) : null;
   return open === null ? (
     <span className="knows-link" data-missing="" title={t('There is no such page')}>
       {words}

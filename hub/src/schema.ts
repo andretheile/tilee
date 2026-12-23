@@ -1803,6 +1803,7 @@ export const SCHEMA = `
   CREATE TABLE retired_handles (hash TEXT PRIMARY KEY, retired_at TEXT NOT NULL) STRICT;
   CREATE TABLE account_deletions (
     user_id     TEXT PRIMARY KEY,
+    handle      TEXT NOT NULL UNIQUE,
     kind        TEXT NOT NULL CHECK (kind IN ('person', 'page')),
     workspace   TEXT NOT NULL CHECK (workspace IN ('hub', 'byo', 'provisioned')),
     by_whom     TEXT NOT NULL CHECK (by_whom IN ('person', 'admin')),

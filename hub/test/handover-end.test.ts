@@ -15,7 +15,7 @@ import { runEndHandover } from '../src/admin-commands.ts';
 import { HANDOVER_TRIES, LEFT_KEPT_MS } from '../src/handover-state.ts';
 import { boardCameToHub, bringBackBoards, seedHubBoard } from '../src/hub-board.ts';
 import { checkSnapshotUpload, SnapshotStore } from '../src/snapshots.ts';
-import { removeTempDirs, tempDir } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 let world: World | null = null;
@@ -40,15 +40,15 @@ async function take(w: World, handle: string, id: string) {
 /** An account whose board lives on the hub, with the gallery's to-do list taken onto its new, empty board. */
 async function hubAccount(w: World, handle: string): Promise<void> {
   w.addUser(handle);
-  server(w).accounts.moveWorkspace(handle, 'hub');
-  await seedHubBoard(w.hub.context, handle, 'en');
+  server(w).accounts.moveWorkspace(idFor(handle), 'hub');
+  await seedHubBoard(w.hub.context, idFor(handle), 'en');
   expect((await take(w, handle, 'st_todo')).status).toBe(202);
 }
 
 /** The person makes a token on the page: the board is marked to be handed over. */
 function pair(w: World, handle: string): string {
-  const token = server(w).accounts.createWorkspaceToken(handle, { own: true });
-  server(w).accounts.moveWorkspace(handle, 'byo');
+  const token = server(w).accounts.createWorkspaceToken(idFor(handle), { own: true });
+  server(w).accounts.moveWorkspace(idFor(handle), 'byo');
   return token;
 }
 
@@ -76,8 +76,8 @@ async function waiting(w: World, board: Record<string, string> = files): Promise
   w.addUser('alice');
   const first = pair(w, 'alice');
   for (const kind of ['published', 'draft'] as const) expect((await put(w, first, kind, board)).status).toBe(200);
-  server(w).accounts.revokeWorkspaceToken('alice');
-  await boardCameToHub(w.hub.context, 'alice', server(w).accounts.moveWorkspace('alice', 'hub'));
+  server(w).accounts.revokeWorkspaceToken(idFor('alice'));
+  await boardCameToHub(w.hub.context, idFor('alice'), server(w).accounts.moveWorkspace(idFor('alice'), 'hub'));
   const token = pair(w, 'alice');
   const handed = (await handover(w, token))!;
   expect(handed.id).toMatch(/^[0-9a-f]{40}$/);
@@ -91,7 +91,7 @@ describe('the end of a hand-over', () => {
     expect(handed.files['widgets/notes/index.html']).toContain('\r\n');
     const lf = { ...handed.files, 'widgets/notes/index.html': handed.files['widgets/notes/index.html']!.replace(/\r\n/g, '\n') };
     expect((await put(world, token, 'published', lf, handed.id)).status).toBe(200);
-    expect(server(world).accounts.boardHandover('alice')).toBeNull();
+    expect(server(world).accounts.boardHandover(idFor('alice'))).toBeNull();
     expect((await world.api('GET', '/api/me/workspace', { as: 'alice' })).body).toMatchObject({ handover: false, handoverNotHeld: [], handoverLeft: null });
   });
 
@@ -102,7 +102,7 @@ describe('the end of a hand-over', () => {
     delete without['widgets/notes/index.html'];
     const notTaken = [{ path: 'widgets/notes/index.html', reason: 'the workspace cannot publish it: it contains the value of the secret API_KEY' }];
     expect((await put(world, token, 'published', without, handed.id, { notTaken })).status).toBe(200);
-    expect(server(world).accounts.boardHandover('alice')).toBeNull();
+    expect(server(world).accounts.boardHandover(idFor('alice'))).toBeNull();
     const pairing = (await world.api('GET', '/api/me/workspace', { as: 'alice' })).body;
     expect(pairing.handoverLeft).toMatchObject({ by: 'workspace', files: notTaken });
     expect(Date.parse(pairing.handoverLeft.until) - Date.parse(pairing.handoverLeft.at)).toBe(LEFT_KEPT_MS);
@@ -142,7 +142,7 @@ describe('the end of a hand-over', () => {
     expect(waits).toHaveLength(1);
     expect(waits[0]!.text).toContain('widgets/notes/index.html');
     expect((await put(world, token, 'published', changed, handed.id)).status).toBe(200);
-    expect(server(world).accounts.boardHandover('alice')).toBeNull();
+    expect(server(world).accounts.boardHandover(idFor('alice'))).toBeNull();
     const left = (await world.api('GET', '/api/me/workspace', { as: 'alice' })).body.handoverLeft;
     expect(left.by).toBe('tries');
     expect(left.files.map((f: { path: string }) => f.path)).toEqual(['widgets/notes/index.html', 'widgets/notes/widget.json']);
@@ -160,10 +160,10 @@ describe('the end of a hand-over', () => {
     const first = pair(world, 'alice');
     const board = { ...files, 'widgets/reader/index.html': reader.html, 'widgets/reader/widget.json': reader.manifest };
     for (const kind of ['published', 'draft'] as const) expect((await put(world, first, kind, board)).status).toBe(200);
-    server(world).accounts.revokeWorkspaceToken('alice');
-    await boardCameToHub(world.hub.context, 'alice', server(world).accounts.moveWorkspace('alice', 'hub'));
+    server(world).accounts.revokeWorkspaceToken(idFor('alice'));
+    await boardCameToHub(world.hub.context, idFor('alice'), server(world).accounts.moveWorkspace(idFor('alice'), 'hub'));
     // As if the hub had taken it from the library: its files are the ones it took.
-    await server(world).hubBoards.history.noteTaken('alice', 'reader', { entry: from.entry, html: reader.html, manifest: reader.manifest });
+    await server(world).hubBoards.history.noteTaken(idFor('alice'), 'reader', { entry: from.entry, html: reader.html, manifest: reader.manifest });
     const token = pair(world, 'alice');
     const handed = (await handover(world, token))!;
     expect(Object.keys(handed.left)).toEqual(['reader']);
@@ -185,7 +185,7 @@ describe('the end of a hand-over', () => {
     now += 2000;
     expect((await world.api('GET', '/api/me/workspace', { as: 'alice' })).body.handoverLeft).toBeNull();
     expect((await world.api('GET', '/api/me/workspace/left', { as: 'alice' })).status).toBe(404);
-    expect(fs.existsSync(path.join(world.dataDir, 'users', 'alice', 'handover-left.json'))).toBe(false);
+    expect(fs.existsSync(path.join(world.dataDir, 'users', idFor('alice'), 'handover-left.json'))).toBe(false);
   });
 
   it('`hub admin end-handover` ends a mark that cannot end by itself (a managed workspace too), keeps the board the hub held, and says what it did', async () => {
@@ -196,7 +196,7 @@ describe('the end of a hand-over', () => {
     expect(await runEndHandover(['alice'], world.hub.config, io)).toBe(0);
     expect(out.join('\n')).toContain('Ended the hand-over of "alice"');
     expect(out.join('\n')).toMatch(/kept for "alice" until \d{4}-\d\d-\d\d/);
-    expect(server(world).accounts.boardHandover('alice')).toBeNull();
+    expect(server(world).accounts.boardHandover(idFor('alice'))).toBeNull();
     // The board stays as the hub held it until the workspace's next upload, which is taken as it is.
     expect((await world.api('GET', '/api/board', { as: 'alice' })).body.widgets.notes).toBeDefined();
     const left = (await world.api('GET', '/api/me/workspace', { as: 'alice' })).body.handoverLeft;
@@ -219,7 +219,7 @@ describe('a taken tile stays someone else\'s while its files are as taken', () =
     await hubAccount(world, 'alice');
     expect((await take(world, 'alice', 'st_shopping')).status).toBe(202);
     expect((await world.api('DELETE', '/api/widgets/shopping', { as: 'alice' })).status).toBe(202);
-    expect(Object.keys(await server(world).hubBoards.history.taken('alice'))).toContain('shopping');
+    expect(Object.keys(await server(world).hubBoards.history.taken(idFor('alice')))).toContain('shopping');
     const removal = (await world.api('GET', '/api/history', { as: 'alice' })).body.removedWidgets.shopping.removed as string;
     expect((await world.api('POST', '/api/widgets/shopping/history/restore', { as: 'alice', body: { sha: removal } })).status).toBe(202);
     const handed = (await handover(world, pair(world, 'alice')))!;
@@ -251,10 +251,10 @@ describe('a return to the hub that did not finish', () => {
     w.addUser('alice');
     const token = pair(w, 'alice');
     for (const [kind, board] of [['published', published], ['draft', draft]] as const) expect((await put(w, token, kind, board)).status).toBe(200);
-    server(w).accounts.revokeWorkspaceToken('alice');
+    server(w).accounts.revokeWorkspaceToken(idFor('alice'));
     // The move is written; the process ends before boardCameToHub ran.
-    expect(server(w).accounts.moveWorkspace('alice', 'hub')?.toHub).toEqual({ handedOver: true });
-    expect(server(w).accounts.boardBack('alice')).toBe('taken');
+    expect(server(w).accounts.moveWorkspace(idFor('alice'), 'hub')?.toHub).toEqual({ handedOver: true });
+    expect(server(w).accounts.boardBack(idFor('alice'))).toBe('taken');
   }
 
   it('is finished before the next edit, also after a restart', async () => {
@@ -268,15 +268,15 @@ describe('a return to the hub that did not finish', () => {
     expect((await world.api('GET', '/api/board?view=draft', { as: 'alice' })).body.widgets.wip).toBeUndefined();
     const messages = (await world.api('GET', '/api/history', { as: 'alice' })).body.commits.map((c: { message: string }) => c.message);
     expect(messages.at(-1)).toBe('The board as it was published by the workspace');
-    expect(server(world).accounts.boardBack('alice')).toBeNull();
+    expect(server(world).accounts.boardBack(idFor('alice'))).toBeNull();
   });
 
   it('is finished at the hub\'s start', async () => {
     world = await createWorld();
     await returned(world);
     bringBackBoards(world.hub.context);
-    await server(world).hubBoards.serial('alice', async () => {});
-    expect(server(world).accounts.boardBack('alice')).toBeNull();
+    await server(world).hubBoards.serial(idFor('alice'), async () => {});
+    expect(server(world).accounts.boardBack(idFor('alice'))).toBeNull();
     world.session('alice');
     expect((await world.api('GET', '/api/board?view=draft', { as: 'alice' })).body.widgets.wip).toBeUndefined();
   });
@@ -289,12 +289,12 @@ describe('a return to the hub that did not finish', () => {
     snapshots.put = async () => {
       throw new Error('no space left on the device');
     };
-    await boardCameToHub(world.hub.context, 'alice', { from: 'byo', to: 'hub', toHub: { handedOver: true } });
-    expect(server(world).accounts.boardBack('alice')).toBe('taken');
+    await boardCameToHub(world.hub.context, idFor('alice'), { from: 'byo', to: 'hub', toHub: { handedOver: true } });
+    expect(server(world).accounts.boardBack(idFor('alice'))).toBe('taken');
     snapshots.put = put;
     world.session('alice');
     expect((await world.api('PUT', '/api/theme', { as: 'alice', body: THEME })).status).toBe(202);
-    expect(server(world).accounts.boardBack('alice')).toBeNull();
+    expect(server(world).accounts.boardBack(idFor('alice'))).toBeNull();
     expect((await world.api('GET', '/api/board?view=draft', { as: 'alice' })).body.widgets.wip).toBeUndefined();
   });
 
@@ -305,16 +305,16 @@ describe('a return to the hub that did not finish', () => {
     const handed = (await handover(world, token))!;
     // The workspace's draft that named the hand-over; then the token goes before it was taken.
     expect((await put(world, token, 'draft', { ...handed.files, 'widgets/wip/index.html': '<p>wip</p>', 'widgets/wip/widget.json': '{"version":1,"title":"WIP"}' }, handed.id)).status).toBe(200);
-    server(world).accounts.revokeWorkspaceToken('alice');
-    expect(server(world).accounts.moveWorkspace('alice', 'hub')?.toHub).toEqual({ handedOver: false });
-    expect(server(world).accounts.boardBack('alice')).toBe('waited');
+    server(world).accounts.revokeWorkspaceToken(idFor('alice'));
+    expect(server(world).accounts.moveWorkspace(idFor('alice'), 'hub')?.toHub).toEqual({ handedOver: false });
+    expect(server(world).accounts.boardBack(idFor('alice'))).toBe('waited');
     const dataDir = world.dataDir;
     await world.close();
     world = await createWorld({ dataDir });
     world.session('alice');
     expect((await world.api('PUT', '/api/theme', { as: 'alice', body: THEME })).status).toBe(202);
     expect((await world.api('GET', '/api/board?view=draft', { as: 'alice' })).body.widgets.wip).toBeUndefined();
-    expect(server(world).accounts.boardBack('alice')).toBeNull();
+    expect(server(world).accounts.boardBack(idFor('alice'))).toBeNull();
   });
 });
 
@@ -325,7 +325,7 @@ describe('a view left half new, and room on the hub', () => {
     world = await createWorld();
     await hubAccount(world, 'alice');
     expect((await world.api('PUT', '/api/theme', { as: 'alice', body: THEME })).status).toBe(202);
-    const base = path.join(world.dataDir, 'users', 'alice', 'snapshots');
+    const base = path.join(world.dataDir, 'users', idFor('alice'), 'snapshots');
     const original = fs.readFileSync(path.join(base, 'published', 'widgets', 'todo', 'index.html'), 'utf8');
     for (const view of ['published', 'draft']) {
       fs.writeFileSync(path.join(base, view, 'widgets', 'todo', 'index.html'), '<p>NEW TEXT</p>');
@@ -353,8 +353,8 @@ describe('a view left half new, and room on the hub', () => {
       if (!checked.ok) throw new Error(checked.message);
       return checked.upload;
     };
-    await store.put('alice', 'published', await upload(board));
-    const before = store.current('alice', 'published');
+    await store.put(idFor('alice'), 'published', await upload(board));
+    const before = store.current(idFor('alice'), 'published');
     expect(before).toBeTruthy();
     // The disk fills while the new widget's page is written.
     const realWrite = fsp.writeFile.bind(fsp);
@@ -363,40 +363,40 @@ describe('a view left half new, and room on the hub', () => {
       return realWrite(...args);
     });
     const next = { ...board, 'widgets/notes/index.html': '<p>n</p>', 'widgets/notes/widget.json': '{"version":1,"title":"N"}' };
-    await expect(store.patch('alice', 'published', await upload(next), { write: ['widgets/notes/index.html', 'widgets/notes/widget.json'], remove: [] })).rejects.toThrow(/no space/);
+    await expect(store.patch(idFor('alice'), 'published', await upload(next), { write: ['widgets/notes/index.html', 'widgets/notes/widget.json'], remove: [] })).rejects.toThrow(/no space/);
     vi.restoreAllMocks();
     // Nothing of the patch is on disk, and memory says what the disk says.
-    expect(store.current('alice', 'published')).toBe(before);
-    expect(fs.existsSync(path.join(store.dir('alice', 'published'), 'widgets'))).toBe(false);
-    expect((await new SnapshotStore(dataDir).get('alice', 'published'))?.digest).toBe(before?.digest);
+    expect(store.current(idFor('alice'), 'published')).toBe(before);
+    expect(fs.existsSync(path.join(store.dir(idFor('alice'), 'published'), 'widgets'))).toBe(false);
+    expect((await new SnapshotStore(dataDir).get(idFor('alice'), 'published'))?.digest).toBe(before?.digest);
   });
 
   it('a former workspace\'s sites do not count against a board on the hub; its history makes room first; the refusal names what the person can do', async () => {
     const limit = 2 * 1024 * 1024;
     world = await createWorld({ config: { uploadsLimitBytes: limit } });
     await hubAccount(world, 'alice');
-    const site = path.join(world.dataDir, 'users', 'alice', 'sites', 'published', 'budget');
+    const site = path.join(world.dataDir, 'users', idFor('alice'), 'sites', 'published', 'budget');
     fs.mkdirSync(site, { recursive: true });
     fs.writeFileSync(path.join(site, 'index.json'), JSON.stringify({ bytes: 3 * 1024 * 1024 }));
     expect((await world.api('PUT', '/api/theme', { as: 'alice', body: THEME })).status).toBe(202);
     // A history over the limit by itself (states of an earlier, larger board): its oldest go first.
     const history = server(world).hubBoards.history;
     const big = (n: number) => ({ 'board.json': JSON.stringify({ version: 1, title: 'B', pinned: [] }), 'widgets/big/index.html': `<p>${String(n).repeat(700 * 1024)}</p>` });
-    for (let n = 1; n <= 3; n++) await history.record('alice', big(n), `big ${n}`, 'Alice', String(n).repeat(40));
+    for (let n = 1; n <= 3; n++) await history.record(idFor('alice'), big(n), `big ${n}`, 'Alice', String(n).repeat(40));
     const states = (await world.api('GET', '/api/history', { as: 'alice' })).body.commits.length as number;
-    expect(await history.bytes('alice')).toBeGreaterThan(limit);
+    expect(await history.bytes(idFor('alice'))).toBeGreaterThan(limit);
     expect((await world.api('PUT', '/api/theme', { as: 'alice', body: { ...THEME, radius: 4, accent: '#123456' } })).status).toBe(202);
-    expect(await history.bytes('alice')).toBeLessThanOrEqual(limit);
+    expect(await history.bytes(idFor('alice'))).toBeLessThanOrEqual(limit);
     expect((await world.api('GET', '/api/history', { as: 'alice' })).body.commits.length).toBeLessThan(states + 1);
     // A board that does not fit by itself: refused, with what makes room, and its history left as it is.
     const dataDir = world.dataDir;
     await hubAccount(world, 'bob');
     const views = ['published', 'draft'].reduce((sum, view) => {
-      const dir = path.join(dataDir, 'users', 'bob', 'snapshots', view);
+      const dir = path.join(dataDir, 'users', idFor('bob'), 'snapshots', view);
       const walk = (d: string): number => fs.readdirSync(d, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.startsWith('.') ? 0 : fs.statSync(path.join(d, e.name)).size), 0);
       return sum + walk(dir);
     }, 0);
-    const bobHistory = await history.bytes('bob');
+    const bobHistory = await history.bytes(idFor('bob'));
     await world.close();
     world = await createWorld({ config: { uploadsLimitBytes: views + bobHistory + 16 }, dataDir });
     world.session('bob');

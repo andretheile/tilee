@@ -5,7 +5,8 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.ts';
-import { createHub, SIGN_IN_ATTEMPTS } from '../src/hub.ts';
+import { SIGN_IN_ATTEMPTS } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { addressKey, normalizeAddress, resolveClientAddress } from '../src/proxies.ts';
 import type { HubConfig } from '../src/config.ts';
 import { PUBLIC_REQUESTS_PER_MINUTE } from '../src/public-api.ts';

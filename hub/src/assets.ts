@@ -13,7 +13,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { AccountGone, assertAccountStands } from './account-stands.ts';
-import { USER_ID_PATTERN } from './config.ts';
+import { isAccountId } from './account-ids.ts';
 import { randomSecret } from './secrets.ts';
 
 export const BACKGROUND_MAX_BYTES = 5 * 1024 * 1024;
@@ -196,7 +196,7 @@ export class AssetStore {
   }
 
   #dir(user: string): string {
-    if (!USER_ID_PATTERN.test(user)) throw new Error(`invalid user "${user}"`);
+    if (!isAccountId(user)) throw new Error(`invalid user "${user}"`);
     return path.join(this.#root, user, 'assets');
   }
 

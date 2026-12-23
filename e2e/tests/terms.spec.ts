@@ -77,7 +77,7 @@ function acceptance(server: ServerHub, handle: string, hash: string | null): voi
   const db = new DatabaseSync(path.join(server.dataDir, 'hub.sqlite'));
   try {
     db.exec('PRAGMA busy_timeout = 5000');
-    db.prepare('UPDATE users SET terms_hash = ?, terms_accepted_at = ? WHERE id = ?').run(hash, hash ? '2026-01-01T00:00:00.000Z' : null, handle);
+    db.prepare('UPDATE users SET terms_hash = ?, terms_accepted_at = ? WHERE handle = ?').run(hash, hash ? '2026-01-01T00:00:00.000Z' : null, handle);
   } finally {
     db.close();
   }
@@ -256,7 +256,7 @@ test.describe('a server with terms of use, whose invitations ask for no address'
       await expect(page).toHaveURL(/\/(welcome)?$/);
       const db = new DatabaseSync(path.join(server.dataDir, 'hub.sqlite'), { readOnly: true });
       try {
-        const kept = db.prepare('SELECT terms_hash FROM users WHERE id = ?').get(handle) as { terms_hash: string | null };
+        const kept = db.prepare('SELECT terms_hash FROM users WHERE handle = ?').get(handle) as { terms_hash: string | null };
         expect(kept.terms_hash).toBe(createHash('sha256').update(TERMS_TEXT).digest('hex'));
       } finally {
         db.close();
@@ -422,7 +422,7 @@ test.describe('a server with terms of use and mail, open to anyone', () => {
         await acceptOnForm(page, lang, { label: 'Your name', value: 'Sara Signup' }, 'Create my board', `${name}-refused`);
         await expect(page).toHaveURL(/\/(welcome)?$/);
         const me = await page.evaluate(async () => (await fetch('/api/me')).json());
-        expect(me).toMatchObject({ user: { id: handle, name: 'Sara Signup' } });
+        expect(me).toMatchObject({ user: { handle, name: 'Sara Signup' } });
         expect(me).not.toHaveProperty('terms');
       } finally {
         await context.close();

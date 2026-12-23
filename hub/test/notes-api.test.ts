@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NOTE_LIMITS, noteLine } from '@tilee/rules/note-pages';
 import { TIDY_PARAGRAPH } from '../src/chat.ts';
 import type { AssistantWishesResponse, ChatRun, NotePageResponse, NotesListResponse, PostMessageResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -162,10 +162,10 @@ describe('who sees an assistant\'s notes', () => {
     const { db } = world.hub.context.server!;
     db.prepare(
       `INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation, origin, routine_id, routine_title)
-       VALUES ('run_Routine1xyz', 'alice', 'done', 'claude', 'm', 'cv_1', 0, '2026-12-01T06:00:00.000Z', 'assistant', 'routine', 'r_1', 'Morning'),
-              ('run_Twice000abc', 'alice', 'done', 'claude', 'm', 'cv_1', 0, '2026-12-01T06:00:00.000Z', 'assistant', 'chat', NULL, NULL),
-              ('run_Twice000def', 'alice', 'done', 'claude', 'm', 'cv_1', 0, '2026-12-01T06:00:00.000Z', 'assistant', 'chat', NULL, NULL),
-              ('run_OfBob000xyz', 'bob', 'done', 'claude', 'm', 'cv_1', 0, '2026-12-01T06:00:00.000Z', 'assistant', 'chat', NULL, NULL)`,
+       VALUES ('run_Routine1xyz', '${idFor('alice')}', 'done', 'claude', 'm', 'cv_1', 0, '2026-12-01T06:00:00.000Z', 'assistant', 'routine', 'r_1', 'Morning'),
+              ('run_Twice000abc', '${idFor('alice')}', 'done', 'claude', 'm', 'cv_1', 0, '2026-12-01T06:00:00.000Z', 'assistant', 'chat', NULL, NULL),
+              ('run_Twice000def', '${idFor('alice')}', 'done', 'claude', 'm', 'cv_1', 0, '2026-12-01T06:00:00.000Z', 'assistant', 'chat', NULL, NULL),
+              ('run_OfBob000xyz', '${idFor('bob')}', 'done', 'claude', 'm', 'cv_1', 0, '2026-12-01T06:00:00.000Z', 'assistant', 'chat', NULL, NULL)`,
     ).run();
     expect((await world.api('PUT', '/api/workspace/snapshot/published', { token: 'alice', body: { commit: 'abc1000', files: boardFiles() } })).status).toBe(200);
     expect((await world.api('PUT', '/api/shares/todo', { as: 'alice', body: { lists: [], instance: 'edit' } })).status).toBe(200);
@@ -310,7 +310,7 @@ describe('how an assistant should be', () => {
 
   it('a workspace from before these questions is not asked: the page says so at once, and the wish is kept all the same', async () => {
     runner.close();
-    await waitFor(() => !world.hub.context.server!.triggers.isOnline('alice'));
+    await waitFor(() => !world.hub.context.server!.triggers.isOnline(idFor('alice')));
     runner = await world.runner('alice', 'folders');
     for (const [route, body] of [['list', { set: null }], ['page', { set: null, path: FILE }], ['change', { set: null, change: { do: 'clear' } }]] as const) {
       const res = await world.api<Trigger>('POST', `/api/notes/${route}`, { as: 'alice', body });

@@ -608,7 +608,7 @@ function Picture({ pages, centre, onGo, onTile, back, root }: { pages: Pages; ce
           <>
             {shown.frame && <TheirField box={shown.frame} of={centre.of!} />}
             {shown.fields.map((field) => (
-              <TheirField key={field.of?.id ?? ''} box={field} of={field.of} />
+              <TheirField key={field.of?.handle ?? ''} box={field} of={field.of} />
             ))}
             <svg className="memory-lines" aria-hidden="true" key={centre.key}>
               {shown.sides.map(({ from, to, far }, index) => (
@@ -696,7 +696,7 @@ function useSlide(ref: RefObject<HTMLElement | null>, centre: string): void {
 function Links({ pages, page, onGo, onTile }: { pages: Pages; page: KnownPage; onGo: (key: string) => void; onTile: (tile: string) => void }) {
   const heading = useId();
   return linksByGraph(pages, page).map(({ of, same, links }, index) => (
-    <div key={same ? '' : `@${of?.id ?? ''}`} className="memory-links">
+    <div key={same ? '' : `@${of?.handle ?? ''}`} className="memory-links">
       <h4 id={`${heading}-${index}`}>{same ? t('Linked with') : of ? t('Linked with notes of {name}', { name: of.name }) : t('Linked with your notes')}</h4>
       {links.length === 0 ? (
         <p className="field-hint">{t('Nothing yet.')}</p>
@@ -756,7 +756,7 @@ function Everything({ pages, own, others, onGo, onTile }: { pages: Pages; own: n
           )}
           <div className="memory-sky-field" style={{ height: `${all.height}px` }}>
             {all.fields.map((field) => (
-              <div key={field.of.id} className="memory-theirs" aria-hidden="true" style={{ top: `${field.y}px`, height: `${field.height}px` }}>
+              <div key={field.of.handle} className="memory-theirs" aria-hidden="true" style={{ top: `${field.y}px`, height: `${field.height}px` }}>
                 <bdi>{t('Notes of {name}', { name: field.of.name })}</bdi>
               </div>
             ))}
@@ -764,7 +764,7 @@ function Everything({ pages, own, others, onGo, onTile }: { pages: Pages; own: n
               {all.stars.flatMap((star) =>
                 star.page.links.flatMap(({ to }) => {
                   const other = at.get(to);
-                  return other && star.page.key < to ? [<line key={`${star.page.key}\n${to}`} className={star.page.of?.id === other.page.of?.id ? 'memory-side' : 'memory-far'} x1={star.x} y1={star.y} x2={other.x} y2={other.y} />] : [];
+                  return other && star.page.key < to ? [<line key={`${star.page.key}\n${to}`} className={star.page.of?.handle === other.page.of?.handle ? 'memory-side' : 'memory-far'} x1={star.x} y1={star.y} x2={other.x} y2={other.y} />] : [];
                 }),
               )}
             </svg>

@@ -216,9 +216,9 @@ export function dropProposedFor(db: DatabaseSync, tiles: readonly string[]): voi
   if (tiles.length > 0) db.prepare('DELETE FROM proposed_data WHERE tile IN (SELECT value FROM json_each(?))').run(JSON.stringify(tiles));
 }
 
-/** What was proposed for the tiles of `owner`, whose account is deleted, goes from another account's file. */
-export function dropProposedOf(db: DatabaseSync, owner: string): number {
-  return hasProposed(db) ? Number(db.prepare("DELETE FROM proposed_data WHERE substr(tile, 1, length(?1)) = ?1").run(`@${owner}/`).changes) : 0;
+/** What was proposed for the tiles of the account `handle`, which is deleted, goes from another account's file. */
+export function dropProposedOf(db: DatabaseSync, handle: string): number {
+  return hasProposed(db) ? Number(db.prepare("DELETE FROM proposed_data WHERE substr(tile, 1, length(?1)) = ?1").run(`@${handle}/`).changes) : 0;
 }
 
 export function dropAllProposed(db: DatabaseSync): void {

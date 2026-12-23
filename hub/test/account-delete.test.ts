@@ -18,7 +18,7 @@ import { readTakedowns } from '../src/takedowns.ts';
 import { holdWorkspace } from '../src/workspace-hold.ts';
 import { whosePage } from '../src/people.ts';
 import { LIBRARY_CONSENT_VERSION, type AdminAccountsResponse, type NewAccountsResponse, type LibraryEntryFull, type PreparedOffer, type ProjectsResponse, type WidgetManifest } from '../src/shared/types.ts';
-import { boardFiles, freePort, readEvents, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, freePort, idFor, readEvents, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { codeIn, createMailWorld, PASSWORD, type Browser, type MailWorld } from './mail-world.ts';
 import { runnerKey } from './runner-key.ts';
 import { StandInProvisioner } from './stand-in-provisioner.ts';
@@ -83,18 +83,21 @@ const tableNames = (db: DatabaseSync): string[] =>
 const columnsOf = (db: DatabaseSync, table: string): Column[] => db.prepare(`SELECT * FROM pragma_table_info(?)`).all(table) as unknown as Column[];
 const foreignKeysOf = (db: DatabaseSync, table: string): ForeignKey[] => db.prepare(`SELECT * FROM pragma_foreign_key_list(?)`).all(table) as unknown as ForeignKey[];
 
-function contains(value: unknown, needle: string): boolean {
-  if (typeof value === 'string') return value.includes(needle);
-  if (value instanceof Uint8Array) return Buffer.from(value).includes(needle);
+function contains(value: unknown, needles: readonly string[]): boolean {
+  if (typeof value === 'string') return needles.some((needle) => value.includes(needle));
+  if (value instanceof Uint8Array) return needles.some((needle) => Buffer.from(value).includes(needle));
   return false;
 }
 
-/** Every row of every table, by a look at every column: `table.column` for each value that holds `needle`. */
-function scanDatabase(db: DatabaseSync, needle: string): string[] {
+/** What says that something is of the account with this handle: the handle and the account's number. */
+const both = (handle: string): string[] => [handle, idFor(handle)];
+
+/** Every row of every table, by a look at every column: `table.column` for each value that holds one of `needles`. */
+function scanDatabase(db: DatabaseSync, needles: readonly string[]): string[] {
   const found: string[] = [];
   for (const table of tableNames(db)) {
     for (const row of db.prepare(`SELECT * FROM "${table}"`).all() as Record<string, unknown>[]) {
-      for (const [column, value] of Object.entries(row)) if (contains(value, needle)) found.push(`${table}.${column}`);
+      for (const [column, value] of Object.entries(row)) if (contains(value, needles)) found.push(`${table}.${column}`);
     }
   }
   // The files of the galleries' ideas are what the product ships and what galleries publish, never an
@@ -107,7 +110,7 @@ function scanDatabase(db: DatabaseSync, needle: string): string[] {
 
 /**
  * What the bytes of the hub's database files (hub.sqlite, its -wal and -shm) and of every account's
- * data file (users/<handle>/data.sqlite, its -wal and -shm) still hold of each needle, in any case: a
+ * data file (users/<number>/data.sqlite, its -wal and -shm) still hold of each needle, in any case: a
  * row the deletion deleted or changed may stay in a freed page or in the log, where no query finds it.
  */
 function scanRawDatabase(dataDir: string, needles: readonly string[]): string[] {
@@ -126,14 +129,14 @@ function scanRawDatabase(dataDir: string, needles: readonly string[]): string[] 
   return found;
 }
 
-/** Every path under the folder that names `needle`, and every file whose content holds it (SQLite files by their rows). */
-function scanFolder(dir: string, needle: string): string[] {
+/** Every path under the folder that names one of `needles`, and every file whose content holds one (SQLite files by their rows). */
+function scanFolder(dir: string, needles: readonly string[]): string[] {
   const found: string[] = [];
   const walk = (at: string) => {
     for (const entry of fs.readdirSync(at, { withFileTypes: true })) {
       const full = path.join(at, entry.name);
       const rel = path.relative(dir, full);
-      if (entry.name.includes(needle)) found.push(rel);
+      if (contains(entry.name, needles)) found.push(rel);
       if (entry.isDirectory()) {
         walk(full);
         continue;
@@ -144,25 +147,25 @@ function scanFolder(dir: string, needle: string): string[] {
       if (entry.name.endsWith('.sqlite')) {
         const other = new DatabaseSync(full, { readOnly: true });
         try {
-          for (const hit of scanDatabase(other, needle)) found.push(`${rel}:${hit}`);
+          for (const hit of scanDatabase(other, needles)) found.push(`${rel}:${hit}`);
         } finally {
           other.close();
         }
         continue;
       }
-      if (fs.statSync(full).size < 4 * 1024 * 1024 && fs.readFileSync(full).includes(needle)) found.push(`${rel} (its content)`);
+      if (fs.statSync(full).size < 4 * 1024 * 1024 && contains(fs.readFileSync(full), needles)) found.push(`${rel} (its content)`);
     }
   };
   walk(dir);
   return found.sort();
 }
 
-/** The rows of every table that name `who` and not `not`, as text, to compare before and after. */
+/** The rows of every table that name the account `who` and not the account `not`, as text, to compare before and after. */
 function rowsNaming(db: DatabaseSync, who: string, not: string): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const table of tableNames(db)) {
     const rows = (db.prepare(`SELECT * FROM "${table}"`).all() as Record<string, unknown>[])
-      .filter((row) => Object.values(row).some((v) => contains(v, who)) && !Object.values(row).some((v) => contains(v, not)))
+      .filter((row) => Object.values(row).some((v) => contains(v, both(who))) && !Object.values(row).some((v) => contains(v, both(not))))
       .map((row) => JSON.stringify(row, (_, v: unknown) => (v instanceof Uint8Array ? Buffer.from(v).toString('base64') : typeof v === 'bigint' ? String(v) : v)))
       .sort();
     if (rows.length > 0) out.set(table, rows);
@@ -172,7 +175,7 @@ function rowsNaming(db: DatabaseSync, who: string, not: string): Map<string, str
 
 /**
  * Gives `handle` a row in every table that names an account and has none of it yet: a column named
- * for an account, or a foreign key to `users`, gets the handle; a foreign key to another table the
+ * for an account, or a foreign key to `users`, gets the account's number, and `handle` the handle; a foreign key to another table the
  * row of that table that is the account's; a CHECK of a list of values its first; the rest a value
  * of its type. Returns the rows it made, as table and rowid. Tables in `skip` are left alone.
  */
@@ -187,6 +190,7 @@ function fillEveryTable(db: DatabaseSync, handle: string, skip: ReadonlySet<stri
     ordered.push(table);
   };
   for (const table of tables) visit(table, new Set());
+  const whose = (column: string) => (column === 'handle' ? handle : idFor(handle));
   let n = 0;
   for (const table of ordered) {
     if (skip.has(table) || table === 'users') continue;
@@ -194,7 +198,7 @@ function fillEveryTable(db: DatabaseSync, handle: string, skip: ReadonlySet<stri
     const fks = foreignKeysOf(db, table);
     const toUsers = new Set(fks.filter((fk) => fk.table === 'users').map((fk) => fk.from));
     if (!columns.some((c) => NAMES_AN_ACCOUNT.test(c.name) || toUsers.has(c.name)) && !fks.some((fk) => fk.table !== 'users')) continue;
-    if (scanDatabase(db, handle).some((hit) => hit.startsWith(`${table}.`))) continue;
+    if (scanDatabase(db, both(handle)).some((hit) => hit.startsWith(`${table}.`))) continue;
     const sql = (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as { sql: string }).sql;
     const values = new Map<string, unknown>();
     // Foreign keys to other tables: the parent row of the account, all its columns of one key at once.
@@ -206,7 +210,7 @@ function fillEveryTable(db: DatabaseSync, handle: string, skip: ReadonlySet<stri
       const parentColumns = columnsOf(db, parent).map((c) => c.name);
       const accountColumns = parentColumns.filter((c) => NAMES_AN_ACCOUNT.test(c) || foreignKeysOf(db, parent).some((fk) => fk.table === 'users' && fk.from === c));
       const where = accountColumns.length > 0 ? `WHERE ${accountColumns.map((c) => `"${c}" = ?`).join(' OR ')}` : '';
-      const row = db.prepare(`SELECT ${parts.map((p) => `"${p.to}"`).join(', ')} FROM "${parent}" ${where} LIMIT 1`).get(...accountColumns.map(() => handle)) as Record<string, unknown> | undefined;
+      const row = db.prepare(`SELECT ${parts.map((p) => `"${p.to}"`).join(', ')} FROM "${parent}" ${where} LIMIT 1`).get(...accountColumns.map((c) => whose(c))) as Record<string, unknown> | undefined;
       if (!row) {
         parentMissing = true;
         break;
@@ -217,7 +221,7 @@ function fillEveryTable(db: DatabaseSync, handle: string, skip: ReadonlySet<stri
     for (const column of columns) {
       if (values.has(column.name)) continue;
       if (NAMES_AN_ACCOUNT.test(column.name) || toUsers.has(column.name)) {
-        values.set(column.name, handle);
+        values.set(column.name, whose(column.name));
         continue;
       }
       if (column.pk === 1 && column.type === 'INTEGER' && columns.filter((c) => c.pk > 0).length === 1) continue;
@@ -270,19 +274,19 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
   const as = (who: string) => ({ as: who });
   // The invitation quentin accepted is person()'s; one quentin made while an administrator.
   const made = server.accounts.createInvite(null);
-  db.prepare('UPDATE invites SET made_by = ? WHERE made_by IS NULL AND used_by IS NULL AND hash = (SELECT hash FROM invites WHERE used_by IS NULL ORDER BY created_at DESC LIMIT 1)').run('quentin');
+  db.prepare('UPDATE invites SET made_by = ? WHERE made_by IS NULL AND used_by IS NULL AND hash = (SELECT hash FROM invites WHERE used_by IS NULL ORDER BY created_at DESC LIMIT 1)').run(idFor('quentin'));
   expect(made).toBeTruthy();
   // A workspace of quentin's own, made from a board on the hub, and rosa's.
-  server.accounts.moveWorkspace('quentin', 'hub');
+  server.accounts.moveWorkspace(idFor('quentin'), 'hub');
   const own = await w.api('POST', '/api/me/workspace/token', { ...as('quentin'), body: { password: PASSWORD } });
   expect(own.status, own.text).toBe(201);
   const token = own.body.token as string;
-  const mark = server.accounts.boardHandover('quentin');
-  if (mark) server.accounts.boardHandedOver('quentin', mark);
+  const mark = server.accounts.boardHandover(idFor('quentin'));
+  if (mark) server.accounts.boardHandedOver(idFor('quentin'), mark);
   const rosaToken = w.tokenFor('rosa');
-  server.accounts.moveWorkspace('rosa', 'byo');
-  const rosaMark = server.accounts.boardHandover('rosa');
-  if (rosaMark) server.accounts.boardHandedOver('rosa', rosaMark);
+  server.accounts.moveWorkspace(idFor('rosa'), 'byo');
+  const rosaMark = server.accounts.boardHandover(idFor('rosa'));
+  if (rosaMark) server.accounts.boardHandedOver(idFor('rosa'), rosaMark);
   const runner = (t: string) => ({ headers: bearer(t) });
   for (const [t, page] of [
     [token, '<!doctype html><p>a list of things</p>'],
@@ -323,7 +327,7 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
   const routine = await w.api('POST', '/api/routines', { ...as('quentin'), body: { title: 'Morning', prompt: 'Look', schedule: { kind: 'every', minutes: 15 }, arranges: true } });
   expect(routine.status, routine.text).toBe(201);
   // It arranges his board: today's order is kept in his data file, which goes with the account.
-  expect((await w.hub.context.server!.arranged.set('quentin', ['todo'], 'run_quentin', { id: routine.body.id, title: 'Morning' })).ok).toBe(true);
+  expect((await w.hub.context.server!.arranged.set(idFor('quentin'), ['todo'], 'run_quentin', { id: routine.body.id, title: 'Morning' })).ok).toBe(true);
   // Page accounts: one quentin alone manages (it goes with him), one he manages with rosa (it stays).
   expect((await w.api('POST', '/api/page-accounts', { ...as('quentin'), body: { handle: 'quentinclub', name: 'Club' } })).status).toBe(201);
   expect((await w.api('POST', '/api/page-accounts', { ...as('rosa'), body: { handle: 'sharedclub', name: 'Shared' } })).status).toBe(201);
@@ -381,15 +385,15 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
   // He set one of that project's settings: the value and the mark that he saved go with the project.
   const saved = await w.api('PUT', '/api/projects/quentin_tally/settings', { ...as('quentin'), body: { values: { TALLY_KINDS: ['b'] } } });
   expect(saved.status, saved.text).toBe(200);
-  expect(db.prepare("SELECT COUNT(*) AS n FROM project_settings WHERE user_id = 'quentin'").get()).toEqual({ n: 1 });
+  expect(db.prepare(`SELECT COUNT(*) AS n FROM project_settings WHERE user_id = '${idFor('quentin')}'`).get()).toEqual({ n: 1 });
   // A value his assistant proposed for it waits, every column filled: it goes with the project.
   db.prepare(
-    "INSERT INTO project_setting_proposals (id, user_id, project, name, value, by_whom, run, proposed_at) VALUES ('pq1', 'quentin', 'quentin_tally', 'TALLY_KINDS', 'a', 'assistant', 'run_quentinsrun1', '2026-12-16T10:00:00.000Z')",
+    `INSERT INTO project_setting_proposals (id, user_id, project, name, value, by_whom, run, proposed_at) VALUES ('pq1', '${idFor('quentin')}', 'quentin_tally', 'TALLY_KINDS', 'a', 'assistant', 'run_quentinsrun1', '2026-12-16T10:00:00.000Z')`,
   ).run();
   await project({ ...repository, kind: 'update', commit: '2'.repeat(40), fromCommit: '1'.repeat(40) }, false);
   await project({ ...packages, kind: 'update', lock: lock2, fromLock: lock1Sha }, false);
   // A project a take makes names who offered the tile; quentin's names rosa, as one of hers would.
-  db.prepare("UPDATE workspace_projects SET offered_by = 'Rosa', offered_by_id = 'rosa' WHERE user_id = 'quentin' AND name = 'quentin_tally'").run();
+  db.prepare(`UPDATE workspace_projects SET offered_by = 'Rosa', offered_by_id = '${idFor('rosa')}' WHERE user_id = '${idFor('quentin')}' AND name = 'quentin_tally'`).run();
   // The library: quentin offers his tile, which goes with his project of packages.
   const files = [
     { path: 'index.html', content: '<!doctype html><html><head><meta charset="utf-8"></head><body><p>tally</p></body></html>\n' },
@@ -403,7 +407,7 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
   expect(offered.body.project?.name).toBe('quentin_tally');
   // Every column of his projects and requests holds a value in a row of his, so that the scan sees each go.
   for (const table of ['workspace_projects', 'project_requests']) {
-    const rows = db.prepare(`SELECT * FROM ${table} WHERE user_id = 'quentin'`).all() as Record<string, unknown>[];
+    const rows = db.prepare(`SELECT * FROM ${table} WHERE user_id = '${idFor('quentin')}'`).all() as Record<string, unknown>[];
     expect(new Set(rows.map((r) => r.source)), table).toEqual(new Set(['repository', 'packages']));
     const empty = Object.keys(rows[0]!).filter((column) => rows.every((r) => r[column] === null));
     expect(empty, `${table}: columns no row of quentin's fills`).toEqual([]);
@@ -431,24 +435,24 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
   expect((await w.api('POST', `/api/workspace/projects/requests/${(apply.data as { id: string }).id}/done`, { ...runner(rosaToken), body: { ok: true } })).status).toBe(200);
   const tile = await rosaEvents.waitFor((e) => e.event === 'trigger' && (e.data as { type?: string }).type === 'library-take');
   expect((await w.api('POST', `/api/workspace/triggers/${(tile.data as { id: string }).id}/result`, { ...runner(rosaToken), body: { ok: true, message: '', widget: 'tapcount' } })).status).toBe(200);
-  expect(db.prepare("SELECT ref, author_name, author_id FROM widget_origins WHERE owner_id = 'rosa' AND widget = 'tapcount'").get()).toEqual({ ref: tap.body.id, author_name: 'Quentin', author_id: 'quentin' });
-  expect(db.prepare("SELECT offered_by, offered_by_id FROM workspace_projects WHERE user_id = 'rosa' AND name = 'tapcount'").get()).toEqual({ offered_by: 'Quentin', offered_by_id: 'quentin' });
+  expect(db.prepare(`SELECT ref, author_name, author_id FROM widget_origins WHERE owner_id = '${idFor('rosa')}' AND widget = 'tapcount'`).get()).toEqual({ ref: tap.body.id, author_name: 'Quentin', author_id: idFor('quentin') });
+  expect(db.prepare(`SELECT offered_by, offered_by_id FROM workspace_projects WHERE user_id = '${idFor('rosa')}' AND name = 'tapcount'`).get()).toEqual({ offered_by: 'Quentin', offered_by_id: idFor('quentin') });
   // Notes he shows to her, and one of hers, about him, that she shows to him alone.
   const notes = (id: string, title: string) => ({ path: 'x.md', sha: 'a'.repeat(64), id: `p-${id}`, head: { title, kind: 'person' as const, about: '' }, facts: [{ id: `f-${id}`, page: `p-${id}`, date: null, text: `A note of ${title}`, links: [], linksSha: 'b'.repeat(64) }] });
-  expect(await server.entryShares.show('quentin', 'rosa', null, notes('quentins1', 'Quentin'), ['f-quentins1'])).toBe('ok');
-  expect(await server.entryShares.show('rosa', 'quentin', null, notes('rosas0001', 'My friend Quentin'), ['f-rosas0001'])).toBe('ok');
-  await server.entryShares.answer('quentin', 'rosa', 'look');
-  expect(await server.entryShares.shownTo('quentin')).toHaveLength(1);
+  expect(await server.entryShares.show(idFor('quentin'), idFor('rosa'), null, notes('quentins1', 'Quentin'), ['f-quentins1'])).toBe('ok');
+  expect(await server.entryShares.show(idFor('rosa'), idFor('quentin'), null, notes('rosas0001', 'My friend Quentin'), ['f-rosas0001'])).toBe('ok');
+  await server.entryShares.answer(idFor('quentin'), idFor('rosa'), 'look');
+  expect(await server.entryShares.shownTo(idFor('quentin'))).toHaveLength(1);
   // A new address being proven (a code challenge in memory), a chat attachment waiting, a hold.
   expect((await w.api('POST', '/api/me/address', { ...as('quentin'), body: { address: 'quentin.new@example.org', password: PASSWORD } })).status).toBe(202);
   const upload = await w.request('POST', '/api/chat/uploads', { ...as('quentin'), headers: { 'x-upload-name': 'notes.txt', 'content-type': 'text/plain' }, raw: Buffer.from('some notes') });
   expect(upload.status, await upload.clone().text()).toBe(201);
-  holdWorkspace(w.dataDir, 'quentin', 'a test', 60_000, 'account-delete-test');
+  holdWorkspace(w.dataDir, idFor('quentin'), 'a test', 60_000, 'account-delete-test');
   // What only the hub's disk holds: the board's history on the hub, a given file, a site, its host name.
-  for (const dir of ['hub-history', 'given', 'sites/published/blog']) fs.mkdirSync(path.join(w.dataDir, 'users', 'quentin', dir), { recursive: true });
-  fs.writeFileSync(path.join(w.dataDir, 'users', 'quentin', 'given', 'gf_test'), 'a given file');
-  fs.writeFileSync(path.join(w.dataDir, 'users', 'quentin', 'sites', 'published', 'blog', 'index.json'), '{}');
-  fs.writeFileSync(path.join(w.dataDir, 'site-hosts.json'), JSON.stringify({ version: 1, hosts: [{ host: 'blog.example.net', handle: 'quentin', site: 'blog', since: new Date().toISOString() }, { host: 'rosa.example.net', handle: 'rosa', site: 'notes', since: new Date().toISOString() }] }));
+  for (const dir of ['hub-history', 'given', 'sites/published/blog']) fs.mkdirSync(path.join(w.dataDir, 'users', idFor('quentin'), dir), { recursive: true });
+  fs.writeFileSync(path.join(w.dataDir, 'users', idFor('quentin'), 'given', 'gf_test'), 'a given file');
+  fs.writeFileSync(path.join(w.dataDir, 'users', idFor('quentin'), 'sites', 'published', 'blog', 'index.json'), '{}');
+  fs.writeFileSync(path.join(w.dataDir, 'site-hosts.json'), JSON.stringify({ version: 1, hosts: [{ host: 'blog.example.net', user: idFor('quentin'), site: 'blog', since: new Date().toISOString() }, { host: 'rosa.example.net', user: idFor('rosa'), site: 'notes', since: new Date().toISOString() }] }));
   // A mail waiting for quentin's address (no mail goes to it but the one that says it was deleted).
   db.prepare("INSERT INTO mail_waiting (kind, code, recipient, ref, subject, body, queued_at, tries, delivering) VALUES ('told', 0, 'Quentin.Gone@example.org', 'abcd1234', 's', 'b', ?, 0, 0)").run(Date.now());
   return { token, rosaToken, tap: tap.body.id };
@@ -468,28 +472,28 @@ describe('nothing is left', () => {
     // The sign-ins through identity providers are among them, and go with the account (ON DELETE CASCADE).
     expect(filled.map((f) => f.table)).toContain('account_identities');
     // Every table that can name an account names quentin now (or was filled), so the scan below sees it go.
-    const named = new Set(scanDatabase(db, 'quentin').map((hit) => hit.split('.')[0]!));
+    const named = new Set(scanDatabase(db, both('quentin')).map((hit) => hit.split('.')[0]!));
     for (const { table } of filled) named.add(table);
     const uncovered = tableNames(db).filter((t) => !named.has(t) && !Object.hasOwn(NAMES_NO_ACCOUNT, t));
     expect(uncovered, 'tables that hold no row of quentin before the deletion').toEqual([]);
     const rosaBefore = rowsNaming(db, 'rosa', 'quentin');
     // Her place in quentin's list goes with his list: the one row of hers that was in something of his.
-    const hisLists = new Set((db.prepare("SELECT id FROM lists WHERE owner_id = 'quentin'").all() as { id: string }[]).map((r) => r.id));
+    const hisLists = new Set((db.prepare(`SELECT id FROM lists WHERE owner_id = '${idFor('quentin')}'`).all() as { id: string }[]).map((r) => r.id));
     const inHisLists = (rosaBefore.get('list_members') ?? []).filter((row) => !hisLists.has((JSON.parse(row) as { list_id: string }).list_id));
     if (inHisLists.length > 0) rosaBefore.set('list_members', inHisLists);
     else rosaBefore.delete('list_members');
-    const rosaFiles = fs.readdirSync(path.join(w.dataDir, 'users', 'rosa'), { recursive: true }).map(String).sort();
+    const rosaFiles = fs.readdirSync(path.join(w.dataDir, 'users', idFor('rosa')), { recursive: true }).map(String).sort();
     // What the database's files must not hold afterwards, in any case.
     // A name that another account's handle or name holds as well ("Club" in "sharedclub") says nothing.
-    const others = (db.prepare("SELECT id, name FROM users WHERE id NOT IN ('quentin', 'quentinclub')").all() as { id: string; name: string }[]).map((u) => `${u.id} ${u.name}`.toLowerCase());
-    const secrets = (db.prepare("SELECT id, name, password FROM users WHERE id IN ('quentin', 'quentinclub')").all() as { id: string; name: string; password: string }[])
-      .flatMap((u) => [u.id, u.name, u.password])
+    const others = (db.prepare(`SELECT handle, name FROM users WHERE id NOT IN ('${idFor('quentin')}', '${idFor('quentinclub')}')`).all() as { handle: string; name: string }[]).map((u) => `${u.handle} ${u.name}`.toLowerCase());
+    const secrets = (db.prepare(`SELECT id, handle, name, password FROM users WHERE id IN ('${idFor('quentin')}', '${idFor('quentinclub')}')`).all() as { id: string; handle: string; name: string; password: string }[])
+      .flatMap((u) => [u.id, u.handle, u.name, u.password])
       .filter((v) => v.length > 0 && !others.some((o) => o.includes(v.toLowerCase())));
-    expect(secrets).toEqual(expect.arrayContaining(['quentin', 'quentinclub', 'Quentin']));
+    expect(secrets).toEqual(expect.arrayContaining([...both('quentin'), ...both('quentinclub'), 'Quentin']));
     // Their display names, which no row of anybody's may hold afterwards; rosa's rows of the tile she took hold his now.
-    const names = (db.prepare("SELECT name FROM users WHERE id IN ('quentin', 'quentinclub')").all() as { name: string }[]).map((u) => u.name).filter((n) => !others.some((o) => o.includes(n.toLowerCase())));
+    const names = (db.prepare(`SELECT name FROM users WHERE id IN ('${idFor('quentin')}', '${idFor('quentinclub')}')`).all() as { name: string }[]).map((u) => u.name).filter((n) => !others.some((o) => o.includes(n.toLowerCase())));
     expect(names).toEqual(expect.arrayContaining(['Quentin']));
-    expect(scanDatabase(db, 'Quentin')).toEqual(expect.arrayContaining(['project_requests.body', 'widget_origins.author_name', 'workspace_projects.offered_by']));
+    expect(scanDatabase(db, ['Quentin'])).toEqual(expect.arrayContaining(['project_requests.body', 'widget_origins.author_name', 'workspace_projects.offered_by']));
 
     const deleted = await w.api('DELETE', '/api/me', { as: 'quentin', body: { password: PASSWORD, handle: 'quentin', pageAccounts: ['quentinclub'] } });
     expect(deleted.status, deleted.text).toBe(202);
@@ -499,34 +503,34 @@ describe('nothing is left', () => {
     expect(mails.map((m) => m.subject)).toContain('Your Example account was deleted');
     await w.settle();
 
-    expect(scanDatabase(db, 'quentin')).toEqual([]);
-    for (const name of names) expect(scanDatabase(db, name), name).toEqual([]);
+    expect(scanDatabase(db, both('quentin'))).toEqual([]);
+    for (const name of names) expect(scanDatabase(db, [name]), name).toEqual([]);
     for (const { table, rowid } of filled) expect(db.prepare(`SELECT rowid FROM "${table}" WHERE rowid = ?`).get(rowid), `${table} row ${rowid}`).toBeUndefined();
-    expect(scanFolder(w.dataDir, 'quentin')).toEqual([]);
+    expect(scanFolder(w.dataDir, both('quentin'))).toEqual([]);
     // rosa keeps every row that named her and not quentin, and every file. Her rows of the tile she
     // took from him (the tile, its project and the request of the take) name the server as who offered it.
     const butTheTake = (rows: Map<string, string[]>) => new Map([...rows].map(([table, list]) => [table, list.filter((row) => !row.includes('tapcount'))] as const).filter(([, list]) => list.length > 0));
     expect(butTheTake(rowsNaming(db, 'rosa', 'quentin'))).toEqual(butTheTake(rosaBefore));
-    expect(db.prepare("SELECT ref, author_name, author_id FROM widget_origins WHERE owner_id = 'rosa' AND widget = 'tapcount'").get()).toEqual({ ref: tap, author_name: 'Example', author_id: null });
-    expect(db.prepare("SELECT offered_by, offered_by_id FROM workspace_projects WHERE user_id = 'rosa' AND name = 'tapcount'").get()).toEqual({ offered_by: 'Example', offered_by_id: null });
-    const request = db.prepare("SELECT body FROM project_requests WHERE user_id = 'rosa' AND name = 'tapcount'").get() as { body: string };
+    expect(db.prepare(`SELECT ref, author_name, author_id FROM widget_origins WHERE owner_id = '${idFor('rosa')}' AND widget = 'tapcount'`).get()).toEqual({ ref: tap, author_name: 'Example', author_id: null });
+    expect(db.prepare(`SELECT offered_by, offered_by_id FROM workspace_projects WHERE user_id = '${idFor('rosa')}' AND name = 'tapcount'`).get()).toEqual({ offered_by: 'Example', offered_by_id: null });
+    const request = db.prepare(`SELECT body FROM project_requests WHERE user_id = '${idFor('rosa')}' AND name = 'tapcount'`).get() as { body: string };
     expect((JSON.parse(request.body) as { take: unknown }).take).toEqual({ entry: tap, version: 1, title: 'Tap count', by: 'Example' });
     // What she sees: her project and her request, and the author of the tile's page.
     const projects = (await w.api('GET', '/api/projects', { as: 'rosa' })).body as ProjectsResponse;
     expect(projects.projects.find((p) => p.name === 'tapcount')).toMatchObject({ offeredBy: 'Example' });
     expect(projects.requests.find((r) => r.name === 'tapcount')).toMatchObject({ take: { entry: tap, title: 'Tap count', by: 'Example' } });
     const manifest = { version: 1, title: 'Tap count', size: { w: 2, h: 2 }, from: { entry: tap, version: 1, by: 'Quentin' } } as unknown as WidgetManifest;
-    expect(whosePage(w.hub.context, 'rosa', 'tapcount', manifest).author).toEqual({ kind: 'gallery', name: 'Example' });
-    expect(fs.readdirSync(path.join(w.dataDir, 'users', 'rosa'), { recursive: true }).map(String).sort()).toEqual(rosaFiles);
+    expect(whosePage(w.hub.context, idFor('rosa'), 'tapcount', manifest).author).toEqual({ kind: 'gallery', name: 'Example' });
+    expect(fs.readdirSync(path.join(w.dataDir, 'users', idFor('rosa')), { recursive: true }).map(String).sort()).toEqual(rosaFiles);
     // The page account quentin managed with rosa stays, with rosa alone; rosa's data names no writer now.
-    expect(server.accounts.managers('sharedclub').map((m) => m.id)).toEqual(['rosa']);
-    expect((await w.hub.context.store.get('rosa', 'todo'))?.by).toBeNull();
+    expect(server.accounts.managers(idFor('sharedclub')).map((m) => m.id)).toEqual([idFor('rosa')]);
+    expect((await w.hub.context.store.get(idFor('rosa'), 'todo'))?.by).toBeNull();
     // The handle is retired, so taken, and nobody signs in to it.
     expect(server.accounts.handleProblem('quentin')).toBe('taken');
     expect(server.accounts.handleProblem('quentinclub')).toBe('taken');
     expect((await w.browser().api('POST', '/api/session', { login: 'quentin', password: PASSWORD })).status).toBe(401);
     // Once the last mail went, the log is written back and emptied; the files' bytes hold
-    // neither the handles, the names, the address nor the password's hash, in any case.
+    // neither the numbers, the handles, the names, the address nor the password's hash, in any case.
     const checkpointed = () => w.log.lastIndexOf('account.checkpoint: the database log is written back and emptied') > Math.max(w.log.lastIndexOf('account.deleted @quentin'), w.log.lastIndexOf('account.deleted @quentinclub'));
     await waitFor(() => (checkpointed() ? true : undefined), 20_000);
     expect(scanRawDatabase(w.dataDir, [...secrets, 'Quentin.Gone@example.org'])).toEqual([]);
@@ -546,7 +550,7 @@ const deletedMails = async (w: MailWorld, address: string) => (await w.mailsTo(a
 
 /** A workspace of the person's own with a board of one tile, `todo`. */
 async function ownBoard(w: MailWorld, handle: string): Promise<void> {
-  w.hub.context.server!.accounts.moveWorkspace(handle, 'byo');
+  w.hub.context.server!.accounts.moveWorkspace(idFor(handle), 'byo');
   for (const view of ['draft', 'published']) {
     const put = await w.api('PUT', `/api/workspace/snapshot/${view}`, { token: handle, body: { commit: 'abc1234', files: boardFiles({ 'widgets/todo/index.html': '<!doctype html><p>a list</p>' }) } });
     expect(put.status, put.text).toBe(200);
@@ -659,13 +663,13 @@ describe('who deletes, and each refusal', () => {
     const gone = await del('quentinclub', { password: PASSWORD, handle: 'quentinclub' });
     expect([gone.status, gone.body]).toEqual([202, { deleted: true }]);
     await server.deletions.settled();
-    expect(server.accounts.user('quentinclub')).toBeFalsy();
-    expect(scanDatabase(server.db, 'quentinclub')).toEqual([]);
-    expect(scanFolder(w.dataDir, 'quentinclub')).toEqual([]);
+    expect(server.accounts.user(idFor('quentinclub'))).toBeFalsy();
+    expect(scanDatabase(server.db, both('quentinclub'))).toEqual([]);
+    expect(scanFolder(w.dataDir, both('quentinclub'))).toEqual([]);
     expect(server.accounts.handleProblem('quentinclub')).toBe('taken');
     // quentin and what he has stay; a page account sends no mail.
     expect((await w.api('GET', '/api/me', { as: 'quentin' })).status).toBe(200);
-    expect(JSON.parse((await w.hub.context.store.get('quentin', 'todo'))!.json)).toEqual({ mine: 1 });
+    expect(JSON.parse((await w.hub.context.store.get(idFor('quentin'), 'todo'))!.json)).toEqual({ mine: 1 });
     expect(await deletedMails(w, 'quentin@example.org')).toEqual([]);
     // He is no page account's last manager now: his own deletion names none.
     const own = await w.api('DELETE', '/api/me', { as: 'quentin', body: { password: PASSWORD, handle: 'quentin' } });
@@ -681,7 +685,7 @@ describe('the order of the steps', () => {
     const server = w.hub.context.server!;
     await w.person('quentin', 'quentin@example.org');
     w.session('quentin');
-    server.accounts.moveWorkspace('quentin', 'provisioned');
+    server.accounts.moveWorkspace(idFor('quentin'), 'provisioned');
     const runner = await w.runner('quentin');
     expect((await w.api('PUT', '/api/workspace/agents', { token: 'quentin', body: REPORT })).status).toBe(200);
     const board = await w.shell('quentin');
@@ -714,7 +718,7 @@ describe('the order of the steps', () => {
     const server = w.hub.context.server!;
     await w.person('quentin', 'quentin@example.org');
     w.session('quentin');
-    server.accounts.moveWorkspace('quentin', 'byo');
+    server.accounts.moveWorkspace(idFor('quentin'), 'byo');
     const runner = await w.runner('quentin');
     expect((await w.api('PUT', '/api/workspace/agents', { token: 'quentin', body: REPORT })).status).toBe(200);
     const started = Date.now();
@@ -741,7 +745,7 @@ describe('the order of the steps', () => {
     for (const who of ['quentin', 'olga']) {
       await w.person(who);
       w.session(who);
-      server.accounts.moveWorkspace(who, 'provisioned');
+      server.accounts.moveWorkspace(idFor(who), 'provisioned');
     }
     const runner = await w.runner('quentin');
     expect((await w.api('PUT', '/api/workspace/agents', { token: 'quentin', body: REPORT })).status).toBe(200);
@@ -756,8 +760,8 @@ describe('the order of the steps', () => {
     await server.deletions.settled();
     expect(Date.now() - started).toBeLessThan(logoutMs - 10);
     expect(w.log.filter((line) => line.startsWith('account.logout @olga'))).toEqual([]);
-    expect(server.accounts.user('quentin')).toBeFalsy();
-    expect(server.accounts.user('olga')).toBeFalsy();
+    expect(server.accounts.user(idFor('quentin'))).toBeFalsy();
+    expect(server.accounts.user(idFor('olga'))).toBeFalsy();
   });
 });
 
@@ -772,7 +776,7 @@ describe('a hub stopped after each step finishes at its next start', () => {
       expect((await first.api('PUT', '/api/workspace/agents', { token: 'quentin', body: REPORT })).status).toBe(200);
       expect((await first.api('DELETE', '/api/me', { as: 'quentin', body: { password: PASSWORD, handle: 'quentin', pageAccounts: ['quentinclub'] } })).status).toBe(202);
       await first.hub.context.server!.deletions.settled();
-      expect(first.hub.context.server!.accounts.deletion('quentin')?.step).toBe(step);
+      expect(first.hub.context.server!.accounts.deletion(idFor('quentin'))?.step).toBe(step);
       // Stopped there: nobody signs in, nothing of it is served.
       expect((await first.browser().api('POST', '/api/session', { login: 'quentin', password: PASSWORD })).status).toBe(401);
       const before = await deletedMails(first, 'quentin@example.org');
@@ -782,12 +786,12 @@ describe('a hub stopped after each step finishes at its next start', () => {
       const second = await createMailWorld({ config, hub: { deletionTimes: TIMES, dataDir: first.dataDir } as HubOptions });
       world = second;
       const server = second.hub.context.server!;
-      await waitFor(() => (server.accounts.deletion('quentin') === null && server.accounts.deletion('quentinclub') === null ? true : undefined), 10_000);
+      await waitFor(() => (server.accounts.deletion(idFor('quentin')) === null && server.accounts.deletion(idFor('quentinclub')) === null ? true : undefined), 10_000);
       await server.deletions.settled();
       // The mail that tells of the deletion names the handle while it waits to be sent (mail_waiting); sent, nothing does.
       await second.settle();
-      expect(scanDatabase(server.db, 'quentin')).toEqual([]);
-      expect(scanFolder(second.dataDir, 'quentin')).toEqual([]);
+      expect(scanDatabase(server.db, both('quentin'))).toEqual([]);
+      expect(scanFolder(second.dataDir, both('quentin'))).toEqual([]);
       // The mail that tells of the deletion went once, from whichever hub got to it.
       expect([...before, ...(await deletedMails(second, 'quentin@example.org'))]).toHaveLength(1);
       expect(server.accounts.handleProblem('quentin')).toBe('taken');
@@ -842,7 +846,7 @@ describe('the three kinds of workspace, and the provisioner', () => {
     const server = w.hub.context.server!;
     await w.person('hanna', 'hanna@example.org');
     w.session('hanna');
-    server.accounts.moveWorkspace('hanna', 'hub');
+    server.accounts.moveWorkspace(idFor('hanna'), 'hub');
     expect((await w.api('DELETE', '/api/me', { as: 'hanna', body: { password: PASSWORD, handle: 'hanna' } })).status).toBe(202);
     await server.deletions.settled();
     const mail = (await deletedMails(w, 'hanna@example.org'))[0]!;
@@ -864,7 +868,7 @@ describe('the three kinds of workspace, and the provisioner', () => {
     expect((await stand.done(remove.id, true, null, 'Removed.')).status).toBe(200);
     // The step waits for the inventory that names the day the volumes go.
     await server.deletions.settled();
-    expect(server.accounts.deletion('pia')?.step).toBe('memory');
+    expect(server.accounts.deletion(idFor('pia'))?.step).toBe('memory');
     const deleteAt = new Date(w.clock.now + 5 * 86_400_000 - 60_000).toISOString();
     const inventory = await stand.inventory({
       machine: 'main',
@@ -872,7 +876,7 @@ describe('the three kinds of workspace, and the provisioner', () => {
       capacity: { maxWorkspaces: 8, workspaces: 0, memoryBudget: '12g', memoryCommitted: 0 },
     });
     expect(inventory.status, inventory.text).toBe(200);
-    await waitFor(() => (server.accounts.deletion('pia') === null ? true : undefined), 4000);
+    await waitFor(() => (server.accounts.deletion(idFor('pia')) === null ? true : undefined), 4000);
     const mail = (await deletedMails(w, 'pia@example.org'))[0]!;
     expect(mail.subject).toBe('Dein Konto bei Example wurde gelöscht');
     expect(mail.text).toContain('Die Dateien deines Arbeitsbereichs werden innerhalb von 5 Tagen vom Server entfernt.');
@@ -880,7 +884,7 @@ describe('the three kinds of workspace, and the provisioner', () => {
     expect(server.db.prepare("SELECT COUNT(*) AS n FROM workspace_jobs WHERE handle = 'pia'").get()).toEqual({ n: 0 });
     // The provisioner's own last report of its machine names the volumes it keeps until their day
     // (NAMES_NO_ACCOUNT); its next report after that day does not.
-    expect(scanDatabase(server.db, 'pia')).toEqual(['provisioners.inventory']);
+    expect(scanDatabase(server.db, both('pia'))).toEqual(['provisioners.inventory']);
   });
 
   it('removals off (`invalid_job`): the workspace waits for the administrator, under its own heading with the command, one mail to ADMIN_MAIL, 7 days in the person\'s mail; "Removed" ends it', async () => {
@@ -890,7 +894,7 @@ describe('the three kinds of workspace, and the provisioner', () => {
     expect((await pia.api('DELETE', '/api/me', { password: PASSWORD, handle: 'pia' })).status).toBe(202);
     const remove = await stand.waitForJob((job) => job.handle === 'pia' && job.type === 'remove', 4000);
     expect((await stand.done(remove.id, false, 'invalid_job', 'Removals are off (PROVISION_REMOVE).')).status).toBe(200);
-    await waitFor(() => (server.accounts.deletion('pia') === null ? true : undefined), 4000);
+    await waitFor(() => (server.accounts.deletion(idFor('pia')) === null ? true : undefined), 4000);
     const mail = (await deletedMails(w, 'pia@example.org'))[0]!;
     expect(mail.text).toContain('The files of your workspace are removed from the server within 7 days.');
     const until = new Date(Date.parse(server.db.prepare('SELECT deleted_at FROM workspace_removals').get()!.deleted_at as string) + 7 * 86_400_000).toISOString().slice(0, 10);
@@ -904,16 +908,16 @@ describe('the three kinds of workspace, and the provisioner', () => {
     expect(list.removals).toEqual([{ handle: 'pia', deletedAt: expect.any(String), since: expect.any(String), until: expect.stringMatching(new RegExp(`^${until}`)), reason: 'invalid_job', command: 'scripts/remove-workspace pia --delete-volumes --no-dump' }]);
     const invitations = (await w.api<NewAccountsResponse>('GET', '/api/admin/new-accounts', { as: 'root' })).body.invitations;
     expect(invitations.filter((i) => i.state === 'used' && i.account === null)).toHaveLength(1);
-    expect(scanDatabase(server.db, 'pia')).toEqual(['workspace_removals.handle']);
+    expect(scanDatabase(server.db, both('pia'))).toEqual(['workspace_removals.handle']);
     // Only an administrator says it is removed.
     expect((await w.api('DELETE', '/api/admin/workspace-removals/pia', { as: 'nobody' })).status).toBe(401);
     expect((await w.api('DELETE', '/api/admin/workspace-removals/pia', { token: 'root' })).status).toBe(403);
     const removed = await w.api<AdminAccountsResponse>('DELETE', '/api/admin/workspace-removals/pia', { as: 'root' });
     expect(removed.status).toBe(200);
     expect(removed.body.removals).toEqual([]);
-    expect(w.log).toContain('account.workspace-removed @pia by root');
+    expect(w.log).toContain('account.workspace-removed @pia by @root');
     expect((await w.api('DELETE', '/api/admin/workspace-removals/pia', { as: 'root' })).status).toBe(404);
-    expect(scanDatabase(server.db, 'pia')).toEqual([]);
+    expect(scanDatabase(server.db, both('pia'))).toEqual([]);
     // The handle stays retired.
     expect(server.accounts.handleProblem('pia')).toBe('taken');
   });
@@ -925,9 +929,9 @@ describe('the three kinds of workspace, and the provisioner', () => {
     await stand.disconnect();
     expect((await pia.api('DELETE', '/api/me', { password: PASSWORD, handle: 'pia' })).status).toBe(202);
     await server.deletions.settled();
-    expect(server.accounts.deletion('pia')?.step).toBe('memory');
+    expect(server.accounts.deletion(idFor('pia'))?.step).toBe('memory');
     w.clock.advance(60 * 60_000 + 1);
-    await waitFor(() => (server.accounts.deletion('pia') === null ? true : undefined), 4000);
+    await waitFor(() => (server.accounts.deletion(idFor('pia')) === null ? true : undefined), 4000);
     expect(server.accounts.workspaceRemovals().map((r) => [r.handle, r.reason])).toEqual([['pia', 'no_provisioner']]);
     // The provisioner comes back and removes it: the entry goes by itself.
     const again = new StandInProvisioner(stand.socketPath, stand.token);
@@ -941,7 +945,7 @@ describe('the three kinds of workspace, and the provisioner', () => {
     expect(w.log).toContain('account.workspace-removed @pia: the provisioner removed it after all');
     // Once the mails went (the person's, and the one to ADMIN_MAIL), nothing names pia.
     await w.settle();
-    expect(scanDatabase(server.db, 'pia')).toEqual([]);
+    expect(scanDatabase(server.db, both('pia'))).toEqual([]);
   });
 
   it('no provisioner at all (PROVISIONER_SOCKET not set): a workspace made by hand waits for the administrator; without ADMIN_MAIL the log says so', async () => {
@@ -950,7 +954,7 @@ describe('the three kinds of workspace, and the provisioner', () => {
     const server = w.hub.context.server!;
     await w.person('pia', 'pia@example.org');
     w.session('pia');
-    expect(server.accounts.user('pia')?.workspaceMode).toBe('provisioned');
+    expect(server.accounts.user(idFor('pia'))?.workspaceMode).toBe('provisioned');
     await w.runner('pia');
     expect((await w.api('DELETE', '/api/me', { as: 'pia', body: { password: PASSWORD, handle: 'pia' } })).status).toBe(202);
     await server.deletions.settled();
@@ -987,7 +991,7 @@ describe('a retired handle', () => {
     // Taken from the mark on, before the row went.
     expect(server.accounts.handleProblem('quentin')).toBe('taken');
     await server.deletions.settled();
-    expect(server.accounts.user('quentin')).toBeFalsy();
+    expect(server.accounts.user(idFor('quentin'))).toBeFalsy();
     expect(server.accounts.handleProblem('quentin')).toBe('taken');
     // A sign-up with the same address may come back, under another handle.
     const browser = w.browser();
@@ -997,7 +1001,7 @@ describe('a retired handle', () => {
     const taken = await browser.api('POST', '/api/signup', { handle: 'quentin', name: 'Q', password: PASSWORD, language: 'en' });
     expect(taken.status).toBe(409);
     expect((await browser.api('POST', '/api/signup', { handle: 'quentin2', name: 'Q', password: PASSWORD, language: 'en' })).status).toBe(201);
-    expect(server.accounts.acceptInvite(server.accounts.createInvite(null), { id: 'quentin', name: 'Q', password: 'x' })).toMatchObject({ ok: false });
+    expect(server.accounts.acceptInvite(server.accounts.createInvite(null), { handle: 'quentin', name: 'Q', password: 'x' })).toMatchObject({ ok: false });
     expect((await w.api('POST', '/api/page-accounts', { as: 'rosa', body: { handle: 'quentin', name: 'Q' } })).status).toBe(409);
     expect(runAdmin(['page-account', 'quentin', '--manager', 'rosa'], w.hub.config, { out: () => {}, err: () => {} })).not.toBe(0);
     // The hash, not the handle, is what stays; after 12 months it goes and the handle is free.
@@ -1033,11 +1037,11 @@ describe('a retired handle', () => {
     // Marked before the hub served anything: nobody signs in.
     expect((await second.browser().api('POST', '/api/session', { login: 'quentin', password: PASSWORD })).status).toBe(401);
     await waitFor(() => (server.accounts.deletions().length === 0 ? true : undefined), 10_000);
-    expect(server.accounts.user('quentin')).toBeFalsy();
-    expect(server.accounts.user('quentinclub')).toBeFalsy();
+    expect(server.accounts.user(idFor('quentin'))).toBeFalsy();
+    expect(server.accounts.user(idFor('quentinclub'))).toBeFalsy();
     await second.settle();
-    expect(scanDatabase(server.db, 'quentin')).toEqual([]);
-    expect(scanFolder(second.dataDir, 'quentin')).toEqual([]);
+    expect(scanDatabase(server.db, both('quentin'))).toEqual([]);
+    expect(scanFolder(second.dataDir, both('quentin'))).toEqual([]);
     expect(await deletedMails(second, 'quentin@example.org')).toEqual([]);
   });
 });
@@ -1080,7 +1084,7 @@ describe('several processes: the admin CLI is the other one', () => {
     await someone(w, 'quentin', 'quentin@example.org');
     await w.person('rosa');
     w.session('rosa');
-    const link = server.db.prepare("SELECT hash FROM public_links WHERE owner_id = 'quentin'").get() as { hash: string };
+    const link = server.db.prepare(`SELECT hash FROM public_links WHERE owner_id = '${idFor('quentin')}'`).get() as { hash: string };
     expect(link).toBeTruthy();
     const board = await w.shell('quentin');
     const runner = await w.runner('quentin');
@@ -1098,7 +1102,7 @@ describe('several processes: the admin CLI is the other one', () => {
     expect((await w.api('GET', '/api/me', { as: 'quentin' })).status).toBe(401);
     expect((await w.api('GET', '/api/workspace/triggers', { token: 'quentin' })).status).toBe(401);
     expect((await w.api('GET', '/api/shared', { as: 'rosa' })).text).not.toContain('quentin');
-    expect(server.accounts.suspended('quentin')).toBe(true);
+    expect(server.accounts.suspended(idFor('quentin'))).toBe(true);
     expect(server.accounts.accountCounts()).toEqual({ accounts: 1, persons: 1 });
     // The hub's next look: the streams end, and the steps run.
     server.deletions.sync();
@@ -1107,21 +1111,21 @@ describe('several processes: the admin CLI is the other one', () => {
     await runner.ended;
     expect(server.accounts.deletions()).toEqual([]);
     await w.settle();
-    expect(scanDatabase(server.db, 'quentin')).toEqual([]);
-    expect(scanFolder(w.dataDir, 'quentin')).toEqual([]);
-    expect(await w.hub.context.store.get('rosa', 'todo')).toBeNull();
+    expect(scanDatabase(server.db, both('quentin'))).toEqual([]);
+    expect(scanFolder(w.dataDir, both('quentin'))).toEqual([]);
+    expect(await w.hub.context.store.get(idFor('rosa'), 'todo')).toBeNull();
     const mail = (await deletedMails(w, 'quentin@example.org'))[0]!;
     expect(mail.text).toContain('Your Example account @quentin and everything in it was deleted by the person who runs Example.');
     // A suspended person is deleted by the CLI too.
     expect(runAdmin(['suspend', 'rosa'], w.hub.config, { out: () => {}, err: () => {} })).toBe(0);
-    expect(readTakedowns(w.dataDir).entries.get('account rosa')?.down).toBe(true);
+    expect(readTakedowns(w.dataDir).entries.get(`account ${idFor('rosa')}`)?.down).toBe(true);
     const marked = cli(w, 'rosa', 'rosa');
     await new Promise((resolve) => setTimeout(resolve, 50));
     server.deletions.sync();
     const done = await marked;
     expect(done.code).toBe(0);
     expect(done.out.at(-1)).toMatch(/^Deleted "rosa"\./);
-    expect(server.accounts.user('rosa')).toBeFalsy();
+    expect(server.accounts.user(idFor('rosa'))).toBeFalsy();
     // The record of takedowns keeps no handle of a deleted account.
     expect(readTakedowns(w.dataDir).entries.has('account rosa')).toBe(false);
   });
@@ -1163,8 +1167,8 @@ describe('a deletion frees its place among the accounts left at once', () => {
     // bob's deletion begins, with his page account; its later steps have not run.
     expect((await bob.api('DELETE', '/api/me', { password: PASSWORD, handle: 'bob', pageAccounts: ['bobclub'] })).status).toBe(202);
     await server.deletions.settled();
-    expect(server.accounts.user('bob')).toBeTruthy();
-    expect(server.accounts.user('bobclub')).toBeTruthy();
+    expect(server.accounts.user(idFor('bob'))).toBeTruthy();
+    expect(server.accounts.user(idFor('bobclub'))).toBeTruthy();
     expect(await left(w)).toBe(1);
     expect(server.accounts.accountCounts()).toEqual({ accounts: 2, persons: 1 });
     // carol now gets in, and her page account takes the place bobclub left in MAX_ACCOUNTS.
@@ -1196,23 +1200,23 @@ describe('the terms of use and an account that is deleted', () => {
     await w.person('root');
     w.session('root');
     expect((await w.api('POST', '/api/me/terms', { as: 'quentin', body: { terms: hash } })).status).toBe(200);
-    expect(server.accounts.termsAccepted('quentin')).toEqual({ hash, at: expect.any(String) });
+    expect(server.accounts.termsAccepted(idFor('quentin'))).toEqual({ hash, at: expect.any(String) });
     // quentin alone accepted: the hash is in his row and nowhere else; the administrators' list names root alone.
-    expect(scanDatabase(server.db, hash)).toEqual(['users.terms_hash']);
+    expect(scanDatabase(server.db, [hash])).toEqual(['users.terms_hash']);
     const list = async () => (await w.api('GET', '/api/admin/accounts', { as: 'root' })).body.terms;
-    expect(await list()).toEqual({ count: 1, people: [{ id: 'root', name: 'Root' }] });
+    expect(await list()).toEqual({ count: 1, people: [{ handle: 'root', name: 'Root' }] });
 
     const deleted = await w.api('DELETE', '/api/me', { as: 'quentin', body: { password: PASSWORD, handle: 'quentin', pageAccounts: ['quentinclub'] } });
     expect(deleted.status, deleted.text).toBe(202);
     await server.deletions.settled();
     await w.settle();
     expect(server.accounts.deletions()).toEqual([]);
-    expect(scanDatabase(server.db, 'quentin')).toEqual([]);
-    expect(scanDatabase(server.db, hash)).toEqual([]);
-    expect(scanFolder(w.dataDir, 'quentin')).toEqual([]);
-    expect(scanFolder(w.dataDir, hash)).toEqual([]);
-    expect(server.accounts.termsAccepted('quentin')).toBeNull();
-    expect(await list()).toEqual({ count: 1, people: [{ id: 'root', name: 'Root' }] });
+    expect(scanDatabase(server.db, both('quentin'))).toEqual([]);
+    expect(scanDatabase(server.db, [hash])).toEqual([]);
+    expect(scanFolder(w.dataDir, both('quentin'))).toEqual([]);
+    expect(scanFolder(w.dataDir, [hash])).toEqual([]);
+    expect(server.accounts.termsAccepted(idFor('quentin'))).toBeNull();
+    expect(await list()).toEqual({ count: 1, people: [{ handle: 'root', name: 'Root' }] });
   });
 
   it('an account being deleted is for the terms what a suspended one is, from its mark on: no notice, and not on the administrators\' list', async () => {
@@ -1230,23 +1234,23 @@ describe('the terms of use and an account that is deleted', () => {
     }
     const list = async () => (await w.api('GET', '/api/admin/accounts', { as: 'root' })).body.terms;
     const [root, cleo, dora] = [
-      { id: 'root', name: 'Root' },
-      { id: 'cleo', name: 'Cleo' },
-      { id: 'dora', name: 'Dora' },
+      { handle: 'root', name: 'Root' },
+      { handle: 'cleo', name: 'Cleo' },
+      { handle: 'dora', name: 'Dora' },
     ];
     expect(await list()).toEqual({ count: 3, people: [cleo, dora, root] });
     expect((await w.api('GET', '/api/me', { as: 'cleo' })).body.terms).toBe('new');
 
     expect((await w.api('DELETE', '/api/me', { as: 'cleo', body: { password: PASSWORD, handle: 'cleo' } })).status).toBe(202);
     await server.deletions.settled();
-    expect(server.accounts.deletion('cleo')).toBeTruthy();
-    expect(server.accounts.user('cleo')).toBeTruthy();
+    expect(server.accounts.deletion(idFor('cleo'))).toBeTruthy();
+    expect(server.accounts.user(idFor('cleo'))).toBeTruthy();
     expect(await list()).toEqual({ count: 2, people: [dora, root] });
     expect(server.accounts.personsWithoutTerms(hash, 50)).toEqual({ count: 2, people: [dora, root] });
     expect((await w.api('GET', '/api/me', { as: 'cleo' })).status).toBe(401);
     expect((await w.api('POST', '/api/me/terms', { as: 'cleo', body: { terms: hash } })).status).toBe(401);
     // A suspended person is left out the same way.
-    server.accounts.setSuspended('dora', true);
+    server.accounts.setSuspended(idFor('dora'), true);
     expect(await list()).toEqual({ count: 1, people: [root] });
   });
 });

@@ -3,7 +3,8 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runTokenMay } from '@tilee/rules/run-paths';
-import { createHub, type Hub } from '../src/hub.ts';
+import type { Hub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { TILE_LINES_PER_MINUTE } from '../src/now-api.ts';
 import { dueRank, type BoardResponse, type NowItem, type NowLineInput, type NowRead } from '../src/shared/types.ts';
 import { boardFiles, copyFixture, removeTempDirs, tempDir, testConfig, waitFor } from './helpers.ts';
@@ -174,7 +175,7 @@ describe('server mode', () => {
     expect(answer.problems).toContainEqual({ level: 'warning', file: 'board.json', message: '@bob/todo is not shared with you', messageSaid: { code: 'problem.not_shared', values: { ref: '@bob/todo' } } });
     expect((await world.api('PUT', '/api/shares/todo', { as: 'bob', body: { lists: [], instance: 'view' } })).status).toBe(200);
     answer = await board();
-    expect(answer.widgets['@bob/todo']?.shared?.owner.id).toBe('bob');
+    expect(answer.widgets['@bob/todo']?.shared?.owner.handle).toBe('bob');
     // Dismissing a reference, written as it is or encoded.
     expect((await world.api('DELETE', '/api/now/@bob/todo', { as: 'alice' })).body.entries).toEqual([]);
     expect((await world.api('DELETE', '/api/now/@bob/todo', { as: 'alice' })).status).toBe(404);
@@ -851,6 +852,6 @@ describe('local mode', () => {
   it('has no routines, run tokens or time zone', async () => {
     expect((await request('/api/routines')).status).toBe(404);
     expect((await request('/api/me', { method: 'PUT', headers: { origin: BASE }, body: '{}' })).status).toBe(404);
-    expect(await json(request('/api/me'))).toEqual({ user: { id: 'local', name: 'local' }, timezone: null, language: null });
+    expect(await json(request('/api/me'))).toEqual({ user: { handle: 'local', name: 'local' }, timezone: null, language: null });
   });
 });

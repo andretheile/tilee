@@ -14,7 +14,7 @@ import {
   type OauthClient,
   type OauthStore,
 } from '../src/oauth-store.ts';
-import { removeTempDirs } from './helpers.ts';
+import { idFor, removeTempDirs } from './helpers.ts';
 import { accessFor, APP_REDIRECT, createMcpWorld, oauthOf, pkce } from './mcp-world.ts';
 import type { World } from './world.ts';
 
@@ -47,7 +47,7 @@ function publicClient(name = 'Claude'): OauthClient {
   return r.client;
 }
 
-function code(client: OauthClient, user = 'ann', scope = 'board:read board:write offline_access') {
+function code(client: OauthClient, user = idFor('ann'), scope = 'board:read board:write offline_access') {
   const { verifier, challenge } = pkce();
   const made = store.createCode({ client, user, redirectUri: APP_REDIRECT, redirectHost: 'claude.ai', challenge, scope });
   if (made === 'too_many') throw new Error('too many');
@@ -116,7 +116,7 @@ describe('clients', () => {
     for (let i = 0; i < CLIENTS_MAX - 2; i++) {
       insert.run(`mc_filler${i}`, START, START);
       db()
-        .prepare("INSERT INTO oauth_codes (hash, user_id, client_id, client_name, redirect_uri, redirect_host, challenge, scope, rotates, expires_at) VALUES (?, 'bob', ?, 'x', 'x', 'x', 'x', 'x', 1, ?)")
+        .prepare(`INSERT INTO oauth_codes (hash, user_id, client_id, client_name, redirect_uri, redirect_host, challenge, scope, rotates, expires_at) VALUES (?, '${idFor('bob')}', ?, 'x', 'x', 'x', 'x', 'x', 1, ?)`)
         .run(`h${i}`, `mc_filler${i}`, now + CODE_TTL_MS);
     }
     expect(count('oauth_clients')).toBe(CLIENTS_MAX);
@@ -124,7 +124,7 @@ describe('clients', () => {
     const other = store.register({ name: 'Other', redirectUris: [APP_REDIRECT], authMethod: 'none' });
     if (other === 'full') throw new Error('full');
     expect(store.client(next === 'full' ? '' : next.client.id)).toBeNull();
-    code(other.client, 'bob');
+    code(other.client, idFor('bob'));
     expect(store.register({ name: 'Third', redirectUris: [APP_REDIRECT], authMethod: 'none' })).toBe('full');
     expect(store.register({ name: 'Third', redirectUris: [APP_REDIRECT], authMethod: 'client_secret_basic' })).toBe('full');
     // The same public registration again is no new row, so it is never refused.
@@ -149,16 +149,16 @@ describe('codes', () => {
     if (!redeemed.ok) throw new Error(redeemed.reason);
     expect(redeemed.issued).toEqual({ accessToken: expect.stringMatching(/^bma_[A-Za-z0-9_-]{43}$/), refreshToken: expect.stringMatching(/^bmr_[A-Za-z0-9_-]{43}$/), expiresIn: 3600, scope: 'board:read board:write offline_access' });
     const info = store.access(redeemed.issued.accessToken)!;
-    expect(info).toMatchObject({ user: 'ann', client: client.id, clientName: 'Claude', scopes: ['board:read', 'board:write'] });
+    expect(info).toMatchObject({ user: idFor('ann'), client: client.id, clientName: 'Claude', scopes: ['board:read', 'board:write'] });
     expect(info.grant).toMatch(/^mg_[A-Za-z0-9_-]{12}$/);
-    expect(store.grants('ann')).toEqual([{ id: info.grant, user: 'ann', clientId: client.id, clientName: 'Claude', redirectHost: 'claude.ai', scopes: ['board:read', 'board:write'], createdAt: START, lastUsedAt: null }]);
+    expect(store.grants(idFor('ann'))).toEqual([{ id: info.grant, user: idFor('ann'), clientId: client.id, clientName: 'Claude', redirectHost: 'claude.ai', scopes: ['board:read', 'board:write'], createdAt: START, lastUsedAt: null }]);
     const text = everything();
     expect(text).not.toContain(redeemed.issued.accessToken.slice(4));
     expect(text).not.toContain(redeemed.issued.refreshToken.slice(4));
     // A second use ends the grant it made, with its tokens.
     expect(store.redeemCode(c, { client: client.id, redirectUri: APP_REDIRECT, verifier })).toEqual({ ok: false, reason: 'reused', grant: info.grant });
     expect(store.access(redeemed.issued.accessToken)).toBeNull();
-    expect(store.grants('ann')).toEqual([]);
+    expect(store.grants(idFor('ann'))).toEqual([]);
     expect(count('oauth_tokens')).toBe(0);
   });
 
@@ -175,10 +175,10 @@ describe('codes', () => {
     const client = publicClient();
     const early = code(client);
     for (let i = 0; i < GRANTS_PER_ACCOUNT; i++) accessFor(world, 'ann', ['board:read'], { name: `App ${i}` });
-    expect(store.grantCount('ann')).toBe(GRANTS_PER_ACCOUNT);
-    expect(store.createCode({ client, user: 'ann', redirectUri: APP_REDIRECT, redirectHost: 'claude.ai', challenge: pkce().challenge, scope: 'board:read' })).toBe('too_many');
+    expect(store.grantCount(idFor('ann'))).toBe(GRANTS_PER_ACCOUNT);
+    expect(store.createCode({ client, user: idFor('ann'), redirectUri: APP_REDIRECT, redirectHost: 'claude.ai', challenge: pkce().challenge, scope: 'board:read' })).toBe('too_many');
     expect(store.redeemCode(early.code, { client: client.id, redirectUri: APP_REDIRECT, verifier: early.verifier })).toEqual({ ok: false, reason: 'invalid' });
-    expect(store.grantCount('bob')).toBe(0);
+    expect(store.grantCount(idFor('bob'))).toBe(0);
     accessFor(world, 'bob', ['board:read']);
   });
 
@@ -187,12 +187,12 @@ describe('codes', () => {
     const pending = code(store.client(first.client)!);
     for (let i = 1; i < GRANTS_PER_ACCOUNT; i++) accessFor(world, 'ann', ['board:read'], { name: `App ${i}` });
     const bobs = accessFor(world, 'bob', ['board:read'], { name: 'Claude' });
-    expect(store.grantCount('ann')).toBe(GRANTS_PER_ACCOUNT);
+    expect(store.grantCount(idFor('ann'))).toBe(GRANTS_PER_ACCOUNT);
     // At the limit, the same app gets a code and its redemption ends the grant it had.
     const again = accessFor(world, 'ann', ['board:read', 'board:write'], { name: 'Claude' });
     expect(again.client).toBe(first.client);
-    expect(store.grantCount('ann')).toBe(GRANTS_PER_ACCOUNT);
-    expect(store.grants('ann').filter((g) => g.clientId === first.client).map((g) => [g.id, g.scopes])).toEqual([[again.grant, ['board:read', 'board:write']]]);
+    expect(store.grantCount(idFor('ann'))).toBe(GRANTS_PER_ACCOUNT);
+    expect(store.grants(idFor('ann')).filter((g) => g.clientId === first.client).map((g) => [g.id, g.scopes])).toEqual([[again.grant, ['board:read', 'board:write']]]);
     expect(store.access(first.accessToken)).toBeNull();
     expect(store.refresh(first.refreshToken, first.client)).toEqual({ ok: false, reason: 'invalid' });
     expect(count('oauth_tokens', 'grant_id = ?', first.grant)).toBe(0);
@@ -200,20 +200,20 @@ describe('codes', () => {
     const redeemed = store.redeemCode(pending.code, { client: first.client, redirectUri: APP_REDIRECT, verifier: pending.verifier });
     expect(redeemed.ok).toBe(true);
     expect(store.access(again.accessToken)).toBeNull();
-    expect(store.grantCount('ann')).toBe(GRANTS_PER_ACCOUNT);
-    expect(store.access(bobs.accessToken)?.user).toBe('bob');
+    expect(store.grantCount(idFor('ann'))).toBe(GRANTS_PER_ACCOUNT);
+    expect(store.access(bobs.accessToken)?.user).toBe(idFor('bob'));
     // An app that registers anew with a secret is another client each time: a separate grant.
     const secret1 = accessFor(world, 'bob', ['board:read'], { name: 'Gemini', rotates: false });
     const secret2 = accessFor(world, 'bob', ['board:read'], { name: 'Gemini', rotates: false });
     expect(secret1.client).not.toBe(secret2.client);
     expect(store.access(secret1.accessToken)?.grant).toBe(secret1.grant);
-    expect(store.grantCount('bob')).toBe(3);
+    expect(store.grantCount(idFor('bob'))).toBe(3);
   });
 
   it('a suspended account\'s code is refused', () => {
     const client = publicClient();
     const { code: c, verifier } = code(client);
-    world.hub.context.server!.accounts.setSuspended('ann', true);
+    world.hub.context.server!.accounts.setSuspended(idFor('ann'), true);
     expect(store.redeemCode(c, { client: client.id, redirectUri: APP_REDIRECT, verifier })).toEqual({ ok: false, reason: 'invalid' });
   });
 });
@@ -238,13 +238,13 @@ describe('access', () => {
     const a = accessFor(world, 'ann', ['board:read']);
     const accounts = world.hub.context.server!.accounts;
     const tokenHash = store.access(a.accessToken)!.tokenHash;
-    accounts.setSuspended('ann', true);
+    accounts.setSuspended(idFor('ann'), true);
     expect(store.access(a.accessToken)).toBeNull();
     expect(store.holds(a.grant, tokenHash)).toBe(false);
     const refreshed = store.refresh(a.refreshToken, a.client);
     if (!refreshed.ok) throw new Error(refreshed.reason);
     expect(store.access(refreshed.issued.accessToken)).toBeNull();
-    accounts.setSuspended('ann', false);
+    accounts.setSuspended(idFor('ann'), false);
     expect(store.access(a.accessToken)).not.toBeNull();
     expect(store.access(refreshed.issued.accessToken)).not.toBeNull();
   });
@@ -265,7 +265,7 @@ describe('access', () => {
 
   it('touch notes the use at most once a minute', () => {
     const a = accessFor(world, 'ann', ['board:read']);
-    const lastUsed = () => store.grants('ann')[0]!.lastUsedAt;
+    const lastUsed = () => store.grants(idFor('ann'))[0]!.lastUsedAt;
     store.touch(a.grant);
     expect(lastUsed()).toBe(START);
     now += 59_999;
@@ -295,7 +295,7 @@ describe('refresh', () => {
     expect(second.ok).toBe(true);
     now += 1;
     expect(store.refresh(a.refreshToken, a.client)).toEqual({ ok: false, reason: 'reused', grant: a.grant });
-    expect(store.grants('ann')).toEqual([]);
+    expect(store.grants(idFor('ann'))).toEqual([]);
     expect(store.access(first.issued.accessToken)).toBeNull();
     expect(count('oauth_tokens')).toBe(0);
     expect(store.refresh(retry.issued.refreshToken, a.client)).toEqual({ ok: false, reason: 'invalid' });
@@ -311,11 +311,11 @@ describe('refresh', () => {
       expect(store.access(r.issued.accessToken)).not.toBeNull();
       store.sweep();
     }
-    expect(store.grants('ann')).toHaveLength(1);
+    expect(store.grants(idFor('ann'))).toHaveLength(1);
     now += REFRESH_TTL_MS;
     expect(store.refresh(a.refreshToken, a.client)).toEqual({ ok: false, reason: 'invalid' });
     store.sweep();
-    expect(store.grants('ann')).toEqual([]);
+    expect(store.grants(idFor('ann'))).toEqual([]);
   });
 
   it('an expired refresh token is refused, and the sweep ends its grant', () => {
@@ -323,7 +323,7 @@ describe('refresh', () => {
     now += REFRESH_TTL_MS;
     expect(store.refresh(a.refreshToken, a.client)).toEqual({ ok: false, reason: 'invalid' });
     store.sweep();
-    expect(store.grants('ann')).toEqual([]);
+    expect(store.grants(idFor('ann'))).toEqual([]);
     expect(count('oauth_tokens')).toBe(0);
   });
 });
@@ -338,15 +338,15 @@ describe('ending', () => {
     expect(store.access(a.accessToken)).toBeNull();
     expect(store.revokeToken(b.accessToken, null)).toBe(true);
     expect(store.refresh(b.refreshToken, b.client)).toEqual({ ok: false, reason: 'invalid' });
-    expect(store.grants('ann')).toEqual([]);
+    expect(store.grants(idFor('ann'))).toEqual([]);
     expect(count('oauth_tokens')).toBe(0);
   });
 
   it('the person removes a grant of their own only', () => {
     const a = accessFor(world, 'ann', ['board:read']);
-    expect(store.removeGrant('bob', a.grant)).toBe(false);
-    expect(store.removeGrant('ann', a.grant)).toBe(true);
-    expect(store.removeGrant('ann', a.grant)).toBe(false);
+    expect(store.removeGrant(idFor('bob'), a.grant)).toBe(false);
+    expect(store.removeGrant(idFor('ann'), a.grant)).toBe(true);
+    expect(store.removeGrant(idFor('ann'), a.grant)).toBe(false);
     expect(store.access(a.accessToken)).toBeNull();
   });
 
@@ -355,10 +355,10 @@ describe('ending', () => {
     accessFor(world, 'ann', ['board:read']);
     code(publicClient('Pending'));
     accessFor(world, 'bob', ['board:read']);
-    accounts.setPassword('ann', 'a hash');
-    expect(count('oauth_grants', "user_id = 'ann'")).toBe(0);
-    expect(count('oauth_codes', "user_id = 'ann'")).toBe(0);
-    expect(count('oauth_grants', "user_id = 'bob'")).toBe(1);
+    accounts.setPassword(idFor('ann'), 'a hash');
+    expect(count('oauth_grants', `user_id = '${idFor('ann')}'`)).toBe(0);
+    expect(count('oauth_codes', `user_id = '${idFor('ann')}'`)).toBe(0);
+    expect(count('oauth_grants', `user_id = '${idFor('bob')}'`)).toBe(1);
     expect(count('oauth_tokens')).toBe(2);
   });
 
@@ -366,13 +366,13 @@ describe('ending', () => {
     const server = world.hub.context.server!;
     const a = accessFor(world, 'ann', ['board:read']);
     code(publicClient('Pending'));
-    const begun = server.deletions.begin('ann', { by: 'admin', pageAccounts: [] });
+    const begun = server.deletions.begin(idFor('ann'), { by: 'admin', pageAccounts: [] });
     expect(begun.ok).toBe(true);
     // At once: the account is being deleted, and its tokens answer nothing.
     expect(store.access(a.accessToken)).toBeNull();
     await server.deletions.settled();
     // Its database step took the account's row, and the grants, codes and tokens with it.
-    expect(count('users', "id = 'ann'")).toBe(0);
+    expect(count('users', `id = '${idFor('ann')}'`)).toBe(0);
     expect(count('oauth_grants')).toBe(0);
     expect(count('oauth_codes')).toBe(0);
     expect(count('oauth_tokens')).toBe(0);
@@ -384,7 +384,7 @@ describe('sweep', () => {
     const unused = publicClient('Unused');
     const a = accessFor(world, 'ann', ['board:read']);
     const ended = accessFor(world, 'bob', ['board:read'], { name: 'Ended' });
-    code(publicClient('Pending'), 'bob');
+    code(publicClient('Pending'), idFor('bob'));
     now += HOUR;
     store.sweep();
     // The first access tokens expired; refresh tokens and every client stay.
@@ -392,7 +392,7 @@ describe('sweep', () => {
     expect(count('oauth_tokens', "kind = 'refresh'")).toBe(2);
     expect(count('oauth_codes')).toBe(0);
     expect(count('oauth_clients')).toBe(4);
-    store.removeGrant('bob', ended.grant);
+    store.removeGrant(idFor('bob'), ended.grant);
     now += DAY;
     store.sweep();
     // A client that never got a grant goes after 24 hours; one whose grant ended stays 30 days.
@@ -408,6 +408,6 @@ describe('sweep', () => {
     expect(store.client(ended.client)).toBeNull();
     // One with a grant stays as long as the grant.
     expect(store.client(a.client)).not.toBeNull();
-    expect(store.grants('ann')).toHaveLength(1);
+    expect(store.grants(idFor('ann'))).toHaveLength(1);
   });
 });

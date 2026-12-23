@@ -16,7 +16,7 @@ import { MAX_PARTS } from '../src/tile-library-rules.ts';
 import { loadGerman, setLanguage } from '../../shell/src/i18n/index.ts';
 import { saidText } from '../../shell/src/i18n/said.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
-import { boardFiles, freePort, removeTempDirs } from './helpers.ts';
+import { boardFiles, freePort, idFor, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 // The German catalog is a file of its own in the page; here it is loaded once, before the first switch to German.
@@ -139,11 +139,11 @@ describe('one account cannot stall the hub', () => {
       await what();
       return { ms: performance.now() - t0, rows: libraries.walked - rows };
     };
-    const shown = await timed(() => libraries.shown('bob', preview));
-    const loaded = (await w.hub.context.server!.snapshots.get('bob', 'draft'))!;
+    const shown = await timed(() => libraries.shown(idFor('bob'), preview));
+    const loaded = (await w.hub.context.server!.snapshots.get(idFor('bob'), 'draft'))!;
     // The library's own share of a request: synchronous, so it is a stretch of the main loop.
-    const look = await timed(() => libraries.board('bob', 'draft', loaded.digest, tilePages(loaded)));
-    const stored = await timed(() => libraries.stored('bob', 'draft', loaded.digest, tilePages(loaded)));
+    const look = await timed(() => libraries.board(idFor('bob'), 'draft', loaded.digest, tilePages(loaded)));
+    const stored = await timed(() => libraries.stored(idFor('bob'), 'draft', loaded.digest, tilePages(loaded)));
     const boards: { ms: number; rows: number }[] = [];
     for (let i = 0; i < 3; i++) boards.push(await timed(async () => expect((await w.api('GET', '/api/board', { as: 'bob' })).status).toBe(200)));
     const check = await timed(async () => expect((await w.api('GET', '/api/check', { token: 'bob' })).status).toBe(200));
@@ -169,11 +169,11 @@ describe('one account cannot stall the hub', () => {
     const root = plantTree(w, '/gh/mallory/tree@1.0.0', 1000, 200);
     // A tree nobody names, kept two hours ago: it goes.
     plantTree(w, '/gh/mallory/gone@1.0.0', 1000, 200, Date.now() - 2 * HOUR);
-    const addUser = db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES (?1, ?1, 'P', 'x', '2026-12-01T00:00:00Z')");
-    const addName = db.prepare("INSERT INTO tile_library_names (user_id, view, path, named_at) VALUES (?, 'shown', ?, ?)");
+    const addUser = db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES (?, ?, 'P', 'x', '2026-12-01T00:00:00Z')");
+    const addName = db.prepare(`INSERT INTO tile_library_names (user_id, view, path, named_at) VALUES (?, 'shown', ?, ?)`);
     for (let i = 0; i < 50; i++) {
-      addUser.run(`viewer${i}`);
-      addName.run(`viewer${i}`, root, Date.now());
+      addUser.run(idFor(`viewer${i}`), `viewer${i}`);
+      addName.run(idFor(`viewer${i}`), root, Date.now());
     }
     const round = await longestStretch(() => w.hub.context.libraries.collect());
     console.log(`the collector's round: ${Math.round(round.total)} ms, the main loop held for ${round.longest.toFixed(1)} ms at a stretch`);
@@ -305,7 +305,7 @@ describe('a preview never costs the one looking', () => {
     await upload(w, 'mallory', pageNaming(...big));
     expect(big.map(requested)).toEqual([1, 1]);
     // What GET /l/:sealed/ does when bob previews mallory's entry.
-    w.hub.context.libraries.shown('bob', pageNaming(...big));
+    w.hub.context.libraries.shown(idFor('bob'), pageNaming(...big));
     await w.hub.context.libraries.settled();
     await upload(w, 'bob', pageNaming(mine));
     expect(requested(mine)).toBe(1);
@@ -344,7 +344,7 @@ describe('a preview never costs the one looking', () => {
     await upload(w, 'alice', page);
     expect(scripts.map(requested)).toEqual([1, 1]);
     const db = w.hub.context.server!.db;
-    expect(db.prepare("SELECT fetches, shown_fetches FROM tile_library_days WHERE user_id = 'alice'").get()).toEqual({ fetches: 1, shown_fetches: 1 });
+    expect(db.prepare(`SELECT fetches, shown_fetches FROM tile_library_days WHERE user_id = '${idFor('alice')}'`).get()).toEqual({ fetches: 1, shown_fetches: 1 });
     // Everything had: the preview says nothing.
     expect(await open('en')).not.toContain('data-tilee-preview-notice');
   });
@@ -359,7 +359,7 @@ describe("the hub's bounds are the hub's, with a share for small accounts", () =
     await upload(w, 'mira', pageNaming(paths[2]!, paths[3]!));
     expect(standIn!.requests.length).toBe(4);
     const db = w.hub.context.server!.db;
-    db.prepare("DELETE FROM users WHERE id IN ('mona', 'mira')").run();
+    db.prepare(`DELETE FROM users WHERE id IN ('${idFor('mona')}', '${idFor('mira')}')`).run();
     await upload(w, 'milo', pageNaming(paths[4]!, paths[5]!));
     expect(standIn!.requests.length).toBe(4);
     expect((await libraryProblems(w, 'milo')).map((p) => p.message.split(': ').at(-1))).toEqual([
@@ -380,7 +380,7 @@ describe("the hub's bounds are the hub's, with a share for small accounts", () =
     expect(monas.map(requested).filter(Boolean)).toHaveLength(8);
     expect((await libraryProblems(w, 'mona')).at(-1)?.message).toMatch(/the hub fetched as much today as it does in a day/);
     // A preview does not reach into the reserve.
-    expect(w.hub.context.libraries.shown('carol', pageNaming(carols))).toEqual({ held: true });
+    expect(w.hub.context.libraries.shown(idFor('carol'), pageNaming(carols))).toEqual({ held: true });
     await w.hub.context.libraries.settled();
     expect(requested(carols)).toBe(0);
     await upload(w, 'bob', pageNaming(...bobs));
@@ -520,7 +520,7 @@ describe('the operator takes a file down; what only suspended accounts name is n
     const stop = new AbortController();
     w.hub.context.libraries.start(stop.signal, { firstMs: HOUR, everyMs: HOUR });
     try {
-      expect(w.hub.context.server!.deletions.begin('mallory', { by: 'admin', pageAccounts: 'all' }).ok).toBe(true);
+      expect(w.hub.context.server!.deletions.begin(idFor('mallory'), { by: 'admin', pageAccounts: 'all' }).ok).toBe(true);
       const row = db.prepare('SELECT state FROM tile_library_files WHERE path = ?');
       const ms = await until(() => row.get(evil) === undefined);
       console.log(`the round a mark of deletion started dropped what only that account names ${Math.round(ms)} ms after the mark`);
@@ -842,7 +842,7 @@ describe("what an account's previews keep has a bound of its own", () => {
     await open();
     expect(scripts.map(requested)).toEqual([1, 0]);
     // The next day (her day of previews anew), still over: what previews keep is no day's.
-    w.hub.context.server!.db.prepare("DELETE FROM tile_library_days WHERE user_id = 'alice'").run();
+    w.hub.context.server!.db.prepare(`DELETE FROM tile_library_days WHERE user_id = '${idFor('alice')}'`).run();
     const again = await open();
     expect(scripts.map(requested)).toEqual([1, 0]);
     expect(again).toContain('Some scripts of this tile are not fetched for previews at the moment, so this preview shows it without them.');
@@ -858,9 +858,9 @@ describe("what an account's previews keep has a bound of its own", () => {
     for (const f of files) standIn!.answers.set(f, `/*${'x'.repeat(96)}*/`);
     const helds: boolean[] = [];
     for (let day = 0; day < 3; day++) {
-      helds.push(libraries.shown('mallory', pageNaming(files[2 * day]!, files[2 * day + 1]!)).held);
+      helds.push(libraries.shown(idFor('mallory'), pageNaming(files[2 * day]!, files[2 * day + 1]!)).held);
       await libraries.settled();
-      db.prepare("DELETE FROM tile_library_days WHERE user_id = 'mallory'").run();
+      db.prepare(`DELETE FROM tile_library_days WHERE user_id = '${idFor('mallory')}'`).run();
     }
     const kept = db.prepare("SELECT COUNT(*) AS n, SUM(bytes) AS bytes FROM tile_library_files WHERE state = 'kept'").get();
     expect(kept).toEqual({ n: 2, bytes: 200 });
@@ -875,8 +875,8 @@ describe("what an account's previews keep has a bound of its own", () => {
     await upload(w, 'bob', pageNaming(...bobs));
     const report = libraryReport(db, Date.now(), 10, { ...libraries.bounds });
     expect(report.holders.map((h) => [h.user, h.files, h.bytes, h.preview.files, h.preview.bytes])).toEqual([
-      ['mallory', 1, 100, 2, 200],
-      ['bob', 2, 200, 0, 0],
+      [idFor('mallory'), 1, 100, 2, 200],
+      [idFor('bob'), 2, 200, 0, 0],
     ]);
     // The command's bounds are the hub's own (the test's smaller ones are in code, which it does not see).
     const listed = admin(w, 'mirror', 'list');

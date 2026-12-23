@@ -15,7 +15,7 @@ import {
   type TileAddress,
 } from '@tilee/rules/addresses';
 import { serverName } from '../src/config.ts';
-import { removeTempDirs } from './helpers.ts';
+import { idFor, removeTempDirs } from './helpers.ts';
 import { createWorld } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -69,7 +69,7 @@ describe('an account and its handle', () => {
     try {
       const { accounts, db } = world.hub.context.server!;
       world.addUser('alice');
-      expect(accounts.createPageAccount('garden', 'The garden', 'alice', 5).ok).toBe(true);
+      expect(accounts.createPageAccount('garden', 'The garden', idFor('alice'), 5).ok).toBe(true);
       expect(accounts.byHandle('alice')).toMatchObject({ handle: 'alice', kind: 'person' });
       expect(accounts.byHandle('garden')).toMatchObject({ handle: 'garden', kind: 'page' });
       expect(accounts.user(accounts.byHandle('garden')!.id)).toEqual(accounts.byHandle('garden'));
@@ -77,6 +77,21 @@ describe('an account and its handle', () => {
       expect(serverName(world.hub.config)).toBe('tilee.example');
       db.prepare("DELETE FROM users WHERE handle = 'alice'").run();
       expect(accounts.byHandle('alice')).toBeNull();
+    } finally {
+      await world.close();
+    }
+  });
+
+  it('a request that ends a share reads a name as the one that began it, and never passes over somebody', async () => {
+    const world = await createWorld();
+    try {
+      for (const handle of ['alice', 'bob']) world.addUser(handle);
+      const { sharing } = world.hub.context.server!;
+      const list = (await world.api<{ id: string }>('POST', '/api/lists', { as: 'alice', body: { name: 'Family' } })).body.id;
+      expect((await world.api('PUT', `/api/lists/${list}/members/@Bob`, { as: 'alice' })).status).toBe(200);
+      expect(sharing.members(idFor('alice'), list)).toEqual([idFor('bob')]);
+      expect((await world.api('DELETE', `/api/lists/${list}/members/@Bob`, { as: 'alice' })).status).toBe(200);
+      expect(sharing.members(idFor('alice'), list)).toEqual([]);
     } finally {
       await world.close();
     }

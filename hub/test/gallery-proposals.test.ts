@@ -27,7 +27,7 @@ import {
   type ProposalView,
 } from '../src/shared/types.ts';
 import { GitHubStandIn, STAND_IN_APP_ID, STAND_IN_LOGIN, testAppKeys } from './github-stand-in.ts';
-import { removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 let world: World | null = null;
@@ -721,13 +721,13 @@ describe('bounds', () => {
     expect((await w.request('DELETE', `/api/library/${entries[4]!.id}/proposal`, { as: 'alice' })).status).toBe(204);
     // The hub's bound, with the others' waiting proposals.
     for (let i = 0; i < PROPOSAL_LIMITS.waitingOnHub - 4; i++) {
-      write(w, "INSERT INTO gallery_proposals (id, user_id, handle, entry_id, entry_version, name, idea_version, title, files, hash, consent, made_by, made_at, state) VALUES (?, 'bob', 'bob', ?, 1, 'x', 1, 'x', '[]', ?, '2', 'bob', ?, 'waiting')", `gp_filler${String(i).padStart(5, '0')}`, `le_filler${i}`, 'b'.repeat(64), new Date().toISOString());
+      write(w, `INSERT INTO gallery_proposals (id, user_id, handle, entry_id, entry_version, name, idea_version, title, files, hash, consent, made_by, made_at, state) VALUES (?, '${idFor('bob')}', 'bob', ?, 1, 'x', 1, 'x', '[]', ?, '2', '${idFor('bob')}', ?, 'waiting')`, `gp_filler${String(i).padStart(5, '0')}`, `le_filler${i}`, 'b'.repeat(64), new Date().toISOString());
     }
     const full = await propose(w, entries[5]!.id, { name: 'tap-tally-5' });
     expect(full.status).toBe(429);
     expect(full.body.error.code).toBe('proposals_full');
     // The files the person saw, or nothing.
-    write(w, "DELETE FROM gallery_proposals WHERE user_id = 'bob'");
+    write(w, `DELETE FROM gallery_proposals WHERE user_id = '${idFor('bob')}'`);
     const changed = await api(w, 'POST', `/api/library/${entries[5]!.id}/proposal`, { as: 'alice', body: { ...TYPED, name: 'tap-tally-5', hash: 'c'.repeat(64) } });
     expect(changed.status).toBe(409);
     expect(changed.body.error.code).toBe('changed');
@@ -760,9 +760,9 @@ describe('an account deleted, an entry withdrawn', () => {
     const sent = await proposed(w, (await offer(w, 'tally2')).id, { name: 'tap-tally-two' });
     expect((await send(w, sent.id)).status).toBe(200);
     const server = w.hub.context.server!;
-    expect(server.deletions.begin('alice', { by: 'person', pageAccounts: [] }).ok).toBe(true);
+    expect(server.deletions.begin(idFor('alice'), { by: 'person', pageAccounts: [] }).ok).toBe(true);
     await server.deletions.settled();
-    await waitFor(() => (server.accounts.deletion('alice') === null ? true : undefined), 8000);
+    await waitFor(() => (server.accounts.deletion(idFor('alice')) === null ? true : undefined), 8000);
     const rows = rowsOf(w, 'SELECT * FROM gallery_proposals');
     expect(rows.map((r) => r.id)).toEqual([sent.id]);
     expect(rows[0]).toMatchObject({ user_id: null, handle: '', entry_id: null, made_by: '', files: '[]', state: 'sent', name: 'tap-tally-two', idea_version: 1, pull: 1 });

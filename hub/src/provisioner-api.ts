@@ -14,9 +14,9 @@ import fs from 'node:fs';
 import type http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
+import { HANDLE_PATTERN } from '@tilee/rules/addresses';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { USER_ID_PATTERN } from './config.ts';
 import type { HubContext } from './context.ts';
 import { apiError, readCapped } from './http.ts';
 import { adminForMachine } from './machine-admin.ts';
@@ -77,7 +77,7 @@ const inventoryBody = z.strictObject({
   workspaces: z
     .array(
       z.strictObject({
-        handle: z.string().regex(USER_ID_PATTERN),
+        handle: z.string().regex(HANDLE_PATTERN),
         running: z.boolean(),
         managed: z.boolean(),
         memory: memory.nullable(),

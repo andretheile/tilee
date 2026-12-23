@@ -18,6 +18,7 @@
 // For the owner: GET /api/db, what is in the database (asked of the runner), with the allowance.
 // For the runner: POST /api/workspace/db-answers/:id, the answers, and PUT /api/workspace/usage.
 
+import { idOf } from './account-ids.ts';
 import { noticesChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -212,16 +213,16 @@ export function registerQueryRoutes(app: Hono<Env>, ctx: HubContext): void {
   // Registered before the read-only catch-all of /api/shared (sharing-api.ts): a query reads.
   app.post('/api/shared/:owner/:widget/queries/:query', queryLimit, async (c) => {
     const viewer = c.get('user');
-    const owner = c.req.param('owner') ?? '';
+    const owner = idOf(server.db, c.req.param('owner') ?? '');
     const widget = c.req.param('widget') ?? '';
     const name = c.req.param('query') ?? '';
     const target = await sharedWidget(ctx, viewer, owner, widget);
     if (!target) return apiError(c, 404, 'not_found', 'this widget is not shared with you');
-    const { spec, report } = await visitorQuery(target.owner.id, target.name, name);
+    const { spec, report } = await visitorQuery(target.ownerId, target.name, name);
     if (!spec) return unknownQuery(c, name);
     const raw = await paramsOf(c);
     if (raw instanceof Response) return raw;
-    return ask(c, { owner: target.owner.id, widget: target.name, query: name, spec, asker: 'shared', scope: errorScope(target.owner.id, 'published') }, raw, () => {
+    return ask(c, { owner: target.ownerId, widget: target.name, query: name, spec, asker: 'shared', scope: errorScope(target.ownerId, 'published') }, raw, () => {
       if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
       return sharedWidgetNow(ctx, viewer, owner, widget) ? null : apiError(c, 404, 'not_found', 'this widget is not shared with you');
     }, report);
@@ -231,11 +232,10 @@ export function registerQueryRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   // Registered before the read-only catch-all of /api/pages (pages-api.ts).
   app.post('/api/pages/:handle/queries/:widget/:query', queryLimit, async (c) => {
-    const handle = c.req.param('handle') ?? '';
-    const owner = /^[a-z0-9][a-z0-9_-]{0,39}$/.test(handle) ? handle : '';
-    const who = owner ? pageVisitor(server, c.get('auth') === 'session' ? c.get('user') : '', owner, c.req.query('as')) : null;
+    const owner = idOf(server.db, c.req.param('handle') ?? '');
+    const who = pageVisitor(server, c.get('auth') === 'session' ? c.get('user') : '', owner, c.req.query('as'));
     const noPage = () => apiError(c, 404, 'not_found', 'there is no page here');
-    if (!owner || !who || !server.pages.isOn(owner)) return noPage();
+    if (!who || !server.pages.isOn(owner)) return noPage();
     const widget = c.req.param('widget') ?? '';
     const name = c.req.param('query') ?? '';
     const target = await sharedWidget(ctx, who.visitor, owner, widget);

@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { encryptLoginCode } from '../../shell/src/login-crypto.ts';
 import { allowedConnectLink } from '../src/connects.ts';
 import type { ConnectEvent, ConnectsResponse, PostMessageResponse } from '../src/shared/types.ts';
-import { removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { fakeEncrypted, runnerKey } from './runner-key.ts';
 import { SECRET_FILES } from './secret-files.ts';
 import { createWorld, REPORT, type World } from './world.ts';
@@ -142,14 +142,14 @@ describe('the flow', () => {
     expect(() => key.open('board-login-code', 'cn_another_connection', code as never)).toThrow();
     // Once per value asked for.
     expect((await world.api('POST', `/api/connects/${id}/code`, { as: 'alice', body: encrypted })).body.error.code).toBe('not_waiting_for_code');
-    expect(world.hub.context.server!.triggers.pending('alice').find((t) => t.type === 'connect-code')).toEqual({ id: code.id, type: 'connect-code', connect: id });
+    expect(world.hub.context.server!.triggers.pending(idFor('alice')).find((t) => t.type === 'connect-code')).toEqual({ id: code.id, type: 'connect-code', connect: id });
 
     expect((await step(id, { step: 'done', ok: true, message: 'Connected to Strava.' })).status).toBe(200);
     const done = (await shell.waitFor((e) => e.event === 'connect' && (e.data as ConnectEvent).step === 'done')).data;
     expect(done).toEqual({ connect: id, widget: 'strava', step: 'done', ok: true, message: 'Connected to Strava.' });
     expect((await world.api<ConnectsResponse>('GET', '/api/connects', { as: 'alice' })).body.connect).toBeNull();
     expect((await step(id, { step: 'done', ok: true, message: 'again' })).body.error.code).toBe('connect_ended');
-    expect(world.log.filter((line) => line.includes(id))).toEqual([`connect ${id}: started by alice for strava`, `connect ${id}: ended, connected`]);
+    expect(world.log.filter((line) => line.includes(id))).toEqual([`connect ${id}: started by @alice for strava`, `connect ${id}: ended, connected`]);
     expect(world.log.join('\n')).not.toContain('made-up-code');
   });
 

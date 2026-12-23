@@ -18,7 +18,7 @@ import { judgeCopy } from '../src/library-check.ts';
 import type { EmbedIndex } from '../src/embed.ts';
 import { LIBRARY_CONSENT_VERSION, type LibraryEntry, type SearchResponse } from '../src/shared/types.ts';
 import { standIn, type StandIn } from './embed-stand-in.ts';
-import { removeTempDirs, tempDir } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 const EMBED_URL = 'http://board-embed:8080';
@@ -139,7 +139,7 @@ describe('by words (no service)', () => {
         `copy${i}`,
       );
       expect(copy.problems).toEqual([]);
-      library.offer('bob', `copy${i}`, copy, LIBRARY_CONSENT_VERSION, 'bob');
+      library.offer(idFor('bob'), `copy${i}`, copy, LIBRARY_CONSENT_VERSION, idFor('bob'));
     }
     expect((await gallery('habit')).body.entries).toHaveLength(24);
   }, 30_000);

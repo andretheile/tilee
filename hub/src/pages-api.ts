@@ -14,7 +14,8 @@ import { ASCII_CONTROL } from '@tilee/rules/text';
 import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
-import { handleProblemMessage, normalizeHandle, NOT_OWNER_MESSAGE, PAGE_ACCOUNTS_PER_DAY } from './accounts.ts';
+import { handleOf, idOf, toldOf } from './account-ids.ts';
+import { handleProblemMessage, normalizeHandle, NOT_OWNER_MESSAGE, PAGE_ACCOUNTS_PER_DAY, type UserRecord } from './accounts.ts';
 import { displayNameSchema } from './account-api.ts';
 import { clientKey, sessionCookie, type Env } from './auth.ts';
 import { pageUrl, type HubContext, type PageSignal, type ServerParts } from './context.ts';
@@ -82,7 +83,7 @@ const hostsSchema = z.object({
  */
 export function pageVisitor(server: ServerParts, signedIn: string, owner: string, as: string | undefined): { visitor: Visitor; viewer: PageViewer } | null {
   if (!signedIn) return { visitor: ANONYMOUS, viewer: { kind: 'anonymous' } };
-  if (signedIn !== owner) return { visitor: asUser(signedIn), viewer: { kind: 'user', id: signedIn } };
+  if (signedIn !== owner) return { visitor: asUser(signedIn), viewer: { kind: 'user', handle: handleOf(server.db, signedIn) } };
   const view = as ?? 'public';
   let visitor: Visitor;
   if (view === 'public') visitor = ANONYMOUS;
@@ -107,29 +108,25 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
   const { accounts, pages, sharing } = server;
   const limit = bodyMax(MAX_BODY_BYTES, 'the body is too large');
 
-  /** `:handle` of a page, normalised. '' for anything that cannot be a handle. */
-  const handleParam = (c: Context<Env>): string => {
-    const handle = c.req.param('handle') ?? '';
-    return /^[a-z0-9][a-z0-9_-]{0,39}$/.test(handle) ? handle : '';
-  };
-
+  /** Whose page `:handle` is: NOBODY's where nobody has the handle, or it cannot be one. */
+  const ownerIn = (c: Context<Env>): string => idOf(server.db, c.req.param('handle') ?? '');
 
   const visitorFor = (c: Context<Env>, owner: string) =>
     pageVisitor(server, c.get('auth') === 'session' ? c.get('user') : '', owner, c.req.query('as'));
 
   app.get('/api/pages/:handle', async (c) => {
-    const owner = handleParam(c);
-    const who = owner ? visitorFor(c, owner) : null;
-    if (!owner || !who) return noPage(c);
+    const owner = ownerIn(c);
+    const who = visitorFor(c, owner);
+    if (!who) return noPage(c);
     const built = await pageFor(ctx, who.visitor, owner, who.viewer);
     if (!built) return noPage(c);
     return c.json(built.page);
   });
 
   app.get('/api/pages/:handle/data/:widget', async (c) => {
-    const owner = handleParam(c);
-    const who = owner ? visitorFor(c, owner) : null;
-    if (!owner || !who || !pages.isOn(owner)) return noPage(c);
+    const owner = ownerIn(c);
+    const who = visitorFor(c, owner);
+    if (!who || !pages.isOn(owner)) return noPage(c);
     const target = await sharedWidget(ctx, who.visitor, owner, c.req.param('widget') ?? '');
     if (!target) return noPage(c);
     const stored = hasOwnPage(target.manifest) ? await ctx.store.get(owner, target.name) : undefined;
@@ -144,9 +141,9 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
   const dataEvents = new WeakMap<PageSignal, { named: SseEvent; unnamed: SseEvent }>();
 
   app.get('/api/pages/:handle/events', async (c) => {
-    const owner = handleParam(c);
-    const who = owner ? visitorFor(c, owner) : null;
-    if (!owner || !who) return noPage(c);
+    const owner = ownerIn(c);
+    const who = visitorFor(c, owner);
+    if (!who) return noPage(c);
     const first = await pageFor(ctx, who.visitor, owner, who.viewer);
     if (!first) return noPage(c);
     if (c.req.method === 'HEAD') return sseHead();
@@ -221,10 +218,10 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   // --- the owner's page settings ------------------------------------------------
 
-  const settingsBody = (user: string): PageSettingsResponse => ({
+  const settingsBody = (user: string, handle = handleOf(server.db, user)): PageSettingsResponse => ({
     ...pages.settings(user),
-    url: pageUrl(ctx.config, user),
-    unavailable: isReservedHandle(user) ? 'reserved_handle' : null,
+    url: pageUrl(ctx.config, handle),
+    unavailable: isReservedHandle(handle) ? 'reserved_handle' : null,
     explore: ctx.config.explore,
   });
 
@@ -239,8 +236,9 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (body instanceof Response) return body;
     const user = c.get('user');
     const next: PageSettings = { ...pages.settings(user), ...body };
-    if (next.enabled && isReservedHandle(user)) {
-      return apiError(c, 409, 'reserved_handle', `"/${user}" is a path of this board, so this account cannot have a page there; ask an administrator`);
+    const handle = handleOf(server.db, user);
+    if (next.enabled && isReservedHandle(handle)) {
+      return apiError(c, 409, 'reserved_handle', `"/${handle}" is a path of this board, so this account cannot have a page there; ask an administrator`);
     }
     // Everyone who could see one of the page's widgets through the page hears about the change.
     const widgets = [...sharing.audiences(user)].filter(([, audience]) => audience.page).map(([name]) => name);
@@ -285,15 +283,16 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   // `owner`, its longest-standing manager,
   // the only one who removes other managers or deletes it; the managers come in that order.
-  const accountBody = (id: string, name: string): PageAccount => {
-    const managers = accounts.managers(id).map((m) => ({ id: m.id, name: m.name }));
-    return { id, name, managers, owner: accounts.ownerOf(id) ?? managers[0]?.id ?? '' };
+  const accountBody = ({ id, handle, name }: UserRecord): PageAccount => {
+    const managers = accounts.managers(id);
+    const owner = accounts.ownerOf(id);
+    return { handle, name, managers: managers.map(toldOf), owner: (managers.find((manager) => manager.id === owner) ?? managers[0])?.handle ?? '' };
   };
   const unknownAccount = (c: Context) => apiError(c, 404, 'unknown_page_account', 'you manage no page account with this handle');
-  /** `:handle`, when the person signed in manages it; null for every other account, existing or not. */
-  const managed = (c: Context<Env>): string | null => {
-    const handle = normalizeHandle(c.req.param('handle') ?? '');
-    return accounts.manages(c.get('actor'), handle) ? handle : null;
+  /** The account `handle` names, when the person signed in manages it; null for every other one, existing or not. */
+  const managed = (c: Context<Env>, handle = c.req.param('handle') ?? ''): UserRecord | null => {
+    const account = accounts.byHandle(normalizeHandle(handle));
+    return account && accounts.manages(c.get('actor'), account.id) ? account : null;
   };
 
   app.get('/api/page-accounts', (c) => {
@@ -303,7 +302,7 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
       accounts: accounts
         .managedBy(actor)
         .filter((a) => !accounts.beingDeleted(a.id))
-        .map((a) => accountBody(a.id, a.name)),
+        .map(accountBody),
       max: server.maxPageAccounts,
     };
     return c.json(body);
@@ -336,44 +335,45 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
           return apiError(c, 400, result.reason === 'reserved' ? 'reserved_handle' : 'invalid_handle', handleProblemMessage(handle, result.reason));
       }
     }
-    return c.json(accountBody(result.account.id, result.account.name), 201);
+    return c.json(accountBody(result.account), 201);
   });
 
   app.patch('/api/page-accounts/:handle', limit, async (c) => {
-    const handle = managed(c);
-    if (!handle) return unknownAccount(c);
+    const account = managed(c);
+    if (!account) return unknownAccount(c);
     const body = await readBody(c, renameSchema);
     if (body instanceof Response) return body;
-    accounts.rename(handle, body.name);
-    pageChanged(ctx, handle);
-    return c.json(accountBody(handle, body.name));
+    accounts.rename(account.id, body.name);
+    pageChanged(ctx, account.id);
+    return c.json(accountBody({ ...account, name: body.name }));
   });
 
   app.put('/api/page-accounts/:handle/managers/:user', (c) => {
-    const handle = managed(c);
-    if (!handle) return unknownAccount(c);
-    const manager = server.handleMisses.handleIn(c.req.param('user') ?? '');
-    switch (accounts.addManager(handle, manager, server.maxPageAccounts)) {
+    const account = managed(c);
+    if (!account) return unknownAccount(c);
+    const manager = server.handleMisses.named(c.req.param('user') ?? '');
+    switch (accounts.addManager(account.id, manager.id, server.maxPageAccounts)) {
       case 'unknown_user':
-        return server.handleMisses.elsewhere(c, manager) ?? apiError(c, 404, 'unknown_user', `there is no person "${manager.slice(0, 40)}" here`);
+        return server.handleMisses.elsewhere(c, manager.handle) ?? apiError(c, 404, 'unknown_user', `there is no person "${manager.handle.slice(0, 40)}" here`);
       case 'too_many':
-        return apiError(c, 409, 'too_many_page_accounts', `${manager} manages ${server.maxPageAccounts} page accounts already`);
+        return apiError(c, 409, 'too_many_page_accounts', `${manager.handle} manages ${server.maxPageAccounts} page accounts already`);
       default:
-        return c.json(accountBody(handle, accounts.user(handle)?.name ?? handle));
+        return c.json(accountBody(account));
     }
   });
 
   app.delete('/api/page-accounts/:handle/managers/:user', (c) => {
-    const handle = managed(c);
-    if (!handle) return unknownAccount(c);
-    const manager = normalizeHandle(c.req.param('user') ?? '');
+    const account = managed(c);
+    if (!account) return unknownAccount(c);
+    const handle = normalizeHandle(c.req.param('user') ?? '');
+    const manager = idOf(server.db, handle);
     // The sources this manager made for the account end in the same step.
     let ended: { id: string; name: string }[] = [];
     const by = c.get('actor');
     // Any manager leaves; only the owner
     // removes another.
     const result = accounts.removeManager(
-      handle,
+      account.id,
       manager,
       (sources) => {
         ended = sources;
@@ -381,16 +381,16 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
       by,
     );
     if (result === 'last') return apiError(c, 409, 'last_manager', 'a page account needs at least one manager; add another one first');
-    if (result === 'not_found') return apiError(c, 404, 'unknown_user', `${manager.slice(0, 40)} does not manage this page account`);
+    if (result === 'not_found') return apiError(c, 404, 'unknown_user', `${handle.slice(0, 40)} does not manage this page account`);
     if (result === 'not_owner') return apiError(c, 403, 'not_owner', NOT_OWNER_MESSAGE);
     // The streams the removed manager opened for the account end at once.
     ctx.sessionStreams.recheck(manager);
     for (const source of ended) server.publishes.dropSource(source.id);
-    if (ended.length > 0) ctx.bus.publish(handle, { event: 'sources', data: {} });
+    if (ended.length > 0) ctx.bus.publish(account.id, { event: 'sources', data: {} });
     // The step says what it ended, and the push addresses of the account, which the manager
     // may have seen and which keep working: whoever remains can make them anew.
-    const removed: ManagerRemoved = { sources: ended.map((s) => s.name), pushAddresses: server.push.list(handle).map((p) => p.widget).sort() };
-    return c.json({ ...accountBody(handle, accounts.user(handle)?.name ?? handle), removed });
+    const removed: ManagerRemoved = { sources: ended.map((s) => s.name), pushAddresses: server.push.list(account.id).map((p) => p.widget).sort() };
+    return c.json({ ...accountBody(account), removed });
   });
 
   // Switching into a page account and back. Only for the session that asks.
@@ -398,13 +398,13 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
     const actor = accounts.user(c.get('actor'));
     const account = acting ? accounts.user(acting) : actor;
     const body: MeResponse = {
-      user: { id: account?.id ?? '', name: account?.name ?? '' },
+      user: { handle: account?.handle ?? '', name: account?.name ?? '' },
       timezone: account ? accounts.timezone(account.id) : null,
       language: actor ? accounts.language(actor.id) : null,
     };
     if (acting && actor) {
       body.kind = 'page';
-      body.actor = { id: actor.id, name: actor.name };
+      body.actor = toldOf(actor);
     }
     return body;
   };
@@ -412,15 +412,15 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
   app.post('/api/session/act-as', limit, async (c) => {
     const body = await readBody(c, actAsSchema);
     if (body instanceof Response) return body;
-    const handle = normalizeHandle(body.handle);
-    if (!accounts.manages(c.get('actor'), handle)) return unknownAccount(c);
+    const account = managed(c, body.handle);
+    if (!account) return unknownAccount(c);
     const session = sessionCookie(c, ctx.config);
     if (!session) return apiError(c, 401, 'not_signed_in', 'sign in first');
-    accounts.setActingAs(session, handle);
+    accounts.setActingAs(session, account.id);
     // The session's streams belong to the account it acted for until now: they end, and the page,
     // which loads afresh for the new account, opens its own.
     ctx.sessionStreams.recheck(c.get('actor'));
-    return c.json(meBody(c, handle));
+    return c.json(meBody(c, account.id));
   });
 
   app.delete('/api/session/act-as', (c) => {

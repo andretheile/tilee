@@ -219,7 +219,7 @@ test('after a sign-in with the password, the page says why a passkey no longer w
     const db = new DatabaseSync(path.join(mail.server.dataDir, 'hub.sqlite'));
     try {
       db.exec('PRAGMA busy_timeout = 5000');
-      db.prepare("UPDATE passkeys SET rp_id = 'old.example' WHERE user_id = ?").run(handle);
+      db.prepare("UPDATE passkeys SET rp_id = 'old.example' WHERE user_id = (SELECT id FROM users WHERE handle = ?)").run(handle);
     } finally {
       db.close();
     }

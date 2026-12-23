@@ -144,7 +144,7 @@ test.beforeAll(async ({ browser }) => {
   server = hubInContainer(HUB, at, {
     output: () => logsToKeep(HUB),
     skipFirstVisit: (handle: string) => {
-      must(['exec', HUB, 'node', '-e', "const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync('/data/hub.sqlite'); db.exec('PRAGMA busy_timeout = 5000'); db.prepare('DELETE FROM onboarding WHERE user_id = ?').run(process.argv[1]); db.close();", handle]);
+      must(['exec', HUB, 'node', '-e', "const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync('/data/hub.sqlite'); db.exec('PRAGMA busy_timeout = 5000'); db.prepare('DELETE FROM onboarding WHERE user_id = (SELECT id FROM users WHERE handle = ?)').run(process.argv[1]); db.close();", handle]);
     },
   });
 

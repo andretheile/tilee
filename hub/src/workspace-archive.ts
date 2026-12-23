@@ -15,8 +15,8 @@
 // through an identity provider (account_identities), a reset, an invitation, a run token, the
 // mailbox (the workspace's export leaves its sign-in out, so the server's name alone would be
 // untrue), a mail address, a channel's pairing, a provisioner's job, a question to the people of a
-// tile and its answers (asks.ts), anything of another account (members of a list are handles, as the
-// account's own list holds them).
+// tile and its answers (asks.ts), anything of another account (members of a list are named by
+// their number and their handle, as the account's own list holds them).
 //
 // An import treats hub.json as hostile: every field is held to what the hub itself accepts (the
 // routines' own API schemas, the chat's own readers, the data limit), and it is written only for the
@@ -29,15 +29,16 @@
 // internet levels are left out or come back switched off, and the import names each of them.
 
 import { fitRuleOf, fitTiles, type FitRule } from '@tilee/rules/fits';
+import { HANDLE_PATTERN } from '@tilee/rules/addresses';
 import { ASCII_CONTROL, codePoints } from '@tilee/rules/text';
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
+import { handleOf, idOf, isAccountId, NOBODY } from './account-ids.ts';
 import { ANSWER_MAX, attachmentsOf, MESSAGES_KEPT, saidsOf, suggestionOf, suggestionsOf, withoutContents } from './chat.ts';
 import { cleanTileChatTitle, removedTopicName } from './tile-chats.ts';
-import { USER_ID_PATTERN } from './config.ts';
 import { ModelSettings } from './models.ts';
 import { EMBED_HOST_PATTERN, EMBED_HOSTS_MAX, PAGE_ABOUT_MAX } from './pages.ts';
 import { routineSchemas } from './routines-api.ts';
@@ -50,7 +51,6 @@ import {
   AGENT_NAMES,
   CHANNEL_NAMES,
   GIVEN_FILE_ID_PATTERN,
-  GONE_AGENT_LABELS,
   CONVERSATIONS,
   FIT_RULES_MAX,
   TILE_CHAT_TITLE_MAX,
@@ -73,7 +73,7 @@ import { rowBytes, type DataStore } from './store.ts';
 import { UPLOADS_PER_MESSAGE, validPreview } from './uploads.ts';
 import { archiveMacValid, serverId, SERVER_ID_PATTERN } from './workspace-hold.ts';
 
-const HUB_ARCHIVE_VERSION = 1;
+const HUB_ARCHIVE_VERSION = 2;
 
 /** The Now zone's entries, at most (the hub writes far less). */
 const NOW_ZONE_MAX_BYTES = 1024 * 1024;
@@ -95,7 +95,9 @@ function isValidTimeZone(tz: string): boolean {
 
 const iso = z.string().regex(ISO_TIME, 'not a time as the hub writes one');
 const widgetName = z.string().regex(WIDGET_NAME_PATTERN, 'not a widget name');
-const handle = z.string().regex(USER_ID_PATTERN, 'not a handle');
+const handle = z.string().regex(HANDLE_PATTERN, 'not a handle');
+/** Somebody the account's shares name: the lasting number, which is who it is, and the handle they had. */
+const person = { id: z.string().refine(isAccountId, 'not the number of an account'), handle };
 const bytesAtMost = (max: number) => z.string().refine((s) => Buffer.byteLength(s, 'utf8') <= max, `longer than ${max} bytes`);
 const jsonText = (max: number) =>
   bytesAtMost(max).refine((s) => {
@@ -205,68 +207,11 @@ const listSchema = z.strictObject({
     .min(1)
     .refine((s) => codePoints(s) <= LIST_NAME_MAX && !ASCII_CONTROL.test(s), 'not a list name'),
   createdAt: iso,
-  members: z.array(z.strictObject({ userId: handle, addedAt: iso })).max(LIST_MAX_MEMBERS),
+  members: z.array(z.strictObject({ ...person, addedAt: iso })).max(LIST_MAX_MEMBERS),
 });
 
 const tokenOrNone = z.string().regex(PUBLIC_TOKEN_PATTERN, 'not a token').nullable();
 const accessLevel = z.enum(['view', 'edit']);
-
-/** Agent ids an older archive may name that this hub does not have: those of the agents that left. */
-const RETIRED_AGENTS: readonly string[] = Object.keys(GONE_AGENT_LABELS);
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-
-/**
- * An archive that names such an id comes back without it: no agent chosen and no access row for it,
- * as step 49 left the hub's own rows. Everything else is the schema's to judge.
- */
-function withoutRetiredAgents(raw: unknown): unknown {
-  if (!isRecord(raw) || !isRecord(raw.agents)) return raw;
-  const { state, access } = raw.agents;
-  const retired = (v: unknown) => typeof v === 'string' && RETIRED_AGENTS.includes(v);
-  return {
-    ...raw,
-    agents: {
-      ...raw.agents,
-      ...(isRecord(state) && retired(state.active) ? { state: { ...state, active: null, chosenBy: null } } : {}),
-      ...(Array.isArray(access) ? { access: access.filter((x) => !(isRecord(x) && retired(x.agent))) } : {}),
-    },
-  };
-}
-
-/** A daily schedule with the one `time` an older archive has, as the list of times it is now. */
-function withTimes(schedule: unknown): unknown {
-  if (!isRecord(schedule) || schedule.kind !== 'daily' || typeof schedule.time !== 'string') return schedule;
-  const { time, ...rest } = schedule;
-  return { ...rest, times: [time] };
-}
-
-/**
- * An archive from before a daily routine had a list of times comes back with one: in each routine's
- * schedule and in what it was allowed, as step 57 left the hub's own rows. Everything else is the
- * schema's to judge.
- */
-function withTimeLists(raw: unknown): unknown {
-  if (!isRecord(raw) || !Array.isArray(raw.routines)) return raw;
-  const text = (json: unknown, change: (value: unknown) => unknown): unknown => {
-    if (typeof json !== 'string') return json;
-    try {
-      const value = JSON.parse(json) as unknown;
-      const changed = change(value);
-      return changed === value ? json : JSON.stringify(changed);
-    } catch {
-      return json;
-    }
-  };
-  const allowed = (value: unknown) => {
-    if (!isRecord(value)) return value;
-    const schedule = withTimes(value.schedule);
-    return schedule === value.schedule ? value : { ...value, schedule };
-  };
-  return {
-    ...raw,
-    routines: raw.routines.map((r) => (isRecord(r) ? { ...r, schedule: text(r.schedule, withTimes), allowed: text(r.allowed, allowed) } : r)),
-  };
-}
 
 const hubArchiveSchema = z.strictObject({
   version: z.literal(HUB_ARCHIVE_VERSION),
@@ -275,8 +220,8 @@ const hubArchiveSchema = z.strictObject({
   withTokens: z.boolean(),
   withLogins: z.boolean(),
   account: z.strictObject({
-    handle,
     // The account, not only its handle: a handle given up and registered again is another account.
+    ...person,
     createdAt: iso,
     timezone: z.string().refine(isValidTimeZone, 'not a time zone').nullable(),
     language: z.string().refine((v) => isLanguage(v), 'not a language').nullable(),
@@ -284,15 +229,14 @@ const hubArchiveSchema = z.strictObject({
   widgetData: z.array(widgetDataSchema),
   nowZone: z.strictObject({ entries: jsonText(NOW_ZONE_MAX_BYTES), updatedAt: iso }).nullable(),
   routines: z.array(routineSchema).max(ROUTINES_MAX),
-  // An archive made before there were rules has none.
-  rules: z.array(fitRuleSchema).max(FIT_RULES_MAX).default([]),
+  rules: z.array(fitRuleSchema).max(FIT_RULES_MAX),
   chat: z.strictObject({
     messages: z.array(chatMessageSchema).max(MESSAGES_KEPT),
     // An agent's session id goes to its CLI as an argument: never one that could be taken for an option.
     sessions: z
       .array(z.strictObject({ conversation: conversationSchema, session: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/, 'not a session id'), fresh: z.boolean() }))
       .max(CONVERSATIONS.length + TILE_CHATS_MAX),
-    // The tile chats the account had open; an archive made before there were tile chats has none.
+    // The tile chats the account had open.
     tileChats: z
       .array(
         z.strictObject({
@@ -301,20 +245,18 @@ const hubArchiveSchema = z.strictObject({
           createdAt: iso,
         }),
       )
-      .max(TILE_CHATS_MAX)
-      .default([]),
-    // How each assistant should be; an archive made before there were such words has none.
+      .max(TILE_CHATS_MAX),
+    // How each assistant should be.
     wishes: z
       .array(z.strictObject({ set: widgetName.nullable(), text: z.string().refine((s) => codePoints(s) <= WISH_MAX && wishText(s) === s && s !== '', 'not words on how an assistant should be'), at: iso }))
-      .max(WISHES_MAX)
-      .default([]),
+      .max(WISHES_MAX),
   }),
   secrets: z.strictObject({ names: z.array(z.strictObject({ name: z.string().regex(/^[A-Z][A-Z0-9_]{1,63}$/), updatedAt: iso })).max(50) }),
   shares: z.strictObject({
     lists: z.array(listSchema).max(LISTS_PER_USER),
     audienceLists: z.array(z.strictObject({ widget: widgetName, listId: z.string().min(1).max(64), access: accessLevel })).max(10_000),
-    // The people a tile is shared with one by one; an archive made before there were such shares has none.
-    personShares: z.array(z.strictObject({ widget: widgetName, userId: handle, access: accessLevel, sharedAt: iso })).max(10_000).default([]),
+    // The people a tile is shared with one by one.
+    personShares: z.array(z.strictObject({ widget: widgetName, ...person, access: accessLevel, sharedAt: iso })).max(10_000),
     instanceShares: z.array(z.strictObject({ widget: widgetName, access: accessLevel })).max(10_000),
     pageShares: z.array(z.strictObject({ widget: widgetName })).max(10_000),
     publicLinks: z.array(z.strictObject({ widget: widgetName, token: tokenOrNone, createdAt: iso })).max(10_000),
@@ -398,7 +340,7 @@ export function validateAccountArchive(raw: unknown): HubAccountArchive {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('hub.json must be a JSON object');
   const version = (raw as { version?: unknown }).version;
   if (version !== HUB_ARCHIVE_VERSION) throw new Error(`hub.json has the version ${JSON.stringify(version)}; this hub knows ${HUB_ARCHIVE_VERSION}`);
-  const parsed = hubArchiveSchema.safeParse(withTimeLists(withoutRetiredAgents(raw)));
+  const parsed = hubArchiveSchema.safeParse(raw);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const where = issue?.path?.length ? `${issue.path.join('.')}: ` : '';
@@ -419,10 +361,10 @@ export function validateAccountArchive(raw: unknown): HubAccountArchive {
   unique(a.routines.filter((r) => r.widget), (r) => r.widget!, 'a routine of the widget');
   const lists = unique(a.shares.lists, (l) => l.id, 'the list');
   unique(a.shares.lists, (l) => l.name.toLowerCase(), 'the list name');
-  for (const l of a.shares.lists) unique(l.members, (m) => m.userId, `a member of the list "${l.name}"`);
+  for (const l of a.shares.lists) unique(l.members, (m) => m.id, `a member of the list "${l.name}"`);
   for (const al of a.shares.audienceLists) if (!lists.has(al.listId)) throw new Error(`hub.json: a share names the list "${al.listId}", which is not in it`);
   unique(a.shares.audienceLists, (r) => `${r.widget} ${r.listId}`, 'the share with a list of');
-  unique(a.shares.personShares, (r) => `${r.widget} ${r.userId}`, 'the share with a person of');
+  unique(a.shares.personShares, (r) => `${r.widget} ${r.id}`, 'the share with a person of');
   const personsOf = new Map<string, number>();
   for (const { widget } of a.shares.personShares) {
     const n = (personsOf.get(widget) ?? 0) + 1;
@@ -462,11 +404,11 @@ export async function exportAccountArchive(
   account: string,
   options: { withTokens: boolean; withLogins: boolean; now?: () => number },
 ): Promise<{ archive: HubAccountArchiveInput; checked: HubAccountArchive }> {
-  const user = db.prepare('SELECT id, timezone, language, kind, workspace_mode, board_handover, created_at FROM users WHERE id = ?').get(account) as
-    | { id: string; timezone: string | null; language: string | null; kind: string; workspace_mode: string; board_handover: string | null; created_at: string }
+  const user = db.prepare('SELECT id, handle, timezone, language, kind, workspace_mode, board_handover, created_at FROM users WHERE id = ?').get(account) as
+    | { id: string; handle: string; timezone: string | null; language: string | null; kind: string; workspace_mode: string; board_handover: string | null; created_at: string }
     | undefined;
   if (!user) throw new Error(`there is no account "${account}"`);
-  refuseOtherKinds(user.workspace_mode, HANDOVER_WAITS.test(user.board_handover ?? ''), account);
+  refuseOtherKinds(user.workspace_mode, HANDOVER_WAITS.test(user.board_handover ?? ''), user.handle);
   const now = options.now ?? Date.now;
 
   const widgets = await store.exportUserData(account);
@@ -530,9 +472,13 @@ export async function exportAccountArchive(
     id: l.id,
     name: l.name,
     createdAt: l.created_at,
-    members: (db.prepare('SELECT user_id, added_at FROM list_members WHERE list_id = ? ORDER BY user_id').all(l.id) as { user_id: string; added_at: string }[])
-      .filter((m) => m.user_id !== account)
-      .map((m) => ({ userId: m.user_id, addedAt: m.added_at })),
+    members: (
+      db.prepare('SELECT u.id, u.handle, m.added_at FROM list_members m JOIN users u ON u.id = m.user_id WHERE m.list_id = ? AND m.user_id <> ? ORDER BY u.handle').all(l.id, account) as {
+        id: string;
+        handle: string;
+        added_at: string;
+      }[]
+    ).map((m) => ({ id: m.id, handle: m.handle, addedAt: m.added_at })),
   }));
   const rows = <T>(sql: string): T[] => db.prepare(sql).all(account) as T[];
   const page = db.prepare('SELECT enabled, about, indexing, background, listed, updated_at FROM pages WHERE user_id = ?').get(account) as
@@ -553,7 +499,8 @@ export async function exportAccountArchive(
     withTokens: options.withTokens,
     withLogins: options.withLogins,
     account: {
-      handle: user.id,
+      id: user.id,
+      handle: user.handle,
       createdAt: user.created_at,
       timezone: user.timezone && isValidTimeZone(user.timezone) ? user.timezone : null,
       language: user.language && isLanguage(user.language) ? user.language : null,
@@ -616,9 +563,9 @@ export async function exportAccountArchive(
         listId: r.list_id,
         access: r.access === 'edit' ? 'edit' : 'view',
       })),
-      personShares: rows<{ widget: string; person_id: string; access: string; shared_at: string }>(
-        'SELECT widget, person_id, access, shared_at FROM person_shares WHERE owner_id = ? ORDER BY widget, person_id',
-      ).map((r) => ({ widget: r.widget, userId: r.person_id, access: r.access === 'edit' ? 'edit' : 'view', sharedAt: r.shared_at })),
+      personShares: rows<{ widget: string; id: string; handle: string; access: string; shared_at: string }>(
+        'SELECT s.widget, u.id, u.handle, s.access, s.shared_at FROM person_shares s JOIN users u ON u.id = s.person_id WHERE s.owner_id = ? ORDER BY s.widget, u.handle',
+      ).map((r) => ({ widget: r.widget, id: r.id, handle: r.handle, access: r.access === 'edit' ? 'edit' : 'view', sharedAt: r.shared_at })),
       instanceShares: rows<{ widget: string; access: string }>('SELECT widget, access FROM instance_shares WHERE owner_id = ? ORDER BY widget').map((r) => ({
         widget: r.widget,
         access: r.access === 'edit' ? 'edit' : 'view',
@@ -674,7 +621,7 @@ export async function exportAccountArchive(
   } catch (error) {
     const routine = /^hub\.json: routines\.(\d+)\./.exec((error as Error).message);
     const named = routine ? ` (the routine "${archive.routines[Number(routine[1])]?.title ?? '?'}": change it on the page first)` : '';
-    throw new Error(`the export of "${account}" would not be taken by an import, so none was written: ${(error as Error).message}${named}`);
+    throw new Error(`the export of "${user.handle}" would not be taken by an import, so none was written: ${(error as Error).message}${named}`);
   }
 }
 
@@ -688,11 +635,11 @@ const HANDOVER_WAITS = /^[0-9a-f]{40}$/;
  * would have it put over the archive's by the new workspace's runner at its start, so neither is
  * made until the hand-over has ended.
  */
-function refuseOtherKinds(mode: string, handover: boolean, account: string): void {
-  if (mode === 'hub') throw new Error(`"${account}" has no workspace to archive: its board lives on the hub, and an archive is of a workspace; an archive of such an account, or an import into it, is not built`);
-  if (mode === 'byo') throw new Error(`"${account}" has its workspace on the person's own machine; an archive of such an account is not built, and nothing was changed`);
+function refuseOtherKinds(mode: string, handover: boolean, handle: string): void {
+  if (mode === 'hub') throw new Error(`"${handle}" has no workspace to archive: its board lives on the hub, and an archive is of a workspace; an archive of such an account, or an import into it, is not built`);
+  if (mode === 'byo') throw new Error(`"${handle}" has its workspace on the person's own machine; an archive of such an account is not built, and nothing was changed`);
   if (handover) {
-    throw new Error(`the board of "${account}" waits to be handed over from the hub to its workspace: an archive now would leave that board out, or have it put over the archive's; try again once the workspace has taken it, or end the wait with hub admin end-handover ${account}, which keeps the hub's board for the person`);
+    throw new Error(`the board of "${handle}" waits to be handed over from the hub to its workspace: an archive now would leave that board out, or have it put over the archive's; try again once the workspace has taken it, or end the wait with hub admin end-handover ${handle}, which keeps the hub's board for the person`);
   }
 }
 
@@ -716,7 +663,7 @@ export async function archiveTarget(db: DatabaseSync, store: DataStore, dataDir:
   const row = db.prepare('SELECT kind, workspace_mode, board_handover FROM users WHERE id = ?').get(account) as { kind: string; workspace_mode: string; board_handover: string | null } | undefined;
   const mode = row ? (row.workspace_mode === 'hub' || row.workspace_mode === 'byo' ? row.workspace_mode : 'provisioned') : null;
   return {
-    handle: account,
+    handle: handleOf(db, account),
     exists: row !== undefined,
     kind: row ? (row.kind === 'page' ? 'page' : 'person') : null,
     workspaceMode: mode,
@@ -791,7 +738,7 @@ interface ImportPlan {
   /** Whether the import opened an encrypted archive (the script says what it saw, never the archive). */
   encrypted: boolean;
   /**
-   * Signed by this server, and of this very account (its handle and the time it was made): everything
+   * Signed by this server, and of this very account (its number): everything
    * comes back as it was. Anything else is a move or a copy, whatever the archive says of itself.
    */
   restore: boolean;
@@ -860,21 +807,25 @@ export async function planAccountImport(
 ): Promise<{ archive: HubAccountArchive; plan: ImportPlan; leftOut: Item[]; broughtBack: Item[] }> {
   const archive = validateAccountArchive(raw);
   const target = await archiveTarget(db, store, dataDir, account);
-  if (!target.exists) throw new Error(`there is no account "${account}" on this server; it must exist before its workspace is imported`);
-  refuseOtherKinds(target.workspaceMode ?? 'provisioned', target.handover, account);
-  if (target.hubContent && !options.replace) throw new Error(`"${account}" has data on this hub that the import would replace; give --replace to replace it`);
+  const { handle } = target;
+  if (!target.exists) throw new Error(`there is no account "${handle}" on this server; it must exist before its workspace is imported`);
+  refuseOtherKinds(target.workspaceMode ?? 'provisioned', target.handover, handle);
+  if (target.hubContent && !options.replace) throw new Error(`"${handle}" has data on this hub that the import would replace; give --replace to replace it`);
   const counts = archiveCounts(archive);
   if (counts.dataBytes > target.dataLimitBytes) {
     throw new Error(`the archive's stored widget data (${counts.dataBytes} bytes) exceeds this server's data limit (${target.dataLimitBytes} bytes, DATA_LIMIT_MB)`);
   }
   const evidence = options.evidence ?? { manifest: null, mac: null, hubJson: null, openedEncrypted: false };
   const signed = signedBy(dataDir, archive, evidence);
-  const createdAt = (db.prepare('SELECT created_at FROM users WHERE id = ?').get(account) as { created_at: string }).created_at;
   const sameServer = archive.server === target.server;
   let notRestore: string | null = null;
   if (!signed) notRestore = 'this server did not sign it (no MAC of this server, or its hub secret changed since)';
-  else if (archive.account.handle !== account) notRestore = `it is of "${archive.account.handle}", not of "${account}"`;
-  else if (archive.account.createdAt !== createdAt) notRestore = `it is of an account "${account}" made ${archive.account.createdAt}; the one here was made ${createdAt}`;
+  else if (archive.account.id !== account) {
+    notRestore =
+      archive.account.handle === handle
+        ? `it is of another account, which had the handle "${handle}" before this one`
+        : `it is of "${archive.account.handle}", not of "${handle}"`;
+  }
   const restore = notRestore === null;
   // Tokens, sessions and sign-ins come only out of an archive the import opened encrypted.
   const withTokens = archive.withTokens && evidence.openedEncrypted;
@@ -886,7 +837,7 @@ export async function planAccountImport(
     leftOut,
     broughtBack,
     plan: {
-      target: account,
+      target: handle,
       archiveHandle: archive.account.handle,
       archiveServer: archive.server,
       thisServer: target.server,
@@ -932,20 +883,16 @@ function signedBy(dataDir: string, archive: HubAccountArchive, e: ArchiveEvidenc
 const unique = (names: readonly string[]): string[] => [...new Set(names)];
 
 /**
- * In a restore, whether a list member of the archive is that person here: `same` for an account of
- * the handle made no later than it was added to the list; `other` for one made after, since a
- * deleted account's handle is free again after 12 months (accounts.ts, RETIRED_KEEP_MS) and is then
- * someone else's; `none` when the handle has no account here, or is the account restored itself.
+ * In a restore, whether somebody the archive names is here: `same` for the account of that number;
+ * `other` where only their handle is, another account's by now (a deleted account's handle is free
+ * again after 12 months, accounts.ts, RETIRED_KEEP_MS); `none` where neither is, or it is the
+ * account restored itself.
  */
-function memberHere(db: DatabaseSync, account: string, m: { userId: string; addedAt: string }): 'same' | 'other' | 'none' {
-  if (m.userId === account) return 'none';
-  const user = db.prepare('SELECT created_at FROM users WHERE id = ?').get(m.userId) as { created_at: string } | undefined;
-  if (!user) return 'none';
-  return Date.parse(user.created_at) > Date.parse(m.addedAt) ? 'other' : 'same';
+function personHere(db: DatabaseSync, account: string, who: { id: string; handle: string }): 'same' | 'other' | 'none' {
+  if (who.id === account) return 'none';
+  if (db.prepare('SELECT 1 FROM users WHERE id = ?').get(who.id)) return 'same';
+  return idOf(db, who.handle) === NOBODY ? 'none' : 'other';
 }
-
-/** The person of a share with one person, as memberHere asks after a list's member. */
-const personAdded = (s: { userId: string; sharedAt: string }): { userId: string; addedAt: string } => ({ userId: s.userId, addedAt: s.sharedAt });
 
 /**
  * A restore leaves out the tokens an archive could not carry (one that was not opened encrypted), and
@@ -954,11 +901,11 @@ const personAdded = (s: { userId: string; sharedAt: string }): { userId: string;
 function restoreLeftOut(db: DatabaseSync, account: string, a: HubAccountArchive, withTokens: boolean): Item[] {
   const out: Item[] = [];
   for (const l of a.shares.lists) {
-    const other = l.members.filter((m) => memberHere(db, account, m) === 'other').map((m) => m.userId);
-    if (other.length > 0) out.push({ widget: '', text: `the list "${l.name}" comes back without ${other.join(', ')}: ${other.length === 1 ? 'that handle is' : 'those handles are'} another account now, made after ${other.length === 1 ? 'it was' : 'they were'} added` });
+    const other = l.members.filter((m) => personHere(db, account, m) === 'other').map((m) => m.handle);
+    if (other.length > 0) out.push({ widget: '', text: `the list "${l.name}" comes back without ${other.join(', ')}: ${other.length === 1 ? 'that handle is another account' : 'those handles are other accounts'} now` });
   }
   for (const s of a.shares.personShares) {
-    if (memberHere(db, account, personAdded(s)) === 'other') out.push({ widget: s.widget, text: `"${s.widget}" is not shared with ${s.userId} again: that handle is another account now, made after it was shared` });
+    if (personHere(db, account, s) === 'other') out.push({ widget: s.widget, text: `"${s.widget}" is not shared with ${s.handle} again: that handle is another account now` });
   }
   if (!withTokens) {
     for (const l of a.shares.publicLinks) out.push({ widget: l.widget, text: `the public link of "${l.widget}" is made anew (the archive was not encrypted, so no token is taken from it): the old link no longer works` });
@@ -974,9 +921,9 @@ const readsOthers = (rule: FitRule): boolean => fitTiles(rule).some((tile) => ti
 function moveLeftOut(a: HubAccountArchive): Item[] {
   const out: Item[] = [];
   for (const l of a.shares.lists) {
-    if (l.members.length > 0) out.push({ widget: '', text: `the list "${l.name}" comes without its members (${l.members.map((m) => m.userId).join(', ')}): handles here may be other people` });
+    if (l.members.length > 0) out.push({ widget: '', text: `the list "${l.name}" comes without its members (${l.members.map((m) => m.handle).join(', ')}): handles here may be other people` });
   }
-  for (const s of a.shares.personShares) out.push({ widget: s.widget, text: `"${s.widget}" was shared with ${s.userId} (${s.access}): handles here may be other people` });
+  for (const s of a.shares.personShares) out.push({ widget: s.widget, text: `"${s.widget}" was shared with ${s.handle} (${s.access}): handles here may be other people` });
   for (const s of a.shares.instanceShares) out.push({ widget: s.widget, text: `"${s.widget}" was shared with everyone on its server (${s.access}): not here` });
   if (a.page?.enabled) out.push({ widget: '', text: `the page was on${a.page.listed ? ' and listed' : ''}: it comes back off` });
   for (const l of a.shares.publicLinks) out.push({ widget: l.widget, text: `the public link of "${l.widget}" is left out` });
@@ -1001,7 +948,7 @@ function broughtBackOf(db: DatabaseSync, account: string, a: HubAccountArchive, 
   for (const l of a.shares.lists) {
     const id = lists.get(l.name.toLowerCase());
     const now = new Set(id ? (membersOf.all(id) as { user_id: string }[]).map((m) => m.user_id) : []);
-    const back = l.members.filter((m) => memberHere(db, account, m) === 'same').map((m) => m.userId).filter((m) => !now.has(m));
+    const back = l.members.filter((m) => personHere(db, account, m) === 'same' && !now.has(m.id)).map((m) => m.handle);
     if (back.length > 0) out.push({ widget: '', text: `${back.join(', ')} ${back.length === 1 ? 'is' : 'are'} on the list "${l.name}" again` });
   }
   const audience = new Set(
@@ -1017,7 +964,7 @@ function broughtBackOf(db: DatabaseSync, account: string, a: HubAccountArchive, 
     (db.prepare('SELECT widget, person_id, access FROM person_shares WHERE owner_id = ?').all(account) as { widget: string; person_id: string; access: string }[]).map((r) => [`${r.widget}\n${r.person_id}`, r.access] as const),
   );
   for (const s of a.shares.personShares) {
-    if (memberHere(db, account, personAdded(s)) === 'same' && persons.get(`${s.widget}\n${s.userId}`) !== s.access) out.push({ widget: s.widget, text: `"${s.widget}" is shared with ${s.userId} again (${s.access})` });
+    if (personHere(db, account, s) === 'same' && persons.get(`${s.widget}\n${s.id}`) !== s.access) out.push({ widget: s.widget, text: `"${s.widget}" is shared with ${s.handle} again (${s.access})` });
   }
   const everyone = new Map((db.prepare('SELECT widget, access FROM instance_shares WHERE owner_id = ?').all(account) as { widget: string; access: string }[]).map((r) => [r.widget, r.access] as const));
   for (const s of a.shares.instanceShares) {
@@ -1218,7 +1165,7 @@ export async function importAccountArchive(
     if (withLogins) for (const s of a.chat.sessions) insertSession.run(account, s.conversation, s.session, Number(s.fresh));
 
     // Lists: fresh ids; members only in a restore, and only accounts that are still the people who
-    // were added (memberHere).
+    // were added (personHere).
     const listIds = new Map<string, string>();
     for (const l of a.shares.lists) {
       const id = newId('', 12);
@@ -1226,8 +1173,8 @@ export async function importAccountArchive(
       db.prepare('INSERT INTO lists (id, owner_id, name, created_at) VALUES (?, ?, ?, ?)').run(id, account, l.name, l.createdAt);
       if (!restore) continue;
       for (const m of l.members) {
-        if (memberHere(db, account, m) !== 'same') continue;
-        db.prepare('INSERT OR IGNORE INTO list_members (list_id, user_id, added_at) VALUES (?, ?, ?)').run(id, m.userId, m.addedAt);
+        if (personHere(db, account, m) !== 'same') continue;
+        db.prepare('INSERT OR IGNORE INTO list_members (list_id, user_id, added_at) VALUES (?, ?, ?)').run(id, m.id, m.addedAt);
       }
     }
     for (const al of a.shares.audienceLists) {
@@ -1237,8 +1184,8 @@ export async function importAccountArchive(
     // A share with one person, as a list's member: only in a restore, and only with who it was.
     if (restore) {
       for (const s of a.shares.personShares) {
-        if (memberHere(db, account, personAdded(s)) !== 'same') continue;
-        db.prepare('INSERT OR IGNORE INTO person_shares (owner_id, widget, person_id, access, shared_at) VALUES (?, ?, ?, ?, ?)').run(account, s.widget, s.userId, s.access, s.sharedAt);
+        if (personHere(db, account, s) !== 'same') continue;
+        db.prepare('INSERT OR IGNORE INTO person_shares (owner_id, widget, person_id, access, shared_at) VALUES (?, ?, ?, ?, ?)').run(account, s.widget, s.id, s.access, s.sharedAt);
       }
     }
     if (restore) for (const s of a.shares.instanceShares) db.prepare('INSERT OR IGNORE INTO instance_shares (owner_id, widget, access) VALUES (?, ?, ?)').run(account, s.widget, s.access);

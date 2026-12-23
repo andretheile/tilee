@@ -18,7 +18,7 @@ import { EVENT_BODY_MAX, INVENTORY_BODY_MAX, ProvisionerSocketError } from '../s
 import { insertCreateJob, PROVISION_TIMES, type JobRow } from '../src/provisioning.ts';
 import { hashSecret } from '../src/secrets.ts';
 import type { AdminAccountsResponse, NewInvitationResponse, OnboardingResponse, WorkspaceSetup } from '../src/shared/types.ts';
-import { cookiesFrom, freePort, readEvents, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { cookiesFrom, freePort, idFor, readEvents, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { inventoryOf, oversizedRequest, socketRequest, StandInProvisioner, type StandInJob } from './stand-in-provisioner.ts';
 import { BASE, createWorld, type World } from './world.ts';
 
@@ -301,7 +301,7 @@ describe('who gets in', () => {
   it('only a provisioner’s token: none, a wrong one, a workspace token or a session get 401', async () => {
     provisionerToken();
     world.tokenFor('root');
-    const session = `board_session=${server().accounts.createSession('root')}`;
+    const session = `board_session=${server().accounts.createSession(idFor('root'))}`;
     const tries: [string, Record<string, string>][] = [
       ['token_required', {}],
       ['invalid_token', { authorization: `Bearer bp_${'A'.repeat(43)}` }],
@@ -358,9 +358,9 @@ describe('the job stream', () => {
     const row = jobOf('pia');
     expect(row).toMatchObject({ id: job.id, type: 'create', state: 'sent', machine: 'main', attempts: 0, token_hash: hashSecret(job.token!) });
     // The job was made with the account: at the same moment.
-    expect(row.created_at).toBe(server().accounts.user('pia')!.createdAt);
+    expect(row.created_at).toBe(server().accounts.user(idFor('pia'))!.createdAt);
     // The token is the account's workspace token, kept only as its hash, and never logged.
-    expect(server().accounts.tokenUser(job.token!)).toBe('pia');
+    expect(server().accounts.tokenUser(job.token!)).toBe(idFor('pia'));
     expect(JSON.stringify(rows('SELECT * FROM workspace_jobs'))).not.toContain(job.token);
     expect(JSON.stringify(rows('SELECT * FROM workspace_tokens'))).not.toContain(job.token);
     expect(world.log.join('\n')).not.toContain(job.token);
@@ -516,9 +516,9 @@ describe('what the provisioner reports', () => {
     const stand = await provisioner();
     const { cookie, job } = await created('pia', stand);
     await stand.steps(job.id);
-    expect(server().secretReports.marked('pia')).toBe(false);
+    expect(server().secretReports.marked(idFor('pia'))).toBe(false);
     expect((await stand.done(job.id, true, null, 'started board-ws-pia', 'board-workspace@sha256:0123')).status).toBe(200);
-    expect(server().secretReports.marked('pia')).toBe(true);
+    expect(server().secretReports.marked(idFor('pia'))).toBe(true);
     expect(jobOf('pia')).toMatchObject({ state: 'done', code: null, message: 'started board-ws-pia', image: 'board-workspace@sha256:0123', ready_at: null });
     const done = jobOf('pia').updated_at;
     expect(await workspaceOf(cookie)).toEqual({ state: 'starting', step: null, requestedAt: jobOf('pia').created_at, since: done, message: null });
@@ -674,7 +674,7 @@ describe('a job whose script may run', () => {
       expect(res.body.error.code).toBe('not_accepted');
     }
     expect(kept('pia')).toEqual(before);
-    expect(server().secretReports.marked('pia')).toBe(false);
+    expect(server().secretReports.marked(idFor('pia'))).toBe(false);
     // Held before it runs, and then accepted with its token.
     expect((await stand.held(job.id, null)).status).toBe(200);
     expect(jobOf('pia').state).toBe('held');
@@ -893,7 +893,7 @@ describe('several machines', () => {
     expect((await ask('agents', 'pia')).out).toEqual(['reported never']);
     const token = await ask('workspace-token', 'pia');
     expect(token.code).toBe(0);
-    expect(server().accounts.tokenUser(token.out[0]!)).toBe('pia');
+    expect(server().accounts.tokenUser(token.out[0]!)).toBe(idFor('pia'));
     for (const command of ['workspace-token', 'busy', 'hold', 'revoke-token']) {
       expect(await ask(command, 'quinn'), command).toEqual({ code: 1, out: [], err: ['the hub had no workspace of "quinn" made on this machine'] });
     }
@@ -1102,7 +1102,7 @@ describe('trying again', () => {
     const stand = await provisioner();
     const { cookie } = await failedFor('pia', stand);
     // The administrator makes it with scripts/add-workspace, which asks for a token.
-    await runnerWith(server().accounts.createWorkspaceToken('pia'));
+    await runnerWith(server().accounts.createWorkspaceToken(idFor('pia')));
     expect((await workspaceOf(cookie)).state).toBe('ready');
     expect((await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'root' })).body.error.code).toBe('not_failed');
   });

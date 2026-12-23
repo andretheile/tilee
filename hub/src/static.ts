@@ -17,6 +17,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Context } from 'hono';
+import { idOf } from './account-ids.ts';
 import { sessionUser } from './auth.ts';
 import {
   compressPayload,
@@ -193,8 +194,9 @@ async function loadScope(ctx: HubContext, c: Context, pathname: string): Promise
   if (page && !isReservedHandle(page)) {
     // The same visitor and the same check as GET /api/pages/:handle. An unknown handle and a page
     // that is off get the same answer: no frames, not indexed.
-    const who = pageVisitor(server, session?.user ?? '', page, new URL(c.req.url).searchParams.get('as') ?? undefined);
-    const built = who ? await pageFor(ctx, who.visitor, page, who.viewer) : null;
+    const owner = idOf(server.db, page);
+    const who = pageVisitor(server, session?.user ?? '', owner, new URL(c.req.url).searchParams.get('as') ?? undefined);
+    const built = who ? await pageFor(ctx, who.visitor, owner, who.viewer) : null;
     return { frames: built?.page.frameHosts ?? [], indexing: built?.page.indexing ?? false };
   }
   const token = PUBLIC_ROUTE.exec(pathname)?.[1];

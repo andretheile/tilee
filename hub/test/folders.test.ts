@@ -24,7 +24,7 @@ import {
   type TileChatsResponse,
 } from '../src/shared/types.ts';
 import { validateBoard } from '../src/validate.ts';
-import { boardFiles, removeTempDirs, waitFor } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -35,8 +35,8 @@ afterAll(removeTempDirs);
  */
 async function toHub(w: World, handle: string): Promise<void> {
   const server = w.hub.context.server!;
-  server.accounts.revokeWorkspaceToken(handle);
-  await boardCameToHub(w.hub.context, handle, server.accounts.moveWorkspace(handle, 'hub'));
+  server.accounts.revokeWorkspaceToken(idFor(handle));
+  await boardCameToHub(w.hub.context, idFor(handle), server.accounts.moveWorkspace(idFor(handle), 'hub'));
 }
 
 const tile = (widget: string, x: number, y: number, w = 4, h = 3) => ({ widget, x, y, w, h });
@@ -236,10 +236,10 @@ describe('what reaches the runner', () => {
     // A layout without a folder goes to it as before.
     expect((await world.api('PUT', '/api/layout', { as: 'alice', body: { pinned: [tile('todo', 0, 0)] } })).status).toBe(202);
     plain.abort();
-    await waitFor(() => (world.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
+    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
     // A newer runner says more than this hub knows, in any order: the word that counts is found behind all of them.
     const runner = await runnerThatKnows('one, two, three, four, five, six, seven, eight, BAD WORD, folders');
-    expect(world.hub.context.server!.triggers.knows('alice', 'folders')).toBe(true);
+    expect(world.hub.context.server!.triggers.knows(idFor('alice'), 'folders')).toBe(true);
     const res = await world.api('PUT', '/api/layout', { as: 'alice', body: { pinned: daily } });
     expect(res.status, res.text).toBe(202);
     runner.abort();
@@ -333,7 +333,7 @@ describe('the public page has no folders', () => {
   it("a suspended account's page with a folder is no page: nothing of it is laid out or served", async () => {
     await upload([tile('pub', 0, 0), folder('secret', 4, 0, [tile('third', 0, 0)], { groupTitle: 'Secret folder' }), tile('priv', 8, 0)]);
     expect((await world.api<PageResponse>('GET', '/api/pages/alice')).status).toBe(200);
-    world.hub.context.server!.accounts.setSuspended('alice', true);
+    world.hub.context.server!.accounts.setSuspended(idFor('alice'), true);
     const res = await world.api('GET', '/api/pages/alice');
     expect(res.status).toBe(404);
     expect(res.text).not.toMatch(/third|pub|priv|Secret folder|subTiles/);
@@ -596,7 +596,7 @@ describe('folders on a board that lives on the hub', () => {
     expect(put.body).toMatchObject({ applied: 'hub' });
     const board = (await world.api<BoardResponse>('GET', '/api/board', { as: 'alice' })).body;
     expect(board.board.pinned).toEqual(pinned);
-    expect(board.widgets['@bob/shared-notes']?.shared?.owner.id).toBe('bob');
+    expect(board.widgets['@bob/shared-notes']?.shared?.owner.handle).toBe('bob');
   });
 
   it('removing a tile of a folder on the hub takes it out of the folder; the last one takes the folder; "Bring back" puts it back as a tile', async () => {
@@ -613,7 +613,7 @@ describe('folders on a board that lives on the hub', () => {
 
   it('a stale arrangement with a folder keeps a tile that a take placed a moment ago, and the folder', async () => {
     await onHub();
-    const taken = await takeIntoHubBoard(world.hub.context, 'alice', {
+    const taken = await takeIntoHubBoard(world.hub.context, idFor('alice'), {
       entry: 'gallery:fresh',
       name: 'fresh',
       title: 'Fresh',

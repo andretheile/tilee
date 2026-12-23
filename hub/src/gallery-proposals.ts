@@ -36,6 +36,7 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { handleOf } from './account-ids.ts';
 import { GalleryHost, HostError, type GalleryAccountSettings, type HOST_LIMITS, type TreeChange } from './gallery-host.ts';
 import { GALLERY_LIMITS, ideaInputOf, ideaPath, IDEA_JSON, IDEA_NAME_PATTERN, TILES_DIR, type IdeaInput, type IdeaVerdict } from './gallery-idea.ts';
 import { LOCK_TXT, PROJECT_JSON, projectEntryOf, projectPath, readProjectJson, type ProjectInput, type ProjectVerdict } from './gallery-project.ts';
@@ -163,7 +164,7 @@ interface ProposalsOptions {
   judgeProject: (input: ProjectInput) => Promise<ProjectVerdict>;
   /** The hub's host, as the pull request names it: `Proposed by <handle> on <host>`. */
   hubHost: string;
-  /** The administrators, who hear of every change. */
+  /** The ids of the administrators, who hear of every change. */
   admins: () => readonly string[];
   /** Tells these accounts' open pages that the gallery changed (the `library` event). */
   publish: (users: readonly string[]) => void;
@@ -320,7 +321,7 @@ export class GalleryProposals {
       db.prepare(
         `INSERT INTO gallery_proposals (id, user_id, handle, entry_id, entry_version, name, idea_version, title, files, project, hash, consent, made_by, made_at, state)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'waiting')`,
-      ).run(id, input.user, input.user, input.entry.id, input.entry.version, input.name, input.version, input.title.slice(0, 200), JSON.stringify(input.files), input.project ? JSON.stringify(input.project) : null, input.hash, input.consent, input.actor, this.#iso());
+      ).run(id, input.user, handleOf(db, input.user), input.entry.id, input.entry.version, input.name, input.version, input.title.slice(0, 200), JSON.stringify(input.files), input.project ? JSON.stringify(input.project) : null, input.hash, input.consent, input.actor, this.#iso());
       return { made: this.#row(id)!, replaced: open ?? null };
     });
     if ('ok' in result) return result;

@@ -9,7 +9,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { USER_ID_PATTERN } from './config.ts';
+import { isAccountId } from './account-ids.ts';
 import { EMBED_HOST_PATTERN } from './shared/types.ts';
 import { SITE_NAME_PATTERN } from '@tilee/rules/sites';
 import { writeFileAtomic } from './files.ts';
@@ -20,7 +20,8 @@ const SITE_HOSTS_MAX = 100;
 
 export interface SiteHost {
   host: string;
-  handle: string;
+  /** Whose site it is: the account's id. */
+  user: string;
   site: string;
   since: string;
 }
@@ -44,10 +45,10 @@ function readSiteHosts(dataDir: string): SiteHost[] {
   const out: SiteHost[] = [];
   for (const entry of hosts.slice(0, SITE_HOSTS_MAX)) {
     const e = entry as Partial<SiteHost> | null;
-    if (!e || typeof e.host !== 'string' || typeof e.handle !== 'string' || typeof e.site !== 'string') continue;
+    if (!e || typeof e.host !== 'string' || typeof e.site !== 'string') continue;
     const host = siteHostName(e.host);
-    if (!host || !USER_ID_PATTERN.test(e.handle) || !SITE_NAME_PATTERN.test(e.site)) continue;
-    out.push({ host, handle: e.handle, site: e.site, since: typeof e.since === 'string' ? e.since : '' });
+    if (!host || !isAccountId(e.user) || !SITE_NAME_PATTERN.test(e.site)) continue;
+    out.push({ host, user: e.user, site: e.site, since: typeof e.since === 'string' ? e.since : '' });
   }
   return out;
 }
@@ -62,9 +63,9 @@ function writeSiteHosts(dataDir: string, hosts: readonly SiteHost[]): void {
  * The host names of a deleted account's sites go with it. Returns how many
  * went. The file is written only when one did.
  */
-export function removeSiteHostsOf(dataDir: string, handle: string): number {
+export function removeSiteHostsOf(dataDir: string, user: string): number {
   const hosts = readSiteHosts(dataDir);
-  const kept = hosts.filter((h) => h.handle !== handle);
+  const kept = hosts.filter((h) => h.user !== user);
   if (kept.length !== hosts.length) writeSiteHosts(dataDir, kept);
   return hosts.length - kept.length;
 }
@@ -125,14 +126,14 @@ export class SiteHosts {
  */
 export function siteHostCommand(
   rest: readonly string[],
-  context: { dataDir: string; widgetOrigin: string; publicOrigin: string; accountExists: (handle: string) => boolean },
+  context: { dataDir: string; widgetOrigin: string; publicOrigin: string; idOf: (handle: string) => string | null; handleOf: (user: string) => string },
   io: { out(line: string): void; err(line: string): void },
   now: () => number = Date.now,
 ): number {
   const hosts = readSiteHosts(context.dataDir);
   if (rest.length === 0) {
     if (hosts.length === 0) io.err('No site has a host name of its own.');
-    for (const h of hosts) io.out(`${h.host}  ${h.handle}/${h.site}  since ${h.since.replace('T', ' ').replace(/\.\d+Z$/, 'Z') || 'unknown'}`);
+    for (const h of hosts) io.out(`${h.host}  ${context.handleOf(h.user)}/${h.site}  since ${h.since.replace('T', ' ').replace(/\.\d+Z$/, 'Z') || 'unknown'}`);
     return 0;
   }
   if (rest[0] === '--remove') {
@@ -157,7 +158,8 @@ export function siteHostCommand(
   const [rawHandle = '', name = '', rawHost = ''] = rest;
   const handle = rawHandle.trim().toLowerCase().replace(/^@/, '');
   const host = siteHostName(rawHost);
-  if (!USER_ID_PATTERN.test(handle) || !context.accountExists(handle)) {
+  const user = context.idOf(handle);
+  if (user === null) {
     io.err(`there is no account "${handle.slice(0, 40)}"`);
     return 1;
   }
@@ -180,9 +182,9 @@ export function siteHostCommand(
     return 1;
   }
   const replaced = hosts.find((h) => h.host === host);
-  writeSiteHosts(context.dataDir, [...others, { host, handle, site: name, since: new Date(now()).toISOString() }].sort((a, b) => (a.host < b.host ? -1 : 1)));
+  writeSiteHosts(context.dataDir, [...others, { host, user, site: name, since: new Date(now()).toISOString() }].sort((a, b) => (a.host < b.host ? -1 : 1)));
   io.err(
-    `${host} now answers with the site ${handle}/${name}${replaced ? ` (it showed ${replaced.handle}/${replaced.site} before)` : ''}, while that site is public: ` +
+    `${host} now answers with the site ${handle}/${name}${replaced ? ` (it showed ${context.handleOf(replaced.user)}/${replaced.site} before)` : ''}, while that site is public: ` +
       `a tile of it on the page of ${handle}, and the page on. The proxy needs a rule for the host too (docker/README.md, "A site at a host name of its own").`,
   );
   return 0;

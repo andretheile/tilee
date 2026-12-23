@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Database } from '../src/sqlite-db.ts';
 import { DataStore } from '../src/store.ts';
-import { removeTempDirs, tempDir } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir } from './helpers.ts';
 
 afterAll(removeTempDirs);
 
@@ -28,7 +28,7 @@ describe('open files', () => {
 
   it('keeps no more files open than its bound, however many accounts are touched', async () => {
     const before = descriptors();
-    for (let i = 0; i < 5 * BOUND; i++) await store.write(account(i), 'notes', JSON.stringify({ i }));
+    for (let i = 0; i < 5 * BOUND; i++) await store.write(idFor(account(i)), 'notes', JSON.stringify({ i }));
     expect(store.openFiles).toBe(BOUND);
     // Three descriptors a file at most (the file, its log, its shared memory), and a few to spare.
     expect(descriptors() - before).toBeLessThanOrEqual(BOUND * 3 + 2);
@@ -38,29 +38,29 @@ describe('open files', () => {
   });
 
   it('reads and counts a closed file again as at its first open', async () => {
-    await store.write(account(0), 'notes', JSON.stringify({ text: 'x'.repeat(1000) }));
-    await store.write(account(0), 'list', JSON.stringify([1, 2, 3]));
-    await store.keepAnswer(account(0), 'notes', 'latest', '[7]', 'hash', JSON.stringify({ rows: [] }), '2026-12-14T10:00:00Z');
-    const used = await store.usage(account(0));
-    const answers = await store.answerUsage(account(0));
+    await store.write(idFor(account(0)), 'notes', JSON.stringify({ text: 'x'.repeat(1000) }));
+    await store.write(idFor(account(0)), 'list', JSON.stringify([1, 2, 3]));
+    await store.keepAnswer(idFor(account(0)), 'notes', 'latest', '[7]', 'hash', JSON.stringify({ rows: [] }), '2026-12-14T10:00:00Z');
+    const used = await store.usage(idFor(account(0)));
+    const answers = await store.answerUsage(idFor(account(0)));
     // The first account's file is the one used longest ago, and closed.
-    for (let i = 1; i <= BOUND; i++) await store.get(account(i), 'notes');
+    for (let i = 1; i <= BOUND; i++) await store.get(idFor(account(i)), 'notes');
     expect(store.openFiles).toBe(BOUND);
-    expect(await store.usage(account(0))).toEqual(used);
-    expect(await store.answerUsage(account(0))).toEqual(answers);
-    expect(JSON.parse((await store.get(account(0), 'list'))!.json)).toEqual([1, 2, 3]);
+    expect(await store.usage(idFor(account(0)))).toEqual(used);
+    expect(await store.answerUsage(idFor(account(0)))).toEqual(answers);
+    expect(JSON.parse((await store.get(idFor(account(0)), 'list'))!.json)).toEqual([1, 2, 3]);
   });
 
   it('counts a file it opens without reading the contents in it', async () => {
-    await store.write(account(0), 'notes', JSON.stringify({ text: 'x'.repeat(1000) }));
+    await store.write(idFor(account(0)), 'notes', JSON.stringify({ text: 'x'.repeat(1000) }));
     await store.close();
     const asked = vi.spyOn(Database.prototype, 'prepare');
     try {
       store = new DataStore(dataDir, { openFiles: BOUND });
-      expect((await store.usage(account(0))).used).toBeGreaterThan(1000);
+      expect((await store.usage(idFor(account(0)))).used).toBeGreaterThan(1000);
       const reads = [...new Set(asked.mock.calls.map(([sql]) => sql))].filter((sql) => /FROM (widget_data|query_answers)/.test(sql));
       expect(reads.length).toBeGreaterThan(0);
-      const file = new DatabaseSync(store.pathFor(account(0)));
+      const file = new DatabaseSync(store.pathFor(idFor(account(0))));
       // From an index that holds all the statement asks for, never from the rows.
       for (const sql of reads) expect(file.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(), sql).toEqual([expect.objectContaining({ detail: expect.stringContaining('USING COVERING INDEX') })]);
       file.close();
@@ -70,13 +70,13 @@ describe('open files', () => {
   });
 
   it('closes the file used longest ago, not the one opened longest ago', async () => {
-    for (let i = 0; i < BOUND; i++) await store.write(account(i), 'notes', '1');
+    for (let i = 0; i < BOUND; i++) await store.write(idFor(account(i)), 'notes', '1');
     // The first one is used again, so the second is the one used longest ago.
-    await store.get(account(0), 'notes');
-    await store.write(account(BOUND), 'notes', '1');
-    expect(store.isOpen(account(0))).toBe(true);
-    expect(store.isOpen(account(1))).toBe(false);
-    expect(store.isOpen(account(BOUND))).toBe(true);
+    await store.get(idFor(account(0)), 'notes');
+    await store.write(idFor(account(BOUND)), 'notes', '1');
+    expect(store.isOpen(idFor(account(0)))).toBe(true);
+    expect(store.isOpen(idFor(account(1)))).toBe(false);
+    expect(store.isOpen(idFor(account(BOUND)))).toBe(true);
     expect(store.openFiles).toBe(BOUND);
   });
 });

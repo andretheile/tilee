@@ -26,6 +26,7 @@
 // group is the person's, as being one is.
 
 import type { DatabaseSync } from 'node:sqlite';
+import { tileIn } from './account-ids.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { REQUEST_TTL_MS } from './jobs.ts';
 import { own, type HistoryAnswer, type HistoryQuestion } from './history.ts';
@@ -47,7 +48,6 @@ import {
   NOTICE_NEW_DAYS,
   NOTICE_PAGE_KEEP,
   NOTICE_SIGNIN_DAYS,
-  parseWidgetRef,
   type AgentName,
   type Notice,
   type NoticeFacts,
@@ -439,7 +439,7 @@ export class NoticeStore {
     // --- contents the assistant proposes for a tile, the account's own or one shared with it.
     for (const proposed of await this.#sources.proposed(ctx, account)) {
       if (proposed.state !== 'open' && proposed.state !== 'changed') continue;
-      const ref = parseWidgetRef(proposed.tile);
+      const ref = tileIn(this.#db, proposed.tile);
       const shared = ref && (await this.#sources.sharedTile(ctx, account, ref.owner, ref.name));
       add('waiting', `proposed:${proposed.id}`, proposed.at, { kind: 'proposed-data', proposed, tile: ref ? { widget: proposed.tile, title: titleIn(shared?.manifest, lang) ?? null } : tile(proposed.tile) });
     }
@@ -523,7 +523,7 @@ export class NoticeStore {
     for (const { key, at, ask } of await server.asks.ended(account)) add('new', key, at, { kind: 'ask-ended', ...asked(ask) });
 
     // --- somebody wants to show it notes: asked once, until it answers.
-    for (const { owner, pages, at } of (await server.entryShares.offers(account)).slice(0, PER_KIND)) add('waiting', `shown:${owner.id}:${at}`, at, { kind: 'shown-notes', owner, pages });
+    for (const { owner, pages, at } of (await server.entryShares.offers(account)).slice(0, PER_KIND)) add('waiting', `shown:${owner.handle}:${at}`, at, { kind: 'shown-notes', owner, pages });
 
     // --- the account's gallery proposals that were answered.
     if (server.proposals) {

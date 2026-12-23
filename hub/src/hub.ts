@@ -10,10 +10,12 @@ import { PUBLIC_ONLY, systemLookup } from './net-guard.ts';
 import type { TelegramTimes } from './telegram.ts';
 import http from 'node:http';
 import path from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
 import { getRequestListener } from '@hono/node-server';
 import type { Hono } from 'hono';
 import { AccountStore, notSuspended, openHubDb, retiredHandleKey } from './accounts.ts';
-import { clearLeftoverFolders, registerAccountCheck, sweepLeftovers } from './account-stands.ts';
+import { idOf, withHandles } from './account-ids.ts';
+import { registerAccountCheck } from './account-stands.ts';
 import { AccountDeletions, type DeletionStep, type DeletionTimes } from './deletions.ts';
 import { Passkeys } from './passkeys.ts';
 import { Identities } from './identities.ts';
@@ -148,6 +150,8 @@ export interface HubOptions {
   exportBounds?: Partial<ExportBounds>;
   /** How long a trigger may wait for the runner's answer (tests shorten it). */
   triggerTimeoutMs?: number;
+  /** What draws a new account's number (tests give each handle one of its own). */
+  newAccountId?: (handle: string, draw: number) => string;
   /** How often a connected runner's token is checked (tests shorten it). */
   tokenCheckMs?: number;
   /** After how long without an event a run is given up (tests shorten it). */
@@ -289,21 +293,15 @@ const OAUTH_SWEEP_MS = 10 * 60_000;
 const FILES_SWEEP_MS = 6 * 60 * 60_000;
 export const PASSWORD_CHECKS = 2;
 
-function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions, store: DataStore, workers: HubWorkers): ServerParts {
-  const db = openHubDb(config.dataDir);
+function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, options: HubOptions, store: DataStore, workers: HubWorkers): ServerParts {
   const secret = loadOrCreateSecret(config.dataDir);
   // A retired handle is taken, for every way an account is made.
-  const accounts = new AccountStore(db, Date.now, retiredHandleKey(secret));
+  const accounts = new AccountStore(db, Date.now, retiredHandleKey(secret), options.newAccountId);
   accounts.prune();
   const log = options.log ?? ((line: string) => console.error(line));
-  // A new account never takes over a folder.
-  accounts.beforeMade((user) => clearLeftoverFolders(config.dataDir, user, log));
-  // What a made account's step moved
-  // aside and nothing removed yet (a stop in between, the admin CLI's process that ended) goes now.
-  void sweepLeftovers(config.dataDir, log);
   // Only persons are administrators. Said once, at start.
   for (const handle of config.admins) {
-    const account = accounts.user(handle);
+    const account = accounts.byHandle(handle);
     if (account?.kind === 'page') log(`ADMINS names "${handle}", a page account: ignored, only persons are administrators`);
     else if (!account) log(`ADMINS names "${handle}", which has no account yet`);
   }
@@ -330,9 +328,9 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
   // before a text's addresses were reserved keeps its handle, the address is the text's, and the start
   // names the account.
   logOperatorTexts(config, accounts, log);
-  /** Of what this account shows of its notes, what is no longer in them goes. */
   /** Work nobody waits for: a failure is logged, by its kind alone. */
   const unasked = (name: string, work: Promise<unknown>) => void work.catch((error: unknown) => (options.log ?? console.error)(`${name} ${(error as Error).name}`));
+  /** Of what this account shows of its notes, what is no longer in them goes. */
   const lookAtShown = (user: string) => unasked('shown.check', checkShown(parts, user));
   const triggers = new TriggerHub({
     timeoutMs: options.triggerTimeoutMs,
@@ -354,7 +352,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         case 'access-set':
         case 'pause':
         case 'resume':
-          if (!outcome.ok || timedOut) (options.log ?? console.error)(`${record.type} for ${user}/${record.agent ?? ''}: ${outcome.message || 'not answered'}`);
+          if (!outcome.ok || timedOut) (options.log ?? console.error)(`${record.type} for @${user}/${record.agent ?? ''}: ${outcome.message || 'not answered'}`);
           return;
         case 'agent-run':
         case 'run-cancel':
@@ -759,7 +757,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
         for (const person of people) noticesChanged(bus, person);
       },
     }),
-    handleMisses: new HandleMisses(serverName(config)),
+    handleMisses: new HandleMisses(serverName(config), (handle) => idOf(db, handle)),
     jobs: new JobHub({
       db,
       triggers,
@@ -832,7 +830,7 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
           judge: (input) => parts.galleries.judgeFolder(input),
           judgeProject: (input) => parts.galleries.judgeProjectFolder(input),
           hubHost: new URL(config.publicOrigin).host,
-          admins: () => config.admins,
+          admins: () => config.admins.flatMap((handle) => accounts.byHandle(handle)?.id ?? []),
           publish: (users) => {
             for (const user of users) {
               bus.publish(user, { event: 'library', data: {} });
@@ -980,33 +978,33 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
       accounts,
       appName: config.appName,
       publicOrigin: config.publicOrigin,
-      changed: (handle) => parts.onboarding.workspaceChanged(handle),
+      changed: (user) => parts.onboarding.workspaceChanged(user),
       // The account's workspace could not be made, or was made after all: a notice of its own and of the administrators.
-      failedChanged: (handle) => {
-        noticesChanged(bus, handle);
+      failedChanged: (user) => {
+        noticesChanged(bus, user);
         adminNoticesChanged(adminBus);
       },
-      mark: (handle) => parts.secretReports.setMarked(handle, true),
-      online: (handle) => triggers.isOnline(handle),
+      mark: (user) => parts.secretReports.setMarked(user, true),
+      online: (user) => triggers.isOnline(user),
       notify: mailNotices(log, mail, accounts),
       log,
       now: options.now,
       times: options.provisionTimes,
       syncMs: options.provisionSyncMs,
       // What a start or a stop did, and every inventory, go to the sleeping workspaces.
-      sleepJobEnded: (row, ok, code) => parts.sleep.jobEnded(row, ok, code),
+      sleepJobEnded: (user, row, ok, code) => parts.sleep.jobEnded(user, row, ok, code),
       inventoryArrived: (machine, inventory) => parts.sleep.inventory(machine, inventory),
       // No job of a workspace while its archive is written or read.
-      held: (handle) => {
-        const hold = heldNow(config.dataDir, handle);
+      held: (user) => {
+        const hold = heldNow(config.dataDir, user);
         return hold ? holdReason(hold) : null;
       },
       // A request for a managed workspace that ended without one.
-      requestEnded: (handle, why, move) => {
+      requestEnded: (user, why, move) => {
         // The board is the hub's again; the mark went with the move. In the
         // account's queue, which this call joins at once, before any edit that comes after it.
-        parts.hubBoards.cameToHub(handle, move);
-        parts.pairing.requestEnded(handle, why);
+        parts.hubBoards.cameToHub(user, move);
+        parts.pairing.requestEnded(user, why);
       },
       // A removal of a deleted account's workspace ended.
       removeEnded: (row, ok, code) => parts.deletions.removeEnded(row, ok, code),
@@ -1054,7 +1052,11 @@ interface ViteLike {
   close(): Promise<void>;
 }
 
-export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
+export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
+  const db = config.mode === 'server' ? openHubDb(config.dataDir) : null;
+  // Inside the hub a line names an account by its id; whoever reads the log knows it by its handle.
+  const write = given.log ?? ((line: string) => console.error(line));
+  const options: HubOptions = { ...given, log: db ? (line) => write(withHandles(db, line)) : write };
   // Events are handed on in slices; all at once with the work inline (tests).
   const bus = new EventBus({ slices: !options.workersInline });
   const store = new DataStore(config.dataDir, { limitBytes: config.dataLimitBytes, answersBudgetBytes: options.answersBudgetBytes, now: options.now, log: options.log });
@@ -1068,7 +1070,7 @@ export function createHub(config: HubConfig, options: HubOptions = {}): Hub {
     inline: options.workersInline,
     onTaskDuration: (kind, ms) => metricsRef?.recordWorkerTaskDuration(kind, ms),
   });
-  const server = config.mode === 'server' ? createServerParts(config, bus, options, store, workers) : null;
+  const server = db ? createServerParts(config, db, bus, options, store, workers) : null;
   // What `hub admin load` reads, every account's counts together. All of
   // it is in memory but the workspaces' states, which are read from the database when a report is made.
   const memoryCounts = (): Omit<LoadCounts, 'sleep'> => {

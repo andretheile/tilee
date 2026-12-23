@@ -12,7 +12,7 @@ import { devicePushOn, loadConfig } from '../src/config.ts';
 import { deviceLabel, firstLine } from '../src/devices.ts';
 import type { ChannelsResponse, ChatMessage, ChatResponse, DeviceAllowedResponse, NoticesResponse, TelegramPairingResponse } from '../src/shared/types.ts';
 import { VAPID_KEY_FILE } from '../src/web-push.ts';
-import { boardFiles, removeTempDirs, tempDir, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, tempDir, type EventStream } from './helpers.ts';
 import { decryptAsDevice, makeDevice, pushStandIn, verifyVapid, type PushStandIn } from './push-stand-in.ts';
 import { STAND_IN_BOT, STAND_IN_TOKEN, TelegramStandIn } from './telegram-stand-in.ts';
 import { createWorld, REPORT, type World } from './world.ts';
@@ -71,7 +71,7 @@ beforeEach(async () => {
   world = await startWorld();
   await ready('alice');
   runner = await world.runner('alice');
-  await vi.waitFor(() => expect(server().channels.state('alice').telegram?.bot).toBe(STAND_IN_BOT), { timeout: 3000 });
+  await vi.waitFor(() => expect(server().channels.state(idFor('alice')).telegram?.bot).toBe(STAND_IN_BOT), { timeout: 3000 });
 });
 afterEach(async () => {
   await world.close();
@@ -198,7 +198,7 @@ describe('what reaches a device', () => {
     verifyVapid(String(request.headers.authorization), new URL(phone.endpoint).origin, Date.now());
 
     // A routine that keeps a tile current goes by the tile's name and opens the tile, in German for a German account.
-    server().accounts.setLanguage('alice', 'de');
+    server().accounts.setLanguage(idFor('alice'), 'de');
     await routineSays('Zwei Aufgaben offen.', { title: 'Tasks', widget: 'todo' });
     await vi.waitFor(() => expect(got(phone)).toHaveLength(2));
     expect(got(phone)[1]!.notification).toMatchObject({ title: 'Todo', body: 'Zwei Aufgaben offen.', navigate: 'http://localhost:4400/widget/todo', lang: 'de' });
@@ -253,10 +253,10 @@ describe('what reaches a device', () => {
     expect(telegram.to(91001).some((m) => m.text.includes('example.org'))).toBe(false);
     // Telegram unpaired: the device keeps the switch.
     expect((await world.api('DELETE', '/api/channels/telegram', { as: 'alice' })).status).toBe(200);
-    expect(server().lineTells.state('alice').on).toEqual(['todo']);
+    expect(server().lineTells.state(idFor('alice')).on).toEqual(['todo']);
     // The last phone channel gone: the switch goes.
     await world.api('DELETE', `/api/channels/device/${phone.id}`, { as: 'alice' });
-    expect(server().lineTells.state('alice').on).toEqual([]);
+    expect(server().lineTells.state(idFor('alice')).on).toEqual([]);
   });
 
   it('counts toward the day’s 40 for the account, however many devices; past them the board says so, and a removed device gets nothing', async () => {
@@ -265,13 +265,13 @@ describe('what reaches a device', () => {
     await routineSays('First.');
     await vi.waitFor(() => expect(got(one).length + got(two).length).toBe(2));
     expect((await channels()).device!.sentToday).toBe(1);
-    const day = (server().db.prepare("SELECT day FROM channel_days WHERE user_id = 'alice' AND channel = 'device'").get() as { day: string }).day;
-    server().db.prepare("UPDATE channel_days SET sent = 40 WHERE user_id = 'alice' AND channel = 'device' AND day = ?").run(day);
+    const day = (server().db.prepare(`SELECT day FROM channel_days WHERE user_id = '${idFor('alice')}' AND channel = 'device'`).get() as { day: string }).day;
+    server().db.prepare(`UPDATE channel_days SET sent = 40 WHERE user_id = '${idFor('alice')}' AND channel = 'device' AND day = ?`).run(day);
     await routineSays('Too many.');
     await vi.waitFor(async () => expect((await board()).find((m) => m.notice === 'channel' && m.channel === 'device')).toMatchObject({ textSaid: { code: 'channel.device.daily_limit' } }));
     expect(push.pushed).toHaveLength(2);
     // A removed device: nothing more.
-    server().db.prepare("DELETE FROM channel_days WHERE user_id = 'alice'").run();
+    server().db.prepare(`DELETE FROM channel_days WHERE user_id = '${idFor('alice')}'`).run();
     await world.api('DELETE', `/api/channels/device/${two.id}`, { as: 'alice' });
     await routineSays('After.');
     await vi.waitFor(() => expect(got(one)).toHaveLength(2));
@@ -289,12 +289,12 @@ describe('when the hub ends every session of an account', () => {
     push.status.set(first.path, 500);
     await routineSays('Before.');
     await vi.waitFor(() => expect(push.pushed.filter((p) => p.path === first.path)).toHaveLength(1));
-    expect(server().db.prepare("SELECT COUNT(*) AS n FROM device_outbox WHERE user_id = 'alice'").get()).toEqual({ n: 1 });
-    server().accounts.setPassword('alice', 'a new hash');
+    expect(server().db.prepare(`SELECT COUNT(*) AS n FROM device_outbox WHERE user_id = '${idFor('alice')}'`).get()).toEqual({ n: 1 });
+    server().accounts.setPassword(idFor('alice'), 'a new hash');
     world.session('alice');
     expect((await channels('alice')).device).toMatchObject({ devices: [], assistant: false });
-    expect(server().db.prepare("SELECT COUNT(*) AS n FROM device_outbox WHERE user_id = 'alice'").get()).toEqual({ n: 0 });
-    expect(server().db.prepare("SELECT COUNT(*) AS n FROM channel_links WHERE user_id = 'alice' AND channel = 'device'").get()).toEqual({ n: 0 });
+    expect(server().db.prepare(`SELECT COUNT(*) AS n FROM device_outbox WHERE user_id = '${idFor('alice')}'`).get()).toEqual({ n: 0 });
+    expect(server().db.prepare(`SELECT COUNT(*) AS n FROM channel_links WHERE user_id = '${idFor('alice')}' AND channel = 'device'`).get()).toEqual({ n: 0 });
     skew += 60_000;
     await server().devices!.pump();
     await routineSays('After the new password.');
@@ -303,7 +303,7 @@ describe('when the hub ends every session of an account', () => {
 
     // A reset by its link, likewise.
     const second = await allow('alice', 'p2');
-    const code = server().accounts.createPasswordReset('alice');
+    const code = server().accounts.createPasswordReset(idFor('alice'));
     expect(server().accounts.completePasswordReset(code, 'another hash')).not.toBeNull();
     world.session('alice');
     expect((await channels('alice')).device!.devices).toEqual([]);
@@ -361,7 +361,7 @@ describe('switched off', () => {
     expect((await world.api('PATCH', '/api/channels/device', { as: 'carol', body: { assistant: true } })).status).toBe(404);
     expect((await world.api('DELETE', '/api/channels/device/dev_x', { as: 'carol' })).status).toBe(404);
     expect(fs.existsSync(path.join(world.dataDir, VAPID_KEY_FILE))).toBe(false);
-    expect(server().channels.tellLine('carol', { telegram: null, title: 'T', text: 'x', widget: 'todo' })).toBe(false);
+    expect(server().channels.tellLine(idFor('carol'), { telegram: null, title: 'T', text: 'x', widget: 'todo' })).toBe(false);
     expect(push.pushed).toEqual([]);
   });
 });

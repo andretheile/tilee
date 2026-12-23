@@ -19,7 +19,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { ACCESS_TTL_MS, REFRESH_GRACE_MS } from '../src/oauth-store.ts';
 import { hashPassword } from '../src/secrets.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
-import { removeTempDirs } from './helpers.ts';
+import { idFor, removeTempDirs } from './helpers.ts';
 import { createMcpWorld, oauthOf, pkce, WITH_GEMINI } from './mcp-world.ts';
 import { BASE, type World } from './world.ts';
 
@@ -45,7 +45,7 @@ beforeEach(async () => {
     clientMetadataFetch: { ca: standIn.ca, policy: allowOnly('127.0.0.1'), lookup: testLookup({ 'claude.ai': ['127.0.0.1'], 'chatgpt.com': ['127.0.0.1'] }) },
   }, WITH_GEMINI);
   world.addUser('ann');
-  world.hub.context.server!.db.prepare('UPDATE users SET password = ? WHERE id = ?').run(HASH, 'ann');
+  world.hub.context.server!.db.prepare('UPDATE users SET password = ? WHERE id = ?').run(HASH, idFor('ann'));
 });
 afterEach(async () => {
   await world.close();
@@ -126,7 +126,7 @@ describe('Claude', () => {
     expect([reuse.status, reuse.body.error]).toEqual([400, 'invalid_grant']);
     expect((await post('/api/oauth/token', { grant_type: 'refresh_token', refresh_token: second.body.refresh_token, client_id: clientId })).body.error).toBe('invalid_grant');
     expect(oauthOf(world).access(second.body.access_token)).toBeNull();
-    expect(oauthOf(world).grants('ann')).toEqual([]);
+    expect(oauthOf(world).grants(idFor('ann'))).toEqual([]);
   });
 });
 
@@ -227,6 +227,6 @@ describe('Gemini', () => {
     // Unlinking: the app revokes, and its refresh token is done.
     expect((await post(server.revocation_endpoint.slice(BASE.length), { token: first.body.refresh_token, token_type_hint: 'refresh_token', ...secret })).status).toBe(200);
     expect((await post('/api/oauth/token', { grant_type: 'refresh_token', refresh_token: first.body.refresh_token, ...secret })).body.error).toBe('invalid_grant');
-    expect(oauthOf(world).grants('ann')).toEqual([]);
+    expect(oauthOf(world).grants(idFor('ann'))).toEqual([]);
   });
 });

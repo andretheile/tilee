@@ -19,7 +19,7 @@ import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { AccountGone, accountStands, assertAccountStands } from './account-stands.ts';
-import { USER_ID_PATTERN } from './config.ts';
+import { isAccountId } from './account-ids.ts';
 import { isNotFound, swapDir } from './files.ts';
 import { randomSecret } from './secrets.ts';
 import { BOARD_VIEWS, type BoardView } from './shared/types.ts';
@@ -127,7 +127,7 @@ export class SiteStore {
 
   /** `{DATA_DIR}/users/<user>/sites` */
   baseDir(user: string): string {
-    if (!USER_ID_PATTERN.test(user)) throw new Error(`invalid user id: ${JSON.stringify(user)}`);
+    if (!isAccountId(user)) throw new Error(`invalid user id: ${JSON.stringify(user)}`);
     return path.join(this.#dataDir, 'users', user, 'sites');
   }
 
@@ -148,7 +148,7 @@ export class SiteStore {
 
   /** What the hub has of a site in a view, or null. */
   get(user: string, view: BoardView, name: string): Promise<SiteIndex | null> {
-    if (!USER_ID_PATTERN.test(user) || !SITE_NAME_PATTERN.test(name)) return Promise.resolve(null);
+    if (!isAccountId(user) || !SITE_NAME_PATTERN.test(name)) return Promise.resolve(null);
     const key = `${user}/${view}/${name}`;
     if (this.#cache.has(key)) return Promise.resolve(this.#cache.get(key) ?? null);
     return this.#serial(`${user}/${view}`, async () => {
@@ -160,7 +160,7 @@ export class SiteStore {
 
   /** The names of the user's sites in a view, read from disk once. */
   async names(user: string, view: BoardView): Promise<string[]> {
-    if (!USER_ID_PATTERN.test(user)) return [];
+    if (!isAccountId(user)) return [];
     return this.#serial(`${user}/${view}`, async () => {
       await this.#ready(user, view);
       return [...(this.#names.get(`${user}/${view}`) ?? [])].sort();

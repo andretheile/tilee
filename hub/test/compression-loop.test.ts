@@ -11,11 +11,12 @@ import { randomBytes } from 'node:crypto';
 import * as zlib from 'node:zlib';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { CompressedBodies, LOOP_COMPRESS_MAX_BYTES, SUPPORTED_ENCODINGS, type ContentEncoding } from '../src/compress.ts';
-import { createHub, type Hub } from '../src/hub.ts';
+import type { Hub } from '../src/hub.ts';
 import type { BoardResponse } from '../src/shared/types.ts';
 import { SNAPSHOT_MAX_FILE_BYTES } from '@tilee/rules/snapshot';
 import { DOCUMENT_REQUESTS_PER_MINUTE, type WidgetApp } from '../src/widget-server.ts';
-import { boardFiles, cookiesFrom, freePort, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
+import { idFor, boardFiles, cookiesFrom, freePort, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
+import { createHub } from './test-hub.ts';
 
 let hub: Hub | null = null;
 afterEach(async () => {
@@ -45,7 +46,7 @@ async function ownerWithWidget(html: string, ports?: { port: number; widgetPort:
   });
   const { cookie } = cookiesFrom(signUp);
   const upload = async (page: string) => {
-    const wsToken = hub!.context.server!.accounts.createWorkspaceToken('mallory');
+    const wsToken = hub!.context.server!.accounts.createWorkspaceToken(idFor('mallory'));
     const put = await hub!.shellApp.request(`${base}/api/workspace/snapshot/published`, {
       method: 'PUT',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${wsToken}` },
@@ -210,15 +211,15 @@ describe('what is kept', () => {
   it('is bounded in bytes and in addresses; a version shared by two addresses stays while one serves it', () => {
     const bodies = new CompressedBodies({ compressBeside: async () => new Uint8Array(), maxBytes: 4_000, accountBytes: 4_000, maxAddresses: 8 });
     const page = (i: number) => new TextEncoder().encode(`<p>${i} ${randomBytes(600).toString('hex')}</p>`);
-    for (let i = 0; i < 40; i++) bodies.body('a', `/w/a/${i}/`, `d${i}`, page(i), 'gzip');
+    for (let i = 0; i < 40; i++) bodies.body(idFor('a'), `/w/a/${i}/`, `d${i}`, page(i), 'gzip');
     const stats = bodies.stats();
     expect(stats.bytes).toBeLessThanOrEqual(4_000);
     expect(stats.addresses).toBe(8);
     expect(stats.entries).toBeLessThanOrEqual(8);
     const shared = new CompressedBodies({ compressBeside: async () => new Uint8Array() });
     const doc = page(1);
-    shared.body('a', '/v/one/', 'same', doc, 'br');
-    shared.body('a', '/v/two/', 'same', doc, 'br');
+    shared.body(idFor('a'), '/v/one/', 'same', doc, 'br');
+    shared.body(idFor('a'), '/v/two/', 'same', doc, 'br');
     shared.serves('/v/one/', 'newer');
     expect(shared.stats().entries).toBe(1);
     shared.serves('/v/two/', 'newer');
@@ -235,11 +236,11 @@ describe('what is kept', () => {
       },
     });
     const big = new TextEncoder().encode('x'.repeat(LOOP_COMPRESS_MAX_BYTES + 1));
-    expect(bodies.body('a', '/w/a/b/', 'd', big, 'gzip').encoding).toBeNull();
+    expect(bodies.body(idFor('a'), '/w/a/b/', 'd', big, 'gzip').encoding).toBeNull();
     await waitFor(() => (bodies.stats().notTaken === 1 ? true : undefined));
-    expect(bodies.body('a', '/w/a/b/', 'd', big, 'gzip').encoding).toBeNull();
+    expect(bodies.body(idFor('a'), '/w/a/b/', 'd', big, 'gzip').encoding).toBeNull();
     await waitFor(() => (bodies.stats().fromWorker === 1 ? true : undefined));
-    const third = bodies.body('a', '/w/a/b/', 'd', big, 'gzip');
+    const third = bodies.body(idFor('a'), '/w/a/b/', 'd', big, 'gzip');
     expect(third.encoding).toBe('gzip');
     expect(third.body.byteLength).toBeLessThan(big.byteLength);
     expect(bodies.stats()).toMatchObject({ onLoop: 0, toWorker: 2, notTaken: 1, fromWorker: 1 });
@@ -253,42 +254,42 @@ describe('one account against everyone else', () => {
   it('one account\'s bodies take at most an eighth of the store, its own least recently used going first; another account\'s stay', () => {
     const bodies = new CompressedBodies({ compressBeside: async () => new Uint8Array(), maxBytes: 80_000 });
     const bob = textOf(3_000);
-    expect(bodies.body('bob', '/w/bob/a/', 'bob-1', bob, 'gzip').encoding).toBe('gzip');
-    const bobBytes = bodies.accountBytes('bob');
+    expect(bodies.body(idFor('bob'), '/w/bob/a/', 'bob-1', bob, 'gzip').encoding).toBe('gzip');
+    const bobBytes = bodies.accountBytes(idFor('bob'));
     expect(bobBytes).toBeGreaterThan(2_000);
     const pages = Array.from({ length: 20 }, () => textOf(3_000));
-    for (let i = 0; i < pages.length; i++) expect(bodies.body('mallory', `/w/mallory/${i}/`, `m-${i}`, pages[i]!, 'gzip').encoding).toBe('gzip');
+    for (let i = 0; i < pages.length; i++) expect(bodies.body(idFor('mallory'), `/w/mallory/${i}/`, `m-${i}`, pages[i]!, 'gzip').encoding).toBe('gzip');
     // Her share is 10,000 bytes of the 80,000: about three of her bodies, the latest.
-    expect(bodies.accountBytes('mallory')).toBeLessThanOrEqual(10_000);
-    expect(bodies.accountBytes('mallory')).toBeGreaterThan(5_000);
-    expect(bodies.accountBytes('bob')).toBe(bobBytes);
+    expect(bodies.accountBytes(idFor('mallory'))).toBeLessThanOrEqual(10_000);
+    expect(bodies.accountBytes(idFor('mallory'))).toBeGreaterThan(5_000);
+    expect(bodies.accountBytes(idFor('bob'))).toBe(bobBytes);
     const before = bodies.stats();
-    expect(bodies.body('bob', '/w/bob/a/', 'bob-1', bob, 'gzip').encoding).toBe('gzip');
-    expect(bodies.body('mallory', '/w/mallory/19/', 'm-19', pages[19]!, 'gzip').encoding).toBe('gzip');
+    expect(bodies.body(idFor('bob'), '/w/bob/a/', 'bob-1', bob, 'gzip').encoding).toBe('gzip');
+    expect(bodies.body(idFor('mallory'), '/w/mallory/19/', 'm-19', pages[19]!, 'gzip').encoding).toBe('gzip');
     expect(bodies.stats().hits).toBe(before.hits + 2);
     // Her oldest went: asked again, it is compressed again.
-    bodies.body('mallory', '/w/mallory/0/', 'm-0', pages[0]!, 'gzip');
+    bodies.body(idFor('mallory'), '/w/mallory/0/', 'm-0', pages[0]!, 'gzip');
     expect(bodies.stats().onLoop).toBe(before.onLoop + 1);
   });
 
   it('when the whole store is full, what goes is the oldest of the account that holds most', () => {
     const bodies = new CompressedBodies({ compressBeside: async () => new Uint8Array(), maxBytes: 12_000, accountBytes: 8_000 });
     const a = textOf(3_000);
-    bodies.body('small', '/w/small/a/', 's-1', a, 'gzip');
-    const small = bodies.accountBytes('small');
-    for (let i = 0; i < 6; i++) bodies.body('big', `/w/big/${i}/`, `b-${i}`, textOf(3_000), 'gzip');
-    for (let i = 0; i < 6; i++) bodies.body('other', `/w/other/${i}/`, `o-${i}`, textOf(3_000), 'gzip');
+    bodies.body(idFor('small'), '/w/small/a/', 's-1', a, 'gzip');
+    const small = bodies.accountBytes(idFor('small'));
+    for (let i = 0; i < 6; i++) bodies.body(idFor('big'), `/w/big/${i}/`, `b-${i}`, textOf(3_000), 'gzip');
+    for (let i = 0; i < 6; i++) bodies.body(idFor('other'), `/w/other/${i}/`, `o-${i}`, textOf(3_000), 'gzip');
     expect(bodies.stats().bytes).toBeLessThanOrEqual(12_000);
-    expect(bodies.accountBytes('small')).toBe(small);
+    expect(bodies.accountBytes(idFor('small'))).toBe(small);
   });
 
   it('at most two of an account\'s compressions wait for a worker; one more is sent as it is, and another account\'s still goes', () => {
     const waiting: ContentEncoding[] = [];
     const bodies = new CompressedBodies({ compressBeside: (_bytes, encoding) => (waiting.push(encoding), new Promise<Uint8Array>(() => {})) });
     const big = () => new TextEncoder().encode('y'.repeat(LOOP_COMPRESS_MAX_BYTES + 10));
-    for (let i = 0; i < 5; i++) expect(bodies.body('mallory', `/w/mallory/${i}/`, `m-${i}`, big(), 'zstd').encoding).toBeNull();
+    for (let i = 0; i < 5; i++) expect(bodies.body(idFor('mallory'), `/w/mallory/${i}/`, `m-${i}`, big(), 'zstd').encoding).toBeNull();
     expect(bodies.stats()).toMatchObject({ toWorker: 2, overShare: 3 });
-    expect(bodies.body('bob', '/w/bob/a/', 'bob-1', big(), 'zstd').encoding).toBeNull();
+    expect(bodies.body(idFor('bob'), '/w/bob/a/', 'bob-1', big(), 'zstd').encoding).toBeNull();
     expect(bodies.stats()).toMatchObject({ toWorker: 3, overShare: 3 });
     expect(waiting).toHaveLength(3);
   });
@@ -334,8 +335,8 @@ describe('a revalidation costs next to nothing', () => {
     expect(await changed.text()).toContain('second.');
 
     // Shared with bob: his own theme goes into the document he sees.
-    server.accounts.acceptInvite(server.accounts.createInvite(null), { id: 'bob', name: 'Bob', password: 'not used here' });
-    const bobToken = server.accounts.createWorkspaceToken('bob');
+    server.accounts.acceptInvite(server.accounts.createInvite(null), { handle: 'bob', name: 'Bob', password: 'not used here' });
+    const bobToken = server.accounts.createWorkspaceToken(idFor('bob'));
     const bobTheme = async (mode: string) => {
       const put = await hub!.shellApp.request(`${hub!.context.config.publicOrigin}/api/workspace/snapshot/draft`, {
         method: 'PUT',
@@ -348,10 +349,10 @@ describe('a revalidation costs next to nothing', () => {
     const { sessionCookieName } = await import('../src/auth.ts');
     await hub!.shellApp.request(`${hub!.context.config.publicOrigin}/api/shares/todo`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json', origin: hub!.context.config.publicOrigin, cookie: `${sessionCookieName(hub!.config)}=${server.accounts.createSession('mallory')}` },
+      headers: { 'content-type': 'application/json', origin: hub!.context.config.publicOrigin, cookie: `${sessionCookieName(hub!.config)}=${server.accounts.createSession(idFor('mallory'))}` },
       body: JSON.stringify({ lists: [], instance: 'view' }),
     });
-    const shared = `${hub!.context.config.widgetOrigin}/s/${server.sealer.seal('shared', { o: 'mallory', w: 'todo', u: 'bob' })}/`;
+    const shared = `${hub!.context.config.widgetOrigin}/s/${server.sealer.seal('shared', { o: idFor('mallory'), w: 'todo', u: idFor('bob') })}/`;
     const dark = await hub!.widgetApp.request(shared);
     const darkTag = dark.headers.get('etag')!;
     expect((await hub!.widgetApp.request(shared, { headers: { 'if-none-match': darkTag } })).status).toBe(304);
@@ -365,7 +366,7 @@ describe('a revalidation costs next to nothing', () => {
 describe('the limit of an account\'s own documents', () => {
   it('an account asks for its own widget documents at most DOCUMENT_REQUESTS_PER_MINUTE times a minute; another account is not touched', async () => {
     const { url } = await ownerWithWidget('<!doctype html><p>small</p>');
-    hub!.context.server!.accounts.acceptInvite(hub!.context.server!.accounts.createInvite(null), { id: 'bob', name: 'Bob', password: 'not used here' });
+    hub!.context.server!.accounts.acceptInvite(hub!.context.server!.accounts.createInvite(null), { handle: 'bob', name: 'Bob', password: 'not used here' });
     let ok = 0;
     for (let i = 0; i < DOCUMENT_REQUESTS_PER_MINUTE; i++) {
       const res = await hub!.widgetApp.request(url);
@@ -382,10 +383,10 @@ describe('the limit of an account\'s own documents', () => {
     // What is shared with bob counts against bob, not against mallory.
     await hub!.shellApp.request(`${hub!.context.config.publicOrigin}/api/shares/todo`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json', origin: hub!.context.config.publicOrigin, cookie: `${(await import('../src/auth.ts')).sessionCookieName(hub!.config)}=${hub!.context.server!.accounts.createSession('mallory')}` },
+      headers: { 'content-type': 'application/json', origin: hub!.context.config.publicOrigin, cookie: `${(await import('../src/auth.ts')).sessionCookieName(hub!.config)}=${hub!.context.server!.accounts.createSession(idFor('mallory'))}` },
       body: JSON.stringify({ lists: [], instance: 'view' }),
     });
-    const sealed = hub!.context.server!.sealer.seal('shared', { o: 'mallory', w: 'todo', u: 'bob' });
+    const sealed = hub!.context.server!.sealer.seal('shared', { o: idFor('mallory'), w: 'todo', u: idFor('bob') });
     expect((await hub!.widgetApp.request(`${hub!.context.config.widgetOrigin}/s/${sealed}/`)).status).toBe(200);
     // A forged or tampered address is refused before it counts.
     expect((await hub!.widgetApp.request(url.replace(/t=[^&]+/, 't=0.forged'))).status).toBe(403);

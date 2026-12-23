@@ -175,9 +175,9 @@ export function withOthers(pages: Pages, from: NotesFromOthersResponse['from']):
   for (const { owner, pages: theirs } of from) {
     for (const { id, title, kind, about, facts } of theirs) {
       const newest = facts.reduce<string | null>((day, { date }) => (date !== null && (day === null || date > day) ? date : day), null);
-      const page: KnownPage = { key: othersKey(owner.id, id), set: null, path: id, title, kind, about, facts: facts.length, others: 0, newest, links: [], tiles: [], of: owner };
+      const page: KnownPage = { key: othersKey(owner.handle, id), set: null, path: id, title, kind, about, facts: facts.length, others: 0, newest, links: [], tiles: [], of: owner };
       all.set(page.key, page);
-      for (const entry of [id, ...facts.map((fact) => fact.id)]) at.set(`@${owner.id}/${entry}`, page);
+      for (const entry of [id, ...facts.map((fact) => fact.id)]) at.set(`@${owner.handle}/${entry}`, page);
     }
   }
   const both = (one: KnownPage, other: KnownPage | undefined, why: string, needs: boolean) => {
@@ -185,7 +185,7 @@ export function withOthers(pages: Pages, from: NotesFromOthersResponse['from']):
     link(one, other, why, needs ? 'it' : null);
     link(other, one, why, needs ? 'this' : null);
   };
-  for (const { owner, pages: theirs } of from) for (const { id, facts } of theirs) for (const { to, why, needs } of facts.flatMap((fact) => fact.links)) both(all.get(othersKey(owner.id, id))!, at.get(`@${owner.id}/${to}`), why, needs);
+  for (const { owner, pages: theirs } of from) for (const { id, facts } of theirs) for (const { to, why, needs } of facts.flatMap((fact) => fact.links)) both(all.get(othersKey(owner.handle, id))!, at.get(`@${owner.handle}/${to}`), why, needs);
   for (const page of pages.values()) for (const { to, why, needs } of page.far ?? []) both(all.get(page.key)!, at.get(to), why, needs);
   inOrder(all);
   return all;
@@ -204,7 +204,7 @@ export function linksByGraph(pages: Pages, page: KnownPage): LinksInto[] {
   const graphs: LinksInto[] = [{ of: page.of ?? null, same: true, links: [] }];
   for (const link of page.links) {
     const of = pages.get(link.to)!.of ?? null;
-    let graph = graphs.find((one) => one.of?.id === of?.id);
+    let graph = graphs.find((one) => one.of?.handle === of?.handle);
     if (!graph) graphs.push((graph = { of, same: false, links: [] }));
     graph.links.push(link);
   }
@@ -323,12 +323,12 @@ const APART = 2.5;
 /** The fields of other graphs: those that the page is linked with, and in a wide picture of an own page also what else others show. */
 function fieldsOf(pages: Pages, centre: KnownPage, graphs: readonly LinksInto[], shape: 'wide' | 'narrow'): Field[] {
   const linked = graphs.filter((graph) => !graph.same);
-  const others = new Map<string, { of: AccountUser | null; pages: { page: KnownPage; link: PageLink | null }[] }>(linked.map(({ of, links }) => [of?.id ?? '', { of, pages: links.map((link) => ({ page: pages.get(link.to)!, link })) }]));
+  const others = new Map<string, { of: AccountUser | null; pages: { page: KnownPage; link: PageLink | null }[] }>(linked.map(({ of, links }) => [of?.handle ?? '', { of, pages: links.map((link) => ({ page: pages.get(link.to)!, link })) }]));
   if (shape === 'wide' && !centre.of) {
     for (const page of [...pages.values()].sort(byWeight)) {
       if (!page.of) continue;
-      const graph = others.get(page.of.id) ?? { of: page.of, pages: [] };
-      others.set(page.of.id, graph);
+      const graph = others.get(page.of.handle) ?? { of: page.of, pages: [] };
+      others.set(page.of.handle, graph);
       if (!graph.pages.some((one) => one.page === page)) graph.pages.push({ page, link: null });
     }
   }
@@ -379,7 +379,7 @@ export function around(pages: Pages, centre: KnownPage, most: number, shape: 'wi
   all.forEach((one, index) => {
     for (const other of all.slice(index + 1)) {
       if (!one.page.links.some((link) => link.to === other.page.key)) continue;
-      const far = one.page.of?.id !== other.page.of?.id;
+      const far = one.page.of?.handle !== other.page.of?.handle;
       // To another graph through the page in the middle: it would lie on that page's own line there, and read as one of its.
       if (!far || besideLine(place.at, one, other) > 6) sides.push({ from: { x: one.x, y: one.y }, to: { x: other.x, y: other.y }, far });
     }
@@ -496,7 +496,7 @@ const FIELD = { side: 8, above: 14, name: 34, least: 110 };
 export function skies(pages: Pages, width: number, height: number): Sky & { fields: SkyField[] } {
   const graphs = new Map<string, Map<string, KnownPage>>([['', new Map()]]);
   for (const page of pages.values()) {
-    const whose = page.of?.id ?? '';
+    const whose = page.of?.handle ?? '';
     if (!graphs.has(whose)) graphs.set(whose, new Map());
     graphs.get(whose)!.set(page.key, page);
   }

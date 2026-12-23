@@ -175,7 +175,7 @@ export class LoginHub {
       this.#drop(id);
       return { ok: false, reason: 'offline' };
     }
-    this.#log(`sign-in ${id}: started by ${user} for ${agent}`);
+    this.#log(`sign-in ${id}: started by @${user} for ${agent}`);
     return { ok: true, login: id };
   }
 

@@ -103,7 +103,7 @@ export function useOthersNotes(client: BoardClient, active = true): FromOthers &
 
 /** The page of somebody's notes that has this entry, its own id or a note's, among those the person sees; null for every other one. */
 export function pageOfOthers(now: Pick<NotesFromOthersResponse, 'from'> | null, far: { owner: string; entry: string } | null): { owner: AccountUser; page: ShownNotePage } | null {
-  const theirs = far && now?.from.find(({ owner }) => owner.id === far.owner);
+  const theirs = far && now?.from.find(({ owner }) => owner.handle === far.owner);
   const page = theirs?.pages.find(({ id, facts }) => id === far!.entry || facts.some((fact) => fact.id === far!.entry));
   return theirs && page ? { owner: theirs.owner, page } : null;
 }

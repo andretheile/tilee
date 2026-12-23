@@ -38,6 +38,7 @@
 import type { Context, Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
+import { handleOf } from './account-ids.ts';
 import { checkActorPassword } from './account-api.ts';
 import { personLimitMet } from './accounts.ts';
 import { authEnded, clientKey, setSessionCookie, type Env } from './auth.ts';
@@ -288,7 +289,7 @@ export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
   /** The person is told by mail whenever a sign-in is added or removed, when they have an address. */
   const tell = (person: string, kind: 'identity-added' | 'identity-removed', provider: string) => {
     const address = server.accounts.address(person);
-    if (address) server.mail?.queueNotice(kind, address, server.accounts.language(person) ?? 'en', { handle: person, provider });
+    if (address) server.mail?.queueNotice(kind, address, server.accounts.language(person) ?? 'en', { handle: handleOf(server.db, person), provider });
   };
 
   app.get('/api/me/identities', (c) => {

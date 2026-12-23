@@ -14,7 +14,7 @@ import { cleanGivenName, contentDispositionAttachment } from '../src/given-files
 import { OPEN_LOADERS, PICTURE_BOUNDS, reencodePicture, sniffPicture } from '../src/pictures.ts';
 import type { ChatResponse, GivenFileRef } from '../src/shared/types.ts';
 import { widgetCsp } from '../src/widget-server.ts';
-import { boardFiles, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 const WIDGETS = 'http://localhost:4401';
@@ -343,7 +343,7 @@ describe('chat files: shown, downloaded, never inline or framed', () => {
 
     world.hub.context
       .server!.db.prepare('INSERT INTO chat_messages (id, user_id, conversation, role, text, at, run) VALUES (?, ?, ?, ?, ?, ?, NULL)')
-      .run('msg1', 'alice', 'assistant', 'agent', `Here: ${givenPic.body.ref}, ${givenGpx.body.ref}, ${givenFake.body.ref}`, new Date().toISOString());
+      .run('msg1', idFor('alice'), 'assistant', 'agent', `Here: ${givenPic.body.ref}, ${givenGpx.body.ref}, ${givenFake.body.ref}`, new Date().toISOString());
     const msg = (await world.api<ChatResponse>('GET', '/api/chat?conversation=assistant', { as: 'alice' })).body.messages.find((m) => m.id === 'msg1')!;
     const [picRef, gpxRef, fakeRef] = msg.files as GivenFileRef[];
     expect(picRef).toMatchObject({ picture: true, url: expect.stringMatching(new RegExp(`^${WIDGETS}/f/`)) });
@@ -502,7 +502,7 @@ describe('limits and the 30 days', () => {
     world.addUser('alice');
     await uploadSnapshot(world, 'alice', boardFiles());
     // One limit for all the workspace keeps on the hub; its snapshots take part of it.
-    const others = (await world.hub.context.server!.runnerUploads.usage('alice')).total;
+    const others = (await world.hub.context.server!.runnerUploads.usage(idFor('alice'))).total;
     expect(others).toBeGreaterThan(0);
     const half = Math.floor((limit - others) / 2) - 100;
 
@@ -525,7 +525,7 @@ describe('limits and the 30 days', () => {
 
     world.hub.context
       .server!.db.prepare('INSERT INTO chat_messages (id, user_id, conversation, role, text, at, run) VALUES (?, ?, ?, ?, ?, ?, NULL)')
-      .run('msg-exp', 'alice', 'assistant', 'agent', `Download: ${f2.body.ref}`, new Date(clock).toISOString());
+      .run('msg-exp', idFor('alice'), 'assistant', 'agent', `Download: ${f2.body.ref}`, new Date(clock).toISOString());
     const before = (await world.api<ChatResponse>('GET', '/api/chat?conversation=assistant', { as: 'alice' })).body.messages.find((m) => m.id === 'msg-exp')!.files![0]!;
     expect(before.expired).toBeUndefined();
     expect((await fetchWidget(world, before.url!)).status).toBe(200);

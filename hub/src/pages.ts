@@ -13,7 +13,7 @@ export { EMBED_HOST_PATTERN, EMBED_HOSTS_MAX, embedHost } from './shared/types.t
 const NO_PAGE: PageSettings = { enabled: false, about: '', indexing: false, background: false, listed: false };
 
 interface ListedPage {
-  id: string;
+  handle: string;
   name: string;
   about: string;
   kind: 'person' | 'page';
@@ -50,9 +50,10 @@ export class PageStore {
    * has one, because its address belongs to the shell.
    */
   isOn(user: string): boolean {
-    if (!this.#enabled() || isReservedHandle(user)) return false;
+    if (!this.#enabled()) return false;
     // A suspended account's page, and its public sites, are as if they did not exist.
-    return Boolean(this.#db.prepare(`SELECT 1 FROM pages p JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND p.enabled = 1 AND ${notSuspended('u')}`).get(user));
+    const on = this.#db.prepare(`SELECT u.handle FROM pages p JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND p.enabled = 1 AND ${notSuspended('u')}`).get(user) as { handle: string } | undefined;
+    return on !== undefined && !isReservedHandle(on.handle);
   }
 
   /** Replaces the settings. Returns the settings before. */
@@ -75,13 +76,13 @@ export class PageStore {
     if (!this.#enabled()) return [];
     const rows = this.#db
       .prepare(
-        `SELECT u.id, u.name, u.kind, p.about FROM pages p JOIN users u ON u.id = p.user_id
-         WHERE p.enabled = 1 AND p.listed = 1 AND ${notSuspended('u')} ORDER BY u.name COLLATE NOCASE, u.id`,
+        `SELECT u.handle, u.name, u.kind, p.about FROM pages p JOIN users u ON u.id = p.user_id
+         WHERE p.enabled = 1 AND p.listed = 1 AND ${notSuspended('u')} ORDER BY u.name COLLATE NOCASE, u.handle`,
       )
-      .all() as { id: string; name: string; kind: string; about: string }[];
+      .all() as { handle: string; name: string; kind: string; about: string }[];
     return rows
-      .filter((r) => !isReservedHandle(r.id))
-      .map((r) => ({ id: r.id, name: r.name, about: r.about, kind: r.kind === 'page' ? 'page' : 'person' }));
+      .filter((r) => !isReservedHandle(r.handle))
+      .map((r) => ({ handle: r.handle, name: r.name, about: r.about, kind: r.kind === 'page' ? 'page' : 'person' }));
   }
 
   // --- embed hosts ------------------------------------------------------------

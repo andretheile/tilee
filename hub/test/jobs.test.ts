@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JOB_GRACE_MS } from '../src/jobs.ts';
 import type { JobsResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -181,7 +181,7 @@ describe('when a job does not start (refusals first)', () => {
 
     expect(triggers('job-start')).toHaveLength(1);
     runner.close();
-    await waitFor(() => (world.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
+    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
     expect((await start()).body.error.code).toBe('workspace_offline');
     runner = await world.runner('alice');
 
@@ -234,7 +234,7 @@ describe('what the runner reports', () => {
 
     const again = (await start('sync')).body.id as string;
     runner.close();
-    await waitFor(() => (world.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
+    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
     expect((await world.api('POST', `/api/jobs/${again}/stop`, { as: 'alice' })).body.run).toMatchObject({ state: 'stopped', message: 'Stopped while the workspace was not connected.' });
   });
 

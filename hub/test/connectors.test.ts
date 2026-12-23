@@ -9,7 +9,7 @@ import { connectorMay } from '../src/auth.ts';
 import { homeAddressProblem } from '../src/connectors.ts';
 import { hashPassword } from '../src/secrets.ts';
 import type { ConnectorsResponse, TileRunResponse } from '../src/shared/types.ts';
-import { readEvents, type EventStream } from './helpers.ts';
+import { idFor, readEvents, type EventStream } from './helpers.ts';
 import { BASE, createWorld, type World } from './world.ts';
 
 const PASSWORD = 'a made-up password for these tests';
@@ -20,7 +20,7 @@ beforeEach(async () => {
   world = await createWorld();
   world.addUser('alice');
   world.addUser('bob');
-  for (const handle of ['alice', 'bob']) world.hub.context.server!.db.prepare('UPDATE users SET password = ? WHERE id = ?').run(HASH, handle);
+  for (const handle of ['alice', 'bob']) world.hub.context.server!.db.prepare('UPDATE users SET password = ? WHERE id = ?').run(HASH, idFor(handle));
 });
 afterEach(async () => {
   await world.close();
@@ -123,7 +123,7 @@ describe('a connector and its token', () => {
 
   it('a new password ends its token; the connector stays and takes a new one', async () => {
     const { id, token } = await makeConnector('alice');
-    world.hub.context.server!.accounts.setPassword('alice', await hashPassword('a new password for alice'));
+    world.hub.context.server!.accounts.setPassword(idFor('alice'), await hashPassword('a new password for alice'));
     expect((await asConnector(token, 'GET', '/api/connector/tiles')).status).toBe(401);
     // The new password ended the sessions too.
     world.session('alice');
@@ -133,22 +133,22 @@ describe('a connector and its token', () => {
 
   it('its token ends while its account is suspended', async () => {
     const { token } = await makeConnector('alice');
-    world.hub.context.server!.accounts.setSuspended('alice', true);
+    world.hub.context.server!.accounts.setSuspended(idFor('alice'), true);
     expect((await asConnector(token, 'GET', '/api/connector/tiles')).status).toBe(401);
-    world.hub.context.server!.accounts.setSuspended('alice', false);
+    world.hub.context.server!.accounts.setSuspended(idFor('alice'), false);
     expect((await asConnector(token, 'GET', '/api/connector/tiles')).status).toBe(200);
   });
 
   it('is not for a page account, nor for an account whose board lives on the hub', async () => {
     const accounts = world.hub.context.server!.accounts;
-    expect(accounts.createPageAccount('club', 'Club Example', 'alice', 5).ok).toBe(true);
-    const session = accounts.createSession('alice');
-    accounts.setActingAs(session, 'club');
+    expect(accounts.createPageAccount('club', 'Club Example', idFor('alice'), 5).ok).toBe(true);
+    const session = accounts.createSession(idFor('alice'));
+    accounts.setActingAs(session, idFor('club'));
     const cookie = { cookie: `${(await import('../src/auth.ts')).sessionCookieName(world.hub.config)}=${session}` };
     const acting = await world.api('POST', '/api/connectors', { headers: cookie, body: { name: 'home', password: PASSWORD } });
     expect(acting.status).toBe(403);
     expect(acting.body.error.code).toBe('connector_not_for_page_account');
-    expect(accounts.moveWorkspace('bob', 'hub')).not.toBeNull();
+    expect(accounts.moveWorkspace(idFor('bob'), 'hub')).not.toBeNull();
     const hub = await world.api('POST', '/api/connectors', { as: 'bob', body: { name: 'home', password: PASSWORD } });
     expect(hub.status).toBe(409);
     expect(hub.body.error.code).toBe('hub_board');
@@ -157,10 +157,10 @@ describe('a connector and its token', () => {
 
   it('a page account\'s tile that names runsAt is refused, and says that a page account has no connectors', async () => {
     const accounts = world.hub.context.server!.accounts;
-    expect(accounts.createPageAccount('club', 'Club Example', 'alice', 5).ok).toBe(true);
+    expect(accounts.createPageAccount('club', 'Club Example', idFor('alice'), 5).ok).toBe(true);
     await publish('club');
-    const session = accounts.createSession('alice');
-    accounts.setActingAs(session, 'club');
+    const session = accounts.createSession(idFor('alice'));
+    accounts.setActingAs(session, idFor('club'));
     const cookie = { cookie: `${(await import('../src/auth.ts')).sessionCookieName(world.hub.config)}=${session}` };
     const board = await world.api('GET', '/api/board', { headers: cookie });
     expect(board.status, board.text).toBe(200);
@@ -464,7 +464,7 @@ describe('a tile that runs at a connector', () => {
 
   it('runs nothing for an account whose board lives on the hub', async () => {
     const { token } = await approved();
-    world.hub.context.server!.accounts.moveWorkspace('alice', 'hub');
+    world.hub.context.server!.accounts.moveWorkspace(idFor('alice'), 'hub');
     expect((await asConnector(token, 'GET', '/api/connector/tiles')).body).toEqual({ tiles: [] });
     expect((await asConnector(token, 'PUT', '/api/data/plug', { on: true })).status).toBe(403);
   });

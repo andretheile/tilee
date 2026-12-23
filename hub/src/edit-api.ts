@@ -7,12 +7,13 @@
 // is written into the repo as it is, so anything a file would only get a warning for is refused.
 
 import type { Context, Hono } from 'hono';
+import { tileIn } from './account-ids.ts';
 import { authEnded, type Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { applyHubLayout, applyHubPageLayout, applyHubTheme, isHubNativeBoard, removeFromHubBoard, type HubAnswer } from './hub-board.ts';
 import { apiError, bodyMax, workspaceOffline } from './http.ts';
 import { sharedWidget } from './shares.ts';
-import { allPinnedWidgets, BOARD_MAX_WIDGETS, countTiles, hasPinnedWidget, isFolder, normalizePinnedEntry, parseWidgetRef, WIDGET_NAME_PATTERN, type PinnedEntry, type PinnedTile, type Problem } from './shared/types.ts';
+import { allPinnedWidgets, BOARD_MAX_WIDGETS, countTiles, hasPinnedWidget, isFolder, normalizePinnedEntry, WIDGET_NAME_PATTERN, type PinnedEntry, type PinnedTile, type Problem } from './shared/types.ts';
 import { checkThemeBody, isPlainObject, validateBoard } from './validate.ts';
 
 // said-ignore: the page shows its own sentence for each code (shell/src/i18n/errors.ts)
@@ -94,7 +95,7 @@ export function registerEditRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     // A widget someone shares may stay where it is (on its own or in a folder), or be placed while shared.
     for (const widget of allPinnedWidgets(board.pinned)) {
-      const ref = parseWidgetRef(widget);
+      const ref = tileIn(server.db, widget);
       if (!ref || hasPinnedWidget(draft.board.pinned, widget)) continue;
       if (!(await sharedWidget(ctx, user, ref.owner, ref.name))) {
         return apiError(c, 400, 'invalid_layout', `${widget} is not shared with you`);

@@ -3,9 +3,10 @@
 // only its answer was lost.
 
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { createHub, type Hub } from '../src/hub.ts';
+import type { Hub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import type { ChatResponse } from '../src/shared/types.ts';
-import { readEvents, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
+import { idFor, readEvents, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
 import { BASE, REPORT } from './world.ts';
 
 const hubs: Hub[] = [];
@@ -43,10 +44,10 @@ describe('a chat message sent again after the hub restarted', () => {
     const dataDir = await tempDir('hub-restart-');
     let hub = start(dataDir);
     const accounts = hub.context.server!.accounts;
-    const made = accounts.acceptInvite(accounts.createInvite(null), { id: 'alice', name: 'Alice', password: 'not used' });
+    const made = accounts.acceptInvite(accounts.createInvite(null), { handle: 'alice', name: 'Alice', password: 'not used' });
     expect(made.ok).toBe(true);
-    const cookie = `board_session=${accounts.createSession('alice')}`;
-    const token = accounts.createWorkspaceToken('alice');
+    const cookie = `board_session=${accounts.createSession(idFor('alice'))}`;
+    const token = accounts.createWorkspaceToken(idFor('alice'));
     let runner = await connectRunner(hub, token);
     expect((await call(hub, 'PUT', '/api/agents/active', { cookie, body: { agent: 'claude' } })).status).toBe(200);
 
@@ -83,9 +84,9 @@ describe('a chat message sent again after the hub restarted', () => {
     expect(after.messages.filter((m) => m.text === '/help')).toHaveLength(1);
     // A key belongs to its user, and has a shape.
     const now = hub.context.server!.accounts;
-    const bob = now.acceptInvite(now.createInvite(null), { id: 'bob', name: 'Bob', password: 'not used' });
+    const bob = now.acceptInvite(now.createInvite(null), { handle: 'bob', name: 'Bob', password: 'not used' });
     expect(bob.ok).toBe(true);
-    const bobCookie = `board_session=${hub.context.server!.accounts.createSession('bob')}`;
+    const bobCookie = `board_session=${hub.context.server!.accounts.createSession(idFor('bob'))}`;
     const stolen = await call(hub, 'POST', '/api/chat/messages', { cookie: bobCookie, body: { text: 'x', conversation: 'assistant', key } });
     expect(stolen.body.message?.id).not.toBe(first.body.message.id);
     expect((await call(hub, 'POST', '/api/chat/messages', { cookie, body: { text: 'x', key: 'no' } })).status).toBe(400);

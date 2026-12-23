@@ -41,6 +41,7 @@ import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { askText, changedItemName, changedValues } from '@tilee/rules/ask';
 import { itemChangeOf, itemPlace, itemState, type ItemChange, type ItemWords, type PlainValues } from '@tilee/rules/item-change';
+import { handleOf, refOf, tileIn } from './account-ids.ts';
 import { transaction } from './accounts.ts';
 import { askMessage, goneMessage, preparedMessage, pressSaid, sentMessage, type AskMessage } from './ask-telegram.ts';
 import { inDaytime, remindAt, untilOf } from './ask-times.ts';
@@ -70,8 +71,6 @@ import {
   ASKS_PER_DAY_TO_ONE,
   manifestTitle,
   NOTICE_NEW_DAYS,
-  parseWidgetRef,
-  widgetRef,
   WIDGET_NAME_PATTERN,
   type Ask,
   type AskablePerson,
@@ -234,7 +233,7 @@ export class AskHub {
 
   /** Whom it went to, in the order they are named to its asker. */
   #people(id: string): PersonRow[] {
-    return this.#db.prepare('SELECT p.* FROM ask_people p JOIN users u ON u.id = p.person_id WHERE p.ask_id = ? ORDER BY u.name COLLATE NOCASE, u.id').all(id) as unknown as PersonRow[];
+    return this.#db.prepare('SELECT p.* FROM ask_people p JOIN users u ON u.id = p.person_id WHERE p.ask_id = ? ORDER BY u.name COLLATE NOCASE, u.handle').all(id) as unknown as PersonRow[];
   }
 
   /** The published tile's title for a language; null when it is not published, or the hub does not hold the board. */
@@ -252,14 +251,15 @@ export class AskHub {
   }
 
   /**
-   * The people of the tile that `asker` may know of, by handle, without the asker: for the owner, whoever it is
-   * shared with by name; for anyone else the owner, and those the tile names to them. Suspended ones too, whose
-   * answers wait for them.
+   * The people of the tile that `asker` may know of, without the asker, each with what the page and a run know
+   * them by (`id`): for the owner, whoever it is shared with by name, by their handles; for anyone else the
+   * owner, and those the tile names to them, by the tile's own ids. Suspended ones too, whose answers wait for
+   * them.
    */
   #known(asker: string, owner: string, widget: string): Map<string, { id: string; owner?: true }> {
     const server = this.#server;
-    if (asker === owner) return new Map(server.sharing.listPeople(owner, widget).map((person) => [person, { id: person }]));
-    const out = new Map<string, { id: string; owner?: true }>([[owner, { id: owner, owner: true }]]);
+    if (asker === owner) return new Map(server.sharing.listPeople(owner, widget).map((person) => [person, { id: handleOf(this.#db, person) }]));
+    const out = new Map<string, { id: string; owner?: true }>([[owner, { id: handleOf(this.#db, owner), owner: true }]]);
     const people = tilePeople(this.#ctx, owner, widget);
     if (people?.includes(asker)) {
       for (const [person, named] of yesPeople(this.#ctx, owner, widget, people)) if (person !== asker && person !== owner) out.set(person, { id: named.id });
@@ -291,7 +291,7 @@ export class AskHub {
     return (this.#db.prepare('SELECT COUNT(DISTINCT send) AS n FROM ask_sent WHERE asker_id = ? AND at > ?').get(asker, this.#iso(-DAY_MS)) as { n: number }).n;
   }
 
-  /** Whom `asker` could ask, by handle, each with why not now. The published snapshot must be at hand. */
+  /** Whom `asker` could ask, each with why not now. The published snapshot must be at hand. */
   #askable(asker: string, owner: string, widget: string): Map<string, AskablePerson> {
     const accounts = this.#server.accounts;
     const out: [string, AskablePerson][] = [];
@@ -469,7 +469,7 @@ export class AskHub {
    * waits is replaced, so that a routine never piles them up.
    */
   async prepare(person: string, run: string, ask: PrepareAskRequest, still: () => boolean = () => true): Promise<{ ok: true; prepared: PreparedAsk } | { ok: false; reason: PrepareRefusal | 'ended'; detail?: string }> {
-    const ref = parseWidgetRef(ask.widget);
+    const ref = tileIn(this.#db, ask.widget);
     const [owner, widget] = ref ? [ref.owner, ref.name] : [person, ask.widget];
     if (!WIDGET_NAME_PATTERN.test(widget)) return { ok: false, reason: 'not_found' };
     const accounts = this.#server.accounts;
@@ -539,7 +539,7 @@ export class AskHub {
     const to = new Set((this.#db.prepare('SELECT person_id FROM ask_prepared_people WHERE prepared_id = ?').all(row.id) as { person_id: string }[]).map((one) => one.person_id));
     return {
       id: row.id,
-      ref: asker === owner ? widget : widgetRef(owner, widget),
+      ref: asker === owner ? widget : refOf(this.#db, owner, widget),
       title: this.#title(owner, widget, lang) ?? widget,
       text: row.text,
       answers: parsed<string[]>(row.answers)!,
@@ -1105,7 +1105,7 @@ export class AskHub {
     const againFrom = person === asker && row.ended_at === null ? this.#againFrom(row.id) : null;
     return {
       id: row.id,
-      ref: person === owner ? widget : widgetRef(owner, widget),
+      ref: person === owner ? widget : refOf(this.#db, owner, widget),
       title: this.#title(owner, widget, lang) ?? widget,
       owner: name(owner),
       asker: name(asker),
@@ -1125,7 +1125,7 @@ export class AskHub {
       ...(sees
         ? {
             people: people.flatMap((p) => {
-              const id = ids ? ids.get(p.person_id)?.id : p.person_id;
+              const id = ids ? ids.get(p.person_id)?.id : handleOf(this.#db, p.person_id);
               return id === undefined ? [] : [{ id, name: name(p.person_id), answer: p.answer }];
             }),
             gone: row.gone,

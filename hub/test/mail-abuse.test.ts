@@ -307,7 +307,7 @@ describe('sending again checks the invitation and REGISTRATION', () => {
     w().hub.config.registration = 'closed';
     expect((await browser.api('POST', '/api/codes/current/resend')).body.error.code).toBe('registration_closed');
     w().hub.config.registration = 'invite';
-    server().accounts.acceptInvite(invite, { id: 'someone', name: 'Someone', password: 'x' });
+    server().accounts.acceptInvite(invite, { handle: 'someone', name: 'Someone', password: 'x' });
     const used = await browser.api('POST', '/api/codes/current/resend');
     expect(used.status).toBe(404);
     expect(used.body.error.code).toBe('invalid_invite');

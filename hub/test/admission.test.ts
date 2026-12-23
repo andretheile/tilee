@@ -1,22 +1,24 @@
 // Who may see somebody else's tile, and what they may do with it (src/sharing.ts): asked for one
 // visitor (admission) and for many at once (admittedAmong), which must say the same of everybody, and
 // both what the test's own words of the rule say (expected). Every kind of account looks: a stranger, one
-// that is suspended, one that is being deleted, a page account, the owner, a handle nobody has. And who
+// that is suspended, one that is being deleted, a page account, the owner, a number nobody has. And who
 // hears of a change to a tile, which is asked of that check.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { audienceViewers } from '../src/shares.ts';
 import { ANONYMOUS, asUser, SharingStore, type Visitor } from '../src/sharing.ts';
 import type { ShareAccess } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
+
+const [ann, ben, cleo, suspended, leaving, olga, band, me] = ['ann', 'ben', 'cleo', 'suspended', 'leaving', 'olga', 'band', 'me'].map((handle) => idFor(handle)) as [string, string, string, string, string, string, string, string];
 
 const PEOPLE = ['ann', 'ben', 'cleo', 'suspended', 'leaving'];
 /** Everybody who may be asked about; `band` is a page account, `me` an account older than the reserved handles. */
-const ACCOUNTS = [...PEOPLE, 'olga', 'band', 'me'];
-const ASKED = [...ACCOUNTS, 'nobody-here', '', '@ann', "' OR 1 --"];
+const ACCOUNTS = [ann, ben, cleo, suspended, leaving, olga, band, me];
+const ASKED = [...ACCOUNTS, idFor('nobody-here'), '0', '', 'ann', '@ann', "' OR 1 --"];
 /** Who shares: a person with a page, and one whose handle can have none. */
-const OWNERS = ['olga', 'me'];
+const OWNERS = [olga, me];
 const TILES = ['todo', 'notes'];
 
 let world: World;
@@ -40,7 +42,7 @@ function expected(visitor: Visitor, owner: string, shared: Shared, ownerPage: bo
   const lists = shared.lists.filter((list) => (visitor.kind === 'stand-in' ? visitor.lists.includes(list.id) : person !== null && list.members.has(person)));
   const everyone = (exists || visitor.kind === 'stand-in') && shared.everyone !== null;
   // A handle the shell needs for itself has no page, whatever its settings say.
-  const page = shared.page && ownerPage && pagesOn && owner !== 'me';
+  const page = shared.page && ownerPage && pagesOn && owner !== me;
   const via = [...(own ? ['person'] : []), ...(lists.length > 0 ? ['list'] : []), ...(everyone ? ['instance'] : []), ...(page ? ['page'] : [])];
   if (via.length === 0) return null;
   const edit = own === 'edit' || lists.some((list) => list.access === 'edit') || (everyone && shared.everyone === 'edit');
@@ -88,10 +90,10 @@ beforeEach(async () => {
   world = await createWorld({ routineTickMs: 0 });
   for (const handle of [...PEOPLE, 'olga']) world.addUser(handle);
   const { accounts, db } = server();
-  expect(accounts.createPageAccount('band', 'The Band', 'cleo', 5).ok).toBe(true);
-  db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES ('me', 'me', 'Me', 'none', '2026-01-01T00:00:00.000Z')").run();
-  accounts.setSuspended('suspended', true);
-  expect(accounts.beginDeletion('leaving', { by: 'person', pageAccounts: 'all' }).ok).toBe(true);
+  expect(accounts.createPageAccount('band', 'The Band', cleo, 5).ok).toBe(true);
+  db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES (?, 'me', 'Me', 'none', '2026-01-01T00:00:00.000Z')").run(me);
+  accounts.setSuspended(suspended, true);
+  expect(accounts.beginDeletion(leaving, { by: 'person', pageAccounts: 'all' }).ok).toBe(true);
   pagesOn = true;
   sharing = new SharingStore(db, Date.now, () => pagesOn);
 });
@@ -102,30 +104,30 @@ afterAll(removeTempDirs);
 
 describe('the access check, for one and for many', () => {
   it('says the same of every kind of visitor, for every way a tile is shared', () => {
-    const family = newList('olga', 'Family', 'ann', 'ben', 'band');
-    const choir = newList('olga', 'Choir', 'ben', 'suspended', 'leaving', 'me');
+    const family = newList(olga, 'Family', ann, ben, band);
+    const choir = newList(olga, 'Choir', ben, suspended, leaving, me);
     const ways: Record<string, Partial<Shared>> = {
       nothing: {},
-      person: { persons: new Map([['ann', 'view'], ['band', 'edit'], ['suspended', 'edit'], ['leaving', 'view']]) },
+      person: { persons: new Map([[ann, 'view'], [band, 'edit'], [suspended, 'edit'], [leaving, 'view']]) },
       list: { lists: [{ ...family, access: 'view' }] },
       'two lists, one to edit': { lists: [{ ...family, access: 'view' }, { ...choir, access: 'edit' }] },
-      'an empty list': { lists: [{ ...newList('olga', 'Nobody yet'), access: 'edit' }] },
+      'an empty list': { lists: [{ ...newList(olga, 'Nobody yet'), access: 'edit' }] },
       'everyone to see': { everyone: 'view' },
       'everyone to edit': { everyone: 'edit' },
       page: { page: true },
       'a list, everyone and the page': { lists: [{ ...choir, access: 'edit' }], everyone: 'view', page: true },
-      'a person to see, everyone to edit': { persons: new Map([['cleo', 'view']]), everyone: 'edit', page: true },
+      'a person to see, everyone to edit': { persons: new Map([[cleo, 'view']]), everyone: 'edit', page: true },
     };
     for (const [name, way] of Object.entries(ways)) {
       const shared = { ...nothing(), ...way };
-      share('olga', 'todo', shared);
+      share(olga, 'todo', shared);
       for (const page of [true, false]) {
-        setPage('olga', page);
-        for (pagesOn of [true, false]) check('olga', 'todo', shared, page, `${name}, page ${page}, PAGES ${pagesOn}`);
+        setPage(olga, page);
+        for (pagesOn of [true, false]) check(olga, 'todo', shared, page, `${name}, page ${page}, PAGES ${pagesOn}`);
       }
       // What one tile is shared with says nothing of another one, nor of another account's of the same name.
-      check('olga', 'notes', nothing(), false, name);
-      check('me', 'todo', nothing(), false, name);
+      check(olga, 'notes', nothing(), false, name);
+      check(me, 'todo', nothing(), false, name);
     }
   });
 
@@ -182,18 +184,18 @@ describe('who hears of a change', () => {
     await upload();
     const ctx = world.hub.context;
     const { sharing: hubs } = server();
-    const family = newList('olga', 'Family', 'ann', 'ben');
-    hubs.setAudience('olga', 'todo', [{ id: family.id, access: 'view' }], false);
-    hubs.sharePerson('olga', 'notes', 'ann', 'edit');
-    hubs.setAudience('olga', 'notes', [], 'view');
+    const family = newList(olga, 'Family', ann, ben);
+    hubs.setAudience(olga, 'todo', [{ id: family.id, access: 'view' }], false);
+    hubs.sharePerson(olga, 'notes', ann, 'edit');
+    hubs.setAudience(olga, 'notes', [], 'view');
     // Shared with everyone, a tile is heard of by those who have the board open and those it is shared with by name.
-    const ben = await world.shell('ben');
-    const cleo = await world.shell('cleo');
-    const olga = await world.shell('olga');
-    expect(audienceViewers(ctx, 'olga', 'todo').sort()).toEqual(['ann', 'ben']);
-    expect(audienceViewers(ctx, 'olga', 'notes').sort()).toEqual(['ann', 'ben', 'cleo']);
-    expect(audienceViewers(ctx, 'olga', 'todo', 'notes').sort()).toEqual(['ann', 'ben', 'cleo']);
-    expect(audienceViewers(ctx, 'olga')).toEqual([]);
+    const bens = await world.shell('ben');
+    const cleos = await world.shell('cleo');
+    const olgas = await world.shell('olga');
+    expect(audienceViewers(ctx, olga, 'todo').sort()).toEqual([ann, ben].sort());
+    expect(audienceViewers(ctx, olga, 'notes').sort()).toEqual([ann, ben, cleo].sort());
+    expect(audienceViewers(ctx, olga, 'todo', 'notes').sort()).toEqual([ann, ben, cleo].sort());
+    expect(audienceViewers(ctx, olga)).toEqual([]);
 
     const asked: string[] = [];
     const among = hubs.admittedAmong.bind(hubs);
@@ -205,8 +207,8 @@ describe('who hears of a change', () => {
     expect(asked).toEqual([]);
     await upload({ 'widgets/notes/index.html': '<!doctype html><p>notes, again</p>' });
     expect(asked).toEqual(['notes']);
-    for (const stream of [ben, cleo]) expect((await stream.waitFor((e) => e.event === 'shared-widget')).data).toMatchObject({ ref: '@olga/notes' });
-    await olga.waitFor((e) => e.event === 'board');
-    expect(olga.events.filter((e) => e.event === 'shared-widget')).toEqual([]);
+    for (const stream of [bens, cleos]) expect((await stream.waitFor((e) => e.event === 'shared-widget')).data).toMatchObject({ ref: '@olga/notes' });
+    await olgas.waitFor((e) => e.event === 'board');
+    expect(olgas.events.filter((e) => e.event === 'shared-widget')).toEqual([]);
   });
 });

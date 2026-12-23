@@ -19,7 +19,7 @@ import { CACHE_MS, QUEUE_MAX, RUNNING_MAX, VISITOR_WIDGET_PER_MINUTE } from '../
 import { sqlShapeProblem } from '../src/sql-shape.ts';
 import type { CheckResponse, DbResponse, StorageResponse } from '../src/shared/types.ts';
 import { validateManifest } from '../src/validate.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -233,7 +233,7 @@ describe('how much a workspace is asked', () => {
     await waitFor(() => (queries().length === RUNNING_MAX ? true : undefined));
     await new Promise((r) => setTimeout(r, 50));
     expect(queries()).toHaveLength(RUNNING_MAX);
-    expect(world.hub.context.server!.queries.running('alice')).toBe(RUNNING_MAX);
+    expect(world.hub.context.server!.queries.running(idFor('alice'))).toBe(RUNNING_MAX);
     // One answer lets the next in line go.
     await answer(queries()[0]!.id, ROWS);
     await waitFor(() => (queries().length === RUNNING_MAX + 1 ? true : undefined));
@@ -244,7 +244,7 @@ describe('how much a workspace is asked', () => {
     expect(refused.body.error.code).toBe('too_many_queries');
     for (const trigger of queries()) await answer(trigger.id, ROWS);
     await Promise.all([...pending, ...line]);
-    expect(world.hub.context.server!.queries.running('alice')).toBe(0);
+    expect(world.hub.context.server!.queries.running(idFor('alice'))).toBe(0);
   });
 
   it('an answer is given again for 10 seconds without asking the workspace, and the same question on its way is asked once', async () => {
@@ -372,7 +372,7 @@ describe('the runner\'s answer (refusals first)', () => {
     expect(res.status).toBe(504);
     expect(res.body.error.code).toBe('no_answer');
     expect(world.hub.context.server!.queries.waiting).toBe(0);
-    expect(world.hub.context.server!.queries.running('alice')).toBe(0);
+    expect(world.hub.context.server!.queries.running(idFor('alice'))).toBe(0);
     const late = await answer(trigger.id, ROWS);
     expect(late.status).toBe(404);
     expect(late.body.error.code).toBe('unknown_query');
@@ -415,11 +415,11 @@ describe('the last answer, and nothing else of the rows', () => {
     // A cache with a budget of its own: the data's limit is not touched.
     const after = (await world.api<StorageResponse>('GET', '/api/me/storage', { as: 'alice' })).body.used;
     expect(after).toBe(before);
-    expect((await world.hub.context.store.answerUsage('alice')).count).toBe(1);
+    expect((await world.hub.context.store.answerUsage(idFor('alice'))).count).toBe(1);
 
     // The workspace goes away: the widget gets what it had, said to be old, also a visitor.
     runner.close();
-    await waitFor(() => (world.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
+    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
     clock += 60_000;
     const stale = await own('weeks', ['2026-11-01']);
     expect(stale.status).toBe(200);
@@ -438,20 +438,20 @@ describe('the last answer, and nothing else of the rows', () => {
     // The query's SQL changes: its old answer is not served, and is gone.
     const changed = { ...RUNS_MANIFEST, queries: { ...RUNS_MANIFEST.queries, weeks: { sql: 'select week, km, runs from weekly where week >= $1', params: ['date'] } } };
     await upload('draft', files(changed));
-    expect((await world.hub.context.store.answerUsage('alice')).count).toBe(1);
+    expect((await world.hub.context.store.answerUsage(idFor('alice'))).count).toBe(1);
     await upload('published', files(changed));
-    expect((await world.hub.context.store.answerUsage('alice')).count).toBe(0);
+    expect((await world.hub.context.store.answerUsage(idFor('alice'))).count).toBe(0);
     expect((await own('weeks', ['2026-11-01'])).status).toBe(503);
     expect((await world.api<StorageResponse>('GET', '/api/me/storage', { as: 'alice' })).body.used).toBe(before);
   });
 
   it('goes with its widget, and is not kept when the data limit is reached', async () => {
     await asked(() => own('all'));
-    expect((await world.hub.context.store.answerUsage('alice')).count).toBe(1);
+    expect((await world.hub.context.store.answerUsage(idFor('alice'))).count).toBe(1);
     const without = boardFiles({ 'widgets/other/index.html': '<p>other</p>', 'widgets/other/widget.json': JSON.stringify({ version: 1, title: 'Other' }) });
     await upload('draft', without);
     await upload('published', without);
-    expect((await world.hub.context.store.answerUsage('alice')).count).toBe(0);
+    expect((await world.hub.context.store.answerUsage(idFor('alice'))).count).toBe(0);
   });
 });
 
@@ -470,7 +470,7 @@ describe('the owner\'s look at the database, and the allowance', () => {
     // `present` says that the workspace has its database.
     expect((await ok).body).toEqual({ available: true, present: true, reason: null, ...tables, usage: expect.objectContaining({ files: 1000, database: 2000, over: false }), asOf: expect.any(String) });
     runner.close();
-    await waitFor(() => (world.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
+    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
     expect((await world.api<DbResponse>('GET', '/api/db', { as: 'alice' })).body).toMatchObject({ available: true, reason: 'workspace_offline', tables: null });
   });
 

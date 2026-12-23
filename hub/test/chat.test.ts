@@ -7,7 +7,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ANSWER_MAX, MESSAGES_KEPT, RUN_STALE_MS } from '../src/chat.ts';
 import type { ChatEvent, ChatResponse, PostMessageResponse } from '../src/shared/types.ts';
-import { removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -224,7 +224,7 @@ describe('the queue', () => {
     const first = (await send('one')).body.run;
     const second = (await send('two')).body.run;
     runner.close();
-    await waitFor(() => (world.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
+    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
     // The run still reports from the workspace and ends; nothing can start the next one now.
     await events(first.id, [{ type: 'end', ok: true, text: 'one done', error: null, commit: null }]);
     expect((await chat()).run).toBeNull();
@@ -355,9 +355,9 @@ describe('storage', () => {
   it('keeps the last 500 messages per user and shows the last 100', async () => {
     runner.close();
     const chatHub = world.hub.context.server!.chat;
-    for (let i = 0; i < MESSAGES_KEPT + 20; i++) chatHub.post('alice', 'builder', `message ${i}`, 'claude');
+    for (let i = 0; i < MESSAGES_KEPT + 20; i++) chatHub.post(idFor('alice'), 'builder', `message ${i}`, 'claude');
     const db = world.hub.context.server!.db;
-    const count = (db.prepare("SELECT COUNT(*) AS n FROM chat_messages WHERE user_id = 'alice'").get() as { n: number }).n;
+    const count = (db.prepare(`SELECT COUNT(*) AS n FROM chat_messages WHERE user_id = '${idFor('alice')}'`).get() as { n: number }).n;
     expect(count).toBe(MESSAGES_KEPT);
     const state = await chat();
     expect(state.messages).toHaveLength(100);

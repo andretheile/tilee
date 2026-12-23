@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { proposedChanges, PROPOSED_PER_TILE, sourceLine, type NewProposal } from '../src/proposed-data.ts';
 import { PROPOSED_DAYS, PROPOSED_FROM_MAX } from '../src/shared/types.ts';
 import { DataStore } from '../src/store.ts';
-import { removeTempDirs, tempDir } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir } from './helpers.ts';
 
 const DAY = 24 * 60 * 60_000;
 
@@ -30,7 +30,7 @@ let runs = 0;
 /** Proposes `data` for Alice's list, each time from another run and another file, unless told. */
 async function propose(data: unknown, more: Partial<NewProposal> = {}): Promise<{ id: number; replaced: number }> {
   const n = ++runs;
-  const made = await store.propose('alice', {
+  const made = await store.propose(idFor('alice'), {
     tile: 'list',
     base: null,
     from: `file ${n}.jpg`,
@@ -45,9 +45,9 @@ async function propose(data: unknown, more: Partial<NewProposal> = {}): Promise<
   });
   return made!;
 }
-const states = async () => (await store.proposed('alice')).map((made) => [made.id, made.state]);
-const contents = async (id: number) => (await store.proposedContents('alice', id))?.json;
-const file = () => path.join(dir, 'users', 'alice', 'data.sqlite');
+const states = async () => (await store.proposed(idFor('alice'))).map((made) => [made.id, made.state]);
+const contents = async (id: number) => (await store.proposedContents(idFor('alice'), id))?.json;
+const file = () => path.join(dir, 'users', idFor('alice'), 'data.sqlite');
 /** Whether the bytes of the account's file, its log included, hold `text`. */
 const onDisk = (text: string) => [file(), `${file()}-wal`].some((name) => fs.existsSync(name) && fs.readFileSync(name).includes(text));
 
@@ -79,14 +79,14 @@ describe('how many wait', () => {
 
   it('one that was answered is not replaced: its card goes on saying what became of it', async () => {
     const { id } = await propose({ n: 1 }, { from: 'plan.jpg' });
-    await store.answerProposed('alice', id, { taken: { at: '2026-12-22T08:00:00.000Z', earlier: 4 } });
+    await store.answerProposed(idFor('alice'), id, { taken: { at: '2026-12-22T08:00:00.000Z', earlier: 4 } });
     expect((await propose({ n: 2 }, { from: 'plan.jpg' })).replaced).toBe(0);
-    expect(await store.proposedContents('alice', id)).toMatchObject({ state: 'taken', json: null, taken: { at: '2026-12-22T08:00:00.000Z', earlier: 4 }, changes: { other: true } });
+    expect(await store.proposedContents(idFor('alice'), id)).toMatchObject({ state: 'taken', json: null, taken: { at: '2026-12-22T08:00:00.000Z', earlier: 4 }, changes: { other: true } });
   });
 
   it('two hundred in all, answered ones included', async () => {
-    for (let n = 0; n < 205; n++) await store.answerProposed('alice', (await propose({ n })).id, 'no');
-    expect(await store.proposed('alice')).toHaveLength(200);
+    for (let n = 0; n < 205; n++) await store.answerProposed(idFor('alice'), (await propose({ n })).id, 'no');
+    expect(await store.proposed(idFor('alice'))).toHaveLength(200);
   });
 });
 
@@ -99,15 +99,15 @@ describe('how much and how long', () => {
     expect(await states()).toEqual([[made[2], 'open'], [made[1], 'open'], [made[0], 'gone']]);
     const large = await propose({ text: 'x'.repeat(20_000) }, { tile: 'd' });
     expect((await states())[0]).toEqual([large.id, 'open']);
-    expect((await store.proposed('alice')).filter((p) => p.state === 'open')).toHaveLength(1);
+    expect((await store.proposed(idFor('alice'))).filter((p) => p.state === 'open')).toHaveLength(1);
   });
 
   it('they do not count toward the data an account may store', async () => {
     await store.close();
     store = open({ limitBytes: 1000 });
     await propose({ text: 'x'.repeat(5000) });
-    const by = { by: 'alice', writer: { kind: 'person' as const, person: 'alice', run: null, dataVersion: 1 } };
-    expect((await store.write('alice', 'list', '{"n":1}', by)).ok).toBe(true);
+    const by = { by: idFor('alice'), writer: { kind: 'person' as const, person: idFor('alice'), run: null, dataVersion: 1 } };
+    expect((await store.write(idFor('alice'), 'list', '{"n":1}', by)).ok).toBe(true);
   });
 
   it('fourteen days, for one nobody looks at too: the daily sweep takes its bytes', async () => {
@@ -116,7 +116,7 @@ describe('how much and how long', () => {
     expect(await states()).toEqual([[id, 'open']]);
     now += 1000;
     expect(await states()).toEqual([]);
-    expect(await store.proposedContents('alice', id)).toBeNull();
+    expect(await store.proposedContents(idFor('alice'), id)).toBeNull();
     await store.close();
     store = open();
     expect((await store.sweep()).gone).toBe(1);
@@ -128,11 +128,11 @@ describe('how much and how long', () => {
   it.each(['taken', 'no', 'again', 'gone'] as const)('the contents go with the answer (%s), from the disk too, and one that is answered is not answered again', async (answer) => {
     const { id } = await propose({ text: 'marmalade' });
     const given = answer === 'taken' ? { taken: { at: '2026-12-22T08:00:00.000Z', earlier: null } } : answer;
-    expect(await store.answerProposed('alice', id, given)).toBe(true);
+    expect(await store.answerProposed(idFor('alice'), id, given)).toBe(true);
     expect(await states()).toEqual([[id, answer]]);
     expect(onDisk('marmalade')).toBe(false);
-    expect(await store.answerProposed('alice', id, 'no')).toBe(false);
-    expect(await store.answerProposed('alice', id, { taken: { at: '2027-01-01T00:00:00.000Z', earlier: null } })).toBe(false);
+    expect(await store.answerProposed(idFor('alice'), id, 'no')).toBe(false);
+    expect(await store.answerProposed(idFor('alice'), id, { taken: { at: '2027-01-01T00:00:00.000Z', earlier: null } })).toBe(false);
     expect(await states()).toEqual([[id, answer]]);
   });
 });
@@ -140,16 +140,16 @@ describe('how much and how long', () => {
 describe('what goes with the rest', () => {
   it('no archive holds one, and importing one drops what was proposed for the data before', async () => {
     await propose({ text: 'marmalade' });
-    const archive = await store.exportUserData('alice');
+    const archive = await store.exportUserData(idFor('alice'));
     expect(JSON.stringify(archive)).not.toContain('marmalade');
-    await store.importUserData('alice', archive);
+    await store.importUserData(idFor('alice'), archive);
     expect(await states()).toEqual([]);
   });
 
   it('what was proposed for the tiles of a deleted account goes, and nobody else’s', async () => {
     await propose({ n: 1 }, { tile: '@quentin/list' });
     const [like, own] = [await propose({ n: 2 }, { tile: '@quentin-b/list' }), await propose({ n: 3 })];
-    await store.forgetWriter('quentin', ['alice'], true);
+    await store.forgetWriter({ id: idFor('quentin'), handle: 'quentin' }, [idFor('alice')], true);
     expect(await states()).toEqual([[own.id, 'open'], [like.id, 'open']]);
   });
 
@@ -162,7 +162,7 @@ describe('what goes with the rest', () => {
     db.close();
     store = open();
     expect((await store.sweep()).gone).toBe(0);
-    expect((await store.forgetWriter('quentin', [], true)).changed).toBe(0);
+    expect((await store.forgetWriter({ id: idFor('quentin'), handle: 'quentin' }, [], true)).changed).toBe(0);
     expect(await states()).toEqual([]);
     expect((await propose({ n: 2 })).replaced).toBe(0);
   });

@@ -994,14 +994,14 @@ export function SharedTile({
       data-widget={dataKey}
       data-zone={zone}
       data-state={currentFault ? 'error' : 'ok'}
-      data-owner={owner.id}
+      data-owner={owner.handle}
       data-access={editable ? 'edit' : 'view'}
       data-collapsed={collapsed ? '' : undefined}
       data-line={line === undefined ? undefined : ''}
       aria-label={
         editable
-          ? t('{title}, shared by {name} (@{handle}). You can tick and add', { title, name: owner.name, handle: owner.id })
-          : t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })
+          ? t('{title}, shared by {name} (@{handle}). You can tick and add', { title, name: owner.name, handle: owner.handle })
+          : t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.handle })
       }
     >
       <TileBar
@@ -1030,9 +1030,9 @@ export function SharedTile({
       {folderCover ? folderCover.news : zone === 'pinned' && <TileNewsLine client={client} dataKey={dataKey} title={title} onOpen={onOpen} />}
       <div className="tile-body" ref={fit.ref} data-fit={zone === 'pinned' ? bodyFit : undefined} inert={collapsed}>
           {embed ? (
-            <EmbedBody key={`${dataKey}:${revision}`} embed={embed} title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })} owner={false} />
+            <EmbedBody key={`${dataKey}:${revision}`} embed={embed} title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.handle })} owner={false} />
           ) : site ? (
-            <SiteBody key={`${dataKey}:${revision}`} url={url} site={site} title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })} owner={false} />
+            <SiteBody key={`${dataKey}:${revision}`} url={url} site={site} title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.handle })} owner={false} />
           ) : currentFault ? (
             <FaultNotice
               message={currentFault}
@@ -1053,7 +1053,7 @@ export function SharedTile({
               dataKey={dataKey}
               url={url}
               view={zone === 'full' ? 'open' : 'cover'}
-              title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })}
+              title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.handle })}
               tokens={frameTokens}
               source={source}
               // Another account's widget: in use only after a press on its tile.
@@ -1302,8 +1302,8 @@ function TileBar({
 /** Who shares someone else's tile with the user, and whether they may change its data. */
 function ownerSentence(owner: AccountUser, editable: boolean): string {
   return editable
-    ? t('Shared with you by {name} (@{handle}). You can change its data.', { name: owner.name, handle: owner.id })
-    : t('Shared with you by {name} (@{handle}). Read-only.', { name: owner.name, handle: owner.id });
+    ? t('Shared with you by {name} (@{handle}). You can change its data.', { name: owner.name, handle: owner.handle })
+    : t('Shared with you by {name} (@{handle}). Read-only.', { name: owner.name, handle: owner.handle });
 }
 
 /**
@@ -1319,7 +1319,7 @@ function OwnerMark({ owner, editable = false }: { owner: AccountUser; editable?:
         {initials(owner.name)}
       </span>
       <span className="tile-owner-name">{owner.name}</span>
-      <span className="tile-owner-handle">@{owner.id}</span>
+      <span className="tile-owner-handle">@{owner.handle}</span>
     </span>
   );
 }

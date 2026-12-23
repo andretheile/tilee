@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { AccountGone, accountStands, assertAccountStands } from './account-stands.ts';
-import { USER_ID_PATTERN } from './config.ts';
+import { isAccountId } from './account-ids.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import { UPLOAD_MAX_BYTES, UPLOAD_PREVIEW_MAX_CHARS, UPLOADS_PER_MESSAGE, type ChatAttachment } from './shared/types.ts';
 
@@ -146,7 +146,7 @@ export class UploadStore {
   }
 
   #userDir(user: string): string {
-    if (!USER_ID_PATTERN.test(user)) throw new Error('invalid user id');
+    if (!isAccountId(user)) throw new Error('invalid user id');
     return path.join(this.#dir, user);
   }
 
@@ -296,7 +296,7 @@ export class UploadStore {
     }
     for (const user of users) {
       const dir = path.join(this.#dir, user);
-      if (!USER_ID_PATTERN.test(user)) {
+      if (!isAccountId(user)) {
         fs.rmSync(dir, { recursive: true, force: true });
         continue;
       }

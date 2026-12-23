@@ -6,7 +6,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ARRANGE_PARAGRAPH, routinePrompt } from '../src/chat.ts';
 import { ARRANGE_WRITES_PER_DAY, dayOrder, dayPlaces, stackedPlaces, type ArrangeResponse, type ArrangeSummary, type BoardResponse, type Routine, type RoutinesResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -103,7 +103,7 @@ describe('the mark', () => {
     const moved = await world.api<Routine>('PATCH', `/api/routines/${plain.id}`, { as: 'alice', body: { arranges: true } });
     expect(moved.body.arranges).toBe(true);
     expect((await list()).map((r) => [r.title, r.arranges])).toEqual([['Morning', false], ['Evening', true]]);
-    expect(server().db.prepare("SELECT COUNT(*) AS n FROM routines WHERE user_id = 'alice' AND arranges = 1").get()).toEqual({ n: 1 });
+    expect(server().db.prepare(`SELECT COUNT(*) AS n FROM routines WHERE user_id = '${idFor('alice')}' AND arranges = 1`).get()).toEqual({ n: 1 });
   });
 
   it('gives the marked routine\'s run the paragraph after its own prompt, and no other routine\'s', async () => {
@@ -263,12 +263,12 @@ describe('today\'s order goes', () => {
   it('when an archive is imported over the board, and an export holds none', async () => {
     await arranged();
     const store = world.hub.context.store;
-    const exported = await store.exportUserData('alice');
+    const exported = await store.exportUserData(idFor('alice'));
     expect(Object.keys(exported).sort()).toEqual(['nowZone', 'widgets']);
     expect(JSON.stringify(exported)).not.toContain('folder:home');
-    await store.importUserData('alice', exported);
+    await store.importUserData(idFor('alice'), exported);
     expect((await board()).arranged).toBeUndefined();
-    expect((await store.today('alice')).order).toBeNull();
+    expect((await store.today(idFor('alice'))).order).toBeNull();
   });
 });
 

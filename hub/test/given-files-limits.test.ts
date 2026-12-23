@@ -10,7 +10,7 @@ import sharp from 'sharp';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import type { HubConfig } from '../src/config.ts';
 import type { HubOptions } from '../src/hub.ts';
-import { boardFiles, removeTempDirs, tempDir, waitFor } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, tempDir, waitFor } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 const MB = 1024 * 1024;
@@ -70,7 +70,7 @@ const arrivingDir = (w: World) => path.join(w.dataDir, 'given-arriving');
 describe('what is on its way is bounded before it is read', () => {
   it('an account at its limit, a body without a length and one larger than a file may be: refused before a byte of it is read', async () => {
     const w = await start({ config: { uploadsLimitBytes: 64 * 1024 } });
-    const others = (await w.hub.context.server!.runnerUploads.usage('alice')).total;
+    const others = (await w.hub.context.server!.runnerUploads.usage(idFor('alice'))).total;
     expect((await give(w, Buffer.alloc(64 * 1024 - others - 100, 0x41), { name: 'fill.txt' })).status).toBe(201);
     const full = body(20 * MB);
     const refused = await give(w, full.stream, { name: 'more.bin', length: 20 * MB });
@@ -150,11 +150,11 @@ describe('a body that does not come whole costs the day what it declared', () =>
     expect((await give(w, Buffer.alloc(1000, 0x41), { name: 'a.txt', token: 'alice' })).body.error.code).toBe('busy');
     const answers = await Promise.all(stalled);
     expect(answers.map((a) => a.body.error.code)).toEqual(['too_slow', 'too_slow', 'too_slow', 'too_slow']);
-    expect(handles.slice(0, 4).map((h) => w.hub.context.server!.givenFiles.bytesToday(h))).toEqual([16 * MB, 16 * MB, 16 * MB, 16 * MB]);
+    expect(handles.slice(0, 4).map((h) => w.hub.context.server!.givenFiles.bytesToday(idFor(h)))).toEqual([16 * MB, 16 * MB, 16 * MB, 16 * MB]);
     // One that ends short of what it declared is charged its declared length too.
     const short = await give(w, Buffer.alloc(10, 0x41), { name: 'short.bin', length: 5 * MB, token: 'alice' });
     expect(short.body.error.code).toBe('incomplete');
-    expect(w.hub.context.server!.givenFiles.bytesToday('alice')).toBe(5 * MB);
+    expect(w.hub.context.server!.givenFiles.bytesToday(idFor('alice'))).toBe(5 * MB);
   }, 30_000);
 });
 
@@ -168,7 +168,7 @@ describe('an account\'s day', () => {
     const refused = await giveResponse(w, next.stream, { name: 'big.png', length: picture.length, widget: 'todo', key: 'big' });
     expect([refused.status, ((await refused.json()) as { error: { code: string } }).error.code, next.state.pulled]).toEqual([429, 'day_full', 0]);
     expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(80_000);
-    expect(w.hub.context.server!.givenFiles.bytesToday('alice')).toBeLessThanOrEqual(3 * MB);
+    expect(w.hub.context.server!.givenFiles.bytesToday(idFor('alice'))).toBeLessThanOrEqual(3 * MB);
   });
 });
 

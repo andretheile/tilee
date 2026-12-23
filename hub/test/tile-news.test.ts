@@ -9,7 +9,7 @@ import { runDeleteAccount } from '../src/admin-commands.ts';
 import type { DataWriter } from '../src/earlier-data.ts';
 import type { BoardResponse, PutDataResponse, TileNews, WidgetInfo } from '../src/shared/types.ts';
 import { exportAccountArchive, importAccountArchive } from '../src/workspace-archive.ts';
-import { boardFiles, removeTempDirs } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 const SECOND = 1000;
@@ -51,7 +51,7 @@ async function change(as: string, data: unknown, { widget = 'todo', looked = fal
 /** A change by something else than a person in a browser. */
 async function changeBy(by: string | null, writer: Partial<DataWriter>, data: unknown, widget = 'todo'): Promise<void> {
   pass(3 * MINUTE);
-  const written = await world.hub.context.store.write('alice', widget, JSON.stringify(data), { by, writer: { kind: 'script', person: by, run: null, dataVersion: 1, ...writer } });
+  const written = await world.hub.context.store.write(idFor('alice'), widget, JSON.stringify(data), { by, writer: { kind: 'script', person: by, run: null, dataVersion: 1, ...writer } });
   expect(written.ok).toBe(true);
 }
 
@@ -70,7 +70,8 @@ const look = async (as: string, ...tiles: string[]) => {
   expect((await world.api('POST', '/api/tile-news/looked', { as, body: { tiles: tiles.length > 0 ? tiles : [keyOf(as)] } })).status).toBe(204);
 };
 const turn = (as: string, on: boolean, tile = keyOf(as)) => world.api('PUT', '/api/tile-news/switch', { as, body: { tile, on } });
-const looks = () => server().db.prepare('SELECT person_id, owner_id, widget, quiet FROM tile_looks ORDER BY person_id, widget').all() as { person_id: string; owner_id: string; widget: string; quiet: number }[];
+const looks = () =>
+  server().db.prepare('SELECT p.handle AS person, o.handle AS owner, l.widget, l.quiet FROM tile_looks l JOIN users p ON p.id = l.person_id JOIN users o ON o.id = l.owner_id ORDER BY person, l.widget').all() as { person: string; owner: string; widget: string; quiet: number }[];
 const GONE: TileNews = { by: [], others: false, did: 'changed', n: null };
 
 beforeEach(async () => {
@@ -133,20 +134,20 @@ describe('what counts', () => {
     for (const who of ['alice', 'mira', 'theo']) await visit(who);
     await changeBy(null, { kind: 'script' }, things('1'));
     await changeBy(null, { kind: 'push' }, things('2'));
-    await changeBy(null, { kind: 'routine', run: 'run_1', person: 'alice' }, things('3'));
-    await changeBy(null, { kind: 'builder', run: 'run_2', person: 'alice' }, things('4'));
+    await changeBy(null, { kind: 'routine', run: 'run_1', person: idFor('alice') }, things('3'));
+    await changeBy(null, { kind: 'builder', run: 'run_2', person: idFor('alice') }, things('4'));
     await changeBy(null, { kind: 'unknown' }, things('5'));
     for (const who of ['alice', 'mira', 'theo']) expect(await news(who), who).toEqual({ on: true });
 
-    await changeBy('mira', { kind: 'assistant', run: 'run_3' }, things('5', '6'));
+    await changeBy(idFor('mira'), { kind: 'assistant', run: 'run_3' }, things('5', '6'));
     for (const who of ['alice', 'theo']) expect(await line(who), who).toEqual({ by: ['Mira'], others: false, did: 'added', n: 1 });
     expect(await line('mira')).toBeUndefined();
     await look('theo', '@alice/todo');
     // The owner's own assistant is recorded without a name, as `board.by` has it.
-    await changeBy(null, { kind: 'assistant', run: 'run_4', person: 'alice' }, things('5', '6', '7'));
+    await changeBy(null, { kind: 'assistant', run: 'run_4', person: idFor('alice') }, things('5', '6', '7'));
     expect(await line('theo')).toEqual({ by: [], others: true, did: 'added', n: 1 });
     expect(await line('alice')).toEqual({ by: ['Mira'], others: false, did: 'added', n: 1 });
-    await changeBy('mira', { kind: 'app' }, things('5', '6', '7', '8'));
+    await changeBy(idFor('mira'), { kind: 'app' }, things('5', '6', '7', '8'));
     expect(await line('theo')).toEqual({ by: ['Mira'], others: true, did: 'added', n: 2 });
   });
 
@@ -246,7 +247,7 @@ describe('what it tells', () => {
     }
     // Theo's own, which the hub keeps without his name, is not told to him as somebody's.
     expect(await line('theo', 'chores')).toBeUndefined();
-    await changeBy(null, { kind: 'assistant', run: 'run_9', person: 'theo' }, things('Sweep', 'Cook', 'Iron'), 'chores');
+    await changeBy(null, { kind: 'assistant', run: 'run_9', person: idFor('theo') }, things('Sweep', 'Cook', 'Iron'), 'chores');
     expect(await line('theo', 'chores')).toBeUndefined();
     await change('mira', things('Sweep'), { widget: 'chores' });
     expect(await line('theo', 'chores')).toEqual({ by: ['Mira'], others: false, did: 'removed', n: 2 });
@@ -341,14 +342,14 @@ describe('what goes with it', () => {
     await give('zoe', 'view');
     for (const who of ['alice', 'mira', 'zoe']) await visit(who);
     await turn('zoe', false);
-    expect(looks().map((row) => row.person_id)).toEqual(['alice', 'mira', 'zoe']);
+    expect(looks().map((row) => row.person)).toEqual(['alice', 'mira', 'zoe']);
     await take('zoe');
-    expect(looks().map((row) => row.person_id)).toEqual(['alice', 'mira']);
+    expect(looks().map((row) => row.person)).toEqual(['alice', 'mira']);
     await change('mira', things('Milk', 'Bread'));
     await give('zoe', 'view');
     expect(await news('zoe')).toEqual({ on: true });
     await give('mira', 'view');
-    expect(looks().map((row) => row.person_id)).toEqual(['mira', 'zoe']);
+    expect(looks().map((row) => row.person)).toEqual(['mira', 'zoe']);
     expect((await visit('alice')).widgets.todo!.news).toBeUndefined();
   });
 
@@ -360,7 +361,7 @@ describe('what goes with it', () => {
     expect(looks()).toHaveLength(4);
     expect((await world.api('DELETE', `/api/lists/${id}/members/mira`, { as: 'alice' })).status).toBe(200);
     expect((await world.api('DELETE', `/api/lists/${id}/members/theo`, { as: 'theo' })).status).toBe(200);
-    expect(looks().map((row) => row.person_id)).toEqual(['alice', 'zoe']);
+    expect(looks().map((row) => row.person)).toEqual(['alice', 'zoe']);
     await publish('alice', { chores: PEOPLE });
     expect(looks()).toEqual([]);
   });
@@ -375,10 +376,10 @@ describe('what goes with it', () => {
       await server().deletions.settled();
     };
     await remove('zoe');
-    expect(looks().map((row) => row.person_id)).toEqual(['alice', 'mira']);
-    const { archive } = await exportAccountArchive(server().db, world.hub.context.store, world.dataDir, 'alice', { withTokens: true, withLogins: true });
+    expect(looks().map((row) => row.person)).toEqual(['alice', 'mira']);
+    const { archive } = await exportAccountArchive(server().db, world.hub.context.store, world.dataDir, idFor('alice'), { withTokens: true, withLogins: true });
     expect(JSON.stringify(archive)).not.toContain('looked_at');
-    await importAccountArchive(server().db, world.hub.context.store, world.dataDir, 'alice', archive, { replace: true });
+    await importAccountArchive(server().db, world.hub.context.store, world.dataDir, idFor('alice'), archive, { replace: true });
     expect(looks()).toEqual([]);
     await publish('alice', { todo: TODO });
     await give('mira', 'edit');

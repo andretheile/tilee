@@ -5,8 +5,10 @@
 import { runAdmin } from '../src/admin-commands.ts';
 import { sessionCookieName } from '../src/auth.ts';
 import type { HubConfig } from '../src/config.ts';
-import { createHub, type Hub, type HubOptions } from '../src/hub.ts';
-import { readEvents, serverConfig, tempDir, type EventStream } from './helpers.ts';
+import type { Hub, HubOptions } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
+import { idFor, readEvents, serverConfig, tempDir, type EventStream } from './helpers.ts';
+import { noNumberIn } from './numbers.ts';
 
 export const BASE = 'http://localhost:4400';
 
@@ -68,18 +70,18 @@ export async function createWorld(options: HubOptions & { config?: Partial<HubCo
     log,
     addUser(handle, name = `${handle[0]!.toUpperCase()}${handle.slice(1)} Example`) {
       const accounts = server().accounts;
-      const result = accounts.acceptInvite(accounts.createInvite(null), { id: handle, name, password: 'not used in these tests' });
+      const result = accounts.acceptInvite(accounts.createInvite(null), { handle, name, password: 'not used in these tests' });
       if (!result.ok) throw new Error(`could not create ${handle}`);
       // The name the hub reads for its origin (`__Host-board_session` for an https PUBLIC_ORIGIN).
-      cookies.set(handle, `${sessionCookieName(hub.config)}=${accounts.createSession(handle)}`);
+      cookies.set(handle, `${sessionCookieName(hub.config)}=${accounts.createSession(idFor(handle))}`);
     },
     session(handle) {
-      cookies.set(handle, `${sessionCookieName(hub.config)}=${server().accounts.createSession(handle)}`);
+      cookies.set(handle, `${sessionCookieName(hub.config)}=${server().accounts.createSession(idFor(handle))}`);
     },
     tokenFor(handle) {
       let token = tokens.get(handle);
       if (!token) {
-        token = server().accounts.createWorkspaceToken(handle);
+        token = server().accounts.createWorkspaceToken(idFor(handle));
         tokens.set(handle, token);
       }
       return token;
@@ -97,6 +99,7 @@ export async function createWorld(options: HubOptions & { config?: Partial<HubCo
     async api(method, path, init = {}) {
       const res = await world.request(method, path, init);
       const text = await res.text();
+      noNumberIn(hub, text, `the answer to ${method} ${path}`);
       let body;
       try {
         body = JSON.parse(text);
@@ -132,8 +135,14 @@ export async function createWorld(options: HubOptions & { config?: Partial<HubCo
       if (code !== 0) throw new Error(`separate-users ${handle}: ${errors.join(' ')}`);
     },
     async close() {
+      const told = streams.flatMap((stream) => stream.events.map((event) => JSON.stringify(event)));
       for (const stream of streams.splice(0)) stream.close();
-      await hub.close();
+      try {
+        for (const event of told) noNumberIn(hub, event, 'an event');
+        for (const line of log) noNumberIn(hub, line, 'the log');
+      } finally {
+        await hub.close();
+      }
     },
   };
   return world;

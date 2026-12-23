@@ -6,7 +6,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { actEnv, actOf, type McpAct } from '../src/mcp-act.ts';
 import { APP_PROPOSED, type AppScope, type Routine } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor } from './helpers.ts';
 import { createMcpWorld } from './mcp-world.ts';
 import { BASE, createWorld, REPORT, type World } from './world.ts';
 
@@ -43,7 +43,7 @@ afterAll(removeTempDirs);
 
 /** An app's act for Alice, with all three scopes unless others are named. */
 function act(overrides: Partial<McpAct> = {}): McpAct {
-  return { user: 'alice', grant: 'mg_0123456789ab', client: 'mc_0123456789abcdefghijkl', scopes: ALL, still: () => true, ...overrides };
+  return { user: idFor('alice'), grant: 'mg_0123456789ab', client: 'mc_0123456789abcdefghijkl', scopes: ALL, still: () => true, ...overrides };
 }
 
 /** An internal call as a tool makes it: no cookie, no token, no Origin. */
@@ -180,9 +180,9 @@ describe('an app\'s call', () => {
     const res = await call(a, 'PUT', '/api/data/todo?base=', { a: 1 });
     expect(res.status).toBe(401);
     expect(res.body.error.code).toBe('invalid_token');
-    expect(await world.hub.context.store.get('alice', 'todo')).toBeNull();
+    expect(await world.hub.context.store.get(idFor('alice'), 'todo')).toBeNull();
 
-    server().db.prepare('UPDATE users SET suspended_at = ? WHERE id = ?').run(new Date().toISOString(), 'alice');
+    server().db.prepare('UPDATE users SET suspended_at = ? WHERE id = ?').run(new Date().toISOString(), idFor('alice'));
     expect((await call(act(), 'GET', '/api/data/todo')).status).toBe(401);
   });
 });
@@ -197,9 +197,9 @@ describe('Rule R, while a run of the account\'s own agents is going', () => {
   it('a routine\'s run keeps an app from its person\'s shared tile and from a tile others share', async () => {
     const made = await world.api<Routine>('POST', '/api/routines', { as: 'alice', body: { title: 'Morning', prompt: 'Look.', schedule: { kind: 'daily', times: ['07:00'] } } });
     expect(made.status).toBe(201);
-    const run = server().chat.startRoutine('alice', { id: made.body.id, title: 'Morning', prompt: 'Look.', quiet: true }, 'claude');
-    await waitFor(() => (server().chat.runningRuns('alice').some((r) => r.id === run.id) ? true : undefined));
-    expect(server().chat.runningRuns('alice')).toEqual([{ id: run.id, mode: 'assistant', origin: 'routine', routine: made.body.id }]);
+    const run = server().chat.startRoutine(idFor('alice'), { id: made.body.id, title: 'Morning', prompt: 'Look.', quiet: true }, 'claude');
+    await waitFor(() => (server().chat.runningRuns(idFor('alice')).some((r) => r.id === run.id) ? true : undefined));
+    expect(server().chat.runningRuns(idFor('alice'))).toEqual([{ id: run.id, mode: 'assistant', origin: 'routine', routine: made.body.id }]);
 
     const shared = await call(act(), 'PUT', '/api/data/notes?base=', { text: 'hi' });
     expect(shared.status).toBe(409);
@@ -218,8 +218,8 @@ describe('Rule R, while a run of the account\'s own agents is going', () => {
   it('a builder\'s run keeps an app from the note and from a tile others share', async () => {
     const sent = await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'Build a clock', conversation: 'builder' } });
     expect(sent.status).toBe(202);
-    await waitFor(() => (server().chat.runningRuns('alice').length > 0 ? true : undefined));
-    expect(server().chat.runningRuns('alice')).toEqual([expect.objectContaining({ mode: 'builder', origin: 'chat', routine: null })]);
+    await waitFor(() => (server().chat.runningRuns(idFor('alice')).length > 0 ? true : undefined));
+    expect(server().chat.runningRuns(idFor('alice'))).toEqual([expect.objectContaining({ mode: 'builder', origin: 'chat', routine: null })]);
     for (const method of ['PUT', 'DELETE']) {
       const res = await call(act(), method, '/api/now-note', method === 'PUT' ? { text: 'x', until: until() } : undefined);
       expect(res.status, method).toBe(409);
@@ -232,10 +232,10 @@ describe('Rule R, while a run of the account\'s own agents is going', () => {
   });
 
   it('a "Check" holds as a builder\'s run and an assistant\'s at once: the note and a tile others share', async () => {
-    const started = server().checks.start('alice', 'claude');
+    const started = server().checks.start(idFor('alice'), 'claude');
     expect(started.ok).toBe(true);
-    expect(server().checks.going('alice')).not.toBeNull();
-    expect(server().chat.runningRuns('alice')).toEqual([]);
+    expect(server().checks.going(idFor('alice'))).not.toBeNull();
+    expect(server().chat.runningRuns(idFor('alice'))).toEqual([]);
     for (const [method, path, body] of [
       ['PUT', '/api/now-note', { text: 'x', until: until() }],
       ['DELETE', '/api/now-note', undefined],
@@ -256,12 +256,12 @@ describe('Rule R, while a run of a page account the person manages is going', ()
   const clubRun = (status = 'running') =>
     server()
       .db.prepare(
-        "INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation, origin, routine_id) VALUES ('run_clubRoutine01', 'club', ?, 'claude', 'msg_club', 'cv_club', 0, ?, 'assistant', 'routine', 'rt_club')",
+        `INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation, origin, routine_id) VALUES ('run_clubRoutine01', '${idFor('club')}', ?, 'claude', 'msg_club', 'cv_club', 0, ?, 'assistant', 'routine', 'rt_club')`,
       )
       .run(status, new Date().toISOString());
 
   beforeEach(() => {
-    expect(server().accounts.createPageAccount('club', 'Club Example', 'alice', 5).ok).toBe(true);
+    expect(server().accounts.createPageAccount('club', 'Club Example', idFor('alice'), 5).ok).toBe(true);
   });
 
   it('holds every call of her apps, reading ones and her own unshared tile too, for a run and for a "Check"', async () => {
@@ -277,24 +277,24 @@ describe('Rule R, while a run of a page account the person manages is going', ()
       ['GET', '/api/routines', undefined],
     ] as const;
     const held = async (what: string) => {
-      expect(server().chat.runningRuns('alice')).toEqual([]);
+      expect(server().chat.runningRuns(idFor('alice'))).toEqual([]);
       for (const [method, path, body] of calls) {
         const res = await call(act(), method, path, body);
         expect(res.status, `${what}: ${method} ${path}`).toBe(409);
         expect(res.body.error.code).toBe('held_by_run');
         expect(res.body.error.message).toContain('page account you manage');
       }
-      expect(await world.hub.context.store.get('alice', 'todo')).toBeNull();
+      expect(await world.hub.context.store.get(idFor('alice'), 'todo')).toBeNull();
     };
     clubRun();
-    expect(server().chat.runningRuns('club')).toHaveLength(1);
+    expect(server().chat.runningRuns(idFor('club'))).toHaveLength(1);
     await held('a run');
     // Bob manages no page account: his app is not held by Alice's.
-    expect((await call(act({ user: 'bob' }), 'GET', '/api/shared/alice/notes/data')).status).toBe(200);
+    expect((await call(act({ user: idFor('bob') }), 'GET', '/api/shared/alice/notes/data')).status).toBe(200);
     server().db.prepare("UPDATE chat_runs SET status = 'done' WHERE id = 'run_clubRoutine01'").run();
     expect((await call(act(), 'GET', '/api/data/todo')).status).toBe(200);
     await world.runner('club');
-    expect(server().checks.start('club', 'claude').ok).toBe(true);
+    expect(server().checks.start(idFor('club'), 'claude').ok).toBe(true);
     await held('a "Check"');
   });
 
@@ -303,7 +303,7 @@ describe('Rule R, while a run of a page account the person manages is going', ()
     expect((await call(act(), 'PUT', '/api/data/notes?base=', { text: 'hi' })).status).toBe(200);
     server().db.prepare("UPDATE chat_runs SET status = 'running' WHERE id = 'run_clubRoutine01'").run();
     expect((await call(act(), 'GET', '/api/data/todo')).status).toBe(409);
-    server().db.prepare("DELETE FROM page_managers WHERE account_id = 'club'").run();
+    server().db.prepare(`DELETE FROM page_managers WHERE account_id = '${idFor('club')}'`).run();
     expect((await call(act(), 'GET', '/api/data/todo')).status).toBe(200);
   });
 });
@@ -338,7 +338,7 @@ describe('an app\'s tokens', () => {
     const runner = await world.runner('alice');
     expect((await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'hello' } })).status).toBe(202);
     const trigger = await waitFor(() => runner.events.find((e) => e.event === 'trigger' && (e.data as { type: string }).type === 'agent-run')?.data as { runToken: string } | undefined);
-    const connector = server().connectors.create('alice', 'home');
+    const connector = server().connectors.create(idFor('alice'), 'home');
     if (typeof connector === 'string') throw new Error(`no connector: ${connector}`);
     const tokens = { workspace: world.tokenFor('alice'), run: trigger.runToken, connector: connector.token };
     expect(tokens.run).toMatch(/^br_/);

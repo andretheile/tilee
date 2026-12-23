@@ -55,7 +55,7 @@ import { DatabaseSync } from 'node:sqlite';
 import type { Worker } from 'node:worker_threads';
 import type { DataChanges } from '@tilee/rules/data-changes';
 import { accountStands } from './account-stands.ts';
-import { USER_ID_PATTERN } from './config.ts';
+import { isAccountId } from './account-ids.ts';
 import {
   beforeRun,
   changesOfRun,
@@ -601,7 +601,7 @@ export class DataStore {
   async *#walk(first: readonly string[] = [], others = true): AsyncGenerator<string> {
     const found = others ? await fs.promises.readdir(path.join(this.#dataDir, 'users')).catch(() => [] as string[]) : [];
     for (const user of new Set([...first, ...found])) {
-      if (!USER_ID_PATTERN.test(user)) continue;
+      if (!isAccountId(user)) continue;
       yield user;
       await new Promise((resolve) => setImmediate(resolve));
     }
@@ -900,7 +900,7 @@ export class DataStore {
   }
 
   /**
-   * For a deleted account: other accounts' data that names `person` as its last writer, or among its
+   * For a deleted account, `person`: other accounts' data that names it as its last writer, or among its
    * earlier contents, names nobody instead; the data and its versions stay. What an assistant proposed
    * for a tile of `person` goes. Done in pieces, one account's file at a time with the
    * loop let run between them, so that no deletion holds the hub. `owners` first (those whose tiles
@@ -911,17 +911,17 @@ export class DataStore {
    * connection held back, which the deletion tries again.
    */
   async forgetWriter(
-    person: string,
+    person: { id: string; handle: string },
     owners: readonly string[],
     everywhere: boolean,
   ): Promise<{ changed: number; held: string[]; large: { user: string; bytes: number }[] }> {
-    assertUser(person);
+    assertUser(person.id);
     let changed = 0;
     const held: string[] = [];
     // Files too large to be written anew (their log emptied only).
     const large: { user: string; bytes: number }[] = [];
     for await (const user of this.#walk(owners, everywhere)) {
-      if (user === person) continue;
+      if (user === person.id) continue;
       const rows = this.#forgetWriterOf(person, user);
       changed += rows;
       if (rows === 0) continue;
@@ -932,15 +932,15 @@ export class DataStore {
     return { changed, held, large };
   }
 
-  #forgetWriterOf(person: string, user: string): number {
+  #forgetWriterOf(person: { id: string; handle: string }, user: string): number {
     this.#unnamed.delete(user);
     return this.#inFile(user, (db) =>
       // The rows' earlier bytes are overwritten, not only freed.
       secureDelete(db, () => {
-        const last = Number(db.prepare('UPDATE widget_data SET by_id = NULL WHERE by_id = ?').run(person).changes);
-        const named = forgetNames(db, [person], null);
+        const last = Number(db.prepare('UPDATE widget_data SET by_id = NULL WHERE by_id = ?').run(person.id).changes);
+        const named = forgetNames(db, [person.id], null);
         // Both tables name the writer of the same contents.
-        return Math.max(last, named.present) + named.earlier + dropProposedOf(db, person);
+        return Math.max(last, named.present) + named.earlier + dropProposedOf(db, person.handle);
       }),
     );
   }
@@ -1105,7 +1105,7 @@ const byOthers =
   };
 
 function assertUser(user: string): void {
-  if (!USER_ID_PATTERN.test(user)) throw new Error(`invalid user id: ${JSON.stringify(user)}`);
+  if (!isAccountId(user)) throw new Error(`invalid user id: ${JSON.stringify(user)}`);
 }
 
 function assertWidget(widget: string): void {
