@@ -26,6 +26,7 @@ import { notSuspended } from './accounts.ts';
 import { USER_ID_PATTERN } from './config.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import type { PublicJwk, TileRunState, WidgetManifest } from './shared/types.ts';
+import { transaction } from './sqlite-db.ts';
 import { DIGEST_PATTERN } from './tile-runs.ts';
 import type { TileRunFile } from '@tilee/rules/tile-runs';
 import { writeFileAtomic } from './files.ts';
@@ -119,27 +120,16 @@ export class ConnectorStore {
 
   /** A new connector and its token, shown once; `limit` at MAX_CONNECTORS, `taken` for a name the account has. */
   create(user: string, name: string): { id: string; token: string; createdAt: string } | 'limit' | 'taken' {
-    this.#db.exec('BEGIN IMMEDIATE');
-    try {
+    return transaction(this.#db, () => {
       const count = (this.#db.prepare('SELECT COUNT(*) AS n FROM connectors WHERE user_id = ?').get(user) as { n: number }).n;
-      if (count >= MAX_CONNECTORS) {
-        this.#db.exec('ROLLBACK');
-        return 'limit';
-      }
-      if (this.#db.prepare('SELECT 1 FROM connectors WHERE user_id = ? AND name = ?').get(user, name)) {
-        this.#db.exec('ROLLBACK');
-        return 'taken';
-      }
+      if (count >= MAX_CONNECTORS) return 'limit';
+      if (this.#db.prepare('SELECT 1 FROM connectors WHERE user_id = ? AND name = ?').get(user, name)) return 'taken';
       const id = `cn_${randomSecret().slice(0, 12)}`;
       const token = `${CONNECTOR_TOKEN_PREFIX}${randomSecret()}`;
       const createdAt = this.#iso();
       this.#db.prepare('INSERT INTO connectors (id, user_id, name, hash, created_at) VALUES (?, ?, ?, ?, ?)').run(id, user, name, hashSecret(token), createdAt);
-      this.#db.exec('COMMIT');
       return { id, token, createdAt };
-    } catch (error) {
-      this.#db.exec('ROLLBACK');
-      throw error;
-    }
+    });
   }
 
   /** A new token for the connector; the previous one stops at once. Null when there is no such connector. */

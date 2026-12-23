@@ -44,9 +44,10 @@
 
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { transaction, type AccountStore } from './accounts.ts';
+import type { AccountStore } from './accounts.ts';
 import { askPress, pressSaid, type AskMessage, type AskPress } from './ask-telegram.ts';
 import type { EndedRun } from './chat.ts';
+import { transaction } from './sqlite-db.ts';
 import { removedTopicName, type TileChatRow } from './tile-chats.ts';
 import { CHAT_TEXT_MAX } from './chat.ts';
 import { submitMessage } from './chat-api.ts';

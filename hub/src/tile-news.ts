@@ -19,12 +19,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { DataChanges } from '@tilee/rules/data-changes';
 import { hasOwnPage } from '@tilee/rules/tile-kinds';
-import { transaction } from './accounts.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import type { ChangeSince, EarlierRecord } from './earlier-data.ts';
 import { writerOf } from './people.ts';
 import { asUser, namesTold } from './sharing.ts';
 import { parseWidgetRef, widgetRef, type ContentsWriterKind, type TileNews, type WidgetInfo } from './shared/types.ts';
+import { transaction } from './sqlite-db.ts';
 
 /** At most this many people are named; whoever else changed something is "and others". */
 const NAMES_MAX = 2;

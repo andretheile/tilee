@@ -29,7 +29,7 @@ import {
   type UserWorkspaceMode,
   type WorkspaceSetup,
 } from './shared/types.ts';
-import { Database } from './sqlite-db.ts';
+import { Database, secureDelete, transaction } from './sqlite-db.ts';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** Records of ended invitations are deleted this long after they ended. */
@@ -42,6 +42,9 @@ export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const SESSION_TOUCH_MS = 60 * 60 * 1000;
 export const TOKEN_PREFIX = 'bw_';
 const TOKEN_PATTERN = /^bw_[A-Za-z0-9_-]{43}$/;
+
+// Some modules take these from here still; they are the connection's (sqlite-db.ts).
+export { secureDelete, transaction };
 
 // The deployer reads these two of an image's hub/dist/accounts.js (tools/deploy/deploy, image_schema).
 export { LOWEST_SCHEMA_VERSION, SCHEMA_VERSION };
@@ -108,35 +111,6 @@ export function migrate(db: DatabaseSync, steps: readonly string[] = MIGRATIONS)
 
 function hasTables(db: DatabaseSync): boolean {
   return db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' LIMIT 1").get() !== undefined;
-}
-
-/**
- * What `fn` deletes is overwritten with
- * zeros, also where a whole page is freed (the connection's `secure_delete` is FAST otherwise, which
- * leaves freed pages as they were). For the deletion's own writes; the setting is the connection's,
- * and `fn` runs synchronously, so nothing else of the hub writes meanwhile.
- */
-export function secureDelete<T>(db: DatabaseSync, fn: () => T): T {
-  const before = (db.prepare('PRAGMA secure_delete').get() as { secure_delete: number }).secure_delete;
-  db.exec('PRAGMA secure_delete = ON');
-  try {
-    return fn();
-  } finally {
-    db.exec(`PRAGMA secure_delete = ${before === 1 ? 'ON' : before === 2 ? 'FAST' : 'OFF'}`);
-  }
-}
-
-/** Runs `fn` in an IMMEDIATE transaction, so a second process cannot interleave. */
-export function transaction<T>(db: DatabaseSync, fn: () => T): T {
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const result = fn();
-    db.exec('COMMIT');
-    return result;
-  } catch (error) {
-    db.exec('ROLLBACK');
-    throw error;
-  }
 }
 
 /** A person signs in; a page account stands for a thing and never signs in. */

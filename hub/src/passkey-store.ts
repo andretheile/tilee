@@ -4,9 +4,9 @@
 
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { transaction } from './accounts.ts';
 import { algorithmName } from './passkey-settings.ts';
 import type { PasskeyInfo, PasskeyProblem } from './shared/types.ts';
+import { transaction } from './sqlite-db.ts';
 
 /** At most this many passkeys for an account. */
 export const MAX_PASSKEYS = 10;

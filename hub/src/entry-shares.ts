@@ -27,8 +27,9 @@ import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { NOTE_LIMITS, type EntryFact, type PageEntries, type ShownFact, type ShownHead } from '@tilee/rules/note-types';
-import { transaction, type AccountStore } from './accounts.ts';
+import type { AccountStore } from './accounts.ts';
 import type { AccountUser, NoteReader, ShownNotePage, ShownOffer, ShownToPerson } from './shared/types.ts';
+import { transaction } from './sqlite-db.ts';
 import type { DataStore } from './store.ts';
 import type { ShownCopy } from './shown-notes.ts';
 

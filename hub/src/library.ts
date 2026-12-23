@@ -50,6 +50,7 @@ import {
   type LibraryEntryFull,
   type LibraryFile,
 } from './shared/types.ts';
+import { transaction } from './sqlite-db.ts';
 
 const STARTER_PREFIX = 'st_';
 const LANGS: readonly Language[] = ['en', 'de'];
@@ -440,8 +441,7 @@ export class LibraryStore {
   offer(user: string, widget: string, copy: JudgedCopy, consent: string, actor: string): EntryRecord {
     const at = this.#iso();
     const example = copy.files.find((f) => f.path === 'example.json')?.content ?? 'null';
-    this.#db.exec('BEGIN IMMEDIATE');
-    try {
+    const offered = transaction(this.#db, () => {
       const existing = this.#db.prepare('SELECT id, version FROM library_entries WHERE user_id = ? AND widget = ?').get(user, widget) as { id: string; version: number } | undefined;
       const id = existing?.id ?? newEntryId();
       const version = (existing?.version ?? 0) + 1;
@@ -477,12 +477,9 @@ export class LibraryStore {
       this.#db.prepare('DELETE FROM library_vectors WHERE entry_id = ?').run(id);
       // Counted where a withdrawal does not delete it.
       this.#log(user, 'offer');
-      this.#db.exec('COMMIT');
-      return this.entry(id)!;
-    } catch (error) {
-      this.#db.exec('ROLLBACK');
-      throw error;
-    }
+      return id;
+    });
+    return this.entry(offered)!;
   }
 
   /**
@@ -492,16 +489,11 @@ export class LibraryStore {
   withdraw(user: string, id: string): boolean {
     const entry = this.entry(id);
     if (!entry || entry.user !== user) return false;
-    this.#db.exec('BEGIN IMMEDIATE');
-    try {
+    transaction(this.#db, () => {
       this.#db.prepare('DELETE FROM library_entries WHERE id = ? AND user_id = ?').run(id, user);
       this.#db.prepare('DELETE FROM library_vectors WHERE entry_id = ?').run(id);
       this.#db.prepare("DELETE FROM gallery_proposals WHERE entry_id = ? AND state IN ('waiting', 'declined', 'refused')").run(id);
-      this.#db.exec('COMMIT');
-    } catch (error) {
-      this.#db.exec('ROLLBACK');
-      throw error;
-    }
+    });
     return true;
   }
 

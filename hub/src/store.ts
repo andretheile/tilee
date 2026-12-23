@@ -54,7 +54,6 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Worker } from 'node:worker_threads';
 import { accountStands } from './account-stands.ts';
-import { secureDelete, transaction } from './accounts.ts';
 import { USER_ID_PATTERN } from './config.ts';
 import {
   beforeRun,
@@ -99,7 +98,7 @@ import {
   type ProposedRecord,
 } from './proposed-data.ts';
 import { allCopies, dropCopies, hasCopies, keepCopies, oneCopy, SHOWN_COLUMNS, SHOWN_SCHEMA, type ShownCopy } from './shown-notes.ts';
-import { Database } from './sqlite-db.ts';
+import { Database, secureDelete, transaction } from './sqlite-db.ts';
 import { scrubFile, type ScrubAnswer } from './sqlite-scrub.ts';
 import { WIDGET_NAME_PATTERN, WIDGET_REF_PATTERN } from './shared/types.ts';
 
@@ -664,28 +663,24 @@ export class DataStore {
     const names = JSON.stringify([...new Set(present)].filter((name) => WIDGET_NAME_PATTERN.test(name)));
     const now = new Date(this.#now()).toISOString();
     const cutoff = new Date(this.#now() - GONE_DATA_KEPT_MS).toISOString();
-    db.exec('BEGIN IMMEDIATE');
-    try {
+    const gone = transaction(db, () => {
       db.prepare('UPDATE widget_data SET gone_since = ? WHERE gone_since IS NULL AND widget NOT IN (SELECT value FROM json_each(?))').run(now, names);
       db.prepare('UPDATE widget_data SET gone_since = NULL WHERE widget IN (SELECT value FROM json_each(?)) AND gone_since IS NOT NULL').run(names);
-      const gone = db.prepare('SELECT widget, size FROM widget_data WHERE gone_since IS NOT NULL AND gone_since <= ?').all(cutoff) as { widget: string; size: number }[];
+      const left = db.prepare('SELECT widget, size FROM widget_data WHERE gone_since IS NOT NULL AND gone_since <= ?').all(cutoff) as { widget: string; size: number }[];
       db.prepare('DELETE FROM widget_data WHERE gone_since IS NOT NULL AND gone_since <= ?').run(cutoff);
-      dropTiles(db, gone.map((row) => row.widget));
-      dropProposedFor(db, gone.map((row) => row.widget));
+      dropTiles(db, left.map((row) => row.widget));
+      dropProposedFor(db, left.map((row) => row.widget));
       dropOld(db, this.#now());
       dropOldProposed(db, this.#now());
       // An own tile's lines in Now go at once with the tile: they are said again by its code alone.
       // Those of other people's tiles (`@owner/name`) go when the board is read (NowLines.list).
       db.prepare("DELETE FROM now_lines WHERE widget NOT LIKE '@%' AND widget NOT IN (SELECT value FROM json_each(?))").run(names);
       db.prepare('DELETE FROM tile_lines WHERE widget NOT IN (SELECT value FROM json_each(?))').run(names);
-      db.exec('COMMIT');
-      const freed = gone.reduce((sum, row) => sum + (row.size ?? 0), 0);
-      if (freed > 0) this.#used.set(user, Math.max(0, (this.#used.get(user) ?? 0) - freed));
-      return gone.map((row) => row.widget);
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
+      return left;
+    });
+    const freed = gone.reduce((sum, row) => sum + (row.size ?? 0), 0);
+    if (freed > 0) this.#used.set(user, Math.max(0, (this.#used.get(user) ?? 0) - freed));
+    return gone.map((row) => row.widget);
   }
 
   /**
@@ -700,8 +695,7 @@ export class DataStore {
     const db = this.#db(user);
     const size = rowBytes(json);
     if (size > this.#answersBudget) return false;
-    db.exec('BEGIN IMMEDIATE');
-    try {
+    const kept = transaction(db, () => {
       const previous = db.prepare('SELECT size FROM query_answers WHERE widget = ? AND query = ? AND asker = ? AND key = ?').get(widget, query, asker, key) as { size: number } | undefined;
       let bytes = (this.#answerBytes.get(user) ?? 0) - (previous?.size ?? 0) + size;
       db.prepare(
@@ -728,13 +722,10 @@ export class DataStore {
           bytes -= row.size;
         }
       }
-      db.exec('COMMIT');
-      this.#answerBytes.set(user, Math.max(0, bytes));
-      return true;
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
+      return bytes;
+    });
+    this.#answerBytes.set(user, Math.max(0, kept));
+    return true;
   }
 
   /**
@@ -757,20 +748,16 @@ export class DataStore {
   keepAnswersOnly(user: string, present: readonly PresentQuery[]): number {
     const db = this.#db(user);
     const keep = JSON.stringify(present.map((q) => `${q.widget}\n${q.query}\n${q.sqlHash}`));
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      const gone = db
+    const gone = transaction(db, () => {
+      const left = db
         .prepare("SELECT widget, query, asker, key, size FROM query_answers WHERE widget || char(10) || query || char(10) || sql_hash NOT IN (SELECT value FROM json_each(?))")
         .all(keep) as { widget: string; query: string; asker: string; key: string; size: number }[];
-      for (const row of gone) db.prepare('DELETE FROM query_answers WHERE widget = ? AND query = ? AND asker = ? AND key = ?').run(row.widget, row.query, row.asker, row.key);
-      db.exec('COMMIT');
-      const freed = gone.reduce((sum, row) => sum + row.size, 0);
-      if (freed > 0) this.#answerBytes.set(user, Math.max(0, (this.#answerBytes.get(user) ?? 0) - freed));
-      return gone.length;
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
+      for (const row of left) db.prepare('DELETE FROM query_answers WHERE widget = ? AND query = ? AND asker = ? AND key = ?').run(row.widget, row.query, row.asker, row.key);
+      return left;
+    });
+    const freed = gone.reduce((sum, row) => sum + row.size, 0);
+    if (freed > 0) this.#answerBytes.set(user, Math.max(0, (this.#answerBytes.get(user) ?? 0) - freed));
+    return gone.length;
   }
 
   /** How many last answers are kept for the user, and their bytes, in all and for the owner's own questions (tests and the account's view). */
@@ -943,12 +930,11 @@ export class DataStore {
   ): { kept: string[] } {
     for (const item of data.widgets) assertWidget(item.widget);
     const db = this.#db(user);
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      const kept = keepSince
+    const kept = transaction(db, () => {
+      const newer = keepSince
         ? (db.prepare('SELECT widget FROM widget_data WHERE updated_at >= ? ORDER BY widget').all(keepSince) as { widget: string }[]).map((r) => r.widget)
         : [];
-      const keep = new Set(kept);
+      const keep = new Set(newer);
       let total = keepSince ? (db.prepare('SELECT COALESCE(SUM(size), 0) AS n FROM widget_data WHERE updated_at >= ?').get(keepSince) as { n: number }).n : 0;
       for (const item of data.widgets) if (!keep.has(item.widget)) total += rowBytes(item.json);
       if (total > this.#limit) throw new Error(`the stored widget data (${total} bytes) exceeds this server's data limit (${this.#limit} bytes)`);
@@ -974,13 +960,10 @@ export class DataStore {
         db.prepare('DELETE FROM now_zone').run();
         if (data.nowZone) db.prepare('INSERT INTO now_zone (id, entries, updated_at) VALUES (1, ?, ?)').run(data.nowZone.entries, data.nowZone.updatedAt);
       }
-      db.exec('COMMIT');
-      this.#count(user, db);
-      return { kept };
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
+      return newer;
+    });
+    this.#count(user, db);
+    return { kept };
   }
 
   /**

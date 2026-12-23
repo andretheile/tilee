@@ -23,10 +23,11 @@
 
 import { createHmac, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { transaction, type AccountStore } from './accounts.ts';
+import type { AccountStore } from './accounts.ts';
 import type { ServerParts } from './context.ts';
 import { say } from './said.ts';
 import { DEFAULT_BOARD_TITLE, DEVICES_MAX, manifestTitle, type Conversation, type DeviceEntry, type Language } from './shared/types.ts';
+import { transaction } from './sqlite-db.ts';
 import { cutChars, keysProblem, pushMessage, type DeviceKeys, type WebPush } from './web-push.ts';
 
 /** Tried again after these, counted from when it was queued; and dropped when not sent within an hour (as Telegram's). */

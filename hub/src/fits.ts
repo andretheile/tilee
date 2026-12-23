@@ -26,12 +26,12 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { checkFit, fitOther, fitTiles, type FitOutcome, type FitRule } from '@tilee/rules/fits';
 import { localDate, zonedTime } from '@tilee/rules/wall-clock';
-import { transaction } from './accounts.ts';
 import { NO_SNAPSHOT_MESSAGE } from './boards.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { noticesChanged } from './notice-events.ts';
 import { sharedWidget } from './shares.ts';
 import { allPinnedWidgets, FIT_PROPOSALS_MAX, FIT_RULES_MAX, manifestTitle, NOW_LINE_TEXT_MAX, parseWidgetRef, type FitResult, type FitRuleInfo, type FitTile, type Language, type NowLine } from './shared/types.ts';
+import { transaction } from './sqlite-db.ts';
 import { nextDaily } from './timezones.ts';
 
 const GATHER_MS = 5_000;

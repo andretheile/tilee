@@ -1,7 +1,10 @@
-// A SQLite connection whose `prepare` gives the statement it prepared before for the same SQL text, so
-// that the hub's many lookups (a session, a person's row, a share's audience: several each request)
-// are compiled once and not at every call. Preparing a short lookup takes several times as long as
-// running it.
+// The hub's connections to its SQLite files, and what runs on one as a whole: `transaction` and
+// `secureDelete`.
+//
+// `Database` is a connection whose `prepare` gives the statement it prepared before for the same SQL
+// text, so that the hub's many lookups (a session, a person's row, a share's audience: several each
+// request) are compiled once and not at every call. Preparing a short lookup takes several times as long
+// as running it.
 //
 // A statement is shared by everyone who prepares its text, which is safe because a statement keeps no
 // state between two calls: each `run`, `get` and `all` binds its own parameters and resets the
@@ -71,5 +74,41 @@ export class Database extends DatabaseSync {
   override close(): void {
     this.#statements.clear();
     super.close();
+  }
+}
+
+/**
+ * Runs `fn` in an IMMEDIATE transaction: it begins as a writer, so that nothing another process writes
+ * (the admin CLI opens the same file) comes between what `fn` reads and what it writes, and nothing of
+ * it stays when `fn` throws. `fn` is synchronous, as everything between two statements of the hub must be.
+ *
+ * What is thrown is what went wrong. A full disk and some other errors of the file end the transaction by
+ * themselves, and rolling back once more would throw that there is none, in the place of the real reason.
+ */
+export function transaction<T>(db: DatabaseSync, fn: () => T): T {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+/**
+ * What `fn` deletes is overwritten with zeros, also where a whole page is freed (the hub's own
+ * connection has `secure_delete` at FAST otherwise, which leaves freed pages as they were). For the
+ * writes of a deletion; the setting is the connection's, and `fn` runs synchronously, so nothing else of
+ * the hub writes meanwhile.
+ */
+export function secureDelete<T>(db: DatabaseSync, fn: () => T): T {
+  const before = (db.prepare('PRAGMA secure_delete').get() as { secure_delete: number }).secure_delete;
+  db.exec('PRAGMA secure_delete = ON');
+  try {
+    return fn();
+  } finally {
+    db.exec(`PRAGMA secure_delete = ${before === 1 ? 'ON' : before === 2 ? 'FAST' : 'OFF'}`);
   }
 }

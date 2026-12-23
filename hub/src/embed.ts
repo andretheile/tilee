@@ -21,6 +21,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { documentText, PREPARATION_VERSION, type PreparedWidget } from './embed-text.ts';
 import { referenceDocuments } from './embed-reference.ts';
 import type { LoadedSnapshot, SnapshotStore } from './snapshots.ts';
+import { transaction } from './sqlite-db.ts';
 import type { SearchResult, SearchTask, VectorRows } from './worker.ts';
 import { BusyError, TaskError, type HubWorkers } from './workers.ts';
 import type { WidgetSnapshot } from './workspace.ts';
@@ -546,16 +547,11 @@ export class EmbedIndex {
   #store(user: string, widget: string, hash: string, model: string, vectors: Float32Array[]): void {
     const at = new Date(this.#now()).toISOString();
     try {
-      this.#db.exec('BEGIN IMMEDIATE');
-      try {
+      transaction(this.#db, () => {
         this.#db.prepare('DELETE FROM widget_vectors WHERE user_id = ? AND widget = ?').run(user, widget);
         const insert = this.#db.prepare('INSERT INTO widget_vectors (user_id, widget, part, text_hash, model, vector, embedded_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
         vectors.forEach((v, part) => insert.run(user, widget, part, hash, model, vectorBlob(v), at));
-        this.#db.exec('COMMIT');
-      } catch (error) {
-        this.#db.exec('ROLLBACK');
-        throw error;
-      }
+      });
     } catch (error) {
       // The account was deleted meanwhile (the foreign key refuses), or the database is busy: the
       // next upload or start looks again.

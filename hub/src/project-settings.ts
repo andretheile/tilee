@@ -38,12 +38,12 @@
 
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { transaction } from './accounts.ts';
 import { RateLimiter } from './limiter.ts';
 import { checkValue, readSettings, settingRequired, valuesSizeProblem, type DeclaredSetting, type DeclaredSettings } from '@tilee/rules/project-settings';
 import { packageKey, packageLock } from '@tilee/rules/project-request';
 import type { Language, ProjectSettingHow, ProjectSettingProposal, ProjectSettingView, ProjectSettingsResponse } from './shared/types.ts';
 import { projectTitle } from './shared/names.ts';
+import { transaction } from './sqlite-db.ts';
 import type { DirectTrigger, TriggerHub } from './triggers.ts';
 
 /** What the runner is sent of one project: the values the person set, by name. */

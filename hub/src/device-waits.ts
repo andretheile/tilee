@@ -23,10 +23,10 @@
 //   page where the bell's entry leads, else the board. They count toward the device channel's day.
 
 import type { DatabaseSync } from 'node:sqlite';
-import { transaction } from './accounts.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { tilePath } from './devices.ts';
 import { AGENT_LABELS, isWaitingNotice, type Language, type Notice, type WaitingNotice } from './shared/types.ts';
+import { transaction } from './sqlite-db.ts';
 
 /** How long an entry must still wait after the hub first saw it before the devices are told. */
 export const WAIT_BOUND_MS = 2 * 60_000;

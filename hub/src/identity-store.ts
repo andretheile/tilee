@@ -4,7 +4,7 @@
 
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { transaction } from './accounts.ts';
+import { transaction } from './sqlite-db.ts';
 
 /** An identity's id in the paths: `oi_` and 16 url-safe characters. */
 export const IDENTITY_ID = /^oi_[A-Za-z0-9_-]{16}$/;

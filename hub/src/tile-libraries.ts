@@ -40,13 +40,13 @@ import path from 'node:path';
 import { setImmediate as yieldToLoop } from 'node:timers/promises';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { hasOwnPage } from '@tilee/rules/tile-kinds';
-import { transaction } from './accounts.ts';
 import { LOCAL_USER } from './config.ts';
 import { fetchBounded, FetchFailure } from './gallery-fetch.ts';
 import { PUBLIC_ONLY, systemLookup, type AddressPolicy, type Lookup } from './net-guard.ts';
 import { problemOf, say, type Sentence } from './said.ts';
 import { TILE_LIBRARY_TABLES } from './schema.ts';
 import type { BoardView, Problem } from './shared/types.ts';
+import { transaction } from './sqlite-db.ts';
 import { CODE_HOSTS, looseHost, MAX_PARTS, mentionsHost, mirrorPath, pageNames, servedPaths, type CodeHost, type FetchedScan, type TileLibrariesMode } from './tile-library-rules.ts';
 import { BusyError, transferOf, type HubWorkers } from './workers.ts';
 
