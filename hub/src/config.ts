@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { serverNameOf } from '@tilee/rules/addresses';
 import { parseAddress, parseMailbox } from './addresses.ts';
 import { readPasswordFile, type MailSettings } from './mail.ts';
 import { parseMcpSettings, type McpSettings } from './mcp-settings.ts';
@@ -279,6 +280,11 @@ function parseOrigin(name: string, value: string | undefined, fallback: string):
     throw new Error(`${name} must use http or https, got "${raw}"`);
   }
   return url.origin;
+}
+
+/** This server's name in the full addresses of its people and tiles, such as `tilee.app` in `andi@tilee.app` (rules/addresses.ts). */
+export function serverName(config: Pick<HubConfig, 'publicOrigin'>): string {
+  return serverNameOf(config.publicOrigin);
 }
 
 function parseMode(value: string | undefined): HubMode {

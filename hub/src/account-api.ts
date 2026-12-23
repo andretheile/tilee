@@ -1,6 +1,6 @@
 // Accounts and sessions: who is signed in, signing in and out, invites, the
 // links that set a new password, and the account's time zone. Signing in takes a
-// handle or an address; the paths of mail and codes are in codes-api.ts.
+// handle, an e-mail address or a full address; the paths of mail and codes are in codes-api.ts.
 //
 // Sign-in cannot stall the hub or lock someone out. Every password
 // hash, for signing in, accepting an invite or setting a new password, goes through one limit of 2
@@ -10,13 +10,14 @@
 // There is no limit per handle from every address: it let anyone lock a known handle.
 
 import { noticesChanged } from './notice-events.ts';
+import { parsePersonAddress, personAddress } from '@tilee/rules/addresses';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { handleProblemMessage, normalizeHandle, NOT_OWNER_MESSAGE, type UserRecord } from './accounts.ts';
 import { parseAddress } from './addresses.ts';
 import { clearSessionCookie, clientKey, sessionCookie, setSessionCookie, type Env } from './auth.ts';
 import { registerCodeRoutes, termsRefusal } from './codes-api.ts';
-import { effectiveWorkspaceMode, invitedMode, LOCAL_USER } from './config.ts';
+import { effectiveWorkspaceMode, invitedMode, LOCAL_USER, serverName } from './config.ts';
 import { HANDOVER_TRIES } from './handover-state.ts';
 import { boardCameToHub, seedHubBoard } from './hub-board.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
@@ -189,6 +190,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
       body.onboarding = ctx.server.onboarding.state(user.id);
       // The address of the person who signed in, as typed; a page account has none.
       body.address = ctx.server.accounts.address(actor || user.id)?.display ?? null;
+      body.server = serverName(config);
       // The person who signed in confirms through a provider instead of a password.
       if (!ctx.server.accounts.hasPassword(actor || user.id)) body.noPassword = true;
       // The builder is the person's who signed in, also while the session acts for a page account.
@@ -305,14 +307,20 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     // under the account, so that an address and a handle of one account are counted apart and no
     // count shows whether they belong together. A new pair counts toward the share of the client
     // address's networks (limiter.ts), so that made-up logins cannot fill the table.
-    const lookup = login.includes('@') ? (parseAddress(login)?.lookup ?? null) : null;
-    const key = `${login.includes('@') ? (lookup ?? login.toLowerCase()) : normalizeHandle(login)}\n${address}`;
+    // A person of this server is named by their full address too (`andi@tilee.app`), which looks like
+    // an e-mail address and is counted as one.
+    const own = serverName(config);
+    const person = parsePersonAddress(login, own);
+    const here = person?.server === null ? person.handle : null;
+    const full = here !== null && login.lastIndexOf('@') > 0 ? personAddress(here, own) : null;
+    const lookup = parseAddress(full ?? login)?.lookup ?? null;
+    const key = `${lookup ?? full ?? here ?? login.toLowerCase()}\n${address}`;
     if (server.signInFailures.blocked(key, address)) {
       retryAfter(c, server.signInFailures.retryAfterMs(key, address));
       return apiError(c, 429, 'too_many_attempts', 'too many failed sign-ins; try again in 15 minutes');
     }
-    // An address finds the account whose confirmed address it is.
-    const named = login.includes('@') ? server.accounts.userByAddress(lookup ?? '') : normalizeHandle(login);
+    // An address finds the account whose confirmed address it is, before the person whose full address it is.
+    const named = (lookup && server.accounts.userByAddress(lookup)) ?? here;
     // An account being deleted is answered as one that does not exist, and so is one without a
     // password (`''`), which signs in only through an identity provider.
     const found = named && !server.accounts.beingDeleted(named) ? server.accounts.userWithPassword(named) : null;

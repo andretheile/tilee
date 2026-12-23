@@ -64,6 +64,8 @@ flowchart LR
 | Agents' sign-ins, secrets for tiles' scripts | The workspace's home volume, never the hub |
 | The workspace's own tables and big files | Its database volume and file space |
 
+**Handles and addresses.** People read handles: `andi`, and `@andi/budget` for a tile somebody else shares. The full address names the server too, `andi@tilee.app` and `@andi@tilee.app/budget`; the server's name is the host of `PUBLIC_ORIGIN`, so whoever moves a server to another address changes the full addresses of everybody on it. An address with this server's own name is the short one, before anything is looked up or stored. `rules/addresses.ts` is the one place that reads and writes them, and `docs/test-vectors/addresses.json` holds the cases for programs in other languages.
+
 An account's board lives in one of three places: on the hub alone, with no workspace; in a workspace of the person's own; or in a workspace the server made. The hub edits a board itself only in the first case; otherwise every change goes through the runner and becomes a commit.
 
 ## How the hub stays quick with many accounts

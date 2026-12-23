@@ -126,7 +126,7 @@ function at(iso: string | null): string {
  *
  * One statement for each of them however many accounts there are, `only` narrows them to one account. None
  * of them reads what has ended, which outnumbers what is in progress by far: each finds its rows by an index
- * of the live ones (schema.ts, step 76), and says what that index says in its WHERE.
+ * of the live ones (schema.ts), and says what that index says in its WHERE.
  */
 export function busyRound(db: DatabaseSync, now: number, inProgress: readonly InProgress[], only?: string): (user: string) => readonly string[] {
   const found = new Map<string, string[]>();
