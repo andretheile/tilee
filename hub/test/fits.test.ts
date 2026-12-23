@@ -3,9 +3,9 @@
 // has on their board with the right they have then, and what it finds is theirs alone; a rule that cannot
 // be checked any more says so and never looks as if all were well.
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardResponse, FitRuleInfo, FitRulesResponse, NoticesResponse, NowRead } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, type EventStream } from './helpers.ts';
+import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -277,6 +277,69 @@ describe('when it is checked', () => {
     await store('away', { times: [] });
     await settle();
     expect([fits().checks, await rules()]).toEqual([before, []]);
+  });
+
+  it('only for whom a rule reads the tile now: not after it was put in place of another, switched off or deleted', async () => {
+    const other = { say: 'Somebody stands in', each: { tile: 'away', list: 'times', day: 'from', within: 14 }, must: { filled: ['who'] }, gap: '{who} has nobody' };
+    await store('away', { times: [{ who: 'kim', from: '2027-01-06' }] });
+    await watched();
+    const second = await watched(other);
+    await settle();
+    let n = 0;
+    /** How many rules are looked at after a change to the tile. */
+    const looksAt = async (widget: string, data: Record<string, unknown>) => {
+      const before = fits().checks;
+      await store(widget, { ...data, n: ++n });
+      await settle();
+      return fits().checks - before;
+    };
+    const away = { times: [{ who: 'kim', from: '2027-01-06' }] };
+    expect([await looksAt('football', { matches: MATCHES }), await looksAt('away', away)]).toEqual([1, 1]);
+    // The rule of one tile reads the other from now on.
+    const { run, token } = await runOf();
+    const made = await propose(token, { ...CARS, say: 'Every match still has four cars' }, second);
+    await end(run);
+    expect((await press(made.body.id, { watch: true })).status).toBe(200);
+    await settle();
+    expect([await looksAt('football', { matches: MATCHES }), await looksAt('away', away)]).toEqual([2, 0]);
+    await press(made.body.id, { on: false });
+    expect(await looksAt('football', { matches: MATCHES })).toBe(1);
+    for (const { id } of await rules()) expect((await world.api('DELETE', `/api/rules/${id}`, { as: 'alice' })).status).toBe(200);
+    expect(await looksAt('football', { matches: MATCHES })).toBe(0);
+  });
+
+  it('by the hub’s own timer, for each person at their time', async () => {
+    const { dataDir } = world;
+    await upload('bob');
+    await store('football', { matches: MATCHES }, 'bob');
+    await watched();
+    await watched(CARS, 'bob');
+    await world.hub.close();
+    const began = Date.now();
+    world = await createWorld({ dataDir, now: () => clock + Date.now() - began, routineTickMs: 0, fits: { gatherMs: 100, mostMs: 400 } });
+    for (const handle of ['alice', 'bob']) world.session(handle);
+    await waitFor(() => (fits().checks >= 2 ? true : undefined));
+    await store('football', { matches: MATCHES.slice(0, 2) });
+    await store('football', { matches: MATCHES.slice(0, 1) }, 'bob');
+    await waitFor(async () => ((await shown())[0] === 'Home match: too few cars · 9 Jan' && (await shown('bob')).length === 0 ? true : undefined));
+    await store('football', { matches: MATCHES }, 'bob');
+    await waitFor(async () => ((await shown('bob')).length === 1 ? true : undefined));
+  });
+
+  it('again at its time after a round that met a fault, which does not end the hub', async () => {
+    await watched();
+    const { db } = world.hub.context.server!;
+    const prepare = db.prepare.bind(db);
+    const spy = vi.spyOn(db, 'prepare').mockImplementation((sql) => {
+      if (sql.includes('FROM fit_rules GROUP BY user_id')) throw Object.assign(new Error('locked'), { code: 'ERR_SQLITE_ERROR' });
+      return prepare(sql);
+    });
+    await store('football', { matches: MATCHES.slice(0, 2) });
+    await settle(10 * 60_000);
+    expect(world.log).toContain('rules.round-failed: ERR_SQLITE_ERROR');
+    spy.mockRestore();
+    await settle(0);
+    expect(await shown()).toEqual(['Home match: too few cars · 9 Jan']);
   });
 
   it('when somebody asks for the rules', async () => {

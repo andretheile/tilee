@@ -7,8 +7,8 @@
 // - Never two rounds at once: when one takes longer than the time between two, the timer passes over it.
 // - The timer alone keeps no process running, and after close() no round begins.
 //
-// A timer that lives as long as one stream or one request, and one whose next time follows from what the
-// last round found, are not repeated work of this kind.
+// A timer that lives as long as one stream or one request is not repeated work of this kind. A part whose
+// next time follows from what the last round found sets that timer itself, and has its rounds from here.
 
 export interface Repeated {
   /**
