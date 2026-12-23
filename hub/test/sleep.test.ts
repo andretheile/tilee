@@ -128,11 +128,17 @@ const triggers = (handle: string, type: string): Trigger[] =>
   (runners.get(handle)?.events ?? []).filter((e) => e.event === 'trigger' && (e.data as Trigger).type === type).map((e) => e.data as Trigger);
 const nextTrigger = async (handle: string, type: string, count = 1): Promise<Trigger> => waitFor(() => triggers(handle, type)[count - 1]);
 
+/** One round, and what it sent the runners has arrived: an answer comes after that (through-front.ts). */
+async function tick(): Promise<void> {
+  await sleep().tick();
+  expect((await world.request('GET', '/api/health')).status).toBe(200);
+}
+
 /** The time before falling asleep passes with nothing to do: once to start the clock, once after it. */
 async function idle(ms = AFTER + 1000): Promise<void> {
-  await sleep().tick();
+  await tick();
   advance(ms);
-  await sleep().tick();
+  await tick();
 }
 
 const jobsOf = (type: StandInJob['type'], handle = 'alice') => provisioner.jobs.filter((j) => j.type === type && j.handle === handle);
@@ -141,10 +147,11 @@ const nextJob = (type: StandInJob['type'], handle = 'alice', count = 1) => waitF
 /** The runner said yes to `sleep`; the stop is queued, and the stand-in carries it out. */
 async function fallAsleep(handle = 'alice'): Promise<void> {
   const before = triggers(handle, 'sleep').length;
+  const stops = jobsOf('stop', handle).length;
   await idle();
   const ask = await nextTrigger(handle, 'sleep', before + 1);
   expect(await world.answer(handle, ask.id, true)).toBe(200);
-  const stop = await nextJob('stop', handle, jobsOf('stop', handle).length + 1);
+  const stop = await nextJob('stop', handle, stops + 1);
   expect((await provisioner.step(stop.id, 'accepted')).status).toBe(200);
   runnerDown(handle);
   expect((await provisioner.done(stop.id, true, null, 'stopped')).status).toBe(200);
@@ -181,12 +188,12 @@ describe('falling asleep', () => {
   beforeEach(() => setUp());
 
   it('happens after SLEEP_AFTER with nothing to do: the runner is asked, then the provisioner stops it', async () => {
-    await sleep().tick();
+    await tick();
     advance(AFTER - 1000);
-    await sleep().tick();
+    await tick();
     expect(triggers('alice', 'sleep')).toHaveLength(0);
     advance(2000);
-    await sleep().tick();
+    await tick();
     const ask = await nextTrigger('alice', 'sleep');
     expect(ask).toEqual({ id: expect.any(String), type: 'sleep' });
     expect(state()).toBe('falling_asleep');
@@ -268,10 +275,10 @@ describe('falling asleep', () => {
     expect(await world.answer('alice', ask.id, false, 'a refresh script runs')).toBe(200);
     await waitFor(() => (state() === 'awake' ? true : undefined));
     expect(jobsOf('stop')).toHaveLength(0);
-    await sleep().tick();
+    await tick();
     expect(triggers('alice', 'sleep')).toHaveLength(1);
     advance(5 * MIN + 1000);
-    await sleep().tick();
+    await tick();
     await nextTrigger('alice', 'sleep', 2);
   });
 
@@ -323,7 +330,7 @@ describe('a round that meets a fault', () => {
     await nextTrigger('bob', 'sleep');
     expect(world.log).toContain('sleep.look-failed accounts=1, the first @alice BusyError');
     busy = false;
-    await sleep().tick();
+    await tick();
     await nextTrigger('alice', 'sleep');
   });
 });
@@ -334,9 +341,9 @@ describe('sleeping off by default', () => {
     world.addUser('alice');
     const runner = await world.runner('alice');
     runners.set('alice', runner);
-    await sleep().tick();
+    await tick();
     advance(2 * AFTER);
-    await sleep().tick();
+    await tick();
     expect(triggers('alice', 'sleep')).toHaveLength(0);
     expect((await status()).sleep).toBeUndefined();
     runnerDown('alice');
@@ -454,7 +461,8 @@ describe('waking', () => {
   it('a wake that fails is told, the request answers workspace_offline, and "Try again" wakes again', async () => {
     const page = await world.shell('alice');
     const start = await nextJob('start');
-    const asked = world.api('POST', '/api/agents/codex/login', { as: 'alice' });
+    // With the hub before the start fails.
+    const asked = world.api('POST', '/api/agents/codex/login', { as: 'alice', inProcess: true });
     handled.add(start.id);
     expect((await provisioner.done(start.id, false, 'start_failed', 'docker start failed')).status).toBe(200);
     const answer = await asked;
@@ -490,10 +498,10 @@ describe('waking', () => {
     const made = await world.api<{ id: string; nextRun: string }>('POST', '/api/routines', { as: 'alice', body: { title: 'Later', prompt: 'Look', schedule: { kind: 'every', minutes: 90 }, quiet: false } });
     expect(made.status).toBe(201);
     advance(88 * MIN);
-    await sleep().tick();
+    await tick();
     expect(jobsOf('start')).toHaveLength(0);
     advance(MIN + 5000);
-    await sleep().tick();
+    await tick();
     expect(rows('SELECT reason FROM workspace_wakes WHERE user_id = ?', 'alice').at(-1)).toEqual({ reason: 'routine' });
     await wakeUp();
     advance(MIN);
@@ -698,7 +706,7 @@ describe('viewers', () => {
     expect((await fresh).status).toBe(200);
     expect((await fresh).body).not.toHaveProperty('stale');
     // A viewer's wake leaves the idle time as it was: it sleeps again as soon as nothing runs.
-    await sleep().tick();
+    await tick();
     const again = await nextTrigger('alice', 'sleep');
     expect(await world.answer('alice', again.id, true)).toBe(200);
     const stop = await nextJob('stop', 'alice', 2);
@@ -794,7 +802,7 @@ describe('viewers', () => {
     handled.add(start.id);
     expect((await provisioner.step(start.id, 'accepted')).status).toBe(200);
     // The hub's round, while docker start and the runner's start are under way.
-    await sleep().tick();
+    await tick();
     expect((await provisioner.done(start.id, true, null, 'started')).status).toBe(200);
     const stream = await runnerUp('alice');
     await nextTrigger('alice', 'db-query');
@@ -802,7 +810,7 @@ describe('viewers', () => {
     expect((await asked).status).toBe(200);
     // It sleeps again as soon as nothing runs, not after SLEEP_AFTER (the woken runner's stream is a new one).
     advance(15_000);
-    await sleep().tick();
+    await tick();
     expect(state()).toBe('falling_asleep');
     await nextTrigger('alice', 'sleep');
   });
@@ -851,7 +859,7 @@ describe('viewers', () => {
     // Room again; an hour after it fell asleep (not after the viewer's try), the refresh that collects
     // while nobody looks wakes it.
     advance(31 * MIN);
-    await sleep().tick();
+    await tick();
     await nextJob('start', 'alice', 2);
     expect(rows('SELECT reason FROM workspace_wakes WHERE user_id = ?', 'alice').at(-1)).toEqual({ reason: 'scheduled-refresh' });
   });
@@ -905,12 +913,12 @@ describe('viewers', () => {
     expect(shown.every((failed) => failed === 'full')).toBe(true);
     // The routine comes due 4 minutes after the account's own try: still held back by it.
     advance(MIN);
-    await sleep().tick();
+    await tick();
     await new Promise((r) => setTimeout(r, 200));
     expect(jobsOf('start')).toHaveLength(2);
     // 5 minutes after the account's own try (not the viewer's), the routine wakes it.
     advance(MIN + 1000);
-    await sleep().tick();
+    await tick();
     await nextJob('start', 'alice', 3);
     page.close();
     bobPage.close();
@@ -984,10 +992,10 @@ describe('refresh while asleep', () => {
     expect(board.body.widgets.steps?.manifest.refresh).toEqual({ command: './refresh.mjs', every: '15m', whileAsleep: true });
     await fallAsleep();
     advance(59 * MIN);
-    await sleep().tick();
+    await tick();
     expect(jobsOf('start')).toHaveLength(0);
     advance(2 * MIN);
-    await sleep().tick();
+    await tick();
     await nextJob('start');
     expect(rows('SELECT reason FROM workspace_wakes WHERE user_id = ?', 'alice').at(-1)).toEqual({ reason: 'scheduled-refresh' });
   });
@@ -996,7 +1004,7 @@ describe('refresh while asleep', () => {
     await draft(false);
     await fallAsleep();
     advance(10 * 60 * MIN);
-    await sleep().tick();
+    await tick();
     expect(jobsOf('start')).toHaveLength(0);
   });
 
@@ -1005,20 +1013,20 @@ describe('refresh while asleep', () => {
     await fallAsleep();
     const get = vi.spyOn(server().snapshots, 'get');
     const reads = () => get.mock.calls.filter(([user, view]) => user === 'alice' && view === 'draft').length;
-    await sleep().tick();
+    await tick();
     const before = reads();
     for (let i = 0; i < 5; i++) {
       advance(20 * MIN);
-      await sleep().tick();
+      await tick();
     }
     expect(reads()).toBe(before);
     expect(state()).toBe('asleep');
     // It has slept more than SLEEP_REFRESH_EVERY; its script's next time is a quarter of an hour away.
     await draft(true);
-    await sleep().tick();
+    await tick();
     expect(state()).toBe('asleep');
     advance(16 * MIN);
-    await sleep().tick();
+    await tick();
     await nextJob('start');
     expect(rows('SELECT reason FROM workspace_wakes WHERE user_id = ?', 'alice').at(-1)).toEqual({ reason: 'scheduled-refresh' });
   });
@@ -1026,10 +1034,10 @@ describe('refresh while asleep', () => {
   it('a draft stored while it sleeps, whose script wakes it no more, lets it sleep', async () => {
     await draft(true);
     await fallAsleep();
-    await sleep().tick();
+    await tick();
     await draft(false);
     advance(5 * 60 * MIN);
-    await sleep().tick();
+    await tick();
     expect(state()).toBe('asleep');
   });
 
@@ -1043,10 +1051,10 @@ describe('refresh while asleep', () => {
     await world.hub.start();
     provisioner = new StandInProvisioner(socket, provisioner.token);
     expect(await provisioner.connect()).toBe(200);
-    await sleep().tick();
+    await tick();
     expect(state()).toBe('asleep');
     advance(61 * MIN);
-    await sleep().tick();
+    await tick();
     await nextJob('start');
   });
 
@@ -1093,18 +1101,18 @@ describe('a refresh window', () => {
     await fallAsleep();
     // 04:59:30 in Berlin: not yet.
     advance(at('2026-12-14T03:59:30Z') - now());
-    await sleep().tick();
+    await tick();
     expect(jobsOf('start')).toHaveLength(0);
     // 05:00:15: it has slept a quarter of an hour, and wakes.
     advance(45_000);
-    await sleep().tick();
+    await tick();
     await wakeUp();
     expect(rows('SELECT reason FROM workspace_wakes WHERE user_id = ?', 'alice').at(-1)).toEqual({ reason: 'scheduled-refresh' });
     // Nothing else to do for an hour and a half: it is not asked to sleep while the window is open.
     const asked = triggers('alice', 'sleep').length;
     for (let i = 0; i < 9; i++) {
       advance(10 * MIN);
-      await sleep().tick();
+      await tick();
     }
     expect(triggers('alice', 'sleep')).toHaveLength(asked);
     // 06:40: what the script waited for came, and it ended the window; the workspace had nothing to do
@@ -1114,20 +1122,20 @@ describe('a refresh window', () => {
     const ended = new Date(now()).toISOString();
     await report({ windowEnded: ended });
     expect(server().records.refreshStatus('alice').night?.windowEnded).toBe(ended);
-    await sleep().tick();
+    await tick();
     await nextTrigger('alice', 'sleep', asked + 1);
   });
 
   it('after its hours the workspace sleeps, and the next day\'s window wakes it again', async () => {
     advance(at('2026-12-14T04:30:00Z') - now());
-    await sleep().tick();
+    await tick();
     advance(at('2026-12-14T08:59:00Z') - now());
-    await sleep().tick();
+    await tick();
     expect(triggers('alice', 'sleep')).toHaveLength(0);
     // 10:00:30 in Berlin: closed.
     advance(at('2026-12-14T09:00:30Z') - now());
     await report();
-    await sleep().tick();
+    await tick();
     const ask = await nextTrigger('alice', 'sleep');
     expect(await world.answer('alice', ask.id, true)).toBe(200);
     const stop = await nextJob('stop');
@@ -1137,19 +1145,19 @@ describe('a refresh window', () => {
     // A window ended yesterday counts for nothing today: 05:00 the next day wakes it.
     await report({ windowEnded: '2026-12-14T05:40:00.000Z' });
     advance(at('2026-12-15T03:59:00Z') - now());
-    await sleep().tick();
+    await tick();
     expect(jobsOf('start')).toHaveLength(0);
     advance(2 * MIN);
-    await sleep().tick();
+    await tick();
     await nextJob('start');
   });
 
   it('a time zone chosen while the workspace sleeps moves the window with it', async () => {
     await fallAsleep();
-    await sleep().tick();
+    await tick();
     // Helsinki is an hour ahead of Berlin: 05:00 there is 04:00 in Berlin, a quarter of an hour ago.
     server().accounts.setTimezone('alice', 'Europe/Helsinki');
-    await sleep().tick();
+    await tick();
     await nextJob('start');
     expect(rows('SELECT reason FROM workspace_wakes WHERE user_id = ?', 'alice').at(-1)).toEqual({ reason: 'scheduled-refresh' });
   });
@@ -1159,7 +1167,7 @@ describe('a refresh window', () => {
     const out: string[] = [];
     const asked = runSleepCommand(['sleep', 'alice'], world.hub.config, { out: (l) => out.push(l), err: () => {} }, { waitMs: 4000, pollMs: 50, now });
     await new Promise((r) => setTimeout(r, 50));
-    await sleep().tick();
+    await tick();
     expect(await asked).toBe(3);
     expect(out.join('\n')).toContain('the refresh window of the tile night is open until 2026-12-14T09:00:00.000Z');
   });
@@ -1238,7 +1246,7 @@ describe('the administrator', () => {
   it('hub admin workspaces, sleep and wake; the load report counts them', async () => {
     const asked = runSleepCommand(['sleep', 'alice'], world.hub.config, { out: () => {}, err: () => {} }, { waitMs: 4000, pollMs: 50, now });
     await new Promise((r) => setTimeout(r, 50));
-    await sleep().tick();
+    await tick();
     const ask = await nextTrigger('alice', 'sleep');
     expect(await world.answer('alice', ask.id, true)).toBe(200);
     const stop = await nextJob('stop');
@@ -1252,9 +1260,9 @@ describe('the administrator', () => {
     expect(sleep().counts()).toMatchObject({ asleep: 1 });
     const woke = runSleepCommand(['wake', 'alice'], world.hub.config, { out: () => {}, err: () => {} }, { waitMs: 4000, pollMs: 50, now });
     await new Promise((r) => setTimeout(r, 50));
-    await sleep().tick();
+    await tick();
     await wakeUp();
-    await sleep().tick();
+    await tick();
     expect(await woke).toBe(0);
     expect(admin('workspaces').out.find((l) => l.startsWith('alice'))).toMatch(/woke for admin at .*1 wake in the last day/);
   });
@@ -1264,7 +1272,7 @@ describe('the administrator', () => {
     const out: string[] = [];
     const asked = runSleepCommand(['sleep', 'alice'], world.hub.config, { out: (l) => out.push(l), err: () => {} }, { waitMs: 4000, pollMs: 50, now });
     await new Promise((r) => setTimeout(r, 50));
-    await sleep().tick();
+    await tick();
     expect(await asked).toBe(3);
     expect(out.join('\n')).toContain('a page of the account is open');
     page.close();
@@ -1282,10 +1290,10 @@ describe('a yes does not wait for ever', () => {
     // The provisioner is paused (scripts/update-workspaces pauses it): the stop is held.
     expect((await provisioner.held(stop.id, null)).status).toBe(200);
     advance(89_000);
-    await sleep().tick();
+    await tick();
     expect(state()).toBe('falling_asleep');
     advance(2000);
-    await sleep().tick();
+    await tick();
     expect(state()).toBe('awake');
     expect(rows('SELECT state, code FROM workspace_jobs WHERE id = ?', stop.id)).toEqual([{ state: 'failed', code: 'not_needed' }]);
     // The provisioner resumes: its acceptance is refused, so it never stops the workspace (and, its
@@ -1295,10 +1303,10 @@ describe('a yes does not wait for ever', () => {
     expect(late.body.error.code).toBe('job_ended');
     // Not asked again for 5 minutes; then it is.
     advance(4 * MIN);
-    await sleep().tick();
+    await tick();
     expect(triggers('alice', 'sleep')).toHaveLength(1);
     advance(MIN + 1000);
-    await sleep().tick();
+    await tick();
     await nextTrigger('alice', 'sleep', 2);
   });
 
@@ -1310,7 +1318,7 @@ describe('a yes does not wait for ever', () => {
     await provisioner.disconnect();
     await waitFor(() => (!server().provisioning!.connected() ? true : undefined));
     advance(91_000);
-    await sleep().tick();
+    await tick();
     expect(state()).toBe('awake');
     expect(rows('SELECT state, code FROM workspace_jobs WHERE id = ?', stop.id)).toEqual([{ state: 'failed', code: 'not_needed' }]);
     await connectProvisioner();
@@ -1319,7 +1327,7 @@ describe('a yes does not wait for ever', () => {
     expect((await provisioner.step(stop.id, 'accepted')).status).toBe(409);
     // Asked again after 5 minutes; the provisioner goes away before the runner's yes: no stop.
     advance(5 * MIN + 1000);
-    await sleep().tick();
+    await tick();
     const again = await nextTrigger('alice', 'sleep', 2);
     await provisioner.disconnect();
     await waitFor(() => (!server().provisioning!.connected() ? true : undefined));
@@ -1337,13 +1345,13 @@ describe('a yes does not wait for ever', () => {
     const out: string[] = [];
     const asked = runSleepCommand(['sleep', 'alice'], world.hub.config, { out: (l) => out.push(l), err: () => {} }, { waitMs: 4000, pollMs: 50, now });
     await new Promise((r) => setTimeout(r, 50));
-    await sleep().tick();
+    await tick();
     expect(await asked).toBe(3);
     expect(out.join('\n')).toContain('no provisioner is connected');
     expect(triggers('alice', 'sleep')).toHaveLength(0);
     // Once one is connected, it is asked.
     await connectProvisioner();
-    await sleep().tick();
+    await tick();
     await nextTrigger('alice', 'sleep');
   });
 
@@ -1388,13 +1396,13 @@ describe('an account that switched sleeping off', () => {
     const out: string[] = [];
     const refused = runSleepCommand(['sleep', 'alice'], world.hub.config, { out: (l) => out.push(l), err: () => {} }, { waitMs: 4000, pollMs: 50, now });
     await new Promise((r) => setTimeout(r, 50));
-    await sleep().tick();
+    await tick();
     expect(await refused).toBe(3);
     expect(out.join('\n')).toContain('its account switched sleeping off');
     expect(triggers('alice', 'sleep')).toHaveLength(0);
     const anyway = runSleepCommand(['sleep', 'alice', '--anyway'], world.hub.config, { out: () => {}, err: () => {} }, { waitMs: 4000, pollMs: 50, now });
     await new Promise((r) => setTimeout(r, 50));
-    await sleep().tick();
+    await tick();
     const ask = await nextTrigger('alice', 'sleep');
     expect(await world.answer('alice', ask.id, true)).toBe(200);
     const stop = await nextJob('stop');
@@ -1444,7 +1452,7 @@ describe('what a runner says', () => {
     const out: string[] = [];
     const asked = runSleepCommand(['sleep', 'alice'], world.hub.config, { out: (l) => out.push(l), err: () => {} }, { waitMs: 4000, pollMs: 50, now });
     await new Promise((r) => setTimeout(r, 50));
-    await sleep().tick();
+    await tick();
     const ask = await nextTrigger('alice', 'sleep');
     expect(await world.answer('alice', ask.id, false, 'busy \u001b[2J\u001b]0;owned\u0007 now\nsecond line ‮evil')).toBe(200);
     expect(await asked).toBe(3);
@@ -1553,7 +1561,7 @@ describe('one mail per trouble', () => {
     expect(made.status, made.text).toBe(201);
     expect((await world.api('POST', `/api/routines/${made.body.id}/run`, { as: 'alice' })).status).toBeLessThan(300);
     advance(5 * MIN + 1000);
-    await sleep().tick();
+    await tick();
     await failNext(4);
     expect(mails()).toBe(1);
   });
@@ -1579,11 +1587,11 @@ describe('a failed wake ends nothing that is due', () => {
     await waitFor(() => (sleep().pagesOpen('alice') === 0 ? true : undefined));
     // Two minutes later the routine is due within a minute: too soon after the try.
     advance(2 * MIN);
-    await sleep().tick();
+    await tick();
     expect(jobsOf('start')).toHaveLength(1);
     // Five minutes after the try: the routine wakes it.
     advance(3 * MIN + 1000);
-    await sleep().tick();
+    await tick();
     await nextJob('start', 'alice', 2);
     expect(rows('SELECT reason FROM workspace_wakes WHERE user_id = ?', 'alice').at(-1)).toEqual({ reason: 'routine' });
   });
@@ -1638,13 +1646,13 @@ describe('the end of a held stop ends the pause', () => {
     const stop = await nextJob('stop');
     expect((await provisioner.held(stop.id, null)).status).toBe(200);
     advance(91_000);
-    await sleep().tick();
+    await tick();
     expect(state()).toBe('awake');
     // It resumes, and refuses the held stop at its place: an end, not an acceptance.
     expect((await provisioner.done(stop.id, false, 'busy', 'Refused: 12 stop jobs of this workspace in the last hour already.')).status).toBe(409);
     // Five minutes after the taking back, it is asked again.
     advance(5 * MIN + 1000);
-    await sleep().tick();
+    await tick();
     await nextTrigger('alice', 'sleep', 2);
   });
 });
@@ -1689,24 +1697,24 @@ describe('a paused provisioner is asked for nothing', () => {
     const stop = await nextJob('stop');
     expect((await provisioner.held(stop.id, null)).status).toBe(200);
     advance(91_000);
-    await sleep().tick();
+    await tick();
     expect(state()).toBe('awake');
     // Through the pause, round after round, nobody is asked, and hub admin sleep says why.
     for (let i = 0; i < 3; i++) {
       advance(6 * MIN);
-      await sleep().tick();
+      await tick();
     }
     expect(triggers('alice', 'sleep')).toHaveLength(1);
     const out: string[] = [];
     const refused = runSleepCommand(['sleep', 'alice'], world.hub.config, { out: (l) => out.push(l), err: () => {} }, { waitMs: 4000, pollMs: 50, now });
     await new Promise((r) => setTimeout(r, 50));
-    await sleep().tick();
+    await tick();
     expect(await refused).toBe(3);
     expect(out.join('\n')).toContain('the provisioner holds what it is given for its pause');
     // It connects anew (the pause is over): asked again.
     await provisioner.disconnect();
     await connectProvisioner();
-    await sleep().tick();
+    await tick();
     await nextTrigger('alice', 'sleep', 2);
   });
 });
@@ -1766,7 +1774,7 @@ describe('a workspace held while its archive is written or read', () => {
     } finally {
       db.close();
     }
-    await sleep().tick();
+    await tick();
     expect(rows('SELECT answer FROM workspace_sleep WHERE user_id = ?', 'alice')[0].answer).toMatch(/not awake: it is held while its archive is written/);
     expect(jobsOf('start')).toHaveLength(0);
     // Bob, awake, held, is not asked to sleep however long he is idle.
