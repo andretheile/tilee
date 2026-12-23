@@ -419,8 +419,9 @@ function siteBody(files: Record<string, Uint8Array> = siteFiles(), header: Recor
   return Buffer.concat([Buffer.from(`${line}\n`), ...Object.values(files).map((b) => Buffer.from(b))]);
 }
 
+/** A body in pieces goes past the web front: the hub's answer to one that breaks off has nobody to go to on the wire. */
 const putSite = (token: string, body: Uint8Array | ReadableStream<Uint8Array>, name = 'simulator') =>
-  world.hub.shellApp.request(`${BASE}/api/publish/sites/${name}`, { method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream' }, body: body as unknown as string, duplex: 'half' } as unknown as Parameters<typeof fetch>[1]);
+  world.hub.shellApp.request(`${BASE}/api/publish/sites/${name}`, { method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream' }, body: body as unknown as string, duplex: 'half' } as unknown as Parameters<typeof fetch>[1], body instanceof ReadableStream ? {} : undefined);
 
 describe('publishing a site', () => {
   it('streams its files to disk, checked against what a site may hold, and the runner fetches them in that form', async () => {

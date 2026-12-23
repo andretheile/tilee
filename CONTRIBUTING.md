@@ -10,7 +10,7 @@ pnpm dev:init    # makes dev-workspace/ from workspace-template/, with git and a
 pnpm dev         # the hub in local mode, with the page reloading as you change it
 ```
 
-Open http://localhost:4400 (the page redirects other addresses of the hub there). In local mode the hub reads the board from `dev-workspace/` (`WORKSPACE_DIR` names another folder); change it by hand, with `dev-workspace/bin/board`, or with your own agent CLI started in that folder. `pnpm build` then `pnpm start` runs the built hub instead.
+The first start builds the web front in Rust, which takes a minute. Open http://localhost:4400 (the page redirects other addresses of the hub there; the hot reload has port 4402). In local mode the hub reads the board from `dev-workspace/` (`WORKSPACE_DIR` names another folder); change it by hand, with `dev-workspace/bin/board`, or with your own agent CLI started in that folder. `pnpm build` then `pnpm start` runs the built hub instead.
 
 Server mode, with accounts, runs the same way with a data folder of its own:
 
@@ -33,7 +33,7 @@ Run the checks and the suites your change can reach. None of these talks to a re
 |---|---|---|
 | `pnpm typecheck`, `pnpm runner:typecheck` | Types of the hub, the page, the provisioner and the browser tests; the runner | Node |
 | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked` | The parts written in Rust ([`docs/rust.md`](docs/rust.md)) | Rust, through `rustup` |
-| `pnpm test` | The hub (vitest), in local and in server mode, and its database across starts | Node |
+| `pnpm test` | The hub (vitest), in local and in server mode, and its database across starts; every request goes through the web front, as on a server (`hub/test/through-front.ts`) | Node, Rust |
 | `pnpm runner:test` | The runner, with stand-in CLIs | Node, git, Python 3 |
 | `pnpm provisioner:test` | The provisioner | Node |
 | `pnpm deploy:test` | The deployer (`tools/deploy/deploy`), with stand-ins for Docker, the repository and GitHub's API | Linux: bash 4 or later, git, Python 3, curl, flock, pkill |

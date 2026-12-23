@@ -39,8 +39,9 @@ async function makeSource(as: string, body: Record<string, unknown> = {}, header
   return res.body;
 }
 
-async function put(token: string, route: string, body: string | Uint8Array | ReadableStream<Uint8Array>, headers: Record<string, string> = {}): Promise<Response> {
-  return await world.hub.shellApp.request(`${BASE}${route}`, { method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream', ...headers }, body: body as unknown as string, duplex: 'half' } as unknown as Parameters<typeof fetch>[1]);
+/** `inProcess`: past the web front, for what the hub itself reads and what it answers to a caller that has gone. */
+async function put(token: string, route: string, body: string | Uint8Array | ReadableStream<Uint8Array>, headers: Record<string, string> = {}, { inProcess = false } = {}): Promise<Response> {
+  return await world.hub.shellApp.request(`${BASE}${route}`, { method: 'PUT', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream', ...headers }, body: body as unknown as string, duplex: 'half' } as unknown as Parameters<typeof fetch>[1], inProcess ? {} : undefined);
 }
 
 /** A body whose first `first` bytes come at once and the rest never, until `end()`; `pulled` counts the hub's reads. */
@@ -86,7 +87,7 @@ describe('what is on its way is bounded', () => {
     body.close();
     await waitFor(() => (server().publishes.inProgress().length === 1 ? true : undefined));
     expect(server().publishes.inProgress()[0]).toMatchObject({ user: 'alice', kind: 'widget', name: 'budget' });
-    void answer;
+    void answer.catch(() => null);
   });
 
   it('at most 2 publishes of an account arrive at once: a third is refused 503 busy before a byte of it is read', async () => {
@@ -102,7 +103,7 @@ describe('what is on its way is bounded', () => {
     await waitFor(() => (server().publishes.all().length === 2 ? true : undefined));
     let pulled = 0;
     const third = new ReadableStream<Uint8Array>({ pull: (c) => void (pulled++, c.enqueue(new Uint8Array(MB))) }, { highWaterMark: 0 });
-    const refused = await put(token, '/api/publish/widgets/w2', third, small);
+    const refused = await put(token, '/api/publish/widgets/w2', third, small, { inProcess: true });
     expect(refused.status).toBe(503);
     expect(((await refused.json()) as { error: { code: string } }).error.code).toBe('busy');
     expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
@@ -111,7 +112,7 @@ describe('what is on its way is bounded', () => {
     const bob = await makeSource('bob', { name: 'bobs-repo' });
     await world.runner('bob');
     const other = hanging(null);
-    void put(bob.token, '/api/publish/widgets/budget', other.stream);
+    void put(bob.token, '/api/publish/widgets/budget', other.stream).catch(() => null);
     await waitFor(() => (server().publishes.all().length === 3 ? true : undefined));
     for (const b2 of [first, second, other]) b2.end();
     await Promise.allSettled([a, b]);
@@ -124,7 +125,7 @@ describe('what is on its way is bounded', () => {
     await world.runner('alice');
     await world.runner('bob');
     const first = hanging(null);
-    void put(alice.token, '/api/publish/sites/simulator', first.stream, { 'content-length': String(10 * MB) });
+    void put(alice.token, '/api/publish/sites/simulator', first.stream, { 'content-length': String(10 * MB) }).catch(() => null);
     await waitFor(() => (server().publishes.all().length === 1 ? true : undefined));
     const refused = await put(bob.token, '/api/publish/sites/simulator', siteBody({ 'index.html': '<p>x</p>' }), { 'content-length': String(4 * MB) });
     expect([refused.status, ((await refused.json()) as { error: { code: string } }).error.code]).toEqual([503, 'busy']);
@@ -318,7 +319,7 @@ describe('what a source may fill', () => {
     expect((await first).status).toBe(200);
     // 400 KB cut off half way: counted too.
     const half = hanging(siteBody({ 'index.html': '<p>x</p>', 'a.js': big }).subarray(0, 300 * 1024));
-    const cut = put(token, '/api/publish/sites/simulator', half.stream);
+    const cut = put(token, '/api/publish/sites/simulator', half.stream, {}, { inProcess: true });
     await waitFor(() => (server().publishes.all().length === 1 ? true : undefined));
     half.end();
     expect((await cut).status).toBe(400);
@@ -388,7 +389,7 @@ describe("what is on its way: one account's share of the room, and a body withou
     const made = await makeSource('alice', { sites: ['simulator'] });
     await world.runner('alice');
     const largest = hanging(null);
-    const c = put(made.token, '/api/publish/sites/simulator', largest.stream, { 'content-length': String(PUBLISH_SITE_BODY_MAX_BYTES) });
+    const c = put(made.token, '/api/publish/sites/simulator', largest.stream, { 'content-length': String(PUBLISH_SITE_BODY_MAX_BYTES) }, { inProcess: true });
     await waitFor(() => (server().publishes.all().length === 1 ? true : undefined));
     largest.end();
     expect((await c).status).toBe(400);
@@ -407,7 +408,7 @@ describe("what is on its way: one account's share of the room, and a body withou
     // Bob's in chunks too: 8 and 8 are more than 10, refused before a byte of it is read.
     let pulled = 0;
     const chunks = new ReadableStream<Uint8Array>({ pull: (c) => void (pulled++, c.enqueue(new Uint8Array(1024).fill(0x20))) }, { highWaterMark: 0 });
-    expect(await codeOf(await put(bob.token, '/api/publish/widgets/budget', chunks, { 'content-type': 'application/json' }))).toEqual([503, 'busy']);
+    expect(await codeOf(await put(bob.token, '/api/publish/widgets/budget', chunks, { 'content-type': 'application/json' }, { inProcess: true }))).toEqual([503, 'busy']);
     expect(pulled).toBeLessThanOrEqual(1);
     // Bob's with its length announced holds what it says, and goes in.
     const small = put(bob.token, '/api/publish/widgets/budget', widgetBody(), announced(widgetBody()));

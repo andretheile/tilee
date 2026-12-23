@@ -33,8 +33,9 @@ async function running(options: Parameters<typeof createWorld>[0] = {}): Promise
   return { w, run: posted.body.run.id, page };
 }
 
-const post = (w: World, run: string, body: unknown, token = 'alice') =>
-  w.api('POST', `/api/workspace/runs/${run}/events`, { token, ...(typeof body === 'string' ? { raw: body, headers: { 'content-type': 'application/json' } } : { body }) });
+/** `inProcess`: without the wire, where two posts at once are two connections and either may come first. */
+const post = (w: World, run: string, body: unknown, token = 'alice', inProcess = false) =>
+  w.api('POST', `/api/workspace/runs/${run}/events`, { token, inProcess, ...(typeof body === 'string' ? { raw: body, headers: { 'content-type': 'application/json' } } : { body }) });
 
 /** What a page shows of the chat events it got, without ids and times. */
 function shown(page: EventStream): unknown[] {
@@ -72,7 +73,7 @@ describe("a run's events from the runner", () => {
     // Now all three at once: two in workers, the small one (which ends the run) on the main loop at
     // once. They go on in the order they came, and the page sees what it saw.
     const now = await running();
-    const answers = await Promise.all([post(now.w, now.run, large), post(now.w, now.run, largeToo), post(now.w, now.run, small)]);
+    const answers = await Promise.all([large, largeToo, small].map((body) => post(now.w, now.run, body, 'alice', true)));
     expect(answers.map((a) => a.status)).toEqual([200, 200, 200]);
     expect(now.w.hub.context.workers.stats().events.done).toBe(2);
     await waitFor(() => (shown(now.page).length >= reference.length ? true : undefined));
@@ -87,7 +88,7 @@ describe("a run's events from the runner", () => {
     const { w, run, page } = await running();
     const wrong = batch('wrong', 300, 100);
     (wrong.events[7] as { type: string }).type = 'thought';
-    const answers = await Promise.all([post(w, run, wrong), post(w, run, batch('right', 4, 10))]);
+    const answers = await Promise.all([wrong, batch('right', 4, 10)].map((body) => post(w, run, body, 'alice', true)));
     expect(answers.map((a) => a.status)).toEqual([400, 200]);
     await waitFor(() => (shown(page).some((e) => (e as string[])[1]?.startsWith('right step 3')) ? true : undefined));
     expect(shown(page).some((e) => (e as string[])[1]?.startsWith('wrong'))).toBe(false);
