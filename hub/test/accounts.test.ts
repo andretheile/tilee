@@ -1,6 +1,7 @@
 // Server mode, accounts and sessions.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { serverName } from '../src/config.ts';
 import { AccountStore, openHubDb, SESSION_TTL_MS } from '../src/accounts.ts';
 import { createHub, type Hub } from '../src/hub.ts';
 import { cookiesFrom, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
@@ -79,9 +80,9 @@ describe('invites', () => {
     });
     expect(res.status).toBe(201);
     // No administrator, and the first visit ahead.
-    expect(await res.json()).toEqual({ user: { id: 'alice', name: 'Alice Example' }, timezone: null, language: null, admin: false, onboarding: 'agent', address: null, workspaceMode: 'provisioned' });
+    expect(await res.json()).toEqual({ user: { id: 'alice', name: 'Alice Example' }, server: serverName(hub.config), timezone: null, language: null, admin: false, onboarding: 'agent', address: null, workspaceMode: 'provisioned' });
     const { cookie } = cookiesFrom(res);
-    expect(await (await request('/api/me', { cookie })).json()).toEqual({ user: { id: 'alice', name: 'Alice Example' }, timezone: null, language: null, admin: false, onboarding: 'agent', address: null, workspaceMode: 'provisioned' });
+    expect(await (await request('/api/me', { cookie })).json()).toEqual({ user: { id: 'alice', name: 'Alice Example' }, server: serverName(hub.config), timezone: null, language: null, admin: false, onboarding: 'agent', address: null, workspaceMode: 'provisioned' });
 
     // Used up.
     expect(await (await request(`/api/invites/${code}`)).json()).toEqual({ valid: false, handle: null, address: false });
@@ -155,7 +156,7 @@ describe('signing in', { timeout: 90_000 }, () => {
     await signUp('alice');
     const res = await signIn('alice', PASSWORD);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ user: { id: 'alice', name: 'Alice Example' }, timezone: null, language: null, admin: false, onboarding: 'agent', address: null, workspaceMode: 'provisioned' });
+    expect(await res.json()).toEqual({ user: { id: 'alice', name: 'Alice Example' }, server: serverName(hub.config), timezone: null, language: null, admin: false, onboarding: 'agent', address: null, workspaceMode: 'provisioned' });
     const { raw } = cookiesFrom(res);
     expect(raw).toHaveLength(1);
     const attributes = raw[0]!.split(';').map((s) => s.trim());
@@ -386,7 +387,7 @@ describe('password reset links', () => {
 
     const res = await request(`/api/password-resets/${code}`, { method: 'POST', body: json({ password: 'a brand new password' }) });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ user: { id: 'alice', name: 'Alice Example' }, timezone: null, language: null, admin: false, onboarding: 'agent', address: null, workspaceMode: 'provisioned' });
+    expect(await res.json()).toEqual({ user: { id: 'alice', name: 'Alice Example' }, server: serverName(hub.config), timezone: null, language: null, admin: false, onboarding: 'agent', address: null, workspaceMode: 'provisioned' });
     expect(cookiesFrom(res).cookie).toMatch(/^board_session=/);
     expect((await request('/api/me', { cookie: oldSession })).status).toBe(401);
     expect((await signIn('alice', PASSWORD)).status).toBe(401);

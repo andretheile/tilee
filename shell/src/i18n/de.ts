@@ -178,6 +178,7 @@ export const de = {
   'Account: {name}': 'Konto: {name}',
   'Account: {name}, a page account (you are {actor})': 'Konto: {name}, ein Seitenkonto (du bist {actor})',
   '@{handle} · page account': '@{handle} · Seitenkonto',
+  'This account’s name on other servers. It is not an e-mail address.': 'So heißt dieses Konto auf anderen Servern. Es ist keine E-Mail-Adresse.',
   'You are {name} {handle}': 'Du bist {name} {handle}',
   'The data your tiles keep on this server, of what it keeps for you':
     'Wie viel deine Kacheln auf diesem Server speichern, gemessen an dem, was er für dich bereithält',
@@ -404,6 +405,8 @@ export const de = {
   'Everyone chooses their own name. Pick the person below, or type their handle with @ in front.':
     'Namen wählt hier jede Person selbst. Wähl die Person unten aus oder gib ihren Benutzernamen mit @ davor ein.',
   'Nobody here has that handle. Ask them for it: it starts with @.': 'Diesen Benutzernamen hat hier niemand. Frag die Person danach: Er beginnt mit @.',
+  'That address is on another server. Here you can only name people who have an account on this one.':
+    'Diese Adresse gehört zu einem anderen Server. Hier kannst du nur Leute angeben, die auf diesem ein Konto haben.',
   'Name or handle': 'Name oder Benutzername',
   '@handle': '@benutzername',
   'People you know here': 'Leute, die du hier kennst',

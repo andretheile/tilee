@@ -324,9 +324,9 @@ export const FOLDERS_MESSAGE = 'Tiles that belonged together are in folders now'
  * its name, with `-2`, `-3`, ... when a tile or a folder of the board has that name. An entry with an
  * empty list is a tile of five fields. Running it on its own output changes nothing.
  *
- * The one reader of that shape. It runs in five places and no others: the runner at its start after
- * a hand-over, after a hand-over it takes while it runs, and after a restore; the hub once for every
- * board that lives on the hub, and at a restore of such a board from its history.
+ * The one reader of that shape. It runs in four places and no others: the runner at its start after
+ * a hand-over, after a hand-over it takes while it runs, and after a restore; the hub at a restore of a
+ * board that lives on the hub from its history.
  */
 export function foldersFromTopics(text: string): string | null {
   const parsed = parseBoardText(text);

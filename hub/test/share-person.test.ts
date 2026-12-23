@@ -165,6 +165,23 @@ describe('each right', () => {
     expect((await sharedWith('bob')).map((w) => [w.ref, w.access])).toEqual([['@alice/notes', 'edit'], ['@alice/todo', 'edit']]);
   });
 
+  it('a full address names the person as their handle does; one on another server is told apart and is no guess', async () => {
+    for (const typed of ['bob@localhost:4400', '@Bob@LOCALHOST:4400', '@bob']) {
+      expect((await give(encodeURIComponent(typed))).body.persons, typed).toEqual([{ id: 'bob', name: 'Bob Example', access: 'view' }]);
+      await stop('bob');
+    }
+    const list = await api('POST', '/api/lists', { as: 'alice', body: { name: 'Family' } });
+    expect((await api('PUT', `/api/lists/${list.body.id}/members/${encodeURIComponent('carol@localhost:4400')}`, { as: 'alice' })).status).toBe(200);
+    expect((await api('POST', '/api/shares', { as: 'alice', body: { widgets: ['todo'], lists: [], instance: false, persons: [{ id: 'bob', access: 'view' }, { id: 'bob@localhost:4400', access: 'edit' }] } })).body.widgets.todo.persons).toEqual([
+      { id: 'bob', name: 'Bob Example', access: 'edit' },
+    ]);
+    const elsewhere = encodeURIComponent('bob@example.org');
+    for (let i = 0; i < 40; i++) expect((await give(elsewhere)).body).toMatchObject({ error: { code: 'other_server' } });
+    expect((await api('PUT', `/api/lists/${list.body.id}/members/${elsewhere}`, { as: 'alice' })).body).toMatchObject({ error: { code: 'other_server' } });
+    expect((await give('nobody')).body).toMatchObject({ error: { code: 'unknown_user' } });
+    expect((await give(encodeURIComponent('nobody@localhost:4400'))).body).toMatchObject({ error: { code: 'unknown_user', message: 'there is no user "nobody"' } });
+  });
+
   it('the agent of the owner is told how many people, never who', async () => {
     await give('bob');
     await give('carol', 'edit');

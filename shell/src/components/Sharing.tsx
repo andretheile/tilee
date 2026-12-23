@@ -6,7 +6,7 @@ import { useAction } from '../action.ts';
 import { BarOrnament } from './Ornament.tsx';
 import { MarkNotice } from './People.tsx';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { parseWidgetRef, type BoardResponse, type MemberOf, type OwnedList, type SharedWidget, type SharesResponse, type ThemeTokens } from '@tilee/hub/shared';
+import { parseWidgetRef, PERSON_ADDRESS_MAX, type BoardResponse, type MemberOf, type OwnedList, type SharedWidget, type SharesResponse, type ThemeTokens } from '@tilee/hub/shared';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, linkTo, relativeTime, useNow, useSearch } from '../hooks.ts';
 import { t, tx } from '../i18n/index.ts';
@@ -495,7 +495,7 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
           placeholder={t('Add someone by handle')}
           autoCapitalize="none"
           spellCheck={false}
-          maxLength={40}
+          maxLength={PERSON_ADDRESS_MAX}
           value={handle}
           onChange={(e) => setHandle(e.target.value)}
         />

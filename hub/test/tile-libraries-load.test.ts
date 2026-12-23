@@ -169,7 +169,7 @@ describe('one account cannot stall the hub', () => {
     const root = plantTree(w, '/gh/mallory/tree@1.0.0', 1000, 200);
     // A tree nobody names, kept two hours ago: it goes.
     plantTree(w, '/gh/mallory/gone@1.0.0', 1000, 200, Date.now() - 2 * HOUR);
-    const addUser = db.prepare("INSERT INTO users (id, name, password, created_at) VALUES (?, 'P', 'x', '2026-12-01T00:00:00Z')");
+    const addUser = db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES (?1, ?1, 'P', 'x', '2026-12-01T00:00:00Z')");
     const addName = db.prepare("INSERT INTO tile_library_names (user_id, view, path, named_at) VALUES (?, 'shown', ?, ?)");
     for (let i = 0; i < 50; i++) {
       addUser.run(`viewer${i}`);
