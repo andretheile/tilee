@@ -188,7 +188,7 @@ test('a pasted-code sign-in: the page encrypts the code, and the runner decrypts
   const answer = await (await page.request.get('/api/agents')).text();
   expect(answer).not.toContain(relayed[0]!.ciphertext!);
   expect(server.output()).not.toContain(relayed[1]!.ciphertext!);
-  expect(server.output()).toMatch(/sign-in lg_[A-Za-z0-9_-]+: started by pat\d+ for claude/);
+  expect(server.output()).toMatch(/sign-in lg_[A-Za-z0-9_-]+: started by @pat\d+ for claude/);
 });
 
 // Seen in the container test on the test machine: Chromium failed the page's first stream with
