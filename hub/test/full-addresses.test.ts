@@ -52,9 +52,9 @@ describe('full addresses', () => {
   it('what is written reads back as the same person and tile', () => {
     for (const [, person] of cases.persons) if (person) expect(parsePersonAddress(personAddress(person.handle, person.server), cases.own)).toEqual(person);
     for (const [, tile] of cases.tiles) if (tile) expect(parseTileAddress(tileAddress(tile.owner, tile.server, tile.widget), cases.own)).toEqual(tile);
-    expect(personAddress('andi', 'tilee.app')).toBe('andi@tilee.app');
-    expect(tileAddress('andi', 'tilee.app', 'budget')).toBe('@andi@tilee.app/budget');
-    expect(tileAddress('andi', null, 'budget')).toBe('@andi/budget');
+    expect(personAddress('anna', 'tilee.example')).toBe('anna@tilee.example');
+    expect(tileAddress('anna', 'tilee.example', 'budget')).toBe('@anna@tilee.example/budget');
+    expect(tileAddress('anna', null, 'budget')).toBe('@anna/budget');
   });
 
   it('an account’s number is 15 digits as text, and nothing else', () => {

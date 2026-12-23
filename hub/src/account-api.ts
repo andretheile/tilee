@@ -307,7 +307,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     // under the account, so that an address and a handle of one account are counted apart and no
     // count shows whether they belong together. A new pair counts toward the share of the client
     // address's networks (limiter.ts), so that made-up logins cannot fill the table.
-    // A person of this server is named by their full address too (`andi@tilee.app`), which looks like
+    // A person of this server is named by their full address too (`anna@tilee.example`), which looks like
     // an e-mail address and is counted as one.
     const own = serverName(config);
     const person = parsePersonAddress(login, own);

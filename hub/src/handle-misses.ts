@@ -1,6 +1,6 @@
 // Naming a person by their handle: every way to do it (a list's member, a tile's Share, a note shown to
 // somebody) answers alike, with one count of the handles that nobody has, so that no way tells more than
-// another who has an account here. A person's full address with this server's name (`andi@tilee.app`)
+// another who has an account here. A person's full address with this server's name (`anna@tilee.example`)
 // names them as their handle does.
 
 import { parsePersonAddress } from '@tilee/rules/addresses';

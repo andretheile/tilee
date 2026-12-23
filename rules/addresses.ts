@@ -1,6 +1,6 @@
 // Full addresses: how a person and a tile are named across servers. On its own server a person is
-// `andi` and a tile somebody else shares `@andi/budget`; any server may know them as `andi@tilee.app`
-// and `@andi@tilee.app/budget`. An address that names the server it is read on is the short one: every
+// `anna` and a tile somebody else shares `@anna/budget`; any server may know them as `anna@tilee.example`
+// and `@anna@tilee.example/budget`. An address that names the server it is read on is the short one: every
 // reader here is told its own server's name and gives `server: null` for it, so that one person or
 // tile never has two names in what is stored.
 //
@@ -53,7 +53,7 @@ export function isAccountNumber(value: unknown): value is string {
   return typeof value === 'string' && ACCOUNT_NUMBER_PATTERN.test(value);
 }
 
-/** The name of the server whose public address is `origin` (PUBLIC_ORIGIN, such as `https://tilee.app`). */
+/** The name of the server whose public address is `origin` (PUBLIC_ORIGIN, such as `https://tilee.example`). */
 export function serverNameOf(origin: string): string {
   const url = new URL(origin);
   // A URL leaves its scheme's own port out; 443 is the one that a server's name leaves out.
@@ -89,7 +89,7 @@ function serverIn(text: string, own: string): string | null | undefined {
 }
 
 /**
- * The person whom `raw` names on the server `own`: `andi`, `andi@tilee.app`, either with the `@` in
+ * The person whom `raw` names on the server `own`: `anna`, `anna@tilee.example`, either with the `@` in
  * front that people write before a handle, in any case and with spaces around it. Null when it is no
  * address.
  */
@@ -104,8 +104,8 @@ export function parsePersonAddress(raw: string, own: string): PersonAddress | nu
 }
 
 /**
- * The tile of somebody that `raw` names on the server `own`: `@andi/budget`, or
- * `@andi@tilee.app/budget`. Null when it is no such address (an own tile's bare name is none).
+ * The tile of somebody that `raw` names on the server `own`: `@anna/budget`, or
+ * `@anna@tilee.example/budget`. Null when it is no such address (an own tile's bare name is none).
  */
 export function parseTileAddress(raw: string, own: string): TileAddress | null {
   const text = raw.trim();
@@ -116,12 +116,12 @@ export function parseTileAddress(raw: string, own: string): TileAddress | null {
   return person && WIDGET_NAME_PATTERN.test(widget) ? { owner: person.handle, server: person.server, widget } : null;
 }
 
-/** `andi@tilee.app`; without a server the handle alone. */
+/** `anna@tilee.example`; without a server the handle alone. */
 export function personAddress(handle: string, server: string | null): string {
   return server === null ? handle : `${handle}@${server}`;
 }
 
-/** `@andi@tilee.app/budget`; without a server `@andi/budget`. */
+/** `@anna@tilee.example/budget`; without a server `@anna/budget`. */
 export function tileAddress(owner: string, server: string | null, widget: string): string {
   return `@${personAddress(owner, server)}/${widget}`;
 }

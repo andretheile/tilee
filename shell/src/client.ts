@@ -521,7 +521,7 @@ export interface ClientState {
   justSignedIn: { agent: AgentName; at: number } | null;
   /** Server mode: the confirmed address of the person who signed in, or null. */
   address: string | null;
-  /** Server mode: this server's name in full addresses (`tilee.app`); null until `/api/me` has said it. */
+  /** Server mode: this server's name in full addresses (`tilee.example`); null until `/api/me` has said it. */
   server: string | null;
   /**
    * Server mode: the person who signed in has not accepted the terms of use the server has now,

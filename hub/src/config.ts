@@ -282,7 +282,7 @@ function parseOrigin(name: string, value: string | undefined, fallback: string):
   return url.origin;
 }
 
-/** This server's name in the full addresses of its people and tiles, such as `tilee.app` in `andi@tilee.app` (rules/addresses.ts). */
+/** This server's name in the full addresses of its people and tiles, such as `tilee.example` in `anna@tilee.example` (rules/addresses.ts). */
 export function serverName(config: Pick<HubConfig, 'publicOrigin'>): string {
   return serverNameOf(config.publicOrigin);
 }
