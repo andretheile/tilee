@@ -79,7 +79,7 @@ export function registerScriptRoutes(app: Hono<Env>, ctx: HubContext): void {
     const script = scriptIn(c, sent.script);
     if (script instanceof Response) return script;
     const user = c.get('user');
-    return written(c, server.triggers.send(user, { type: 'script-write', script, avoid: ctx.store.widgetsWithData(user) }));
+    return written(c, server.triggers.send(user, { type: 'script-write', script, avoid: await ctx.store.widgetsWithData(user) }));
   });
 
   app.put('/api/scripts/:widget', body, async (c) => {

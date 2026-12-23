@@ -38,7 +38,7 @@ describe('writing one', () => {
   it('goes to the workspace as it was written, and the page hears which tile it became', async () => {
     const page = await world.shell('alice');
     const runner = await world.runner('alice', KNOWS);
-    world.hub.context.store.set('alice', 'files-2', '{}');
+    await world.hub.context.store.write('alice', 'files-2', '{}');
     const sent = await write({ ...SCRIPT, more: 'left out' });
     expect(sent.status, sent.text).toBe(202);
     const trigger = (await runner.waitFor((e) => e.event === 'trigger')).data as Record<string, unknown>;
