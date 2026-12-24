@@ -21,7 +21,7 @@ use crate::ending::End;
 use crate::run::{ErrorKind, RunError, Underway};
 
 /// How many an account may have.
-const MOST: usize = 32;
+pub(crate) const MOST: usize = 32;
 /// How long a title may be.
 const TITLE: usize = 60;
 
@@ -75,7 +75,9 @@ impl Chat {
             let why = if is_there { say!("chat.stopped") } else { say!("chat.cancelled_before") };
             self.end(own, kept, Some(RunError::new(ErrorKind::Cancelled, why)), End::default())?;
         }
-        own.end_conversation(&conversation.to_string())?;
+        for file in own.end_conversation(&conversation.to_string())? {
+            self.files.delete(own, &file)?;
+        }
         Ok(())
     }
 }
