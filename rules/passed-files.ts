@@ -5,7 +5,7 @@
 //
 // The programs that write the bytes in a workspace import nothing and hold their own limit as the
 // last check: runner/exec/board-upload (MAX_SIZE), runner/exec/board-keep (NAME) and
-// workspace-template/bin/board. hub/test/shared-words.test.ts compares them with these.
+// workspace-template/bin/board. runner/test/shared-words.test.ts compares them with these.
 
 // --- attached to a chat message, from the person ----------------------------------------------
 

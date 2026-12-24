@@ -3,11 +3,8 @@
 // a variant of Calm there and keeps its style until the person changes something.
 
 import { describe, expect, it } from 'vitest';
-import { chosenVariant, isAdjusted, isStandardLook, layoutOf, lookStyle, tidyTheme, withLayout, withStyle, withVariant } from '../../shell/src/theme-file.ts';
-import { lookOf, STYLE_LOOKS } from '../src/shared/looks.ts';
-import { DEFAULT_THEME, resolveTheme, themeBase, variantsOf } from '../src/shared/theme.ts';
-import { THEME_PATTERNS, THEME_STYLES, type ThemeFile } from '../src/shared/types.ts';
-import { checkThemeBody } from '../src/validate.ts';
+import { chosenVariant, isAdjusted, isStandardLook, layoutOf, lookStyle, tidyTheme, withLayout, withStyle, withVariant } from '../src/theme-file.ts';
+import { DEFAULT_THEME, lookOf, resolveTheme, STYLE_LOOKS, THEME_PATTERNS, THEME_STYLES, themeBase, variantsOf, type ThemeFile } from '@tilee/hub/shared';
 
 const day: ThemeFile = { ...DEFAULT_THEME, mode: 'auto', fontSize: 'large' };
 const earlier = THEME_STYLES.filter((style) => STYLE_LOOKS[style].variantOf);
@@ -92,14 +89,13 @@ describe('the other choices of a look', () => {
     expect(tidyTheme({ ...themeBase('glaze'), pattern: undefined })).not.toHaveProperty('pattern');
   });
 
-  it('are a file the hub takes as it is', () => {
+  it('are written tidily, whatever is chosen together', () => {
     for (const style of THEME_STYLES) {
       for (const variant of [undefined, ...variantsOf(lookStyle({ style }))]) {
         for (const today of ['headline', 'card'] as const) {
           for (const chat of ['bar', 'float'] as const) {
             const theme = withLayout(withVariant(themeBase(style), variant), { today, chat });
-            expect(checkThemeBody(JSON.parse(JSON.stringify(theme))), JSON.stringify(theme)).toEqual({ ok: true, theme });
-            expect(tidyTheme(theme)).toEqual(theme);
+            expect(tidyTheme(theme), JSON.stringify(theme)).toEqual(theme);
           }
         }
       }

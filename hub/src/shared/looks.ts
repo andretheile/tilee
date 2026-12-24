@@ -6,7 +6,7 @@
 // the page somewhere else adds a field here that says so, and the component reads that field.
 //
 // The styles from before this table have no entry in it beyond their place in the picker, and look
-// as they always did (hub/test/theme.test.ts).
+// as they always did (shell/test/theme.test.ts).
 
 import { DAY_TILE } from './looks/day.ts';
 import { GLAZE_FONTS, GLAZE_TILE } from './looks/glaze.ts';

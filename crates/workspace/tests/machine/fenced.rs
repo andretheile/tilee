@@ -162,6 +162,8 @@ fn reads(container: &Container, script: &str, file: &str, args: &[&str]) -> Valu
 #[ignore = "needs root"]
 fn a_tiles_reader_reaches_its_folder_and_the_one_file_alone() {
     let container = with_reader();
+    // Its user may read there, but for the fence. Asked first: once a reader is done, all that runs as this user is ended.
+    assert_eq!(container.run("intake", &["cat", &format!("{UPLOADS}/other.csv"), "/workspace/widgets/other/widget.json"]).code, 0);
     let file = &format!("{UPLOADS}/plan.csv");
     let done = reads(&container, "read.py", file, &["look"]);
     let met: Value = serde_json::from_str(done["stdout"].as_str().unwrap_or_else(|| panic!("{done}"))).unwrap();
@@ -184,8 +186,6 @@ fn a_tiles_reader_reaches_its_folder_and_the_one_file_alone() {
         "write /dev/shm/x",
         "connect /run/board/runner/board.sock",
     ];
-    // Its user may read there, but for the fence.
-    assert_eq!(container.run("intake", &["cat", &format!("{UPLOADS}/other.csv"), "/workspace/widgets/other/widget.json"]).code, 0);
     let done = reads(&container, "read.py", file, &[&["reach"][..], &open, &closed].concat());
     let met: Value = serde_json::from_str(done["stdout"].as_str().unwrap_or_else(|| panic!("{done}"))).unwrap();
     for way in open {
