@@ -2003,6 +2003,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
+ "rustix",
  "tempfile",
 ]
 
@@ -2177,7 +2178,6 @@ dependencies = [
  "anyhow",
  "aws-lc-rs",
  "base64 0.22.1",
- "rustix",
  "socket2",
  "tempfile",
  "tilee-clock",
@@ -2449,6 +2449,7 @@ dependencies = [
  "aws-lc-rs",
  "indexmap",
  "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",

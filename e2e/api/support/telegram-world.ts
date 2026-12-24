@@ -26,3 +26,12 @@ export async function pairTelegram(world: World, telegram: TelegramStandIn, hand
   telegram.text(chat, pairing.body.code);
   await telegram.waitFor(() => telegram.to(chat).find((message) => message.text.includes(`paired with @${handle}`)));
 }
+
+/** What the bot wrote to a chat after its pairing, once nothing that goes to Telegram is still on its way. */
+export async function toldIn(world: World, telegram: TelegramStandIn, chat: number): Promise<string[]> {
+  await waitFor(() => (world.db.prepare('SELECT COUNT(*) AS n FROM telegram_outbox').get() as { n: number }).n === 0);
+  return telegram
+    .to(chat)
+    .map(({ text }) => text)
+    .filter((text) => !text.includes('paired with') && !text.includes('verbunden'));
+}

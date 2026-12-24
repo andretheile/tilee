@@ -34,6 +34,13 @@ entry/workspace-tokens.test.ts
 operator/agents.test.ts
 operator/archive.test.ts
 operator/monitoring.test.ts
+sharing/links.test.ts
+sharing/lists.test.ts
+sharing/page-owner.test.ts
+sharing/pages.test.ts
+sharing/people.test.ts
+sharing/shown.test.ts
+sharing/told.test.ts
 workbench/connector-board.test.ts
 workbench/connector-refresh.test.ts
 workbench/connector-secrets.test.ts
