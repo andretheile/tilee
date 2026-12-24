@@ -4,6 +4,8 @@
 //! with the hub. What works with files that an agent or a tile may have written runs as other users ([`users`]).
 
 #[cfg(target_os = "linux")]
+mod board;
+#[cfg(target_os = "linux")]
 mod hub;
 #[cfg(target_os = "linux")]
 mod own_file;
