@@ -11,25 +11,26 @@ use axum::response::IntoResponse;
 use axum::routing::{delete, get, post, put};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use tilee_boards::{Board, View};
 use tilee_kit::live::{Event, Stream, Topic};
-use tilee_kit::{Answer, Asks, By, Caller, Password, Place, Refusal, Routes, Sent, Who};
+use tilee_kit::{Answer, Asks, By, Caller, Password, Place, Refusal, Routes, Sent, Who, read_json};
 use tilee_rules::Language;
 use tilee_rules::abilities::Abilities;
+use tilee_rules::manifest::{Manifest, Place as Reached};
 use tilee_rules::names::{ConnectorName, TileName};
+use tilee_rules::problems::Problems;
 use tilee_rules::secrets::{MAX, SecretName};
 use tilee_storage::{Everyone, Time, WorkspaceMode};
 use tilee_workspaces::Trigger;
 
-use super::files::{BODY_MAX, File, Lot, Upload};
+use super::files::{BODY_MAX, File, Lot};
 use super::home::HomeAddress;
 use super::runs::{Files, Yes};
 use super::stands::{self, Stand, State as Standing, TILES};
 use super::store::{self, Connector, MOST, Made};
 use super::{Connectors, Now, TOKENS_A_DAY, runs};
-use crate::others::View;
 use crate::sealed::{PublicKey, Sealed};
 use crate::secrets::{self, Report};
-use crate::tile::{Place as Reached, Tile, Tiles};
 
 type This = State<Arc<Connectors>>;
 
@@ -98,7 +99,7 @@ struct ShownTile {
 }
 
 #[derive(Serialize)]
-struct ShownStand {
+pub(super) struct ShownStand {
     state: Standing,
     #[serde(skip_serializing_if = "Option::is_none")]
     reason: Option<Value>,
@@ -116,15 +117,15 @@ impl From<&Stand> for ShownStand {
 
 async fn list(State(this): This, caller: Caller) -> Answer<impl IntoResponse> {
     let account = own(&caller)?.to_owned();
-    let published = this.others.tiles(&account, View::Published).await?;
-    let draft = this.others.tiles(&account, View::Draft).await?;
-    let tiles = Arc::clone(&published);
+    let published = this.boards.board(&account, View::Published).await?;
+    let draft = this.boards.board(&account, View::Draft).await?;
+    let board = Arc::clone(&published);
     let (connectors, stands, language, on_hub) = this
         .kit
         .look_at_all(move |everyone| {
             let connectors = store::all(everyone, &account)?.into_iter().map(|connector| Ok((store::held(everyone, &connector.id)?, connector)));
             let connectors = connectors.collect::<Answer<Vec<_>>>()?;
-            Ok((connectors, stands::all(everyone, &account, &tiles)?, everyone.language(&account)?, is_on_hub(everyone, &account)?))
+            Ok((connectors, stands::all(everyone, &account, &board)?, everyone.language(&account)?, is_on_hub(everyone, &account)?))
         })
         .await?;
     let now = this.kit.clock.now();
@@ -152,8 +153,8 @@ async fn list(State(this): This, caller: Caller) -> Answer<impl IntoResponse> {
     Ok(Json(json!({ "connectors": connectors, "max": MOST, "maxTiles": TILES, "unavailable": on_hub.then_some("hub_board") })))
 }
 
-fn title(tiles: &Tiles, name: &TileName, language: Language) -> String {
-    tiles.get(name).map(|tile| tile.title(language).to_owned()).unwrap_or_default()
+fn title(board: &Board, name: &TileName, language: Language) -> String {
+    board.tiles.get(name).map(|tile| tile.manifest.title_in(language).to_owned()).unwrap_or_default()
 }
 
 fn is_on_hub(everyone: &Everyone<'_>, account: &str) -> Answer<bool> {
@@ -263,9 +264,9 @@ impl Connectors {
 }
 
 /// The connector and the published tile that names it.
-fn at(everyone: &Everyone<'_>, account: &str, tiles: &Tiles, id: &str, tile: &str) -> Answer<(Connector, TileName, Stand)> {
+fn at(everyone: &Everyone<'_>, account: &str, published: &Board, id: &str, tile: &str) -> Answer<(Connector, TileName, Stand)> {
     let connector = store::get(everyone, account, id)?.ok_or_else(unknown_connector)?;
-    let stand = stands::all(everyone, account, tiles)?.remove_entry(tile).filter(|(_, stand)| stand.connector == connector.name);
+    let stand = stands::all(everyone, account, published)?.remove_entry(tile).filter(|(_, stand)| stand.connector == connector.name);
     let (tile, stand) = stand.ok_or_else(|| {
         let tile = tilee_rules::text::first_units(tile, TileName::MAX);
         Refusal::missing("unknown_tile", format!("no published tile \"{tile}\" names the connector \"{}\" in its runsAt", connector.name))
@@ -291,9 +292,9 @@ impl From<&File> for ShownFile {
 /// connector reads their `widget.json`, which may be another than the published one.
 async fn look(State(this): This, caller: Caller, Path((id, tile)): Path<(String, String)>) -> Answer<impl IntoResponse> {
     let account = own(&caller)?.to_owned();
-    let published = this.others.tiles(&account, View::Published).await?;
-    let (tiles, of) = (Arc::clone(&published), account.clone());
-    let found = this.kit.look_at_all(move |everyone| Ok((at(everyone, &of, &tiles, &id, &tile)?, everyone.language(&of)?)));
+    let published = this.boards.board(&account, View::Published).await?;
+    let (board, of) = (Arc::clone(&published), account.clone());
+    let found = this.kit.look_at_all(move |everyone| Ok((at(everyone, &of, &board, &id, &tile)?, everyone.language(&of)?)));
     let ((connector, tile, stand), language) = found.await?;
     let files = match &stand.files {
         Some(files) => this.files(&account, &files.digest).await?.map(|all| (files, all)),
@@ -302,7 +303,7 @@ async fn look(State(this): This, caller: Caller, Path((id, tile)): Path<(String,
     // Until the files are there nothing can be allowed, and the published one says what is coming.
     let shown = match &files {
         Some((_, all)) => this.runs_at(&connector.name, all),
-        None => published.get(&tile).cloned(),
+        None => published.tiles.get(&tile).map(|tile| tile.manifest.clone()),
     };
     let reaches = shown.as_ref().and_then(|tile| tile.runs_at.as_ref()).map(|at| at.reaches.clone()).unwrap_or_default();
     let refresh = shown.and_then(|tile| tile.refresh).map(|refresh| json!({ "command": refresh.command, "every": refresh.every, "secrets": refresh.secrets }));
@@ -331,10 +332,10 @@ impl Connectors {
     }
 
     /// The tile that these files make, if its script runs at this connector.
-    fn runs_at(&self, connector: &str, files: &[File]) -> Option<Tile> {
+    fn runs_at(&self, connector: &str, files: &[File]) -> Option<Manifest> {
         let manifest = files.iter().find(|file| file.path == "widget.json")?;
-        let tile = self.others.tile(&manifest.bytes)?;
-        let is_here = tile.refresh.is_some() && tile.runs_at.as_ref().is_some_and(|at| *at.connector == *connector && at.refused.is_none());
+        let tile = Manifest::read(manifest.text()?, &manifest.path, &mut Problems::default())?;
+        let is_here = tile.refresh.is_some() && tile.runs_at.as_ref().is_some_and(|at| *at.connector == *connector && at.refused().is_none());
         is_here.then_some(tile)
     }
 }
@@ -349,12 +350,12 @@ struct Allowed {
 async fn say_yes(State(this): This, caller: Caller, Path((id, tile)): Path<(String, String)>, sent: Sent) -> Answer<impl IntoResponse> {
     let account = own(&caller)?.to_owned();
     let Allowed { digest, reaches } = some(sent).await?;
-    let published = this.others.tiles(&account, View::Published).await?;
+    let published = this.boards.board(&account, View::Published).await?;
     // Asked twice, as the files are read in between: what was allowed is what is there in the end.
     let ready = {
-        let (account, tiles) = (account.clone(), Arc::clone(&published));
+        let (account, published) = (account.clone(), Arc::clone(&published));
         move |everyone: &Everyone<'_>| {
-            let (connector, tile, stand) = at(everyone, &account, &tiles, &id, &tile)?;
+            let (connector, tile, stand) = at(everyone, &account, &published, &id, &tile)?;
             if stand.state == Standing::Refused {
                 let why = stand.why.map_or_else(|| "the board's problems say why".to_owned(), |why| why.text);
                 return Err(Refusal::conflict("connector_refused", format!("\"{tile}\" cannot run at a connector: {why}")));
@@ -473,20 +474,15 @@ async fn digests(State(this): This, caller: Caller) -> Answer<impl IntoResponse>
 async fn take_files(State(this): This, caller: Caller, Path(tile): Path<String>, sent: Sent) -> Answer<impl IntoResponse> {
     let account = Arc::clone(&caller.account);
     let tile = crate::tile_name(&tile)?;
-    let published = this.others.tiles(&account, View::Published).await?;
+    let published = this.boards.board(&account, View::Published).await?;
     let stands = this.stands(&account).await?;
     if !stands.contains_key(&tile) {
         return Err(Refusal::conflict("not_marked", format!("the published widgets/{tile}/widget.json names no \"runsAt\": upload the published view first")));
     }
-    let connector = published.get(&tile).and_then(|tile| tile.runs_at.as_ref()).map(|at| at.connector.to_string()).unwrap_or_default();
-    let upload: Upload = {
-        let _place = this.others.arriving(&account, BODY_MAX)?;
-        sent.json(BODY_MAX).await?
-    };
+    let connector = published.tiles.get(&tile).and_then(|tile| tile.manifest.runs_at.as_ref()).map(|at| at.connector.to_string()).unwrap_or_default();
     let of = tile.clone();
-    let lot = tokio::task::spawn_blocking(move || Lot::of(&of, upload)).await.map_err(|_| Refusal::impossible("the check of a tile's files broke off"))??;
-    let kept = this.on_disk(&account, |folder| folder.size()).await?;
-    this.others.has_room(&account, kept + lot.stored()).await?;
+    let lot = this.boards.space().take_in(&account, sent, BODY_MAX, move |body| Lot::of(&of, read_json(body, "invalid_body")?)).await?;
+    this.boards.space().fits(&account, 0, lot.stored()).await?;
     let (digest, commit, bytes) = (lot.digest.clone(), lot.commit.clone(), lot.bytes);
     this.on_disk(&account, move |folder| folder.keep(&lot)).await?;
     let changes = Arc::clone(&this);
@@ -533,7 +529,7 @@ impl Connectors {
 // --- the connector itself ---
 
 /// Its id, as its token says.
-fn itself(caller: &Caller) -> Answer<&Arc<str>> {
+pub(crate) fn itself(caller: &Caller) -> Answer<&Arc<str>> {
     match &caller.by {
         By::Connector { id, .. } => Ok(id),
         _ => Err(Refusal::forbidden("token_required", "this path is for a connector, which uses its token")),
@@ -553,10 +549,8 @@ async fn answer(State(this): This, caller: Caller, Path(asked): Path<String>, se
 }
 
 async fn mine(State(this): This, caller: Caller) -> Answer<impl IntoResponse> {
-    let id = itself(&caller)?;
-    let stands = this.stands(&caller.account).await?;
-    let runs = stands.iter().filter_map(|(tile, stand)| Some((tile, stand.runs(id)?)));
-    let tiles: Vec<_> = runs.map(|(tile, Yes { digest, reaches, .. })| json!({ "widget": tile, "digest": digest, "reaches": reaches })).collect();
+    let runs = this.runs(&caller.account, itself(&caller)?).await?;
+    let tiles: Vec<_> = runs.iter().map(|(tile, Yes { digest, reaches, .. })| json!({ "widget": tile, "digest": digest, "reaches": reaches })).collect();
     Ok(Json(json!({ "tiles": tiles })))
 }
 
@@ -567,9 +561,7 @@ struct Which {
 }
 
 async fn give_files(State(this): This, caller: Caller, Path(tile): Path<String>, Query(Which { digest }): Query<Which>) -> Answer<impl IntoResponse> {
-    let id = itself(&caller)?;
-    let stands = this.stands(&caller.account).await?;
-    let runs = stands.get(&*tile).and_then(|stand| stand.runs(id)).is_some_and(|yes| yes.digest == digest);
+    let runs = this.runs(&caller.account, itself(&caller)?).await?.get(&*tile).is_some_and(|yes| yes.digest == digest);
     let files = if runs { this.files(&caller.account, &digest).await? } else { None };
     let files = files.ok_or_else(|| Refusal::missing("unknown_files", "this connector runs no such files: ask GET /api/connector/tiles again"))?;
     Ok(Json(json!({ "widget": tile, "digest": digest, "files": files })))
