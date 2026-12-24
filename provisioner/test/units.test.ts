@@ -70,7 +70,8 @@ describe('what it accepts', () => {
       const r = checkJob(remove({ handle }));
       expect(r.ok, handle).toBe(false);
     }
-    expect(RESERVED_HANDLES).toEqual(expect.arrayContaining(['local', 'welcome', 'forgot', 'api', 'admin', 'invite']));
+    const { reserved } = JSON.parse(fs.readFileSync(new URL('../../docs/test-vectors/handles.json', import.meta.url), 'utf8')) as { reserved: string[] };
+    expect([...RESERVED_HANDLES].sort()).toEqual(reserved);
   });
 
   it('refuses a token that is not bw_ and 43 url-safe characters', () => {

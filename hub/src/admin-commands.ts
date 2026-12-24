@@ -924,15 +924,16 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
 
 /**
  * Runs any command and gives its exit code. Some talk to the mail relay, wait for the running hub's answer or
- * read the accounts' files; the rest is done at once (runAdmin).
+ * read the accounts' files; the rest is done at once (runAdmin). `ca` is one more authority that the relay's
+ * certificate may come from.
  */
-export async function runCommand(args: readonly string[], config: HubConfig, io: AdminIo, now: () => number = Date.now): Promise<number> {
+export async function runCommand(args: readonly string[], config: HubConfig, io: AdminIo, now: () => number = Date.now, ca?: string): Promise<number> {
   const rest = args.slice(1);
   switch (args[0]) {
     case 'mail-test':
-      return runMailTest(rest, config, io, { now });
+      return runMailTest(rest, config, io, { now, ca });
     case 'remove-passkeys':
-      return runRemovePasskeys(rest, config, io, { now });
+      return runRemovePasskeys(rest, config, io, { now, ca });
     case 'sleep':
     case 'wake':
       return runSleepCommand(args, config, io, { now });

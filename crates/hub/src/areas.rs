@@ -7,6 +7,8 @@ use axum::routing::{any, get};
 use serde_json::json;
 use tilee_boards::{Boards, View};
 use tilee_channels::Channels;
+use tilee_chat::Chat;
+use tilee_day::Day;
 use tilee_gallery::Gallery;
 use tilee_kit::archive::Archive;
 use tilee_kit::settings::{Env, Wrong};
@@ -49,10 +51,13 @@ impl Areas {
         read_the_unread(kit, &boards, &scripts);
         let of_boards = boards.clone();
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
-        Gallery::new(kit, env, net)?;
         let workbench = Workbench::new(kit, &workspaces, &boards);
+        let chat = Chat::new(kit);
+        Gallery::new(kit, env, net)?;
+        // Before the sharing, which looks up on a board what an entry of Today names of others.
+        let day = Day::new(kit, &boards, &chat);
         let sharing = Sharing::new(kit, &boards, Arc::new(ForSharing));
-        let areas = [channels.routes(), workspaces.routes(), boards.routes(), workbench.routes(), sharing.routes(), tilee_entry::routes(kit, env, &post)?];
+        let areas = [channels.routes(), workspaces.routes(), boards.routes(), workbench.routes(), day.routes(), sharing.routes(), tilee_entry::routes(kit, env, &post)?];
         let board = areas.into_iter().fold(health(env)?, Routes::and);
         // The names of sites come with the area of the tiles.
         let on = tilee_apps::On { kit, net, boards: &boards, assistant: Arc::new(ForApps), is_site: Box::new(|_| false), board: &board };
