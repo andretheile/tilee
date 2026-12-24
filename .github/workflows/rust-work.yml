@@ -1,0 +1,48 @@
+# The checks of the pull requests that together move the rest of Tilee to Rust. Their base is one
+# branch, which comes to dev as a whole: there test.yml runs every suite, and this file goes.
+#
+# It runs on `pull_request`, never `pull_request_target`, with a token that can only read and no secret.
+name: Rust work
+
+on:
+  pull_request:
+    branches: [claude/project-thread-pgvldd]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: 24.22.3
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+
+jobs:
+  rust:
+    name: Rust
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  types:
+    name: Types
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: pnpm typecheck
+      - run: pnpm runner:typecheck

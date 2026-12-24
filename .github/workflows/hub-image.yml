@@ -30,6 +30,7 @@ on:
       - .dockerignore
       - .github/workflows/hub-image.yml
   pull_request:
+    branches: [main, dev]
     paths: *paths
   workflow_dispatch:
 
