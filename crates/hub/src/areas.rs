@@ -15,6 +15,7 @@ use tilee_mail::Post;
 use tilee_net::Net;
 use tilee_rules::Language;
 use tilee_rules::board::Board as Layout;
+use tilee_scripts::Scripts;
 use tilee_sharing::Sharing;
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
@@ -22,6 +23,7 @@ use tilee_workspaces::Workspaces;
 use crate::for_apps::ForApps;
 use crate::not_there::ForSharing;
 use crate::page::{Page, SaysBuild};
+use crate::scripts::{SaysMissing, read_the_unread};
 use crate::{archive, monitoring};
 
 /// What the areas have for those outside.
@@ -43,6 +45,9 @@ impl Areas {
         let workspaces = Workspaces::new(kit, env, &post)?;
         let boards = Boards::new(kit, env, &workspaces)?;
         boards.adds(SaysBuild::new(page, kit));
+        let scripts = Scripts::new(kit, env, net.clone())?;
+        boards.adds(SaysMissing(scripts.clone()));
+        read_the_unread(kit, &boards, &scripts);
         let of_boards = boards.clone();
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
         let workbench = Workbench::new(kit, &workspaces, &boards);
