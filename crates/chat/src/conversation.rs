@@ -35,6 +35,11 @@ impl Conversation {
             Self::Assistant | Self::Tile(_) => Mode::Assistant,
         }
     }
+
+    /// The tile that it is about.
+    pub(crate) fn tile(&self) -> Option<&TileName> {
+        if let Self::Tile(tile) = self { Some(tile) } else { None }
+    }
 }
 
 impl TryFrom<String> for Conversation {

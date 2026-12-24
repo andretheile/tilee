@@ -14,13 +14,14 @@ mod usage;
 use std::sync::Arc;
 
 use tilee_boards::Boards;
-use tilee_kit::{Answer, Kit, Refusal, Routes};
+use tilee_kit::{Account, Answer, Kit, Refusal, Routes};
 use tilee_rules::names::TileName;
 use tilee_workspaces::Workspaces;
 
 pub use connectors::NewConnector;
 pub use refresh::RefreshFailed;
 pub use sealed::{Limit, PublicKey, Sealed};
+pub use usage::Usage;
 
 use connectors::Connectors;
 use jobs::Jobs;
@@ -59,6 +60,12 @@ impl Workbench {
     /// workspace says it, and is believed when an administrator marked it or it runs on its person's own computer.
     pub async fn is_protected(&self, account: &str) -> Answer<bool> {
         self.secrets.is_protected(account).await
+    }
+
+    /// How much room the files and the database of the account's workspace take. `None` when it never said, as it has no
+    /// file space then.
+    pub fn usage(own: &Account<'_>) -> Answer<Option<Usage>> {
+        Ok(own.get::<Usage>("")?)
     }
 
     /// Its routes, and the connectors' tokens.

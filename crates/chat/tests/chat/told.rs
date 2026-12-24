@@ -210,7 +210,7 @@ async fn what_came_of_questions_to_others_is_told_once() {
 #[tokio::test]
 async fn whose_builder_is_switched_off_is_offered_none() {
     let (hub, mut runner) = world().await;
-    hub.kit.change_all(|everyone| Ok(everyone.db().execute("UPDATE users SET builder_off_at = 'x' WHERE id = 'anna'", [])?)).await.unwrap();
+    hub.lets_build("anna", false).await.unwrap();
     let line = "This person works without a builder: ";
     let told = talks(&hub, &mut runner, "assistant", "Hi").await;
     assert!(prompt(&told).starts_with(line) && prompt(&told).ends_with("\n\nHi"), "{told}");
