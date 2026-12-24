@@ -1,9 +1,10 @@
 // The theme: every style keeps its text readable with any accent, in light and dark, on solid and
 // translucent tiles; `clean` keeps its own fixed look; and every field of theme.json is validated.
 
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { STYLE_LOOKS } from '../src/shared/looks.ts';
+import { STYLE_LOOKS, tileLook } from '../src/shared/looks.ts';
 import {
   COLOR_PLATES,
   contrastRatio,
@@ -625,5 +626,27 @@ describe('the variants of a look', () => {
     expect(checkThemeBody({ ...themeBase('glaze'), pattern: 'name' })).toMatchObject({ ok: false });
     expect(checkThemeBody({ ...DEFAULT_THEME, variant: 'paper', today: 'card' })).toEqual({ ok: true, theme: { ...DEFAULT_THEME, variant: 'paper', today: 'card' } });
     expect(checkThemeBody({ ...DEFAULT_THEME, variant: 'mint' })).toMatchObject({ ok: false });
+  });
+});
+
+/** What serves the tiles decides the same in Rust (crates/rules/src/theme), and is held to these cases as well. */
+describe('what a tile is given', () => {
+  const cases = JSON.parse(fs.readFileSync(new URL('../../docs/test-vectors/theme.json', import.meta.url), 'utf8')) as {
+    tokens: { file: unknown; tokens: unknown; css: string }[];
+    wrong: { file: unknown; theme: unknown; problems: string[] }[];
+  };
+
+  it.each(cases.tokens)('of $file', ({ file, tokens, css }) => {
+    const problems: Problem[] = [];
+    const given = themeTokenSet(validateTheme(file, problems));
+    expect(problems).toEqual([]);
+    expect(given).toEqual(tokens);
+    expect(createHash('sha256').update(tileLook(given.light)).digest('hex')).toBe(css);
+  });
+
+  it.each(cases.wrong)('says what is wrong with $file', ({ file, theme: read, problems }) => {
+    const said: Problem[] = [];
+    expect(validateTheme(file, said)).toEqual(read);
+    expect(said.map((p) => p.message)).toEqual(problems);
   });
 });

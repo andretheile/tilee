@@ -1,0 +1,241 @@
+//! A file from the disk, piece by piece, as fast as the one who asked takes it.
+
+use std::collections::{HashMap, VecDeque};
+use std::io;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::extract::FromRequestParts;
+use axum::http::request::Parts;
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse as _, Response};
+use futures_util::TryStreamExt as _;
+use rustix::fs::OFlags;
+use rustix::io::Errno;
+use tilee_kit::clients::Client;
+use tilee_kit::limits::Wait;
+use tilee_kit::{Answer, Refusal};
+use tokio::fs::OpenOptions;
+use tokio::io::AsyncReadExt as _;
+use tokio::time::{Instant, sleep};
+use tokio_util::io::ReaderStream;
+
+use crate::connection::Cut;
+
+/// What is in memory of a file for each one who loads it.
+const PIECE: usize = 64 * 1024;
+
+/// How many files go out at a time to those who need no right: to all, and to one.
+const PLACES: usize = 128;
+const PLACES_OF_ONE: usize = 8;
+
+/// Such a one takes at least this many bytes a second, over each `STRETCH`. Not on average since the start: a connection's
+/// buffers take several MB at once, and whoever then stops would hold a place for long.
+const LEAST_RATE: u64 = 16 * 1024;
+const STRETCH: Duration = Duration::from_secs(30);
+const LOOK_EVERY: Duration = Duration::from_secs(5);
+
+/// Sends the file at `path` to somebody who may have it, with `headers` on the answer. 404 `file_gone` when it is not
+/// there; a link counts as no file.
+pub async fn send(path: &Path, headers: HeaderMap) -> Answer<Response> {
+    start(path, headers, None).await
+}
+
+/// Files that anybody may load who knows the address. Nobody can keep the hub busy with many slow loads: each has one of a
+/// few places, and ends when it is too slow.
+#[derive(Clone, Default)]
+pub struct ForAnybody(Arc<Mutex<HashMap<Client, usize>>>);
+
+/// Who loads such a file. A handler takes it from the request.
+pub struct Loads {
+    client: Client,
+    cut: Cut,
+}
+
+impl<S: Sync> FromRequestParts<S> for Loads {
+    type Rejection = Refusal;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Answer<Self> {
+        let Ok(client) = Client::from_request_parts(parts, state).await;
+        Ok(Self { client, cut: parts.extensions.get().cloned().unwrap_or_default() })
+    }
+}
+
+impl ForAnybody {
+    /// As [`send`], or 503 `busy` while too many load something.
+    pub async fn send(&self, to: Loads, path: &Path, headers: HeaderMap) -> Answer<Response> {
+        let Some(place) = self.take(to) else {
+            let busy = Refusal::new(StatusCode::SERVICE_UNAVAILABLE, "busy", "too many files are being sent; try again in a moment");
+            return Err(instead(busy.retry_after(Wait(Duration::from_secs(5))), headers));
+        };
+        start(path, headers, Some(place)).await
+    }
+
+    fn take(&self, Loads { client, cut }: Loads) -> Option<Place> {
+        let mut held = self.lock();
+        let of_one = held.get(&client).copied().unwrap_or(0);
+        if of_one >= PLACES_OF_ONE || held.values().sum::<usize>() >= PLACES {
+            return None;
+        }
+        held.insert(client, of_one + 1);
+        let taken = Arc::default();
+        tokio::spawn(cut_when_slow(Arc::downgrade(&taken), cut));
+        Some(Place { places: self.clone(), client, taken })
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashMap<Client, usize>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// One load; its place is free again when this is dropped.
+struct Place {
+    places: ForAnybody,
+    client: Client,
+    taken: Arc<AtomicU64>,
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let mut held = self.places.lock();
+        match held.get_mut(&self.client) {
+            Some(more) if *more > 1 => *more -= 1,
+            _ => _ = held.remove(&self.client),
+        }
+    }
+}
+
+async fn start(path: &Path, headers: HeaderMap, place: Option<Place>) -> Answer<Response> {
+    let (length, body) = match read(path, place).await {
+        Ok(read) => read,
+        Err(error) if is_none(&error) => return Err(instead(Refusal::missing("file_gone", "the file is not there any more"), headers)),
+        Err(error) => return Err(instead(error.into(), headers)),
+    };
+    Ok((headers, [(header::CONTENT_LENGTH, length)], body).into_response())
+}
+
+/// Whether there is no file, or something else in its place.
+fn is_none(error: &io::Error) -> bool {
+    matches!(error.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory | io::ErrorKind::IsADirectory) || error.raw_os_error() == Some(Errno::LOOP.raw_os_error())
+}
+
+async fn read(path: &Path, place: Option<Place>) -> io::Result<(u64, Body)> {
+    let file = OpenOptions::new().read(true).custom_flags(OFlags::NOFOLLOW.bits().cast_signed()).open(path).await?;
+    let about = file.metadata().await?;
+    if !about.is_file() {
+        return Err(io::ErrorKind::IsADirectory.into());
+    }
+    // Never more than the length that is said, should the file grow meanwhile.
+    let pieces = ReaderStream::with_capacity(file.take(about.len()), PIECE).inspect_ok(move |piece| {
+        if let Some(place) = &place {
+            place.taken.fetch_add(piece.len() as u64, Ordering::Relaxed);
+        }
+    });
+    Ok((about.len(), Body::from_stream(pieces)))
+}
+
+/// `refusal` with what a page may do with the answer, as the file itself would have had it.
+fn instead(refusal: Refusal, headers: HeaderMap) -> Refusal {
+    let of_the_file = [header::CONTENT_DISPOSITION, header::CONTENT_LENGTH, header::CONTENT_TYPE, header::ETAG, header::CACHE_CONTROL];
+    headers.iter().filter(|(name, _)| !of_the_file.contains(name)).fold(refusal, |refusal, (name, value)| refusal.header(name.clone(), value.clone()))
+}
+
+async fn cut_when_slow(taken: Weak<AtomicU64>, cut: Cut) {
+    // What was taken at each look over the last stretch.
+    let mut looks = VecDeque::from([(Instant::now(), 0)]);
+    loop {
+        sleep(LOOK_EVERY).await;
+        let Some(taken) = taken.upgrade().map(|taken| taken.load(Ordering::Relaxed)) else { return };
+        let now = Instant::now();
+        while looks.get(1).is_some_and(|(at, _)| now - *at >= STRETCH) {
+            looks.pop_front();
+        }
+        let (since, before) = looks[0];
+        if now - since >= STRETCH && taken - before < LEAST_RATE * (now - since).as_secs() {
+            cut.now();
+            return;
+        }
+        looks.push_back((now, taken));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+
+    use axum::body::to_bytes;
+    use axum::http::HeaderValue;
+    use tokio::time::timeout;
+
+    use super::*;
+
+    fn loads(client: usize) -> Loads {
+        Loads { client: Ipv4Addr::from(u32::try_from(client).unwrap()).into(), cut: Cut::default() }
+    }
+
+    #[tokio::test]
+    async fn sends_a_file_and_says_what_a_page_may_do_with_it_also_when_it_is_gone() {
+        let folder = tempfile::tempdir().unwrap();
+        let (file, link) = (folder.path().join("a.png"), folder.path().join("b.png"));
+        std::fs::write(&file, vec![7; 200_000]).unwrap();
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        let headers = HeaderMap::from_iter([
+            (header::CONTENT_TYPE, HeaderValue::from_static("image/png")),
+            (header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")),
+            (header::ETAG, HeaderValue::from_static("\"a\"")),
+        ]);
+        let answer = send(&file, headers.clone()).await.unwrap();
+        assert_eq!((&answer.headers()[header::CONTENT_LENGTH], &answer.headers()[header::CONTENT_TYPE]), (&HeaderValue::from(200_000), &HeaderValue::from_static("image/png")));
+        assert_eq!(to_bytes(answer.into_body(), 1 << 20).await.unwrap(), vec![7; 200_000]);
+
+        for path in [&link, &folder.path().join("c.png"), &file.join("d.png"), &folder.path().to_owned()] {
+            let refusal = send(path, headers.clone()).await.unwrap_err();
+            assert_eq!(refusal.code(), "file_gone", "{path:?}");
+            let answer = refusal.into_response();
+            assert_eq!(answer.headers()[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+            assert!(!answer.headers().contains_key(header::ETAG) && answer.headers()[header::CONTENT_TYPE] == "application/json");
+        }
+    }
+
+    #[tokio::test]
+    async fn one_has_a_few_places_and_all_have_a_bound() {
+        let places = ForAnybody::default();
+        let mut held: Vec<Place> = (0..PLACES_OF_ONE).map(|_| places.take(loads(0)).unwrap()).collect();
+        assert!(places.take(loads(0)).is_none());
+        held.pop();
+        held.push(places.take(loads(0)).unwrap());
+
+        held.extend((PLACES_OF_ONE..PLACES).map(|other| places.take(loads(other)).unwrap()));
+        assert!(places.take(loads(PLACES)).is_none());
+        let refusal = places.send(loads(PLACES), Path::new("/"), HeaderMap::new()).await.unwrap_err();
+        assert_eq!(refusal.code(), "busy");
+        assert_eq!(refusal.into_response().headers()[header::RETRY_AFTER], "5");
+        held.clear();
+        assert!(places.lock().is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn who_takes_too_little_over_a_stretch_is_cut() {
+        let cut = Cut::default();
+        let place = ForAnybody::default().take(Loads { cut: cut.clone(), ..loads(0) }).unwrap();
+        // At first much, as a connection's buffers do, then just enough for two minutes, then nothing.
+        place.taken.fetch_add(8 << 20, Ordering::Relaxed);
+        for _ in 0..120 {
+            assert!(timeout(Duration::from_secs(1), cut.cut()).await.is_err());
+            place.taken.fetch_add(LEAST_RATE, Ordering::Relaxed);
+        }
+        let stopped = Instant::now();
+        cut.cut().await;
+        assert!(stopped.elapsed() <= STRETCH + LOOK_EVERY, "{:?}", stopped.elapsed());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_load_that_is_over_cuts_nothing() {
+        let cut = Cut::default();
+        drop(ForAnybody::default().take(Loads { cut: cut.clone(), ..loads(0) }).unwrap());
+        assert!(timeout(STRETCH * 3, cut.cut()).await.is_err());
+    }
+}

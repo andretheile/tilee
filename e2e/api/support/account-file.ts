@@ -1,7 +1,7 @@
 // What a server keeps of one account, in the file of its own (`users/<number>/data.sqlite`), beside the
 // server that may have it open: for what no route answers, and for what has to be there without anybody
 // who does it, such as something from long ago or of an agent that is gone. The file's form is kept from
-// version to version (docs/architecture.md), so it is no inside.
+// version to version (docs/architecture/08-concepts.md), so it is no inside.
 
 import { randomInt } from 'node:crypto';
 import path from 'node:path';
