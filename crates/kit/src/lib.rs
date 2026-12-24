@@ -43,6 +43,7 @@
 //! ```
 
 mod access;
+mod addresses;
 mod caller;
 pub mod clients;
 mod commands;
@@ -104,6 +105,7 @@ pub struct Kit {
     store: Store,
     news: News,
     confirming: Confirming,
+    addresses: addresses::Keys,
     events: Option<Events>,
     strangers: Rate<Client>,
 }
@@ -139,6 +141,7 @@ impl Kit {
             live: Live::new(),
             news: News::default(),
             confirming: Confirming::default(),
+            addresses: addresses::Keys::of(&secret),
             work: Work::new(tuning.clone(), log.clone()),
             strangers: Rate::new(STRANGERS, Duration::from_secs(60)).forgetting(),
             settings,
