@@ -38,8 +38,8 @@ use serde_json::Value;
 use tilee_kit::live::{Event, Stream, Topic};
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, By, Caller, Everyone, Kit, Refusal, Routes, Sent, Time, Token, Who, secrets};
+use tilee_mail::Post;
 use tilee_rules::abilities::{Abilities, Ability};
-use tilee_rules::mails::{Mail, Report};
 use tilee_storage::{Back, Profile, WorkspaceMode};
 
 use jobs::Jobs;
@@ -85,15 +85,6 @@ pub struct MovedToHub {
     pub back: Back,
 }
 
-/// What is written to people about workspaces. It is queued in the very change that it tells of, and so it is sent exactly
-/// when that is kept.
-pub trait Writes: Send + Sync + 'static {
-    fn to_person(&self, everyone: &Everyone<'_>, account: &str, mail: &Mail<'_>) -> Answer<()>;
-
-    /// To those who run the server.
-    fn to_operators(&self, everyone: &Everyone<'_>, report: &Report<'_>) -> Answer<()>;
-}
-
 /// The workspaces of all accounts. Clones are the same ones.
 #[derive(Clone)]
 pub struct Workspaces {
@@ -110,7 +101,7 @@ struct Machines {
 }
 
 impl Workspaces {
-    pub fn new(kit: &Arc<Kit>, env: &Env, writes: impl Writes) -> Result<Self, Wrong> {
+    pub fn new(kit: &Arc<Kit>, env: &Env, post: &Post) -> Result<Self, Wrong> {
         let socket = if kit.settings.is_local() { None } else { socket::place(env)? };
         // The lines tell the jobs who came, and the jobs end lines.
         let hears_who_came: Arc<OnceLock<Jobs>> = Arc::default();
@@ -138,7 +129,7 @@ impl Workspaces {
             Ok(())
         });
         let machines = socket.map(|socket| {
-            let jobs = Jobs::new(kit, &lines, &Tokens::new(kit, &lines), Arc::new(writes));
+            let jobs = Jobs::new(kit, &lines, &Tokens::new(kit, &lines), post);
             Machines { jobs: hears_who_came.get_or_init(|| jobs).clone(), socket }
         });
         Ok(Self { kit: Arc::clone(kit), lines, machines })

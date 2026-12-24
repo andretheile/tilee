@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -14,48 +15,71 @@ use tempfile::TempDir;
 use tilee_kit::live::Topic;
 use tilee_kit::settings::Env;
 use tilee_kit::{Answer, Clock, Everyone, Kit, Log, Time, Tuning, secrets};
-use tilee_rules::mails::{Mail, Report};
+use tilee_mail::Post;
+use tilee_net::{Net, Parts};
+use tilee_stand_ins::{Certificate, RELAY_PASSWORD, RELAY_USER, Received, RelayStandIn};
 use tilee_storage::Profile;
-use tilee_workspaces::{Arrived, Left, MovedToHub, Paired, Printed, Trusted, Workspaces, Writes};
+use tilee_workspaces::{Arrived, Left, MovedToHub, Paired, Printed, Trusted, Workspaces};
 use tokio::time::timeout;
 use tower_service::Service as _;
 
 /// A server with Anna and Ben, whose workspaces have the tokens `bw_anna` and `bw_ben`. Ben's is his own computer.
+///
+/// Its mails go to `anna@example.org` and so on, and those to whoever runs it to `ops@example.org`.
 pub struct Hub {
     pub kit: Arc<Kit>,
     pub workspaces: Workspaces,
     router: Router,
     news: Arc<Mutex<Vec<String>>>,
-    letters: Letters,
+    world: World,
+}
+
+/// What stays when a hub ends.
+struct World {
     data: TempDir,
+    relay: RelayStandIn,
+    certificate: Certificate,
+    /// How many mails were looked at.
+    read: AtomicUsize,
 }
 
 /// When it starts.
 pub const TIME: &str = "2026-06-01T12:00:00.000Z";
 
-/// What was written to people.
-#[derive(Clone, Default)]
-pub struct Letters(Arc<Mutex<Vec<String>>>);
-
-impl Writes for Letters {
-    fn to_person(&self, _: &Everyone<'_>, account: &str, mail: &Mail<'_>) -> Answer<()> {
-        self.0.lock().unwrap().push(format!("{} to {account}", mail.kind()));
-        Ok(())
+impl World {
+    async fn new() -> Self {
+        let certificate = Certificate::of(&["127.0.0.1"]);
+        let data = tempfile::tempdir().unwrap();
+        std::fs::write(data.path().join("password"), RELAY_PASSWORD).unwrap();
+        Self { relay: RelayStandIn::start(&certificate).await, certificate, data, read: AtomicUsize::new(0) }
     }
 
-    fn to_operators(&self, _: &Everyone<'_>, report: &Report<'_>) -> Answer<()> {
-        let Report::WorkspaceFailed { handle, code, message } = report else { panic!("{report:?}") };
-        self.0.lock().unwrap().push(format!("{} @{handle} {code}: {message}", report.kind()));
-        Ok(())
+    fn env(&self) -> Env {
+        let file = |name: &str| self.data.path().join(name).to_str().unwrap().to_owned();
+        [
+            ("MODE", "server"),
+            ("PUBLIC_ORIGIN", "https://tilee.example"),
+            ("DATA_DIR", self.data.path().to_str().unwrap()),
+            ("PROVISIONER_SOCKET", &file("hub.sock")),
+            ("MAIL_FROM", "Tilee <no-reply@example.org>"),
+            ("ADMIN_MAIL", "ops@example.org"),
+            ("SMTP_HOST", "127.0.0.1"),
+            ("SMTP_PORT", &self.relay.address.port().to_string()),
+            ("SMTP_USER", RELAY_USER),
+            ("SMTP_PASSWORD_FILE", &file("password")),
+        ]
+        .into_iter()
+        .collect()
     }
 }
 
 pub async fn hub() -> Hub {
-    let hub = Hub::open(tempfile::tempdir().unwrap(), TIME.parse().unwrap()).await;
+    let hub = Hub::open(World::new().await, TIME.parse().unwrap()).await;
     let (anna, ben) = (secrets::hash("bw_anna"), secrets::hash("bw_ben"));
     hub.sql(&format!(
         "INSERT INTO users (id, handle, name, password, created_at, workspace_mode) VALUES
            ('anna', 'anna', 'Anna', '', '{TIME}', 'provisioned'), ('ben', 'ben', 'Ben', '', '{TIME}', 'byo');
+         INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES ('anna', 'anna@example.org', 'anna@example.org', '{TIME}');
          INSERT INTO workspace_tokens (user_id, hash, created_at, own) VALUES ('anna', '{anna}', '{TIME}', 0), ('ben', '{ben}', '{TIME}', 1);"
     ))
     .await;
@@ -63,10 +87,8 @@ pub async fn hub() -> Hub {
 }
 
 impl Hub {
-    async fn open(data: TempDir, at: Time) -> Self {
-        let socket = data.path().join("hub.sock");
-        let env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", "https://tilee.example"), ("PROVISIONER_SOCKET", socket.to_str().unwrap())];
-        let env: Env = env.into_iter().collect();
+    async fn open(world: World, at: Time) -> Self {
+        let env = world.env();
         let clock = Clock::new();
         clock.set(Some(at));
         // No round comes by itself.
@@ -84,26 +106,26 @@ impl Hub {
         kit.on(move |Paired { account }: &Paired| paired(format!("{account} paired")));
         kit.on(move |Trusted { account }: &Trusted| trusted(format!("{account} trusted")));
         kit.on(move |MovedToHub { account, back }: &MovedToHub| moved(format!("{account} moved to the hub, {back:?}")));
-        let letters = Letters::default();
-        let workspaces = Workspaces::new(&kit, &env, letters.clone()).unwrap();
+        let net = Net::new(Parts { authorities: vec![world.certificate.pem()], ..Parts::default() }).unwrap();
+        let workspaces = Workspaces::new(&kit, &env, &Post::open(&kit, &env, &net).unwrap()).unwrap();
         // Its commands say what they were asked, and one of them a line for each account.
         let commands = async |args: Vec<String>| {
             let out = if args == ["workspaces"] { vec!["anna awake".to_owned(), "ben awake".to_owned(), "WORKSPACES 2".to_owned()] } else { vec![args.join(" ")] };
             Printed { code: 0, out, err: Vec::new() }
         };
         workspaces.listen(commands).await.unwrap();
-        Self { router: workspaces.routes().serve(&kit), kit, workspaces, news, letters, data }
+        Self { router: workspaces.routes().serve(&kit), kit, workspaces, news, world }
     }
 
     /// The same one after a restart.
     pub async fn again(self) -> Self {
         let now = self.kit.clock.now();
         self.kit.close().await;
-        Self::open(self.data, now).await
+        Self::open(self.world, now).await
     }
 
     pub fn socket(&self) -> PathBuf {
-        self.data.path().join("hub.sock")
+        self.world.data.path().join("hub.sock")
     }
 
     pub async fn sql(&self, sql: &str) {
@@ -132,9 +154,15 @@ impl Hub {
         std::mem::take(&mut self.news.lock().unwrap())
     }
 
-    pub async fn letters(&self) -> Vec<String> {
+    /// The mails that came since the last time: to whom, the subject, and the text in one line, without what
+    /// stands under every mail.
+    pub async fn mails(&self) -> Vec<[String; 3]> {
         self.ask(|_| ()).await;
-        std::mem::take(&mut self.letters.0.lock().unwrap())
+        self.kit.work.settled().await;
+        let mails = self.world.relay.mails();
+        let new = self.world.read.swap(mails.len(), Ordering::Relaxed);
+        let text = |mail: &Received| mail.text.split("This address").next().unwrap().split_whitespace().collect::<Vec<_>>().join(" ");
+        mails[new..].iter().map(|mail| [mail.to.clone(), mail.subject.clone(), text(mail)]).collect()
     }
 
     pub async fn status(&self, account: &'static str) -> Value {
@@ -212,4 +240,10 @@ pub fn ok() -> (u16, String) {
 
 pub fn refused(status: u16, code: &str) -> (u16, String) {
     (status, code.to_owned())
+}
+
+/// Workspaces of a hub that sends no mail, or why it does not start.
+pub fn without_mail(kit: &Arc<Kit>, env: &Env) -> Result<Workspaces, String> {
+    let post = Post::open(kit, env, &Net::new(Parts::default()).unwrap()).unwrap();
+    Workspaces::new(kit, env, &post).map_err(|wrong| wrong.to_string())
 }

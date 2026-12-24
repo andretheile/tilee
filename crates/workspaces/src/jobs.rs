@@ -27,12 +27,13 @@ use serde::Serialize;
 use serde_json::json;
 use tilee_kit::live::{Event, Line, Stream};
 use tilee_kit::{Answer, Everyone, Kit, Refusal, Time, secrets};
+use tilee_mail::Post;
 use tilee_rules::mails::{Mail, Report};
 use tilee_storage::{Profile, Text, WorkspaceMode};
 
 use crate::machines::{self, Inventory, Machines, Open, Placed};
 use crate::tokens::Tokens;
-use crate::{Lines, MovedToHub, SetupChanged, Writes, holds};
+use crate::{Lines, MovedToHub, SetupChanged, holds};
 
 /// How often it is looked whether something is due.
 const LOOKS: Duration = Duration::from_secs(5);
@@ -49,7 +50,7 @@ struct Inner {
     kit: Arc<Kit>,
     lines: Lines,
     tokens: Tokens,
-    writes: Arc<dyn Writes>,
+    post: Post,
     waits: Waits,
     /// Only used on the directory's thread, so that it changes in the same order as what is kept.
     memory: Mutex<Memory>,
@@ -286,10 +287,10 @@ impl SetupState {
 }
 
 impl Jobs {
-    pub fn new(kit: &Arc<Kit>, lines: &Lines, tokens: &Tokens, writes: Arc<dyn Writes>) -> Self {
+    pub fn new(kit: &Arc<Kit>, lines: &Lines, tokens: &Tokens, post: &Post) -> Self {
         let wait = |name, seconds| kit.tuning.wait(name, Duration::from_secs(seconds));
         let waits = Waits { sent: wait("job-sent", 2 * 60), accepted: wait("job-accepted", 10 * 60), connect: wait("job-connect", 3 * 60), again: wait("job-retry", 60) };
-        let inner = Inner { kit: Arc::clone(kit), lines: lines.clone(), tokens: tokens.clone(), writes, waits, memory: Mutex::default(), next: AtomicU64::new(0) };
+        let inner = Inner { kit: Arc::clone(kit), lines: lines.clone(), tokens: tokens.clone(), post: post.clone(), waits, memory: Mutex::default(), next: AtomicU64::new(0) };
         let jobs = Self(Arc::new(inner));
         jobs.later(|jobs, everyone| {
             jobs.at(everyone).memory.machines = Machines::read(everyone)?;
@@ -595,7 +596,7 @@ impl Now<'_> {
     /// A workspace could not be made, for good. Its person is told no more than that, and those who run the server all of it.
     fn not_made(&self, job: &Job, account: Option<&Profile>) -> Answer<()> {
         let [code, message] = [&job.code, &job.message].map(|text| text.as_deref().unwrap_or_default());
-        self.of.writes.to_operators(self.everyone, &Report::WorkspaceFailed { handle: &job.handle, code, message })?;
+        self.of.post.report(self.everyone, &Report::WorkspaceFailed { handle: &job.handle, code, message })?;
         let Some(account) = account else { return Ok(()) };
         if let Some(token) = &job.token {
             self.of.tokens.end(self.everyone, &account.id, token)?;
@@ -614,7 +615,7 @@ impl Now<'_> {
         let had_failed = jobs.iter().any(|other| other.id != job.id && other.state == State::Failed && other.ready_at.is_none());
         let was_long = jobs.first().is_some_and(|first| now >= first.created_at + LONG);
         if job.state == State::Done && (had_failed || was_long) {
-            self.of.writes.to_person(self.everyone, &account.id, &Mail::WorkspaceReady { origin: self.of.kit.settings.origin.as_str() })?;
+            self.of.post.tell(self.everyone, &account.id, &Mail::WorkspaceReady { origin: self.of.kit.settings.origin.as_str() })?;
         }
         Ok(())
     }

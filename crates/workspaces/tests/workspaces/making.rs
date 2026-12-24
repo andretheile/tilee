@@ -10,10 +10,9 @@ use hyper_util::rt::TokioIo;
 use serde_json::{Value, json};
 use tilee_kit::settings::Env;
 use tilee_kit::{Clock, Kit, Log, Tuning, secrets};
-use tilee_workspaces::Workspaces;
 use tokio::net::{UnixListener, UnixStream};
 
-use crate::hub::{Hub, Letters, Reader, TIME, answer, hub, ok, refused};
+use crate::hub::{Hub, Reader, TIME, answer, hub, ok, refused, without_mail};
 
 const JOBS: &str = "/api/provisioner/jobs";
 const INVENTORY: &str = "/api/provisioner/inventory";
@@ -124,6 +123,20 @@ fn failed(code: &str) -> Value {
     json!({ "done": true, "ok": false, "code": code, "message": format!("what went wrong: {code}") })
 }
 
+/// The mail to whoever runs the server, when a workspace could not be made.
+fn not_made(handle: &str, code: &str, message: &str) -> [String; 3] {
+    [
+        "ops@example.org".to_owned(),
+        format!("Tilee: the workspace of @{handle} could not be made"),
+        format!("{code} {message} Try again in Settings, Accounts, or on the server with provision {handle}."),
+    ]
+}
+
+/// The mail to Anna, who waited.
+fn is_ready() -> [String; 3] {
+    ["anna@example.org", "Your Tilee board is ready", "Your workspace on Tilee is ready now. Sign in at https://tilee.example to connect your AI and start."].map(str::to_owned)
+}
+
 impl Hub {
     async fn make(&self, account: &'static str) {
         self.change(account, |workspaces, everyone, account| workspaces.make(everyone, account)).await.unwrap();
@@ -181,7 +194,7 @@ async fn a_workspace_is_made_and_its_runner_comes() {
     assert_eq!((hub.is("anna").await, hub.news().await), ("starting".to_owned(), vec!["anna trusted".to_owned()]), "the provisioner makes no others than with separate users");
     let _runner = hub.connects(token, "").await.unwrap();
     assert_eq!((hub.is("anna").await, hub.news().await), ("ready".to_owned(), vec!["anna arrived for the first time".to_owned()]));
-    assert!(hub.letters().await.is_empty(), "nobody is written to when it goes as it should");
+    assert!(hub.mails().await.is_empty(), "nobody is written to when it goes as it should");
     assert_eq!(provisioner.reports(&job, well()).await, refused(409, "job_ended"));
 }
 
@@ -305,7 +318,7 @@ async fn what_a_provisioner_may_say_and_when() {
     let job = provisioner.job().await;
     let image = json!({ "done": true, "ok": false, "code": "image_missing", "message": "there is no \u{1b}[31mimage\u{202e}\n" });
     assert_eq!(provisioner.reports(&job, image).await, ok());
-    assert_eq!(hub.letters().await, ["workspace-failed @carl image_missing: there is no  [31mimage"], "without what a terminal would act on");
+    assert_eq!(hub.mails().await, [not_made("carl", "image_missing", "there is no [31mimage")], "without what a terminal would act on");
 }
 
 #[tokio::test]
@@ -337,9 +350,9 @@ async fn what_may_have_been_bad_luck_is_tried_once_more() {
     assert_eq!((&second["id"], second["token"] == first["token"]), (&first["id"], false));
     provisioner.accepts(&second).await;
     let runner = hub.connects(second["token"].as_str().unwrap(), "").await.unwrap();
-    assert!(hub.letters().await.is_empty());
+    assert!(hub.mails().await.is_empty());
     hub.passes(600).await;
-    assert_eq!(hub.letters().await, ["workspace-failed @anna timeout: the provisioner reported no end within 10 minutes after it accepted the job"]);
+    assert_eq!(hub.mails().await, [not_made("anna", "timeout", "the provisioner reported no end within 10 minutes after it accepted the job")]);
     assert!(runner.ends().await, "the token that it was made with ends");
     let setup = hub.setup("anna").await;
     let sentence = "Your workspace couldn't be set up. The person who runs Tilee has been told and will fix it.";
@@ -352,7 +365,7 @@ async fn what_may_have_been_bad_luck_is_tried_once_more() {
     let third = provisioner.does(well()).await;
     assert_eq!((&third["id"], again(&hub).await), (&json!(id), Err("not_failed".to_owned())));
     let _runner = hub.connects(third["token"].as_str().unwrap(), "").await.unwrap();
-    assert_eq!((hub.is("anna").await, hub.letters().await), ("ready".to_owned(), vec!["workspace-ready to anna".to_owned()]), "its person was told of the trouble");
+    assert_eq!((hub.is("anna").await, hub.mails().await), ("ready".to_owned(), vec![is_ready()]), "its person was told of the trouble");
 }
 
 #[tokio::test]
@@ -379,14 +392,14 @@ async fn a_runner_that_does_not_come() {
     hub.passes(60).await;
     let job = provisioner.does(well()).await;
     hub.passes(180).await;
-    assert_eq!(hub.letters().await, ["workspace-failed @anna no_connect: the workspace's runner did not connect within 3 minutes after it was made"]);
+    assert_eq!(hub.mails().await, [not_made("anna", "no_connect", "the workspace's runner did not connect within 3 minutes after it was made")]);
     assert_eq!(hub.connects(job["token"].as_str().unwrap(), "").await.err(), Some(401));
 
     // Then somebody makes it by hand.
     let token = secrets::hash("bw_by_hand");
     hub.sql(&format!("INSERT INTO workspace_tokens (user_id, hash, created_at, own) VALUES ('anna', '{token}', '{TIME}', 0)")).await;
     let _runner = hub.connects("bw_by_hand", "").await.unwrap();
-    assert_eq!((hub.is("anna").await, hub.letters().await.len()), ("ready".to_owned(), 0));
+    assert_eq!((hub.is("anna").await, hub.mails().await.len()), ("ready".to_owned(), 0));
 }
 
 #[tokio::test]
@@ -397,7 +410,7 @@ async fn a_person_waits_two_minutes_before_they_are_written_to() {
     let mut provisioner = Provisioner::at(&hub, "main").await;
     let job = provisioner.does(well()).await;
     let _runner = hub.connects(job["token"].as_str().unwrap(), "").await.unwrap();
-    assert_eq!(hub.letters().await, ["workspace-ready to anna"]);
+    assert_eq!(hub.mails().await, [is_ready()]);
 }
 
 #[tokio::test]
@@ -454,7 +467,7 @@ async fn a_machine_without_room_leaves_it_to_the_next() {
     assert_eq!((&second["id"], one.accepts(&first).await), (&first["id"], refused(404, "unknown_job")));
     assert_eq!(two.reports(&second, failed("memory_budget")).await, ok());
     assert_eq!((hub.is("anna").await, one.is_idle().await), ("failed".to_owned(), true));
-    assert_eq!(hub.letters().await, ["workspace-failed @anna memory_budget: what went wrong: memory_budget"]);
+    assert_eq!(hub.mails().await, [not_made("anna", "memory_budget", "what went wrong: memory_budget")]);
 }
 
 #[tokio::test]
@@ -580,8 +593,8 @@ async fn no_workspace_is_made_for_an_account_that_has_its_board_elsewhere() {
     hub.sql("UPDATE users SET workspace_mode = 'hub' WHERE id = 'anna'").await;
     let mut provisioner = Provisioner::at(&hub, "main").await;
     assert!(provisioner.is_idle().await);
-    let letters = hub.letters().await;
-    assert!(letters.len() == 1 && letters[0].starts_with("workspace-failed @anna not_needed: "), "{letters:?}");
+    let why = "the account is not managed (its board is on the hub, or it has a workspace of its own)";
+    assert_eq!(hub.mails().await, [not_made("anna", "not_needed", why)]);
 }
 
 #[tokio::test]
@@ -622,7 +635,7 @@ async fn the_socket_is_for_its_folders_group_and_goes_with_the_hub() {
         let env: Env =
             [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", "https://tilee.example"), ("PROVISIONER_SOCKET", path)].into_iter().collect();
         let kit = Kit::open(&env, Tuning::default(), Clock::new(), Log::new(Box::new(|_| ()))).unwrap();
-        let workspaces = Workspaces::new(&kit, &env, Letters::default()).map_err(|wrong| wrong.to_string())?;
+        let workspaces = without_mail(&kit, &env)?;
         workspaces.listen(async |_| unreachable!()).await.map_err(|wrong| wrong.to_string())
     };
     assert_eq!(listens(socket.to_str().unwrap()).await, Ok(()));

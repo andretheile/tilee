@@ -11,7 +11,7 @@ use tilee_rules::abilities::Ability;
 use tilee_workspaces::{Trigger, Unanswered, Workspaces};
 use tower_service::Service as _;
 
-use crate::hub::{Letters, Reader, TIME, hub, ok, refused};
+use crate::hub::{Reader, TIME, hub, ok, refused, without_mail};
 
 #[tokio::test]
 async fn a_workspace_is_there_while_its_runner_holds_its_line() {
@@ -221,7 +221,7 @@ async fn a_hub_without_accounts_has_no_workspaces() {
     let data = tempfile::tempdir().unwrap();
     let env: Env = [("DATA_DIR", data.path().to_str().unwrap())].into_iter().collect();
     let kit = Kit::open(&env, Tuning::default(), Clock::new(), Log::new(Box::new(|_| ()))).unwrap();
-    let mut router = Workspaces::new(&kit, &env, Letters::default()).unwrap().routes().serve(&kit);
+    let mut router = without_mail(&kit, &env).unwrap().routes().serve(&kit);
     let request = Request::get("/api/workspace/triggers").body(Body::empty()).unwrap();
     assert_eq!(router.call(request).await.unwrap().status(), 404);
 }
