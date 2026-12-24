@@ -160,9 +160,14 @@ mod tests {
         let ran = run(bash("sleep 60 & echo $!; wait"), "", Duration::from_millis(300), |_| ()).await.unwrap();
         assert_eq!(ran.ended, Ended::TooLate);
         let started = Pid::from_raw(ran.out.trim().parse().unwrap()).unwrap();
-        // Gone, or not yet waited for by whoever inherited it.
-        let state = std::fs::read_to_string(format!("/proc/{}/stat", started.as_raw_nonzero()));
-        assert!(state.is_err() || state.unwrap().contains(") Z "));
+        // Gone, or not yet waited for by whoever inherited it. It lets go of its output a moment before.
+        let runs = || std::fs::read_to_string(format!("/proc/{}/stat", started.as_raw_nonzero())).is_ok_and(|state| !state.contains(") Z "));
+        let ends = async {
+            while runs() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        timeout(TO_END, ends).await.unwrap();
     }
 
     #[tokio::test]

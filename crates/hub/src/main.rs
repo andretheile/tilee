@@ -1,14 +1,14 @@
-//! The program: `tilee-hub` runs the hub, and `tilee-hub admin <command>` does what an operator wants of it.
+//! The program: `tilee-hub` runs the hub, and `tilee-hub admin <command>` does what an operator wants of it. Whoever runs its
+//! image asks it `tilee-hub healthy` and `tilee-hub data-versions` ([`tilee_hub::image`]).
 
 use std::io::{self, Read as _};
 use std::process::{ExitCode, exit};
 use std::sync::Arc;
 use std::time::Duration;
 
-use tilee_hub::{Hub, NotStarted, Parts, admin};
+use tilee_hub::{Hub, NotStarted, Parts, admin, image};
 use tilee_kit::settings::Env;
 use tilee_kit::{Clock, Console, Log, Tuning};
-use tilee_net::Net;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::time::timeout;
 
@@ -37,13 +37,22 @@ impl Console for Terminal {
 async fn main() -> ExitCode {
     let env = Env::of_process();
     let words: Vec<String> = std::env::args().skip(1).collect();
-    match words.split_first() {
-        None => run(&env).await,
-        Some((first, command)) if first == "admin" => {
-            let net = Net::new(tilee_net::Parts::default()).expect("the authorities that everybody trusts are there");
-            admin(&env, command, Clock::new(), &net, Arc::new(Terminal)).await.into()
-        }
-        Some((other, _)) => {
+    let Some((first, command)) = words.split_first() else { return run(&env).await };
+    match first.as_str() {
+        "admin" => admin(&env, command, Clock::new(), tilee_net::Parts::default(), Arc::new(Terminal)).await.into(),
+        "healthy" if image::is_well(&env).await => ExitCode::SUCCESS,
+        "healthy" => ExitCode::FAILURE,
+        "data-versions" => match image::data_versions(&env) {
+            Ok(versions) => {
+                println!("{versions}");
+                ExitCode::SUCCESS
+            }
+            Err(wrong) => {
+                eprintln!("Configuration error: {wrong}");
+                ExitCode::FAILURE
+            }
+        },
+        other => {
             eprintln!("tilee-hub runs the hub, and `tilee-hub admin <command>` an operator's command; it does not know \"{other}\"");
             ExitCode::from(2)
         }

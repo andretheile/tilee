@@ -1,10 +1,10 @@
-// A server that misbehaves (evil.test and others, played by hub/test/server-by-hand.ts, which has none of Tilee's
+// A server that misbehaves (evil.test and others, played by e2e/api/support/server-by-hand.ts, which has none of Tilee's
 // code) against whole Tilee servers and the people in front of them: what it calls itself is text, what
 // it sends stays in its frame, what it may not do is refused in words a person understands. What it gets
 // by its messages alone is in hub/test/other-servers-rogue.test.ts.
 
 import type { Locator, Page } from '@playwright/test';
-import { makeKey, randomId, ServerByHand } from '../../hub/test/server-by-hand.ts';
+import { makeKey, randomId, ServerByHand } from '../api/support/server-by-hand.ts';
 import { expect, test, type Internet } from '../support/internet.ts';
 import { openNotices, tileMenuEntry } from '../support/menu.ts';
 import { boardFiles, pinned } from '../support/server.ts';
@@ -13,7 +13,7 @@ const COMES = { timeout: 15_000 };
 
 /** A server at `<name>.test`, and the paths it was asked for. */
 function rogue(internet: Internet, name: string): ServerByHand & { asked: string[] } {
-  const server = Object.assign(new ServerByHand(`${name}.test`, internet.net), { asked: [] as string[] });
+  const server = Object.assign(new ServerByHand(`${name}.test`, internet.ask), { asked: [] as string[] });
   internet.at(name, (request) => {
     server.asked.push(new URL(request.url).pathname);
     return server.stands(request);

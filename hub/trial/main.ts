@@ -27,7 +27,8 @@ https.request = ((options: https.RequestOptions, answered: (response: http.Incom
   options.lookup?.(options.hostname!, {}, (_, found) => (address = String(found)));
   const [host, port] = stands.get(`${address}:${options.port || 443}`)?.split(':') ?? [];
   if (!host) return httpsRequest(options, answered);
-  const there = { ...options, port: Number(port) };
+  const name = `${options.hostname ?? options.host}${options.port && Number(options.port) !== 443 ? `:${options.port}` : ''}`;
+  const there = { ...options, port: Number(port), headers: { host: name, ...(options.headers as http.OutgoingHttpHeaders) } };
   return httpsRequest(options.lookup ? { ...there, lookup: (_name, { all }, found) => (all ? found(null, [{ address: host, family: 4 }]) : found(null, host, 4)) } : { ...there, host }, answered);
 }) as typeof https.request;
 syncBuiltinESMExports();
@@ -208,9 +209,14 @@ const ROUNDS: Record<Round, (hub: Hub) => unknown> = {
   mail: ({ context }) => context.server!.mail?.tick(),
 };
 
-/** What the hub does in a later turn of its loop is done. */
-async function turns(): Promise<void> {
-  for (let i = 0; i < 3; i++) await asleep(0);
+/** What the hub does in later turns of its loop is done, with what it reads and writes for that, however long the disk takes. */
+async function turns({ context }: Hub): Promise<void> {
+  const until = performance.now() + 2000;
+  for (let quiet = 0; quiet < 3 && performance.now() < until; ) {
+    await asleep(0);
+    const reads = context.accountFiles.waiting > 0 || process.getActiveResourcesInfo().some((one) => one.startsWith('FSReq'));
+    quiet = reads ? 0 : quiet + 1;
+  }
 }
 
 /** What the hub changed of the accounts' records is in their files, where a test may look; what could not be kept is in the log. */
@@ -223,13 +229,14 @@ async function settled({ hub }: Running): Promise<void> {
   const { context } = hub;
   // What one part does may give another something to do.
   for (let i = 0; i < 2; i++) {
-    await turns();
+    await turns(hub);
     await context.server?.mail?.idle();
     await context.libraries.settled();
     await context.server?.proposals?.settled();
     await context.server?.deletions.settled();
+    await kept(hub);
   }
-  await turns();
+  await turns(hub);
   await kept(hub);
 }
 
@@ -282,7 +289,7 @@ async function start(env: Record<string, string>, settings: TrialSettings): Prom
 
 const MOVES = {
   async told({ hub, streams, log }: Running, { mark }: { mark: number }) {
-    await turns();
+    await turns(hub);
     for (const user of hub.context.bus.users()) await hub.context.bus.settled(user);
     const event = { event: 'trial', data: mark };
     for (const stream of streams) stream.send(event);

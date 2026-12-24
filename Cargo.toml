@@ -36,6 +36,7 @@ tilee-apps = { path = "crates/apps" }
 tilee-boards = { path = "crates/boards" }
 tilee-channels = { path = "crates/channels" }
 tilee-chat = { path = "crates/chat" }
+tilee-check = { path = "crates/check" }
 tilee-clock = { path = "crates/clock" }
 tilee-day = { path = "crates/day" }
 tilee-disk = { path = "crates/disk" }
@@ -61,6 +62,7 @@ tilee-workbench = { path = "crates/workbench" }
 tilee-workspaces = { path = "crates/workspaces" }
 tokio = "1"
 url = "2"
+webpki-roots = "1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -127,7 +127,7 @@ const TWO: fn() -> Value = || json!({ "wishes": [{ "id": "a", "text": "a boat" }
 async fn what_one_account_has_is_put_into_another() {
     let world = World::new().await;
     let read = archive().read(fields(TWO())).unwrap();
-    let how = |account: &str| How::new(account.into(), true, With::default(), None, Time(0));
+    let how = |account: &str| How::new(&world.kit, account.into(), true, With::default(), None);
     let told = read.clone().put(&world.kit, how("1")).await.unwrap();
     let wishes = world.wishes("1").await;
     assert_eq!(wishes.iter().map(|wish| wish.text.as_str()).collect::<Vec<_>>().len(), 2);
@@ -149,7 +149,7 @@ async fn what_one_account_has_is_put_into_another() {
 async fn what_was_replaced_is_known_between_the_accounts() {
     let world = World::new().await;
     let read = archive().read(fields(TWO())).unwrap();
-    let put = || read.clone().put(&world.kit, How::new("1".into(), true, With::default(), None, Time(0)));
+    let put = || read.clone().put(&world.kit, How::new(&world.kit, "1".into(), true, With::default(), None));
     let gone =
         || world.kit.look_at_all(|everyone| Ok(everyone.db().query_one("SELECT group_concat(wish, ', ' ORDER BY wish) FROM gone", [], |row| row.get::<_, Option<String>>(0))?));
     put().await.unwrap();
@@ -164,7 +164,7 @@ async fn what_was_replaced_is_known_between_the_accounts() {
 async fn it_is_put_in_whole_or_not_at_all() {
     let world = World::new().await;
     let read = archive().read(fields(json!({ "wishes": [{ "id": "a", "text": "a boat" }], "card": null, "first": null }))).unwrap();
-    let how = How::new("1".into(), false, With::default(), None, Time(0));
+    let how = How::new(&world.kit, "1".into(), false, With::default(), None);
     let judged = read.clone();
     let (says, how) = world.kit.look_at_all(move |everyone| Ok((judged.says(everyone, &how)?, how))).await.unwrap();
     assert_eq!(says.left_out[0].text, "the card is left out");

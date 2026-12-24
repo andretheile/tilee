@@ -27,7 +27,7 @@ use tilee_hub::{Hub, Parts, admin};
 use tilee_kit::live::Event;
 use tilee_kit::settings::Env;
 use tilee_kit::{Clock, Console, Log, Refusal, Time, Tuning};
-use tilee_net::{Lookup, Net};
+use tilee_net::Lookup;
 use tokio::net::UnixListener;
 
 /// Something the test is told, with the status that says of what kind it is.
@@ -213,8 +213,8 @@ async fn command(State(trial): State<Arc<Trial>>, Json(Given { env, args, input,
     let env: Env = env.into_iter().collect();
     let said = Arc::new(Said { input: input.into_bytes(), ..Said::default() });
     let console: Arc<dyn Console> = Arc::<Said>::clone(&said);
-    let net = Net::new(settings.into_parts(trial.clock.clone(), &Lines::default()).net).map_err(|error| Refused::wrong(error.to_string()))?;
-    let code = admin(&env, &args, trial.clock.clone(), &net, console).await;
+    let net = settings.into_parts(trial.clock.clone(), &Lines::default()).net;
+    let code = admin(&env, &args, trial.clock.clone(), net, console).await;
     Ok(Json(json!({ "code": code, "out": said.out.take(), "err": said.err.take() })))
 }
 

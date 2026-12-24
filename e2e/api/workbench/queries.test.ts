@@ -123,6 +123,15 @@ describe('a question', () => {
     expect(database.asked()).toHaveLength(2);
   });
 
+  test('is asked again once there is a database, which was not there before', async () => {
+    const ask = () => own('weeks', ['2026-11-01']);
+    const none = { columns: [], rows: [], more: false };
+    await reportUsage(world, 'alice', { database: 0, databasePresent: false });
+    expect((await database.answers(ask, none)).body).toMatchObject({ ...none, stale: false });
+    await reportUsage(world, 'alice', { databasePresent: true });
+    expect((await database.answers(ask)).body).toMatchObject(ROWS);
+  });
+
   test('waits for its turn: four run at once, sixteen wait, and more are refused at once', async () => {
     const running = Array.from({ length: 4 }, (_, i) => own('one', [i]));
     await expect.poll(() => database.asked().length).toBe(4);
