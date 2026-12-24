@@ -315,7 +315,7 @@ impl Next {
     /// that they were asked about, if they were.
     fn is_agreed(&self, Yes { agreed, playbook_base, .. }: &Yes, reader: &Reader) -> Result<Option<bool>, NotYet> {
         if agreed.hash.as_deref() != Some(&*self.facts.hash) {
-            return Err(NotYet::Changed("what this tile was taken from changed since the update was shown; show it again"));
+            return Err(NotYet::Changed("what this tile was taken from changed since the update was shown; show it again".into()));
         }
         if self.copy.has_script() && self.whole.is_a_strangers(&reader.account) && agreed.script.is_none() {
             let why = "this version brings a script by someone else; show it, and update with \"script\": \"seen\"";
@@ -324,7 +324,7 @@ impl Next {
         if let Some(SetsUp { view, .. }) = &self.project
             && agreed.project.as_deref() != Some(&*view.digest)
         {
-            return Err(NotYet::Changed("the project this version sets up is not the one shown; show the update again"));
+            return Err(NotYet::Changed("the project this version sets up is not the one shown; show the update again".into()));
         }
         let Some(playbook) = &self.playbook else { return Ok(None) };
         let follows = playbook.sha.as_ref().filter(|_| playbook.asked).map(|sha| agreed.follows(sha)).transpose()?.flatten();

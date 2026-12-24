@@ -6,6 +6,7 @@
 //!
 //! An account takes one thing at a time, and so many in an hour: what waits for a workspace is in memory.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -48,7 +49,7 @@ pub enum Seen {
 
 /// Whether the assistant is to follow the instructions that come with a tile.
 #[derive(Debug, PartialEq, Eq, Deserialize)]
-#[serde(untagged)]
+#[serde(untagged, expecting = "playbook is the SHA-256 of the instructions shown, or \"no\"")]
 pub enum Follows {
     /// These, which the person read.
     These(Sha256),
@@ -64,7 +65,7 @@ pub enum No {
 /// Why nothing is taken yet.
 pub enum NotYet {
     /// It is not what the person was shown, so they are shown it anew.
-    Changed(&'static str),
+    Changed(Cow<'static, str>),
     Refused(Refusal),
 }
 
@@ -107,7 +108,7 @@ impl Agreed {
             None => Ok(None),
             Some(Follows::Not(_)) => Ok(Some(false)),
             Some(Follows::These(these)) if **these == *sha256 => Ok(Some(true)),
-            Some(Follows::These(_)) => Err(NotYet::Changed("the instructions for the assistant are not the ones shown; show them again before it is taken")),
+            Some(Follows::These(_)) => Err(NotYet::Changed("the instructions for the assistant are not the ones shown; show them again before it is taken".into())),
         }
     }
 }
@@ -160,7 +161,7 @@ impl Whole {
         if let Some(project) = self.project.as_ref().map(|project| project.to(reader.language)) {
             match &agreed.project {
                 Some(yes) if **yes == *project.yes() => {}
-                Some(_) => return Err(NotYet::Changed("the project this tile sets up is not the one shown; show it again before it is taken")),
+                Some(_) => return Err(NotYet::Changed("the project this tile sets up is not the one shown; show it again before it is taken".into())),
                 None => {
                     let show = "show what will be installed and reached, and take it with \"project\": the digest of the project shown";
                     return refuse("project_not_seen", format!("this {this} goes with a project of packages; {show}"));
@@ -182,7 +183,7 @@ impl Whole {
         // A gallery may change files and keep the version, and the script that was read has to be the one that runs.
         let is_named = agreed.hash.as_ref().map(|hash| **hash == *tile.hash());
         if is_named == Some(false) || (is_named.is_none() && tile.has_script() && matches!(self.entry.of, Of::Gallery(..))) {
-            return Err(NotYet::Changed("the files of the entry are not the ones shown; show it again before it is taken"));
+            return Err(NotYet::Changed("the files of the entry are not the ones shown; show it again before it is taken".into()));
         }
         Ok(follows)
     }
@@ -201,7 +202,7 @@ impl Library {
         let is_agreed = if version == whole.entry.facts.version {
             whole.is_agreed(agreed, &tile, reader, is_on_hub)
         } else {
-            Err(NotYet::Changed("the entry is at another version now; show it again before it is taken"))
+            Err(NotYet::Changed(format!("the entry is at version {} now; show it again before it is taken", whole.entry.facts.version).into()))
         };
         let follows = match is_agreed {
             Ok(follows) => follows,
@@ -262,7 +263,7 @@ impl Library {
     pub(super) async fn begins(self: &Arc<Self>, caller: &Caller, whole: &Whole, is_on_hub: bool) -> Answer<Turn> {
         let account = &caller.account;
         if !self.takes.0.lock().unwrap_or_else(PoisonError::into_inner).insert(Arc::clone(account)) {
-            return Err(Refusal::conflict("take_pending", "a take of this account is still on its way; wait for its answer"));
+            return Err(Refusal::conflict("take_pending", "a take or an update of this account is still on its way to the workspace; wait for its answer"));
         }
         let turn = Turn { library: Arc::clone(self), account: Arc::clone(account) };
         let of = Arc::clone(account);
@@ -316,7 +317,7 @@ pub fn unknown_entry() -> Refusal {
     Refusal::missing("unknown_entry", "there is no such entry in the library")
 }
 
-pub fn changed(why: &'static str) -> Refusal {
+pub fn changed(why: Cow<'static, str>) -> Refusal {
     Refusal::conflict("changed", why)
 }
 
@@ -324,6 +325,6 @@ pub fn needs_workspace(why: &'static str) -> Refusal {
     Refusal::conflict("needs_workspace", why)
 }
 
-fn refused(why: impl Into<std::borrow::Cow<'static, str>>) -> Refusal {
+fn refused(why: impl Into<Cow<'static, str>>) -> Refusal {
     Refusal::new(StatusCode::UNPROCESSABLE_ENTITY, "entry_refused", why)
 }
