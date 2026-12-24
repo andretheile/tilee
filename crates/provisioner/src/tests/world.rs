@@ -258,19 +258,24 @@ impl Docker {
         self.change(|machine| machine["faults"][name] = value);
     }
 
+    /// Whole at once: a call that is made meanwhile must not read half of it.
+    fn says(&self, name: &str, call: &str) {
+        tilee_disk::replace(&self.folder.join(name), call.as_bytes()).unwrap();
+    }
+
     /// Every call that begins with these words fails.
     pub fn fails(&self, call: &str) {
-        std::fs::write(self.folder.join("fails"), call).unwrap();
+        self.says("fails", call);
     }
 
     /// Every call that begins with these words waits until it is let go.
     pub fn holds(&self, call: &str) {
-        std::fs::write(self.folder.join("holds"), call).unwrap();
+        self.says("holds", call);
     }
 
     /// The same, but only once a call that begins with the first words was made.
     pub fn holds_after(&self, first: &str, call: &str) {
-        std::fs::write(self.folder.join("after"), first).unwrap();
+        self.says("after", first);
         self.holds(call);
     }
 

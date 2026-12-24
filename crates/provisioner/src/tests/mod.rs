@@ -637,7 +637,7 @@ async fn the_token_is_kept_by_a_command_and_the_hubs_own_commands_go_through_her
     world.hub.knows().refuses.insert("/api/provisioner/admin", 404);
     let ended = world.runs("hub-admin busy ann").await;
     assert_eq!((ended.code, &*ended.err), (1, "board-provisioner hub-admin: the hub gave no answer to this; is it the same version?"));
-    std::fs::write(world.token_file(), "nonsense").unwrap();
+    tilee_disk::replace(&world.token_file(), b"nonsense").unwrap();
     let ended = world.runs("token-check").await;
     let expected = format!("board-provisioner token-check: the token file {} does not hold a provisioner token (bp_ and 43 url-safe characters)", world.token_file().display());
     assert_eq!((ended.code, ended.err), (1, expected));

@@ -8,8 +8,11 @@ const path = require('node:path');
 const folder = path.dirname(process.argv[1]);
 const call = process.argv.slice(2).join(' ');
 const isMeantBy = (name) => {
-  const file = path.join(folder, name);
-  return fs.existsSync(file) && call.startsWith(fs.readFileSync(file, 'utf8'));
+  try {
+    return call.startsWith(fs.readFileSync(path.join(folder, name), 'utf8'));
+  } catch {
+    return false;
+  }
 };
 
 if (isMeantBy('fails')) {

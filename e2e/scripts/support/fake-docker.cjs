@@ -47,24 +47,42 @@ function sleep(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+// The lock is a link that names the process which has it, so that a call that was killed keeps it from nobody.
 let locked = false;
 function lock() {
   for (let i = 0; i < 2000; i++) {
-    try {
-      fs.mkdirSync(LOCK);
+    if (takes(LOCK)) {
       locked = true;
       return;
-    } catch {
-      try {
-        if (Date.now() - fs.statSync(LOCK).mtimeMs > 15000) fs.rmSync(LOCK, { recursive: true, force: true });
-      } catch {}
-      sleep(5);
     }
+    // One call at a time looks after a lock that was left, so that none removes the next one's.
+    const look = `${LOCK}.look`;
+    if (takes(look)) {
+      if (isLeft(LOCK)) fs.rmSync(LOCK, { force: true });
+      fs.rmSync(look, { force: true });
+    }
+    sleep(5);
   }
   throw new Error('fake docker: no lock');
 }
+function takes(link) {
+  try {
+    fs.symlinkSync(String(process.pid), link);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function isLeft(link) {
+  try {
+    process.kill(Number(fs.readlinkSync(link)), 0);
+    return false;
+  } catch (error) {
+    return error.code === 'ESRCH';
+  }
+}
 function unlock() {
-  if (locked) fs.rmSync(LOCK, { recursive: true, force: true });
+  if (locked) fs.rmSync(LOCK, { force: true });
   locked = false;
 }
 
