@@ -27,6 +27,7 @@ impl Shards {
             uses: 0,
             empty: None,
             due: HashMap::new(),
+            running: HashSet::new(),
             gone: HashSet::new(),
         };
         Self((0..threads).map(|_| Worker::start(shard(), |shard| shard.open.clear())).collect())
@@ -49,10 +50,20 @@ impl Shards {
     /// The records of this kind that are to be looked at by then, each with its account, of all accounts whose
     /// file was read before.
     pub fn due(&self, kind: &str, until: Time) -> Result<Vec<(String, Due)>> {
+        let kind = kind.to_owned();
+        self.each(move |shard| shard.due(&kind, until))
+    }
+
+    /// The accounts with a run that waits or goes, of all whose file was read before.
+    pub fn running(&self) -> Result<Vec<String>> {
+        self.each(|shard| shard.running.iter().cloned().collect())
+    }
+
+    /// Asks every thread, and waits for what they know together.
+    fn each<T: Send + 'static>(&self, known: impl Fn(&Shard) -> Vec<T> + Clone + Send + 'static) -> Result<Vec<T>> {
         let answers = self.0.iter().map(|worker| {
-            let (done, answer) = mpsc::channel();
-            let kind = kind.to_owned();
-            worker.give(move |shard| _ = done.send(shard.due(&kind, until)));
+            let ((done, answer), known) = (mpsc::channel(), known.clone());
+            worker.give(move |shard| _ = done.send(known(shard)));
             answer
         });
         let answers: Vec<_> = answers.collect();
@@ -91,6 +102,8 @@ pub struct Shard {
     empty: Option<File>,
     /// The records that are to be looked at, of each account that has some, as of the last look at its file.
     due: HashMap<String, Vec<Due>>,
+    /// The accounts with a run that waits or goes, as of the last look at their files.
+    running: HashSet<String>,
     /// The accounts that were deleted. Their ids are never given again.
     gone: HashSet<String>,
 }
@@ -105,7 +118,7 @@ impl Shard {
             self.forget(&id)?;
             return said(());
         }
-        let records = matches!(question, Question::Records(_));
+        let (records, chat) = (matches!(question, Question::Records(_)), matches!(question, Question::Chat(_)));
         let options = self.options.clone();
         let nowhere;
         let file = if stands && (question.writes() || self.has(&id)) {
@@ -121,6 +134,9 @@ impl Shard {
         if records {
             let due = if stands { account.due()? } else { Vec::new() };
             self.keep_due(id, due);
+        } else if chat {
+            let runs = stands && account.runs_any()?;
+            self.keep_running(&id, runs);
         }
         Ok(answer)
     }
@@ -134,11 +150,12 @@ impl Shard {
         let file = if self.has(id) { self.file(id)? } else { self.empty()? };
         let account = Account { id, file, now, options: &options };
         let found = work(&account)?;
-        // Another process may have brought records, or taken some away.
+        // Another process may have brought records and runs, or taken some away.
         if account.file.was_changed_by_others()?
-            && let Ok(due) = account.due()
+            && let (Ok(due), Ok(runs)) = (account.due(), account.runs_any())
         {
             self.keep_due(id.to_owned(), due);
+            self.keep_running(id, runs);
         }
         Ok(found)
     }
@@ -162,9 +179,13 @@ impl Shard {
         let made = file.whole(|| work(&own))?;
         // The change is kept, whatever comes of this.
         let due = (own.records_changed.get() && !gone).then(|| own.due().ok()).flatten();
+        let runs = if gone { None } else { own.runs_any().ok() };
         own.after.happen();
         if let Some(due) = due {
             self.keep_due(id.to_owned(), due);
+        }
+        if let Some(runs) = runs {
+            self.keep_running(id, runs);
         }
         Ok(made)
     }
@@ -174,6 +195,14 @@ impl Shard {
             self.due.remove(&id);
         } else {
             self.due.insert(id, due);
+        }
+    }
+
+    fn keep_running(&mut self, id: &str, runs: bool) {
+        if !runs {
+            self.running.remove(id);
+        } else if !self.running.contains(id) {
+            self.running.insert(id.to_owned());
         }
     }
 
@@ -197,8 +226,9 @@ impl Shard {
             },
         };
         let account = Account { id, file, now, options: &self.options };
-        let (done, due) = (work(&account)?, account.due()?);
+        let (done, due, runs) = (work(&account)?, account.due()?, account.runs_any()?);
         self.keep_due(id.to_owned(), due);
+        self.keep_running(id, runs);
         Ok(Some(done))
     }
 
@@ -245,6 +275,7 @@ impl Shard {
     fn forget(&mut self, id: &str) -> Result<()> {
         self.open.remove(id);
         self.due.remove(id);
+        self.running.remove(id);
         for beside in ["", "-wal", "-shm", "-journal"] {
             let path = self.path(id).with_file_name(format!("{FILE}{beside}"));
             match fs::remove_file(path) {

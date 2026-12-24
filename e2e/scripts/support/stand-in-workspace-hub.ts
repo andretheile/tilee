@@ -1,7 +1,7 @@
 // The hub of the real-Docker test of workspace networks and updates (workspaces-docker.test.ts), as a program in
 // a container that the scripts attach to every workspace network as `hub`: the runner's paths on TCP
 // 4400 for the workspaces the scripts make (runner/test/mock-hub.ts), and on TCP 4499 what the test
-// and the stand-in admin CLI in the same container ask (the test writes that CLI as hub/dist/admin.js):
+// and the stand-in admin CLI in the same container ask (the test writes that CLI as tilee-hub):
 //
 //   POST /control/token/<handle>             -> { token }  a new workspace token; the earlier one stops working
 //   GET  /control/state/<handle>             -> { online, connections, agentReports }
@@ -37,7 +37,7 @@ const server = http.createServer(async (req, res) => {
   let text = '';
   for await (const chunk of req) text += chunk;
   if (req.url === '/control/workspaces') {
-    // As hub/src/admin-commands.ts prints `workspaces`.
+    // As the hub prints `workspaces`.
     const lines = [...sleeping].sort(([a], [b]) => (a < b ? -1 : 1)).map(([handle, state]) => `${handle.padEnd(20)} ${state.padEnd(15)} since 2026-11-28 12:00:00Z  never woken; 0 wakes in the last day`);
     return reply(res, 200, { lines });
   }
@@ -66,7 +66,7 @@ const server = http.createServer(async (req, res) => {
     return reply(res, 200, { answer: 'awake' });
   }
   if (what === 'agents') {
-    // As hub/src/busy.ts's agentLines.
+    // As the hub prints `agents`.
     const lines = [`reported ${user.agentsReportedAt ?? 'never'}`];
     for (const agent of AGENTS) {
       const state = user.agents?.[agent];

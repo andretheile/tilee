@@ -67,6 +67,8 @@ const MATCHES = [
 const store = async (widget: string, data: unknown, as = 'alice') => expect((await world.api('PUT', `/api/data/${widget}`, { as, body: data })).status).toBe(200);
 /** The time the hub gathers changes in passes, and it looks. */
 const settle = async (ms = GATHER) => {
+  // Changes that are still on their way count from the time before.
+  await world.settled();
   clock = await world.pass(ms);
   await world.round('fits');
 };
@@ -103,8 +105,8 @@ async function lookedAt(work: () => Promise<unknown>): Promise<string[]> {
   const file = world.file('alice');
   for (const { id } of file.records('fit-rule')) file.patchRecord('fit-rule', id, { result: { can: true, looked: 77_777, count: 0, unread: 0, gaps: [] } });
   await work();
-  // The server writes what it found by the way; once it answers what it keeps of alice, that is done.
-  expect((await world.api('GET', '/api/routines', { as: 'alice' })).status).toBe(200);
+  // The server writes what it found by the way.
+  await world.settled();
   return file.records('fit-rule').flatMap(({ rule, result }) => (result?.looked === 77_777 ? [] : [rule.say]));
 }
 

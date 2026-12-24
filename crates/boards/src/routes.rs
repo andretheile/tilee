@@ -12,20 +12,23 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Stream, Topic};
-use tilee_kit::{Answer, By, Caller, Refusal, Routes, Sent, Time, Who};
-use tilee_rules::board::{Entry, layout_from_page, order_from_page};
+use tilee_kit::{Answer, By, Caller, Everyone, Refusal, Routes, Run, Sent, Time, Who};
+use tilee_rules::board::{Entry, TileRef, layout_from_page, order_from_page};
 use tilee_rules::json;
 use tilee_rules::manifest::Reach;
 use tilee_rules::names::TileName;
 use tilee_rules::problems::{Level, Problem};
 use tilee_rules::theme::Theme;
 use tilee_storage::sharing::Told;
-use tilee_workspaces::Status;
+use tilee_storage::tiles::ProposalAnswer;
+use tilee_workspaces::{Pairing, Status};
 
 use crate::commits::{self, Commits};
-use crate::contents::{Attempt, Base, Held, Writer, unknown_tile};
+use crate::contents::{Attempt, Base, Held, Writer, Written, not_shared, unknown_tile};
+use crate::earlier::History;
 use crate::edit::Edit;
 use crate::faults::Fault;
+use crate::handover::HandOverStands;
 use crate::past::{Past, TilePast};
 use crate::shown::{Fields, To};
 use crate::upload::{self, Upload, is_commit};
@@ -36,6 +39,7 @@ const STREAMS: usize = 12;
 const FAULT_MOST: usize = 64 * 1024;
 const EDIT_MOST: usize = 64 * 1024;
 const RESTORE_MOST: usize = 16 * 1024;
+const ANSWER_MOST: usize = 1024;
 
 type Asked = Query<HashMap<String, String>>;
 
@@ -46,7 +50,10 @@ pub(crate) fn routes(boards: &Boards) -> Routes {
         .at("/api/data/{tile}", Who::PERSON | Who::WORKSPACE | Who::CONNECTOR | Who::READING_APP | Who::WRITING_APP, get(data).put(put_data).with_state(on()))
         .at("/api/check", Who::PERSON | Who::WORKSPACE, get(check).with_state(on()))
         .at("/api/events", Who::PERSON, get(events).with_state(on()))
-        .at("/api/widget-errors", Who::PERSON, post(fault).with_state(on()));
+        .at("/api/widget-errors", Who::PERSON, post(fault).with_state(on()))
+        .at("/api/widgets/{tile}/contents", Who::PERSON, get(earlier).delete(forget_earlier).with_state(on()))
+        .at("/api/widgets/{tile}/contents/undo", Who::PERSON, post(undo).with_state(on()))
+        .at("/api/widgets/{tile}/contents/{id}/restore", Who::PERSON, post(put_back).with_state(on()));
     if boards.0.kit.settings.is_local() {
         // Its board is a folder, which is changed there.
         return routes;
@@ -56,9 +63,16 @@ pub(crate) fn routes(boards: &Boards) -> Routes {
         .at("/api/theme", Who::PERSON, put(put_theme).with_state(on()))
         .at("/api/widgets/{tile}", Who::PERSON, delete(remove).with_state(on()))
         .at("/api/history", Who::PERSON, get(history).with_state(on()))
+        .at("/api/me/workspace", Who::PERSON, get(pairing).with_state(on()))
         .at("/api/history/restore", Who::PERSON, post(restore).with_state(on()))
         .at("/api/widgets/{tile}/history", Who::PERSON, get(tile_history).with_state(on()))
         .at("/api/widgets/{tile}/history/restore", Who::PERSON, post(restore_tile).with_state(on()))
+        .at("/api/workspace/runs/{run}/undo", Who::WORKSPACE, post(undo_last).with_state(on()))
+        .at("/api/proposed", Who::PERSON, get(proposed).with_state(on()))
+        .at("/api/proposed/{id}", Who::PERSON, get(proposal).with_state(on()))
+        .at("/api/proposed/{id}/take", Who::PERSON, post(take_over).with_state(on()))
+        .at("/api/proposed/{id}/undo", Who::PERSON, post(undo_proposal).with_state(on()))
+        .at("/api/proposed/{id}/close", Who::PERSON, post(close).with_state(on()))
         .at("/api/me/workspace/left", Who::PERSON, get(left).with_state(on()))
         .at("/api/workspace/handover", Who::WORKSPACE, get(handover).with_state(on()))
         .at("/api/workspace/snapshot/{view}", Who::WORKSPACE, put(snapshot).with_state(on()))
@@ -143,8 +157,140 @@ async fn put_data(State(boards): State<Boards>, caller: Caller, Path(name): Path
     let data = boards.sent(&caller, sent).await?;
     let writer = Writer::of(&caller);
     let writer = if asked.get("looked").is_some_and(|looked| looked == "1") { writer.looking() } else { writer };
-    let written = boards.write(&writer, &tile, base, data).await?;
-    Ok(Json(Stored { updated_at: written.updated_at, by: written.writer.told.clone() }))
+    Ok(Json(Stored::of(&*boards.write(&writer, &tile, base, data).await?)))
+}
+
+impl Stored {
+    fn of(written: &Written) -> Self {
+        Self { updated_at: written.updated_at, by: written.writer.told.clone() }
+    }
+}
+
+async fn earlier(State(boards): State<Boards>, caller: Caller, Path(name): Path<String>) -> Answer<Json<History>> {
+    Ok(Json(boards.history_of(&boards.own(&caller.account, &name).await?).await?))
+}
+
+async fn forget_earlier(State(boards): State<Boards>, caller: Caller, Path(name): Path<String>) -> Answer<Json<Value>> {
+    let tile = boards.own(&caller.account, &name).await?;
+    Ok(Json(json!({ "deleted": boards.forget_earlier(&tile).await? })))
+}
+
+async fn put_back(State(boards): State<Boards>, caller: Caller, Path((name, id)): Path<(String, String)>, sent: Sent) -> Answer<Json<Stored>> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct Asked {
+        /// The version of the contents that the person looks at.
+        base: Time,
+        #[serde(default)]
+        other_version: bool,
+    }
+    let tile = boards.own(&caller.account, &name).await?;
+    let Asked { base, other_version } = sent.json(RESTORE_MOST).await?;
+    Ok(Json(Stored::of(&*boards.put_back(&Writer::of(&caller), &tile, number(&id), base, other_version).await?)))
+}
+
+async fn undo(State(boards): State<Boards>, caller: Caller, Path(name): Path<String>, sent: Sent) -> Answer<Json<Stored>> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct Asked {
+        run: String,
+        #[serde(default)]
+        other_version: bool,
+    }
+    let tile = boards.own(&caller.account, &name).await?;
+    let Asked { run, other_version } = sent.json(RESTORE_MOST).await?;
+    Ok(Json(Stored::of(&*boards.undo(&Writer::of(&caller), &tile, &run, other_version).await?)))
+}
+
+/// "Undo that", said to the assistant in a chat.
+async fn undo_last(State(boards): State<Boards>, caller: Caller, Path(run): Path<String>, sent: Sent) -> Answer<Json<Stored>> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Asked {
+        widget: String,
+    }
+    let By::Run(Run { id, .. }) = &caller.by else {
+        return Err(Refusal::forbidden("run_token_required", "this undo is for the run of an assistant in a chat, with its run token"));
+    };
+    if **id != *run {
+        return Err(Refusal::missing("unknown_run", "there is no such run"));
+    }
+    boards.count(&caller)?;
+    let Asked { widget } = sent.json(RESTORE_MOST).await?;
+    let name = TileRef::try_from(&*widget).map_err(|_| Refusal::invalid("invalid_widget_name", "widget is the name of a tile, or @owner/name"))?;
+    let tile = boards.meant(&caller.account, &name).await?.ok_or_else(not_shared)?;
+    Ok(Json(Stored::of(&*boards.undo_last(&Writer::of(&caller), &tile).await?)))
+}
+
+/// What is asked for by a number that the page was given. No other text is one of something that is kept.
+fn number(id: &str) -> i64 {
+    id.parse().unwrap_or_default()
+}
+
+async fn proposed(State(boards): State<Boards>, caller: Caller) -> Answer<Json<Value>> {
+    all_proposed(&boards, &caller).await
+}
+
+async fn all_proposed(boards: &Boards, caller: &Caller) -> Answer<Json<Value>> {
+    Ok(Json(json!({ "proposed": boards.proposed(&caller.account).await? })))
+}
+
+async fn proposal(State(boards): State<Boards>, caller: Caller, Path(id): Path<String>) -> Answer<Json<Value>> {
+    let (proposed, data) = boards.proposal(&caller.account, number(&id)).await?;
+    Ok(Json(json!({ "proposed": proposed, "data": data.value() })))
+}
+
+async fn take_over(State(boards): State<Boards>, caller: Caller, Path(id): Path<String>) -> Answer<Json<Value>> {
+    boards.take_over(&caller, number(&id)).await?;
+    all_proposed(&boards, &caller).await
+}
+
+async fn undo_proposal(State(boards): State<Boards>, caller: Caller, Path(id): Path<String>, sent: Sent) -> Answer<Json<Value>> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct Asked {
+        #[serde(default)]
+        other_version: bool,
+    }
+    let Asked { other_version } = sent.json(ANSWER_MOST).await?;
+    boards.undo_proposal(&caller, number(&id), other_version).await?;
+    all_proposed(&boards, &caller).await
+}
+
+async fn close(State(boards): State<Boards>, caller: Caller, Path(id): Path<String>, sent: Sent) -> Answer<Json<Value>> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "lowercase")]
+    enum No {
+        No,
+        Again,
+    }
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Asked {
+        answer: No,
+    }
+    let Asked { answer } = sent.json(ANSWER_MOST).await?;
+    let answer = match answer {
+        No::No => ProposalAnswer::No,
+        No::Again => ProposalAnswer::Again,
+    };
+    boards.close(&caller, number(&id), answer).await?;
+    all_proposed(&boards, &caller).await
+}
+
+/// Where the board of a person lives, what else they may choose, and how its hand-over to their workspace stands.
+async fn pairing(State(boards): State<Boards>, caller: Caller) -> Answer<Json<impl Serialize>> {
+    #[derive(Serialize)]
+    struct Shown {
+        #[serde(flatten)]
+        pairing: Pairing,
+        #[serde(flatten)]
+        handover: HandOverStands,
+    }
+    let (workspaces, account) = (boards.0.workspaces.clone(), Arc::clone(&caller.account));
+    let look = move |everyone: &Everyone<'_>| Ok((workspaces.pairing(everyone, &caller)?, everyone.moving(&caller.account)?.handover));
+    let (pairing, waits) = boards.0.kit.look_at_all(look).await?;
+    Ok(Json(Shown { pairing, handover: boards.hand_over_stands(&account, waits).await? }))
 }
 
 async fn events(State(boards): State<Boards>, caller: Caller) -> Stream {

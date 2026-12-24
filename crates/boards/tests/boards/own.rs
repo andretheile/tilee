@@ -375,8 +375,7 @@ async fn only_the_person_at_the_board_changes_it() {
         }
     }
     // The folder of a hub without accounts is changed there.
-    let folder = tempfile::tempdir().unwrap();
-    let hub = Hub::new(&[("MODE", "local"), ("WORKSPACE_DIR", folder.path().to_str().unwrap())]);
+    let (hub, _folder) = Hub::of_folder(&[]);
     for (method, path) in paths {
         assert_eq!(hub.asks("", method, path, "{}").await.0, 404, "{path}");
     }

@@ -30,9 +30,9 @@ pub enum Question {
 /// A workspace that is on a machine, as that said last.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Listed {
-    machine: String,
-    reported_at: Option<String>,
+pub struct ListedWorkspace {
+    pub machine: String,
+    pub reported_at: Option<String>,
 }
 
 /// How long a deleted account's handle is nobody's.
@@ -93,7 +93,7 @@ impl Everyone<'_> {
     /// invitation (`invite`). So is that of a workspace that a machine still has, so that a new account never meets
     /// what another left there: only an invitation for this very handle and an administrator (`listed`) can say that
     /// the workspace is the new account's own.
-    pub(super) fn handle_problem(&self, handle: &str, invite: Option<&str>, listed: bool) -> Result<Option<Refusal>> {
+    pub fn handle_problem(&self, handle: &str, invite: Option<&str>, listed: bool) -> Result<Option<Refusal>> {
         match Handle::try_from(handle) {
             Err(_) => return Ok(Some(Refusal::Invalid)),
             Ok(handle) if !handle.is_for_accounts() => return Ok(Some(Refusal::Reserved)),
@@ -138,9 +138,10 @@ impl Everyone<'_> {
         Text(self.now.days_before(RETIRED_DAYS))
     }
 
-    fn listed_workspace(&self, handle: &str) -> Result<Option<Listed>> {
+    /// The machine that says that it has a workspace of this name.
+    pub fn listed_workspace(&self, handle: &str) -> Result<Option<ListedWorkspace>> {
         let mut listed = self.db.prepare_cached("SELECT machine, reported_at FROM listed_workspaces WHERE handle = ? ORDER BY machine LIMIT 1")?;
-        Ok(listed.query_one([handle], |row| Ok(Listed { machine: row.get(0)?, reported_at: row.get(1)? })).optional()?)
+        Ok(listed.query_one([handle], |row| Ok(ListedWorkspace { machine: row.get(0)?, reported_at: row.get(1)? })).optional()?)
     }
 }
 

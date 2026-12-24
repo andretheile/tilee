@@ -4,7 +4,7 @@
 // decoded, and can be made to fail in each way a relay fails. No test ever reaches a real relay.
 //
 // Its certificate is made here, for 127.0.0.1 and localhost (a self-signed one, valid for a month):
-// the hub is given it as an authority it trusts (`mailCa`, or NODE_EXTRA_CA_CERTS for a hub in its
+// the hub is given it as an authority it trusts (`authority` of a trial, or EXTRA_CA_FILE for a hub in its
 // own process), so that the client's checks of the certificate are the real ones.
 
 import { generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto';

@@ -1,14 +1,14 @@
 // `signins`: every page signs in at the same moment (one page per account, each from an address of
 // its own), and each that is refused comes back when the answer tells it to (its Retry-After). The
 // page's form does not come back by itself: it shows the refusal and the person presses again, so
-// this is a rush at its keenest. The hub checks at most two passwords at once (PASSWORD_CHECKS in
-// hub/src/hub.ts) and refuses a third at once with 429 `busy` and Retry-After: 1 (account-api.ts);
-// it takes 30 attempts per address in 15 minutes (SIGN_IN_ATTEMPTS).
+// this is a rush at its keenest. The hub checks at most two passwords at once (AT_ONCE in
+// crates/entry/src/passwords.rs) and refuses a third at once with 429 `busy` and Retry-After: 1; it takes 30
+// attempts per address in 15 minutes (TRIES there).
 
 import { addressOf, eachLimited } from '../../load/seed.mjs';
 import { failureOf } from '../../load/stats.mjs';
 import { verdict } from '../verdicts.mjs';
-import { LOOP_P99_MS } from './bounds.mjs';
+import { WAIT_P99_MS } from './bounds.mjs';
 import { sleep } from '../world.mjs';
 
 /**
@@ -95,11 +95,11 @@ export default {
     const inCount = outcomes.filter((x) => x === 'in').length;
     const why = {};
     for (const x of outcomes) if (x !== 'in') why[x] = (why[x] ?? 0) + 1;
-    const loopP99 = stage.loop?.p99 ?? null;
+    const waitP99 = stage.wait?.p99 ?? null;
     const notes = [];
     if (gaveUp > 0) notes.push(`${gaveUp} pages gave up: ${Object.entries(why).map(([k, v]) => `${v} after ${k}`).join(', ')}`);
     const verdicts = [
-      verdict(`the main loop's 99th of 100 stays under ${LOOP_P99_MS} ms while the passwords are checked`, loopP99 !== null && loopP99 < LOOP_P99_MS, { p99: loopP99, max: stage.loop?.max ?? null }, { ms: LOOP_P99_MS }),
+      verdict(`1 of 100 questions that need nothing waits under ${WAIT_P99_MS} ms while the passwords are checked`, waitP99 !== null && waitP99 < WAIT_P99_MS, { p99: waitP99, max: stage.wait?.max ?? null }, { ms: WAIT_P99_MS }),
       verdict('every refusal says when to come back (a Retry-After)', withoutWhen === 0, { refusals: Object.values(refusals).reduce((a, b) => a + b, 0), withoutRetryAfter: withoutWhen }, { withoutRetryAfter: 0 }),
       verdict(`everyone is in at the end, each having come back when told to, within ${GIVE_UP_S} s`, inCount === count, { in: inCount, of: count, lastInS }, { seconds: GIVE_UP_S }),
     ];

@@ -5,9 +5,10 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use tempfile::TempDir;
-use tilee_hub::{Hub, NotStarted, Parts, admin};
+use tilee_hub::{Hub, NotStarted, Parts, admin, image};
 use tilee_kit::settings::Env;
 use tilee_kit::{Clock, Console, Log, Tuning};
+use tilee_storage::Tables;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -75,10 +76,14 @@ async fn the_page_its_files_and_the_api_are_at_one_address() {
     let file = world.asks(0, "/assets/a-1.js").await;
     assert!(file.ends_with("tilee()") && file.contains("x-content-type-options: nosniff"), "{file}");
     assert!(world.asks(0, "/manifest.webmanifest").await.contains(r#""short_name":"Tilee""#));
-    assert!(world.asks(0, "/assets/a-2.js").await.starts_with("HTTP/1.1 404"));
+    for none in ["/assets/a-2.js", "/assets/a-1.js/"] {
+        assert!(world.asks(0, none).await.starts_with("HTTP/1.1 404"), "{none}");
+    }
 
     assert!(world.asks(0, "/api/provisioner/jobs").await.contains("no endpoint GET /api/provisioner/jobs"));
-    assert!(world.asks(0, "/api/nothing").await.starts_with("HTTP/1.1 401"));
+    for nothing in ["/api", "/api/", "/api/nothing"] {
+        assert!(world.asks(0, nothing).await.starts_with("HTTP/1.1 401"), "{nothing}");
+    }
     assert!(world.asks(1, "/").await.starts_with("HTTP/1.1 404"));
     let about = hub.about().await.unwrap();
     assert!(about.starts_with("Tilee hub, server mode\n  Board      http://localhost:") && about.contains("\n  Accounts   none yet"), "{about}");
@@ -118,9 +123,25 @@ async fn it_does_not_start_with_a_wrong_setting_or_a_port_that_is_taken() {
     let world = World::new().await;
     let why = |started: Result<Hub, NotStarted>| started.err().unwrap().to_string();
     assert_eq!(why(world.start(&[("REVISION", "main")]).await), "REVISION must be the whole id of a commit (40 or 64 hexadecimal digits), got \"main\"");
+    assert_eq!(why(world.start(&[("EXTRA_CA_FILE", "/dev/null")]).await), "EXTRA_CA_FILE: a file of authorities holds no certificate that can be read");
     let _other = TcpListener::bind(("127.0.0.1", world.ports[1])).await.unwrap();
     let taken = why(world.start(&[]).await);
     assert!(taken.starts_with(&format!("cannot listen on 127.0.0.1 port {}", world.ports[1])), "{taken}");
+}
+
+#[tokio::test]
+async fn whoever_runs_the_image_learns_how_it_is_and_what_data_is_there() {
+    let world = World::new().await;
+    let env = world.env(&[]);
+    let known = format!("{} {}", Tables::HUB.newest(), Tables::HUB.oldest());
+    assert!(!image::is_well(&env).await);
+    assert_eq!(image::data_versions(&env).unwrap(), format!("none {known}"));
+
+    let hub = world.start(&[]).await.unwrap();
+    assert!(image::is_well(&env).await);
+    assert_eq!(image::data_versions(&env).unwrap(), format!("{} {known}", Tables::HUB.newest()));
+    hub.stop().await;
+    assert!(!image::is_well(&env).await);
 }
 
 #[derive(Default)]
@@ -147,4 +168,9 @@ async fn an_operators_command_is_explained() {
     let console: Arc<dyn Console> = Arc::<Said>::clone(&said);
     assert_eq!(admin(&world.env(&[]), &["help".to_owned()], Clock::new(), console).await, 0);
     assert!(said.0.lock().unwrap().starts_with("Usage: tilee-hub admin <command>"));
+
+    let said = Arc::new(Said::default());
+    let console: Arc<dyn Console> = Arc::<Said>::clone(&said);
+    assert_eq!(admin(&world.env(&[("EXTRA_CA_FILE", "/none")]), &["jobs".to_owned()], Clock::new(), console).await, 1);
+    assert!(said.0.lock().unwrap().starts_with("Configuration error: EXTRA_CA_FILE cannot be read: /none"));
 }

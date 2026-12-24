@@ -6,7 +6,12 @@
 #![cfg(target_os = "linux")]
 
 mod container;
+mod database;
+mod fenced;
 mod network;
+mod open;
+mod prepare;
+mod projects;
 mod services;
 mod shell;
 mod start;

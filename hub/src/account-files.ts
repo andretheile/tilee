@@ -84,6 +84,11 @@ export class AccountFiles {
     });
   }
 
+  /** Questions that have no answer yet. */
+  get waiting(): number {
+    return this.#asked.size;
+  }
+
   readonly #answered: Answered = (number, error, said, contents) => {
     const asked = this.#asked.get(number);
     this.#asked.delete(number);
