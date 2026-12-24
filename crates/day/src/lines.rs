@@ -190,6 +190,12 @@ pub(crate) struct Shown {
     /// Until when they can put it off: their next midnight, if something of it is left to be shown then.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tomorrow: Option<Time>,
+    /// The rule of what must fit that says it, and not the tile.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rule: Option<String>,
+    /// Since when that has something new to tell, which may lie ahead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub news: Option<Time>,
     /// Whose tile it is, for one of somebody else's; only for who reads the lines without the board before them.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
@@ -213,6 +219,11 @@ pub(crate) struct Eyes<'a> {
 }
 
 impl Shown {
+    /// A line that nobody did anything with yet, and with which there is nothing to do.
+    pub fn said(widget: TileRef, line: Line) -> Self {
+        Self { widget, line, hidden: false, script: false, tick: None, later: None, tomorrow: None, rule: None, news: None, owner: None }
+    }
+
     /// What somebody sees of a tile: what its page says for them and then what its script says, a text of both once.
     /// Each line is held against what the tile `holds` at this moment, so that one whose matter somebody finished is
     /// over whether the tile's page ran since or not.
@@ -231,7 +242,7 @@ impl Shown {
                 Some(State::Open) if eyes.edits => Some(Tick::Open),
                 _ => None,
             };
-            lines.push(Self { widget: eyes.tile.clone(), line, hidden, script, tick, later, tomorrow: None, owner: None });
+            lines.push(Self { hidden, script, tick, later, ..Self::said(eyes.tile.clone(), line) });
         }
         let tomorrow: Vec<_> = lines.iter().map(|line| line.is_there_after(eyes.midnight, &lines)).collect();
         lines.iter_mut().zip(tomorrow).for_each(|(line, is_there)| line.tomorrow = is_there.then_some(eyes.midnight));
@@ -259,6 +270,6 @@ impl Shown {
     pub fn for_reader(self, owner: Option<&str>) -> Option<Self> {
         let hidden = self.hidden || self.later.is_some();
         let line = Line { done: None, ..self.line };
-        (self.tick != Some(Tick::Made)).then_some(Self { line, hidden, tick: None, later: None, tomorrow: None, owner: owner.map(str::to_owned), ..self })
+        (self.tick != Some(Tick::Made)).then_some(Self { line, hidden, tick: None, later: None, tomorrow: None, news: None, owner: owner.map(str::to_owned), ..self })
     }
 }

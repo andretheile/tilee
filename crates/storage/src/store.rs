@@ -217,6 +217,11 @@ impl Store {
         Pending::of(|done| self.underway(self.clock.now(), done))
     }
 
+    /// Those that are to be looked at ever.
+    pub fn ever_due<R: Record>(&self) -> Pending<Vec<DueRecord>> {
+        Pending::of(|done| self.due(R::KIND.to_owned(), Time(i64::MAX), self.clock.now(), done))
+    }
+
     /// Asks one account; `done` gets the answer, on a thread of the store.
     pub fn ask(&self, asked: Asked, done: impl FnOnce(Result<Answer>) + Send + 'static) {
         let reply = Reply::new(done);
