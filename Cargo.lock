@@ -1838,6 +1838,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-check"
+version = "0.1.0"
+dependencies = [
+ "aho-corasick",
+ "regex",
+ "serde",
+ "serde_json",
+ "tilee-rules",
+]
+
+[[package]]
 name = "tilee-clock"
 version = "0.1.0"
 dependencies = [
@@ -1964,13 +1975,13 @@ dependencies = [
 name = "tilee-gallery"
 version = "0.1.0"
 dependencies = [
- "aho-corasick",
  "indexmap",
  "jiff",
  "regex",
  "serde",
  "serde_json",
  "tempfile",
+ "tilee-check",
  "tilee-document",
  "tilee-rules",
 ]
