@@ -112,7 +112,9 @@ enum Comes {
     Asked,
     Same,
     /// The new version has none. What the builder made of them stays, as the person's own.
-    Without { is_own: bool },
+    Without {
+        is_own: bool,
+    },
 }
 
 impl Library {
@@ -188,11 +190,8 @@ impl Library {
         }
         let board = self.boards.board(account, View::Draft).await?;
         let of = |tile| Some((tile, source(tile)?));
-        let (tile, (id, from)) = board
-            .tiles
-            .get(name)
-            .and_then(of)
-            .ok_or_else(|| Refusal::missing("no_source", "this tile has no record of where it was taken from, so it cannot be updated"))?;
+        let (tile, (id, from)) =
+            board.tiles.get(name).and_then(of).ok_or_else(|| Refusal::missing("no_source", "this tile has no record of where it was taken from, so it cannot be updated"))?;
         let gone = || Refusal::new(StatusCode::GONE, "source_gone", "what this tile was taken from is not in the gallery any more");
         let whole = self.whole(id).await?.ok_or_else(gone)?;
         let copy = whole.copy(&self.sources).ok_or_else(gone)?;

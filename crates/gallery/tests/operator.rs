@@ -8,11 +8,13 @@ use std::sync::{Arc, Mutex};
 use tempfile::TempDir;
 use tilee_boards::Boards;
 use tilee_channels::Channels;
-use tilee_gallery::{Gallery, commands, forget};
+use tilee_chat::Chat;
+use tilee_gallery::{Gallery, On, commands, forget};
 use tilee_kit::settings::Env;
 use tilee_kit::{Clock, Console, Kit, Log, Tuning};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
+use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 
 /// Beside what the product brings. The id is the one of the address below.
@@ -76,7 +78,9 @@ impl Hub {
         let net = Net::new(Parts::default()).unwrap();
         let post = Post::open(&kit, &hub.env, &net).unwrap();
         let (channels, workspaces) = (Channels::open(&kit, &hub.env, &net, &post).unwrap(), Workspaces::new(&kit, &hub.env, &post).unwrap());
-        Gallery::new(&kit, &hub.env, &net, &channels, &Boards::new(&kit, &hub.env, &workspaces).unwrap()).unwrap();
+        let boards = Boards::new(&kit, &hub.env, &workspaces).unwrap();
+        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &Arc::new(Workbench::new(&kit, &workspaces, &boards)));
+        Gallery::new(&hub.env, &On { kit: &kit, net: &net, channels: &channels, workspaces: &workspaces, boards: &boards, chat: &chat }).unwrap();
         kit.work.settled().await;
         kit.change_all(|all| Ok(all.db().execute_batch(THERE)?)).await.unwrap();
         kit.close().await;

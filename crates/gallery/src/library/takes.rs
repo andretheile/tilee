@@ -237,7 +237,11 @@ impl Library {
             }
             drop(turn);
         };
-        if is_on_hub { noted.await } else { self.kit.work.stay(noted) }
+        if is_on_hub {
+            noted.await
+        } else {
+            self.kit.work.stay(noted)
+        }
         Ok(answer)
     }
 
@@ -245,7 +249,10 @@ impl Library {
     pub(super) async fn may_set_up(&self, account: &str, sets_up: bool) -> Answer<()> {
         let projects = Arc::clone(&self.projects);
         if sets_up && !self.kit.look(account, move |own| projects.is_protected(own)).await? {
-            return Err(Refusal::conflict("not_protected", "this tile runs a project, which needs a workspace with separate users; it needs an update by your administrator first"));
+            return Err(Refusal::conflict(
+                "not_protected",
+                "this tile runs a project, which needs a workspace with separate users; it needs an update by your administrator first",
+            ));
         }
         Ok(())
     }

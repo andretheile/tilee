@@ -131,17 +131,17 @@ async fn a_search_finds_what_has_every_word_that_counts() {
 async fn a_builder_reads_the_library_and_nothing_else_acts_in_it() {
     let hub = Hub::new().await;
     let id = hub.offers("ben", "notes", &Copy::of("Notes")).await;
-    let entry = &hub.offered("br_builder").await[0];
+    let entry = &hub.offered("rt_builder").await[0];
     // A preview is for eyes.
     assert_eq!((entry["title"].clone(), entry.get("preview")), (json!("Notes"), None));
-    hub.gets("br_builder", &format!("/api/library/{id}")).await;
+    hub.gets("rt_builder", &format!("/api/library/{id}")).await;
     for (who, method, path) in [
-        ("br_builder", "GET", "/api/library/prepared/notes"),
-        ("br_builder", "GET", "/api/library/standing/notes"),
-        ("br_builder", "POST", "/api/library"),
-        ("br_builder", "DELETE", "/api/library/le_aaaaaaaaaaaa"),
-        ("br_builder", "PUT", "/api/workspace/offers/notes"),
-        ("br_assistant", "GET", "/api/library"),
+        ("rt_builder", "GET", "/api/library/prepared/notes"),
+        ("rt_builder", "GET", "/api/library/standing/notes"),
+        ("rt_builder", "POST", "/api/library"),
+        ("rt_builder", "DELETE", "/api/library/le_aaaaaaaaaaaa"),
+        ("rt_builder", "PUT", "/api/workspace/offers/notes"),
+        ("rt_assistant", "GET", "/api/library"),
         ("bw_anna", "GET", "/api/library"),
         ("bw_anna", "GET", "/api/gallery/ideas"),
         ("ben", "POST", "/api/library/check"),

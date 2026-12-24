@@ -53,7 +53,7 @@ async fn a_new_version_says_what_it_changes_and_keeps_the_entry() {
     );
     // The builder is told the same before anything is prepared.
     let check = json!({ "widget": "runs", "files": next.0 });
-    let checked = hub.does("br_builder", "POST", "/api/library/check", check).await;
+    let checked = hub.does("rt_builder", "POST", "/api/library/check", check).await;
     assert_eq!(
         (&checked["offered"]["version"], &checked["offered"]["changes"]["page"], &checked["problems"], &checked["project"]),
         (&json!(1), &json!(false), &json!([]), &Value::Null)
@@ -77,7 +77,7 @@ async fn nobody_waves_a_fault_through() {
     hub.does("anna", "PUT", "/api/data/runs", json!({ "club": "The Harbour Runners" })).await;
     let copy = Copy::of("Runs").with("index.html", "<p>The Harbour Runners</p>\n<p>mail anna@example.org</p>").with("notes.txt", "x");
     // The builder may send any file, and is told which does not belong there.
-    let checked = hub.does("br_builder", "POST", "/api/library/check", json!({ "widget": "runs", "files": copy.0 })).await;
+    let checked = hub.does("rt_builder", "POST", "/api/library/check", json!({ "widget": "runs", "files": copy.0 })).await;
     let reasons = |problems: &Value| {
         problems.as_array().unwrap().iter().map(|problem| (problem["file"].as_str().unwrap().to_owned(), problem["line"].clone(), problem["reason"].clone())).collect::<Vec<_>>()
     };
@@ -158,7 +158,7 @@ async fn an_account_offers_only_so_much() {
 #[tokio::test]
 async fn copies_are_looked_through_only_so_often_and_the_same_one_once() {
     let hub = Hub::new().await;
-    let check = async |title: &str| hub.refuses("br_builder", "POST", "/api/library/check", json!({ "widget": "runs", "files": Copy::of(title).0 })).await;
+    let check = async |title: &str| hub.refuses("rt_builder", "POST", "/api/library/check", json!({ "widget": "runs", "files": Copy::of(title).0 })).await;
     let twice = tokio::join!(check("0"), check("0"));
     assert_eq!(twice, ("200 ".into(), "200 ".into()));
     for number in 1..20 {

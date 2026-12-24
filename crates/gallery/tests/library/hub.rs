@@ -1,8 +1,12 @@
 //! A small hub: Anna and Ben with a board each, the product's own gallery, and what they are asked.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
@@ -13,13 +17,16 @@ use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 use tilee_boards::Boards;
 use tilee_channels::Channels;
-use tilee_gallery::Gallery;
+use tilee_chat::Chat;
+use tilee_gallery::{Gallery, On};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::settings::Env;
 use tilee_kit::{By, Caller, Clock, Kit, Log, Refusal, Routes, Run, RunKind, Token, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
+use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
+use tokio::time::timeout;
 use tower_service::Service as _;
 
 const PAGE: &str = "https://tilee.example";
@@ -32,20 +39,46 @@ pub struct Hub {
     pub kit: Arc<Kit>,
     pub clock: Clock,
     pub gallery: Gallery,
+    pub boards: Boards,
+    pub chat: Chat,
     log: Arc<Mutex<Vec<String>>>,
     router: Router,
-    _data: TempDir,
+    data: Arc<TempDir>,
 }
 
 impl Hub {
-    /// Both are signed in with sessions of their names, and Anna's builder is at work.
+    /// Both are signed in with sessions of their names and have a workspace, and Anna's builder is at work.
     pub async fn new() -> Self {
-        Self::with(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gallery")).await
+        Self::with(&product()).await
     }
 
     /// The same with another gallery of the product.
     pub async fn with(gallery: &Path) -> Self {
-        let data = TempDir::new().unwrap();
+        let hub = Self::on(Arc::new(TempDir::new().unwrap()), gallery);
+        let each = |of: fn(&str) -> String| ["anna", "ben"].map(of).join(",");
+        let sessions = each(|who| format!("('{}', '{who}', '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z')", secrets::hash(who)));
+        let workspaces = each(|who| format!("('{who}', '{}', '2026-01-01T00:00:00.000Z', 0)", secrets::hash(&format!("bw_{who}"))));
+        hub.sql(&format!(
+            "INSERT INTO users (id, handle, name, password, created_at) VALUES
+               ('anna', 'anna', 'Anna', '', '2026-01-01T00:00:00.000Z'), ('ben', 'ben', 'Ben', '', '2026-01-01T00:00:00.000Z');
+             INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES {sessions};
+             INSERT INTO workspace_tokens (user_id, hash, created_at, own) VALUES {workspaces};"
+        ))
+        .await;
+        hub.kit.work.settled().await;
+        hub
+    }
+
+    /// The hub once it was started anew with this gallery. This one ends.
+    pub async fn again(self, gallery: &Path) -> Self {
+        self.kit.work.settled().await;
+        self.kit.close().await;
+        let hub = Self::on(Arc::clone(&self.data), gallery);
+        hub.kit.work.settled().await;
+        hub
+    }
+
+    fn on(data: Arc<TempDir>, gallery: &Path) -> Self {
         let env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("WIDGET_ORIGIN", TILES), ("GALLERY_DIR", gallery.to_str().unwrap())];
         let env: Env = env.into_iter().collect();
         let clock = Clock::new();
@@ -64,18 +97,24 @@ impl Hub {
         let post = Post::open(&kit, &env, &net).unwrap();
         let (channels, workspaces) = (Channels::open(&kit, &env, &net, &post).unwrap(), Workspaces::new(&kit, &env, &post).unwrap());
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
-        let gallery = Gallery::new(&kit, &env, &net, &channels, &boards).unwrap();
-        let router = channels.routes().and(boards.routes()).and(gallery.routes()).and(tokens()).serve(&kit);
-        let hub = Self { kit, clock, gallery, log, router, _data: data };
-        let sessions = ["anna", "ben"].map(|who| format!("('{}', '{who}', '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z')", secrets::hash(who))).join(",");
-        hub.sql(&format!(
-            "INSERT INTO users (id, handle, name, password, created_at) VALUES
-               ('anna', 'anna', 'Anna', '', '2026-01-01T00:00:00.000Z'), ('ben', 'ben', 'Ben', '', '2026-01-01T00:00:00.000Z');
-             INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES {sessions};"
-        ))
-        .await;
-        hub.kit.work.settled().await;
-        hub
+        let workbench = Arc::new(Workbench::new(&kit, &workspaces, &boards));
+        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
+        let gallery = Gallery::new(&env, &On { kit: &kit, net: &net, channels: &channels, workspaces: &workspaces, boards: &boards, chat: &chat }).unwrap();
+        let areas = channels.routes().and(workspaces.routes()).and(boards.routes()).and(workbench.routes()).and(chat.routes()).and(gallery.routes());
+        Self { router: areas.and(runs()).serve(&kit), kit, clock, gallery, boards, chat, log, data }
+    }
+
+    /// Somebody has no workspace any more, so that the hub keeps their board.
+    pub async fn keeps_board_of(&self, person: &str) {
+        self.sql(&format!("DELETE FROM workspace_tokens WHERE user_id = '{person}'; UPDATE users SET workspace_mode = 'hub' WHERE id = '{person}'")).await;
+        self.boards.begin(person).await;
+    }
+
+    /// Somebody's workspace is there for as long as this is kept.
+    pub async fn runner(&self, person: &str) -> Runner<'_> {
+        let answer = self.answers(&format!("bw_{person}"), "GET", "/api/workspace/triggers", Body::empty()).await;
+        assert_eq!(answer.status(), 200);
+        Runner { hub: self, token: format!("bw_{person}"), answer }
     }
 
     /// Something is changed behind the hub's back, as an administrator's command does.
@@ -132,6 +171,35 @@ impl Hub {
         self.does(who, "GET", path, Value::Null).await
     }
 
+    /// Somebody takes something, and their workspace writes it. What it was asked for.
+    pub async fn takes(&self, runner: &mut Runner<'_>, id: &str, agreed: Value) -> Value {
+        let (person, path) = (runner.token["bw_".len()..].to_owned(), format!("/api/library/{id}"));
+        let before = self.gets(&person, &path).await;
+        let mut answer = (0, Value::Null);
+        // The one before may not be over yet.
+        self.until(async || {
+            answer = self.asks(&person, "POST", &format!("{path}/take"), agreed.clone()).await;
+            answer.1["error"]["code"] != "take_pending"
+        })
+        .await;
+        let asked = runner.asked("library-take").await;
+        assert_eq!(answer, (202, json!({ "trigger": asked["id"] })));
+        runner.says(&asked, json!({ "ok": true, "widget": asked["name"] })).await;
+        self.until(async || before["mine"] == true || self.gets(&person, &path).await["taken"] != before["taken"]).await;
+        asked
+    }
+
+    /// Waits until something is so that nobody waits for, because it comes after an answer.
+    pub async fn until(&self, mut is_so: impl AsyncFnMut() -> bool) {
+        for _ in 0..500 {
+            if is_so().await {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        panic!("this is not so after a while");
+    }
+
     /// The status and the code of what is to be refused.
     pub async fn refuses(&self, who: &str, method: &str, path: &str, body: Value) -> String {
         let (status, answer) = self.asks(who, method, path, body).await;
@@ -143,7 +211,7 @@ impl Hub {
         let request = Request::builder().method(method).uri(path).header(header::HOST, "tilee.example");
         let request = match who {
             "" => request,
-            token if token.contains('_') => request.header(header::AUTHORIZATION, format!("Bearer {token}")),
+            token if token.get(2..3) == Some("_") => request.header(header::AUTHORIZATION, format!("Bearer {token}")),
             session => request.header(header::ORIGIN, HeaderValue::from_static(PAGE)).header(header::COOKIE, format!("__Host-board_session={session}")),
         };
         self.router.clone().call(request.body(body).unwrap()).await.unwrap()
@@ -188,6 +256,79 @@ impl Page<'_> {
     }
 }
 
+/// The workspace of somebody, as far as the hub sees it.
+pub struct Runner<'a> {
+    hub: &'a Hub,
+    token: String,
+    answer: Response,
+}
+
+impl Runner<'_> {
+    /// What it is asked next, which is of this kind.
+    pub async fn asked(&mut self, kind: &str) -> Value {
+        loop {
+            let frame = timeout(Duration::from_secs(5), self.answer.body_mut().frame()).await.expect("it is asked for something").unwrap().unwrap();
+            let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
+            if let Some(asked) = text.strip_prefix("event: trigger\ndata: ") {
+                let asked: Value = serde_json::from_str(asked).unwrap();
+                assert_eq!(asked["type"], kind, "{asked}");
+                return asked;
+            }
+        }
+    }
+
+    /// Whether it was asked for nothing more.
+    pub async fn is_idle(&mut self) -> bool {
+        while let Ok(frame) = timeout(Duration::from_millis(20), self.answer.body_mut().frame()).await {
+            if frame.unwrap().unwrap().into_data().unwrap().starts_with(b"event: trigger") {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// It says how something went.
+    pub async fn says(&self, asked: &Value, outcome: Value) {
+        let path = format!("/api/workspace/triggers/{}/result", asked["id"].as_str().unwrap());
+        self.hub.does(&self.token, "POST", &path, outcome).await;
+    }
+}
+
+/// The product's own gallery.
+fn product() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gallery")
+}
+
+/// The gallery of a product that has the starters of ours and one idea, `gi_product_runs`.
+pub struct OwnIdea(TempDir);
+
+impl OwnIdea {
+    /// `files` stand beside those that every idea has, or in their place.
+    pub fn new(version: u32, files: &[(&str, &str)]) -> Self {
+        let (folder, written) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+        for from_us in ["starters", "ideas.json"] {
+            symlink(product().join(from_us), folder.path().join(from_us)).unwrap();
+        }
+        let words = |title: &str| json!({ "title": title, "description": title });
+        let card = json!({ "version": version, "size": { "w": 4, "h": 3 }, "tags": [], "licence": "Apache-2.0", "en": words("Runs"), "de": words("Läufe") });
+        let manifest = json!({ "version": 1, "title": "Runs", "size": { "w": 4, "h": 3 }, "dataVersion": 1 });
+        let page = "<!doctype html><p id=\"v\"></p><script>board.onData((data) => { document.getElementById('v').textContent = String(data && data.runs); });</script>";
+        let idea = written.path().join("tiles/runs");
+        fs::create_dir_all(&idea).unwrap();
+        let all: [(&str, &str); 4] = [("idea.json", &card.to_string()), ("widget.json", &manifest.to_string()), ("index.html", page), ("example.json", "{ \"runs\": 3 }\n")];
+        for (file, text) in all.iter().chain(files) {
+            fs::write(idea.join(file), text).unwrap();
+        }
+        let made = Command::new(env!("CARGO_BIN_EXE_tilee-gallery")).arg("index").arg(written.path()).arg("--out").arg(folder.path().join("shared")).output().unwrap();
+        assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+        Self(folder)
+    }
+
+    pub fn path(&self) -> &Path {
+        self.0.path()
+    }
+}
+
 /// The files of a copy.
 #[derive(Clone)]
 pub struct Copy(pub Vec<Value>);
@@ -215,18 +356,14 @@ impl Drop for Hub {
     }
 }
 
-/// Anna's builder and assistant, and the workspace of whoever is named.
-fn tokens() -> Routes {
-    let for_account = |account: &str, by| Ok(Caller::new(account, by, |_| Ok(true)));
-    let run = move |id: &'static str, kind| for_account("anna", By::Run(Run { id: id.into(), kind }));
-    Routes::new().takes("bw_", move |Token { secret, .. }| async move { for_account(&secret["bw_".len()..], By::Workspace { token: "w".into() }) }).takes(
-        "br_",
-        move |Token { secret, .. }| async move {
-            match secret.as_str() {
-                "br_builder" => run("run_1", RunKind::Builder),
-                "br_assistant" => run("run_2", RunKind::Assistant),
-                _ => Err(Refusal::unknown("invalid_token", "no")),
-            }
-        },
-    )
+/// Anna's builder and assistant, each in a run that no workspace is asked for.
+fn runs() -> Routes {
+    Routes::new().takes("rt_", |Token { secret, .. }| async move {
+        let run = |id: &'static str, kind| Ok(Caller::new("anna", By::Run(Run { id: id.into(), kind }), |_| Ok(true)));
+        match secret.as_str() {
+            "rt_builder" => run("run_1", RunKind::Builder),
+            "rt_assistant" => run("run_2", RunKind::Assistant),
+            _ => Err(Refusal::unknown("invalid_token", "no")),
+        }
+    })
 }
