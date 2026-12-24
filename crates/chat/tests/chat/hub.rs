@@ -66,6 +66,7 @@ given!(Access, "agent-access", "agent");
 given!(TileChat, "tile-chat", "widget");
 given!(Settings, "agent-settings", "agent");
 given!(Internet, "internet", "");
+given!(Wish, "wish", "set");
 
 /// What Anna allows Claude.
 pub fn access(until: Value, paused: bool, paused_until: Value) -> Access {

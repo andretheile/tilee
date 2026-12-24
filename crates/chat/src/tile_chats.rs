@@ -21,7 +21,7 @@ use crate::ending::End;
 use crate::run::{ErrorKind, RunError, Underway};
 
 /// How many an account may have.
-const MOST: usize = 32;
+pub(crate) const MOST: usize = 32;
 /// How long a title may be.
 const TITLE: usize = 60;
 

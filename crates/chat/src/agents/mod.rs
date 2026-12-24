@@ -1,6 +1,7 @@
 //! Which agents there are in the workspace, which of them answers, and for how long each may.
 
 mod access;
+mod archived;
 mod checks;
 mod report;
 mod routes;
@@ -23,6 +24,7 @@ use crate::message::Notice;
 use crate::{Chat, SignedIn};
 
 use access::Access;
+pub(crate) use archived::Archived;
 pub(crate) use checks::Checks;
 pub(crate) use report::Report;
 use report::State;

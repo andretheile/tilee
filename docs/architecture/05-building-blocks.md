@@ -205,6 +205,8 @@ A playbook is what the builder wrote for the assistant about a tile. One that is
 
 A check finds out whether an agent can get at the login of its own program. The workspace tries it with two short runs, one like the builder's and one like the assistant's, and reports what came of them. Whether the assistant's got out to the internet the hub sees for itself, by an address that only this check knows. What was found counts for as long as the agent is run in the same way.
 
+Behind a person's bell the chat has the sign-ins that ended or will within three days, and the playbooks that went off because their idea is gone.
+
 | Offers | Hides |
 |---|---|
 | `start`: has the assistant do a routine, or says why no agent can now | Whose turn it is, which agent and with which model and how much internet, in which chat it answers, a run's token, a workspace that is away |
@@ -216,10 +218,12 @@ A check finds out whether an agent can get at the login of its own program. The 
 | `signs_out`: has an account's workspace sign all agents out, if it is there | Which are signed in, and waiting until it did |
 | `lets_build`: lets a person's agent build for them, or no longer | In which accounts it does, and that what it still builds ends |
 | `playbook_came`, `playbook_of`, `asks_ideas`, `ideas_changed`: the playbooks that come with an idea of the gallery | What their person said to one, which are off, and that one goes off when its idea is gone or hidden |
+| `asks_offered`: where the gallery says whether a tile is in it | Which tiles the builder changed, and how many of them an answer names |
 | `was_led_here`: whether somebody who came to the tiles' origin was sent there by a check | Which checks go, and what each found |
 | `asks_routines`, `asks_settled`: where a later area says how a routine stands, and what came of questions to others | What an agent was told already, how much of it there is room for, and that nobody hears what another tile's routine wrote |
 | `Ended`: news that a run is over, with its answer or why there is none | What its agent said on the way, and what is told a person of a run that was not started as they chose |
 | `SignedIn`, `Wrote`: news that an agent is signed in, and that a person wrote to one | |
+| `archive`: what an account's archive has of the chat and of its agents | What of a message only this server knows, that an agent's session goes with its login alone, and what an agent may reach in a copy |
 
 ### Kit
 

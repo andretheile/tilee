@@ -27,6 +27,7 @@
 //! Whoever wants to know how a run ended hears [`Ended`].
 
 mod agents;
+mod archived;
 mod asked;
 mod coming;
 mod commands;
@@ -76,6 +77,7 @@ use playbooks::{OnBoard, Switches};
 use run::{Kept, Underway};
 
 pub use agents::NoAgent;
+pub use archived::archive;
 pub use asked::{Report, Writer};
 pub use coming::{Coming, Through, Took};
 pub use conversation::{Conversation, NoConversation};

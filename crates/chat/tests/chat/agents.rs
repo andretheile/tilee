@@ -294,6 +294,8 @@ async fn all_agents_sign_out_before_a_workspace_goes() {
     // It is not there.
     hub.chat.signs_out("anna").await.unwrap();
     reports(&hub, json!({ "claude": agent(true), "codex": agent(false), "grok": agent(true) })).await;
+    // Nothing of that is told a workspace that comes later.
+    hub.kit.work.settled().await;
     let mut runner = hub.runner().await;
     let answers = async {
         for name in ["claude", "grok"] {
