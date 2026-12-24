@@ -11,10 +11,11 @@ use futures_util::stream;
 use jiff::civil::Date;
 use tilee_boards::{Board, View};
 use tilee_chat::{Ended, NoAgent, Notice, Run};
-use tilee_kit::{Account, Answer, Own, Refusal, Time};
+use tilee_kit::{Account, Answer, DueRecord, Own, Refusal, Time, moment};
 use tilee_rules::clock::Zone;
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
+use tilee_workspaces::{Need, When, Why};
 
 use super::asked::{self, Ask};
 use super::prompt::prompt;
@@ -116,6 +117,18 @@ impl Routines {
         Ok(())
     }
 
+    /// What routines need workspaces for: each that is due by `until`, and each that waits for its turn.
+    pub(crate) async fn needs(&self, only: Option<Arc<str>>, until: Time) -> Answer<Vec<Need>> {
+        let due = self.kit.due_by::<Routine>(until).await?;
+        let now = self.kit.clock.now();
+        let its = due.into_iter().filter(|due| only.as_ref().is_none_or(|only| **only == *due.account));
+        let needs = its.map(|DueRecord { account, id, at }| {
+            let does = if at > now { "is due at" } else { "waits for its turn since" };
+            Need { account: account.into(), when: When::Due(at, Why::Routine), what: format!("a routine {does} {} ({id})", moment(Some(&at.to_string()))) }
+        });
+        Ok(needs.collect())
+    }
+
     /// Those of an account that are due begin to wait, and whose turn it is gets a run.
     async fn give_turns(self: &Arc<Self>, account: &str) -> Answer<()> {
         let (routines, around) = (Arc::clone(self), self.around(account).await?);
@@ -169,7 +182,8 @@ impl Routines {
 
     /// Has a routine run now, if one can.
     pub(crate) fn begins(&self, own: &Own<'_>, mut routine: Routine, by: Cause, ask: Option<Ask>, around: &Around) -> Answer<Result<Run, NotNow>> {
-        if !self.workspaces.is_there(own.id()) {
+        // The run waits in the chat for a workspace that sleeps, which is woken for that.
+        if !self.workspaces.takes_what_waits(own.id()) {
             return Ok(Err(NotNow::Offline));
         }
         if self.is_running(own, None)? {

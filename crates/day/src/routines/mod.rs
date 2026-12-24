@@ -74,6 +74,11 @@ impl Routines {
             }
         });
         let weak = Arc::downgrade(&routines);
+        workspaces.keeps_awake(move |only, until| {
+            let routines = weak.upgrade();
+            async move { if let Some(routines) = routines { routines.needs(only, until).await } else { Ok(Vec::new()) } }
+        });
+        let weak = Arc::downgrade(&routines);
         kit.work.every("routines", OFTEN, move || {
             let routines = weak.upgrade();
             async move { if let Some(routines) = routines { routines.look_which_are_due().await } else { Ok(()) } }
