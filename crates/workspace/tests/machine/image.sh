@@ -27,7 +27,7 @@ chmod 0755 "$root/opt" "$root/opt/board" "$root/opt/board/bin" "$root/opt/board/
 install -m 0755 "$1" "$root/opt/board/bin/tilee-workspace"
 install -m 0755 "$2" "$root/opt/board/bin/stand-in"
 for name in bash sh zsh; do ln -sf /opt/board/bin/tilee-workspace "$root/opt/board/shim/$name"; done
-for name in board-start board-repo board-upload board-pipe board-codex-env; do
+for name in board-prep board-start board-repo board-upload board-pipe board-codex-env; do
   ln -sf /opt/board/bin/tilee-workspace "$root/opt/board/runner/exec/$name"
 done
 ln -sf /opt/board/bin/tilee-workspace "$root/opt/board/shim/git"

@@ -21,30 +21,25 @@ use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use nix::unistd::{Group, getegid, geteuid, getuid, setegid};
+use nix::unistd::{getegid, geteuid, getuid, setegid};
 use serde::{Deserialize, Serialize};
 use tilee_log::Log;
 
 pub(crate) use services::Keep;
 
-use crate::agents::CLIS;
 use crate::folder::{Folder, Kind, mounted};
-use crate::ids::{Account, status};
+use crate::ids::{Account, group, status};
 use crate::refusal::{About as _, Refusal, Result};
 use crate::step::{self, Step};
+use crate::volumes::{FILES, HOMES, KEPT, MARKER, Marked, REPO, RUNNERS, marked, residents};
 use crate::wire;
 use home_rules::HomeRules;
 
 const TINI: &str = "/usr/bin/tini";
-/// What prepares the volumes writes this when it is done.
-const MARKER: &str = "/home/.board-homes";
 /// How a person puts the volumes right.
 const RECREATE: &str = "Prepare it with: scripts/add-workspace <handle> --recreate.";
 /// In the runner's home, which root cannot enter here.
 const RULES_FILE: &str = "home-rules.json";
-const TOKEN_FOLDER: &str = ".board";
-/// The file space, a volume of its own, and in it the folder of kept originals, another one.
-const FILES: &str = "/files";
 /// The rights, by their numbers.
 const RIGHTS: [(u32, &str); 3] = [(6, "SETGID"), (7, "SETUID"), (12, "NET_ADMIN")];
 
@@ -58,6 +53,23 @@ fn say(event: &str, fields: &[(&str, &dyn Display)]) {
 pub enum Role {
     Workspace,
     Connector,
+}
+
+impl Role {
+    /// The file in the runner's folder that its token is in, and how the token begins.
+    pub(crate) fn token_file(self) -> &'static str {
+        match self {
+            Self::Workspace => "workspace-token",
+            Self::Connector => "connector-token",
+        }
+    }
+
+    pub(crate) fn token_start(self) -> &'static str {
+        match self {
+            Self::Workspace => "bw_",
+            Self::Connector => "bc_",
+        }
+    }
 }
 
 /// How the file space stands.
@@ -117,10 +129,7 @@ fn start(role: Role, command: &[std::ffi::OsString]) -> Result<std::convert::Inf
     let (program, args) = command.split_first().ok_or_else(|| Refusal::new("EINVAL", "it is told no command to run as the runner."))?;
     rights()?;
     let runner = Account::of("runner")?;
-    let token = runner.home.join(TOKEN_FOLDER).join(match role {
-        Role::Workspace => "workspace-token",
-        Role::Connector => "connector-token",
-    });
+    let token = runner.home.join(RUNNERS).join(role.token_file());
     if role == Role::Connector {
         check_connector_token(&token)?;
     }
@@ -142,7 +151,7 @@ fn start(role: Role, command: &[std::ffi::OsString]) -> Result<std::convert::Inf
     wire::send(&here, &Letter { role, files, token }, &[front.as_fd()])?;
     drop(here);
     runner.enter(None)?;
-    std::env::set_current_dir("/workspace").about("/workspace")?;
+    std::env::set_current_dir(REPO).about(REPO)?;
     say("runner", &[("uid", &runner.uid)]);
     let mut tini = Command::new(TINI);
     tini.arg("--").arg(program).args(args).stdin(OwnedFd::from(theirs)).env("HOME", &runner.home).env("USER", "runner").env("LOGNAME", "runner");
@@ -185,49 +194,44 @@ fn rights() -> Result<()> {
 
 /// The volume of the homes is prepared for this image, and each home belongs to its user.
 fn homes(role: Role) -> Result<()> {
-    #[derive(Deserialize)]
-    struct Marker {
-        layout: String,
-        phase: String,
-    }
     let no = |problem: String| Err(Refusal::new("EPERM", problem));
-    let Ok(text) = std::fs::read_to_string(MARKER) else {
-        return no(format!("the home volume is not prepared for this image ({MARKER} is missing). {RECREATE}"));
-    };
-    if !serde_json::from_str::<Marker>(&text).is_ok_and(|marker| marker.layout == "users" && marker.phase == "done") {
-        let found: String = text.trim().chars().take(200).collect();
-        return no(format!(
-            "the home volume is not prepared for this image: {MARKER} says {found}, not layout \"users\" and phase \"done\". Look at it before anything else is changed."
-        ));
+    let homes = Folder::open(HOMES).about(HOMES)?;
+    match marked(&homes)? {
+        Marked::Prepared => {}
+        Marked::Not => return no(format!("the home volume is not prepared for this image ({HOMES}/{MARKER} is missing). {RECREATE}")),
+        Marked::Otherwise(found) => {
+            return no(format!(
+                "the home volume is not prepared for this image: {HOMES}/{MARKER} says {found}, not layout \"users\" and phase \"done\". \
+                 Look at it before anything else is changed."
+            ));
+        }
     }
-    let home = Folder::open("/home").about("/home")?;
-    let mut names = vec![".board-homes".into(), "lost+found".into()];
-    for user in CLIS.iter().map(|cli| cli.user).chain(["runner", "work", "quiet", "script", "job"]) {
-        let account = Account::of(user)?;
-        let name = account.home.file_name().unwrap_or_default();
-        let Some(entry) = home.look(name)? else { return no(format!("the home folder {} is missing. {RECREATE}", account.home.display())) };
+    let mut names = vec![MARKER.into(), "lost+found".into()];
+    for account in residents()? {
+        let (shown, name) = (account.home.display(), account.home.file_name().unwrap_or_default());
+        let Some(entry) = homes.look(name)? else { return no(format!("the home folder {shown} is missing. {RECREATE}")) };
         if !entry.is_folder() || entry.uid() != account.uid {
-            return no(format!("{} must be a folder of {user}. {RECREATE}", account.home.display()));
+            return no(format!("{shown} must be a folder of {}. {RECREATE}", account.name));
         }
         if entry.mode() & 0o077 != 0 {
             // A user who opened its own home does not keep the workspace from starting; the next preparing
             // closes it.
             let mode = format!("0o{:o}", entry.mode());
-            say("home-open", &[("home", &account.home.display()), ("mode", &mode), ("fix", &"scripts/add-workspace <handle> closes it")]);
+            say("home-open", &[("home", &shown), ("mode", &mode), ("fix", &"scripts/add-workspace <handle> closes it")]);
         }
         names.push(name.to_owned());
     }
-    for name in home.names()?.into_iter().filter(|name| !names.contains(name)) {
-        if home.look(&name)?.is_some_and(|entry| entry.kind() != Kind::Link && entry.mode() & 0o077 != 0) {
-            return no(format!("/home/{} is no home of this image and is open to others: close it (chmod go-rwx) or take it off the home volume.", name.display()));
+    for name in homes.names()?.into_iter().filter(|name| !names.contains(name)) {
+        if homes.look(&name)?.is_some_and(|entry| entry.kind() != Kind::Link && entry.mode() & 0o077 != 0) {
+            return no(format!("{HOMES}/{} is no home of this image and is open to others: close it (chmod go-rwx) or take it off the home volume.", name.display()));
         }
     }
     let repo = group("repo")?;
-    let workspace = Folder::trusted("/workspace").and_then(|folder| folder.entry()).about("/workspace")?;
-    if Some(workspace.gid()) != repo || workspace.mode() & 0o2070 != 0o2070 {
+    let workspace = Folder::trusted(REPO).and_then(|folder| folder.entry()).about(REPO)?;
+    if workspace.gid() != repo || workspace.mode() & 0o2070 != 0o2070 {
         // A connector's is in the image itself.
         let how = if role == Role::Workspace { RECREATE } else { "This image is not built right." };
-        return no(format!("/workspace must belong to the group repo, writable by it, with new files inheriting it. {how}"));
+        return no(format!("{REPO} must belong to the group repo, writable by it, with new files inheriting it. {how}"));
     }
     Ok(())
 }
@@ -242,20 +246,16 @@ fn file_space() -> Result<FileSpace> {
     }
     let folder = Folder::open(FILES).about(FILES)?;
     let entry = folder.entry()?;
-    if entry.uid() != 0 || Some(entry.gid()) != group("files")? {
+    if entry.uid() != 0 || entry.gid() != group("files")? {
         say("files-not-prepared", &[("path", &FILES), ("fix", &format!("{HOW} prepares it"))]);
         return Ok(FileSpace::NotPrepared);
     }
     share(&folder, 0o2775)?;
-    let kept = format!("{FILES}/kept");
+    let kept = format!("{FILES}/{KEPT}");
     if !mounted(&kept) {
         say("files-kept-missing", &[("path", &kept), ("fix", &format!("{HOW} mounts it; until then nothing is kept"))]);
     }
     Ok(FileSpace::Ready)
-}
-
-fn group(name: &str) -> Result<Option<u32>> {
-    Ok(Group::from_name(name)?.map(|group| group.gid.as_raw()))
 }
 
 /// Gives a folder of root's the mode by which it is shared with its group. The mark that hands the group on to
@@ -291,7 +291,7 @@ fn check_connector_token(token: &Path) -> Result<()> {
 /// The rules of the tiles at home. A file that is not right is moved aside, and no tile reaches anything until the
 /// runner has written it again from what the hub says.
 fn rules_of_the_home(runner: &Account) -> Result<HomeRules> {
-    let file = runner.home.join(TOKEN_FOLDER).join(RULES_FILE);
+    let file = runner.home.join(RUNNERS).join(RULES_FILE);
     let problem = match (AsRunner::ReadRules { file: file.clone() }).ask()? {
         Seen::Nothing => return Ok(HomeRules::default()),
         Seen::Text(text) => match HomeRules::read(text.as_bytes()) {

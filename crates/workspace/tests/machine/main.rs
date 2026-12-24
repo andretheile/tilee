@@ -7,6 +7,7 @@
 
 mod container;
 mod network;
+mod prepare;
 mod services;
 mod shell;
 mod start;

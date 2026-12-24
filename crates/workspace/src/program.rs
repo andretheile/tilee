@@ -14,7 +14,7 @@ use crate::login::Login;
 use crate::refusal::{Refusal, Result};
 use crate::start::{AsRunner, Keep};
 use crate::step::{self, Step as _};
-use crate::{agents, exec, repo, share, stand_ins, start, upload};
+use crate::{agents, exec, prepare, repo, share, stand_ins, start, upload};
 
 /// An argument that a program does not take.
 const USAGE: u8 = 2;
@@ -42,6 +42,7 @@ pub fn run(called: &OsStr, args: &[OsString]) -> Option<ExitCode> {
             _ => Args::of(name, args).wrong("it takes the path of a socket"),
         },
         "board-start" => start::run(args),
+        "board-prep" => prepare::run(args),
         Serve::NAME => step::run::<Serve>(),
         Keep::NAME => step::run::<Keep>(),
         Hold::NAME => step::run::<Hold>(),
