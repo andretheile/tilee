@@ -65,7 +65,7 @@ The hub runs as a server with accounts, or on a developer's computer without any
 ```mermaid
 flowchart TB
     Hub["<b>hub</b><br/>the program and its admin commands"]
-    Areas["<b>Areas</b><br/>entry, day, sharing, tiles, gallery,<br/>chat, workbench, boards, workspaces, channels"]
+    Areas["<b>Areas</b><br/>entry, day, sharing, tiles, gallery,<br/>chat, workbench, boards, workspaces, channels,<br/>scripts"]
     Common["<b>What every area uses</b><br/>kit, web, mail, net, storage"]
     Parts["<b>Parts that know one thing</b><br/>views, sites, history, search,<br/>servers, events, document,<br/>zip, pictures"]
     Ground["<b>Ground</b><br/>rules, clock, disk, sqlite, log"]
@@ -104,8 +104,21 @@ flowchart TB
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
 | **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine. **There so far:** whether one is there, what is asked of its runner and what comes back |
 | **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries |
+| **scripts** | The scripts that tiles load from the two code hosts, which the hub fetches once, keeps and serves itself. **There** |
 
 Who may see or change a tile is asked of [storage](#storage) and not of another area.
+
+### Scripts
+
+**There**, for the areas to come. `crates/scripts` has the scripts that tiles load from jsDelivr and cdnjs. A tile names a script by its address there, and the hub gives it to the tile from its own origin, under the same path. So the code hosts never hear who looks at a tile, and a tile goes on working whatever becomes of them.
+
+| Offers | Hides |
+|---|---|
+| `board`: these are the pages of an account's board; what are they missing? | What pages name, which of it is there, the queue in which accounts take turns, what a script loads in turn, when something is tried again |
+| `shown`: somebody is shown this page of somebody else's | That it counts for bounds of its own, and never for the person's own tiles |
+| `find`: the script at a path | That one which is being fetched is waited for. Nothing is ever fetched because of a request, as anybody can make one |
+| `block`, `unblock`, `report`: for an administrator | That the same bytes are blocked under every path, also one that is fetched later |
+| `Unread`: news that nobody ever said what a board names | The round every hour, in which what nobody names any more goes |
 
 ### Workspaces
 
@@ -297,7 +310,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | Part | State | Until then |
 |---|---|---|
 | storage, views, sites, history, search, servers, events, zip, pictures, clock, disk, sqlite, log, link | **There**, and in use by the old hub | |
-| kit, net, web, document, trial | **There**, for the areas to come | `hub/src/`, `hub/trial/`, `crates/front` |
+| kit, net, web, document, scripts, trial | **There**, for the areas to come | `hub/src/`, `hub/trial/`, `crates/front` |
 | rules | **Begun** | `rules/`, `hub/src/` |
 | gallery | **Begun** | `hub/src/` |
 | entry | **Begun** | `hub/src/` |

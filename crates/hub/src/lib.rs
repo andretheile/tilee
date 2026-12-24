@@ -7,6 +7,7 @@ mod areas;
 mod monitoring;
 mod page;
 mod process;
+mod scripts;
 
 use std::io;
 use std::sync::Arc;
