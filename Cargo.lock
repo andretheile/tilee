@@ -288,6 +288,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
 
 [[package]]
+name = "command-fds"
+version = "0.3.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f7cac61f94c3dde1a995a8819fa609572d309118648f02d166c21ed1bdfd977"
+dependencies = [
+ "nix",
+ "thiserror",
+]
+
+[[package]]
 name = "convert_case"
 version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1020,6 +1030,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
+name = "memoffset"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
+dependencies = [
+ "autocfg",
+]
+
+[[package]]
 name = "mime"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1147,6 +1166,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
+ "memoffset",
 ]
 
 [[package]]
@@ -1736,6 +1756,8 @@ dependencies = [
  "tilee-disk",
  "tilee-document",
  "tilee-kit",
+ "tilee-mail",
+ "tilee-net",
  "tilee-rules",
  "tilee-storage",
  "tilee-views",
@@ -1807,7 +1829,10 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tilee-kit",
+ "tilee-mail",
+ "tilee-net",
  "tilee-rules",
+ "tilee-stand-ins",
  "tilee-storage",
  "tokio",
  "tower-service",
@@ -1896,8 +1921,11 @@ dependencies = [
  "tilee-entry",
  "tilee-events",
  "tilee-kit",
+ "tilee-mail",
  "tilee-net",
  "tilee-rules",
+ "tilee-sharing",
+ "tilee-storage",
  "tilee-web",
  "tilee-workspaces",
  "tokio",
@@ -2081,13 +2109,18 @@ dependencies = [
  "axum",
  "futures-util",
  "http-body-util",
+ "regex",
  "rusqlite",
  "serde",
  "serde_json",
  "tempfile",
+ "tilee-boards",
  "tilee-kit",
+ "tilee-mail",
+ "tilee-net",
  "tilee-rules",
  "tilee-storage",
+ "tilee-workspaces",
  "tokio",
  "tower-service",
 ]
@@ -2208,6 +2241,8 @@ dependencies = [
  "thiserror",
  "tilee-disk",
  "tilee-kit",
+ "tilee-mail",
+ "tilee-net",
  "tilee-rules",
  "tilee-storage",
  "tilee-workspaces",
@@ -2220,11 +2255,13 @@ name = "tilee-workspace"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "command-fds",
  "nix",
  "rustix",
  "serde",
  "serde_json",
  "tempfile",
+ "tilee-log",
  "tilee-rules",
 ]
 
@@ -2235,13 +2272,18 @@ dependencies = [
  "axum",
  "bytes",
  "http-body-util",
+ "hyper",
+ "hyper-util",
  "rusqlite",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror",
  "tilee-kit",
+ "tilee-mail",
+ "tilee-net",
  "tilee-rules",
+ "tilee-stand-ins",
  "tilee-storage",
  "tokio",
  "tower-service",

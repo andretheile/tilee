@@ -78,12 +78,13 @@ flowchart TB
 
 ### Hub
 
-**Begun.** `crates/hub` is the program. `areas.rs` puts the areas together and is the one place that knows them all; `page.rs` fills the page's document for whoever opens it. `tilee-hub admin` is the operator's command line, a process of its own that works beside the running hub and also while that is stopped. What only an operator sees, such as numbers, load, export and import, is to come.
+**Begun.** `crates/hub` is the program. `areas.rs` puts the areas together and is the one place that knows them all; `page.rs` fills the page's document for whoever opens it. `tilee-hub admin` is the operator's command line, a process of its own that works beside the running hub and also while that is stopped. An account's archive is written and read here, but what of an account is in one, what is left out of it and what an import brings back says each area for its own part. The socket of the provisioner is to come.
 
 | Offers | Hides |
 |---|---|
 | `Hub::start`, `Hub::stop` | In which order the parts begin and end, and what is still said to who is connected |
 | `admin`: a command of an operator's | The commands, which each area gives as it gives its routes |
+| An account's archive, for the scripts that move or keep a workspace | How far an archive is believed: only what this server signed for the same account brings everything back as it was |
 
 **The trial** (`crates/trial`) is the same hub as a program for the [tests from outside](08-concepts.md#tests): it holds many hubs in one process, with a clock that can be set and rounds that can be asked for. No image has it.
 
@@ -93,22 +94,22 @@ flowchart TB
 
 | Area | What it is for |
 |---|---|
-| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators; the apps a person let in, and the authorization server for them. **There so far:** passkeys |
+| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators; the apps a person let in, and the authorization server for them. **There so far:** signing in by password or passkey, a new password with a code by mail or a link, a person's e-mail address |
 | **day** | Today, routines, and the rules of what must fit |
-| **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, and tiles that know their people |
+| **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, and questions |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, and the check of a tile before others get it |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** secrets and connectors |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
-| **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine. **There so far:** whether one is there, what is asked of its runner and what comes back |
+| **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine. **There so far:** whether one is there, what is asked of its runner and what comes back, and making one on the server's machines |
 | **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries |
 
 Who may see or change a tile is asked of [storage](#storage) and not of another area.
 
 ### Workspaces
 
-**Begun.** `crates/workspaces` is the hub's side of the workspaces. A workspace's runner connects to the hub, never the other way round, and the hub asks on that connection.
+**Begun.** `crates/workspaces` is the hub's side of the workspaces. A workspace's runner connects to the hub, never the other way round, and the hub asks on that connection. The provisioners of the server's machines connect the same way, on a socket of their own that no network reaches.
 
 | Offers | Hides |
 |---|---|
@@ -116,7 +117,14 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | `Trigger`: what is asked, of a kind that the asking area knows | That nothing a trigger carries is kept |
 | `is_there`, `can`, `status` | What is remembered of a workspace, and since when |
 | `Arrived`, `Left`: news that a workspace came or went | That these come in their order, whatever two connections do at the same moment |
+| `make`, `setup`, `SetupChanged`: has the server make a workspace, and says where that is | Jobs, provisioners and machines: which machine has room, what is tried once more, what a restart left half done, and the token that each try brings |
+| `MovedToHub`: news that somebody who waited for a workspace gets none | How long they wait, and what is taken back |
+| `believed_since`, `Trusted`: whether a workspace is believed when it says that it runs with separate users | Who says so, and that this begins anew with each token |
+| `listen`: lets the provisioners of the server's machines in | The socket, what a provisioner may say, and which of an operator's commands a machine's scripts may use |
+| `commands`: what an operator does about workspaces on the server itself | That the running hub is another process, and notices it |
 | `Lines`: the same connections for another kind of runner, such as a connector | |
+
+A job for a machine is a row in the database and nothing else: one function looks at all of them and does whatever is due, after everything that happens and every few seconds. So it makes no difference whether the hub was restarted meanwhile.
 
 ### Kit
 
@@ -163,7 +171,7 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 
 ### Mail
 
-**There**, and used by nobody yet. `crates/mail` is the one that writes the hub's mails. Whoever has something to say hands it to the `Post` in the very step that it tells of, so it goes out exactly when that step is kept.
+**There.** `crates/mail` is the one that writes the hub's mails. Whoever has something to say hands it to the `Post` in the very step that it tells of, so it goes out exactly when that step is kept.
 
 | Offers | Hides |
 |---|---|
@@ -244,7 +252,7 @@ flowchart LR
 
 **Runner. Not built yet.** `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in that agent's adapter alone. It has the workspace's token and passes it to nobody.
 
-**Workspace. Begun:** the helpers are there, for the image to use once the runner does; the start program and the services are not built yet. `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; and the helpers that act as one user each. Its library is the way to a service, which the runner uses. No `unsafe` in it, and no program that is root once the container has started.
+**Workspace. Begun:** the start program, the services, the agents' shell and the first helpers are there, for the image to use once the runner does. Preparing the volumes and the database's supervisor are not built yet. `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; and the helpers that act as one user each. Its library is the way to a service, which the runner uses. No `unsafe` in it, and no program that is root once the container has started.
 
 **Provisioner. Not built yet.** `crates/provisioner` takes jobs from the hub and makes them so with Docker, whatever state it finds. From the hub it takes a job's kind, a handle and a token and nothing else: the image, limits, mounts and commands are its own settings, so that a hub in the wrong hands cannot start what it likes.
 
@@ -304,7 +312,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | boards | **Begun** | `hub/src/` |
 | workbench | **Begun** | `hub/src/` |
 | sharing | **Begun** | `hub/src/` |
-| chat | **Not built yet** | `hub/src/` |
+| chat | **Begun** | `hub/src/` |
 | tiles | **Not built yet** | `hub/src/` |
 | day | **Not built yet** | `hub/src/` |
 | channels | **Not built yet** | `hub/src/` |

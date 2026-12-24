@@ -2,19 +2,22 @@
 //!
 //! `src/main.rs` is the program. The program for the tests (`crates/trial`) starts hubs with the same function.
 
+mod archive;
 mod areas;
 mod monitoring;
+mod not_there;
 mod page;
 mod process;
 
 use std::io;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use tilee_kit::settings::{Env, HubKind, Wrong};
 use tilee_kit::{Answer, Clock, Console, Kit, Log, Tuning};
 use tilee_net::Net;
 use tilee_web::{Ports, Serving};
+use tilee_workspaces::Printed;
 use tokio::time::sleep;
 
 use areas::Areas;
@@ -61,11 +64,21 @@ impl Hub {
         let ports = Ports::read(env, &kit.settings)?;
         let monitoring = Monitoring::read(env)?;
         let page = Page::read(env, &kit.settings)?;
-        let Areas { routes, tiles } = Areas::make(&kit, env, &net, &page)?;
+        let Areas { routes, tiles, workspaces } = Areas::make(&kit, env, &net, &page)?;
         let of_ports = ports.settings();
         let (listening, for_monitoring) = (ports.listen().await?, monitoring.listen().await?);
         let serving = listening.serve(&kit, page.around(routes, &kit), tiles, |_| false);
         monitoring.begin(&kit, &serving, for_monitoring);
+        let (env, clock) = (env.clone(), kit.clock.clone());
+        // The scripts on a machine without a hub give their commands on the line that its provisioner has to this one.
+        let commands = move |words: Vec<String>| {
+            let (env, clock, printer) = (env.clone(), clock.clone(), Arc::new(Printer::default()));
+            async move {
+                let code = admin(&env, &words, clock, Arc::<Printer>::clone(&printer)).await;
+                Printed { code, ..std::mem::take(&mut *printer.printed()) }
+            }
+        };
+        workspaces.listen(commands).await?;
         look_who_may(&kit);
         Ok(Self { kit, serving, ports: of_ports })
     }
@@ -111,6 +124,31 @@ fn look_who_may(kit: &Arc<Kit>) {
             looks.end_those_who_may_not(None).await;
         }
     });
+}
+
+/// Keeps what a command prints for whoever gave it from another machine.
+#[derive(Default)]
+struct Printer(Mutex<Printed>);
+
+impl Printer {
+    fn printed(&self) -> MutexGuard<'_, Printed> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Console for Printer {
+    fn out(&self, line: String) {
+        self.printed().out.push(line);
+    }
+
+    fn say(&self, line: String) {
+        self.printed().err.push(line);
+    }
+
+    /// There is nothing to read there.
+    fn read(&self, _: u64) -> io::Result<Vec<u8>> {
+        Ok(Vec::new())
+    }
 }
 
 /// Has an operator's command done, whether a hub runs beside it or not, and gives the exit code. `words` are the command

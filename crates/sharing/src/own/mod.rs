@@ -9,8 +9,8 @@ use tilee_kit::{Answer, Everyone, Refusal, Routes};
 use tilee_rules::manifest::Reach;
 
 use crate::Sharing;
-use crate::needs::Published;
 use crate::tells::Tells;
+use tilee_boards::Board;
 
 pub(crate) fn routes(sharing: &Arc<Sharing>) -> Routes {
     lists::routes(sharing).and(audiences::routes(sharing))
@@ -18,8 +18,8 @@ pub(crate) fn routes(sharing: &Arc<Sharing>) -> Routes {
 
 /// A tile that left the published board, or became one for its owner alone, is shared with nobody any more, or a later one
 /// of its name would be shown to those who had it.
-pub(crate) fn follow(sharing: &Sharing, everyone: &Everyone<'_>, owner: &str, board: &Published, tells: &mut Tells) -> Answer<()> {
-    let may_be_shared = |name: &str| board.tiles.get(name).is_some_and(|tile| tile.kind.reach() != Reach::Owner);
+pub(crate) fn follow(sharing: &Sharing, everyone: &Everyone<'_>, owner: &str, board: &Board, tells: &mut Tells) -> Answer<()> {
+    let may_be_shared = |name: &str| board.tiles.get(name).is_some_and(|tile| tile.manifest.kind.reach() != Reach::Owner);
     let gone: Vec<String> = everyone.audiences(owner)?.into_keys().filter(|name| !may_be_shared(name)).collect();
     if gone.is_empty() {
         return Ok(());

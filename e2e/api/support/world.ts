@@ -181,6 +181,8 @@ export class World {
     } catch {
       body = text;
     }
+    // Two answers that are alike are equal, whatever second each was given in.
+    res.headers.delete('date');
     return { status: res.status, body, text, headers: res.headers };
   }
 
