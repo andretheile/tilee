@@ -113,7 +113,13 @@ impl Refusal {
     /// Adds the message as a sentence with its code, from which the page makes its own.
     #[must_use]
     pub fn saying(self, said: impl Serialize) -> Self {
-        self.with_in(|this| &mut this.error, "messageSaid", said)
+        self.with("messageSaid", said)
+    }
+
+    /// Adds something to the error itself, beside its code.
+    #[must_use]
+    pub fn with(self, name: &str, what: impl Serialize) -> Self {
+        self.with_in(|this| &mut this.error, name, what)
     }
 
     /// Adds something to the answer, beside `error`.
