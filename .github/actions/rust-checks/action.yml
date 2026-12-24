@@ -1,0 +1,49 @@
+# The three checks of the parts written in Rust (docs/rust.md), with the crates of others kept compiled
+# between runs: compiling those is most of the work, and they change only with Cargo.lock.
+#
+# Only a push keeps them, for the pull requests to the branch it was pushed to: a pull request reads the
+# cache and writes none. Tilee's own crates are not kept; Cargo would build them again anyway, as every
+# file of a checkout is newer than what was built from it before.
+name: The checks of the parts written in Rust
+description: cargo fmt, clippy and test for the whole workspace.
+runs:
+  using: composite
+  steps:
+    - id: crates
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          target/debug/.fingerprint
+          target/debug/build
+          target/debug/deps
+        key: rust-checks-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', '.github/actions/rust-checks/action.yml') }}-${{ hashFiles('Cargo.lock') }}
+        restore-keys: rust-checks-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', '.github/actions/rust-checks/action.yml') }}-
+    # Nothing is built twice in one run, and nobody steps through a test here: without Cargo's notes for the
+    # next build and with only the lines for a backtrace, what is kept is a third of the size.
+    - run: |
+        echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+        echo "CARGO_PROFILE_DEV_DEBUG=line-tables-only" >> "$GITHUB_ENV"
+      shell: bash
+    - run: rustup toolchain install
+      shell: bash
+    - run: cargo fmt --all --check
+      shell: bash
+    - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      shell: bash
+    - run: cargo test --workspace --locked
+      shell: bash
+    - if: github.event_name == 'push' && steps.crates.outputs.cache-hit != 'true'
+      run: cargo clean --workspace
+      shell: bash
+    - if: github.event_name == 'push' && steps.crates.outputs.cache-hit != 'true'
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          target/debug/.fingerprint
+          target/debug/build
+          target/debug/deps
+        key: ${{ steps.crates.outputs.cache-primary-key }}

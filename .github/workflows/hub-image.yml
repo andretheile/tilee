@@ -30,6 +30,7 @@ on:
       - .dockerignore
       - .github/workflows/hub-image.yml
   pull_request:
+    branches: [main, dev]
     paths: *paths
   workflow_dispatch:
 
@@ -72,6 +73,10 @@ jobs:
           push: false
           load: true
           provenance: false
+          # What a change left alone, the compiled Rust above all. A pull request reads the cache and writes
+          # none; the journeys read the same (e2e/journeys/images.hcl), a release reads no cache.
+          cache-from: type=gha,scope=hub-${{ matrix.arch }}
+          cache-to: ${{ github.event_name == 'push' && format('type=gha,mode=max,scope=hub-{0}', matrix.arch) || '' }}
       - name: It starts, and names its commit
         run: |
           docker image inspect --format '{{.Architecture}} {{.Size}} bytes' board-hub:latest

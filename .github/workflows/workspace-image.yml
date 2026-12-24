@@ -27,6 +27,7 @@ on:
       - .dockerignore
       - .github/workflows/workspace-image.yml
   pull_request:
+    branches: [main, dev]
     # The same as for a push.
     paths:
       - docker/**
