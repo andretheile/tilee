@@ -16,15 +16,18 @@
 # 1. "build": each image, for each architecture on a runner of its own (ubuntu-24.04,
 #    ubuntu-24.04-arm), from the commit alone: no cache of layers is read, which another run could have
 #    written. Pushed by its digest, without a name.
-# 2. "publish": one index per image over its two architectures, first under sha-<commit>, with the
+# 2. "journeys": whole Tilees with exactly these images, used by people in browsers
+#    (e2e/journeys/README.md), on x86-64. An image that fails one is never signed.
+# 3. "publish": one index per image over its two architectures, first under sha-<commit>, with the
 #    source, the licence and the description; GitHub's attestation (actions/attest) says which workflow
 #    built it from which commit and tag, signed with a certificate that lives for minutes, so there is
 #    no key to keep or lose. Only an index whose attestation checks out gets the version's name, and a
 #    version that has a name keeps its digest for good.
-# 3. "list": the release's checksums.json, and releases.json, the list of every release, made anew from
+# 4. "list": the release's checksums.json, and releases.json, the list of every release, made anew from
 #    the checksums.json of each published release whose attestation checks out. A release whose page (or
 #    whose checksums.json) was removed is no longer in the next list.
-# 4. "check": what a server does (scripts/official-build), without signing in, and the hub started.
+# 5. "check": what a server does (scripts/official-build), without signing in, the hub started, and a
+#    running Tilee with somebody on it brought over to the official build.
 #
 # The release's page is the one made with the tag (GitHub's page "Draft a new release", which makes the
 # tag). For a tag pushed without one, a draft is made: write its text and publish it. GitHub's "release
@@ -58,6 +61,10 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
+
+env:
+  # As in test.yml.
+  NODE_VERSION: 24.22.3
 
 jobs:
   names:
@@ -197,9 +204,61 @@ jobs:
           # For as long as a job that failed after the builds may be run again with the same images.
           retention-days: 7
 
+  journeys:
+    name: Journeys with these images
+    needs: [names, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: digests
+          pattern: digest-*-amd64
+          merge-multiple: true
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fetch the images
+        env:
+          REGISTRY: ${{ needs.names.outputs.registry }}
+        run: |
+          for part in hub workspace; do
+            image="$REGISTRY/tilee-$part@$(cat "digests/$part-amd64")"
+            docker pull --quiet "$image"
+            docker tag "$image" "tilee-$part:journeys"
+          done
+      # Nothing of the repository runs with the registry's password at hand.
+      - run: docker logout ghcr.io
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm journeys
+        env:
+          JOURNEYS_HUB: tilee-hub:journeys
+          JOURNEYS_WORKSPACE: tilee-workspace:journeys
+      - name: Keep the report
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-report-journeys
+          path: |
+            e2e/journeys/playwright-report/
+            e2e/journeys/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
   publish:
     name: Sign and name the ${{ matrix.part }}
-    needs: [names, build]
+    needs: [names, build, journeys]
     strategy:
       fail-fast: false
       matrix:
@@ -387,7 +446,7 @@ jobs:
     name: As a server fetches it
     needs: [names, publish]
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 45
     permissions:
       contents: read
     env:
@@ -417,3 +476,24 @@ jobs:
           echo "$health"
           [[ "$(jq -r .revision <<< "$health")" == "$GITHUB_SHA" ]] || { echo "::error::The hub names another commit"; exit 1; }
           scripts/official-build show
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: pnpm exec playwright install --with-deps chromium
+      # From a hub built here, as an operator has one before.
+      - name: A running Tilee is brought over to it
+        run: pnpm journeys official
+        env:
+          JOURNEYS_WORKSPACE: board-workspace:latest
+          JOURNEYS_OFFICIAL: ${{ env.VERSION }}
+          JOURNEYS_OFFICIAL_SIGNER: ${{ github.workflow_ref }}
+      - name: Keep the report
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-report-official
+          path: |
+            e2e/journeys/playwright-report/
+            e2e/journeys/test-results/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -392,7 +392,7 @@ describe('whose, and the refusals', () => {
     expect(again.headers.get('retry-after')).toBe('10');
     expect(((await again.json()) as { error: { code: string } }).error.code).toBe('busy');
     // Two accounts waiting for their runners keep nobody else from downloading.
-    const second = w.request('POST', '/api/me/export', { as: 'bob', body: {} });
+    const second = w.request('POST', '/api/me/export', { as: 'bob', body: {}, inProcess: true });
     const bobTrigger = await bob.waitFor((e) => e.event === 'trigger');
     const third = await w.request('POST', '/api/me/export', { as: 'carol', body: { from: 'hub' } });
     expect(third.status).toBe(200);
@@ -461,7 +461,7 @@ describe('nobody keeps the others from downloading', () => {
     world = await createWorld({ exportBounds: { graceMs: 200, checkMs: 20, minRate: 10 * 1024 * 1024 } });
     const w = world;
     await people(w, 'mallory', 'mona', 'carol');
-    const unread = [await w.request('POST', '/api/me/export', { as: 'mallory', body: { from: 'hub' } }), await w.request('POST', '/api/me/export', { as: 'mona', body: { from: 'hub' } })];
+    const unread = [await w.request('POST', '/api/me/export', { as: 'mallory', body: { from: 'hub' }, inProcess: true }), await w.request('POST', '/api/me/export', { as: 'mona', body: { from: 'hub' }, inProcess: true })];
     expect(unread.map((r) => r.status)).toEqual([200, 200]);
     expect(server(w).tileExports.heldBytes).toBeGreaterThan(0);
     await carolGets(w);
@@ -475,7 +475,7 @@ describe('nobody keeps the others from downloading', () => {
     world = await createWorld({ exportBounds: { sendMs: 300, minRate: 0 } });
     const w = world;
     await people(w, 'mallory');
-    const res = await w.request('POST', '/api/me/export', { as: 'mallory', body: { from: 'hub' } });
+    const res = await w.request('POST', '/api/me/export', { as: 'mallory', body: { from: 'hub' }, inProcess: true });
     expect(res.status).toBe(200);
     await waitFor(() => (server(w).tileExports.making === 0 ? true : undefined), 4000);
     await expect(res.arrayBuffer()).rejects.toThrow();
@@ -496,7 +496,7 @@ describe('nobody keeps the others from downloading', () => {
     }
     /** Reads a slice of 64 KB every `pause` ms, `slices` at most: the archive, or why it was cut. */
     const read = async (handle: string, pause: number, slices = Infinity) => {
-      const res = await w.request('POST', '/api/me/export', { as: handle, body: { from: 'hub' } });
+      const res = await w.request('POST', '/api/me/export', { as: handle, body: { from: 'hub' }, inProcess: true });
       expect(res.status).toBe(200);
       const reader = res.body!.getReader();
       const chunks: Uint8Array[] = [];
@@ -535,7 +535,7 @@ describe('nobody keeps the others from downloading', () => {
     world = await createWorld({ exportBounds: { heldBytes: 200 * 1024, minRate: 0 } });
     const w = world;
     await people(w, 'mallory', 'mona');
-    const held = await w.request('POST', '/api/me/export', { as: 'mallory', body: { from: 'hub' } });
+    const held = await w.request('POST', '/api/me/export', { as: 'mallory', body: { from: 'hub' }, inProcess: true });
     expect(held.status).toBe(200);
     const refused = await w.request('POST', '/api/me/export', { as: 'mona', body: { from: 'hub' } });
     expect(refused.status).toBe(503);
@@ -839,7 +839,7 @@ describe('an account being deleted gets no download', () => {
     const w = world;
     w.addUser('alice');
     await upload(w, 'alice', { 'board.json': json({ version: 1, pinned: [{ widget: 'notes', x: 0, y: 0, w: 3, h: 3 }] }), 'theme.json': json(THEME), 'widgets/notes/index.html': page('NOTES') });
-    const sent = await w.request('POST', '/api/me/export', { as: 'alice', body: { from: 'hub' } });
+    const sent = await w.request('POST', '/api/me/export', { as: 'alice', body: { from: 'hub' }, inProcess: true });
     expect(sent.status).toBe(200);
     expect(server(w).tileExports.making).toBe(1);
     expect(server(w).deletions.begin('alice', { by: 'person', pageAccounts: [] }).ok).toBe(true);

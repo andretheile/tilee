@@ -14,7 +14,6 @@ import { embedInfo, viewerManifest } from './shares.ts';
 import type { PublicLinkRecord } from './sharing.ts';
 import { themeWithoutBackground } from './shared/theme.ts';
 import type { PublicResponse, WidgetManifest } from './shared/types.ts';
-import { connectionOf, sseHead, sseResponse } from './sse.ts';
 import { sendPageBuild } from './page-build.ts';
 
 export const PUBLIC_REQUESTS_PER_MINUTE = 120;
@@ -130,7 +129,6 @@ export function registerPublicRoutes(app: Hono<Env>, ctx: HubContext): void {
   app.get('/api/public/:token/events', async (c) => {
     const target = await publicTarget(server, c.req.param('token') ?? '');
     if (!target) return gone(c);
-    if (c.req.method === 'HEAD') return sseHead();
     const { hash } = target.link;
     const streamKey = `${hash}\n${clientKey(c, ctx.config)}`;
     // Counted and subscribed in the same synchronous step, so the limits cannot be raced.
@@ -138,11 +136,9 @@ export function registerPublicRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (server.publicBus.count(hash) >= PUBLIC_STREAMS_PER_LINK || server.publicClients.count(streamKey) >= PUBLIC_STREAMS_PER_CLIENT) {
       return apiError(c, 429, 'too_many_streams', 'too many open pages for this link; try again later');
     }
-    return sseResponse({
-      signal: c.req.raw.signal,
-      cut: connectionOf(c),
+    return ctx.live.answer(c, {
       // Revoking or replacing the link, or unpublishing the widget, ends the stream (shares.ts).
-      subscribe: (send, close) => {
+      subscribe: ({ send, close }) => {
         const counted = server.publicClients.open(streamKey);
         sendPageBuild(ctx.config, send);
         const unsubscribe = server.publicBus.subscribe(hash, send, close);
@@ -151,7 +147,6 @@ export function registerPublicRoutes(app: Hono<Env>, ctx: HubContext): void {
           counted();
         };
       },
-      open: ctx.openStreams,
     });
   });
 }

@@ -17,7 +17,6 @@ import { RUNNER_ARRIVING_RETRY_MS } from './runner-uploads.ts';
 import { abilitiesOf } from '@tilee/rules/abilities';
 import { SNAPSHOT_MAX_BYTES } from '@tilee/rules/snapshot';
 import type { UploadCheck } from './snapshots.ts';
-import { connectionOf, sseHead, sseResponse } from './sse.ts';
 import {
   BOARD_VIEWS,
   isSecretName,
@@ -382,15 +381,10 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
   // --- the runner's connection ------------------------------------------------
 
   app.get('/api/workspace/triggers', (c) => {
-    // HEAD would hold a connection nobody reads, and keep the workspace "online" for good.
-    if (c.req.method === 'HEAD') return sseHead();
     const user = c.get('user');
-    server.records.touch(user, true);
-    return sseResponse({
-      signal: c.req.raw.signal,
-      cut: connectionOf(c),
-      open: ctx.openStreams,
-      subscribe: (send, close) => {
+    return ctx.live.answer(c, {
+      subscribe: ({ send, close }) => {
+        server.records.touch(user, true);
         const disconnect = server.triggers.connect(user, { send: (trigger) => send({ event: 'trigger', data: trigger }), close: () => close(), knows: abilitiesOf(c.req.header('x-board-knows')) });
         // A workspace a provisioner made is ready when its runner connects.
         server.provisioning?.runnerConnected(user);

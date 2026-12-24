@@ -1,5 +1,5 @@
-# The checks and the suites that need neither Docker nor a secret, on every pull request, on a push
-# to main or dev, and by hand. After all of them passed for a push to dev (main), the job "Deploy to
+# The checks and the suites that need no secret, on every pull request, on a push to main or dev, and
+# by hand. After all of them but the journeys passed for a push to dev (main), the job "Deploy to
 # dev" ("Deploy to prod") runs in the GitHub environment of that name and waits until the stage's
 # health address names the commit: the stage's deployer pulls it once it sees that job started
 # (docs/deployments.md). Nothing here can reach a stage, and no secret is used.
@@ -118,7 +118,6 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       # One of the provisioner's tests runs a real hub, with its parts written in Rust.
       - run: rustup toolchain install
-      - run: pnpm native
       - run: pnpm provisioner:test
       - run: pnpm deploy:test
       # The runner image has shellcheck.
@@ -189,6 +188,82 @@ jobs:
         run: |
           [[ "$SHARDS" == success ]] || { echo "::error::The browser shards ended as \"$SHARDS\", not as success."; exit 1; }
           echo "Every shard of the browser suite passed."
+
+  # Whole Tilees, used by people in browsers (e2e/journeys/README.md). The three images come from
+  # GitHub's cache as far as this change left them alone; the workspace's layers are those that
+  # workspace-image.yml keeps. No deployment waits for this job: a pull request to dev showed it before.
+  journeys:
+    name: Journeys
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: pnpm exec playwright install --with-deps chromium
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        id: buildx
+        with:
+          # Only for the three images: the journeys build the rest on top of them, which Docker's own
+          # builder can and this one, in a container of its own, cannot.
+          use: false
+          # The same BuildKit as in workspace-image.yml, whose cache is read here.
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          builder: ${{ steps.buildx.outputs.name }}
+          context: .
+          file: docker/workspace.Dockerfile
+          build-args: |
+            WITH_CLAUDE=0
+            WITH_CODEX=0
+            WITH_GROK=0
+            WITH_ANTIGRAVITY=0
+            WITH_COPILOT=0
+            WITH_OPENCODE=0
+          tags: tilee-workspace:journeys
+          load: true
+          provenance: false
+          cache-from: type=gha,scope=workspace-amd64
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          builder: ${{ steps.buildx.outputs.name }}
+          context: .
+          file: docker/hub.Dockerfile
+          tags: tilee-hub:journeys
+          load: true
+          provenance: false
+          cache-from: type=gha,scope=hub-amd64
+          # A pull request reads the cache and writes none.
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=hub-amd64' || '' }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          builder: ${{ steps.buildx.outputs.name }}
+          context: .
+          file: docker/provisioner.Dockerfile
+          tags: tilee-provisioner:journeys
+          load: true
+          provenance: false
+          cache-from: type=gha,scope=provisioner-amd64
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=provisioner-amd64' || '' }}
+      - run: pnpm journeys
+        env:
+          JOURNEYS_WORKSPACE: tilee-workspace:journeys
+          JOURNEYS_HUB: tilee-hub:journeys
+          JOURNEYS_PROVISIONER: tilee-provisioner:journeys
+      - name: Keep the report
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-report-journeys
+          path: |
+            e2e/journeys/playwright-report/
+            e2e/journeys/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
 
   # The deployment of a push to dev or main: one job per stage, after every check passed, in the
   # repository itself only (forks have no variables), never for a pull request or a run by hand. It

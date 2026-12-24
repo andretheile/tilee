@@ -59,7 +59,9 @@ function giveInit(raw: Buffer | ReadableStream<Uint8Array>, opts: GiveOptions) {
   if (length !== null) headers['content-length'] = String(length);
   if (opts.widget) headers['x-file-widget'] = opts.widget;
   if (opts.key) headers['x-file-key'] = opts.key;
-  return { token: opts.token ?? 'alice', raw: raw as never, headers };
+  // How much of a body the hub itself reads, and what it answers to one that ends too early.
+  const inProcess = !Buffer.isBuffer(raw) || opts.length !== undefined;
+  return { token: opts.token ?? 'alice', raw: raw as never, headers, inProcess };
 }
 const give = (w: World, raw: Buffer | ReadableStream<Uint8Array>, opts: GiveOptions) => w.api('POST', '/api/workspace/files', giveInit(raw, opts));
 /** The same, as the response itself (its headers). */

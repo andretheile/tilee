@@ -10,7 +10,7 @@ pnpm dev:init    # makes dev-workspace/ from workspace-template/, with git and a
 pnpm dev         # the hub in local mode, with the page reloading as you change it
 ```
 
-Open http://localhost:4400 (the page redirects other addresses of the hub there). In local mode the hub reads the board from `dev-workspace/` (`WORKSPACE_DIR` names another folder); change it by hand, with `dev-workspace/bin/board`, or with your own agent CLI started in that folder. `pnpm build` then `pnpm start` runs the built hub instead.
+The first start builds the web front in Rust, which takes a minute. Open http://localhost:4400 (the page redirects other addresses of the hub there; the hot reload has port 4402). In local mode the hub reads the board from `dev-workspace/` (`WORKSPACE_DIR` names another folder); change it by hand, with `dev-workspace/bin/board`, or with your own agent CLI started in that folder. `pnpm build` then `pnpm start` runs the built hub instead.
 
 Server mode, with accounts, runs the same way with a data folder of its own:
 
@@ -33,7 +33,7 @@ Run the checks and the suites your change can reach. None of these talks to a re
 |---|---|---|
 | `pnpm typecheck`, `pnpm runner:typecheck` | Types of the hub, the page, the provisioner and the browser tests; the runner | Node |
 | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked` | The parts written in Rust ([`docs/rust.md`](docs/rust.md)) | Rust, through `rustup` |
-| `pnpm test` | The hub (vitest), in local and in server mode, and its database across starts | Node |
+| `pnpm test` | The hub (vitest), in local and in server mode, and its database across starts; every request goes through the web front, as on a server (`hub/test/through-front.ts`) | Node, Rust |
 | `pnpm runner:test` | The runner, with stand-in CLIs | Node, git, Python 3 |
 | `pnpm provisioner:test` | The provisioner | Node |
 | `pnpm deploy:test` | The deployer (`tools/deploy/deploy`), with stand-ins for Docker, the repository and GitHub's API | Linux: bash 4 or later, git, Python 3, curl, flock, pkill |
@@ -47,6 +47,7 @@ Run the checks and the suites your change can reach. None of these talks to a re
 | `BOARD_CONTAINER_TEST=1 pnpm --filter @tilee/<package> exec vitest run test/<file>` | The tests that build images and start containers: in the runner `containers`, `copilot-container`, `agy-container`, `grok-container`, `opencode-container`, `intake-container`, `mail-container`, `connector-container`, `embed-service`, `lazy-database-pg`, `slot-roles-pg`; in the hub `sql-shape-pg`, `assistant-tables-pg`; in the provisioner `container`, `workspaces-docker` | Docker; some take half an hour |
 | `node tools/mcp-check/mcp-check.mjs` | Apps with access from end to end against a real hub process in server mode with `MCP=on`, without a browser or a real vendor: discovery, registration, consent, tokens, MCP calls in both generations of the protocol, refresh with reuse, revocation; one line per step (it waits a minute for a refresh token's grace) | Node |
 | `tools/own-machine-check` | A workspace on a person's own computer, built and started as `compose.workspace.yaml` does, and what it made | Docker |
+| `pnpm journeys` | Whole Tilees, each on a server of its own with its real proxy, provisioner and workspaces, used by people in browsers: arriving, building, sharing, an update, a power cut, moving, sleeping, and two servers. How to write one: [`e2e/journeys/README.md`](e2e/journeys/README.md) | Docker with privileged containers, and `pnpm exec playwright install chromium` once |
 | `E2E_CONTAINERS=1 pnpm exec playwright test -c e2e/playwright.config.ts --workers=1 <spec>` | The real hub, provisioner and workspaces in containers, driven by a browser: `containers`, `provisioner-containers`, `sleep-containers`, `archive-containers` | Docker |
 | `pnpm audit` | The packages of the lock file against the advisories of the npm registry; it needs the network. Not part of the workflow, so that an advisory published overnight does not stop unrelated pull requests: run it now and then and before a release. One advisory is ignored on purpose (`auditConfig` in `pnpm-workspace.yaml`: the folder `provisioner` has the name of a malicious package), so "1 ignored" is as it should be and the exit code is 0 when nothing else is found | Node, pnpm |
 
@@ -56,7 +57,7 @@ The suites are held on Linux, where the workflow runs them. On macOS a few of th
 
 ### What runs on a pull request
 
-`.github/workflows/test.yml` runs on every pull request and every push to `main` and `dev`, without any secret: the type checks and the build; the parts written in Rust; the suites of the hub, the runner and the provisioner, `pnpm deploy:test`, `pnpm gallery:check`, `pnpm gallery:test` and `pnpm eval:test`; and the browser tests, in three jobs (Playwright's `--shard`, about 8 minutes each) that the check "Browser suite" sums up. After all six checks passed for a push to `dev` or `main`, its job "Deploy to dev" or "Deploy to prod" waits until that stage runs the commit ([`docs/deployments.md`](docs/deployments.md)). It does not run the tests that need Docker (`BOARD_CONTAINER_TEST=1`, `E2E_CONTAINERS=1`), the real runner (`E2E_REAL_RUNNER=1`) or `tools/own-machine-check`: when your change reaches the images, the workspace, the provisioner or the scripts, run those yourself as the table says and say so in the pull request.
+`.github/workflows/test.yml` runs on every pull request and every push to `main` and `dev`, without any secret: the type checks and the build; the parts written in Rust; the suites of the hub, the runner and the provisioner, `pnpm deploy:test`, `pnpm gallery:check`, `pnpm gallery:test` and `pnpm eval:test`; the browser tests, in three jobs (Playwright's `--shard`, about 8 minutes each) that the check "Browser suite" sums up; and the journeys. After all of these but the journeys passed for a push to `dev` or `main`, its job "Deploy to dev" or "Deploy to prod" waits until that stage runs the commit ([`docs/deployments.md`](docs/deployments.md)). It does not run the other tests that need Docker (`BOARD_CONTAINER_TEST=1`, `E2E_CONTAINERS=1`), the real runner (`E2E_REAL_RUNNER=1`) or `tools/own-machine-check`: when your change reaches the images, the workspace, the provisioner or the scripts, run those yourself as the table says and say so in the pull request.
 
 Two more build an image when something that goes into it changes, for x86-64 and arm64, and publish nothing: `hub-image.yml`, which also starts the hub, and `workspace-image.yml`, for the workspace image without agent programs; neither runs a suite.
 
@@ -64,7 +65,7 @@ Dependabot (`.github/dependabot.yml`) opens pull requests to `dev`, not to `main
 
 ### A release
 
-Raise the version in `package.json` and in the README's status box, bring `dev` into `main`, and make a release on GitHub with the tag `v<version>` on that commit of `main`. `.github/workflows/release.yml` then builds, signs and publishes the images and puts the checksums on the release's page; its last job fetches them as a server does. A version that was published keeps its images: a mistake is corrected with a new version. The workflow can also be started by hand on a branch, to try a change to it: it then publishes only under the commit's name, which no server takes for a release.
+Raise the version in `package.json` and in the README's status box, bring `dev` into `main`, and make a release on GitHub with the tag `v<version>` on that commit of `main`. `.github/workflows/release.yml` then builds the images, runs the journeys with exactly these, and only then signs and publishes them and puts the checksums on the release's page; its last job fetches them as a server does, and brings a running Tilee over to them. A version that was published keeps its images: a mistake is corrected with a new version. The workflow can also be started by hand on a branch, to try a change to it: it then publishes only under the commit's name, which no server takes for a release.
 
 ## Proposing a change
 

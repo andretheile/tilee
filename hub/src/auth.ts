@@ -37,6 +37,7 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { SESSION_TTL_MS, TOKEN_PREFIX } from './accounts.ts';
+import { peerAddress } from './caller.ts';
 import { LOCAL_USER, type HubConfig } from './config.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { OPERATOR_TEXT_PATHS } from './operator-texts.ts';
@@ -643,9 +644,8 @@ export function sessionCookie(c: Context, config: HubConfig): string | undefined
  * The full address, as logs keep it.
  */
 function clientAddress(c: Context, config: HubConfig): string {
-  const env = c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined;
   const header = config.clientAddressHeader ? c.req.header(config.clientAddressHeader) : undefined;
-  return resolveClientAddress(config.trustedProxies, env?.incoming?.socket?.remoteAddress, c.req.header('x-forwarded-for'), header);
+  return resolveClientAddress(config.trustedProxies, peerAddress(c), c.req.header('x-forwarded-for'), header);
 }
 
 /**

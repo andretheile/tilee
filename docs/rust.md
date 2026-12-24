@@ -8,6 +8,7 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 
 | Crate | What it is |
 |---|---|
+| `crates/front` | The web front: the program that answers on the hub's two ports, sends the page's own files, passes requests on to the hub and holds the live connections |
 | `crates/link` | The link between the hub and the other machines that workspaces run on. A program, both ends of it in one image (`docker/link.Dockerfile`) |
 | `crates/log` | The log of every Rust program: one line per event, in the form the provisioner and the runner write |
 | `crates/node` | What the hub's Node process loads: one addon, `hub/native/tilee.node`, for all of the hub's parts written in Rust |
@@ -16,13 +17,13 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 
 ## The hub's parts
 
-The hub is a Node process that loads its Rust parts as one addon. There is one for all of them, so that there is one file to build, to carry in the image and to load, and one copy of every library in it.
+The hub is a Node process. In front of it stands a program of its own, the web front (`crates/front`), which the hub starts and which nothing but its sockets connects to it ([architecture](architecture.md)). Everything else in Rust the hub loads, as one addon. There is one for all of them, so that there is one file to build, to carry in the image and to load, and one copy of every library in it.
 
 - **The part itself** is a crate of its own that knows nothing of Node.
 - **Its binding** is one file in `crates/node/src/`, with one class or a few functions that only pass calls on.
 - **Its types** stand in `hub/src/native.ts`, the one place that loads the addon. The rest of the hub imports `native` from there.
 
-`pnpm native` builds the addon and puts it at `hub/native/tilee.node`; when nothing changed, that takes a moment. The hub's image builds the same crate in a stage of its own.
+`pnpm native` builds the web front, at `target/release/tilee-front`, and the addon, which it puts at `hub/native/tilee.node`; when nothing changed, that takes a moment. The hub's image builds the same two in a stage of its own.
 
 A call that only computes may answer at once. Whatever opens a file or may take longer than about a millisecond answers with a promise, and works on a thread of Rust's: the hub's main thread serves every person on the server.
 
