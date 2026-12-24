@@ -38,6 +38,7 @@ Around it stand those a server has to do with, each in a file of its own. What t
 | `shares.ts` | what people share with each other, and what the page of whoever may see it is told |
 | `page-world.ts` | a page of a handle, with a tile shared in each way beside the one on it |
 | `shown-notes.ts` | Ann's notes, with Nora and Ben to whom she shows some of them |
+| `people-world.ts` | a tile that knows its people: Alice's chores, with her list Family |
 | `asks-world.ts` | questions to the people who have a tile: Alice's rides, and Bob, Carol, Dave and Erin |
 | `archives.ts` | archives of an account, as the scripts for them write, send and read them |
 

@@ -107,6 +107,11 @@ export class AccountFile {
     return () => db.close();
   }
 
+  /** The number of whoever is kept as the last writer of a tile, or null. */
+  writerOf(tile: string): string | null {
+    return this.rows<{ by_id: string | null }>('SELECT by_id FROM tiles WHERE tile = ?', tile)[0]?.by_id ?? null;
+  }
+
   // --- the chat ------------------------------------------------------------------------------
 
   /** Every message of the account, or of one conversation, the oldest first. */
