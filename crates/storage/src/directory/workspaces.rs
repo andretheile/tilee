@@ -142,19 +142,20 @@ pub struct BoardBack {
 
 #[derive(Debug, Serialize)]
 pub struct Moved {
-    from: WorkspaceMode,
-    to: WorkspaceMode,
+    pub from: WorkspaceMode,
+    pub to: WorkspaceMode,
     /// How it came back to the hub, if it did just now.
-    back: Option<Back>,
+    pub back: Option<Back>,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Token {
-    created_at: String,
-    own: bool,
+pub struct WorkspaceToken {
+    pub created_at: String,
+    /// The person made it, for a workspace of their own.
+    pub own: bool,
     /// Of one that the person made.
-    first_used_at: Option<String>,
+    pub first_used_at: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -198,10 +199,8 @@ impl Everyone<'_> {
                 serde_json::to_string(&(self.db.execute("UPDATE users SET board_handover = NULL WHERE id = ? AND board_handover = ?", [account, handover])? > 0))
             }
             Token { account } => serde_json::to_string(&self.workspace_token(&account)?),
-            SetToken { account, token, own } => serde_json::to_string(&self.set_token(&account, &token, own)?),
-            EndToken { account, token } => {
-                serde_json::to_string(&(self.db.execute("DELETE FROM workspace_tokens WHERE user_id = ?1 AND hash = COALESCE(?2, hash)", params![account, token])? > 0))
-            }
+            SetToken { account, token, own } => serde_json::to_string(&self.set_workspace_token(&account, &token, own)?),
+            EndToken { account, token } => serde_json::to_string(&self.end_workspace_token(&account, token.as_deref())?),
             Places { total } => serde_json::to_string(&self.places(total)?),
             Request { person, places, job, ends } => serde_json::to_string(&self.request(&person, places, &job, ends)?),
             Requested { person } => serde_json::to_string(&self.requested(&person)?),
@@ -225,7 +224,7 @@ impl Everyone<'_> {
 
     /// The one way in which an account's workspace mode changes, as a part of a change. A board that leaves the hub
     /// waits for the workspace to take it over; one that comes back is to be brought back by whoever asked.
-    pub(super) fn move_workspace(&self, account: &str, to: WorkspaceMode) -> Result<Option<Moved>> {
+    pub fn move_workspace(&self, account: &str, to: WorkspaceMode) -> Result<Option<Moved>> {
         let Some(from) = self.account(account)?.map(|account| account.workspace_mode) else { return Ok(None) };
         let mut back = None;
         if from != to {
@@ -265,14 +264,21 @@ impl Everyone<'_> {
         Ok(())
     }
 
-    fn workspace_token(&self, account: &str) -> Result<Option<Token>> {
+    pub fn workspace_token(&self, account: &str) -> Result<Option<WorkspaceToken>> {
         let mut token = self.db.prepare_cached("SELECT created_at, own, first_used_at FROM workspace_tokens WHERE user_id = ?")?;
-        Ok(token.query_one([account], |row| Ok(Token { created_at: row.get(0)?, own: row.get(1)?, first_used_at: row.get(2)? })).optional()?)
+        Ok(token.query_one([account], |row| Ok(WorkspaceToken { created_at: row.get(0)?, own: row.get(1)?, first_used_at: row.get(2)? })).optional()?)
     }
 
-    fn set_token(&self, account: &str, token: &str, own: bool) -> Result<bool> {
+    /// Gives the account's workspace this token, by its hash, in the place of the one it had. `own`: the person made it. False
+    /// without such an account.
+    pub fn set_workspace_token(&self, account: &str, token: &str, own: bool) -> Result<bool> {
         let set = "INSERT OR REPLACE INTO workspace_tokens (user_id, hash, created_at, own) SELECT id, ?2, ?3, ?4 FROM users WHERE id = ?1";
         Ok(self.db.execute(set, params![account, token, Text(self.now), own])? > 0)
+    }
+
+    /// Ends the token of an account's workspace; with `token` only while it is this one. Whether it did.
+    pub fn end_workspace_token(&self, account: &str, token: Option<&str>) -> Result<bool> {
+        Ok(self.db.execute("DELETE FROM workspace_tokens WHERE user_id = ?1 AND hash = COALESCE(?2, hash)", params![account, token])? > 0)
     }
 
     /// Every account whose workspace the server makes uses a place, from the invitation or the job that makes it

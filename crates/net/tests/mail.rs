@@ -40,7 +40,7 @@ impl World {
             client_name: "board.example.org".into(),
         };
         let authorities = trusted.iter().map(|certificate| certificate.pem()).collect();
-        let relay = Relay::new(settings.clone(), Net::new(Parts { authorities, ..Parts::default() }).unwrap());
+        let relay = Relay::new(settings.clone(), Net::new(Parts { authorities, ..Parts::default() }).unwrap()).unwrap();
         Self { stand_in, settings, relay, _folder: folder }
     }
 
@@ -102,7 +102,7 @@ async fn a_login_alone_sends_nothing_and_reads_the_password_each_time() {
     fs::write(&world.settings.password_file, "another").unwrap();
     assert_eq!(world.failure().await, "auth 535 5.7.8");
     fs::write(&world.settings.password_file, "\n").unwrap();
-    assert_eq!(world.failure().await, "auth password_file_error");
+    assert_eq!(world.failure().await, "auth password_file_empty");
     fs::remove_file(&world.settings.password_file).unwrap();
     assert_eq!(world.failure().await, "auth password_file_ENOENT");
     // Without a password nobody is bothered.
@@ -193,7 +193,7 @@ async fn a_relay_that_is_silent_or_not_there() {
     let impatient = Net::new(Parts { authorities: vec![certificate.pem()], patience: Duration::from_millis(200), ..Parts::default() }).unwrap();
     world.stand_in = RelayStandIn::start(&certificate).await;
     world.settings.port = world.stand_in.address.port();
-    world.relay = Relay::new(world.settings.clone(), impatient.clone());
+    world.relay = Relay::new(world.settings.clone(), impatient.clone()).unwrap();
     world.stand_in.fail(Fault::Silence);
     assert_eq!(world.failure().await, "greeting ETIMEDOUT");
     world.stand_in.fail(Fault::MessageSilence);
@@ -202,6 +202,6 @@ async fn a_relay_that_is_silent_or_not_there() {
     assert_eq!(world.stand_in.mails().len(), 1);
 
     world.settings.port = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
-    world.relay = Relay::new(world.settings.clone(), impatient);
+    world.relay = Relay::new(world.settings.clone(), impatient).unwrap();
     assert_eq!(world.failure().await, "connect ECONNREFUSED");
 }

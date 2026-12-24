@@ -1877,6 +1877,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-hub"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tilee-boards",
+ "tilee-entry",
+ "tilee-kit",
+ "tilee-net",
+ "tilee-rules",
+ "tilee-web",
+ "tilee-workspaces",
+ "tokio",
+]
+
+[[package]]
 name = "tilee-kit"
 version = "0.1.0"
 dependencies = [
@@ -1922,6 +1940,23 @@ name = "tilee-log"
 version = "0.1.0"
 dependencies = [
  "tilee-clock",
+]
+
+[[package]]
+name = "tilee-mail"
+version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tilee-disk",
+ "tilee-kit",
+ "tilee-net",
+ "tilee-rules",
+ "tilee-stand-ins",
+ "tilee-storage",
+ "tokio",
 ]
 
 [[package]]
@@ -2002,6 +2037,7 @@ dependencies = [
  "ryu-js",
  "serde",
  "serde_json",
+ "serde_path_to_error",
  "thiserror",
  "url",
 ]
@@ -2027,6 +2063,24 @@ dependencies = [
  "thiserror",
  "tilee-clock",
  "tilee-sqlite",
+]
+
+[[package]]
+name = "tilee-sharing"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "http-body-util",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tilee-kit",
+ "tilee-rules",
+ "tilee-storage",
+ "tokio",
+ "tower-service",
 ]
 
 [[package]]
@@ -2077,6 +2131,22 @@ dependencies = [
  "tilee-clock",
  "tilee-rules",
  "tilee-sqlite",
+ "tokio",
+]
+
+[[package]]
+name = "tilee-trial"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "scrypt",
+ "serde",
+ "serde_json",
+ "tilee-hub",
+ "tilee-kit",
+ "tilee-net",
+ "tilee-storage",
  "tokio",
 ]
 

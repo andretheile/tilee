@@ -47,20 +47,20 @@ impl Boards {
 pub(crate) fn seen_now(everyone: &Everyone<'_>, visitor: &Visitor, owner: &str, board: &Arc<Board>, name: &TileName) -> Answer<Option<Seen>> {
     let Some(tile) = board.tiles.get(name) else { return Ok(None) };
     let Some(Admission { via, access, named }) = everyone.admission(visitor, owner, name)? else { return Ok(None) };
-    let reaches = match tile.kind.reach() {
+    let reaches = match tile.manifest.kind.reach() {
         Reach::Anyone => true,
         Reach::Page => via.contains(&Way::Page),
         Reach::Owner => false,
     };
     // Another site is shown to nobody but the owner until they allowed its host.
-    let is_allowed = match &tile.shows_host {
-        Some(host) => everyone.allows_host(owner, host)?,
-        None => tile.kind != tilee_rules::manifest::Kind::Embed,
+    let is_allowed = match &tile.manifest.embed {
+        Some(embed) => everyone.allows_host(owner, &embed.host())?,
+        None => true,
     };
     if !reaches || !is_allowed {
         return Ok(None);
     }
     // Without a page of its own it has no contents that could be changed.
-    let access = if tile.kind.has_own_page() { access } else { Access::View };
+    let access = if tile.manifest.kind.has_own_page() { access } else { Access::View };
     Ok(Some(Seen { board: Arc::clone(board), name: name.clone(), via, access, named }))
 }

@@ -1,0 +1,26 @@
+[package]
+name = "tilee-hub"
+description = "Tilee's hub: its areas put together, and the program that runs it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tilee-boards.workspace = true
+tilee-entry.workspace = true
+tilee-kit.workspace = true
+tilee-net.workspace = true
+tilee-rules.workspace = true
+tilee-web.workspace = true
+tilee-workspaces.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "time"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
