@@ -8,16 +8,13 @@
 // makes a proposal; a routine runs only with a level its user allowed; a site that is not a plain
 // host name is refused.
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cannotSentence } from '../src/said.ts';
-import { INTERNET_LEVEL_TEXT, internetFit, type AgentsResponse, type ChatCommandResponse, type ChatResponse, type ModelsResponse, type Routine } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
-import { runnerKey } from './runner-key.ts';
-import { createWorld, REPORT, type World } from './world.ts';
-
-afterAll(removeTempDirs);
-
-const cannotText = (...args: Parameters<typeof cannotSentence>) => cannotSentence(...args)?.text ?? null;
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { boardFiles, REPORT } from '../support/board.ts';
+import { runnerKey } from '../support/runner-key.ts';
+import { INTERNET_LEVEL_TEXT, type AgentsResponse, type ChatCommandResponse, type ChatResponse, type ModelsResponse, type Routine } from '../support/types.ts';
+import { waitFor } from '../support/wait.ts';
+import type { EventStream } from '../support/wire.ts';
+import { createWorld, type World } from '../support/world.ts';
 
 /** A runner that knows the levels: Claude Code can give all four here. */
 const ALL_LEVELS = ['off', 'search', 'sites', 'open'];
@@ -31,9 +28,9 @@ type Trigger = Record<string, any>;
 
 beforeEach(async () => {
   clock = Date.parse('2026-11-27T10:00:00.000Z');
-  world = await createWorld({ now: () => clock, routineTickMs: 0, triggerTimeoutMs: 60_000 });
+  world = await createWorld({ at: clock });
   for (const handle of ['alice', 'bob']) {
-    world.addUser(handle);
+    await world.addUser(handle);
     expect((await world.api('PUT', '/api/workspace/agents', { token: handle, body: LEVELS_REPORT })).status).toBe(200);
     expect((await world.api('PUT', '/api/agents/active', { as: handle, body: { agent: 'claude' } })).status).toBe(200);
     for (const kind of ['published', 'draft']) {
@@ -229,7 +226,7 @@ describe('the trigger', () => {
   });
 
   it('of a check carries the assistant\'s level and its sites', async () => {
-    world.separateUsers('alice');
+    await world.separateUsers('alice');
     await world.api('PUT', '/api/workspace/secrets', { token: 'alice', body: { secrets: [], publicKey: runnerKey().publicJwk, protected: true } });
     await setInternet({ assistant: 'sites', routine: 'open', sites: ['example.org'] });
     const res = await world.api('POST', '/api/agents/claude/check', { as: 'alice' });
@@ -327,23 +324,24 @@ describe('what the workspace can give (refusals first)', () => {
     expect((await agentsNow()).claude!.internetLevels).toEqual([]);
   });
 
-  it('names the most open level an agent gives that is not more open than asked; with none, its runs do not start', () => {
-    expect(internetFit('sites', ['off', 'search'])).toEqual({ kind: 'stricter', given: 'search' });
-    expect(internetFit('open', ['off', 'search', 'sites'])).toEqual({ kind: 'stricter', given: 'sites' });
-    expect(internetFit('search', ['off', 'open'])).toEqual({ kind: 'stricter', given: 'off' });
+  it('names the most open level an agent gives that is not more open than asked; with none, its runs do not start', async () => {
+    await setInternet({ sites: ['example.org'] });
+    const said = async (level: string, internetLevels: string[]) => {
+      await report({ internetLevels });
+      const { text } = ((await send(`/web ${level}`)).body as ChatCommandResponse).notice;
+      return text.replace(`The assistant now has “${level}”. ${INTERNET_LEVEL_TEXT[level as 'off']}`, '').trim();
+    };
+    expect(await said('sites', ['off', 'search'])).toBe('Claude Code cannot limit pages to your sites; it will search only.');
+    expect(await said('open', ['off', 'search', 'sites'])).toBe('Claude Code cannot open any page; it will search and open pages on your sites only.');
+    expect(await said('search', ['off', 'open'])).toBe('Claude Code cannot be kept to searching; it will have no web tools.');
+    expect(await said('sites', ['off', 'open'])).toBe('Claude Code cannot limit pages to your sites; it will have no web tools.');
     // Never more than asked: an agent whose search has no switch does not start a run at "off".
-    expect(internetFit('off', ['search', 'open'])).toEqual({ kind: 'refuses', can: ['search', 'open'] });
-    expect(internetFit('search', ['open'])).toEqual({ kind: 'refuses', can: ['open'] });
-    expect(internetFit('sites', ALL_LEVELS as never)).toEqual({ kind: 'gives' });
-    expect(internetFit('sites', null)).toBeNull();
-    expect(cannotText('Codex', 'search', ['off', 'open'])).toBe('Codex cannot be kept to searching; it will have no web tools.');
-    expect(cannotText('Codex', 'sites', ['off', 'open'])).toBe('Codex cannot limit pages to your sites; it will have no web tools.');
-    expect(cannotText('Antigravity', 'off', ['search', 'open'])).toBe(
-      'Antigravity cannot switch its web search off, so its runs will not start at “off”: choose another agent, or one of the levels “search” or “open”.',
+    expect(await said('off', ['search', 'open'])).toBe(
+      'Claude Code cannot switch its web search off, so its runs will not start at “off”: choose another agent, or one of the levels “search” or “open”.',
     );
     // An agent whose web tools have no switch at all.
-    expect(cannotText('Example CLI', 'search', ['open'])).toBe('Example CLI cannot be kept to searching, so its runs will not start at “search”: choose another agent, or the level “open”.');
-    expect(cannotText('Claude Code', 'search', ALL_LEVELS as never)).toBeNull();
+    expect(await said('search', ['open'])).toBe('Claude Code cannot be kept to searching, so its runs will not start at “search”: choose another agent, or the level “open”.');
+    for (const level of ALL_LEVELS) expect(await said(level, ALL_LEVELS)).toBe('');
   });
 
   it('/web says what the agent gives instead of a level', async () => {
@@ -383,7 +381,6 @@ describe('Codex with its environment', () => {
     // `sites` starts with search, which the chat says once, calmly.
     await setInternet({ sites: ['example.org'] });
     expect(await command('/web sites')).toBe(`The assistant now has “sites”. ${INTERNET_LEVEL_TEXT.sites} Codex cannot limit pages to your sites; it will search only.`);
-    expect(internetFit('sites', ['off', 'search', 'open'])).toEqual({ kind: 'stricter', given: 'search' });
     const run = await going('At sites');
     expect(run).toMatchObject({ agent: 'codex', internet: 'sites', sites: ['example.org'] });
     await events(run.run, [{ type: 'start', internet: { asked: 'sites', given: 'search', note: 'Codex cannot limit pages to your sites' } }, endEvent()]);
@@ -569,7 +566,7 @@ describe('more internet than chosen', () => {
 
 describe('the third point of Check', () => {
   beforeEach(async () => {
-    world.separateUsers('alice');
+    await world.separateUsers('alice');
     await world.api('PUT', '/api/workspace/secrets', { token: 'alice', body: { secrets: [], publicKey: runnerKey().publicJwk, protected: true } });
   });
 

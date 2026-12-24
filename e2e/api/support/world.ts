@@ -4,6 +4,7 @@
 
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { AccountFile } from './account-file.ts';
 import { freePort, tempDir } from './folders.ts';
 import { idFor, noNumberIn } from './numbers.ts';
 import { theTrial, type AdminRun, type NewPerson, type Round, type TrialHub, type TrialSettings, type WorkspaceMode } from './trial.ts';
@@ -65,7 +66,8 @@ export class World {
   readonly log: string[] = [];
   readonly env: Readonly<Record<string, string>>;
   readonly #ports: { page: number; tiles: number };
-  readonly #hub: TrialHub;
+  readonly #settings: TrialSettings;
+  #hub: TrialHub;
   readonly #cookies = new Map<string, string>();
   readonly #tokens = new Map<string, string>();
   readonly #streams: EventStream[] = [];
@@ -74,8 +76,9 @@ export class World {
   #db: DatabaseSync | null = null;
   #closed = false;
 
-  constructor(hub: TrialHub, env: Record<string, string>) {
+  constructor(hub: TrialHub, env: Record<string, string>, settings: TrialSettings) {
     this.#hub = hub;
+    this.#settings = settings;
     this.env = env;
     this.dataDir = env.DATA_DIR!;
     this.#ports = { page: Number(env.PORT), tiles: Number(env.WIDGET_PORT) };
@@ -138,6 +141,11 @@ export class World {
   /** The administrator marks the workspace as running with separate users, or takes the mark away, as scripts/add-workspace does. */
   async separateUsers(handle: string, on = true): Promise<void> {
     await this.admin('separate-users', handle, on ? 'on' : 'off');
+  }
+
+  /** Whether the account's workspace is connected, as its page has it. */
+  async online(handle: string): Promise<boolean> {
+    return (await this.api('GET', '/api/agents', { as: handle })).body.workspace.online;
   }
 
   // --- requests ------------------------------------------------------------------------------
@@ -283,8 +291,21 @@ export class World {
     return this.#db;
   }
 
+  /** What is kept of one account, in the file of its own. */
+  file(handle: string): AccountFile {
+    return new AccountFile(this.dataDir, handle);
+  }
+
   noNumberIn(text: string, where: string): void {
     noNumberIn(() => this.db, text, where);
+  }
+
+  /** The server stops and starts again with what it keeps, after `meanwhile`. Event streams end; people and runners have to come back. */
+  async restart(meanwhile: () => void | Promise<void> = () => {}): Promise<void> {
+    await this.close();
+    await meanwhile();
+    this.#hub = await (await theTrial()).hub({ ...this.env }, this.#settings);
+    this.#closed = false;
   }
 
   /** Stops the server; its data stays until the test file ends. */
@@ -328,7 +349,7 @@ export async function createWorld({ env = {}, dataDir, at, ...settings }: WorldO
     ...env,
   };
   const given = Object.fromEntries(Object.entries(all).filter((one): one is [string, string] => one[1] !== undefined));
-  const world = new World(await trial.hub(given, settings), given);
+  const world = new World(await trial.hub(given, settings), given, settings);
   open.push(world);
   return world;
 }

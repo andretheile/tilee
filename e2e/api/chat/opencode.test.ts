@@ -3,23 +3,12 @@
 // - Slash-separated `provider/model` IDs accepted in model settings and `/model` chat commands
 //   while rejecting traversal, leading dashes, empty segments, and whitespace
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { SIGN_IN_HOSTS } from '../src/logins.ts';
-import { isModelName } from '../src/models.ts';
-import {
-  AGENT_LABELS,
-  AGENT_NAMES,
-  AGENT_NAMES_TEXT,
-  SEPARATION_NOT_BUILT,
-  SEPARATION_NOT_POSSIBLE,
-  type AgentsResponse,
-  type ChatCommandResponse,
-  type ModelsResponse,
-} from '../src/shared/types.ts';
-import { removeTempDirs, waitFor, type EventStream } from './helpers.ts';
-import { createWorld, REPORT, type World } from './world.ts';
-
-afterAll(removeTempDirs);
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { REPORT } from '../support/board.ts';
+import { type AgentsResponse, type ChatCommandResponse, type ModelsResponse } from '../support/types.ts';
+import { waitFor } from '../support/wait.ts';
+import type { EventStream } from '../support/wire.ts';
+import { createWorld, type World } from '../support/world.ts';
 
 let world: World;
 let runner: EventStream;
@@ -37,23 +26,15 @@ const opencodeState = (signedIn: boolean | null) => ({
 });
 
 beforeEach(async () => {
-  world = await createWorld({ routineTickMs: 0 });
-  world.addUser('alice');
+  world = await createWorld();
+  await world.addUser('alice');
   runner = await world.runner('alice');
 });
 
 afterEach(() => world.close());
 
 describe('OpenCode hub registration and model IDs', () => {
-  it('registers opencode as the sixth agent with no OAuth sign-in hosts and full separation support', async () => {
-    expect(AGENT_NAMES.at(-1)).toBe('opencode');
-    expect(AGENT_LABELS.opencode).toBe('OpenCode');
-    expect(AGENT_NAMES_TEXT).toBe('agents are "claude", "codex", "grok", "antigravity", "copilot" and "opencode"');
-    expect(SIGN_IN_HOSTS.opencode).toEqual([]);
-    // Its first way of separation (1) is not built; the second (2), an allow list of tools per kind of run, is.
-    expect(SEPARATION_NOT_POSSIBLE.opencode).toEqual({ 1: [], 2: [] });
-    expect(SEPARATION_NOT_BUILT.opencode).toEqual({ 1: ['commands', 'tools', 'network'], 2: [] });
-
+  it('takes a report of OpenCode, and has it answer when it is the only one signed in', async () => {
     const res = await world.api('PUT', '/api/workspace/agents', {
       token: 'alice',
       body: { agents: { ...REPORT.agents, claude: { ...REPORT.agents.claude, signedIn: false }, opencode: opencodeState(true) } },
@@ -71,27 +52,21 @@ describe('OpenCode hub registration and model IDs', () => {
     });
   });
 
-  it('accepts provider/model IDs (including OpenRouter and Ollama tags) for OpenCode and rejects unsafe patterns', () => {
+  it('accepts provider/model IDs (including OpenRouter and Ollama tags) for OpenCode and rejects unsafe patterns', async () => {
+    await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: { agents: { ...REPORT.agents, opencode: opencodeState(true) } } });
+    const taken = async (agent: string, model: string) => {
+      const answer = await world.api('PUT', '/api/agents/models', { as: 'alice', body: { agent, builder: { model, effort: null } } });
+      if (answer.status !== 200) expect(answer.body.error.code, model).toBe('invalid_model');
+      return answer.status === 200;
+    };
     for (const good of ['ollama/qwen3.5:32b', 'ollama/gpt-oss:20b', 'lmstudio/qwen3-coder', 'openrouter/anthropic/claude-sonnet-4', 'openai/gpt-5.2-codex']) {
-      expect(isModelName('opencode', good), `should accept ${good}`).toBe(true);
+      expect(await taken('opencode', good), `should accept ${good}`).toBe(true);
     }
-    for (const good of ['opus', 'sonnet[1m]']) expect(isModelName('claude', good), good).toBe(true);
+    for (const good of ['opus', 'sonnet[1m]']) expect(await taken('claude', good), good).toBe(true);
     // OpenCode always names the provider.
-    expect(isModelName('opencode', 'opus')).toBe(false);
-
-    for (const bad of [
-      '-flag',
-      '/leading-slash',
-      'trailing-slash/',
-      'ollama//double-slash',
-      '../etc/passwd',
-      'ollama/..',
-      'ollama/a..b',
-      'has space',
-      'a/b/c/d/e',
-      'line\nbreak',
-    ]) {
-      expect(isModelName('opencode', bad), `should reject ${bad}`).toBe(false);
+    expect(await taken('opencode', 'opus')).toBe(false);
+    for (const bad of ['-flag', '/leading-slash', 'trailing-slash/', 'ollama//double-slash', '../etc/passwd', 'ollama/..', 'ollama/a..b', 'has space', 'a/b/c/d/e', 'line\nbreak']) {
+      expect(await taken('opencode', bad), `should reject ${bad}`).toBe(false);
     }
   });
 

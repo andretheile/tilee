@@ -11,19 +11,18 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createHub } from './test-hub.ts';
-import type { ChatResponse, UploadsResponse } from '../src/shared/types.ts';
-import { Database } from '../src/sqlite-db.ts';
-import { UNFETCHED_KEEP_MS, UNNAMED_KEEP_MS, UPLOAD, UPLOAD_MAX_BYTES, UPLOADS_PER_MESSAGE, UPLOADS_WAITING_MAX_BYTES } from '../src/uploads.ts';
-import { boardFiles, type EventStream, idFor, removeTempDirs, serverConfig, waitFor } from './helpers.ts';
-import { runnerKey } from './runner-key.ts';
-import { AccountFiles } from '../src/account-files.ts';
-import { AccountRecords } from '../src/account-records.ts';
-import { patchRecord } from './records.ts';
-import { createWorld, REPORT, type World } from './world.ts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { boardFiles, REPORT } from '../support/board.ts';
+import { idFor } from '../support/numbers.ts';
+import { runnerKey } from '../support/runner-key.ts';
+import type { ChatResponse, UploadsResponse } from '../support/types.ts';
+import { waitFor } from '../support/wait.ts';
+import type { EventStream } from '../support/wire.ts';
+import { createWorld, type World } from '../support/world.ts';
 
-afterAll(removeTempDirs);
+const UNFETCHED_KEEP_MS = 24 * 60 * 60 * 1000;
+const UNNAMED_KEEP_MS = 60 * 60 * 1000;
+const UPLOAD_MAX_BYTES = 25 * 1024 * 1024;
 
 const MB = 1024 * 1024;
 let world: World;
@@ -36,13 +35,13 @@ const PNG = `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4
 
 async function setUp(options: Parameters<typeof createWorld>[0] = {}): Promise<void> {
   clock = Date.parse('2026-11-27T10:00:00.000Z');
-  world = await createWorld({ now: () => clock, routineTickMs: 0, uploadSweepMs: 0, triggerTimeoutMs: 60_000, ...options });
+  world = await createWorld({ at: clock, ...options });
   for (const handle of ['alice', 'bob']) {
-    world.addUser(handle);
+    await world.addUser(handle);
     expect((await world.api('PUT', '/api/workspace/agents', { token: handle, body: REPORT })).status).toBe(200);
     expect((await world.api('PUT', '/api/agents/active', { as: handle, body: { agent: 'claude' } })).status).toBe(200);
     for (const kind of ['published', 'draft']) await world.api('PUT', `/api/workspace/snapshot/${kind}`, { token: handle, body: { commit: 'abc1234', files: boardFiles() } });
-    world.separateUsers(handle);
+    await world.separateUsers(handle);
     expect((await world.api('PUT', '/api/workspace/secrets', { token: handle, body: { secrets: [], publicKey: runnerKey().publicJwk, protected: true } })).status).toBe(200);
     expect((await usage(handle)).status).toBe(200);
   }
@@ -54,8 +53,8 @@ afterEach(() => world.close());
 const usage = (handle = 'alice', over = false) => world.api('PUT', '/api/workspace/usage', { token: handle, body: { files: 1000, database: 2000, limit: 8 * 1024 ** 3, over } });
 
 /** The page's upload: the file's bytes, its name percent-encoded in X-Upload-Name, its type in Content-Type. */
-const upload = (bytes: Buffer | ReadableStream<Uint8Array>, name = 'runs.csv', type = 'text/csv', init: { as?: string; token?: string; headers?: Record<string, string> } = { as: 'alice' }) =>
-  world.api('POST', '/api/chat/uploads', { ...init, raw: bytes, headers: { 'x-upload-name': encodeURIComponent(name), 'content-type': type, ...init.headers }, inProcess: !Buffer.isBuffer(bytes) });
+const upload = (bytes: Buffer<ArrayBuffer> | ReadableStream<Uint8Array>, name = 'runs.csv', type = 'text/csv', init: { as?: string; token?: string; headers?: Record<string, string> } = { as: 'alice' }) =>
+  world.api('POST', '/api/chat/uploads', { ...init, raw: bytes, headers: { 'x-upload-name': encodeURIComponent(name), 'content-type': type, ...init.headers } });
 const send = (text: string, attachments: string[] = [], extra: Record<string, unknown> = {}, conversation: 'assistant' | 'builder' = 'builder') =>
   world.api('POST', '/api/chat/messages', { as: 'alice', body: { text, conversation, attachments, ...extra } });
 const triggers = () => runner.events.filter((e) => e.event === 'trigger' && (e.data as Trigger).type === 'agent-run').map((e) => e.data as Trigger);
@@ -190,8 +189,8 @@ describe('the way of a file', () => {
     const two = (await upload(Buffer.from('two'), 'lost.txt', 'text/plain')).body.id as string;
     await send('Both', [one, two]);
     // The first run takes more than a day: both files waited that long, and go.
-    clock += UNFETCHED_KEEP_MS + 1000;
-    await world.hub.context.server!.uploads.sweep();
+    clock = await world.pass(UNFETCHED_KEEP_MS + 1000);
+    await world.round('uploads');
     await world.answer('alice', first.id, true);
     await world.api('POST', `/api/workspace/runs/${first.run}/events`, { token: 'alice', body: { events: [{ type: 'end', ok: true, text: 'Done.', error: null, commit: null }] } });
     const next = await waitFor(() => triggers()[1]);
@@ -206,14 +205,13 @@ describe('the way of a file', () => {
 describe('the limits', () => {
   it('25 MB per file, read as it arrives and cut off at the limit; nothing of it is kept', async () => {
     await setUp();
-    expect(UPLOAD_MAX_BYTES).toBe(25 * MB);
-    const big = source(UPLOAD_MAX_BYTES + 4 * MB);
+    const big = source(UPLOAD_MAX_BYTES + 60 * MB);
     const res = await upload(big.stream, 'export.zip', 'application/zip');
     expect(res.status).toBe(413);
     expect(res.body.error.code).toBe('too_large');
-    // It stopped reading right after the limit and let the sender go.
-    expect(big.pulled()).toBeLessThanOrEqual(UPLOAD_MAX_BYTES + 512 * 1024);
-    expect(big.cancelled()).toBe(true);
+    // It stopped reading after the limit and let the sender go; the rest is what the system's buffers took.
+    expect(big.pulled()).toBeLessThanOrEqual(UPLOAD_MAX_BYTES + 20 * MB);
+    await waitFor(() => (big.cancelled() ? true : undefined));
     expect(fs.readdirSync(path.join(world.dataDir, 'uploads', idFor('alice')))).toEqual([]);
     expect((await world.api<UploadsResponse>('GET', '/api/chat/uploads', { as: 'alice' })).body.waitingBytes).toBe(0);
     // A Content-Length that says too much is refused before anything is read.
@@ -224,9 +222,7 @@ describe('the limits', () => {
   });
 
   it('5 files per message; 200 MB waiting per user, those arriving included', async () => {
-    await setUp({ uploadMaxBytes: 1 * MB, uploadsWaitingMaxBytes: 3 * MB });
-    expect(UPLOADS_PER_MESSAGE).toBe(5);
-    expect(UPLOADS_WAITING_MAX_BYTES).toBe(200 * MB);
+    await setUp({ most: { 'upload-bytes': 1 * MB, 'uploads-waiting-bytes': 3 * MB } });
     const ids: string[] = [];
     for (let i = 0; i < 3; i++) ids.push((await upload(source(MB).stream, `part-${i}.bin`, 'application/octet-stream')).body.id);
     const full = await upload(source(10).stream, 'one-more.bin');
@@ -248,19 +244,19 @@ describe('the limits', () => {
     const reason = async (as = 'alice') => (await world.api<UploadsResponse>('GET', '/api/chat/uploads', { as })).body;
     expect(await reason()).toEqual({ available: true, reason: null, maxFileBytes: 25 * MB, maxFiles: 5, waitingBytes: 0, maxWaitingBytes: 200 * MB });
     const code = async () => (await upload(Buffer.from('x'))).body.error?.code;
-    world.separateUsers('alice', false);
+    await world.separateUsers('alice', false);
     expect((await reason()).reason).toBe('not_protected');
     expect(await code()).toBe('not_protected');
-    world.separateUsers('alice', true);
+    await world.separateUsers('alice', true);
     await usage('alice', true);
     expect(await code()).toBe('over_allowance');
     await usage('alice', false);
     runner.close();
-    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
+    await waitFor(async () => (await world.online('alice') ? undefined : true));
     expect(await code()).toBe('workspace_offline');
     // Carol's runner has not reported a file space.
-    world.addUser('carol');
-    world.separateUsers('carol');
+    await world.addUser('carol');
+    await world.separateUsers('carol');
     await world.api('PUT', '/api/workspace/secrets', { token: 'carol', body: { secrets: [], publicKey: runnerKey().publicJwk, protected: true } });
     expect((await reason('carol')).reason).toBe('no_file_space');
     expect((await upload(Buffer.from('x'), 'x.txt', 'text/plain', { as: 'carol' })).body.error.code).toBe('no_file_space');
@@ -327,16 +323,16 @@ describe('the clean-up', () => {
     const unnamed = (await upload(Buffer.from('u'))).body.id as string;
     const named = (await upload(Buffer.from('n'))).body.id as string;
     await send('Keep this', [named]);
-    clock += UNNAMED_KEEP_MS - 1000;
-    await world.hub.context.server!.uploads.sweep();
+    clock = await world.pass(UNNAMED_KEEP_MS - 1000);
+    await world.round('uploads');
     expect(fs.existsSync(fileOf('alice', unnamed))).toBe(true);
-    clock += 2000;
-    await world.hub.context.server!.uploads.sweep();
+    clock = await world.pass(2000);
+    await world.round('uploads');
     expect(fs.existsSync(fileOf('alice', unnamed))).toBe(false);
     expect((await fetchAs(unnamed)).status).toBe(404);
     expect(fs.existsSync(fileOf('alice', named))).toBe(true);
-    clock += UNFETCHED_KEEP_MS;
-    await world.hub.context.server!.uploads.sweep();
+    clock = await world.pass(UNFETCHED_KEEP_MS);
+    await world.round('uploads');
     expect(fs.existsSync(fileOf('alice', named))).toBe(false);
     expect((await fetchAs(named)).status).toBe(404);
   });
@@ -351,27 +347,16 @@ describe('the clean-up', () => {
     fs.writeFileSync(path.join(dir, `up_${'o'.repeat(32)}`), 'orphan');
     // The account removed: its files go at the next start.
     const bobs = (await upload(Buffer.from('bob'), 'b.txt', 'text/plain', { as: 'bob' })).body.id as string;
-    const dataDir = world.dataDir;
-    await world.close();
-    const later = clock + UNNAMED_KEEP_MS + 1000;
-    const files = new AccountFiles(dataDir);
-    await patchRecord(await new AccountRecords(files).of(idFor('alice')), UPLOAD, fresh, { createdAt: new Date(later - 60_000).toISOString() });
-    await files.close();
-    // `fresh` is uploaded later than `old` in this story: move its time on.
-    const db = new Database(path.join(dataDir, 'hub.sqlite'));
-    db.exec('PRAGMA foreign_keys = ON');
-    db.prepare(`DELETE FROM users WHERE id = '${idFor('bob')}'`).run();
-    db.close();
-    const hub = createHub(serverConfig(dataDir), { now: () => later, routineTickMs: 0, uploadSweepMs: 0, log: () => {} });
-    try {
-      await hub.context.server!.uploads.sweep();
-      expect(fs.readdirSync(dir).sort()).toEqual([fresh]);
-      expect(fs.existsSync(path.join(dataDir, 'uploads', idFor('bob'), bobs))).toBe(false);
-      expect(old).not.toBe(fresh);
-    } finally {
-      await hub.close();
-    }
-    // The world's own close() ran already.
-    world = { close: async () => {} } as World;
+    await world.restart(async () => {
+      clock = await world.pass(UNNAMED_KEEP_MS + 1000);
+      // `fresh` is uploaded later than `old` in this story: move its time on.
+      world.file('alice').patchRecord('upload', fresh, { createdAt: new Date(clock - 60_000).toISOString() }, new Date(clock - 60_000 + UNNAMED_KEEP_MS).toISOString());
+      world.db.exec('PRAGMA foreign_keys = ON');
+      world.db.prepare('DELETE FROM users WHERE id = ?').run(idFor('bob'));
+    });
+    await world.round('uploads');
+    expect(fs.readdirSync(dir).sort()).toEqual([fresh]);
+    expect(fs.existsSync(path.join(world.dataDir, 'uploads', idFor('bob'), bobs))).toBe(false);
+    expect(old).not.toBe(fresh);
   });
 });

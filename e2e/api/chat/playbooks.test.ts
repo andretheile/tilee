@@ -6,27 +6,29 @@
 // does not switch it on; the tile gone takes its row; a builder's answer names the tiles whose
 // instructions it changed, and a tile chat's first prompt names its tile's playbook.
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { playbookSha } from '@tilee/rules/playbook';
-import type { BoardResponse, ChatResponse, PlaybookInfo, PlaybooksResponse, PostMessageResponse } from '../src/shared/types.ts';
-import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
-import { createWorld, REPORT, type World } from './world.ts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { boardFiles, REPORT } from '../support/board.ts';
+import { sha256 } from '../support/hash.ts';
+import { idFor } from '../support/numbers.ts';
+import type { BoardResponse, ChatResponse, PlaybookInfo, PlaybooksResponse, PostMessageResponse } from '../support/types.ts';
+import { waitFor } from '../support/wait.ts';
+import type { EventStream } from '../support/wire.ts';
+import { createWorld, type World } from '../support/world.ts';
 
 /** A playbook a builder might write for the made-up tile "todo", with a mark to look for. */
 const TEXT = '# Todo\n\nThe tile lists what is due today. Count-steps-0451: answer with the open items first.\n';
 const NEWER = '# Todo\n\nThe tile lists what is due this week. Count-steps-0452: answer with the open items first.\n';
-const SHA = playbookSha(TEXT);
+const SHA = sha256(TEXT);
 
 let world: World;
 
 beforeEach(async () => {
-  world = await createWorld({ triggerTimeoutMs: 2000, routineTickMs: 0 });
-  for (const handle of ['alice', 'bob']) world.addUser(handle);
+  world = await createWorld({ waits: { trigger: 2000 } });
+  for (const handle of ['alice', 'bob']) await world.addUser(handle);
   expect((await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: REPORT })).status).toBe(200);
   expect((await world.api('PUT', '/api/agents/active', { as: 'alice', body: { agent: 'claude' } })).status).toBe(200);
 });
 afterEach(() => world.close());
-afterAll(removeTempDirs);
 
 let commits = 0;
 const draft = (files: Record<string, string>, as = 'alice') => world.api('PUT', '/api/workspace/snapshot/draft', { token: as, body: { commit: `abc${(1000 + ++commits).toString()}`, files } });
@@ -40,7 +42,7 @@ const runs = (runner: EventStream) => runner.events.filter((e) => e.event === 't
 const send = (text: string, conversation = 'assistant') => world.api<PostMessageResponse>('POST', '/api/chat/messages', { as: 'alice', body: { text, conversation } });
 const end = (run: string, text: string, extra: Record<string, unknown> = {}) =>
   world.api('POST', `/api/workspace/runs/${run}/events`, { token: 'alice', body: { events: [{ type: 'end', ok: true, text, error: null, commit: null, ...extra }] } });
-const rows = () => world.hub.context.server!.db.prepare(`SELECT widget, sha256, pending, rewritten FROM playbook_consents WHERE user_id = '${idFor('alice')}'`).all();
+const rows = () => world.db.prepare(`SELECT widget, sha256, pending, rewritten FROM playbook_consents WHERE user_id = '${idFor('alice')}'`).all();
 
 /** Switches the playbook of todo off as the runner carries it out: the draft without it, then the answer. */
 async function switchedOff(runner: EventStream): Promise<void> {
@@ -144,7 +146,8 @@ describe('switching a playbook off and on', () => {
     await waitFor(() => runs(runner).find((r) => r.run === asked.id));
     expect(await world.answer('alice', trigger.id as string, true)).toBe(200);
     // The workspace goes away.
-    world.hub.context.server!.triggers.disconnect(idFor('alice'));
+    runner.close();
+    await waitFor(async () => ((await world.online('alice')) ? undefined : true));
     expect((await set({ on: true, sha: SHA })).body).toMatchObject({ error: { code: 'workspace_offline' } });
     expect(await todo()).toMatchObject({ state: 'off', pending: false });
   });
@@ -163,7 +166,7 @@ describe('switching a playbook off and on', () => {
     expect((await draft(boardFiles({ 'playbooks/todo.md': TEXT }))).status).toBe(200);
     await switchedOff(runner);
     expect((await draft(boardFiles({ 'playbooks/todo.md': NEWER }))).status).toBe(200);
-    expect(await todo()).toMatchObject({ state: 'off', pending: true, text: NEWER, sha256: playbookSha(NEWER), rewritten: true });
+    expect(await todo()).toMatchObject({ state: 'off', pending: true, text: NEWER, sha256: sha256(NEWER), rewritten: true });
     const again = await waitFor(() => switches(runner)[1]);
     expect(again).toMatchObject({ widget: 'todo', on: false });
     // The assistant waits for it again.
@@ -178,9 +181,9 @@ describe('switching a playbook off and on', () => {
     const runner = await world.runner('alice');
     const broken = '# Todo\n\nSee <b>this</b>.\n';
     expect((await draft(boardFiles({ 'playbooks/todo.md': broken }))).status).toBe(200);
-    expect(await todo()).toMatchObject({ state: 'on', text: null, sha256: playbookSha(broken) });
+    expect(await todo()).toMatchObject({ state: 'on', text: null, sha256: sha256(broken) });
     await switchedOff(runner);
-    expect((await set({ on: true, sha: playbookSha(broken) })).body).toMatchObject({ error: { code: 'playbook_broken' } });
+    expect((await set({ on: true, sha: sha256(broken) })).body).toMatchObject({ error: { code: 'playbook_broken' } });
     const { 'widgets/todo/index.html': _html, 'widgets/todo/widget.json': _json, ...without } = boardFiles();
     expect((await draft(without)).status).toBe(200);
     expect(rows()).toEqual([]);

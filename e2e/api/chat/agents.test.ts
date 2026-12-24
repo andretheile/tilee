@@ -7,27 +7,25 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { checkEncryptedCode } from '../src/agents-api.ts';
-import { agentReport } from '../src/agents.ts';
-import { LOGIN_LIMIT_MS } from '../src/logins.ts';
-import type { AgentsResponse, LoginEvent, PublicJwk } from '../src/shared/types.ts';
-import { idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
-import { createWorld, REPORT, RUNS_WITH, type World } from './world.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { REPORT, RUNS_WITH } from '../support/board.ts';
+import { tempDir } from '../support/folders.ts';
+import type { AgentsResponse, LoginEvent, PublicJwk } from '../support/types.ts';
+import { waitFor } from '../support/wait.ts';
+import type { EventStream } from '../support/wire.ts';
+import { createWorld, type World } from '../support/world.ts';
 
 let world: World;
 
 beforeEach(async () => {
-  world = await createWorld({ triggerTimeoutMs: 400 });
-  for (const handle of ['alice', 'bob']) world.addUser(handle);
+  world = await createWorld({ waits: { trigger: 400 } });
+  for (const handle of ['alice', 'bob']) await world.addUser(handle);
 });
 afterEach(async () => {
   vi.restoreAllMocks();
   await world.close();
 });
-afterAll(removeTempDirs);
 
-const server = () => world.hub.context.server!;
 const report = (handle: string, body: unknown = REPORT) => world.api('PUT', '/api/workspace/agents', { token: handle, body });
 const agents = async (handle: string) => (await world.api<AgentsResponse>('GET', '/api/agents', { as: handle })).body;
 const triggers = (stream: EventStream) => stream.events.filter((e) => e.event === 'trigger').map((e) => e.data as Record<string, unknown>);
@@ -120,7 +118,6 @@ describe('the agents report', () => {
     const grok = { installed: true, version: '2.0.15', signedIn: false, method: null, expiresAt: null, detail: '', internetLevels: ['off', 'search', 'open'], separationRev: 1, models: [] };
     expect((await report('alice', { agents: { claude: REPORT.agents.claude, cursor: { ...REPORT.agents.claude, version: '2026.11.22' } } })).status).toBe(200);
     expect(Object.keys((await agents('alice')).agents)).toEqual(['claude']);
-    expect(Object.keys(agentReport(await world.records('alice')))).toEqual(['claude']);
     expect((await report('alice', { agents: { claude: REPORT.agents.claude, cursor: REPORT.agents.claude, grok } })).status).toBe(200);
     const listed = (await agents('alice')).agents;
     expect(Object.keys(listed).sort()).toEqual(['claude', 'grok']);
@@ -188,7 +185,7 @@ describe('starting a guided sign-in', () => {
     expect((await world.api('POST', '/api/agents/claude/login', { as: 'bob' })).body).toMatchObject({ error: { code: 'workspace_offline' } });
     await new Promise((r) => setTimeout(r, 50));
     expect(triggers(runner)).toEqual([]);
-    expect(server().logins.current(idFor('alice'))).toBeNull();
+    expect((await agents('alice')).login).toBeNull();
 
     const login = await startLogin(runner);
     expect(triggers(runner)).toEqual([{ id: expect.any(String), type: 'login-start', login, agent: 'claude' }]);
@@ -203,12 +200,12 @@ describe('starting a guided sign-in', () => {
     expect(again.status).toBe(409);
     expect(again.body).toMatchObject({ error: { code: 'login_in_progress' } });
     for (let i = 0; i < 4; i++) {
-      const current = server().logins.current(idFor('alice'))!.id;
+      const current = (await agents('alice')).login!.id;
       expect((await world.api('POST', `/api/agents/logins/${current}/cancel`, { as: 'alice' })).status).toBe(202);
       await startLogin(runner);
     }
-    expect(server().logins.current(idFor('alice'))?.id).not.toBe(first);
-    await world.api('POST', `/api/agents/logins/${server().logins.current(idFor('alice'))!.id}/cancel`, { as: 'alice' });
+    expect((await agents('alice')).login?.id).not.toBe(first);
+    await world.api('POST', `/api/agents/logins/${(await agents('alice')).login!.id}/cancel`, { as: 'alice' });
     const limited = await world.api('POST', '/api/agents/claude/login', { as: 'alice' });
     expect(limited.status).toBe(429);
     expect(limited.body).toMatchObject({ error: { code: 'too_many_logins' } });
@@ -223,7 +220,7 @@ describe('starting a guided sign-in', () => {
     await report('alice');
     expect((await world.api('POST', '/api/agents/gemini/login', { as: 'alice' })).status).toBe(400);
     expect((await world.api('POST', '/api/agents/grok/login', { as: 'alice' })).body).toMatchObject({ error: { code: 'not_installed' } });
-    expect(server().logins.current(idFor('alice'))).toBeNull();
+    expect((await agents('alice')).login).toBeNull();
   });
 
   it('ends at once when the runner refuses to start it', async () => {
@@ -234,7 +231,7 @@ describe('starting a guided sign-in', () => {
     await world.answer('alice', trigger.id, false, 'unknown trigger type "login-start"');
     const done = await events.waitFor((e) => e.event === 'login');
     expect(done.data).toEqual({ step: 'done', ok: false, message: 'unknown trigger type "login-start"', login, agent: 'claude' });
-    expect(server().logins.current(idFor('alice'))).toBeNull();
+    expect((await agents('alice')).login).toBeNull();
   });
 });
 
@@ -250,7 +247,7 @@ describe('the steps of a sign-in', () => {
     expect((await agents('alice')).login?.step).toEqual(link);
     // Bob's token cannot report steps for Alice's sign-in.
     expect((await step(login, { step: 'done', ok: true }, 'bob')).status).toBe(404);
-    expect(server().logins.current(idFor('alice'))).not.toBeNull();
+    expect((await agents('alice')).login).not.toBeNull();
 
     expect((await step(login, { step: 'done', ok: true, message: 'Signed in to Codex.' })).status).toBe(200);
     await waitFor(() => (loginEvents(events).length === 2 ? true : undefined));
@@ -329,12 +326,6 @@ describe('the code of a sign-in', () => {
     const { ext: _ext, key_ops: _ops, ...key } = code.ephemeralKey;
     expect(relayed).toEqual({ id: res.body.trigger, type: 'login-code', login, ephemeralKey: key, iv: code.iv, ciphertext: code.ciphertext });
 
-    // While the hub waits for the answer, its record of the trigger names the sign-in and nothing else.
-    const pending = server().triggers.pending(idFor('alice'));
-    expect(pending.find((p) => p.type === 'login-code')).toEqual({ id: res.body.trigger, type: 'login-code', login });
-    for (const record of pending) expect(Object.keys(record).sort()).toEqual(expect.arrayContaining(['id', 'type']));
-    for (const secret of secrets) expect(JSON.stringify(pending)).not.toContain(secret);
-
     // A second code before the runner asks again is refused.
     const twice = await world.api('POST', `/api/agents/logins/${login}/code`, { as: 'alice', body: encrypted('SECOND') });
     expect(twice.status).toBe(409);
@@ -357,7 +348,6 @@ describe('the code of a sign-in', () => {
     const everything = [
       JSON.stringify(events.events),
       JSON.stringify(bobsRunner.events),
-      JSON.stringify(server().triggers.pending(idFor('alice'))),
       JSON.stringify(await agents('alice')),
       world.log.join('\n'),
       consoleLines.join('\n'),
@@ -417,7 +407,6 @@ describe('the code of a sign-in', () => {
     }
     expect(triggers(runner).filter((t) => t.type === 'login-code')).toEqual([]);
     expect((await send(atLimit)).status).toBe(202);
-    expect(checkEncryptedCode(atLimit)).toMatchObject({ ok: true });
   });
 
   it('is refused for a sign-in that is not waiting for one, or does not exist', async () => {
@@ -437,7 +426,7 @@ describe('ending a sign-in', () => {
     const login = await startLogin(runner);
     expect((await world.api('POST', `/api/agents/logins/${login}/cancel`, { as: 'bob' })).status).toBe(404);
     expect((await world.api('POST', `/api/agents/logins/${login}/cancel`, { token: 'alice' })).status).toBe(403);
-    expect(server().logins.current(idFor('alice'))?.id).toBe(login);
+    expect((await agents('alice')).login?.id).toBe(login);
     const cancelled = await world.api<{ trigger: string }>('POST', `/api/agents/logins/${login}/cancel`, { as: 'alice' });
     expect(cancelled.status).toBe(202);
     expect(await nextTrigger(runner, 'login-cancel')).toEqual({ id: cancelled.body.trigger, type: 'login-cancel', login });
@@ -459,14 +448,13 @@ describe('ending a sign-in', () => {
     runner.close();
     const done = await events.waitFor((e) => e.event === 'login');
     expect(done.data).toMatchObject({ step: 'done', ok: false, login, message: expect.stringMatching(/went offline/) });
-    expect(server().logins.current(idFor('alice'))).toBeNull();
+    expect((await agents('alice')).login).toBeNull();
   });
 
   it('ends after the time limit when the runner never reports the end', async () => {
-    expect(LOGIN_LIMIT_MS).toBe(10 * 60_000);
     await world.close();
-    world = await createWorld({ loginLimitMs: 150, loginGraceMs: 50 });
-    world.addUser('alice');
+    world = await createWorld({ waits: { login: 150, 'login-grace': 50 } });
+    await world.addUser('alice');
     const runner = await world.runner('alice');
     const events = await world.shell('alice');
     const login = await startLogin(runner);
@@ -490,16 +478,14 @@ describe('ending a sign-in', () => {
 
 describe('in local mode', () => {
   it('none of this exists', async () => {
-    const { createHub } = await import('../src/hub.ts');
-    const { serverConfig } = await import('./helpers.ts');
-    const local = createHub({ ...serverConfig(world.dataDir), mode: 'local', workspaces: { local: world.dataDir } });
+    const local = await createWorld({ env: { MODE: 'local', WORKSPACE_DIR: await tempDir() } });
     for (const [method, path] of [
       ['GET', '/api/agents'],
       ['POST', '/api/agents/claude/login'],
       ['GET', '/api/chat'],
       ['POST', '/api/chat/messages'],
     ] as const) {
-      const res = await local.shellApp.request(`http://localhost:4400${path}`, { method, headers: { origin: 'http://localhost:4400' } });
+      const res = await local.request(method, path);
       expect(res.status, path).toBe(404);
     }
     await local.close();
@@ -507,7 +493,7 @@ describe('in local mode', () => {
 });
 
 function dumpDatabase(): string {
-  const db = server().db;
+  const { db } = world;
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[];
   return JSON.stringify(tables.map(({ name }) => db.prepare(`SELECT * FROM "${name}"`).all()));
 }

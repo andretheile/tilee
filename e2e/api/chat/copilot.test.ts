@@ -5,12 +5,12 @@
 // agent; and a run that its organisation's policy refuses says so in plain words instead of asking
 // for a sign-in.
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { AGENT_LABELS, AGENT_NAMES, AGENT_NAMES_TEXT, SEPARATION_NOT_BUILT, SEPARATION_NOT_POSSIBLE, type AgentsResponse, type ChatCommandResponse, type ChatResponse, type ModelsResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
-import { createWorld, REPORT, RUNS_WITH, type World } from './world.ts';
-
-afterAll(removeTempDirs);
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { boardFiles, REPORT, RUNS_WITH } from '../support/board.ts';
+import { AGENT_NAMES_TEXT, type AgentsResponse, type ChatCommandResponse, type ChatResponse, type ModelsResponse } from '../support/types.ts';
+import { waitFor } from '../support/wait.ts';
+import type { EventStream } from '../support/wire.ts';
+import { createWorld, type World } from '../support/world.ts';
 
 let world: World;
 let runner: EventStream;
@@ -23,8 +23,8 @@ const triggers = (type: string) => runner.events.filter((e) => e.event === 'trig
 const send = (text: string, conversation: 'assistant' | 'builder' = 'builder') => world.api('POST', '/api/chat/messages', { as: 'alice', body: { text, conversation } });
 
 beforeEach(async () => {
-  world = await createWorld({ routineTickMs: 0, triggerTimeoutMs: 60_000 });
-  world.addUser('alice');
+  world = await createWorld();
+  await world.addUser('alice');
   for (const kind of ['published', 'draft']) await world.api('PUT', `/api/workspace/snapshot/${kind}`, { token: 'alice', body: { commit: 'abc1234', files: boardFiles() } });
   runner = await world.runner('alice');
 });
@@ -32,12 +32,6 @@ afterEach(() => world.close());
 
 describe('one of the agents everywhere', () => {
   it('in the list, with its label, last; in the report, the access and "Check"; any other name is still refused', async () => {
-    expect(AGENT_NAMES).toContain('copilot');
-    expect(AGENT_LABELS.copilot).toBe('GitHub Copilot CLI');
-    expect(AGENT_NAMES_TEXT).toBe('agents are "claude", "codex", "grok", "antigravity", "copilot" and "opencode"');
-    // Nothing it cannot do at all: its commands, tools and network are each kept, which a check confirms.
-    expect(SEPARATION_NOT_POSSIBLE.copilot).toEqual({ 1: [] });
-    expect(SEPARATION_NOT_BUILT.copilot).toEqual({ 1: [] });
     expect((await report({ ...REPORT.agents, copilot: { ...copilot(false), internetLevels: ['off', 'search', 'sites', 'open'], separationRev: 1, models: [] } })).status).toBe(200);
     const listed = await agents();
     expect(Object.keys(listed.agents)).toEqual(['claude', 'codex', 'copilot', 'grok']);

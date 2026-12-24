@@ -10,11 +10,13 @@ TILEE_TRIAL=new pnpm api:test chat     # the hub in Rust: target/release/tilee-t
 
 `support/world.ts` is what a test has of a server: people with sessions and workspace tokens, requests, event streams, the admin CLI, the log. `createWorld({ env })` starts one with the settings that an operator writes into `.env`, and `closeWorlds` ends those of a test.
 
+Around it stand those a server has to do with, each in a file of its own: people with a mail address and a browser that keeps its cookies (`mail-world.ts`), a chat in Telegram (`telegram-world.ts`), the machine on which workspaces sleep and wake (`machine.ts`). What takes several steps to set up belongs there, not into the tests.
+
 ## What a test may use
 
 1. **What anybody outside can use**: the routes, the event streams, the admin CLI, and stand-ins in this process for what the server talks to (a mail relay, Telegram, a gallery, a provider of identities).
 2. **The trial** (`support/trial.ts`): the program that has the servers of a test file. It is the server itself with a clock that can be set, rounds that are made when they are asked for, shorter waits, smaller limits and a network of stand-ins. Everything it can do is declared in that file, for both servers. What a test could reach by a route does not belong there.
-3. **What is on the disk**, where a test is about it: `world.db` is the server's database and `world.dataDir` its data folder. Their form is kept from version to version, so it is no inside. A test looks there for what is left of an account, or puts there what an earlier version left. What a route answers it asks the route.
+3. **What is on the disk**, where a test is about it: `world.db` is the server's database, `world.file('alice')` what is kept of one account (`support/account-file.ts`), and `world.dataDir` the data folder. Their form is kept from version to version, so it is no inside. A test looks there for what is left of an account, or puts there what an earlier version left. What a route answers it asks the route.
 
 A test never imports from `hub/src` or from a crate. The types of answers come from `support/types.ts`, as the page has them.
 

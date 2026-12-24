@@ -53,7 +53,10 @@ export async function send({ port, lives }: Wire, url: string, init: FetchInit =
     else if (request.body) {
       // The server hears of a body before its first byte.
       sent.flushHeaders();
-      Readable.fromWeb(request.body as never).on('error', () => sent.destroy()).pipe(sent);
+      const body = Readable.fromWeb(request.body as never).on('error', () => sent.destroy());
+      // A sender lets go when the server takes no more of it.
+      sent.on('close', () => body.destroy());
+      body.pipe(sent);
     } else sent.end();
   });
 }

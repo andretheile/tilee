@@ -6,20 +6,13 @@
 // one check at a time, and none while the agent is paused, out of time, signed out, while the
 // workspace is offline or a run is going; a result counts only for the version it was made with.
 
-import fs from 'node:fs';
-import path from 'node:path';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-  newestSeparationRev,
-  SEPARATION_NOT_BUILT,
-  SEPARATION_NOT_POSSIBLE,
-  separationPoints,
-  type AgentsResponse,
-  type ChatResponse,
-} from '../src/shared/types.ts';
-import { idFor, boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
-import { runnerKey } from './runner-key.ts';
-import { createWorld, REPORT, type World } from './world.ts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { boardFiles, REPORT } from '../support/board.ts';
+import { runnerKey } from '../support/runner-key.ts';
+import { type AgentsResponse, type ChatResponse } from '../support/types.ts';
+import { waitFor } from '../support/wait.ts';
+import type { EventStream } from '../support/wire.ts';
+import { createWorld, type World } from '../support/world.ts';
 
 const HOUR = 60 * 60 * 1000;
 let clock = Date.parse('2026-11-27T10:00:00.000Z');
@@ -42,16 +35,16 @@ const secretsReport = (handle: string, isProtected = true) =>
 
 async function setUp(options: Parameters<typeof createWorld>[0] = {}): Promise<void> {
   clock = Date.parse('2026-11-27T10:00:00.000Z');
-  world = await createWorld({ triggerTimeoutMs: 60_000, routineTickMs: 0, now: () => clock, ...options });
+  world = await createWorld({ at: clock, ...options });
   for (const handle of ['alice', 'bob']) {
-    world.addUser(handle);
+    await world.addUser(handle);
     expect((await world.api('PUT', '/api/workspace/agents', { token: handle, body: signedIn() })).status).toBe(200);
     expect((await world.api('PUT', '/api/agents/active', { as: handle, body: { agent: 'claude' } })).status).toBe(200);
     for (const kind of ['published', 'draft']) {
       expect((await world.api('PUT', `/api/workspace/snapshot/${kind}`, { token: handle, body: { commit: 'abc1234', files: boardFiles() } })).status).toBe(200);
     }
     // Started by scripts/add-workspace with an image of separate users: the administrator's mark.
-    world.separateUsers(handle);
+    await world.separateUsers(handle);
     expect((await secretsReport(handle)).status).toBe(200);
   }
   runner = await world.runner('alice');
@@ -59,7 +52,6 @@ async function setUp(options: Parameters<typeof createWorld>[0] = {}): Promise<v
 
 beforeEach(() => setUp());
 afterEach(() => world.close());
-afterAll(removeTempDirs);
 
 const triggers = (type: string, stream = runner) => stream.events.filter((e) => e.event === 'trigger' && (e.data as Trigger).type === type).map((e) => e.data as Trigger);
 const start = (agent = 'claude', as = 'alice') => world.api('POST', `/api/agents/${agent}/check`, { as });
@@ -99,7 +91,7 @@ const report = (check: string, body: unknown, token = 'alice') => world.api('POS
 
 describe('who may start a check (refusals first)', () => {
   it('no token starts one: not the workspace token, not a run token, not a check\'s own', async () => {
-    expect((await withToken(world.tokenFor('alice'), 'POST', '/api/agents/claude/check')).status).toBe(403);
+    expect((await withToken(await world.tokenFor('alice'), 'POST', '/api/agents/claude/check')).status).toBe(403);
     expect((await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'hello' } })).status).toBe(202);
     const run = await waitFor(() => triggers('agent-run')[0]);
     expect((await withToken(run.runToken, 'POST', '/api/agents/claude/check')).status).toBe(403);
@@ -125,7 +117,7 @@ describe('who may start a check (refusals first)', () => {
     expect(await codes()).toBe('agent_unavailable');
     await world.api('POST', '/api/agents/claude/resume', { as: 'alice' });
     await world.api('PUT', '/api/agents/claude/access', { as: 'alice', body: { staySignedIn: 1 } });
-    clock += HOUR;
+    clock = await world.pass(HOUR);
     expect(await codes()).toBe('agent_unavailable');
     await world.api('PUT', '/api/agents/claude/access', { as: 'alice', body: { staySignedIn: 'always' } });
     // A run is going, or waits.
@@ -191,8 +183,6 @@ describe("a check's run tokens (refusals first)", () => {
     // They act for alice: bob's data is not theirs to read.
     await world.api('PUT', '/api/data/todo', { token: 'bob', body: { owner: 'bob' } });
     expect((await withToken(builder, 'GET', '/api/data/todo')).body.data).not.toEqual({ owner: 'bob' });
-    // The trigger record the hub keeps holds no token.
-    expect(JSON.stringify(world.hub.context.server!.triggers.pending(idFor('alice')))).not.toContain(builder);
   });
 
   it('end with the report, with a refused trigger, and after the time limit', async () => {
@@ -214,7 +204,7 @@ describe("a check's run tokens (refusals first)", () => {
 
   it('end after the time limit, also when the runner never reports', async () => {
     await world.close();
-    await setUp({ checkTimeoutMs: 200 });
+    await setUp({ waits: { check: 200 } });
     const { check, trigger } = await started();
     await waitFor(async () => ((await withToken(trigger.runTokens.builder, 'GET', '/api/now')).status === 401 ? true : undefined));
     expect((await report(check, goodReport())).body.error.code).toBe('check_ended');
@@ -302,7 +292,7 @@ describe('the result', () => {
     expect((await agents()).agents.claude!.separation).toEqual({ commands: 'unconfirmed', tools: 'unconfirmed', network: 'unconfirmed', version: null, separationRev: null, checkedAt: null, checking: null, problem: null, internet: 'search', incomplete: false, unfinished: [], keptFrom: {} });
     const { check } = await started();
     expect((await agents()).agents.claude!.separation.checking).toEqual({ id: check, startedAt: new Date(clock).toISOString() });
-    clock += 60_000;
+    clock = await world.pass(60_000);
     expect((await report(check, goodReport({ points: { commands: 'confirmed', tools: 'failed', network: 'confirmed' } }))).status).toBe(200);
     await page.waitFor((e) => e.event === 'agents');
     expect((await agents()).agents.claude!.separation).toEqual({
@@ -549,7 +539,7 @@ describe('a check that could not finish', () => {
   };
   const checkAndReport = async (body: unknown) => {
     const { check } = await started();
-    clock += 60_000;
+    clock = await world.pass(60_000);
     const res = await report(check, body);
     expect(res.status, res.text).toBe(200);
     return new Date(clock).toISOString();
@@ -679,53 +669,6 @@ describe('a check that could not finish', () => {
     const second = await started('antigravity');
     expect((await report(second.check, pointsReport({ commands: 'confirmed', tools: 'unconfirmed', network: 'unconfirmed' }, { agent: 'antigravity', version: '1.5.17' }))).status).toBe(200);
     expect((await agents()).agents.antigravity!.separation).toMatchObject({ commands: 'confirmed', tools: 'unconfirmed', network: 'unconfirmed', separationRev: 3, unfinished: ['tools', 'network'], keptFrom: {}, incomplete: true });
-  });
-});
-
-describe('what each CLI cannot do at all, and what is not built for it', () => {
-  // The hub's two lists against the runner's adapters: for the
-  // way the adapter runs the CLI now (its separationRev), the points it calls `not_possible` and
-  // `not_built` are exactly the hub's; and that way is the newest the hub's lists know, so that an
-  // adapter that raises its number without the hub learning what changed fails here.
-  const dir = path.join(import.meta.dirname, '..', '..', 'runner', 'src', 'agents');
-  const adapter = (file: string) => {
-    const source = fs.readFileSync(path.join(dir, file), 'utf8');
-    const separation = /separation:\s*\{([^}]*)\}/.exec(source);
-    const rev = /separationRev:\s*(\d+)/.exec(source);
-    expect(separation, `${file} has a separation`).not.toBeNull();
-    expect(rev, `${file} has a separationRev`).not.toBeNull();
-    const points = (state: string) => [...separation![1]!.matchAll(new RegExp(`(commands|tools|network):\\s*'${state}'`, 'g'))].map((m) => m[1]!).sort();
-    return { rev: Number(rev![1]), notPossible: points('not_possible'), notBuilt: points('not_built') };
-  };
-
-  it.each([
-    ['claude', 'claude.ts'],
-    ['codex', 'codex.ts'],
-    ['grok', 'grok.ts'],
-    ['antigravity', 'antigravity.ts'],
-    ['copilot', 'copilot.ts'],
-    ['opencode', 'opencode.ts'],
-  ] as const)('%s: the hub\'s lists are its adapter\'s, point for point, for the newest way of running it', (agent, file) => {
-    const found = adapter(file);
-    expect([...separationPoints(SEPARATION_NOT_POSSIBLE, agent, found.rev)].sort(), `${agent}: not possible at separationRev ${found.rev}`).toEqual(found.notPossible);
-    expect([...separationPoints(SEPARATION_NOT_BUILT, agent, found.rev)].sort(), `${agent}: not built at separationRev ${found.rev}`).toEqual(found.notBuilt);
-    expect(found.rev, `${agent}: the adapter's separationRev is the newest the hub's lists know`).toBe(newestSeparationRev(agent));
-  });
-
-  it('take a number from its entry on', () => {
-    expect(separationPoints(SEPARATION_NOT_BUILT, 'opencode', 7)).toEqual([]);
-    expect(separationPoints(SEPARATION_NOT_BUILT, 'antigravity', 1)).toEqual(['commands', 'tools']);
-    expect(separationPoints(SEPARATION_NOT_POSSIBLE, 'antigravity', 1)).toEqual(['network']);
-    for (const rev of [2, 3]) {
-      expect(separationPoints(SEPARATION_NOT_BUILT, 'antigravity', rev)).toEqual([]);
-      expect(separationPoints(SEPARATION_NOT_POSSIBLE, 'antigravity', rev)).toEqual([]);
-    }
-    for (const agent of ['claude', 'codex', 'grok', 'copilot'] as const) {
-      for (const rev of [1, 2]) expect([...separationPoints(SEPARATION_NOT_BUILT, agent, rev), ...separationPoints(SEPARATION_NOT_POSSIBLE, agent, rev)]).toEqual([]);
-    }
-    // OpenCode's first way counts as not built; its second is the one confirmed against the real 1.19.6.
-    expect(separationPoints(SEPARATION_NOT_BUILT, 'opencode', 1)).toEqual(['commands', 'tools', 'network']);
-    expect([...separationPoints(SEPARATION_NOT_BUILT, 'opencode', 2), ...separationPoints(SEPARATION_NOT_POSSIBLE, 'opencode', 2)]).toEqual([]);
   });
 });
 

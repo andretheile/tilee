@@ -1,19 +1,18 @@
 // The model and thinking level per kind of run, and the chat commands.
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { ChatCommandResponse, ChatResponse, ModelsResponse } from '../src/shared/types.ts';
-import { removeTempDirs, type EventStream } from './helpers.ts';
-import { createWorld, REPORT, type World } from './world.ts';
-
-afterAll(removeTempDirs);
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { REPORT } from '../support/board.ts';
+import type { ChatCommandResponse, ChatResponse, ModelsResponse } from '../support/types.ts';
+import type { EventStream } from '../support/wire.ts';
+import { createWorld, type World } from '../support/world.ts';
 
 let world: World;
 let runner: EventStream;
 
 beforeEach(async () => {
-  world = await createWorld({ routineTickMs: 0 });
-  world.addUser('alice');
-  world.addUser('bob');
+  world = await createWorld();
+  await world.addUser('alice');
+  await world.addUser('bob');
   runner = await world.runner('alice');
   expect((await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: REPORT })).status).toBe(200);
   expect((await world.api('PUT', '/api/agents/active', { as: 'alice', body: { agent: 'claude' } })).status).toBe(200);
@@ -253,7 +252,7 @@ describe('chat commands', () => {
     await new Promise((r) => setTimeout(r, 50));
     expect((await command('/help', 'builder')).text).toContain('/model');
     expect((await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'Hello', conversation: 'builder' } })).status).toBe(409);
-    world.addUser('carol');
+    await world.addUser('carol');
     const res = await world.api('POST', '/api/chat/messages', { as: 'carol', body: { text: '/model sonnet', conversation: 'builder' } });
     expect(res.status).toBe(200);
     expect(res.body.notice.text).toMatch(/^Connect an agent/);
