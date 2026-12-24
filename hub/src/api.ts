@@ -84,6 +84,7 @@ import type { WorkspaceSnapshot } from './workspace.ts';
 import { registerProjectRoutes } from './projects-api.ts';
 import { registerNoticeRoutes } from './notices-api.ts';
 import { registerPlaybookRoutes } from './playbooks-api.ts';
+import { registerScriptRoutes } from './scripts-api.ts';
 import { isHubNativeBoard } from './hub-board.ts';
 import { newerVersions } from './tile-updates.ts';
 import { registerOauthIntake, registerOauthRoutes } from './oauth-api.ts';
@@ -238,6 +239,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   registerNoticeRoutes(app, ctx);
   // The tiles' instructions for the assistant: read, and switched off and on, by their owner only.
   registerPlaybookRoutes(app, ctx);
+  registerScriptRoutes(app, ctx);
 
   /** `?view=` in server mode: `draft` (the owner's default) or `published`. Local mode has one view. */
   const viewParam = (c: Context<Env>): BoardView | Response => {
@@ -271,8 +273,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     for (const [name, widget] of Object.entries(snapshot.widgets)) {
       // A widget's pictures are part of what its frame shows.
       const info: WidgetInfo = { manifest: widget.manifest, revision: shownRevision(ctx.server?.givenFiles, user, name, widget.revision), url: widgetUrl(ctx, user, name, view) };
-      // The page draws what the assistant knows itself: there is no document to frame.
-      if (widget.manifest.kind === 'memory') info.url = '';
+      // The page draws what the assistant knows and what a script printed itself: there is no document to frame.
+      if (widget.manifest.kind === 'memory' || widget.manifest.kind === 'script') info.url = '';
       // An embed frames its address once the user allowed its host.
       if (widget.manifest.kind === 'embed' && widget.manifest.embed) {
         const embed = ctx.server ? embedInfo(ctx.server, user, widget.manifest) : null;

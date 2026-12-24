@@ -263,7 +263,8 @@ describe('the listener', () => {
       timeout: 30_000,
     });
     expect(started.status).toBe(1);
-    expect(started.stderr.trim()).toBe(`PROVISIONER_SOCKET: the hub cannot listen on ${missing}: its folder ${path.dirname(missing)} does not exist (on a server, the volume board-provision)`);
+    // A line of its own: a part that got ready beside it may have logged one too.
+    expect(started.stderr.trim().split('\n')).toContain(`PROVISIONER_SOCKET: the hub cannot listen on ${missing}: its folder ${path.dirname(missing)} does not exist (on a server, the volume board-provision)`);
     expect(started.stdout).not.toMatch(/Board/);
   });
 
@@ -814,6 +815,8 @@ describe('several machines', () => {
     for (const handle of ['pia', 'quinn', 'rosa', 'sam']) await invited(handle);
     // Three fit on east and one on main: east has more room until one is left on each, then the first connected.
     expect(['pia', 'quinn', 'rosa', 'sam'].map(machineOf)).toEqual(['east', 'east', 'main', 'east']);
+    // The jobs travel to the machines on their own streams.
+    await stands.main.waitForJob();
     expect(stands.main.jobs.map((j) => j.handle)).toEqual(['rosa']);
   });
 

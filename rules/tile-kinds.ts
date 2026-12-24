@@ -11,14 +11,16 @@ export type TileReach = 'anyone' | 'page' | 'owner';
 
 const KINDS = {
   /** A page of its own (index.html), and contents the hub keeps for it. */
-  widget: { ownPage: true, reach: 'anyone' },
+  widget: { ownPage: true, refreshes: true, reach: 'anyone' },
   /** Another site in a frame. */
-  embed: { ownPage: false, reach: 'anyone' },
+  embed: { ownPage: false, refreshes: false, reach: 'anyone' },
   /** A site of the account: `sites/<site>/`, at its public address on the owner's page. */
-  site: { ownPage: false, reach: 'page' },
+  site: { ownPage: false, refreshes: false, reach: 'page' },
   /** What the account's assistant knows. The page draws it from the notes, which stay in the workspace. */
-  memory: { ownPage: false, reach: 'owner' },
-} as const satisfies Record<string, { ownPage: boolean; reach: TileReach }>;
+  memory: { ownPage: false, refreshes: false, reach: 'owner' },
+  /** A script of the person's own (tile-script.ts). The page draws what its last run printed. */
+  script: { ownPage: false, refreshes: true, reach: 'owner' },
+} as const satisfies Record<string, { ownPage: boolean; refreshes: boolean; reach: TileReach }>;
 
 export type TileKind = keyof typeof KINDS;
 
@@ -37,6 +39,9 @@ export function tileKind(manifest: Kinded): TileKind {
  * stored, pushed or proposed for it.
  */
 export const hasOwnPage = (manifest: Kinded): boolean => KINDS[tileKind(manifest)].ownPage;
+
+/** Whether the workspace runs the tile's `refresh` on its schedule. */
+export const refreshes = (manifest: Kinded): boolean => KINDS[tileKind(manifest)].refreshes;
 
 export const tileReach = (manifest: Kinded): TileReach => KINDS[tileKind(manifest)].reach;
 

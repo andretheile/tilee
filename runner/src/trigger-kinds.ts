@@ -5,6 +5,7 @@
 // awake, because one of several lists did not name it.
 
 import type { TileFacts } from '@tilee/rules/taken';
+import type { ShownScript } from '@tilee/rules/tile-script';
 import type { Said } from './said.ts';
 
 /** A trigger as the hub sends it. */
@@ -15,10 +16,12 @@ export interface TriggerResult {
   ok: boolean;
   message: string;
   messageSaid?: Said;
-  /** `library-take` and `library-update` only: the name the taken widget got, or the one updated. */
+  /** `library-take`, `library-update` and `script-write` only: the name the new widget got, or the one changed. */
   widget?: string;
   /** `library-update-check` only: the tile's facts as it is now. */
   tile?: TileFacts;
+  /** `script-read` only: the tile's script as the page shows it. */
+  script?: ShownScript;
 }
 
 export interface TriggerKind {

@@ -239,9 +239,12 @@ describe('what reaches a device', () => {
     await telegram.waitFor(() => telegram.to(91001).find((m) => m.text === 'Tile "Todo": Fold at 15:49'));
     await vi.waitFor(() => expect(got(phone)).toHaveLength(1));
     expect(got(phone)[0]!.notification).toMatchObject({ title: 'Todo', body: 'Fold at 15:49', navigate: 'http://localhost:4400/widget/todo' });
-    const state = await channels();
-    expect(state.telegram!.sentToday).toBeGreaterThanOrEqual(2);
-    expect(state.device!.sentToday).toBe(1);
+    // Counted once Telegram has answered, a moment after the message is there.
+    await vi.waitFor(async () => {
+      const state = await channels();
+      expect(state.telegram!.sentToday).toBeGreaterThanOrEqual(2);
+      expect(state.device!.sentToday).toBe(1);
+    });
     // An address: Telegram would make a link of it, a notification does not.
     const u = Date.now() + skew;
     await world.api('PUT', '/api/now-lines', { as: 'alice', body: { widget: 'todo', lines: [{ text: 'See example.org now', from: iso(u + MINUTE), until: iso(u + 30 * MINUTE) }] } });

@@ -26,7 +26,8 @@ export { GIVEN_FILE_MAX_BYTES, KEPT_NAME_PATTERN, KEPT_REF_PATTERN, PICTURE_KEY_
 import { secretNameFault } from '@tilee/rules/secret-names';
 
 import type { TileKind } from '@tilee/rules/tile-kinds';
-export { hasOwnPage, tileKind, tileReach, type TileKind, type TileReach } from '@tilee/rules/tile-kinds';
+export { hasOwnPage, refreshes, tileKind, tileReach, type TileKind, type TileReach } from '@tilee/rules/tile-kinds';
+export { SCRIPT_CODE_MAX, SCRIPT_LANGUAGES, SCRIPT_TIMES, SCRIPT_TITLE_MAX, type ScriptLanguage, type ShownScript, type TileScript } from '@tilee/rules/tile-script';
 
 export type { CheckedNote, NoteChange, NoteCheck as NoteQuestion, NoteChecks, NoteEntry, NoteFactShown, NoteLeft, NoteLinkShown, NotePageShown, NoteRefusal, NotesOutline, PageKind, ShownHead } from '@tilee/rules/note-types';
 export { farIn } from '@tilee/rules/note-types';
@@ -1469,6 +1470,8 @@ export interface ConnectInfo {
 /** `GET /api/connects` */
 export interface ConnectsResponse {
   connect: ConnectInfo | null;
+  /** How the user's last connection ended, for ten minutes: for a page whose stream was down at that moment. */
+  ended?: ConnectEvent;
 }
 
 // --- push addresses (server mode) -------------------------------------------------------------
@@ -1518,6 +1521,8 @@ export interface RefreshStatus {
   message: string;
   /** The code of `message` when it is the runner's own sentence, not the script's output. */
   messageSaid?: Said;
+  /** The end of what the last run printed, of a script whose tile shows it (`"kind": "script"`); left out otherwise. */
+  output?: string;
   /** Declared secrets that were not set for the last run; left out when none. */
   missingSecrets?: string[];
   /** When the script last ended its refresh window for the day (`bin/board window end`); left out when never. */
@@ -2471,6 +2476,11 @@ export interface NotesListResponse {
 
 /** `POST /api/notes/tile`: the id under which the workspace's answer comes as a `trigger` event. */
 export interface MemoryTileResponse {
+  trigger: string;
+}
+
+/** `POST /api/scripts` and `PUT /api/scripts/:widget`: the id under which the workspace's answer comes as a `trigger` event. */
+export interface ScriptWrittenResponse {
   trigger: string;
 }
 
@@ -3974,6 +3984,8 @@ export interface AgentsResponse {
   activeChosenBy: AgentChosenBy | null;
   workspace: WorkspaceStatus;
   login: LoginInfo | null;
+  /** How the user's last sign-in ended, for ten minutes: for a page whose stream was down at that moment. */
+  loginEnded?: LoginEvent;
 }
 
 /** How the chat's agent was chosen. */

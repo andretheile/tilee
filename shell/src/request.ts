@@ -29,6 +29,17 @@ export class HubError extends Error {
   }
 }
 
+/** The workspace did not do what it was asked, and said why: what a trigger's outcome brought, not an answer of the hub. */
+export class RefusedError extends Error {
+  /** The code of the workspace's reason. */
+  readonly said: Said | null;
+
+  constructor(message: string, said: Said | null = null) {
+    super(message);
+    this.said = said;
+  }
+}
+
 /** The error of an answer that is none of the wanted ones: the hub's own, or what its status says (a proxy's page). */
 export async function errorFrom(res: Response): Promise<HubError> {
   try {

@@ -292,6 +292,9 @@ describe('the steps of a sign-in', () => {
     expect((await step(login, { step: 'done', ok: true, message: 'Signed in to Codex.' })).status).toBe(200);
     await waitFor(() => (loginEvents(events).length === 2 ? true : undefined));
     expect(loginEvents(events)[1]).toEqual({ step: 'done', ok: true, message: 'Signed in to Codex.', login, agent: 'codex' });
+    // A page that did not hear it learns it with the agents; nobody else does.
+    expect((await agents('alice')).loginEnded).toEqual(loginEvents(events)[1]);
+    expect((await agents('bob')).loginEnded).toBeUndefined();
     expect((await agents('alice')).login).toBeNull();
     // Over: later steps are refused.
     expect((await step(login, link)).status).toBe(409);

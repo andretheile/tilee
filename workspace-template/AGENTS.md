@@ -157,6 +157,8 @@ execFileSync(process.execPath, [cli, 'data', 'set', '<name>', '-'], { input: JSO
 
 Then add `"refresh": { "command": "./refresh.mjs", "every": "30m" }` to `widget.json` (`every`: a number and `m`, `h` or `d`, at least `1m`; pick the slowest useful interval). On a hosted board the runner runs it at once, then at its interval, for at most 60 seconds; `bin/board refresh <name>` runs it now. On a local board nothing repeats it: run it yourself, and tell the user. A hosted workspace sleeps while nobody looks, its scripts with it; add `"whileAsleep": true` to `refresh` only for a widget that collects what would otherwise be lost. A script that waits for a daily arrival at an unknown time gets a `window`: read `manual/routines.md`.
 
+`"kind": "script"` is a script the user wrote on the page: change it only when asked, and keep its `command`, or the page cannot open it.
+
 ## Services that need a sign-in
 
 - Declare what the script needs: `"refresh": { ..., "secrets": ["WEATHER_API_KEY"] }`. The runner gives the script exactly those, as environment variables. The user enters each value on the board page (Settings, Secrets); `bin/board secrets` lists what is set and what widgets still want.
@@ -174,7 +176,7 @@ A message may carry files the user attached, each in the file space at `/files/u
 
 ## Jobs
 
-A job is a widget's long task that the user starts on its tile, such as a first import, which a refresh script cannot do. Read `manual/jobs.md` before you give a widget a job or ask the user to start one.
+A job is a widget's long task that the user starts on its tile, such as a first import. Read `manual/jobs.md` before you give a widget a job or ask the user to start one.
 
 ## Python packages for a widget's scripts and jobs (hosted boards)
 
@@ -197,7 +199,7 @@ For "undo the last change to <widget>", look at `git log -- widgets/<name>` or `
 
 ## A site as a tile
 
-For a site the user already has, such as a dashboard, write an embed instead of rebuilding it: `bin/board new <name> --embed https://...` writes a `widget.json` of `"kind": "embed"`, without `index.html`. An embed has no data and no refresh script. You cannot allow a host: tell the user that the tile stays empty until they allow it in the settings of the board page, and that the site sees everyone who views the tile.
+For a site the user already has, write an embed, do not rebuild it: `bin/board new <name> --embed https://...` (`"kind": "embed"`, without `index.html`, data or refresh script). You cannot allow a host: tell the user that the tile stays empty until they allow it in the board page's settings, and that the site sees everyone who views it.
 
 ## A site of the account (hosted boards)
 
@@ -205,7 +207,7 @@ A whole web app of static files, such as a project's build, can be a site: `site
 
 ## The Now zone
 
-The board's first row, "Today" to the user (call it that), for timely things: rain this afternoon, a deadline today. It is data in the hub, not in `board.json`, and changes without a commit.
+The board's first row, "Today" to the user (call it that), for timely things: rain this afternoon, a deadline today. It is data in the hub, not in `board.json`: no commit.
 
 - `bin/board now` lists it. `bin/board now set <widget> --reason "Rain from 15:00" --until +6h` adds or changes an entry; `bin/board now remove <widget>` takes one out. At most 4 entries, most important first (`--first` puts a new one in front). `--reason`, at most 80 characters, is the caption: why it matters now. `--until`, an ISO time with a time zone or `+30m`, `+2h`, `+1d`, is when it stops mattering; the board drops the entry then.
 - A widget can be only in the Now zone, only pinned, or both. Change entries others set only when the user asks.

@@ -56,6 +56,7 @@ import { withoutRunnerKeys, type Launch, type ScriptSlot } from './process.ts';
 import { offerInFolder, prepareCopy } from './offers.ts';
 import { restore, restoreWidget } from './restore.ts';
 import { foldersInBoard } from './folders.ts';
+import { parseScriptWrite, readScriptTile, writeScriptTile } from './script-tile.ts';
 import { checkTile, parseTake, parseUpdate, parseUpdateCheck, takeEntry, takeMemoryTile, updateEntry } from './take.ts';
 import { parsePlaybookSet, setPlaybook } from './playbooks.ts';
 import { parsePublishedSite, parsePublishedWidget, parsePublishTrigger, PUBLISH_SITE_MAX_BYTES, PUBLISH_WIDGET_MAX_BYTES, publishedBy, publishWidget, type PublishResult } from './publish.ts';
@@ -1025,6 +1026,21 @@ export class Runner {
     return result;
   }
 
+  /** `script-write`: a script the person wrote on the page, as a new tile or in place of what the tile has. */
+  private async writeScript(trigger: Trigger): Promise<TriggerResult> {
+    const write = parseScriptWrite(trigger);
+    if ('error' in write) return { ok: false, message: write.error };
+    await this.editor.flush();
+    const { commit, ...result } = await this.asLibraryWriter(() => writeScriptTile(this.git, write));
+    if (result.ok) {
+      this.log.info('script.written', { widget: result.widget, language: write.script.language, commit: commit?.slice(0, 7) });
+      await this.afterLibraryWrite({ headCheck: true, schedules: true });
+      // A new one is due by itself. Of a changed one the person waits to see what it does now.
+      if (write.widget !== null) this.scheduler.scriptChanged(write.widget);
+    }
+    return result;
+  }
+
   /** `library-update-check`: the facts of a taken tile as it is now, for the update's dialog; nothing is written. */
   private async checkUpdate(trigger: Trigger): Promise<TriggerResult> {
     const check = parseUpdateCheck(trigger);
@@ -1275,6 +1291,8 @@ export class Runner {
       'library-update-check': { answered: 'result', counts: 'work', run: (trigger) => this.checkUpdate(trigger) },
       'library-update': { answered: 'result', counts: 'work', run: (trigger) => this.update(trigger) },
       'memory-tile': { answered: 'result', counts: 'work', run: (trigger) => this.takeMemory(trigger) },
+      'script-write': { answered: 'result', counts: 'work', run: (trigger) => this.writeScript(trigger) },
+      'script-read': { answered: 'result', counts: 'look', run: (trigger) => readScriptTile(this.git, trigger.widget) },
       'playbook-set': { answered: 'result', counts: 'work', run: (trigger) => this.setPlaybook(trigger) },
       publish: { answered: 'own', counts: 'work', run: (trigger) => this.publish(trigger) },
       // Projects.

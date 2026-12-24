@@ -14,7 +14,7 @@ import type { ExecUser } from './exec.ts';
 import { readIntake } from '@tilee/rules/intake';
 import { readAsk, type JobAsk } from '@tilee/rules/job-ask';
 import { readWindow, windowsOverLimit, type RefreshWindow } from '@tilee/rules/refresh-window';
-import { hasOwnPage } from '@tilee/rules/tile-kinds';
+import { hasOwnPage, refreshes, tileKind } from '@tilee/rules/tile-kinds';
 
 /** A script inside a widget's folder, started without a shell. */
 export interface ScriptSpec {
@@ -31,6 +31,8 @@ export interface ScriptSpec {
   project?: string;
   /** Set by the runner for a project's script: the project's own user. */
   user?: ExecUser;
+  /** Its tile shows what it prints (rules/tile-script.ts). */
+  output?: boolean;
 }
 
 export interface RefreshSpec extends ScriptSpec {
@@ -185,7 +187,7 @@ export async function resolveRefresh(widget: string, widgetDir: string, refresh:
   if (manifest.kind === 'embed') return { widget, command, error: 'an embed has no data, so it has no refresh script; remove "refresh"' };
   // A site's tile shows sites/<name>/ and has no data either; a job builds a site's files.
   if (manifest.kind === 'site') return { widget, command, error: 'a site has no data, so it has no refresh script; remove "refresh" (a job of another widget can build its files)' };
-  if (!hasOwnPage(manifest)) return { widget, command, error: 'this tile shows what the assistant knows and has no data, so it has no refresh script; remove "refresh"' };
+  if (!refreshes(manifest)) return { widget, command, error: 'this tile shows what the assistant knows and has no data, so it has no refresh script; remove "refresh"' };
   if (typeof refresh !== 'object' || Array.isArray(refresh) || !command) {
     return { widget, command, error: '"refresh.command" must be a non-empty string' };
   }
@@ -204,7 +206,7 @@ export async function resolveRefresh(widget: string, widgetDir: string, refresh:
   if ('error' in resolved) return { widget, command, error: resolved.error };
   const project = manifestProject(manifest);
   if ('error' in project) return { widget, command, error: project.error };
-  return { widget, command, everyMs, ...resolved, cwd: widgetDir, secrets, files: r.files === true, ...project, ...(r.database === true ? { database: true } : {}), ...(window ? { window: window.window } : {}) };
+  return { widget, command, everyMs, ...resolved, cwd: widgetDir, secrets, files: r.files === true, ...project, ...(r.database === true ? { database: true } : {}), ...(window ? { window: window.window } : {}), ...(tileKind(manifest) === 'script' ? { output: true } : {}) };
 }
 
 /** One job of a widget, read fresh from its widget.json when the user starts it. */
@@ -306,7 +308,7 @@ export async function readManifest(file: string, files?: RepoFiles): Promise<Rec
  * (queries, or `database: true` on its refresh script, a job, or its connect script).
  */
 export function manifestNeedsDatabase(manifest: Record<string, unknown>): boolean {
-  if (!hasOwnPage(manifest)) return false;
+  if (!refreshes(manifest)) return false;
   if (manifest.queries && typeof manifest.queries === 'object' && !Array.isArray(manifest.queries) && Object.keys(manifest.queries).length > 0) return true;
   const r = manifest.refresh as { database?: unknown } | undefined;
   if (r && typeof r === 'object' && !Array.isArray(r) && r.database === true) return true;

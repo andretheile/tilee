@@ -2,8 +2,9 @@
 
 import { errorText } from './i18n/errors.ts';
 import { t } from './i18n/index.ts';
+import { saidText } from './i18n/said.ts';
 import { UnreachableError } from './reach.ts';
-import { HubError } from './request.ts';
+import { HubError, RefusedError } from './request.ts';
 import { settingsPlace } from './settings-place.ts';
 
 /** The mark of a request whose wake failed, among a HubError's details (#call). */
@@ -42,17 +43,20 @@ export const notWokenSentence = () => t('Your workspace could not be woken. Try 
 
 /**
  * An error as one sentence for the page: the page's own sentence for its code (i18n/errors.ts); for a
- * code the page does not know, the hub's message, which is English.
+ * code the page does not know, the sentence the hub or the workspace said with it, and without one the
+ * hub's message, which is English.
  */
 export function errorSentence(error: unknown): string {
   // Never a status code of a proxy: the server is restarting (reach.ts).
   if (error instanceof UnreachableError) return error.message;
   if (notWoken(error)) return notWokenSentence();
+  if (error instanceof RefusedError) return saidText(error.message, error.said);
   if (error instanceof HubError) {
     if (error.own) return error.message;
     if (error.code === 'workspace_offline' && error.details[NOT_THERE]) return offlineSentence(error);
     const own = errorText(error.code, error.message);
     if (own) return own;
+    if (error.said) return saidText(error.message, error.said);
     const text = error.message.replace(/^[a-z_]+: /, '');
     return text.charAt(0).toUpperCase() + text.slice(1) + (/[.!?]$/.test(text) ? '' : '.');
   }
