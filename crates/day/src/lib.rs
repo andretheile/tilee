@@ -5,9 +5,11 @@
 //!
 //! All of it is on the board that a page gets, to which the day adds its part. Nobody asks this area for anything.
 
+mod archived;
 mod finish;
 mod fits;
 mod lines;
+mod phone;
 mod placed;
 mod readers;
 mod routes;
@@ -29,8 +31,10 @@ use tilee_rules::board::TileRef;
 use tilee_storage::tiles::TodayText;
 use tilee_workbench::RefreshFailed;
 
+pub use archived::archive;
 use finish::Finished;
 use fits::Fits;
+use phone::Phones;
 use placed::Placed;
 
 /// The scripts of a workspace say their tiles' lines at most this often, all of them together. One that runs every few
@@ -47,12 +51,13 @@ struct Inner {
     chat: Chat,
     finished: Finished,
     fits: Fits,
+    phones: Phones,
     /// Lines that scripts said, by account.
     said: Rate<Arc<str>>,
 }
 
 impl Day {
-    /// From now on Today is on every board that is shown, and rules are looked at.
+    /// From now on Today is on every board that is shown, rules are looked at, and lines go to phones.
     #[must_use]
     pub fn new(kit: &Arc<Kit>, channels: &Channels, boards: &Boards, chat: &Chat) -> Self {
         let day = Self(Arc::new(Inner {
@@ -61,6 +66,7 @@ impl Day {
             chat: chat.clone(),
             finished: Finished::default(),
             fits: Fits::new(kit),
+            phones: Phones::new(channels),
             said: Rate::new(SAID_A_MINUTE, Duration::from_secs(60)).forgetting(),
         }));
         // The boards have their parts, so this one must not have the boards.
@@ -72,6 +78,7 @@ impl Day {
             }
         });
         fits::begin(&day, channels);
+        phone::begin(&day);
         day
     }
 
@@ -81,7 +88,7 @@ impl Day {
     }
 
     pub fn routes(&self) -> Routes {
-        routes::routes(self).and(fits::routes(self))
+        routes::routes(self).and(fits::routes(self)).and(phone::routes(self))
     }
 
     async fn add_to(&self, shown: &mut Shown) -> Answer<()> {
@@ -100,15 +107,21 @@ impl Day {
         let board = &shown.board;
         let viewer = self.viewer(&account, tiles_on(board)).await?;
         let lines = self.lines(&viewer).await?;
-        gone.retain(|name| !viewer.tiles.iter().any(|tile| *tile.name == **name) && !(viewer::is_elsewhere(name) && board.layout.has(name)));
-        if shown.view == View::Draft && board.is_sent() && !gone.is_empty() {
-            // Somebody shares them no longer, or they were taken off the board.
+        // Somebody shares it no longer, or it was taken off the board that the person works on.
+        let is_theirs = shown.view == View::Draft && board.is_sent();
+        let is_gone = |name: &str| is_theirs && viewer.tile(name).is_none() && !(viewer::is_elsewhere(name) && board.layout.has(name));
+        gone.retain(|name| is_gone(name));
+        if !gone.is_empty() {
             let forget = move |own: &Own<'_>| Ok(gone.iter().try_for_each(|tile| own.set_today(TodayText::Page(tile), None))?);
             self.0.kit.change(&account, forget).await?;
         }
+        let on_phone = self.on_phone(&viewer, |tile| is_gone(tile)).await?;
         shown.layout.set("now", placed.on_board());
         shown.answer.set("nowNote", placed.note);
         shown.answer.set("nowLines", lines);
+        if let Some(on_phone) = on_phone {
+            shown.answer.set("phone", on_phone);
+        }
         Ok(())
     }
 
