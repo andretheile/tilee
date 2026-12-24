@@ -255,7 +255,7 @@ export interface TileLibrariesOptions {
   paused?: (user: string) => boolean;
   /**
    * Server mode: SQL that holds for a row `alias` of `users` while the account is neither suspended
-   * nor being deleted (accounts.ts, notSuspended). A file that only such accounts name is neither
+   * nor being deleted. A file that only such accounts name is neither
    * served nor kept.
    */
   active?: (alias: string) => string;

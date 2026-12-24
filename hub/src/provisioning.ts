@@ -138,18 +138,8 @@ export interface JobRow {
 
 const ENDED = new Set(['done', 'failed']);
 
-function newJobId(): string {
+export function newJobId(): string {
   return `pj_${randomBytes(16).toString('base64url')}`;
-}
-
-/**
- * Queues the `create` job of an account, inside the caller's transaction: the one that makes
- * the account when an invitation is accepted. Returns the job's id.
- */
-export function insertCreateJob(db: Database, handle: string, now: string): string {
-  const id = newJobId();
-  db.prepare("INSERT INTO workspace_jobs (id, handle, type, state, created_at, updated_at) VALUES (?, ?, 'create', 'queued', ?, ?)").run(id, handle, now, now);
-  return id;
 }
 
 /** The account's `create` jobs, oldest first: only those since it was made, as a handle can be had again. */
@@ -179,7 +169,9 @@ export function queueRetry(db: Database, accounts: AccountStore, user: string, n
       // An account whose requested workspace failed is a board on the
       // hub again, and asks anew itself; only a managed account is made again here.
       if (accounts.user(user)?.workspaceMode !== 'provisioned') return { ok: false, reason: 'not_failed' } as const;
-      return { ok: true, job: insertCreateJob(db, account.handle, now) } as const;
+      const job = newJobId();
+      db.ask({ workspaces: { queueCreate: { handle: account.handle, job } } }, Date.parse(now));
+      return { ok: true, job } as const;
     });
   } catch (error) {
     // Another job of the handle is open (a removal): the unique index says no.
@@ -662,7 +654,7 @@ export class ProvisionHub {
       this.#db
         .prepare("UPDATE workspace_jobs SET state = 'failed', attempts = attempts + 1, code = ?, message = ?, image = COALESCE(?, image), held_until = NULL, updated_at = ? WHERE id = ?")
         .run(code, message, image, now, id);
-      if (row.type === 'create' && row.token_hash !== null) this.#options.accounts.revokeWorkspaceTokenIf(this.#userOf(row), row.token_hash);
+      if (row.type === 'create' && row.token_hash !== null) this.#options.accounts.revokeWorkspaceToken(this.#userOf(row), row.token_hash);
       return 'failed';
     });
     if (outcome === null) return;
@@ -957,7 +949,7 @@ export class ProvisionHub {
         this.#db
           .prepare("UPDATE workspace_jobs SET state = 'failed', code = 'expired', message = 'the request for a managed workspace ended before the workspace could be made', held_until = NULL, updated_at = ? WHERE id = ? AND state IN ('queued', 'sent', 'held')")
           .run(this.#iso(), open.id);
-        if (open.token_hash !== null) this.#options.accounts.revokeWorkspaceTokenIf(user, open.token_hash);
+        if (open.token_hash !== null) this.#options.accounts.revokeWorkspaceToken(user, open.token_hash);
         this.#unanswered.delete(open.id);
         this.#seen.delete(open.id);
         this.#options.log(`provision.failed ${open.id} create @${handle} expired, taken back`);
@@ -977,7 +969,7 @@ export class ProvisionHub {
    * after MANAGED_REQUEST_TTL_MS if its create still waits then.
    */
   request(user: string, total: number): ReturnType<AccountStore['requestManagedWorkspace']> {
-    const result = this.#options.accounts.requestManagedWorkspace(user, { total, queue: insertCreateJob, ttlMs: MANAGED_REQUEST_TTL_MS, now: this.#now() });
+    const result = this.#options.accounts.requestManagedWorkspace(user, { places: total, job: newJobId(), ttlMs: MANAGED_REQUEST_TTL_MS }, this.#now());
     if (result.ok) this.queued(user);
     return result;
   }

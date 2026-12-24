@@ -8,7 +8,7 @@ import type { Hub } from '../src/hub.ts';
 import type { BoardResponse } from '../src/shared/types.ts';
 import { SNAPSHOT_MAX_FILE_BYTES } from '@tilee/rules/snapshot';
 import { DOCUMENT_REQUESTS_PER_MINUTE, type WidgetApp } from '../src/widget-server.ts';
-import { boardFiles, cookiesFrom, freePort, idFor, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
+import { boardFiles, cookiesFrom, createInvite, freePort, idFor, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
 import { createHub } from './test-hub.ts';
 
 let hub: Hub | null = null;
@@ -31,7 +31,7 @@ async function ownerWithWidget(html: string, ports?: { port: number; widgetPort:
   const dataDir = await tempDir('hub-compression-loop-');
   hub = createHub(serverConfig(dataDir, ports));
   const base = hub.context.config.publicOrigin;
-  const code = hub.context.server!.accounts.createInvite(null);
+  const code = createInvite(hub.context.server!.accounts, null);
   const signUp = await hub.shellApp.request(`${base}/api/invites/${code}/accept`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: base },
@@ -168,7 +168,7 @@ describe('a revalidation costs next to nothing', () => {
     expect(await changed.text()).toContain('second.');
 
     // Shared with bob: his own theme goes into the document he sees.
-    server.accounts.acceptInvite(server.accounts.createInvite(null), { handle: 'bob', name: 'Bob', password: 'not used here' });
+    server.accounts.acceptInvite(createInvite(server.accounts, null), { handle: 'bob', name: 'Bob', password: 'not used here' });
     const bobToken = server.accounts.createWorkspaceToken(idFor('bob'));
     const bobTheme = async (mode: string) => {
       const put = await hub!.shellApp.request(`${hub!.context.config.publicOrigin}/api/workspace/snapshot/draft`, {
@@ -199,7 +199,7 @@ describe('a revalidation costs next to nothing', () => {
 describe('the limit of an account\'s own documents', () => {
   it('an account asks for its own widget documents at most DOCUMENT_REQUESTS_PER_MINUTE times a minute; another account is not touched', async () => {
     const { url } = await ownerWithWidget('<!doctype html><p>small</p>');
-    hub!.context.server!.accounts.acceptInvite(hub!.context.server!.accounts.createInvite(null), { handle: 'bob', name: 'Bob', password: 'not used here' });
+    hub!.context.server!.accounts.acceptInvite(createInvite(hub!.context.server!.accounts, null), { handle: 'bob', name: 'Bob', password: 'not used here' });
     let ok = 0;
     for (let i = 0; i < DOCUMENT_REQUESTS_PER_MINUTE; i++) {
       const res = await hub!.widgetApp.request(url);

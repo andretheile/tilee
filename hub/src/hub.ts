@@ -15,7 +15,7 @@ import { getRequestListener } from '@hono/node-server';
 import type { Hono } from 'hono';
 import { AccountFiles } from './account-files.ts';
 import { AccountRecords } from './account-records.ts';
-import { AccountStore, notSuspended, openHubDb, retiredHandleKey } from './accounts.ts';
+import { AccountStore, openHubDb } from './accounts.ts';
 import { idOf, withHandles } from './account-ids.ts';
 import { registerAccountCheck } from './account-stands.ts';
 import { AccountDeletions, type DeletionStep, type DeletionTimes } from './deletions.ts';
@@ -293,8 +293,7 @@ export const PASSWORD_CHECKS = 2;
 
 function createServerParts(config: HubConfig, db: Database, bus: EventBus, options: HubOptions, files: AccountFiles, store: DataStore, workers: HubWorkers): ServerParts {
   const secret = loadOrCreateSecret(config.dataDir);
-  // A retired handle is taken, for every way an account is made.
-  const accounts = new AccountStore(db, Date.now, retiredHandleKey(secret), options.newAccountId);
+  const accounts = new AccountStore(db, Date.now, options.newAccountId);
   accounts.prune();
   const log = options.log ?? ((line: string) => console.error(line));
   // Only persons are administrators. Said once, at start.
@@ -1112,7 +1111,7 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
           // Nothing is fetched for an account suspended or being deleted.
           paused: (user: string) => server.accounts.suspended(user),
           // What only such accounts name is neither served nor kept.
-          active: notSuspended,
+          active: (alias: string) => `EXISTS (SELECT 1 FROM standing s WHERE s.id = ${alias}.id)`,
           // A suspension, or a mark of deletion, made by any
           // process, starts a collector's round, which drops what only such accounts name.
           suspensions: () => {

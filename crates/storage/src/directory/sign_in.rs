@@ -21,7 +21,6 @@ pub enum Question {
     Acts { session: String },
     ActAs { session: String, account: Option<String> },
     End { session: String },
-    ForgetEnded,
     Token { token: String, answering: bool },
     Holds { account: String, token: String, answering: bool },
 }
@@ -83,7 +82,6 @@ impl Everyone<'_> {
             Question::Acts { session } => serde_json::to_string(&self.acts(&session)?),
             Question::ActAs { session, account } => serde_json::to_string(&self.act_as(&session, account.as_deref())?),
             Question::End { session } => serde_json::to_string(&self.end_session(&session)?),
-            Question::ForgetEnded => serde_json::to_string(&self.forget_ended_sessions()?),
             Question::Token { token, answering } => serde_json::to_string(&self.token(&token, answering)?),
             Question::Holds { account, token, answering } => serde_json::to_string(&self.holds(&account, &token, answering)?),
         }?)
@@ -141,9 +139,10 @@ impl Everyone<'_> {
         Ok(self.db.prepare_cached("DELETE FROM sessions WHERE hash = ?")?.execute([session])? > 0)
     }
 
-    /// Deletes the sessions that ended by themselves, and says how many there were.
-    fn forget_ended_sessions(&self) -> Result<usize> {
-        Ok(self.db.execute("DELETE FROM sessions WHERE last_used_at <= ?", [Text(Time(self.now.0 - SESSION))])?)
+    /// Deletes the sessions that ended by themselves.
+    pub(super) fn forget_sessions(&self) -> Result<()> {
+        self.db.execute("DELETE FROM sessions WHERE last_used_at <= ?", [Text(Time(self.now.0 - SESSION))])?;
+        Ok(())
     }
 
     /// The account whose workspace has this token, which counts as a use of it. `answering`: also one that may only

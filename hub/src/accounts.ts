@@ -1,25 +1,21 @@
-// Accounts in server mode, kept in {DATA_DIR}/hub.sqlite. Invite
-// codes, reset codes, session ids and workspace tokens are stored only as SHA-256 hashes, and
-// passwords only as scrypt hashes. The admin CLI opens the same file from another process, so
-// every multi-step change runs in an IMMEDIATE transaction. The tables are in crates/storage/src/directory/.
+// Accounts in server mode: who there is, how they come and go, and what they sign in with. The rules and
+// the tables ({DATA_DIR}/hub.sqlite) are in crates/storage/src/directory; this asks them, and makes what
+// is secret. A code, a session's id and a workspace's token get there only as their SHA-256, a password
+// only as its scrypt hash. The admin CLI opens the same file from another process.
 
-import { createHmac, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
-import { HANDLE_PATTERN, isAccountNumber } from '@tilee/rules/addresses';
-import { isAccountId, newAccountId } from './account-ids.ts';
-import { LOCAL_USER } from './config.ts';
-import { identityTaken, insertIdentity, type NewIdentity } from './identity-store.ts';
+import { newAccountId } from './account-ids.ts';
+import { newIdentityId, type NewIdentity } from './identity-store.ts';
 import { native } from './native.ts';
-import { hashPassword, hashSecret, randomSecret } from './secrets.ts';
+import { hashPassword, hashSecret, loadOrCreateSecret, randomSecret } from './secrets.ts';
 import { checkDisplayName } from './shared/names.ts';
 import {
   isLanguage,
-  isReservedHandle,
-  isServerHandle,
   type AccountCame,
   type AccountUser,
   type AdminAccount,
-  type InvitationState,
+  type Invitation,
   type Language,
   type Places,
   type Registration,
@@ -27,32 +23,15 @@ import {
   type UserWorkspaceMode,
   type WorkspaceSetup,
 } from './shared/types.ts';
-import { Database, secureDelete, transaction } from './sqlite-db.ts';
+import { Database, outcomeOf, type Asked } from './sqlite-db.ts';
 
-const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-/** Records of ended invitations are deleted this long after they ended. */
-export const INVITATION_KEEP_MS = 90 * 24 * 60 * 60 * 1000;
-/** The administrators' list shows at most this many ended invitations, newest first. */
-const ENDED_INVITATIONS_SHOWN = 50;
 export const RESET_TTL_MS = 24 * 60 * 60 * 1000;
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-/** A session's last use is written at most this often; the cookie is renewed at the same time. */
-const SESSION_TOUCH_MS = 60 * 60 * 1000;
 export const TOKEN_PREFIX = 'bw_';
 const TOKEN_PATTERN = /^bw_[A-Za-z0-9_-]{43}$/;
 
 // The deployer reads these two of an image's hub/dist/accounts.js (tools/deploy/deploy, image_schema).
 export const { oldest: LOWEST_SCHEMA_VERSION, newest: SCHEMA_VERSION } = native.tableVersions('hub');
-
-/** An invitation's id: `iv_` and 12 url-safe characters. */
-function newInvitationId(): string {
-  return `iv_${randomBytes(9).toString('base64url')}`;
-}
-
-const INVITATION_ID_PATTERN = /^iv_[A-Za-z0-9_-]{12}$/;
-
-/** A new person's `builder_off_at`, from the default an administrator set: the time given (`?`) or NULL. */
-const NEW_BUILDER_OFF = '(SELECT CASE new_builder_off WHEN 1 THEN ? END FROM hub_settings WHERE id = 1)';
 
 export function hubDbPath(dataDir: string): string {
   return path.join(dataDir, 'hub.sqlite');
@@ -63,29 +42,25 @@ export function hubDbPath(dataDir: string): string {
  * stays as it is. `pages`: whether this server has pages (PAGES), without which no tile is shown on one.
  */
 export function openHubDb(dataDir: string, settings: { pages: boolean } = { pages: false }): Database {
-  return new Database(native.Sqlite.hub(dataDir, JSON.stringify(settings)));
+  return new Database(native.Sqlite.hub(dataDir, JSON.stringify({ ...settings, secret: loadOrCreateSecret(dataDir).toString('hex') })));
 }
 
 /** A person signs in; a page account stands for a thing and never signs in. */
 type AccountKind = 'person' | 'page';
 
 /**
- * What one change of an account's workspace mode did: `toHub` when the
- * board came (back) to the hub, with whether a workspace had taken the hub's board over before
- * (`handedOver`; false when the hand-over still waited, so that the board and its history are the
- * hub's as they were). The caller then awaits `boardCameToHub` (hub-board.ts).
+ * What one change of an account's workspace mode did. `back`: the board came (back) to the hub, `taken`
+ * from a workspace that had taken the hub's board over, or `waited` when the hand-over still waited, so
+ * that the board and its history are the hub's as they were. The caller then awaits `boardCameToHub`
+ * (hub-board.ts).
  */
-/** A hand-over's id in `users.board_handover`. */
-const HANDOVER_ID = /^[0-9a-f]{40}$/;
-/** The other two values of the column: the board came back and is still to be brought back. */
-const BACK_TAKEN = 'back';
-const BACK_WAITED = 'back-waited';
-
 export interface WorkspaceMove {
   from: UserWorkspaceMode;
   to: UserWorkspaceMode;
-  toHub: { handedOver: boolean } | null;
+  back: BoardBack | null;
 }
+
+type BoardBack = 'taken' | 'waited';
 
 export interface UserRecord {
   /** What everything that is kept for the account names it by; for the hub alone. */
@@ -115,32 +90,27 @@ export const PAGE_ACCOUNTS_PER_DAY = 5;
  */
 export const NOT_OWNER_MESSAGE = 'only the owner of this page account, its longest-standing manager, can remove other managers or delete it';
 
-/** A row of adminAccounts' query. */
-interface AdminAccountRow {
-  id: string;
-  handle: string;
-  name: string;
-  created_at: string;
-  kind: string;
-  workspace_mode: string;
-  suspended_at: string | null;
-  address: string | null;
-  verified_at: string | null;
-  invited: number | null;
-  made_by: string | null;
-  onboarded: number;
-  managers: string | null;
-  runner_seen: string | null;
-  sleep: string | null;
-  person_seen: string | null;
-  page_seen: string | null;
-  deleting: number;
-  builder_off_at: string | null;
-}
-
 interface UserListing extends UserRecord {
   hasToken: boolean;
   lastSeen: string | null;
+}
+
+/** An account as the administrators' list has it from the database. */
+interface AccountDetails extends UserRecord, Pick<AdminAccount, 'managers' | 'address' | 'lastSeen'> {
+  came: AccountCame;
+  sleep: SleepState | null;
+  runnerSeen: string | null;
+  state: 'served' | 'suspended' | 'deleting';
+  builder: boolean;
+}
+
+/** What an account chose, and what an administrator chose for it. */
+interface Choices {
+  language: string | null;
+  timezone: string | null;
+  terms: { hash: string; at: string } | null;
+  hasPassword: boolean;
+  builder: boolean;
 }
 
 export type HandleProblem = 'invalid' | 'reserved' | 'taken';
@@ -152,6 +122,24 @@ interface NewPerson {
   password: string;
   language?: Language | null;
   timezone?: string | null;
+  /** The proven address of the new account, stored with it as confirmed. */
+  address?: NewAddress;
+  /** The hash of the terms the person accepted; null or left out on a server without terms. */
+  terms?: string | null;
+  /** The sign-in through a provider the account is made with (and without a password). */
+  identity?: NewIdentity;
+}
+
+interface NewAddress {
+  /** Lower case, domain in ASCII: what is looked up. */
+  lookup: string;
+  /** As typed, domain in lower case: what mails go to. */
+  display: string;
+}
+
+/** An account's confirmed address. */
+interface StoredAddress extends NewAddress {
+  verifiedAt: string;
 }
 
 /** What a new password did: how many passkeys and identities it ended, and the board's move back to the hub, if any. */
@@ -162,39 +150,32 @@ interface PasswordSet {
   identitiesRemoved: number;
 }
 
+/** The workspace that the server makes for an invited person; `hub`, their board is on the hub. */
+type InvitedWorkspace =
+  | 'hub'
+  | {
+      /** MAX_WORKSPACES; left out, nobody counts them. */
+      places?: number;
+      /** Make the account's onboarding record with it. */
+      onboarding?: boolean;
+      /** With PROVISIONER_SOCKET set: the id of the `create` job, queued with the account (provisioning.ts). */
+      job?: string;
+    };
+
 type AcceptResult =
   | { ok: true; user: UserRecord }
-  | { ok: false; reason: 'invalid_invite' | 'handle_mismatch' | 'registration_closed' | 'no_places_left' | 'address_taken' | 'identity_taken' | HandleProblem };
+  | { ok: false; reason: 'invalid_invite' | 'handle_mismatch' | 'no_places_left' | 'address_taken' | 'identity_taken' | HandleProblem };
 
-type OpenSignupResult =
-  | { ok: true; user: UserRecord }
-  | { ok: false; reason: 'registration_closed' | 'accounts_full' | 'address_taken' | 'identity_taken' | HandleProblem };
-
-/**
- * What an open sign-up is held to: REGISTRATION, MAX_ACCOUNTS (and MAX_PEOPLE), and the proven
- * address. The account it makes is always a board on the hub (`hub`): no open sign-up queues a
- * workspace on the server.
- */
-interface OpenSignupRules {
-  registration: Registration;
-  maxAccounts: number;
-  /** MAX_PEOPLE; null or left out: no such limit. */
-  maxPeople?: number | null;
-  address: { lookup: string; display: string };
-  /** The hash of the terms the person accepted, kept with the account; null or left out on a server without terms. */
-  terms?: string | null;
-  /** The sign-in through a provider the account is made with (and without a password): see AcceptRules. */
-  identity?: NewIdentity;
-}
+type OpenSignupResult = { ok: true; user: UserRecord } | { ok: false; reason: 'accounts_full' | 'address_taken' | 'identity_taken' | HandleProblem };
 
 /** `AccountStore.accountCounts()`: every account, and the persons among them. */
-export interface AccountCounts {
+interface AccountCounts {
   accounts: number;
   persons: number;
 }
 
 /** What a new person's account is held to: MAX_ACCOUNTS, and MAX_PEOPLE where it is set. */
-export interface AccountLimits {
+interface AccountLimits {
   maxAccounts: number;
   maxPeople: number | null;
 }
@@ -216,175 +197,7 @@ export function personLimitMet(counts: AccountCounts, limits: AccountLimits): 'M
   return null;
 }
 
-/** An account's confirmed address. */
-interface StoredAddress {
-  /** Lower case, domain in ASCII: what is looked up. */
-  lookup: string;
-  /** As typed, domain in lower case: what mails go to. */
-  display: string;
-  verifiedAt: string;
-}
-
-/**
- * What accepting an invitation is held to. The hub passes all three;
- * left out, there is no limit of places, registration is open, and no onboarding record is made (the
- * tests' accounts, made without these checks).
- */
-interface AcceptRules {
-  /** MAX_WORKSPACES. */
-  total?: number;
-  registration?: Registration;
-  /** Make the account's onboarding record with it. */
-  onboarding?: boolean;
-  /**
-   * With PROVISIONER_SOCKET set: queues the `create` job of the new account, in
-   * the transaction that makes it (provisioning.ts, insertCreateJob).
-   */
-  queue?: (db: Database, handle: string, now: string) => void;
-  /**
-   * The proven address of the new account, stored with it as confirmed. Refused
-   * with `address_taken` when an account has it already.
-   */
-  address?: { lookup: string; display: string };
-  /**
-   * What the account is. `provisioned` (the default) on a server that
-   * makes workspaces; `hub` where WORKSPACE_MODE is byo: a board on the hub, which uses no place, has no
-   * onboarding record and gets no create job, whatever `onboarding` and `queue` say.
-   */
-  workspaceMode?: 'hub' | 'provisioned';
-  /** The hash of the terms the person accepted, kept with the account; null or left out on a server without terms. */
-  terms?: string | null;
-  /**
-   * The sign-in through a provider the account is made with, inserted in the same transaction, so
-   * that an account without a password never exists without its way in. Refused with
-   * `identity_taken` when an account has it already.
-   */
-  identity?: NewIdentity;
-}
-
-/** An invitation as stored, with the account it made. */
-export interface InvitationRecord {
-  id: string;
-  note: string | null;
-  createdAt: string;
-  expiresAt: string;
-  state: InvitationState;
-  endedAt: string | null;
-  madeBy: string | null;
-  handle: string | null;
-  /** The handle of the account it made, once used. */
-  usedBy: string | null;
-  /** That account, while it exists. */
-  account: AccountUser | null;
-}
-
-type CreateInvitationResult =
-  | { ok: true; code: string; invitation: InvitationRecord }
-  | { ok: false; reason: 'no_places_left' | 'registration_closed' | HandleProblem };
-
-interface InviteRow {
-  id: string;
-  handle: string | null;
-  note: string | null;
-  made_by: string | null;
-  created_at: string;
-  expires_at: string;
-  used_at: string | null;
-  used_by: string | null;
-  withdrawn_at: string | null;
-  account_handle: string | null;
-  account_name: string | null;
-}
-
-/** An invitation, with the handles of who made it and of the account it made, while those exist. */
-const INVITES =
-  'SELECT i.id, i.handle, i.note, m.handle AS made_by, i.created_at, i.expires_at, i.used_at, i.used_by, i.withdrawn_at, u.handle AS account_handle, u.name AS account_name ' +
-  'FROM invites i LEFT JOIN users u ON u.id = i.used_by LEFT JOIN users m ON m.id = i.made_by';
-
-/** Whether an invite is open: not used, not withdrawn, not run out (`?` is now). */
-const OPEN_INVITE = 'i.used_at IS NULL AND i.withdrawn_at IS NULL AND i.expires_at > ?';
-
-interface UserRow {
-  id: string;
-  handle: string;
-  name: string;
-  password: string;
-  created_at: string;
-  kind: string;
-  workspace_mode: string;
-}
-
-interface DeletionRow {
-  user_id: string;
-  handle: string;
-  kind: string;
-  workspace: string;
-  by_whom: string;
-  started_at: string;
-  step: string;
-  step_at: string;
-  mail_to: string | null;
-  language: string | null;
-  job: string | null;
-  days: number | null;
-}
-
-function deletionRecord(row: DeletionRow): DeletionRecord {
-  return {
-    user: row.user_id,
-    handle: row.handle,
-    kind: kindOf(row.kind),
-    workspace: workspaceModeOf(row.workspace),
-    by: row.by_whom === 'admin' ? 'admin' : 'person',
-    startedAt: row.started_at,
-    step: row.step,
-    stepAt: row.step_at,
-    mailTo: row.mail_to,
-    language: isLanguage(row.language) ? row.language : null,
-    job: row.job,
-    days: row.days,
-  };
-}
-
-/** The columns of `users` that make a UserRecord, and the password. */
-const USER_COLUMNS = 'id, handle, name, password, created_at, kind, workspace_mode';
-
-const userRecord = (row: Omit<UserRow, 'password'>): UserRecord => ({
-  id: row.id,
-  handle: row.handle,
-  name: row.name,
-  createdAt: row.created_at,
-  kind: kindOf(row.kind),
-  workspaceMode: workspaceModeOf(row.workspace_mode),
-});
-
-const kindOf = (value: string): AccountKind => (value === 'page' ? 'page' : 'person');
-const workspaceModeOf = (value: string): UserWorkspaceMode => (value === 'hub' || value === 'byo' ? value : 'provisioned');
-
-/**
- * SQL that holds for the account `alias` (a row of `users`) while it is not suspended: neither by its
- * own mark nor, for a page account, by having no manager left who is not, so that a suspended person's
- * page accounts do not stay public.
- */
-export function notSuspended(alias: string): string {
-  // An account marked as being deleted is for everyone what a suspended
-  // one is, and so is a manager that is being deleted for its page accounts.
-  const going = (a: string) => `NOT EXISTS (SELECT 1 FROM account_deletions dd WHERE dd.user_id = ${a}.id)`;
-  return `(${alias}.suspended_at IS NULL AND ${going(alias)} AND (${alias}.kind != 'page' OR EXISTS (SELECT 1 FROM page_managers sm JOIN users sp ON sp.id = sm.manager_id WHERE sm.account_id = ${alias}.id AND sp.suspended_at IS NULL AND ${going('sp')})))`;
-}
-
-/** A retired handle is kept this long, and no new account takes it meanwhile. */
-export const RETIRED_KEEP_MS = 365 * 24 * 60 * 60 * 1000;
-
-/** The key of the retired handles' HMAC, derived from the hub's secret ({DATA_DIR}/secret). */
-export function retiredHandleKey(secret: Buffer): Buffer {
-  return createHmac('sha256', secret).update('retired handles v1').digest();
-}
-
-/** A retired handle as `retired_handles` keeps it. */
-function retiredHash(key: Buffer, handle: string): string {
-  return createHmac('sha256', key).update(handle).digest('hex');
-}
+type CreateInvitationResult = { ok: true; code: string; invitation: Invitation } | { ok: false; reason: 'no_places_left' | 'registration_closed' | HandleProblem };
 
 /** What an account is, at the moment it is marked as being deleted. */
 export interface DeletionRecord {
@@ -422,49 +235,66 @@ export interface WorkspaceRemoval {
   reason: string;
 }
 
-/**
- * A page account with other managers that a person being deleted is taken off when the deletion
- * begins; `sources` are those the person made for it, which end.
- */
-export interface TakenOff {
-  account: string;
-  sources: { id: string; name: string }[];
+/** A source that ended as whoever made it manages the account no longer. */
+interface EndedSource {
+  id: string;
+  name: string;
 }
 
-type DeletionRefusal = { ok: false; reason: 'not_found' | 'acting_as_page' | 'deleting' } | { ok: false; reason: 'last_manager'; pageAccounts: string[] };
+/** A page account with other managers that a person being deleted is taken off when the deletion begins. */
+interface TakenOff {
+  account: string;
+  sources: EndedSource[];
+}
+
+type DeletionRefusal = { ok: false; reason: 'not_found' | 'deleting' } | { ok: false; reason: 'last_manager'; pageAccounts: string[] };
+
+/** A retired handle's HMAC, and when it was retired. */
+interface RetiredHandle {
+  hash: string;
+  retiredAt: string;
+}
 
 export function normalizeHandle(handle: string): string {
   return handle.trim().toLowerCase();
 }
 
+/** The language of an account, or null for one that this hub does not have. */
+const languageOf = (value: string | null | undefined): Language | null => (isLanguage(value) ? value : null);
+
 export class AccountStore {
   readonly #db: Database;
   readonly #now: () => number;
-  /** The key of the retired handles' HMAC; null in tests that make no deletion. */
-  readonly #retiredKey: Buffer | null;
   readonly #newId: (handle: string, draw: number) => string;
   #unknownUserHash: Promise<string> | null = null;
+  /** `accountCounts()` as last taken, and what the database was then (`accountCountsNow`). */
+  #counted: { version: string; counts: AccountCounts } | null = null;
 
   /**
-   * `retiredKey` (retiredHandleKey of the hub's secret) is given by the hub and the admin CLI, so that a
-   * retired handle is taken for every way an account is made. `newId` draws a new account's number, again
-   * (`draw` counts from 0) while the one drawn is taken; the tests give each handle a number of its own.
+   * `newId` draws a new account's number, again (`draw` counts from 0) while the one drawn is taken; the
+   * tests give each handle a number of its own.
    */
-  constructor(db: Database, now: () => number = Date.now, retiredKey: Buffer | null = null, newId: (handle: string, draw: number) => string = newAccountId) {
+  constructor(db: Database, now: () => number = Date.now, newId: (handle: string, draw: number) => string = newAccountId) {
     this.#db = db;
     this.#now = now;
-    this.#retiredKey = retiredKey;
     this.#newId = newId;
   }
 
-  #iso(offsetMs = 0): string {
-    return new Date(this.#now() + offsetMs).toISOString();
+  #ask<T>(question: object | 'forgetEnded' | 'version', now = this.#now()): T {
+    return this.#db.ask<T>(question, now);
   }
 
-  /** A moment and its end `ttlMs` later, from one reading of the clock: the end is exactly `ttlMs` after it. */
-  #isoSpan(ttlMs: number): [string, string] {
-    const now = this.#now();
-    return [new Date(now).toISOString(), new Date(now + ttlMs).toISOString()];
+  /** Asks for something that may be refused. */
+  #may<T, Refused extends { reason: string }>(question: object, now = this.#now()): Asked<T, Refused> {
+    return outcomeOf<T, Refused>(this.#ask(question, now));
+  }
+
+  /** Asks with a number for a new account, and again with another one while an account has it. */
+  #make<Refused extends { reason: string }>(handle: string, question: (id: string) => object): Asked<UserRecord, Refused> {
+    for (let draw = 0; ; draw++) {
+      const made = this.#may<UserRecord, Refused>(question(this.#newId(handle, draw)));
+      if (made.ok || made.reason !== 'id_taken') return made;
+    }
   }
 
   /**
@@ -476,100 +306,20 @@ export class AccountStore {
     return this.#unknownUserHash;
   }
 
+  /** Forgets what is kept only for a time: sessions, invitations, reset codes and retired handles. */
+  prune(): void {
+    this.#ask('forgetEnded');
+  }
+
   // --- users -------------------------------------------------------------------------------
 
-  /**
-   * Why a handle cannot be used for a new account, or null when it can. The names that pass for the
-   * server or its operator are reserved too, and the fixed handle of an open invitation counts as
-   * taken, except for that invitation itself (`exceptInvite`, its code). `allowServerHandles`: the tests'
-   * accounts, which may have those names.
-   */
-  handleProblem(handle: string, options: { exceptInvite?: string | null; allowServerHandles?: boolean; takeListed?: boolean } = {}): HandleProblem | null {
-    if (!HANDLE_PATTERN.test(handle)) return 'invalid';
-    // Paths of the shell, and short handles; an account that has one keeps it. And no handle reads as an
-    // account's number.
-    if (handle === LOCAL_USER || isReservedHandle(handle) || isAccountNumber(handle)) return 'reserved';
-    if (!options.allowServerHandles && isServerHandle(handle)) return 'reserved';
-    if (this.byHandle(handle)) return 'taken';
-    // A retired handle is taken for 12 months, and so is one whose deletion
-    // is not done or whose workspace still waits for the administrator: a new account must
-    // never meet what the old one left on the machine.
-    if (this.handleRetired(handle)) return 'taken';
-    if (this.#db.prepare('SELECT 1 FROM account_deletions WHERE handle = ?').get(handle)) return 'taken';
-    if (this.#db.prepare('SELECT 1 FROM workspace_removals WHERE handle = ?').get(handle)) return 'taken';
-    // A workspace that a provisioner still reports on its machine keeps its handle taken, also after
-    // the 12 months, so that no new account's `create` meets its volumes. But not for the
-    // administrator's explicit word (the admin CLI's --take-listed: the workspace is this person's,
-    // the hub's database older than it), nor for an invitation made for exactly this handle, which was
-    // made with that word or before the workspace was reported.
-    const except = options.exceptInvite ? hashSecret(options.exceptInvite) : '';
-    const ownInvite = except !== '' && Boolean(this.#db.prepare(`SELECT 1 FROM invites i WHERE i.hash = ? AND i.handle = ? AND ${OPEN_INVITE}`).get(except, handle, this.#iso()));
-    if (!options.takeListed && !ownInvite && this.inventoryNames(handle) !== null) return 'taken';
-    const held = this.#db.prepare(`SELECT 1 FROM invites i WHERE i.handle = ? AND i.hash != ? AND ${OPEN_INVITE}`).get(handle, except, this.#iso());
-    return held ? 'taken' : null;
-  }
-
-  /** Whether a person has a password; one made through a provider has none (`''`). */
-  hasPassword(id: string): boolean {
-    return (this.#db.prepare("SELECT password != '' AS has FROM users WHERE id = ? AND kind = 'person'").get(id) as { has: number } | undefined)?.has === 1;
-  }
-
-  /**
-   * Whether the hub starts builder runs for this person: false only for a person an administrator
-   * switched the builder off for. A page account has no switch of its own (true): what counts there
-   * is the person who acts for it.
-   */
-  hasBuilder(id: string): boolean {
-    return (this.#db.prepare("SELECT builder_off_at FROM users WHERE id = ? AND kind = 'person'").get(id) as { builder_off_at: string | null } | undefined)?.builder_off_at == null;
-  }
-
-  /** Switches a person's builder off (since now) or on again. A page account has no switch. */
-  setBuilderOff(id: string, off: boolean): 'changed' | 'unchanged' | 'not_found' | 'not_a_person' {
-    return transaction(this.#db, () => {
-      const user = this.user(id);
-      if (!user) return 'not_found';
-      if (user.kind !== 'person') return 'not_a_person';
-      const changed = off
-        ? this.#db.prepare('UPDATE users SET builder_off_at = ? WHERE id = ? AND builder_off_at IS NULL').run(this.#iso(), id).changes
-        : this.#db.prepare('UPDATE users SET builder_off_at = NULL WHERE id = ? AND builder_off_at IS NOT NULL').run(id).changes;
-      return changed > 0 ? 'changed' : 'unchanged';
-    });
-  }
-
-  /** Whether a new person starts without the builder (hub_settings, set by an administrator). */
-  newAccountsWithoutBuilder(): boolean {
-    return (this.#db.prepare('SELECT new_builder_off FROM hub_settings WHERE id = 1').get() as { new_builder_off: number } | undefined)?.new_builder_off === 1;
-  }
-
-  setNewAccountsWithoutBuilder(off: boolean): void {
-    this.#db.prepare('UPDATE hub_settings SET new_builder_off = ? WHERE id = 1').run(off ? 1 : 0);
-  }
-
-  /**
-   * The user with its password hash, for signing in. A page account has no
-   * password and can never sign in, so it is not found here.
-   */
-  userWithPassword(id: string): (UserRecord & { password: string }) | null {
-    const user = this.#row(id);
-    if (!user || user.kind !== 'person') return null;
-    return { ...userRecord(user), password: user.password };
-  }
-
-  #row(id: string): UserRow | null {
-    if (!isAccountId(id)) return null;
-    return (this.#db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`).get(id) as UserRow | undefined) ?? null;
-  }
-
   user(id: string): UserRecord | null {
-    const row = this.#row(id);
-    return row ? userRecord(row) : null;
+    return this.#ask({ accounts: { account: { id } } });
   }
 
   /** The account with this handle, or null. */
   byHandle(handle: string): UserRecord | null {
-    if (!HANDLE_PATTERN.test(handle)) return null;
-    const row = this.#db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE handle = ?`).get(handle) as UserRow | undefined;
-    return row ? userRecord(row) : null;
+    return this.#ask({ accounts: { called: { handle } } });
   }
 
   /** A person, never a page account: who may sign in, manage page accounts and be on lists. */
@@ -578,75 +328,102 @@ export class AccountStore {
     return user?.kind === 'person' ? user : null;
   }
 
-  /**
-   * The one count of accounts: how many exist on this server, persons and page accounts
-   * (MAX_ACCOUNTS), and how many of them are persons (MAX_PEOPLE). Whatever leaves an account out of
-   * the one leaves it out of the other: an account that is being deleted is in neither (its place is
-   * free from the moment it is marked).
-   */
-  accountCounts(): AccountCounts {
-    return this.#db
-      .prepare(
-        "SELECT COUNT(*) AS accounts, COUNT(CASE WHEN kind != 'page' THEN 1 END) AS persons FROM users u WHERE NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id = u.id)",
-      )
-      .get() as unknown as AccountCounts;
-  }
-
-  /** How many accounts exist on this server, persons and page accounts (MAX_ACCOUNTS). */
-  accountCount(): number {
-    return this.accountCounts().accounts;
+  /** `deleted`: its row is gone, and its deletion is not done. A page account without a manager who is served is suspended. */
+  #state(id: string): 'unknown' | 'served' | 'suspended' | 'deleting' | 'deleted' {
+    return this.#ask({ accounts: { state: { id } } });
   }
 
   /**
-   * The one way an account's workspace mode changes: everything that moves an account between a
-   * board on the hub, a workspace of its own and a managed one comes here, and nothing else writes
-   * the mode. Leaving the hub marks the hub's board for the hand-over; coming (back) to the hub
-   * clears the mark and reports whether a workspace had taken the board over, so that the caller
-   * awaits `boardCameToHub`. Between a workspace of its own and a managed one the mark stays as it
-   * is. Null for an account that does not exist.
+   * Whether the account is suspended, or treated so: one being deleted is until its mark goes, also once
+   * its row is gone, so that nothing a process still holds of it is served meanwhile. Unknown accounts are not.
    */
-  moveWorkspace(id: string, to: UserWorkspaceMode): WorkspaceMove | null {
-    return transaction(this.#db, () => this.#move(id, to));
+  suspended(id: string): boolean {
+    const state = this.#state(id);
+    return state !== 'served' && state !== 'unknown';
   }
 
-  /** `moveWorkspace` for tests and the admin CLI's setup: the same one way. */
-  setWorkspaceMode(id: string, mode: UserWorkspaceMode): WorkspaceMove | null {
-    return this.moveWorkspace(id, mode);
+  /** Whether the account is being deleted. */
+  beingDeleted(id: string): boolean {
+    const state = this.#state(id);
+    return state === 'deleting' || state === 'deleted';
   }
 
-  /** `moveWorkspace` inside the caller's transaction. */
-  #move(id: string, to: UserWorkspaceMode): WorkspaceMove | null {
-    const row = this.#db.prepare('SELECT workspace_mode, board_handover FROM users WHERE id = ?').get(id) as { workspace_mode: string; board_handover: string | null } | undefined;
-    if (!row) return null;
-    const from = workspaceModeOf(row.workspace_mode);
-    if (from === to) return { from, to, toHub: null };
-    if (to === 'hub') {
-      // That the board came back and is still to be brought back is kept here, in the same step,
-      // until boardCameToHub has done it (`boardBrought`).
-      const handedOver = !HANDOVER_ID.test(row.board_handover ?? '') && row.board_handover !== BACK_WAITED;
-      this.#db.prepare("UPDATE users SET workspace_mode = 'hub', board_handover = ? WHERE id = ?").run(handedOver ? BACK_TAKEN : BACK_WAITED, id);
-      return { from, to, toHub: { handedOver } };
-    }
-    this.#db.prepare('UPDATE users SET workspace_mode = ? WHERE id = ?').run(to, id);
-    if (from === 'hub') this.markBoardHandover(id);
-    return { from, to, toHub: null };
+  /** Whether the account's folders may be written: its row is there and it is not being deleted. */
+  stands(id: string): boolean {
+    const state = this.#state(id);
+    return state === 'served' || state === 'suspended';
+  }
+
+  /** Whether the account's row is there (being deleted or not). */
+  exists(id: string): boolean {
+    const state = this.#state(id);
+    return state !== 'unknown' && state !== 'deleted';
+  }
+
+  /** Whether what the account keeps may be served at an address made for it: it exists and is not suspended. */
+  servable(id: string): boolean {
+    return this.#state(id) === 'served';
+  }
+
+  /**
+   * Suspends the account (true) or lifts it (false): suspending ends its sessions and every session's
+   * acting for it, in the same step; nothing else is deleted. Returns whether anything changed.
+   */
+  setSuspended(account: string, suspended: boolean): boolean {
+    return this.#ask({ accounts: { suspend: { account, suspended } } });
+  }
+
+  #choices(account: string): Choices | null {
+    return this.#ask({ accounts: { choices: { account } } });
+  }
+
+  /** Whether a person has a password; one made through a provider has none. */
+  hasPassword(id: string): boolean {
+    return this.#choices(id)?.hasPassword ?? false;
+  }
+
+  /**
+   * Whether the hub starts builder runs for this person: false only for a person an administrator
+   * switched the builder off for. A page account has no switch of its own (true): what counts there
+   * is the person who acts for it.
+   */
+  hasBuilder(id: string): boolean {
+    return this.#choices(id)?.builder ?? true;
+  }
+
+  /** Switches a person's builder off or on again. A page account has no switch. */
+  setBuilderOff(person: string, off: boolean): 'changed' | 'unchanged' | 'not_found' | 'not_a_person' {
+    const set = this.#may<boolean, { reason: 'not_found' | 'not_a_person' }>({ accounts: { setBuilder: { person, on: !off } } });
+    return set.ok ? (set.value ? 'changed' : 'unchanged') : set.reason;
+  }
+
+  /** Whether a new person starts without the builder, as an administrator set it. */
+  newAccountsWithoutBuilder(): boolean {
+    return !this.#ask<boolean>({ accounts: 'builderForNew' });
+  }
+
+  setNewAccountsWithoutBuilder(off: boolean): void {
+    this.#ask({ accounts: { setBuilderForNew: { on: !off } } });
   }
 
   /** The user's IANA time zone, or null while it is not set. */
   timezone(id: string): string | null {
-    const row = this.#db.prepare('SELECT timezone FROM users WHERE id = ?').get(id) as { timezone: string | null } | undefined;
-    return row?.timezone ?? null;
+    return this.#choices(id)?.timezone ?? null;
+  }
+
+  /** Sets the time zone; the caller has checked the name. Returns false when nothing changed. */
+  setTimezone(account: string, timezone: string): boolean {
+    return this.#ask({ accounts: { setTimezone: { account, timezone } } });
   }
 
   /** The account's language, or null while the person has not chosen one. */
   language(id: string): Language | null {
-    const row = this.#db.prepare('SELECT language FROM users WHERE id = ?').get(id) as { language: string | null } | undefined;
-    return isLanguage(row?.language) ? row.language : null;
+    return languageOf(this.#choices(id)?.language);
   }
 
-  /** `ifNone`: only while the account has none, in the one statement, so a choice made meanwhile stays. */
-  setLanguage(id: string, language: Language, ifNone = false): void {
-    this.#db.prepare(`UPDATE users SET language = ? WHERE id = ?${ifNone ? ' AND language IS NULL' : ''}`).run(language, id);
+  /** `ifNone`: only while the account has none, in the one step, so a choice made meanwhile stays. */
+  setLanguage(account: string, language: Language, ifNone = false): void {
+    this.#ask({ accounts: { setLanguage: { account, language, first: ifNone } } });
   }
 
   /**
@@ -654,1198 +431,110 @@ export class AccountStore {
    * text they accepted and when; null for a page account and for a person who never accepted any.
    */
   termsAccepted(person: string): { hash: string; at: string } | null {
-    const row = this.#db.prepare("SELECT terms_hash, terms_accepted_at FROM users WHERE id = ? AND kind != 'page'").get(person) as { terms_hash: string | null; terms_accepted_at: string | null } | undefined;
-    return row?.terms_hash && row.terms_accepted_at ? { hash: row.terms_hash, at: row.terms_accepted_at } : null;
+    return this.#choices(person)?.terms ?? null;
   }
 
-  /** The person accepts the text whose hash is `hash`, now; false for an account that is not a person's. */
-  acceptTerms(person: string, hash: string): boolean {
-    return this.#db.prepare("UPDATE users SET terms_hash = ?, terms_accepted_at = ? WHERE id = ? AND kind != 'page'").run(hash, this.#iso(), person).changes > 0;
+  /** The person accepts the text whose hash is `terms`, now; false for an account that is not a person's. */
+  acceptTerms(person: string, terms: string): boolean {
+    return this.#ask({ accounts: { acceptTerms: { person, terms } } });
+  }
+
+  /** Renames an account (a page account's name is set by its managers). The caller has checked the name. */
+  rename(account: string, name: string): void {
+    assertDisplayName(name);
+    this.#ask({ accounts: { rename: { account, name } } });
   }
 
   /**
-   * For the administrators' list: the persons who have not accepted the text whose hash is `hash`,
-   * how many, and the first `limit` of them by handle; suspended persons are left out, and so are those
-   * being deleted (`notSuspended`).
+   * The one count of accounts: how many exist on this server, persons and page accounts
+   * (MAX_ACCOUNTS), and how many of them are persons (MAX_PEOPLE), without those being deleted.
    */
-  personsWithoutTerms(hash: string, limit: number): { count: number; people: AccountUser[] } {
-    const where = `u.kind != 'page' AND u.terms_hash IS NOT ? AND ${notSuspended('u')}`;
-    const { n } = this.#db.prepare(`SELECT COUNT(*) AS n FROM users u WHERE ${where}`).get(hash) as { n: number };
-    const people = this.#db.prepare(`SELECT u.handle, u.name FROM users u WHERE ${where} ORDER BY u.handle LIMIT ?`).all(hash, limit) as unknown as AccountUser[];
-    return { count: n, people: people.map((p) => ({ handle: p.handle, name: p.name })) };
+  accountCounts(): AccountCounts {
+    return this.#ask({ accounts: 'count' });
   }
 
-  /** Sets the time zone; the caller has checked the name. Returns false when nothing changed. */
-  setTimezone(id: string, timezone: string): boolean {
-    return this.#db.prepare('UPDATE users SET timezone = ? WHERE id = ? AND timezone IS NOT ?').run(timezone, id, timezone).changes > 0;
+  /**
+   * `accountCounts()`, taken again only when the database changed since they were last taken (the
+   * sign-in options are anyone's and asked at every load of a page without a session). So the numbers
+   * are never older than the database, and a stream of requests between two writes counts once.
+   */
+  accountCountsNow(): AccountCounts {
+    const version = this.#ask<number[]>('version').join();
+    if (this.#counted?.version !== version) this.#counted = { version, counts: this.accountCounts() };
+    return this.#counted.counts;
   }
 
   users(): UserListing[] {
-    const rows = this.#db
-      .prepare(
-        `SELECT u.id, u.handle, u.name, u.created_at, u.kind, u.workspace_mode, t.user_id IS NOT NULL AS has_token, s.last_seen_at
-         FROM users u
-         LEFT JOIN workspace_tokens t ON t.user_id = u.id
-         LEFT JOIN workspace_state s ON s.user_id = u.id
-         ORDER BY u.handle`,
-      )
-      .all() as unknown as (Omit<UserRow, 'password'> & { has_token: number; last_seen_at: string | null })[];
-    return rows.map((r) => ({
-      ...userRecord(r),
-      hasToken: r.has_token === 1,
-      lastSeen: r.last_seen_at,
-    }));
+    return this.#ask({ overview: 'accounts' });
   }
 
   /**
-   * Every account for the administrators' list "Accounts", newest first, in one query: its address,
-   * how it came, its managers, its workspace and runner, its last session and its state. `sleep`:
+   * Every account for the administrators' list "Accounts", newest first: its address, how it came, its
+   * managers, its workspace and runner, its last session and its state. `sleep`:
    * whether the hub knows the workspaces' sleep (a provisioner); `admins`: ADMINS; `setup` and
    * `agentConnected`: where making an account's workspace stands, and whether an AI was ever connected
    * (onboarding.ts), asked only for an account with a workspace.
    */
   adminAccounts(options: { sleep: boolean; admins: readonly string[]; setup: (user: string) => WorkspaceSetup; agentConnected: (user: string) => boolean }): AdminAccount[] {
-    const rows = this.#db
-      .prepare(
-        `SELECT u.id, u.handle, u.name, u.created_at, u.kind, u.workspace_mode, u.suspended_at, u.builder_off_at,
-                a.display AS address, a.verified_at,
-                inv.n AS invited, inv.made_by, o.user_id IS NOT NULL AS onboarded,
-                pm.managers, ws.last_seen_at AS runner_seen, sl.state AS sleep,
-                s.seen AS person_seen, sp.seen AS page_seen, d.user_id IS NOT NULL AS deleting
-         FROM users u
-         LEFT JOIN account_addresses a ON a.user_id = u.id
-         LEFT JOIN (SELECT i.used_by, COUNT(*) AS n, MAX(m.handle) AS made_by FROM invites i LEFT JOIN users m ON m.id = i.made_by
-                    WHERE i.used_by IS NOT NULL AND i.used_at IS NOT NULL GROUP BY i.used_by) inv ON inv.used_by = u.id
-         LEFT JOIN onboarding o ON o.user_id = u.id
-         LEFT JOIN (SELECT account_id, json_group_array(handle) AS managers
-                    FROM (SELECT g.account_id, p.handle FROM page_managers g JOIN users p ON p.id = g.manager_id ORDER BY g.account_id, g.added_at, g.rowid) GROUP BY account_id) pm ON pm.account_id = u.id
-         LEFT JOIN workspace_state ws ON ws.user_id = u.id
-         LEFT JOIN workspace_sleep sl ON sl.user_id = u.id
-         LEFT JOIN (SELECT user_id, MAX(last_used_at) AS seen FROM sessions GROUP BY user_id) s ON s.user_id = u.id
-         LEFT JOIN (SELECT acting_as, MAX(last_used_at) AS seen FROM sessions WHERE acting_as IS NOT NULL GROUP BY acting_as) sp ON sp.acting_as = u.id
-         LEFT JOIN account_deletions d ON d.user_id = u.id
-         ORDER BY u.created_at DESC, u.handle`,
-      )
-      .all() as unknown as AdminAccountRow[];
-    return rows.map((r) => {
-      const kind = kindOf(r.kind);
-      const mode = workspaceModeOf(r.workspace_mode);
-      const came: AccountCame =
-        kind === 'page' ? { how: 'page' } : r.invited ? { how: 'invitation', by: r.made_by, recorded: true } : r.onboarded ? { how: 'invitation', by: null, recorded: false } : { how: 'registration' };
+    return this.#ask<AccountDetails[]>({ overview: 'details' }).map((account) => {
+      const { id, handle, name, kind, managers, address, came, createdAt, workspaceMode: mode, sleep, runnerSeen, lastSeen, state, builder } = account;
       return {
-        handle: r.handle,
-        name: r.name,
+        handle,
+        name,
         kind,
-        managers: kind === 'page' && r.managers ? (JSON.parse(r.managers) as string[]) : [],
-        address: r.address !== null && r.verified_at !== null ? { display: r.address, confirmedAt: r.verified_at } : null,
+        managers,
+        address,
         came,
-        createdAt: r.created_at,
+        createdAt,
         workspace: {
           mode,
-          sleep: options.sleep && mode === 'provisioned' && r.sleep ? (r.sleep as SleepState) : null,
-          runnerSeen: r.runner_seen,
-          setup: mode === 'hub' ? null : options.setup(r.id),
-          agentConnected: mode === 'hub' ? null : options.agentConnected(r.id),
+          sleep: options.sleep && mode === 'provisioned' ? sleep : null,
+          runnerSeen,
+          setup: mode === 'hub' ? null : options.setup(id),
+          agentConnected: mode === 'hub' ? null : options.agentConnected(id),
         },
-        lastSeen: kind === 'page' ? r.page_seen : r.person_seen,
-        state: r.deleting ? 'deleting' : r.suspended_at !== null ? 'suspended' : 'active',
-        admin: kind === 'person' && options.admins.includes(r.handle),
-        ...(kind === 'person' ? { builder: r.builder_off_at === null } : {}),
+        lastSeen,
+        state: state === 'served' ? 'active' : state,
+        admin: kind === 'person' && options.admins.includes(handle),
+        ...(kind === 'person' ? { builder } : {}),
       };
     });
   }
 
   /**
-   * How many tiles of these accounts are shared with others: with a list or a person, with everyone on the
-   * server, on a page or by a public link (each tile once).
+   * For the administrators' list: the persons who have not accepted the text whose hash is `terms`,
+   * how many, and the first `first` of them by handle; suspended persons are left out, and so are those
+   * being deleted.
    */
-  sharedTileCount(owners: readonly string[]): number {
-    if (owners.length === 0) return 0;
-    const row = this.#db
-      .prepare(
-        `SELECT COUNT(*) AS n FROM (
-           SELECT owner_id, widget FROM audience_lists UNION SELECT owner_id, widget FROM person_shares
-           UNION SELECT owner_id, widget FROM instance_shares
-           UNION SELECT owner_id, widget FROM page_shares UNION SELECT owner_id, widget FROM public_links
-         ) WHERE owner_id IN (SELECT value FROM json_each(?))`,
-      )
-      .get(JSON.stringify(owners)) as { n: number };
-    return row.n;
+  personsWithoutTerms(terms: string, first: number): { count: number; people: AccountUser[] } {
+    return this.#ask({ overview: { withoutTerms: { terms, first } } });
   }
 
-  // --- invites -----------------------------------------------
+  // --- handles -----------------------------------------------------------------------------
 
   /**
-   * A one-time invite code, valid for 7 days, without the checks of an invitation (places, REGISTRATION):
-   * for the tests' accounts. The hub and the admin CLI make invitations with createInvitation. A fixed
-   * handle must be free and valid.
+   * Why a handle cannot be used for a new account, or null when it can. The fixed handle of an open
+   * invitation counts as taken, except for that invitation itself (`exceptInvite`, its code). A workspace
+   * that a provisioner still reports keeps its handle taken too, but not for the administrator's
+   * explicit word (`takeListed`, the admin CLI's --take-listed: the workspace is this person's, the hub's
+   * database older than it), nor for an invitation made for exactly this handle.
    */
-  createInvite(handle: string | null): string {
-    if (handle !== null) {
-      const problem = this.handleProblem(handle, { allowServerHandles: true });
-      if (problem) throw new Error(handleProblemMessage(handle, problem));
-    }
-    return this.#insertInvite(handle, null, null).code;
+  handleProblem(handle: string, options: { exceptInvite?: string | null; takeListed?: boolean } = {}): HandleProblem | null {
+    const invite = options.exceptInvite ? hashSecret(options.exceptInvite) : null;
+    return this.#ask<{ reason: HandleProblem } | null>({ handles: { problem: { handle, invite, listed: options.takeListed ?? false } } })?.reason ?? null;
   }
-
-  #insertInvite(handle: string | null, note: string | null, madeBy: string | null): { code: string; id: string } {
-    const code = randomSecret();
-    const id = newInvitationId();
-    this.#db
-      .prepare('INSERT INTO invites (id, hash, handle, note, made_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(id, hashSecret(code), handle, note, madeBy, ...this.#isoSpan(INVITE_TTL_MS));
-    return { code, id };
-  }
-
-  /**
-   * Makes an invitation, from the page (`madeBy`, the administrator) or the
-   * admin CLI (null): refused while REGISTRATION is closed, for a fixed handle that cannot be had,
-   * and when no place is left. The code is returned once and only its hash is kept. The caller has
-   * checked the note.
-   */
-  createInvitation(options: { handle: string | null; note: string | null; madeBy: string | null; total: number; registration: Registration; takeListed?: boolean }): CreateInvitationResult {
-    return transaction(this.#db, () => {
-      if (options.registration === 'closed') return { ok: false, reason: 'registration_closed' };
-      if (options.handle !== null) {
-        const problem = this.handleProblem(options.handle, { takeListed: options.takeListed === true });
-        if (problem) return { ok: false, reason: problem };
-      }
-      if (this.places(options.total).left < 1) return { ok: false, reason: 'no_places_left' };
-      const { code, id } = this.#insertInvite(options.handle, options.note, options.madeBy);
-      return { ok: true, code, invitation: this.invitation(id)! };
-    });
-  }
-
-  /**
-   * The places of the server. A place is used by every managed
-   * (`provisioned`) account that has a workspace token, was made by an invitation, or has a
-   * managed create job, until the account is deleted; it is held by every open invitation.
-   * Hub-native (`hub`) and bring-your-own (`byo`) accounts do not take a managed workspace slot.
-   */
-  places(total: number): Places {
-    const now = this.#iso();
-    // A workspace that waits to be removed uses its place until it is removed, also where the
-    // provisioner's removals are off and its container goes on running. That is a mark whose workspace
-    // the server made, from its `remove` step (`job` set) until that `remove` ended well (`removed`),
-    // and the administrators' entry until an administrator says "Removed". One place per handle.
-    const used = (
-      this.#db
-        .prepare(
-          `SELECT COUNT(*) AS n FROM (
-             SELECT u.handle FROM users u
-             WHERE u.workspace_mode = 'provisioned'
-               AND (
-                 EXISTS (SELECT 1 FROM workspace_tokens t WHERE t.user_id = u.id)
-                 OR EXISTS (SELECT 1 FROM onboarding o WHERE o.user_id = u.id)
-                 OR EXISTS (SELECT 1 FROM invites i WHERE i.used_by = u.id AND i.used_at IS NOT NULL)
-                 OR EXISTS (SELECT 1 FROM workspace_jobs j WHERE j.handle = u.handle AND j.type = 'create' AND j.state != 'failed')
-               )
-             UNION
-             SELECT d.handle FROM account_deletions d WHERE d.workspace = 'provisioned' AND d.job IS NOT NULL AND d.job NOT IN ('none', 'removed')
-             UNION
-             SELECT r.handle FROM workspace_removals r
-           )`,
-        )
-        .get() as { n: number }
-    ).n;
-    const held = (this.#db.prepare(`SELECT COUNT(*) AS n FROM invites i WHERE ${OPEN_INVITE}`).get(now) as { n: number }).n;
-    return { total, used, held, left: Math.max(0, total - used - held) };
-  }
-
-  #record(row: InviteRow): InvitationRecord {
-    const now = this.#iso();
-    const state: InvitationState =
-      row.used_at !== null ? 'used' : row.withdrawn_at !== null ? 'withdrawn' : row.expires_at <= now ? 'expired' : 'open';
-    return {
-      id: row.id,
-      note: row.note,
-      createdAt: row.created_at,
-      expiresAt: row.expires_at,
-      state,
-      endedAt: state === 'used' ? row.used_at : state === 'withdrawn' ? row.withdrawn_at : state === 'expired' ? row.expires_at : null,
-      madeBy: row.made_by,
-      handle: row.handle,
-      usedBy: row.used_at !== null ? row.account_handle : null,
-      account: row.used_at !== null && row.account_handle !== null && row.account_name !== null ? { handle: row.account_handle, name: row.account_name } : null,
-    };
-  }
-
-  /** One invitation by its id, or null. */
-  invitation(id: string): InvitationRecord | null {
-    if (!INVITATION_ID_PATTERN.test(id)) return null;
-    const row = this.#db.prepare(`${INVITES} WHERE i.id = ?`).get(id) as InviteRow | undefined;
-    return row ? this.#record(row) : null;
-  }
-
-  /**
-   * The administrators' list: every open invitation, oldest first, then at most
-   * 50 ended ones, newest first. Records that ended more than 90 days ago are deleted first.
-   */
-  invitations(): InvitationRecord[] {
-    this.pruneInvitations();
-    const now = this.#iso();
-    const open = this.#db
-      .prepare(`${INVITES} WHERE ${OPEN_INVITE} ORDER BY i.created_at, i.id`)
-      .all(now) as unknown as InviteRow[];
-    const ended = this.#db
-      .prepare(
-        `${INVITES} WHERE NOT (${OPEN_INVITE})
-         ORDER BY COALESCE(i.used_at, i.withdrawn_at, i.expires_at) DESC, i.id LIMIT ?`,
-      )
-      .all(now, ENDED_INVITATIONS_SHOWN) as unknown as InviteRow[];
-    return [...open, ...ended].map((row) => this.#record(row));
-  }
-
-  /** Withdraws an open invitation: its link stops working at once and its place is free. */
-  withdrawInvitation(id: string): InvitationRecord | 'unknown' | 'ended' {
-    return transaction(this.#db, () => {
-      const invitation = this.invitation(id);
-      if (!invitation) return 'unknown';
-      if (invitation.state !== 'open') return 'ended';
-      this.#db.prepare('UPDATE invites SET withdrawn_at = ? WHERE id = ? AND used_at IS NULL AND withdrawn_at IS NULL').run(this.#iso(), id);
-      return this.invitation(id)!;
-    });
-  }
-
-  /** When the next open invitation runs out, or null when none is open. */
-  nextExpiry(): string | null {
-    const row = this.#db.prepare(`SELECT MIN(i.expires_at) AS at FROM invites i WHERE ${OPEN_INVITE}`).get(this.#iso()) as { at: string | null };
-    return row.at;
-  }
-
-  /** How many invitations ran out after `from` and up to now, without being used or withdrawn. */
-  expiredSince(from: string): number {
-    const row = this.#db
-      .prepare('SELECT COUNT(*) AS n FROM invites WHERE used_at IS NULL AND withdrawn_at IS NULL AND expires_at > ? AND expires_at <= ?')
-      .get(from, this.#iso()) as { n: number };
-    return row.n;
-  }
-
-  /** Deletes the records of invitations that ended more than 90 days ago. */
-  pruneInvitations(): void {
-    this.#db.prepare('DELETE FROM invites WHERE COALESCE(used_at, withdrawn_at, expires_at) <= ?').run(this.#iso(-INVITATION_KEEP_MS));
-  }
-
-  /** The invite behind a code, or null when it is unknown, used, withdrawn or expired. */
-  invite(code: string): { id: string; handle: string | null } | null {
-    const row = this.#db
-      .prepare('SELECT id, handle FROM invites WHERE hash = ? AND used_at IS NULL AND withdrawn_at IS NULL AND expires_at > ?')
-      .get(hashSecret(code), this.#iso()) as { id: string; handle: string | null } | undefined;
-    return row ? { id: row.id, handle: row.handle } : null;
-  }
-
-  /**
-   * Creates the account and uses up the invite, both or neither.
-   * Refused while REGISTRATION is closed, and for lack of places only when MAX_WORKSPACES was
-   * lowered below what is used: the open invitation held the place it uses now. With
-   * `rules.onboarding`, the account gets its onboarding record in the same transaction. The caller
-   * has checked the name.
-   */
-  acceptInvite(code: string, account: NewPerson, rules: AcceptRules = {}): AcceptResult {
-    assertDisplayName(account.name);
-    return transaction(this.#db, () => {
-      const invite = this.invite(code);
-      if (!invite) return { ok: false, reason: 'invalid_invite' };
-      if (rules.registration === 'closed') return { ok: false, reason: 'registration_closed' };
-      if (invite.handle !== null && invite.handle !== account.handle) return { ok: false, reason: 'handle_mismatch' };
-      // The invitation's own fixed handle is its own; the hub's paths always pass
-      // `registration`, and without it these are the tests' accounts.
-      const problem = this.handleProblem(account.handle, { exceptInvite: code, allowServerHandles: rules.registration === undefined });
-      if (problem) return { ok: false, reason: problem };
-      const mode = rules.workspaceMode ?? 'provisioned';
-      if (mode === 'provisioned' && rules.total !== undefined && this.places(rules.total).used + 1 > rules.total) return { ok: false, reason: 'no_places_left' };
-      const made = this.#makePerson(account, mode, rules);
-      if (!made.ok) return made;
-      const { id, createdAt: now } = made.user;
-      this.#db.prepare('UPDATE invites SET used_at = ?, used_by = ? WHERE hash = ?').run(now, id, hashSecret(code));
-      if (mode === 'provisioned') {
-        if (rules.onboarding) this.#db.prepare("INSERT INTO onboarding (user_id, state, created_at) VALUES (?, 'agent', ?)").run(id, now);
-        rules.queue?.(this.#db, account.handle, now);
-      }
-      return made;
-    });
-  }
-
-  /**
-   * Creates an account by open registration (REGISTRATION=open), a board on the
-   * hub (`hub`), within MAX_ACCOUNTS, which counts every account, persons and page accounts, and within
-   * MAX_PEOPLE where it is set, which counts persons only.
-   */
-  createOpenAccount(account: NewPerson, rules: OpenSignupRules): OpenSignupResult {
-    assertDisplayName(account.name);
-    return transaction(this.#db, () => {
-      if (rules.registration !== 'open') return { ok: false, reason: 'registration_closed' };
-      const problem = this.handleProblem(account.handle);
-      if (problem) return { ok: false, reason: problem };
-      if (personLimitMet(this.accountCounts(), { maxAccounts: rules.maxAccounts, maxPeople: rules.maxPeople ?? null })) return { ok: false, reason: 'accounts_full' };
-      return this.#makePerson(account, 'hub', rules);
-    });
-  }
-
-  /**
-   * Makes a person's account with what it is made with: its confirmed address, its sign-in through a
-   * provider and the terms accepted, where there are any. Refused when another account has the address or
-   * the identity. Inside the caller's transaction, which has checked everything else (the handle, the
-   * places, whether the server takes anybody), so that no account ever stands without its way in.
-   */
-  #makePerson(
-    account: NewPerson,
-    mode: 'hub' | 'provisioned',
-    given: { address?: { lookup: string; display: string }; identity?: NewIdentity; terms?: string | null },
-  ): { ok: true; user: UserRecord } | { ok: false; reason: 'address_taken' | 'identity_taken' } {
-    if (given.address && this.#db.prepare('SELECT 1 FROM account_addresses WHERE address = ?').get(given.address.lookup)) return { ok: false, reason: 'address_taken' };
-    if (given.identity && identityTaken(this.#db, given.identity)) return { ok: false, reason: 'identity_taken' };
-    const now = this.#iso();
-    const id = this.#drawId(account.handle);
-    const terms = given.terms ?? null;
-    this.#db
-      .prepare(`INSERT INTO users (id, handle, name, password, created_at, language, timezone, workspace_mode, terms_hash, terms_accepted_at, builder_off_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${NEW_BUILDER_OFF})`)
-      .run(id, account.handle, account.name, account.password, now, account.language ?? null, account.timezone ?? null, mode, terms, terms === null ? null : now, now);
-    if (given.address) {
-      this.#db.prepare('INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES (?, ?, ?, ?)').run(id, given.address.lookup, given.address.display, now);
-    }
-    if (given.identity) insertIdentity(this.#db, { ...given.identity, userId: id }, now);
-    return { ok: true, user: this.user(id)! };
-  }
-
-  /**
-   * A new account's number, inside the transaction that makes it. A number that an account has, or one
-   * that is still being deleted, is drawn again; a deleted account's is as good as never drawn a second
-   * time, among nine hundred trillion.
-   */
-  #drawId(handle: string): string {
-    const known = this.#db.prepare('SELECT 1 FROM users WHERE id = ?1 UNION ALL SELECT 1 FROM account_deletions WHERE user_id = ?1');
-    for (let draw = 0; ; draw++) {
-      const id = this.#newId(handle, draw);
-      if (!known.get(id)) return id;
-    }
-  }
-
-  /**
-   * Upgrades a Hub-native (`hub`) account to a managed (`provisioned`) workspace when a slot is free
-   * (hybrid mode). Runs atomically in one transaction with the create job.
-   */
-  requestManagedWorkspace(
-    userId: string,
-    options: { total: number; queue: (db: Database, handle: string, now: string) => void; ttlMs: number; now?: number },
-  ): { ok: true } | { ok: false; reason: 'not_found' | 'not_hub' | 'no_places_left' } {
-    return transaction(this.#db, () => {
-      const user = this.user(userId);
-      if (!user || user.kind !== 'person') return { ok: false, reason: 'not_found' };
-      if (user.workspaceMode !== 'hub') return { ok: false, reason: 'not_hub' };
-      if (this.places(options.total).left < 1) return { ok: false, reason: 'no_places_left' };
-      const at = options.now ?? this.#now();
-      const [now, ends] = [new Date(at).toISOString(), new Date(at + options.ttlMs).toISOString()];
-      // The board the hub holds is the new workspace's to take (#move marks it).
-      this.#move(userId, 'provisioned');
-      // The request, until its workspace is ready or it ends.
-      this.#db
-        .prepare('INSERT INTO managed_requests (user_id, requested_at, ends_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET requested_at = excluded.requested_at, ends_at = excluded.ends_at')
-        .run(userId, now, ends);
-      options.queue(this.#db, user.handle, now);
-      return { ok: true };
-    });
-  }
-
-  /** The person's request for a managed workspace, while it waits, or null. */
-  managedRequest(userId: string): { requestedAt: string; endsAt: string } | null {
-    const row = this.#db.prepare('SELECT requested_at, ends_at FROM managed_requests WHERE user_id = ?').get(userId) as { requested_at: string; ends_at: string } | undefined;
-    return row ? { requestedAt: row.requested_at, endsAt: row.ends_at } : null;
-  }
-
-  /** Every request whose time is over, oldest first. */
-  endedManagedRequests(now = this.#now()): string[] {
-    return (this.#db.prepare('SELECT user_id FROM managed_requests WHERE ends_at <= ? ORDER BY ends_at').all(new Date(now).toISOString()) as { user_id: string }[]).map((r) => r.user_id);
-  }
-
-  /** When the next request ends that has not ended yet, or null. */
-  nextManagedRequestEnd(now = this.#now()): string | null {
-    return (this.#db.prepare('SELECT MIN(ends_at) AS at FROM managed_requests WHERE ends_at > ?').get(new Date(now).toISOString()) as { at: string | null }).at;
-  }
-
-  /** The request's workspace is ready: the request is over, and the account is managed like any other. */
-  fulfilManagedRequest(userId: string): boolean {
-    return this.#db.prepare('DELETE FROM managed_requests WHERE user_id = ?').run(userId).changes > 0;
-  }
-
-  /**
-   * The request ends without a workspace (its time is over, or its create failed for good): the
-   * account is a board on the hub again, in the same step. False when there was none.
-   */
-  endManagedRequest(userId: string): WorkspaceMove | null {
-    return transaction(this.#db, () => {
-      if (this.#db.prepare('DELETE FROM managed_requests WHERE user_id = ?').run(userId).changes === 0) return null;
-      // Back on the hub, the mark cleared; the caller awaits boardCameToHub.
-      const mode = this.user(userId)?.workspaceMode;
-      return (mode === 'provisioned' ? this.#move(userId, 'hub') : null) ?? { from: mode ?? 'hub', to: mode ?? 'hub', toHub: null };
-    });
-  }
-
-  // --- addresses ----------------------------------------------
-
-  /** The account's confirmed address, or null. */
-  address(userId: string): StoredAddress | null {
-    const row = this.#db.prepare('SELECT address, display, verified_at FROM account_addresses WHERE user_id = ?').get(userId) as
-      | { address: string; display: string; verified_at: string }
-      | undefined;
-    return row ? { lookup: row.address, display: row.display, verifiedAt: row.verified_at } : null;
-  }
-
-  /** The person whose confirmed address this is (its lower-case form), or null. */
-  userByAddress(lookup: string): string | null {
-    const row = this.#db
-      .prepare("SELECT a.user_id FROM account_addresses a JOIN users u ON u.id = a.user_id AND u.kind = 'person' WHERE a.address = ?")
-      .get(lookup) as { user_id: string } | undefined;
-    return row?.user_id ?? null;
-  }
-
-  /** Whether some account has an address (`GET /api/signin/options`). */
-  hasAddresses(): boolean {
-    return Boolean(this.#db.prepare('SELECT 1 FROM account_addresses LIMIT 1').get());
-  }
-
-  /** `accountCounts()` as last taken, and the database's state then (`accountCountsNow`). */
-  #accountsCounted: { version: number; changes: number; counts: AccountCounts } | null = null;
-
-  /**
-   * `accountCounts()`, taken again only when the database changed since they were last taken (the
-   * sign-in options are anyone's and asked at every load of a page without a session). A write of
-   * this connection changes `total_changes()`; another connection's commit, of another process of
-   * the hub or the admin CLI, changes `data_version`. So the numbers are never older than the
-   * database, and a stream of requests between two writes counts once.
-   */
-  accountCountsNow(): AccountCounts {
-    const state = this.#db.prepare('SELECT data_version AS version, total_changes() AS changes FROM pragma_data_version').get() as { version: number; changes: number };
-    const kept = this.#accountsCounted;
-    if (kept && kept.version === state.version && kept.changes === state.changes) return kept.counts;
-    const counts = this.accountCounts();
-    this.#accountsCounted = { version: state.version, changes: state.changes, counts };
-    return counts;
-  }
-
-  /**
-   * Stores a proven address as the person's confirmed one, in place of an earlier one.
-   * Refused when another account has it, and for a page account, which never has one.
-   */
-  setAddress(userId: string, address: { lookup: string; display: string }): { ok: true; previous: StoredAddress | null } | { ok: false; reason: 'address_taken' | 'not_a_person' } {
-    return transaction(this.#db, () => {
-      if (!this.person(userId)) return { ok: false, reason: 'not_a_person' };
-      const owner = this.#db.prepare('SELECT user_id FROM account_addresses WHERE address = ?').get(address.lookup) as { user_id: string } | undefined;
-      if (owner && owner.user_id !== userId) return { ok: false, reason: 'address_taken' };
-      const previous = this.address(userId);
-      this.#db
-        .prepare(
-          `INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES (?, ?, ?, ?)
-           ON CONFLICT (user_id) DO UPDATE SET address = excluded.address, display = excluded.display, verified_at = excluded.verified_at`,
-        )
-        .run(userId, address.lookup, address.display, this.#iso());
-      return { ok: true, previous };
-    });
-  }
-
-  /** The admin CLI's `remove-address`. Returns whether there was one. */
-  removeAddress(userId: string): boolean {
-    return this.#db.prepare('DELETE FROM account_addresses WHERE user_id = ?').run(userId).changes > 0;
-  }
-
-  /**
-   * Ends every session of the account, for a reason that is to lock out whoever held one (a new
-   * password, a reset, the account's deletion), and with them every device a session allowed
-   * notifications on (devices.ts): a browser someone allowed with a stolen session gets nothing more.
-   * The devices' waiting messages go with them, and so does the account's `device` row in
-   * channel_links, as when the last device is removed. Inside the caller's transaction. A suspension
-   * ends the sessions alone: nothing is sent to a suspended account's devices, and lifting it gives
-   * the person back what they had.
-   */
-  #endSessions(userId: string): void {
-    this.#db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
-    this.#db.prepare('DELETE FROM devices WHERE user_id = ?').run(userId);
-    this.#db.prepare("DELETE FROM channel_links WHERE user_id = ? AND channel = 'device'").run(userId);
-    this.#db.prepare('DELETE FROM device_waits WHERE user_id = ?').run(userId);
-  }
-
-  /**
-   * Ends every app the person let in (apps with access, oauth-store.ts): the grants, whose tokens go
-   * with them, and the codes not yet redeemed. Inside the caller's transaction.
-   */
-  #endAppGrants(userId: string): void {
-    this.#db.prepare('DELETE FROM oauth_grants WHERE user_id = ?').run(userId);
-    this.#db.prepare('DELETE FROM oauth_codes WHERE user_id = ?').run(userId);
-  }
-
-  /**
-   * The admin CLI's `sign-out-everyone`, after the hub's data was restored from an older backup, which
-   * brings back what was ended since: for every account, what a new password ends of its ways in
-   * except the password itself, its passkeys and identities and the workspace token the person made.
-   * Every session with the devices they allowed (#endSessions), every link for a new password not yet
-   * used, every app's access (#endAppGrants) and every connector's token. The workspaces' tokens stay,
-   * with which runners connect, and so does everything a person shares. How many of each ended.
-   */
-  endAllSessions(): { sessions: number; devices: number; resets: number; apps: number; connectors: number } {
-    return transaction(this.#db, () => {
-      const ended = (sql: string) => Number(this.#db.prepare(sql).run().changes);
-      const sessions = ended('DELETE FROM sessions');
-      const devices = ended('DELETE FROM devices');
-      ended("DELETE FROM channel_links WHERE channel = 'device'");
-      ended('DELETE FROM device_waits');
-      const resets = ended('DELETE FROM password_resets');
-      const apps = ended('DELETE FROM oauth_grants');
-      ended('DELETE FROM oauth_codes');
-      const connectors = ended('UPDATE connectors SET hash = NULL, first_used_at = NULL WHERE hash IS NOT NULL');
-      return { sessions, devices, resets, apps, connectors };
-    });
-  }
-
-  /**
-   * Sets a new password and signs the person out everywhere, as a reset link does; earlier reset
-   * links stop working, and the account's passkeys and identities are removed. Null for an account
-   * that is not a person.
-   */
-  setPassword(userId: string, passwordHash: string): PasswordSet | null {
-    return transaction(this.#db, () => {
-      if (!this.person(userId)) return null;
-      this.#db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(userId);
-      return this.#replacePassword(userId, passwordHash);
-    });
-  }
-
-  /**
-   * The person's new password, and the end of every other way into the account, so that whoever knew the
-   * old one, or got in with it, is out: a way in that is added to the hub ends here too. Its sessions with
-   * the devices they allowed, its passkeys and identities, the tokens of its connectors, the apps it let
-   * in, and the workspace token the person made; with that one the board comes back to the hub, and the
-   * caller awaits boardCameToHub (`move`). Inside the caller's transaction, which has checked that whoever
-   * asks may, and sees to the links for a new password: the one that is used is kept as used.
-   */
-  #replacePassword(userId: string, passwordHash: string): PasswordSet {
-    this.#db.prepare('UPDATE users SET password = ? WHERE id = ?').run(passwordHash, userId);
-    this.#endSessions(userId);
-    const move = this.#endOwnToken(userId);
-    // A connector keeps its tiles' yes, and gets a new token in its settings.
-    this.#db.prepare('UPDATE connectors SET hash = NULL, first_used_at = NULL WHERE user_id = ?').run(userId);
-    this.#endAppGrants(userId);
-    const passkeysRemoved = Number(this.#db.prepare('DELETE FROM passkeys WHERE user_id = ?').run(userId).changes);
-    const identitiesRemoved = Number(this.#db.prepare('DELETE FROM account_identities WHERE user_id = ?').run(userId).changes);
-    return { user: this.user(userId)!, move, passkeysRemoved, identitiesRemoved };
-  }
-
-  // --- password resets ---------------------------------------------------------------------
-
-  /** A one-time code to set a new password, valid for 24 hours. Earlier codes for the user stop working. */
-  createPasswordReset(userId: string): string {
-    const user = this.user(userId);
-    if (!user) throw new Error(`there is no user "${userId}"`);
-    if (user.kind !== 'person') throw new Error(`"${user.handle}" is a page account: it has no password, and its managers sign in as themselves`);
-    const code = randomSecret();
-    transaction(this.#db, () => {
-      this.#db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(userId);
-      this.#db
-        .prepare('INSERT INTO password_resets (hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
-        .run(hashSecret(code), userId, ...this.#isoSpan(RESET_TTL_MS));
-    });
-    return code;
-  }
-
-  passwordReset(code: string): { userId: string } | null {
-    const row = this.#db
-      .prepare('SELECT user_id FROM password_resets WHERE hash = ? AND used_at IS NULL AND expires_at > ?')
-      .get(hashSecret(code), this.#iso()) as { user_id: string } | undefined;
-    return row ? { userId: row.user_id } : null;
-  }
-
-  /** Sets the new password, uses up the code, signs the user out everywhere and removes their passkeys and identities. Null for a bad code. */
-  completePasswordReset(code: string, passwordHash: string): PasswordSet | null {
-    return transaction(this.#db, () => {
-      const reset = this.passwordReset(code);
-      if (!reset) return null;
-      this.#db.prepare('UPDATE password_resets SET used_at = ? WHERE hash = ?').run(this.#iso(), hashSecret(code));
-      return this.#replacePassword(reset.userId, passwordHash);
-    });
-  }
-
-  // --- sessions ----------------------------------------------------------------------------
-
-  /** Signs a person in; not a page account, whose managers act for it, nor one that is suspended. */
-  createSession(userId: string): string {
-    const session = randomSecret();
-    if (!this.#signIn<boolean>({ start: { person: userId, session: hashSecret(session) } })) throw new Error(`"${userId}" cannot sign in`);
-    return session;
-  }
-
-  /**
-   * Whom a session signs in that was used in the last 30 days, and which page account it acts for, while
-   * the person manages that. Records the use (at most hourly); `renewed` tells the caller to send the
-   * cookie again so the browser keeps it as long.
-   */
-  session(id: string): { person: UserRecord; actingAs: UserRecord | null; renewed: boolean } | null {
-    return this.#signIn({ signedIn: { session: hashSecret(id) } });
-  }
-
-  /**
-   * Who the session stored under `hash` acts for right now, without recording a use: the person and
-   * the account (the person, or the page account it acts for while the person still manages it).
-   * Null when the session ended or expired. The hub's event streams ask this (session-streams.ts),
-   * and every write asks it again at the moment it writes.
-   */
-  sessionActs(hash: string): { person: string; account: string } | null {
-    return this.#signIn({ acts: { session: hash } });
-  }
-
-  /** Makes the session act for `account` (a page account the user manages), or for the user again. */
-  setActingAs(sessionId: string, account: string | null): void {
-    this.#signIn({ actAs: { session: hashSecret(sessionId), account } });
-  }
-
-  deleteSession(id: string): void {
-    this.#signIn({ end: { session: hashSecret(id) } });
-  }
-
-  /** Asks who a request comes from: crates/storage/src/directory/sign_in.rs. */
-  #signIn<T>(question: object | 'forgetEnded'): T {
-    return this.#db.ask<T>({ signIn: question }, this.#now());
-  }
-
-  // --- page accounts -------------------------------------------------
-
-  /** True when `user` is a person who manages the page account `account`. */
-  manages(user: string, account: string): boolean {
-    return Boolean(
-      this.#db
-        .prepare(
-          `SELECT 1 FROM page_managers m JOIN users a ON a.id = m.account_id AND a.kind = 'page'
-           JOIN users p ON p.id = m.manager_id AND p.kind = 'person'
-           WHERE m.account_id = ? AND m.manager_id = ?`,
-        )
-        .get(account, user),
-    );
-  }
-
-  /** The page accounts `user` manages, by name. */
-  managedBy(user: string): UserRecord[] {
-    const rows = this.#db
-      .prepare(
-        `SELECT a.id, a.handle, a.name, a.created_at, a.kind, a.workspace_mode FROM page_managers m JOIN users a ON a.id = m.account_id AND a.kind = 'page'
-         WHERE m.manager_id = ? ORDER BY a.name COLLATE NOCASE, a.handle`,
-      )
-      .all(user) as unknown as Omit<UserRow, 'password'>[];
-    return rows.map(userRecord);
-  }
-
-  /** The managers of a page account, the longest-standing first (its owner). */
-  managers(account: string): UserRecord[] {
-    const rows = this.#db
-      .prepare(
-        `SELECT p.id, p.handle, p.name, p.created_at, p.kind, p.workspace_mode FROM page_managers m JOIN users p ON p.id = m.manager_id AND p.kind = 'person'
-         WHERE m.account_id = ? ORDER BY m.added_at, m.rowid`,
-      )
-      .all(account) as unknown as Omit<UserRow, 'password'>[];
-    return rows.map(userRecord);
-  }
-
-  /**
-   * Creates a page account with `manager` as its first manager, when the handle is free and the
-   * manager has fewer than `max` page accounts. It has no password: nobody can sign in to it.
-   */
-  createPageAccount(handle: string, name: string, manager: string, max: number, maxAccounts?: number, options: { perDay?: number; takeListed?: boolean } = {}): PageAccountResult {
-    assertDisplayName(name);
-    return transaction(this.#db, () => {
-      const problem = this.handleProblem(handle, { takeListed: options.takeListed === true });
-      if (problem) return { ok: false, reason: problem };
-      if (!this.person(manager)) return { ok: false, reason: 'not_a_person' };
-      if (this.managedBy(manager).length >= max) return { ok: false, reason: 'too_many' };
-      // From the page, at most `perDay` in 24 hours, counted here so that a restart does not begin
-      // it again.
-      if (options.perDay !== undefined) {
-        const since = this.#iso(-24 * 60 * 60 * 1000);
-        this.#db.prepare('DELETE FROM page_accounts_made WHERE person_id = ? AND made_at <= ?').run(manager, since);
-        const made = this.#db.prepare('SELECT made_at FROM page_accounts_made WHERE person_id = ? ORDER BY made_at').all(manager) as { made_at: string }[];
-        if (made.length >= options.perDay) {
-          const retryAt = new Date(Date.parse(made[made.length - options.perDay]!.made_at) + 24 * 60 * 60 * 1000).toISOString();
-          return { ok: false, reason: 'too_many_today', retryAt };
-        }
-      }
-      // MAX_ACCOUNTS counts page accounts too.
-      if (maxAccounts !== undefined && this.accountCount() >= maxAccounts) return { ok: false, reason: 'accounts_full' };
-      const now = this.#iso();
-      const id = this.#drawId(handle);
-      this.#db.prepare("INSERT INTO users (id, handle, name, password, created_at, kind) VALUES (?, ?, ?, '', ?, 'page')").run(id, handle, name, now);
-      // Its maker is its first manager, and so its owner while they manage it.
-      this.#db.prepare('INSERT INTO page_managers (account_id, manager_id, added_at) VALUES (?, ?, ?)').run(id, manager, now);
-      if (options.perDay !== undefined) this.#db.prepare('INSERT INTO page_accounts_made (person_id, made_at) VALUES (?, ?)').run(manager, now);
-      return { ok: true, account: this.user(id)! };
-    });
-  }
-
-  /**
-   * Adds a manager to a page account. Any manager may; one who managed it before counts from now,
-   * behind every manager there now.
-   */
-  addManager(account: string, manager: string, max: number): 'added' | 'already' | 'unknown_user' | 'too_many' {
-    return transaction(this.#db, () => {
-      if (!this.person(manager)) return 'unknown_user';
-      if (this.manages(manager, account)) return 'already';
-      if (this.managedBy(manager).length >= max) return 'too_many';
-      this.#db.prepare('INSERT INTO page_managers (account_id, manager_id, added_at) VALUES (?, ?, ?)').run(account, manager, this.#iso());
-      return 'added';
-    });
-  }
-
-  /**
-   * A page account's owner is its longest-standing manager, the one whose managing began first (the
-   * person who made it, for as long as they manage it); a tie goes to the earlier row. A manager
-   * being deleted is none (they are taken off when the deletion begins); a suspended one stays the
-   * owner. Null for an account with no manager.
-   */
-  ownerOf(account: string): string | null {
-    const row = this.#db
-      .prepare(
-        `SELECT m.manager_id FROM page_managers m JOIN users p ON p.id = m.manager_id AND p.kind = 'person'
-         WHERE m.account_id = ? AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id = p.id)
-         ORDER BY m.added_at, m.rowid LIMIT 1`,
-      )
-      .get(account) as { manager_id: string } | undefined;
-    return row?.manager_id ?? null;
-  }
-
-  /**
-   * Removes a manager. The last one stays: a page account always has someone who can act for it.
-   * `ended` hears, in the same transaction once the manager is removed, which sources that manager
-   * made for the account: they end with it. `by`, the person who asks: any manager may leave, but only
-   * the owner may remove another (`not_owner`); without `by` (a deletion's own step) nobody is asked.
-   */
-  removeManager(
-    account: string,
-    manager: string,
-    ended?: (sources: { id: string; name: string }[]) => void,
-    by?: string,
-  ): 'removed' | 'not_found' | 'last' | 'not_owner' {
-    return transaction(this.#db, () => {
-      if (!this.manages(manager, account)) return 'not_found';
-      if (by !== undefined && by !== manager && this.ownerOf(account) !== by) return 'not_owner';
-      // Only a manager who is not being deleted counts, or the account would be left with nobody to
-      // manage or delete it.
-      if (this.#otherManagers(account, manager) < 1) return 'last';
-      const sources = this.#takeOff(account, manager);
-      // `ended` hears which sources ended (to drop what they have on their way, and to say so).
-      ended?.(sources);
-      return 'removed';
-    });
-  }
-
-  /**
-   * Takes `manager` off `account`, inside the caller's transaction: their place among its managers,
-   * their sessions' acting for it, and the sources they made for it,
-   * which end in the same step by whatever path the manager goes. Returns those sources.
-   */
-  #takeOff(account: string, manager: string): { id: string; name: string }[] {
-    this.#db.prepare('DELETE FROM page_managers WHERE account_id = ? AND manager_id = ?').run(account, manager);
-    // Sessions of that manager stop acting for the account at once.
-    this.#db.prepare('UPDATE sessions SET acting_as = NULL WHERE user_id = ? AND acting_as = ?').run(manager, account);
-    const sources = this.#db.prepare('SELECT id, name FROM publish_sources WHERE user_id = ? AND created_by = ? ORDER BY created_at, id').all(account, manager) as { id: string; name: string }[];
-    this.#db.prepare('DELETE FROM publish_sources WHERE user_id = ? AND created_by = ?').run(account, manager);
-    return sources.map((s) => ({ id: s.id, name: s.name }));
-  }
-
-  /** Managers of `account` other than `manager` who are persons and not being deleted. */
-  #otherManagers(account: string, manager: string): number {
-    return (
-      this.#db
-        .prepare(
-          `SELECT COUNT(*) AS n FROM page_managers m JOIN users p ON p.id = m.manager_id AND p.kind = 'person'
-           WHERE m.account_id = ? AND m.manager_id != ? AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id = p.id)`,
-        )
-        .get(account, manager) as { n: number }
-    ).n;
-  }
-
-  /** Renames an account (a page account's name is set by its managers). The caller has checked the name. */
-  rename(id: string, name: string): void {
-    assertDisplayName(name);
-    this.#db.prepare('UPDATE users SET name = ? WHERE id = ?').run(name, id);
-  }
-
-  /**
-   * Forgets expired sessions and reset codes, and invitations that ended more than 90 days ago: an
-   * invitation that ran out stays listed for its administrators until then.
-   */
-  prune(): void {
-    const now = this.#iso();
-    this.#signIn('forgetEnded');
-    this.pruneInvitations();
-    this.#db.prepare('DELETE FROM password_resets WHERE expires_at <= ? OR used_at IS NOT NULL').run(now);
-    // A retired handle is free again after 12 months.
-    this.#db.prepare('DELETE FROM retired_handles WHERE retired_at <= ?').run(this.#iso(-RETIRED_KEEP_MS));
-  }
-
-  // --- the board between the hub and a workspace ----------------------
-
-  /** The id of the hand-over that waits for the account's workspace, or null. */
-  boardHandover(userId: string): string | null {
-    const row = this.#db.prepare('SELECT board_handover FROM users WHERE id = ?').get(userId) as { board_handover: string | null } | undefined;
-    return row && HANDOVER_ID.test(row.board_handover ?? '') ? row.board_handover : null;
-  }
-
-  /**
-   * The board came back to the hub and is not brought back yet: `taken` when
-   * a workspace had taken it over (the published view becomes the board), `waited` when the hand-over
-   * still waited (the draft becomes the published view again); null when nothing waits.
-   */
-  boardBack(userId: string): 'taken' | 'waited' | null {
-    const row = this.#db.prepare('SELECT board_handover FROM users WHERE id = ?').get(userId) as { board_handover: string | null } | undefined;
-    return row?.board_handover === BACK_TAKEN ? 'taken' : row?.board_handover === BACK_WAITED ? 'waited' : null;
-  }
-
-  /** Every account whose board waits to be brought back, for the hub's start. */
-  boardsBack(): { user: string; back: 'taken' | 'waited' }[] {
-    const rows = this.#db.prepare('SELECT id, board_handover FROM users WHERE board_handover IN (?, ?)').all(BACK_TAKEN, BACK_WAITED) as { id: string; board_handover: string }[];
-    return rows.map((r) => ({ user: r.id, back: r.board_handover === BACK_TAKEN ? 'taken' : 'waited' }));
-  }
-
-  /** The board is brought back (boardCameToHub did it): nothing waits any more, if it is still that. */
-  boardBrought(userId: string, back: 'taken' | 'waited'): void {
-    this.#db.prepare("UPDATE users SET board_handover = NULL WHERE id = ? AND board_handover = ? AND workspace_mode = 'hub'").run(userId, back === 'taken' ? BACK_TAKEN : BACK_WAITED);
-  }
-
-  /**
-   * The board the hub holds is to be handed over to the account's workspace, which is coming.
-   * A mark that is set stays as it is (a new token of the same workspace hands over the same board); a
-   * board that was still to be brought back is handed over as the hub holds it.
-   */
-  markBoardHandover(userId: string): void {
-    this.#db
-      .prepare('UPDATE users SET board_handover = ? WHERE id = ? AND (board_handover IS NULL OR board_handover IN (?, ?))')
-      .run(randomBytes(20).toString('hex'), userId, BACK_TAKEN, BACK_WAITED);
-  }
-
-  /** The hand-over `id` is done (or there was nothing to hand over): the mark goes. False when it was another's or none. */
-  boardHandedOver(userId: string, id: string): boolean {
-    return this.#db.prepare('UPDATE users SET board_handover = NULL WHERE id = ? AND board_handover = ?').run(userId, id).changes > 0;
-  }
-
-  // --- workspace tokens --------------------------------------------------------------------
-
-  /** Whether the user has a workspace token, when it was made, and whether the person made it. */
-  workspaceTokenInfo(userId: string): { hasToken: boolean; createdAt: string | null; own: boolean; firstUsedAt: string | null } {
-    const row = this.#db.prepare('SELECT created_at, own, first_used_at FROM workspace_tokens WHERE user_id = ?').get(userId) as
-      | { created_at: string; own: number; first_used_at: string | null }
-      | undefined;
-    return row ? { hasToken: true, createdAt: row.created_at, own: row.own === 1, firstUsedAt: row.first_used_at } : { hasToken: false, createdAt: null, own: false, firstUsedAt: null };
-  }
-
-  /**
-   * A new workspace token for the user; the previous one stops working at once. `own`: the person made
-   * it on the page; a token of the provisioner or the admin CLI is not.
-   */
-  createWorkspaceToken(userId: string, options: { own?: boolean } = {}): string {
-    if (!this.user(userId)) throw new Error(`there is no user "${userId}"`);
-    const token = `${TOKEN_PREFIX}${randomSecret()}`;
-    this.#db
-      .prepare(
-        `INSERT INTO workspace_tokens (user_id, hash, created_at, own, first_used_at) VALUES (?, ?, ?, ?, NULL)
-         ON CONFLICT (user_id) DO UPDATE SET hash = excluded.hash, created_at = excluded.created_at, own = excluded.own, first_used_at = NULL`,
-      )
-      .run(userId, hashSecret(token), this.#iso(), options.own ? 1 : 0);
-    return token;
-  }
-
-  /**
-   * Ends the token the person made, and the account is a board on the hub again.
-   * Runs inside the caller's transaction. Returns whether there was one.
-   */
-  #endOwnToken(userId: string): WorkspaceMove | null {
-    if (this.#db.prepare('DELETE FROM workspace_tokens WHERE user_id = ? AND own = 1').run(userId).changes === 0) return null;
-    return this.user(userId)?.workspaceMode === 'byo' ? this.#move(userId, 'hub') : null;
-  }
-
-  /**
-   * Revokes the user's workspace token without creating a new one. Returns false when the user had
-   * none. A connected runner notices within seconds (see TOKEN_CHECK_MS).
-   */
-  revokeWorkspaceToken(userId: string): boolean {
-    if (!this.user(userId)) throw new Error(`there is no user "${userId}"`);
-    return this.#db.prepare('DELETE FROM workspace_tokens WHERE user_id = ?').run(userId).changes > 0;
-  }
-
-  /**
-   * Revokes the user's workspace token only while it is the one stored under `tokenHash` (a create
-   * that fails for good revokes the token it made, and not one the administrator made since). Returns
-   * whether it did.
-   */
-  revokeWorkspaceTokenIf(userId: string, tokenHash: string): boolean {
-    return this.#db.prepare('DELETE FROM workspace_tokens WHERE user_id = ? AND hash = ?').run(userId, tokenHash).changes > 0;
-  }
-
-  /**
-   * The account whose workspace has this token; null while it is suspended. `firstUse` is true once for a
-   * token that the person made, for the one request that uses it first, which tells the person.
-   * `answering`: also a workspace that may only answer now, at the first step of the account's deletion,
-   * while that is marked or sends its `logout` triggers.
-   */
-  tokenAccount(token: string, answering = false): { account: string; firstUse: boolean } | null {
-    return TOKEN_PATTERN.test(token) ? this.#signIn({ token: { token: hashSecret(token), answering } }) : null;
-  }
-
-  /** Whether `tokenHash` still is the account's workspace token, for runners that stay connected; `answering` as for tokenAccount. */
-  holdsToken(user: string, tokenHash: string, answering = false): boolean {
-    return this.#signIn({ holds: { account: user, token: tokenHash, answering } });
-  }
-
-  // --- suspension -------------------------------------------
-
-  /**
-   * Whether the account is suspended: the administrator suspended it, or it is a page account whose
-   * managers are all suspended. Unknown accounts are not.
-   */
-  suspended(userId: string): boolean {
-    // An account being deleted is suspended until its mark goes, also once its row is gone, so that
-    // nothing a process still holds of it is served meanwhile.
-    if (this.#db.prepare('SELECT 1 FROM account_deletions WHERE user_id = ?').get(userId)) return true;
-    return Boolean(this.#db.prepare(`SELECT 1 FROM users u WHERE u.id = ? AND NOT ${notSuspended('u')}`).get(userId));
-  }
-
-  /**
-   * Suspends the account (true) or lifts it (false): suspending ends its sessions and every session's
-   * acting for it, in the same step; nothing else is deleted. Returns whether anything changed.
-   */
-  setSuspended(userId: string, suspended: boolean): boolean {
-    return transaction(this.#db, () => {
-      if (!suspended) return this.#db.prepare('UPDATE users SET suspended_at = NULL WHERE id = ? AND suspended_at IS NOT NULL').run(userId).changes > 0;
-      const changed = this.#db.prepare('UPDATE users SET suspended_at = ? WHERE id = ? AND suspended_at IS NULL').run(this.#iso(), userId).changes > 0;
-      this.#db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
-      this.#db.prepare('UPDATE sessions SET acting_as = NULL WHERE acting_as = ?').run(userId);
-      return changed;
-    });
-  }
-
-  // --- deleting an account --------------------------------------------
 
   /** Whether `handle` was retired within the last 12 months. */
   handleRetired(handle: string): boolean {
-    if (!this.#retiredKey) return false;
-    return Boolean(this.#db.prepare('SELECT 1 FROM retired_handles WHERE hash = ? AND retired_at > ?').get(retiredHash(this.#retiredKey, handle), this.#iso(-RETIRED_KEEP_MS)));
+    return this.#ask({ handles: { isRetired: { handle } } });
   }
 
   /**
-   * The page accounts whose last manager `person` is, by handle: those it manages that have no other
-   * manager who is not being deleted.
-   */
-  lastManagerOf(person: string): UserRecord[] {
-    const rows = this.#db
-      .prepare(
-        `SELECT a.id, a.handle, a.name, a.created_at, a.kind, a.workspace_mode FROM page_managers m JOIN users a ON a.id = m.account_id AND a.kind = 'page'
-         WHERE m.manager_id = ?
-           AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id = a.id)
-           AND NOT EXISTS (
-             SELECT 1 FROM page_managers o JOIN users p ON p.id = o.manager_id AND p.kind = 'person'
-             WHERE o.account_id = m.account_id AND o.manager_id != m.manager_id
-               AND NOT EXISTS (SELECT 1 FROM account_deletions d2 WHERE d2.user_id = p.id))
-         ORDER BY a.handle`,
-      )
-      .all(person) as unknown as Omit<UserRow, 'password'>[];
-    return rows.map(userRecord);
-  }
-
-  /**
-   * In one transaction, marks `user` as being deleted and retires its handle; for a person also the
-   * page accounts whose last manager it is, only when `pageAccounts` names exactly those (or is `all`:
-   * the admin CLI's --with-page-accounts). The person's sessions end, and every session's acting for
-   * an account that goes. A page account alone is the deletion its owner asks for where page accounts
-   * are made. Nothing is deleted here: deletions.ts carries out the deletion's steps from this mark on.
-   *
-   * Nothing holds a person's own deletion and nothing is handed to anyone. A page account the
-   * person manages with others is taken off in this transaction (an owner being deleted is no owner
-   * from the start), whoever deletes them; the next longest-standing manager is its owner then.
-   */
-  beginDeletion(
-    user: string,
-    options: { by: 'person' | 'admin'; pageAccounts: readonly string[] | 'all' },
-  ): { ok: true; accounts: string[]; takenOff: TakenOff[] } | DeletionRefusal {
-    const key = this.#retiredKey;
-    if (!key) throw new Error('the account store has no key for retired handles (retiredHandleKey)');
-    return secureDelete(this.#db, () => transaction(this.#db, (): { ok: true; accounts: string[]; takenOff: TakenOff[] } | DeletionRefusal => {
-      const account = this.user(user);
-      if (!account) return { ok: false, reason: 'not_found' };
-      if (this.#db.prepare('SELECT 1 FROM account_deletions WHERE user_id = ?').get(user)) return { ok: false, reason: 'deleting' };
-      const going = [user];
-      const takenOff: TakenOff[] = [];
-      if (account.kind === 'person') {
-        const last = this.lastManagerOf(user);
-        const handles = last.map((page) => page.handle);
-        const named = options.pageAccounts === 'all' ? handles : [...new Set(options.pageAccounts.map(normalizeHandle))].sort();
-        if (named.length !== handles.length || named.some((handle, i) => handle !== handles[i])) return { ok: false, reason: 'last_manager', pageAccounts: handles };
-        going.push(...last.map((page) => page.id));
-        // Off every page account it manages with others, at once.
-        for (const other of this.managedBy(user)) {
-          if (going.includes(other.id) || this.beingDeleted(other.id)) continue;
-          takenOff.push({ account: other.id, sources: this.#takeOff(other.id, user) });
-        }
-      }
-      const now = this.#iso();
-      const mark = this.#db.prepare(
-        'INSERT INTO account_deletions (user_id, handle, kind, workspace, by_whom, started_at, step, step_at, mail_to, language) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      );
-      const retire = this.#db.prepare('INSERT INTO retired_handles (hash, retired_at) VALUES (?, ?) ON CONFLICT (hash) DO UPDATE SET retired_at = excluded.retired_at');
-      for (const id of going) {
-        const one = this.user(id)!;
-        const address = one.kind === 'person' ? this.address(id) : null;
-        mark.run(id, one.handle, one.kind, one.workspaceMode, options.by, now, 'marked', now, address?.display ?? null, address ? this.language(id) : null);
-        retire.run(retiredHash(key, one.handle), now);
-        // Its sessions end, with the devices they allowed, and so does every session's acting for it; a link for a new password too.
-        this.#endSessions(id);
-        this.#db.prepare('UPDATE sessions SET acting_as = NULL WHERE acting_as = ?').run(id);
-        this.#db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(id);
-        // What others saw or dismissed of its shares names its handle (notices.ts); its own rows go with its row.
-        const shares = `share:${id}/`;
-        this.#db.prepare('DELETE FROM notice_seen WHERE substr(key, 1, ?) = ?').run(shares.length, shares);
-      }
-      return { ok: true, accounts: going, takenOff };
-    }));
-  }
-
-  /** Every account that is being deleted, oldest first. */
-  deletions(): DeletionRecord[] {
-    return (this.#db.prepare('SELECT * FROM account_deletions ORDER BY started_at, handle').all() as unknown as DeletionRow[]).map(deletionRecord);
-  }
-
-  /** The account's deletion, while it is being deleted; null otherwise. */
-  deletion(user: string): DeletionRecord | null {
-    const row = this.#db.prepare('SELECT * FROM account_deletions WHERE user_id = ?').get(user) as unknown as DeletionRow | undefined;
-    return row ? deletionRecord(row) : null;
-  }
-
-  /** Whether the account is being deleted. */
-  beingDeleted(user: string): boolean {
-    return Boolean(this.#db.prepare('SELECT 1 FROM account_deletions WHERE user_id = ?').get(user));
-  }
-
-  /**
-   * Whether the account's folders may be written: its row is there and it is not being deleted.
-   */
-  stands(user: string): boolean {
-    return Boolean(this.#db.prepare('SELECT 1 FROM users u WHERE u.id = ? AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id = u.id)').get(user));
-  }
-
-  /** Whether the account's row is there (being deleted or not). */
-  exists(user: string): boolean {
-    return Boolean(this.#db.prepare('SELECT 1 FROM users WHERE id = ?').get(user));
-  }
-
-  /**
-   * Whether what the account keeps may be served at an address made for it: it exists and is not
-   * suspended. Once a mark has ended, `suspended` knows the handle no more, and a process that
-   * missed the forgetting would have served what it kept in memory or as compressed copies.
-   */
-  servable(user: string): boolean {
-    return this.exists(user) && !this.suspended(user);
-  }
-
-  /**
-   * The one process that carries out a mark holds its lease, so that no two processes of the hub carry
-   * out one mark and a slower one never sets the step back.
-   * Takes it, or renews this owner's, until `now + ttlMs` (real time, ms); false while another owner's
-   * lease has not ended.
-   */
-  takeDeletionLease(user: string, owner: string, now: number, ttlMs: number): boolean {
-    return (
-      this.#db
-        .prepare('UPDATE account_deletions SET lease_owner = ?, lease_until = ? WHERE user_id = ? AND (lease_owner IS NULL OR lease_owner = ? OR lease_until <= ?)')
-        .run(owner, now + ttlMs, user, owner, now).changes > 0
-    );
-  }
-
-  /** Gives the lease up, when it is still `owner`'s, so that any process may go on at its next look. */
-  releaseDeletionLease(user: string, owner: string): void {
-    this.#db.prepare('UPDATE account_deletions SET lease_owner = NULL, lease_until = NULL WHERE user_id = ? AND lease_owner = ?').run(user, owner);
-  }
-
-  /**
-   * The step `to` is done, only when `from` is the step recorded and `owner` holds the lease: whether
-   * this call recorded it. No row means another process holds the mark, or went on: this one stops
-   * (a step recorded without that condition could go back, from `mailed` to `logout`).
-   */
-  deletionStepIf(user: string, from: string, to: string, owner: string): boolean {
-    return this.#db.prepare('UPDATE account_deletions SET step = ?, step_at = ? WHERE user_id = ? AND step = ? AND lease_owner = ?').run(to, this.#iso(), user, from, owner).changes > 0;
-  }
-
-  /** What became of the workspace: the `remove` queued, `none` or `no_provisioner`. */
-  deletionJob(user: string, job: string): void {
-    this.#db.prepare('UPDATE account_deletions SET job = ? WHERE user_id = ?').run(job, user);
-  }
-
-  /** The days the person's mail promises until the workspace is removed. */
-  deletionDays(user: string, days: number): void {
-    this.#db.prepare('UPDATE account_deletions SET days = ? WHERE user_id = ?').run(days, user);
-  }
-
-  /** The deletion is done: the mark goes (its retired handle stays); only by the lease's owner, after `mailed`. */
-  endDeletion(user: string, owner: string): boolean {
-    return secureDelete(this.#db, () => this.#db.prepare("DELETE FROM account_deletions WHERE user_id = ? AND step = 'mailed' AND lease_owner = ?").run(user, owner).changes > 0);
-  }
-
-  /**
-   * The retired handles of the last 12 months, and those `kept` lists that the table lacks
-   * taken into it: a copy outside the database (deletions.ts, the file `retired-handles`), so that a
-   * database restored from a backup older than a deletion still knows the handle and the start
-   * deletes the account it brought back. Returns what the table holds then, for the copy.
-   */
-  mergeRetired(kept: readonly { hash: string; retiredAt: string }[]): { hash: string; retiredAt: string }[] {
-    const since = this.#iso(-RETIRED_KEEP_MS);
-    return transaction(this.#db, () => {
-      const add = this.#db.prepare('INSERT INTO retired_handles (hash, retired_at) VALUES (?, ?) ON CONFLICT (hash) DO UPDATE SET retired_at = MAX(retired_at, excluded.retired_at)');
-      for (const row of kept) if (/^[0-9a-f]{64}$/.test(row.hash) && row.retiredAt > since) add.run(row.hash, row.retiredAt);
-      const rows = this.#db.prepare('SELECT hash, retired_at FROM retired_handles WHERE retired_at > ? ORDER BY hash').all(since) as { hash: string; retired_at: string }[];
-      return rows.map((r) => ({ hash: r.hash, retiredAt: r.retired_at }));
-    });
-  }
-
-  /**
-   * Accounts whose handle is retired and that are not being deleted: a backup brought them back. The
-   * hub's start deletes them again: only an account made before its handle was retired (one made
-   * after is a new person's: a line of a file from another server with the same secret, or an old
-   * line, deletes nothing), and only by a retirement of the last 12 months.
-   */
-  restoredAccounts(): string[] {
-    const key = this.#retiredKey;
-    if (!key) return [];
-    const since = this.#iso(-RETIRED_KEEP_MS);
-    const retired = this.#db.prepare('SELECT 1 FROM retired_handles WHERE hash = ? AND retired_at > ? AND retired_at > ?');
-    const users = this.#db
-      .prepare('SELECT u.id, u.handle, u.created_at FROM users u WHERE NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id = u.id) ORDER BY u.handle')
-      .all() as { id: string; handle: string; created_at: string }[];
-    return users.filter((u) => retired.get(retiredHash(key, u.handle), since, u.created_at)).map((u) => u.id);
-  }
-
-  /**
-   * At the start: marks an account a restored backup brought back as being deleted, without a
-   * mail (its person asked once already), and with its page accounts that have no other manager.
-   */
-  markRestored(user: string): string[] {
-    const result = this.beginDeletion(user, { by: 'admin', pageAccounts: 'all' });
-    if (!result.ok) return [];
-    for (const id of result.accounts) this.#db.prepare('UPDATE account_deletions SET mail_to = NULL, language = NULL WHERE user_id = ?').run(id);
-    return result.accounts;
-  }
-
-  /**
-   * The machine whose provisioner's last inventory names a workspace of `handle` (running,
-   * stopped, or volumes waiting for their day); null when none does.
-   */
-  inventoryNames(handle: string): string | null {
-    return this.inventoryListing(handle)?.machine ?? null;
-  }
-
-  /**
-   * Which machine's last inventory names a workspace of
-   * `handle`, and when that inventory came; null when none does.
+   * Which machine's last inventory names a workspace of `handle` (running, stopped, or volumes waiting
+   * for their day), and when that inventory came; null when none does.
    */
   inventoryListing(handle: string): { machine: string; reportedAt: string | null } | null {
-    const row = this.#db
-      .prepare(
-        `SELECT p.machine, p.reported_at FROM provisioners p, json_each(CASE WHEN p.inventory IS NOT NULL AND json_valid(p.inventory) THEN p.inventory ELSE '{}' END, '$.workspaces') w
-         WHERE json_extract(w.value, '$.handle') = ? ORDER BY p.machine LIMIT 1`,
-      )
-      .get(handle) as { machine: string; reported_at: string | null } | undefined;
-    return row ? { machine: row.machine, reportedAt: row.reported_at } : null;
+    return this.#ask({ handles: { listed: { handle } } });
   }
 
   /**
@@ -1858,56 +547,505 @@ export class AccountStore {
     return this.inventoryListing(handle);
   }
 
-  /** The workspaces that wait for the administrator to remove them, oldest first. */
-  workspaceRemovals(): WorkspaceRemoval[] {
-    const rows = this.#db.prepare('SELECT handle, deleted_at, since, until, reason FROM workspace_removals ORDER BY since, handle').all() as {
-      handle: string;
-      deleted_at: string;
-      since: string;
-      until: string;
-      reason: string;
-    }[];
-    return rows.map((r) => ({ handle: r.handle, deletedAt: r.deleted_at, since: r.since, until: r.until, reason: r.reason }));
+  // --- invitations -------------------------------------------------------------------------
+
+  /**
+   * Makes an invitation, from the page (`madeBy`, the administrator) or the
+   * admin CLI (null): refused while REGISTRATION is closed, for a fixed handle that cannot be had,
+   * and when no place is left. The code is returned once and only its hash is kept. The caller has
+   * checked the note.
+   */
+  createInvitation(options: { handle: string | null; note: string | null; madeBy: string | null; total: number; registration: Registration; takeListed?: boolean }): CreateInvitationResult {
+    if (options.registration === 'closed') return { ok: false, reason: 'registration_closed' };
+    const { handle, note, madeBy, total: places, takeListed: listed = false } = options;
+    const code = randomSecret();
+    const made = this.#may<Invitation, { reason: 'no_places_left' | HandleProblem }>({
+      joining: { invite: { id: `iv_${randomBytes(9).toString('base64url')}`, code: hashSecret(code), handle, note, madeBy, places, listed } },
+    });
+    return made.ok ? { ok: true, code, invitation: made.value } : made;
   }
 
-  /** The workspace waits for the administrator to remove it. False when it waited already. */
-  addWorkspaceRemoval(removal: Omit<WorkspaceRemoval, 'since'>): boolean {
-    return (
-      this.#db
-        .prepare('INSERT INTO workspace_removals (handle, deleted_at, since, until, reason) VALUES (?, ?, ?, ?, ?) ON CONFLICT (handle) DO NOTHING')
-        .run(removal.handle, removal.deletedAt, this.#iso(), removal.until, removal.reason).changes > 0
-    );
+  /**
+   * The places of the server. A place is used by every managed
+   * (`provisioned`) account that has a workspace token, was made by an invitation, or has a
+   * managed create job, until its workspace is removed; it is held by every open invitation.
+   */
+  places(total: number): Places {
+    return this.#ask({ workspaces: { places: { total } } });
   }
 
-  /** An administrator says the workspace is removed (or the provisioner removed it after all). */
-  endWorkspaceRemoval(handle: string): boolean {
-    return this.#db.prepare('DELETE FROM workspace_removals WHERE handle = ?').run(handle).changes > 0;
+  /**
+   * The administrators' list: every open invitation, oldest first, then the last ended ones, newest first.
+   */
+  invitations(): Invitation[] {
+    return this.#ask({ joining: 'invitations' });
   }
 
-  // --- open sign-ups -----------------------------------------
+  /** Withdraws an open invitation: its link stops working at once and its place is free. */
+  withdrawInvitation(id: string): Asked<Invitation, { reason: 'not_found' | 'ended' }> {
+    return this.#may({ joining: { withdraw: { id } } });
+  }
+
+  /** When the next open invitation runs out, or null when none is open. */
+  nextExpiry(): string | null {
+    return this.#ask({ joining: 'nextEnd' });
+  }
+
+  /** Whether an invitation ran out after `since` and up to now, without being used or withdrawn. */
+  anyExpired(since: string): boolean {
+    return this.#ask({ joining: { anyRanOut: { since } } });
+  }
+
+  /** The invitation behind a code, or null when it is unknown, used, withdrawn or expired. */
+  invite(code: string): { id: string; handle: string | null } | null {
+    return this.#ask({ joining: { open: { code: hashSecret(code) } } });
+  }
+
+  #person(id: string, person: NewPerson): object {
+    const { handle, name, password, language = null, timezone = null, terms = null, address = null, identity } = person;
+    assertDisplayName(name);
+    return { id, handle, name, password, language, timezone, terms, address, identity: identity ? { id: newIdentityId(), ...identity } : null };
+  }
+
+  /**
+   * Creates the account and uses up the invitation, both or neither. Refused for lack of places only
+   * when MAX_WORKSPACES was lowered below what is used: the open invitation held the place it uses now.
+   * The caller has checked the name, and that REGISTRATION is not closed.
+   */
+  acceptInvite(code: string, person: NewPerson, workspace: InvitedWorkspace = {}): AcceptResult {
+    const { places = null, onboarding = false, job = null } = workspace === 'hub' ? {} : workspace;
+    const made = this.#make<Exclude<AcceptResult, { ok: true }>>(person.handle, (id) => ({
+      joining: { accept: { code: hashSecret(code), person: this.#person(id, person), workspace: workspace === 'hub' ? null : { places, onboarding, job } } },
+    }));
+    return made.ok ? { ok: true, user: made.value } : made;
+  }
+
+  /**
+   * Creates an account by open registration (REGISTRATION=open, which the caller has checked), a board on
+   * the hub, within MAX_ACCOUNTS, which counts every account, persons and page accounts, and within
+   * MAX_PEOPLE where it is set, which counts persons only.
+   */
+  createOpenAccount(person: NewPerson, limits: AccountLimits): OpenSignupResult {
+    const made = this.#make<Exclude<OpenSignupResult, { ok: true }>>(person.handle, (id) => ({
+      joining: { register: { person: this.#person(id, person), accounts: limits.maxAccounts, persons: limits.maxPeople } },
+    }));
+    return made.ok ? { ok: true, user: made.value } : made;
+  }
 
   /**
    * What the open sign-ups of the last day hold against one more from `client` to `address` (both
    * HMACs): null when it may go, or which limit refuses it, with when it opens.
    */
   openSignupRefusal(client: string, address: string, limits: { perDay: number; perClient: number; againAfterMs: number }, now = this.#now()): { limit: 'day' | 'client' | 'address'; retryAfterMs: number } | null {
-    const day = new Date(now - 24 * 60 * 60_000).toISOString();
-    this.#db.prepare('DELETE FROM open_signups WHERE at <= ?').run(day);
-    const recent = this.#db.prepare('SELECT MAX(at) AS at FROM open_signups WHERE address = ? AND at > ?').get(address, new Date(now - limits.againAfterMs).toISOString()) as { at: string | null };
-    if (recent.at) return { limit: 'address', retryAfterMs: Date.parse(recent.at) + limits.againAfterMs - now };
-    const opens = (rows: { at: string }[], max: number): number | null => (rows.length >= max ? Date.parse(rows[rows.length - max]!.at) + 24 * 60 * 60_000 - now : null);
-    const fromClient = this.#db.prepare('SELECT at FROM open_signups WHERE client = ? ORDER BY at').all(client) as { at: string }[];
-    const clientWait = opens(fromClient, limits.perClient);
-    if (clientWait !== null) return { limit: 'client', retryAfterMs: clientWait };
-    const all = this.#db.prepare('SELECT at FROM open_signups ORDER BY at').all() as { at: string }[];
-    const dayWait = opens(all, limits.perDay);
-    if (dayWait !== null) return { limit: 'day', retryAfterMs: dayWait };
-    return null;
+    return this.#ask({ joining: { heldBack: { client, address, limits } } }, now);
   }
 
   /** Counts one open sign-up's code request. */
   countOpenSignup(client: string, address: string, now = this.#now()): void {
-    this.#db.prepare('INSERT INTO open_signups (at, client, address) VALUES (?, ?, ?)').run(new Date(now).toISOString(), client, address);
+    this.#ask({ joining: { signUp: { client, address } } }, now);
+  }
+
+  // --- addresses and passwords ------------------------------------
+
+  /** The account's confirmed address, or null. */
+  address(account: string): StoredAddress | null {
+    return this.#ask({ waysIn: { address: { account } } });
+  }
+
+  /** The person whose confirmed address this is (its lower-case form), or null. */
+  userByAddress(lookup: string): string | null {
+    return this.#ask({ waysIn: { personAt: { address: lookup } } });
+  }
+
+  /** Whether some account has an address (`GET /api/signin/options`). */
+  hasAddresses(): boolean {
+    return this.#ask({ waysIn: 'anyAddress' });
+  }
+
+  /**
+   * Stores a proven address as the person's confirmed one, in place of an earlier one (`value`).
+   * Refused when another account has it, and for a page account, which never has one.
+   */
+  setAddress(person: string, { lookup, display }: NewAddress): Asked<StoredAddress | null, { reason: 'address_taken' | 'not_a_person' }> {
+    return this.#may({ waysIn: { setAddress: { person, address: { lookup, display } } } });
+  }
+
+  /** The admin CLI's `remove-address`. Returns whether there was one. */
+  removeAddress(account: string): boolean {
+    return this.#ask({ waysIn: { removeAddress: { account } } });
+  }
+
+  /**
+   * The user with its password hash, for signing in. A page account has no
+   * password and can never sign in, so it is not found here.
+   */
+  userWithPassword(id: string): (UserRecord & { password: string }) | null {
+    const user = this.person(id);
+    const password = this.#ask<string | null>({ waysIn: { password: { person: id } } });
+    return user && password !== null ? { ...user, password } : null;
+  }
+
+  /**
+   * Sets a new password and ends every other way into the account, as a reset link does: its sessions
+   * with the devices they allowed, its passkeys and identities, the tokens of its connectors, the apps it
+   * let in, and the workspace token the person made; with that one the board comes back to the hub, and
+   * the caller awaits boardCameToHub (`move`). Null for an account that is not a person.
+   */
+  setPassword(person: string, password: string): PasswordSet | null {
+    return this.#ask({ waysIn: { setPassword: { person, password } } });
+  }
+
+  /** A one-time code to set a new password, valid for 24 hours. Earlier codes for the user stop working. */
+  createPasswordReset(person: string): string {
+    const code = randomSecret();
+    if (this.#ask({ waysIn: { startReset: { person, code: hashSecret(code) } } })) return code;
+    const user = this.user(person);
+    throw new Error(user ? `"${user.handle}" is a page account: it has no password, and its managers sign in as themselves` : `there is no user "${person}"`);
+  }
+
+  /** The person a code for a new password is for, or null for a bad one. */
+  passwordReset(code: string): string | null {
+    return this.#ask({ waysIn: { reset: { code: hashSecret(code) } } });
+  }
+
+  /** Sets the new password as `setPassword` does, and uses up the code. Null for a bad code. */
+  completePasswordReset(code: string, password: string): PasswordSet | null {
+    return this.#ask({ waysIn: { finishReset: { code: hashSecret(code), password } } });
+  }
+
+  /**
+   * The admin CLI's `sign-out-everyone`, after the hub's data was restored from an older backup, which
+   * brings back what was ended since: for every account, what a new password ends of its ways in
+   * except the password itself, its passkeys and identities and the workspace token the person made.
+   * The workspaces' tokens stay, with which runners connect, and so does everything a person shares.
+   * How many of each ended.
+   */
+  endAllSessions(): { sessions: number; devices: number; resets: number; apps: number; connectors: number } {
+    return this.#ask({ waysIn: 'signOutEveryone' });
+  }
+
+  // --- sessions ----------------------------------------------------------------------------
+
+  /** Signs a person in; not a page account, whose managers act for it, nor one that is suspended. */
+  createSession(person: string): string {
+    const session = randomSecret();
+    if (!this.#ask({ signIn: { start: { person, session: hashSecret(session) } } })) throw new Error(`"${person}" cannot sign in`);
+    return session;
+  }
+
+  /**
+   * Whom a session signs in that was used in the last 30 days, and which page account it acts for, while
+   * the person manages that. Records the use (at most hourly); `renewed` tells the caller to send the
+   * cookie again so the browser keeps it as long.
+   */
+  session(id: string): { person: UserRecord; actingAs: UserRecord | null; renewed: boolean } | null {
+    return this.#ask({ signIn: { signedIn: { session: hashSecret(id) } } });
+  }
+
+  /**
+   * Who the session stored under `hash` acts for right now, without recording a use: the person and
+   * the account (the person, or the page account it acts for while the person still manages it).
+   * Null when the session ended or expired. The hub's event streams ask this (session-streams.ts),
+   * and every write asks it again at the moment it writes.
+   */
+  sessionActs(hash: string): { person: string; account: string } | null {
+    return this.#ask({ signIn: { acts: { session: hash } } });
+  }
+
+  /** Makes the session act for `account` (a page account the user manages), or for the user again. */
+  setActingAs(sessionId: string, account: string | null): void {
+    this.#ask({ signIn: { actAs: { session: hashSecret(sessionId), account } } });
+  }
+
+  deleteSession(id: string): void {
+    this.#ask({ signIn: { end: { session: hashSecret(id) } } });
+  }
+
+  // --- page accounts -------------------------------------------------
+
+  /** True when `person` is a person who manages the page account `account`. */
+  manages(person: string, account: string): boolean {
+    return this.#ask({ pageAccounts: { manages: { person, account } } });
+  }
+
+  /** The page accounts `person` manages, by name. */
+  managedBy(person: string): UserRecord[] {
+    return this.#ask({ pageAccounts: { managedBy: { person } } });
+  }
+
+  /** The managers of a page account, the longest-standing first (its owner). */
+  managers(account: string): UserRecord[] {
+    return this.#ask({ pageAccounts: { managers: { account } } });
+  }
+
+  /**
+   * A page account's owner is its longest-standing manager, the one whose managing began first (the
+   * person who made it, for as long as they manage it). A manager being deleted is none; a suspended
+   * one stays the owner. Null for an account with no manager.
+   */
+  ownerOf(account: string): string | null {
+    return this.#ask({ pageAccounts: { owner: { account } } });
+  }
+
+  /** The page accounts whose last manager `person` is, by handle: nobody else manages them who is not being deleted. */
+  lastManagerOf(person: string): UserRecord[] {
+    return this.#ask({ pageAccounts: { onlyManagedBy: { person } } });
+  }
+
+  /**
+   * Creates a page account with `person` as its first manager, when the handle is free and the person
+   * manages fewer than `max`. It has no password: nobody can sign in to it. From the page, at most
+   * `perDay` in 24 hours and within MAX_ACCOUNTS (`maxAccounts`), which counts page accounts too.
+   */
+  createPageAccount(handle: string, name: string, person: string, max: number, maxAccounts?: number, options: { perDay?: number; takeListed?: boolean } = {}): PageAccountResult {
+    assertDisplayName(name);
+    const limits = { managed: max, inADay: options.perDay ?? null, accounts: maxAccounts ?? null };
+    const made = this.#make<Exclude<PageAccountResult, { ok: true }>>(handle, (id) => ({
+      pageAccounts: { create: { id, handle, name, person, limits, listed: options.takeListed ?? false } },
+    }));
+    return made.ok ? { ok: true, account: made.value } : made;
+  }
+
+  /**
+   * Adds a manager to a page account. Any manager may; one who managed it before counts from now,
+   * behind every manager there now.
+   */
+  addManager(account: string, person: string, max: number): 'added' | 'already' | 'not_a_person' | 'too_many' {
+    const added = this.#may<boolean, { reason: 'not_a_person' | 'too_many' }>({ pageAccounts: { add: { account, person, most: max } } });
+    return added.ok ? (added.value ? 'added' : 'already') : added.reason;
+  }
+
+  /**
+   * Removes a manager. The last one stays: a page account always has someone who can act for it. `by`,
+   * who asks: any manager may leave, but only the owner may remove another. `value`: the sources that
+   * manager made for the account, which end with it.
+   */
+  removeManager(account: string, person: string, by: string): Asked<EndedSource[], { reason: 'not_found' | 'last' | 'not_owner' }> {
+    return this.#may({ pageAccounts: { remove: { account, person, asker: by } } });
+  }
+
+  // --- the board between the hub and a workspace ----------------------
+
+  /**
+   * The one way an account's workspace mode changes, between a board on the hub, a workspace of its own
+   * and a managed one. Leaving the hub marks the hub's board for the hand-over; coming (back) to the hub
+   * clears the mark, and the caller awaits `boardCameToHub`. Null for an account that does not exist.
+   */
+  moveWorkspace(account: string, to: UserWorkspaceMode): WorkspaceMove | null {
+    return this.#ask({ workspaces: { move: { account, to } } });
+  }
+
+  #board(account: string): { handover: string | null; back: BoardBack | null } {
+    return this.#ask({ workspaces: { board: { account } } });
+  }
+
+  /** The id of the hand-over that waits for the account's workspace, or null. */
+  boardHandover(account: string): string | null {
+    return this.#board(account).handover;
+  }
+
+  /** The hand-over `handover` is done (or there was nothing to hand over): the mark goes. False when it was another's or none. */
+  boardHandedOver(account: string, handover: string): boolean {
+    return this.#ask({ workspaces: { handedOver: { account, handover } } });
+  }
+
+  /**
+   * The board came back to the hub and is not brought back yet: `taken` when
+   * a workspace had taken it over (the published view becomes the board), `waited` when the hand-over
+   * still waited (the draft becomes the published view again); null when nothing waits.
+   */
+  boardBack(account: string): BoardBack | null {
+    return this.#board(account).back;
+  }
+
+  /** Every account whose board waits to be brought back, for the hub's start. */
+  boardsBack(): { user: string; back: BoardBack }[] {
+    return this.#ask({ workspaces: 'boardsBack' });
+  }
+
+  /** The board is brought back (boardCameToHub did it): nothing waits any more, if it is still that. */
+  boardBrought(account: string, how: BoardBack): void {
+    this.#ask({ workspaces: { broughtBack: { account, how } } });
+  }
+
+  // --- managed workspaces that a person asks for ---------------------------------
+
+  /**
+   * Upgrades a Hub-native (`hub`) account to a managed (`provisioned`) workspace when a slot is free
+   * (hybrid mode), and queues its create job (`job`, its id) with it. The request ends after `ttlMs`.
+   */
+  requestManagedWorkspace(person: string, options: { places: number; job: string; ttlMs: number }, now = this.#now()): Asked<null, { reason: 'not_found' | 'not_hub' | 'no_places_left' }> {
+    const { places, job, ttlMs } = options;
+    return this.#may({ workspaces: { request: { person, places, job, ends: new Date(now + ttlMs).toISOString() } } }, now);
+  }
+
+  /** The person's request for a managed workspace, while it waits, or null. */
+  managedRequest(person: string): { requestedAt: string; endsAt: string } | null {
+    return this.#ask({ workspaces: { requested: { person } } });
+  }
+
+  /** Every request whose time is over, oldest first. */
+  endedManagedRequests(now = this.#now()): string[] {
+    return this.#ask({ workspaces: 'requestsOver' }, now);
+  }
+
+  /** When the next request ends that has not ended yet, or null. */
+  nextManagedRequestEnd(now = this.#now()): string | null {
+    return this.#ask({ workspaces: 'nextRequestEnd' }, now);
+  }
+
+  /** The request's workspace is ready: the request is over, and the account is managed like any other. */
+  fulfilManagedRequest(person: string): boolean {
+    return this.#ask({ workspaces: { finishRequest: { person } } });
+  }
+
+  /**
+   * The request ends without a workspace (its time is over, or its create failed for good): the
+   * account is a board on the hub again, in the same step, and the caller awaits boardCameToHub. Null
+   * when there was none.
+   */
+  endManagedRequest(person: string): WorkspaceMove | null {
+    return this.#ask({ workspaces: { giveUpRequest: { person } } });
+  }
+
+  // --- workspace tokens --------------------------------------------------------------------
+
+  /** When the user's workspace token was made, whether the person made it, and when it was first used; null without one. */
+  workspaceToken(account: string): { createdAt: string; own: boolean; firstUsedAt: string | null } | null {
+    return this.#ask({ workspaces: { token: { account } } });
+  }
+
+  /**
+   * A new workspace token for the user; the previous one stops working at once. `own`: the person made
+   * it on the page; a token of the provisioner or the admin CLI is not.
+   */
+  createWorkspaceToken(account: string, options: { own?: boolean } = {}): string {
+    const token = `${TOKEN_PREFIX}${randomSecret()}`;
+    if (!this.#ask({ workspaces: { setToken: { account, token: hashSecret(token), own: options.own ?? false } } })) throw new Error(`there is no user "${account}"`);
+    return token;
+  }
+
+  /**
+   * Revokes the user's workspace token without creating a new one. Returns false when the user had
+   * none. A connected runner notices within seconds (see TOKEN_CHECK_MS). `tokenHash`: only while it is
+   * the one stored under it (a create that fails for good revokes the token it made, and not one the
+   * administrator made since).
+   */
+  revokeWorkspaceToken(account: string, tokenHash: string | null = null): boolean {
+    return this.#ask({ workspaces: { endToken: { account, token: tokenHash } } });
+  }
+
+  /**
+   * The account whose workspace has this token; null while it is suspended. `firstUse` is true once for a
+   * token that the person made, for the one request that uses it first, which tells the person.
+   * `answering`: also a workspace that may only answer now, at the first step of the account's deletion,
+   * while that is marked or sends its `logout` triggers.
+   */
+  tokenAccount(token: string, answering = false): { account: string; firstUse: boolean } | null {
+    return TOKEN_PATTERN.test(token) ? this.#ask({ signIn: { token: { token: hashSecret(token), answering } } }) : null;
+  }
+
+  /** Whether `tokenHash` still is the account's workspace token, for runners that stay connected; `answering` as for tokenAccount. */
+  holdsToken(account: string, tokenHash: string, answering = false): boolean {
+    return this.#ask({ signIn: { holds: { account, token: tokenHash, answering } } });
+  }
+
+  // --- deleting an account --------------------------------------------
+
+  /**
+   * In one step, marks `account` as being deleted and retires its handle; for a person also the
+   * page accounts whose last manager it is, only when `pageAccounts` names exactly those (or is `all`:
+   * the admin CLI's --with-page-accounts). The person's sessions end, and every session's acting for
+   * an account that goes; a page account the person manages with others is taken off. Nothing is deleted
+   * here: deletions.ts carries out the deletion's steps from this mark on.
+   */
+  beginDeletion(account: string, options: { by: 'person' | 'admin'; pageAccounts: readonly string[] | 'all' }): { ok: true; accounts: string[]; takenOff: TakenOff[] } | DeletionRefusal {
+    const pages = options.pageAccounts === 'all' ? 'all' : { these: options.pageAccounts.map(normalizeHandle) };
+    const begun = this.#may<{ accounts: string[]; takenOff: TakenOff[] }, DeletionRefusal>({ deleting: { begin: { account, by: options.by, with: pages } } });
+    return begun.ok ? { ok: true, ...begun.value } : begun;
+  }
+
+  /** Every account that is being deleted, oldest first. */
+  deletions(): DeletionRecord[] {
+    return this.#ask<DeletionRecord[]>({ deleting: 'all' });
+  }
+
+  /** The account's deletion, while it is being deleted; null otherwise. */
+  deletion(account: string): DeletionRecord | null {
+    return this.#ask({ deleting: { one: { account } } });
+  }
+
+  /**
+   * The one process that carries out a mark holds its lease, so that no two processes of the hub carry
+   * out one mark and a slower one never sets the step back.
+   * Takes it, or renews this owner's, until `now + ttlMs` (real time, ms); false while another owner's
+   * lease has not ended.
+   */
+  takeDeletionLease(account: string, owner: string, now: number, ttlMs: number): boolean {
+    return this.#ask({ deleting: { lease: { account, owner, until: new Date(now + ttlMs).toISOString() } } }, now);
+  }
+
+  /** Gives the lease up, when it is still `owner`'s, so that any process may go on at its next look. */
+  releaseDeletionLease(account: string, owner: string): void {
+    this.#ask({ deleting: { release: { account, owner } } });
+  }
+
+  /**
+   * The step `done` is done, only when `after` is the step recorded and `owner` holds the lease: whether
+   * this call recorded it. If not, another process holds the mark, or went on: this one stops
+   * (a step recorded without that condition could go back, from `mailed` to `logout`).
+   */
+  deletionStepIf(account: string, after: string, done: string, owner: string): boolean {
+    return this.#ask({ deleting: { step: { account, after, done, owner } } });
+  }
+
+  /** What became of the workspace: the `remove` queued, `none` or `no_provisioner`. */
+  deletionJob(account: string, job: string): void {
+    this.#ask({ deleting: { setJob: { account, job } } });
+  }
+
+  /** The days the person's mail promises until the workspace is removed. */
+  deletionDays(account: string, days: number): void {
+    this.#ask({ deleting: { setDays: { account, days } } });
+  }
+
+  /** The deletion is done: the mark goes (its retired handle stays); only by the lease's owner, after `mailed`. */
+  endDeletion(account: string, owner: string): boolean {
+    return this.#ask({ deleting: { end: { account, owner } } });
+  }
+
+  /**
+   * The retired handles of the last 12 months, and those `kept` lists that the table lacks
+   * taken into it: a copy outside the database (deletions.ts, the file `retired-handles`), so that a
+   * database restored from a backup older than a deletion still knows the handle and the start
+   * deletes the account it brought back. Returns what the table holds then, for the copy.
+   */
+  mergeRetired(kept: readonly RetiredHandle[]): RetiredHandle[] {
+    return this.#ask({ deleting: { keepRetired: { retired: kept } } });
+  }
+
+  /**
+   * At the start: marks as being deleted again what a restored backup brought back, the accounts with a
+   * handle that was retired after they were made, with their page accounts that have no other manager,
+   * and without a mail (the person asked once already). Of each, the ids that go, its own first.
+   */
+  deleteRestored(): string[][] {
+    return this.#ask({ deleting: 'deleteAgain' });
+  }
+
+  /** The workspaces that wait for the administrator to remove them, oldest first. */
+  workspaceRemovals(): WorkspaceRemoval[] {
+    return this.#ask({ workspaces: 'removals' });
+  }
+
+  /** The workspace waits for the administrator to remove it. False when it waited already. */
+  addWorkspaceRemoval(removal: Omit<WorkspaceRemoval, 'since'>): boolean {
+    return this.#ask({ workspaces: { addRemoval: removal } });
+  }
+
+  /** An administrator says the workspace is removed (or the provisioner removed it after all). */
+  endWorkspaceRemoval(handle: string): boolean {
+    return this.#ask({ workspaces: { endRemoval: { handle } } });
   }
 }
 

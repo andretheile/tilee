@@ -28,7 +28,7 @@ import { passwordNotice } from './mail-texts.ts';
 import { registerPasskeyRoutes } from './passkeys-api.ts';
 import { registerIdentityRoutes } from './identities-api.ts';
 import { clearConfirmCookie, clearPendingCookie, confirmCookie, pendingIdentity } from './identities.ts';
-import { insertCreateJob } from './provisioning.ts';
+import { newJobId } from './provisioning.ts';
 import {
   hashPassword,
   hashSecret,
@@ -285,7 +285,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
   const suspended = (c: Context) => apiError(c, 403, 'account_suspended', 'this account is suspended by the administrator of this server');
   /** A new password ended the workspace token the person made; its runner goes now. */
   const passwordSet = (user: string) => {
-    if (server.accounts.workspaceTokenInfo(user).hasToken) return;
+    if (server.accounts.workspaceToken(user)) return;
     server.triggers.disconnect(user);
     ctx.bus.publish(user, { event: 'workspace', data: workspaceStatus(server, user) });
   };
@@ -426,16 +426,15 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     const provisioning = server.provisioning;
     const result = server.accounts.acceptInvite(
       code,
-      { handle, name: body.name, password: passwordHash, language },
       {
-        total: config.maxWorkspaces,
-        registration: config.registration,
-        onboarding: true,
-        queue: provisioning ? insertCreateJob : undefined,
-        workspaceMode: mode,
+        handle,
+        name: body.name,
+        password: passwordHash,
+        language,
         terms: server.texts.terms?.hash ?? null,
         ...(pending ? { identity: { provider: pending.provider, issuer: pending.issuer, subject: pending.subject } } : {}),
       },
+      mode === 'hub' ? 'hub' : { places: config.maxWorkspaces, onboarding: true, ...(provisioning ? { job: newJobId() } : {}) },
     );
     if (result.ok) {
       server.invitations.changed();
@@ -447,8 +446,6 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     switch (result.reason) {
       case 'invalid_invite':
         return invalidInvite(c);
-      case 'registration_closed':
-        return closed(c);
       case 'no_places_left':
         return noPlace(c);
       case 'handle_mismatch':
@@ -493,8 +490,8 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.get('/api/password-resets/:code', (c) => {
     const code = inviteCode(c);
-    const reset = code ? server.accounts.passwordReset(code) : null;
-    const body: LinkInfo = reset ? { valid: true, handle: handleOf(server.db, reset.userId) } : { valid: false, handle: null };
+    const person = code ? server.accounts.passwordReset(code) : null;
+    const body: LinkInfo = person ? { valid: true, handle: handleOf(server.db, person) } : { valid: false, handle: null };
     return c.json(body);
   });
 
@@ -505,7 +502,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     const body = await readBody(c, resetSchema);
     if (body instanceof Response) return body;
-    if (server.accounts.suspended(server.accounts.passwordReset(code)?.userId ?? '')) return suspended(c);
+    if (server.accounts.suspended(server.accounts.passwordReset(code) ?? '')) return suspended(c);
     const hashed = await server.passwordChecks.run(() => hashPassword(body.password));
     if (hashed.busy) return busy(c);
     const reset = server.accounts.completePasswordReset(code, hashed.value);
@@ -572,7 +569,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
   app.get('/api/me/workspace', async (c) => {
     const user = ownAccount(c);
     if (user instanceof Response) return user;
-    const token = server.accounts.workspaceTokenInfo(user.id);
+    const token = server.accounts.workspaceToken(user.id);
     const serverMode = effectiveWorkspaceMode(config);
     const managedAvailable = server.provisioning !== null && serverMode === 'hybrid';
     const managedSlotsLeft = managedAvailable ? server.accounts.places(config.maxWorkspaces).left : 0;
@@ -583,9 +580,9 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body: WorkspacePairingResponse = {
       mode: user.workspaceMode,
       serverMode,
-      hasToken: token.hasToken,
-      ownToken: token.own,
-      tokenCreatedAt: token.createdAt,
+      hasToken: token !== null,
+      ownToken: token?.own ?? false,
+      tokenCreatedAt: token?.createdAt ?? null,
       online: status.online,
       lastSeen: status.lastSeen,
       managedSlotsLeft,
@@ -630,12 +627,11 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     server.secretReports.replaced(own);
     // From the hub, the board is marked for the workspace to take over.
     if (user.workspaceMode === 'hub') server.accounts.moveWorkspace(user.id, 'byo');
-    const info = server.accounts.workspaceTokenInfo(user.id);
     workspaceChanged(user.id);
     const response: WorkspaceTokenCreatedResponse = {
       token,
       hubUrl: config.publicOrigin,
-      createdAt: info.createdAt ?? new Date().toISOString(),
+      createdAt: server.accounts.workspaceToken(user.id)?.createdAt ?? new Date().toISOString(),
       mode: 'byo',
     };
     return c.json(response, 201);

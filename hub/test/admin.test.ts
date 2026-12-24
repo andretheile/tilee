@@ -12,7 +12,7 @@ import { shellDecision } from '../src/hosts.ts';
 import { createHub } from './test-hub.ts';
 import { FailureLimiter } from '../src/limiter.ts';
 import { hashPassword, safeEqual, verifyPassword } from '../src/secrets.ts';
-import { cookiesFrom, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
+import { cookiesFrom, createInvite, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
 
 afterAll(removeTempDirs);
 
@@ -31,7 +31,7 @@ function admin(...args: string[]) {
 function withAccounts<T>(fn: (accounts: AccountStore) => T): T {
   const db = openHubDb(dataDir);
   try {
-    return fn(new AccountStore(db, Date.now, null, idFor));
+    return fn(new AccountStore(db, Date.now, idFor));
   } finally {
     db.close();
   }
@@ -54,7 +54,7 @@ describe('admin CLI', () => {
     expect(admin('invite', '--handle', 'not valid').code).toBe(1);
     expect(admin('invite', '--handle', 'local').code).toBe(1);
     expect(admin('invite', '--handle').code).toBe(2);
-    withAccounts((a) => a.acceptInvite(a.createInvite(null), { handle: 'carol', name: 'Carol', password: PLACEHOLDER_HASH }));
+    withAccounts((a) => a.acceptInvite(createInvite(a, null), { handle: 'carol', name: 'Carol', password: PLACEHOLDER_HASH }));
     const taken = admin('invite', '--handle', 'carol');
     expect(taken.code).toBe(1);
     expect(taken.err).toMatch(/already taken/);
@@ -63,8 +63,8 @@ describe('admin CLI', () => {
   it('users lists users, tokens and when the runner was last seen', () => {
     expect(admin('users')).toMatchObject({ code: 0, out: [] });
     withAccounts((a) => {
-      a.acceptInvite(a.createInvite(null), { handle: 'alice', name: 'Alice Example', password: PLACEHOLDER_HASH });
-      a.acceptInvite(a.createInvite(null), { handle: 'bob', name: 'Bob', password: PLACEHOLDER_HASH });
+      a.acceptInvite(createInvite(a, null), { handle: 'alice', name: 'Alice Example', password: PLACEHOLDER_HASH });
+      a.acceptInvite(createInvite(a, null), { handle: 'bob', name: 'Bob', password: PLACEHOLDER_HASH });
       a.createWorkspaceToken(idFor('bob'));
     });
     const { code, out } = admin('users');
@@ -77,7 +77,7 @@ describe('admin CLI', () => {
   });
 
   it('workspace-token prints a new token once and revokes the previous one', () => {
-    withAccounts((a) => a.acceptInvite(a.createInvite(null), { handle: 'alice', name: 'Alice', password: PLACEHOLDER_HASH }));
+    withAccounts((a) => a.acceptInvite(createInvite(a, null), { handle: 'alice', name: 'Alice', password: PLACEHOLDER_HASH }));
     const first = admin('workspace-token', 'alice');
     expect(first.code).toBe(0);
     expect(first.out).toEqual([expect.stringMatching(/^bw_[A-Za-z0-9_-]{43}$/)]);
@@ -92,7 +92,7 @@ describe('admin CLI', () => {
   });
 
   it('revoke-token revokes the token without a new one, and explains a user without one', () => {
-    withAccounts((a) => a.acceptInvite(a.createInvite(null), { handle: 'alice', name: 'Alice', password: PLACEHOLDER_HASH }));
+    withAccounts((a) => a.acceptInvite(createInvite(a, null), { handle: 'alice', name: 'Alice', password: PLACEHOLDER_HASH }));
     const token = admin('workspace-token', 'alice').out[0]!;
     const revoked = admin('revoke-token', 'Alice');
     expect(revoked).toMatchObject({ code: 0, out: [] });
@@ -111,12 +111,12 @@ describe('admin CLI', () => {
   });
 
   it('reset-password prints a one-time link', () => {
-    withAccounts((a) => a.acceptInvite(a.createInvite(null), { handle: 'alice', name: 'Alice', password: PLACEHOLDER_HASH }));
+    withAccounts((a) => a.acceptInvite(createInvite(a, null), { handle: 'alice', name: 'Alice', password: PLACEHOLDER_HASH }));
     const { code, out, err } = admin('reset-password', 'alice');
     expect(code).toBe(0);
     expect(out[0]).toMatch(/^http:\/\/localhost:4400\/reset\/[A-Za-z0-9_-]{43}$/);
     expect(err).toMatch(/24 hours/);
-    expect(withAccounts((a) => a.passwordReset(out[0]!.split('/').at(-1)!))).toEqual({ userId: idFor('alice') });
+    expect(withAccounts((a) => a.passwordReset(out[0]!.split('/').at(-1)!))).toBe(idFor('alice'));
     expect(admin('reset-password', 'nobody').code).toBe(1);
   });
 

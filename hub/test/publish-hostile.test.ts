@@ -296,9 +296,7 @@ describe('a manager removed by whatever path takes no source along', () => {
     const answer = put(bobs.token, '/api/publish/widgets/budget', widgetBody(), { 'content-type': 'application/json' });
     const trigger = await nextPublish(runner);
     // Not through the page's route: the account store's own step.
-    let ended: { name: string }[] = [];
-    expect(accounts.removeManager(idFor('fieldnotes'), idFor('bob'), (sources) => (ended = sources))).toBe('removed');
-    expect(ended.map((s) => s.name)).toEqual(['bobs-pipeline']);
+    expect(accounts.removeManager(idFor('fieldnotes'), idFor('bob'), idFor('bob'))).toMatchObject({ ok: true, value: [{ name: 'bobs-pipeline' }] });
     expect((await world.request('GET', `/api/workspace/publish/${trigger.id}`, { token: 'fieldnotes' })).status).toBe(404);
     expect((await world.request('POST', `/api/workspace/publish/${trigger.id}/take`, { token: 'fieldnotes' })).status).toBe(410);
     expect((await answer).status).toBe(401);

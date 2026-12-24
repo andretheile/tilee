@@ -41,7 +41,6 @@
 // (accounts.ts), and the account's deletion (ON DELETE CASCADE). Its tokens go with it.
 
 import { createHash, randomBytes } from 'node:crypto';
-import { notSuspended } from './accounts.ts';
 import { hashSecret, randomSecret, safeEqual } from './secrets.ts';
 import { APP_SCOPES, type AppScope } from './shared/types.ts';
 import { type Database, transaction } from './sqlite-db.ts';
@@ -350,7 +349,7 @@ export class OauthStore {
         VERIFIER_PATTERN.test(c.verifier) &&
         safeEqual(challengeOf(c.verifier), row.challenge);
       if (!fits) return { ok: false, reason: 'invalid' } as const;
-      if (!this.#db.prepare(`SELECT 1 FROM users u WHERE u.id = ? AND ${notSuspended('u')}`).get(row.user_id)) return { ok: false, reason: 'invalid' } as const;
+      if (!this.#db.prepare(`SELECT 1 FROM standing WHERE id = ?`).get(row.user_id)) return { ok: false, reason: 'invalid' } as const;
       if (this.grantCount(row.user_id, row.client_id) >= GRANTS_PER_ACCOUNT) return { ok: false, reason: 'invalid' } as const;
       const grant = `mg_${randomBytes(9).toString('base64url')}`;
       this.#db
@@ -427,8 +426,8 @@ export class OauthStore {
     const tokenHash = hashSecret(token);
     const row = this.#db
       .prepare(
-        `SELECT g.id, g.user_id, g.client_id, g.client_name, g.scope FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id JOIN users u ON u.id = g.user_id
-         WHERE t.hash = ? AND t.kind = 'access' AND t.expires_at > ? AND ${notSuspended('u')}`,
+        `SELECT g.id, g.user_id, g.client_id, g.client_name, g.scope FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id JOIN standing u ON u.id = g.user_id
+         WHERE t.hash = ? AND t.kind = 'access' AND t.expires_at > ?`,
       )
       .get(tokenHash, this.#now()) as { id: string; user_id: string; client_id: string; client_name: string; scope: string } | undefined;
     if (!row) return null;
@@ -440,8 +439,8 @@ export class OauthStore {
     return Boolean(
       this.#db
         .prepare(
-          `SELECT 1 FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id JOIN users u ON u.id = g.user_id
-           WHERE t.hash = ? AND t.grant_id = ? AND t.kind = 'access' AND t.expires_at > ? AND ${notSuspended('u')}`,
+          `SELECT 1 FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id JOIN standing u ON u.id = g.user_id
+           WHERE t.hash = ? AND t.grant_id = ? AND t.kind = 'access' AND t.expires_at > ?`,
         )
         .get(tokenHash, grant, this.#now()),
     );

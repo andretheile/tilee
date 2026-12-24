@@ -8,7 +8,7 @@ import { etagFor, matchesIfNoneMatch } from '../src/etag.ts';
 import type { Hub } from '../src/hub.ts';
 import { createHub } from './test-hub.ts';
 import type { BoardResponse } from '../src/shared/types.ts';
-import { boardFiles, cookiesFrom, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
+import { boardFiles, cookiesFrom, createInvite, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
 
 const BASE = 'http://localhost:4400';
 const WIDGETS = 'http://localhost:4401';
@@ -175,7 +175,7 @@ describe('shell static asset caching, pre-compression, and BREACH guards', () =>
 
   it('never caches or compresses dynamic shell HTML or authenticated /api/* JSON (BREACH guard)', async () => {
     await setupShellHub();
-    const code = hub!.context.server!.accounts.createInvite(null);
+    const code = createInvite(hub!.context.server!.accounts, null);
     const signUp = await hub!.shellApp.request(`${BASE}/api/invites/${code}/accept`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: ORIGIN },
@@ -206,7 +206,7 @@ describe('widget document compression and ETag/304 revalidation', () => {
     const dataDir = await tempDir('hub-compression-widget-');
     hub = createHub(serverConfig(dataDir));
 
-    const code = hub.context.server!.accounts.createInvite(null);
+    const code = createInvite(hub.context.server!.accounts, null);
     const signUp = await hub.shellApp.request(`${BASE}/api/invites/${code}/accept`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: ORIGIN },

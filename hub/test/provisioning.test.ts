@@ -14,9 +14,9 @@ import { runAdmin } from '../src/admin-commands.ts';
 import { loadConfig, type HubConfig } from '../src/config.ts';
 import type { HubOptions } from '../src/hub.ts';
 import { EVENT_BODY_MAX, INVENTORY_BODY_MAX, ProvisionerSocketError } from '../src/provisioner-api.ts';
-import { insertCreateJob, PROVISION_TIMES, type JobRow } from '../src/provisioning.ts';
+import { newJobId, PROVISION_TIMES, type JobRow } from '../src/provisioning.ts';
 import { hashSecret } from '../src/secrets.ts';
-import type { AdminAccountsResponse, NewInvitationResponse, OnboardingResponse, WorkspaceSetup } from '../src/shared/types.ts';
+import type { AdminAccountsResponse, NewInvitationResponse, Notice, OnboardingResponse, WorkspaceSetup } from '../src/shared/types.ts';
 import { Database } from '../src/sqlite-db.ts';
 import { cookiesFrom, freePort, idFor, readEvents, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { inventoryOf, oversizedRequest, socketRequest, StandInProvisioner, type StandInJob } from './stand-in-provisioner.ts';
@@ -46,7 +46,7 @@ async function startWorld(config: Partial<HubConfig> = {}, options: HubOptions =
     now,
     provisionSyncMs: 0,
     ...options,
-    config: { ...ports, admins: ['root'], maxWorkspaces: 100, provisionerSocket: socket, ...config },
+    config: { ...ports, admins: ['ruth'], maxWorkspaces: 100, provisionerSocket: socket, ...config },
   });
   await created.hub.start();
   return created;
@@ -57,7 +57,7 @@ beforeEach(async () => {
   socket = path.join(await tempDir('hub-prov-'), 'hub.sock');
   ports = { port: await freePort(), widgetPort: await freePort() };
   world = await startWorld();
-  world.addUser('root');
+  world.addUser('ruth');
 });
 
 afterEach(async () => {
@@ -94,7 +94,7 @@ async function provisioner(machine?: string, token = provisionerToken(machine)):
 
 /** A new account made by an invitation from the page; its cookie. */
 async function invited(handle: string): Promise<string> {
-  const made = await world.api<NewInvitationResponse>('POST', '/api/admin/invitations', { as: 'root', body: { note: handle } });
+  const made = await world.api<NewInvitationResponse>('POST', '/api/admin/invitations', { as: 'ruth', body: { note: handle } });
   expect(made.status, made.text).toBe(201);
   const res = await world.request('POST', `/api/invites/${made.body.link.split('/').at(-1)}/accept`, { body: { handle, name: 'Pia Example', password: PASSWORD } });
   expect(res.status).toBe(201);
@@ -107,7 +107,7 @@ async function call<T = any>(cookie: string, method: string, url: string, body?:
 }
 
 const workspaceOf = async (cookie: string): Promise<WorkspaceSetup> => (await call<OnboardingResponse>(cookie, 'GET', '/api/onboarding')).body.workspace;
-const listed = async (handle: string) => (await world.api<AdminAccountsResponse>('GET', '/api/admin/accounts', { as: 'root' })).body.accounts.find((a) => a.handle === handle)!.workspace;
+const listed = async (handle: string) => (await world.api<AdminAccountsResponse>('GET', '/api/admin/accounts', { as: 'ruth' })).body.accounts.find((a) => a.handle === handle)!.workspace;
 
 /** The runner of a workspace, holding its trigger stream with the token a create carried. */
 async function runnerWith(token: string): Promise<EventStream> {
@@ -156,7 +156,7 @@ async function restart(): Promise<void> {
   for (const stream of streams.splice(0)) stream.close();
   await world.close();
   world = await startWorld({ dataDir });
-  world.session('root');
+  world.session('ruth');
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -176,13 +176,13 @@ describe('the setting PROVISIONER_SOCKET', () => {
     const dataDir = world.hub.config.dataDir;
     await world.close();
     world = await startWorld({ dataDir, provisionerSocket: null });
-    world.session('root');
+    world.session('ruth');
     expect(fs.existsSync(socket)).toBe(false);
     expect(server().provisioning).toBeNull();
     const pia = await invited('pia');
     expect(jobsOf('pia')).toEqual([]);
     expect((await workspaceOf(pia)).state).toBe('none');
-    const retry = await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'root' });
+    const retry = await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'ruth' });
     expect(retry.status).toBe(409);
     expect(retry.body.error.code).toBe('no_provisioner');
     // The provisioner's paths do not exist on TCP either.
@@ -293,7 +293,7 @@ describe('the listener', () => {
         expect(res.status, `${method} ${url} on ${port}`).toBe(404);
       }
       // Also signed in, and through the app itself.
-      expect((await world.api(method, url, { as: 'root', body: method === 'GET' ? undefined : {} })).status).toBe(404);
+      expect((await world.api(method, url, { as: 'ruth', body: method === 'GET' ? undefined : {} })).status).toBe(404);
     }
   });
 });
@@ -301,13 +301,13 @@ describe('the listener', () => {
 describe('who gets in', () => {
   it('only a provisioner’s token: none, a wrong one, a workspace token or a session get 401', async () => {
     provisionerToken();
-    world.tokenFor('root');
-    const session = `board_session=${server().accounts.createSession(idFor('root'))}`;
+    world.tokenFor('ruth');
+    const session = `board_session=${server().accounts.createSession(idFor('ruth'))}`;
     const tries: [string, Record<string, string>][] = [
       ['token_required', {}],
       ['invalid_token', { authorization: `Bearer bp_${'A'.repeat(43)}` }],
       ['invalid_token', { authorization: 'Bearer bp_short' }],
-      ['invalid_token', { authorization: `Bearer ${world.tokenFor('root')}` }],
+      ['invalid_token', { authorization: `Bearer ${world.tokenFor('ruth')}` }],
       ['invalid_token', { authorization: `Basic ${Buffer.from('a:b').toString('base64')}` }],
       ['token_required', { cookie: session }],
     ];
@@ -397,9 +397,8 @@ describe('the job stream', () => {
 
   it('at most one job per handle is open', async () => {
     await invited('pia');
-    const db = server().db;
-    expect(() => insertCreateJob(db, 'pia', new Date().toISOString())).toThrow(/UNIQUE/);
-    const retry = await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'root' });
+    expect(() => server().db.ask({ workspaces: { queueCreate: { handle: 'pia', job: newJobId() } } }, Date.now())).toThrow(/UNIQUE/);
+    const retry = await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'ruth' });
     expect(retry.status).toBe(409);
     expect(retry.body.error.code).toBe('not_failed');
     expect(jobsOf('pia')).toHaveLength(1);
@@ -491,7 +490,7 @@ describe('what the provisioner reports', () => {
     const stand = await provisioner();
     const { cookie, job } = await created('pia', stand);
     const page = await pageStream(cookie);
-    const admins = await world.shell('root');
+    const admins = await world.shell('ruth');
     expect((await stand.step(job.id, 'accepted')).body).toEqual({ ok: true });
     expect(await workspaceOf(cookie)).toMatchObject({ state: 'making', step: 'accepted' });
     await page.waitFor((e) => e.event === 'onboarding' && (e.data as OnboardingResponse).workspace.state === 'making');
@@ -572,7 +571,7 @@ describe('what the provisioner reports', () => {
     expect(kept).not.toMatch(/[\u0000-\u001f‮]/);
     expect(kept).toContain('disk');
     const person = JSON.stringify((await call(cookie, 'GET', '/api/onboarding')).body);
-    const admins = JSON.stringify((await world.api('GET', '/api/admin/accounts', { as: 'root' })).body);
+    const admins = JSON.stringify((await world.api('GET', '/api/admin/accounts', { as: 'ruth' })).body);
     for (const shown of [person, admins]) {
       expect(shown).not.toContain('disk');
       expect(shown).not.toContain('memory_budget');
@@ -924,7 +923,7 @@ describe('several machines', () => {
     expect(jobOf('pia')).toMatchObject({ state: 'failed', code: 'full', machine: 'east', attempts: 1 });
     expect(await workspaceOf(cookie)).toMatchObject({ state: 'failed', message: FAILED_TEXT });
     // The administrators' retry asks both again: a machine that had no room holds nothing of it.
-    expect((await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'root' })).status).toBe(202);
+    expect((await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'ruth' })).status).toBe(202);
     expect(await stands.main.waitForJob((j) => j.id !== id)).toMatchObject({ handle: 'pia' });
   });
 });
@@ -1043,7 +1042,7 @@ describe('the times', () => {
     const dataDir = world.hub.config.dataDir;
     await world.close();
     world = await startWorld({ dataDir }, { now: undefined, provisionTimes: { sentMs: 500, acceptedMs: 1500, connectMs: 300, retryMs: 300 } });
-    world.session('root');
+    world.session('ruth');
     const stand = await provisioner();
     const { job } = await created('pia', stand);
     // Sent, not accepted: back to queued.
@@ -1074,12 +1073,16 @@ describe('trying again', () => {
   it('the retry path: 202 with a new job for a create that failed for good; 409 not_failed while it is open, once it ended well, or without one', async () => {
     const stand = await provisioner();
     const { cookie, job } = await failedFor('pia', stand);
+    // The administrators' notices say so until it is tried again.
+    const failures = async () => (await world.api('GET', '/api/notices', { as: 'ruth' })).body.notices.filter((n: Notice) => n.kind === 'admin-workspace-failed');
+    expect(await failures()).toMatchObject([{ key: 'admin-workspace-failed:pia', group: 'admin', handle: 'pia' }]);
     const page = await pageStream(cookie);
-    const res = await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'root' });
+    const res = await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'ruth' });
     expect(res.status).toBe(202);
     expect(res.body).toEqual({ job: expect.stringMatching(/^pj_[A-Za-z0-9_-]{22}$/) });
     expect(res.body.job).not.toBe(job.id);
     const retry = await stand.waitForJob((j) => j.id === res.body.job);
+    expect(await failures()).toEqual([]);
     await page.waitFor((e) => e.event === 'onboarding' && (e.data as OnboardingResponse).workspace.state === 'queued');
     // requestedAt stays when the first create was queued.
     expect((await workspaceOf(cookie)).requestedAt).toBe(jobsOf('pia')[0]!.created_at);
@@ -1089,7 +1092,7 @@ describe('trying again', () => {
         expect((await stand.done(retry.id, true)).status).toBe(200);
       }
       if (state === 'ready') await runnerWith(retry.token!);
-      const refused = await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'root' });
+      const refused = await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'ruth' });
       expect(refused.status, state).toBe(409);
       expect(refused.body.error.code).toBe('not_failed');
     }
@@ -1097,8 +1100,8 @@ describe('trying again', () => {
     expect(world.log).toContain('mail.not-set-up workspace-ready @pia');
     // Never had one: an account made without provisioning.
     world.addUser('olds');
-    expect((await world.api('POST', '/api/admin/workspaces/olds/retry', { as: 'root' })).body.error.code).toBe('not_failed');
-    expect((await world.api('POST', '/api/admin/workspaces/nobody/retry', { as: 'root' })).body.error.code).toBe('unknown_account');
+    expect((await world.api('POST', '/api/admin/workspaces/olds/retry', { as: 'ruth' })).body.error.code).toBe('not_failed');
+    expect((await world.api('POST', '/api/admin/workspaces/nobody/retry', { as: 'ruth' })).body.error.code).toBe('unknown_account');
   });
 
   it('a workspace made by hand after a failure is ready, and is not tried again', async () => {
@@ -1107,7 +1110,7 @@ describe('trying again', () => {
     // The administrator makes it with scripts/add-workspace, which asks for a token.
     await runnerWith(server().accounts.createWorkspaceToken(idFor('pia')));
     expect((await workspaceOf(cookie)).state).toBe('ready');
-    expect((await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'root' })).body.error.code).toBe('not_failed');
+    expect((await world.api('POST', '/api/admin/workspaces/pia/retry', { as: 'ruth' })).body.error.code).toBe('not_failed');
   });
 
   it('the admin CLI’s provision does the same, and the hub gives the job out within its next look', async () => {

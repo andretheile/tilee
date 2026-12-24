@@ -12,7 +12,7 @@ import type { Hub } from '../src/hub.ts';
 import { Database } from '../src/sqlite-db.ts';
 import { createHub } from './test-hub.ts';
 import type { PostMessageResponse } from '../src/shared/types.ts';
-import { idFor, readEvents, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
+import { createInvite, idFor, readEvents, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
 import { BASE, createWorld, REPORT, type World } from './world.ts';
 
 let hub: Hub | null = null;
@@ -101,7 +101,7 @@ describe('the schema version', () => {
     const dataDir = await tempDir('hub-version-again-');
     hub = createHub(serverConfig(dataDir), { routineTickMs: 0 });
     const accounts = hub.context.server!.accounts;
-    expect(accounts.acceptInvite(accounts.createInvite(null), { handle: 'alice', name: 'Alice Example', password: 'a made-up password' }).ok).toBe(true);
+    expect(accounts.acceptInvite(createInvite(accounts, null), { handle: 'alice', name: 'Alice Example', password: 'a made-up password' }).ok).toBe(true);
     accounts.createSession(idFor('alice'));
     accounts.createWorkspaceToken(idFor('alice'));
     await hub.close();

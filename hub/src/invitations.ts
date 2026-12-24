@@ -46,13 +46,12 @@ export class InvitationHub {
     this.#schedule();
   }
 
-  /** Tells the administrators of invitations that ran out since the last look, and forgets old records. */
+  /** Tells the administrators of invitations that ran out since the last look. */
   tick(): void {
     const { accounts } = this.#options;
-    accounts.pruneInvitations();
     const from = this.#checkedAt;
     this.#checkedAt = new Date().toISOString();
-    if (accounts.expiredSince(from) > 0) this.#options.publish();
+    if (accounts.anyExpired(from)) this.#options.publish();
     this.#schedule();
   }
 

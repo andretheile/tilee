@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import net from 'node:net';
 import { afterAll, afterEach, expect, it } from 'vitest';
 import type { Hub } from '../src/hub.ts';
-import { freePort, idFor, openEvents, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
+import { createInvite, freePort, idFor, openEvents, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
 import { createHub } from './test-hub.ts';
 
 let running: Hub | null = null;
@@ -34,7 +34,7 @@ it('a front that ends by itself is started again; its live connections end, and 
   const { config, context } = hub;
   await hub.start();
   const { accounts, triggers } = context.server!;
-  expect(accounts.acceptInvite(accounts.createInvite(null), { handle: 'alice', name: 'Alice', password: 'not used' }).ok).toBe(true);
+  expect(accounts.acceptInvite(createInvite(accounts, null), { handle: 'alice', name: 'Alice', password: 'not used' }).ok).toBe(true);
   const connect = () => openEvents(`${config.publicOrigin}/api/workspace/triggers`, { authorization: `Bearer ${accounts.createWorkspaceToken(idFor('alice'))}` });
   const runner = await connect();
   await waitFor(() => (triggers.isOnline(idFor('alice')) ? true : undefined));
@@ -74,7 +74,7 @@ it('a request that follows one whose body the hub did not read is answered', asy
   const { config, context } = hub;
   await hub.start();
   const { accounts } = context.server!;
-  expect(accounts.acceptInvite(accounts.createInvite(null), { handle: 'alice', name: 'Alice', password: 'not used' }).ok).toBe(true);
+  expect(accounts.acceptInvite(createInvite(accounts, null), { handle: 'alice', name: 'Alice', password: 'not used' }).ok).toBe(true);
   const token = accounts.createWorkspaceToken(idFor('alice'));
   const large = JSON.stringify({ lockDiff: 'x'.repeat(300 * 1024) });
   const statuses = new Set<number>();

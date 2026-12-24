@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 use tilee_storage::{Directory, Settings};
 
-use super::{NOW, Server};
+use super::{NOW, Server, settings};
 
 impl Server {
     fn asks_of_pages(&self, question: &Value) -> Value {
@@ -59,7 +59,7 @@ fn an_address_of_the_servers_own_is_nobodys_page() {
 fn a_server_without_pages_shows_none() {
     let server = Server::with_people();
     server.opens_page("1", true);
-    let without = Server { directory: Directory::open(server.dir.path(), Settings { pages: false }).unwrap(), ..server };
+    let without = Server { directory: Directory::open(server.dir.path(), Settings { pages: false, ..settings() }).unwrap(), ..server };
     assert!(!without.shows_page("1"));
     assert_eq!(without.asks_of_pages(&json!("listed")), json!([]));
     assert_eq!(without.asks_of_pages(&json!({ "page": { "account": "1" } }))["enabled"], true);

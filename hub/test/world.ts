@@ -8,7 +8,7 @@ import type { HubConfig } from '../src/config.ts';
 import type { Records } from '../src/account-records.ts';
 import type { Hub, HubOptions } from '../src/hub.ts';
 import { createHub } from './test-hub.ts';
-import { idFor, readEvents, serverConfig, tempDir, type EventStream } from './helpers.ts';
+import { createInvite, idFor, readEvents, serverConfig, tempDir, type EventStream } from './helpers.ts';
 import { noNumberIn } from './numbers.ts';
 
 export const BASE = 'http://localhost:4400';
@@ -80,7 +80,7 @@ export async function createWorld(options: HubOptions & { config?: Partial<HubCo
     log,
     addUser(handle, name = `${handle[0]!.toUpperCase()}${handle.slice(1)} Example`) {
       const accounts = server().accounts;
-      const result = accounts.acceptInvite(accounts.createInvite(null), { handle, name, password: 'not used in these tests' });
+      const result = accounts.acceptInvite(createInvite(accounts, null), { handle, name, password: 'not used in these tests' });
       if (!result.ok) throw new Error(`could not create ${handle}`);
       // The name the hub reads for its origin (`__Host-board_session` for an https PUBLIC_ORIGIN).
       cookies.set(handle, `${sessionCookieName(hub.config)}=${accounts.createSession(idFor(handle))}`);

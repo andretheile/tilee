@@ -30,7 +30,7 @@ import { DataStore } from '../src/store.ts';
 import { hubJsonMaxBytes, validateAccountArchive, type HubAccountArchiveInput as HubAccountArchive } from '../src/workspace-archive.ts';
 import { archiveMac, heldNow, serverId } from '../src/workspace-hold.ts';
 import { allMessages, aMessage, inChatOf } from './chat-records.ts';
-import { boardFiles, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
+import { boardFiles, createInvite, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 import { WISH } from '../src/notes-api.ts';
 import { ROUTINE } from '../src/routines.ts';
@@ -50,8 +50,8 @@ async function admin(dataDir: string, args: string[], stdin?: string, config: Re
 
 /** `draw`: 1 for somebody else who takes a handle that an account had before, and gets another number. */
 function account(db: ReturnType<typeof openHubDb>, handle: string, draw = 0): void {
-  const accounts = new AccountStore(db, Date.now, null, () => idFor(handle, draw));
-  accounts.acceptInvite(accounts.createInvite(handle), { handle, name: handle, password: PASSWORD });
+  const accounts = new AccountStore(db, Date.now, () => idFor(handle, draw));
+  accounts.acceptInvite(createInvite(accounts, handle), { handle, name: handle, password: PASSWORD });
 }
 
 const plan = (r: { out: string }) =>

@@ -8,7 +8,7 @@ import { createHub } from './test-hub.ts';
 import { UrlSigner } from '../src/secrets.ts';
 import type { BoardResponse, CheckResponse, HubEvent } from '../src/shared/types.ts';
 import { checkSnapshotFiles, checkSnapshotUpload } from '../src/snapshots.ts';
-import { boardFiles, cookiesFrom, hashOf, idFor, removeTempDirs, serverConfig, storedCopyOf, tempDir } from './helpers.ts';
+import { boardFiles, cookiesFrom, createInvite, hashOf, idFor, removeTempDirs, serverConfig, storedCopyOf, tempDir } from './helpers.ts';
 
 const BASE = 'http://localhost:4400';
 const WIDGETS = 'http://localhost:4401';
@@ -40,7 +40,7 @@ function request(urlPath: string, init: RequestInit & { cookie?: string; token?:
 }
 
 async function signUp(handle: string): Promise<string> {
-  const code = hub.context.server!.accounts.createInvite(null);
+  const code = createInvite(hub.context.server!.accounts, null);
   const res = await request(`/api/invites/${code}/accept`, {
     method: 'POST',
     body: JSON.stringify({ handle, name: handle, password: 'correct horse battery' }),

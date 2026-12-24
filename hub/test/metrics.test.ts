@@ -12,7 +12,7 @@ import { native, type NativeSqlite } from '../src/native.ts';
 import { createHub } from './test-hub.ts';
 import { LABEL_VALUES, PROMETHEUS_CONTENT_TYPE } from '../src/metrics.ts';
 import { TASK_KINDS } from '../src/workers.ts';
-import { boardFiles, cookiesFrom, freePort, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
+import { boardFiles, cookiesFrom, createInvite, freePort, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const TOKEN = 'm'.repeat(20) + '0123456789abcdefghij';
@@ -217,7 +217,7 @@ describe('the listener', () => {
     expect(head.headers.get('cache-control')).toBe('no-store');
     expect(Number(head.headers.get('content-length'))).toBeGreaterThan(0);
 
-    const code = hub.context.server!.accounts.createInvite(null);
+    const code = createInvite(hub.context.server!.accounts, null);
     const signUp = await hub.shellApp.request('http://localhost:4400/api/invites/' + code + '/accept', {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: 'http://localhost:4400' },
@@ -297,7 +297,7 @@ describe('boards on the hub', () => {
     activeHub = hub;
     const server = hub.context.server!;
     expect(hub.metrics.render()).toContain('tilee_hub_boards_kept 0');
-    server.accounts.acceptInvite(server.accounts.createInvite(null), { handle: 'carol', name: 'Carol', password: 'not used here' });
+    server.accounts.acceptInvite(createInvite(server.accounts, null), { handle: 'carol', name: 'Carol', password: 'not used here' });
     server.accounts.moveWorkspace(idFor('carol'), 'hub');
     await seedHubBoard(hub.context, idFor('carol'), 'en');
     const text = hub.metrics.render();
@@ -364,7 +364,7 @@ describe('labels: every value from a fixed list, never input', () => {
     activeHub = hub;
     await hub.start();
     const odd = 'zz9label-leak';
-    const code = hub.context.server!.accounts.createInvite(null);
+    const code = createInvite(hub.context.server!.accounts, null);
     await hub.shellApp.request(`http://localhost:4400/api/invites/${code}/accept`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: 'http://localhost:4400' },

@@ -240,9 +240,9 @@ export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!sameSession(c, purpose)) return failed(c, 'oidc_failed');
     if (server.accounts.suspended(person)) return failed(c, 'oidc_suspended');
     if (server.accounts.beingDeleted(person) || !server.accounts.person(person)) return failed(c, 'oidc_failed');
-    const added = identities.store.add({ userId: person, provider: provider.id, issuer: provider.issuer, subject });
-    if (!added.ok) return failed(c, added.reason === 'taken' ? 'oidc_taken' : 'oidc_exists');
-    if (added.added) tell(person, 'identity-added', provider.name);
+    const added = identities.store.add(person, { provider: provider.id, issuer: provider.issuer, subject });
+    if (!added.ok) return failed(c, added.reason === 'identity_taken' ? 'oidc_taken' : 'oidc_exists');
+    if (added.value.added) tell(person, 'identity-added', provider.name);
     return c.redirect(IDENTITY_ADDED_PATH, 302);
   };
 
@@ -313,7 +313,7 @@ export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
     } catch {
       return apiError(c, 400, 'invalid_json', 'the body must be JSON');
     }
-    if (identities.store.hasProvider(person.id, provider.id)) return apiError(c, 409, 'identity_exists', `this account has a sign-in with ${provider.name} already; remove it first to add another`);
+    if (identities.store.forUser(person.id).some((identity) => identity.provider === provider.id)) return apiError(c, 409, 'identity_exists', `this account has a sign-in with ${provider.name} already; remove it first to add another`);
     const wrong = await checkActorPassword(c, ctx, (raw as { password?: unknown } | null)?.password, 'sign-ins');
     if (wrong) return wrong;
     // The session may have ended while the password was checked.
@@ -354,11 +354,12 @@ export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!identities) return off(c);
     const person = personOf(c);
     const id = c.req.param('id') ?? '';
-    const found = IDENTITY_ID.test(id) ? identities.store.byId(person, id) : null;
+    const own = identities.store.forUser(person);
+    const found = own.find((identity) => identity.id === id);
     if (!found) return notFound(c);
     // An account without a password keeps its last way in that signs in.
     const withPassword = server.accounts.userWithPassword(person);
-    if (withPassword?.password === '' && identities.available(found) && !identities.store.forUser(person).some((other) => other.id !== found.id && identities.available(other))) {
+    if (withPassword?.password === '' && identities.available(found) && !own.some((other) => other.id !== found.id && identities.available(other))) {
       return apiError(c, 409, 'last_sign_in', 'this is the last way into this account; add another first');
     }
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);

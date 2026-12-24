@@ -16,7 +16,6 @@
 
 import { takenHash } from '@tilee/rules/taken';
 import { playbookSha } from '@tilee/rules/playbook';
-import { notSuspended } from './accounts.ts';
 import { randomBytes } from 'node:crypto';
 import {
   listStarters,
@@ -329,14 +328,14 @@ export class LibraryStore {
   /** Every entry nobody removed, newest offer first, without its files (`entry` has them). */
   entries(): EntryRecord[] {
     // A suspended account's entries are not listed.
-    return (this.#db.prepare(`${ENTRY_LIST} WHERE e.removed_at IS NULL AND ${notSuspended('u')} ORDER BY v.offered_at DESC, e.id`).all() as unknown as EntryRow[]).map(recordOf);
+    return (this.#db.prepare(`${ENTRY_LIST} WHERE e.removed_at IS NULL AND EXISTS (SELECT 1 FROM standing s WHERE s.id = u.id) ORDER BY v.offered_at DESC, e.id`).all() as unknown as EntryRow[]).map(recordOf);
   }
 
   /** Those of `ids` that are entries nobody removed, newest offer first, without their files (a search's matches by meaning). */
   entriesOf(ids: readonly string[]): EntryRecord[] {
     if (ids.length === 0) return [];
     return (
-      this.#db.prepare(`${ENTRY_LIST} WHERE e.removed_at IS NULL AND ${notSuspended('u')} AND e.id IN (SELECT value FROM json_each(?)) ORDER BY v.offered_at DESC, e.id`).all(JSON.stringify(ids)) as unknown as EntryRow[]
+      this.#db.prepare(`${ENTRY_LIST} WHERE e.removed_at IS NULL AND EXISTS (SELECT 1 FROM standing s WHERE s.id = u.id) AND e.id IN (SELECT value FROM json_each(?)) ORDER BY v.offered_at DESC, e.id`).all(JSON.stringify(ids)) as unknown as EntryRow[]
     ).map(recordOf);
   }
 
@@ -364,14 +363,14 @@ export class LibraryStore {
     const entry = this.entry(id);
     if (!entry || entry.removedAt !== null) return null;
     // Nor one of a suspended account.
-    const owner = this.#db.prepare(`SELECT 1 FROM users u WHERE u.id = ? AND ${notSuspended('u')}`).get(entry.user);
+    const owner = this.#db.prepare(`SELECT 1 FROM standing WHERE id = ?`).get(entry.user);
     return owner ? entry : null;
   }
 
   /** Of `ids`, the entries everyone may see, with their version now: what a tile taken from one is held against. */
   visibleVersions(ids: readonly string[]): Map<string, number> {
     const rows = this.#db
-      .prepare(`SELECT e.id, e.version FROM library_entries e JOIN users u ON u.id = e.user_id WHERE e.removed_at IS NULL AND ${notSuspended('u')} AND e.id IN (SELECT value FROM json_each(?))`)
+      .prepare(`SELECT e.id, e.version FROM library_entries e JOIN standing u ON u.id = e.user_id WHERE e.removed_at IS NULL AND e.id IN (SELECT value FROM json_each(?))`)
       .all(JSON.stringify(ids)) as { id: string; version: number }[];
     return new Map(rows.map((r) => [r.id, r.version]));
   }

@@ -13,8 +13,8 @@ use tilee_storage::{Everyone, Settings, Tables, Time};
 pub struct Sqlite {
     /// None once it is closed.
     db: RefCell<Option<Connection>>,
-    /// Of `hub.sqlite`.
-    settings: Settings,
+    /// Of `hub.sqlite`, the one file that is asked in JSON.
+    settings: Option<Settings>,
 }
 
 /// What the hub has files of that it asks in SQL.
@@ -71,21 +71,22 @@ impl Sqlite {
     pub fn new(path: String, read_only: bool) -> Result<Self, String> {
         let access = if read_only { OpenFlags::SQLITE_OPEN_READ_ONLY } else { OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE };
         let db = Connection::open_with_flags(path, access | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(said)?;
-        Ok(Self::of(db, Settings::default()))
+        Ok(Self::of(db, None))
     }
 
     /// Opens the `hub.sqlite` of a data folder, or makes it. The settings are JSON.
     #[napi(factory)]
     pub fn hub(data_dir: String, settings: String) -> Result<Self, String> {
         let settings = serde_json::from_str(&settings).map_err(|error| Error::new("Refused".to_owned(), error.to_string()))?;
-        Ok(Self::of(tilee_storage::open_directory(data_dir.as_ref()).map_err(refused)?, settings))
+        Ok(Self::of(tilee_storage::open_directory(data_dir.as_ref()).map_err(refused)?, Some(settings)))
     }
 
     /// Asks `hub.sqlite` in JSON, and is answered in JSON (`crates/storage/src/directory`). Within a transaction
     /// that SQL began here, the question is a part of it.
     #[napi]
     pub fn ask(&self, now: i64, question: String) -> Result<String, String> {
-        self.with(|db| Everyone::at(db, Time(now), self.settings).answer(&question).map_err(refused))
+        let settings = self.settings.ok_or_else(|| Error::new("Refused".to_owned(), "only hub.sqlite is asked in JSON"))?;
+        self.with(|db| Everyone::at(db, Time(now), settings).answer(&question).map_err(refused))
     }
 
     /// Runs statements without values, one after the other.
@@ -128,7 +129,7 @@ impl Sqlite {
         }
     }
 
-    fn of(db: Connection, settings: Settings) -> Self {
+    fn of(db: Connection, settings: Option<Settings>) -> Self {
         db.set_prepared_statement_cache_capacity(STATEMENTS);
         Self { db: RefCell::new(Some(db)), settings }
     }

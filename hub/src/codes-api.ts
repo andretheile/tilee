@@ -30,7 +30,7 @@ import { apiError, bodyMax } from './http.ts';
 import { passwordNotice } from './mail-texts.ts';
 import { OPERATOR_TEXT_SPECS } from './operator-texts.ts';
 import { isTrustedProxy } from './proxies.ts';
-import { insertCreateJob } from './provisioning.ts';
+import { newJobId } from './provisioning.ts';
 import { hashPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './secrets.ts';
 import { checkDisplayName } from './shared/names.ts';
 import {
@@ -474,13 +474,11 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
       const hashed = await passwordHash();
       if (hashed instanceof Response) return hashed;
       const result = server.accounts.createOpenAccount(
-        { handle, name: name.name, password: hashed, language: chosenLang, timezone },
-        { registration: config.registration, ...limits, address, terms, ...withIt },
+        { handle, name: name.name, password: hashed, language: chosenLang, timezone, address, terms, ...withIt },
+        limits,
       );
       if (!result.ok) {
         switch (result.reason) {
-          case 'registration_closed':
-            return apiError(c, 409, 'registration_closed', 'registration is switched off on this server: no new account can be made now');
           case 'accounts_full':
             return accountsFull(c, personLimitMet(server.accounts.accountCounts(), limits) ?? 'MAX_ACCOUNTS');
           case 'address_taken':
@@ -517,15 +515,13 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
     const provisioning = server.provisioning;
     const result = server.accounts.acceptInvite(
       invite,
-      { handle, name: name.name, password: hashed, language: chosenLang, timezone },
-      { total: config.maxWorkspaces, registration: config.registration, onboarding: true, queue: provisioning ? insertCreateJob : undefined, address, workspaceMode: mode, terms, ...withIt },
+      { handle, name: name.name, password: hashed, language: chosenLang, timezone, address, terms, ...withIt },
+      mode === 'hub' ? 'hub' : { places: config.maxWorkspaces, onboarding: true, ...(provisioning ? { job: newJobId() } : {}) },
     );
     if (!result.ok) {
       switch (result.reason) {
         case 'invalid_invite':
           return apiError(c, 404, 'invalid_invite', 'this invite is not valid: it may have been used, withdrawn or have expired');
-        case 'registration_closed':
-          return apiError(c, 409, 'registration_closed', 'invitations are switched off on this server: no new account can be made now');
         case 'no_places_left':
           return apiError(c, 409, 'no_places_left', 'this server has no place left for a new workspace (MAX_WORKSPACES)');
         case 'handle_mismatch':
@@ -575,7 +571,7 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
     // Every session of the person ended; so do their open event streams.
     ctx.sessionStreams.recheck(user.id);
     // The workspace token the person made ended with the new password.
-    if (!server.accounts.workspaceTokenInfo(user.id).hasToken) {
+    if (!server.accounts.workspaceToken(user.id)) {
       server.triggers.disconnect(user.id);
       ctx.bus.publish(user.id, { event: 'workspace', data: workspaceStatus(server, user.id) });
     }
@@ -653,7 +649,7 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
     // The nudge to add an address goes.
     noticesChanged(ctx.bus, found.person);
     // The earlier address hears of the change, with the new one hidden.
-    const previous = stored.previous;
+    const previous = stored.value;
     if (previous && previous.lookup !== address.lookup) {
       server.mail?.queueNotice('address-changed', previous, server.accounts.language(found.person) ?? found.challenge.language, { handle: handleOf(server.db, found.person), masked: maskAddress(address.display) });
     }

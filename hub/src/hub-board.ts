@@ -212,7 +212,7 @@ export class HubBoards {
 export function isHubNativeBoard(server: ServerParts, userId: string): boolean {
   if (server.triggers.isOnline(userId)) return false;
   if (server.accounts.user(userId)?.workspaceMode !== 'hub') return false;
-  return !server.accounts.workspaceTokenInfo(userId).hasToken;
+  return server.accounts.workspaceToken(userId) === null;
 }
 
 /**
@@ -433,7 +433,7 @@ async function runEdit(ctx: HubContext, user: string, plan: (views: Views, lang:
     // A board that came back and was not brought back yet is brought back
     // first, also after a restart.
     const back = server.accounts.boardBack(user);
-    if (back) await cameToHub(ctx, user, back === 'taken');
+    if (back) await cameToHub(ctx, user, back);
     const lang = server.accounts.language(user) ?? 'en';
     const views = await readViews(server, user);
     if (views.none) {
@@ -1095,7 +1095,7 @@ export function bringBackBoards(ctx: HubContext): void {
   const server = ctx.server;
   if (!server) return;
   for (const { user, back } of server.accounts.boardsBack()) {
-    void boardCameToHub(ctx, user, { from: 'byo', to: 'hub', toHub: { handedOver: back === 'taken' } });
+    void boardCameToHub(ctx, user, { from: 'byo', to: 'hub', back });
   }
 }
 
@@ -1110,18 +1110,18 @@ export function bringBackBoards(ctx: HubContext): void {
  */
 export function boardCameToHub(ctx: HubContext, user: string, move: WorkspaceMove | null): Promise<void> {
   const server = ctx.server;
-  if (!server || !move?.toHub) return Promise.resolve();
-  const handedOver = move.toHub.handedOver;
+  if (!server || !move?.back) return Promise.resolve();
+  const { back } = move;
   // The token is gone and the mode is `hub` already: what fails here is logged, and the board stays
   // safe anyway, since every hub edit changes the two views apart.
-  return server.hubBoards.serial(user, () => cameToHub(ctx, user, handedOver)).catch((error: Error) => {
+  return server.hubBoards.serial(user, () => cameToHub(ctx, user, back)).catch((error: Error) => {
     console.error(withHandles(server.db, `hubboard.came-to-hub @${user}: ${error.name} ${String(error.message).slice(0, 200)}`));
   });
 }
 
-async function cameToHub(ctx: HubContext, user: string, handedOver: boolean): Promise<void> {
+async function cameToHub(ctx: HubContext, user: string, back: 'taken' | 'waited'): Promise<void> {
   const server = ctx.server!;
-  if (!handedOver) {
+  if (back === 'waited') {
     // The hand-over still waited: the published view and the history are the hub's as they were. A
     // draft the workspace uploaded meanwhile (one that named the hand-over) goes: the draft is the
     // published view again.

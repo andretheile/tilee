@@ -70,7 +70,7 @@ describe('the default for new accounts', () => {
     expect(accounts.hasBuilder(idFor('carol'))).toBe(false);
     expect((server().db.prepare(`SELECT builder_off_at FROM users WHERE id = '${idFor('carol')}'`).get() as { builder_off_at: string }).builder_off_at).toMatch(/^\d{4}-\d\d-\d\dT/);
     expect((await world.api('GET', '/api/me', { as: 'carol' })).body).toMatchObject({ user: { handle: 'carol' }, noBuilder: true });
-    const open = accounts.createOpenAccount({ handle: 'dave', name: 'Dave Example', password: 'x' }, { registration: 'open', maxAccounts: 100, address: { lookup: 'dave@example.com', display: 'dave@example.com' } });
+    const open = accounts.createOpenAccount({ handle: 'dave', name: 'Dave Example', password: 'x', address: { lookup: 'dave@example.com', display: 'dave@example.com' } }, { maxAccounts: 100, maxPeople: null });
     expect(open.ok).toBe(true);
     expect(accounts.hasBuilder(idFor('dave'))).toBe(false);
     // Those made before keep what they had.

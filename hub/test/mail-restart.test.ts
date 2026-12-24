@@ -12,7 +12,7 @@ import type { Hub } from '../src/hub.ts';
 import { Database } from '../src/sqlite-db.ts';
 import { createHub } from './test-hub.ts';
 import { readMailStatus, type MailHub, type MailTimes } from '../src/mail.ts';
-import { removeTempDirs, waitFor } from './helpers.ts';
+import { createInvite, removeTempDirs, waitFor } from './helpers.ts';
 import { createMailWorld, type MailWorld } from './mail-world.ts';
 
 const worlds: MailWorld[] = [];
@@ -237,7 +237,7 @@ describe('mail that waits survives a restart', () => {
   it('a code asked for through the path waits in the database as the mail, and goes with it', async () => {
     const w = await world();
     w.relay.fail('hang');
-    const invite = w.hub.context.server!.accounts.createInvite(null);
+    const invite = createInvite(w.hub.context.server!.accounts, null);
     const browser = w.browser();
     const res = await browser.api('POST', '/api/codes', { purpose: 'signup', invite, address: 'fred@example.org' });
     expect(res.status).toBe(202);

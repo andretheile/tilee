@@ -1,11 +1,20 @@
-//! What is between the accounts: who there is, who is signed in, and who shares what with whom. It is one file,
+//! The accounts and what is between them: who there is, who is signed in, and who shares what with whom. It is one file,
 //! `hub.sqlite`, as much of it changes for several accounts at once.
 
+mod accounts;
+mod deleting;
+mod handles;
+mod joining;
+mod managers;
+mod overview;
 mod pages;
 mod people;
+mod refusal;
 mod sharing;
 mod sign_in;
 mod tables;
+mod ways_in;
+mod workspaces;
 
 use std::fs;
 use std::path::Path;
@@ -17,6 +26,8 @@ use crate::error::Result;
 use crate::time::Time;
 use crate::worker::{Reply, Worker};
 
+pub use accounts::{Count, State};
+pub use handles::RetiredKey;
 pub use people::{Kind, Profile, WorkspaceMode};
 pub use sharing::{Access, Admission, Visitor, Way};
 pub use sign_in::{Acts, SignedIn, TokenOf};
@@ -26,17 +37,33 @@ pub use tables::Tables;
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 enum Question {
+    Accounts(accounts::Question),
+    Handles(handles::Question),
+    Joining(joining::Question),
     SignIn(sign_in::Question),
+    WaysIn(ways_in::Question),
+    PageAccounts(managers::Question),
+    Workspaces(workspaces::Question),
     Sharing(sharing::Question),
     Pages(pages::Question),
+    Deleting(deleting::Question),
+    Overview(overview::Question),
+    /// Two numbers, of which one is another once anything in the file is.
+    Version,
+    /// Deletes what is kept only for a time, once that is over: sessions, invitations, links for a new password and
+    /// retired handles.
+    ForgetEnded,
 }
 
-/// What the administrator of the server chose that an answer depends on.
-#[derive(Clone, Copy, Debug, Default, Deserialize)]
+/// What an answer depends on that is not in the file.
+#[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
-    /// People may have public pages.
+    /// People may have public pages on this server.
     pub pages: bool,
+    /// Of the server's secret.
+    #[serde(rename = "secret")]
+    pub retired: RetiredKey,
 }
 
 /// The file, with a thread of its own that answers what is asked one after the other. The file may be open
@@ -62,6 +89,11 @@ CREATE TEMP VIEW standing AS
 CREATE TEMP VIEW shown_pages AS
   SELECT u.* FROM pages p JOIN standing u ON u.id = p.user_id
   WHERE p.enabled = 1 AND length(u.handle) >= 3 AND NOT EXISTS (SELECT 1 FROM temp.reserved r WHERE r.handle = u.handle);
+
+-- The workspaces that the machines had when they last said so: running, stopped, or only what they kept.
+CREATE TEMP VIEW listed_workspaces AS
+  SELECT p.machine, p.reported_at, json_extract(w.value, '$.handle') AS handle
+  FROM provisioners p, json_each(CASE WHEN json_valid(p.inventory) THEN p.inventory ELSE '{}' END, '$.workspaces') w;
 ";
 
 /// Opens the file of this data folder for [`Everyone`]. One that is not there is made, and an older one is brought
@@ -73,7 +105,7 @@ pub fn open(data_dir: &Path) -> Result<Connection> {
     let db = Connection::open(file)?;
     // What is deleted is overwritten in its page, such as a mail that waited.
     db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA secure_delete = FAST;")?;
-    people::reserve(&db)?;
+    handles::reserve(&db)?;
     db.execute_batch(VIEWS)?;
     db.set_prepared_statement_cache_capacity(256);
     Ok(db)
@@ -123,10 +155,33 @@ impl<'a> Everyone<'a> {
     /// Answers in JSON what is asked in JSON.
     pub fn answer(&self, question: &str) -> Result<String> {
         match serde_json::from_str(question)? {
+            Question::Accounts(question) => self.answer_accounts(question),
+            Question::Handles(question) => self.answer_handles(question),
+            Question::Joining(question) => self.answer_joining(question),
             Question::SignIn(question) => self.answer_sign_in(question),
+            Question::WaysIn(question) => self.answer_ways_in(question),
+            Question::PageAccounts(question) => self.answer_managers(question),
+            Question::Workspaces(question) => self.answer_workspaces(question),
             Question::Sharing(question) => self.answer_sharing(question),
             Question::Pages(question) => self.answer_pages(question),
+            Question::Deleting(question) => self.answer_deleting(question),
+            Question::Overview(question) => self.answer_overview(question),
+            Question::Version => Ok(serde_json::to_string(&self.version()?)?),
+            Question::ForgetEnded => Ok(serde_json::to_string(&self.forget_ended()?)?),
         }
+    }
+
+    /// What other connections changed counts the first of the two numbers up, and what this one did the second.
+    fn version(&self) -> Result<(i64, i64)> {
+        let mut version = self.db.prepare_cached("SELECT data_version, total_changes() FROM pragma_data_version")?;
+        Ok(version.query_one([], |row| Ok((row.get(0)?, row.get(1)?)))?)
+    }
+
+    fn forget_ended(&self) -> Result<()> {
+        self.forget_sessions()?;
+        self.forget_invitations()?;
+        self.forget_resets()?;
+        self.forget_retired()
     }
 
     /// Makes a change of several steps, of which nothing stays when one fails. It begins as a writer, so that

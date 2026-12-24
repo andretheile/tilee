@@ -17,7 +17,7 @@
 import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
 import { handleOf, idOf } from './account-ids.ts';
-import { normalizeHandle, type InvitationRecord } from './accounts.ts';
+import { normalizeHandle } from './accounts.ts';
 import type { Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { checkActorPassword } from './account-api.ts';
@@ -57,21 +57,6 @@ async function switchBody(c: Context<Env>, key: string): Promise<boolean | Respo
   return raw[key];
 }
 
-/** An invitation as the administrators' list shows it. */
-function invitationView(record: InvitationRecord): Invitation {
-  return {
-    id: record.id,
-    note: record.note,
-    createdAt: record.createdAt,
-    expiresAt: record.expiresAt,
-    state: record.state,
-    endedAt: record.endedAt,
-    madeBy: record.madeBy,
-    handle: record.handle,
-    account: record.account,
-  };
-}
-
 export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
   if (!ctx.server) return;
   const server: ServerParts = ctx.server;
@@ -88,7 +73,7 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
   const newAccountsAnswer = (): NewAccountsResponse => ({
     places: server.accounts.places(config.maxWorkspaces),
     registration: config.registration,
-    invitations: server.accounts.invitations().map(invitationView),
+    invitations: server.accounts.invitations(),
     builder: !server.accounts.newAccountsWithoutBuilder(),
   });
 
@@ -138,19 +123,22 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
         return apiError(c, 409, 'no_places_left', `all ${config.maxWorkspaces} places are taken (MAX_WORKSPACES)`);
       }
       server.invitations.changed();
-      const body: NewInvitationResponse = { invitation: invitationView(made.invitation), link: `${config.publicOrigin}/invite/${made.code}` };
+      const body: NewInvitationResponse = { invitation: made.invitation, link: `${config.publicOrigin}/invite/${made.code}` };
       return c.json(body, 201);
     },
   );
 
   app.delete('/api/admin/invitations/:id', (c) => {
     const result = server.accounts.withdrawInvitation(c.req.param('id') ?? '');
-    if (result === 'unknown') return apiError(c, 404, 'unknown_invitation', 'there is no such invitation');
-    if (result === 'ended') return apiError(c, 409, 'invitation_ended', 'this invitation was used, withdrawn or ran out already');
+    if (!result.ok) {
+      return result.reason === 'not_found'
+        ? apiError(c, 404, 'unknown_invitation', 'there is no such invitation')
+        : apiError(c, 409, 'invitation_ended', 'this invitation was used, withdrawn or ran out already');
+    }
     // The mail codes sent for the invitation stop with it.
-    server.codes?.endInvitation(result.id);
+    server.codes?.endInvitation(result.value.id);
     server.invitations.changed();
-    return c.json({ invitation: invitationView(result) });
+    return c.json({ invitation: result.value });
   });
 
   // --- tiles proposed for everyone ------------------------------------------------------------
@@ -299,7 +287,7 @@ export function registerAdminRoutes(app: Hono<Env>, ctx: HubContext): void {
       kind: user.kind,
       pageAccounts,
       workspaces: going.map((account) => ({ handle: account.handle, mode: account.workspaceMode })),
-      sharedTiles: server.accounts.sharedTileCount(going.map((account) => account.id)),
+      sharedTiles: going.reduce((sum, account) => sum + server.sharing.audiences(account.id).size, 0),
       refusal: check.ok ? null : { code: check.code, message: check.message },
     };
     return c.json(body);

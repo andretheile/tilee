@@ -109,7 +109,7 @@ describe('the number', () => {
     expect(await left(world)).toBe(0);
     // Invitations are not held to MAX_ACCOUNTS, so a server can hold more: still 0.
     await world.person('erin');
-    expect(world.hub.context.server!.accounts.accountCount()).toBe(6);
+    expect(world.hub.context.server!.accounts.accountCounts().accounts).toBe(6);
     expect(await left(world)).toBe(0);
     // What the next open sign-up meets: its own check, which refuses it.
     const refused = await world.browser().api('POST', '/api/codes', { purpose: 'signup', address: 'frank@example.org', language: 'en' });

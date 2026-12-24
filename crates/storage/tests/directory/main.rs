@@ -1,17 +1,37 @@
 //! What the directory says of the accounts, asked in a data folder of its own.
 
+mod accounts;
+mod deleting;
+mod handles;
+mod joining;
+mod managers;
 mod pages;
 mod sharing;
 mod sign_in;
+mod ways_in;
+mod workspaces;
 
 use std::sync::mpsc;
 
+use rusqlite::types::FromSql;
 use rusqlite::{Connection, params};
 use serde_json::Value;
 use tempfile::TempDir;
-use tilee_storage::{Directory, Everyone, Result, Settings, Time};
+use tilee_storage::{Directory, Everyone, Result, RetiredKey, Settings, Time};
 
 const NOW: Time = Time(1_798_099_200_000);
+const MINUTE: i64 = 60_000;
+const HOUR: i64 = 60 * MINUTE;
+const DAY: i64 = 24 * HOUR;
+
+/// A moment this long after the tests' now.
+fn later(ms: i64) -> Time {
+    Time(NOW.0 + ms)
+}
+
+fn settings() -> Settings {
+    Settings { pages: true, retired: RetiredKey::of(b"the server's secret") }
+}
 
 /// A server with some people. `db` is what another process does with the file.
 pub struct Server {
@@ -24,7 +44,7 @@ impl Server {
     /// With the persons Anna (1) and Berta (2), and Anna's page account, the choir (3).
     pub fn with_people() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let directory = Directory::open(dir.path(), Settings { pages: true }).unwrap();
+        let directory = Directory::open(dir.path(), settings()).unwrap();
         let db = Connection::open(dir.path().join("hub.sqlite")).unwrap();
         let server = Self { dir, directory, db };
         for (id, handle, name, kind) in [("1", "anna", "Anna", "person"), ("2", "berta", "Berta", "person"), ("3", "choir", "The choir", "page")] {
@@ -39,6 +59,11 @@ impl Server {
 
     pub fn does(&self, sql: &str, values: &[&str]) {
         self.db.execute(sql, rusqlite::params_from_iter(values)).unwrap();
+    }
+
+    /// The first column of the first row.
+    pub fn finds<T: FromSql>(&self, sql: &str) -> T {
+        self.db.query_one(sql, [], |row| row.get(0)).unwrap()
     }
 
     pub fn manages(&self, person: &str, page: &str) {

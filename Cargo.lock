@@ -1161,6 +1161,7 @@ dependencies = [
 name = "tilee-storage"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
  "indexmap",
  "rusqlite",
  "serde",

@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 use tilee_storage::{Access, Admission, Directory, Settings, Time, Visitor, Way};
 
-use super::{NOW, Server};
+use super::{NOW, Server, settings};
 
 const VIEW: Access = Access::View;
 const EDIT: Access = Access::Edit;
@@ -93,7 +93,7 @@ fn a_page_shows_a_tile_to_whoever_comes_and_names_nobody() {
     assert_eq!(server.shares(&json!({ "viewers": { "owner": "1", "tile": "todo" } })), json!({ "accounts": [], "everyone": true }));
     assert_eq!(server.audience("todo")["page"], true);
 
-    let without = Server { directory: Directory::open(server.dir.path(), Settings { pages: false }).unwrap(), ..server };
+    let without = Server { directory: Directory::open(server.dir.path(), Settings { pages: false, ..settings() }).unwrap(), ..server };
     assert_eq!(without.admits(Visitor::Anonymous, "todo"), None);
     assert_eq!(without.audience("todo")["page"], false);
 }

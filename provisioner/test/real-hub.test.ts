@@ -49,10 +49,10 @@ async function both(): Promise<Both> {
     tokenCheckMs: 100,
     provisionSyncMs: 0,
     now,
-    config: { port: await freePort(), widgetPort: await freePort(), admins: ['root'], maxWorkspaces: 100, provisionerSocket: socket },
+    config: { port: await freePort(), widgetPort: await freePort(), admins: ['ruth'], maxWorkspaces: 100, provisionerSocket: socket },
   });
   await hub.hub.start();
-  hub.addUser('root');
+  hub.addUser('ruth');
   const out: string[] = [];
   expect(runAdmin(['provisioner-token'], hub.hub.config, { out: (l) => out.push(l), err: () => {} }, now)).toBe(0);
   const dir = tmpDir('pv-p-');
@@ -95,7 +95,7 @@ async function both(): Promise<Both> {
 
 /** A new account made by an invitation from the page; its create is queued in the same step. */
 async function invited(b: Both, handle: string): Promise<void> {
-  const made = await b.hub.api('POST', '/api/admin/invitations', { as: 'root', body: { note: handle } });
+  const made = await b.hub.api('POST', '/api/admin/invitations', { as: 'ruth', body: { note: handle } });
   expect(made.status, made.text).toBe(201);
   const res = await b.hub.request('POST', `/api/invites/${String(made.body.link).split('/').at(-1)}/accept`, { body: { handle, name: `${handle} Example`, password: PASSWORD } });
   expect(res.status).toBe(201);

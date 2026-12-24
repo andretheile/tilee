@@ -21,7 +21,7 @@ import { helpEn } from '../../shell/src/i18n/help/en.ts';
 import { loadGerman, setLanguage } from '../../shell/src/i18n/index.ts';
 import type { SigninOptions } from '../src/shared/types.ts';
 import { Database } from '../src/sqlite-db.ts';
-import { freePort, idFor, removeTempDirs, tempDir } from './helpers.ts';
+import { createInvite, freePort, idFor, removeTempDirs, tempDir } from './helpers.ts';
 import { codeIn, createMailWorld, PASSWORD, type Browser, type MailWorld } from './mail-world.ts';
 import { createWorld, type World } from './world.ts';
 
@@ -148,8 +148,8 @@ describe('the address and what every page is told', () => {
     await start({ termsFile: await fileOf(TERMS) });
     for (const handle of TERMS_ADDRESSES) {
       expect(server().accounts.handleProblem(handle)).toBe('reserved');
-      expect(server().accounts.handleProblem(handle, { allowServerHandles: true })).toBe('reserved');
-      const res = await world!.api('POST', `/api/invites/${server().accounts.createInvite(null)}/accept`, { body: { handle, name: 'Someone', password: PASSWORD, terms: ACCEPT } });
+      expect(server().accounts.handleProblem(handle, { takeListed: true })).toBe('reserved');
+      const res = await world!.api('POST', `/api/invites/${createInvite(server().accounts, null)}/accept`, { body: { handle, name: 'Someone', password: PASSWORD, terms: ACCEPT } });
       expect(res.status, handle).toBe(400);
       expect(res.body.error.code).toBe('reserved_handle');
     }
@@ -162,7 +162,7 @@ describe('an invitation without mail', () => {
   it('is refused without the acceptance, whatever else is sent, and the invitation stays usable; with it the account is made', async () => {
     const file = await fileOf(TERMS);
     await start({ termsFile: file });
-    const code = server().accounts.createInvite(null);
+    const code = createInvite(server().accounts, null);
     // `true` is no acceptance: only the hash is, exactly as given.
     for (const terms of [undefined, false, true, 'true', 1, null, {}, ACCEPT.toUpperCase(), ACCEPT.slice(1)]) {
       const res = await accept(code, terms === undefined ? {} : { terms });
@@ -180,7 +180,7 @@ describe('an invitation without mail', () => {
 
   it('its place: after the body\'s other checks, before what depends on the server\'s state', async () => {
     await start({ termsFile: await fileOf(TERMS), maxWorkspaces: 1 });
-    const code = server().accounts.createInvite(null);
+    const code = createInvite(server().accounts, null);
     expect((await accept(code, { handle: 'A!' })).body.error.code).toBe('invalid_handle');
     expect((await accept(code, { handle: 'terms' })).body.error.code).toBe('reserved_handle');
     expect((await accept(code, { language: 'fr' })).body.error.code).toBe('invalid_language');
@@ -190,7 +190,7 @@ describe('an invitation without mail', () => {
     expect((await world!.api('POST', `/api/invites/${'x'.repeat(43)}/accept`, { body: {} })).body.error.code).toBe('invalid_invite');
     // The server's one place is taken: the missing acceptance is still what is said first.
     world!.addUser('bob');
-    const second = server().accounts.createInvite(null);
+    const second = createInvite(server().accounts, null);
     expect((await accept(second, { handle: 'cleo' })).body.error.code).toBe('terms_required');
     expect((await accept(second, { handle: 'cleo', terms: ACCEPT })).body.error.code).toBe('no_places_left');
     // The hash of another text: what is said there too, before the place.
@@ -199,10 +199,10 @@ describe('an invitation without mail', () => {
 
   it('on a server without terms the field is not looked at, whatever it holds, and nothing is kept', async () => {
     await start();
-    const made = await accept(server().accounts.createInvite(null), { terms: false });
+    const made = await accept(createInvite(server().accounts, null), { terms: false });
     expect(made.status).toBe(201);
     expect(row(world!.dataDir, 'anna')).toEqual({ terms_hash: null, terms_accepted_at: null });
-    const other = await world!.api('POST', `/api/invites/${server().accounts.createInvite(null)}/accept`, { body: { handle: 'bob', name: 'Bob', password: PASSWORD, terms: 'yes' } });
+    const other = await world!.api('POST', `/api/invites/${createInvite(server().accounts, null)}/accept`, { body: { handle: 'bob', name: 'Bob', password: PASSWORD, terms: 'yes' } });
     expect(other.status).toBe(201);
     expect(made.body).not.toHaveProperty('terms');
   });
@@ -213,7 +213,7 @@ describe('an invitation with mail and an open sign-up', () => {
   afterEach(() => mail?.close());
 
   async function setUp(config: Partial<HubConfig>): Promise<void> {
-    mail = await createMailWorld({ config: { admins: ['root'], ...config } });
+    mail = await createMailWorld({ config: { admins: ['ruth'], ...config } });
   }
 
   /** A browser that proved `address`, for an invitation or, without one, for an open sign-up. */
@@ -232,7 +232,7 @@ describe('an invitation with mail and an open sign-up', () => {
     it(`${way}: refused without the acceptance, in both languages, the proof kept; taken with it, and what is kept`, async () => {
       const file = await fileOf(TERMS);
       await setUp(way === 'open' ? { registration: 'open', workspaceMode: 'byo', termsFile: file } : { termsFile: file });
-      const invite = () => (way === 'invitation' ? mail.hub.context.server!.accounts.createInvite(null) : null);
+      const invite = () => (way === 'invitation' ? createInvite(mail.hub.context.server!.accounts, null) : null);
       for (const [handle, language] of [
         ['anna', 'en'],
         ['berta', 'de'],
@@ -258,7 +258,7 @@ describe('an invitation with mail and an open sign-up', () => {
     it(`${way}: its place, after the body's checks and before what depends on the server's state`, async () => {
       await setUp(way === 'open' ? { registration: 'open', workspaceMode: 'byo', termsFile: await fileOf(TERMS) } : { termsFile: await fileOf(TERMS) });
       await mail.person('anna');
-      const browser = await proven('new@example.org', way === 'invitation' ? mail.hub.context.server!.accounts.createInvite(null) : null);
+      const browser = await proven('new@example.org', way === 'invitation' ? createInvite(mail.hub.context.server!.accounts, null) : null);
       expect((await signUp(browser, { handle: 'A!' })).body.error.code).toBe('invalid_handle');
       expect((await signUp(browser, { handle: 'nutzungsbedingungen' })).body.error.code).toBe('reserved_handle');
       expect((await signUp(browser, { handle: 'new', name: '' })).body.error.code).toBe('invalid_name');
@@ -277,7 +277,7 @@ describe('an invitation with mail and an open sign-up', () => {
       await setUp(way === 'open' ? { registration: 'open', workspaceMode: 'byo' } : {});
       const options = await mail.browser().api('GET', '/api/signin/options');
       expect(options.body).not.toHaveProperty('terms');
-      const browser = await proven('anna@example.org', way === 'invitation' ? mail.hub.context.server!.accounts.createInvite(null) : null);
+      const browser = await proven('anna@example.org', way === 'invitation' ? createInvite(mail.hub.context.server!.accounts, null) : null);
       const made = await signUp(browser, { terms: false });
       expect(made.status).toBe(201);
       expect(made.body).not.toHaveProperty('terms');
@@ -352,26 +352,26 @@ describe('a text that came later or changed', () => {
 
   it('the administrators\' list: who has not accepted the current text, persons only, the suspended left out', async () => {
     const file = await fileOf(TERMS);
-    const before = await start({ admins: ['root'] });
-    for (const handle of ['root', 'bob', 'cleo', 'dora']) before.addUser(handle);
+    const before = await start({ admins: ['ruth'] });
+    for (const handle of ['ruth', 'bob', 'cleo', 'dora']) before.addUser(handle);
     await before.close();
     world = null;
-    await start({ admins: ['root'], termsFile: file }, before.dataDir);
-    world!.session('root');
+    await start({ admins: ['ruth'], termsFile: file }, before.dataDir);
+    world!.session('ruth');
     world!.session('bob');
     expect((await world!.api('POST', '/api/page-accounts', { as: 'bob', body: { handle: 'club', name: 'Club' } })).status).toBe(201);
     server().accounts.setSuspended(idFor('dora'), true);
-    const list = async () => (await world!.api('GET', '/api/admin/accounts', { as: 'root' })).body.terms;
+    const list = async () => (await world!.api('GET', '/api/admin/accounts', { as: 'ruth' })).body.terms;
     expect(await list()).toEqual({
       count: 3,
       people: [
         { handle: 'bob', name: 'Bob Example' },
         { handle: 'cleo', name: 'Cleo Example' },
-        { handle: 'root', name: 'Root Example' },
+        { handle: 'ruth', name: 'Ruth Example' },
       ],
     });
     expect((await world!.api('POST', '/api/me/terms', { as: 'bob', body: { terms: ACCEPT } })).status).toBe(200);
-    expect(await list()).toEqual({ count: 2, people: [{ handle: 'cleo', name: 'Cleo Example' }, { handle: 'root', name: 'Root Example' }] });
+    expect(await list()).toEqual({ count: 2, people: [{ handle: 'cleo', name: 'Cleo Example' }, { handle: 'ruth', name: 'Ruth Example' }] });
     // Small: the first ones by handle, and how many in all.
     expect(server().accounts.personsWithoutTerms(sha256(TERMS), 1)).toEqual({ count: 2, people: [{ handle: 'cleo', name: 'Cleo Example' }] });
     expect(TERMS_LIST_SHOWN).toBeLessThanOrEqual(50);
@@ -395,7 +395,7 @@ describe('the text the person was shown', () => {
   it('an invitation without mail: refused with the hash of the text from before the restart, the invitation kept; accepted with the new one', async () => {
     const file = await fileOf(TERMS);
     const first = await start({ termsFile: file });
-    const code = server().accounts.createInvite(null);
+    const code = createInvite(server().accounts, null);
     expect((await first.api('GET', '/api/terms')).body).toEqual(SHOWN);
     await first.close();
     world = null;
@@ -419,7 +419,7 @@ describe('the text the person was shown', () => {
       const hub = mail.hub.context.server!;
       const browser = mail.browser();
       expect((await browser.api('GET', '/api/terms')).body).toEqual(SHOWN);
-      const invite = way === 'invitation' ? hub.accounts.createInvite(null) : null;
+      const invite = way === 'invitation' ? createInvite(hub.accounts, null) : null;
       expect((await browser.api('POST', '/api/codes', { purpose: 'signup', ...(invite ? { invite } : {}), address: 'anna@example.org', language: 'en' })).status).toBe(202);
       const code = codeIn((await mail.mailsTo('anna@example.org')).at(-1));
       expect((await browser.api('POST', '/api/codes/current/verify', { code })).status).toBe(200);
@@ -440,16 +440,16 @@ describe('the text the person was shown', () => {
 
   it('the board\'s "Accept": refused with the hash of the text from before the restart, nothing kept; accepted with the new one', async () => {
     const file = await fileOf(TERMS);
-    const first = await start({ termsFile: file, admins: ['root'] });
+    const first = await start({ termsFile: file, admins: ['ruth'] });
     first.addUser('anna');
-    first.addUser('root');
+    first.addUser('ruth');
     first.session('anna');
     expect((await first.api('GET', '/api/me', { as: 'anna' })).body.terms).toBe('new');
     expect((await first.api('GET', '/api/terms', { as: 'anna' })).body).toEqual(SHOWN);
     await first.close();
     world = null;
     fs.writeFileSync(file, CHANGED);
-    const second = await start({ termsFile: file, admins: ['root'] }, first.dataDir);
+    const second = await start({ termsFile: file, admins: ['ruth'] }, first.dataDir);
     second.session('anna');
     const accept = (body?: unknown) => second.api('POST', '/api/me/terms', { as: 'anna', ...(body === undefined ? {} : { body }) });
     const refused = await accept({ terms: SHOWN.hash });

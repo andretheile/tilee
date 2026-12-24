@@ -590,7 +590,7 @@ export class NoticeStore {
       // The accounts of the server's own workspaces whose last try to make one failed and which no runner has reached since.
       const failed = this.#db
         .prepare(
-          `SELECT j.handle, j.updated_at FROM workspace_jobs j JOIN users u ON u.id = j.handle
+          `SELECT j.handle, j.updated_at FROM workspace_jobs j JOIN users u ON u.handle = j.handle
            WHERE j.type = 'create' AND j.state = 'failed' AND j.ready_at IS NULL AND j.created_at >= u.created_at AND u.workspace_mode = 'provisioned'
              AND NOT EXISTS (SELECT 1 FROM workspace_jobs k WHERE k.handle = j.handle AND k.type = 'create'
                AND (k.created_at > j.created_at OR (k.created_at = j.created_at AND k.rowid > j.rowid)))

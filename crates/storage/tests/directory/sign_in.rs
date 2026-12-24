@@ -1,18 +1,9 @@
 use std::sync::mpsc;
 
 use serde_json::{Value, json};
-use tilee_storage::{Acts, Directory, Error, Kind, Profile, Settings, Time, TokenOf, WorkspaceMode};
+use tilee_storage::{Acts, Directory, Error, Kind, Profile, Time, TokenOf, WorkspaceMode};
 
-use super::{NOW, Server};
-
-const MINUTE: i64 = 60_000;
-const HOUR: i64 = 60 * MINUTE;
-const DAY: i64 = 24 * HOUR;
-
-/// A moment this long after the tests' now.
-fn later(ms: i64) -> Time {
-    Time(NOW.0 + ms)
-}
+use super::{DAY, HOUR, NOW, Server, later, settings};
 
 impl Server {
     fn asks(&self, now: Time, question: &Value) -> Value {
@@ -96,7 +87,7 @@ fn a_session_lasts_thirty_days_from_its_last_use() {
 
     assert_eq!(used(later(HOUR + 30 * DAY - 1)), Some(true));
     server.start("2", "old");
-    assert_eq!(server.asks(later(30 * DAY), &json!("forgetEnded")), json!(1));
+    server.ask(later(30 * DAY), &json!("forgetEnded"));
     assert_eq!((server.acts(NOW, "old"), server.acts(NOW, "s")), (None, acting("1", "1")));
 }
 
@@ -178,7 +169,7 @@ fn the_workspace_of_an_account_that_begins_to_be_deleted_may_only_answer() {
 #[test]
 fn processes_share_the_file_and_a_closed_directory_says_so() {
     let server = Server::with_people();
-    let other = Directory::open(server.dir.path(), Settings::default()).unwrap();
+    let other = Directory::open(server.dir.path(), settings()).unwrap();
     server.start("1", "s");
     let (done, answer) = mpsc::channel();
     let to = done.clone();

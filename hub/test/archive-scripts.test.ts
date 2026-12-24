@@ -15,7 +15,7 @@ import { AccountFiles } from '../src/account-files.ts';
 import { AccountRecords } from '../src/account-records.ts';
 import { DataStore } from '../src/store.ts';
 import { heldNow } from '../src/workspace-hold.ts';
-import { idFor, removeTempDirs, tempDir } from './helpers.ts';
+import { createInvite, idFor, removeTempDirs, tempDir } from './helpers.ts';
 
 afterAll(removeTempDirs);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -68,8 +68,8 @@ function write(file: string, text: string): void {
 function accounts(m: Machine, ...handles: string[]): void {
   const db = openHubDb(m.hubData);
   try {
-    const store = new AccountStore(db, Date.now, null, idFor);
-    for (const h of handles) store.acceptInvite(store.createInvite(h), { handle: h, name: h, password: PASSWORD });
+    const store = new AccountStore(db, Date.now, idFor);
+    for (const h of handles) store.acceptInvite(createInvite(store, h), { handle: h, name: h, password: PASSWORD });
   } finally {
     db.close();
   }

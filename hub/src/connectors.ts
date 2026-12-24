@@ -21,7 +21,6 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { notSuspended } from './accounts.ts';
 import { isAccountId } from './account-ids.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import type { PublicJwk, TileRunState, WidgetManifest } from './shared/types.ts';
@@ -155,14 +154,14 @@ export class ConnectorStore {
   lookup(token: string): { id: string; user: string; name: string; firstUse: boolean } | null {
     if (!CONNECTOR_TOKEN_PATTERN.test(token)) return null;
     const row = this.#db
-      .prepare(`SELECT c.* FROM connectors c JOIN users u ON u.id = c.user_id WHERE c.hash = ? AND ${notSuspended('u')}`)
+      .prepare(`SELECT c.* FROM connectors c JOIN standing u ON u.id = c.user_id WHERE c.hash = ?`)
       .get(hashSecret(token)) as Raw | undefined;
     return row ? { id: row.id, user: row.user_id, name: row.name, firstUse: row.first_used_at === null } : null;
   }
 
   /** Whether `tokenHash` is still the connector's token, its account not suspended. */
   holds(id: string, tokenHash: string): boolean {
-    return Boolean(this.#db.prepare(`SELECT 1 FROM connectors c JOIN users u ON u.id = c.user_id WHERE c.id = ? AND c.hash = ? AND ${notSuspended('u')}`).get(id, tokenHash));
+    return Boolean(this.#db.prepare(`SELECT 1 FROM connectors c JOIN standing u ON u.id = c.user_id WHERE c.id = ? AND c.hash = ?`).get(id, tokenHash));
   }
 
   /** The first use of the token, noted once: true for the one request that noted it. */

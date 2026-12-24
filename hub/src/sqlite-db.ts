@@ -25,7 +25,7 @@ export class Database {
    * What hub.sqlite says to a question of crates/storage/src/directory, asked at `now`: at once, and
    * within the transaction that is going on. Only on the connection of openHubDb (accounts.ts).
    */
-  ask<T>(question: object, now: number): T {
+  ask<T>(question: object | string, now: number): T {
     return JSON.parse(this.#sqlite.ask(now, JSON.stringify(question))) as T;
   }
 
@@ -51,6 +51,14 @@ export class Database {
   close(): void {
     this.#sqlite.close();
   }
+}
+
+/** What came of something that hub.sqlite may refuse, with why and whatever else the refusal says. */
+export type Asked<T, Refused extends { reason: string }> = { ok: true; value: T } | ({ ok: false } & Refused);
+
+/** Such an answer as crates/storage/src/directory gives it. */
+export function outcomeOf<T, Refused extends { reason: string }>(answer: { Ok: T } | { Err: Refused }): Asked<T, Refused> {
+  return 'Ok' in answer ? { ok: true, value: answer.Ok } : { ok: false, ...answer.Err };
 }
 
 /**

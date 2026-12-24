@@ -8,7 +8,7 @@ import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { loadConfig, OPERATOR_FILE_MAX_BYTES, type HubConfig } from '../src/config.ts';
 import { IMPRINT_ADDRESSES, isReservedHandle, RESERVED_HANDLES } from '../src/shared/types.ts';
-import { freePort, idFor, removeTempDirs, tempDir } from './helpers.ts';
+import { createInvite, freePort, idFor, removeTempDirs, tempDir } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 const MAIN = path.join(import.meta.dirname, '..', 'src', 'main.ts');
@@ -173,14 +173,14 @@ describe('the addresses are the texts\'', () => {
     }
   });
 
-  it('no new account can take one, not even one checked with allowServerHandles', async () => {
+  it('no new account can take one, not even one the administrator takes for a workspace that is listed', async () => {
     await start();
     const accounts = world!.hub.context.server!.accounts;
     for (const handle of IMPRINT_ADDRESSES) {
       expect(accounts.handleProblem(handle)).toBe('reserved');
-      expect(accounts.handleProblem(handle, { allowServerHandles: true })).toBe('reserved');
+      expect(accounts.handleProblem(handle, { takeListed: true })).toBe('reserved');
     }
-    const code = accounts.createInvite(null);
+    const code = createInvite(accounts, null);
     for (const handle of IMPRINT_ADDRESSES) {
       const res = await world!.api('POST', `/api/invites/${code}/accept`, { body: { handle, name: 'Someone', password: 'correct horse battery staple' } });
       expect(res.status, handle).toBe(400);

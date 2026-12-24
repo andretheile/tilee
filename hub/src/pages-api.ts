@@ -349,7 +349,7 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!account) return unknownAccount(c);
     const manager = server.handleMisses.named(c.req.param('user') ?? '');
     switch (accounts.addManager(account.id, manager.id, server.maxPageAccounts)) {
-      case 'unknown_user':
+      case 'not_a_person':
         return server.handleMisses.elsewhere(c, manager.handle) ?? apiError(c, 404, 'unknown_user', `there is no person "${manager.handle.slice(0, 40)}" here`);
       case 'too_many':
         return apiError(c, 409, 'too_many_page_accounts', `${manager.handle} manages ${server.maxPageAccounts} page accounts already`);
@@ -363,22 +363,13 @@ export function registerPageRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!account) return unknownAccount(c);
     const handle = normalizeHandle(c.req.param('user') ?? '');
     const manager = idOf(server.db, handle);
-    // The sources this manager made for the account end in the same step.
-    let ended: { id: string; name: string }[] = [];
-    const by = c.get('actor');
-    // Any manager leaves; only the owner
-    // removes another.
-    const result = accounts.removeManager(
-      account.id,
-      manager,
-      (sources) => {
-        ended = sources;
-      },
-      by,
-    );
-    if (result === 'last') return apiError(c, 409, 'last_manager', 'a page account needs at least one manager; add another one first');
-    if (result === 'not_found') return apiError(c, 404, 'unknown_user', `${handle.slice(0, 40)} does not manage this page account`);
-    if (result === 'not_owner') return apiError(c, 403, 'not_owner', NOT_OWNER_MESSAGE);
+    // Any manager leaves; only the owner removes another.
+    const result = accounts.removeManager(account.id, manager, c.get('actor'));
+    if (!result.ok && result.reason === 'last') return apiError(c, 409, 'last_manager', 'a page account needs at least one manager; add another one first');
+    if (!result.ok && result.reason === 'not_found') return apiError(c, 404, 'unknown_user', `${handle.slice(0, 40)} does not manage this page account`);
+    if (!result.ok) return apiError(c, 403, 'not_owner', NOT_OWNER_MESSAGE);
+    // The sources this manager made for the account ended in the same step.
+    const ended = result.value;
     // The streams the removed manager opened for the account end at once.
     ctx.sessionStreams.recheck(manager);
     for (const source of ended) server.publishes.dropSource(source.id);

@@ -221,7 +221,7 @@ describe('an account without a password, where the password is asked again', () 
     const standIn = await setUp();
     await w().person('bert');
     const bert = await w().signedIn('bert');
-    server().identities!.store.add({ userId: idFor('bert'), provider: 'example', issuer: standIn.issuer, subject: 'subject-of-bert' });
+    server().identities!.store.add(idFor('bert'), { provider: 'example', issuer: standIn.issuer, subject: 'subject-of-bert' });
     const started = await startConfirm(bert, 'address');
     expect([started.status, started.body.error.code]).toEqual([409, 'has_password']);
     expect(bert.cookies.has('board_oidc')).toBe(false);
