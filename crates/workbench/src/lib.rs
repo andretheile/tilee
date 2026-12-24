@@ -12,7 +12,7 @@ mod jobs;
 mod kept;
 mod mailbox;
 mod notes;
-mod projects;
+pub mod projects;
 mod queries;
 mod refresh;
 mod reply;
@@ -99,6 +99,12 @@ impl Workbench {
     /// workspace says it, and is believed when an administrator marked it or it runs on its person's own computer.
     pub async fn is_protected(&self, account: &str) -> Answer<bool> {
         self.secrets.is_protected(account).await
+    }
+
+    /// What goes with tiles of others.
+    #[must_use]
+    pub fn projects(&self) -> &Arc<Projects> {
+        &self.projects
     }
 
     /// How much room the files and the database of the account's workspace take. `None` when it never said, as it has no

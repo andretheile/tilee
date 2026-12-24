@@ -2551,6 +2551,7 @@ dependencies = [
  "thiserror",
  "tilee-boards",
  "tilee-channels",
+ "tilee-check",
  "tilee-disk",
  "tilee-kit",
  "tilee-mail",
