@@ -14,14 +14,14 @@
 
 use rusqlite::{OptionalExtension, Row, params};
 use serde::Serialize;
+use tilee_clock::Time;
+use tilee_rules::data_changes::{Detail, changes};
 
-use super::changes::{Detail, changes};
 use super::contents::{Kind, NewContents, Present, Writer, row_bytes};
 use crate::error::Result;
 use crate::file::Unnamed;
 use crate::json::Json;
 use crate::question::Account;
-use crate::time::Time;
 
 /// A person's writes at most this far apart are one change, which lasts at most this long.
 const PAUSE: i64 = 2 * 60_000;

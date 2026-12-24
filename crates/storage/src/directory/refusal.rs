@@ -1,6 +1,5 @@
 use serde::Serialize;
-
-use crate::time::Time;
+use tilee_clock::Time;
 
 /// Why something that was asked for is not done, and nothing was changed. In JSON it is the code that the hub's API
 /// has for it: `{"reason":"no_places_left"}`.

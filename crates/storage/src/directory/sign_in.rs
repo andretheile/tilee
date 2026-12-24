@@ -1,17 +1,20 @@
 //! Who a request comes from: a person's session in a browser, or the token of an account's workspace. Both are
 //! kept, and asked for, by their SHA-256 alone.
 
+use std::time::Duration;
+
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use tilee_clock::Time;
 
 use super::Everyone;
 use super::people::Profile;
 use crate::error::Result;
-use crate::time::{Text, Time};
+use crate::time::Text;
 
 const HOUR: i64 = 60 * 60_000;
 /// A session ends this long after its last use.
-const SESSION: i64 = 30 * 24 * HOUR;
+pub const SESSION: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -122,7 +125,7 @@ impl Everyone<'_> {
                 Ok(Found { last_used: row.get::<_, Text>(0)?.0, acting: row.get(1)?, person: Profile::read(row, 2)?, acting_as })
             })
             .optional()?;
-        Ok(found.filter(|found| found.last_used.0 > self.now.0 - SESSION))
+        Ok(found.filter(|found| found.last_used > self.now - SESSION))
     }
 
     /// Makes a session act for a page account that its person manages, or for the person again. False, and nothing
@@ -141,7 +144,7 @@ impl Everyone<'_> {
 
     /// Deletes the sessions that ended by themselves.
     pub(super) fn forget_sessions(&self) -> Result<()> {
-        self.db.execute("DELETE FROM sessions WHERE last_used_at <= ?", [Text(Time(self.now.0 - SESSION))])?;
+        self.db.execute("DELETE FROM sessions WHERE last_used_at <= ?", [Text(self.now - SESSION)])?;
         Ok(())
     }
 
