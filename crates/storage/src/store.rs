@@ -204,18 +204,17 @@ impl Store {
 
     /// The records of a kind, of all accounts, that are to be looked at by now, the one that waits longest first.
     pub fn due_now<R: Record>(&self) -> Pending<Vec<DueRecord>> {
-        let now = self.clock.now();
-        Pending::of(|done| self.due(R::KIND.to_owned(), now, now, done))
+        self.due_by::<R>(self.clock.now())
+    }
+
+    /// Those that are to be looked at by `until`, which may be later than now.
+    pub fn due_by<R: Record>(&self, until: Time) -> Pending<Vec<DueRecord>> {
+        Pending::of(|done| self.due(R::KIND.to_owned(), until, self.clock.now(), done))
     }
 
     /// The runs that wait or go now, of every account that has any.
     pub fn underway_now(&self) -> Pending<Vec<AccountRuns>> {
         Pending::of(|done| self.underway(self.clock.now(), done))
-    }
-
-    /// Those that are to be looked at ever.
-    pub fn ever_due<R: Record>(&self) -> Pending<Vec<DueRecord>> {
-        Pending::of(|done| self.due(R::KIND.to_owned(), Time(i64::MAX), self.clock.now(), done))
     }
 
     /// Asks one account; `done` gets the answer, on a thread of the store.

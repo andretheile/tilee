@@ -149,10 +149,12 @@ A tool asks the board's own routes, inside the program. So whatever holds there 
 
 | Offers | Hides |
 |---|---|
-| `routes`: Today for the page, an assistant's run, a workspace's scripts and an app; and the rules of what must fit | What is over by the person's own clock, what of several lines is one, and that nobody reads a line of a tile that they see no longer. Which lines go to a phone, when, that each goes once, and how many go in a day |
+| `routes`: Today for the page, an assistant's run, a workspace's scripts and an app; routines; and the rules of what must fit | What is over by the person's own clock, what of several lines is one, and that nobody reads a line of a tile that they see no longer. Which lines go to a phone, when, that each goes once, and how many go in a day. When a routine is due and whose turn it is, why one is skipped, and how often a tile may ask for its own |
 | `zone_changed`: a person's days begin at another time | What goes by their days |
 
 A rule of what must fit ("Every match has four cars") is data that an assistant writes once and the hub checks alone, with neither an agent nor the person's workspace. It is looked at a few seconds after something that it reads was changed, and when a day begins. Which tiles whose rules read is in memory, by tile, so a write to a tile that no rule reads costs one look into a table. The rules read each tile with the right that their person has at that moment. When one can no longer be checked, the person is told, as its silence would read as if all fitted.
+
+A routine is something that the person has their assistant do by itself, at its times or when its tile asks for it. What one does and may do is the person's to say: what an agent makes or changes of it waits for their yes, and anybody may take something away. One run of a routine goes at a time. One that comes due meanwhile waits for its turn, and the chat then has its run as it has any other. The day says to the workspaces when the next one is due, so that one that sleeps is awake by then.
 
 ### Workspaces
 
@@ -162,7 +164,7 @@ A rule of what must fit ("Every match has four cars") is data that an assistant 
 |---|---|
 | `ask`: has a workspace do something, and hears how it went; `ask_for`: a question with an answer of its own form | Which connection it is, that a runner connects anew in the middle of it, how long an answer may take, and what a runner may say |
 | `Trigger`: what is asked, of a kind that the asking area knows | That nothing a trigger carries is kept |
-| `is_there`, `can`, `status` | What is remembered of a workspace, and since when |
+| `is_there`, `can`, `status`; `takes_what_waits`: whether what waits for a workspace is done some time | What is remembered of a workspace, and since when |
 | `keeps_awake`: an area says what an account needs its workspace for, now or soon | Whether a workspace sleeps, and when it is stopped or started for that. No area is asked by its name |
 | `Trigger::wakes`, `wake`, `page`: something needs a workspace that may sleep | That it wakes, who else waits for it, a stop that is taken back, another one that makes room for it on a full machine, and who hears that it did not wake |
 | `Arrived`, `Left`: news that a workspace came or went | That these come in their order, whatever two connections do at the same moment |
