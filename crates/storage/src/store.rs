@@ -25,7 +25,7 @@ use crate::records::Record;
 use crate::shards::{self, Shards};
 use crate::worker::{Reply, Watch};
 
-/// How much is kept, and for how long: what the hub's TypeScript says of it to people too, and so gives.
+/// How much is kept, and for how long.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Options {

@@ -50,7 +50,6 @@ ARG PNPM_VERSION
 RUN npm install --global --no-fund --no-audit "pnpm@${PNPM_VERSION}"
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
-COPY hub/package.json hub/
 COPY shell/package.json shell/
 COPY runner/package.json runner/
 COPY rules/package.json rules/

@@ -1,4 +1,4 @@
-//! What the store promises about an account's records. What the hub keeps in them is tested there (`hub/test/`).
+//! What the store promises about an account's records. What the hub keeps in them is asked from outside (`e2e/api`).
 
 mod support;
 

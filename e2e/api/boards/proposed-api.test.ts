@@ -1,4 +1,4 @@
-// New contents for a tile that wait for the person's yes (proposed-api.ts), refusals first: who may
+// New contents for a tile that wait for the person's yes, refusals first: who may
 // propose, for which tile, who learns of it, that nothing is written before the press, that what the
 // person reads is what taking it over does, and that taking it over is a write like any other. The
 // limits of what is kept are in proposed-kept.test.ts.

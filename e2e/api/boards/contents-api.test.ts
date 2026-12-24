@@ -1,6 +1,6 @@
-// Undo for what is in a tile (contents-api.ts), refusals first: who may read and put back a tile's
+// Undo for what is in a tile, refusals first: who may read and put back a tile's
 // earlier contents, an editor's undo of what their own assistant changed, and that putting back is a
-// write like any other. What is kept, and how long, is in earlier-data.test.ts.
+// write like any other. What is kept, and how long, is tested in crates/storage.
 
 import fs from 'node:fs';
 import path from 'node:path';

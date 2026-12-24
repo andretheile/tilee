@@ -594,7 +594,7 @@ mod tests {
 
     #[test]
     fn a_file_of_the_provisioner_before_this_one_is_read_and_written_as_it_was() {
-        // Written by the one in TypeScript, with everything that it could have in it.
+        // Written by that of version 0.5, with everything that it could have in it.
         let before = include_str!("state/version-5.json");
         let folder = tempfile::tempdir().unwrap();
         State::parse(before).unwrap().write(folder.path(), at(0)).unwrap();

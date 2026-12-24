@@ -1,4 +1,4 @@
-//! What the store promises about the chat. What the hub makes of it is tested there (`hub/test/`).
+//! What the store promises about the chat. What the hub makes of it is asked from outside (`e2e/api/chat`).
 
 mod support;
 

@@ -4,7 +4,7 @@
 // the page, signed-in visitors also what is shared with them and can put a widget on their own
 // board, and the owner looks at it as someone else would ("view as").
 //
-// A page has a policy of its own (static.ts), so every way out of it to the board, or to another
+// A page has a policy of its own, so every way out of it to the board, or to another
 // view, is a full load.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';

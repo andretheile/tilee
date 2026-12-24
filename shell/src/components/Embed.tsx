@@ -1,6 +1,6 @@
 // Embed tiles: a page of another site in a frame. The shell frames it only
 // when the widget's owner allowed its host, and only when this load's policy lists that host (the
-// hub makes the policy per page, static.ts); otherwise the tile says why, and what to do.
+// hub makes the policy per page); otherwise the tile says why, and what to do.
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { EmbedInfo } from '../shared/index.ts';

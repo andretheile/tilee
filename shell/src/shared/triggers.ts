@@ -240,7 +240,7 @@ export type DirectTrigger =
    */
   | { type: 'notes-list'; id: string; set: string | null; theirs: string[] }
   | { type: 'notes-page'; id: string; set: string | null; path: string }
-  /** One page, or those that hold any of `entries`, as somebody else could be shown them (entry-shares.ts). */
+  /** One page, or those that hold any of `entries`, as somebody else could be shown them. */
   | { type: 'notes-entries'; id: string; set: string | null; path?: string; entries?: string[] }
   /** `shown`: what is shown of this set to anybody; the answer says what it was before the change, and is after it. */
   | { type: 'notes-change'; id: string; set: string | null; change: NoteChange; shown?: string[] }
@@ -264,7 +264,7 @@ export type DirectTrigger =
    */
   | { type: 'export'; id: string }
   /**
-   * A file for a tile's own reader (intakes-api.ts): one the hub holds, which the runner fetches as a
+   * A file for a tile's own reader: one the hub holds, which the runner fetches as a
    * chat's attachment, or one that is in the file space already; answered on POST
    * /api/workspace/intakes/:id. `name`: what its script is told the file is called.
    */

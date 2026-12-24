@@ -111,7 +111,7 @@ fn the_key_is_made_once_and_for_the_hub_alone() {
     assert!(open().err().unwrap().to_string().contains("must be a regular file"));
 }
 
-/// A key as the hub's file had it before the hub was written in Rust. With it nobody has to allow notifications
+/// A key as version 0.5 wrote its file. With it nobody has to allow notifications
 /// again. TEST VALUES ONLY, made for this test.
 #[test]
 fn a_key_that_was_there_before_stays_the_same() {

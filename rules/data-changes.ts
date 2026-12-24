@@ -38,7 +38,7 @@ const NOT_IN_A_NAME = new RegExp(`(?:${CONTROL_OR_BIDI.source}|[\\s\\p{Cs}\\ufff
 /**
  * A text as a name in a summary; '' when nothing of it can be shown. Names are text that somebody typed,
  * or a stranger's, from a script: this is one line, cut, without control or direction characters.
- * docs/test-vectors/names.json has the cases that the store in Rust is held to as well.
+ * docs/test-vectors/names.json has the cases that the hub is held to as well.
  */
 export function shortName(text: string): string {
   // Of a very long text only its beginning is looked at.

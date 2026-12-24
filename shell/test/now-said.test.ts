@@ -1,4 +1,4 @@
-// What may be said in Today, held to the cases the hub in Rust is held to (docs/test-vectors/today.json).
+// What may be said in Today, held to the cases the hub is held to (docs/test-vectors/today.json).
 
 import fs from 'node:fs';
 import { expect, it } from 'vitest';

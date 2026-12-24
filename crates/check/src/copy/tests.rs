@@ -78,7 +78,7 @@ fn a_tile_without_a_title_is_called_by_its_name() {
     assert_eq!((&*copy.title, &*copy.description, wrong(&copy)), ("counter", "", vec!["widget.json widget_json".to_owned()]));
 }
 
-/// The old hub reckoned these hashes. They are kept with what people offered.
+/// Version 0.5 reckoned these hashes. They are kept with what people offered.
 #[test]
 fn the_hash_is_of_all_that_is_shown() {
     let copy = with_manifest(json!({}));

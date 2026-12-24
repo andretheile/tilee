@@ -274,8 +274,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn takes_the_passwords_that_the_old_server_kept() {
-        // Made by `hashPassword` of hub/src/secrets.ts.
+    fn takes_the_passwords_that_earlier_versions_kept() {
+        // Made by version 0.5.
         let plain = "scrypt$32768$8$1$JFzbwTBpr4VEi3K5q7wtEQ$6-OwvFC6Ni4W5WPiPnd50d6Ih-k14P8vYVrSgeExuZW68N04jwN4sODGYaGrcEK2meDPgS0yEDRue3p3fOJJ6g";
         let accents = "scrypt$32768$8$1$QoB-H98EzlfQf5M4IoaaOw$ZehxwaHKsxFZATnVseezlrAEpATs2Ia4DDz6svse59PVspSVSWExsODcP1mxhDrmZu8y5gna6jAP50A5ZFWq8g";
         assert!(is_of("correct horse battery", plain) && !is_of("correct horse batterz", plain));

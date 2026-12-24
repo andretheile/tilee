@@ -112,7 +112,7 @@
 //     { "type": "connect-start", "connect", "widget" }. A link that is not https or has a user name
 //     or password in it is answered 403 link_not_allowed, the hub sends connect-cancel and ends the
 //     connection; "note" (300), "label" (120) and "message" (500) are cut, not refused; the code's
-//     body has at most 4 KB (crates/workbench, connects.ts). Steps
+//     body has at most 4 KB (crates/workbench). Steps
 //     arrive at POST /api/workspace/connects/:connect/steps: { "step": "link", "url", "note" },
 //     { "step": "need-code", "publicKey", "label" }, { "step": "done", "ok", "message" }, and go to the
 //     shell as `connect` { "connect", "widget", "step", ...fields }. The code is POST /api/connects/
@@ -126,7 +126,7 @@
 //   - Page arrangement: PUT /api/layout (session) also takes { "page": { "pinned" } },
 //     or { "page": null } to drop it, and sends { "type": "board-edit", "page": ... }.
 
-// How long an agent is available, as crates/chat/src/agents and agents-api.ts do it:
+// How long an agent is available, as crates/chat/src/agents does it:
 //   - Triggers: { "type": "access-set", "agent", "staySignedIn", "signedInUntil" } ("always" with null:
 //     no limit; hours with a time: a sign-in that ends then; hours with null: nothing is counted),
 //     { "type": "pause", "agent", "until" }, { "type": "resume", "agent" }. Sent only while the
@@ -190,8 +190,8 @@
 //     the number, "separation" carries it as "separationRev", and another number reads "unconfirmed".
 //     The page's GET /api/agents/:agent/check (and its "unseen") is not in this mock.
 
-// The database, the file space and jobs of a workspace, the runner-facing side, as the hub (hub/src)
-// has them:
+// The database, the file space and jobs of a workspace, the runner-facing side, as the hub has
+// them:
 //   - The four triggers db-query, db-info, job-start and job-stop are never answered with POST
 //     /api/workspace/triggers/:id/result. Each one's id is a UUID and is the query's or the job's
 //     own id (job-stop carries the id of the job it stops).
@@ -2351,7 +2351,7 @@ export class MockHub {
       return true;
     }
     if (path === '/api/workspace/projects/state' && method === 'PUT') {
-      // With each project's contract, as the hub takes it (projects-api.ts).
+      // With each project's contract, as the hub takes it.
       const body = (await this.body(req, 512 * 1024)) as { projects?: unknown[] };
       // As the hub: a state is kept only for a project of the record.
       const named = new Set(user.projects.record.map((p) => p.name));
@@ -2652,7 +2652,7 @@ export class MockHub {
     return true;
   }
 
-  /** The runner's uploads of the workspace's sites, with the workspace token (sites-api.ts). */
+  /** The runner's uploads of the workspace's sites, with the workspace token. */
   private async routeSites(req: http.IncomingMessage, res: http.ServerResponse, method: string, path: string, user: UserState, who: Who): Promise<boolean> {
     if (this.opts.mode !== 'server') return false;
     if (path === '/api/workspace/sites' && method === 'GET') {
@@ -3583,7 +3583,7 @@ export class MockHub {
   private async routeSecretsConnectPush(req: http.IncomingMessage, res: http.ServerResponse, method: string, path: string, url: URL, user: UserState, who: Who): Promise<boolean> {
     let m: RegExpExecArray | null;
 
-    // ---- secrets (as crates/workbench/src/secrets and secret-reports.ts have it)
+    // ---- secrets (as crates/workbench/src/secrets has it)
     if (path === '/api/workspace/secrets' && method === 'PUT') {
       const body = (await this.body(req, 64 * 1024)) as Record<string, unknown>;
       const list = body?.secrets;
@@ -3675,7 +3675,7 @@ export class MockHub {
       return true;
     }
 
-    // ---- connecting a service (as crates/workbench and connects.ts have it)
+    // ---- connecting a service (as crates/workbench has it)
     if ((m = /^\/api\/widgets\/([^/]+)\/connect$/.exec(path)) && method === 'POST') {
       this.requireSession(who.via);
       const widget = decodeURIComponent(m[1] ?? '');

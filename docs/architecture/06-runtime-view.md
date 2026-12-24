@@ -1,6 +1,6 @@
 # 6. Runtime view
 
-Nine scenes that show how the parts work together. They hold for the old hub and the new one alike, except for the first, whose inner steps are those of the new one.
+Nine scenes that show how the parts work together.
 
 1. [Somebody changes a tile](#1-somebody-changes-a-tile)
 2. [A message to the builder, and to the assistant](#2-a-message-to-the-builder-and-to-the-assistant)

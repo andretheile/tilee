@@ -200,7 +200,7 @@ describe('bin/board notes and rules/note-pages.ts', () => {
     }
   });
 
-  it('are held to the cases of the server in Rust', () => {
+  it('are held to the cases of the server', () => {
     interface PageCase {
       file: string;
       page: boolean;

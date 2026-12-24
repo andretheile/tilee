@@ -1,5 +1,5 @@
 //! What the store promises about its files, its threads and the passes over every account. What its
-//! questions answer is tested through the hub (`hub/test/`), which asks them.
+//! questions answer is tested where they are written, and through the hub from outside (`e2e/api`).
 
 mod support;
 

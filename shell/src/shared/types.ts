@@ -1783,12 +1783,12 @@ export interface BoardResponse {
   pages?: boolean;
   /** Server mode: there, and true, where the server proposes tiles to the gallery through its account there (compose.gallery.yaml). */
   galleryProposals?: true;
-  /** Server mode, while the person's Telegram is paired: the tiles whose lines also go to the phone (line-tells.ts). */
+  /** Server mode, while the person's Telegram is paired: the tiles whose lines also go to the phone. */
   phone?: PhoneState;
   /**
    * Server mode, on the owner's own working board only (a session's, never a view of others or the
    * published one): the order the arranging routine sent for today, while its day is today in the
-   * account's time zone (arranged.ts). Entries it leaves out follow in the person's own order.
+   * account's time zone. Entries it leaves out follow in the person's own order.
    */
   arranged?: ArrangedShown;
 }
@@ -2184,7 +2184,7 @@ export interface OnboardingResponse {
 
 /**
  * The agents /welcome offers: those with a guided sign-in, in the page's
- * order. e2e/api/chat checks them against the vendors' sign-in hosts (logins.ts).
+ * order. e2e/api/chat checks them against the vendors' sign-in hosts.
  */
 export const ONBOARDING_AGENTS: readonly AgentName[] = ['claude', 'codex', 'copilot', 'antigravity', 'grok'];
 
@@ -4551,7 +4551,7 @@ export interface Routine {
   /** Channels a builder asked to tell its result on, waiting for the user's answer. */
   wantsTell: ChannelName[];
   /**
-   * It arranges the person's board for the day (arranged.ts): its runs are told how, and may send the
+   * It arranges the person's board for the day: its runs are told how, and may send the
    * day's order. At most one routine of a person; only the user marks it, with a session.
    */
   arranges: boolean;
@@ -4938,7 +4938,7 @@ export type NoticeFacts =
 
 export type NoticeKind = NoticeFacts['kind'];
 
-/** The kinds of the group Waiting (notices.ts lists each only there) that a person's devices are told of (device-waits.ts): all but `shown-notes` and `tile-offer`, which can wait until they look. */
+/** The kinds of the group Waiting (each is listed only there) that a person's devices are told of: all but `shown-notes` and `tile-offer`, which can wait until they look. */
 export const NOTICE_WAITING_KINDS = ['routine-proposed', 'routine-wants', 'job-request', 'project-request', 'setting-proposal', 'table-grant', 'tile-run', 'proposed-data', 'signin', 'terms', 'address', 'ask', 'ask-prepared'] as const satisfies readonly NoticeKind[];
 type WaitingNoticeKind = (typeof NOTICE_WAITING_KINDS)[number];
 /** An entry of the group Waiting. */
@@ -6070,7 +6070,7 @@ export function publishedFromOf(raw: unknown): PublishedFrom | null {
 
 /**
  * The ways the hub reaches a person outside the board: Telegram (one bot for the server), mail, and
- * notifications on the person's own devices (web push, devices.ts).
+ * notifications on the person's own devices (web push).
  */
 export const CHANNEL_NAMES = ['telegram', 'mail', 'device'] as const;
 export type ChannelName = (typeof CHANNEL_NAMES)[number];
@@ -6244,7 +6244,7 @@ export interface GivenFilesResponse {
 // --- Apps with access (server mode, MCP) -------------------------------------------------------
 
 /**
- * What a person may let an app of their own have (mcp-api.ts, oauth-api.ts): reading the board,
+ * What a person may let an app of their own have: reading the board,
  * changing it, and messaging their assistant.
  */
 export const APP_SCOPES = ['board:read', 'board:write', 'board:assistant'] as const;

@@ -341,7 +341,7 @@ export class World {
   }
 }
 
-/** A line of the log without its time and level, which only the server in Rust writes. */
+/** A line of the log without its time and level. */
 function plainLine(line: string): string {
   return line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z (?:info|warn) +/, '');
 }

@@ -1,6 +1,6 @@
 // A stand-in for the gallery's host (GitHub's REST API), started by the tests themselves on
 // 127.0.0.1: one repository in memory, with its branches, commits, trees and pull requests, one App
-// installed on it, and the calls the hub makes (gallery-host.ts), a branch's removal among them,
+// installed on it, and the calls the hub makes, a branch's removal among them,
 // answered as GitHub answers them. The App's JWTs are checked as GitHub checks them, with the public key of the pair the test made: the
 // signature (RS256), `iss` the App's id, `iat` not ahead, `exp` at most ten minutes after `iat` and
 // not past. Installation tokens are given for an hour (`tokenLifeMs`) and taken for every other call. Every request is kept with

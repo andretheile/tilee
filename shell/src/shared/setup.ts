@@ -3,7 +3,7 @@
 // widget.json names at most six steps in order, each with an id, a title in the tile's own words, and
 // what it does: `connect` (the tile's connect script), `job:<name>` (a job the same widget.json
 // declares), `secret:<NAME>` (a secret it declares, which the person enters) or `settings` (the
-// settings of the project the widget names, which the person sets). The hub's check (validate.ts)
+// settings of the project the widget names, which the person sets). The hub's check
 // and bin/board's check say the same of a step that is not one.
 //
 // Which steps are done comes from the tile's own data, the key `setup`: an object from a step's id to

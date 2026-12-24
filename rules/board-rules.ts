@@ -6,7 +6,7 @@
 // One text that the hub and the runner both import (the workspace package @tilee/rules);
 // runner/test/shared-rules.test.ts holds the runner's use of it together. It imports only the kinds of
 // tiles beside it, so that Node runs it as it is in the hub's image and in a workspace's. The page reads
-// the board's model from it too (through hub/src/shared), so it uses nothing that only Node has.
+// the board's model from it too (through shell/src/shared), so it uses nothing that only Node has.
 
 import { hasOwnPage } from './tile-kinds.ts';
 

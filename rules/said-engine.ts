@@ -1,7 +1,7 @@
 // How a sentence for a person is made from its code: the English text with its values in their
 // places, and beside it the code with its values (a `said`), from which the page makes its own
 // sentence in its language (shell/src/i18n/said.ts). The hub and the runner both make their sentences
-// so; each keeps its own codes and their English (crates/rules/src/said/hub.rs HUB_SAID, runner/src/said.ts
+// so; each keeps its own codes and their English (crates/rules/src/said/hub.rs, runner/src/said.ts
 // RUNNER_SAID).
 
 /** A sentence as a code and its named values. */

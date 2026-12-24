@@ -332,11 +332,11 @@ pub const HUB: Table = crate::table! {
     "workspace.request_failed": "Your workspace couldn't be made, so your board stays as it was. You can ask for one again, or run it on your own computer, in Settings, Workspace.",
     "workspace.request_expired": "Your workspace couldn't be made within a day, so your board stays as it was. You can ask for one again, or run it on your own computer, in Settings, Workspace.",
 
-    // --- Check (checks.ts) --------------------------------------------------------------------------
+    // --- Check --------------------------------------------------------------------------
     // What the hub keeps in place of a step's `expected` or `got` that looks like a login or an address.
     "check.removed": "something that looked like a login or an address; the hub did not keep it",
 
-    // --- The library: why a copy cannot be offered (library-check.ts) --------------------------------
+    // --- The library: why a copy cannot be offered --------------------------------
     "library.problem.not_allowed": "Only index.html, widget.json, example.json, scripts named refresh.*, connect.* or job.* and playbook.md may be in an offer.",
     "library.problem.folder": "An offer holds files only, no folders.",
     "library.problem.too_large": "This file is larger than 256 KB.",
@@ -376,7 +376,7 @@ pub const HUB: Table = crate::table! {
     "library.problem.control_characters.title": "The title has a control character or one that changes the direction of text.",
     "library.problem.control_characters.description": "The description has a control character or one that changes the direction of text.",
     "library.problem.too_costly": "This copy and your data of the tile could not be compared in the time a check may take. Make the copy or the data smaller.",
-    // A tile's cover (cover-check.ts): warnings, which stop nothing.
+    // A tile's cover: warnings, which stop nothing.
     "library.warning.cover_field": "{element} is outside t-detail, so it shows at rest too. At rest a tile shows only what matters most: fields and forms belong in the opened tile, in an element with the class t-detail.",
     "library.warning.cover_size": "The default size {w}x{h} is larger than 4x4. At rest a tile shows only what matters most: 3x2 for a figure, 3x3 for a short list, a chart at most 6x4.",
     // An idea from a gallery, and the repository's check of one.

@@ -2,8 +2,7 @@
 //!
 //! It is the hub itself (`crates/hub`), many of them in one program, with what a real one has not: a clock that is set, rounds
 //! that are made when they are asked for, shorter waits and smaller limits, and addresses in the network that stand for
-//! others. `e2e/api/support/trial.ts` declares what it answers on its socket, and `hub/trial/main.ts` answers the same for
-//! the hub in TypeScript. No image has it.
+//! others. `e2e/api/support/trial.ts` declares what it answers on its socket. No image has it.
 //!
 //! It ends when its standard input does. Without a socket it answers one question from there (`question.rs`).
 

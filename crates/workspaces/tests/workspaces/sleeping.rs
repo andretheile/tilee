@@ -575,7 +575,7 @@ async fn a_machine_that_does_not_start_it() {
 
 #[tokio::test]
 async fn a_restart_ends_nothing_that_goes_on() {
-    // It wakes: its runner comes to the new hub.
+    // It wakes: its runner comes to the hub that started.
     let mut place = Place::asleep().await;
     place.looks_in("anna").await;
     let start = place.is_to_start("anna").await;

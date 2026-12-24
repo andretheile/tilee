@@ -1,4 +1,4 @@
-// A person's own scripts on the page, without an AI (scripts-api.ts): the hub hands one to the workspace
+// A person's own scripts on the page, without an AI: the hub hands one to the workspace
 // and keeps nothing of it, shows the one that is there, and takes it from the person alone. What a
 // script printed reaches its owner's page and nobody else, whatever is shared.
 
