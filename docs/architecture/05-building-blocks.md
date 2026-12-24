@@ -383,7 +383,7 @@ flowchart TB
 - **An account belongs to one of at most four threads.** Everything about it is done there, one after the other, so no two changes of it ever meet. A file that takes long holds up only the accounts of its thread.
 - **The directory has one thread and one file**, because much of it changes for several accounts at once: who there is, who is signed in, who shares what with whom.
 - **A question comes as a function** and not as a message with a name. So an area keeps its SQL to itself, and storage does not grow with every area.
-- **At most 1,000 files are open**, and fewer where the machine lets the hub open few. The one used longest ago is closed first. To open one costs more than most questions to it, so that a hub with more accounts at work than files open spends half of its time on that.
+- **At most 256 files are open.** The one used longest ago is closed first.
 - **Old goes by itself.** Of a conversation the newest 500 messages stay, and what a tile held before for 30 days; each has a budget, and what is over it goes, the oldest first, without making a write fail.
 
 What is in which file is in [chapter 8](08-concepts.md#where-the-data-is).

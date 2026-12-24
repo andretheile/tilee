@@ -2170,7 +2170,6 @@ dependencies = [
  "anyhow",
  "aws-lc-rs",
  "base64 0.22.1",
- "rustix",
  "socket2",
  "tempfile",
  "tilee-clock",
