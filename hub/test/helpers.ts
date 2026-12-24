@@ -109,7 +109,7 @@ export function testConfig(workspaceDir: string, dataDir: string, ports = { port
     shellSourceDir: path.join(dataDir, 'no-shell'),
     dev: false,
     explore: false,
-    // The tests of pages need them; the hub's own default is off (pages-off.test.ts).
+    // The tests of pages need them; the hub's own default is off (e2e/api/sharing/pages-off.test.ts).
     pages: true,
     maxPageAccounts: 5,
     dataLimitBytes: 200 * 1024 * 1024,
