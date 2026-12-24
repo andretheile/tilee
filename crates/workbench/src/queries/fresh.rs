@@ -37,7 +37,7 @@ impl Fresh {
         let mut memory = self.memory();
         memory.drop_oldest(|_, at| at.0 <= now.0 - FRESH);
         let held = memory.accounts.get(account)?.get(question)?;
-        Some(Given { rows: Arc::clone(&held.rows), as_of: held.as_of, stale: false })
+        Some(Given { rows: Arc::clone(&held.rows), as_of: held.as_of, stale: Some(false) })
     }
 
     pub fn put(&self, account: &Arc<str>, question: &Arc<str>, given: &Given) {
@@ -92,7 +92,7 @@ mod tests {
 
     fn given(at: i64, letters: usize) -> Given {
         let rows = format!(r#"{{"columns":[{{"name":"a","type":"text"}}],"rows":[["{}"]],"more":false}}"#, "x".repeat(letters));
-        Given { rows: Arc::new(serde_json::from_str(&rows).unwrap()), as_of: Time(at), stale: false }
+        Given { rows: Arc::new(serde_json::from_str(&rows).unwrap()), as_of: Time(at), stale: Some(false) }
     }
 
     impl Fresh {

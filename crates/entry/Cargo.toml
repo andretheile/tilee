@@ -15,10 +15,12 @@ rusqlite.workspace = true
 scrypt.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tilee-boards.workspace = true
 tilee-kit.workspace = true
 tilee-mail.workspace = true
 tilee-rules.workspace = true
 tilee-storage.workspace = true
+tilee-workspaces.workspace = true
 tokio = { workspace = true, features = ["rt", "sync"] }
 
 [dev-dependencies]

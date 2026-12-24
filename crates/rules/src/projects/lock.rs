@@ -78,7 +78,7 @@ impl fmt::Display for PackageName {
 }
 
 /// A package and its exact version, as a lock names them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Locked {
     pub name: PackageName,
     pub version: String,
@@ -111,7 +111,7 @@ pub enum NoLock {
 }
 
 /// What changes from one lock to another.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Changes {
     pub added: Vec<Locked>,
     pub removed: Vec<Locked>,
@@ -119,7 +119,7 @@ pub struct Changes {
 }
 
 /// A package that another version takes the place of.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Moved {
     pub name: PackageName,
     pub from: String,

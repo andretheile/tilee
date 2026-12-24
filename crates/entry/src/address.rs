@@ -13,11 +13,11 @@ use tilee_kit::clients::Client;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Answer, Asks, Password, Place, Refusal, Routes, Sent, Who};
 use tilee_rules::email::EmailAddress;
-use tilee_rules::mails::{Mail, Purpose};
+use tilee_rules::mails::Mail;
 use tilee_storage::{NewAddress, Refusal as Refused};
 
-use crate::codes::{Claim, Codes, Holder, Shown, Whose, no_challenge};
-use crate::entry::{Entry, FromOutside, Person, address_of, language_of};
+use crate::codes::{Claim, Codes, Holder, Shown, Wants, Whose, no_challenge};
+use crate::entry::{Entry, FromOutside, Person, address_of, language_of, not_signed_in};
 
 const BODY: usize = 16 * 1024;
 
@@ -57,8 +57,8 @@ impl Addresses {
                 return Err(Refusal::conflict("same_address", "this is your address already"));
             }
             let language = language.map_or_else(|| entry.language(everyone, &person.id), |language| Ok(Some(language)))?.unwrap_or_default();
-            let whose = everyone.account(&person.id)?.map(|account| Whose { person: person.id, handle: account.handle });
-            Ok(Claim { purpose: Purpose::Address, address, language, whose })
+            let handle = everyone.account(&person.id)?.ok_or_else(not_signed_in)?.handle;
+            Ok(Claim { wants: Wants::Address(Whose { person: person.id, handle }), address, language })
         });
         let Shown { address, expires_at, resend_at, sends_left, .. } = shown.await?;
         let started = json!({ "address": address, "expiresAt": expires_at, "resendAt": resend_at, "sendsLeft": sends_left });

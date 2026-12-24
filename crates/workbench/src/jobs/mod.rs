@@ -57,6 +57,7 @@ impl Jobs {
             let this = weak.upgrade();
             async move { if let Some(this) = this { this.ends_lost().await } else { Ok(()) } }
         });
+        crate::keeps_awake::<run::Kept>(kit, workspaces, "a job runs");
         this
     }
 
