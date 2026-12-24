@@ -66,8 +66,9 @@ impl Hub {
         let net = Net::new(Parts::default()).unwrap();
         let post = Post::open(&kit, &env, &net).unwrap();
         let channels = Channels::open(&kit, &env, &net, &post).unwrap();
-        let boards = Boards::new(&kit, &env, &Workspaces::new(&kit, &env, &post).unwrap()).unwrap();
-        let day = Day::new(&kit, &channels, &boards, &Chat::new(&kit));
+        let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
+        let boards = Boards::new(&kit, &env, &workspaces).unwrap();
+        let day = Day::new(&kit, &channels, &boards, &Chat::new(&kit, &workspaces, &boards, &channels));
         let router = boards.routes().and(channels.routes()).and(day.routes()).and(tokens()).serve(&kit);
         Self { kit, clock, log, router, _data: data }
     }

@@ -25,6 +25,7 @@ tilee-workbench.workspace = true
 [dev-dependencies]
 http-body-util.workspace = true
 tempfile.workspace = true
+tilee-channels.workspace = true
 tilee-mail.workspace = true
 tilee-net.workspace = true
 tilee-workspaces.workspace = true
