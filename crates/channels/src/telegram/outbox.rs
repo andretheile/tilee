@@ -247,12 +247,16 @@ impl Telegram {
     async fn give(&self, going: &Going, ready: &Ready, topic: Option<i64>, heading: Option<&str>) -> Went {
         let give = async |topic: Option<i64>| {
             let (place, text) = (Place { chat: going.chat, topic }, &going.text[..]);
-            match ready {
-                Ready::Text if going.is_told => self.bot.say(place, Words::Markdown { heading: heading.filter(|_| topic.is_none()), text }).await,
-                Ready::Text => self.bot.say(place, Words::Plain(text)).await,
-                Ready::Question(question) => self.bot.say(place, question.words()).await,
-                Ready::File(GivenFile { name, kind, bytes, still }) => self.bot.give(place, OurFile { name, kind, bytes, still: *still }).await,
+            let words = match ready {
+                Ready::Text if going.is_told => Words::Markdown { heading: heading.filter(|_| topic.is_none()), text },
+                Ready::Text => Words::Plain(text),
+                Ready::Question(question) => question.words(),
+                Ready::File(GivenFile { name, kind, bytes, still }) => return self.bot.give(place, OurFile { name, kind, bytes, still: *still }).await,
+            };
+            if let Some(refusal) = self.bot.say(place, words).await? {
+                self.shared.kit.log.warn("telegram.entities-refused", &[("account", &format_args!("@{}", going.account)), ("reason", &refusal)]);
             }
+            Ok(())
         };
         let given = match give(topic).await {
             // The person deleted it. The chat about the tile gets another one, and this goes into the chat itself.

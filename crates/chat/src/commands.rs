@@ -1,7 +1,7 @@
 //! The commands that the hub answers itself, in place of an agent. Anything else that begins with a slash goes to the agent.
 
 use serde_json::{Value, json};
-use tilee_kit::{Answer, Own};
+use tilee_kit::{Answer, Own, Refusal};
 use tilee_rules::agents::Agent;
 use tilee_rules::internet::Level;
 use tilee_rules::said::Sentence;
@@ -54,6 +54,10 @@ impl Command {
             _ => return None,
         };
         Some(Self { what, argument: trim(argument).to_owned() })
+    }
+
+    pub fn takes_no_files() -> Refusal {
+        Refusal::invalid("command_with_attachments", "a command of the board takes no files; send the files in a message of their own")
     }
 
     fn wanted(&self) -> Wanted<'_> {

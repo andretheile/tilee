@@ -8,6 +8,7 @@ use futures_util::FutureExt as _;
 use futures_util::future::{BoxFuture, Shared};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde_json::{Map, Value};
 use tilee_log::Log;
 use tilee_rules::said::{Said, Sentence};
 use tokio::task::JoinSet;
@@ -27,25 +28,39 @@ pub struct Answer {
     message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     message_said: Option<Said>,
+    /// What was asked for, or came of it.
+    #[serde(flatten)]
+    with: Map<String, Value>,
 }
 
 impl Answer {
     pub fn yes() -> Self {
-        Self { ok: true, message: String::new(), message_said: None }
+        Self::new(true, String::new(), None)
+    }
+
+    fn new(ok: bool, message: String, message_said: Option<Said>) -> Self {
+        Self { ok, message, message_said, with: Map::new() }
+    }
+
+    /// The same with one thing more in it.
+    #[must_use]
+    pub fn with(mut self, name: &str, value: impl Serialize) -> Self {
+        self.with.insert(name.to_owned(), serde_json::to_value(value).unwrap_or_default());
+        self
     }
 
     /// It is done, and there is something that the person may want to know.
     pub fn yes_with(Sentence { text, said }: Sentence) -> Self {
-        Self { ok: true, message: text, message_said: said }
+        Self::new(true, text, said)
     }
 
     pub fn no(Sentence { text, said }: Sentence) -> Self {
-        Self { ok: false, message: text, message_said: said }
+        Self::new(false, text, said)
     }
 
     /// It could not be done, for a reason that nobody foresaw a sentence for.
     pub fn failed(why: String) -> Self {
-        Self { ok: false, message: why, message_said: None }
+        Self::new(false, why, None)
     }
 }
 
@@ -54,25 +69,44 @@ pub async fn aside(work: impl FnOnce() -> Answer + Send + 'static) -> Answer {
     tokio::task::spawn_blocking(work).await.unwrap_or_else(|error| Answer::failed(error.to_string()))
 }
 
-type Carry = Box<dyn Fn(Trigger) -> BoxFuture<'static, Answer> + Send + Sync>;
-
 /// What the runner does for each kind of trigger. Every part of the runner adds its own.
 #[derive(Default)]
-pub struct Kinds(HashMap<&'static str, Carry>);
+pub struct Kinds(HashMap<&'static str, Kind>);
+
+struct Kind {
+    carry_out: Box<dyn Fn(Trigger) -> BoxFuture<'static, Answer> + Send + Sync>,
+    /// Carrying it out tells the hub what came of it, at a path of its own.
+    answers_itself: bool,
+}
 
 impl Kinds {
     /// What a trigger of this kind carries is read as `T`.
     pub fn add<T: DeserializeOwned, F: Future<Output = Answer> + Send + 'static>(&mut self, kind: &'static str, run: impl Fn(T) -> F + Send + Sync + 'static) {
-        let carry = move |trigger: Trigger| match trigger.read() {
-            Ok(carried) => run(carried).boxed(),
-            Err(error) => std::future::ready(Answer::failed(format!("the hub asked for {kind:?} with something that the runner cannot read: {error}"))).boxed(),
+        self.insert(kind, false, move |_, carried| run(carried));
+    }
+
+    /// The same for one whose `run` tells the hub itself what came of it, by the trigger's id. What it returns is for the
+    /// log.
+    pub fn add_answering<T: DeserializeOwned, F: Future<Output = Answer> + Send + 'static>(&mut self, kind: &'static str, run: impl Fn(Id, T) -> F + Send + Sync + 'static) {
+        self.insert(kind, true, run);
+    }
+
+    fn insert<T: DeserializeOwned, F: Future<Output = Answer> + Send + 'static>(
+        &mut self,
+        kind: &'static str,
+        answers_itself: bool,
+        run: impl Fn(Id, T) -> F + Send + Sync + 'static,
+    ) {
+        let carry_out = move |trigger: Trigger| match (trigger.id.clone(), trigger.read()) {
+            (id, Ok(carried)) => run(id, carried).boxed(),
+            (_, Err(error)) => std::future::ready(Answer::failed(format!("the hub asked for {kind:?} with something that the runner cannot read: {error}"))).boxed(),
         };
-        self.0.insert(kind, Box::new(carry));
+        self.0.insert(kind, Kind { carry_out: Box::new(carry_out), answers_itself });
     }
 
     fn carry_out(&self, trigger: Trigger) -> BoxFuture<'static, Answer> {
         match self.0.get(trigger.kind.as_str()) {
-            Some(carry) => carry(trigger),
+            Some(kind) => (kind.carry_out)(trigger),
             // A newer hub's.
             None => std::future::ready(Answer::failed(format!("unknown trigger type {:?}", trigger.kind))).boxed(),
         }
@@ -110,8 +144,12 @@ impl Triggers {
             answer
         });
         let (hub, log) = (self.hub.clone(), self.log.clone());
+        let answers_itself = self.kinds.0.get(name.0.as_str()).is_some_and(|kind| kind.answers_itself);
         self.going.spawn(async move {
             let (answer, id) = (answer.await, name.1);
+            if answers_itself {
+                return;
+            }
             let path = format!("/api/workspace/triggers/{id}/result");
             if let Err(failure) = ANSWERING.with(|| hub.post(&path, &answer), |_, _| {}).await {
                 log.warn("trigger.answer-failed", &[("id", &id), ("error", &failure)]);
@@ -161,18 +199,24 @@ mod tests {
                 Answer::failed(format!("{}", counted.fetch_add(by, Ordering::SeqCst) + by))
             }
         });
+        kinds.add_answering("export", |_, _: serde::de::IgnoredAny| std::future::ready(Answer::yes()));
+        kinds.add("take", |_: serde::de::IgnoredAny| std::future::ready(Answer::yes().with("widget", "clock-2")));
         let mut triggers = Triggers::new(kinds, hub, Log::new(Box::new(drop)));
         let mut ask = |trigger: Value| triggers.take(serde_json::from_value(trigger).unwrap());
         ask(json!({ "id": "a", "type": "count", "by": 2 }));
         ask(json!({ "id": "a", "type": "count", "by": 2 }));
         ask(json!({ "id": "a", "type": "later" }));
         ask(json!({ "id": "b", "type": "count" }));
+        ask(json!({ "id": "c", "type": "export" }));
+        ask(json!({ "id": "d", "type": "take" }));
         while triggers.going.join_next().await.is_some() {}
         assert_eq!(count.load(Ordering::SeqCst), 2);
         let mut answers: Vec<_> = web.asked().iter().map(|asked| (asked.path.clone(), String::from_utf8(asked.body.clone()).unwrap())).collect();
         answers.sort();
         let to = |id: &str, message: &str| (format!("/api/workspace/triggers/{id}/result"), json!({ "ok": false, "message": message }).to_string());
         let unreadable = "the hub asked for \"count\" with something that the runner cannot read: missing field `by`";
+        let taken = answers.pop().unwrap();
+        assert_eq!(taken, ("/api/workspace/triggers/d/result".into(), json!({ "ok": true, "message": "", "widget": "clock-2" }).to_string()));
         assert_eq!(answers, [to("a", "2"), to("a", "2"), to("a", "unknown trigger type \"later\""), to("b", unreadable)]);
     }
 }

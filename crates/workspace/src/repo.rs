@@ -18,6 +18,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value, json};
 use tilee_rules::text::is_hidden;
 
+use crate::find::{self, Found, Type};
 use crate::folder::{Entry, Folder, Kind, OpenFile, Writing};
 use crate::memory::{self, Kept, MEMORY, Notes, Owners, Settled};
 use crate::refusal::{About as _, Refusal, Result};
@@ -73,6 +74,8 @@ pub enum Op {
     Stat { path: String },
     /// What is in a folder ([`List`]).
     List { path: String },
+    /// What is at paths of the form that [`crate::find`] knows, at most so much of each ([`FoundAll`]).
+    Find { paths: Vec<String>, most: usize },
     /// Puts a file in its place; folders that are missing on the way are made.
     Write {
         path: String,
@@ -117,26 +120,6 @@ pub enum Read {
     Other,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Type {
-    File,
-    Dir,
-    Link,
-    Other,
-}
-
-impl From<Kind> for Type {
-    fn from(kind: Kind) -> Self {
-        match kind {
-            Kind::File => Self::File,
-            Kind::Folder => Self::Dir,
-            Kind::Link => Self::Link,
-            Kind::Other => Self::Other,
-        }
-    }
-}
-
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Look {
@@ -169,6 +152,11 @@ pub struct List {
 pub struct Named {
     pub name: String,
     pub r#type: Type,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct FoundAll {
+    pub found: Vec<Found>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -279,6 +267,7 @@ impl Repo {
             Op::Read { path, max } => answer(serde_json::to_value(self.read(&path, max.unwrap_or(MAX_READ).min(MAX_READ)).about(&path)?)),
             Op::Stat { path } => answer(serde_json::to_value(self.stat(&path).about(&path)?)),
             Op::List { path } => answer(serde_json::to_value(self.list(&path).about(&path)?)),
+            Op::Find { paths, most } => answer(serde_json::to_value(FoundAll { found: find::in_folder(&self.root, &paths, most)? })),
             Op::Notes { path, files, each, bytes, depth } => answer(serde_json::to_value(self.notes(&path, Room { files, each, bytes, depth }).about(&path)?)),
             Op::Stray { paths, into, name, folder } => answer(serde_json::to_value(self.stray(&paths, &into, &name, folder.as_deref()).about(&into)?)),
             Op::Memory { group, notes } => answer(serde_json::to_value(self.memory(group, &notes)?)),

@@ -72,7 +72,7 @@ async fn receive(State(chat): State<Chat>, caller: Caller, headers: HeaderMap, s
 
     let most = usize::try_from(chat.files.most).unwrap_or(usize::MAX);
     let not_whole = |refusal: Refusal| match refusal.code() {
-        "payload_too_large" => Refusal::new(StatusCode::PAYLOAD_TOO_LARGE, "too_large", format!("a file may have at most {} MB", most >> 20)),
+        "payload_too_large" => chat.files.too_large(),
         "invalid_body" => Refusal::invalid("upload_incomplete", "the file did not arrive whole; attach it again"),
         _ => refusal,
     };

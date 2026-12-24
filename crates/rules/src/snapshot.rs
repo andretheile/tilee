@@ -12,6 +12,12 @@ use crate::taken;
 pub const FILE_MAX_BYTES: usize = 1024 * 1024;
 /// Of a board's files together.
 pub const MAX_BYTES: usize = 8 * 1024 * 1024;
+/// Those in its folders among them. A board with more is not laid out.
+pub const TILES_MAX: usize = 200;
+/// So many things that are wrong with a board go with it.
+pub const PROBLEMS_MAX: usize = 50;
+/// So many files that a workspace did not take of a board that the hub handed over are named, each with why.
+pub const NOT_TAKEN_MAX: usize = 500;
 
 /// A file of a board, by its path in a workspace; in the order in which they are sent.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

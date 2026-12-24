@@ -6,8 +6,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { codeOf } from '../support/asks-world.ts';
 import { boardOf, publish } from '../support/board.ts';
-import { newSource, offer, Receiving, type Sent } from '../support/from-others.ts';
+import { newSource, Receiving, type Sent } from '../support/from-others.ts';
 import { take } from '../support/hub-board.ts';
+import { Library, tally } from '../support/library.ts';
 import { CHORES, filesOf, Knowing, PLAIN } from '../support/people-world.ts';
 import { boardWith } from '../support/shares.ts';
 import { createWorld, type World } from '../support/world.ts';
@@ -45,7 +46,7 @@ const ENDED = [false, 'share.people_ended_page'];
 describe('whose page it is', () => {
   it('is whoever offered it when it was taken from the library, whatever the page says; and unknown when nobody took it', async () => {
     await world.addUser('mallory', 'Mallory Real');
-    const entry = await offer(world, 'mallory', 'chores', CHORES);
+    const { id: entry } = await new Library(world).offer('mallory', 'chores', tally({}, CHORES));
     const sent = await (await Receiving.of(world, 'alice')).take(entry, 'chores');
     await arrives(sent);
     // The page says of itself that it is a friend's, and a copy of it says that it came from elsewhere.

@@ -50,18 +50,21 @@ pub fn run() -> ExitCode {
 }
 
 async fn until_an_end(settings: &Settings, users: Users, log: &Log) -> ExitCode {
+    let stop = async {
+        let signal = told_to_stop().await;
+        log.info("runner.stopped", &[("signal", &signal)]);
+    };
     tokio::select! {
-        signal = told_to_stop() => {
-            log.info("runner.stopped", &[("signal", &signal)]);
-            ExitCode::SUCCESS
-        }
+        ended = workspace::run(settings, users.clone(), log, stop) => match ended {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                log.warn("runner.start-failed", &[("error", &error)]);
+                ExitCode::FAILURE
+            }
+        },
         // Nothing in the container can start the service again.
         service = users.gone() => {
             log.warn("exec.service-gone", &[("service", &service), ("effect", &"the runner stops, and the container restarts")]);
-            ExitCode::FAILURE
-        }
-        Err(error) = workspace::run(settings, users.clone(), log) => {
-            log.warn("runner.start-failed", &[("error", &error)]);
             ExitCode::FAILURE
         }
     }

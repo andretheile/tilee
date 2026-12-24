@@ -13,7 +13,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::hash::sha256;
+use crate::hash::{Sha256, sha256};
 use crate::json::{self, whole};
 use crate::manifest::Kind;
 use crate::secrets::is_variable;
@@ -141,7 +141,7 @@ impl Tile {
 
     /// The hash of the files. The record of where a tile came from, `from` in its manifest, holds the hash itself
     /// and so does not count: a tile whose hash is the one in its record is as it was taken.
-    pub fn hash(&self) -> String {
+    pub fn hash(&self) -> Sha256 {
         let mut all = Vec::new();
         for File { path, content } in &self.files {
             let bare = if path == MANIFEST { without_from(content) } else { None };
@@ -149,7 +149,7 @@ impl Tile {
             all.extend_from_slice(format!("{path}\0{}\0", text.len()).as_bytes());
             all.extend_from_slice(text.as_bytes());
         }
-        sha256(all)
+        Sha256::of(all)
     }
 
     /// What an update compares: of the tile as it is, and of the version it would get.
@@ -159,7 +159,7 @@ impl Tile {
         let jobs = manifest.get("jobs").and_then(Value::as_object).into_iter().flat_map(|jobs| jobs.values());
         let secrets = parts.chain(jobs).filter_map(|part| part.get("secrets")?.as_array()).flatten().filter_map(Value::as_str).filter(|name| is_variable(name));
         Facts {
-            hash: self.hash(),
+            hash: self.hash().into(),
             page: self.text(PAGE).map(sha256),
             scripts: self.scripts().map(|file| (file.path.clone(), sha256(&file.content))).collect(),
             secrets: secrets.map(str::to_owned).collect(),
@@ -468,7 +468,7 @@ mod tests {
     #[test]
     fn the_hash_is_of_the_taken_files_without_the_record() {
         let tile = files(json!({ "dataVersion": 2 }), &[("refresh.mjs", "x")]);
-        let hash = |files: &[File]| Tile::of_folder(files.to_vec()).hash();
+        let hash = |files: &[File]| Tile::of_folder(files.to_vec()).hash().to_string();
         let mut recorded =
             files(json!({ "dataVersion": 2, "from": { "entry": "le_aaaaaaaaaaaa", "version": 1, "by": "Alice Example" } }), &[("refresh.mjs", "x"), ("notes.md", "mine")]);
         recorded.reverse();

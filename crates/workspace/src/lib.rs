@@ -11,6 +11,7 @@ mod agents;
 mod database;
 pub mod exec;
 mod fenced;
+pub mod find;
 mod folder;
 mod follow;
 mod home;

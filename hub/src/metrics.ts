@@ -37,7 +37,7 @@ const FILE_ANSWERS = ['served', 'not_valid', 'not_found', 'too_many'] as const;
 
 /**
  * Every label the exposition has, with every value it can take: fixed lists, never input
- * (hub/test/metrics.test.ts fails on a label or a value that is not here).
+ * (e2e/api/operator/monitoring.test.ts knows them too).
  */
 export const LABEL_VALUES: Readonly<Record<string, readonly string[]>> = {
   bus: SSE_BUSES,
