@@ -102,7 +102,7 @@ flowchart TB
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** secrets and connectors |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
-| **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine. **There so far:** whether one is there, what is asked of its runner and what comes back |
+| **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine. **There so far:** whether one is there, what is asked of its runner and what comes back, and making one on the server's machines |
 | **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries |
 | **scripts** | The scripts that tiles load from the two code hosts, which the hub fetches once, keeps and serves itself. **There** |
 
@@ -122,7 +122,7 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 
 ### Workspaces
 
-**Begun.** `crates/workspaces` is the hub's side of the workspaces. A workspace's runner connects to the hub, never the other way round, and the hub asks on that connection.
+**Begun.** `crates/workspaces` is the hub's side of the workspaces. A workspace's runner connects to the hub, never the other way round, and the hub asks on that connection. The provisioners of the server's machines connect the same way, on a socket of their own that no network reaches.
 
 | Offers | Hides |
 |---|---|
@@ -130,7 +130,14 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | `Trigger`: what is asked, of a kind that the asking area knows | That nothing a trigger carries is kept |
 | `is_there`, `can`, `status` | What is remembered of a workspace, and since when |
 | `Arrived`, `Left`: news that a workspace came or went | That these come in their order, whatever two connections do at the same moment |
+| `make`, `setup`, `SetupChanged`: has the server make a workspace, and says where that is | Jobs, provisioners and machines: which machine has room, what is tried once more, what a restart left half done, and the token that each try brings |
+| `MovedToHub`: news that somebody who waited for a workspace gets none | How long they wait, and what is taken back |
+| `believed_since`, `Trusted`: whether a workspace is believed when it says that it runs with separate users | Who says so, and that this begins anew with each token |
+| `listen`: lets the provisioners of the server's machines in | The socket, what a provisioner may say, and which of an operator's commands a machine's scripts may use |
+| `commands`: what an operator does about workspaces on the server itself | That the running hub is another process, and notices it |
 | `Lines`: the same connections for another kind of runner, such as a connector | |
+
+A job for a machine is a row in the database and nothing else: one function looks at all of them and does whatever is due, after everything that happens and every few seconds. So it makes no difference whether the hub was restarted meanwhile.
 
 ### Kit
 

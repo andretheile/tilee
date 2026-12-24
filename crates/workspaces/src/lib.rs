@@ -18,11 +18,17 @@
 
 mod answers;
 mod commands;
+mod holds;
+mod jobs;
 mod lines;
+mod machines;
+mod socket;
 mod stand;
+mod tokens;
 mod trigger;
 
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, OnceLock};
 
 use axum::Json;
 use axum::extract::{Path, State};
@@ -31,12 +37,21 @@ use axum::routing::{get, post};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tilee_kit::live::{Event, Stream, Topic};
+use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, By, Caller, Everyone, Kit, Refusal, Routes, Sent, Time, Token, Who, secrets};
+use tilee_mail::Post;
 use tilee_rules::abilities::{Abilities, Ability};
+use tilee_storage::{Back, Profile, WorkspaceMode};
+
+use jobs::Jobs;
+use tokens::Tokens;
 
 pub use commands::commands;
+pub use jobs::{Setup, SetupState};
 pub use lines::{Heard, How, Lines};
+pub use socket::Printed;
 pub use stand::Status;
+pub use tokens::Trusted;
 pub use trigger::{Asked, Outcome, Trigger, Unanswered};
 
 /// News: the account's workspace connected. What it has to know at every connection can be sent to it now.
@@ -59,16 +74,40 @@ pub struct Paired {
     pub account: Arc<str>,
 }
 
+/// News: what [`Workspaces::setup`] says of the account may be something else now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SetupChanged {
+    pub account: Arc<str>,
+}
+
+/// News: the account has no workspace any more, or gets none after all, and its board is on the hub again.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MovedToHub {
+    pub account: Arc<str>,
+    pub back: Back,
+}
+
 /// The workspaces of all accounts. Clones are the same ones.
 #[derive(Clone)]
 pub struct Workspaces {
     kit: Arc<Kit>,
     lines: Lines,
+    /// The server's own machines, if it has any to make workspaces on.
+    machines: Option<Machines>,
+}
+
+#[derive(Clone)]
+struct Machines {
+    jobs: Jobs,
+    socket: PathBuf,
 }
 
 impl Workspaces {
-    #[must_use]
-    pub fn new(kit: &Arc<Kit>) -> Self {
+    pub fn new(kit: &Arc<Kit>, env: &Env, post: &Post) -> Result<Self, Wrong> {
+        let socket = if kit.settings.is_local() { None } else { socket::place(env)? };
+        // The lines tell the jobs who came, and the jobs end lines.
+        let hears_who_came: Arc<OnceLock<Jobs>> = Arc::default();
+        let jobs = Arc::clone(&hears_who_came);
         let tells = Arc::downgrade(kit);
         let lines = Lines::new(kit, "runners-seen", move |everyone, heard| {
             let first = stand::seen(everyone, heard.account)?;
@@ -79,6 +118,9 @@ impl Workspaces {
                 How::Came | How::Again => true,
                 How::Left => false,
             };
+            if let Some(jobs) = jobs.get().filter(|_| online) {
+                jobs.runner_came(everyone, &account)?;
+            }
             let status = (heard.how != How::Again).then(|| Status::of(everyone, &account, online)).transpose()?;
             everyone.after(move || {
                 if let Some(status) = status {
@@ -88,7 +130,23 @@ impl Workspaces {
             });
             Ok(())
         });
-        Self { kit: Arc::clone(kit), lines }
+        let machines = socket.map(|socket| {
+            let jobs = Jobs::new(kit, &lines, &Tokens::new(kit, &lines), post);
+            Machines { jobs: hears_who_came.get_or_init(|| jobs).clone(), socket }
+        });
+        Ok(Self { kit: Arc::clone(kit), lines, machines })
+    }
+
+    /// Has the provisioners of the server's machines reach the hub, if it has machines. `commands` is an administrator's
+    /// command, of which the scripts on such a machine may use a few, for the workspaces that are there.
+    pub async fn listen<F>(&self, commands: impl Fn(Vec<String>) -> F + Send + Sync + 'static) -> Result<(), Wrong>
+    where
+        F: Future<Output = Printed> + Send + 'static,
+    {
+        match &self.machines {
+            Some(Machines { jobs, socket }) => socket::serve(socket, &self.kit, jobs, commands).await,
+            None => Ok(()),
+        }
     }
 
     /// Has the account's workspace do something: 409 `workspace_offline` when it is not there. The answer is there once it
@@ -127,11 +185,27 @@ impl Workspaces {
         Status::of(everyone, account, self.is_there(account))
     }
 
-    /// Since when it is believed when the account's workspace itself says that it runs with separate users: always, once an
-    /// administrator marked it; since its token was made, for one on its person's own computer; `None` for any other, as an
-    /// agent there could say it.
+    /// Has the server make a workspace for the account, whose board is to be in one that the server makes. It is told about
+    /// with [`SetupChanged`], and in the end with [`Arrived`]. Without machines, an administrator makes it by hand.
+    pub fn make(&self, everyone: &Everyone<'_>, account: &Profile) -> Answer<()> {
+        self.machines.as_ref().map_or(Ok(()), |machines| machines.jobs.make(everyone, account))
+    }
+
+    /// Where the workspace of an account is on its way, from nothing to one that is ready.
+    pub fn setup(&self, everyone: &Everyone<'_>, account: &Profile) -> Answer<Setup> {
+        if let Some(setup) = self.machines.as_ref().map(|machines| machines.jobs.setup(everyone, account)).transpose()?.flatten() {
+            return Ok(setup);
+        }
+        // Its board is on the hub, or somebody made one by hand.
+        let is_ready = account.workspace_mode == WorkspaceMode::Hub || self.is_there(&account.id) || stand::last_seen(everyone, &account.id)?.is_some();
+        Ok(if is_ready { SetupState::Ready.since(None) } else { SetupState::None.since(Some(account.created_at.parse().map_err(Refusal::broken)?)) })
+    }
+
+    /// Since when it is believed when the account's workspace itself says that it runs with separate users: since it has the
+    /// token that it has now. `None` for a workspace that is not believed at all, as an agent there could say it: one that is
+    /// neither on its person's own computer nor marked by whoever made it. [`Trusted`] tells when this may have changed.
     pub fn believed_since(everyone: &Everyone<'_>, account: &str) -> Answer<Option<Time>> {
-        stand::believed_since(everyone, account)
+        tokens::believed_since(everyone, account)
     }
 
     /// What the runners ask for, and the tokens they do it with. A hub without accounts has no workspaces.

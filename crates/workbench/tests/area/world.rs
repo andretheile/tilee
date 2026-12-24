@@ -13,6 +13,8 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tilee_kit::settings::Env;
 use tilee_kit::{Answer, Clock, Confirmed, Kit, Log, Refusal, Tuning, secrets};
+use tilee_mail::Post;
+use tilee_net::{Net, Parts};
 use tilee_rules::Language;
 use tilee_rules::said::Sentence;
 use tilee_workbench::{Later, Others, Place, Refresh, RunsAt, Tile, Tiles, View, Workbench};
@@ -131,7 +133,8 @@ impl World {
         });
         let boards = Arc::new(Boards::default());
         let others: Arc<dyn Others> = Arc::clone(&boards) as _;
-        let workspaces = Workspaces::new(&kit);
+        let post = Post::open(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
+        let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let workbench = Workbench::new(&kit, &workspaces, &others);
         let router = workspaces.routes().and(workbench.routes()).serve(&kit);
         let world = Self { kit, workbench, boards, router, _data: data };
