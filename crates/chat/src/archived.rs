@@ -92,7 +92,7 @@ impl TryFrom<Map<String, Value>> for Line {
     type Error = String;
 
     fn try_from(given: Map<String, Value>) -> Result<Self, String> {
-        let line = Self(serde_json::from_value(Value::Object(given.clone())).map_err(|error| error.to_string())?);
+        let line = Self(serde_path_to_error::deserialize(Value::Object(given.clone())).map_err(|error| error.to_string())?);
         let known = json!(line);
         // What stands for nothing is written no longer.
         let is_there = |value: &Value| !value.is_null() && value.as_array().is_none_or(|all| !all.is_empty());

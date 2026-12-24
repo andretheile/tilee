@@ -24,7 +24,7 @@ tilee-events.workspace = true
 tilee-history = { path = "../history" }
 tilee-search.workspace = true
 tilee-servers.workspace = true
-tilee-sites = { path = "../sites" }
+tilee-sites.workspace = true
 tilee-storage.workspace = true
 tilee-views = { path = "../views" }
 tilee-zip.workspace = true

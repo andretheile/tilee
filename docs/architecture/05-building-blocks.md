@@ -95,10 +95,10 @@ flowchart TB
 | Area | What it is for |
 |---|---|
 | **apps** | The AI apps of other makers that a person let use their board: how one is let in, and the tools it then calls |
-| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators. **There so far:** signing in by password or passkey, a new password with a code by mail or a link, a person's e-mail address |
+| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators. **There so far:** signing in by password or passkey, a new password with a code by mail or a link, a person's e-mail address, making an account with an invitation or on an open server, and the administrators' invitations |
 | **day** | Today, routines, and the rules of what must fit. **There so far:** Today with its entries, the assistant's note and the lines that tiles say, which a person finishes or puts off there or has on their phone, and the rules of what must fit |
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, questions, what others share with somebody, and what they changed since somebody looked |
-| **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites. **There so far:** the documents of tiles, the scripts they load, and the picture behind a board |
+| **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites. **There so far:** the documents of tiles, the scripts they load, the picture behind a board, and sites |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, and the check of a tile before others get it |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, chats about a tile, what a run is told, which agent answers and for how long it may, signing in to one, whether it is kept from its own login, models and internet, files, playbooks, and the hub's own commands in the chat |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** refreshing tiles, secrets and connectors, the queries of tiles, and jobs |
@@ -129,9 +129,12 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | Offers | Hides |
 |---|---|
 | `serve`: everything at the tiles' origin, with what other areas have there | What a browser may do with an answer, whoever gives it: a refusal, or an answer that forgot to say it, has the sandbox of a tile. Nothing is opened as a page of its own |
-| `routes`: what a person asks for at the page's origin | How the picture behind a board is checked, kept and shown to those who see the board |
+| `routes`: what a person and their workspace ask for at the page's origin | How the picture behind a board is checked, kept and shown to those who see the board. How a site comes in whole, that a new version takes the place of the old one in one step, and how much there may be of them |
+| `is_host_of_a_site`: whether a name is the host of a site | Which site an operator gave a host of its own (`commands`), and that such a host has this site and nothing else |
 
 What it does by itself: a tile's document is made from the board as it stands for the one who looks, in the look of the place where it is shown, and a browser that has it already is only told so. Whoever asks too often waits, by account or, for strangers, by where they come from.
+
+A **site** is a folder of files that a workspace publishes, with a page of its own for a beginning. Its owner sees it on their board at an address made for them. Everybody sees it for as long as a tile on its owner's page shows it, which is asked at every request. It runs in a sandbox without an origin, under a host of its own too, so that it reaches neither the page nor another site. How its files are kept is in `crates/sites`, which the old hub uses as well.
 
 ### Apps
 
@@ -241,8 +244,8 @@ What a run changed in tiles, and what it proposed for them, stands under its ans
 | `playbook_came`, `playbook_of`, `asks_ideas`, `ideas_changed`: the playbooks that come with an idea of the gallery | What their person said to one, which are off, and that one goes off when its idea is gone or hidden |
 | `asks_offered`: where the gallery says whether a tile is in it | Which tiles the builder changed, and how many of them an answer names |
 | `was_led_here`: whether somebody who came to the tiles' origin was sent there by a check | Which checks go, and what each found |
-| `asks_routines`, `asks_settled`: where a later area says how a routine stands, and what came of questions to others | What an agent was told already, how much of it there is room for, and that nobody hears what another tile's routine wrote |
-| `Ended`: news that a run is over, with its answer or why there is none | What its agent said on the way, and what is told a person of a run that was not started as they chose |
+| `asks_routines`, `asks_settled`: where a later area says how a routine stands and on which ways it tells its person what came of it, and what came of questions to others | What an agent was told already, how much of it there is room for, and that nobody hears what another tile's routine wrote |
+| `Ended`: news that a run is over, with its answer or why there is none, and on which ways its person was told | What its agent said on the way, and what is told a person of a run that was not started as they chose |
 | `SignedIn`, `Wrote`: news that an agent is signed in, and that a person wrote to one | |
 | `commands`: how an account's agents stand, for the scripts of whoever runs the server | |
 | `archive`: what an account's archive has of the chat and of its agents | What of a message only this server knows, that an agent's session goes with its login alone, and what an agent may reach in a copy |
@@ -372,7 +375,7 @@ flowchart LR
     Script -->|"bin/board"| Runner
 ```
 
-**Runner. Begun:** its way to the hub, the repository and the secrets are there; the board, agents, scripts and jobs come next. `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in that agent's adapter alone. It has the workspace's token and passes it to nobody.
+**Runner. Begun:** its way to the hub, the repository, the secrets and the board are there; scripts, agents and jobs come next. `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in that agent's adapter alone. It has the workspace's token and passes it to nobody.
 
 | Part of the runner | What it is for | What it hides |
 |---|---|---|
@@ -380,6 +383,7 @@ flowchart LR
 | **triggers** | What the hub asks for. Each part of the runner says which kinds it answers | That each is done once, however often it arrives, and that the answer gets there |
 | **reports** | What the hub keeps a copy of. A part of the runner says that its own has changed | When it goes up and in which order, what the hub has already, what is sent again |
 | **repo** | The repository: what is in it, commits, the agents' tools, a board that comes from the hub | That everything there is done as the user whose it is, and that nothing in it can have git start a program |
+| **board** | What the hub shows is what the repository holds: the draft, the published board, sites, history and the tiles for elsewhere. Carries out each change the page asks for, and answers with a sentence once the page can see it | When something changed and what of it goes up, that an edit of the page waits a minute for the next one, that a change is one commit or none, that nothing with a secret's value in it leaves |
 | **secrets** | The keys and tokens of tiles' scripts | How the page seals a value, and where it is kept |
 | **users** | Starting a program as another user | The services |
 

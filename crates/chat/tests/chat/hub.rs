@@ -1,6 +1,7 @@
 //! A hub that has the chat and the workspaces, and Anna, who uses it.
 
 use std::collections::HashMap;
+use std::fs;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -20,6 +21,7 @@ use tilee_kit::settings::Env;
 use tilee_kit::{Answer, Clock, Kit, Log, Own, Record, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
+use tilee_stand_ins::TelegramStandIn;
 use tilee_storage::Outcome;
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
@@ -29,6 +31,8 @@ use tower_service::Service as _;
 pub const PAGE: &str = "https://tilee.example";
 pub const TILES: &str = "https://tiles.example";
 pub const NOW: &str = "2026-12-24T08:00:00.000Z";
+/// Anna's chat with the bot.
+pub const PHONE: i64 = 4001;
 
 pub struct Hub {
     pub kit: Arc<Kit>,
@@ -96,10 +100,27 @@ impl Hub {
 
     /// The same with its own waits, in milliseconds.
     pub async fn with_waits(waits: &[(&str, u64)]) -> Self {
-        let hub = Self::on(Arc::new(tempfile::tempdir().unwrap()), waits);
+        let hub = Self::on(Arc::new(tempfile::tempdir().unwrap()), waits, &[]);
+        hub.people().await;
+        hub
+    }
+
+    /// The same with a bot in Telegram, with which Anna has the chat [`PHONE`].
+    pub async fn with_bot() -> (Self, TelegramStandIn) {
+        let (data, telegram) = (Arc::new(tempfile::tempdir().unwrap()), TelegramStandIn::start().await);
+        let token = data.path().join("token");
+        fs::write(&token, telegram.token()).unwrap();
+        let hub = Self::on(data, &[], &[("TELEGRAM_TOKEN_FILE", token.to_str().unwrap()), ("TELEGRAM_API_URL", &telegram.url())]);
+        hub.people().await;
+        let has = format!("INSERT INTO channel_links (user_id, channel, chat_id, assistant, since) VALUES ('anna', 'telegram', '{PHONE}', 1, '{NOW}')");
+        hub.kit.change_all(move |everyone| Ok(everyone.db().execute(&has, [])?)).await.unwrap();
+        (hub, telegram)
+    }
+
+    async fn people(&self) {
         let session = secrets::hash("annas");
         let [annas, clubs] = ["bw_anna", "bw_club"].map(secrets::hash);
-        let made = hub.kit.change_all(move |everyone| {
+        let made = self.kit.change_all(move |everyone| {
             everyone.db().execute_batch(&format!(
                 "INSERT INTO users (id, handle, name, password, created_at, kind) VALUES
                    ('anna', 'anna', 'Anna', '', '{NOW}', 'person'), ('ben', 'ben', 'Ben', '', '{NOW}', 'person'),
@@ -112,10 +133,9 @@ impl Hub {
         });
         made.await.unwrap();
         for account in ["anna", "club"] {
-            hub.has(account, Agents(json!({ "agents": { "claude": { "installed": true, "signedIn": true } }, "at": NOW }))).await;
-            hub.has(account, Chosen(json!({ "agent": "claude", "by": "user" }))).await;
+            self.has(account, Agents(json!({ "agents": { "claude": { "installed": true, "signedIn": true } }, "at": NOW }))).await;
+            self.has(account, Chosen(json!({ "agent": "claude", "by": "user" }))).await;
         }
-        hub
     }
 
     /// A hub whose assistant answers something in the chat about the tile `busy`, so that all else waits for its turn.
@@ -131,11 +151,12 @@ impl Hub {
     /// Another hub on what is stored, as after a new start. This one ends.
     pub async fn again(self) -> Self {
         self.kit.close().await;
-        Self::on(self.data, &[])
+        Self::on(self.data, &[], &[])
     }
 
-    fn on(data: Arc<TempDir>, waits: &[(&str, u64)]) -> Self {
-        let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("WIDGET_ORIGIN", TILES)].into_iter().collect();
+    fn on(data: Arc<TempDir>, waits: &[(&str, u64)], more: &[(&str, &str)]) -> Self {
+        let env: Env =
+            [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("WIDGET_ORIGIN", TILES)].into_iter().chain(more.iter().copied()).collect();
         let clock = Clock::new();
         clock.set(Some(NOW.parse().unwrap()));
         let log = Arc::new(Mutex::new(Vec::new()));

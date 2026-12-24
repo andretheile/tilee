@@ -255,6 +255,8 @@ export class TelegramStandIn {
         return json(400, { ok: false, error_code: 400, description: 'Bad Request: invalid JSON' });
       }
     }
+    // Telegram takes the number of a chat as a number and as text.
+    if (typeof body.chat_id === 'number') body.chat_id = String(body.chat_id);
     const seen: Seen = { method, at: Date.now(), body };
     this.seen.push(seen);
     if (call[1] !== this.token) return json(401, { ok: false, error_code: 401, description: 'Unauthorized' });
@@ -294,6 +296,7 @@ export class TelegramStandIn {
             const wake = () => {
               clearTimeout(timer);
               this.#waiting.delete(wake);
+              req.socket.off('close', wake);
               resolve();
             };
             const timer = setTimeout(wake, timeout);

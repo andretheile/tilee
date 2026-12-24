@@ -22,6 +22,7 @@ use serde_json::{Map, Value};
 use tilee_storage::{Account, Everyone, Own, Time};
 
 use crate::secrets::{Key, random, random_secret};
+use crate::sent::what_is_wrong;
 use crate::{Answer, Refusal};
 
 /// Fields of the file that an area has.
@@ -90,7 +91,7 @@ pub struct With {
 }
 
 /// The secret of a public link or of a push address: `null` in an archive that anybody can read who has the file.
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(try_from = "Option<String>")]
 pub struct Secret(Option<String>);
 
@@ -341,7 +342,7 @@ impl<T: Archived> Fields for Of<T> {
             let (name, value) = file.remove_entry(*name).ok_or_else(|| format!("it has no \"{name}\""))?;
             own.insert(name, value);
         }
-        let read: T = serde_json::from_value(Value::Object(own)).map_err(|error| format!("{}: {error}", T::FIELDS.join(", ")))?;
+        let read: T = serde_path_to_error::deserialize(Value::Object(own)).map_err(what_is_wrong)?;
         read.is_right()?;
         Ok(Arc::new(Self(read)))
     }

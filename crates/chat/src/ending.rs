@@ -164,6 +164,7 @@ impl Chat {
         let messages = told.messages;
         self.say(own, Some(&kept), &messages)?;
         self.show_run(own, &kept.run)?;
+        let told_on = self.tells_end(own, &kept.run, text.as_deref(), why.as_deref())?;
 
         let run = kept.run.clone();
         let took = run.started_at.map_or(0, |began| (own.now().0 - began.0).max(0));
@@ -173,7 +174,7 @@ impl Chat {
             let cause = if run.origin == Origin::Routine { "routine" } else { "chat" };
             // To the nearest second.
             chat.kit.happened("run.ended", [("account", json!(*account)), ("cause", json!(cause)), ("outcome", json!(run.status)), ("seconds", json!((took + 500) / 1000))]);
-            chat.kit.tell(&Ended { account: Arc::clone(&account), run, answer: text, failure: why });
+            chat.kit.tell(&Ended { account: Arc::clone(&account), run, answer: text, failure: why, told_on });
             if had_gone {
                 let (kit, next) = (Arc::clone(&chat.kit), chat);
                 kit.work.begin(async move { next.go_on(&account).await });

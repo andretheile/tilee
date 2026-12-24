@@ -254,11 +254,12 @@ impl Everyone<'_> {
         })
     }
 
-    pub(super) fn builder_for_new(&self) -> Result<bool> {
+    /// Whether a new person may use the builder.
+    pub fn builder_for_new(&self) -> Result<bool> {
         Ok(self.db.prepare_cached("SELECT new_builder_off = 0 FROM hub_settings WHERE id = 1")?.query_one([], |row| row.get(0)).optional()?.unwrap_or(true))
     }
 
-    fn set_builder_for_new(&self, on: bool) -> Result<()> {
+    pub fn set_builder_for_new(&self, on: bool) -> Result<()> {
         self.db.execute("UPDATE hub_settings SET new_builder_off = ? WHERE id = 1", [!on])?;
         Ok(())
     }

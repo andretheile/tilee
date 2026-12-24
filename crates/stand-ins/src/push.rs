@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use aws_lc_rs::aead::{AES_128_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
 use aws_lc_rs::agreement::{ECDH_P256, PrivateKey, UnparsedPublicKey, agree};
@@ -109,12 +108,13 @@ impl PushStandIn {
         self.answers.lock().unwrap_or_else(PoisonError::into_inner).insert(format!("/{}", device.name), Answer { status, retry_after });
     }
 
-    /// What it took for a device, in order, once each request proved to come from the hub at `origin`.
+    /// What it took for a device, in order, once each request proved to be for this service and from the hub at `origin`.
     pub fn taken_for(&self, device: &Device, origin: &str) -> Vec<Asked> {
         let path = format!("/{}", device.name);
         let taken: Vec<_> = self.web.asked().into_iter().filter(|asked| asked.path == path).collect();
         for asked in &taken {
-            prove(asked.header("authorization").unwrap(), origin);
+            let claims = prove(asked.header("authorization").unwrap());
+            assert_eq!((claims["aud"].as_str(), claims["sub"].as_str()), (Some(&format!("https://{HOST}")[..]), Some(origin)));
         }
         taken
     }
@@ -124,9 +124,13 @@ impl PushStandIn {
     }
 }
 
-/// Checks a token as a push service does (RFC 8292): signed with the key it names, for this service, for a day
-/// at most, and with somebody to turn to.
-fn prove(authorization: &str, origin: &str) {
+/// Until when the token of a request is good, in seconds since 1970.
+pub fn good_until(asked: &Asked) -> u64 {
+    prove(asked.header("authorization").unwrap())["exp"].as_u64().unwrap()
+}
+
+/// What a token claims, once it proved to be signed with the key that it names (RFC 8292).
+fn prove(authorization: &str) -> serde_json::Value {
     let (token, key) = authorization.strip_prefix("vapid t=").unwrap().split_once(", k=").unwrap();
     let (said, signature) = token.rsplit_once('.').unwrap();
     let bytes = |text: &str| URL_SAFE_NO_PAD.decode(text).unwrap();
@@ -134,9 +138,5 @@ fn prove(authorization: &str, origin: &str) {
     let (head, claims) = said.split_once('.').unwrap();
     let head = String::from_utf8(bytes(head)).unwrap();
     assert!(head.contains(r#""alg":"ES256""#) && head.contains(r#""typ":"JWT""#), "{head}");
-    let claims: serde_json::Value = serde_json::from_slice(&bytes(claims)).unwrap();
-    assert_eq!((claims["aud"].as_str(), claims["sub"].as_str()), (Some(&format!("https://{HOST}")[..]), Some(origin)));
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
-    let ends = claims["exp"].as_u64().unwrap();
-    assert!(ends > now && ends <= now + 24 * 60 * 60);
+    serde_json::from_slice(&bytes(claims)).unwrap()
 }

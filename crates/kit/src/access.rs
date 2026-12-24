@@ -53,6 +53,9 @@ impl Who {
     /// The same, for a source, whose token is taken on no other route.
     pub const SOURCE: Self = Self(1 << 9 | Self::STRANGE_SERVICE.0);
 
+    /// A person who runs the server ([`Caller::runs_server`]).
+    pub const OPERATOR: Self = Self(1 << 10 | Self::PERSON.0);
+
     const LIMITED: Self = Self(1 << 7);
 
     /// Whether it has all of `other`.
@@ -295,9 +298,10 @@ impl Gate {
         let of = Arc::clone(&session);
         let Some(found) = self.kit.look_at_all(move |everyone| Ok(everyone.signed_in(&of)?)).await? else { return Ok(nobody) };
         let cookie = found.renewed.then(|| self.kit.session.keep(secret));
+        let runs_server = self.kit.settings.is_run_by(&found.person.handle);
         let person: Arc<str> = found.person.id.into();
         let account = found.acting_as.map_or_else(|| Arc::clone(&person), |page| page.id.into());
-        Ok(Admitted { by: Some(Caller::signed_in(account, person, session)), cookie })
+        Ok(Admitted { by: Some(Caller::signed_in(account, person, session, runs_server)), cookie })
     }
 
     fn judge(&self, caller: Option<&Caller>, request: &Parts) -> Answer<()> {
@@ -316,6 +320,9 @@ impl Gate {
         };
         let (may, scope) = match &caller.by {
             By::Local => return Ok(()),
+            By::Session { .. } if who.has(Who::OPERATOR) && !caller.runs_server() => {
+                return Err(Refusal::forbidden("not_admin", "only the administrators of this server may do this"));
+            }
             By::Session { .. } => (who.has(Who::PERSON), None),
             By::Workspace { .. } => (who.has(Who::WORKSPACE), who.has(Who::PERSON).then_some("a workspace token may only use the data, check and workspace paths")),
             By::Connector { .. } => (who.has(Who::CONNECTOR), Some(FOR_CONNECTORS)),

@@ -193,11 +193,7 @@ impl Publishing {
     }
 
     async fn replaces_its_own_site(&self, source: &Source, name: &TileName) -> Answer<()> {
-        /// The part of a site's index that says whose it is.
-        #[derive(Deserialize)]
-        struct Index {
-            manifest: Manifest,
-        }
+        /// The part of it that says whose a site is.
         #[derive(Deserialize)]
         struct Manifest {
             from: Option<PublishedFrom>,
@@ -208,7 +204,7 @@ impl Publishing {
             for view in ["draft", "published"] {
                 let there = sites.index(&Site { account: &source.account, view, name: &name }).map_err(broken)?;
                 let Some(there) = there else { continue };
-                if !is_from(serde_json::from_str::<Index>(&there)?.manifest.from.as_ref(), &source) {
+                if !is_from(serde_json::from_str::<Manifest>(there.manifest.get())?.from.as_ref(), &source) {
                     return Err(not_yours());
                 }
                 is_new = false;

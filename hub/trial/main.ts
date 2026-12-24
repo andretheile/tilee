@@ -12,7 +12,7 @@ import https from 'node:https';
 import { syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
 import { asleep, moveClock } from './clock.ts';
-import type { AdminRun, NewPerson, Reach, Round, TrialSettings, WorkspaceMode } from '../../e2e/api/support/trial.ts';
+import type { AdminRun, NewPerson, Round, TrialSettings, WorkspaceMode } from '../../e2e/api/support/trial.ts';
 
 // Before the hub is loaded: its passwords cost no work, since every test makes people, and its requests to
 // others go where the hub's settings of the network say (Net, below).
@@ -41,10 +41,12 @@ const { createHub } = await import('../src/hub.ts');
 const { PUBLIC_ONLY } = await import('../src/net-guard.ts');
 const { CODE_HOSTS } = await import('../src/tile-library-rules.ts');
 const { hashPassword } = await import('../src/secrets.ts');
+const { TELEGRAM_TIMES } = await import('../src/telegram.ts');
 const { idFor } = await import('./numbers.ts');
 type Hub = import('../src/hub.ts').Hub;
 type HubOptions = import('../src/hub.ts').HubOptions;
 type LiveStream = import('../src/sse.ts').LiveStream;
+type TelegramTimes = import('../src/telegram.ts').TelegramTimes;
 
 interface Running {
   hub: Hub;
@@ -94,7 +96,7 @@ function optionsOf({ every = {}, waits = {}, most = {}, reach }: TrialSettings):
     fits: defined({ timer: every.fits !== undefined, gatherMs: waits['fits-gather'], mostMs: waits['fits-most'] }),
     deviceTickMs: every.devices ?? 0,
     deviceWaits: defined({ gatherMs: waits['device-waits-gather'], boundMs: waits['device-waits-most'], lookEveryMs: every['device-waits'] ?? 0 }),
-    pushNet: defined({ ...network, timeoutMs: waits.push }),
+    pushNet: defined({ ...network, timeoutMs: waits.patience }),
     bodyTimeoutMs: waits.body,
     uploadTimeoutMs: waits.upload,
     jobSweepMs: every.jobs ?? 0,
@@ -120,15 +122,9 @@ function optionsOf({ every = {}, waits = {}, most = {}, reach }: TrialSettings):
     libraryFetch: { bases: { ...CODE_HOSTS }, ...network },
     libraryBounds: defined({ requestMs: waits.library }),
     libraryCollect: { firstMs: every.libraries ?? never, everyMs: every.libraries ?? never },
-    mailTimes: defined({ downMs: waits['mail-down'], stepMs: waits['mail-step'] }),
+    mailTimes: defined({ downMs: waits['mail-down'], stepMs: waits.patience }),
     mailCa: reach?.authority,
-    telegramTimes: defined({
-      pollSeconds: waits['telegram-poll'] === undefined ? undefined : waits['telegram-poll'] / 1000,
-      backoffMs: waits['telegram-again'] === undefined ? undefined : [waits['telegram-again']],
-      refusedMs: waits['telegram-refused'],
-      conflictMs: waits['telegram-conflict'],
-      requestMs: waits['telegram-request'],
-    }),
+    telegramTimes: { ...telegramTimes(waits.patience), ...defined({ outboxEveryMs: every.telegram }) },
     telegramOfflineWaitMs: waits['telegram-offline'],
     exportBounds: defined({
       waitMs: waits.export,
@@ -161,6 +157,20 @@ function optionsOf({ every = {}, waits = {}, most = {}, reach }: TrialSettings):
     oidcLimits: defined({ requestMs: waits.oidc, answerBytes: most['oidc-answer-bytes'] }),
     clientMetadataFetch: defined({ ...network, timeoutMs: waits['client-document'] }),
   }) as HubOptions;
+}
+
+/** Telegram's times for a patience, each less in the same measure. */
+function telegramTimes(patience: number | undefined): Partial<TelegramTimes> {
+  if (patience === undefined) return {};
+  const less = (ms: number) => (ms * patience) / 20_000;
+  return {
+    pollSeconds: Math.max(1, Math.floor(less(TELEGRAM_TIMES.pollSeconds))),
+    backoffMs: TELEGRAM_TIMES.backoffMs.map(less),
+    refusedMs: less(TELEGRAM_TIMES.refusedMs),
+    conflictMs: less(TELEGRAM_TIMES.conflictMs),
+    emptyMinMs: less(TELEGRAM_TIMES.emptyMinMs),
+    requestMs: patience,
+  };
 }
 
 /** Without what is undefined, so that the hub's own times stand. */
@@ -330,7 +340,7 @@ function known(hub: Hub, handle: string): string {
   return account.id;
 }
 
-async function admin(env: Record<string, string>, args: string[], input: string, reach?: Reach): Promise<AdminRun> {
+async function admin(env: Record<string, string>, args: string[], input: string, { reach, waits = {} }: TrialSettings): Promise<AdminRun> {
   const out: string[] = [];
   const err: string[] = [];
   let config;
@@ -345,13 +355,13 @@ async function admin(env: Record<string, string>, args: string[], input: string,
     in: () => input,
     inBytes: (max: number) => Buffer.from(input).subarray(0, max),
   };
-  const code = await runCommand(args, config, io, undefined, reach?.authority);
+  const code = await runCommand(args, config, io, undefined, { ca: reach?.authority, timeoutMs: waits.patience });
   return { code, out, err };
 }
 
 async function answer(url: string, body: any): Promise<object> {
   if (url === '/hubs') return start(body.env, body.settings);
-  if (url === '/admin') return admin(body.env, body.args, body.input, body.reach);
+  if (url === '/admin') return admin(body.env, body.args, body.input, body.settings);
   if (url === '/clock') return { now: moveClock(body) };
   const [, id = '', move = ''] = /^\/hubs\/(\d+)\/(\w+)$/.exec(url) ?? [];
   const running = hubs.get(id);

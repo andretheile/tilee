@@ -107,22 +107,27 @@ pub fn read_json<T: DeserializeOwned>(bytes: &[u8], wrong: &str) -> Answer<T> {
         if !error.inner().is_data() {
             return Refusal::invalid("invalid_json", "the body must be JSON");
         }
-        let place = error.path().iter().map(|part| match part {
-            Segment::Seq { index } => index.to_string(),
-            other => other.to_string(),
-        });
-        let mut place = place.collect::<Vec<_>>();
-        // Where in the text it stands says nothing to somebody who made it with a program.
-        let what = error.into_inner().to_string();
-        let mut what = what.rsplit_once(" at line ").map_or(what.as_str(), |(what, _)| what);
-        if let Some(field) = what.strip_prefix("missing field `").and_then(|field| field.strip_suffix('`')) {
-            place.push(field.to_owned());
-            what = "it is missing";
-        }
-        Refusal::invalid(wrong, if place.is_empty() { what.to_owned() } else { format!("{}: {what}", place.join(".")) })
+        Refusal::invalid(wrong, what_is_wrong(error))
     })?;
     json.end().map_err(|_| Refusal::invalid("invalid_json", "the body must be JSON"))?;
     Ok(read)
+}
+
+/// Why JSON has another form than it should, and at which of its fields.
+pub(crate) fn what_is_wrong(error: serde_path_to_error::Error<serde_json::Error>) -> String {
+    let place = error.path().iter().map(|part| match part {
+        Segment::Seq { index } => index.to_string(),
+        other => other.to_string(),
+    });
+    let mut place = place.collect::<Vec<_>>();
+    // Where in the text it stands says nothing to somebody who made it with a program.
+    let what = error.into_inner().to_string();
+    let mut what = what.rsplit_once(" at line ").map_or(what.as_str(), |(what, _)| what);
+    if let Some(field) = what.strip_prefix("missing field `").and_then(|field| field.strip_suffix('`')) {
+        place.push(field.to_owned());
+        what = "it is missing";
+    }
+    if place.is_empty() { what.to_owned() } else { format!("{}: {what}", place.join(".")) }
 }
 
 fn too_large(most: usize) -> Refusal {

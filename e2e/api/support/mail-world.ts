@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { tempDir } from './folders.ts';
+import type { HostileRelay } from './hostile-relay.ts';
 import { reachOf } from './reach.ts';
 import { RELAY_PASSWORD, RELAY_USER, StandInRelay, type ReceivedMail, type StandInRelayOptions } from './smtp-stand-in.ts';
 import { createWorld, type Answer, type World, type WorldOptions } from './world.ts';
@@ -66,11 +67,13 @@ export interface MailWorld extends World {
 
 export interface MailWorldOptions extends WorldOptions {
   relay?: StandInRelayOptions;
+  /** The relay that the server is told to use in place of the stand-in. It ends with the world. */
+  through?: HostileRelay;
 }
 
 let addresses = 0;
 
-export async function createMailWorld({ relay: how, env, reach, ...options }: MailWorldOptions = {}): Promise<MailWorld> {
+export async function createMailWorld({ relay: how, through, env, reach, ...options }: MailWorldOptions = {}): Promise<MailWorld> {
   const relay = await StandInRelay.start(how);
   const secrets = await tempDir('tilee-mail-secret-');
   const passwordFile = path.join(secrets, 'smtp-password');
@@ -79,16 +82,17 @@ export async function createMailWorld({ relay: how, env, reach, ...options }: Ma
   const privacyFile = path.join(secrets, 'privacy.md');
   if (env?.REGISTRATION === 'open') fs.writeFileSync(privacyFile, 'What this server keeps of you.\n');
   const trust = reach ?? reachOf('', {});
+  const used = through ?? relay;
   let world: World;
   try {
     world = await createWorld({
       ...options,
-      reach: { ...trust, authority: `${trust.authority}\n${relay.certificate.cert}` },
+      reach: { ...trust, authority: `${trust.authority}\n${used.certificate.cert}` },
       env: {
         APP_NAME: 'Example',
         MAIL_FROM: 'Example <no-reply@example.org>',
-        SMTP_HOST: relay.host,
-        SMTP_PORT: String(relay.port),
+        SMTP_HOST: used.host,
+        SMTP_PORT: String(used.port),
         SMTP_TLS: relay.mode,
         SMTP_USER: RELAY_USER,
         SMTP_PASSWORD_FILE: passwordFile,
@@ -99,6 +103,7 @@ export async function createMailWorld({ relay: how, env, reach, ...options }: Ma
     });
   } catch (error) {
     await relay.close();
+    await through?.close();
     throw error;
   }
   const close = world.close.bind(world);
@@ -126,6 +131,7 @@ export async function createMailWorld({ relay: how, env, reach, ...options }: Ma
       } finally {
         await close();
         await relay.close();
+        await through?.close();
       }
     },
   });

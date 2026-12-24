@@ -94,6 +94,11 @@ impl Entry {
         (seconds, i128::from(seconds) * 1_000_000_000 + i128::from(self.0.st_mtime_nsec))
     }
 
+    /// When anything of it last changed, its rights and names too, in nanoseconds since 1970.
+    pub fn changed(&self) -> i128 {
+        i128::from(self.0.st_ctime) * 1_000_000_000 + i128::from(self.0.st_ctime_nsec)
+    }
+
     pub fn is_same_as(&self, other: &Self) -> bool {
         (self.0.st_dev, self.0.st_ino) == (other.0.st_dev, other.0.st_ino) && self.kind() == other.kind()
     }
