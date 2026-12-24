@@ -23,12 +23,12 @@ tilee-log.workspace = true
 tilee-rules.workspace = true
 tilee-storage.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tower-service = "0.3"
 url.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
-tower-service = "0.3"
 
 [lints]
 workspace = true

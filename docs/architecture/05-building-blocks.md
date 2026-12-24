@@ -214,7 +214,7 @@ A check finds out whether an agent can get at the login of its own program. The 
 
 What happens to a person's workspace, their connectors and their board stands in the conversation with their assistant, although nobody asked. Behind their bell the chat has the sign-ins that ended or will within three days, new contents of tiles that wait for their yes, and the playbooks that went off because their idea is gone.
 
-What a run changed in tiles, and what it proposed for them, stands under its answer. The boards tell both as news on the thread of the change, and there the chat asks at once for its own change of the run. So it is kept before anything that the run does next, and an answer never lacks what came just before it. Whether a change can still be undone is asked when a page reads the answer, and is kept nowhere.
+What a run changed in tiles, and what it proposed for them, stands under its answer. The boards tell both as news on the thread of the change, and there the chat asks at once for its own change of the run. So it is kept before anything that the run does next, and an answer never lacks what came just before it. Whether a change can still be undone is asked when a page reads the answer, and is kept nowhere. What a tile's own script read in a file for a run is proposed the same way, but by the workspace and not by the run, so that no agent can say that a script read something.
 
 | Offers | Hides |
 |---|---|

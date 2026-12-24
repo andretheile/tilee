@@ -9,9 +9,10 @@ use axum::response::Json;
 use axum::routing::{get, post};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tilee_boards::{Data, Proposal, Proposer};
+use tilee_boards::{Data, Made, Proposal, Proposer};
 use tilee_kit::{Account, Answer, By, Caller, Everyone, Refusal, Routes, Sent, Time, Token, Who, secrets};
 use tilee_rules::agents::RunToken;
+use tilee_rules::names::TileName;
 use tilee_rules::passed_files::ATTACHED_PER_MESSAGE;
 use tilee_rules::text::{code_points, trim};
 use tilee_storage::{Json as Stored, State as Stands};
@@ -42,6 +43,7 @@ pub(crate) fn of(chat: &Chat) -> Routes {
         .at("/api/chat/runs/{run}/cancel", Who::PERSON, post(cancel).with_state(chat.clone()))
         .at("/api/workspace/runs/{run}/events", Who::WORKSPACE, post(events).with_state(chat.clone()))
         .at("/api/workspace/runs/{run}/next", Who::WORKSPACE, post(next).with_state(chat.clone()))
+        .at("/api/workspace/runs/{run}/intake", Who::WORKSPACE, post(intake).with_state(chat.clone()))
         .at("/api/workspace/runs/{run}/propose", Who::WORKSPACE, post(propose).with_state(chat.clone()))
         .at("/api/workspace/runs/{run}/suggestion", Who::WORKSPACE, post(suggestion).with_state(chat.clone()))
         .takes(RunToken::PREFIX, {
@@ -54,6 +56,18 @@ impl Chat {
     /// The run that goes with the token that has this hash, be it one of a check.
     fn with_token(&self, hash: &str) -> Option<Its> {
         self.going.with_token(hash).or_else(|| self.checks.with_token(hash))
+    }
+
+    /// Proposes `what`, which is asked for once it is known that the run goes.
+    async fn proposes(&self, caller: &Caller, run: String, what: impl Future<Output = Answer<Proposal>>) -> Answer<(StatusCode, Json<Value>)> {
+        let of = run.clone();
+        let found = self.kit.look(&caller.account, move |own| Ok(Underway::of(own)?.take_going(&of))).await?;
+        let (kept, message) = found.ok_or_else(|| Refusal::missing("unknown_run", "there is no such run"))?;
+        self.boards.count(caller)?;
+        let by = Proposer { run: run.into(), routine: kept.run.routine.map(|routine| routine.id.into()), conversation: kept.run.conversation.to_string() };
+        let made = self.boards.propose(caller, by, what.await?).await?;
+        let channel = message.and_then(|message| message.channel);
+        Ok((StatusCode::CREATED, Json(json!({ "id": made.id, "changes": made.changes, "replaced": made.replaced, "channel": channel }))))
     }
 }
 
@@ -233,7 +247,7 @@ pub(crate) fn gone(own: &Account<'_>, run: &str) -> Answer<Refusal> {
 
 async fn events(State(chat): State<Chat>, caller: Caller, Path(run): Path<String>, sent: Sent) -> Answer<Json<Value>> {
     chat.take_up().await?;
-    let mut said: Batch = sent.json(2 * 1024 * 1024).await?;
+    let mut said = Batch::read(sent).await?;
     let (kit, account, asks) = (chat.kit.clone(), Arc::clone(&caller.account), Arc::clone(&chat.asks));
     let hears = kit.change_if(
         &account,
@@ -319,16 +333,30 @@ struct Proposes {
 /// New contents for a tile, for the person to take over.
 async fn propose(State(chat): State<Chat>, caller: Caller, Path(run): Path<String>, sent: Sent) -> Answer<(StatusCode, Json<Value>)> {
     is_its_own(&caller, &run, "contents are proposed by the run of an assistant, with its run token")?;
-    let of = run.clone();
-    let found = chat.kit.look(&caller.account, move |own| Ok(Underway::of(own)?.take_going(&of))).await?;
-    let (kept, message) = found.ok_or_else(|| Refusal::missing("unknown_run", "there is no such run"))?;
-    chat.boards.count(&caller)?;
-    let Proposes { widget, base, from, data } = sent.json(Data::MOST + 16 * 1024).await?;
-    let tile = widget.as_str().try_into().map_err(|_| Refusal::invalid("invalid_widget_name", "widget is the name of a tile, or @owner/name"))?;
-    let by = Proposer { run: run.into(), routine: kept.run.routine.map(|routine| routine.id.into()), conversation: kept.run.conversation.to_string() };
-    let made = chat.boards.propose(&caller, by, Proposal { tile, base, from, data: Data::of(data)?, read: None }).await?;
-    let channel = message.and_then(|message| message.channel);
-    Ok((StatusCode::CREATED, Json(json!({ "id": made.id, "changes": made.changes, "replaced": made.replaced, "channel": channel }))))
+    let what = async {
+        let Proposes { widget, base, from, data } = sent.json(Data::MOST + 16 * 1024).await?;
+        let tile = widget.as_str().try_into().map_err(|_| Refusal::invalid("invalid_widget_name", "widget is the name of a tile, or @owner/name"))?;
+        Ok(Proposal { tile, base, from, data: Data::of(data)?, read: None })
+    };
+    chat.proposes(&caller, run, what).await
+}
+
+#[derive(Deserialize)]
+struct ReadFor {
+    widget: String,
+    from: String,
+    #[serde(flatten)]
+    made: Made,
+}
+
+/// The same, as a tile's own reader made them of a file for a run. The runner says so, and no agent can.
+async fn intake(State(chat): State<Chat>, caller: Caller, Path(run): Path<String>, sent: Sent) -> Answer<(StatusCode, Json<Value>)> {
+    let what = async {
+        let ReadFor { widget, from, made } = sent.json(Data::MOST + 32 * 1024).await?;
+        let tile = TileName::try_from(widget.as_str()).map_err(|_| Refusal::invalid("invalid_widget_name", "a tile's own reader reads for the user's own tiles only"))?;
+        made.proposal((&tile).into(), from)
+    };
+    chat.proposes(&caller, run, what).await
 }
 
 /// A run says something of itself alone, and nobody else does.

@@ -442,7 +442,11 @@ impl Chat {
     async fn take_up(&self) -> Answer<()> {
         let takes = async || {
             for found in self.kit.runs_underway().await? {
-                let (going, account) = (Arc::clone(&self.going), Arc::<str>::from(found.account));
+                let (going, account, all) = (Arc::clone(&self.going), Arc::<str>::from(found.account), found.runs.len());
+                let unread = all - Underway::read(found.runs).all().count();
+                if unread > 0 {
+                    self.kit.log.warn("runs-unread", &[("account", &format_args!("@{account}")), ("count", &unread)]);
+                }
                 let look = self.kit.look(&Arc::clone(&account), move |own| {
                     for kept in Underway::of(own)?.going() {
                         let its = Its { account: Arc::clone(&account), run: kept.run.id.as_str().into(), kind: kept.kind() };
