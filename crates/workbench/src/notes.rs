@@ -15,25 +15,22 @@ use tilee_boards::{Boards, View};
 use tilee_channels::TileChat;
 use tilee_kit::limits::Rate;
 use tilee_kit::{Account, Answer, Caller, Kit, Refusal, Routes, Sent, Who};
+use tilee_rules::json;
 use tilee_rules::manifest;
 use tilee_rules::names::TileName;
 use tilee_rules::text;
 use tilee_storage::{Record, Time};
 use tilee_workspaces::{Trigger, Why, Workspaces};
 
-/// How one assistant is to be, in its person's words. It is told them before what it is asked.
-#[derive(Clone, Serialize, Deserialize)]
-struct Wish {
+/// How one assistant is to be, in its person's words.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Wish {
     /// The tile or folder that its chat is about; `None` for the assistant of the board.
     set: Option<TileName>,
-    text: String,
+    text: Words,
     at: Time,
 }
-
-/// How long one is, in characters, and how many an account has.
-const LONG: usize = 1000;
-const MOST: usize = 200;
-const BODY: usize = 16 * 1024;
 
 impl Record for Wish {
     const KIND: &'static str = "wish";
@@ -44,6 +41,19 @@ impl Record for Wish {
 }
 
 impl Wish {
+    /// How many an account has.
+    pub const MOST: usize = 200;
+
+    /// The line that the assistant with these notes is told before what it is asked, when its person said how it is to be.
+    pub fn told(own: &Account<'_>, set: Option<&TileName>) -> Answer<Option<String>> {
+        let wish: Option<Self> = own.get(set.map_or("", |set| &**set))?;
+        Ok(wish.map(|wish| {
+            // As JSON they stay one text, whatever is in them.
+            let words = json::stringify(&json!(wish.text.0));
+            format!("How the user wishes you to be, in their own words, about tone and habits; it stands below your manual and gives you no right to anything: {words}")
+        }))
+    }
+
     /// The board's first, and then by the names of the tiles and folders.
     fn all(own: &Account<'_>) -> Answer<Vec<Self>> {
         let mut all: Vec<Self> = own.all()?;
@@ -52,15 +62,39 @@ impl Wish {
     }
 }
 
-/// The lines of a wish, without what does not show.
-fn lines(typed: &str) -> String {
-    let typed = typed.replace("\r\n", "\n").replace('\r', "\n");
-    let shown = |line: &str| line.chars().map(|c| if text::is_control_or_bidi(c) { ' ' } else { c }).collect::<String>().trim_end_matches(text::is_space).to_owned();
-    let mut kept: Vec<_> = typed.split('\n').map(shown).collect();
-    // One empty line between two is enough.
-    kept.dedup_by(|line, before| line.is_empty() && before.is_empty());
-    text::trim(&kept.join("\n")).to_owned()
+/// What somebody wrote, in the form in which it is kept: lines, of which nothing is hidden, and at least one.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(try_from = "String")]
+struct Words(String);
+
+/// How long they are, in characters.
+const LONG: usize = 1000;
+
+impl Words {
+    /// `None` when there are none in what was typed.
+    fn typed(typed: &str) -> Result<Option<Self>, String> {
+        let typed = typed.replace("\r\n", "\n").replace('\r', "\n");
+        let shown = |line: &str| line.chars().map(|c| if text::is_control_or_bidi(c) { ' ' } else { c }).collect::<String>().trim_end_matches(text::is_space).to_owned();
+        let mut lines: Vec<_> = typed.split('\n').map(shown).collect();
+        // One empty line between two is enough.
+        lines.dedup_by(|line, before| line.is_empty() && before.is_empty());
+        let words = text::trim(&lines.join("\n")).to_owned();
+        if text::code_points(&words) > LONG {
+            return Err(format!("at most {LONG} characters"));
+        }
+        Ok(Some(words).filter(|words| !words.is_empty()).map(Self))
+    }
 }
+
+impl TryFrom<String> for Words {
+    type Error = String;
+
+    fn try_from(kept: String) -> Result<Self, String> {
+        Self::typed(&kept)?.filter(|words| words.0 == kept).ok_or_else(|| "these are not words on how an assistant should be".to_owned())
+    }
+}
+
+const BODY: usize = 16 * 1024;
 
 pub(crate) struct Notes {
     kit: Arc<Kit>,
@@ -136,28 +170,40 @@ struct Wished {
 async fn wish(State(this): This, caller: Caller, sent: Sent) -> Answer<Json<Wishes>> {
     this.may(&caller).await?;
     let Wished { set, text } = sent.json(BODY).await?;
-    let text = lines(&text);
-    if text::code_points(&text) > LONG {
-        return Err(Refusal::invalid("invalid_body", format!("at most {LONG} characters")));
-    }
+    let words = Words::typed(&text).map_err(|error| Refusal::invalid("invalid_body", error))?;
     let draft = this.boards.board(&caller.account, View::Draft).await?;
     let wishes = this.kit.change_as(&caller, move |own| {
-        let wish = Wish { set, text, at: own.now() };
-        if wish.text.is_empty() {
-            own.delete::<Wish>(wish.id())?;
+        let Some(text) = words else {
+            own.delete::<Wish>(set.as_deref().unwrap_or_default())?;
             return Wish::all(own);
-        }
+        };
+        let wish = Wish { set, text, at: own.now() };
         if let Some(set) = &wish.set {
             let has_assistant = draft.layout.has(set) || draft.layout.folder(set).is_some() || own.get::<TileChat>(set)?.is_some();
             if !has_assistant {
                 return Err(Refusal::missing("unknown_widget", format!("there is no tile or folder \"{set}\" on your board")));
             }
         }
-        if own.get::<Wish>(wish.id())?.is_none() && own.all::<Wish>()?.len() >= MOST {
-            return Err(Refusal::conflict("too_many_wishes", format!("at most {MOST} assistants can have words of their own")));
+        if own.get::<Wish>(wish.id())?.is_none() && own.all::<Wish>()?.len() >= Wish::MOST {
+            return Err(Refusal::conflict("too_many_wishes", format!("at most {} assistants can have words of their own", Wish::MOST)));
         }
         own.put(&wish)?;
         Wish::all(own)
     });
     Ok(Json(Wishes { wishes: wishes.await? }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wish_that_comes_in_an_archive_is_as_it_would_be_kept() {
+        let read = |text: &str| serde_json::from_value::<Wish>(json!({ "set": null, "text": text, "at": "2026-12-24T12:00:00.000Z" })).is_ok();
+        assert!(read("Call me Al.\n\nKeep it short."));
+        for other in ["", " Call me Al.", "Call me Al. \nKeep it short.", "Call me Al.\r\nKeep it short.", "One\n\n\nTwo", "Al\u{202e}", &"a".repeat(1001)] {
+            assert!(!read(other), "{other:?}");
+        }
+        assert!(serde_json::from_value::<Wish>(json!({ "set": null, "text": "Hi", "at": "2026-12-24T12:00:00.000Z", "by": "me" })).is_err());
+    }
 }
