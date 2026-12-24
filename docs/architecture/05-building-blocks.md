@@ -103,7 +103,7 @@ flowchart TB
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, chats about a tile, what a run is told, which agent answers and for how long it may, signing in to one, models and internet, and the hub's own commands in the chat |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** refreshing tiles, secrets and connectors, the queries of tiles, and jobs |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
-| **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine. **There so far:** whether one is there, what is asked of its runner and what comes back, and making one on the server's machines |
+| **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine, connecting one of a person's own, and removing the one of an account that is deleted |
 | **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries. What a person writes to their assistant in Telegram comes in here too. |
 | **scripts** | The scripts that tiles load from the two code hosts, which the hub fetches once, keeps and serves itself. **There** |
 
@@ -134,7 +134,7 @@ A tool asks the board's own routes, inside the program. So whatever holds there 
 
 ### Workspaces
 
-**Begun.** `crates/workspaces` is the hub's side of the workspaces. A workspace's runner connects to the hub, never the other way round, and the hub asks on that connection. The provisioners of the server's machines connect the same way, on a socket of their own that no network reaches.
+**There.** `crates/workspaces` is the hub's side of the workspaces. A workspace's runner connects to the hub, never the other way round, and the hub asks on that connection. The provisioners of the server's machines connect the same way, on a socket of their own that no network reaches.
 
 | Offers | Hides |
 |---|---|
@@ -145,7 +145,11 @@ A tool asks the board's own routes, inside the program. So whatever holds there 
 | `Trigger::wakes`, `wake`, `page`: something needs a workspace that may sleep | That it wakes, who else waits for it, a stop that is taken back, another one that makes room for it on a full machine, and who hears that it did not wake |
 | `Arrived`, `Left`: news that a workspace came or went | That these come in their order, whatever two connections do at the same moment |
 | `make`, `setup`, `SetupChanged`: has the server make a workspace, and says where that is | Jobs, provisioners and machines: which machine has room, what is tried once more, what a restart left half done, and the token that each try brings |
-| `MovedToHub`: news that somebody who waited for a workspace gets none | How long they wait, and what is taken back |
+| `making`: whether the server makes workspaces for those who join, and how many places are left | The settings, and who takes a place: an account with a workspace, an open invitation, a workspace that is being taken away |
+| `pairing`, `Paired`: what a person chose for their board, a workspace of their own or one that they ask the server for, and that theirs was connected | The token of their own one, that whoever has only their session makes none, the mail when it is first used, how long somebody waits for one of the server's, and what is taken back when it does not come |
+| `MovedToHub`, `RequestEnded`: news that an account has no workspace any more, or gets none after all | Which of the many ways it came to that |
+| `leave`, `left`: removes the workspace of an account that is being deleted, and says in how many days nothing is left of it | What is still done to it, which machine has it, how long that keeps the files, and that an administrator is asked where no machine does it |
+| `removals`, `removed_by_hand`, `RemovalsChanged`: what waits for an administrator, who says when it is done | That nobody can say so while a machine still lists it, and that a machine may have done it after all |
 | `believed_since`, `Trusted`: whether a workspace is believed when it says that it runs with separate users | Who says so, and that this begins anew with each token |
 | `listen`: lets the provisioners of the server's machines in | The socket, what a provisioner may say, and which of an operator's commands a machine's scripts may use |
 | `commands`: what an operator does about workspaces on the server itself | That the running hub is another process, and notices it |
@@ -371,7 +375,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | rules | **Begun** | `rules/`, `hub/src/` |
 | gallery | **Begun** | `hub/src/` |
 | entry | **Begun** | `hub/src/` |
-| workspaces | **Begun** | `hub/src/` |
+| workspaces | **There** | `hub/src/` |
 | boards | **Begun** | `hub/src/` |
 | workbench | **Begun** | `hub/src/` |
 | sharing | **Begun** | `hub/src/` |
