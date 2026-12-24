@@ -65,7 +65,8 @@ async function startWorld(on = true): Promise<World> {
 }
 
 beforeEach(async () => {
-  skew = 0;
+  // Noon on the hub's clock: what is counted by the day stays in one day, however late the tests run.
+  skew = new Date().setUTCHours(12, 0, 0, 0) - Date.now();
   telegram = await TelegramStandIn.start();
   push = await pushStandIn();
   world = await startWorld();
@@ -195,7 +196,7 @@ describe('what reaches a device', () => {
     expect(request.headers).toMatchObject({ ttl: '86400', urgency: 'normal' });
     expect(String(request.headers.topic)).toMatch(/^[A-Za-z0-9_-]{32}$/);
     expect(String(request.headers.topic)).not.toContain('alice');
-    verifyVapid(String(request.headers.authorization), new URL(phone.endpoint).origin, Date.now());
+    verifyVapid(String(request.headers.authorization), new URL(phone.endpoint).origin, Date.now() + skew);
 
     // A routine that keeps a tile current goes by the tile's name and opens the tile, in German for a German account.
     server().accounts.setLanguage(idFor('alice'), 'de');
