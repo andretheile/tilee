@@ -132,7 +132,7 @@ function DrawingChoice() {
           </label>
         ))}
       </div>
-      <p className="field-hint">{t('Lite leaves out the background, blur, shadows and animations, for slow devices. Kept in this browser.')}</p>
+      <p className="field-hint">{t('Lite leaves out the background, blur, shadows and animations, and loads a tile only when it comes into view, for slow devices. Kept in this browser.')}</p>
     </section>
   );
 }
