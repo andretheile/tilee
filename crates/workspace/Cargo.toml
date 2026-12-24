@@ -9,14 +9,20 @@ publish.workspace = true
 # Linux alone: it is about that kernel's users, descriptors and processes, and runs in the workspace's image.
 [target.'cfg(target_os = "linux")'.dependencies]
 base64.workspace = true
-nix = { version = "0.32", default-features = false, features = ["user"] }
-rustix = { workspace = true, features = ["fs", "process", "rand"] }
+command-fds = "0.3"
+nix = { version = "0.32", default-features = false, features = ["process", "signal", "socket", "uio", "user"] }
+rustix = { workspace = true, features = ["event", "fs", "net", "pipe", "process", "rand", "stdio", "thread"] }
 serde.workspace = true
 serde_json.workspace = true
+tilee-log.workspace = true
 tilee-rules.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[[test]]
+name = "machine"
+path = "tests/machine/main.rs"
 
 [lints]
 workspace = true
