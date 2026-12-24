@@ -126,7 +126,10 @@ impl Post {
     pub fn report(&self, everyone: &Everyone<'_>, report: &Report<'_>) -> Result<Posted> {
         match self.0.way.as_ref().map(|way| &way.admin) {
             Some(None) => {
-                self.log("mail.no-admin-mail", report.kind());
+                match report.about() {
+                    Some(handle) => self.0.kit.log.info("mail.no-admin-mail", &[("kind", &report.kind()), ("account", &format_args!("@{handle}"))]),
+                    None => self.log("mail.no-admin-mail", report.kind()),
+                }
                 Ok(Posted::NoAddress)
             }
             Some(Some(admin)) => self.write(everyone, Share::Rest, admin, report.kind(), Some(report.letter(self.app()))),

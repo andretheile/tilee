@@ -1,5 +1,7 @@
 //! The line to a workspace: its runner connects, is asked and answers, as requests from outside.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use axum::body::Body;
@@ -8,7 +10,7 @@ use serde_json::{Value, json};
 use tilee_kit::settings::Env;
 use tilee_kit::{Clock, Kit, Log, Tuning};
 use tilee_rules::abilities::Ability;
-use tilee_workspaces::{Trigger, Unanswered, Workspaces};
+use tilee_workspaces::{SetupChanged, Trigger, Unanswered, Workspaces};
 use tower_service::Service as _;
 
 use crate::hub::{Reader, TIME, hub, ok, refused, without_mail};
@@ -27,7 +29,7 @@ async fn a_workspace_is_there_while_its_runner_holds_its_line() {
     assert_eq!((page.hears("workspace").await, hub.status("anna").await), (is.clone(), is));
     assert!(hub.workspaces.is_there("anna") && !hub.workspaces.is_there("ben"));
     assert!(hub.workspaces.can("anna", Ability::Scripts) && !hub.workspaces.can("anna", Ability::Intake) && !hub.workspaces.can("ben", Ability::Scripts));
-    assert_eq!(hub.news().await, ["anna arrived for the first time"]);
+    assert_eq!(hub.news().await, ["anna arrived"]);
 
     hub.kit.clock.move_by(3000);
     drop(runner);
@@ -46,7 +48,25 @@ async fn while_it_is_there_that_is_kept_now_and_then() {
     assert!(hub.kit.work.round("runners-seen").await);
     let kept = hub.ask(|everyone| everyone.db().query_one("SELECT last_seen_at FROM workspace_state WHERE user_id = 'anna'", [], |row| row.get::<_, String>(0)).unwrap());
     assert_eq!(kept.await, "2026-06-01T12:01:00.000Z");
-    assert_eq!(hub.news().await, ["anna arrived for the first time"]);
+    assert_eq!(hub.news().await, ["anna arrived"]);
+}
+
+#[tokio::test]
+async fn one_that_only_uses_its_token_was_there_too() {
+    let hub = hub().await.again_with(&[("PROVISIONER_SOCKET", "")]).await;
+    let made = Arc::new(AtomicUsize::new(0));
+    let hears = Arc::clone(&made);
+    hub.kit.on(move |SetupChanged { account }: &SetupChanged| {
+        assert_eq!(&**account, "anna");
+        hears.fetch_add(1, Ordering::Relaxed);
+    });
+    for (seconds, seen) in [(0, "12:00:00"), (19, "12:00:00"), (1, "12:00:20"), (20, "12:00:40")] {
+        hub.kit.clock.move_by(seconds * 1000);
+        assert_eq!(hub.posts("bw_anna", "kept-answers/x", "{}").await.0, 404);
+        assert_eq!(hub.status("anna").await, json!({ "online": false, "lastSeen": format!("2026-06-01T{seen}.000Z") }));
+    }
+    let _runner = hub.connects("bw_anna", "").await.unwrap();
+    assert_eq!((hub.news().await, made.load(Ordering::Relaxed)), (vec!["anna arrived".to_owned()], 1), "it is only once the first time");
 }
 
 #[tokio::test]
@@ -127,7 +147,7 @@ async fn a_newer_line_takes_the_place_of_the_older() {
     assert_eq!(hub.posts("bw_anna", &format!("triggers/{}/result", script.id), r#"{"ok":true,"script":"echo"}"#).await, ok());
     // Its pages see no change, and who sends it something at every connection does so again.
     assert!(page.is_quiet().await);
-    assert_eq!(hub.news().await, ["anna arrived for the first time", "anna arrived"]);
+    assert_eq!(hub.news().await, ["anna arrived", "anna arrived"]);
 }
 
 #[tokio::test]
@@ -197,7 +217,7 @@ async fn while_an_account_is_deleted_its_workspace_answers_and_does_nothing_else
     hub.kit.end_those_who_may_not(None).await;
     assert!(runner.ends().await);
     // Nothing is kept of an account that is gone.
-    assert_eq!(hub.news().await, ["anna arrived for the first time", "anna left"]);
+    assert_eq!(hub.news().await, ["anna arrived", "anna left"]);
     assert_eq!(hub.status("anna").await, json!({ "online": false, "lastSeen": null }));
 }
 
@@ -206,7 +226,7 @@ async fn a_workspace_on_its_persons_own_computer() {
     let hub = hub().await;
     let _runner = hub.connects("bw_ben", "").await.unwrap();
     let _again = hub.connects("bw_ben", "").await.unwrap();
-    assert_eq!(hub.news().await, ["ben paired", "ben arrived for the first time", "ben arrived"], "its token is used for the first time once");
+    assert_eq!(hub.news().await, ["ben paired", "ben arrived", "ben arrived"], "its token is used for the first time once");
     let sleep = json!({ "state": "awake", "since": TIME, "failed": null, "possible": false, "on": true });
     assert_eq!(hub.status("ben").await, json!({ "online": true, "lastSeen": TIME, "ownMachine": true, "sleep": sleep }));
 }

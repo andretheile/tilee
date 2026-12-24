@@ -8,12 +8,14 @@
 #![cfg(target_os = "linux")]
 
 mod agents;
+mod database;
 mod exec;
 mod folder;
 mod home;
 mod ids;
 mod login;
 mod memory;
+mod prepare;
 mod processes;
 pub mod program;
 mod refusal;
@@ -23,4 +25,5 @@ mod stand_ins;
 pub mod start;
 mod step;
 mod upload;
+mod volumes;
 mod wire;

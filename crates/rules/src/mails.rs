@@ -467,6 +467,14 @@ impl Report<'_> {
         letter(subject, paragraphs, app, En)
     }
 
+    /// The handle of the account that it is about, if it is about one.
+    pub fn about(&self) -> Option<&str> {
+        match self {
+            Report::WorkspaceFailed { handle, .. } | Report::WorkspaceWakeFailed { handle, .. } | Report::WorkspaceToRemove { handle, .. } => Some(handle),
+            Report::PasskeysMoved { .. } | Report::Test => None,
+        }
+    }
+
     /// What the queue and the log call it.
     pub fn kind(&self) -> &'static str {
         match self {
