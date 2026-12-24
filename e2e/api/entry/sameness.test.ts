@@ -149,6 +149,7 @@ describe('the same time', () => {
 
   it('for a wrong password, which is checked for everybody', async () => {
     let n = 0;
-    alike(await timed(9, ...BOTH.map((login) => () => world.browser().api('POST', '/api/session', { login, password: `wrong ${n++}` }))), 0);
+    // Many, because the hashing itself takes longer or shorter by half where other tests run beside it.
+    alike(await timed(40, ...BOTH.map((login) => () => world.browser().api('POST', '/api/session', { login, password: `wrong ${n++}` }))), 0);
   });
 });
