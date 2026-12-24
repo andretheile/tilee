@@ -101,27 +101,27 @@ pub struct Address {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Identity {
-    id: String,
-    user_id: String,
-    provider: String,
-    issuer: String,
+    pub id: String,
+    pub user_id: String,
+    pub provider: String,
+    pub issuer: String,
     subject: String,
-    created_at: String,
-    last_used_at: Option<String>,
+    pub created_at: String,
+    pub last_used_at: Option<String>,
 }
 
 /// An identity that an account has, and whether it did not have it before.
 #[derive(Debug, Serialize)]
 pub struct Added {
     identity: Option<Identity>,
-    added: bool,
+    pub added: bool,
 }
 
 #[derive(Debug, Serialize)]
 pub struct WithoutPassword {
     person: String,
     /// The provider and its issuer.
-    identities: Vec<(String, String)>,
+    pub identities: Vec<(String, String)>,
 }
 
 /// What a new password ended besides the sessions.
@@ -172,7 +172,7 @@ impl Everyone<'_> {
             Identity { issuer, subject } => serde_json::to_string(&self.identity(&issuer, &subject)?),
             AddIdentity { person, identity } => serde_json::to_string(&self.add_identity(&person, &identity)?),
             UsedIdentity { id } => serde_json::to_string(&self.used_identity(&id)?),
-            RemoveIdentity { person, id } => serde_json::to_string(&(self.db.execute("DELETE FROM account_identities WHERE id = ? AND user_id = ?", [id, person])? > 0)),
+            RemoveIdentity { person, id } => serde_json::to_string(&self.remove_identity(&person, &id)?),
             WithoutPassword => serde_json::to_string(&self.without_password()?),
             SignOutEveryone => serde_json::to_string(&self.sign_out_everyone()?),
         };
@@ -289,17 +289,20 @@ impl Everyone<'_> {
         Ok(())
     }
 
-    fn identities(&self, person: &str) -> Result<Vec<Identity>> {
+    /// Who a person is at each provider that signs them in, the first that they added first.
+    pub fn identities(&self, person: &str) -> Result<Vec<Identity>> {
         let mut identities = self.db.prepare_cached(&format!("{IDENTITY} WHERE user_id = ? ORDER BY created_at, id"))?;
         let identities = identities.query_map([person], Identity::read)?;
         Ok(identities.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub(super) fn identity(&self, issuer: &str, subject: &str) -> Result<Option<Identity>> {
+    /// Whoever is this at an issuer.
+    pub fn identity(&self, issuer: &str, subject: &str) -> Result<Option<Identity>> {
         Ok(self.db.prepare_cached(&format!("{IDENTITY} WHERE issuer = ? AND subject = ?"))?.query_one([issuer, subject], Identity::read).optional()?)
     }
 
-    fn add_identity(&self, person: &str, identity: &NewIdentity) -> Result<Outcome<Added>> {
+    /// Has a person sign in with it too. They have one of each provider, and nobody else has the same.
+    pub fn add_identity(&self, person: &str, identity: &NewIdentity) -> Result<Outcome<Added>> {
         self.change(|| {
             if let Some(has) = self.identity(&identity.issuer, &identity.subject)? {
                 let is_own = has.user_id == person && has.provider == identity.provider;
@@ -320,12 +323,19 @@ impl Everyone<'_> {
         Ok(())
     }
 
-    fn used_identity(&self, id: &str) -> Result<()> {
+    /// Notes that somebody signed in with it.
+    pub fn used_identity(&self, id: &str) -> Result<()> {
         self.db.execute("UPDATE account_identities SET last_used_at = ? WHERE id = ?", params![Text(self.now), id])?;
         Ok(())
     }
 
-    fn without_password(&self) -> Result<Vec<WithoutPassword>> {
+    /// False where they have no such one.
+    pub fn remove_identity(&self, person: &str, id: &str) -> Result<bool> {
+        Ok(self.db.execute("DELETE FROM account_identities WHERE id = ? AND user_id = ?", [id, person])? > 0)
+    }
+
+    /// Of each person without a password, who they are at which provider.
+    pub fn without_password(&self) -> Result<Vec<WithoutPassword>> {
         let mut people = self.db.prepare(
             "SELECT u.id, i.provider, i.issuer FROM users u LEFT JOIN account_identities i ON i.user_id = u.id WHERE u.kind = 'person' AND u.password = '' ORDER BY u.id",
         )?;

@@ -73,7 +73,7 @@ impl Areas {
             tiles.routes(),
             day.routes(),
             sharing.routes(),
-            tilee_entry::routes(kit, env, &post, &workspaces, &boards)?,
+            tilee_entry::routes(kit, env, net, &post, &workspaces, &boards)?,
         ];
         let board = areas.into_iter().fold(health(env)?, Routes::and);
         // The names of sites come with the next part of the tiles.

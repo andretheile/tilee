@@ -37,8 +37,11 @@ entry/codes-limits.test.ts
 entry/codes-many.test.ts
 entry/first.test.ts
 entry/forgotten-password.test.ts
+entry/oidc-signup.test.ts
+entry/oidc-tokens.test.ts
 entry/passkeys-challenges.test.ts
 entry/passkeys-refused.test.ts
+entry/sameness.test.ts
 entry/signup.test.ts
 entry/workspace-tokens.test.ts
 operator/agents.test.ts

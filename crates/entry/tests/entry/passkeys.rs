@@ -491,13 +491,14 @@ async fn a_passkey_that_does_not_fit_any_more_is_listed_with_why() {
     let world = World::new().await;
     let device = world.browser_of("anna").device().await;
     let again = world.again(&[]).await;
-    assert_eq!((again.mails().await, again.log()), (vec![], vec![]));
+    let log = |world: &World| world.log().into_iter().filter(|line| line.starts_with("passkeys.")).collect::<Vec<_>>();
+    assert_eq!((again.mails().await, log(&again)), (vec![], vec![]));
 
     for is_first in [true, false] {
         let moved = world.again(&[("PUBLIC_ORIGIN", "https://board.example")]).await;
         let still = "passkeys.other-address address=tilee.example passkeys=1 accounts=1 signing-in-under=board.example".to_owned();
         let changed = is_first.then(|| "passkeys.address-changed from=tilee.example to=board.example".to_owned());
-        assert_eq!(moved.log(), changed.into_iter().chain([still]).collect::<Vec<_>>());
+        assert_eq!(log(&moved), changed.into_iter().chain([still]).collect::<Vec<_>>());
         let mail = "operator@example.org: Tilee: passkeys made for tilee.example no longer work";
         assert_eq!(moved.mails().await, if is_first { vec![mail] } else { vec![] });
     }

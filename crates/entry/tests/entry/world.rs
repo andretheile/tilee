@@ -116,7 +116,7 @@ impl World {
         let post = Post::open(&kit, &env, &net).unwrap();
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
-        let router = tilee_entry::routes(&kit, &env, &post, &workspaces, &boards).map_err(|wrong| wrong.0)?.and(boards.routes()).serve(&kit);
+        let router = tilee_entry::routes(&kit, &env, &net, &post, &workspaces, &boards).map_err(|wrong| wrong.0)?.and(boards.routes()).serve(&kit);
         kit.work.settled().await;
         let file = PathBuf::from(data).join("hub.sqlite");
         Ok(Self { kit, router, db: Connection::open(file).unwrap(), env, log, seen, stays })
@@ -215,9 +215,9 @@ impl World {
     }
 }
 
-/// No round comes by itself.
+/// No round comes by itself, and nobody waits long for a provider that is silent.
 fn still() -> Tuning {
-    Tuning::trial(HashMap::new(), HashMap::new(), HashMap::new())
+    Tuning::trial(HashMap::new(), HashMap::from([("oidc".to_owned(), Duration::from_secs(1))]), HashMap::new())
 }
 
 /// Where an operator gives a command.
