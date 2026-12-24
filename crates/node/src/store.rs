@@ -5,6 +5,8 @@ use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 use tilee_storage::{Asked, Time};
 
+use crate::work::failed;
+
 /// What every account has (`crates/storage`). Questions, options and what is said are JSON, as a service that
 /// answers them over the network would take and give them. Each question has a number of the asker's, and
 /// `answered` is called with that and the answer: an error, or what is said with the contents beside it.
@@ -29,7 +31,7 @@ pub struct Person {
 impl Store {
     #[napi(constructor)]
     pub fn new(data_dir: String, options: String, answered: Answered) -> Result<Self> {
-        let options = serde_json::from_str(&options).map_err(|error| Error::from_reason(error.to_string()))?;
+        let options = serde_json::from_str(&options).map_err(failed)?;
         Ok(Self { store: tilee_storage::Store::new(data_dir, &options), answered: Mutex::new(Some(Arc::new(answered))) })
     }
 
@@ -79,7 +81,7 @@ impl Store {
 
     fn to(&self, number: f64) -> Result<To> {
         let answered = self.answered.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        answered.map(|answered| To { number, answered }).ok_or_else(|| Error::from_reason(tilee_storage::Error::Closed.to_string()))
+        answered.map(|answered| To { number, answered }).ok_or_else(|| failed(tilee_storage::Error::Closed))
     }
 }
 
