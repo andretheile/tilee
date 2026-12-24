@@ -24,7 +24,6 @@
 // IMMEDIATE transaction.
 
 import { randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
 import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import { refOf } from './account-ids.ts';
 import type { HubContext } from './context.ts';
@@ -47,7 +46,7 @@ import {
   type WidgetManifest,
   WIDGET_NAME_PATTERN,
 } from './shared/types.ts';
-import { transaction } from './sqlite-db.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 
 interface SwitchRecord {
   /** Whose page it was switched on for. */
@@ -95,11 +94,11 @@ interface PeopleStoreOptions {
 }
 
 export class PeopleStore {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #now: () => number;
   readonly #yesEnded: (owner: string, widget: string, persons: readonly string[]) => void;
 
-  constructor(db: DatabaseSync, options: PeopleStoreOptions = {}) {
+  constructor(db: Database, options: PeopleStoreOptions = {}) {
     this.#db = db;
     this.#now = options.now ?? Date.now;
     this.#yesEnded = options.yesEnded ?? (() => {});

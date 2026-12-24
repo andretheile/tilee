@@ -4,9 +4,9 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import type { HubOptions } from '../src/hub.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { createHub } from './test-hub.ts';
 import { openLocalLibraryDb, TileLibraries } from '../src/tile-libraries.ts';
 import { widgetCsp } from '../src/widget-server.ts';
@@ -542,11 +542,11 @@ describe('local mode', () => {
 
   it('a file of the folder at another version is refused and left as it is', async () => {
     const dataDir = await tempDir('hub-libraries-version-');
-    const other = new DatabaseSync(path.join(dataDir, 'tile-libraries.sqlite'));
+    const other = new Database(path.join(dataDir, 'tile-libraries.sqlite'));
     other.exec('CREATE TABLE tile_library_files (path TEXT PRIMARY KEY); PRAGMA user_version = 1;');
     other.close();
-    expect(() => openLocalLibraryDb(dataDir)).toThrow(`tile-libraries.sqlite in ${dataDir} is at version 1, which this hub does not read. It holds only copies of tile libraries, which are fetched again: remove it.`);
-    const kept = new DatabaseSync(path.join(dataDir, 'tile-libraries.sqlite'));
+    expect(() => openLocalLibraryDb(dataDir)).toThrow('tile-libraries.sqlite has schema version 1, older than this hub reads (2 and later); nothing in it was changed. Move it out of the data folder, and the hub starts with a new one');
+    const kept = new Database(path.join(dataDir, 'tile-libraries.sqlite'));
     expect(kept.prepare('PRAGMA user_version').get()).toEqual({ user_version: 1 });
     expect(kept.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()).toEqual([{ name: 'tile_library_files' }]);
     kept.close();

@@ -1,13 +1,13 @@
 // When the runner of each account's workspace was last heard from, in server mode: kept, so that the board can
 // say it while the workspace is stopped.
 
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from './sqlite-db.ts';
 
 /** last_seen_at is written at most this often per user, apart from connects and disconnects. */
 const TOUCH_INTERVAL_MS = 20_000;
 
 export class RunnersSeen {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #now: () => number;
   readonly #touched = new Map<string, number>();
   /** Users whose runner the hub has heard from at some time: their workspace is there. */
@@ -15,7 +15,7 @@ export class RunnersSeen {
   readonly #onFirstSeen: ((user: string) => void) | undefined;
 
   /** `onFirstSeen`: a user's runner was heard from for the first time ever. */
-  constructor(db: DatabaseSync, now: () => number = Date.now, onFirstSeen?: (user: string) => void) {
+  constructor(db: Database, now: () => number = Date.now, onFirstSeen?: (user: string) => void) {
     this.#db = db;
     this.#now = now;
     this.#onFirstSeen = onFirstSeen;

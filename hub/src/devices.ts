@@ -22,13 +22,12 @@
 //   browser another account had moves to this one. The endpoint and keys never go back to the page.
 
 import { createHmac, randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
 import type { AccountStore } from './accounts.ts';
 import type { ServerParts } from './context.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import { say } from './said.ts';
 import { DEFAULT_BOARD_TITLE, DEVICES_MAX, manifestTitle, type Conversation, type DeviceEntry, type Language } from './shared/types.ts';
-import { transaction } from './sqlite-db.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 import { cutChars, keysProblem, pushMessage, type DeviceKeys, type WebPush } from './web-push.ts';
 
 /** Tried again after these, counted from when it was queued; and dropped when not sent within an hour (as Telegram's). */
@@ -126,7 +125,7 @@ export function tilePath(widget: string): string {
 }
 
 export interface DevicesOptions {
-  db: DatabaseSync;
+  db: Database;
   accounts: AccountStore;
   push: WebPush;
   /** The hub's secret: the Topics come from it, so that they name no account. */
@@ -149,7 +148,7 @@ export interface DevicesOptions {
 }
 
 export class Devices {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #options: DevicesOptions;
   readonly #now: () => number;
   readonly #topicKey: Buffer;

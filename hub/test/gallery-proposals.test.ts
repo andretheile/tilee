@@ -6,7 +6,6 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { loadConfig } from '../src/config.ts';
@@ -26,6 +25,7 @@ import {
   type ProposalsResponse,
   type ProposalView,
 } from '../src/shared/types.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { GitHubStandIn, STAND_IN_APP_ID, STAND_IN_LOGIN, testAppKeys } from './github-stand-in.ts';
 import { idFor, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
@@ -162,7 +162,7 @@ async function mine(w: World, entry: string): Promise<LibraryEntry> {
 }
 
 const rowsOf = (w: World, sql: string, ...args: (string | number | null)[]): Record<string, unknown>[] => {
-  const db = new DatabaseSync(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
+  const db = new Database(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
   try {
     return db.prepare(sql).all(...args) as Record<string, unknown>[];
   } finally {
@@ -171,7 +171,7 @@ const rowsOf = (w: World, sql: string, ...args: (string | number | null)[]): Rec
 };
 
 const write = (w: World, sql: string, ...args: (string | number | null)[]): void => {
-  const db = new DatabaseSync(path.join(w.dataDir, 'hub.sqlite'));
+  const db = new Database(path.join(w.dataDir, 'hub.sqlite'));
   try {
     db.prepare(sql).run(...args);
   } finally {

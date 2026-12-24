@@ -9,7 +9,6 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { loadConfig, type HubConfig } from '../src/config.ts';
@@ -18,6 +17,7 @@ import { EVENT_BODY_MAX, INVENTORY_BODY_MAX, ProvisionerSocketError } from '../s
 import { insertCreateJob, PROVISION_TIMES, type JobRow } from '../src/provisioning.ts';
 import { hashSecret } from '../src/secrets.ts';
 import type { AdminAccountsResponse, NewInvitationResponse, OnboardingResponse, WorkspaceSetup } from '../src/shared/types.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { cookiesFrom, freePort, idFor, readEvents, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { inventoryOf, oversizedRequest, socketRequest, StandInProvisioner, type StandInJob } from './stand-in-provisioner.ts';
 import { BASE, createWorld, type World } from './world.ts';
@@ -128,7 +128,7 @@ async function pageStream(cookie: string): Promise<EventStream> {
 }
 
 function rows(sql: string, ...params: (string | number | null)[]): any[] {
-  const db = new DatabaseSync(path.join(world.hub.config.dataDir, 'hub.sqlite'));
+  const db = new Database(path.join(world.hub.config.dataDir, 'hub.sqlite'));
   try {
     db.exec('PRAGMA busy_timeout = 5000');
     return db.prepare(sql).all(...params);
@@ -257,7 +257,7 @@ describe('the listener', () => {
   it('the hub’s own start says why and stops, without listening anywhere', async () => {
     const dir = await tempDir('hub-prov-main-');
     const missing = path.join(dir, 'no-such-folder', 'hub.sock');
-    const started = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(import.meta.dirname, '..', 'src', 'main.ts')], {
+    const started = spawnSync(process.execPath, [path.join(import.meta.dirname, '..', 'src', 'main.ts')], {
       env: { ...process.env, MODE: 'server', DATA_DIR: path.join(dir, 'data'), PORT: String(await freePort()), WIDGET_PORT: String(await freePort()), PROVISIONER_SOCKET: missing },
       encoding: 'utf8',
       timeout: 30_000,
@@ -707,7 +707,7 @@ describe('a job whose script may run', () => {
   });
 
   it('a removal carries no token, and its accepted names none; the same order holds', async () => {
-    const db = new DatabaseSync(path.join(world.hub.config.dataDir, 'hub.sqlite'));
+    const db = new Database(path.join(world.hub.config.dataDir, 'hub.sqlite'));
     const id = 'pj_RemovalRemovalRemova22';
     const at = new Date(now()).toISOString();
     db.prepare("INSERT INTO workspace_jobs (id, handle, type, state, created_at, updated_at) VALUES (?, 'gone', 'remove', 'queued', ?, ?)").run(id, at, at);

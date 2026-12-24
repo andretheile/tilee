@@ -23,9 +23,7 @@
 // an IMMEDIATE transaction.
 
 import { randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
 import { toldOf, type KnownAccount } from './account-ids.ts';
-import { transaction } from './accounts.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import { say, storedSaid, type Sentence } from './said.ts';
 import {
@@ -38,6 +36,7 @@ import {
   type SharedTitle,
   type ShareLogEntry,
 } from './shared/types.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 
 export const LIST_NAME_MAX = 40;
 export const LIST_MAX_MEMBERS = 50;
@@ -185,7 +184,7 @@ export function sharedByName(audience: Pick<AudienceRecord, 'lists' | 'persons'>
 }
 
 export class SharingStore {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #now: () => number;
   readonly #pages: () => boolean;
 
@@ -193,7 +192,7 @@ export class SharingStore {
    * `pages` is the instance's PAGES setting. While it is off, a stored "on my
    * page" counts for nothing: not in an audience as anyone reads it, not in a check, not for events.
    */
-  constructor(db: DatabaseSync, now: () => number = Date.now, pages: () => boolean = () => false) {
+  constructor(db: Database, now: () => number = Date.now, pages: () => boolean = () => false) {
     this.#db = db;
     this.#now = now;
     this.#pages = pages;

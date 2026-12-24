@@ -32,15 +32,15 @@
 // token as a runner's does.
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
 import { handleOf, idOf } from './account-ids.ts';
-import { transaction, type AccountStore, type WorkspaceMove } from './accounts.ts';
+import type { AccountStore, WorkspaceMove } from './accounts.ts';
 import { Machines, type ProvisionerInventory } from './machines.ts';
 import { workspaceFailedNotice, workspaceReadyNotice, type Notice } from './mail.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import { say, wire } from './said.ts';
 import type { WorkspaceSetup } from './shared/types.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 
 /**
  * After this long the first visit's strip says "This is taking longer than usual … we'll e-mail you
@@ -146,14 +146,14 @@ function newJobId(): string {
  * Queues the `create` job of an account, inside the caller's transaction: the one that makes
  * the account when an invitation is accepted. Returns the job's id.
  */
-export function insertCreateJob(db: DatabaseSync, handle: string, now: string): string {
+export function insertCreateJob(db: Database, handle: string, now: string): string {
   const id = newJobId();
   db.prepare("INSERT INTO workspace_jobs (id, handle, type, state, created_at, updated_at) VALUES (?, ?, 'create', 'queued', ?, ?)").run(id, handle, now, now);
   return id;
 }
 
 /** The account's `create` jobs, oldest first: only those since it was made, as a handle can be had again. */
-function createsOf(db: DatabaseSync, accounts: AccountStore, user: string): JobRow[] {
+function createsOf(db: Database, accounts: AccountStore, user: string): JobRow[] {
   const account = accounts.user(user);
   if (!account) return [];
   return db
@@ -169,7 +169,7 @@ type RetryResult = { ok: true; job: string } | { ok: false; reason: 'unknown_acc
  * one; a last create that failed and whose runner connected since (the workspace was made by hand)
  * counts as ended well.
  */
-export function queueRetry(db: DatabaseSync, accounts: AccountStore, user: string, now: string): RetryResult {
+export function queueRetry(db: Database, accounts: AccountStore, user: string, now: string): RetryResult {
   const account = accounts.user(user);
   if (!account) return { ok: false, reason: 'unknown_account' };
   try {
@@ -189,7 +189,7 @@ export function queueRetry(db: DatabaseSync, accounts: AccountStore, user: strin
 }
 
 /** A new token for a provisioner's machine (admin CLI `provisioner-token`); the machine's earlier one stops working. */
-export function makeProvisionerToken(db: DatabaseSync, machine: string, now: string): string {
+export function makeProvisionerToken(db: Database, machine: string, now: string): string {
   if (!MACHINE_PATTERN.test(machine)) throw new Error(`"${machine}" is not a machine's name: 1 to 40 lowercase letters, digits, "_" and "-"`);
   const token = `bp_${randomSecret()}`;
   db.prepare(
@@ -200,7 +200,7 @@ export function makeProvisionerToken(db: DatabaseSync, machine: string, now: str
 }
 
 /** The open jobs, oldest first, and the last 20 that ended, newest first (admin CLI `jobs`). */
-export function listJobs(db: DatabaseSync): { open: JobRow[]; ended: JobRow[] } {
+export function listJobs(db: Database): { open: JobRow[]; ended: JobRow[] } {
   const open = db.prepare("SELECT * FROM workspace_jobs WHERE state NOT IN ('done', 'failed') ORDER BY created_at, rowid").all() as unknown as JobRow[];
   const ended = db
     .prepare("SELECT * FROM workspace_jobs WHERE state IN ('done', 'failed') ORDER BY updated_at DESC, rowid DESC LIMIT ?")
@@ -234,7 +234,7 @@ export function reportedRecently(reportedAt: string | null, now: number): boolea
  * such a machine, `nothing` when it holds no inventory, `connected` while it reported within
  * PROVISIONER_SILENT_MS.
  */
-export function forgetInventory(db: DatabaseSync, machine: string, now: number): { ok: true; reportedAt: string | null; workspaces: number } | { ok: false; reason: 'unknown' | 'nothing' | 'connected'; reportedAt: string | null } {
+export function forgetInventory(db: Database, machine: string, now: number): { ok: true; reportedAt: string | null; workspaces: number } | { ok: false; reason: 'unknown' | 'nothing' | 'connected'; reportedAt: string | null } {
   const row = db.prepare('SELECT inventory, reported_at FROM provisioners WHERE machine = ?').get(machine) as { inventory: string | null; reported_at: string | null } | undefined;
   if (!row) return { ok: false, reason: 'unknown', reportedAt: null };
   if (row.inventory === null) return { ok: false, reason: 'nothing', reportedAt: row.reported_at };
@@ -250,7 +250,7 @@ export function forgetInventory(db: DatabaseSync, machine: string, now: number):
   return { ok: true, reportedAt: row.reported_at, workspaces };
 }
 
-export function listProvisioners(db: DatabaseSync): ProvisionerRow[] {
+export function listProvisioners(db: Database): ProvisionerRow[] {
   return db.prepare('SELECT machine, created_at, inventory, reported_at FROM provisioners ORDER BY machine').all() as unknown as ProvisionerRow[];
 }
 
@@ -290,7 +290,7 @@ interface Connection {
 }
 
 interface ProvisionHubOptions {
-  db: DatabaseSync;
+  db: Database;
   accounts: AccountStore;
   appName: string;
   publicOrigin: string;
@@ -332,7 +332,7 @@ interface ProvisionHubOptions {
 const MANAGED_REQUEST_TTL_MS = 24 * 60 * 60_000;
 
 export class ProvisionHub {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #options: ProvisionHubOptions;
   readonly #now: () => number;
   readonly #times: ProvisionTimes;

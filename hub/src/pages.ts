@@ -2,9 +2,9 @@
 // kept in hub.sqlite next to the accounts. Every method takes the account it is about from the
 // session (or from the page's own handle, for what visitors may read), never from a request body.
 
-import type { DatabaseSync } from 'node:sqlite';
-import { notSuspended, transaction } from './accounts.ts';
+import { notSuspended } from './accounts.ts';
 import { isReservedHandle, type PageSettings } from './shared/types.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 
 export const PAGE_ABOUT_MAX = 160;
 
@@ -20,12 +20,12 @@ interface ListedPage {
 }
 
 export class PageStore {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #now: () => number;
   readonly #enabled: () => boolean;
 
   /** `enabled` is the instance's PAGES setting: while it is off, no page is on. */
-  constructor(db: DatabaseSync, now: () => number = Date.now, enabled: () => boolean = () => false) {
+  constructor(db: Database, now: () => number = Date.now, enabled: () => boolean = () => false) {
     this.#db = db;
     this.#now = now;
     this.#enabled = enabled;

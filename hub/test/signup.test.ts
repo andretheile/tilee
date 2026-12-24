@@ -3,11 +3,11 @@
 // transaction that makes the account with its address, the onboarding record, the invitation used up
 // and its create job, then the session. Nothing of the person is stored before.
 
-import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { RESEND_AFTER_MS } from '../src/codes.ts';
 import type { HandleCheck, MeResponse } from '../src/shared/types.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { idFor, removeTempDirs } from './helpers.ts';
 import { codeIn, createMailWorld, PASSWORD, type Browser, type MailWorld, type MailWorldOptions } from './mail-world.ts';
 import { createWorld } from './world.ts';
@@ -34,7 +34,7 @@ async function proven(address: string, handle: string | null = null): Promise<{ 
 
 const signUp = (browser: Browser, body: Record<string, unknown>) => browser.api<MeResponse & { error?: { code: string } }>('POST', '/api/signup', { handle: 'anna', name: 'Anna Berg', password: PASSWORD, ...body });
 const rows = (sql: string, ...params: string[]) => {
-  const db = new DatabaseSync(path.join(world.hub.config.dataDir, 'hub.sqlite'));
+  const db = new Database(path.join(world.hub.config.dataDir, 'hub.sqlite'));
   try {
     return db.prepare(sql).all(...params);
   } finally {

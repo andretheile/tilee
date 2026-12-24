@@ -3,7 +3,6 @@
 // the retry path without a provisioner, accepting an invitation, the event to the administrators'
 // streams, and the admin CLI.
 
-import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { INVITATION_KEEP_MS } from '../src/accounts.ts';
@@ -11,6 +10,7 @@ import { runAdmin } from '../src/admin-commands.ts';
 import { loadConfig, serverName } from '../src/config.ts';
 import type { HubConfig } from '../src/config.ts';
 import type { AdminAccountsResponse, NewAccountsResponse, NewInvitationResponse } from '../src/shared/types.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { cookiesFrom, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { BASE, createWorld, REPORT, type World } from './world.ts';
 
@@ -25,7 +25,7 @@ async function setUp(config: Partial<HubConfig> = {}): Promise<void> {
     world.addUser(handle);
     world.tokenFor(handle);
   }
-  const db = new DatabaseSync(path.join(world.hub.config.dataDir, 'hub.sqlite'));
+  const db = new Database(path.join(world.hub.config.dataDir, 'hub.sqlite'));
   db.exec('DELETE FROM invites');
   db.close();
 }
@@ -52,7 +52,7 @@ async function withCookie(cookie: string, method: string, url: string, body?: un
   return { status: res.status, body: await res.json() };
 }
 
-const database = () => new DatabaseSync(path.join(world.hub.config.dataDir, 'hub.sqlite'));
+const database = () => new Database(path.join(world.hub.config.dataDir, 'hub.sqlite'));
 
 /** Lets an open invitation run out a moment ago. */
 function expireNow(id: string): void {
@@ -508,7 +508,7 @@ describe('accepting an invitation', () => {
       expect(res.body.error.code).toBe('reserved_handle');
     }
     // One made before the rule: written into the database as the hub made accounts then.
-    const db = new DatabaseSync(path.join(world.dataDir, 'hub.sqlite'));
+    const db = new Database(path.join(world.dataDir, 'hub.sqlite'));
     try {
       db.prepare(`INSERT INTO users (id, handle, name, password, created_at) VALUES ('${idFor('board')}', 'board', 'Board From Before', 'x', ?)`).run(new Date().toISOString());
     } finally {

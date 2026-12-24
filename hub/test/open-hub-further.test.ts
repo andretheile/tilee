@@ -5,13 +5,13 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
 import { runAdmin } from '../src/admin-commands.ts';
 import { loadConfig } from '../src/config.ts';
 import { refreshStatus } from '../src/refresh-status.ts';
 import { secretNames } from '../src/secret-reports.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { boardFiles, idFor, readEvents, tempDir } from './helpers.ts';
 import { Browser, codeIn, createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
 import { BASE } from './world.ts';
@@ -312,7 +312,7 @@ describe('open sign-up sends no mail to strangers at will', () => {
     world.clock.advance(60 * 60_000 + 1000);
     expect((await new Browser(world, '203.0.113.32').api('POST', '/api/codes', { purpose: 'signup', address: 'w@victims.example' })).status).toBe(429);
     expect(world.log.filter((l) => l.startsWith('codes.signups-full'))).toHaveLength(2);
-    const db = new DatabaseSync(path.join(world.dataDir, 'hub.sqlite'), { readOnly: true });
+    const db = new Database(path.join(world.dataDir, 'hub.sqlite'), { readOnly: true });
     const rows = db.prepare('SELECT client, address FROM open_signups').all() as { client: string; address: string }[];
     db.close();
     expect(rows).toHaveLength(8);
@@ -393,7 +393,7 @@ describe('REGISTRATION=open starts only with what it needs, and never gives a st
     world = await createMailWorld({ config: { registration: 'open', workspaceMode: 'provisioned', provisionerSocket: path.join(sockDir, 'hub.sock') } });
     const stranger = await openSignUp(world, 'stranger@example.org', 'stranger');
     expect((await stranger.api('GET', '/api/me')).body.workspaceMode).toBe('hub');
-    const db = new DatabaseSync(path.join(world.dataDir, 'hub.sqlite'), { readOnly: true });
+    const db = new Database(path.join(world.dataDir, 'hub.sqlite'), { readOnly: true });
     expect(db.prepare("SELECT COUNT(*) AS n FROM workspace_jobs WHERE handle = 'stranger'").get()).toEqual({ n: 0 });
     db.close();
   });
@@ -657,7 +657,7 @@ describe('a request for a managed workspace ends, and never leaves an account st
     // The runner did not connect: the create was tried again for the managed account, and the request,
     // whose time is over, took that waiting create back. Nothing waits now, and the account is on the hub.
     const open = (handle: string) => {
-      const db = new DatabaseSync(path.join(world!.dataDir, 'hub.sqlite'), { readOnly: true });
+      const db = new Database(path.join(world!.dataDir, 'hub.sqlite'), { readOnly: true });
       try {
         return db.prepare("SELECT state, code FROM workspace_jobs WHERE handle = ? AND state NOT IN ('done', 'failed')").all(handle);
       } finally {
@@ -693,7 +693,7 @@ describe('a request for a managed workspace ends, and never leaves an account st
     world!.clock.advance(24 * 60 * 60_000 + 1000);
     server.provisioning!.tick();
     expect(server.accounts.user(idFor('alice'))?.workspaceMode).toBe('hub');
-    const db = new DatabaseSync(path.join(world!.dataDir, 'hub.sqlite'), { readOnly: true });
+    const db = new Database(path.join(world!.dataDir, 'hub.sqlite'), { readOnly: true });
     expect(db.prepare("SELECT state, code FROM workspace_jobs WHERE handle = 'alice'").get()).toEqual({ state: 'failed', code: 'expired' });
     db.close();
     expect(server.accounts.places(1).left).toBe(1);

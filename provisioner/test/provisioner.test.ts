@@ -607,7 +607,7 @@ describe('the commands', () => {
   const cli = (w: World, ...words: string[]) => cliWith({ PATH: process.env.PATH, PROVISION_STATE_DIR: w.stateDir }, ...words);
   function cliWith(env: NodeJS.ProcessEnv, ...words: string[]): Promise<{ code: number | null; stdout: string; stderr: string }> {
     return new Promise((resolve) => {
-      const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(PROVISIONER_DIR, 'src', 'main.ts'), ...words], {
+      const child = spawn(process.execPath, [path.join(PROVISIONER_DIR, 'src', 'main.ts'), ...words], {
         env,
       });
       let stdout = '';

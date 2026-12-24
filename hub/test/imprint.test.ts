@@ -71,14 +71,14 @@ describe('IMPRINT_FILE', () => {
       [oversized, 'has more than 256 KB'],
       ['/nonexistent/imprint.md', "cannot be read by the hub's user (ENOENT)"],
     ] as const) {
-      const refused = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', MAIN], { env: await env(file), encoding: 'utf8', timeout: 30_000 });
+      const refused = spawnSync(process.execPath, [MAIN], { env: await env(file), encoding: 'utf8', timeout: 30_000 });
       expect(refused.status, file).toBe(1);
       expect(refused.stderr.trim()).toBe(`Configuration error: IMPRINT_FILE ${file} ${reason}`);
       expect(refused.stdout).not.toMatch(/Board/);
     }
 
     const good = await fileOf(IMPRINT);
-    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', MAIN], { env: await env(good), stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [MAIN], { env: await env(good), stdio: ['ignore', 'pipe', 'pipe'] });
     try {
       let out = '';
       child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()));

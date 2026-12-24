@@ -85,7 +85,7 @@ describe('runner process', () => {
     const home = tmpDir('home-');
     // The fake agent CLIs come first on PATH, so no real CLI is ever started by a test.
     const env = { ...gitEnv(home, { PATH: `${FAKE_CLI_DIR}:${path.dirname(process.execPath)}:${process.env.PATH ?? ''}` }), BOARD_HUB_URL: hub.url, BOARD_TOKEN: token, WORKSPACE_DIR: dir, BOARD_TEMPLATE_DIR: template, [UNSEPARATED_FOR_TESTS]: '1' };
-    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', MAIN], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [MAIN], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     child.stdout.setEncoding('utf8').on('data', (c: string) => (stdout += c));

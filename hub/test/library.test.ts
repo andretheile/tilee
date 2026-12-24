@@ -3,12 +3,12 @@
 // commands and the reserved handle. The searches are library-search.test.ts, the preview documents
 // library-preview.test.ts.
 
-import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { listStarters, renderTolerant } from '../../gallery/render.mjs';
 import { runAdmin } from '../src/admin-commands.ts';
 import { isReservedHandle, LIBRARY_CONSENT_VERSION, RESERVED_HANDLES, type LibraryEntry, type LibraryEntryFull, type PreparedOffer } from '../src/shared/types.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -50,7 +50,7 @@ async function offer(handle: string, widget: string, copy = files(), as = handle
 }
 
 const rows = (sql: string, ...params: string[]) => {
-  const db = new DatabaseSync(path.join(world.dataDir, 'hub.sqlite'), { readOnly: true });
+  const db = new Database(path.join(world.dataDir, 'hub.sqlite'), { readOnly: true });
   try {
     return db.prepare(sql).all(...params) as Record<string, any>[];
   } finally {

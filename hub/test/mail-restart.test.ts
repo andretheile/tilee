@@ -4,12 +4,12 @@
 // the same data: each is sent once, none twice, none lost; the log and `mail-status` say of them
 // what they say of any mail.
 
-import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
 import { runAdmin } from '../src/admin-commands.ts';
 import type { Hub } from '../src/hub.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { createHub } from './test-hub.ts';
 import { readMailStatus, type MailHub, type MailTimes } from '../src/mail.ts';
 import { removeTempDirs, waitFor } from './helpers.ts';
@@ -53,7 +53,7 @@ interface Row {
 }
 
 function rows(w: MailWorld): Row[] {
-  const db = new DatabaseSync(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
+  const db = new Database(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
   try {
     return db.prepare('SELECT * FROM mail_waiting ORDER BY id').all() as unknown as Row[];
   } finally {

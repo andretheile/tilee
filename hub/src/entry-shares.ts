@@ -27,14 +27,13 @@
 // the pass over all accounts' files (DataStore.sweep).
 
 import { createHash } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
 import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { NOTE_LIMITS, type EntryFact, type PageEntries, type ShownFact, type ShownHead } from '@tilee/rules/note-types';
 import { toldOf, type KnownAccount } from './account-ids.ts';
 import type { AccountStore } from './accounts.ts';
 import { InTurn } from './in-turn.ts';
 import type { AccountUser, NoteReader, ShownNotePage, ShownOffer, ShownToPerson } from './shared/types.ts';
-import { transaction } from './sqlite-db.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 import type { DataStore, ShownCopy } from './store.ts';
 
 /** Facts one person can be shown by one owner, and people one owner can show anything to. */
@@ -101,7 +100,7 @@ type Copies = ReadonlyMap<string, ShownCopy>;
 export type ShowResult = 'ok' | 'changed' | 'never' | 'too_many_people' | 'too_many_entries' | 'too_long';
 
 interface Options {
-  db: DatabaseSync;
+  db: Database;
   store: DataStore;
   accounts: Pick<AccountStore, 'person' | 'suspended' | 'stands'>;
   now?: () => number;
@@ -110,7 +109,7 @@ interface Options {
 }
 
 export class EntryShares {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #store: DataStore;
   readonly #accounts: Options['accounts'];
   readonly #now: () => number;

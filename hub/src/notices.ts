@@ -25,7 +25,6 @@
 // person's own and are not in it then, as the page shows neither while acting; the administrator's
 // group is the person's, as being one is.
 
-import type { DatabaseSync } from 'node:sqlite';
 import { tileIn } from './account-ids.ts';
 import { agentReport } from './agents.ts';
 import { askedTables } from './assistant-grants.ts';
@@ -38,7 +37,7 @@ import { refreshStatus } from './refresh-status.ts';
 import { ROUTINE } from './routines.ts';
 import { storedSaid } from './said.ts';
 import type { SharedTarget } from './shares.ts';
-import { transaction } from './sqlite-db.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 import { newerVersions, recordOf } from './tile-updates.ts';
 import {
   AGENT_NAMES,
@@ -136,11 +135,11 @@ function saidPart(message: string | null, said: Said | null | undefined): { mess
 }
 
 export class NoticeStore {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #now: () => number;
   readonly #sources: NoticeSources;
 
-  constructor(db: DatabaseSync, sources: NoticeSources, now: () => number = Date.now) {
+  constructor(db: Database, sources: NoticeSources, now: () => number = Date.now) {
     this.#db = db;
     this.#sources = sources;
     this.#now = now;

@@ -14,7 +14,6 @@
 // Every entry and starter that is visible is offered to every account of this server, and to nobody
 // without an account: the routes check who asks, this store answers what is there.
 
-import type { DatabaseSync } from 'node:sqlite';
 import { takenHash } from '@tilee/rules/taken';
 import { playbookSha } from '@tilee/rules/playbook';
 import { notSuspended } from './accounts.ts';
@@ -50,7 +49,7 @@ import {
   type LibraryEntryFull,
   type LibraryFile,
 } from './shared/types.ts';
-import { transaction } from './sqlite-db.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 
 const STARTER_PREFIX = 'st_';
 const LANGS: readonly Language[] = ['en', 'de'];
@@ -305,13 +304,13 @@ interface PreparedRecord {
 }
 
 interface LibraryStoreOptions {
-  db: DatabaseSync;
+  db: Database;
   gallery: Gallery;
   now?: () => number;
 }
 
 export class LibraryStore {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly gallery: Gallery;
   readonly #now: () => number;
 

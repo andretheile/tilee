@@ -26,8 +26,7 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
-import { secureDelete, transaction, type AccountStore, type DeletionRecord, type UserRecord } from './accounts.ts';
+import type { AccountStore, DeletionRecord, UserRecord } from './accounts.ts';
 import { parseAddress } from './addresses.ts';
 import { isAccountId } from './account-ids.ts';
 import type { HubContext, ServerParts } from './context.ts';
@@ -38,6 +37,7 @@ import type { LargeFile } from './account-files.ts';
 import { agentReport } from './agents.ts';
 import { AGENT_NAMES } from './shared/types.ts';
 import { removeSiteHostsOf } from './site-hosts.ts';
+import { type Database, secureDelete, transaction } from './sqlite-db.ts';
 import { applyTakedowns, forgetTakedowns, TAKEDOWNS_FILE, TAKEDOWNS_REMEDY } from './takedowns.ts';
 import { releaseWorkspace } from './workspace-hold.ts';
 import { writeFileAtomic } from './files.ts';
@@ -115,7 +115,7 @@ const CHECKPOINT_TRIES = 120;
  * answer busy at once (it is tried again later), where the connection's busy timeout would hold the
  * hub's main loop for 5 seconds a try. True when the log was written back and emptied.
  */
-function checkpointNow(db: DatabaseSync): boolean {
+function checkpointNow(db: Database): boolean {
   const before = (db.prepare('PRAGMA busy_timeout').get() as { timeout: number }).timeout;
   db.exec('PRAGMA busy_timeout = 0');
   try {

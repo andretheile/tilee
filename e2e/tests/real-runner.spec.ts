@@ -71,7 +71,7 @@ test('the real runner: a device-code sign-in, a pasted-code sign-in and a chat m
   const workspace = path.join(temp, 'workspace');
   fs.mkdirSync(home);
   fs.mkdirSync(workspace);
-  runner = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', RUNNER], {
+  runner = spawn(process.execPath, [RUNNER], {
     cwd: temp,
     env: {
       PATH: `${FAKE_CLI}:${path.dirname(process.execPath)}:${process.env.PATH ?? ''}`,
@@ -345,7 +345,7 @@ interface Workspace {
 
 /** Starts the real runner for `ws` against `hubUrl`; its output is added to the workspace's log. */
 function startRunner(ws: Workspace, hubUrl: string): ChildProcess {
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', RUNNER], {
+  const child = spawn(process.execPath, [RUNNER], {
     cwd: temp,
     env: {
       PATH: `${FAKE_CLI}:${path.dirname(process.execPath)}:${process.env.PATH ?? ''}`,

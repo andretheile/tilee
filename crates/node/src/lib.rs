@@ -13,6 +13,7 @@
 mod history;
 mod search;
 mod sites;
+mod sqlite;
 mod store;
 mod views;
 mod work;

@@ -7,10 +7,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runDeleteAccount } from '../src/admin-commands.ts';
 import type { Ask, AskPeopleResponse, AsksResponse, AskStopsResponse, EarlierContentsResponse, HubEvent, NoticesResponse, PeopleState } from '../src/shared/types.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { boardFiles, idFor, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
@@ -581,6 +581,6 @@ describe('an account that is deleted', () => {
       const bytes = fs.readFileSync(one).toString('latin1');
       expect(bytes).not.toContain('Quillfeather');
     }
-    new DatabaseSync(file, { readOnly: true }).close();
+    new Database(file, { readOnly: true }).close();
   });
 });

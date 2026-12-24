@@ -25,7 +25,6 @@
 
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
 import { GALLERY_DIR } from '../../gallery/render.mjs';
 import { fetchBounded, FetchFailure } from './gallery-fetch.ts';
 import { LOCK_TXT, PROJECT_JSON, projectPath, type IndexProject, type ProjectCard, type ProjectInput, type ProjectVerdict } from './gallery-project.ts';
@@ -46,6 +45,7 @@ import type { GallerySetting } from './gallery-settings.ts';
 import { PUBLIC_ONLY, systemLookup, type AddressPolicy, type Lookup } from './net-guard.ts';
 import { say } from './said.ts';
 import { GALLERY_IDEA_ID_PATTERN, galleryIdeaId, galleryProjectId, PLAYBOOK_FILE, PRODUCT_GALLERY, type LibraryFile, type LibraryProblem } from './shared/types.ts';
+import type { Database } from './sqlite-db.ts';
 import { BusyError, type HubWorkers } from './workers.ts';
 
 /** The build's copy of the product's gallery. */
@@ -255,11 +255,11 @@ interface GalleryState {
 
 /** What the hub keeps of galleries, in its database: read by the routes, the index and the administrator's commands. */
 export class GalleryStore {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly settings: readonly GallerySetting[];
   readonly #now: () => number;
 
-  constructor(db: DatabaseSync, settings: readonly GallerySetting[], now: () => number = Date.now) {
+  constructor(db: Database, settings: readonly GallerySetting[], now: () => number = Date.now) {
     this.#db = db;
     this.settings = settings;
     this.#now = now;
@@ -721,7 +721,7 @@ export interface GalleryFetchOptions {
 }
 
 interface GalleryHubOptions {
-  db: DatabaseSync;
+  db: Database;
   settings: readonly GallerySetting[];
   workers: HubWorkers;
   /** The build's copy of the product's gallery (tests give their own). */

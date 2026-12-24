@@ -8,9 +8,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../../hub/src/admin-commands.ts';
+import { Database } from '../../hub/src/sqlite-db.ts';
 import { freePort, idFor, readEvents, removeTempDirs, tempDir, type EventStream } from '../../hub/test/helpers.ts';
 import { BASE, createWorld, type World as HubWorld } from '../../hub/test/world.ts';
 import { loadSettings } from '../src/config.ts';
@@ -27,7 +27,7 @@ interface Both {
   log: LogLines;
   /** Moves the hub's clock. */
   advance(ms: number): void;
-  db(): DatabaseSync;
+  db(): Database;
   stop(): Promise<void>;
 }
 
@@ -81,7 +81,7 @@ async function both(): Promise<Both> {
     docker,
     log,
     advance: (ms) => (offset += ms),
-    db: () => new DatabaseSync(path.join(hub.dataDir, 'hub.sqlite')),
+    db: () => new Database(path.join(hub.dataDir, 'hub.sqlite')),
     async stop() {
       await provisioner.stop(10_000);
       // What its stop does not wait for (the docker calls of an inventory, say), before the folders go.

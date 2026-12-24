@@ -5,12 +5,12 @@
 import { ChannelHub } from './channels.ts';
 import { Devices } from './devices.ts';
 import { DeviceWaits } from './device-waits.ts';
+import type { Database } from './sqlite-db.ts';
 import { loadOrCreateVapidKey, WebPush, type PushNet } from './web-push.ts';
 import { PUBLIC_ONLY, systemLookup } from './net-guard.ts';
 import type { TelegramTimes } from './telegram.ts';
 import http from 'node:http';
 import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
 import { getRequestListener } from '@hono/node-server';
 import type { Hono } from 'hono';
 import { AccountFiles } from './account-files.ts';
@@ -291,7 +291,7 @@ const OAUTH_SWEEP_MS = 10 * 60_000;
 const FILES_SWEEP_MS = 6 * 60 * 60_000;
 export const PASSWORD_CHECKS = 2;
 
-function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, options: HubOptions, files: AccountFiles, store: DataStore, workers: HubWorkers): ServerParts {
+function createServerParts(config: HubConfig, db: Database, bus: EventBus, options: HubOptions, files: AccountFiles, store: DataStore, workers: HubWorkers): ServerParts {
   const secret = loadOrCreateSecret(config.dataDir);
   // A retired handle is taken, for every way an account is made.
   const accounts = new AccountStore(db, Date.now, retiredHandleKey(secret), options.newAccountId);

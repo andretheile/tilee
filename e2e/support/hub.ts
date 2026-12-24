@@ -107,7 +107,7 @@ interface AdminRun {
 /** The admin CLI as a process of its own, with the hub's environment; spawnSync would hold this process meanwhile. */
 function adminLater(env: NodeJS.ProcessEnv, args: string[]): Promise<AdminRun> {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', ADMIN, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [ADMIN, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
@@ -138,7 +138,7 @@ export async function startServerHub(extraEnv: Record<string, string> = {}, opti
   // The tests make many accounts by invitation, each taking a place.
   const { hub, env, stop } = await spawnHub(temp, { MODE: 'server', DATA_DIR: dataDir, PAGES: 'on', TRUSTED_PROXIES: '127.0.0.1,::1', MAX_WORKSPACES: '1000', ...extraEnv });
   const admin = (...args: string[]): string => {
-    const result = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', ADMIN, ...args], { env, encoding: 'utf8' });
+    const result = spawnSync(process.execPath, [ADMIN, ...args], { env, encoding: 'utf8' });
     if (result.status !== 0) throw new Error(`admin ${args.join(' ')} failed (${result.status}):\n${result.stderr}`);
     return result.stdout.trim();
   };
@@ -163,7 +163,7 @@ async function spawnHub(
     WIDGET_ORIGIN: widgetOrigin,
     ...extraEnv,
   };
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', ENTRY], {
+  const child = spawn(process.execPath, [ENTRY], {
     cwd: ROOT,
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -282,7 +282,7 @@ export async function startRestartableHub(extraEnv: Record<string, string> = {})
   await new Promise<void>((resolve) => proxy.listen(proxyPort, '127.0.0.1', resolve));
 
   const admin = (...args: string[]): string => {
-    const result = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', ADMIN, ...args], { env: running.env, encoding: 'utf8' });
+    const result = spawnSync(process.execPath, [ADMIN, ...args], { env: running.env, encoding: 'utf8' });
     if (result.status !== 0) throw new Error(`admin ${args.join(' ')} failed (${result.status}):\n${result.stderr}`);
     return result.stdout.trim();
   };

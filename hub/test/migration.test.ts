@@ -1,18 +1,16 @@
-// hub.sqlite across starts of the hub: a new database is made at this hub's schema version with
-// the schema kept in fixtures/hub-schema.sql, a database older than this hub reads or newer than
-// this hub is refused and left as it was, a step is taken once and whole, opening again changes
-// nothing, and a run that was going and one that was waiting when the hub stopped go on after it
-// starts again.
+// hub.sqlite across starts of the hub: a new database is made at this hub's version, one of a version
+// that it does not read is refused by the hub and the admin CLI alike, opening again changes nothing, and a
+// run that was going and one that was waiting when the hub stopped go on after it starts again. How a
+// database is made and brought further is tested in crates/storage/src/directory/tables.rs.
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { migrate, openHubDb } from '../src/accounts.ts';
+import { openHubDb, SCHEMA_VERSION } from '../src/accounts.ts';
 import { runAdmin } from '../src/admin-commands.ts';
 import type { Hub } from '../src/hub.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { createHub } from './test-hub.ts';
-import { LOWEST_SCHEMA_VERSION, MIGRATIONS, SCHEMA_VERSION } from '../src/schema.ts';
 import type { PostMessageResponse } from '../src/shared/types.ts';
 import { idFor, readEvents, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
 import { BASE, createWorld, REPORT, type World } from './world.ts';
@@ -27,7 +25,7 @@ afterEach(async () => {
 afterAll(removeTempDirs);
 
 function rows<T>(dataDir: string, sql: string): T[] {
-  const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'), { readOnly: true });
+  const db = new Database(path.join(dataDir, 'hub.sqlite'), { readOnly: true });
   try {
     return db.prepare(sql).all() as T[];
   } finally {
@@ -44,7 +42,7 @@ describe('the schema version', () => {
   /** A database file at `version`, with one table and one row in it. */
   async function databaseAt(version: number): Promise<string> {
     const dataDir = await tempDir('hub-version-');
-    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    const db = new Database(path.join(dataDir, 'hub.sqlite'));
     db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT NOT NULL) STRICT; INSERT INTO users VALUES ('alice', 'Alice'); PRAGMA user_version = ${version};`);
     db.close();
     return dataDir;
@@ -55,15 +53,13 @@ describe('the schema version', () => {
     users: rows(dataDir, 'SELECT * FROM users'),
   });
 
-  const olderMessage = (version: number) =>
-    `hub.sqlite has schema version ${version}, older than this hub reads (77 and later); nothing in it was changed. No version of Tilee reads it: move it out of the data folder, and the hub starts with a new one`;
-
-  it('a database older than this hub reads (versions 1 to 76) is refused, saying what it found, what it reads and what to do, and stays as it was', async () => {
-    expect(LOWEST_SCHEMA_VERSION).toBe(77);
-    for (const version of [1, 47, LOWEST_SCHEMA_VERSION - 1]) {
+  it('a database of a version that this hub does not read is refused, saying what it found and what to do, and stays as it was', async () => {
+    for (const [version, message] of [
+      [76, 'hub.sqlite has schema version 76, older than this hub reads (77 and later); nothing in it was changed. Move it out of the data folder, and the hub starts with a new one'],
+      [SCHEMA_VERSION + 1, `hub.sqlite has schema version ${SCHEMA_VERSION + 1}, newer than this hub (${SCHEMA_VERSION}); update the hub`],
+    ] as const) {
       const dataDir = await databaseAt(version);
       const before = contentOf(dataDir);
-      const message = olderMessage(version);
       expect(() => openHubDb(dataDir)).toThrow(message);
       expect(() => createHub(serverConfig(dataDir), { routineTickMs: 0 })).toThrow(message);
       const errors: string[] = [];
@@ -71,59 +67,6 @@ describe('the schema version', () => {
       expect(errors).toEqual([`Cannot open the account database in ${dataDir}: ${message}`]);
       expect(contentOf(dataDir)).toEqual(before);
     }
-  });
-
-  it('a database at version 0 with tables in it is refused the same way, and stays as it was', async () => {
-    const dataDir = await databaseAt(0);
-    const before = contentOf(dataDir);
-    expect(() => openHubDb(dataDir)).toThrow(olderMessage(0));
-    expect(contentOf(dataDir)).toEqual(before);
-  });
-
-  it('a database from newer code is refused, and stays as it was', async () => {
-    const dataDir = await databaseAt(SCHEMA_VERSION + 1);
-    const before = contentOf(dataDir);
-    expect(() => openHubDb(dataDir)).toThrow(`hub.sqlite has schema version ${SCHEMA_VERSION + 1}, newer than this hub (${SCHEMA_VERSION}); update the hub`);
-    expect(contentOf(dataDir)).toEqual(before);
-  });
-
-  it('no step is empty: a database that ran an empty step as its number would never run the real one', () => {
-    for (const [i, step] of MIGRATIONS.entries()) expect(step.trim().length, `step ${LOWEST_SCHEMA_VERSION + i + 1}`).toBeGreaterThan(0);
-    expect(SCHEMA_VERSION).toBe(LOWEST_SCHEMA_VERSION + MIGRATIONS.length);
-  });
-
-  it('a new database has exactly the schema kept in fixtures/hub-schema.sql: a change to SCHEMA without a step fails here', async () => {
-    const dataDir = await tempDir('hub-version-kept-');
-    openHubDb(dataDir).close();
-    const version = rows<{ user_version: number }>(dataDir, 'PRAGMA user_version')[0]!.user_version;
-    const objects = rows<{ type: string; name: string; tbl_name: string; sql: string | null }>(dataDir, 'SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name');
-    const text = [`-- user_version ${version}\n`, ...objects.map((o) => `-- ${o.type} ${o.name} on ${o.tbl_name}\n${o.sql === null ? '' : `${o.sql};\n`}`)].join('\n');
-    await expect(text).toMatchFileSnapshot('./fixtures/hub-schema.sql');
-  });
-
-  it('a step is taken once, in order, with its version, and a step that fails leaves the database as it was', async () => {
-    const steps = ['ALTER TABLE users ADD COLUMN made_up_one TEXT;', "UPDATE users SET made_up_one = 'two';"];
-    // Made at the folded schema, before this hub's own steps, so that the made-up ones are the steps after it.
-    const dataDir = await tempDir('hub-version-steps-');
-    let db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
-    migrate(db, []);
-    db.prepare(`INSERT INTO users (id, handle, name, password, created_at) VALUES ('${idFor('alice')}', 'alice', 'Alice Example', 'x', '2026-12-01T00:00:00Z')`).run();
-    migrate(db, steps);
-    migrate(db, steps);
-    expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: LOWEST_SCHEMA_VERSION + 2 });
-    expect(db.prepare('SELECT id, made_up_one FROM users').all().map((r) => ({ ...r }))).toEqual([{ id: idFor('alice'), made_up_one: 'two' }]);
-    expect(() => migrate(db, steps.slice(0, 1))).toThrow(`hub.sqlite has schema version ${LOWEST_SCHEMA_VERSION + 2}, newer than this hub (${LOWEST_SCHEMA_VERSION + 1}); update the hub`);
-    db.close();
-
-    const failing = await tempDir('hub-version-failing-');
-    db = new DatabaseSync(path.join(failing, 'hub.sqlite'));
-    migrate(db, []);
-    db.close();
-    const before = snapshotOf(failing);
-    db = new DatabaseSync(path.join(failing, 'hub.sqlite'));
-    expect(() => migrate(db, [steps[0]!, 'ALTER TABLE no_such_table ADD COLUMN x TEXT;'])).toThrow(/no_such_table/);
-    db.close();
-    expect(snapshotOf(failing)).toBe(before);
   });
 
   it('two accounts never have the same handle at the same time, nor is one without', async () => {
@@ -167,9 +110,7 @@ describe('the schema version', () => {
     hub = createHub(serverConfig(dataDir), { routineTickMs: 0 });
     await hub.close();
     hub = null;
-    const db = openHubDb(dataDir);
-    migrate(db);
-    db.close();
+    openHubDb(dataDir).close();
     expect(snapshotOf(dataDir)).toBe(after);
   });
 });

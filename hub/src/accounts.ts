@@ -1,19 +1,16 @@
 // Accounts in server mode, kept in {DATA_DIR}/hub.sqlite. Invite
 // codes, reset codes, session ids and workspace tokens are stored only as SHA-256 hashes, and
 // passwords only as scrypt hashes. The admin CLI opens the same file from another process, so
-// every multi-step change runs in an IMMEDIATE transaction.
-//
-// The tables and the steps of the schema are in schema.ts; migrate() brings a database to them.
+// every multi-step change runs in an IMMEDIATE transaction. The tables are in crates/storage/src/directory/.
 
 import { createHmac, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
 import { HANDLE_PATTERN, isAccountNumber } from '@tilee/rules/addresses';
 import { isAccountId, newAccountId } from './account-ids.ts';
 import { LOCAL_USER } from './config.ts';
 import { identityTaken, insertIdentity, type NewIdentity } from './identity-store.ts';
-import { LOWEST_SCHEMA_VERSION, MIGRATIONS, SCHEMA, SCHEMA_VERSION } from './schema.ts';
+import { native } from './native.ts';
 import { hashPassword, hashSecret, randomSecret } from './secrets.ts';
 import { checkDisplayName } from './shared/names.ts';
 import {
@@ -45,11 +42,8 @@ const SESSION_TOUCH_MS = 60 * 60 * 1000;
 export const TOKEN_PREFIX = 'bw_';
 const TOKEN_PATTERN = /^bw_[A-Za-z0-9_-]{43}$/;
 
-// Some modules take these from here still; they are the connection's (sqlite-db.ts).
-export { secureDelete, transaction };
-
 // The deployer reads these two of an image's hub/dist/accounts.js (tools/deploy/deploy, image_schema).
-export { LOWEST_SCHEMA_VERSION, SCHEMA_VERSION };
+export const { oldest: LOWEST_SCHEMA_VERSION, newest: SCHEMA_VERSION } = native.tableVersions('hub');
 
 /** An invitation's id: `iv_` and 12 url-safe characters. */
 function newInvitationId(): string {
@@ -65,54 +59,14 @@ export function hubDbPath(dataDir: string): string {
   return path.join(dataDir, 'hub.sqlite');
 }
 
-export function openHubDb(dataDir: string): DatabaseSync {
+/** The database, made or brought to this hub's version; one that this hub does not read is refused, and stays as it is. */
+export function openHubDb(dataDir: string): Database {
   fs.mkdirSync(dataDir, { recursive: true });
+  native.bringTables(hubDbPath(dataDir), 'hub');
   const db = new Database(hubDbPath(dataDir));
   // secure_delete: what is deleted is overwritten in its page, such as a mail that waited.
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA secure_delete = FAST;');
-  migrate(db);
+  db.exec('PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA secure_delete = FAST;');
   return db;
-}
-
-function schemaVersion(db: DatabaseSync): number {
-  return (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
-}
-
-/**
- * Brings the database to SCHEMA_VERSION. A database without tables at version 0 is new: SCHEMA
- * makes it at LOWEST_SCHEMA_VERSION. Each step runs once, in an IMMEDIATE transaction that also sets
- * the new version, so a step either happens completely or not at all, and a second process (the
- * admin CLI) that opens the file at the same moment waits and then finds it done. Running it again
- * on a migrated database does nothing. A database from newer code, and one older than
- * LOWEST_SCHEMA_VERSION, are refused, and nothing in them is changed. `steps` is MIGRATIONS but in
- * the tests of the mechanism, which give made-up steps.
- */
-export function migrate(db: DatabaseSync, steps: readonly string[] = MIGRATIONS): void {
-  const target = LOWEST_SCHEMA_VERSION + steps.length;
-  const found = schemaVersion(db);
-  if (found > target) {
-    throw new Error(`hub.sqlite has schema version ${found}, newer than this hub (${target}); update the hub`);
-  }
-  if (found === target) return;
-  transaction(db, () => {
-    let version = schemaVersion(db);
-    if (version === 0 && !hasTables(db)) {
-      db.exec(SCHEMA);
-      version = LOWEST_SCHEMA_VERSION;
-      db.exec(`PRAGMA user_version = ${version}`);
-    }
-    if (version < LOWEST_SCHEMA_VERSION) {
-      throw new Error(`hub.sqlite has schema version ${version}, older than this hub reads (${LOWEST_SCHEMA_VERSION} and later); nothing in it was changed. No version of Tilee reads it: move it out of the data folder, and the hub starts with a new one`);
-    }
-    for (; version < target; version++) {
-      db.exec(steps[version - LOWEST_SCHEMA_VERSION]!);
-      db.exec(`PRAGMA user_version = ${version + 1}`);
-    }
-  });
-}
-
-function hasTables(db: DatabaseSync): boolean {
-  return db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' LIMIT 1").get() !== undefined;
 }
 
 /** A person signs in; a page account stands for a thing and never signs in. */
@@ -297,7 +251,7 @@ interface AcceptRules {
    * With PROVISIONER_SOCKET set: queues the `create` job of the new account, in
    * the transaction that makes it (provisioning.ts, insertCreateJob).
    */
-  queue?: (db: DatabaseSync, handle: string, now: string) => void;
+  queue?: (db: Database, handle: string, now: string) => void;
   /**
    * The proven address of the new account, stored with it as confirmed. Refused
    * with `address_taken` when an account has it already.
@@ -495,7 +449,7 @@ export function normalizeHandle(handle: string): string {
 }
 
 export class AccountStore {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #now: () => number;
   /** The key of the retired handles' HMAC; null in tests that make no deletion. */
   readonly #retiredKey: Buffer | null;
@@ -507,7 +461,7 @@ export class AccountStore {
    * retired handle is taken for every way an account is made. `newId` draws a new account's number, again
    * (`draw` counts from 0) while the one drawn is taken; the tests give each handle a number of its own.
    */
-  constructor(db: DatabaseSync, now: () => number = Date.now, retiredKey: Buffer | null = null, newId: (handle: string, draw: number) => string = newAccountId) {
+  constructor(db: Database, now: () => number = Date.now, retiredKey: Buffer | null = null, newId: (handle: string, draw: number) => string = newAccountId) {
     this.#db = db;
     this.#now = now;
     this.#retiredKey = retiredKey;
@@ -1084,7 +1038,7 @@ export class AccountStore {
    */
   requestManagedWorkspace(
     userId: string,
-    options: { total: number; queue: (db: DatabaseSync, handle: string, now: string) => void; ttlMs: number; now?: number },
+    options: { total: number; queue: (db: Database, handle: string, now: string) => void; ttlMs: number; now?: number },
   ): { ok: true } | { ok: false; reason: 'not_found' | 'not_hub' | 'no_places_left' } {
     return transaction(this.#db, () => {
       const user = this.user(userId);

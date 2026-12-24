@@ -12,10 +12,10 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import type { Page } from '@playwright/test';
 import { GalleryStore } from '../../hub/src/galleries.ts';
 import { checkGalleryFolder, indexEntryOf } from '../../hub/src/gallery-idea.ts';
+import { Database } from '../../hub/src/sqlite-db.ts';
 import type { AgentState } from '../support/fake-runner.ts';
 import type { ServerHub } from '../support/hub.ts';
 import { tileMenuEntry } from '../support/menu.ts';
@@ -69,7 +69,7 @@ function putIntoGallery(server: ServerHub, files: Record<string, string>): void 
     expect(checked.faults).toEqual([]);
     const made = indexEntryOf('trip-notes', Object.entries(files).map(([p, text]) => ({ path: p, bytes: new TextEncoder().encode(text) })));
     if (!('entry' in made)) throw new Error('the made-up idea has no index entry');
-    const db = new DatabaseSync(path.join(server.dataDir, 'hub.sqlite'));
+    const db = new Database(path.join(server.dataDir, 'hub.sqlite'));
     try {
       db.exec('PRAGMA busy_timeout = 5000');
       new GalleryStore(db, [{ id: 'product', url: null, host: null }]).keep('product', 'build', made.entry, checked.ideas[0]!.verdict!);

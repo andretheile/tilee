@@ -8,7 +8,7 @@
 //
 // A statement fails when it reads every row of a table, or an index that has an entry for every row, or
 // searches an index by nothing but a value that many rows share, such as `enabled = 1`. It may read the
-// whole of an index with a WHERE: that is how a table's live rows are kept apart (schema.ts, step 76).
+// whole of an index with a WHERE: that is how a table's live rows are kept apart (crates/storage/src/directory/hub.sql).
 // The tables that stay small, and the statements that read a whole table on purpose, are named below,
 // each with the reason.
 
@@ -64,9 +64,9 @@ beforeAll(async () => {
   };
   let into: Set<string> | null = null;
   const prepare = Database.prototype.prepare;
-  vi.spyOn(Database.prototype, 'prepare').mockImplementation(function (this: Database, sql, options) {
+  vi.spyOn(Database.prototype, 'prepare').mockImplementation(function (this: Database, sql) {
     if (into && this === world.hub.context.server!.db) into.add(sql);
-    return prepare.call(this, sql, options);
+    return prepare.call(this, sql);
   });
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'Date'] });
   // Everything an operator can switch on, at addresses where nothing answers.
@@ -129,8 +129,10 @@ function readWhole(sql: string): string[] {
   const { db } = world.hub.context.server!;
   // The plan names a table by the alias it has in the statement.
   const tables = new Map([...sql.matchAll(/\b(?:FROM|JOIN)\s+(\w+)\s+(?:AS\s+)?(\w+)/gi)].map(([, table, alias]) => [alias!, table!]));
+  const places = sql.replace(/'[^']*'/g, '').match(/\?\d*/g) ?? [];
+  const values = Array<null>(Math.max(0, ...places.map((place, i) => Number(place.slice(1)) || i + 1))).fill(null);
   const out: string[] = [];
-  for (const { detail } of db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[]) {
+  for (const { detail } of db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...values) as { detail: string }[]) {
     const [, how, name, rest] = /^(SCAN|SEARCH) (\S+)(.*)$/.exec(detail) ?? [];
     // No table: a subquery (what it reads has a line of its own), a row of constants, a JSON list.
     if (!how || !name || name.startsWith('(') || detail === 'SCAN CONSTANT ROW' || rest!.includes('VIRTUAL TABLE')) continue;

@@ -16,7 +16,6 @@
 // writerOf): whoever the tile may not name is "Someone", and so is everyone to a person who sees the tile
 // through its owner's page alone.
 
-import type { DatabaseSync } from 'node:sqlite';
 import type { DataChanges } from '@tilee/rules/data-changes';
 import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import { tileIn } from './account-ids.ts';
@@ -25,7 +24,7 @@ import type { ChangeSince } from './store.ts';
 import { writerOf } from './people.ts';
 import { asUser, namesTold } from './sharing.ts';
 import { type TileNews, type WidgetInfo } from './shared/types.ts';
-import { transaction } from './sqlite-db.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 
 /** At most this many people are named; whoever else changed something is "and others". */
 const NAMES_MAX = 2;
@@ -41,13 +40,13 @@ interface LookRow {
 }
 
 interface TileNewsOptions {
-  db: DatabaseSync;
+  db: Database;
   context: HubContext;
   now?: () => number;
 }
 
 export class TileNewsHub {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #ctx: HubContext;
   readonly #now: () => number;
 

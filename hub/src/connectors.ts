@@ -21,12 +21,11 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
 import { notSuspended } from './accounts.ts';
 import { isAccountId } from './account-ids.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import type { PublicJwk, TileRunState, WidgetManifest } from './shared/types.ts';
-import { transaction } from './sqlite-db.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 import { DIGEST_PATTERN } from './tile-runs.ts';
 import type { TileRunFile } from '@tilee/rules/tile-runs';
 import { writeFileAtomic } from './files.ts';
@@ -79,7 +78,7 @@ interface Raw {
 const rowOf = (r: Raw): ConnectorRow => ({ id: r.id, user: r.user_id, name: r.name, createdAt: r.created_at, hasToken: r.hash !== null, firstUsedAt: r.first_used_at, lastSeen: r.last_seen_at });
 
 export class ConnectorStore {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #dataDir: string;
   readonly #now: () => number;
   /** The connector's key while it is connected (it reported one). */
@@ -87,7 +86,7 @@ export class ConnectorStore {
   /** Since when each connected connector is connected. */
   readonly #since = new Map<string, string>();
 
-  constructor(db: DatabaseSync, dataDir: string, now: () => number = Date.now) {
+  constructor(db: Database, dataDir: string, now: () => number = Date.now) {
     this.#db = db;
     this.#dataDir = dataDir;
     this.#now = now;

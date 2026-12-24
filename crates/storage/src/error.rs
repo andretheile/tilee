@@ -9,6 +9,12 @@ pub enum Error {
     Question(#[from] serde_json::Error),
     #[error("{file} has another form than this hub writes ({found}); it was not opened, and nothing in it was changed")]
     OtherForm { file: String, found: String },
+    #[error("{file} has schema version {found}, newer than this hub ({newest}); update the hub")]
+    Newer { file: String, found: i32, newest: i32 },
+    #[error(
+        "{file} has schema version {found}, older than this hub reads ({oldest} and later); nothing in it was changed. Move it out of the data folder, and the hub starts with a new one"
+    )]
+    Older { file: String, found: i32, oldest: i32 },
     #[error("the stored widget data ({total} bytes) exceeds this server's data limit ({limit} bytes)")]
     OverLimit { total: i64, limit: i64 },
     #[error("the account's records were changed by another process since they were read")]

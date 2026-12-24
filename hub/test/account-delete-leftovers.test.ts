@@ -4,10 +4,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
 import { runAdmin, runDeleteAccount } from '../src/admin-commands.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { readerOf } from './data-files.ts';
 import { freePort, idFor, removeTempDirs, tempDir, waitFor } from './helpers.ts';
 import { codeIn, createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
@@ -222,8 +222,8 @@ describe('a checkpoint that a reader holds back never holds the hub', () => {
     await w.person('rosa', 'rosa@example.org');
     w.session('quintessa');
     const { password } = server.db.prepare(`SELECT password FROM users WHERE id = '${idFor('quintessa')}'`).get() as { password: string };
-    // Another process's connection (a second hub, a backup) in a read transaction.
-    const reader = new DatabaseSync(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
+    // Another connection in a read transaction, as a backup's.
+    const reader = new Database(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
     reader.exec('BEGIN');
     reader.prepare('SELECT COUNT(*) FROM users').get();
     try {
@@ -294,8 +294,8 @@ describe('the data files of other accounts hold the deleted account\'s number no
     await w.person('rosa', 'rosa@example.org');
     w.session('quintessa');
     await written(w);
-    // Another process reads rosa's file and keeps its snapshot.
-    const reader = await readerOf(w.dataDir, idFor('rosa'));
+    // Another connection reads rosa's file and keeps its snapshot.
+    const letGo = readerOf(w.dataDir, idFor('rosa'));
     try {
       expect((await w.api('DELETE', '/api/me', { as: 'quintessa', body: { password: PASSWORD, handle: 'quintessa' } })).status).toBe(202);
       await server.deletions.settled();
@@ -303,7 +303,7 @@ describe('the data files of other accounts hold the deleted account\'s number no
       // Her rows name nobody at once; the bytes wait for the reader.
       expect((await w.hub.context.store.get(idFor('rosa'), 'todo0'))?.by).toBeNull();
     } finally {
-      await reader.letGo();
+      letGo();
     }
     await waitFor(() => (rawBytes(w.dataDir, dataFiles('rosa'), [idFor('quintessa')]).length === 0 ? true : undefined), 10_000);
     expect(w.log.filter((line) => line.startsWith('account.scrub'))).toEqual([]);
@@ -317,14 +317,14 @@ describe('the data files of other accounts hold the deleted account\'s number no
     await w.person('rosa', 'rosa@example.org');
     await w.person('zed', 'zed@example.org');
     await written(w);
-    const reader = await readerOf(w.dataDir, idFor('rosa'));
+    const letGo = readerOf(w.dataDir, idFor('rosa'));
     try {
       w.session('quintessa');
       expect((await w.api('DELETE', '/api/me', { as: 'quintessa', body: { password: PASSWORD, handle: 'quintessa' } })).status).toBe(202);
       await server.deletions.settled();
       await waitFor(() => (w.log.includes('account.scrub-held: another connection held 1 data file back; the next deletion asks again') ? true : undefined), 25_000);
     } finally {
-      await reader.letGo();
+      letGo();
     }
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(rawBytes(w.dataDir, dataFiles('rosa'), [idFor('quintessa')]).length).toBeGreaterThan(0);

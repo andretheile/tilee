@@ -32,7 +32,6 @@
 // (`sleep`, its PROVISION_SLEEP and the workspace being its own or allowed), nothing here acts and
 // the workspace's container runs all the time.
 
-import type { DatabaseSync } from 'node:sqlite';
 import { setImmediate as yieldToLoop } from 'node:timers/promises';
 import { handleOf, idOf, NOBODY } from './account-ids.ts';
 import type { AccountRecords } from './account-records.ts';
@@ -41,6 +40,7 @@ import type { ProvisionerInventory } from './machines.ts';
 import { cleanJobMessage, type JobRow, type ProvisionHub } from './provisioning.ts';
 import type { RefreshWakes } from './refresh-wakes.ts';
 import { repeat, type Repeated } from './repeat.ts';
+import type { Database } from './sqlite-db.ts';
 import type { TriggerHub } from './triggers.ts';
 import type { Notice } from './mail.ts';
 import type { RunOrigin, SleepState, WorkspaceSleep } from './shared/types.ts';
@@ -170,7 +170,7 @@ interface Waiter {
 }
 
 interface SleepHubOptions {
-  db: DatabaseSync;
+  db: Database;
   /** Where the routines and the jobs are, which a workspace stays awake for. */
   records: AccountRecords;
   dataDir: string;
@@ -210,7 +210,7 @@ interface SleepListing {
 }
 
 /** `hub admin workspaces`, from the database alone (the admin CLI's own process). */
-export function sleepListing(db: DatabaseSync, now: number): SleepListing[] {
+export function sleepListing(db: Database, now: number): SleepListing[] {
   const rows = db.prepare('SELECT s.*, u.handle FROM workspace_sleep s JOIN users u ON u.id = s.user_id ORDER BY u.handle').all() as unknown as (Row & { handle: string })[];
   const since = new Date(now - DAY_MS).toISOString();
   const count = db.prepare('SELECT COUNT(*) AS n FROM workspace_wakes WHERE user_id = ? AND at > ?');
@@ -227,7 +227,7 @@ export function sleepListing(db: DatabaseSync, now: number): SleepListing[] {
 }
 
 /** `hub admin sleep` and `wake`: written for the running hub, which looks every few seconds (tick). */
-export function askSleep(db: DatabaseSync, user: string, asked: AdminAsk, now: number): void {
+export function askSleep(db: Database, user: string, asked: AdminAsk, now: number): void {
   const at = new Date(now).toISOString();
   db.prepare(
     `INSERT INTO workspace_sleep (user_id, state, since, asked, asked_at, answer) VALUES (?, 'awake', ?, ?, ?, NULL)
@@ -236,13 +236,13 @@ export function askSleep(db: DatabaseSync, user: string, asked: AdminAsk, now: n
 }
 
 /** What the running hub answered the admin CLI's `sleep` or `wake`, once it has; the state as it is now. */
-export function askedAnswer(db: DatabaseSync, user: string): { state: SleepState | null; asked: string | null; answer: string | null } {
+export function askedAnswer(db: Database, user: string): { state: SleepState | null; asked: string | null; answer: string | null } {
   const row = db.prepare('SELECT state, asked, answer FROM workspace_sleep WHERE user_id = ?').get(user) as { state: SleepState; asked: string | null; answer: string | null } | undefined;
   return { state: row?.state ?? null, asked: row?.asked ?? null, answer: row?.answer ?? null };
 }
 
 export class SleepHub {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #options: SleepHubOptions;
   readonly #times: SleepTimes;
   readonly #now: () => number;

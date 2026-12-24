@@ -2,6 +2,7 @@
 //! questions that are answered on threads of the store's own ([`Store`]).
 
 mod chat;
+mod directory;
 mod error;
 mod file;
 mod json;
@@ -12,6 +13,7 @@ mod store;
 mod tiles;
 mod time;
 
+pub use directory::Tables;
 pub use error::{Error, Result};
 pub use question::Answer;
 pub use store::{AccountRuns, Asked, Budgets, DueRecord, Forgotten, LargeFile, Options, Person, Store, Swept};

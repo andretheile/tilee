@@ -14,6 +14,7 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHub } from './test-hub.ts';
 import type { ChatResponse, UploadsResponse } from '../src/shared/types.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { UNFETCHED_KEEP_MS, UNNAMED_KEEP_MS, UPLOAD, UPLOAD_MAX_BYTES, UPLOADS_PER_MESSAGE, UPLOADS_WAITING_MAX_BYTES } from '../src/uploads.ts';
 import { boardFiles, type EventStream, idFor, removeTempDirs, serverConfig, waitFor } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
@@ -357,8 +358,7 @@ describe('the clean-up', () => {
     await patchRecord(await new AccountRecords(files).of(idFor('alice')), UPLOAD, fresh, { createdAt: new Date(later - 60_000).toISOString() });
     await files.close();
     // `fresh` is uploaded later than `old` in this story: move its time on.
-    const { DatabaseSync } = await import('node:sqlite');
-    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    const db = new Database(path.join(dataDir, 'hub.sqlite'));
     db.exec('PRAGMA foreign_keys = ON');
     db.prepare(`DELETE FROM users WHERE id = '${idFor('bob')}'`).run();
     db.close();

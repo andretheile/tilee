@@ -819,7 +819,7 @@ describe('the hold, for everything that changes a workspace', () => {
     `;
     const ask = (owner: string, at: string) =>
       new Promise<string>((resolve) => {
-        const c = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', worker, dir, owner, at]);
+        const c = spawn(process.execPath, ['--input-type=module', '-e', worker, dir, owner, at]);
         let out = '';
         c.stdout.on('data', (d: Buffer) => (out += d.toString()));
         c.on('close', () => resolve(out));

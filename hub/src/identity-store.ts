@@ -3,8 +3,7 @@
 // never a name). Apart from oidc.ts, which speaks the protocol and knows nothing of accounts.
 
 import { randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
-import { transaction } from './sqlite-db.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 
 /** An identity's id in the paths: `oi_` and 16 url-safe characters. */
 export const IDENTITY_ID = /^oi_[A-Za-z0-9_-]{16}$/;
@@ -39,12 +38,12 @@ function fromRow(row: IdentityRow): StoredIdentity {
 export type NewIdentity = Pick<StoredIdentity, 'provider' | 'issuer' | 'subject'>;
 
 /** Whether some account has this identity. */
-export function identityTaken(db: DatabaseSync, identity: Pick<StoredIdentity, 'issuer' | 'subject'>): boolean {
+export function identityTaken(db: Database, identity: Pick<StoredIdentity, 'issuer' | 'subject'>): boolean {
   return db.prepare('SELECT 1 FROM account_identities WHERE issuer = ? AND subject = ?').get(identity.issuer, identity.subject) !== undefined;
 }
 
 /** Inserts an identity, inside the caller's transaction, which has checked that nobody has it. */
-export function insertIdentity(db: DatabaseSync, identity: NewIdentity & { userId: string }, createdAt: string): StoredIdentity {
+export function insertIdentity(db: Database, identity: NewIdentity & { userId: string }, createdAt: string): StoredIdentity {
   const stored: StoredIdentity = { ...identity, id: `oi_${randomBytes(12).toString('base64url')}`, createdAt, lastUsedAt: null };
   db.prepare('INSERT INTO account_identities (id, user_id, provider, issuer, subject, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?, NULL)').run(stored.id, stored.userId, stored.provider, stored.issuer, stored.subject, stored.createdAt);
   return stored;
@@ -55,7 +54,7 @@ export function insertIdentity(db: DatabaseSync, identity: NewIdentity & { userI
  * left the file, or its id or issuer changed. They cannot get in until it is back or the
  * administrator sends them a reset link.
  */
-export function strandedAccounts(db: DatabaseSync, available: (identity: Pick<StoredIdentity, 'provider' | 'issuer'>) => boolean): number {
+export function strandedAccounts(db: Database, available: (identity: Pick<StoredIdentity, 'provider' | 'issuer'>) => boolean): number {
   const rows = db
     .prepare("SELECT u.id AS id, i.provider AS provider, i.issuer AS issuer FROM users u LEFT JOIN account_identities i ON i.user_id = u.id WHERE u.kind = 'person' AND u.password = ''")
     .all() as unknown as { id: string; provider: string | null; issuer: string | null }[];
@@ -73,9 +72,9 @@ export type IdentityAdded =
   | { ok: false; reason: 'provider_taken' };
 
 export class IdentityStore {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #now: () => number;
-  constructor(db: DatabaseSync, now: () => number = Date.now) {
+  constructor(db: Database, now: () => number = Date.now) {
     this.#db = db;
     this.#now = now;
   }

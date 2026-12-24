@@ -4,11 +4,11 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync, StatementSync } from 'node:sqlite';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../src/config.ts';
 import { seedHubBoard } from '../src/hub-board.ts';
 import type { Hub } from '../src/hub.ts';
+import { native, type NativeSqlite } from '../src/native.ts';
 import { createHub } from './test-hub.ts';
 import { LABEL_VALUES, PROMETHEUS_CONTENT_TYPE } from '../src/metrics.ts';
 import { TASK_KINDS } from '../src/workers.ts';
@@ -317,20 +317,10 @@ describe('what a scrape costs', () => {
     const asked: string[] = [];
     const note = (what: string) => () => void asked.push(what);
     const spy = () => {
-      const realPrepare = DatabaseSync.prototype.prepare;
-      vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (this: DatabaseSync, sql: string) {
-        asked.push(`prepare ${sql.replace(/\s+/g, ' ').slice(0, 60)}`);
-        return realPrepare.call(this, sql);
-      });
-      const realExec = DatabaseSync.prototype.exec;
-      vi.spyOn(DatabaseSync.prototype, 'exec').mockImplementation(function (this: DatabaseSync, sql: string) {
-        asked.push(`exec ${sql.slice(0, 60)}`);
-        return realExec.call(this, sql);
-      });
-      for (const method of ['all', 'get', 'run', 'iterate'] as const) {
-        const real = StatementSync.prototype[method] as (...args: unknown[]) => unknown;
-        vi.spyOn(StatementSync.prototype, method).mockImplementation(function (this: StatementSync, ...args: unknown[]) {
-          asked.push(`statement ${method}`);
+      for (const method of ['exec', 'run', 'get', 'all'] as const) {
+        const real = native.Sqlite.prototype[method] as (...args: unknown[]) => unknown;
+        vi.spyOn(native.Sqlite.prototype, method).mockImplementation(function (this: NativeSqlite, ...args: unknown[]) {
+          asked.push(`${method} ${String(args[0]).slice(0, 60)}`);
           return real.apply(this, args);
         } as never);
       }

@@ -1106,6 +1106,7 @@ dependencies = [
  "napi",
  "napi-build",
  "napi-derive",
+ "rusqlite",
  "serde",
  "serde_json",
  "tilee-disk",

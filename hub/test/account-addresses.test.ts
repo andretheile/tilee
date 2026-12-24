@@ -2,9 +2,9 @@
 // for an account that exists, and it goes with its account.
 
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
 import { openHubDb } from '../src/accounts.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { idFor, removeTempDirs, tempDir } from './helpers.ts';
 
 afterAll(removeTempDirs);
@@ -13,7 +13,7 @@ describe('account_addresses', () => {
   it('has its four columns, a unique address, and goes with its account', async () => {
     const dataDir = await tempDir('hub-addresses-');
     openHubDb(dataDir).close();
-    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+    const db = new Database(path.join(dataDir, 'hub.sqlite'));
     try {
       expect(db.prepare("SELECT name, \"notnull\", pk FROM pragma_table_info('account_addresses') ORDER BY cid").all()).toEqual([
         { name: 'user_id', notnull: 1, pk: 1 },

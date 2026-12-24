@@ -3,8 +3,8 @@
 // that the owner can copy the address again; it is looked up by its hash. An address belongs to
 // exactly one widget of one owner, and nothing about a push can name another one.
 
-import type { DatabaseSync } from 'node:sqlite';
 import { hashSecret, randomSecret } from './secrets.ts';
+import type { Database } from './sqlite-db.ts';
 
 interface PushAddressRecord {
   owner: string;
@@ -36,10 +36,10 @@ const recordOf = (row: Row): PushAddressRecord => ({
 const PUSH_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 export class PushStore {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #now: () => number;
 
-  constructor(db: DatabaseSync, now: () => number = Date.now) {
+  constructor(db: Database, now: () => number = Date.now) {
     this.#db = db;
     this.#now = now;
   }

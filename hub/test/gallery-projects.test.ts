@@ -9,7 +9,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { indexEntryOf, indexText, type IdeaFile, type IndexIdea } from '../src/gallery-idea.ts';
@@ -29,6 +28,7 @@ import {
   type LibraryEntryFull,
   type PreparedOffer,
 } from '../src/shared/types.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
 import { GitHubStandIn, STAND_IN_APP_ID, testAppKeys } from './github-stand-in.ts';
 import { idFor, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
@@ -137,7 +137,7 @@ const admin = (w: World, ...args: string[]): { code: number; out: string; err: s
 };
 
 const rows = (w: World, sql: string, ...params: string[]) => {
-  const db = new DatabaseSync(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
+  const db = new Database(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
   try {
     return db.prepare(sql).all(...params) as Record<string, any>[];
   } finally {
@@ -399,7 +399,7 @@ describe('taking a gallery\'s tile with a project', () => {
     await s.w.runner('bob');
     await protect(s.w, 'bob');
     // What the hub kept of the project changed under it: the take judges it again against its index.
-    const db = new DatabaseSync(path.join(s.w.dataDir, 'hub.sqlite'));
+    const db = new Database(path.join(s.w.dataDir, 'hub.sqlite'));
     db.prepare("UPDATE gallery_projects SET lock = ? WHERE name = 'example_sync'").run(LOCK2);
     db.close();
     const refused = await take(s);

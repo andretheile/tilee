@@ -7,7 +7,6 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
 import { runAdmin, runDeleteAccount } from '../src/admin-commands.ts';
@@ -15,6 +14,7 @@ import { RETIRED_KEEP_MS } from '../src/accounts.ts';
 import { DELETION_STEPS, DELETION_TIMES, RETIRED_FILE, type DeletionTimes } from '../src/deletions.ts';
 import type { HubOptions } from '../src/hub.ts';
 import { PROJECT } from '../src/projects.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { readTakedowns } from '../src/takedowns.ts';
 import { holdWorkspace } from '../src/workspace-hold.ts';
 import { whosePage } from '../src/people.ts';
@@ -80,10 +80,10 @@ interface ForeignKey {
   to: string;
 }
 
-const tableNames = (db: DatabaseSync): string[] =>
+const tableNames = (db: Database): string[] =>
   (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[]).map((r) => r.name);
-const columnsOf = (db: DatabaseSync, table: string): Column[] => db.prepare(`SELECT * FROM pragma_table_info(?)`).all(table) as unknown as Column[];
-const foreignKeysOf = (db: DatabaseSync, table: string): ForeignKey[] => db.prepare(`SELECT * FROM pragma_foreign_key_list(?)`).all(table) as unknown as ForeignKey[];
+const columnsOf = (db: Database, table: string): Column[] => db.prepare(`SELECT * FROM pragma_table_info(?)`).all(table) as unknown as Column[];
+const foreignKeysOf = (db: Database, table: string): ForeignKey[] => db.prepare(`SELECT * FROM pragma_foreign_key_list(?)`).all(table) as unknown as ForeignKey[];
 
 function contains(value: unknown, needles: readonly string[]): boolean {
   if (typeof value === 'string') return needles.some((needle) => value.includes(needle));
@@ -95,7 +95,7 @@ function contains(value: unknown, needles: readonly string[]): boolean {
 const both = (handle: string): string[] => [handle, idFor(handle)];
 
 /** Every row of every table, by a look at every column: `table.column` for each value that holds one of `needles`. */
-function scanDatabase(db: DatabaseSync, needles: readonly string[]): string[] {
+function scanDatabase(db: Database, needles: readonly string[]): string[] {
   const found: string[] = [];
   for (const table of tableNames(db)) {
     for (const row of db.prepare(`SELECT * FROM "${table}"`).all() as Record<string, unknown>[]) {
@@ -158,7 +158,7 @@ function scanFolder(dir: string, needles: readonly string[]): string[] {
 }
 
 /** The rows of every table that name the account `who` and not the account `not`, as text, to compare before and after. */
-function rowsNaming(db: DatabaseSync, who: string, not: string): Map<string, string[]> {
+function rowsNaming(db: Database, who: string, not: string): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const table of tableNames(db)) {
     const rows = (db.prepare(`SELECT * FROM "${table}"`).all() as Record<string, unknown>[])
@@ -176,7 +176,7 @@ function rowsNaming(db: DatabaseSync, who: string, not: string): Map<string, str
  * row of that table that is the account's; a CHECK of a list of values its first; the rest a value
  * of its type. Returns the rows it made, as table and rowid. Tables in `skip` are left alone.
  */
-function fillEveryTable(db: DatabaseSync, handle: string, skip: ReadonlySet<string>): { table: string; rowid: number }[] {
+function fillEveryTable(db: Database, handle: string, skip: ReadonlySet<string>): { table: string; rowid: number }[] {
   const made: { table: string; rowid: number }[] = [];
   const tables = tableNames(db);
   const ordered: string[] = [];

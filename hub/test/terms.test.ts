@@ -10,7 +10,6 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { loadConfig, OPERATOR_FILE_MAX_BYTES, type HubConfig } from '../src/config.ts';
@@ -21,6 +20,7 @@ import { helpDe } from '../../shell/src/i18n/help/de.ts';
 import { helpEn } from '../../shell/src/i18n/help/en.ts';
 import { loadGerman, setLanguage } from '../../shell/src/i18n/index.ts';
 import type { SigninOptions } from '../src/shared/types.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { freePort, idFor, removeTempDirs, tempDir } from './helpers.ts';
 import { codeIn, createMailWorld, PASSWORD, type Browser, type MailWorld } from './mail-world.ts';
 import { createWorld, type World } from './world.ts';
@@ -59,7 +59,7 @@ const server = () => world!.hub.context.server!;
 
 /** The row of the account with this handle, as the database has it. */
 function row(dataDir: string, handle: string): { terms_hash: string | null; terms_accepted_at: string | null } | undefined {
-  const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
+  const db = new Database(path.join(dataDir, 'hub.sqlite'));
   try {
     return db.prepare('SELECT terms_hash, terms_accepted_at FROM users WHERE handle = ?').get(handle) as { terms_hash: string | null; terms_accepted_at: string | null } | undefined;
   } finally {
@@ -92,12 +92,12 @@ describe('TERMS_FILE', () => {
     const dir = await tempDir('hub-terms-main-');
     const env = async (file: string) => ({ ...process.env, MODE: 'server', DATA_DIR: path.join(dir, 'data'), PORT: String(await freePort()), WIDGET_PORT: String(await freePort()), TERMS_FILE: file });
     const oversized = await fileOf(Buffer.alloc(OPERATOR_FILE_MAX_BYTES + 1, 'a'));
-    const refused = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', MAIN], { env: await env(oversized), encoding: 'utf8', timeout: 30_000 });
+    const refused = spawnSync(process.execPath, [MAIN], { env: await env(oversized), encoding: 'utf8', timeout: 30_000 });
     expect(refused.status).toBe(1);
     expect(refused.stderr.trim()).toBe(`Configuration error: TERMS_FILE ${oversized} has more than 256 KB`);
     expect(refused.stdout).not.toMatch(/Board/);
     const good = await fileOf(TERMS);
-    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', MAIN], { env: await env(good), stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [MAIN], { env: await env(good), stdio: ['ignore', 'pipe', 'pipe'] });
     try {
       let out = '';
       child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()));
@@ -506,7 +506,7 @@ describe('the start says what the operator is to know', () => {
 describe('the database', () => {
   it('the acceptance is two columns of the account\'s own row', async () => {
     await start();
-    const db = new DatabaseSync(path.join(world!.dataDir, 'hub.sqlite'));
+    const db = new Database(path.join(world!.dataDir, 'hub.sqlite'));
     try {
       const columns = (table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
       expect(columns('users')).toEqual(expect.arrayContaining(['terms_hash', 'terms_accepted_at']));

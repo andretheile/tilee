@@ -128,7 +128,7 @@ describe('admin CLI', () => {
 
   it('runs as a program, with DATA_DIR and PUBLIC_ORIGIN from the environment', () => {
     const entry = fileURLToPath(new URL('../src/admin.ts', import.meta.url));
-    const result = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', entry, 'invite'], {
+    const result = spawnSync(process.execPath, [entry, 'invite'], {
       env: { ...process.env, DATA_DIR: dataDir, PUBLIC_ORIGIN: 'https://board.example', MODE: 'server' },
       encoding: 'utf8',
     });
