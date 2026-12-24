@@ -13,8 +13,10 @@ use tilee_kit::{Answer, Commands, Kit, Refusal, Routes, Who};
 use tilee_mail::Post;
 use tilee_net::Net;
 use tilee_rules::Language;
+use tilee_sharing::Sharing;
 use tilee_workspaces::Workspaces;
 
+use crate::not_there::ForSharing;
 use crate::page::{Page, SaysBuild};
 use crate::{archive, monitoring};
 
@@ -37,7 +39,8 @@ impl Areas {
         boards.adds(SaysBuild::new(page, kit));
         let of_boards = boards.clone();
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
-        let routes = health(env)?.and(channels.routes()).and(workspaces.routes()).and(boards.routes()).and(tilee_entry::routes(kit, env, &post)?);
+        let sharing = Sharing::new(kit, &boards, Arc::new(ForSharing));
+        let routes = health(env)?.and(channels.routes()).and(workspaces.routes()).and(boards.routes()).and(sharing.routes()).and(tilee_entry::routes(kit, env, &post)?);
         Ok(Self { routes, tiles: Router::new(), workspaces })
     }
 }

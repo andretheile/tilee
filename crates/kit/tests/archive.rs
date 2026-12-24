@@ -45,9 +45,14 @@ impl Archived for Wishes {
     }
 
     fn put_own(&self, own: &Own<'_>, how: &How) -> Answer<()> {
-        for wish in own.all::<Wish>()? {
+        let gone = own.all::<Wish>()?;
+        for wish in &gone {
             own.delete::<Wish>(&wish.id)?;
         }
+        how.then(move |everyone| {
+            let mut note = everyone.db().prepare("INSERT INTO gone (wish) VALUES (?)")?;
+            gone.iter().try_for_each(|wish| Ok(note.execute([&wish.text]).map(drop)?))
+        });
         for wish in &self.wishes {
             own.put(&Wish { id: how.new_id(&wish.id), text: wish.text.clone() })?;
         }
@@ -94,11 +99,13 @@ struct World {
 }
 
 impl World {
-    fn new() -> Self {
+    async fn new() -> Self {
         let folder = tempfile::tempdir().unwrap();
         let data = folder.path().to_str().unwrap().to_owned();
         let env: Env = [("MODE", "server"), ("DATA_DIR", data.as_str())].into_iter().collect();
-        Self { kit: Kit::open(&env, Tuning::default(), Clock::new(), Log::new(Box::new(|_| ()))).unwrap(), _folder: folder }
+        let kit = Kit::open(&env, Tuning::default(), Clock::new(), Log::new(Box::new(|_| ()))).unwrap();
+        kit.change_all(|everyone| Ok(everyone.db().execute_batch("CREATE TABLE gone (wish TEXT UNIQUE)")?)).await.unwrap();
+        Self { kit, _folder: folder }
     }
 
     async fn wishes(&self, account: &str) -> Vec<Wish> {
@@ -118,7 +125,7 @@ const TWO: fn() -> Value = || json!({ "wishes": [{ "id": "a", "text": "a boat" }
 
 #[tokio::test]
 async fn what_one_account_has_is_put_into_another() {
-    let world = World::new();
+    let world = World::new().await;
     let read = archive().read(fields(TWO())).unwrap();
     let how = |account: &str| How::new(account.into(), true, With::default(), None, Time(0));
     let told = read.clone().put(&world.kit, how("1")).await.unwrap();
@@ -139,8 +146,23 @@ async fn what_one_account_has_is_put_into_another() {
 }
 
 #[tokio::test]
+async fn what_was_replaced_is_known_between_the_accounts() {
+    let world = World::new().await;
+    let read = archive().read(fields(TWO())).unwrap();
+    let put = || read.clone().put(&world.kit, How::new("1".into(), true, With::default(), None, Time(0)));
+    let gone =
+        || world.kit.look_at_all(|everyone| Ok(everyone.db().query_one("SELECT group_concat(wish, ', ' ORDER BY wish) FROM gone", [], |row| row.get::<_, Option<String>>(0))?));
+    put().await.unwrap();
+    assert_eq!(gone().await.unwrap(), None);
+    put().await.unwrap();
+    assert_eq!(gone().await.unwrap().as_deref(), Some("a boat, rain"));
+    // It belongs to the change, which is refused with it.
+    assert_eq!(put().await.unwrap_err().code(), "internal_error");
+}
+
+#[tokio::test]
 async fn it_is_put_in_whole_or_not_at_all() {
-    let world = World::new();
+    let world = World::new().await;
     let read = archive().read(fields(json!({ "wishes": [{ "id": "a", "text": "a boat" }], "card": null, "first": null }))).unwrap();
     let how = How::new("1".into(), false, With::default(), None, Time(0));
     let judged = read.clone();
