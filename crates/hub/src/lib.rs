@@ -57,7 +57,7 @@ impl Hub {
         let net = Net::new(parts.net).map_err(|error| Wrong(error.to_string()))?;
         let ports = Ports::read(env, &kit.settings)?;
         let page = Page::read(env, &kit.settings)?;
-        let Areas { routes, tiles } = Areas::make(&kit, env, &net)?;
+        let Areas { routes, tiles } = Areas::make(&kit, env, &net, &page)?;
         let of_ports = ports.settings();
         let listening = ports.listen().await?;
         let serving = listening.serve(&kit, page.around(routes, &kit), tiles, |_| false);

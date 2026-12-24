@@ -1,6 +1,9 @@
 // What everything else begins with: a server that is up, a person who signs in, and their workspace.
 
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { afterEach, expect, test } from 'vitest';
+import { tempDir } from '../support/folders.ts';
 import { closeWorlds, createWorld } from '../support/world.ts';
 
 afterEach(closeWorlds);
@@ -51,4 +54,14 @@ test("the page has an address for everything that is no file, and only under the
   expect(manifest.body).toMatchObject({ name: 'Tilee', start_url: '/', display: 'standalone' });
   const elsewhere = await world.request('GET', '/api/health', { headers: { host: 'elsewhere.example' } });
   expect(elsewhere.status).toBe(421);
+});
+
+test('a page that connects hears which build is served, and the document it came with names the same', async () => {
+  const folder = await tempDir();
+  await fs.writeFile(path.join(folder, 'index.html'), '<head><title>Tilee</title></head>');
+  const world = await createWorld({ env: { SHELL_DIST_DIR: folder } });
+  await world.addUser('alice');
+  const page = await world.shell('alice');
+  const { data } = await page.waitFor((event) => event.event === 'build');
+  expect(await (await world.request('GET', '/alice')).text()).toContain(`<meta name="page-build" content="${(data as { id: string }).id}" />`);
 });

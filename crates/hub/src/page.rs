@@ -13,8 +13,10 @@ use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use serde_json::json;
+use tilee_boards::Part;
+use tilee_kit::live::{Event, Stream};
 use tilee_kit::settings::{Env, Settings, Wrong};
-use tilee_kit::{Answer, Kit, Routes, Who};
+use tilee_kit::{Answer, Caller, Kit, Routes, Who};
 use tilee_rules::addresses::Handle;
 use tilee_web::{Build, Document};
 
@@ -104,6 +106,32 @@ async fn file(State(page): State<Arc<Page>>, request: Request, next: Next) -> Re
     match page.build.file(&head, &page.headers(&[])).await {
         Some(file) => file,
         None => next.run(Request::from_parts(head, body)).await,
+    }
+}
+
+/// Says to every page that connects which page is served now. One that was loaded from another build asks its person to load
+/// it again.
+pub(crate) struct SaysBuild {
+    page: Arc<Page>,
+    kit: Arc<Kit>,
+}
+
+impl SaysBuild {
+    pub fn new(page: &Arc<Page>, kit: &Arc<Kit>) -> Self {
+        Self { page: Arc::clone(page), kit: Arc::clone(kit) }
+    }
+}
+
+impl Part for SaysBuild {
+    fn opens(&self, _: &Caller, stream: Stream) -> Stream {
+        let (page, line) = (Arc::clone(&self.page), stream.line());
+        self.kit.work.begin(async move {
+            // While there is no page there is nothing to say.
+            if let Ok(Some(Document { build, .. })) = page.build.document().await {
+                line.tell(&Event::new("build", &json!({ "id": build })));
+            }
+        });
+        stream
     }
 }
 
