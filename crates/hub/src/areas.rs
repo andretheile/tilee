@@ -55,7 +55,8 @@ impl Areas {
         let tiles = Tiles::new(kit, &boards, &scripts);
         let sharing = Sharing::new(kit, &boards, Arc::new(ForSharing));
         let chat = Chat::new(kit, &workspaces, &boards, &channels);
-        let areas = [channels.routes(), workspaces.routes(), boards.routes(), workbench.routes(), tiles.routes(), sharing.routes(), chat.routes(), tilee_entry::routes(kit, env, &post)?];
+        let areas =
+            [channels.routes(), workspaces.routes(), boards.routes(), workbench.routes(), tiles.routes(), sharing.routes(), chat.routes(), tilee_entry::routes(kit, env, &post)?];
         let board = areas.into_iter().fold(health(env)?, Routes::and);
         // The names of sites come with the next part of the tiles.
         let on = tilee_apps::On { kit, net, boards: &boards, assistant: Arc::new(ForApps::new(kit, chat)), is_site: Box::new(|_| false), board: &board };
