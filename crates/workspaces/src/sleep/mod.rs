@@ -182,6 +182,10 @@ impl Sleep {
         PageOpen { sleep: self.clone(), account: Arc::clone(account) }
     }
 
+    pub fn is_waking(&self, account: &str) -> bool {
+        self.0.known.states().get(account).is_some_and(|is| matches!(is.state, SleepState::Waking | SleepState::FallingAsleep))
+    }
+
     /// Whether this workspace sleeps at times, so that what it found out is worth keeping for when it does.
     pub fn is_possible(&self, account: &str) -> bool {
         !self.0.times.after.is_zero() && self.0.known.machines().contains_key(account)

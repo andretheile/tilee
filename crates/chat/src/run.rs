@@ -1,12 +1,14 @@
 use serde::{Deserialize, Serialize};
 use tilee_kit::secrets::random;
-use tilee_kit::{Account, Answer, Time};
+use tilee_kit::{Account, Answer, RunKind, Time};
+use tilee_rules::agents::Agent;
 use tilee_rules::internet::Level;
 use tilee_rules::said::{Said, Sentence};
 use tilee_storage::Json;
 
 use crate::conversation::{Conversation, Mode};
-use crate::message::Message;
+use crate::message::{Message, Under};
+use crate::settings::Setting;
 
 /// What an agent does once: it answers a message, or does a routine. This is what a page sees of it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -88,6 +90,14 @@ pub struct Internet {
     pub note_said: Option<Said>,
 }
 
+impl Run {
+    /// One of which nothing is left but the message that it answered. Nobody asks how it went any longer.
+    pub(crate) fn forgotten(id: String, conversation: Conversation) -> Self {
+        let agent = Agent::Claude.as_str().to_owned();
+        Self { id, conversation, origin: Origin::Chat, status: Status::Done, agent, started_at: None, ended_at: None, error: None, routine: None, internet: None }
+    }
+}
+
 impl RunError {
     pub(crate) fn new(kind: ErrorKind, sentence: Sentence) -> Self {
         Self { kind, message: sentence.text, message_said: sentence.said }
@@ -103,28 +113,31 @@ pub(crate) struct Kept {
     /// The message that it answers.
     message: Option<String>,
     /// The agent session it is in. The store names that of a conversation.
-    session: String,
-    starts_session: bool,
-    taken_at: Time,
+    pub session: String,
+    pub starts_session: bool,
+    pub taken_at: Time,
     /// Its message goes to the agent as it is: a command of the agent's own, or a skill of the person's.
-    raw: bool,
+    pub raw: bool,
     /// Who sent its message for a page account.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sent_by: Option<String>,
     /// What a routine asks the agent for, until the run goes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    prompt: Option<String>,
+    pub prompt: Option<String>,
     /// It may end without a word.
     #[serde(default)]
     pub quiet: bool,
-    under: Under,
+    /// What it was started with.
+    #[serde(default, flatten)]
+    pub setting: Setting,
+    /// The hash of its token, while it goes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token: Option<String>,
+    /// What it has for the space under its answer so far.
+    pub under: Under,
     /// How many texts it sent to the person outside of the board.
     told: u32,
 }
-
-/// What stands under a run's answer besides its text.
-#[derive(Default, Serialize, Deserialize)]
-struct Under {}
 
 impl Kept {
     /// The run that answers a message, as it begins to wait.
@@ -151,6 +164,8 @@ impl Kept {
             sent_by,
             prompt: None,
             quiet: false,
+            setting: Setting::default(),
+            token: None,
             under: Under::default(),
             told: 0,
         }
@@ -168,6 +183,8 @@ impl Kept {
             message: None,
             raw: false,
             sent_by: None,
+            setting: Setting::default(),
+            token: None,
             under: Under::default(),
             told: 0,
             run: Run {
@@ -184,22 +201,69 @@ impl Kept {
             },
         }
     }
+
+    /// Whom it is for: who sent its message, or whose account it is.
+    pub fn person(&self, account: &str) -> String {
+        self.sent_by.as_deref().unwrap_or(account).to_owned()
+    }
+
+    /// As its token says what it is.
+    pub fn kind(&self) -> RunKind {
+        match &self.run {
+            Run { routine: Some(routine), .. } => RunKind::Routine(routine.id.as_str().into()),
+            Run { conversation: Conversation::Builder, .. } => RunKind::Builder,
+            _ => RunKind::Assistant,
+        }
+    }
 }
 
 pub(crate) fn new_id() -> String {
     format!("run_{}", random::<12>())
 }
 
-/// The runs of an account that wait or go, the first asked for first.
-pub(crate) struct Underway(Vec<Kept>);
+/// The runs of an account that wait or go, the first asked for first, each with the message that it answers.
+pub(crate) struct Underway(Vec<(Kept, Option<Message>)>);
 
 impl Underway {
     pub fn of(own: &Account<'_>) -> Answer<Self> {
-        Ok(Self(own.underway()?.iter().map(|one| one.run.read()).collect::<Result<_, _>>()?))
+        let read = |one: tilee_storage::Underway| Ok((one.run.read()?, one.message.map(|message| message.read()).transpose()?));
+        Ok(Self(own.underway()?.into_iter().map(read).collect::<Answer<_>>()?))
     }
 
-    pub fn take(self, id: &str) -> Option<Kept> {
-        self.0.into_iter().find(|one| one.run.id == id)
+    pub fn take(self, id: &str) -> Option<(Kept, Option<Message>)> {
+        self.0.into_iter().find(|(one, _)| one.run.id == id)
+    }
+
+    /// The same, of one that goes.
+    pub fn take_going(self, id: &str) -> Option<(Kept, Option<Message>)> {
+        self.take(id).filter(|(one, _)| one.run.status == Status::Running)
+    }
+
+    pub fn all(self) -> impl Iterator<Item = Kept> {
+        self.0.into_iter().map(|(one, _)| one)
+    }
+
+    /// Those that wait and go in a conversation.
+    pub fn all_in(self, conversation: &Conversation) -> impl Iterator<Item = Kept> {
+        self.all().filter(move |one| one.run.conversation == *conversation)
+    }
+
+    /// Those that go.
+    pub fn going(self) -> impl Iterator<Item = Kept> {
+        self.all().filter(|one| one.run.status == Status::Running)
+    }
+
+    /// The one that goes in a conversation.
+    pub fn going_in(&self, conversation: &Conversation) -> Option<&Run> {
+        self.runs().find(|run| run.status == Status::Running && run.conversation == *conversation)
+    }
+
+    /// Whose turn it is: the first that waits, unless one goes.
+    pub fn next(self, mode: Mode) -> Option<(Kept, Option<Message>)> {
+        if self.runs().any(|run| run.status == Status::Running && run.conversation.mode() == mode) {
+            return None;
+        }
+        self.0.into_iter().find(|(one, _)| one.run.conversation.mode() == mode)
     }
 
     pub fn waiting_in(&self, mode: Mode) -> usize {
@@ -212,16 +276,20 @@ impl Underway {
     }
 
     fn waiting(&self, which: impl Fn(&Run) -> bool) -> usize {
-        self.0.iter().filter(|one| one.run.status == Status::Queued && which(&one.run)).count()
+        self.runs().filter(|run| run.status == Status::Queued && which(run)).count()
+    }
+
+    fn runs(&self) -> impl Iterator<Item = &Run> {
+        self.0.iter().map(|(one, _)| &one.run)
     }
 }
 
 impl IntoIterator for Underway {
     type Item = Run;
-    type IntoIter = std::iter::Map<std::vec::IntoIter<Kept>, fn(Kept) -> Run>;
+    type IntoIter = std::iter::Map<std::vec::IntoIter<(Kept, Option<Message>)>, fn((Kept, Option<Message>)) -> Run>;
 
     fn into_iter(self) -> Self::IntoIter {
-        self.0.into_iter().map(|one| one.run)
+        self.0.into_iter().map(|(one, _)| one.run)
     }
 }
 
