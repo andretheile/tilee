@@ -93,6 +93,8 @@ interface PersonFieldProps {
   disabled: boolean;
   /** Shares with them, or goes on with them where they can only look; it rejects with the hub's error. */
   onShare: (handle: string, access: ShareAccess) => Promise<void>;
+  /** The same for somebody on another server, by their full address, where that is possible: they can only look. */
+  onShareFar?: (address: string) => Promise<void>;
   /** The button's word. */
   action: string;
   /** Left out: what they may do is chosen here as well. `view`: they can only look, and nothing is asked. */
@@ -101,7 +103,7 @@ interface PersonFieldProps {
 }
 
 /** A name or handle, what they may do, and the button that shares: the first thing in the dialog. */
-export function PersonField({ suggest, known, serverName, disabled, onShare, action, only, field }: PersonFieldProps) {
+export function PersonField({ suggest, known, serverName, disabled, onShare, onShareFar, action, only, field }: PersonFieldProps) {
   const id = useId();
   const [text, setText] = useState('');
   const [access, setAccess] = useState<ShareAccess>('view');
@@ -110,6 +112,7 @@ export function PersonField({ suggest, known, serverName, disabled, onShare, act
   // Asked which person is meant: they stay to pick from until something else is typed.
   const [asked, setAsked] = useState<AccountUser[]>([]);
   const suggestions = asked.length > 0 ? asked : matching(text, suggest, serverName);
+  const far = onShareFar !== undefined && Boolean(parsePersonAddress(text, serverName ?? '')?.server);
   const type = (next: string) => {
     setText(next);
     setFailed(null);
@@ -126,7 +129,7 @@ export function PersonField({ suggest, known, serverName, disabled, onShare, act
     setBusy(true);
     setFailed(null);
     try {
-      await onShare(meant.handle, access);
+      await (far ? onShareFar(meant.handle) : onShare(meant.handle, access));
       type('');
       setAccess('view');
     } catch (error) {
@@ -194,15 +197,16 @@ export function PersonField({ suggest, known, serverName, disabled, onShare, act
           ))}
         </div>
       )}
+      {far && <p className="share-hint">{t('That is somebody on another server. They can only look, and you see everything once more before it is shared.')}</p>}
       <div className="share-person-do">
         {!only && (
           <div className="segmented" role="radiogroup" aria-label={t('What they may do')}>
             <label>
-              <input type="radio" id={`${id}-view`} name={`${id}-access`} checked={access === 'view'} disabled={disabled} onChange={() => setAccess('view')} />
+              <input type="radio" id={`${id}-view`} name={`${id}-access`} checked={far || access === 'view'} disabled={disabled} onChange={() => setAccess('view')} />
               <span>{t('Can look')}</span>
             </label>
             <label>
-              <input type="radio" name={`${id}-access`} checked={access === 'edit'} disabled={disabled} onChange={() => setAccess('edit')} />
+              <input type="radio" name={`${id}-access`} checked={!far && access === 'edit'} disabled={disabled || far} onChange={() => setAccess('edit')} />
               <span>{t('Can tick and add')}</span>
             </label>
           </div>

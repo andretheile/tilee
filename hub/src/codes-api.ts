@@ -136,6 +136,8 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
       // The server's switch for apps with access (MCP), never whether anyone let one in.
       ...(config.mcp ? { apps: true as const } : {}),
       ...(server.proposals ? { galleryProposals: true as const } : {}),
+      ...(server.others ? { otherServers: true as const } : {}),
+      ...(server.events ? { events: true as const } : {}),
       // Left out on a server without terms.
       ...(server.texts.terms ? { terms: true as const } : {}),
       // The providers of OIDC_FILE, left out while there is none.
@@ -448,6 +450,7 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
       }
       if (identity) clearPendingCookie(c, config);
       setSessionCookie(c, config, server.accounts.createSession(user.id));
+      server.events?.tell('account.made', { account: user.id, how: invite ? 'invitation' : 'open' });
       return c.json(options.me(user), 201);
     };
 
@@ -580,6 +583,7 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
       ctx.bus.publish(user.id, { event: 'workspace', data: workspaceStatus(server, user.id) });
     }
     setSessionCookie(c, config, server.accounts.createSession(user.id));
+    server.events?.tell('signin.done', { account: user.id, how: 'code' });
     // The passkeys and the identities ended with the sessions, and the mail says so.
     server.passkeys?.challenges.forgetPerson(user.id);
     server.identities?.confirmations.forgetPerson(user.id);

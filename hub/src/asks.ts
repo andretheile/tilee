@@ -70,6 +70,7 @@ import {
   ASKS_PER_DAY_TO_ONE,
   manifestTitle,
   NOTICE_NEW_DAYS,
+  isFarOwner,
   WIDGET_NAME_PATTERN,
   type Ask,
   type AskablePerson,
@@ -471,7 +472,7 @@ export class AskHub {
   async prepare(person: string, run: string, ask: PrepareAskRequest, still: () => boolean = () => true): Promise<{ ok: true; prepared: PreparedAsk } | { ok: false; reason: PrepareRefusal | 'ended'; detail?: string }> {
     const ref = tileIn(this.#db, ask.widget);
     const [owner, widget] = ref ? [ref.owner, ref.name] : [person, ask.widget];
-    if (!WIDGET_NAME_PATTERN.test(widget)) return { ok: false, reason: 'not_found' };
+    if (!WIDGET_NAME_PATTERN.test(widget) || isFarOwner(owner)) return { ok: false, reason: 'not_found' };
     const accounts = this.#server.accounts;
     const stored = await this.#ctx.store.get(owner, widget);
     const release = await this.#server.snapshots.hold(owner, 'published');

@@ -4,7 +4,7 @@
 // (a folder without a name of its own takes its cover tile's), its title alone. A board's own title, and
 // several names in one sentence, are here too.
 
-import { DEFAULT_BOARD_TITLE, folderName, folderOf, manifestConnect, manifestStep, manifestTitle, parseWidgetRef, type BoardResponse, type EndedShare, type WidgetManifest, type WidgetSetupStep } from '@tilee/hub/shared';
+import { DEFAULT_BOARD_TITLE, folderName, folderOf, manifestConnect, manifestStep, manifestTitle, parseWidgetRef, type BoardResponse, type EndedShare, type SharedTitle, type WidgetManifest, type WidgetSetupStep } from '@tilee/hub/shared';
 import { language, t } from './i18n/index.ts';
 
 /** A tile's title in the page's language: from its widget.json's `en`/`de` where it gives one. */
@@ -32,19 +32,25 @@ export function tileNameOutside(board: BoardResponse, widget: string, title: str
   return name === title ? title : t('{folder} · {tile}', { folder: name, tile: title });
 }
 
-/** The title a tile had when it was last shared with the person, in the page's language. */
-export function endedTitle(ended: EndedShare): string {
-  return ended.title[language()]?.title ?? ended.title.title;
+/** The title of somebody else's tile that came without its manifest, in the page's language. */
+export function sharedTitle(title: SharedTitle): string {
+  return title[language()]?.title ?? title.title;
 }
 
-/** "Mira Example stopped sharing “To-do”": what is said of a tile whose share ended. */
+/** The title a tile had when it was last shared with the person, in the page's language. */
+export function endedTitle(ended: EndedShare): string {
+  return sharedTitle(ended.title);
+}
+
+/** "Mira Example stopped sharing “To-do”": what is said of a tile whose share ended, or of one that its server has not sent. */
 export function endedSentence(ended: EndedShare): string {
-  return t('{name} stopped sharing “{title}”', { name: ended.owner.name, title: endedTitle(ended) });
+  const values = { name: ended.owner.name, title: endedTitle(ended) };
+  return ended.waits ? t('“{title}” from {name} is not here at the moment', values) : t('{name} stopped sharing “{title}”', values);
 }
 
 /** What follows from it for the person who had it on their board. */
-export function endedText(): string {
-  return t('It shows nothing any more. If they share it again, it comes back.');
+export function endedText(ended: EndedShare): string {
+  return ended.waits ? t('It is on another server, which has not sent it. It comes back by itself.') : t('It shows nothing any more. If they share it again, it comes back.');
 }
 
 /**

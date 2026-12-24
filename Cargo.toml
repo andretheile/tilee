@@ -26,7 +26,10 @@ serde_json = { version = "1", features = ["raw_value"] }
 tempfile = "3"
 thiserror = "2"
 tilee-disk = { path = "crates/disk" }
+tilee-events = { path = "crates/events" }
 tilee-log = { path = "crates/log" }
+tilee-servers = { path = "crates/servers" }
+tilee-sqlite = { path = "crates/sqlite" }
 tilee-storage = { path = "crates/storage" }
 tokio = "1"
 

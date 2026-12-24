@@ -11,7 +11,7 @@
 //   ahead, `sub` the hub's public address).
 // - The address a device names is not trusted: the hub posts only to an https address of a known
 //   push service (PUSH_SERVICES, the one list), and only to a public address (net-guard.ts), the
-//   address it checked, as the gallery's fetches do (gallery-fetch.ts). The push service is checked
+//   address it checked, as every such request does (net-request.ts). The push service is checked
 //   when the device is allowed (devices.ts) and again at each send; the address is looked up and
 //   checked to be public only at each send, right before the post, as a look when the device is
 //   allowed would say nothing about the address a later send reaches.
@@ -21,10 +21,8 @@
 
 import { createCipheriv, createECDH, createPrivateKey, createPublicKey, generateKeyPairSync, hkdfSync, randomBytes, sign, type KeyObject } from 'node:crypto';
 import fs from 'node:fs';
-import https from 'node:https';
-import type { LookupFunction } from 'node:net';
 import path from 'node:path';
-import { resolveChecked, type AddressPolicy, type Lookup } from './net-guard.ts';
+import { requestBounded, type FetchFailure, type Net } from './net-request.ts';
 
 /** The file of the hub's key in its data folder. */
 export const VAPID_KEY_FILE = 'vapid-key.pem';
@@ -217,11 +215,7 @@ export function cutChars(text: string, max: number): string {
 }
 
 /** How the hub reaches the push services: public addresses only, in its wiring; a test gives its stand-in. */
-export interface PushNet {
-  policy: AddressPolicy;
-  lookup: Lookup;
-  /** Authorities beside the system's (the tests' stand-in only). */
-  ca?: string | Buffer;
+export interface PushNet extends Net {
   /** Which endpoints may be posted to: pushServiceProblem unless a test gives its own. */
   problem?: (endpoint: string) => string | null;
   timeoutMs?: number;
@@ -265,66 +259,30 @@ export class WebPush {
     if (problem) return { failed: 'address', detail: problem };
     const url = new URL(device.endpoint);
     const body = encryptFor(device, plaintext);
-    const resolved = await resolveChecked(url.hostname, this.#net.policy, this.#net.lookup);
-    if (!resolved.ok) return { failed: resolved.reason, detail: url.hostname };
-    const { address, family } = resolved;
-    const pinned: LookupFunction = (_host, opts, callback) => {
-      if ((opts as { all?: boolean }).all) (callback as (err: null, addresses: { address: string; family: number }[]) => void)(null, [{ address, family }]);
-      else (callback as (err: null, address: string, family: number) => void)(null, address, family);
-    };
     const headers = {
       'content-type': 'application/octet-stream',
       'content-encoding': 'aes128gcm',
-      'content-length': String(body.length),
       ttl: '86400',
       urgency: 'normal',
       topic: options.topic,
       authorization: this.#authorization(url.origin, options.nowMs),
       'user-agent': 'Tilee-push/1',
     };
-    const timeoutMs = this.#net.timeoutMs ?? 15_000;
-    return new Promise<PushAnswer>((resolve) => {
-      let done = false;
-      const finish = (answer: PushAnswer) => {
-        if (done) return;
-        done = true;
-        clearTimeout(timer);
-        // The signal lives as long as the hub: a listener left on it would keep every request sent, with its body.
-        options.signal?.removeEventListener('abort', closing);
-        request.destroy();
-        resolve(answer);
-      };
-      const closing = () => finish({ failed: 'timeout', detail: 'the hub is closing' });
-      const request = https.request({
-        protocol: 'https:',
-        hostname: url.hostname,
-        port: url.port || 443,
-        path: `${url.pathname}${url.search}`,
-        method: 'POST',
-        lookup: pinned,
-        family,
-        agent: false,
-        ...(this.#net.ca ? { ca: this.#net.ca } : {}),
-        maxHeaderSize: 16 * 1024,
-        headers,
+    const { policy, lookup, ca, timeoutMs = 15_000 } = this.#net;
+    let answer: PushAnswer | null = null;
+    try {
+      // The body says nothing the hub needs; it is read away, at most a little of it.
+      await requestBounded(url, { method: 'POST', headers, body }, {
+        policy, lookup, ca, timeoutMs, maxBytes: 64 * 1024, signal: options.signal, aborted: 'the hub is closing',
+        wanted: (status, { 'retry-after': raw }) => {
+          const after = Number(raw);
+          answer = { status, retryAfterS: Number.isFinite(after) && after >= 0 ? after : null };
+        },
       });
-      const timer = setTimeout(() => finish({ failed: 'timeout', detail: `${url.hostname} did not answer in time` }), timeoutMs);
-      options.signal?.addEventListener('abort', closing, { once: true });
-      request.on('error', (error: NodeJS.ErrnoException) => finish({ failed: 'connect', detail: `${url.hostname}: ${error.code ?? error.name}` }));
-      request.on('response', (response) => {
-        const status = response.statusCode ?? 0;
-        const raw = Number(response.headers['retry-after']);
-        const retryAfterS = Number.isFinite(raw) && raw >= 0 ? raw : null;
-        // The body says nothing the hub needs; it is read away, at most a little of it.
-        let read = 0;
-        response.on('data', (chunk: Buffer) => {
-          read += chunk.length;
-          if (read > 64 * 1024) finish({ status, retryAfterS });
-        });
-        response.on('end', () => finish({ status, retryAfterS }));
-        response.on('error', () => finish({ status, retryAfterS }));
-      });
-      request.end(body);
-    });
+    } catch (error) {
+      const { code, message } = error as FetchFailure;
+      answer ??= { failed: code === 'not_public' || code === 'lookup' ? code : code === 'timeout' || code === 'aborted' ? 'timeout' : 'connect', detail: message };
+    }
+    return answer ?? { failed: 'connect', detail: url.hostname };
   }
 }

@@ -28,6 +28,7 @@
 // addresses, hosts for embeds, rules that read a tile of somebody else, routines' approvals and the
 // internet levels are left out or come back switched off, and the import names each of them.
 
+import { TILE_ADDRESS_MAX } from '@tilee/rules/addresses';
 import { fitRuleOf, fitTiles, type FitRule } from '@tilee/rules/fits';
 import { HANDLE_PATTERN } from '@tilee/rules/addresses';
 import { ASCII_CONTROL, codePoints } from '@tilee/rules/text';
@@ -198,7 +199,7 @@ const fitRuleSchema = z
     }),
     tiles: z.array(
       z.strictObject({
-        tile: z.string().max(100),
+        tile: z.string().max(TILE_ADDRESS_MAX),
         title: z.string().max(400).refine((s) => !ASCII_CONTROL.test(s), 'not a title'),
         owner: z.string().max(400).refine((s) => !ASCII_CONTROL.test(s), 'not a name').optional(),
         version: z.number().int().min(1).max(1_000_000),

@@ -123,7 +123,7 @@ GIVE_UP_MINUTES="$(setting DEPLOY_BUSY_GIVE_UP_MINUTES 180)"
 MAX_FAILURES="$(setting DEPLOY_MAX_FAILURES 5)"
 ROLE="$(setting DEPLOY_ROLE)"
 ROLE_FILE="$(setting DEPLOY_ROLE_FILE /etc/board-role)"
-read -r -a KEEP_FILES <<<"$(setting DEPLOY_KEEP_FILES ".env smtp-password telegram-token gallery-app-key.pem oidc.json metrics-token privacy.md imprint.md terms.md workspace-token")"
+read -r -a KEEP_FILES <<<"$(setting DEPLOY_KEEP_FILES ".env smtp-password telegram-token gallery-app-key.pem oidc.json metrics-token events-token privacy.md imprint.md terms.md workspace-token")"
 POLL="${DEPLOY_POLL_SECONDS:-5}"
 for n in HEALTH_SECONDS GIVE_UP_MINUTES MAX_FAILURES KEEP_BACKUPS MIN_FREE_GB POLL; do
   [[ "${!n}" =~ ^[0-9]{1,6}$ ]] || die "$n is not a whole number"

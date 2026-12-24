@@ -188,15 +188,18 @@ export class SharingStore {
   readonly #db: DatabaseSync;
   readonly #now: () => number;
   readonly #pages: () => boolean;
+  readonly #onChange: (owner: string, change: Sentence) => void;
 
   /**
    * `pages` is the instance's PAGES setting. While it is off, a stored "on my
    * page" counts for nothing: not in an audience as anyone reads it, not in a check, not for events.
+   * `onChange` hears of every line of the record as it is written.
    */
-  constructor(db: DatabaseSync, now: () => number = Date.now, pages: () => boolean = () => false) {
+  constructor(db: DatabaseSync, now: () => number = Date.now, pages: () => boolean = () => false, onChange: (owner: string, change: Sentence) => void = () => {}) {
     this.#db = db;
     this.#now = now;
     this.#pages = pages;
+    this.#onChange = onChange;
   }
 
   #iso(): string {
@@ -915,5 +918,6 @@ export class SharingStore {
            SELECT id FROM share_log WHERE owner_id = ? ORDER BY id DESC LIMIT ?)`,
       )
       .run(owner, owner, SHARE_LOG_MAX);
+    this.#onChange(owner, change);
   }
 }

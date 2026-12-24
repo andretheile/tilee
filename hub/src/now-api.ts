@@ -3,6 +3,7 @@
 // Every route acts for c.get('user'). `by` comes from how the request was authenticated, never from
 // the request.
 
+import { TILE_ADDRESS_MAX } from '@tilee/rules/addresses';
 import { ASCII_CONTROL } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
@@ -17,7 +18,7 @@ import type { ItemWriter, NotChanged } from './item-write.ts';
 import { RateLimiter } from './limiter.ts';
 import { boardNowLines } from './now.ts';
 import { finishLine, putLineOff, unfinishLine } from './now-done.ts';
-import { audienceViewers, sharedWidget } from './shares.ts';
+import { audienceViewers, othersTile, sharedWidget } from './shares.ts';
 import type { TodayTexts } from './store.ts';
 import {
   manifestTitle,
@@ -152,8 +153,7 @@ export async function todayOf(ctx: HubContext, user: string): Promise<{ texts: T
       if (own) tiles.set(widget, { title: manifestTitle(own.manifest, lang) });
       continue;
     }
-    if (ref.owner === user) continue;
-    const target = await sharedWidget(ctx, user, ref.owner, ref.name);
+    const target = await othersTile(ctx, user, ref);
     if (!target) continue;
     shown.set(widget, target.access);
     tiles.set(widget, { title: manifestTitle(target.manifest, lang), owner: target.owner.name });
@@ -256,8 +256,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
     const user = c.get('user');
     const ref = tileIn(ctx.server?.db, widget);
     if (ref) {
-      const shared = ref.owner !== user && (await sharedWidget(ctx, user, ref.owner, ref.name)) !== null;
-      return shared ? widget : apiError(c, 404, 'unknown_widget', `"${widget}" is not shared with you`);
+      return (await othersTile(ctx, user, ref)) ? widget : apiError(c, 404, 'unknown_widget', `"${widget}" is not shared with you`);
     }
     if (!WIDGET_NAME_PATTERN.test(widget)) return apiError(c, 400, 'invalid_widget_name', 'widget must be a widget name or a shared widget such as "@alex/shopping"');
     if (!(await ctx.boards.widgetExists(user, widget))) return apiError(c, 404, 'unknown_widget', `there is no widget "${widget}" in the workspace (widgets/${widget}/)`);
@@ -266,7 +265,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
   const small = bodyMax(4 * 1024, 'the body may have at most 4 KB');
   // Three lines, each with how it is done.
   const saying = bodyMax(16 * 1024, 'the body may have at most 16 KB');
-  const widgetField = z.string({ error: 'widget is the tile whose lines these are' }).max(100);
+  const widgetField = z.string({ error: 'widget is the tile whose lines these are' }).max(TILE_ADDRESS_MAX);
 
   app.put('/api/now-lines', saying, async (c) => {
     const body = await readBody(c, z.object({ widget: widgetField, lines: z.unknown() }));

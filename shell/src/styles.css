@@ -3928,6 +3928,69 @@ button.tile-news-text {
   margin-right: 0;
 }
 
+/* Somebody on another server: how it stands with them, and the step that confirms it, set apart so that it is read. */
+.share-far-state {
+  color: var(--board-muted);
+  font-size: var(--fs-s);
+}
+
+.far-confirm {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--board-accent);
+  border-radius: var(--radius-xl);
+}
+
+.far-confirm-title {
+  margin: 0;
+  font-size: var(--fs-l);
+  font-weight: var(--fw-strong);
+  outline: none;
+}
+
+.far-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 14px;
+  margin: 0;
+  font-size: var(--fs-m);
+}
+
+.far-facts dt {
+  color: var(--board-muted);
+}
+
+.far-facts dd {
+  margin: 0;
+  font-weight: var(--fw-strong);
+}
+
+.far-official {
+  color: var(--board-muted);
+  font-weight: var(--fw-regular);
+}
+
+.far-confirm .confirm-actions {
+  margin-top: 0;
+}
+
+/* A server that cannot prove which Tilee it runs: said wherever something of it shows. */
+.unproven {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid var(--board-border);
+  border-radius: var(--radius-pill);
+  color: var(--board-muted);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-regular);
+  white-space: nowrap;
+}
+
+.tile-bar > .unproven {
+  margin-right: 8px;
+}
+
 /* A part closed until somebody looks for it: the page and copies for others, the earlier styles. */
 .share-more,
 .fold {
@@ -4675,6 +4738,23 @@ button.tile-news-text {
 .row-handle {
   color: var(--board-muted);
   font-weight: var(--fw-regular);
+}
+
+/* An address on another server can be long, and says who is meant: it breaks, and is never cut or covered. */
+.far-address,
+:is(.row-handle, .member-handle, .owner-handle, .tile-owner-handle).far-address {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.far-row .row-text {
+  flex: 1 1 240px;
+}
+
+.far-row .row-meta {
+  flex-wrap: wrap;
 }
 
 /*
@@ -9616,7 +9696,8 @@ pre.routine-change-before {
   }
 
   .tile-shared .tile-owner,
-  .tile-shared .tile-view-only {
+  .tile-shared .tile-view-only,
+  .tile-shared .unproven {
     order: 1;
   }
 }

@@ -463,8 +463,10 @@ describe('waking', () => {
   it('a wake that fails is told, the request answers workspace_offline, and "Try again" wakes again', async () => {
     const page = await world.shell('alice');
     const start = await nextJob('start');
-    // With the hub before the start fails.
+    // It waits for the wake before the start fails: one that comes later wakes the workspace again.
+    const waits = vi.spyOn(sleep(), 'awake');
     const asked = world.api('POST', '/api/agents/codex/login', { as: 'alice', inProcess: true });
+    await waitFor(() => (waits.mock.calls.length > 0 ? true : undefined));
     handled.add(start.id);
     expect((await provisioner.done(start.id, false, 'start_failed', 'docker start failed')).status).toBe(200);
     const answer = await asked;

@@ -646,6 +646,8 @@ dependencies = [
  "napi-sys",
  "nohash-hasher",
  "rustc-hash",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1043,6 +1045,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-events"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "base64",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tilee-log",
+ "tilee-servers",
+ "tilee-sqlite",
+]
+
+[[package]]
 name = "tilee-front"
 version = "0.1.0"
 dependencies = [
@@ -1109,8 +1127,10 @@ dependencies = [
  "serde",
  "serde_json",
  "tilee-disk",
+ "tilee-events",
  "tilee-history",
  "tilee-search",
+ "tilee-servers",
  "tilee-sites",
  "tilee-storage",
  "tilee-views",
@@ -1144,6 +1164,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-servers"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "base64",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tilee-log",
+ "tilee-sqlite",
+]
+
+[[package]]
 name = "tilee-sites"
 version = "0.1.0"
 dependencies = [
@@ -1154,6 +1189,15 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tilee-disk",
+]
+
+[[package]]
+name = "tilee-sqlite"
+version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]

@@ -208,6 +208,7 @@ Each of these goes in `.env`, is optional, and reaches the hub through `compose.
 | `PASSKEY_ALGORITHMS` | The signature algorithms a passkey may use, in order of preference, from `ES256`, `EdDSA`, `RS256` (for an old security key that has nothing else, 2048 to 4096 bits), `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87` (which hold against quantum computers; the hub refuses to start with one its Node cannot verify). An algorithm taken out stops the passkeys that use it; their people are told at their next password sign-in | `ES256,EdDSA` |
 | `MAILBOXES` | `on`: every person with a workspace may connect one mailbox (IMAP over TLS, port 993) in Settings, Mailbox, for their assistant and its routines to read their mail. The page seals the user name and the app password for the person's runner; the hub relays bytes it cannot read and keeps only the server's name and when it was set. Mail is read in the person's workspace, by a helper of its own, and never by the hub. A mailbox password is not read-only: whoever holds it can also delete and send mail and reset the person's other accounts at the provider, so you, as the operator of the machine the workspaces run on, hold something serious. Your privacy notice must name it before you switch this on ([`docs/operator-guide.md`](../docs/operator-guide.md)). `off` again: the page shows nothing of mail, and what people connected stays in their workspaces until they remove it there or their account goes | `off` |
 | `MCP` | `on`: every person may let an AI app of their own (Claude, ChatGPT, Gemini) use their board ([Apps with access](#apps-with-access)) through the hub's MCP endpoint, `https://BOARD_HOST/api/mcp`, after a sign-in at this server where they choose what the app may do: read, change, and message their assistant, never more than their assistant may in a chat. The hub is the authorization server of that endpoint; an app's tokens work there and nowhere else, and a person removes an app's access in Settings, Apps with access. Needs `BOARD_HOST` on https (the hub refuses to start with it on plain http other than `localhost`, `127.0.0.1` or `[::1]`, which are for a trial on one's own computer). Tile data, Today, routines and the assistant's answers, those of tiles others share with that person included, and the names and handles of other people (who changed a tile, who shares a tile), then go to that app's vendor: your privacy notice must name it. `off` again: the endpoint and the sign-in are gone, and the apps people let in stop working | `off` |
+| `SERVERS` | `on`: people may share a tile with somebody on another Tilee server, who can then look at it, and are offered tiles from there ([Sharing with other servers](#sharing-with-other-servers)). Needs `PUBLIC_ORIGIN` on https with a name, which a proxy variant always gives | `off` |
 | `MCP_REDIRECT_HOSTS` | Where an app's sign-in may send a person back: host names, matched exactly, on https, or host names with a path (`oauth-redirect.googleusercontent.com/r/<project>`), below which the address must lie, separated by commas; `loopback` adds apps on the person's own computer (such as Claude Code), `*` any https host. Gemini needs its entry added by you ([Apps with access](#apps-with-access)). An app that asks to return elsewhere is refused, and the hub's log names its host (`oauth.redirect-host-refused`), so that you can add it. Read only while `MCP` is on | `claude.ai,claude.com,chatgpt.com` |
 | `DEVICE_NOTIFICATIONS` | `off`: no notifications on people's own devices ([Notifications on devices](#notifications-on-devices)); Settings then shows nothing of them, and the page never asks a browser for permission. They also exist only while `BOARD_HOST` is https (a browser gives no push elsewhere). Delivery passes Apple's, Google's, Mozilla's and Microsoft's push services: your privacy notice must name them | `on` |
 | `DATA_LIMIT_MB` | How much tile data each account may keep on the hub, in MB. A write beyond it is refused with a message that says how to make room. The kept last answers of tiles' queries have a budget of their own and do not count | `200` |
@@ -490,6 +491,36 @@ The app opens the board's consent page, `https://BOARD_HOST/oauth/authorize`, wh
 
 **Switching it off.** Set `MCP=off` (or take it out) and run `scripts/up --no-build`. The endpoint, the documents and the consent page are gone, and the apps people let in stop working.
 
+### Sharing with other servers
+
+A person can share a tile with somebody on another Tilee server, by their full address such as `mira@mira.example`. That person can look at it on their own board and change nothing, and either side ends it with one press. What the servers say to each other, how they know each other and who may take part is in [Between servers](../docs/between-servers.md).
+
+**Switching it on.** Set `SERVERS=on` in `.env` and run `scripts/up --no-build`. It needs `PUBLIC_ORIGIN` on https with a name, which a proxy variant always gives, and other servers must reach it from the internet: a board that only your home network or a VPN reaches can neither offer a tile nor take one. The people on the server then type a full address where they type a handle, and find what others offer them under "Shared with me".
+
+**Before you do**, settle on the server's name. `BOARD_HOST` is the name by which other servers know this one and its people: after a change of name it is another server to them, and what was shared under the old name no longer reaches them.
+
+**What it opens.** Two addresses at `BOARD_HOST`, which every proxy variant here passes on as it is: `/.well-known/tilee-server` and `/api/servers/inbox`. A CDN or WAF in front must let both through without a challenge, and must change neither the body nor the headers `Content-Digest`, `Signature-Input` and `Signature`. The hub itself goes to the other servers on https, and once a day to GitHub for the list of official releases.
+
+**Official or unproven.** A server with an image from a release counts as official to the others for a year after that release; one that built its image itself is marked "unproven" there, and both can share. A hub built from code you changed says so (`BUILD_SOURCE`) and cannot take part ([Official builds](#official-builds)). It works as before for its own people, and tells them so when they want to share with somebody elsewhere.
+
+**Your privacy notice.** What a person shares this way is copied to the other server, together with their name and full address, and whoever runs that server can read it. Say so, and that ending a share does not take back what was seen.
+
+**Looking after it**, with the admin CLI:
+
+```sh
+docker exec board-hub node hub/dist/admin.js servers                       # who is known, and how each stands
+docker exec board-hub node hub/dist/admin.js servers block bad.example     # every share with it ends, and it is not heard
+docker exec board-hub node hub/dist/admin.js servers trust mira.example    # take the new key it shows, after asking its operator
+```
+
+A server that shows another key than before is in doubt, and nothing is exchanged with it. Often its operator lost the old key; it can also be somebody else at the same name. Ask them, not through Tilee, for the key's id that `servers` shows on their side, compare it, and only then say `trust`.
+
+**The key** of this server is `server-key` in the hub's data, and `scripts/backup` has it. Without it, every server that knows this one would be in doubt about it. If somebody else may have it, `servers new-key` makes another that the old one vouches for: restart the hub after it (`docker restart board-hub`), and make a backup, since an older one brings the old key back.
+
+**What the log shows.** `docker logs board-hub 2>&1 | grep '^servers\.'`: messages that could not be sent or read, never what was in them.
+
+**Switching it off.** Set `SERVERS=off` (or take it out) and run `scripts/up --no-build`. Both addresses are gone, tiles from other servers leave the boards, and other servers show theirs for up to seven days more. Nothing is deleted, and everything goes on when you switch it on again. To end the shares for good, block the servers first, wait a minute until they have been told, and then switch it off.
+
 ### Finding widgets by meaning
 
 Before the builder makes a new tile, it asks whether one of the person's own tiles or the gallery's already does it (`bin/board library search`). On its own the hub answers by words. With the embedding service it answers by meaning: a small model on this server, Google's EmbeddingGemma 2 (Apache 2.0, text only), turns every published tile and every request into a vector, and the hub compares them. Nothing leaves the server for this.
@@ -571,6 +602,10 @@ Join nothing else to `board-metrics`: whatever is on it can try the listener. It
 A scrape reads only memory. The workspaces' sleep states are read from the database every 10 seconds, so they can be up to 10 seconds old.
 
 **Switching it off.** Take `compose.metrics.yaml` out of `COMPOSE_FILE`, run `scripts/up --no-build`, and remove the network once your Prometheus has left it: `docker network rm board-metrics`.
+
+### What happens on the server, for a monitoring program
+
+The numbers above say how much happens; the events say what: accounts, sign-ins, shares, other servers, and runs that ended, each as a fixed word with the account under a made-up name, and never what is in a tile or a message. A program of your own can read them to draw charts, raise an alarm or notice misuse. [`compose.events.yaml`](../compose.events.yaml) switches this on beside `compose.metrics.yaml`, with a token of its own in the file `events-token` (`EVENTS_TOKEN_FILE`). **[What happens on a server](../docs/events.md)** lists every event and field, and says how to switch it on, read it and switch it off.
 
 ### A site at a host name of its own
 
@@ -1007,6 +1042,8 @@ What a machine that you add could do in the wrong hands is in [`docs/operator-gu
 | `library list`, `library remove <id>`, `library restore <id>` | The library: entries people offered (`le_…`), starters (`st_<name>`) and gallery ideas (`gi_<gallery>_<name>`). `remove` withdraws an entry or hides a starter or idea for everyone; copies already taken stay |
 | `mirror [list]`, `mirror block <path>`, `mirror unblock <path>` | The scripts the hub keeps for tiles: what it keeps and fetched today against its bounds, the accounts that hold and fetched the most, what is blocked; taking one file down ([Tiles' libraries](#tiles-libraries)) |
 | `galleries`, `galleries fetch`, `galleries hide\|show <gallery>` | [Galleries of tile ideas](#galleries-of-tile-ideas) |
+| `servers [list]`, `servers block\|unblock <server>`, `servers trust <server>`, `servers new-key` | The other Tilee servers this one knows, shutting one out, taking a server's new key, and a new key for this one ([Sharing with other servers](#sharing-with-other-servers)) |
+| `event-account <handle>`, `event-account acc_…` | What an account is called in the events for a monitoring program, or whose such a name is ([What happens on a server](../docs/events.md)) |
 | `site-host [<handle> <name> <host> \| --remove <host>]` | [A site at a host name of its own](#a-site-at-a-host-name-of-its-own) |
 | `load` | What the running hub wrote of its load in the last 10 seconds: its main loop's delay, open streams, connected runners, waiting triggers, the index's and the mail's waiting work, its worker threads' tasks. Exit code 1 when the hub has not written it for 30 seconds. The hub's log has the same every hour (`load.hour`) and after a minute with a pause over 200 ms (`load.slow`) |
 | `gc-snapshots` | Removes the board files no board uses any more (the hub does this itself every hour; safe while it runs) and says whether boards can share files on this disk |
@@ -1133,7 +1170,7 @@ scripts/backup /srv/backups/board ann bob    # only these workspaces (and the hu
 
 It writes a folder named after the UTC time with:
 
-- `board-hub-data.tar.gz`: the hub's data (accounts, boards, tile data, history, everything in `/data`, also `vapid-key.pem`, the key every device's notifications are bound to: [Notifications on devices](#notifications-on-devices));
+- `board-hub-data.tar.gz`: the hub's data (accounts, boards, tile data, history, everything in `/data`, also `vapid-key.pem`, the key every device's notifications are bound to ([Notifications on devices](#notifications-on-devices)), and `server-key`, the key by which other servers know this one ([Sharing with other servers](#sharing-with-other-servers)));
 - one `board-ws-<handle>-repo.tar.gz` per workspace: the board's files and their git history, and the assistant's notes in `memory/`;
 - one `board-ws-<handle>-db.dump` per workspace: its database, dumped by its own server (`pg_dump` of what the workspace made, consistent without a pause: the schema `public`, the schema of each of its projects with what the project keeps there, and the large objects; not the schema `board`, the extensions or the rights, which the workspace's own set-up makes). Not in it: a project's environment, which its runner builds again, and its sign-in. For a workspace that is not running, `board-ws-<handle>-db.tar.gz` with the stopped server's files, readable only by the same major version; nothing for a workspace without a database;
 - `SHA256SUMS`.
@@ -1144,7 +1181,7 @@ With `--files` it also brings a copy of every file space up to date in `/srv/bac
 - The `board-ws-*-home` volumes are never included: they hold the agents' sign-ins and the secrets for tiles' scripts. Losing one means signing in and entering secrets again. Nor are the tiles' Python environments (`.board/venvs`), which `bin/board venv` makes again.
 - The target folder, each dated folder and every file are readable only by you, also when the folder existed with wider rights; a target folder you do not own is refused.
 - The archives hold everyone's tile data and history: store them as carefully as the server itself. The hub's data can also hold a mail that waits to be sent, for at most 5 minutes, with its address and text (for a code mail, the code; such a code is of no use later).
-- Run it daily, for example from cron (`0 3 * * * cd /path/to/this/repository && scripts/backup /srv/backups/board`), copy the folders off the server, and keep a copy of `.env`, `smtp-password`, `telegram-token`, `gallery-app-key.pem` and `metrics-token` with them: the backup does not hold these.
+- Run it daily, for example from cron (`0 3 * * * cd /path/to/this/repository && scripts/backup /srv/backups/board`), copy the folders off the server, and keep a copy of `.env`, `smtp-password`, `telegram-token`, `gallery-app-key.pem`, `metrics-token` and `events-token` with them: the backup does not hold these.
 - `tar` keeps the hard links between board files; a copy without them is correct and only larger. Never keep a backup made with hard links (rsnapshot, `cp -al`) on the same disk as the hub's volume: it holds a second name of every file, so the hub can never free one and the disk only grows.
 
 ### Restoring

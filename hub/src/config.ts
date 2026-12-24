@@ -108,6 +108,8 @@ export interface HubConfig {
   revision?: string | null;
   /** What the hub may say of its own build to another server (own-build.ts); left out in a config made by hand. */
   ownBuild?: OwnBuild;
+  /** SERVERS: whether tiles can be shared with people on other Tilee servers (docs/between-servers.md). Server mode only; left out is off. */
+  servers?: boolean;
   /** WORKSPACE_MODE: `provisioned` (the default), `byo`, or `hybrid`. Optional for hand-built test configs. */
   workspaceMode?: WorkspaceMode;
   /**
@@ -219,6 +221,8 @@ export interface HubConfig {
   metricsHost?: string;
   /** The file of its token (`METRICS_TOKEN_FILE`), needed on any address but a loopback one. */
   metricsTokenFile?: string | null;
+  /** The file of the token that reads the events there (`EVENTS_TOKEN_FILE`); without it nothing is kept of them. */
+  eventsTokenFile?: string | null;
   /**
    * PASSKEYS=on and PASSKEY_ALGORITHMS: the algorithms a server with passkeys
    * switched on accepts, in order of preference; null (or left out, as in a config made by hand) while
@@ -396,12 +400,25 @@ export function loadConfig(
     oidc: mode === 'server' ? parseOidcFile(env.OIDC_FILE, publicOrigin) : null,
     // Off unless the administrator switches it on, in server mode only.
     mcp: parseMcpSettings(mode === 'server' && parseSwitch('MCP', env.MCP), env.MCP_REDIRECT_HOSTS, publicOrigin),
+    servers: mode === 'server' && parseServers(env.SERVERS, publicOrigin),
     // Off unless the administrator switches it on, in server mode only.
     mailboxes: mode === 'server' && parseSwitch('MAILBOXES', env.MAILBOXES),
     // On unless the administrator switches it off, in server mode only.
     deviceNotifications: mode === 'server' && parseSwitch('DEVICE_NOTIFICATIONS', env.DEVICE_NOTIFICATIONS, true),
     ...parseMetricsSettings(env, port, widgetPort),
   };
+}
+
+/**
+ * SERVERS: off unless the administrator switches it on. Other servers find this one at its address and
+ * believe it because of that address's certificate, so it has to be https, at a name.
+ */
+function parseServers(value: string | undefined, publicOrigin: string): boolean {
+  if (!parseSwitch('SERVERS', value)) return false;
+  const { protocol, hostname } = new URL(publicOrigin);
+  if (protocol !== 'https:') throw new Error(`SERVERS=on needs an https PUBLIC_ORIGIN, which other servers can check; it is ${publicOrigin}`);
+  if (hostname.startsWith('[') || net.isIP(hostname) !== 0) throw new Error(`SERVERS=on needs a PUBLIC_ORIGIN with a name, by which other servers know this one; it is ${publicOrigin}`);
+  return true;
 }
 
 /**

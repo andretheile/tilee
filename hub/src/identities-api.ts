@@ -203,6 +203,7 @@ export function registerIdentityRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     identities.store.recordUse(identity.id);
     setSessionCookie(c, config, session);
+    server.events?.tell('signin.done', { account: identity.userId, how: 'provider' });
     return c.redirect('/', 302);
   };
 
