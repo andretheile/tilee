@@ -25,8 +25,10 @@ workbench/jobs.test.ts
 workbench/mailbox.test.ts
 workbench/queries-visitors.test.ts
 workbench/queries.test.ts
+workbench/refresh-asleep.test.ts
 workbench/refresh.test.ts
 workbench/scripts.test.ts
 workbench/secrets.test.ts
+workbench/woken.test.ts
 workspaces/making.test.ts
 workspaces/sleeping.test.ts

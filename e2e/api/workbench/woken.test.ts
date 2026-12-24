@@ -48,7 +48,7 @@ for (const [what, trigger, asks] of [
   ['a secret', 'secret-set', () => alice('PUT', '/api/secrets/WEATHER_API_KEY', fakeEncrypted(40))],
   ['a job', 'job-start', () => alice('POST', '/api/widgets/runs/jobs/sync/start')],
   ['a connection', 'connect-start', () => alice('POST', '/api/widgets/runs/connect')],
-] as [string, string, () => Promise<Answer>][]) {
+] as [string, string, () => Promise<Answer<unknown>>][]) {
   test(`${what} waits until it is awake`, async () => {
     await machine.fallAsleep('alice');
     const answer = asks();
