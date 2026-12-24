@@ -1,0 +1,50 @@
+//! The areas of the hub, put together. No other place knows them all.
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::routing::{any, get};
+use serde_json::json;
+use tilee_kit::settings::{Env, Wrong};
+use tilee_kit::{Commands, Kit, Refusal, Routes, Who};
+use tilee_net::Net;
+
+/// What the areas have for those outside.
+pub(crate) struct Areas {
+    /// At the page's address.
+    pub routes: Routes,
+    /// At the address of the tiles.
+    pub tiles: Router,
+}
+
+impl Areas {
+    /// Makes each area with those that it builds on, in the order in which they do.
+    pub fn make(_kit: &Arc<Kit>, env: &Env, _net: &Net) -> Result<Self, Wrong> {
+        Ok(Self { routes: health(env)?, tiles: Router::new() })
+    }
+}
+
+/// What an operator can have done on the server.
+pub(crate) fn commands() -> Commands {
+    Commands::new()
+}
+
+/// Whoever starts a hub, or looks after it, asks whether it answers and which build it is.
+fn health(env: &Env) -> Result<Routes, Wrong> {
+    let healthy = match env.get("REVISION") {
+        Some(revision) if is_commit(revision) => json!({ "ok": true, "revision": revision }),
+        Some(other) => return Err(Wrong(format!("REVISION must be the whole id of a commit (40 or 64 hexadecimal digits), got \"{other:.80}\""))),
+        None => json!({ "ok": true }),
+    };
+    // The provisioner has a socket of its own.
+    let elsewhere = || any(async |method: axum::http::Method, uri: axum::http::Uri| Refusal::missing("not_found", format!("no endpoint {method} {}", uri.path())));
+    Ok(Routes::new().at("/api/health", Who::SERVICE, get(async move || axum::Json(healthy))).at("/api/provisioner", Who::SERVICE, elsewhere()).at(
+        "/api/provisioner/{*rest}",
+        Who::SERVICE,
+        elsewhere(),
+    ))
+}
+
+fn is_commit(text: &str) -> bool {
+    matches!(text.len(), 40 | 64) && text.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+}

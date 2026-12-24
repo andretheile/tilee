@@ -45,9 +45,11 @@
 mod access;
 mod caller;
 pub mod clients;
+mod commands;
 mod confirm;
 pub mod limits;
 pub mod live;
+mod names;
 mod news;
 mod refusal;
 pub mod secrets;
@@ -75,6 +77,7 @@ use settings::{Env, Settings, Wrong};
 
 pub use access::{Inside, Routes, Token, Who};
 pub use caller::{By, Caller, Run, RunKind};
+pub use commands::{Commands, Console, Failed, Order};
 pub use confirm::{Asks, Confirmed, Password, Place};
 pub use news::{Deleted, Deleting};
 pub use refusal::{Answer, Broke, Refusal};
@@ -90,12 +93,14 @@ pub struct Kit {
     pub settings: Settings,
     pub tuning: Tuning,
     pub clock: Clock,
+    /// An account goes in as `@` and its number (`&format_args!("@{account}")`), and is written with its handle. Its number
+    /// is told to nobody.
     pub log: Log,
     pub secret: ServerSecret,
     pub session: SessionCookie,
     pub live: Live,
     pub work: Work,
-    directory: Directory,
+    directory: Arc<Directory>,
     store: Store,
     news: News,
     confirming: Confirming,
@@ -123,8 +128,10 @@ impl Kit {
             let now = clock.clone();
             Events::open(tilee_events::Options { file: &data.join("events.sqlite"), clock: Box::new(move || now.now().0), count_for: 60_000 })
         });
+        let directory = Arc::new(directory.map_err(|error| cannot(&error))?);
+        let log = names::known_to(&directory, &log);
         Ok(Arc::new(Self {
-            directory: directory.map_err(|error| cannot(&error))?,
+            directory,
             store: Store::new(data, &Options::with(env.megabytes("DATA_LIMIT_MB", 200)?), clock.clone()),
             events: events.transpose().map_err(|error| cannot(&error))?,
             session: SessionCookie::new(settings.origin.is_https()),

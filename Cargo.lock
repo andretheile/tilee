@@ -1692,6 +1692,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-hub"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tilee-kit",
+ "tilee-net",
+ "tilee-rules",
+ "tilee-web",
+ "tokio",
+]
+
+[[package]]
 name = "tilee-kit"
 version = "0.1.0"
 dependencies = [
@@ -1892,6 +1907,20 @@ dependencies = [
  "tilee-clock",
  "tilee-rules",
  "tilee-sqlite",
+ "tokio",
+]
+
+[[package]]
+name = "tilee-trial"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "serde",
+ "serde_json",
+ "tilee-hub",
+ "tilee-kit",
+ "tilee-net",
+ "tilee-storage",
  "tokio",
 ]
 
