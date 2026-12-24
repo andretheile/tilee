@@ -50,6 +50,26 @@ pub fn entries(object: &Map<String, Value>) -> impl Iterator<Item = (&String, &V
     indexed.into_iter().map(|(_, entry)| entry).chain(object.iter().filter(|(key, _)| index(key).is_none()))
 }
 
+/// Whether every object of JavaScript has something by this name (`constructor`): a page that looks one up in a
+/// table would find that, so nobody gives such a name to anything.
+pub fn is_inherited(name: &str) -> bool {
+    matches!(
+        name,
+        "constructor"
+            | "hasOwnProperty"
+            | "isPrototypeOf"
+            | "propertyIsEnumerable"
+            | "toLocaleString"
+            | "toString"
+            | "valueOf"
+            | "__defineGetter__"
+            | "__defineSetter__"
+            | "__lookupGetter__"
+            | "__lookupSetter__"
+            | "__proto__"
+    )
+}
+
 /// The number that a key is, when JavaScript takes it for one: below 2^32 - 1, and written as it writes it.
 fn index(key: &str) -> Option<u32> {
     let plain = key == "0" || (key.bytes().all(|b| b.is_ascii_digit()) && !key.starts_with('0'));

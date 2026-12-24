@@ -5,4 +5,5 @@
 //! `docs/test-vectors/`, and both are held to them.
 
 pub mod json;
+pub mod said;
 pub mod text;

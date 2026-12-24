@@ -1166,7 +1166,9 @@ dependencies = [
 name = "tilee-rules"
 version = "0.1.0"
 dependencies = [
+ "indexmap",
  "ryu-js",
+ "serde",
  "serde_json",
 ]
 

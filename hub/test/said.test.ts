@@ -3,6 +3,7 @@
 // German (i18n.test.ts checks the German of every sentence of the page, these too). The page falls
 // back to the English text for a code it does not know, and never decides by the English words.
 
+import fs from 'node:fs';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { HUB_SAID, plain, say, wire } from '../src/said.ts';
 import { sentenceOf } from '@tilee/rules/said-engine';
@@ -37,6 +38,12 @@ describe('the codes of the hub and the runner', () => {
     }
     const both = Object.keys(HUB_SAID).filter((code) => code in RUNNER_SAID);
     expect(both, 'a code of the hub and of the runner').toEqual([]);
+  });
+
+  it("are the same in Rust, the hub's", () => {
+    const source = fs.readFileSync(new URL('../../crates/rules/src/said/hub.rs', import.meta.url), 'utf8');
+    const table = /table! (\{[^]*\});/.exec(source)![1]!.replace(/^\s*\/\/.*$/gm, '').replace(/,\s*\}$/, '}');
+    expect(JSON.parse(table)).toEqual(HUB_SAID);
   });
 
   it('each have a sentence of the page with the same English', () => {
