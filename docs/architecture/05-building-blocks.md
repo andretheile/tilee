@@ -96,10 +96,22 @@ flowchart TB
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
-| **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine |
+| **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine. **There so far:** whether one is there, what is asked of its runner and what comes back |
 | **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries |
 
 Who may see or change a tile is asked of [storage](#storage) and not of another area.
+
+### Workspaces
+
+**Begun.** `crates/workspaces` is the hub's side of the workspaces. A workspace's runner connects to the hub, never the other way round, and the hub asks on that connection.
+
+| Offers | Hides |
+|---|---|
+| `ask`: has a workspace do something, and hears how it went; `ask_for`: a question with an answer of its own form | Which connection it is, that a runner connects anew in the middle of it, how long an answer may take, and what a runner may say |
+| `Trigger`: what is asked, of a kind that the asking area knows | That nothing a trigger carries is kept |
+| `is_there`, `can`, `status` | What is remembered of a workspace, and since when |
+| `Arrived`, `Left`: news that a workspace came or went | That these come in their order, whatever two connections do at the same moment |
+| `Lines`: the same connections for another kind of runner, such as a connector | |
 
 ### Kit
 
@@ -268,7 +280,8 @@ As of 24 December 2026, on the branch where the server is moved.
 | rules | **Begun** | `rules/`, `hub/src/` |
 | gallery | **Begun** | `hub/src/` |
 | entry | **Begun** | `hub/src/` |
-| day, sharing, tiles, chat, workbench, boards, workspaces, channels | **Not built yet** | `hub/src/` |
+| workspaces | **Begun** | `hub/src/` |
+| day, sharing, tiles, chat, workbench, boards, channels | **Not built yet** | `hub/src/` |
 | hub, and its trial | **Not built yet** | `hub/src/`, `hub/trial/` |
 | provisioner | **Not built yet** | `provisioner/` |
 | workspace | **Begun** | `runner/exec/` |
