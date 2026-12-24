@@ -20,7 +20,7 @@
 // Rights are written only on the word of a person's own session (notes-api.ts, shown-api.ts).
 //
 // The rights are in hub.sqlite (entry_shares), without a word of the notes; the copies in the owner's
-// data.sqlite (shown-notes.ts). An owner's copies are read once for a question, and held against the
+// data.sqlite (store.ts). An owner's copies are read once for a question, and held against the
 // rights as they are after that; changes of what one owner shows go one after the other, since each
 // follows from the copies there are. A right ends before its copy does, so that a hub that stops in
 // between shows less and never more; copies without a right are looked for at every start and every six hours, in
@@ -34,8 +34,7 @@ import type { AccountStore } from './accounts.ts';
 import { InTurn } from './in-turn.ts';
 import type { AccountUser, NoteReader, ShownNotePage, ShownOffer, ShownToPerson } from './shared/types.ts';
 import { transaction } from './sqlite-db.ts';
-import type { DataStore } from './store.ts';
-import type { ShownCopy } from './shown-notes.ts';
+import type { DataStore, ShownCopy } from './store.ts';
 
 /** Facts one person can be shown by one owner, and people one owner can show anything to. */
 export const ENTRIES_PER_PERSON = 200;

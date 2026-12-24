@@ -48,7 +48,7 @@ import { hashSecret } from './secrets.ts';
 import { runTokenMay, type RunTokenKind } from '@tilee/rules/run-paths';
 import type { ChatMode, RunOrigin } from './shared/types.ts';
 import { actOf } from './mcp-act.ts';
-import type { DataWriter } from './earlier-data.ts';
+import type { DataWriter } from './store.ts';
 import { heldByRuns, mcpMay, mcpScopeFor } from './mcp-rights.ts';
 import { ACCESS_TOKEN_PREFIX, REFRESH_TOKEN_PREFIX } from './oauth-store.ts';
 
@@ -337,7 +337,7 @@ export function runTokenMayWriteShared(run: RunInfo, routine: { approved: boolea
 }
 
 /**
- * What writes a widget's data with this request, for the contents it replaces (earlier-data.ts): only
+ * What writes a widget's data with this request, for the contents it replaces (store.ts): only
  * from how the request signed in, never from anything it says of itself. Local mode cannot tell a
  * person from an agent, so there it is unknown.
  */

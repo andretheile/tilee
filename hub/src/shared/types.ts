@@ -3060,7 +3060,7 @@ export type ProposedState = 'open' | 'changed' | 'taken' | 'back' | 'no' | 'agai
 
 /**
  * New contents for a tile that the assistant made from a file, a picture, a mail or a page, and that only
- * the person puts into it (hub/src/proposed-data.ts). `changes` is what the hub found when it compared
+ * the person puts into it (hub/src/proposed-api.ts). `changes` is what the hub found when it compared
  * them with what the tile holds, never what the assistant says of them.
  */
 export interface ProposedContents {
