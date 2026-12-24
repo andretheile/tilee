@@ -301,9 +301,12 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
       ideaTakesJudged.delete(user);
     }
     if (refused) return refused;
-    if (server.takes.waiting(user).length > 0) return apiError(c, 409, 'take_pending', 'a take of this account is still on its way to the workspace; wait for its answer');
-    if (!server.triggers.isOnline(user)) return workspaceOffline(c);
   }
+  // The names whose data the hub still keeps: a copy never gets someone's old data.
+  const avoid = await ctx.store.widgetsWithData(user);
+  // Nothing is awaited from here until the take is noted as on its way: of two at the same moment, one goes.
+  if (server.takes.waiting(user).length > 0) return apiError(c, 409, 'take_pending', 'a take of this account is still on its way to the workspace; wait for its answer');
+  if (!server.triggers.isOnline(user)) return workspaceOffline(c);
   if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
   // The text the person said yes to goes with the take; with their no, none does.
   const sent: PlaybookSend = delivery?.kind === 'shown' && delivery.yes ? { playbook: { text: delivery.text, sha256: delivery.sha256 } } : {};
@@ -348,8 +351,6 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
     }
     projectThere = true;
   }
-  // The names whose data the hub still keeps: a copy never gets someone's old data.
-  const avoid = await ctx.store.widgetsWithData(user);
   const trigger = server.triggers.send(user, {
     type: 'library-take',
     entry: id,
@@ -391,14 +392,15 @@ export function finishProjectTakes(parts: TakeParts): void {
     if (!waiting || waiting.user !== user) return { waited: false };
     projectTakes.delete(request);
     clearTimeout(waiting.timer);
+    // The names whose data the hub still keeps, as they are now: a copy never gets old data. Asked while
+    // the take still counts as on its way, so that no other one comes in between.
+    const avoid = !ok || waiting.update ? [] : await ctx.store.widgetsWithData(user);
     server.takes.drop(waiting.take);
     if (!ok) {
       failTake(ctx, waiting, say(waiting.update ? 'library.update.project_failed' : 'library.take.project_failed', { name: waiting.project.name, why: message ?? '' }));
       return { waited: true };
     }
     // The project is there: now the tile, naming it, so that the runner checks its own record for it.
-    // The names whose data the hub still keeps, as they are now: a copy never gets old data.
-    const avoid = waiting.update ? [] : await ctx.store.widgetsWithData(user);
     const update = waiting.update;
     const sent = update
       ? server.triggers.send(user, { type: 'library-update', widget: update.widget, entry: waiting.entry, version: waiting.version, base: update.base, files: waiting.files, project: waiting.project, ...waiting.playbook })

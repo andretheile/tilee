@@ -151,7 +151,9 @@ describe('who sees an assistant\'s notes', () => {
     expect(await refused('limit')).toMatchObject({ status: 413, body: { error: { code: 'notes_full' } } });
     expect(await refused('changed', { page: page(fact()) })).toMatchObject({ status: 409, body: { error: { code: 'notes_changed' }, page: { path: FILE }, runs: {} } });
     runner.close();
-    await waitFor(async () => (await world.api('POST', '/api/notes/list', { as: 'alice', body: { set: null } })).status === 409);
+    // Once the hub has noticed: what is asked in between waits for an answer of the workspace.
+    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
+    expect((await world.api('POST', '/api/notes/list', { as: 'alice', body: { set: null } })).status).toBe(409);
   });
 
   it('a note names the answer that wrote it while that is there, and the routine; what others may change is marked as theirs', async () => {
@@ -310,7 +312,7 @@ describe('how an assistant should be', () => {
 
   it('a workspace from before these questions is not asked: the page says so at once, and the wish is kept all the same', async () => {
     runner.close();
-    await waitFor(() => !world.hub.context.server!.triggers.isOnline(idFor('alice')));
+    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
     runner = await world.runner('alice', 'folders');
     for (const [route, body] of [['list', { set: null }], ['page', { set: null, path: FILE }], ['change', { set: null, change: { do: 'clear' } }]] as const) {
       const res = await world.api<Trigger>('POST', `/api/notes/${route}`, { as: 'alice', body });
