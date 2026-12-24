@@ -128,9 +128,11 @@ pub enum Reason {
     NotInRun,
 }
 
+/// What whoever asked for a program may say on the connection while it runs: a signal for it and all that it started, by
+/// its name.
 #[derive(Debug, Serialize, Deserialize)]
-struct Pass {
-    signal: String,
+pub struct Pass {
+    pub signal: String,
 }
 
 /// Empties the home of a user who keeps nothing from one program to the next, and the folders for everybody of what

@@ -1,6 +1,6 @@
 //! What the runner is told by its environment.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -8,6 +8,11 @@ use tilee_net::Url;
 
 /// Where the image has what a new workspace starts from.
 const TEMPLATE: &str = "/opt/board/workspace-template";
+/// What is for the runner alone. Nothing that it starts gets these.
+const OWN: [&str; 6] = ["BOARD_TOKEN", "BOARD_ALLOWANCE", "BOARD_HUB_PLAIN_HTTP_HOST", TOGETHER, "BOARD_PROJECTS_TEST_", "BOARD_MAIL_TEST_"];
+/// Set by the tests from outside alone: the runner starts everything as itself. No image, compose file or command that is
+/// published sets it.
+pub const TOGETHER: &str = "BOARD_UNSEPARATED_FOR_TESTS";
 
 /// It has no `Debug`, as the token is among them.
 pub struct Settings {
@@ -21,6 +26,8 @@ pub struct Settings {
     pub template: PathBuf,
     /// The runner's own home, which nobody else can enter.
     pub home: PathBuf,
+    /// What the programs that it starts get of its environment.
+    pub passed_on: BTreeMap<String, String>,
 }
 
 /// Why the runner does not start, for whoever set it up.
@@ -39,6 +46,12 @@ impl Env {
     /// A setting without the spaces around it; `None` when it is not set, or empty.
     pub fn get(&self, name: &str) -> Option<&str> {
         self.0.get(name).map(|value| value.trim()).filter(|value| !value.is_empty())
+    }
+
+    /// All but what is the runner's own, and what holds the token under whatever name.
+    fn passed_on(&self, token: &str) -> BTreeMap<String, String> {
+        let is_own = |name: &str, value: &str| OWN.iter().any(|own| name.starts_with(own)) || value.contains(token);
+        self.0.iter().filter(|(name, value)| !is_own(name, value)).map(|(name, value)| (name.clone(), value.clone())).collect()
     }
 }
 
@@ -62,6 +75,7 @@ impl Settings {
         };
         Ok(Self {
             hub: hub.trim_end_matches('/').to_owned(),
+            passed_on: env.passed_on(&token),
             token,
             repository: folder("WORKSPACE_DIR", tilee_workspace::repo::REPO),
             template: folder("BOARD_TEMPLATE_DIR", TEMPLATE),
@@ -129,6 +143,7 @@ mod tests {
         let read = Settings::read(&there, None).unwrap();
         assert_eq!((read.hub.as_str(), read.token.as_str(), read.repository.as_path(), read.home.as_path()), ("http://localhost:4400", "bw_1", Path::new("/w"), Path::new("/h")));
         assert_eq!(read.template, Path::new(TEMPLATE));
+        assert_eq!(read.passed_on.keys().collect::<Vec<_>>(), ["BOARD_HUB_URL", "HOME", "WORKSPACE_DIR"]);
 
         let file = tempfile::NamedTempFile::new().unwrap();
         assert!(Settings::read(&there, Some(file.path())).err().unwrap().0.contains("holds no workspace token"));

@@ -13,10 +13,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rustix::pipe::{PipeFlags, pipe_with};
-use tilee_workspace::exec::{self, Answer, Program};
+use rustix::process::{Pid, Signal, kill_process_group};
+use tilee_workspace::exec::{self, Answer};
 use tilee_workspace::refusal::{About as _, Refusal, Result};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader, Lines};
 use tokio::net::unix::pipe::{Receiver, Sender};
+use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::watch;
 use tokio::time::timeout;
 
@@ -27,18 +29,23 @@ const ANSWER: Duration = Duration::from_secs(30);
 const MOST: u64 = 256 << 20;
 /// So much of what a program says is wrong is kept: its end.
 const ERRORS: usize = 8 * 1024;
+/// How long a program that is asked to end has for it.
+const GRACE: Duration = Duration::from_secs(3);
 
 /// The users of the image that the runner has programs started as.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum User {
     /// Whose the repository is.
     Work,
+    /// As whom the scripts of tiles run. It keeps nothing from one to the next.
+    Script,
 }
 
 impl User {
     fn service(self) -> &'static str {
         match self {
             Self::Work => "work",
+            Self::Script => "script",
         }
     }
 }
@@ -102,48 +109,49 @@ impl Users {
     /// Runs a program to its end.
     pub async fn run(&self, user: User, command: Command, input: Vec<u8>) -> Result<Output> {
         let name = command.program.clone();
-        let (theirs, to) = pipe()?;
-        let (from, says) = pipe()?;
-        let (from_errors, complains) = pipe()?;
-        let running = self.start(user, command, [theirs, says, complains]).await.about(&name)?;
-        let (mut to, from, mut from_errors) = (Sender::from_owned_fd(to)?, Receiver::from_owned_fd(from)?, Receiver::from_owned_fd(from_errors)?);
+        let Running { input: to, out, errors, mut program } = self.start(user, command).await?;
         let give = async {
+            let mut to = to;
             // It may end before it has read everything.
             let _ = to.write_all(&input).await;
-            drop(to);
         };
         let take = async {
-            let mut out = Vec::new();
-            from.take(MOST + 1).read_to_end(&mut out).await.map(|_| out)
+            let mut all = Vec::new();
+            out.take(MOST + 1).read_to_end(&mut all).await.map(|_| all)
         };
-        let take_errors = async {
-            let (mut errors, mut piece) = (Vec::new(), [0; 4096]);
-            while let Ok(got @ 1..) = from_errors.read(&mut piece).await {
-                errors.extend_from_slice(&piece[..got]);
-                errors.drain(..errors.len().saturating_sub(ERRORS));
-            }
-            String::from_utf8_lossy(&errors).into_owned()
-        };
-        let ((), out, errors, exit) = tokio::join!(give, take, take_errors, running.end());
-        let (out, exit) = (out?, exit.inspect_err(|refusal| self.lost(user, refusal)).about(&name)?);
+        let ((), out, errors, exit) = tokio::join!(give, take, last_of(errors, ERRORS), program.end());
+        let (out, exit) = (out?, exit?);
         if out.len() as u64 > MOST {
             return Err(Refusal::new("EFBIG", format!("{name}: it said more than {} MB", MOST >> 20)));
         }
-        Ok(Output { exit, out, errors })
+        Ok(Output { exit, out, errors: String::from_utf8_lossy(&errors).into_owned() })
     }
 
-    async fn start(&self, user: User, command: Command, files: [OwnedFd; 3]) -> Result<Running> {
+    /// Starts a program.
+    pub async fn start(&self, user: User, command: Command) -> Result<Running> {
+        let name = command.program.clone();
+        let (theirs, to) = pipe()?;
+        let (from, says) = pipe()?;
+        let (from_errors, complains) = pipe()?;
+        let how = self.start_with(user, command, [theirs, says, complains]).await.about(&name)?;
+        let program = Program { users: self.clone(), user, name, how, ended: None };
+        Ok(Running { input: Sender::from_owned_fd(to)?, out: Receiver::from_owned_fd(from)?, errors: Receiver::from_owned_fd(from_errors)?, program })
+    }
+
+    async fn start_with(&self, user: User, command: Command, files: [OwnedFd; 3]) -> Result<Runs> {
         let Command { program, args, env, folder } = command;
         match &*self.0 {
             How::Together => {
                 let [input, out, errors] = files.map(Stdio::from);
                 let mut started = tokio::process::Command::new(program);
                 started.args(args).env_clear().envs(env).current_dir(folder).stdin(input).stdout(out).stderr(errors).process_group(0).kill_on_drop(true);
-                Ok(Running::Child(Box::new(started.spawn()?)))
+                let child = started.spawn()?;
+                let session = child.id().and_then(|id| Pid::from_raw(id.try_into().ok()?)).ok_or_else(|| Refusal::new("ESRCH", "it has ended"))?;
+                Ok(Runs::Child { session, child: Box::new(child) })
             }
             How::Apart { .. } => {
                 let argv = std::iter::once(program).chain(args).map(Into::into).collect();
-                let program = Program { argv, env: env.into_iter().map(|(name, value)| (name, value.into())).collect(), cwd: folder.into(), fds: vec![0, 1, 2] };
+                let program = exec::Program { argv, env: env.into_iter().map(|(name, value)| (name, value.into())).collect(), cwd: folder.into(), fds: vec![0, 1, 2] };
                 let started = Self::ask(user, program, files).await;
                 started.inspect_err(|refusal| self.lost(user, refusal))
             }
@@ -151,17 +159,18 @@ impl Users {
     }
 
     /// Has the user's service start a program. The connection stands for it: when it ends, the program does too.
-    async fn ask(user: User, program: Program, files: [OwnedFd; 3]) -> Result<Running> {
+    async fn ask(user: User, program: exec::Program, files: [OwnedFd; 3]) -> Result<Runs> {
         let service = user.service();
         let asked = tokio::task::spawn_blocking(move || exec::ask(service, &program, &files)).await.map_err(|_| gone(service, "the request was cut off"))?;
         let stream: UnixStream = asked.map_err(|refusal| gone(service, &refusal.message))?;
         stream.set_nonblocking(true)?;
-        let mut said = BufReader::new(tokio::net::UnixStream::from_std(stream)?).lines();
+        let (said, tell) = tokio::net::UnixStream::from_std(stream)?.into_split();
+        let mut said = BufReader::new(said).lines();
         match timeout(ANSWER, answer(service, &mut said)).await {
             Err(_) => Err(gone(service, &format!("it did not answer within {} seconds", ANSWER.as_secs()))),
-            Ok(Ok(Answer::Started { .. })) => Ok(Running::Held { service, said }),
+            Ok(Ok(Answer::Started { pid })) => Ok(Runs::Held { session: Pid::from_raw(pid).unwrap_or(Pid::INIT), service, said, tell }),
             Ok(Ok(Answer::Failed { error, message })) => Err(Refusal { code: error, message }),
-            Ok(Ok(Answer::Refused { refused, .. })) => Err(Refusal::new("EACCES", refused)),
+            Ok(Ok(Answer::Refused { refused, .. })) => Err(Refusal::new("EREFUSED", refused)),
             Ok(Ok(other)) => Err(Refusal::new("EPROTO", format!("the {service} service answered {other:?}"))),
             Ok(Err(refusal)) => Err(refusal),
         }
@@ -185,33 +194,104 @@ fn gone(service: &str, why: &str) -> Refusal {
 }
 
 /// The next answer of a service.
-async fn answer(service: &str, said: &mut Lines<BufReader<tokio::net::UnixStream>>) -> Result<Answer> {
+async fn answer(service: &str, said: &mut Lines<BufReader<OwnedReadHalf>>) -> Result<Answer> {
     let line = said.next_line().await.ok().flatten().ok_or_else(|| gone(service, "it went away"))?;
     serde_json::from_str(&line).map_err(|error| gone(service, &format!("it answers what cannot be read ({error})")))
 }
 
-/// A program that runs. It ends when this value is dropped.
-enum Running {
-    Held { service: &'static str, said: Lines<BufReader<tokio::net::UnixStream>> },
-    Child(Box<tokio::process::Child>),
+/// A program that runs, with this side's ends of its pipes.
+pub struct Running {
+    /// What it reads ends when this is dropped.
+    pub input: Sender,
+    pub out: Receiver,
+    pub errors: Receiver,
+    pub program: Program,
 }
 
-impl Running {
-    /// Waits for its end; its exit code, or the signal that ended it as a negative number.
-    async fn end(self) -> Result<i32> {
+/// A program that runs. It ends when this value is dropped, and everything that it started does too.
+pub struct Program {
+    users: Users,
+    user: User,
+    name: String,
+    how: Runs,
+    ended: Option<i32>,
+}
+
+enum Runs {
+    Held { session: Pid, service: &'static str, said: Lines<BufReader<OwnedReadHalf>>, tell: OwnedWriteHalf },
+    Child { session: Pid, child: Box<tokio::process::Child> },
+}
+
+impl Program {
+    /// The session that it leads, and that all it starts is in.
+    pub fn session(&self) -> Pid {
+        let (Runs::Held { session, .. } | Runs::Child { session, .. }) = self.how;
+        session
+    }
+
+    /// Waits for its end, and the end of what it started; its exit code, or the signal that ended it as a negative number.
+    pub async fn end(&mut self) -> Result<i32> {
+        if let Some(exit) = self.ended {
+            return Ok(exit);
+        }
+        let exit = self.how.end().await.inspect_err(|refusal| self.users.lost(self.user, refusal)).about(&self.name)?;
+        self.ended = Some(exit);
+        Ok(exit)
+    }
+
+    /// Asks it to end, and ends it when it has not after a while. One that has ended already is as it was.
+    pub async fn stop(&mut self) -> Result<i32> {
+        if let Some(exit) = self.ended {
+            return Ok(exit);
+        }
+        self.how.signal(Signal::TERM, "SIGTERM").await;
+        if let Ok(ended) = timeout(GRACE, self.end()).await {
+            return ended;
+        }
+        self.how.signal(Signal::KILL, "SIGKILL").await;
+        self.end().await
+    }
+}
+
+impl Runs {
+    async fn end(&mut self) -> Result<i32> {
         match self {
-            Self::Held { service, mut said } => loop {
-                if let Answer::Ended { exit } = answer(service, &mut said).await? {
+            Self::Held { service, said, .. } => loop {
+                if let Answer::Ended { exit } = answer(service, said).await? {
                     return Ok(exit);
                 }
             },
-            Self::Child(mut child) => {
+            Self::Child { session, child } => {
                 use std::os::unix::process::ExitStatusExt as _;
                 let status = child.wait().await?;
+                // What it left running goes with it.
+                let _ = kill_process_group(*session, Signal::KILL);
                 Ok(status.code().or(status.signal().map(|signal| -signal)).unwrap_or(-1))
             }
         }
     }
+
+    /// Sends a signal to it and to all that it started. One that has ended meanwhile gets none.
+    async fn signal(&mut self, signal: Signal, name: &str) {
+        match self {
+            Self::Held { tell, .. } => {
+                let mut line = serde_json::to_vec(&exec::Pass { signal: name.to_owned() }).unwrap_or_default();
+                line.push(b'\n');
+                let _ = tell.write_all(&line).await;
+            }
+            Self::Child { session, .. } => _ = kill_process_group(*session, signal),
+        }
+    }
+}
+
+/// The end of what a program says, at most so many bytes of it.
+pub async fn last_of(mut says: Receiver, most: usize) -> Vec<u8> {
+    let (mut last, mut piece) = (Vec::new(), [0; 4096]);
+    while let Ok(got @ 1..) = says.read(&mut piece).await {
+        last.extend_from_slice(&piece[..got]);
+        last.drain(..last.len().saturating_sub(most));
+    }
+    last
 }
 
 /// Where one end is read, and the other written.
@@ -244,5 +324,22 @@ mod tests {
         assert_eq!((said.out == much, said.errors.len()), (true, ERRORS));
         // One that reads nothing of it ends all the same.
         assert_eq!(Users::together().run(User::Work, shell("exit 0"), much).await.unwrap().exit, 0);
+    }
+
+    #[tokio::test]
+    async fn one_that_is_told_to_stop_has_a_moment_for_it() {
+        let started = async |script: &str| {
+            // A shell says there that a program of its was ended.
+            let Running { mut out, errors, program, .. } = Users::together().start(User::Script, shell(script)).await.unwrap();
+            out.read_exact(&mut [0; 6]).await.unwrap();
+            (out, errors, program)
+        };
+        let (out, _errors, mut program) = started("trap 'echo over; exit 4' TERM; echo ready; while :; do sleep 0.01; done").await;
+        assert_eq!((program.stop().await.unwrap(), program.stop().await.unwrap(), last_of(out, 4).await), (4, 4, b"ver\n".to_vec()));
+        // All that it started ends with it.
+        let (out, _errors, mut program) = started("sleep 60 & echo ready; exit 0").await;
+        assert_eq!((program.end().await.unwrap(), last_of(out, 4).await), (0, Vec::new()));
+        let (_out, _errors, mut program) = started("trap '' TERM; echo ready; while :; do sleep 0.01; done").await;
+        assert_eq!(program.stop().await.unwrap(), -9);
     }
 }
