@@ -98,7 +98,7 @@ flowchart TB
 | **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators. **There so far:** signing in by password or passkey, a new password with a code by mail or a link, a person's e-mail address |
 | **day** | Today, routines, and the rules of what must fit. **There so far:** Today with its entries, the assistant's note and the lines that tiles say, which a person finishes or puts off there, and the rules of what must fit |
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, and questions |
-| **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites |
+| **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites. **There so far:** the documents of tiles, the scripts they load, and the picture behind a board |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, and the check of a tile before others get it |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, chats about a tile, what a run is told, which agent answers and for how long it may, signing in to one, models and internet, and the hub's own commands in the chat |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** refreshing tiles, secrets and connectors, the queries of tiles, and jobs |
@@ -120,6 +120,17 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | `find`: the script at a path | That one which is being fetched is waited for. Nothing is ever fetched because of a request, as anybody can make one |
 | `block`, `unblock`, `report`: for an administrator | That the same bytes are blocked under every path, also one that is fetched later |
 | `Unread`: news that nobody ever said what a board names | The round every hour, in which what nobody names any more goes |
+
+### Tiles
+
+**Begun.** `crates/tiles` answers at the tiles' origin. That origin is another site than the page's, so that a tile, which may be made by anybody, is never a part of the page for a browser. Nobody is signed in there. An address says what it leads to and for whom it was made, and whether they may still see it is asked every time.
+
+| Offers | Hides |
+|---|---|
+| `serve`: everything at the tiles' origin, with what other areas have there | What a browser may do with an answer, whoever gives it: a refusal, or an answer that forgot to say it, has the sandbox of a tile. Nothing is opened as a page of its own |
+| `routes`: what a person asks for at the page's origin | How the picture behind a board is checked, kept and shown to those who see the board |
+
+What it does by itself: a tile's document is made from the board as it stands for the one who looks, in the look of the place where it is shown, and a browser that has it already is only told so. Whoever asks too often waits, by account or, for strangers, by where they come from.
 
 ### Apps
 
@@ -387,7 +398,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | workbench | **Begun** | `hub/src/` |
 | sharing | **Begun** | `hub/src/` |
 | chat | **Begun** | `hub/src/` |
-| tiles | **Not built yet** | `hub/src/` |
+| tiles | **Begun** | `hub/src/` |
 | day | **Not built yet** | `hub/src/` |
 | channels | **Begun** | `hub/src/` |
 | hub | **Begun** | `hub/src/` |
