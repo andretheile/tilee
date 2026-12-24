@@ -6,20 +6,21 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, header};
+use axum::routing::get;
+use axum::{Json, Router};
 use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tilee_kit::live::Topic;
 use tilee_kit::settings::Env;
-use tilee_kit::{Answer, Clock, Console, Everyone, Kit, Log, Time, Tuning, secrets};
+use tilee_kit::{Answer, Caller, Clock, Confirmed, Console, Everyone, Kit, Log, Place, Refusal, Routes, Time, Tuning, Who, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
 use tilee_stand_ins::{Certificate, RELAY_PASSWORD, RELAY_USER, Received, RelayStandIn};
 use tilee_storage::Profile;
-use tilee_workspaces::{Arrived, Left, MovedToHub, Paired, Printed, Trusted, Workspaces, commands};
+use tilee_workspaces::{Arrived, Left, MovedToHub, Paired, Printed, RemovalsChanged, RequestEnded, Trusted, Workspaces, commands};
 use tokio::time::timeout;
 use tower_service::Service as _;
 
@@ -109,12 +110,16 @@ impl Hub {
             let news = Arc::clone(news);
             move |line: String| news.lock().unwrap().push(line)
         };
-        let (arrived, left, paired, trusted, moved) = (hears(&news), hears(&news), hears(&news), hears(&news), hears(&news));
-        kit.on(move |Arrived { account, first }: &Arrived| arrived(format!("{account} arrived{}", if *first { " for the first time" } else { "" })));
+        let (arrived, left, paired, trusted, moved, ended) = (hears(&news), hears(&news), hears(&news), hears(&news), hears(&news), hears(&news));
+        kit.on(move |Arrived { account }: &Arrived| arrived(format!("{account} arrived")));
         kit.on(move |Left { account }: &Left| left(format!("{account} left")));
         kit.on(move |Paired { account }: &Paired| paired(format!("{account} paired")));
         kit.on(move |Trusted { account }: &Trusted| trusted(format!("{account} trusted")));
         kit.on(move |MovedToHub { account, back }: &MovedToHub| moved(format!("{account} moved to the hub, {back:?}")));
+        kit.on(move |RequestEnded { account, why }: &RequestEnded| ended(format!("{account} gets no workspace, {why:?}")));
+        let other = hears(&news);
+        kit.on(move |RemovalsChanged: &RemovalsChanged| other("other removals".to_owned()));
+        knows_passwords(&kit);
         let net = Net::new(Parts { authorities: vec![world.certificate.pem()], ..Parts::default() }).unwrap();
         let workspaces = Workspaces::new(&kit, &env, &Post::open(&kit, &env, &net).unwrap()).unwrap();
         // Its commands say what they were asked, and one of them a line for each account.
@@ -123,7 +128,7 @@ impl Hub {
             Printed { code: 0, out, err: Vec::new() }
         };
         workspaces.listen(commands).await.unwrap();
-        Self { router: workspaces.routes().serve(&kit), kit, workspaces, news, log, world }
+        Self { router: workspaces.routes().and(pairing(&workspaces, &kit)).serve(&kit), kit, workspaces, news, log, world }
     }
 
     /// The same one after a restart.
@@ -204,7 +209,7 @@ impl Hub {
         json!(self.ask(move |everyone| workspaces.status(everyone, account).unwrap()).await)
     }
 
-    async fn sends(&self, request: Request<Body>) -> (u16, Body) {
+    pub async fn sends(&self, request: Request<Body>) -> (u16, Body) {
         let response = self.router.clone().call(request).await.unwrap();
         (response.status().as_u16(), response.into_body())
     }
@@ -244,6 +249,31 @@ impl Hub {
         reader.frame().await.unwrap();
         reader
     }
+}
+
+/// Everybody's password is `right`. What follows it in the same breath happens while it is checked, in SQL.
+fn knows_passwords(kit: &Arc<Kit>) {
+    let of = Arc::downgrade(kit);
+    kit.confirms_with(move |_, password, place| {
+        assert_eq!(place, Place::Workspace);
+        let kit = of.upgrade().unwrap();
+        async move {
+            let password = password.as_str().ok_or_else(|| Refusal::invalid("password_required", ""))?;
+            let meanwhile = password.strip_prefix("right").ok_or_else(|| Refusal::unknown("wrong_password", ""))?.to_owned();
+            kit.change_all(move |everyone| Ok(everyone.db().execute_batch(&meanwhile)?)).await?;
+            Ok(Confirmed::default())
+        }
+    });
+}
+
+/// As the boards show it.
+fn pairing(workspaces: &Workspaces, kit: &Arc<Kit>) -> Routes {
+    let (workspaces, kit) = (workspaces.clone(), Arc::downgrade(kit));
+    let shows = async move |caller: Caller| {
+        let pairing = kit.upgrade().unwrap().look_at_all(move |everyone| workspaces.pairing(everyone, &caller));
+        pairing.await.map(Json)
+    };
+    Routes::new().at("/api/me/workspace", Who::PERSON, get(shows))
 }
 
 pub struct Operator {

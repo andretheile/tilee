@@ -29,9 +29,26 @@ impl Tokens {
 
     /// The same as [`make`], and whoever is connected with the one before is no longer.
     pub fn make(&self, everyone: &Everyone<'_>, account: &str) -> Answer<String> {
-        let token = make(everyone, account)?;
+        let token = make(everyone, account, Whose::Servers)?;
         self.changed(everyone, account);
         Ok(token)
+    }
+
+    /// Makes one for the workspace of the person's own. What was said of the one that they had before counts no longer.
+    pub fn make_own(&self, everyone: &Everyone<'_>, person: &str) -> Answer<String> {
+        let token = make(everyone, person, Whose::Persons)?;
+        mark(everyone, person, false)?;
+        self.changed(everyone, person);
+        Ok(token)
+    }
+
+    /// Ends whichever token the account's workspace has, and what was said of that workspace.
+    pub fn end_any(&self, everyone: &Everyone<'_>, account: &str) -> Answer<()> {
+        let had_one = everyone.end_workspace_token(account, None)?;
+        if mark(everyone, account, false)? || had_one {
+            self.changed(everyone, account);
+        }
+        Ok(())
     }
 
     /// Ends the token of the account's workspace, while it is the one with this hash.
@@ -62,11 +79,18 @@ impl Tokens {
     }
 }
 
+/// Who runs the workspace that a token is for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Whose {
+    Servers,
+    Persons,
+}
+
 /// Makes a token for the account's workspace, in the place of the one it has. Nobody but who asked ever has it: its hash is
 /// kept.
-pub(crate) fn make(everyone: &Everyone<'_>, account: &str) -> Answer<String> {
+pub(crate) fn make(everyone: &Everyone<'_>, account: &str, whose: Whose) -> Answer<String> {
     let token = format!("bw_{}", secrets::random_secret());
-    match everyone.set_workspace_token(account, &secrets::hash(&token), false)? {
+    match everyone.set_workspace_token(account, &secrets::hash(&token), whose == Whose::Persons)? {
         true => Ok(token),
         false => Err(Refusal::impossible("a token for an account that is not there")),
     }

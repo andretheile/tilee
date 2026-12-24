@@ -82,7 +82,7 @@ async fn a_workspace_is_made_and_its_runner_comes() {
     assert_eq!(provisioner.reports(&job, well()).await, ok());
     assert_eq!((hub.is("anna").await, hub.news().await), ("starting".to_owned(), vec!["anna trusted".to_owned()]), "the provisioner makes no others than with separate users");
     let _runner = hub.connects(token, "").await.unwrap();
-    assert_eq!((hub.is("anna").await, hub.news().await), ("ready".to_owned(), vec!["anna arrived for the first time".to_owned()]));
+    assert_eq!((hub.is("anna").await, hub.news().await), ("ready".to_owned(), vec!["anna arrived".to_owned()]));
     assert!(hub.mails().await.is_empty(), "nobody is written to when it goes as it should");
     assert_eq!(provisioner.reports(&job, well()).await, refused(409, "job_ended"));
 }
@@ -450,12 +450,12 @@ async fn whoever_asked_for_a_workspace_gets_none_after_a_day() {
     hub.make("dora").await;
     let doras = provisioner.job().await;
     provisioner.reports(&doras, json!({ "held": true })).await;
-    let moved = async |hub: &Hub| hub.news().await.into_iter().filter(|line| line.contains("moved")).collect::<Vec<_>>();
-    assert_eq!(moved(&hub).await, ["carl moved to the hub, Taken"]);
+    let ended = async |hub: &Hub| hub.news().await.into_iter().filter(|line| line.contains("moved") || line.contains("gets")).collect::<Vec<_>>();
+    assert_eq!(ended(&hub).await, ["carl moved to the hub, Taken", "carl gets no workspace, Failed"]);
     hub.passes(24 * 3600 - 1).await;
-    assert_eq!((moved(&hub).await.len(), hub.is("dora").await), (0, "queued".to_owned()));
+    assert_eq!((ended(&hub).await.len(), hub.is("dora").await), (0, "queued".to_owned()));
     hub.passes(1).await;
-    assert_eq!(moved(&hub).await, ["dora moved to the hub, Taken"]);
+    assert_eq!(ended(&hub).await, ["dora moved to the hub, Taken", "dora gets no workspace, Expired"]);
     assert_eq!(provisioner.accepts(&doras).await, refused(409, "job_ended"));
     let left = hub
         .ask(|everyone| {
@@ -507,10 +507,8 @@ async fn the_socket_is_for_its_folders_group_and_goes_with_the_hub() {
     assert_eq!(std::fs::metadata(&socket).unwrap().permissions().mode() & 0o777, 0o660);
     let second = hub.workspaces.listen(async |_| unreachable!()).await.unwrap_err();
     assert_eq!(second.to_string(), format!("PROVISIONER_SOCKET: the hub cannot listen on {}: another process listens on it (a second hub?)", socket.display()));
-    hub.kit.work.end();
-    while socket.exists() {
-        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-    }
+    hub.kit.work.end().await;
+    assert!(!socket.exists());
 
     // One that nobody listens on any more is taken away, and nothing else is.
     drop(UnixListener::bind(&socket).unwrap());

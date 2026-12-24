@@ -23,15 +23,33 @@ fn main() {
     }
 }
 
-/// Takes what the start hands over, and answers bin/board with what it says and who it is.
+/// Takes what the start hands over, and answers bin/board with what it says and who it is. Lines of JSON go to the
+/// database's supervisor, and its answers come back; what it says by itself is written.
 fn runner() {
     let handed = tilee_workspace::start::handed().unwrap();
     println!("handed {:?} {:?} {}", handed.role, handed.files, handed.token.display());
+    let mut database = handed.database;
+    let (tell, answers) = std::sync::mpsc::channel();
+    if let Some(database) = &database {
+        let says = BufReader::new(database.try_clone().unwrap());
+        std::thread::spawn(move || {
+            for line in says.lines().map_while(Result::ok) {
+                if line.starts_with("{\"id\"") { tell.send(line).unwrap() } else { println!("database says {line}") }
+            }
+        });
+    }
     for socket in handed.front.incoming() {
         let mut socket = socket.unwrap();
         let mut said = String::new();
         socket.read_to_string(&mut said).unwrap();
-        write!(socket, "{} says {said}", socket_peercred(&socket).unwrap().uid).unwrap();
+        if let Some(database) = database.as_mut().filter(|_| said.starts_with('{')) {
+            database.write_all(said.as_bytes()).unwrap();
+            for answer in answers.iter().take(said.lines().count()) {
+                writeln!(socket, "{answer}").unwrap();
+            }
+        } else {
+            write!(socket, "{} says {said}", socket_peercred(&socket).unwrap().uid).unwrap();
+        }
     }
 }
 
