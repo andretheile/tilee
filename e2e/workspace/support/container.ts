@@ -1,0 +1,99 @@
+// The runner in Rust in a workspace's container, with the image's users and programs, but without Docker: what
+// the container's own tests start (crates/workspace/tests/machine). Its network is its own, too; the server's
+// address leads out of it by a door that this file holds open.
+
+import { spawn, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { tempDir } from '../../api/support/folders.ts';
+import { built } from '../../api/support/trial.ts';
+import { waitFor } from '../../api/support/wait.ts';
+import { endOf, linesOf, run } from './program.ts';
+import type { Running, Setting } from './workspace.ts';
+
+const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
+const MACHINE = path.join(ROOT, 'crates/workspace/tests/machine');
+/** The rights of root that the start needs, and those of the volumes' preparation (scripts/add-workspace). */
+const [START, PREPARE] = [',+setuid,+setgid,+net_admin', ',+chown,+dac_override,+fowner,+fsetid'];
+
+let image: Promise<ChildProcess> | null = null;
+
+/** What every container of this test file is made from. It goes with this process. */
+async function makeImage(): Promise<ChildProcess> {
+  if (process.getuid?.() !== 0) throw new Error("the runner in Rust runs as one of the image's users here, so these tests need root");
+  const nothing = '/bin/true';
+  const args = ['--mount', 'sh', `${MACHINE}/image.sh`, built('tilee-workspace'), nothing, path.join(ROOT, 'docker/workspace/users.sh'), path.join(ROOT, 'docker/postgres')];
+  const made = spawn('unshare', args, { stdio: ['pipe', 'pipe', 'pipe'] });
+  const said = linesOf(made);
+  const ended = endOf(made).then((code) => Promise.reject(new Error(`the image could not be made (${code}): ${said.join('\n')}`)));
+  await Promise.race([waitFor(() => said.includes('made'), 20_000), ended]);
+  ended.catch(() => {});
+  const rest = `install -m 0755 "$1" /mnt/image/opt/board/bin/tilee-runner; cp -R "$2" /mnt/image/opt/board/workspace-template; install -D -m 0755 "$3" /mnt/image/usr/local/bin/node; chown -R root:root /mnt/image/opt/board; chmod -R go=u-w /mnt/image/opt/board/workspace-template`;
+  await run('nsenter', [`--mount=/proc/${made.pid}/ns/mnt`, 'sh', '-euc', rest, 'sh', built('tilee-runner'), path.join(ROOT, 'workspace-template'), process.execPath]);
+  return made;
+}
+
+export async function runInContainer(): Promise<(setting: Setting) => Promise<Running>> {
+  const { pid: imagePid } = await (image ??= makeImage());
+  const place = await tempDir('tilee-workspace-');
+  const volumes = path.join(place, 'volumes');
+
+  return async ({ hub, token }) => {
+    const { port } = new URL(hub);
+    // As `compose.workspace.yaml` does it before every start: the volumes are prepared without the two folders in them
+    // that are mounted on their own then.
+    const before = `umount /files/kept; rmdir /files/kept 2> /dev/null || true
+      printf %s ${token} | setpriv --no-new-privs --bounding-set=-all${PREPARE} --inh-caps=-all /opt/board/runner/exec/board-prep forward --token-stdin
+      for folder in /files/kept /workspace/memory; do mount --bind "$folder" "$folder"; done`;
+    const container = spawn('sh', [`${MACHINE}/run.sh`, String(imagePid), before, START, '/opt/board/bin/tilee-runner'], {
+      env: { PATH: process.env.PATH, BOOT_ENV: `BOARD_HUB_URL=${hub}`, BOOT_PRIVS: '--no-new-privs', BOOT_VOLUMES: volumes },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    const [log, ended] = [linesOf(container), endOf(container)];
+    let over = false;
+    void ended.then(() => (over = true));
+    await waitFor(() => over || log.some((line) => line.includes(' start.runner ')), 20_000);
+    if (over) throw new Error(`the container did not start:\n${log.join('\n')}`);
+    // Below run.sh, the container's first process is the child of `unshare`.
+    const childOf = async (pid: number | undefined) => Number(await run('pgrep', ['-f', '-P', String(pid), 'unshare|tini']));
+    const init = await childOf(await childOf(container.pid));
+    const door = await openDoor(init, Number(port), place);
+    void ended.then(() => door.close());
+
+    const within = [`--target=${init}`, '--mount', '--net', '--pid', '--root', '--wdns=/workspace'];
+    const asWork = ['setpriv', '--reuid=work', '--regid=work', '--init-groups', '--no-new-privs', '--bounding-set=-all', '--inh-caps=-all'];
+    const env = ['env', '-i', 'PATH=/usr/local/bin:/usr/bin:/bin', 'HOME=/home/work', 'LANG=C.UTF-8'];
+    return {
+      log,
+      ended,
+      sh: (script) => run('nsenter', [...within, ...asWork, ...env, 'sh', '-euc', script]),
+      asRoot: (script) => run('nsenter', [...within, ...env, 'sh', '-euc', script]),
+      stop() {
+        process.kill(init, 'SIGTERM');
+        return ended;
+      },
+    };
+  };
+}
+
+/** Has the container reach a port of this machine at the same port of its own: from there by a socket in a folder, which both networks see. */
+async function openDoor(container: number, port: number, place: string): Promise<{ close(): void }> {
+  const socket = path.join(place, `door-${container}`);
+  const way = (from: net.Socket, to: net.Socket) => {
+    from.pipe(to).pipe(from);
+    for (const [one, other] of [[from, to], [to, from]] as const) one.on('error', () => other.destroy()).on('close', () => other.destroy());
+  };
+  const outside = net.createServer((asked) => way(asked, net.connect(port, '127.0.0.1')));
+  await new Promise<void>((resolve) => outside.listen(socket, resolve));
+  const script = `const net = require('node:net'); const way = ${way.toString()}; net.createServer((asked) => way(asked, net.connect(${JSON.stringify(socket)}))).listen(${port}, '127.0.0.1');`;
+  const inside = spawn('nsenter', [`--target=${container}`, '--net', process.execPath, '-e', script], { stdio: ['ignore', 'ignore', 'inherit'] });
+  return {
+    close() {
+      inside.kill();
+      outside.close();
+      fs.rmSync(socket, { force: true });
+    },
+  };
+}
