@@ -183,6 +183,11 @@ impl TelegramStandIn {
         self.shared.state().given.iter().filter(|given| given.chat == chat).cloned().collect()
     }
 
+    /// A person deletes a topic of theirs.
+    pub fn delete_topic(&self, number: i64) {
+        self.shared.change(|state| state.topics.get_mut(&number).expect("there is such a topic").deleted = true);
+    }
+
     pub fn topic(&self, number: i64) -> Option<Topic> {
         self.shared.state().topics.get(&number).cloned()
     }

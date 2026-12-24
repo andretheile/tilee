@@ -1767,6 +1767,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-channels"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "futures-util",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tilee-kit",
+ "tilee-mail",
+ "tilee-net",
+ "tilee-rules",
+ "tilee-stand-ins",
+ "tilee-storage",
+ "tokio",
+ "tower-service",
+]
+
+[[package]]
 name = "tilee-chat"
 version = "0.1.0"
 dependencies = [
@@ -1918,6 +1940,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tilee-boards",
+ "tilee-channels",
  "tilee-disk",
  "tilee-entry",
  "tilee-events",
@@ -2012,6 +2035,7 @@ dependencies = [
  "hyper-util",
  "if-addrs",
  "jiff",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror",
