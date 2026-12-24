@@ -260,6 +260,17 @@ impl Sharing {
     /// Sends a prepared question because its person pressed for it, to those whom they saw it would go to, by the ids that the
     /// page has of them; to everybody who can be asked now, when nobody is named. Pressed twice, it is sent once.
     pub(super) async fn send_prepared(self: &Arc<Self>, by: &Presser, id: &str, people: Option<Vec<String>>) -> Answer<Done<String>> {
+        let not = match self.send_as_shown(by, id, people).await? {
+            Ok(sent) => return Ok(Ok(sent)),
+            Err(not) => not,
+        };
+        // Of two presses at once the second one finds it sent, wherever that stops it.
+        let (person, id) = (by.person.to_string(), id.to_owned());
+        let sent = self.kit.look_at_all(move |everyone| Ok(kept::written(everyone, &id)?.filter(|one| one.asker == person).and_then(|one| one.sent)));
+        Ok(sent.await?.ok_or(not))
+    }
+
+    async fn send_as_shown(self: &Arc<Self>, by: &Presser, id: &str, people: Option<Vec<String>>) -> Answer<Done<String>> {
         let Some(prepared) = self.prepared(&by.person, id).await? else { return Ok(Err(Not::Found)) };
         if let Some(sent) = prepared.ask {
             return Ok(Ok(sent));
@@ -271,13 +282,7 @@ impl Sharing {
         let (person, address) = (by.person.to_string(), prepared.address);
         let Some(tile) = self.kit.look_at_all(move |everyone| tile_at(everyone, &person, &address)).await? else { return Ok(Err(Not::Found)) };
         let draft = Draft { text: prepared.text, answers: prepared.answers, need: prepared.need.into(), until: prepared.until, change: None };
-        let sent = self.send(by, tile, draft, people, Some(id.to_owned())).await?;
-        // Of two presses at once the second finds it sent.
-        let id = id.to_owned();
-        match sent {
-            Ok(sent) => Ok(Ok(sent)),
-            Err(not) => Ok(self.kit.look_at_all(move |everyone| kept::written(everyone, &id)).await?.and_then(|one| one.sent).ok_or(not)),
-        }
+        self.send(by, tile, draft, people, Some(id.to_owned())).await
     }
 
     /// The person does not want it.
