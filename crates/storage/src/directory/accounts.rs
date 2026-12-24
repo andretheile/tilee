@@ -2,6 +2,7 @@
 
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use tilee_rules::Language;
 
 use super::Everyone;
 use super::people::Profile;
@@ -201,6 +202,13 @@ impl Everyone<'_> {
             })
         });
         Ok(choices.optional()?)
+    }
+
+    /// The language an account reads, which is English until it chose one.
+    pub fn language(&self, account: &str) -> Result<Language> {
+        let mut language = self.db.prepare_cached("SELECT language FROM users WHERE id = ?")?;
+        let language: Option<Option<String>> = language.query_one([account], |row| row.get(0)).optional()?;
+        Ok(language.flatten().and_then(|language| language.parse().ok()).unwrap_or_default())
     }
 
     fn set_language(&self, account: &str, language: &str, first: bool) -> Result<()> {
