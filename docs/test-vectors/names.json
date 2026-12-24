@@ -1,5 +1,5 @@
 {
-  "about": "What a thing of a list is called where a change of it is told: a text, and the name that is shown of it, empty when there is none. rules/data-changes.ts is held to these by hub/test/names.test.ts, and the store that tells the changes by crates/storage/src/tiles/changes.rs.",
+  "about": "What a thing of a list is called where a change of it is told: a text, and the name that is shown of it, empty when there is none. rules/data-changes.ts is held to these by hub/test/names.test.ts, and what tells the changes by crates/rules/src/data_changes.rs.",
   "names": [
     ["Milk", "Milk"],
     ["  Milk  ", "Milk"],

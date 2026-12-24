@@ -7,8 +7,8 @@
 
 use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
+use tilee_rules::data_changes::{Changes, Detail, changes};
 
-use super::changes::{Changes, Detail, changes};
 use crate::error::Result;
 use crate::json::Json;
 use crate::question::Account;
