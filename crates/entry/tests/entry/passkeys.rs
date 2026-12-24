@@ -323,7 +323,7 @@ async fn a_passkey_signs_its_person_in() {
     let options = browser.asks_to_sign_in().await;
     assert_eq!(signed_in(&browser, &anna.sign_in_with(&options, |sent| sent.user_handle = None)).await.as_deref(), Some("anna"));
     assert!(browser.own().await[0]["lastUsedAt"].is_string());
-    assert_eq!(world.events(), ["signin.done 1 passkey", "signin.done 2 passkey", "signin.done 1 passkey", "signin.done 1 passkey"]);
+    assert_eq!(world.events(), ["signin.done anna passkey", "signin.done berta passkey", "signin.done anna passkey", "signin.done anna passkey"]);
 }
 
 #[tokio::test]
@@ -474,7 +474,13 @@ async fn four_are_checked_at_once() {
         asked.push((browser, answer));
     }
     let one = |at: usize| asked[at].0.signs_in(&asked[at].1);
-    let (a, b, c, d, e) = tokio::join!(one(0), one(1), one(2), one(3), one(4));
+    let stopped = world.stops();
+    let refused = async {
+        let refused = one(4).await;
+        drop(stopped);
+        refused
+    };
+    let (a, b, c, d, e) = tokio::join!(one(0), one(1), one(2), one(3), refused);
     assert!([a, b, c, d].iter().all(|answered| answered.status == 200));
     assert_eq!((e.status, e.code(), e.wait()), (429, "busy", 1));
     assert_eq!(one(4).await.status, 200);

@@ -2033,12 +2033,14 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tilee-boards",
  "tilee-kit",
  "tilee-mail",
  "tilee-net",
  "tilee-rules",
  "tilee-stand-ins",
  "tilee-storage",
+ "tilee-workspaces",
  "tokio",
  "tower-service",
 ]
@@ -2576,6 +2578,8 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tilee-boards",
+ "tilee-channels",
+ "tilee-check",
  "tilee-disk",
  "tilee-kit",
  "tilee-mail",
@@ -2586,6 +2590,7 @@ dependencies = [
  "tilee-workspaces",
  "tokio",
  "tower-service",
+ "url",
 ]
 
 [[package]]

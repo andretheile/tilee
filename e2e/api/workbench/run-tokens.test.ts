@@ -1,5 +1,6 @@
-// What an agent's run has of its workspace's secrets: the builder's reads their names, and refreshes a tile
-// to try its script; nothing else of them can be reached with the token of a run.
+// What an agent's run reaches of what a workspace does for its person: the builder's reads the names of the
+// secrets, and refreshes a tile to try its script. A run types no secret, connects no service and no mailbox,
+// and writes no script of the person's own.
 
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { boardFiles, REPORT } from '../support/board.ts';
@@ -16,7 +17,7 @@ let runner: EventStream;
 const key = runnerKey();
 
 beforeEach(async () => {
-  world = await createWorld();
+  world = await createWorld({ env: { MAILBOXES: 'on' } });
   await world.addUser('alice');
   await world.separateUsers('alice');
   expect((await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: REPORT })).status).toBe(200);
@@ -35,7 +36,7 @@ async function running(conversation: 'assistant' | 'builder'): Promise<string> {
 }
 const withRun = (token: string, method: string, path: string, body?: unknown) => world.api(method, path, { headers: { authorization: `Bearer ${token}` }, body });
 
-test("a run's token types and deletes none, and only the builder's reads the names", async () => {
+test("a run's token does nothing that is its person's, and only the builder's reads the secrets' names", async () => {
   const [builder, assistant] = [await running('builder'), await running('assistant')];
   for (const token of [builder, assistant]) {
     for (const [method, path, body] of [
@@ -43,6 +44,18 @@ test("a run's token types and deletes none, and only the builder's reads the nam
       ['DELETE', '/api/secrets/WEATHER_API_KEY', undefined],
       ['GET', '/api/secrets', undefined],
       ['PUT', '/api/workspace/secrets', { secrets: [], publicKey: key.publicJwk, protected: true }],
+      ['POST', '/api/widgets/todo/connect', undefined],
+      ['GET', '/api/connects', undefined],
+      ['POST', '/api/connects/cn_abcdefghijklmnop/code', fakeEncrypted(40)],
+      ['POST', '/api/connects/cn_abcdefghijklmnop/cancel', undefined],
+      ['POST', '/api/workspace/connects/cn_abcdefghijklmnop/steps', { step: 'done', ok: true }],
+      ['GET', '/api/mailbox', undefined],
+      ['PUT', '/api/mailbox', { server: 'imap.example.org', ...fakeEncrypted(40) }],
+      ['POST', '/api/mailbox/test', undefined],
+      ['DELETE', '/api/mailbox', undefined],
+      ['PUT', '/api/workspace/mailbox', { mailbox: null }],
+      ['POST', '/api/scripts', { script: {} }],
+      ['GET', '/api/scripts/todo', undefined],
     ] as const) {
       const refused = await withRun(token, method, path, body);
       expect([refused.status, refused.body.error.code], `${method} ${path}`).toEqual([403, 'token_not_allowed']);
@@ -50,7 +63,7 @@ test("a run's token types and deletes none, and only the builder's reads the nam
   }
   expect((await withRun(assistant, 'GET', '/api/workspace/secrets')).status).toBe(403);
   expect((await withRun(builder, 'GET', '/api/workspace/secrets')).body.secrets).toEqual([{ name: 'WEATHER_API_KEY' }]);
-  expect([...triggers(runner, 'secret-set'), ...triggers(runner, 'secret-delete')]).toEqual([]);
+  expect(new Set(runner.events.filter((event) => event.event === 'trigger').map((event) => (event.data as { type: string }).type))).toEqual(new Set(['agent-run']));
 });
 
 test('the builder tries a script by refreshing its tile, and hears what it said', async () => {

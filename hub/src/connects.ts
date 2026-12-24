@@ -30,7 +30,7 @@ export const CONNECT_ID_PATTERN = /^cn_[A-Za-z0-9_-]{8,64}$/;
 export const CONNECT_URL_MAX = 4096;
 
 /** Whether `url` may be shown as a connect link: https, a host, no user name or password. */
-export function allowedConnectLink(url: string): boolean {
+function allowedConnectLink(url: string): boolean {
   if (url.length > CONNECT_URL_MAX) return false;
   let parsed: URL;
   try {
