@@ -1,6 +1,6 @@
 [package]
 name = "tilee-entry"
-description = "How people and their apps get into Tilee: passwords, passkeys, identity providers, codes by mail and what an app is allowed"
+description = "How people get into Tilee: passwords, passkeys, identity providers and codes by mail"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

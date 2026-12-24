@@ -4,7 +4,9 @@ use std::fmt;
 use std::sync::Arc;
 
 use axum::extract::{FromRequestParts, OptionalFromRequestParts};
+use axum::http::Method;
 use axum::http::request::Parts;
+use tilee_rules::run_paths;
 use tilee_storage::{Everyone, LOCAL};
 
 use crate::refusal::{Answer, Refusal};
@@ -52,6 +54,19 @@ pub enum RunKind {
     Assistant,
     /// The assistant again, for this routine.
     Routine(Arc<str>),
+}
+
+impl RunKind {
+    /// Whether such a run may use `method` on `path`, which is without its query.
+    #[must_use]
+    pub fn may(&self, method: &Method, path: &str) -> bool {
+        let kind = match self {
+            Self::Builder => run_paths::RunKind::Builder,
+            Self::Assistant => run_paths::RunKind::Assistant,
+            Self::Routine(_) => run_paths::RunKind::Routine,
+        };
+        run_paths::may(kind, method.as_str(), path)
+    }
 }
 
 impl Caller {

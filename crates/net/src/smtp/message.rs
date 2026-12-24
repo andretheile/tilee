@@ -51,7 +51,8 @@ fn written(from: &Sender, mail: &Mail<'_>) -> String {
         ("Auto-Submitted", "auto-generated".into()),
     ];
     let headers: String = headers.iter().map(|(name, value)| format!("{name}: {value}\r\n")).collect();
-    format!("{headers}\r\n{}", quoted_printable(mail.text))
+    // The text is there whole, with the break of its last line too.
+    format!("{headers}\r\n{}\r\n", quoted_printable(mail.text))
 }
 
 fn is_plain(text: &str) -> bool {
