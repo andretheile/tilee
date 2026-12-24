@@ -16,12 +16,14 @@ use tilee_rules::{json, playbook};
 use tilee_views::{Head, size_on_disk};
 
 use crate::View;
+use crate::texts::Texts;
 
 /// What an upload may be with everything around its files. In JSON a text can be longer than it is.
 pub(crate) const MOST: usize = 2 * MAX_BYTES + 1024 * 1024;
 /// A board has at most so many tiles.
 pub(crate) const TILES: usize = 200;
 const PROBLEMS: usize = 50;
+const NOT_TAKEN: usize = 500;
 
 /// A board to be kept.
 #[derive(Clone, Default)]
@@ -31,15 +33,20 @@ pub(crate) struct Upload {
     pub files: BTreeMap<Path, String>,
     /// What the workspace found wrong with it, such as a file that it had to leave out.
     pub problems: Vec<Problem>,
+    /// The files that the workspace did not take of the board that the hub handed over, each with why.
+    pub not_taken: BTreeMap<Path, String>,
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Body<'a> {
     #[serde(borrow)]
     commit: Option<&'a RawValue>,
     files: Files,
     #[serde(borrow)]
     problems: Option<&'a RawValue>,
+    #[serde(borrow)]
+    not_taken: Option<&'a RawValue>,
 }
 
 #[derive(Deserialize)]
@@ -60,7 +67,17 @@ impl Upload {
             }
         })?;
         let files = body.files.checked(view)?;
-        Ok(Self { commit: commit(body.commit)?, files, problems: problems(body.problems)? })
+        Ok(Self { commit: commit(body.commit)?, files, problems: problems(body.problems)?, not_taken: not_taken(body.not_taken)? })
+    }
+
+    /// A board that the hub changed itself, as the state `id` of its history.
+    pub fn of(texts: &Texts, id: &str) -> Answer<Self> {
+        let files = texts.files().iter().map(|(path, text)| (path.clone(), String::from(&**text))).collect();
+        if texts.tiles().len() > TILES {
+            return Err(too_many_tiles());
+        }
+        fits(&files)?;
+        Ok(Self { commit: Some(id.to_owned()), files, ..Self::default() })
     }
 
     /// What is written down with its files.
@@ -133,7 +150,6 @@ impl<'de> Deserialize<'de> for Files {
 
 impl Files {
     fn checked(self, view: View) -> Answer<BTreeMap<Path, String>> {
-        let too_large = |code, message| Refusal::new(StatusCode::PAYLOAD_TOO_LARGE, code, message);
         let start = |text: &str| text.chars().take(200).collect::<String>();
         let no_path = |path: &str| {
             let playbooks = if view == View::Draft { ", and playbooks/<name>.md" } else { " (a playbook only in a draft)" };
@@ -143,33 +159,44 @@ impl Files {
         match self.refused {
             Some(Unfit::NoText(name)) => return Err(Refusal::invalid("invalid_body", format!("files[\"{}\"] must be a string", start(&name)))),
             Some(Unfit::NoPath(name)) => return Err(no_path(&name)),
-            Some(Unfit::TooManyTiles) => return Err(too_large("too_many_widgets", format!("the snapshot has more than {TILES} widgets; at most {TILES} are allowed"))),
+            Some(Unfit::TooManyTiles) => return Err(too_many_tiles()),
             None => {}
         }
         let mut texts = self.texts;
-        for (path, text) in &texts {
-            let bytes = text.len();
-            if bytes > FILE_MAX_BYTES {
-                return Err(too_large("file_too_large", format!("{path} is {bytes} bytes; a file may have at most 1 MB")));
-            }
-            if matches!(path, Path::Playbook(_)) {
-                if view == View::Published {
-                    return Err(no_path(&path.to_string()));
-                }
-                if bytes > playbook::MAX_BYTES {
-                    return Err(too_large("file_too_large", format!("{path} is {bytes} bytes; a playbook may have at most {}", playbook::MAX_BYTES)));
-                }
-            }
+        if let Some(playbook) = texts.keys().find(|path| view == View::Published && matches!(path, Path::Playbook(_))) {
+            return Err(no_path(&playbook.to_string()));
         }
-        let bytes: usize = texts.values().map(String::len).sum();
-        if bytes > MAX_BYTES {
-            return Err(too_large("snapshot_too_large", format!("the snapshot has {bytes} bytes; at most 8 MB are allowed")));
-        }
+        fits(&texts)?;
         // A playbook is of a tile, and goes when the tile does.
         let tiles: HashSet<TileName> = texts.keys().filter(|path| matches!(path, Path::Tile(..))).filter_map(Path::tile).cloned().collect();
         texts.retain(|path, _| !matches!(path, Path::Playbook(tile) if !tiles.contains(tile)));
         Ok(texts)
     }
+}
+
+pub(crate) fn too_large(code: &str, message: String) -> Refusal {
+    Refusal::new(StatusCode::PAYLOAD_TOO_LARGE, code, message)
+}
+
+fn too_many_tiles() -> Refusal {
+    too_large("too_many_widgets", format!("the snapshot has more than {TILES} widgets; at most {TILES} are allowed"))
+}
+
+fn fits(texts: &BTreeMap<Path, String>) -> Answer<()> {
+    for (path, text) in texts {
+        let bytes = text.len();
+        if bytes > FILE_MAX_BYTES {
+            return Err(too_large("file_too_large", format!("{path} is {bytes} bytes; a file may have at most 1 MB")));
+        }
+        if matches!(path, Path::Playbook(_)) && bytes > playbook::MAX_BYTES {
+            return Err(too_large("file_too_large", format!("{path} is {bytes} bytes; a playbook may have at most {}", playbook::MAX_BYTES)));
+        }
+    }
+    let bytes: usize = texts.values().map(String::len).sum();
+    if bytes > MAX_BYTES {
+        return Err(too_large("snapshot_too_large", format!("the snapshot has {bytes} bytes; at most 8 MB are allowed")));
+    }
+    Ok(())
 }
 
 fn commit(said: Option<&RawValue>) -> Answer<Option<String>> {
@@ -210,6 +237,27 @@ fn problems(said: Option<&RawValue>) -> Answer<Vec<Problem>> {
             ".".clone_into(&mut file);
         }
         Ok(Problem { level, file, message, message_said: None })
+    };
+    said.into_iter().enumerate().map(read).collect()
+}
+
+/// What a person is shown of it too, so each reason is a line.
+fn not_taken(said: Option<&RawValue>) -> Answer<BTreeMap<Path, String>> {
+    #[derive(Deserialize)]
+    struct NotTaken {
+        path: String,
+        reason: String,
+    }
+    let Some(said) = said else { return Ok(BTreeMap::new()) };
+    let said: Vec<&RawValue> = serde_json::from_str(said.get())
+        .ok()
+        .filter(|said: &Vec<_>| said.len() <= NOT_TAKEN)
+        .ok_or_else(|| Refusal::invalid("invalid_body", format!(r#"notTaken must be a list of at most {NOT_TAKEN} {{ "path", "reason" }}"#)))?;
+    let read = |(n, said): (usize, &RawValue)| {
+        let said: Option<NotTaken> = serde_json::from_str(said.get()).ok();
+        let said = said.and_then(|said| Some((Path::read(&said.path).filter(|path| !matches!(path, Path::Playbook(_)))?, one_line(&said.reason, 300))));
+        let (path, reason) = said.ok_or_else(|| Refusal::invalid("invalid_body", format!(r#"notTaken[{n}] must be {{ "path": a snapshot's path, "reason": "..." }}"#)))?;
+        Ok((path, if reason.is_empty() { "not taken".to_owned() } else { reason }))
     };
     said.into_iter().enumerate().map(read).collect()
 }

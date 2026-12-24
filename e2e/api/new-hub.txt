@@ -3,7 +3,10 @@ apps/known.test.ts
 apps/tokens.test.ts
 apps/vendors.test.ts
 boards/assets.test.ts
+boards/edits.test.ts
 boards/first.test.ts
+boards/phone-order.test.ts
+boards/tile-collapse.test.ts
 boards/widget-server.test.ts
 entry/first.test.ts
 entry/forgotten-password.test.ts
@@ -20,3 +23,4 @@ workbench/queries.test.ts
 workbench/refresh.test.ts
 workbench/secrets.test.ts
 workspaces/making.test.ts
+workspaces/sleeping.test.ts
