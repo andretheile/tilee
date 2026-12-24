@@ -13,29 +13,29 @@ use crate::question::Account;
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NewAnswer {
-    tile: String,
-    query: String,
-    asker: Asker,
+    pub tile: String,
+    pub query: String,
+    pub asker: Asker,
     /// The parameters it answers.
-    key: String,
+    pub key: String,
     /// The hash of the query's text.
-    sql_hash: String,
-    as_of: Time,
+    pub sql_hash: String,
+    pub as_of: Time,
 }
 
 /// A tile's query and the hash of its text.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Query {
-    tile: String,
-    query: String,
-    sql_hash: String,
+    pub tile: String,
+    pub query: String,
+    pub sql_hash: String,
 }
 
 /// Whose question it was: the owner's own board's, or a visitor's.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-enum Asker {
+pub enum Asker {
     Owner,
     Visitor,
 }
@@ -51,8 +51,8 @@ impl Asker {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Kept {
-    as_of: Time,
+pub struct KeptAnswer {
+    pub as_of: Time,
 }
 
 impl Account<'_> {
@@ -87,9 +87,9 @@ impl Account<'_> {
     }
 
     /// The newest answer for these parameters, whoever asked, while the query's text is the same.
-    pub fn last_answer(&self, tile: &str, query: &str, key: &str, sql_hash: &str) -> Result<Option<(Kept, Option<String>)>> {
+    pub fn last_answer(&self, tile: &str, query: &str, key: &str, sql_hash: &str) -> Result<Option<(KeptAnswer, Option<String>)>> {
         let mut row = self.db().prepare_cached("SELECT as_of, answer FROM answers WHERE tile = ? AND query = ? AND key = ? AND sql_hash = ? ORDER BY as_of DESC LIMIT 1")?;
-        Ok(row.query_one([tile, query, key, sql_hash], |row| Ok((Kept { as_of: row.get(0)? }, row.get(1)?))).optional()?)
+        Ok(row.query_one([tile, query, key, sql_hash], |row| Ok((KeptAnswer { as_of: row.get(0)? }, row.get(1)?))).optional()?)
     }
 
     /// Deletes the answers of every query that is not among these, and answers how many there were.

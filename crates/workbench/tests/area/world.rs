@@ -40,6 +40,8 @@ pub enum As<'a> {
     Workspace(&'a str),
     /// Whoever has this token.
     Token(&'a str),
+    /// A stranger, in a browser.
+    Nobody,
 }
 
 #[derive(Debug)]
@@ -66,7 +68,7 @@ impl World {
     /// acts for it.
     pub async fn new() -> Self {
         let data = tempfile::tempdir().unwrap();
-        let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("UPLOADS_LIMIT_MB", "1")].into_iter().collect();
+        let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("UPLOADS_LIMIT_MB", "1"), ("PAGES", "on")].into_iter().collect();
         let kit = Kit::open(
             &env,
             Tuning::trial(HashMap::new(), HashMap::from([("trigger".to_owned(), Duration::from_millis(200))]), HashMap::new()),
@@ -146,6 +148,7 @@ impl World {
             As::Person(name) => request.header(header::COOKIE, format!("__Host-board_session={name}")).header(header::ORIGIN, PAGE),
             As::Workspace(name) => request.header(header::AUTHORIZATION, format!("Bearer bw_{name}")),
             As::Token(token) => request.header(header::AUTHORIZATION, format!("Bearer {token}")),
+            As::Nobody => request.header(header::ORIGIN, PAGE),
         };
         self.router.clone().call(request.body(Body::from(body)).unwrap()).await.unwrap()
     }
