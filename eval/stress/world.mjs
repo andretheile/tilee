@@ -99,9 +99,12 @@ export class World {
   async addPages(indices, options = {}) {
     const made = indices.map((i) => this.pageOf(i, options));
     this.pages.push(...made);
-    await eachLimited(made, 20, async (page) => {
-      if (await page.signIn()) await page.load();
+    // As many as the hub checks passwords at once: more of them is what `signins` is for.
+    const signedIn = new Set();
+    await eachLimited(made, 2, async (page) => {
+      if (await page.signIn()) signedIn.add(page);
     });
+    await eachLimited([...signedIn], 20, (page) => page.load());
     return made;
   }
 

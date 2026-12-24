@@ -114,8 +114,12 @@ async function send(origin, method, route, { headers = {}, body } = {}) {
   return text ? JSON.parse(text) : null;
 }
 
-/** The address a stand-in of account number `i` comes from, behind the trusted proxy. */
-export const addressOf = (i, kind) => `10.${kind === 'page' ? 1 : 2}.${Math.floor(i / 250)}.${(i % 250) + 1}`;
+/**
+ * The address a stand-in of account number `i` comes from, behind the trusted proxy. People come from many
+ * networks, and the hub lets no network have more than its share of the sign-ins (SHARES in
+ * crates/kit/src/limits.rs): so accounts one after the other are in a hundred of them by turns.
+ */
+export const addressOf = (i, kind) => `10.${(kind === 'page' ? 0 : 100) + (i % 100)}.${Math.floor(i / 100) % 250}.${Math.floor(i / 25_000) + 1}`;
 
 /** The boards, histories and data of every account, through the hub at `origin`, as each account's runner uploads them. */
 async function seedBoards(origin, accounts, { tiles, runners }) {
