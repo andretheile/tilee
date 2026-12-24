@@ -7,12 +7,15 @@ use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderValue, Request, header};
 use axum::response::Response;
+use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use tilee_boards::{Boards, TileId, View, Written};
+use tilee_boards::{Board, Boards, Full, Stored, TileId, View, Written};
 use tilee_kit::settings::Env;
 use tilee_kit::{By, Caller, Clock, Kit, Log, Refusal, Routes, Run, RunKind, Token, Tuning, secrets};
+use tilee_storage::State;
 use tilee_views::{File, Head, Views};
+use tilee_workspaces::Workspaces;
 use tower_service::Service as _;
 
 const PAGE: &str = "https://tilee.example";
@@ -21,8 +24,9 @@ pub struct Hub {
     pub kit: Arc<Kit>,
     pub boards: Boards,
     pub clock: Clock,
-    /// Every news of a write.
-    pub news: Arc<Mutex<Vec<String>>>,
+    /// Every news.
+    news: Arc<Mutex<Vec<String>>>,
+    log: Arc<Mutex<Vec<String>>>,
     router: Router,
     data: TempDir,
 }
@@ -31,8 +35,13 @@ impl Hub {
     /// Anna and Ben, signed in with sessions of their names. Anna shares `todo` with Ben to change and `plan` to look at.
     pub async fn with_people() -> Self {
         let hub = Self::new(&[("MODE", "server"), ("DATA_LIMIT_MB", "1")]);
+        hub.add_people().await;
+        hub
+    }
+
+    pub async fn add_people(&self) {
         let sessions = ["anna", "ben"].map(|who| format!("('{}', '{who}', '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z')", secrets::hash(who))).join(",");
-        hub.sql(&format!(
+        self.sql(&format!(
             "INSERT INTO users (id, handle, name, password, created_at) VALUES
                ('anna', 'anna', 'Anna', '', '2026-01-01T00:00:00.000Z'), ('ben', 'ben', 'Ben', '', '2026-01-01T00:00:00.000Z');
              INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES {sessions};
@@ -40,7 +49,6 @@ impl Hub {
                ('anna', 'todo', 'ben', 'edit', '2026-01-01T00:00:00.000Z'), ('anna', 'plan', 'ben', 'view', '2026-01-01T00:00:00.000Z');"
         ))
         .await;
-        hub
     }
 
     pub fn new(env: &[(&str, &str)]) -> Self {
@@ -49,7 +57,12 @@ impl Hub {
         env.extend([("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE)]);
         let env: Env = env.into_iter().collect();
         let clock = Clock::new();
-        let kit = Kit::open(&env, Tuning::default(), clock.clone(), Log::new(Box::new(|line| panic!("{line}")))).unwrap();
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let writes = {
+            let log = Arc::clone(&log);
+            Log::new(Box::new(move |line: String| log.lock().unwrap().push(line.split_once(' ').unwrap().1.to_owned())))
+        };
+        let kit = Kit::open(&env, Tuning::default(), clock.clone(), writes).unwrap();
         let news = Arc::new(Mutex::new(Vec::new()));
         let hears = Arc::clone(&news);
         kit.on(move |written: &Written| {
@@ -57,9 +70,16 @@ impl Hub {
             let line = format!("{}/{} by {:?}{run}: {}", written.tile.owner, written.tile.name, written.kind, json!(written.data));
             hears.lock().unwrap().push(line);
         });
-        let boards = Boards::new(&kit, &env).unwrap();
+        let hears = Arc::clone(&news);
+        kit.on(move |Stored { account, view, before, now, other }: &Stored| {
+            let tiles = |board: &Board| board.tiles.keys().map(|name| &**name).collect::<Vec<_>>().join(" ");
+            hears.lock().unwrap().push(format!("{account}'s {view}: [{}], was [{}], beside [{}]", tiles(now), tiles(before), tiles(other)));
+        });
+        let hears = Arc::clone(&news);
+        kit.on(move |Full { account, would_be, most }: &Full| hears.lock().unwrap().push(format!("{account} is full: {} of {most}", would_be > most)));
+        let boards = Boards::new(&kit, &env, &Workspaces::new(&kit)).unwrap();
         let router = boards.routes().and(tokens()).serve(&kit);
-        Self { kit, boards, clock, news, router, data }
+        Self { kit, boards, clock, news, log, router, data }
     }
 
     pub async fn sql(&self, sql: &str) {
@@ -107,6 +127,35 @@ impl Hub {
     pub fn news(&self) -> Vec<String> {
         std::mem::take(&mut self.news.lock().unwrap())
     }
+
+    /// What the log says since it was asked last, without the times.
+    pub fn log(&self) -> Vec<String> {
+        std::mem::take(&mut self.log.lock().unwrap())
+    }
+}
+
+/// Whatever is in the log is expected: a test asks for it.
+impl Drop for Hub {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            assert_eq!(self.log(), Vec::<String>::new());
+        }
+    }
+}
+
+/// What a page is told, up to and with a piece that has this in it.
+pub async fn hears(stream: &mut Response, last: &str) -> String {
+    let mut heard = String::new();
+    while !heard.contains(last) {
+        let frame = stream.body_mut().frame().await.unwrap().unwrap();
+        heard.push_str(std::str::from_utf8(&frame.into_data().unwrap()).unwrap());
+    }
+    heard
+}
+
+/// The status and the code of a refusal.
+pub fn code(answer: &(u16, Value)) -> (u16, &str) {
+    (answer.0, answer.1["error"]["code"].as_str().unwrap_or_default())
 }
 
 pub fn store(data: &Path, account: &str, view: View, files: &[(&str, &str)], problems: &str) {
@@ -116,12 +165,12 @@ pub fn store(data: &Path, account: &str, view: View, files: &[(&str, &str)], pro
     Views::new(data).write(account, view, &head, &files).unwrap().put_in_place().unwrap().remove().unwrap();
 }
 
-/// What acts for Anna besides herself.
+/// What acts for Anna besides herself. Her workspace does as long as she is there.
 fn tokens() -> Routes {
     let of = |by| Ok(Caller::new("anna", by, |_| Ok(true)));
     let run = move |id: &'static str, kind| of(By::Run(Run { id: id.into(), kind }));
     Routes::new()
-        .takes("bw_", move |_| async move { of(By::Workspace { token: "w".into() }) })
+        .takes("bw_", |_| async { Ok(Caller::new("anna", By::Workspace { token: "w".into() }, |everyone| Ok(everyone.state("anna")? == State::Served))) })
         .takes("bc_", move |_| async move { of(By::Connector { id: "c".into(), name: "Home".into(), token: "t".into() }) })
         .takes("br_", move |Token { secret, .. }| async move {
             match secret.as_str() {

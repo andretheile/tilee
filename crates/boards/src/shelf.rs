@@ -1,29 +1,27 @@
 //! Where the boards are kept: on the disk, and those that were asked for last in memory.
 
-use std::collections::{BTreeMap, HashMap};
-use std::io;
-use std::iter;
+use std::collections::HashMap;
 use std::path::{Path as FilePath, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
-use serde::Deserialize;
-use tilee_disk::{dir_is_real, sha256};
-use tilee_kit::{Answer, Refusal};
-use tilee_rules::names::TileName;
-use tilee_rules::problems::{Level, Problem};
-use tilee_rules::said::Sentence;
-use tilee_rules::say;
-use tilee_rules::snapshot::{Path, TileFile};
-use tilee_views::{Stored, StoredFile, View, Views};
-use tokio::sync::Mutex as Turn;
+use tilee_kit::{Answer, Everyone, Kit, Log, Refusal, Time};
+use tilee_rules::snapshot::Path;
+use tilee_views::{File, NewView, Stored, View, Views};
+use tokio::sync::{Mutex as Turns, OwnedMutexGuard};
 
 use crate::board::{Board, Files};
+use crate::memory::Memory;
+use crate::upload::Upload;
+use crate::{aside, read};
 
 pub(crate) struct Shelf {
     place: Place,
-    memory: Arc<Mutex<Memory>>,
-    turns: Mutex<HashMap<Arc<str>, Weak<Turn<()>>>>,
+    memory: Memory,
+    log: Log,
+    /// The files of an account come one read or write after another: its two views share them.
+    turns: Mutex<HashMap<Arc<str>, Weak<Turns<()>>>>,
+    /// Whether it was said that boards share nothing on this disk.
+    shares: OnceLock<bool>,
 }
 
 enum Place {
@@ -32,67 +30,51 @@ enum Place {
     Accounts(Arc<Views>),
 }
 
-/// The files of an account come one read or write after another: its two views share them.
+#[derive(Debug, thiserror::Error)]
+#[error("the files of a board: {0:#}")]
+struct Fault(anyhow::Error);
+
 impl Shelf {
-    pub fn of_accounts(data: &FilePath, most: usize) -> Self {
-        Self::at(Place::Accounts(Arc::new(Views::new(data))), most)
+    pub fn of_accounts(data: &FilePath, most: usize, log: Log) -> Self {
+        Self::at(Place::Accounts(Arc::new(Views::new(data))), most, log)
     }
 
-    pub fn of_folder(folder: PathBuf) -> Self {
-        Self::at(Place::Folder(folder), 0)
+    pub fn of_folder(folder: PathBuf, log: Log) -> Self {
+        Self::at(Place::Folder(folder), 0, log)
     }
 
-    fn at(place: Place, most: usize) -> Self {
-        let memory = Memory { most, held: Arc::default(), pages: HashMap::new(), boards: HashMap::new(), kept: HashMap::new(), order: BTreeMap::new(), asked: 0 };
-        Self { place, memory: Arc::new(Mutex::new(memory)), turns: Mutex::default() }
+    fn at(place: Place, most: usize, log: Log) -> Self {
+        Self { place, memory: Memory::new(most), log, turns: Mutex::default(), shares: OnceLock::new() }
     }
 
     /// The board as it is now. One that was never sent has no tiles.
     pub async fn board(&self, account: &str, view: View) -> Answer<Arc<Board>> {
         let views = match &self.place {
             Place::Folder(folder) => {
-                let (folder, memory) = (folder.clone(), Arc::clone(&self.memory));
-                return aside(move || Ok(board_of(of_folder(&folder, &memory), &memory))).await;
+                let (folder, memory) = (folder.clone(), self.memory.clone());
+                return aside(move || Ok(read::folder(&folder, &memory))).await;
             }
-            Place::Accounts(views) => Arc::clone(views),
+            Place::Accounts(views) => views,
         };
-        let key: Key = (account.into(), view);
-        if let Some(board) = self.memory().get(&key) {
-            return Ok(board);
+        let account = account.into();
+        match self.memory.get(&(Arc::clone(&account), view)) {
+            Some(board) => Ok(board),
+            None => self.turn_of(views, &account).await.board(view).await,
         }
-        let _turn = self.turn(&key.0).await;
-        // Somebody else had the same wish.
-        if let Some(board) = self.memory().get(&key) {
-            return Ok(board);
-        }
-        let memory = Arc::clone(&self.memory);
-        aside(move || {
-            let stored = views.read(&key.0, key.1).map_err(|error| Refusal::broken(Unread(error)))?;
-            let files = stored.map_or_else(|| Err(vec![problem(Level::Warning, ".", say!("problem.no_snapshot"))]), |stored| of_stored(stored, &memory));
-            let board = board_of(files, &memory);
-            lock(&memory).put(key, &board);
-            Ok(board)
-        })
-        .await
     }
 
-    /// The board as it is this moment, if it is in memory: for whoever decides something by one that they read a moment ago.
+    /// The board as it is this moment, if it is in memory.
     pub fn here(&self, account: &str, view: View) -> Option<Arc<Board>> {
-        self.memory().boards.get(&(account.into(), view))?.upgrade()
+        self.memory.get(&(account.into(), view))
     }
 
-    pub fn forget(&self, account: &Arc<str>) {
-        let mut memory = self.memory();
-        for view in View::BOTH {
-            memory.remove(&(Arc::clone(account), view));
-        }
+    /// The boards of an account for as long as it takes to change them.
+    pub async fn turn(&self, account: &Arc<str>) -> Answer<Turn<'_>> {
+        let Place::Accounts(views) = &self.place else { return Err(Refusal::impossible("on a hub without accounts nobody sends a board")) };
+        Ok(self.turn_of(views, account).await)
     }
 
-    fn memory(&self) -> MutexGuard<'_, Memory> {
-        lock(&self.memory)
-    }
-
-    async fn turn(&self, account: &Arc<str>) -> tokio::sync::OwnedMutexGuard<()> {
+    async fn turn_of<'a>(&'a self, views: &'a Arc<Views>, account: &Arc<str>) -> Turn<'a> {
         let turn = {
             let mut turns = self.turns.lock().unwrap_or_else(PoisonError::into_inner);
             turns.retain(|_, turn| turn.strong_count() > 0);
@@ -100,263 +82,139 @@ impl Shelf {
             turns.insert(Arc::clone(account), Arc::downgrade(&turn));
             turn
         };
-        turn.lock_owned().await
+        Turn { _alone: turn.lock_owned().await, shelf: self, views, account: Arc::clone(account) }
     }
-}
 
-/// Files are read beside the threads that answer.
-async fn aside<T: Send + 'static>(work: impl FnOnce() -> Answer<T> + Send + 'static) -> Answer<T> {
-    tokio::task::spawn_blocking(work).await.unwrap_or_else(|error| Err(Refusal::broken(error)))
-}
-
-#[derive(Debug, thiserror::Error)]
-#[error("a board cannot be read: {0:#}")]
-struct Unread(anyhow::Error);
-
-/// What was read, or why nothing could be.
-type Read = Result<Files, Vec<Problem>>;
-
-fn board_of(files: Read, memory: &Mutex<Memory>) -> Arc<Board> {
-    let weigh = |bytes| lock(memory).weigh(bytes);
-    Arc::new(files.map_or_else(|problems| Board::without_files(problems, weigh), |files| Board::of(files, weigh)))
-}
-
-fn problem(level: Level, file: &str, what: Sentence) -> Problem {
-    Problem { level, file: file.to_owned(), message: what.text, message_said: what.said }
-}
-
-fn of_stored(stored: Stored, memory: &Mutex<Memory>) -> Read {
-    let damaged = |path: &str| problem(Level::Error, path, say!("problem.damaged"));
-    let reported = reported(stored.problems.as_deref());
-    // Nobody can say what the folder should hold, so nothing in it is shown.
-    if stored.unrecorded.is_some() {
-        return Err(iter::once(damaged(".snapshot.json")).chain(reported).collect());
+    pub fn forget(&self, account: &Arc<str>) {
+        self.memory.forget(account);
     }
-    let mut files = Files::default();
-    for StoredFile { path, recorded, text } in stored.files {
-        let Some(read) = Path::read(&path) else { continue };
-        if let Path::Tile(tile, _) = &read {
-            files.folders.insert(tile.clone());
-        }
-        match text {
-            Some(text) => _ = files.texts.insert(read, page(memory, text, recorded.sha256)),
-            None => files.problems.push(damaged(&path)),
-        }
-    }
-    files.problems.extend(reported);
-    Ok(files)
-}
 
-/// What the workspace said was wrong when it sent the board, such as a file that it had to leave out.
-fn reported(problems: Option<&str>) -> Vec<Problem> {
-    #[derive(Deserialize)]
-    struct Reported {
-        level: String,
-        file: String,
-        message: String,
-    }
-    let reported: Vec<Reported> = problems.and_then(|problems| serde_json::from_str(problems).ok()).unwrap_or_default();
-    let level = |level: &str| if level == "error" { Level::Error } else { Level::Warning };
-    reported.into_iter().map(|Reported { level: how, file, message }| Problem { level: level(&how), file, message, message_said: None }).collect()
-}
-
-/// What the folder of a workspace has of a board.
-fn of_folder(folder: &FilePath, memory: &Mutex<Memory>) -> Read {
-    let root = folder.canonicalize().map_err(|_| {
-        let message = format!("workspace directory not found: {} (run \"pnpm dev:init\" to create one)", folder.display());
-        vec![problem(Level::Error, ".", Sentence::plain(message))]
-    })?;
-    let mut files = Files::default();
-    let mut paths = vec![Path::Board, Path::Theme];
-    let tiles = root.join("widgets");
-    for name in tilee_disk::names(&tiles).unwrap_or_default().into_iter().filter(|name| !name.starts_with('.') && dir_is_real(&tiles.join(name))) {
-        let Ok(tile) = TileName::try_from(name.as_str()) else {
-            files.problems.push(problem(Level::Error, &format!("widgets/{name}"), say!("problem.widget_name")));
-            continue;
-        };
-        paths.extend([Path::Tile(tile.clone(), TileFile::Manifest), Path::Tile(tile.clone(), TileFile::Page), Path::Playbook(tile.clone())]);
-        files.folders.insert(tile);
-    }
-    for path in paths {
-        match read_inside(&root, &path.to_string()) {
-            Ok(Some(text)) => {
-                let sha256 = sha256(text.as_bytes());
-                files.texts.insert(path, page(memory, text, sha256));
+    /// Removes what boards that were replaced left on the disk, and gives what boards have in common one place there. It
+    /// takes nothing that a board still has, whatever else goes on.
+    pub async fn tidy(&self) -> Answer<()> {
+        let Place::Accounts(views) = &self.place else { return Ok(()) };
+        let shares = match self.shares.get() {
+            Some(shares) => *shares,
+            None => {
+                let why = on(views, Views::cannot_share).await?;
+                if let Some(why) = &why {
+                    self.log.warn("snapshots.no-links", &[("why", why), ("so", &"every board keeps its own copies on this disk")]);
+                }
+                *self.shares.get_or_init(|| why.is_none())
             }
-            Ok(None) => {}
-            Err(why) => _ = files.unread.insert(path, why),
+        };
+        let (mut leftovers, mut shared, mut kept, mut removed, mut bytes) = (0, 0, 0, 0, 0);
+        for account in on(views, Views::accounts).await? {
+            let turn = self.turn_of(views, &account.as_str().into()).await;
+            let of = account.clone();
+            match on(views, move |views| views.tidy(&of, shares)).await {
+                Ok(tidied) => {
+                    leftovers += tidied.leftovers;
+                    shared += tidied.shared;
+                    for sha256 in tidied.repaired {
+                        self.log.warn("snapshots.store-repaired", &[("copy", &sha256)]);
+                    }
+                }
+                // The others do not wait for it.
+                Err(fault) => self.log.warn("snapshots.tidy-failed", &[("account", &account), ("error", &fault)]),
+            }
+            drop(turn);
         }
-    }
-    Ok(files)
-}
-
-/// The text of a file below `root`, `None` where there is none. A link may lead to another file in there, and never out
-/// of it.
-fn read_inside(root: &FilePath, path: &str) -> Result<Option<String>, Sentence> {
-    let plain = |error: io::Error| Sentence::plain(error.to_string());
-    let Some(file) = tilee_disk::unless_gone(root.join(path).canonicalize().map(Some), None).map_err(plain)? else { return Ok(None) };
-    if !file.starts_with(root) {
-        return Err(Sentence::plain("links to a file outside the workspace"));
-    }
-    if !file.is_file() {
-        return Err(say!("problem.not_a_file"));
-    }
-    let bytes = tilee_disk::unless_gone(std::fs::read(file).map(Some), None).map_err(plain)?;
-    Ok(bytes.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
-}
-
-fn page(memory: &Mutex<Memory>, text: String, sha256: String) -> Arc<Page> {
-    lock(memory).page(text, sha256)
-}
-
-fn lock(memory: &Mutex<Memory>) -> MutexGuard<'_, Memory> {
-    memory.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-type Key = (Arc<str>, View);
-
-/// The boards in memory. What takes the most in them are the tiles' pages, and many boards have the same: such a page
-/// is here once.
-struct Memory {
-    /// How much they may take, in bytes.
-    most: usize,
-    held: Arc<AtomicUsize>,
-    pages: HashMap<String, Weak<Page>>,
-    /// The boards as they are now, also one that is not kept any more while somebody still has it.
-    boards: HashMap<Key, Weak<Board>>,
-    /// Those that are kept, with when each was asked for last.
-    kept: HashMap<Key, (u64, Arc<Board>)>,
-    order: BTreeMap<u64, Key>,
-    asked: u64,
-}
-
-/// What something takes in memory, counted until it is let go.
-pub(crate) struct Weight {
-    bytes: usize,
-    of: Arc<AtomicUsize>,
-}
-
-impl Drop for Weight {
-    fn drop(&mut self) {
-        self.of.fetch_sub(self.bytes, Ordering::Relaxed);
-    }
-}
-
-/// A text of a board's file.
-pub(crate) struct Page {
-    text: Box<str>,
-    sha256: String,
-    _weight: Weight,
-}
-
-impl Page {
-    pub fn text(&self) -> &str {
-        &self.text
-    }
-
-    pub fn sha256(&self) -> &str {
-        &self.sha256
-    }
-}
-
-/// What a board or a page takes besides its texts, about.
-const BESIDES: usize = 1024;
-
-impl Memory {
-    fn weigh(&self, bytes: usize) -> Weight {
-        let bytes = bytes + BESIDES;
-        self.held.fetch_add(bytes, Ordering::Relaxed);
-        Weight { bytes, of: Arc::clone(&self.held) }
-    }
-
-    fn page(&mut self, text: String, sha256: String) -> Arc<Page> {
-        if let Some(page) = self.pages.get(&sha256).and_then(Weak::upgrade) {
-            return page;
+        // After the sharing, so that a copy which a board has just taken is not removed before.
+        for shelf in 0..=u8::MAX {
+            let swept = on(views, move |views| views.sweep(shelf)).await?;
+            leftovers += swept.leftovers;
+            kept += swept.kept;
+            removed += swept.removed;
+            bytes += swept.removed_bytes;
         }
-        let page = Arc::new(Page { _weight: self.weigh(text.len()), text: text.into(), sha256: sha256.clone() });
-        self.pages.insert(sha256, Arc::downgrade(&page));
-        page
-    }
-
-    fn get(&mut self, key: &Key) -> Option<Arc<Board>> {
-        let board = self.boards.get(key)?.upgrade()?;
-        self.keep(key.clone(), &board);
-        Some(board)
-    }
-
-    fn put(&mut self, key: Key, board: &Arc<Board>) {
-        self.boards.insert(key.clone(), Arc::downgrade(board));
-        self.keep(key, board);
-        while self.held.load(Ordering::Relaxed) > self.most && self.order.len() > 1 {
-            let Some((_, oldest)) = self.order.pop_first() else { break };
-            self.kept.remove(&oldest);
+        if leftovers + shared + removed > 0 {
+            self.log.info("snapshots.collected", &[("removed", &removed), ("bytes", &bytes), ("leftovers", &leftovers), ("shared", &shared), ("store", &kept)]);
         }
-        // What nobody has any more leaves its name behind.
-        if self.boards.len() > 2 * self.kept.len() + 100 {
-            self.boards.retain(|_, board| board.strong_count() > 0);
-        }
-        if self.pages.len() > 100 * self.kept.len() + 1000 {
-            self.pages.retain(|_, page| page.strong_count() > 0);
-        }
-    }
-
-    fn keep(&mut self, key: Key, board: &Arc<Board>) {
-        self.asked += 1;
-        self.order.insert(self.asked, key.clone());
-        if let Some((before, _)) = self.kept.insert(key, (self.asked, Arc::clone(board))) {
-            self.order.remove(&before);
-        }
-    }
-
-    fn remove(&mut self, key: &Key) {
-        self.boards.remove(key);
-        if let Some((asked, _)) = self.kept.remove(key) {
-            self.order.remove(&asked);
-        }
+        Ok(())
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// Files are read and written beside the threads that answer.
+async fn on<T: Send + 'static>(views: &Arc<Views>, work: impl FnOnce(&Views) -> anyhow::Result<T> + Send + 'static) -> Answer<T> {
+    let views = Arc::clone(views);
+    aside(move || work(&views).map_err(|error| Refusal::broken(Fault(error)))).await
+}
 
-    const DESCRIBED: &str = r#"{ "version": 1, "title": "T" }"#;
+/// The two views of one account, for nobody else as long as this is there.
+pub(crate) struct Turn<'a> {
+    shelf: &'a Shelf,
+    views: &'a Arc<Views>,
+    account: Arc<str>,
+    _alone: OwnedMutexGuard<()>,
+}
 
-    /// A board of one tile, whose page is this text a thousand times.
-    fn board(memory: &Mutex<Memory>, account: &str, text: &str) -> Arc<Board> {
-        let text = text.repeat(1000);
-        let tile: TileName = "todo".try_into().unwrap();
-        let mut files = Files::default();
-        files.folders.insert(tile.clone());
-        let sha256 = sha256(text.as_bytes());
-        files.texts.insert(Path::Tile(tile.clone(), TileFile::Page), page(memory, text, sha256));
-        files.texts.insert(Path::Tile(tile, TileFile::Manifest), page(memory, DESCRIBED.into(), "-".into()));
-        let board = board_of(Ok(files), memory);
-        lock(memory).put((account.into(), View::Draft), &board);
-        board
-    }
-
-    #[test]
-    fn memory_has_the_boards_asked_for_last_and_a_page_once() {
-        const BOARD: usize = BESIDES + DESCRIBED.len();
-        const PAGE: usize = BESIDES + 2000;
-        // Room for four boards and two pages.
-        let shelf = Shelf::of_accounts(FilePath::new("/none"), 4 * BOARD + 2 * PAGE);
-        let memory = &shelf.memory;
-        for account in ["a", "b", "c"] {
-            board(memory, account, "xy");
+impl Turn<'_> {
+    pub async fn board(&self, view: View) -> Answer<Arc<Board>> {
+        let key = (Arc::clone(&self.account), view);
+        // Somebody else had the same wish while this one waited.
+        if let Some(board) = self.shelf.memory.get(&key) {
+            return Ok(board);
         }
-        assert_eq!(lock(memory).held.load(Ordering::Relaxed), 3 * BOARD + PAGE);
-        assert!(shelf.here("a", View::Draft).is_some());
-        lock(memory).get(&("a".into(), View::Draft));
-        let held = board(memory, "d", "ab");
-        board(memory, "e", "cd");
-        // The third page is one too many: the boards go that nobody asked for since.
-        let there: Vec<_> = ["a", "b", "c", "d", "e"].into_iter().filter(|account| shelf.here(account, View::Draft).is_some()).collect();
-        assert_eq!(there, ["d", "e"]);
-        shelf.forget(&"d".into());
-        assert!(shelf.here("d", View::Draft).is_none());
-        drop(held);
-        assert_eq!(lock(memory).held.load(Ordering::Relaxed), BOARD + PAGE);
+        let (memory, log) = (self.shelf.memory.clone(), self.shelf.log.clone());
+        on(self.views, move |views| {
+            let stored = views.read(&key.0, view)?;
+            stored.as_ref().inspect(|stored| tell_damage(stored, &key.0, view, &log));
+            let board = read::stored(stored, &memory);
+            memory.put(key, &board);
+            Ok(board)
+        })
+        .await
     }
+
+    /// What a view takes on the disk.
+    pub async fn size(&self, view: View) -> Answer<u64> {
+        let account = Arc::clone(&self.account);
+        on(self.views, move |views| views.size(&account, view)).await
+    }
+
+    /// Puts a board in the place of a view, whole or not at all. `last` is asked in the step that does it, once everything
+    /// is on the disk and nobody sees any of it: the board as it will be. When that refuses, nothing has changed.
+    pub async fn put(&self, kit: &Kit, view: View, upload: Upload, last: impl FnOnce(&Everyone<'_>, &Arc<Board>) -> Answer<()> + Send + 'static) -> Answer<()> {
+        let key = (Arc::clone(&self.account), view);
+        let (memory, now) = (self.shelf.memory.clone(), kit.clock.now());
+        let (new, board) = on(self.views, {
+            let key = key.clone();
+            move |views| write(views, &key.0, view, upload, now, &memory)
+        })
+        .await?;
+        let memory = self.shelf.memory.clone();
+        let replaced = kit.change_all(move |everyone| {
+            last(everyone, &board)?;
+            let replaced = new.put_in_place().map_err(Refusal::broken)?;
+            memory.put(key, &board);
+            Ok(replaced)
+        });
+        let replaced = replaced.await?;
+        // The new one is there, whether or not the old one can be removed: that is tried again later.
+        if let Err(fault) = aside(move || replaced.remove().map_err(Refusal::broken)).await {
+            self.shelf.log.warn("snapshots.replaced-left", &[("account", &self.account), ("error", &fault)]);
+        }
+        Ok(())
+    }
+}
+
+fn write(views: &Views, account: &str, view: View, upload: Upload, now: Time, memory: &Memory) -> anyhow::Result<(NewView, Arc<Board>)> {
+    let head = upload.head(now)?;
+    let folders = upload.files.keys().filter_map(|path| if let Path::Tile(tile, _) = path { Some(tile.clone()) } else { None }).collect();
+    let (paths, files): (Vec<_>, Vec<_>) = upload.files.into_iter().map(|(path, text)| (path.clone(), File { path: path.to_string(), text })).unzip();
+    let new = views.write(account, view, &head, &files)?;
+    let texts = paths.into_iter().zip(files).zip(new.files()).map(|((path, file), (_, recorded))| (path, memory.page(file.text, recorded.sha256.clone())));
+    let files = Files { texts: texts.collect(), folders, problems: upload.problems, ..Files::default() };
+    Ok((new, read::board(Ok(files), memory)))
+}
+
+fn tell_damage(stored: &Stored, account: &str, view: View, log: &Log) {
+    let damaged: Vec<_> = stored.files.iter().filter(|file| file.text.is_none()).map(|file| file.path.as_str()).collect();
+    let what = match &stored.unrecorded {
+        Some(why) => why.clone(),
+        None if damaged.is_empty() => return,
+        None => damaged.join(", "),
+    };
+    log.warn("snapshots.damaged", &[("account", &account), ("view", &view), ("what", &what), ("so", &"it is served without them until the next upload")]);
 }

@@ -10,11 +10,7 @@ use tilee_boards::{Attempt, Base, Data, NotChanged, View, Writer};
 use tilee_kit::{By, Refusal, RunKind};
 use tilee_rules::item_change::{ItemChange, NotMade, Words};
 
-use crate::hub::{Hub, session, tile};
-
-fn code(answer: &(u16, Value)) -> (u16, &str) {
-    (answer.0, answer.1["error"]["code"].as_str().unwrap_or_default())
-}
+use crate::hub::{Hub, code, session, tile};
 
 #[tokio::test]
 async fn is_kept_for_a_tile_with_who_wrote_it() {

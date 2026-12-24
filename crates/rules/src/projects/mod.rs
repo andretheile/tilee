@@ -4,6 +4,7 @@
 //! Nothing of it is fetched for good before the person's yes. A workspace's runner asks for that with a [`Request`],
 //! which holds only what the hub takes, and the hub shows the person what it says.
 
+pub mod contract;
 mod lock;
 mod request;
 

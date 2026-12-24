@@ -1,8 +1,6 @@
 //! Boards as their files make them, and what other areas add.
 
-use axum::response::Response;
 use futures_util::future::BoxFuture;
-use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
 use tilee_boards::{Part, Shown, To, View};
 use tilee_kit::live::{Event, Stream, Topic};
@@ -10,13 +8,14 @@ use tilee_kit::{Answer, Caller};
 use tilee_rules::say;
 use tilee_storage::Visitor;
 
-use crate::hub::{Hub, store, tile};
+use crate::hub::{Hub, hears, store, tile};
 
 const BOARD: &[(&str, &str)] = &[
     ("board.json", "{}"),
     ("theme.json", "{}"),
     ("widgets/todo/widget.json", r#"{ "version": 1, "title": "T", "dataVersion": 2 }"#),
     ("widgets/todo/index.html", "<p>"),
+    ("playbooks/todo.md", "Water it.\n"),
     ("widgets/pageless/widget.json", r#"{ "version": 1, "title": "T" }"#),
     ("widgets/radio/widget.json", r#"{ "version": 1, "title": "R", "kind": "embed", "embed": { "url": "https://radio.example/live" } }"#),
 ];
@@ -30,6 +29,7 @@ async fn a_board_is_what_its_files_say() {
     // The same revisions as ever: a page that is open knows its tiles by them.
     assert_eq!(tiles, [("radio", 1, "b92d303e1b85", None), ("todo", 2, "33f279946717", Some("<p>"))]);
     assert!(board.has("pageless") && !board.has("other"));
+    assert_eq!((board.playbook("todo").unwrap().text, board.playbook("pageless")), ("Water it.\n", None));
     let problems: Vec<_> = board.problems.iter().map(|problem| (problem.file.as_str(), problem.message.as_str())).collect();
     assert_eq!(problems, [("widgets/pageless/index.html", "file not found"), ("widgets/big/index.html", "left out")]);
     // It is read once.
@@ -76,6 +76,7 @@ async fn a_file_that_the_disk_damaged_is_left_out_and_said() {
     std::fs::write(page, "other").unwrap();
     let board = hub.boards.board("anna", View::Draft).await.unwrap();
     assert!(board.has("todo") && !board.tiles.contains_key("todo"));
+    assert_eq!(hub.log(), [r#"warn  snapshots.damaged account=anna view=draft what=widgets/todo/index.html so="it is served without them until the next upload""#]);
     let last = board.problems.last().unwrap();
     assert_eq!((last.file.as_str(), last.message_said.as_ref().unwrap().code.as_str()), ("widgets/todo/index.html", "problem.damaged"));
 }
@@ -163,23 +164,14 @@ async fn whoever_builds_it_is_told_what_is_wrong() {
     assert_eq!((&check["ok"], &check["problems"][0]["messageSaid"]["code"]), (&json!(false), &json!("problem.file_missing")));
 }
 
-/// The next piece that a page is told.
-async fn told(stream: &mut Response) -> String {
-    let frame = stream.body_mut().frame().await.unwrap().unwrap();
-    String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap()
-}
-
 #[tokio::test]
 async fn its_pages_hear_what_happens() {
     let hub = Hub::with_people().await;
     hub.has_tiles("anna", &["todo"]);
     hub.boards.adds(Connectors);
     let mut stream = hub.answers("anna", "GET", "/api/events", "").await;
-    let mut heard = told(&mut stream).await;
     let stored = hub.asks("anna", "PUT", "/api/data/todo", "[1]").await.1;
-    while !heard.contains("event: data") {
-        heard.push_str(&told(&mut stream).await);
-    }
+    let heard = hears(&mut stream, "event: data").await;
     assert!(
         heard.ends_with(&format!(
             "event: build\ndata: {{\"id\":\"b1\"}}\n\nevent: data\ndata: {{\"name\":\"todo\",\"data\":[1],\"updatedAt\":{},\"by\":{{\"id\":\"anna\",\"name\":\"Anna\"}}}}\n\n",
