@@ -1968,6 +1968,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-scripts"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "rusqlite",
+ "tempfile",
+ "tilee-disk",
+ "tilee-document",
+ "tilee-kit",
+ "tilee-net",
+ "tilee-rules",
+ "tilee-stand-ins",
+ "tilee-storage",
+ "tilee-views",
+ "tokio",
+]
+
+[[package]]
 name = "tilee-search"
 version = "0.1.0"
 dependencies = [

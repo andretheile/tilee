@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use tilee_rules::Language;
 
-pub use scripts::ScriptsFrom;
+pub use scripts::{CodeHost, NamedHost, ScriptsFrom, code_hosts, loose_code_host};
 pub use strings::{page_problems, with_strings};
 
 use versions::Versions;

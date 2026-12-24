@@ -77,7 +77,7 @@ pub use access::{Inside, Routes, Token, Who};
 pub use caller::{By, Caller, Run, RunKind};
 pub use confirm::{Asks, Confirmed, Password, Place};
 pub use cookies::{Cookie, SessionCookie};
-pub use news::{Deleted, Deleting};
+pub use news::{Deleted, Deleting, Suspended};
 pub use refusal::{Answer, Broke, Refusal};
 pub use sent::{Parts, Sent};
 pub use tilee_log::Log;
