@@ -1,6 +1,6 @@
 # The server from outside
 
-The tests in this folder ask a whole server over HTTP, as the page, a runner, a stranger with a link and an operator meet it. They know nothing of its inside, so that the same file judges two servers: the hub in TypeScript (`hub/`) and the one in Rust that takes its place ([docs/rust.md](../../docs/rust.md)).
+The tests in this folder ask a whole server over HTTP, as the page, a runner, a stranger with a link and an operator meet it. They know nothing of its inside, so that the same file judges two servers: the hub in TypeScript (`hub/`) and the one in Rust that takes its place ([docs/architecture](../../docs/architecture/README.md)).
 
 ```sh
 pnpm api:test                          # the hub in TypeScript; builds what it needs first
