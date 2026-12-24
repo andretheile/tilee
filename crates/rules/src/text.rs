@@ -104,8 +104,22 @@ pub fn hides_something(text: &str) -> bool {
 /// A text by somebody else as it is quoted: on one line, with nothing in it that does not show, and without a quotation
 /// mark that is not a plain one, at which a reader could take the quotation to be over.
 pub fn quotable(text: &str) -> String {
-    let shown = INVISIBLE.replace_all(text, " ");
-    let plain = QUOTATION_MARK.replace_all(&shown, |mark: &Captures<'_>| if matches!(&mark[0], "'" | "‘" | "’" | "‚" | "‛" | "‹" | "›" | "＇") { "'" } else { "\"" });
+    one_plain_line(&INVISIBLE.replace_all(text, " "))
+}
+
+/// The name of a file by somebody else as it is shown: the same, but what does not show leaves no space.
+pub fn shown_name(name: &str) -> String {
+    let lines: String = name.chars().map(|c| if is_line_break(c) { ' ' } else { c }).collect();
+    one_plain_line(&INVISIBLE.replace_all(&lines, ""))
+}
+
+fn is_line_break(c: char) -> bool {
+    matches!(c, '\t'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}')
+}
+
+/// A text with plain quotation marks and one space at a time.
+fn one_plain_line(shown: &str) -> String {
+    let plain = QUOTATION_MARK.replace_all(shown, |mark: &Captures<'_>| if matches!(&mark[0], "'" | "‘" | "’" | "‚" | "‛" | "‹" | "›" | "＇") { "'" } else { "\"" });
     plain.split(is_space).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
@@ -247,6 +261,12 @@ mod tests {
     fn nothing_in_a_quoted_text_ends_the_quotation() {
         assert_eq!(quotable(" The “plug”\r\n\tsaid: «no», 'yes’\u{202e} \u{200b}\u{3164}\u{e0041}. "), r#"The "plug" said: "no", 'yes' ."#);
         assert_eq!(quotable("\n\u{2800}"), "");
+    }
+
+    #[test]
+    fn a_name_loses_what_does_not_show_and_keeps_its_words() {
+        assert_eq!(shown_name("week\r\n\t12 \u{202e}\u{0}re\u{200b}port\u{e0041}\u{2800}. “may”.pdf "), "week 12 report. \"may\".pdf");
+        assert_eq!(shown_name("a\u{2028}b\u{85}c\u{3164}d"), "a b cd");
     }
 
     #[test]

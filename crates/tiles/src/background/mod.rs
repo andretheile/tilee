@@ -11,7 +11,7 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::Response;
 use axum::routing::{get, put};
 use serde::{Deserialize, Serialize};
@@ -19,6 +19,8 @@ use serde_json::{Value, json};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Answer, Caller, Kit, Refusal, Routes, Sent, Who, secrets};
 
+use crate::Backdrop;
+use crate::door::file_headers;
 use crate::instead::Instead;
 
 const FILE: &str = "background";
@@ -72,6 +74,10 @@ impl Background {
     /// Where whoever sees the board finds it, for half a day.
     fn address(&self, account: &str, Picture { version, .. }: &Picture) -> String {
         format!("{}/a/{account}/background?v={version}&t={}", self.0.settings.tiles, self.0.ticket(&ticket_for(account, FILE, version)))
+    }
+
+    pub async fn backdrop(&self, account: &str) -> Answer<Option<Backdrop>> {
+        Ok(self.of(account).await?.map(|picture| Backdrop { address: self.address(account, &picture), version: picture.version }))
     }
 
     fn folder(&self, account: &str) -> Answer<PathBuf> {
@@ -164,17 +170,8 @@ async fn picture(
     let whose = account.clone();
     let is_served = kit.look_at_all(move |everyone| Ok(everyone.state(&whose)? == tilee_storage::State::Served)).await?;
     let picture = background.of(&account).await?.filter(|picture| is_served && picture.version == version).ok_or(Instead::Nothing)?;
-    let headers = [
-        // It is a picture and nothing else, whatever might take it for a page.
-        (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox"),
-        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-        (header::REFERRER_POLICY, "no-referrer"),
-        (HeaderName::from_static("x-robots-tag"), "noindex, nofollow"),
-        // The page is at another address, which may be another site. Who may see it is in the ticket.
-        (HeaderName::from_static("cross-origin-resource-policy"), "cross-origin"),
-        (header::CACHE_CONTROL, "private, max-age=3600"),
-    ];
-    let mut headers: HeaderMap = headers.map(|(name, value)| (name, HeaderValue::from_static(value))).into_iter().collect();
+    let mut headers = file_headers("default-src 'none'; sandbox");
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=3600"));
     headers.insert(header::CONTENT_TYPE, HeaderValue::try_from(picture.media_type).map_err(|_| Instead::Nothing)?);
     Ok(tilee_web::send(&asked, &background.folder(&account)?.join(FILE), headers).await?)
 }
