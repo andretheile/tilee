@@ -45,10 +45,10 @@ impl Areas {
         boards.adds(SaysBuild::new(page, kit));
         let of_boards = boards.clone();
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
-        let workbench = Workbench::new(kit, &workspaces, &boards);
         let scripts = Scripts::new(kit, env, net.clone())?;
         boards.adds(SaysMissing(scripts.clone()));
         read_the_unread(kit, &boards, &scripts);
+        let workbench = Workbench::new(kit, &workspaces, &boards);
         let tiles = Tiles::new(kit, &boards, &scripts);
         let sharing = Sharing::new(kit, &boards, Arc::new(ForSharing));
         let areas = [channels.routes(), workspaces.routes(), boards.routes(), workbench.routes(), tiles.routes(), sharing.routes(), tilee_entry::routes(kit, env, &post)?];
