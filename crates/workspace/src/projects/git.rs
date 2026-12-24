@@ -245,7 +245,7 @@ impl Stage<'_> {
         // `<mode> <type> <object> <size>`, a tab and the path; a submodule has the size `-`, and is never fetched.
         let files = String::from_utf8_lossy(&said.text);
         let sizes = files.split_terminator('\0').map(|file| file.split('\t').next().and_then(|about| about.split_ascii_whitespace().nth(3)?.parse().ok()).unwrap_or(0));
-        Ok(Some(sizes.fold(Extent { bytes: 0, files: 0 }, |sum, bytes: u64| Extent { bytes: sum.bytes + bytes, files: sum.files + 1 })))
+        Ok(Some(sizes.fold(Extent { bytes: 0, files: 0 }, |sum, bytes: u64| Extent { bytes: sum.bytes.saturating_add(bytes), files: sum.files + 1 })))
     }
 
     /// The names of the files and folders at the top of a commit.

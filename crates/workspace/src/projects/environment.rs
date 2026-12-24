@@ -261,7 +261,7 @@ fn commands_of_node(manifest: &str) -> Vec<String> {
 /// a line feed starts a line.
 fn end_of(log: &str) -> String {
     let log = spelled_out(log);
-    let Some((start, _)) = log.char_indices().rev().nth(LOG) else { return log };
+    let Some((start, _)) = log.char_indices().rev().nth(LOG - 1) else { return log };
     let end = &log[start..];
     match end.split_once('\n') {
         Some((begun, rest)) if begun.len() < 200 => rest.to_owned(),
@@ -294,6 +294,6 @@ mod tests {
         let end = end_of(&long);
         assert!(end.starts_with("xxx") || end.starts_with("last"), "{end}");
         assert!(end.chars().count() <= LOG && end.chars().count() > LOG - 200);
-        assert_eq!(end_of(&"y".repeat(9000)).len(), LOG + 1);
+        assert_eq!(end_of(&"y".repeat(9000)).len(), LOG);
     }
 }
