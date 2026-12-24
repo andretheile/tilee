@@ -7,12 +7,15 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+aws-lc-rs.workspace = true
 axum.workspace = true
+base64.workspace = true
 futures-util.workspace = true
-jiff = { workspace = true, features = ["tz-system"] }
+jiff = { workspace = true, features = ["serde", "tz-system"] }
 serde.workspace = true
 serde_json.workspace = true
 tilee-boards.workspace = true
+tilee-channels.workspace = true
 tilee-chat.workspace = true
 tilee-kit.workspace = true
 tilee-rules.workspace = true
@@ -22,6 +25,7 @@ tilee-workbench.workspace = true
 [dev-dependencies]
 http-body-util.workspace = true
 tempfile.workspace = true
+tilee-channels.workspace = true
 tilee-mail.workspace = true
 tilee-net.workspace = true
 tilee-workspaces.workspace = true
