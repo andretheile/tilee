@@ -16,9 +16,12 @@ use std::thread;
 use serde::{Deserialize, Serialize};
 
 use crate::chat::Underway;
+use crate::clock::Clock;
 use crate::error::{Error, Result};
 use crate::file::Scrubbed;
-use crate::question::Answer;
+use crate::pending::Pending;
+use crate::question::{Account, Answer, Own};
+use crate::records::Record;
 use crate::shards::{self, Shards};
 use crate::time::Time;
 use crate::worker::Reply;
@@ -139,14 +142,57 @@ pub struct Store {
     shards: Arc<Shards>,
     /// Every file was read once, so that the shards know what is due in each.
     all_read: Arc<AtomicBool>,
+    clock: Clock,
 }
 
 impl Store {
     /// The store of a data folder. Its files are opened when they are asked for.
-    pub fn new(data_dir: impl Into<PathBuf>, options: &Options) -> Self {
+    pub fn new(data_dir: impl Into<PathBuf>, options: &Options, clock: Clock) -> Self {
         let users = data_dir.into().join("users");
         let threads = thread::available_parallelism().map_or(1, usize::from).min(THREADS);
-        Self { shards: Arc::new(Shards::start(threads, &users, options)), users, all_read: Arc::default() }
+        Self { shards: Arc::new(Shards::start(threads, &users, options)), users, all_read: Arc::default(), clock }
+    }
+
+    /// Has `work` look at what an account has, after all that was asked of it before.
+    pub fn look<T, E>(&self, account: &str, work: impl FnOnce(&Account<'_>) -> std::result::Result<T, E> + Send + 'static) -> Pending<T, E>
+    where
+        T: Send + 'static,
+        E: From<Error> + Send + 'static,
+    {
+        let (id, clock) = (account.to_owned(), self.clock.clone());
+        Pending::of(|done| {
+            let reply = Reply::new(done);
+            self.shards.of(account, move |shard| reply.with(shard.look(&id, clock.now(), work)));
+        })
+    }
+
+    /// Has `work` change what an account has, after all that was asked of it before: all of it, or nothing when it
+    /// fails.
+    pub fn change<T, E>(&self, account: &str, work: impl FnOnce(&Own<'_>) -> std::result::Result<T, E> + Send + 'static) -> Pending<T, E>
+    where
+        T: Send + 'static,
+        E: From<Error> + Send + 'static,
+    {
+        let (id, clock) = (account.to_owned(), self.clock.clone());
+        Pending::of(|done| {
+            let reply = Reply::new(done);
+            self.shards.of(account, move |shard| reply.with(shard.change(&id, clock.now(), work)));
+        })
+    }
+
+    /// Deletes the file of an account that is deleted. What is written of it after that goes nowhere.
+    pub fn delete(&self, account: &str) -> Pending<()> {
+        let id = account.to_owned();
+        Pending::of(|done| {
+            let reply = Reply::new(done);
+            self.shards.of(account, move |shard| reply.with(shard.delete(&id)));
+        })
+    }
+
+    /// The records of a kind, of all accounts, that are to be looked at by now, the one that waits longest first.
+    pub fn due_now<R: Record>(&self) -> Pending<Vec<DueRecord>> {
+        let now = self.clock.now();
+        Pending::of(|done| self.due(R::KIND.to_owned(), now, now, done))
     }
 
     /// Asks one account; `done` gets the answer, on a thread of the store.

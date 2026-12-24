@@ -32,7 +32,7 @@ impl Store {
     #[napi(constructor)]
     pub fn new(data_dir: String, options: String, answered: Answered) -> Result<Self> {
         let options = serde_json::from_str(&options).map_err(failed)?;
-        Ok(Self { store: tilee_storage::Store::new(data_dir, &options), answered: Mutex::new(Some(Arc::new(answered))) })
+        Ok(Self { store: tilee_storage::Store::new(data_dir, &options, tilee_storage::Clock::new()), answered: Mutex::new(Some(Arc::new(answered))) })
     }
 
     #[napi]

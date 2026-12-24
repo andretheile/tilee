@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use tilee_storage::{Asked, DueRecord, Forgotten, Options, Person, Result, Store, Swept, Time};
+use tilee_storage::{Asked, Clock, DueRecord, Forgotten, Options, Person, Result, Store, Swept, Time};
 
 /// The time of every question that names no other.
 pub const NOW: Time = Time(1_797_000_000_000);
@@ -35,7 +35,7 @@ impl Hub {
         let messages = budgets.as_object_mut().unwrap().remove("messagesPerConversation").unwrap_or(json!(500));
         let options = json!({ "dataLimit": 20_000_000, "earlierPerTile": 20, "earlierDays": 30, "proposedDays": 7, "messagesPerConversation": messages, "budgets": budgets });
         let options: Options = serde_json::from_value(options).unwrap();
-        Self { store: Store::new(folder.path(), &options), folder }
+        Self { store: Store::new(folder.path(), &options, Clock::new()), folder }
     }
 
     pub fn file(&self, account: &str) -> PathBuf {
