@@ -4,7 +4,7 @@ use napi::bindgen_prelude::*;
 use napi_derive::napi;
 use rusqlite::types::{Assign, ValueRef};
 use rusqlite::{CachedStatement, Connection, OpenFlags, ToSql};
-use tilee_storage::Tables;
+use tilee_storage::{Everyone, Settings, Tables, Time};
 
 /// A SQLite file of the hub's whose questions have not moved to `crates/storage` yet: SQL, asked and answered on
 /// the hub's main thread. Every file is opened by this one SQLite, as two of them in a process undo each
@@ -13,6 +13,8 @@ use tilee_storage::Tables;
 pub struct Sqlite {
     /// None once it is closed.
     db: RefCell<Option<Connection>>,
+    /// Of `hub.sqlite`.
+    settings: Settings,
 }
 
 /// What the hub has files of that it asks in SQL.
@@ -69,8 +71,21 @@ impl Sqlite {
     pub fn new(path: String, read_only: bool) -> Result<Self, String> {
         let access = if read_only { OpenFlags::SQLITE_OPEN_READ_ONLY } else { OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE };
         let db = Connection::open_with_flags(path, access | OpenFlags::SQLITE_OPEN_NO_MUTEX).map_err(said)?;
-        db.set_prepared_statement_cache_capacity(STATEMENTS);
-        Ok(Self { db: RefCell::new(Some(db)) })
+        Ok(Self::of(db, Settings::default()))
+    }
+
+    /// Opens the `hub.sqlite` of a data folder, or makes it. The settings are JSON.
+    #[napi(factory)]
+    pub fn hub(data_dir: String, settings: String) -> Result<Self, String> {
+        let settings = serde_json::from_str(&settings).map_err(|error| Error::new("Refused".to_owned(), error.to_string()))?;
+        Ok(Self::of(tilee_storage::open_directory(data_dir.as_ref()).map_err(refused)?, settings))
+    }
+
+    /// Asks `hub.sqlite` in JSON, and is answered in JSON (`crates/storage/src/directory`). Within a transaction
+    /// that SQL began here, the question is a part of it.
+    #[napi]
+    pub fn ask(&self, now: i64, question: String) -> Result<String, String> {
+        self.with(|db| Everyone::at(db, Time(now), self.settings).answer(&question).map_err(refused))
     }
 
     /// Runs statements without values, one after the other.
@@ -111,6 +126,11 @@ impl Sqlite {
             Some(db) => db.close().map_err(|(_, error)| said(error)),
             None => Err(closed()),
         }
+    }
+
+    fn of(db: Connection, settings: Settings) -> Self {
+        db.set_prepared_statement_cache_capacity(STATEMENTS);
+        Self { db: RefCell::new(Some(db)), settings }
     }
 
     fn with<T>(&self, ask: impl FnOnce(&Connection) -> Result<T, String>) -> Result<T, String> {
@@ -183,6 +203,13 @@ fn prepared<'db>(db: &'db Connection, sql: &str, values: Vec<Value>) -> Result<C
 fn said(error: rusqlite::Error) -> Error<String> {
     let code = error.sqlite_error_code().map_or_else(|| "SqliteError".to_owned(), |code| format!("{code:?}"));
     Error::new(code, error.to_string())
+}
+
+fn refused(error: tilee_storage::Error) -> Error<String> {
+    match error {
+        tilee_storage::Error::Database(error) => said(error),
+        error => Error::new("Refused".to_owned(), error.to_string()),
+    }
 }
 
 fn told(error: Error) -> Error<String> {

@@ -17,8 +17,16 @@ export class Database {
   readonly #sqlite: NativeSqlite;
 
   /** Makes the file when there is none, unless it is only to be read. */
-  constructor(file: string, options: { readOnly?: boolean } = {}) {
-    this.#sqlite = new native.Sqlite(file, options.readOnly ?? false);
+  constructor(file: string | NativeSqlite, options: { readOnly?: boolean } = {}) {
+    this.#sqlite = typeof file === 'string' ? new native.Sqlite(file, options.readOnly ?? false) : file;
+  }
+
+  /**
+   * What hub.sqlite says to a question of crates/storage/src/directory, asked at `now`: at once, and
+   * within the transaction that is going on. Only on the connection of openHubDb (accounts.ts).
+   */
+  ask<T>(question: object, now: number): T {
+    return JSON.parse(this.#sqlite.ask(now, JSON.stringify(question))) as T;
   }
 
   /** A statement's text is read when it runs: one that is wrong throws then. It needs a value for each `?`. */

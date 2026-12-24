@@ -454,31 +454,26 @@ export function authMiddleware(ctx: HubContext, apiError: ErrorFn): MiddlewareHa
       } else {
         // While an account that is being deleted waits for its `logout` triggers, its runner may answer
         // them and nothing else.
-        const leaving = (): { user: string; firstUse: boolean } | null => {
-          if (!match || c.req.method !== 'POST' || !TRIGGER_RESULT_PATH.test(c.req.path)) return null;
-          const user = server.accounts.leavingTokenUser(token);
-          return user ? { user, firstUse: false } : null;
-        };
-        const found = match ? (server.accounts.tokenLookup(token) ?? leaving()) : null;
+        const answering = c.req.method === 'POST' && TRIGGER_RESULT_PATH.test(c.req.path);
+        const found = match ? server.accounts.tokenAccount(token, answering) : null;
         if (!found) return apiError(c, 401, 'invalid_token', 'the workspace token is not valid (it may have been replaced or revoked)');
-        const tokenUser = found.user;
-        user = tokenUser;
+        const { account } = found;
+        user = account;
         auth = 'token';
-        c.set('tokenHash', hashSecret(token));
+        const tokenHash = hashSecret(token);
+        c.set('tokenHash', tokenHash);
         server.runnersSeen.touch(user);
-        // The first use of a token the person made is told to the person, once, by whichever request
-        // noted it.
-        if (found.firstUse && server.accounts.noteFirstUse(tokenUser, hashSecret(token))) server.pairing.firstUse(tokenUser);
-        still = () => server.accounts.tokenUser(token) === tokenUser;
+        if (found.firstUse) server.pairing.firstUse(user);
+        still = () => server.accounts.holdsToken(account, tokenHash);
       }
     } else {
       const sessionId = getCookie(c, sessionCookieName(config));
       const session = sessionId ? server.accounts.session(sessionId) : null;
       if (session && sessionId) {
-        actor = session.user.id;
+        actor = session.person.id;
         // Every request of a session that acts for a page account behaves as if that account were signed
         // in; the store checks on every request that the user still manages it.
-        user = session.actingAs?.id ?? session.user.id;
+        user = session.actingAs?.id ?? session.person.id;
         auth = 'session';
         if (session.renewed) setSessionCookie(c, config, sessionId);
         const hash = hashSecret(sessionId);
@@ -629,7 +624,7 @@ export function clearSessionCookie(c: Context, config: HubConfig): void {
 export function sessionUser(ctx: HubContext, c: Context): { user: string; actor: string } | null {
   const id = getCookie(c, sessionCookieName(ctx.config));
   const session = id && ctx.server ? ctx.server.accounts.session(id) : null;
-  return session ? { user: session.actingAs?.id ?? session.user.id, actor: session.user.id } : null;
+  return session ? { user: session.actingAs?.id ?? session.person.id, actor: session.person.id } : null;
 }
 
 /** The session id the request sent under the name that fits the hub's origin, if any. */

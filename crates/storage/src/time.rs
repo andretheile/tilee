@@ -2,7 +2,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use rusqlite::ToSql;
-use rusqlite::types::{Assign, FromSql, FromSqlResult, ValueRef};
+use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ValueRef};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
 /// A moment, in milliseconds since 1970: a number in a file, and in JSON as JavaScript writes a date,
@@ -99,6 +99,22 @@ impl ToSql for Time {
 impl FromSql for Time {
     fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
         i64::column_result(value).map(Self)
+    }
+}
+
+/// A moment in a file that has it as text, which sorts as moments do.
+#[derive(Clone, Copy, Debug)]
+pub struct Text(pub Time);
+
+impl ToSql for Text {
+    fn to_sql(&self, to: Assign<'_>) -> rusqlite::Result<()> {
+        self.0.to_string().to_sql(to)
+    }
+}
+
+impl FromSql for Text {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        value.as_str()?.parse().map(Self).map_err(|error: NoTime| FromSqlError::Other(Box::new(error)))
     }
 }
 

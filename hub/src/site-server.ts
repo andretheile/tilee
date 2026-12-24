@@ -31,7 +31,7 @@ import type { HubConfig } from './config.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { handed } from './http.ts';
 import { RateLimiter } from './limiter.ts';
-import { VIA_PAGE, type Visitor } from './sharing.ts';
+import type { Visitor } from './sharing.ts';
 import { BOARD_VIEWS, SITE_FRAME_SANDBOX, SITE_PAGE_SANDBOX, type BoardView, type Problem, type SiteInfo, type WidgetManifest } from './shared/types.ts';
 import { SiteHosts, type SiteHost } from './site-hosts.ts';
 import { SITE_NAME_PATTERN, sitePathProblem } from '@tilee/rules/sites';
@@ -163,7 +163,7 @@ async function publicSite(ctx: HubContext, owner: string, name: string): Promise
   const published = await server.snapshots.get(owner, 'published');
   const anyone: Visitor = { kind: 'anonymous' };
   const shown = Object.entries(published?.snapshot.widgets ?? {}).some(
-    ([widget, w]) => w.manifest.kind === 'site' && w.manifest.site === name && server.sharing.admission(anyone, owner, widget)?.via.includes(VIA_PAGE),
+    ([widget, w]) => w.manifest.kind === 'site' && w.manifest.site === name && server.sharing.admission(anyone, owner, widget)?.via.includes('page'),
   );
   return shown ? server.sites.store.get(owner, 'published', name) : null;
 }

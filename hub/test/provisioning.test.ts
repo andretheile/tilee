@@ -139,7 +139,7 @@ function rows(sql: string, ...params: (string | number | null)[]): any[] {
 
 const jobsOf = (handle: string): JobRow[] => rows('SELECT * FROM workspace_jobs WHERE handle = ? ORDER BY created_at, rowid', handle) as JobRow[];
 const jobOf = (handle: string): JobRow => jobsOf(handle).at(-1)!;
-const tokenWorks = (token: string) => server().accounts.tokenUser(token) !== null;
+const tokenWorks = (token: string) => server().accounts.tokenAccount(token) !== null;
 
 /** Accepts an invitation with a provisioner connected; the job it got. */
 async function created(handle: string, stand: StandInProvisioner): Promise<{ cookie: string; job: StandInJob }> {
@@ -361,7 +361,7 @@ describe('the job stream', () => {
     // The job was made with the account: at the same moment.
     expect(row.created_at).toBe(server().accounts.user(idFor('pia'))!.createdAt);
     // The token is the account's workspace token, kept only as its hash, and never logged.
-    expect(server().accounts.tokenUser(job.token!)).toBe(idFor('pia'));
+    expect(server().accounts.tokenAccount(job.token!)).toMatchObject({ account: idFor('pia') });
     expect(JSON.stringify(rows('SELECT * FROM workspace_jobs'))).not.toContain(job.token);
     expect(JSON.stringify(rows('SELECT * FROM workspace_tokens'))).not.toContain(job.token);
     expect(world.log.join('\n')).not.toContain(job.token);
@@ -896,7 +896,7 @@ describe('several machines', () => {
     expect((await ask('agents', 'pia')).out).toEqual(['reported never']);
     const token = await ask('workspace-token', 'pia');
     expect(token.code).toBe(0);
-    expect(server().accounts.tokenUser(token.out[0]!)).toBe(idFor('pia'));
+    expect(server().accounts.tokenAccount(token.out[0]!)).toMatchObject({ account: idFor('pia') });
     for (const command of ['workspace-token', 'busy', 'hold', 'revoke-token']) {
       expect(await ask(command, 'quinn'), command).toEqual({ code: 1, out: [], err: ['the hub had no workspace of "quinn" made on this machine'] });
     }

@@ -84,8 +84,8 @@ describe('admin CLI', () => {
     expect(first.err).toMatch(/only this once/);
     const second = admin('workspace-token', 'alice');
     withAccounts((a) => {
-      expect(a.tokenUser(first.out[0]!)).toBeNull();
-      expect(a.tokenUser(second.out[0]!)).toBe(idFor('alice'));
+      expect(a.tokenAccount(first.out[0]!)).toBeNull();
+      expect(a.tokenAccount(second.out[0]!)).toMatchObject({ account: idFor('alice') });
     });
     expect(admin('workspace-token', 'nobody').code).toBe(1);
     expect(admin('workspace-token').code).toBe(2);
@@ -97,7 +97,7 @@ describe('admin CLI', () => {
     const revoked = admin('revoke-token', 'Alice');
     expect(revoked).toMatchObject({ code: 0, out: [] });
     expect(revoked.err).toMatch(/Revoked the workspace token of "alice"/);
-    withAccounts((a) => expect(a.tokenUser(token)).toBeNull());
+    withAccounts((a) => expect(a.tokenAccount(token)).toBeNull());
     expect(admin('users').out[1]).toMatch(/^alice\s+Alice\s+no\s/);
 
     const again = admin('revoke-token', 'alice');

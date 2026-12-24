@@ -566,13 +566,13 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
     const found = server.sharing.publicLinkByHash(fields.h);
     const link = found && !server.accounts.suspended(found.owner) ? found : null;
     const published = link ? await server.snapshots.get(link.owner, 'published') : null;
-    const html = link ? published?.html.get(link.widget) : undefined;
-    const shown = link ? published?.snapshot.widgets[link.widget] : undefined;
+    const html = link ? published?.html.get(link.tile) : undefined;
+    const shown = link ? published?.snapshot.widgets[link.tile] : undefined;
     if (!link || !published || !shown || !hasOwnPage(shown.manifest) || html === undefined) {
       return notFound(c);
     }
-    const pictures = server.givenFiles.sealWidgetPictures(link.owner, link.widget, server.sealer, config.widgetOrigin, { kind: 'public', linkHash: fields.h });
-    return serve(c, html, link.widget, themeWithoutBackground(published.snapshot.theme), link.owner, `published:${published.digest}`, pictures);
+    const pictures = server.givenFiles.sealWidgetPictures(link.owner, link.tile, server.sealer, config.widgetOrigin, { kind: 'public', linkHash: fields.h });
+    return serve(c, html, link.tile, themeWithoutBackground(published.snapshot.theme), link.owner, `published:${published.digest}`, pictures);
   });
 
   // Files and pictures handed from a workspace to its person: only
@@ -696,7 +696,7 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
       } else if (access === 'p') {
         if (!fields.h) return refuse(403, 'This picture address is not valid.');
         const link = server.sharing.publicLinkByHash(fields.h);
-        if (!link || link.owner !== owner || link.widget !== widget) return refuse(404, 'Picture not found.');
+        if (!link || link.owner !== owner || link.tile !== widget) return refuse(404, 'Picture not found.');
         const info = (await server.snapshots.get(owner, 'published'))?.snapshot.widgets[widget];
         if (!info || !hasOwnPage(info.manifest)) return refuse(404, 'Picture not found.');
       } else {

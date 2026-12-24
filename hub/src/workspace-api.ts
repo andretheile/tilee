@@ -409,7 +409,7 @@ export function registerWorkspaceRoutes(app: Hono<Env>, ctx: HubContext): void {
         const atConnect = isProtected(server, own);
         const check = setInterval(() => {
           // Also while its account, being deleted, waits for its `logout` answers.
-          if (!server.accounts.holdsStream(user, tokenHash)) close();
+          if (!server.accounts.holdsToken(user, tokenHash, true)) close();
           if (!server.secretReports.untold(own, atConnect)) return;
           bus.publish(user, { event: 'secrets', data: {} });
           bus.publish(user, { event: 'agents', data: {} });

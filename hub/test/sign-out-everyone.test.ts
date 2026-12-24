@@ -53,7 +53,7 @@ describe('sign-out-everyone', () => {
     expect(server.connectors.lookup(connector.token)).toBeNull();
     expect(server.connectors.byName(idFor('bob'), 'home')).not.toBeNull();
     // The runner's token stays, and so do the accounts.
-    expect(server.accounts.tokenLookup(workspace)).toMatchObject({ user: idFor('alice') });
+    expect(server.accounts.tokenAccount(workspace)).toMatchObject({ account: idFor('alice') });
     expect(server.accounts.suspended(idFor('alice'))).toBe(false);
     // A new session works at once.
     w.session('alice');

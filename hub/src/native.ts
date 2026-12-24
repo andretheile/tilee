@@ -26,6 +26,8 @@ export type SqlValue = null | number | string | Uint8Array;
 
 /** A SQLite file that is asked in SQL (crates/node/src/sqlite.rs): it answers at once, and sqlite-db.ts is what the hub calls. */
 export interface NativeSqlite {
+  /** What hub.sqlite says to a question of crates/storage/src/directory; both are JSON. */
+  ask(now: number, question: string): string;
   exec(sql: string): void;
   run(sql: string, values: SqlValue[]): { changes: number; lastInsertRowid: number };
   get(sql: string, values: SqlValue[]): Record<string, SqlValue> | undefined;
@@ -43,7 +45,11 @@ export interface Native {
   bringTables(file: string, of: Kept): void;
   /** The oldest version of such a file that is read, and this hub's. */
   tableVersions(of: Kept): { oldest: number; newest: number };
-  Sqlite: new (file: string, readOnly: boolean) => NativeSqlite;
+  Sqlite: {
+    new (file: string, readOnly: boolean): NativeSqlite;
+    /** The `hub.sqlite` of a data folder, made or brought to this hub's version; `settings` are JSON. */
+    hub(dataDir: string, settings: string): NativeSqlite;
+  };
   /** Until it is closed, a store keeps the process from ending. */
   Store: new (dataDir: string, options: string, answered: Answered) => NativeStore;
   Views: new (dataDir: string) => NativeViews;

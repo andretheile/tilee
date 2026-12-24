@@ -172,9 +172,9 @@ describe('the shell\'s policy', () => {
       const made = sharing.createList(idFor('list'), widget);
       if (!made.ok) throw new Error('no list');
       sharing.addMember(idFor('list'), made.list.id, idFor('carol'));
-      sharing.setAudience(idFor('list'), widget, [{ id: made.list.id, access: 'view' }], false);
+      sharing.setAudience(idFor('list'), widget, [{ id: made.list.id, access: 'view' }], null);
       for (const owner of ['everyone', 'other', 'none', 'suspended']) sharing.setAudience(idFor(owner), widget, [], 'view');
-      sharing.setAudience(idFor('site'), widget, [], false, true);
+      sharing.setAudience(idFor('site'), widget, [], null, true);
     }
     await world.api('PUT', '/api/me/page', { as: 'site', body: { enabled: true } });
     server.accounts.setSuspended(idFor('suspended'), true);

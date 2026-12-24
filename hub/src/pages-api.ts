@@ -94,7 +94,7 @@ export function pageVisitor(server: ServerParts, signedIn: string, owner: string
   const views: PageView[] = [
     { id: 'public', label: 'Anyone' },
     { id: 'signed-in', label: 'Anyone signed in here' },
-    ...server.sharing.ownedLists(owner).map((list) => ({ id: `list:${list.id}`, label: list.name })),
+    ...server.sharing.lists(owner).owned.map((list) => ({ id: `list:${list.id}`, label: list.name })),
   ];
   return { visitor, viewer: { kind: 'owner', as: view, views } };
 }

@@ -1,0 +1,75 @@
+//! What the directory says of the accounts, asked in a data folder of its own.
+
+mod pages;
+mod sharing;
+mod sign_in;
+
+use std::sync::mpsc;
+
+use rusqlite::{Connection, params};
+use serde_json::Value;
+use tempfile::TempDir;
+use tilee_storage::{Directory, Everyone, Result, Settings, Time};
+
+const NOW: Time = Time(1_798_099_200_000);
+
+/// A server with some people. `db` is what another process does with the file.
+pub struct Server {
+    pub dir: TempDir,
+    pub directory: Directory,
+    pub db: Connection,
+}
+
+impl Server {
+    /// With the persons Anna (1) and Berta (2), and Anna's page account, the choir (3).
+    pub fn with_people() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let directory = Directory::open(dir.path(), Settings { pages: true }).unwrap();
+        let db = Connection::open(dir.path().join("hub.sqlite")).unwrap();
+        let server = Self { dir, directory, db };
+        for (id, handle, name, kind) in [("1", "anna", "Anna", "person"), ("2", "berta", "Berta", "person"), ("3", "choir", "The choir", "page")] {
+            server.does(
+                "INSERT INTO users (id, handle, name, password, created_at, kind, workspace_mode) VALUES (?, ?, ?, '', '2026-12-01T00:00:00.000Z', ?, 'hub')",
+                &[id, handle, name, kind],
+            );
+        }
+        server.manages("1", "3");
+        server
+    }
+
+    pub fn does(&self, sql: &str, values: &[&str]) {
+        self.db.execute(sql, rusqlite::params_from_iter(values)).unwrap();
+    }
+
+    pub fn manages(&self, person: &str, page: &str) {
+        self.does("INSERT INTO page_managers (account_id, manager_id, added_at) VALUES (?, ?, '2026-12-01T00:00:00.000Z')", &[page, person]);
+    }
+
+    pub fn suspend(&self, account: &str) {
+        self.does("UPDATE users SET suspended_at = '2026-12-24T00:00:00.000Z' WHERE id = ?", &[account]);
+    }
+
+    /// The account is being deleted, and this was the last thing done.
+    pub fn delete(&self, account: &str, step: &str) {
+        self.does("DELETE FROM account_deletions WHERE user_id = ?", &[account]);
+        let sql = "INSERT INTO account_deletions (user_id, handle, kind, workspace, by_whom, started_at, step, step_at) SELECT id, handle, kind, workspace_mode, 'person', '', ?, '' FROM users WHERE id = ?";
+        self.does(sql, &[step, account]);
+    }
+
+    pub fn gives_token(&self, account: &str, token: &str, own: bool) {
+        let sql = "INSERT INTO workspace_tokens (user_id, hash, created_at, own) VALUES (?1, ?2, '', ?3) ON CONFLICT DO UPDATE SET hash = ?2, own = ?3, first_used_at = NULL";
+        self.db.execute(sql, params![account, token, own]).unwrap();
+    }
+
+    pub fn with<T: Send + 'static>(&self, now: Time, work: impl FnOnce(&Everyone<'_>) -> Result<T> + Send + 'static) -> Result<T> {
+        let (done, answer) = mpsc::channel();
+        self.directory.with(now, work, move |answer| done.send(answer).unwrap());
+        answer.recv().unwrap()
+    }
+
+    pub fn ask(&self, now: Time, question: &Value) -> Value {
+        let (done, answer) = mpsc::channel();
+        self.directory.ask(now, question.to_string(), move |answer| done.send(answer).unwrap());
+        serde_json::from_str(&answer.recv().unwrap().unwrap()).unwrap()
+    }
+}

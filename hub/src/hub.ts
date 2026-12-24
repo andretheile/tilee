@@ -614,13 +614,13 @@ function createServerParts(config: HubConfig, db: Database, bus: EventBus, optio
     pictures: new PictureLane({ program: config.pictureProgram, log: options.log ?? ((line) => console.error(line)) }),
     signer: new UrlSigner(secret),
     // Whether pages exist is read on every check, so that "off" means off everywhere.
-    sharing: new SharingStore(db, Date.now, () => config.pages),
+    sharing: new SharingStore(db),
     // A yes that ends leaves no name on the tile's data.
     people: new PeopleStore(db, { yesEnded: (owner, widget, persons) => unasked('data.forget-writers', store.forgetWriters(owner, widget, persons)) }),
     sealer: new Sealer(secret),
     publicBus: new EventBus<PublicEvent>(),
     publicClients: new OpenCounts(),
-    pages: new PageStore(db, Date.now, () => config.pages),
+    pages: new PageStore(db),
     pageBus: new EventBus<PageSignal>(),
     pageClients: new OpenCounts(),
     maxPageAccounts: config.maxPageAccounts,
@@ -1043,7 +1043,7 @@ interface ViteLike {
 }
 
 export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
-  const db = config.mode === 'server' ? openHubDb(config.dataDir) : null;
+  const db = config.mode === 'server' ? openHubDb(config.dataDir, { pages: config.pages }) : null;
   // Inside the hub a line names an account by its id; whoever reads the log knows it by its handle.
   const write = given.log ?? ((line: string) => console.error(line));
   const options: HubOptions = { ...given, log: db ? (line) => write(withHandles(db, line)) : write };

@@ -4,7 +4,6 @@
 // every multi-step change runs in an IMMEDIATE transaction. The tables are in crates/storage/src/directory/.
 
 import { createHmac, randomBytes } from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 import { HANDLE_PATTERN, isAccountNumber } from '@tilee/rules/addresses';
 import { isAccountId, newAccountId } from './account-ids.ts';
@@ -59,14 +58,12 @@ export function hubDbPath(dataDir: string): string {
   return path.join(dataDir, 'hub.sqlite');
 }
 
-/** The database, made or brought to this hub's version; one that this hub does not read is refused, and stays as it is. */
-export function openHubDb(dataDir: string): Database {
-  fs.mkdirSync(dataDir, { recursive: true });
-  native.bringTables(hubDbPath(dataDir), 'hub');
-  const db = new Database(hubDbPath(dataDir));
-  // secure_delete: what is deleted is overwritten in its page, such as a mail that waited.
-  db.exec('PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA secure_delete = FAST;');
-  return db;
+/**
+ * The database, made or brought to this hub's version; one that this hub does not read is refused, and
+ * stays as it is. `pages`: whether this server has pages (PAGES), without which no tile is shown on one.
+ */
+export function openHubDb(dataDir: string, settings: { pages: boolean } = { pages: false }): Database {
+  return new Database(native.Sqlite.hub(dataDir, JSON.stringify(settings)));
 }
 
 /** A person signs in; a page account stands for a thing and never signs in. */
@@ -99,14 +96,6 @@ export interface UserRecord {
   createdAt: string;
   kind: AccountKind;
   workspaceMode: UserWorkspaceMode;
-}
-
-/** A session, and the page account it acts for, if any. */
-interface SessionRecord {
-  user: UserRecord;
-  /** The page account this session acts for, while its user still manages it. */
-  actingAs: UserRecord | null;
-  renewed: boolean;
 }
 
 type PageAccountResult =
@@ -1276,50 +1265,20 @@ export class AccountStore {
 
   // --- sessions ----------------------------------------------------------------------------
 
+  /** Signs a person in; not a page account, whose managers act for it, nor one that is suspended. */
   createSession(userId: string): string {
-    // A page account never signs in: its managers act for it. Nor does a
-    // suspended account.
-    if (!this.person(userId) || this.suspended(userId)) throw new Error(`"${userId}" cannot sign in`);
-    const id = randomSecret();
-    const now = this.#iso();
-    this.#db.prepare('INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES (?, ?, ?, ?)').run(hashSecret(id), userId, now, now);
-    return id;
+    const session = randomSecret();
+    if (!this.#signIn<boolean>({ start: { person: userId, session: hashSecret(session) } })) throw new Error(`"${userId}" cannot sign in`);
+    return session;
   }
 
   /**
-   * The user of a session that was used in the last 30 days. Records the use (at most hourly);
-   * `renewed` tells the caller to send the cookie again so the browser keeps it as long.
+   * Whom a session signs in that was used in the last 30 days, and which page account it acts for, while
+   * the person manages that. Records the use (at most hourly); `renewed` tells the caller to send the
+   * cookie again so the browser keeps it as long.
    */
-  session(id: string): SessionRecord | null {
-    if (!id || id.length > 128) return null;
-    const hash = hashSecret(id);
-    const row = this.#db
-      .prepare(
-        `SELECT u.id, u.handle, u.name, u.created_at, u.kind, u.workspace_mode, u.suspended_at, s.last_used_at, s.acting_as,
-           EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id = u.id) AS deleting
-         FROM sessions s JOIN users u ON u.id = s.user_id
-         WHERE s.hash = ?`,
-      )
-      .get(hash) as (Omit<UserRow, 'password'> & { suspended_at: string | null; last_used_at: string; acting_as: string | null; deleting: number }) | undefined;
-    // A session of a page account cannot exist; if one did, it would count for nothing. Nor does one of
-    // a suspended account, which suspending ended already, or of one
-    // that is being deleted, whose mark ended them.
-    if (!row || row.kind !== 'person' || row.suspended_at !== null || row.deleting === 1) return null;
-    const lastUsed = Date.parse(row.last_used_at);
-    const now = this.#now();
-    if (!(lastUsed + SESSION_TTL_MS > now)) {
-      this.#db.prepare('DELETE FROM sessions WHERE hash = ?').run(hash);
-      return null;
-    }
-    const renewed = now - lastUsed >= SESSION_TOUCH_MS;
-    if (renewed) this.#db.prepare('UPDATE sessions SET last_used_at = ? WHERE hash = ?').run(this.#iso(), hash);
-    // Acting for a page account lasts only while the user manages it: checked on every request.
-    let actingAs: UserRecord | null = null;
-    if (row.acting_as !== null) {
-      actingAs = this.manages(row.id, row.acting_as) && !this.suspended(row.acting_as) ? this.user(row.acting_as) : null;
-      if (!actingAs) this.#db.prepare('UPDATE sessions SET acting_as = NULL WHERE hash = ?').run(hash);
-    }
-    return { user: userRecord(row), actingAs, renewed };
+  session(id: string): { person: UserRecord; actingAs: UserRecord | null; renewed: boolean } | null {
+    return this.#signIn({ signedIn: { session: hashSecret(id) } });
   }
 
   /**
@@ -1329,21 +1288,21 @@ export class AccountStore {
    * and every write asks it again at the moment it writes.
    */
   sessionActs(hash: string): { person: string; account: string } | null {
-    const row = this.#db
-      .prepare(
-        `SELECT u.id, u.kind, u.suspended_at, s.last_used_at, s.acting_as, EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id = u.id) AS deleting
-         FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ?`,
-      )
-      .get(hash) as { id: string; kind: string; suspended_at: string | null; last_used_at: string; acting_as: string | null; deleting: number } | undefined;
-    if (!row || row.kind !== 'person' || row.suspended_at !== null || row.deleting === 1) return null;
-    if (!(Date.parse(row.last_used_at) + SESSION_TTL_MS > this.#now())) return null;
-    const account = row.acting_as !== null && this.manages(row.id, row.acting_as) && !this.suspended(row.acting_as) ? row.acting_as : row.id;
-    return { person: row.id, account };
+    return this.#signIn({ acts: { session: hash } });
   }
 
   /** Makes the session act for `account` (a page account the user manages), or for the user again. */
   setActingAs(sessionId: string, account: string | null): void {
-    this.#db.prepare('UPDATE sessions SET acting_as = ? WHERE hash = ?').run(account, hashSecret(sessionId));
+    this.#signIn({ actAs: { session: hashSecret(sessionId), account } });
+  }
+
+  deleteSession(id: string): void {
+    this.#signIn({ end: { session: hashSecret(id) } });
+  }
+
+  /** Asks who a request comes from: crates/storage/src/directory/sign_in.rs. */
+  #signIn<T>(question: object | 'forgetEnded'): T {
+    return this.#db.ask<T>({ signIn: question }, this.#now());
   }
 
   // --- page accounts -------------------------------------------------
@@ -1505,17 +1464,13 @@ export class AccountStore {
     this.#db.prepare('UPDATE users SET name = ? WHERE id = ?').run(name, id);
   }
 
-  deleteSession(id: string): void {
-    this.#db.prepare('DELETE FROM sessions WHERE hash = ?').run(hashSecret(id));
-  }
-
   /**
    * Forgets expired sessions and reset codes, and invitations that ended more than 90 days ago: an
    * invitation that ran out stays listed for its administrators until then.
    */
   prune(): void {
     const now = this.#iso();
-    this.#db.prepare('DELETE FROM sessions WHERE last_used_at <= ?').run(new Date(this.#now() - SESSION_TTL_MS).toISOString());
+    this.#signIn('forgetEnded');
     this.pruneInvitations();
     this.#db.prepare('DELETE FROM password_resets WHERE expires_at <= ? OR used_at IS NOT NULL').run(now);
     // A retired handle is free again after 12 months.
@@ -1603,14 +1558,6 @@ export class AccountStore {
   }
 
   /**
-   * The first use of a token the person made, noted once. True only for the one
-   * request that noted it, across processes: that request tells the person.
-   */
-  noteFirstUse(userId: string, tokenHash: string): boolean {
-    return this.#db.prepare('UPDATE workspace_tokens SET first_used_at = ? WHERE user_id = ? AND hash = ? AND own = 1 AND first_used_at IS NULL').run(this.#iso(), userId, tokenHash).changes > 0;
-  }
-
-  /**
    * Revokes the user's workspace token without creating a new one. Returns false when the user had
    * none. A connected runner notices within seconds (see TOKEN_CHECK_MS).
    */
@@ -1629,27 +1576,18 @@ export class AccountStore {
   }
 
   /**
-   * True while `tokenHash` is the user's current workspace token, for runners that stay connected; false
-   * while the account is suspended.
+   * The account whose workspace has this token; null while it is suspended. `firstUse` is true once for a
+   * token that the person made, for the one request that uses it first, which tells the person.
+   * `answering`: also a workspace that may only answer now, at the first step of the account's deletion,
+   * while that is marked or sends its `logout` triggers.
    */
-  hasWorkspaceToken(userId: string, tokenHash: string): boolean {
-    return Boolean(
-      this.#db.prepare(`SELECT 1 FROM workspace_tokens t JOIN users u ON u.id = t.user_id WHERE t.user_id = ? AND t.hash = ? AND ${notSuspended('u')}`).get(userId, tokenHash),
-    );
+  tokenAccount(token: string, answering = false): { account: string; firstUse: boolean } | null {
+    return TOKEN_PATTERN.test(token) ? this.#signIn({ token: { token: hashSecret(token), answering } }) : null;
   }
 
-  /** The user a workspace token acts for, or null; null too while that account is suspended. */
-  tokenUser(token: string): string | null {
-    return this.tokenLookup(token)?.user ?? null;
-  }
-
-  /** The user a workspace token acts for, and whether it is the person's own token not used before. */
-  tokenLookup(token: string): { user: string; firstUse: boolean } | null {
-    if (!TOKEN_PATTERN.test(token)) return null;
-    const row = this.#db
-      .prepare(`SELECT t.user_id, t.own, t.first_used_at FROM workspace_tokens t JOIN users u ON u.id = t.user_id WHERE t.hash = ? AND ${notSuspended('u')}`)
-      .get(hashSecret(token)) as { user_id: string; own: number; first_used_at: string | null } | undefined;
-    return row ? { user: row.user_id, firstUse: row.own === 1 && row.first_used_at === null } : null;
+  /** Whether `tokenHash` still is the account's workspace token, for runners that stay connected; `answering` as for tokenAccount. */
+  holdsToken(user: string, tokenHash: string, answering = false): boolean {
+    return this.#signIn({ holds: { account: user, token: tokenHash, answering } });
   }
 
   // --- suspension -------------------------------------------
@@ -1842,35 +1780,6 @@ export class AccountStore {
   /** The deletion is done: the mark goes (its retired handle stays); only by the lease's owner, after `mailed`. */
   endDeletion(user: string, owner: string): boolean {
     return secureDelete(this.#db, () => this.#db.prepare("DELETE FROM account_deletions WHERE user_id = ? AND step = 'mailed' AND lease_owner = ?").run(user, owner).changes > 0);
-  }
-
-  /**
-   * The deletion's first step: while the deletion is marked or sends its `logout` triggers, the runner that
-   * was connected keeps its stream and may answer them (auth.ts), and nothing else; the account is not
-   * one the administrator suspended, whose runner was refused already. The user, or null.
-   */
-  leavingTokenUser(token: string): string | null {
-    if (!TOKEN_PATTERN.test(token)) return null;
-    const row = this.#db
-      .prepare(
-        `SELECT t.user_id FROM workspace_tokens t JOIN users u ON u.id = t.user_id JOIN account_deletions d ON d.user_id = u.id
-         WHERE t.hash = ? AND u.suspended_at IS NULL AND d.step IN ('marked', 'logout')`,
-      )
-      .get(hashSecret(token)) as { user_id: string } | undefined;
-    return row?.user_id ?? null;
-  }
-
-  /** hasWorkspaceToken, or the stream of a runner that may still answer the deletion's `logout` triggers. */
-  holdsStream(userId: string, tokenHash: string): boolean {
-    if (this.hasWorkspaceToken(userId, tokenHash)) return true;
-    return Boolean(
-      this.#db
-        .prepare(
-          `SELECT 1 FROM workspace_tokens t JOIN users u ON u.id = t.user_id JOIN account_deletions d ON d.user_id = u.id
-           WHERE t.user_id = ? AND t.hash = ? AND u.suspended_at IS NULL AND d.step IN ('marked', 'logout')`,
-        )
-        .get(userId, tokenHash),
-    );
   }
 
   /**

@@ -37,6 +37,8 @@ A call that only computes may answer at once. Whatever opens a file or may take 
 
 **Every database file is opened by the addon's SQLite.** Node carries one of its own, and two of them in one process undo each other's file locks. So the hub never uses `node:sqlite`, and neither do its tests: what is asked in SQL from TypeScript goes through `Database` in `hub/src/sqlite-db.ts`, which is for what is in `hub.sqlite` still, and answers on the main thread.
 
+What that file says of the accounts, such as who is signed in and who may see a shared tile, is asked in Rust (`Directory` and `Everyone` in `crates/storage/src/directory/`), by every part of the server alike. A service in Rust has the file open on a thread of its own and awaits the answers. The hub's TypeScript asks on its main thread and has the answer at once (`Database.ask()`): each question reads a few rows by an index, and so nothing comes between a check of a right and the act that it allows.
+
 ## Before you propose a change
 
 ```sh

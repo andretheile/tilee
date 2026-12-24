@@ -257,7 +257,7 @@ export function registerQueryRoutes(app: Hono<Env>, ctx: HubContext): void {
     const gone = () => apiError(c, 404, 'not_found', 'this link does not work: it may have been revoked');
     const target = await publicTarget(server, token);
     if (!target) return gone();
-    const { owner, widget, hash } = target.link;
+    const { owner, tile: widget, hash } = target.link;
     const name = c.req.param('query') ?? '';
     const { spec, report } = await visitorQuery(owner, widget, name);
     if (!spec) return unknownQuery(c, name);
@@ -266,7 +266,7 @@ export function registerQueryRoutes(app: Hono<Env>, ctx: HubContext): void {
     return ask(c, { owner, widget, query: name, spec, asker: 'stranger', scope: errorScope(owner, 'published') }, raw, () => {
       const now = server.sharing.publicLink(token);
       const shown = server.snapshots.current(owner, 'published')?.snapshot.widgets[widget];
-      return now && now.hash === hash && now.owner === owner && now.widget === widget && shown ? null : gone();
+      return now && now.hash === hash && now.owner === owner && now.tile === widget && shown ? null : gone();
     }, report);
   });
 

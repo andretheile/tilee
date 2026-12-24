@@ -345,7 +345,7 @@ describe('signing in', { timeout: 90_000 }, () => {
     accounts.acceptInvite(code, { handle: 'frank', name: 'Frank', password: 'x' });
     const id = accounts.createSession(idFor('frank'));
     now += 20 * 24 * 3600_000;
-    expect(accounts.session(id)).toMatchObject({ user: { id: idFor('frank') }, renewed: true });
+    expect(accounts.session(id)).toMatchObject({ person: { id: idFor('frank') }, renewed: true });
     now += 20 * 24 * 3600_000;
     expect(accounts.session(id)?.renewed).toBe(true);
     now += SESSION_TTL_MS + 1000;
