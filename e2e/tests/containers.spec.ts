@@ -59,19 +59,6 @@ const HUB_DATA = `${P}-hub-data`;
 const HUB_NET = `${P}-hub-net`;
 /** The code the stand-in `claude` expects after its sign-in; a made-up value. */
 const FAKE_CODE = 'fake-code#fake-state';
-/**
- * Run with `node -e` inside the hub's container, the handle its argument: deletes the account's
- * onboarding record from the hub's database (support/server.ts, skipFirstVisit), and never makes
- * a database that is not there.
- */
-const SKIP_FIRST_VISIT = [
-  "const fs = require('node:fs');",
-  "const { DatabaseSync } = require('node:sqlite');",
-  "const file = '/data/hub.sqlite';",
-  "if (!fs.existsSync(file)) throw new Error(file + ' is missing');",
-  'const db = new DatabaseSync(file);',
-  "try { db.exec('PRAGMA busy_timeout = 5000'); db.prepare('DELETE FROM onboarding WHERE user_id = (SELECT id FROM users WHERE handle = ?)').run(process.argv[1]); } finally { db.close(); }",
-].join('\n');
 
 const made = newMade();
 const contexts: BrowserContext[] = [];
@@ -370,16 +357,11 @@ test.beforeAll(async () => {
 
   // The hub as compose.yaml runs it, on ports of its own for this test's browser.
   const at = await startHub(made, { name: HUB, network: HUB_NET, data: HUB_DATA, image: IMAGE.hub });
-  // With no users yet, its start lines name the invite command as it works for this image: inside the
-  // container, which compose.yaml names board-hub (this test's container has a name of its own).
-  await until('the start lines', () => logs(HUB).includes('No users yet: create an invite with "docker exec board-hub node hub/dist/admin.js invite"'), 10_000);
+  // With no accounts yet, its start lines name the command that makes an invitation.
+  await until('the start lines', () => logs(HUB).includes('Accounts   none yet: "tilee-hub admin invite" makes an invitation'), 10_000);
   server = hubInContainer(HUB, at, {
     output: () => logsToKeep(HUB),
-    // An account without an onboarding record (createAccount makes one): it goes from the hub's
-    // own database, inside its container, as the hub's user, with the image's Node.
-    skipFirstVisit: (handle: string) => {
-      must(['exec', HUB, 'node', '--disable-warning=ExperimentalWarning', '-e', SKIP_FIRST_VISIT, handle]);
-    },
+    workspace: IMAGE.ws,
   });
 });
 

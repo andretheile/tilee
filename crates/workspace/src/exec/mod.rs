@@ -19,17 +19,22 @@ mod service;
 mod shell;
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
+use nix::unistd::getuid;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::value::RawValue;
 
 pub(crate) use client::pipe;
 pub(crate) use end::EndUser;
+pub(crate) use fresh::remove_own;
 pub(crate) use hold::{Become, Hold};
 pub(crate) use service::{Rules, Serve};
 pub(crate) use shell::{bridge, shell};
 
+use crate::ids::Ids;
+use crate::refusal::Result;
 use crate::wire::Bytes;
 
 /// Every service has its folder here.
@@ -125,6 +130,17 @@ pub(crate) enum Reason {
 #[derive(Debug, Serialize, Deserialize)]
 struct Pass {
     signal: String,
+}
+
+/// Empties the home of a user who keeps nothing from one program to the next, and the folders for everybody of what
+/// is theirs. None of their processes may be left.
+pub(crate) fn clear_user(home: &Path, uid: u32) -> Result<()> {
+    fresh::all_gone(fresh::clear(home, uid).home)
+}
+
+/// Ends every other process of this process's user. Answers how many are still there.
+pub(crate) fn end_user() -> usize {
+    end::every_process(Ids { user: getuid().as_raw(), keeper: None }).map_or(usize::MAX, |ended| ended.left)
 }
 
 #[cfg(test)]

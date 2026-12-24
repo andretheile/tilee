@@ -293,7 +293,7 @@ async fn import(mut order: Order) -> Result<(), Failed> {
     let not_restore = why_not_restore(&kit, &file, text, manifest.as_ref(), &account)?;
     // What lets somebody in is only believed from an archive that was opened just now.
     let with = if was_encrypted { file.with() } else { With::default() };
-    let how = How::new(account.id.as_str().into(), not_restore.is_none(), with, keep_since, now);
+    let how = How::new(&kit, account.id.as_str().into(), not_restore.is_none(), with, keep_since);
     let About { counts, told, .. } = file.read.about(with, now);
     let judged = file.read.clone();
     let (says, mut how) = kit.look_at_all(move |everyone| Ok((judged.says(everyone, &how)?, how))).await?;
