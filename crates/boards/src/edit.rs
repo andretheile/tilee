@@ -12,7 +12,7 @@ use tilee_rules::board::{Entry, NoBoard, Tile};
 use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
-use tilee_rules::snapshot::Path;
+use tilee_rules::snapshot::{Path, TILES_MAX};
 use tilee_rules::taken::File;
 use tilee_rules::theme::Theme;
 use tilee_workspaces::Trigger;
@@ -20,7 +20,7 @@ use tilee_workspaces::Trigger;
 use crate::Both;
 use crate::origins::Origin;
 use crate::texts::{Texts, TileTexts};
-use crate::upload::{TILES, too_large};
+use crate::upload::too_large;
 
 /// What is to be different on a board.
 #[derive(Clone, Debug)]
@@ -158,8 +158,8 @@ impl Plan {
     /// `kept`: the tiles whose contents are kept, also those that left. A copy is not to begin with what another held.
     pub fn take(take: Take, texts: &Both<Texts>, kept: &[String]) -> Answer<Self> {
         let Take { origin, title, name, files, place, .. } = take;
-        if texts.draft.tiles().len().max(texts.published.tiles().len()) >= TILES {
-            return Err(too_large("too_many_widgets", format!("the board already has {TILES} tiles; remove one first")));
+        if texts.draft.tiles().len().max(texts.published.tiles().len()) >= TILES_MAX {
+            return Err(too_large("too_many_widgets", format!("the board already has {TILES_MAX} tiles; remove one first")));
         }
         let is_free = |name: &TileName| !texts.draft.tiles().contains(name) && !texts.published.tiles().contains(name) && !kept.iter().any(|kept| **name == **kept);
         let tile = name.choices().find(is_free).ok_or_else(|| Refusal::conflict("name_taken", format!("there are already {} copies named \"{name}\"", name.choices().count())))?;
