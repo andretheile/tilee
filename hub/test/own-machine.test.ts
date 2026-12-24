@@ -27,7 +27,7 @@ describe('the mark of a workspace on its person\'s own computer', () => {
   it('is its runner\'s own report: protected opens secrets, Connect, the check and the rest; unprotected closes them; no administrator\'s mark is needed', async () => {
     world = await createWorld();
     world.addUser('alice');
-    server().accounts.setWorkspaceMode(idFor('alice'), 'byo');
+    server().accounts.moveWorkspace(idFor('alice'), 'byo');
     const token = world.tokenFor('alice');
     expect(server().secretReports.marked(idFor('alice'))).toBe(false);
     expect((await report(token, true)).status).toBe(200);
@@ -42,7 +42,7 @@ describe('the mark of a workspace on its person\'s own computer', () => {
   it('only a report since the newest token counts: a new token leaves nothing that the runner of an older one claimed', async () => {
     world = await createWorld();
     world.addUser('alice');
-    server().accounts.setWorkspaceMode(idFor('alice'), 'byo');
+    server().accounts.moveWorkspace(idFor('alice'), 'byo');
     expect((await report(world.tokenFor('alice'), true)).status).toBe(200);
     expect((await secrets('alice')).available).toBe(true);
     await new Promise((r) => setTimeout(r, 5));

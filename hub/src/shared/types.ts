@@ -4041,37 +4041,6 @@ export function internetFit(level: InternetLevel, levels: readonly InternetLevel
   return { kind: 'refuses', can: INTERNET_LEVELS.filter((l) => levels.includes(l)) };
 }
 
-const CANNOT_TEXT: Record<InternetLevel, string> = {
-  off: 'cannot switch its web search off',
-  search: 'cannot be kept to searching',
-  sites: 'cannot limit pages to your sites',
-  open: 'cannot open any page',
-};
-
-const WILL_TEXT: Record<InternetLevel, string> = {
-  off: 'it will have no web tools',
-  search: 'it will search only',
-  sites: 'it will search and open pages on your sites only',
-  open: 'it will open any page',
-};
-
-const quoteList = (levels: readonly InternetLevel[]) =>
-  levels.length === 1 ? `“${levels[0]}”` : `${levels.slice(0, -1).map((l) => `“${l}”`).join(', ')} or “${levels.at(-1)}”`;
-
-/**
- * What the page and `/web` say of a level the agent cannot give: "Codex cannot limit pages to your
- * sites; it will have no web tools." or "OpenCode cannot be kept to searching, so its runs will not
- * start at “search”: choose another agent, or the level “open”." Null when it gives the level or does
- * not say which it can give.
- */
-export function internetCannotText(agentLabel: string, level: InternetLevel, levels: readonly InternetLevel[] | null | undefined): string | null {
-  const fit = internetFit(level, levels);
-  if (!fit || fit.kind === 'gives') return null;
-  if (fit.kind === 'stricter') return `${agentLabel} ${CANNOT_TEXT[level]}; ${WILL_TEXT[fit.given]}.`;
-  const what = fit.can.length === 0 ? 'another agent' : `another agent, or ${fit.can.length === 1 ? 'the level' : 'one of the levels'} ${quoteList(fit.can)}`;
-  return `${agentLabel} ${CANNOT_TEXT[level]}, so its runs will not start at “${level}”: choose ${what}.`;
-}
-
 /** `internet` in GET and PUT /api/agents/models: per kind of run, and one list of sites for both. */
 export interface InternetSettings {
   assistant: InternetLevel;

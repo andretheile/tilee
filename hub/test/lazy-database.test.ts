@@ -164,7 +164,7 @@ describe('hub lazy database support', () => {
     const invite = server.accounts.createInvite(null);
     const made = server.accounts.acceptInvite(invite, { handle: 'hana', name: 'Hana Hub', password: 'correct-horse-battery-staple' });
     if (!made.ok) throw new Error('failed to create hana');
-    server.accounts.setWorkspaceMode(idFor('hana'), 'hub');
+    server.accounts.moveWorkspace(idFor('hana'), 'hub');
     const cookie = `board_session=${server.accounts.createSession(idFor('hana'))}`;
     const res = await hub.shellApp.request(`${cfg.publicOrigin}/api/db`, { headers: { cookie } });
     expect(res.status).toBe(200);

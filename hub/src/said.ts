@@ -475,8 +475,10 @@ export function problemOf(level: 'error' | 'warning', file: string, sentence: Se
 }
 
 /**
- * internetCannotText (shared/types.ts) as a sentence: what an agent does with a level it cannot
- * give. Null when it gives the level or does not say which it can give.
+ * What an agent does with a level it cannot give: "Codex cannot limit pages to your sites; it will
+ * have no web tools." or "OpenCode cannot be kept to searching, so its runs will not start at
+ * “search”: choose another agent, or the level “open”." Null when it gives the level or does not
+ * say which it can give.
  */
 export function cannotSentence(agentLabel: string, level: InternetLevel, levels: readonly InternetLevel[] | null | undefined): Sentence | null {
   const fit = internetFit(level, levels);

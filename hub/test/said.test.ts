@@ -12,7 +12,7 @@ import { loadGerman, setLanguage } from '../../shell/src/i18n/index.ts';
 import { saidText, toldText } from '../../shell/src/i18n/said.ts';
 import { SAID_SENTENCES } from '../../shell/src/i18n/said-table.ts';
 import { cannotSentence } from '../src/said.ts';
-import { INTERNET_LEVELS, internetCannotText } from '../src/shared/types.ts';
+import { INTERNET_LEVELS, internetFit } from '../src/shared/types.ts';
 import { scanAll } from './said-scan.ts';
 
 // The German catalog is a file of its own in the page; here it is loaded once, before the first switch to German.
@@ -188,14 +188,13 @@ describe('the hub and the runner', () => {
     expect(found.map((f) => `${f.file}:${f.line}  ${JSON.stringify(f.text)}`), 'a sentence without a code (say() it, or mark a text that is not for a person with said-ignore)').toEqual([]);
   });
 
-  it('say what an agent does with a level it cannot give as the shared text says it, with a code', () => {
+  it('say what an agent does with a level it cannot give with a code', () => {
     const combos: (readonly ('off' | 'search' | 'sites' | 'open')[])[] = [[], ['off'], ['search'], ['open'], ['off', 'open'], ['search', 'open'], ['off', 'search', 'open'], ['sites', 'open'], ['search', 'sites', 'open'], ['off', 'search', 'sites', 'open']];
     for (const level of INTERNET_LEVELS) {
       for (const levels of combos) {
-        const text = internetCannotText('Codex', level, levels);
         const sentence = cannotSentence('Codex', level, levels);
-        expect(sentence?.text ?? null, `${level} with ${levels.join(',')}`).toBe(text);
-        if (sentence) expect(sentence.said, `${level} with ${levels.join(',')}`).not.toBeNull();
+        if (internetFit(level, levels)?.kind === 'gives') expect(sentence, `${level} with ${levels.join(',')}`).toBeNull();
+        else expect(sentence?.said, `${level} with ${levels.join(',')}`).toBeTruthy();
       }
     }
   });

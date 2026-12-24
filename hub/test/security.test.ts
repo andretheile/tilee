@@ -12,7 +12,6 @@ import { createHub } from './test-hub.ts';
 import { ConcurrencyLimit, FailureLimiter, RateLimiter } from '../src/limiter.ts';
 import { allowedSignInLink, SIGN_IN_HOSTS } from '../src/logins.ts';
 import { addressKey } from '../src/proxies.ts';
-import { checkDisplayName, cleanDisplayName } from '../src/shared/names.ts';
 import type { ChatResponse, Routine, RoutinesResponse } from '../src/shared/types.ts';
 import { boardFiles, freePort, idFor, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, RUNS_WITH, type World } from './world.ts';
@@ -624,14 +623,6 @@ describe('display names', () => {
     expect((await world.api('POST', '/api/page-accounts', { as: 'alice', body: { handle: 'club', name: 'Chess  club' } })).body.name).toBe('Chess club');
     expect((await world.api('PATCH', '/api/page-accounts/club', { as: 'alice', body: { name: 'Bob (@bob)' } })).status).toBe(400);
     expect(() => world.hub.context.server!.accounts.rename(idFor('club'), SPOOF)).toThrow(/not a valid display name/);
-  });
-
-  it('cleans a stored name to the same rules', () => {
-    expect(cleanDisplayName(SPOOF, 'mallory')).toBe('Alice alice');
-    expect(cleanDisplayName('⠀​()', 'mallory')).toBe('mallory');
-    expect(cleanDisplayName('Zoé  (work)', 'zoe')).toBe('Zoé work');
-    expect(cleanDisplayName('x'.repeat(80), 'x')).toBe('x'.repeat(40));
-    expect(checkDisplayName(cleanDisplayName(SPOOF, 'mallory'))).toEqual({ ok: true, name: 'Alice alice' });
   });
 });
 

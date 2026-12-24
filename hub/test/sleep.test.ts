@@ -300,7 +300,7 @@ describe('falling asleep', () => {
   });
 
   it('a workspace on its person\'s own computer, which no provisioner starts or stops, is never asked to sleep; without its runner it is offline, and nothing waits for it', async () => {
-    server().accounts.setWorkspaceMode(idFor('carol'), 'byo');
+    server().accounts.moveWorkspace(idFor('carol'), 'byo');
     await runnerUp('carol');
     await idle();
     expect(triggers('carol', 'sleep')).toHaveLength(0);

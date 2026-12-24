@@ -9,12 +9,15 @@
 // host name is refused.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { INTERNET_LEVEL_TEXT, internetCannotText, internetFit, type AgentsResponse, type ChatCommandResponse, type ChatResponse, type ModelsResponse, type Routine } from '../src/shared/types.ts';
+import { cannotSentence } from '../src/said.ts';
+import { INTERNET_LEVEL_TEXT, internetFit, type AgentsResponse, type ChatCommandResponse, type ChatResponse, type ModelsResponse, type Routine } from '../src/shared/types.ts';
 import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 afterAll(removeTempDirs);
+
+const cannotText = (...args: Parameters<typeof cannotSentence>) => cannotSentence(...args)?.text ?? null;
 
 /** A runner that knows the levels: Claude Code can give all four here. */
 const ALL_LEVELS = ['off', 'search', 'sites', 'open'];
@@ -333,14 +336,14 @@ describe('what the workspace can give (refusals first)', () => {
     expect(internetFit('search', ['open'])).toEqual({ kind: 'refuses', can: ['open'] });
     expect(internetFit('sites', ALL_LEVELS as never)).toEqual({ kind: 'gives' });
     expect(internetFit('sites', null)).toBeNull();
-    expect(internetCannotText('Codex', 'search', ['off', 'open'])).toBe('Codex cannot be kept to searching; it will have no web tools.');
-    expect(internetCannotText('Codex', 'sites', ['off', 'open'])).toBe('Codex cannot limit pages to your sites; it will have no web tools.');
-    expect(internetCannotText('Antigravity', 'off', ['search', 'open'])).toBe(
+    expect(cannotText('Codex', 'search', ['off', 'open'])).toBe('Codex cannot be kept to searching; it will have no web tools.');
+    expect(cannotText('Codex', 'sites', ['off', 'open'])).toBe('Codex cannot limit pages to your sites; it will have no web tools.');
+    expect(cannotText('Antigravity', 'off', ['search', 'open'])).toBe(
       'Antigravity cannot switch its web search off, so its runs will not start at “off”: choose another agent, or one of the levels “search” or “open”.',
     );
     // An agent whose web tools have no switch at all.
-    expect(internetCannotText('Example CLI', 'search', ['open'])).toBe('Example CLI cannot be kept to searching, so its runs will not start at “search”: choose another agent, or the level “open”.');
-    expect(internetCannotText('Claude Code', 'search', ALL_LEVELS as never)).toBeNull();
+    expect(cannotText('Example CLI', 'search', ['open'])).toBe('Example CLI cannot be kept to searching, so its runs will not start at “search”: choose another agent, or the level “open”.');
+    expect(cannotText('Claude Code', 'search', ALL_LEVELS as never)).toBeNull();
   });
 
   it('/web says what the agent gives instead of a level', async () => {

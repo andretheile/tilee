@@ -666,11 +666,6 @@ export class AccountStore {
     return transaction(this.#db, () => this.#move(id, to));
   }
 
-  /** `moveWorkspace` for tests and the admin CLI's setup: the same one way. */
-  setWorkspaceMode(id: string, mode: UserWorkspaceMode): WorkspaceMove | null {
-    return this.moveWorkspace(id, mode);
-  }
-
   /** `moveWorkspace` inside the caller's transaction. */
   #move(id: string, to: UserWorkspaceMode): WorkspaceMove | null {
     const row = this.#db.prepare('SELECT workspace_mode, board_handover FROM users WHERE id = ?').get(id) as { workspace_mode: string; board_handover: string | null } | undefined;

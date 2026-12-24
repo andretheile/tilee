@@ -675,7 +675,7 @@ describe('a request for a managed workspace ends, and never leaves an account st
     expect(bobs.handle).toBe('bob');
     server.provisioning!.report('main', bobs.id, { kind: 'step', step: 'accepted', token: createHash('sha256').update(bobs.token).digest('hex').slice(0, 16) });
     server.provisioning!.report('main', bobs.id, { kind: 'done', ok: true, code: null, message: '', image: 'board-workspace:1' });
-    server.accounts.setWorkspaceMode(idFor('bob'), 'hub');
+    server.accounts.moveWorkspace(idFor('bob'), 'hub');
     world!.clock.advance(4 * 60_000);
     server.provisioning!.tick();
     expect(open('bob')).toEqual([]);

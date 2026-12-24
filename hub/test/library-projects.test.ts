@@ -377,7 +377,7 @@ describe('taking a tile that runs a project', () => {
   it('a board on the hub is told it needs a workspace', async () => {
     const { made } = await offered();
     world.addUser('carol');
-    world.hub.context.server!.accounts.setWorkspaceMode(idFor('carol'), 'hub');
+    world.hub.context.server!.accounts.moveWorkspace(idFor('carol'), 'hub');
     await seedHubBoard(world.hub.context, idFor('carol'), 'en');
     const res = await world.api('POST', `/api/library/${made.id}/take`, { as: 'carol', body: { version: made.version, script: 'seen', project: made.project!.digest } });
     expect(res.status).toBe(409);

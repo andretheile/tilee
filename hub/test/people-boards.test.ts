@@ -23,7 +23,7 @@ const server = (w: World) => w.hub.context.server!;
 
 async function hubAccount(w: World, handle: string): Promise<void> {
   w.addUser(handle);
-  server(w).accounts.setWorkspaceMode(idFor(handle), 'hub');
+  server(w).accounts.moveWorkspace(idFor(handle), 'hub');
   await seedHubBoard(w.hub.context, idFor(handle), 'en');
 }
 
