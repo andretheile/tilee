@@ -16,12 +16,12 @@
 //! The page decides too which files a reader takes (`rules/intake.ts`); `docs/test-vectors/intake.json` has the cases for
 //! both.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::checked::words;
 use crate::json;
-use crate::text::{cut, first_units, is_control_or_invisible, is_space, trim, units};
+use crate::text::{line, trim, units};
 
 /// How long a reader may run, and how much it may print.
 pub const SECONDS: u64 = 60;
@@ -52,7 +52,7 @@ pub enum Answer {
 }
 
 /// What a reader was not sure of: the first of them by name, and how many there are.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Unsure {
     pub names: Vec<String>,
     pub count: usize,
@@ -150,14 +150,6 @@ pub fn refusal(value: &Value) -> Option<String> {
 fn once(texts: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
     texts.into_iter().filter(|text| seen.insert(text.clone())).collect()
-}
-
-/// A text on one line without what does not show, cut to `max` characters.
-fn line(text: &str, max: usize) -> String {
-    let gone = |c: char| is_control_or_invisible(c) || is_space(c) || matches!(c, '\u{61c}' | '\u{2066}'..='\u{2069}');
-    // What a script prints may be long, so it is cut roughly first.
-    let line = first_units(text, max * 8).split(gone).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ");
-    cut(&line, max).into_owned()
 }
 
 #[cfg(test)]
