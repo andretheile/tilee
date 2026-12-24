@@ -69,6 +69,7 @@ async fn put_data(State(boards): State<Boards>, caller: Caller, Path(name): Path
 async fn events(State(boards): State<Boards>, caller: Caller) -> Stream {
     let person = caller.person().unwrap_or(&caller.account);
     let stream = boards.0.kit.live.open().of(&caller).at_most(STREAMS, person).hearing(Topic::Account(Arc::clone(&caller.account)));
+    let stream = if caller.runs_server() { stream.hearing(Topic::Operators) } else { stream };
     boards.parts().iter().fold(stream, |stream, part| part.opens(&caller, stream))
 }
 

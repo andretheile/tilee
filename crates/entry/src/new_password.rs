@@ -11,12 +11,12 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tilee_kit::secrets::hash;
 use tilee_kit::{Answer, Everyone, Password, Refusal, Routes, Sent, Who};
-use tilee_rules::mails::{Ended, Mail, Purpose, SetWith};
+use tilee_rules::mails::{Ended, Mail, SetWith};
 use tilee_storage::{Moved, PasswordSet, State as Standing};
 
-use crate::codes::{Claim, Codes, no_challenge};
+use crate::codes::{Claim, Codes, Wants, Whose, no_challenge};
 use crate::entry::{Entry, FromOutside, SignedIn, Way, suspended};
-use crate::passwords::Passwords;
+use crate::passwords::{Chosen, Passwords};
 
 const BODY: usize = 16 * 1024;
 
@@ -36,7 +36,7 @@ struct NewPasswords {
 }
 
 #[derive(Deserialize)]
-struct Chosen {
+struct New {
     #[serde(default)]
     password: Password,
 }
@@ -53,22 +53,22 @@ pub(crate) fn routes(entry: &Arc<Entry>, passwords: &Arc<Passwords>, codes: &Arc
 
 impl NewPasswords {
     async fn with_code(State(this): State<Arc<Self>>, _: FromOutside, headers: HeaderMap, sent: Sent) -> Answer<impl IntoResponse> {
-        let proven = this.codes.proven(&headers, Purpose::NewPassword)?;
-        let Chosen { password } = sent.json(BODY).await?;
-        let password = this.passwords.hash(&password).await?;
+        let proven = this.codes.proven(&headers)?;
+        let Wants::NewPassword(Some(Whose { person, .. })) = proven.claim.wants.clone() else { return Err(no_challenge()) };
+        let New { password } = sent.json(BODY).await?;
+        let password = this.passwords.hash(Chosen::read(&password)?).await?;
         let (entry, codes) = (Arc::clone(&this.entry), Arc::clone(&this.codes));
         let signed_in = this.set(move |everyone| {
-            let Claim { address, language, whose, .. } = &proven.claim;
-            let person = &whose.as_ref().ok_or_else(no_challenge)?.person;
+            let Claim { address, language, .. } = &proven.claim;
             // Since the code was sent the address may have become another's, and the account may have been suspended.
-            let is_theirs = everyone.person_at(&address.lookup())?.is_some_and(|now| *now == **person) && everyone.state(person)? == Standing::Served;
-            let set = if is_theirs { everyone.set_password(person, &password)? } else { None }.ok_or_else(no_challenge)?;
-            if let Some(account) = everyone.account(person)? {
+            let is_theirs = everyone.person_at(&address.lookup())?.is_some_and(|now| *now == *person) && everyone.state(&person)? == Standing::Served;
+            let set = if is_theirs { everyone.set_password(&person, &password)? } else { None }.ok_or_else(no_challenge)?;
+            if let Some(account) = everyone.account(&person)? {
                 let ended = Ended::of(set.passkeys_removed, set.identities_removed);
-                let language = entry.language(everyone, person)?.unwrap_or(*language);
+                let language = entry.language(everyone, &person)?.unwrap_or(*language);
                 entry.post.send(everyone, address, language, &Mail::PasswordSet { handle: &account.handle, with: SetWith::Code(ended) })?;
             }
-            codes.use_up(&proven).then(|| (Arc::clone(person), set)).ok_or_else(no_challenge)
+            codes.use_up(&proven).then_some((person, set)).ok_or_else(no_challenge)
         });
         Ok((AppendHeaders([this.codes.forget()]), signed_in.await?))
     }
@@ -90,8 +90,8 @@ impl NewPasswords {
         let asked = code.clone();
         // Before the password is hashed, so that nobody has that done without a link.
         this.entry.kit.look_at_all(move |everyone| person(everyone, &asked)).await?;
-        let Chosen { password } = sent.json(BODY).await?;
-        let password = this.passwords.hash(&password).await?;
+        let New { password } = sent.json(BODY).await?;
+        let password = this.passwords.hash(Chosen::read(&password)?).await?;
         let entry = Arc::clone(&this.entry);
         let signed_in = this.set(move |everyone| {
             let person = person(everyone, &code)?;

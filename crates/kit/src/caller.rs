@@ -19,6 +19,7 @@ pub struct Caller {
     pub account: Arc<str>,
     pub by: By,
     holds: Holds,
+    runs_server: bool,
 }
 
 /// What acts for an account, known from how the request signed in and never from what it says of itself. Secrets are
@@ -57,7 +58,7 @@ pub enum RunKind {
 impl Caller {
     /// `holds` says whether what signed it in is still valid.
     pub fn new(account: impl Into<Arc<str>>, by: By, holds: impl Fn(&Everyone<'_>) -> Answer<bool> + Send + Sync + 'static) -> Self {
-        Self { account: account.into(), by, holds: Arc::new(holds) }
+        Self { account: account.into(), by, holds: Arc::new(holds), runs_server: false }
     }
 
     /// The one user of a hub without accounts.
@@ -66,9 +67,10 @@ impl Caller {
     }
 
     /// A person in a browser, who acts for `account`: their own, or one that they manage.
-    pub(crate) fn signed_in(account: Arc<str>, person: Arc<str>, session: Arc<str>) -> Self {
+    pub(crate) fn signed_in(account: Arc<str>, person: Arc<str>, session: Arc<str>, runs_server: bool) -> Self {
         let (of, acts_for) = (Arc::clone(&session), Arc::clone(&account));
-        Self::new(account, By::Session { person, session }, move |everyone| Ok(everyone.acts(&of)?.is_some_and(|acts| *acts.account == *acts_for)))
+        let caller = Self::new(account, By::Session { person, session }, move |everyone| Ok(everyone.acts(&of)?.is_some_and(|acts| *acts.account == *acts_for)));
+        Self { runs_server, ..caller }
     }
 
     /// The person who asks in a browser, who is the one a page account's manager is as well.
@@ -78,6 +80,13 @@ impl Caller {
             By::Session { person, .. } => Some(person),
             _ => None,
         }
+    }
+
+    /// Whether it is one of the people who run the server, in a browser. They are that also while they act for a page
+    /// account, and nothing else that acts for them is.
+    #[must_use]
+    pub fn runs_server(&self) -> bool {
+        self.runs_server
     }
 
     /// Whether it may still act for the account, asked where something is decided: a body may have taken its time, and

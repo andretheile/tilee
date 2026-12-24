@@ -4,7 +4,7 @@
 mod accounts;
 mod deleting;
 mod handles;
-mod joining;
+pub mod joining;
 mod managers;
 mod overview;
 pub mod pages;
@@ -30,7 +30,7 @@ use crate::time::Text;
 use crate::worker::{Reply, Watch, Worker};
 
 pub use accounts::{Choices, Count, State};
-pub use handles::RetiredKey;
+pub use handles::{ListedWorkspace, RetiredKey};
 pub use joining::NewAddress;
 pub use overview::Listed;
 pub use people::{Kind, Known, Named, Profile, WorkspaceMode};
@@ -39,7 +39,7 @@ pub use sharing::{Access, Admission, Visitor, Way};
 pub use sign_in::{Acts, SESSION, SignedIn, TokenOf};
 pub use tables::Tables;
 pub use ways_in::{Address, PasswordSet};
-pub use workspaces::{Back, Moved};
+pub use workspaces::{Back, Moved, Places};
 
 /// What can be asked of what is between the accounts, as JSON: `{"signIn":{"signedIn":{"session":"5f…"}}}`.
 #[derive(Debug, Deserialize)]

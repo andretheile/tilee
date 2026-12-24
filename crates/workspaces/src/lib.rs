@@ -22,6 +22,7 @@ mod holds;
 mod jobs;
 mod lines;
 mod machines;
+mod places;
 mod socket;
 mod stand;
 mod tokens;
@@ -49,6 +50,7 @@ use tokens::Tokens;
 pub use commands::commands;
 pub use jobs::{Setup, SetupState};
 pub use lines::{Heard, How, Lines};
+pub use places::{Making, Mode};
 pub use socket::Printed;
 pub use stand::Status;
 pub use tokens::Trusted;
@@ -92,6 +94,7 @@ pub struct MovedToHub {
 pub struct Workspaces {
     kit: Arc<Kit>,
     lines: Lines,
+    making: Making,
     /// The server's own machines, if it has any to make workspaces on.
     machines: Option<Machines>,
 }
@@ -134,7 +137,7 @@ impl Workspaces {
             let jobs = Jobs::new(kit, &lines, &Tokens::new(kit, &lines), post);
             Machines { jobs: hears_who_came.get_or_init(|| jobs).clone(), socket }
         });
-        Ok(Self { kit: Arc::clone(kit), lines, machines })
+        Ok(Self { kit: Arc::clone(kit), lines, making: Making::read(env)?, machines })
     }
 
     /// Has the provisioners of the server's machines reach the hub, if it has machines. `commands` is an administrator's
@@ -183,6 +186,12 @@ impl Workspaces {
     /// How the account's workspace stands, for its pages.
     pub fn status(&self, everyone: &Everyone<'_>, account: &str) -> Answer<Status> {
         Status::of(everyone, account, self.is_there(account))
+    }
+
+    /// For whom the server makes workspaces, and how many.
+    #[must_use]
+    pub fn making(&self) -> Making {
+        self.making
     }
 
     /// Has the server make a workspace for the account, whose board is to be in one that the server makes. It is told about

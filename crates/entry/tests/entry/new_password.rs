@@ -79,7 +79,7 @@ async fn a_code_gives_a_new_password_and_ends_every_other_way_in() {
     assert!(signs_in(&world, NEW).await && !signs_in(&world, PASSWORD).await);
     assert_eq!(world.finds::<u32>("SELECT COUNT(*) FROM passkeys"), 0);
     assert_eq!(news(), [("1".to_owned(), true)]);
-    assert_eq!(world.events(), ["signin.done 1 code", "signin.done 1 password", "signin.refused 1 password, 1 times"]);
+    assert_eq!(world.events(), ["signin.done anna code", "signin.done anna password", "signin.refused anna password, 1 times"]);
     let letters = world.letters().await;
     // In the language of the account, and not in that of the page.
     assert_eq!((&*letters[0].to, &*letters[0].subject, letters.len()), ("anna@example.org", "Dein Passwort für Tilee wurde geändert", 1));

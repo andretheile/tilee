@@ -32,14 +32,14 @@ impl Areas {
         let workspaces = Workspaces::new(kit, env, &post)?;
         let boards = Boards::new(kit, env, &workspaces)?;
         boards.adds(SaysBuild::new(page, kit));
-        let routes = health(env)?.and(workspaces.routes()).and(boards.routes()).and(tilee_entry::routes(kit, env, &post)?);
+        let routes = health(env)?.and(workspaces.routes()).and(boards.routes()).and(tilee_entry::routes(kit, env, &post, &workspaces)?);
         Ok(Self { routes, tiles: Router::new(), workspaces })
     }
 }
 
 /// What an operator can have done on the server.
 pub(crate) fn commands() -> Commands {
-    monitoring::commands().and(archive::commands()).and(tilee_workspaces::commands())
+    monitoring::commands().and(archive::commands()).and(tilee_entry::commands()).and(tilee_workspaces::commands())
 }
 
 /// What the areas have in an account's archive.

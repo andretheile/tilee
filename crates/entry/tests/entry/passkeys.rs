@@ -323,7 +323,7 @@ async fn a_passkey_signs_its_person_in() {
     let options = browser.asks_to_sign_in().await;
     assert_eq!(signed_in(&browser, &anna.sign_in_with(&options, |sent| sent.user_handle = None)).await.as_deref(), Some("anna"));
     assert!(browser.own().await[0]["lastUsedAt"].is_string());
-    assert_eq!(world.events(), ["signin.done 1 passkey", "signin.done 2 passkey", "signin.done 1 passkey", "signin.done 1 passkey"]);
+    assert_eq!(world.events(), ["signin.done anna passkey", "signin.done berta passkey", "signin.done anna passkey", "signin.done anna passkey"]);
 }
 
 #[tokio::test]

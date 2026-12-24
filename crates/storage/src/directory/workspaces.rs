@@ -158,12 +158,13 @@ pub struct WorkspaceToken {
     pub first_used_at: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+/// The workspaces that the server has room for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Places {
-    total: i64,
+    pub total: i64,
     pub used: i64,
     /// By invitations that are open.
-    held: i64,
+    pub held: i64,
     pub left: i64,
 }
 
@@ -288,7 +289,7 @@ impl Everyone<'_> {
 
     /// Every account whose workspace the server makes uses a place, from the invitation or the job that makes it
     /// until the workspace is removed, which may be later than the account. An invitation that is open holds one.
-    pub(super) fn places(&self, total: i64) -> Result<Places> {
+    pub fn places(&self, total: i64) -> Result<Places> {
         let used: i64 = self.db.query_one(
             "SELECT COUNT(*) FROM (
                SELECT u.handle FROM users u WHERE u.workspace_mode = 'provisioned' AND (

@@ -1814,6 +1814,7 @@ dependencies = [
  "tilee-rules",
  "tilee-stand-ins",
  "tilee-storage",
+ "tilee-workspaces",
  "tokio",
  "tower-service",
 ]

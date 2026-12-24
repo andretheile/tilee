@@ -193,7 +193,7 @@ pub struct Settings {
     /// What the tiles of one account may hold altogether, in bytes.
     pub data_limit: u64,
     /// The handles of those who run the server.
-    pub admins: Vec<String>,
+    admins: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -236,6 +236,12 @@ impl Settings {
     #[must_use]
     pub fn is_local(&self) -> bool {
         self.kind != HubKind::Server
+    }
+
+    /// Whether the person with this handle is one of those who run the server. A page account never is.
+    #[must_use]
+    pub fn is_run_by(&self, handle: &str) -> bool {
+        self.admins.iter().any(|admin| admin == handle)
     }
 }
 

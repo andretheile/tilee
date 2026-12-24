@@ -91,7 +91,7 @@ async fn the_cookie_is_the_sessions_and_the_server_keeps_no_secret() {
     let sibling = world.browser();
     sibling.cookies.lock().unwrap().insert("board_session".into(), secret);
     assert_eq!(sibling.who().await, None);
-    assert_eq!(world.events(), ["signin.done 1 password"]);
+    assert_eq!(world.events(), ["signin.done anna password"]);
 }
 
 #[tokio::test]
@@ -187,7 +187,7 @@ async fn a_password_that_is_asked_for_again_counts_with_signing_in() {
     assert_eq!(anna.becomes("anna", PASSWORD).await, "too_many_attempts");
     assert_eq!(anna.confirms(PASSWORD).await.code(), "too_many_attempts");
     assert_eq!(anna.from(2).confirms(PASSWORD).await.status, 200);
-    assert_eq!(world.events(), ["signin.refused 1 password, 5 times"]);
+    assert_eq!(world.events(), ["signin.refused anna password, 5 times"]);
 }
 
 #[tokio::test]
