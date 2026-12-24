@@ -1,6 +1,6 @@
 //! A small hub with a few people, what they have published, and what their pages are told.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -9,15 +9,17 @@ use axum::body::{Body, to_bytes};
 use axum::http::{HeaderValue, Request, header};
 use axum::response::IntoResponse as _;
 use futures_util::FutureExt as _;
-use futures_util::future::BoxFuture;
 use http_body_util::BodyExt as _;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tempfile::TempDir;
+use tilee_boards::Boards;
 use tilee_kit::live::Topic;
 use tilee_kit::settings::Env;
-use tilee_kit::{Answer, By, Caller, Clock, Everyone, Kit, Log, Routes, Tuning, secrets};
-use tilee_rules::manifest::Kind;
-use tilee_sharing::{Needs, Published, Sharing, Tile, WhosePage};
+use tilee_kit::{Answer, By, Caller, Clock, Everyone, Kit, Log, Routes, Run, RunKind, Token, Tuning, secrets};
+use tilee_mail::Post;
+use tilee_net::{Net, Parts};
+use tilee_sharing::{Later, Line, Needs, Sharing};
+use tilee_workspaces::Workspaces;
 use tower_service::Service as _;
 
 const PAGE: &str = "https://tilee.example";
@@ -25,6 +27,7 @@ const PAGE: &str = "https://tilee.example";
 pub struct Hub {
     pub kit: Arc<Kit>,
     pub clock: Clock,
+    pub sharing: Arc<Sharing>,
     pub others: Arc<Others>,
     router: Router,
     /// The live connections that are open, each with whose it is.
@@ -33,33 +36,17 @@ pub struct Hub {
     _data: TempDir,
 }
 
-/// What other areas say.
+/// What other areas say, and what they are asked to do.
 #[derive(Default)]
 pub struct Others {
-    boards: Mutex<HashMap<String, Arc<Published>>>,
-    /// What an account publishes right after its board was asked for once more.
-    pub meanwhile: Mutex<Option<(&'static str, Arc<Published>)>>,
-    /// Whose page a tile is; its owner's where nothing is said.
-    pub pages: Mutex<HashMap<String, String>>,
     /// The tiles whose page's origin is not recorded yet.
     pub arriving: Mutex<BTreeSet<String>>,
     pub pushed: Mutex<Vec<String>>,
+    /// What went to people's phones: `ben is asked as_…`, `anna: Rides: …`.
+    phones: Mutex<Vec<String>>,
 }
 
 impl Needs for Others {
-    fn published(&self, owner: &str) -> BoxFuture<'static, Answer<Arc<Published>>> {
-        let mut boards = self.boards.lock().unwrap();
-        let board = boards.entry(owner.to_owned()).or_default().clone();
-        if let Some((owner, next)) = self.meanwhile.lock().unwrap().take() {
-            boards.insert(owner.to_owned(), next);
-        }
-        Box::pin(async move { Ok(board) })
-    }
-
-    fn whose_page(&self, _: &Everyone<'_>, _: &str, name: &str, _: &Tile) -> Answer<WhosePage> {
-        Ok(WhosePage { key: self.pages.lock().unwrap().get(name).cloned().unwrap_or_default() })
-    }
-
     fn is_arriving(&self, _: &Everyone<'_>, _: &str, name: &str) -> Answer<bool> {
         Ok(self.arriving.lock().unwrap().contains(name))
     }
@@ -67,30 +54,61 @@ impl Needs for Others {
     fn pushed(&self, _: &Everyone<'_>, _: &str) -> Answer<Vec<String>> {
         Ok(self.pushed.lock().unwrap().clone())
     }
+
+    fn asks_on_phone(&self, person: &str, question: &str) {
+        self.phones.lock().unwrap().push(format!("{person} is asked {question}"));
+    }
+
+    fn tells(&self, person: &str, Line { tile, title, owner, text }: Line) {
+        let whose = owner.map(|owner| format!(" of {owner}")).unwrap_or_default();
+        self.phones.lock().unwrap().push(format!("{person}: {title}{whose} ({tile}): {text}"));
+    }
+
+    fn routine(&self, _: &str, routine: &str) -> Later<Option<String>> {
+        let title = format!("The {routine}");
+        Box::pin(async { Ok(Some(title)) })
+    }
+}
+
+/// A tile with a page of its own, of this title.
+pub fn page(title: &str) -> Value {
+    json!({ "version": 1, "title": title })
+}
+
+/// One that was made to know its people.
+pub fn poll() -> Value {
+    json!({ "version": 1, "title": "Poll", "de": { "title": "Umfrage" }, "people": true })
 }
 
 impl Hub {
     /// Anna, Ben, Carl and Dora, signed in with sessions of their names. Anna has published `todo`, `plan`, a site, a
     /// script and `poll`, which was made to know its people.
     pub async fn new() -> Self {
+        let hub = Self::empty().await;
+        let club = json!({ "version": 1, "title": "CLUB", "kind": "site", "site": "club" });
+        let backup = json!({ "version": 1, "title": "BACKUP", "kind": "script", "refresh": { "command": "./a.py", "every": "1h" } });
+        hub.publishes("anna", [("todo", page("TODO")), ("plan", page("PLAN")), ("club", club), ("backup", backup), ("poll", poll())]).await;
+        hub.told();
+        hub
+    }
+
+    /// The same people, and nothing published.
+    pub async fn empty() -> Self {
         let data = tempfile::tempdir().unwrap();
         let env: Env =
             [("MODE", "server"), ("PAGES", "on"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("EVENTS_TOKEN_FILE", "x")].into_iter().collect();
         let clock = Clock::new();
         let kit = Kit::open(&env, Tuning::default(), clock.clone(), Log::new(Box::new(|line| panic!("{line}")))).unwrap();
+        let post = Post::open(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
+        let boards = Boards::new(&kit, &env, &Workspaces::new(&kit, &env, &post).unwrap()).unwrap();
         let others = Arc::new(Others::default());
-        let sharing = Sharing::new(&kit, Arc::clone(&others) as Arc<dyn Needs>);
-        let workspace = Routes::new().takes("bw_", |_| async { Ok(Caller::new("anna", By::Workspace { token: "w".into() }, |_| Ok(true))) });
-        let router = sharing.routes().and(workspace).serve(&kit);
-        let hub = Self { kit, clock, others, router, pages: Mutex::default(), told: Mutex::default(), _data: data };
+        let sharing = Sharing::new(&kit, &boards, Arc::clone(&others) as Arc<dyn Needs>);
+        let router = sharing.routes().and(boards.routes()).and(tokens()).serve(&kit);
+        let hub = Self { kit, clock, sharing, others, router, pages: Mutex::default(), told: Mutex::default(), _data: data };
         for (handle, name) in [("anna", "Anna"), ("ben", "Ben"), ("carl", "Carl"), ("dora", "Dora")] {
             hub.has_person(handle, name).await;
             hub.opens(handle, Topic::Account(handle.into()));
         }
-        let kinds = [("todo", Kind::Widget), ("plan", Kind::Widget), ("club", Kind::Site), ("backup", Kind::Script)];
-        let mut tiles: Vec<(&str, Tile)> = kinds.map(|(name, kind)| (name, Tile { title: name.to_uppercase(), kind, ..Tile::default() })).into();
-        tiles.push(("poll", Tile { title: "Poll".into(), de: Some("Umfrage".into()), knows_people: true, ..Tile::default() }));
-        hub.publishes("anna", tiles);
         hub.opens("page", Topic::Page("anna".into()));
         hub
     }
@@ -104,13 +122,13 @@ impl Hub {
         .await;
     }
 
-    pub fn publishes<'a>(&self, account: &str, tiles: impl IntoIterator<Item = (&'a str, Tile)>) {
-        let tiles = tiles.into_iter().map(|(name, tile)| (name.to_owned(), tile)).collect();
-        self.others.boards.lock().unwrap().insert(account.to_owned(), Arc::new(Published { is_there: true, tiles }));
-    }
-
-    pub fn has_no_board(&self, account: &str) {
-        self.others.boards.lock().unwrap().remove(account);
+    /// The account's workspace sends the board that others see, with these tiles, each by its `widget.json`. What follows
+    /// from that is done when this returns.
+    pub async fn publishes(&self, account: &str, tiles: impl IntoIterator<Item = (&str, Value)>) {
+        let files =
+            tiles.into_iter().flat_map(|(name, tile)| [(format!("widgets/{name}/widget.json"), tile.to_string()), (format!("widgets/{name}/index.html"), "<p>".to_owned())]);
+        let files: serde_json::Map<_, _> = files.map(|(path, text)| (path, text.into())).collect();
+        self.does(&format!("bw_{account}"), "PUT", "/api/workspace/snapshot/published", json!({ "commit": "abc1234", "files": files })).await;
     }
 
     pub async fn sql(&self, sql: &str) {
@@ -133,6 +151,7 @@ impl Hub {
         let response = self.router.clone().call(request.body(body).unwrap()).await.unwrap();
         let status = response.status().as_u16();
         let body = to_bytes(response.into_body(), 1_000_000).await.unwrap();
+        self.kit.work.settled().await;
         self.hear();
         (status, serde_json::from_slice(&body).unwrap())
     }
@@ -152,7 +171,7 @@ impl Hub {
 
     /// A list of Anna's with these people on it.
     pub async fn list(&self, name: &str, members: &[&str]) -> String {
-        let list = self.does("anna", "POST", "/api/lists", serde_json::json!({ "name": name })).await["id"].as_str().unwrap().to_owned();
+        let list = self.does("anna", "POST", "/api/lists", json!({ "name": name })).await["id"].as_str().unwrap().to_owned();
         for member in members {
             self.does("anna", "PUT", &format!("/api/lists/{list}/members/{member}"), Value::Null).await;
         }
@@ -164,10 +183,6 @@ impl Hub {
     pub fn opens(&self, whose: &str, topic: Topic) {
         let page = self.kit.live.open().hearing(topic).into_response().into_body();
         self.pages.lock().unwrap().push((whose.to_owned(), page));
-    }
-
-    pub fn closes_all_pages(&self) {
-        self.pages.lock().unwrap().clear();
     }
 
     /// What the open pages were told since this was asked last: `ben: shares`, with what the event holds if it holds
@@ -190,7 +205,8 @@ impl Hub {
                 let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
                 let Some((name, data)) = text.strip_prefix("event: ").and_then(|text| text.trim_end().split_once("\ndata: ")) else { continue };
                 let line = if data == "{}" { format!("{whose}: {name}") } else { format!("{whose}: {name} {data}") };
-                assert!(told.insert(line), "{whose} was told twice: {name} {data}");
+                // What a yes enters is a step of its own after the answer, and is told again.
+                assert!(told.insert(line) || matches!(name, "asks" | "notices"), "{whose} was told twice: {name} {data}");
             }
             true
         });
@@ -212,4 +228,33 @@ impl Hub {
     pub fn later(&self, by: Duration) {
         self.clock.move_by(by.as_millis() as i64);
     }
+
+    /// What went to people's phones since this was asked last.
+    pub fn phones(&self) -> Vec<String> {
+        std::mem::take(&mut self.others.phones.lock().unwrap())
+    }
+
+    /// The hub looks what is due.
+    pub async fn looks(&self) {
+        assert!(self.kit.work.round("asks").await);
+        self.kit.work.settled().await;
+        self.hear();
+    }
+}
+
+/// `bw_anna`: her workspace. `br_anna_…`: a run of hers, by which kind it is.
+fn tokens() -> Routes {
+    let account = |secret: &str| secret.split('_').nth(1).unwrap().to_owned();
+    Routes::new().takes("bw_", move |Token { secret, .. }| async move { Ok(Caller::new(account(&secret), By::Workspace { token: "w".into() }, |_| Ok(true))) }).takes(
+        "br_",
+        move |Token { secret, .. }| async move {
+            let kind = match secret.rsplit('_').next().unwrap() {
+                "routine" => RunKind::Routine("week".into()),
+                "builder" => RunKind::Builder,
+                _ => RunKind::Assistant,
+            };
+            let run = Run { id: secret.rsplit('_').next().unwrap().into(), kind };
+            Ok(Caller::new(account(&secret), By::Run(run), |_| Ok(true)))
+        },
+    )
 }
