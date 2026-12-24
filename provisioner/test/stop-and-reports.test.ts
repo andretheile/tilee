@@ -1,6 +1,6 @@
 // A deletion under way when the stop comes, and reports the hub never takes, against the stand-in
 // hub, the stand-in docker and the real scripts. scripts/remove-workspace --container-id is tried in
-// scripts.test.ts and on a real Docker in container.test.ts.
+// e2e/scripts/scripts.test.ts and on a real Docker in e2e/scripts/container.test.ts.
 
 import fs from 'node:fs';
 import path from 'node:path';

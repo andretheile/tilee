@@ -1,0 +1,9 @@
+//! What the tests of the Rust parts reach in place of the servers outside. Each stand-in listens on this
+//! machine alone and lives as long as its value. Nothing here is part of a program: crates name this one
+//! under `[dev-dependencies]` only, so that no test reaches a real server and nobody real is written to.
+
+mod certificate;
+mod web;
+
+pub use certificate::Certificate;
+pub use web::{Asked, Reply, Web};

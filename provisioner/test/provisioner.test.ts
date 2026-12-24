@@ -3,14 +3,14 @@
 // Every refusal code, the rules every job keeps, holding and releasing, the commands, the state
 // across a restart, the grace period, garbage on the stream and the reconnect.
 
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DAY_MS } from '../src/state.ts';
 import { cleanupTmp, HUB, IMAGE, IMAGE_ID, PROVISIONER_DIR, sleep, tmpDir, until, world, type World } from './helpers.ts';
-import { hash16, newJobId, newWorkspaceToken } from './stand-in-hub.ts';
+import { hash16, newJobId, newWorkspaceToken } from '../../e2e/scripts/support/stand-in-hub.ts';
 
 let worlds: World[] = [];
 afterEach(async () => {
@@ -966,5 +966,49 @@ describe('the connection to the hub', () => {
     w.hub.refuseReports = null;
     await done(w, id, 20_000);
     expect(steps(w, id)).toEqual(['accepted', 'network', 'volumes', 'prepare', 'start', 'done:ok']);
+  });
+});
+
+describe('the word of scripts/start-provisioner on the host\'s routes', () => {
+  it('the provisioner hands the word through: its create reads no route; without the word, where none can be read, its create is refused', async () => {
+    // As scripts/start-provisioner starts it: in a container whose scripts cannot read the host's routes.
+    const w = await world({ dockerHost: 'tcp://docker.example:2376', env: { PROVISION_ROUTES_CHECKED: '10.84.0.0/16' } });
+    worlds.push(w);
+    w.docker.update((s) => (s.hostRoutes = ['10.84.0.0/16 dev tun0']));
+    const id = w.hub.queue('create', 'ann');
+    const end = await w.hub.until('the end', () => w.hub.done(id), 40_000);
+    expect(end).toMatchObject({ ok: true });
+    expect(w.docker.ipCalls()).toEqual([]);
+    expect(w.docker.calls().filter((c) => c.args.includes('host'))).toEqual([]);
+    expect(w.docker.read().networks['board-ws-ann']!.subnet).toBe('10.84.0.0/28');
+    // Started some other way, without the word: the create is refused, and says how to start it.
+    const v = await world({ dockerHost: 'tcp://docker.example:2376' });
+    worlds.push(v);
+    const other = v.hub.queue('create', 'ann');
+    const refused = await v.hub.until('the end', () => v.hub.done(other), 40_000);
+    expect(refused).toMatchObject({ ok: false, code: 'docker_error' });
+    expect(String(refused.message)).toContain('start the provisioner with');
+    expect(v.docker.read().networks['board-ws-ann']).toBeUndefined();
+    expect(v.docker.read().containers['board-ws-ann']).toBeUndefined();
+  });
+});
+
+describe('board-provisioner store-token', () => {
+  it('writes the token, mode 0400, under a name of its own, also where a run killed half-way left its temporary file', () => {
+    const dir = tmpDir('bp-tok-');
+    const file = path.join(dir, 'provisioner-token');
+    // As a run killed between its write and its rename leaves it; in a short-lived container its pid is 1.
+    fs.writeFileSync(path.join(dir, '.provisioner-token.1'), 'half', { mode: 0o400 });
+    const token = `bp_${'k'.repeat(43)}`;
+    const store = () => spawnSync(process.execPath, [path.join(PROVISIONER_DIR, 'src', 'main.ts'), 'store-token'], { encoding: 'utf8', input: `${token}\n`, env: { PATH: process.env.PATH, PROVISION_TOKEN_FILE: file } });
+    const r = store();
+    expect(r.status, r.stderr).toBe(0);
+    expect(fs.readFileSync(file, 'utf8')).toBe(`${token}\n`);
+    expect(fs.statSync(file).mode & 0o777).toBe(0o400);
+    expect(fs.readdirSync(dir)).toEqual(['provisioner-token']);
+    expect(r.stdout + r.stderr).not.toContain(token.slice(3));
+    // Again over the token that is there: replaced.
+    expect(store().status).toBe(0);
+    expect(fs.readdirSync(dir)).toEqual(['provisioner-token']);
   });
 });

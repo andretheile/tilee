@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { DAY_MS } from '../src/state.ts';
 import { cleanupTmp, sleep, until, world, type World } from './helpers.ts';
-import { newJobId } from './stand-in-hub.ts';
+import { newJobId } from '../../e2e/scripts/support/stand-in-hub.ts';
 
 const H = 60 * 60 * 1000;
 let w: World | null = null;

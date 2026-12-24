@@ -2,7 +2,7 @@
 
 ## Getting the tree running
 
-You need macOS or Linux, Node.js 22.22 or later (the images use Node 24), [pnpm](https://pnpm.io/) 10, [Rust](https://rustup.rs) and git. Parts of the hub are written in Rust ([`docs/rust.md`](docs/rust.md)); `pnpm dev`, `pnpm build` and `pnpm test` build them, the first time in about a minute. Docker is needed only for the images and for the tests that start containers.
+You need macOS or Linux, Node.js 22.22 or later (the images use Node 24), [pnpm](https://pnpm.io/) 10, [Rust](https://rustup.rs) and git. Parts of the hub are written in Rust ([the rules they follow](docs/architecture/08-concepts.md#rules-for-what-is-written-in-rust)); `pnpm dev`, `pnpm build` and `pnpm test` build them, the first time in about a minute. Docker is needed only for the images and for the tests that start containers.
 
 ```sh
 pnpm install
@@ -23,7 +23,7 @@ In server mode the hub refuses to start while `GITHUB_TOKEN` is in its environme
 
 A board in server mode comes from a workspace's runner, which runs only inside the workspace image, so a real workspace needs Docker: see [`docker/README.md`](docker/README.md). The browser tests use a fake runner (`e2e/support/fake-runner.ts`) instead.
 
-[`docs/architecture.md`](docs/architecture.md) says where each part lives in the tree.
+[`docs/architecture/`](docs/architecture/README.md) says how Tilee is built and why, and [its chapter 5](docs/architecture/05-building-blocks.md) where each part lives in the tree. A change that makes one of its sentences untrue corrects the sentence too.
 
 ## Tests
 
@@ -32,10 +32,12 @@ Run the checks and the suites your change can reach. None of these talks to a re
 | Command | What it tests | Needs |
 |---|---|---|
 | `pnpm typecheck`, `pnpm runner:typecheck` | Types of the hub, the page, the provisioner and the browser tests; the runner | Node |
-| `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked` | The parts written in Rust ([`docs/rust.md`](docs/rust.md)) | Rust, through `rustup` |
+| `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked` | The parts written in Rust ([the rules they follow](docs/architecture/08-concepts.md#rules-for-what-is-written-in-rust)) | Rust, through `rustup` |
 | `pnpm test` | The hub (vitest), in local and in server mode, and its database across starts; every request goes through the web front, as on a server (`hub/test/through-front.ts`) | Node, Rust |
+| `pnpm api:test` | The hub from outside, over HTTP ([e2e/api](e2e/api/README.md)) | Node, Rust |
 | `pnpm runner:test` | The runner, with stand-in CLIs | Node, git, Python 3, Rust |
 | `pnpm provisioner:test` | The provisioner | Node, Rust |
+| `pnpm scripts:test` | The operator's scripts (`scripts/`), run for real against a stand-in for Docker (`e2e/scripts/`) | Node, Python 3, Rust |
 | `pnpm deploy:test` | The deployer (`tools/deploy/deploy`), with stand-ins for Docker, the repository and GitHub's API | Linux: bash 4 or later, git, Python 3, curl, flock, pkill |
 | `pnpm gallery:check`, `pnpm gallery:test` | The starters, the ideas and the copy of the shared gallery; the starters in a browser | Node; Playwright's Chromium for `gallery:test` |
 | `pnpm eval:test` | The benchmark's checks and its table (`eval/`), without a hub | Node |
@@ -44,7 +46,8 @@ Run the checks and the suites your change can reach. None of these talks to a re
 | `pnpm e2e` | Builds, then runs every browser test (Playwright, Chromium): local mode, and server mode with the fake runner | `pnpm exec playwright install chromium` once |
 | `pnpm exec playwright test -c e2e/playwright.config.ts <spec>` | One browser test file, after `pnpm build` | As above |
 | `E2E_REAL_RUNNER=1 pnpm exec playwright test -c e2e/playwright.config.ts real-runner` | The real runner against the real hub, without Docker, with stand-in CLIs | `pnpm build && pnpm runner:build` first |
-| `BOARD_CONTAINER_TEST=1 pnpm --filter @tilee/<package> exec vitest run test/<file>` | The tests that build images and start containers: in the runner `containers`, `copilot-container`, `agy-container`, `grok-container`, `opencode-container`, `intake-container`, `mail-container`, `connector-container`, `embed-service`, `lazy-database-pg`, `slot-roles-pg`; in the hub `sql-shape-pg`, `assistant-tables-pg`; in the provisioner `container`, `workspaces-docker` | Docker; some take half an hour |
+| `BOARD_CONTAINER_TEST=1 pnpm --filter @tilee/<package> exec vitest run test/<file>` | The tests that build images and start containers: in the runner `containers`, `copilot-container`, `agy-container`, `grok-container`, `opencode-container`, `intake-container`, `mail-container`, `connector-container`, `embed-service`, `lazy-database-pg`, `slot-roles-pg`; in the hub `sql-shape-pg`, `assistant-tables-pg` | Docker; some take half an hour |
+| `BOARD_CONTAINER_TEST=1 pnpm scripts:test container workspaces-docker` | The provisioner in its container, and the scripts, on a real Docker | Docker; about half an hour |
 | `node tools/mcp-check/mcp-check.mjs` | Apps with access from end to end against a real hub process in server mode with `MCP=on`, without a browser or a real vendor: discovery, registration, consent, tokens, MCP calls in both generations of the protocol, refresh with reuse, revocation; one line per step (it waits a minute for a refresh token's grace) | Node |
 | `tools/own-machine-check` | A workspace on a person's own computer, built and started as `compose.workspace.yaml` does, and what it made | Docker |
 | `pnpm journeys` | Whole Tilees, each on a server of its own with its real proxy, provisioner and workspaces, used by people in browsers: arriving, building, sharing, an update, a power cut, moving, sleeping, scripts without an AI, workspaces on another machine, and two servers. How to write one: [`e2e/journeys/README.md`](e2e/journeys/README.md) | Docker with privileged containers, and `pnpm exec playwright install chromium` once |
@@ -53,11 +56,11 @@ Run the checks and the suites your change can reach. None of these talks to a re
 
 The container tests make Docker objects named `board-…` and remove them at the end: run them on a machine meant for tests, never on a server that runs Tilee.
 
-The suites are held on Linux, where the workflow runs them. On macOS a few of their tests fail that pass there: in the provisioner, those of `test/start.test.ts` and `test/networks.test.ts` that read the host's routes (they need the `ip` command); in the runner, tests of `test/sites.test.ts`, the tests that start an exec service of `runner/exec/board_exec.py`, which needs `os.pipe2` and `prctl`, Linux's alone (all of `test/fresh-home.test.ts` and `test/compile-cache.test.ts`, two of `test/kept-services.test.ts` and one of `test/separation.test.ts`), and three of `test/board-prep.test.ts`, which need `os.O_PATH`; in the hub, one of `test/archive-tool.test.ts`, whose stand-in finds a folder's path in `/proc`; and four browser tests about keys, in `keyboard.spec.ts` and `search.spec.ts`. The hub's tests that measure time can fail on a machine that is busy with something else: run such a file by itself before you look for a fault.
+The suites are held on Linux, where the workflow runs them. On macOS a few of their tests fail that pass there: those of `e2e/scripts/start.test.ts` and `e2e/scripts/networks.test.ts` that read the host's routes (they need the `ip` command); in the runner, tests of `test/sites.test.ts`, the tests that start an exec service of `runner/exec/board_exec.py`, which needs `os.pipe2` and `prctl`, Linux's alone (all of `test/fresh-home.test.ts` and `test/compile-cache.test.ts`, two of `test/kept-services.test.ts` and one of `test/separation.test.ts`), and three of `test/board-prep.test.ts`, which need `os.O_PATH`; in the hub, one of `test/archive-tool.test.ts`, whose stand-in finds a folder's path in `/proc`; and four browser tests about keys, in `keyboard.spec.ts` and `search.spec.ts`. The hub's tests that measure time can fail on a machine that is busy with something else: run such a file by itself before you look for a fault.
 
 ### What runs on a pull request
 
-`.github/workflows/test.yml` runs on every pull request and every push to `main` and `dev`, without any secret: the type checks and the build; the parts written in Rust; the suites of the hub, the runner and the provisioner, `pnpm deploy:test`, `pnpm gallery:check`, `pnpm gallery:test` and `pnpm eval:test`; the browser tests, in three jobs (Playwright's `--shard`, about 8 minutes each) that the check "Browser suite" sums up; and the journeys. After all of these but the journeys passed for a push to `dev` or `main`, its job "Deploy to dev" or "Deploy to prod" waits until that stage runs the commit ([`docs/deployments.md`](docs/deployments.md)). It does not run the other tests that need Docker (`BOARD_CONTAINER_TEST=1`, `E2E_CONTAINERS=1`), the real runner (`E2E_REAL_RUNNER=1`) or `tools/own-machine-check`: when your change reaches the images, the workspace, the provisioner or the scripts, run those yourself as the table says and say so in the pull request.
+`.github/workflows/test.yml` runs on every pull request and every push to `main` and `dev`, without any secret: the type checks and the build; the parts written in Rust; the suites of the hub, the runner and the provisioner, `pnpm scripts:test`, `pnpm deploy:test`, `pnpm gallery:check`, `pnpm gallery:test` and `pnpm eval:test`; the browser tests, in three jobs (Playwright's `--shard`, about 8 minutes each) that the check "Browser suite" sums up; and the journeys. After all of these but the journeys passed for a push to `dev` or `main`, its job "Deploy to dev" or "Deploy to prod" waits until that stage runs the commit ([`docs/deployments.md`](docs/deployments.md)). It does not run the other tests that need Docker (`BOARD_CONTAINER_TEST=1`, `E2E_CONTAINERS=1`), the real runner (`E2E_REAL_RUNNER=1`) or `tools/own-machine-check`: when your change reaches the images, the workspace, the provisioner or the scripts, run those yourself as the table says and say so in the pull request.
 
 Two more build an image when something that goes into it changes, for x86-64 and arm64, and publish nothing: `hub-image.yml`, which also starts the hub, and `workspace-image.yml`, for the workspace image without agent programs; neither runs a suite.
 
