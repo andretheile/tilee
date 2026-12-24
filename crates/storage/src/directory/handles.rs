@@ -8,6 +8,7 @@ use std::fmt;
 use aws_lc_rs::hmac;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Deserializer, Serialize, de};
+use tilee_rules::addresses::{Handle, RESERVED_HANDLES};
 
 use super::Everyone;
 use super::refusal::Refusal;
@@ -34,83 +35,6 @@ pub struct Listed {
     reported_at: Option<String>,
 }
 
-/// The handles that nobody can take, besides those shorter than three letters: the server has something of its own
-/// at such an address, or it is what a part of it is called. An account that has one keeps it, without a page.
-const RESERVED: &[&str] = &[
-    "api",
-    "p",
-    "s",
-    "w",
-    "a",
-    "assets",
-    "invite",
-    "reset",
-    "shared",
-    "lists",
-    "widget",
-    "settings",
-    "library",
-    "explore",
-    "admin",
-    "login",
-    "logout",
-    "about",
-    "help",
-    "static",
-    "favicon.ico",
-    "robots.txt",
-    "local",
-    "welcome",
-    "forgot",
-    "privacy",
-    "hub",
-    "embed",
-    "provisioner",
-    "workspace",
-    "board",
-    "traefik",
-    "gallery",
-    "signup",
-    "hilfe",
-    "imprint",
-    "impressum",
-    "terms",
-    "nutzungsbedingungen",
-];
-
-/// The names that pass for the server, whoever runs it, or the product. An account that has one keeps it.
-const SERVERS: &[&str] = &[
-    "administrator",
-    "root",
-    "support",
-    "security",
-    "abuse",
-    "info",
-    "postmaster",
-    "hostmaster",
-    "webmaster",
-    "tilee",
-    "www",
-    "app",
-    "status",
-    "team",
-    "staff",
-    "official",
-    "register",
-    "join",
-    "mail",
-    "noreply",
-    "no-reply",
-    "contact",
-    "legal",
-    "system",
-    "operator",
-    "moderator",
-    // The addresses of the apps with access begin with these.
-    "oauth",
-    "mcp",
-];
-
 /// How long a deleted account's handle is nobody's.
 const RETIRED_DAYS: i64 = 365;
 
@@ -118,7 +42,7 @@ const RETIRED_DAYS: i64 = 365;
 pub(super) fn reserve(db: &Connection) -> rusqlite::Result<()> {
     db.execute_batch("CREATE TEMP TABLE reserved (handle TEXT PRIMARY KEY) WITHOUT ROWID, STRICT;")?;
     let mut reserve = db.prepare("INSERT INTO reserved VALUES (?)")?;
-    for handle in RESERVED {
+    for handle in RESERVED_HANDLES {
         reserve.execute([handle])?;
     }
     Ok(())
@@ -156,16 +80,6 @@ impl fmt::Debug for RetiredKey {
     }
 }
 
-fn is_handle(text: &str) -> bool {
-    let is_letter = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
-    text.len() <= 40 && text.bytes().next().is_some_and(is_letter) && text.bytes().all(|byte| is_letter(byte) || byte == b'_' || byte == b'-')
-}
-
-/// Whether a handle reads as an account's lasting number.
-fn is_number(handle: &str) -> bool {
-    handle.len() == 15 && !handle.starts_with('0') && handle.bytes().all(|byte| byte.is_ascii_digit())
-}
-
 impl Everyone<'_> {
     pub(super) fn answer_handles(&self, question: Question) -> Result<String> {
         Ok(match question {
@@ -180,11 +94,10 @@ impl Everyone<'_> {
     /// what another left there: only an invitation for this very handle and an administrator (`listed`) can say that
     /// the workspace is the new account's own.
     pub(super) fn handle_problem(&self, handle: &str, invite: Option<&str>, listed: bool) -> Result<Option<Refusal>> {
-        if !is_handle(handle) {
-            return Ok(Some(Refusal::Invalid));
-        }
-        if handle.len() < 3 || RESERVED.contains(&handle) || SERVERS.contains(&handle) || is_number(handle) {
-            return Ok(Some(Refusal::Reserved));
+        match Handle::try_from(handle) {
+            Err(_) => return Ok(Some(Refusal::Invalid)),
+            Ok(handle) if !handle.is_for_accounts() => return Ok(Some(Refusal::Reserved)),
+            Ok(_) => {}
         }
         let mut taken = self.db.prepare_cached(
             "WITH invited AS (SELECT hash FROM invites WHERE handle = ?1 AND used_at IS NULL AND withdrawn_at IS NULL AND expires_at > ?2)
@@ -230,14 +143,6 @@ impl Everyone<'_> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_reserved_handles_are_those_of_every_part() {
-        let cases: serde_json::Value = serde_json::from_str(include_str!("../../../../docs/test-vectors/handles.json")).unwrap();
-        let mut reserved = RESERVED.to_vec();
-        reserved.sort_unstable();
-        assert_eq!(serde_json::json!(reserved), cases["reserved"]);
-    }
-
     /// Files have retired handles under this hash.
     #[test]
     fn a_retired_handle_has_the_hash_that_files_have() {
@@ -247,16 +152,6 @@ mod tests {
         assert_eq!(settings.retired.hash("anna"), hash);
         for secret in ["7", "747", "7é", "zz"] {
             assert!(serde_json::from_value::<RetiredKey>(serde_json::json!(secret)).is_err(), "{secret}");
-        }
-    }
-
-    #[test]
-    fn a_handle_begins_with_a_letter_or_digit() {
-        for handle in ["a", "anna", "0anna", "an-na_1", &"a".repeat(40)] {
-            assert!(is_handle(handle), "{handle}");
-        }
-        for handle in ["", "-anna", "_anna", "Anna", "änna", "an na", "an.na", &"a".repeat(41)] {
-            assert!(!is_handle(handle), "{handle}");
         }
     }
 }

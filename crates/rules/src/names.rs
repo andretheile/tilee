@@ -1,96 +1,36 @@
 //! What tiles, connectors and files that pass between a person and their workspace may be called. Such a name stands in paths, addresses and commands, so a name
 //! that came from outside is made one of these types before anything is done with it.
 
-use std::borrow::Borrow;
-use std::fmt;
-use std::ops::Deref;
-
 use serde::{Deserialize, Serialize};
 
+use crate::checked::{Not, checked_text};
 use crate::text::units;
 
-/// Declares a name that holds only what `$valid` takes.
-macro_rules! name {
-    ($(#[$doc:meta])* $name:ident, $valid:expr, $fault:literal) => {
-        $(#[$doc])*
-        #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-        #[serde(try_from = "String", into = "String")]
-        pub struct $name(String);
-
-        impl TryFrom<String> for $name {
-            type Error = NoName;
-
-            fn try_from(name: String) -> Result<Self, NoName> {
-                if $valid(&name) { Ok(Self(name)) } else { Err(NoName($fault)) }
-            }
-        }
-
-        impl TryFrom<&str> for $name {
-            type Error = NoName;
-
-            fn try_from(name: &str) -> Result<Self, NoName> {
-                name.to_owned().try_into()
-            }
-        }
-
-        impl From<$name> for String {
-            fn from(name: $name) -> Self {
-                name.0
-            }
-        }
-
-        impl Deref for $name {
-            type Target = str;
-
-            fn deref(&self) -> &str {
-                &self.0
-            }
-        }
-
-        impl Borrow<str> for $name {
-            fn borrow(&self) -> &str {
-                &self.0
-            }
-        }
-
-        impl fmt::Display for $name {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str(&self.0)
-            }
-        }
-    };
-}
-
-/// A text that is no name of the kind asked for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("{0}")]
-pub struct NoName(&'static str);
-
-name! {
+checked_text! {
     /// A tile's name, `widgets/<name>/` in a workspace. A folder of a board, a site and a source that publishes
     /// are named by the same rule.
-    TileName, is_tile, "a tile's name has small letters, digits and \"-\", at most 40, and does not begin with a \"-\""
+    TileName, check_tile, Not
 }
 
-name! {
+checked_text! {
     /// The name of a connector of an account.
-    ConnectorName, |name: &str| word(name, 40, letter, |c| digit(c) || c == b'-'), "a connector's name has small letters, digits and \"-\", at most 40, and begins with a letter"
+    ConnectorName, check_connector, Not
 }
 
-name! {
+checked_text! {
     /// The key under which a tile's own picture is kept (`--as <key>`).
-    PictureKey, |key: &str| word(key, 64, |c| letter(c) || digit(c), |c| b"._-".contains(&c)), "a picture's key has small letters, digits, \".\", \"_\" and \"-\", at most 64, and begins with a letter or a digit"
+    PictureKey, check_picture, Not
 }
 
-name! {
+checked_text! {
     /// The name of a file that a person keeps in the workspace: one part of a path, which does not begin with a dot.
-    KeptName, is_kept, "a kept name is one part of a path without a leading dot or control characters, at most 180 characters"
+    KeptName, check_kept, Not
 }
 
-name! {
+checked_text! {
     /// The word of a source that publishes for what it publishes, such as a commit or a tag. It stands in a commit's
     /// message and in a manifest that assistants read, so it is a word and never a sentence.
-    SourceVersion, |version: &str| word(version, 80, |c| c.is_ascii_alphanumeric(), |c| b"._+:@/-".contains(&c)), "a version is one word of letters, digits and . _ + : @ / -, at most 80, and begins with a letter or a digit"
+    SourceVersion, check_version, Not
 }
 
 /// A file that a person keeps for a tile: `<tile>/<name>`.
@@ -102,10 +42,10 @@ pub struct KeptFile {
 }
 
 impl TryFrom<String> for KeptFile {
-    type Error = NoName;
+    type Error = Not;
 
-    fn try_from(text: String) -> Result<Self, NoName> {
-        let (tile, name) = text.split_once('/').ok_or(NoName("a kept file is \"<tile>/<name>\""))?;
+    fn try_from(text: String) -> Result<Self, Not> {
+        let (tile, name) = text.split_once('/').ok_or(Not("a tile and the name of a kept file"))?;
         Ok(Self { tile: tile.try_into()?, name: name.try_into()? })
     }
 }
@@ -140,12 +80,25 @@ impl TileName {
 
 const TILE_MAX: usize = 40;
 
-fn is_tile(name: &str) -> bool {
-    word(name, TILE_MAX, |c| letter(c) || digit(c), |c| c == b'-')
+fn check_tile(name: &str) -> Result<(), Not> {
+    word(name, TILE_MAX, |c| letter(c) || digit(c), |c| c == b'-').then_some(()).ok_or(Not("a tile's name"))
 }
 
-fn is_kept(name: &str) -> bool {
-    (1..=180).contains(&units(name)) && !name.starts_with('.') && !name.contains(|c: char| c.is_ascii_control() || matches!(c, '/' | '\\'))
+fn check_connector(name: &str) -> Result<(), Not> {
+    word(name, 40, letter, |c| digit(c) || c == b'-').then_some(()).ok_or(Not("a connector's name"))
+}
+
+fn check_picture(key: &str) -> Result<(), Not> {
+    word(key, 64, |c| letter(c) || digit(c), |c| b"._-".contains(&c)).then_some(()).ok_or(Not("a picture's key"))
+}
+
+fn check_kept(name: &str) -> Result<(), Not> {
+    let plain = !name.starts_with('.') && !name.contains(|c: char| c.is_ascii_control() || matches!(c, '/' | '\\'));
+    ((1..=180).contains(&units(name)) && plain).then_some(()).ok_or(Not("the name of a kept file"))
+}
+
+fn check_version(version: &str) -> Result<(), Not> {
+    word(version, 80, |c| c.is_ascii_alphanumeric(), |c| b"._+:@/-".contains(&c)).then_some(()).ok_or(Not("the version of a publish"))
 }
 
 pub(crate) fn letter(c: u8) -> bool {
@@ -230,7 +183,7 @@ mod tests {
         assert_eq!(choices(&"a".repeat(40))[11], format!("{}-12", "a".repeat(37)));
         assert_eq!(choices(&format!("{}--a", "a".repeat(37)))[1], format!("{}-2", "a".repeat(37)));
         for name in ["a", "0--", &"9-".repeat(20)] {
-            assert!(choices(name).iter().all(|name| is_tile(name)), "{name}");
+            assert!(choices(name).iter().all(|name| check_tile(name).is_ok()), "{name}");
         }
     }
 }
