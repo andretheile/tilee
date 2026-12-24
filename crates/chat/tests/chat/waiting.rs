@@ -5,7 +5,7 @@ use tilee_chat::{Conversation, NoAgent, Notice, Origin, Routine, Status};
 use tilee_rules::agents::Agent;
 use tilee_rules::say;
 
-use crate::hub::{Access, Agents, Chosen, Hub, NOW, TileChat, routine, said};
+use crate::hub::{Agents, Chosen, Hub, NOW, TileChat, access, routine, said};
 
 #[tokio::test]
 async fn a_message_waits_for_its_turn_and_every_page_sees_it() {
@@ -79,7 +79,6 @@ async fn a_message_that_cannot_be_one_is_refused() {
 async fn no_message_is_taken_that_no_agent_could_answer() {
     let (hub, _busy) = Hub::busy().await;
     let claude = |installed: bool, signed_in: Value| Agents(json!({ "agents": { "claude": { "installed": installed, "signedIn": signed_in } }, "at": NOW }));
-    let access = |until: Value, paused: bool, paused_until: Value| Access(json!({ "agent": "claude", "signedInUntil": until, "paused": paused, "pausedUntil": paused_until }));
     let refused = async || hub.refused("POST", "/api/chat/messages", json!({ "text": "Hi" })).await;
     let starts = async || hub.change(|chat, own| chat.start(own, routine())).await.map(|run| run.status);
 

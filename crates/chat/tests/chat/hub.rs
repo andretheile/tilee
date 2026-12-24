@@ -54,6 +54,11 @@ given!(TileChat, "tile-chat", "widget");
 given!(Settings, "agent-settings", "agent");
 given!(Internet, "internet", "");
 
+/// What Anna allows Claude.
+pub fn access(until: Value, paused: bool, paused_until: Value) -> Access {
+    Access(json!({ "agent": "claude", "stay": "always", "signedInUntil": until, "counting": true, "paused": paused, "pausedUntil": paused_until }))
+}
+
 pub fn routine() -> Routine {
     Routine { id: "r1".into(), title: "Plants".into(), prompt: "Which plants need water?".into(), quiet: false, tile: None }
 }
@@ -135,6 +140,11 @@ impl Hub {
         self.sends(Request::builder().method(method).uri(path).header(header::COOKIE, "__Host-board_session=annas").header(header::ORIGIN, PAGE), body).await
     }
 
+    /// What somebody reads who comes with a token.
+    pub async fn gets(&self, token: &str, path: &str) -> (u16, Value) {
+        self.sends(Request::get(path).header(header::AUTHORIZATION, format!("Bearer {token}")), Value::Null).await
+    }
+
     /// What somebody posts who comes with a token.
     pub async fn posts(&self, token: &str, path: &str, body: Value) -> (u16, Value) {
         self.sends(Request::post(path).header(header::AUTHORIZATION, format!("Bearer {token}")), body).await
@@ -162,6 +172,11 @@ impl Hub {
         self.kit.look_at_all(|_| Ok(())).await.unwrap();
         self.kit.work.settled().await;
         runner
+    }
+
+    /// Anna's workspace says how its agents stand.
+    pub async fn reports(&self, agents: Value) -> (u16, Value) {
+        self.sends(Request::put("/api/workspace/agents").header(header::AUTHORIZATION, "Bearer bw_anna"), json!({ "agents": agents })).await
     }
 
     /// Anna's workspace says something of a run.
@@ -215,6 +230,12 @@ impl Hub {
     pub fn page(&self) -> Page {
         Page(self.kit.live.open().hearing(Topic::Account("anna".into())).into_response().into_body(), "chat")
     }
+
+    /// The names of what an open page of Anna's hears while something is done.
+    pub async fn told(&self, page: &mut Page) -> Vec<String> {
+        self.kit.work.settled().await;
+        page.names().await
+    }
 }
 
 /// A line on which somebody hears what happens, and which of it is looked at here.
@@ -234,13 +255,20 @@ impl Page {
 
     /// All that it heard so far.
     pub async fn heard(&mut self) -> Vec<Value> {
-        let mut heard = Vec::new();
+        let begins = format!("event: {}\ndata: ", self.1);
+        self.events().await.iter().filter_map(|event| event.strip_prefix(&begins)).map(|data| serde_json::from_str(data).unwrap()).collect()
+    }
+
+    async fn names(&mut self) -> Vec<String> {
+        self.events().await.iter().filter_map(|event| event.strip_prefix("event: ")?.lines().next()).map(str::to_owned).collect()
+    }
+
+    async fn events(&mut self) -> Vec<String> {
+        let mut events = Vec::new();
         while let Ok(Some(Ok(frame))) = timeout(Duration::from_millis(20), self.0.frame()).await {
             let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
-            for event in text.split("\n\n") {
-                heard.extend(event.strip_prefix(&format!("event: {}\ndata: ", self.1)).map(|data| serde_json::from_str::<Value>(data).unwrap()));
-            }
+            events.extend(text.split("\n\n").map(str::to_owned));
         }
-        heard
+        events
     }
 }

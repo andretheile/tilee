@@ -30,7 +30,7 @@ const NEXT_TEXT: usize = 80;
 const SUGGESTION: usize = 2000;
 
 pub(crate) fn of(chat: &Chat) -> Routes {
-    Routes::new()
+    crate::agents::routes(chat)
         .at("/api/chat", Who::PERSON, get(read).with_state(chat.clone()))
         .at("/api/chat/messages", Who::PERSON, post(send).with_state(chat.clone()))
         .at("/api/chat/new", Who::PERSON, post(anew).with_state(chat.clone()))

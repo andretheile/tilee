@@ -5,7 +5,7 @@ use tilee_chat::{Conversation, Notice, Routine, Status};
 use tilee_rules::say;
 use tilee_storage::Json;
 
-use crate::hub::{Access, Agents, Chosen, Hub, Internet, NOW, Page, Settings, routine, said};
+use crate::hub::{Agents, Chosen, Hub, Internet, NOW, Page, Settings, access, routine, said};
 
 /// The next run that the workspace gets.
 async fn next_run(runner: &mut Page) -> Value {
@@ -375,14 +375,14 @@ async fn what_changed_while_a_run_waited_is_asked_again() {
     hub.kit.change_all(|everyone| Ok(everyone.db().execute("UPDATE users SET builder_off_at = 'x' WHERE id = 'anna'", [])?)).await.unwrap();
     hub.ends(&builds, "Fine.").await;
     assert_eq!(said(&hub.reads("builder").await)[3], ("cancelled", "Cancelled before it started."));
-    hub.has("anna", Access(json!({ "agent": "claude", "signedInUntil": null, "paused": true, "pausedUntil": null }))).await;
+    hub.has("anna", access(Value::Null, true, Value::Null)).await;
     hub.ends(&first, "Fine.").await;
     let state = hub.reads("assistant").await;
     let (about, text) = said(&state)[3];
     assert!(about == "unavailable" && text.starts_with("Not started. Claude Code is paused"), "{text}");
 
     // An assistant without a builder beside it does not offer one.
-    hub.has("anna", Access(json!({ "agent": "claude", "signedInUntil": null, "paused": false, "pausedUntil": null }))).await;
+    hub.has("anna", access(Value::Null, false, Value::Null)).await;
     runner.heard().await;
     hub.writes("assistant", "three").await;
     let prompt = next_run(&mut runner).await["prompt"].as_str().unwrap().to_owned();

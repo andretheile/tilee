@@ -79,6 +79,8 @@ pub enum Notice {
     Unavailable,
     /// Its agent is signed out.
     Auth,
+    /// Another agent answers now, as the one before was signed out.
+    Agent,
     /// It had another level of internet than was chosen.
     Internet,
     /// Its agent did not take the model or the thinking level that was chosen.

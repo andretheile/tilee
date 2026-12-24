@@ -1,0 +1,215 @@
+//! Which agents there are in the workspace, which of them answers, and for how long each may.
+
+mod access;
+mod report;
+mod routes;
+
+use serde::{Deserialize, Serialize};
+use tilee_kit::live::Event;
+use tilee_kit::{Account, Answer, Own, Record, Refusal};
+use tilee_rules::agents::Agent;
+use tilee_rules::said::Sentence;
+use tilee_rules::say;
+use tilee_workspaces::Trigger;
+
+use crate::Chat;
+use crate::conversation::Conversation;
+use crate::message::Notice;
+use crate::tile_chats::TileChat;
+
+use access::Access;
+use report::Report;
+
+pub(crate) use routes::of as routes;
+
+/// Why no agent can take a run now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoAgent {
+    /// None is chosen, or the chosen one is not installed.
+    NoneChosen,
+    SignedOut(Agent),
+    /// The person chose how long it stays signed in, and that is over.
+    TimeUp(Agent),
+    Paused(Agent),
+    /// It answers the chat because the chosen one was signed out. A routine waits until a person chose it.
+    TookOver(Agent),
+}
+
+/// The agent that answers the chat. It may be one that is offered no more.
+#[derive(Serialize, Deserialize)]
+struct Chosen {
+    agent: String,
+    by: ChosenBy,
+}
+
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum ChosenBy {
+    User,
+    /// It was the only one that was signed in.
+    Only,
+    /// The one before it was signed out, and this was the only other.
+    Takeover,
+}
+
+impl Record for Chosen {
+    const KIND: &'static str = "agent-chosen";
+
+    fn id(&self) -> &str {
+        ""
+    }
+}
+
+impl Chosen {
+    fn of(own: &Account<'_>) -> Answer<Option<(Agent, ChosenBy)>> {
+        Ok(own.get::<Self>("")?.and_then(|Self { agent, by }| Some((agent.parse().ok()?, by))))
+    }
+
+    fn is(own: &Own<'_>, agent: Agent, by: ChosenBy) -> Answer<()> {
+        Ok(own.put(&Self { agent: agent.to_string(), by })?)
+    }
+}
+
+impl Chat {
+    /// Keeps what the runner says of its agents, and does what follows from it: the time of one that signed in begins, one
+    /// that signed out is forgotten by the chat, and the only one that is signed in answers.
+    pub(crate) fn hears_of_agents(&self, own: &Own<'_>, report: &Report) -> Answer<()> {
+        let before = Report::of(own)?;
+        let models = |of: &Report| of.agents().filter(|(_, state)| !state.models.is_empty()).map(|(agent, state)| (agent, state.models.clone())).collect::<Vec<_>>();
+        let has_other_models = models(&before) != models(report);
+        own.put(report)?;
+        let mut is_new = !report.is_like(&before);
+        for (agent, state) in report.agents() {
+            let mut access = Access::of(own, agent)?;
+            let was_signed_in = before.get(agent).is_some_and(|state| state.signed_in == Some(true));
+            match state.signed_in {
+                // It signed in without the hub, which may have been away: its time runs from now, and not from when the
+                // runner saw it.
+                Some(true) if !access.is_signed_in() => {
+                    access.signs_in(own.now());
+                    self.sets(own, &access)?;
+                }
+                Some(false) if access.signs_out(own.now()) || was_signed_in => {
+                    self.sets(own, &access)?;
+                    // Whoever signs in next begins anew.
+                    if Chosen::of(own)?.is_some_and(|(chosen, _)| chosen == agent) {
+                        for conversation in conversations(own)? {
+                            self.start_anew(own, conversation)?;
+                        }
+                    }
+                }
+                _ => continue,
+            }
+            is_new = true;
+        }
+        is_new |= self.chooses_the_only_one(own, report, &before)?;
+        if is_new {
+            self.tell(own, Event::changed("agents"));
+            // That a sign-in ends soon, or ended, is among them.
+            self.tell(own, Event::changed("notices"));
+        }
+        if has_other_models {
+            self.tell(own, Event::changed("models"));
+        }
+        Ok(())
+    }
+
+    /// Has the one agent that is signed in answer, where none was chosen or the chosen one is known to be signed out. An
+    /// agent that cannot say it is never taken so, and stays when its person chose it.
+    fn chooses_the_only_one(&self, own: &Own<'_>, report: &Report, before: &Report) -> Answer<bool> {
+        let mut signed_in = report.agents().filter(|(_, state)| state.is_signed_in()).map(|(agent, _)| agent);
+        let (Some(only), None) = (signed_in.next(), signed_in.next()) else { return Ok(false) };
+        let chosen = Chosen::of(own)?.map(|(agent, _)| agent);
+        if chosen == Some(only) || chosen.and_then(|agent| report.get(agent)).is_some_and(|state| state.installed && state.signed_in.is_none()) {
+            return Ok(false);
+        }
+        let from = chosen.filter(|agent| before.get(*agent).is_some_and(|state| state.signed_in == Some(true)));
+        Chosen::is(own, only, if from.is_some() { ChosenBy::Takeover } else { ChosenBy::Only })?;
+        if let Some(from) = from {
+            for conversation in conversations(own)? {
+                self.notice(own, conversation, Notice::Agent, say!("chat.took_over", agent = only.label(), from = from.label()))?;
+            }
+        }
+        Ok(true)
+    }
+
+    /// Keeps what an agent may, and tells the runner, which otherwise hears of it when it connects.
+    fn sets(&self, own: &Own<'_>, access: &Access) -> Answer<()> {
+        own.put(access)?;
+        self.tells_there(own, access.set());
+        Ok(())
+    }
+
+    fn tells_there(&self, own: &Own<'_>, trigger: Trigger) {
+        let (workspaces, account) = (self.workspaces.clone(), own.id().to_owned());
+        own.after(move || _ = workspaces.tell(&account, trigger));
+    }
+}
+
+/// All conversations of the account.
+fn conversations(own: &Account<'_>) -> Answer<impl Iterator<Item = Conversation> + use<>> {
+    let of_tiles = own.all::<TileChat>()?.into_iter().map(|chat| Conversation::Tile(chat.widget));
+    Ok([Conversation::Assistant, Conversation::Builder].into_iter().chain(of_tiles))
+}
+
+/// Which agents there are, for whoever named another.
+fn names() -> String {
+    let [first @ .., last] = Agent::ALL.map(|agent| format!("\"{agent}\""));
+    format!("agents are {} and {last}", first.join(", "))
+}
+
+/// The agent that a message goes to now.
+pub(crate) fn for_chat(own: &Account<'_>) -> Answer<Result<Agent, NoAgent>> {
+    Ok(ready(own)?.map(|(agent, _)| agent))
+}
+
+/// The agent that does a routine now.
+pub(crate) fn for_routine(own: &Account<'_>) -> Answer<Result<Agent, NoAgent>> {
+    Ok(ready(own)?.and_then(|(agent, by)| if by == ChosenBy::Takeover { Err(NoAgent::TookOver(agent)) } else { Ok(agent) }))
+}
+
+fn ready(own: &Account<'_>) -> Answer<Result<(Agent, ChosenBy), NoAgent>> {
+    let Some((agent, by)) = Chosen::of(own)? else { return Ok(Err(NoAgent::NoneChosen)) };
+    let report = Report::of(own)?;
+    let Some(state) = report.get(agent).filter(|state| state.installed) else { return Ok(Err(NoAgent::NoneChosen)) };
+    // The workspace signs one out whose time is up, so this is said before that it is signed out.
+    if let Some(why) = held_back(own, agent)? {
+        return Ok(Err(why));
+    }
+    Ok(if state.signed_in == Some(false) { Err(NoAgent::SignedOut(agent)) } else { Ok((agent, by)) })
+}
+
+/// Why nothing of the agent may begin now, whether it is there or not: it is paused, or its time is up.
+pub(crate) fn held_back(own: &Account<'_>, agent: Agent) -> Answer<Option<NoAgent>> {
+    Ok(Access::of(own, agent)?.holds_back(own.now()))
+}
+
+impl NoAgent {
+    pub(crate) fn sentence(self) -> Sentence {
+        match self {
+            Self::NoneChosen => Sentence::plain("connect an agent and choose it for the chat first"),
+            Self::SignedOut(agent) => Sentence::plain(format!("sign in to {} again first", agent.label())),
+            Self::TimeUp(agent) => say!("access.time_up", agent = agent.label()),
+            Self::Paused(agent) => say!("access.paused", agent = agent.label()),
+            Self::TookOver(agent) => say!("routine.took_over", agent = agent.label()),
+        }
+    }
+}
+
+/// As the chat refuses a message.
+impl From<NoAgent> for Refusal {
+    fn from(why: NoAgent) -> Self {
+        let code = match why {
+            NoAgent::NoneChosen => "no_active_agent",
+            NoAgent::SignedOut(_) => "not_signed_in",
+            NoAgent::TimeUp(_) | NoAgent::Paused(_) => "agent_unavailable",
+            NoAgent::TookOver(_) => "agent_took_over",
+        };
+        let Sentence { text, said } = why.sentence();
+        let refusal = Self::conflict(code, text);
+        match said {
+            Some(said) => refusal.saying(said),
+            None => refusal,
+        }
+    }
+}
