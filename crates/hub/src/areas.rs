@@ -11,9 +11,11 @@ use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Commands, Kit, Refusal, Routes, Who};
 use tilee_mail::Post;
 use tilee_net::Net;
+use tilee_sharing::Sharing;
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 
+use crate::not_there::ForSharing;
 use crate::page::{Page, SaysBuild};
 use crate::{archive, monitoring};
 
@@ -34,7 +36,8 @@ impl Areas {
         let boards = Boards::new(kit, env, &workspaces)?;
         boards.adds(SaysBuild::new(page, kit));
         let workbench = Workbench::new(kit, &workspaces, &boards);
-        let areas = [workspaces.routes(), boards.routes(), workbench.routes(), tilee_entry::routes(kit, env, &post)?];
+        let sharing = Sharing::new(kit, &boards, Arc::new(ForSharing));
+        let areas = [workspaces.routes(), boards.routes(), workbench.routes(), sharing.routes(), tilee_entry::routes(kit, env, &post)?];
         let routes = areas.into_iter().fold(health(env)?, Routes::and);
         Ok(Self { routes, tiles: Router::new(), workspaces })
     }
