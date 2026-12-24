@@ -14,7 +14,6 @@ use tilee_storage::sharing::{Changed, LISTS, List, Lists, MEMBERS, OwnedList};
 use tilee_storage::{Known, Named, Visitor};
 
 use super::no_list;
-use crate::needs::seen;
 use crate::{Sharing, address};
 
 const NAME_MAX: usize = 40;
@@ -92,7 +91,7 @@ async fn all(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Json<Va
         Ok((owned, ways))
     });
     let (owned, ways) = found.await?;
-    let boards = this.boards(ways.iter().map(|(_, owner, _)| owner.id.clone())).await?;
+    let boards = this.all_published(ways.iter().map(|(_, owner, _)| owner.id.clone())).await?;
     let viewer = caller.account.to_string();
     let member_of = this.kit.look_at_all(move |everyone| {
         let language = everyone.language(&viewer)?;
@@ -101,9 +100,9 @@ async fn all(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Json<Va
         for (id, owner, names) in ways {
             let mut tiles = Vec::new();
             for name in names {
-                let Some((board, tile)) = boards.get(&owner.id).and_then(|board| Some((board, board.tiles.get(&name)?))) else { continue };
-                if seen(everyone, &me, &owner.id, board, &name)?.is_some() {
-                    tiles.push(Titled { address: address(&viewer, &owner.id, &owner.named.handle, &name), title: tile.title(language).to_owned() });
+                let Some((board, (name, tile))) = boards.get(&owner.id).and_then(|board| Some((board, board.tiles.get_key_value(name.as_str())?))) else { continue };
+                if board.seen(everyone, &me, &owner.id, name)?.is_some() {
+                    tiles.push(Titled { address: address(&viewer, &owner.id, &owner.named.handle, name), title: tile.manifest.title_in(language).to_owned() });
                 }
             }
             member_of.push(SharesWithMe { id, owner: owner.named, tiles });

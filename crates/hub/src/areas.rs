@@ -12,9 +12,11 @@ use tilee_kit::{Commands, Kit, Refusal, Routes, Who};
 use tilee_mail::Post;
 use tilee_net::Net;
 use tilee_scripts::Scripts;
+use tilee_sharing::Sharing;
 use tilee_tiles::Tiles;
 use tilee_workspaces::Workspaces;
 
+use crate::not_there::ForSharing;
 use crate::page::{Page, SaysBuild};
 use crate::scripts::{SaysMissing, read_the_unread};
 use crate::{archive, monitoring};
@@ -27,21 +29,23 @@ pub(crate) struct Areas {
     pub tiles: Router,
     /// What the page's document needs to know of whoever opens it.
     pub boards: Boards,
+    pub workspaces: Workspaces,
 }
 
 impl Areas {
     /// Makes each area with those that it builds on, in the order in which they do.
     pub fn make(kit: &Arc<Kit>, env: &Env, net: &Net, page: &Arc<Page>) -> Result<Self, Wrong> {
         let post = Post::open(kit, env, net)?;
-        let workspaces = Workspaces::new(kit);
+        let workspaces = Workspaces::new(kit, env, &post)?;
         let boards = Boards::new(kit, env, &workspaces)?;
         boards.adds(SaysBuild::new(page, kit));
         let scripts = Scripts::new(kit, env, net.clone())?;
         boards.adds(SaysMissing(scripts.clone()));
         read_the_unread(kit, &boards, &scripts);
         let tiles = Tiles::new(kit, &boards, &scripts);
-        let routes = health(env)?.and(workspaces.routes()).and(boards.routes()).and(tiles.routes()).and(tilee_entry::routes(kit, env, &post)?);
-        Ok(Self { routes, tiles: tiles.serve(Routes::new()), boards })
+        let sharing = Sharing::new(kit, &boards, Arc::new(ForSharing));
+        let routes = health(env)?.and(workspaces.routes()).and(boards.routes()).and(tiles.routes()).and(sharing.routes()).and(tilee_entry::routes(kit, env, &post)?);
+        Ok(Self { routes, tiles: tiles.serve(Routes::new()), boards, workspaces })
     }
 }
 
@@ -62,7 +66,7 @@ fn health(env: &Env) -> Result<Routes, Wrong> {
         Some(other) => return Err(Wrong(format!("REVISION must be the whole id of a commit (40 or 64 hexadecimal digits), got \"{other:.80}\""))),
         None => json!({ "ok": true }),
     };
-    // The provisioner has a socket of its own.
+    // The provisioners have a socket of their own.
     let elsewhere = || any(async |method: axum::http::Method, uri: axum::http::Uri| Refusal::missing("not_found", format!("no endpoint {method} {}", uri.path())));
     Ok(Routes::new().at("/api/health", Who::SERVICE, get(async move || axum::Json(healthy))).at("/api/provisioner", Who::SERVICE, elsewhere()).at(
         "/api/provisioner/{*rest}",
