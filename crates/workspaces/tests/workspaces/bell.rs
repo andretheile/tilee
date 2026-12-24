@@ -65,8 +65,9 @@ async fn one_that_sleeps_is_not_away_but_may_not_wake() {
     }
 
     let needed = place.wakes("anna", Why::Page);
-    assert_eq!(place.hub.notices("anna").await, [] as [Value; 0], "it is tried again");
+    // By then the hub has it that she is woken.
     let start = place.is_to_start("anna").await;
+    assert_eq!(place.hub.notices("anna").await, [] as [Value; 0], "it is tried again");
     place.main.accepts(&start).await;
     place.main.reports(&start, started()).await;
     place.comes("anna").await;

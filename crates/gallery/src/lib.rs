@@ -84,7 +84,7 @@ impl Gallery {
         let projects = Arc::new(NoProjects);
         let proposals = Proposals::new(env, on, Arc::clone(&projects) as _)?;
         let library = Library::new(env, on, projects, sources.clone(), proposals)?;
-        takedowns::begin(kit);
+        takedowns::begin(kit, &sources.starters);
         followed::begin(kit, Net::clone(net), &sources.followed, folder.join("shared"));
         Ok(Self { library: Some(library) })
     }
