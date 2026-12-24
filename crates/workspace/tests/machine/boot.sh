@@ -3,13 +3,15 @@
 # its own, and as root with three rights. It is the container's first process and becomes its start program.
 #
 # $1: what the test does to the container before it starts. $2: the rights. The rest: the start program's arguments.
+# BOOT_VOLUMES: an empty folder for its volumes, which the next container goes on with. Without it they go with this one.
 set -eu
 mount -t tmpfs -o mode=0755 machine /mnt/root
-mkdir -p /mnt/root/changes /mnt/root/work /mnt/root/volumes /mnt/root/root
+volumes=${BOOT_VOLUMES:-/mnt/root/volumes}
+mkdir -p /mnt/root/changes /mnt/root/work "$volumes" /mnt/root/root
 mount -t overlay -o lowerdir=/mnt/image:/,upperdir=/mnt/root/changes,workdir=/mnt/root/work machine /mnt/root/root
-cp -a /mnt/volumes/. /mnt/root/volumes/
+[ -e "$volumes/home" ] || cp -a /mnt/volumes/. "$volumes/"
 root=/mnt/root/root
-for volume in home workspace files files/kept tmp; do mount --bind "/mnt/root/volumes/$volume" "$root/$volume"; done
+for volume in home workspace files files/kept tmp; do mount --bind "$volumes/$volume" "$root/$volume"; done
 mount --rbind /dev "$root/dev"
 mount -t tmpfs -o mode=1777 shm "$root/dev/shm"
 mount -t proc proc "$root/proc"
