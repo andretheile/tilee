@@ -180,10 +180,10 @@ fn a_file_that_no_export_wrote_is_refused() {
     let many = (0..=10_000).map(|number| address(&format!("t{number}"), SECRET)).collect();
     assert_eq!(why(json!([]), many).unwrap_err(), "pushAddresses: more than 10000");
     for (secrets, addresses, wrong) in [
-        (json!([secret("small".into())]), json!([]), "secrets: "),
+        (json!([secret("small".into())]), json!([]), "secrets.names.0.name: "),
         (json!([{ "name": "KEY", "updatedAt": AT, "value": "x" }]), json!([]), "unknown field `value`"),
-        (json!([]), json!([address("../x", SECRET)]), "pushAddresses: "),
-        (json!([]), json!([address("todo", "short")]), "not a token"),
+        (json!([]), json!([address("../x", SECRET)]), "pushAddresses.0.widget: "),
+        (json!([]), json!([address("todo", "short")]), "pushAddresses.0.token: not a token"),
     ] {
         let why = why(secrets, addresses).unwrap_err();
         assert!(why.contains(wrong), "{why}");

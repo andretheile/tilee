@@ -75,6 +75,7 @@ workbench/project-settings.test.ts
 workbench/projects.test.ts
 workbench/publish-asleep.test.ts
 workbench/publish-limits.test.ts
+workbench/publish-sites.test.ts
 workbench/publish-tiles.test.ts
 workbench/push.test.ts
 workbench/queries-page.test.ts
@@ -90,6 +91,8 @@ workbench/wishes.test.ts
 workbench/woken.test.ts
 workspaces/asked-for.test.ts
 workspaces/full-machine.test.ts
+workspaces/machine-socket.test.ts
+workspaces/making-mails.test.ts
 workspaces/making.test.ts
 workspaces/needed-meanwhile.test.ts
 workspaces/runner.test.ts
