@@ -20,7 +20,7 @@ use tilee_boards::Boards;
 use tilee_kit::settings::{Env, HubKind, Wrong};
 use tilee_kit::{Answer, Clock, Console, Kit, Log, Tuning};
 use tilee_net::Net;
-use tilee_web::{Ports, Serving};
+use tilee_web::{Door, Ports, Serving};
 use tilee_workspaces::Printed;
 use tokio::time::sleep;
 
@@ -83,7 +83,9 @@ impl Hub {
                 Printed { code, ..std::mem::take(&mut *printer.printed()) }
             }
         };
-        workspaces.listen(commands).await?;
+        if let Some((socket, provisioners)) = workspaces.listen(commands).await? {
+            serving.also(Door::Socket(socket), provisioners);
+        }
         look_who_may(&kit);
         Ok(Self { kit, boards, serving, ports: of_ports })
     }
