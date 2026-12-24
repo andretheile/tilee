@@ -34,6 +34,9 @@ fn set(agent: &str, stay: Value, until: Value) -> Value {
 #[tokio::test]
 async fn a_report_is_shown_and_told_when_it_is_another() {
     let hub = Hub::new().await;
+    // The workspace was there before.
+    drop(hub.runner().await);
+    hub.told(&mut hub.page()).await;
     let mut page = hub.page();
     let (claude, codex) = (agent(true), agent(false));
     let sent = json!({ "claude": claude, "codex": codex, "cursor": agent(true), "newer": agent(true) });
