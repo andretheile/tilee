@@ -98,6 +98,11 @@ impl Proxies {
         peer.into()
     }
 
+    /// Whether a connection from `peer` came past all of them.
+    pub fn are_past(&self, peer: IpAddr) -> bool {
+        !self.trusted.is_empty() && !self.trusts(peer.to_canonical())
+    }
+
     fn trusts(&self, address: IpAddr) -> bool {
         self.trusted.iter().any(|range| range.has(address))
     }

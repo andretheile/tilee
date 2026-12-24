@@ -31,7 +31,7 @@ impl Areas {
         let workspaces = Workspaces::new(kit, env, &post)?;
         let boards = Boards::new(kit, env, &workspaces)?;
         boards.adds(SaysBuild::new(page, kit));
-        let routes = health(env)?.and(workspaces.routes()).and(boards.routes()).and(tilee_entry::routes(kit, env, None)?);
+        let routes = health(env)?.and(workspaces.routes()).and(boards.routes()).and(tilee_entry::routes(kit, env, &post)?);
         Ok(Self { routes, tiles: Router::new(), workspaces })
     }
 }

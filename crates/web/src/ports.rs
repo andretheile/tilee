@@ -9,7 +9,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use axum::response::{IntoResponse as _, Response};
-use tilee_kit::clients::Client;
+use tilee_kit::clients::{Client, PastProxies};
 use tilee_kit::numbers::{Count, Numbers};
 use tilee_kit::settings::{Env, Origin, Settings, Wrong};
 use tilee_kit::{Kit, Log};
@@ -146,6 +146,9 @@ impl Listening {
                 if let Some(peer) = peer {
                     let client: Client = proxies.client(peer, request.headers());
                     request.extensions_mut().insert(client);
+                    if proxies.are_past(peer) {
+                        request.extensions_mut().insert(PastProxies);
+                    }
                 }
                 let site = Arc::clone(&site);
                 async move { site.answer(request).await }
