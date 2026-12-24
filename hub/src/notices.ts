@@ -448,6 +448,9 @@ export class NoticeStore {
     // --- somebody wants to show it notes: asked once, until it answers.
     for (const { owner, pages, at } of (await server.entryShares.offers(account)).slice(0, PER_KIND)) add('waiting', `shown:${owner.handle}:${at}`, at, { kind: 'shown-notes', owner, pages });
 
+    // --- somebody on another server offers it a tile.
+    for (const offer of (await server.others?.offers(account)) ?? []) add('waiting', `offer:${offer.server.name}:${offer.share}`, offer.offeredAt, { kind: 'tile-offer', offer });
+
     // --- the account's gallery proposals that were answered.
     if (server.proposals) {
       const answered = this.#db

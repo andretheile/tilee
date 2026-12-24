@@ -187,9 +187,11 @@ export class Front {
     // Nothing of the hub's settings is the program's business.
     const child = spawn(program, [this.#folder], { env: {}, stdio: ['ignore', 'inherit', 'inherit'] });
     const ended = exited(child);
+    let said: Promise<unknown> | undefined;
     const start = async (): Promise<void> => {
       const link = await connected;
       link.on('error', () => {});
+      said = new Promise((resolve) => link.once('close', resolve));
       link.write(frame(LISTEN, Buffer.from(JSON.stringify({ host, page, tiles, headersMs, shell }))));
       const answered = new Promise<void>((resolve, reject) => {
         readFrames(link, (kind, body) => {
@@ -208,7 +210,11 @@ export class Front {
     try {
       await Promise.race([
         start(),
-        ended.then((why) => Promise.reject(new Error(`the web front ${program} did not start: ${why} ("pnpm native" builds it)`))),
+        ended.then(async (why) => {
+          // Its answer that it cannot listen may still be on its way when it has ended.
+          await said;
+          throw new Error(`the web front ${program} did not start: ${why} ("pnpm native" builds it)`);
+        }),
         new Promise((_, reject) => (late = setTimeout(() => reject(new Error(`the web front ${program} did not start in ${START_MS / 1000} seconds`)), START_MS))),
       ]);
     } catch (error) {

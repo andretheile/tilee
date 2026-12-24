@@ -252,7 +252,10 @@ export function registerPasskeyRoutes(app: Hono<Env>, ctx: HubContext, options: 
     const { user, checked: signatureChecked } = checked.value;
     if (!user) {
       // Counted only for an answer with the hub's own challenge that reached the signature.
-      if (signatureChecked) passkeys.limits.failures.fail(key);
+      if (signatureChecked) {
+        passkeys.limits.failures.fail(key);
+        server.events?.tell('signin.refused', { account: null, how: 'passkey' });
+      }
       return badPasskey(c);
     }
     passkeys.limits.failures.clear(key);
@@ -266,6 +269,7 @@ export function registerPasskeyRoutes(app: Hono<Env>, ctx: HubContext, options: 
       return badPasskey(c);
     }
     setSessionCookie(c, config, session);
+    server.events?.tell('signin.done', { account: user.id, how: 'passkey' });
     return c.json(options.me(user));
   });
 }

@@ -13,7 +13,7 @@
 import { itemState } from '@tilee/rules/item-change';
 import { tileIn } from './account-ids.ts';
 import type { HubContext } from './context.ts';
-import { allPinnedWidgets, isDueDay, lineDoneOf, NOW_BY, NOW_LINES_MAX, NOW_NOTE_BY, nowLinesOf, nowNoteOf, type NowBy, type NowEntry, type NowItem, type NowLine, type NowLineInput, type NowNote, type PinnedEntry, type ShareAccess } from './shared/types.ts';
+import { allPinnedWidgets, isDueDay, isFarOwner, lineDoneOf, NOW_BY, NOW_LINES_MAX, NOW_NOTE_BY, nowLinesOf, nowNoteOf, type NowBy, type NowEntry, type NowItem, type NowLine, type NowLineInput, type NowNote, type PinnedEntry, type ShareAccess } from './shared/types.ts';
 import type { DataStore, TodayPlace, TodayTexts } from './store.ts';
 import { nextDaily } from './timezones.ts';
 
@@ -391,7 +391,8 @@ export async function boardNowLines(ctx: HubContext, user: string, today: TodayT
   const widgets = allPinnedWidgets(pinned).filter((widget) => access(widget) !== null);
   if (draft) await ctx.nowLines.dropOthers(user, today, widgets);
   const said = ctx.nowLines.list(today, widgets);
-  const others = new Set(widgets.flatMap((widget) => tileIn(ctx.server?.db, widget)?.owner ?? []));
+  // What a tile's script says stays on its server.
+  const others = new Set(widgets.flatMap((widget) => tileIn(ctx.server?.db, widget)?.owner ?? []).filter((owner) => !isFarOwner(owner)));
   const todays = new Map([[user, today], ...(await Promise.all([...others].map(async (owner) => [owner, await ctx.store.today(owner)] as const)))]);
   const now = ctx.nowLines.time();
   const midnight = nextDaily(now, '00:00', undefined, timeZoneOf(ctx, user));
@@ -402,7 +403,8 @@ export async function boardNowLines(ctx: HubContext, user: string, today: TodayT
     const ref = tileIn(ctx.server?.db, widget);
     const [owner, name] = ref ? [ref.owner, ref.name] : [user, widget];
     const lines = said.filter((line) => line.widget === widget);
-    for (const { dismissedBy, laterBy, ...line } of ctx.tileLines.of(todays.get(owner)!, name)) {
+    const texts = todays.get(owner);
+    for (const { dismissedBy, laterBy, ...line } of texts ? ctx.tileLines.of(texts, name) : []) {
       const dismissed = dismissedBy?.includes(user) ?? false;
       const later = laterBy && Object.hasOwn(laterBy, user) ? laterBy[user] : undefined;
       const same = lines.find((l) => l.text === line.text);
@@ -413,7 +415,7 @@ export async function boardNowLines(ctx: HubContext, user: string, today: TodayT
       }
       lines.push({ widget, ...line, ...(dismissed ? { dismissed: true } : {}), ...(later === undefined ? {} : { later }), script: true });
     }
-    if (lines.some((line) => line.done)) {
+    if (lines.some((line) => line.done) && !isFarOwner(owner)) {
       const stored = await ctx.store.get(owner, name);
       const data = stored ? (JSON.parse(stored.json) as unknown) : null;
       for (const line of lines) {
