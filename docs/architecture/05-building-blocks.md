@@ -95,7 +95,7 @@ flowchart TB
 |---|---|
 | **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators; the apps a person let in, and the authorization server for them. **There so far:** passkeys |
 | **day** | Today, routines, and the rules of what must fit |
-| **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers |
+| **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, and tiles that know their people |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, and the check of a tile before others get it |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks |
@@ -196,7 +196,7 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 
 | Crate | What it is for | |
 |---|---|---|
-| **rules** | What Tilee decides by rule alone: no file, no clock, no network. The hub, the runner and the provisioner ask the same crate. Types that hold only what is valid, so that nobody has to remember a check | **Begun:** names and addresses, texts and mails, times, jobs, changes to a tile's data, agents and their models, what a run may ask for, a tile's `widget.json`, a board's look, snapshots, tiles that are taken, sites |
+| **rules** | What Tilee decides by rule alone: no file, no clock, no network. The hub, the runner and the provisioner ask the same crate. Types that hold only what is valid, so that nobody has to remember a check | **Begun:** names and addresses, texts and mails, times, jobs, changes to a tile's data, agents and their models, what a run may ask for, a tile's `widget.json`, a board with its folders and its page, a board's look, snapshots, tiles that are taken, sites |
 | **clock** | A moment, as every program counts and writes it, and a clock that a test can set | There |
 | **disk** | Files that are never reached through a link, and folders replaced as a whole | There |
 | **sqlite** | Opens a part's own database and takes it, step by step, to the form the part knows | There |
@@ -292,10 +292,10 @@ As of 24 December 2026, on the branch where the server is moved.
 | workspaces | **Begun** | `hub/src/` |
 | boards | **Begun** | `hub/src/` |
 | workbench | **Begun** | `hub/src/` |
+| sharing | **Begun** | `hub/src/` |
 | chat | **Not built yet** | `hub/src/` |
 | tiles | **Not built yet** | `hub/src/` |
 | day | **Not built yet** | `hub/src/` |
-| sharing | **Not built yet** | `hub/src/` |
 | channels | **Not built yet** | `hub/src/` |
 | hub | **Begun** | `hub/src/` |
 | provisioner | **Not built yet** | `provisioner/` |

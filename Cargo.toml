@@ -43,6 +43,7 @@ tilee-log = { path = "crates/log" }
 tilee-net = { path = "crates/net" }
 tilee-rules = { path = "crates/rules" }
 tilee-servers = { path = "crates/servers" }
+tilee-sharing = { path = "crates/sharing" }
 tilee-sqlite = { path = "crates/sqlite" }
 tilee-stand-ins = { path = "crates/stand-ins" }
 tilee-storage = { path = "crates/storage" }

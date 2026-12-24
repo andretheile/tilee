@@ -20,6 +20,8 @@ pub struct Sent {
     body: Body,
     declared: Option<u64>,
     until: Instant,
+    /// The code with which JSON of another form is refused.
+    wrong: &'static str,
 }
 
 impl Sent {
@@ -35,8 +37,15 @@ impl Sent {
         self.declared.and_then(|declared| usize::try_from(declared).ok()).map_or(most, |declared| declared.min(most))
     }
 
+    /// Has JSON of another form refused with this code, and not with `invalid_body`.
+    #[must_use]
+    pub fn refused_as(self, wrong: &'static str) -> Self {
+        Self { wrong, ..self }
+    }
+
     /// The JSON that was sent: 400 `invalid_json`, or 400 `invalid_body` with what is wrong with it and where.
     pub async fn json<T: DeserializeOwned>(self, most: usize) -> Answer<T> {
+        let wrong = self.wrong;
         let bytes = self.bytes(most).await?;
         let mut json = serde_json::Deserializer::from_slice(&bytes);
         let read = serde_path_to_error::deserialize(&mut json).map_err(|error| {
@@ -47,7 +56,7 @@ impl Sent {
             // Where in the text it stands says nothing to somebody who made it with a program.
             let what = error.into_inner().to_string();
             let what = what.rsplit_once(" at line ").map_or(what.as_str(), |(what, _)| what);
-            Refusal::invalid("invalid_body", if place == "." { what.to_owned() } else { format!("{place}: {what}") })
+            Refusal::invalid(wrong, if place == "." { what.to_owned() } else { format!("{place}: {what}") })
         })?;
         json.end().map_err(|_| Refusal::invalid("invalid_json", "the body must be JSON"))?;
         Ok(read)
@@ -105,7 +114,7 @@ impl<S: Sync> FromRequest<S> for Sent {
 
     async fn from_request(request: Request, _: &S) -> Answer<Self> {
         let limit = request.extensions().get::<Tuning>().map_or(WHOLE, |tuning| tuning.wait("body", WHOLE));
-        Ok(Self { declared: declared(request.headers()), until: Instant::now() + limit, body: request.into_body() })
+        Ok(Self { declared: declared(request.headers()), until: Instant::now() + limit, wrong: "invalid_body", body: request.into_body() })
     }
 }
 
@@ -146,6 +155,7 @@ mod tests {
         assert_eq!(refused(r#"{"title":"Milk","things":[]} {}"#, 100).await, "invalid_json: the body must be JSON");
         assert_eq!(refused("[]", 100).await, "invalid_body: invalid length 0, expected struct List with 2 elements");
         assert_eq!(refused(r#"{"title":"Milk"}"#, 100).await, "invalid_body: missing field `things`");
+        assert_eq!(sent("{}").await.refused_as("invalid_list").json::<List>(100).await.unwrap_err().to_string(), "invalid_list: missing field `title`");
         assert_eq!(refused(r#"{"title":"Milk","things":[{"count":2},{"count":"two"}]}"#, 100).await, "invalid_body: things[1].count: invalid type: string \"two\", expected u8");
     }
 
