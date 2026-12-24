@@ -7,14 +7,20 @@ import { createMailWorld, PASSWORD, type MailWorld, type MailWorldOptions } from
 import type { ReceivedMail } from './smtp-stand-in.ts';
 import { waitFor } from './wait.ts';
 import type { EventStream } from './wire.ts';
-import type { Answer } from './world.ts';
+import type { Answer, WorldOptions } from './world.ts';
 
-/** A server that finds by itself what the operator marked, unless `every` says otherwise. */
+/** A server that deletes accounts without the waits of a real one, and finds by itself what the operator marked. */
+export const DELETES_AT_ONCE = {
+  waits: { 'deletion-logout': 300, 'deletion-keep': 0, 'deletion-checkpoint': 50, 'deletion-inventory': 0 },
+  every: { deletions: 50 },
+} satisfies WorldOptions;
+
+/** Such a server with mail, unless `waits` and `every` say otherwise. */
 export function createDeletingWorld({ waits, every, ...options }: MailWorldOptions = {}): Promise<MailWorld> {
   return createMailWorld({
     ...options,
-    waits: { 'deletion-logout': 300, 'deletion-keep': 0, 'deletion-checkpoint': 50, 'deletion-inventory': 0, ...waits },
-    every: { deletions: 50, ...every },
+    waits: { ...DELETES_AT_ONCE.waits, ...waits },
+    every: { ...DELETES_AT_ONCE.every, ...every },
   });
 }
 
