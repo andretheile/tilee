@@ -208,6 +208,7 @@ impl Library {
                 Stands::Gone => Idea::Gone,
             })
         });
+        chat.asks_offered(|everyone, account, tile| Ok(Offers::of(everyone).is_offered(account, tile)?));
         let chat = Chat::clone(chat);
         kit.on(move |_: &IdeasChanged| {
             chat.ideas_changed();

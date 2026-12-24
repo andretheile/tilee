@@ -132,6 +132,12 @@ impl<'a> Offers<'a> {
         self.whole("e.id = ?", [id])
     }
 
+    /// Whether an account offers this tile of its own.
+    pub fn is_offered(&self, account: &str, tile: &str) -> Result<bool> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM library_entries WHERE user_id = ? AND widget = ? AND removed_at IS NULL)";
+        self.db.prepare_cached(sql)?.query_row([account, tile], |row| row.get(0))
+    }
+
     /// What an account offers, or did until it was taken down, of its tile.
     pub fn of_tile(&self, account: &str, tile: &str) -> Result<Option<Offer>> {
         self.whole("e.user_id = ? AND e.widget = ?", [account, tile])

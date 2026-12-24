@@ -5,15 +5,12 @@ use serde_json::{Value, json};
 use tilee_gallery::{Subject, take_down};
 use tilee_rules::hash::sha256;
 
-use crate::hub::{Copy, Hub, OwnIdea};
+use crate::hub::{Copy, Hub, OwnIdea, Runner};
 
 const PLAYBOOK: &str = "# Runs\n\nAdd a run when I tell you of one.\n";
 
-#[tokio::test]
-async fn a_builder_offers_what_there_is_with_a_sentence_for_each() {
-    let hub = Hub::new().await;
-    let id = hub.offers("ben", "runs", &Copy::of("Runs")).await;
-    let mut runner = hub.runner("anna").await;
+/// The run in which Anna's builder reads what she wrote, as her workspace is asked for it.
+async fn builds(hub: &Hub, runner: &mut Runner<'_>) -> Value {
     let claude = json!({ "installed": true, "signedIn": true, "internetLevels": ["off", "search"], "separationRev": 1 });
     hub.does("bw_anna", "PUT", "/api/workspace/agents", json!({ "agents": { "claude": claude } })).await;
     hub.does("anna", "PUT", "/api/agents/active", json!({ "agent": "claude" })).await;
@@ -21,7 +18,22 @@ async fn a_builder_offers_what_there_is_with_a_sentence_for_each() {
     assert_eq!(status, 202, "{answer}");
     let access = runner.asked("access-set").await;
     runner.says(&access, json!({ "ok": true })).await;
-    let run = runner.asked("agent-run").await;
+    runner.asked("agent-run").await
+}
+
+/// The last answer that Anna sees of her builder, once its run said this at its end.
+async fn ends(hub: &Hub, run: &str, more: Value) -> Value {
+    let mut end = json!({ "type": "end", "ok": true, "text": "" });
+    end.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    hub.does("bw_anna", "POST", &format!("/api/workspace/runs/{run}/events"), json!({ "events": [end] })).await;
+    hub.gets("anna", "/api/chat?conversation=builder").await["messages"].as_array().unwrap().last().unwrap().clone()
+}
+
+#[tokio::test]
+async fn a_builder_offers_what_there_is_with_a_sentence_for_each() {
+    let hub = Hub::new().await;
+    let id = hub.offers("ben", "runs", &Copy::of("Runs")).await;
+    let run = builds(&hub, &mut hub.runner("anna").await).await;
     let (token, run) = (run["runToken"].as_str().unwrap(), run["run"].as_str().unwrap());
     let cards = |cards: &[(&str, &str)]| json!({ "offers": cards.iter().map(|(entry, sentence)| json!({ "entry": entry, "sentence": sentence })).collect::<Vec<_>>() });
     let path = format!("/api/workspace/runs/{run}/offers");
@@ -43,10 +55,20 @@ async fn a_builder_offers_what_there_is_with_a_sentence_for_each() {
     let long = format!("<b>Fits</b> {}well.", "very ".repeat(100));
     let offered = hub.does(token, "POST", &path, cards(&[(&id, &long), ("st_todo", "A plain list.\nWith\u{2028}lines.")])).await;
     assert_eq!((offered["offers"][0]["sentence"].as_str().unwrap().len(), &offered["offers"][1]), (300, &json!({ "entry": "st_todo", "sentence": "A plain list. With lines." })));
-    hub.does("bw_anna", "POST", &format!("/api/workspace/runs/{run}/events"), json!({ "events": [{ "type": "end", "ok": true, "text": "" }] })).await;
-    let chat = hub.gets("anna", "/api/chat?conversation=builder").await;
-    let last = chat["messages"].as_array().unwrap().last().unwrap();
+    let last = ends(&hub, run, json!({})).await;
     assert_eq!((&last["textSaid"]["code"], &last["offers"]), (&json!("chat.offers_only"), &offered["offers"]));
+}
+
+#[tokio::test]
+async fn a_builder_says_which_tiles_it_changed_that_others_get_too() {
+    let hub = Hub::new().await;
+    for tile in ["runs", "gone"] {
+        hub.offers("anna", tile, &Copy::of("Runs")).await;
+    }
+    hub.sql("UPDATE library_entries SET removed_at = '2026-12-24T12:00:00.000Z' WHERE widget = 'gone'").await;
+    let run = builds(&hub, &mut hub.runner("anna").await).await;
+    let last = ends(&hub, run["run"].as_str().unwrap(), json!({ "text": "Done.", "widgets": ["clock", "runs", "gone"] })).await;
+    assert_eq!((&last["text"], &last["changedOffered"]), (&json!("Done."), &json!(["runs"])));
 }
 
 #[tokio::test]
