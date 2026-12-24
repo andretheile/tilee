@@ -3081,8 +3081,8 @@ export const de = {
   Drawing: 'Darstellung',
   Full: 'Voll',
   Lite: 'Einfach',
-  'Lite leaves out the background, blur, shadows and animations, for slow devices. Kept in this browser.':
-    '„Einfach“ lässt Hintergrund, Unschärfe, Schatten und Animationen weg, für langsame Geräte. Gilt in diesem Browser.',
+  'Lite leaves out the background, blur, shadows and animations, and loads a tile only when it comes into view, for slow devices. Kept in this browser.':
+    '„Einfach“ lässt Hintergrund, Unschärfe, Schatten und Animationen weg und lädt eine Kachel erst, wenn sie ins Bild kommt, für langsame Geräte. Gilt in diesem Browser.',
 
   // --- Wall mode (Look, and the wall itself) -------------------------------------------------------
   'Wall mode': 'Wandmodus',
