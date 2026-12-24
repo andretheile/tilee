@@ -3,7 +3,7 @@
 // the list "Taken off the board" of the bar's "+" (AddTile.tsx), from which it goes to a free place.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { hasPinnedWidget, parseWidgetRef, type PinnedEntry } from '@tilee/hub/shared';
+import { hasPinnedWidget, parseWidgetRef, type PinnedEntry } from '../shared/index.ts';
 import { boardWithEdits, canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { cameByKey } from '../focus.ts';
 import { linkTo, navigate } from '../hooks.ts';

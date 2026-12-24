@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { EMPTY_OUTLINE } from '../../rules/note-types.ts';
-import type { NotePageResponse, NotesOutline } from '@tilee/hub/shared';
+import type { NotePageResponse, NotesOutline } from '../src/shared/index.ts';
 import { MemoryNotes, type NotesClient, type NotesNews } from '../src/notes-reader.ts';
 
 /** A page with these notes; the first is the newest. */

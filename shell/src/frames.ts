@@ -1,7 +1,7 @@
 // One message listener for all widget frames. A message is accepted only when its source is the
 // contentWindow of the frame the shell created for that widget.
 
-import type { QueryParam, TileAskRequest, WidgetToShellMessage } from '@tilee/hub/shared';
+import type { QueryParam, TileAskRequest, WidgetToShellMessage } from './shared/index.ts';
 import { keyboardSeenAt } from './focus-guard.ts';
 
 type Handler = (message: WidgetToShellMessage) => void;

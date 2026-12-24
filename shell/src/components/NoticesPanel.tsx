@@ -12,7 +12,7 @@
 // hub keeps what was put away, the page's own problems too, so that it holds on every device.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { AGENT_LABELS, failureWords, folderOf, hasOwnPage, hasPinnedWidget, parseWidgetRef, refreshCause, repairOffered, type AccountUser, type Ask, type BoardResponse, type Notice, type NoticeGroup, type PreparedAsk, type ProposedContents } from '@tilee/hub/shared';
+import { AGENT_LABELS, failureWords, folderOf, hasOwnPage, hasPinnedWidget, parseWidgetRef, refreshCause, repairOffered, type AccountUser, type Ask, type BoardResponse, type Notice, type NoticeGroup, type PreparedAsk, type ProposedContents } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { outcomeText } from '../ask-words.ts';
 import { canReach, errorSentence, type BoardClient, type ClientState } from '../client.ts';

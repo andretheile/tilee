@@ -2,7 +2,7 @@
 // it, and what it enters in the tile. The phone message to the asker is the hub's (hub/src/ask-words.ts);
 // hub/test/ask-words.test.ts holds its words to these.
 
-import { ASK_NEED_ALL, isPlainNo, isPlainYes, type Ask, type AskChange, type AskEntered } from '@tilee/hub/shared';
+import { ASK_NEED_ALL, isPlainNo, isPlainYes, type Ask, type AskChange, type AskEntered } from './shared/index.ts';
 import { formatDate, t } from './i18n/index.ts';
 
 /** "2 said yes, 1 has not answered". */

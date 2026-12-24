@@ -2,7 +2,7 @@
  * day, "Calm": the day comes first. The assistant's sentence is the board's headline and stands on the
  * page itself, the board's name steps back beside the date, and the chat is a button of the bar where
  * the bar stays in view. A tile's edge is drawn by its shadow, its title is a quiet label over the
- * content. What waits for the person is amber. Inside the tiles: hub/src/shared/looks/day.ts.
+ * content. What waits for the person is amber. Inside the tiles: shell/src/shared/looks/day.ts.
  */
 :root[data-style='day'] {
   --tile-border: transparent;

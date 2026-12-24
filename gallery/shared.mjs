@@ -38,7 +38,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkGalleryFolder, INDEX_JSON, SOURCE_JSON, TILES_DIR } from '../hub/src/gallery-idea.ts';
-import { PLAYBOOK_FILE } from '../hub/src/shared/types.ts';
+import { PLAYBOOK_FILE } from '../shell/src/shared/types.ts';
 import { PROJECTS_DIR } from '../hub/src/gallery-project.ts';
 import { coverWarnings } from '../hub/src/cover-check.ts';
 import { listStarters, loadStarter, renderStarter } from './render.mjs';

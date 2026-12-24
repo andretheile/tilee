@@ -8,7 +8,7 @@ import {
   withAlpha,
   type ThemeFile,
   type ThemeTokens,
-} from '@tilee/hub/shared';
+} from './shared/index.ts';
 import type { Chunk } from './chunks.ts';
 import { formatDate, formatRelative, t } from './i18n/index.ts';
 import { drawnTheme, still } from './lite.ts';

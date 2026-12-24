@@ -7,8 +7,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import * as theme from '@tilee/hub/shared';
-import { contrastRatio, presetOf, resolveTheme, themeBase, variantsOf, THEME_STYLES, type ThemeFile } from '@tilee/hub/shared';
+import * as theme from '../src/shared/index.ts';
+import { contrastRatio, presetOf, resolveTheme, themeBase, variantsOf, THEME_STYLES, type ThemeFile } from '../src/shared/index.ts';
 
 const SHELL = path.resolve(import.meta.dirname, '..', 'src');
 const css = fs.readFileSync(path.join(SHELL, 'styles.css'), 'utf8');

@@ -17,7 +17,7 @@
 
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
-import { askDays, checkAnswer, type JobAsk, type JobDefinition, type JobRequest, type JobRun, type JobsResponse } from '@tilee/hub/shared';
+import { askDays, checkAnswer, type JobAsk, type JobDefinition, type JobRequest, type JobRun, type JobsResponse } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { errorSentence, HubError, notWoken, offlineSentence, type BoardClient } from '../client.ts';
 import { relativeTime, useDismiss, useNow, useOnScreen } from '../hooks.ts';

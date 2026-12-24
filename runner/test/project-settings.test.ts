@@ -26,7 +26,7 @@ import {
   settingNameProblem,
   type DeclaredSetting,
 } from '@tilee/rules/project-settings';
-import { SECRET_RESERVED_NAMES, SECRET_RESERVED_PREFIXES } from '../../hub/src/shared/types.ts';
+import { SECRET_RESERVED_NAMES, SECRET_RESERVED_PREFIXES } from '../../shell/src/shared/types.ts';
 import { commandsText, readContract, settingsText, storedReading } from '../src/project-contract.ts';
 import { secretNameProblem } from '../src/secrets.ts';
 import { RUNNER_DIR, cleanupTmp, tmpDir } from './helpers.ts';

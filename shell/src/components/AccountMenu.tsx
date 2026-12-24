@@ -2,7 +2,7 @@
 // data takes, Sign out and the Time zone. Signing in is in Account.tsx.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { personAddress, type AccountUser, type StorageResponse } from '@tilee/hub/shared';
+import { personAddress, type AccountUser, type StorageResponse } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { browserTimeZone, type BoardClient } from '../client.ts';
 import { navigate } from '../hooks.ts';

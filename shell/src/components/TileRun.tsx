@@ -13,7 +13,7 @@
 // is read by people without technical knowledge: plain sentences, and "tile" for a widget.
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { TileRunInfo, TileRunReason, TileRunResponse } from '@tilee/hub/shared';
+import type { TileRunInfo, TileRunReason, TileRunResponse } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';

@@ -41,7 +41,7 @@ import {
   type RoutineRunEntry,
   type RoutineSchedule,
   type Weekday,
-} from '@tilee/hub/shared';
+} from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { availability, untilText } from '../availability.ts';
 import { canReach, errorSentence, HubError, isWaking, notWoken, offlineSentence, type BoardClient, type ClientState } from '../client.ts';

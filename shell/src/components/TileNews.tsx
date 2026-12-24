@@ -5,7 +5,7 @@
 // meanwhile shows by itself, and a tile does not move under the hand that uses it. Not on a wall (wall.ts).
 
 import { useSyncExternalStore } from 'react';
-import type { BoardResponse, TileNews } from '@tilee/hub/shared';
+import type { BoardResponse, TileNews } from '../shared/index.ts';
 import type { BoardClient } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { joinAnd } from '../tile-names.ts';

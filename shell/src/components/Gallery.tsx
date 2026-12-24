@@ -8,7 +8,7 @@
 // the gallery's App, the person's own card says where its proposal for everyone stands.
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { BoardResponse, GalleryIdea, LibraryEntry, LibraryEntryFull, ProposalView, TakenTile, ThemeTokens } from '@tilee/hub/shared';
+import type { BoardResponse, GalleryIdea, LibraryEntry, LibraryEntryFull, ProposalView, TakenTile, ThemeTokens } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { HubError, errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { canShareWithEveryone, changeRequest, entriesFor, ideasFor, needsWorkspace, proposalStateText, type GalleryFilter } from '../gallery.ts';

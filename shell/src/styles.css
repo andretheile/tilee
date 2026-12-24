@@ -7980,7 +7980,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 }
 
 /* tileOpacity below 1: tiles let the background through, blurred and squeezed into a band of
-   lightness (TILE_BACKDROP in hub/src/shared/theme.ts) that their text colours are made for. */
+   lightness (TILE_BACKDROP in shell/src/shared/theme.ts) that their text colours are made for. */
 :root[data-translucent] .tile {
   background: var(--tile-fill);
   -webkit-backdrop-filter: var(--tile-backdrop);

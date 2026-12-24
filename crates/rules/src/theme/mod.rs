@@ -2,7 +2,7 @@
 //!
 //! The file names a style and may choose some things besides; whatever it leaves out is the style's own. A tile
 //! gets the outcome alone, once for light and once for dark ([`Tokens`]): there all text reads on what is behind it,
-//! whatever accent the person chose. The page decides the same in TypeScript (`hub/src/shared/theme.ts`), and both
+//! whatever accent the person chose. The page decides the same in TypeScript (`shell/src/shared/theme.ts`), and both
 //! are held to `docs/test-vectors/theme.json`.
 
 mod colour;

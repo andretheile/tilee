@@ -4,7 +4,7 @@
 // only, follows the widget live, and says so as soon as the link stops working.
 
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
-import type { PublicResponse, QueryAnswer, QueryParam } from '@tilee/hub/shared';
+import type { PublicResponse, QueryAnswer, QueryParam } from '../shared/index.ts';
 import type { Connection } from '../client.ts';
 import type { DataEntry, DataSource } from '../data-source.ts';
 import { hubGet } from '../reach.ts';

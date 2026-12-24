@@ -1,6 +1,6 @@
 // Shows a starter's page as the board would: in a sandboxed frame on an origin of its own, served
 // with the policy the hub gives a widget's page, with the hub's real widget SDK put in before its
-// scripts (hub/src/sdk.ts) and the board's real theme tokens (hub/src/shared/theme.ts). The page
+// scripts (hub/src/sdk.ts) and the board's real theme tokens (shell/src/shared/theme.ts). The page
 // around the frames is a stand-in for the shell: it answers board:ready with board:init, keeps the
 // data and its version, refuses a write whose base is not the stored version (409 `changed`, as
 // the hub does), delivers every stored value to every frame of that widget, and records every
@@ -12,13 +12,13 @@
 //
 // Playwright comes from the repository root. Without its Chromium these tests are skipped.
 // `GALLERY_LOOK=terminal` before the command shows every starter in that look, with its fonts, where a
-// test names no style of its own: for whoever builds a look (hub/src/shared/looks.ts).
+// test names no style of its own: for whoever builds a look (shell/src/shared/looks.ts).
 
 import { readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 import { injectSdk, sdkScriptTag } from '../../hub/src/sdk.ts';
-import { STYLE_LOOKS } from '../../hub/src/shared/looks.ts';
-import { themeBase, themeTokenSet } from '../../hub/src/shared/theme.ts';
+import { STYLE_LOOKS } from '../../shell/src/shared/looks.ts';
+import { themeBase, themeTokenSet } from '../../shell/src/shared/theme.ts';
 import { replaceHosts, scriptSources } from '../../hub/src/tile-library-rules.ts';
 import { itemChangeOf, makeItemChange } from '../../rules/item-change.ts';
 

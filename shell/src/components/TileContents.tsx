@@ -8,7 +8,7 @@
 // another form than the tile reads now.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { EARLIER_CONTENTS_DAYS, EARLIER_CONTENTS_PER_TILE, type ContentsWriter, type EarlierContents, type EarlierContentsResponse } from '@tilee/hub/shared';
+import { EARLIER_CONTENTS_DAYS, EARLIER_CONTENTS_PER_TILE, type ContentsWriter, type EarlierContents, type EarlierContentsResponse } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { changeLine, writerWords } from '../contents-words.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';

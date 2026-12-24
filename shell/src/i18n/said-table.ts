@@ -6,7 +6,7 @@
 // hub/test/said.test.ts checks every code of both against this table. A part of the hub or the
 // runner has a heading of its own here, as there; the German is in de.ts under the same heading.
 
-import { CHAT_COMMANDS } from '@tilee/hub/shared';
+import { CHAT_COMMANDS } from '../shared/index.ts';
 import { levelText, levelWord } from '../internet.ts';
 import { t as translate, type Phrase } from './index.ts';
 import { COMMAND_TEXT } from './said.ts';

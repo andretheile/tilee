@@ -38,7 +38,7 @@ import {
   type Routine,
   type ThemeTokens,
   type TileChat,
-} from '@tilee/hub/shared';
+} from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { makePreview, MAX_FILE_BYTES, MAX_FILES, sizeText, unavailableText, uploadErrorText, uploadFile, type PendingFile } from '../attachments.ts';
 import { atText, availability, canRun, deadlines, untilText } from '../availability.ts';

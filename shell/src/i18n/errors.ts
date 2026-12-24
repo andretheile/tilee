@@ -24,7 +24,7 @@ import {
   SECRET_NAME_PATTERN,
   SECRET_RESERVED_NAMES,
   SECRET_RESERVED_PREFIXES,
-} from '@tilee/hub/shared';
+} from '../shared/index.ts';
 import { formatNumber, t } from './index.ts';
 import { settingsPlace } from '../settings-place.ts';
 
@@ -368,7 +368,7 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
 };
 
 /**
- * The hub's reasons for refusing a display name or a note (hub/src/shared/names.ts), which come as
+ * The hub's reasons for refusing a display name or a note (shell/src/shared/names.ts), which come as
  * `invalid_body`, `invalid_name` or `invalid_note`: each has the page's own sentence.
  */
 const REASONS: Record<string, () => string> = {

@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { BrowserContext, Page } from '@playwright/test';
-import { DEFAULT_THEME } from '../../hub/src/shared/theme.ts';
+import { DEFAULT_THEME } from '../../shell/src/shared/theme.ts';
 import { StandInProvisioner } from '../api/support/stand-in-provisioner.ts';
 import { firstLookKey, firstStepsKey, firstTilesKey } from '../../shell/src/first-steps.ts';
 import { FakeRunner } from '../support/fake-runner.ts';

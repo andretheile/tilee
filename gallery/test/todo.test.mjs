@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
-import { nowLinesOf } from '../../hub/src/shared/types.ts';
+import { nowLinesOf } from '../../shell/src/shared/types.ts';
 import { renderStarter } from '../render.mjs';
 import { closeBrowser, NOW, openBoard, pressed, TODAY, until } from './harness.mjs';
 

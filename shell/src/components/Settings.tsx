@@ -40,7 +40,7 @@ import {
   type ThemeFontSize,
   type ThemePalette,
   variantsOf,
-} from '@tilee/hub/shared';
+} from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { canReach, editWaits, errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { loadPage, prefersDark, revealNextLook, useReveal } from '../hooks.ts';

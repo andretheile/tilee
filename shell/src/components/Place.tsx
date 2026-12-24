@@ -5,7 +5,7 @@
 // sentence a take of another person's entry says: the same step in the arrange tray.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { hasPinnedWidget } from '@tilee/hub/shared';
+import { hasPinnedWidget } from '../shared/index.ts';
 import { boardWithEdits, canReach, isWaking, type BoardClient, type ClientState } from '../client.ts';
 import { othersPageSentence } from '../gallery.ts';
 import { t } from '../i18n/index.ts';

@@ -2,7 +2,7 @@
 // signed-in client (client.ts), and the pages for visitors, which load without it. What an error says
 // to a person is in error-sentence.ts.
 
-import { saidOf, type QueryAnswer, type QueryParam, type Said } from '@tilee/hub/shared';
+import { saidOf, type QueryAnswer, type QueryParam, type Said } from './shared/index.ts';
 import { t } from './i18n/index.ts';
 import { hubFetch, hubGet, UnreachableError, whenBack } from './reach.ts';
 

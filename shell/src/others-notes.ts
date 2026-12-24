@@ -5,7 +5,7 @@
 // is gone from here as well.
 
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
-import type { AccountUser, NotesFromOthersResponse, ShownAnswer, ShownNotePage } from '@tilee/hub/shared';
+import type { AccountUser, NotesFromOthersResponse, ShownAnswer, ShownNotePage } from './shared/index.ts';
 import { errorSentence, type BoardClient } from './client.ts';
 
 export interface FromOthers {

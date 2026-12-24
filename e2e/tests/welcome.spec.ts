@@ -5,7 +5,7 @@
 // before that never sees /welcome; and the page on a phone, with the keyboard only, and in the dark.
 
 import type { Page } from '@playwright/test';
-import { DEFAULT_THEME } from '../../hub/src/shared/theme.ts';
+import { DEFAULT_THEME } from '../../shell/src/shared/theme.ts';
 import { firstStepsKey } from '../../shell/src/first-steps.ts';
 import type { FakeRunner } from '../support/fake-runner.ts';
 import { boardFiles, createAccount, expect, PASSWORD, test, uniqueHandle } from '../support/server.ts';

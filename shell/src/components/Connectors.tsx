@@ -8,7 +8,7 @@
 // account whose board lives on the hub is told that it has no connector, and why.
 
 import { useEffect, useId, useState } from 'react';
-import type { ConnectorInfo, ConnectorTile, ConnectorTokenResponse, TileRunState } from '@tilee/hub/shared';
+import type { ConnectorInfo, ConnectorTile, ConnectorTokenResponse, TileRunState } from '../shared/index.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';

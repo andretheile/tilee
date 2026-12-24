@@ -3,7 +3,7 @@
 // and codes are in Mail.tsx, and what a signed-in person does with the account is in AccountMenu.tsx.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { LinkInfo } from '@tilee/hub/shared';
+import type { LinkInfo } from '../shared/index.ts';
 import { errorSentence, HubError, justDeleted, UnreachableError, type BoardClient } from '../client.ts';
 import { handlesFromName } from '../handle-from-name.ts';
 import { linkTo, navigate } from '../hooks.ts';

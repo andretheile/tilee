@@ -733,7 +733,7 @@ export interface UserState {
   /** The assistant's note at the top of Today (PUT /api/now-note), or null. */
   nowNote: { text: string; until: string; by: 'assistant' | 'routine'; at: string } | null;
   routines: Routine[];
-  /** What must fit (GET and POST /api/rules), as hub/src/shared/types.ts has FitRuleInfo; a test sets the rest of it. */
+  /** What must fit (GET and POST /api/rules), as shell/src/shared/types.ts has FitRuleInfo; a test sets the rest of it. */
   rules: { id: string; rule: FitRule; watched: boolean; on: boolean; tiles: { tile: string; title: string }[]; result: unknown; proposedRun: string | null; replaces: string | null }[];
   /** Questions to other people (GET /api/workspace/asks), and whom the user may ask about a tile; a test sets them, a run prepares. */
   asks: { asks: unknown[]; prepared: Record<string, unknown>[] };

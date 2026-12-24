@@ -4,7 +4,7 @@
 // widgets it changed, and "Removed tiles" lists those a commit took away, with "Bring back".
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import type { BoardResponse, HistoryCommit, HistoryResponse } from '@tilee/hub/shared';
+import type { BoardResponse, HistoryCommit, HistoryResponse } from '../shared/index.ts';
 import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type ClientState, type TriggerState } from '../client.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { t } from '../i18n/index.ts';

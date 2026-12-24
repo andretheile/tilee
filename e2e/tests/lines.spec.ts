@@ -4,7 +4,7 @@
 // again for any of it.
 
 import type { Locator, Page } from '@playwright/test';
-import { hexToRgb, resolveTheme, themeBase } from '../../hub/src/shared/theme.ts';
+import { hexToRgb, resolveTheme, themeBase } from '../../shell/src/shared/theme.ts';
 import { chooseInMenu, openSetting, tileMenuEntry } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';
 import { apiCall, boardFiles, claudeReady, expect, frame, test, type World } from '../support/server.ts';

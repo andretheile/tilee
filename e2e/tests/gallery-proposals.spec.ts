@@ -16,7 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Browser, Locator, Page } from '@playwright/test';
-import { GALLERY_PROPOSAL_CONSENT_TEXT, GALLERY_PROPOSAL_CONSENT_VERSION } from '../../hub/src/shared/types.ts';
+import { GALLERY_PROPOSAL_CONSENT_TEXT, GALLERY_PROPOSAL_CONSENT_VERSION } from '../../shell/src/shared/types.ts';
 import { GitHubStandIn, STAND_IN_APP_ID, testAppKeys } from '../api/support/github-stand-in.ts';
 import { de } from '../../shell/src/i18n/de.ts';
 import type { AgentState, Trigger } from '../support/fake-runner.ts';

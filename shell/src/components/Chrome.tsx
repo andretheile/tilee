@@ -3,7 +3,7 @@
 // wakes, "Shared with me" and the draft/published views.
 
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
-import type { BoardResponse, WorkspaceStatus } from '@tilee/hub/shared';
+import type { BoardResponse, WorkspaceStatus } from '../shared/index.ts';
 import { isWaking, type BoardClient, type ClientState } from '../client.ts';
 import { linkTo, navigate, SETTINGS_ENTRY, useDismiss } from '../hooks.ts';
 import { still } from '../lite.ts';

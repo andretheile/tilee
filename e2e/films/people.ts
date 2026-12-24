@@ -4,8 +4,8 @@
 import fs from 'node:fs';
 import type { Browser, Page } from '@playwright/test';
 import { renderStarter, starterExample, starterWidgetJson } from '../../gallery/render.mjs';
-import { DEFAULT_THEME } from '../../hub/src/shared/theme.ts';
-import type { ThemeFile } from '../../hub/src/shared/types.ts';
+import { DEFAULT_THEME } from '../../shell/src/shared/theme.ts';
+import type { ThemeFile } from '../../shell/src/shared/types.ts';
 import type { AgentState, FakeRunner, FakeRunnerOptions, Files, Trigger } from '../support/fake-runner.ts';
 import { api } from '../support/page.ts';
 import type { ServerHub } from '../support/hub.ts';

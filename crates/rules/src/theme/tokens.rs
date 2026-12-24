@@ -192,7 +192,7 @@ impl Scheme {
     }
 
     /// The grey, from 0 to 1, that reads worst behind a tile which is not solid. The page squeezes whatever is there
-    /// into a band near its own lightness (`TILE_BACKDROP` in `hub/src/shared/theme.ts`): 0.406 to 0.994 in light, 0.174 to 0.426 in dark.
+    /// into a band near its own lightness (`TILE_BACKDROP` in `shell/src/shared/theme.ts`): 0.406 to 0.994 in light, 0.174 to 0.426 in dark.
     fn worst_behind_tile(self) -> f64 {
         match self {
             Self::Light => 0.406,

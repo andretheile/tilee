@@ -19,7 +19,7 @@ import type {
   QueryParam,
   SharesResponse,
   ThemeTokens,
-} from '@tilee/hub/shared';
+} from '../shared/index.ts';
 import { chunk } from '../chunks.ts';
 import type { Connection } from '../client.ts';
 import type { DataEntry, DataSource } from '../data-source.ts';

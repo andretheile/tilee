@@ -4,7 +4,7 @@
 // are plain words, used as their makers' rules allow: to say what a person can connect, never as a
 // mark or a logo, and never without the program and its maker beside them.
 
-import { AGENT_LABELS, AGENT_PLANS, type AgentName } from '@tilee/hub/shared';
+import { AGENT_LABELS, AGENT_PLANS, type AgentName } from './shared/index.ts';
 import { t } from './i18n/index.ts';
 
 /** Product names, the same in every language. */

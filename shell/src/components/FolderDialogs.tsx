@@ -3,7 +3,7 @@
 // one and Cancel change nothing; the focus goes back to what opened it.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { GROUP_TITLE_MAX } from '@tilee/hub/shared';
+import { GROUP_TITLE_MAX } from '../shared/index.ts';
 import { t } from '../i18n/index.ts';
 import { checkFolderName } from '../folders.ts';
 import { CloseIcon, FolderIcon, PlusIcon } from './icons.tsx';

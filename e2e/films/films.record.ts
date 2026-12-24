@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Browser } from '@playwright/test';
-import { DEFAULT_THEME, themeBase } from '../../hub/src/shared/theme.ts';
+import { DEFAULT_THEME, themeBase } from '../../shell/src/shared/theme.ts';
 import { memoryManifest } from '../../rules/tile-kinds.ts';
 import { TEMPLATE_WORKSPACE } from '../support/hub.ts';
 import { family } from '../support/known-pages.ts';

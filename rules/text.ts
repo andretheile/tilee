@@ -6,7 +6,7 @@
 // class changes here for all its users at once: one that ought to differ gets a name of its own.
 // Elsewhere, a class stays where it is used, with why it differs: a job's question
 // (rules/job-ask.ts), the mail helper's text (runner/src/mail.ts), a repository's text
-// (HIDDEN_RANGES in rules/project-request.ts) and the board's own (hub/src/shared/types.ts,
+// (HIDDEN_RANGES in rules/project-request.ts) and the board's own (shell/src/shared/types.ts,
 // workspace-template/bin/board).
 
 /** Its length as a person counts it: in code points, never UTF-16 units. */

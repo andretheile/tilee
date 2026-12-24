@@ -12,7 +12,7 @@
 // the whole new text, and the unticked box; without the tick the update comes with them switched off.
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
-import type { TakenTile, TileUpdate, TileUpdatePlaybook, TileUpdateScript, TriggerOutcome } from '@tilee/hub/shared';
+import type { TakenTile, TileUpdate, TileUpdatePlaybook, TileUpdateScript, TriggerOutcome } from '../shared/index.ts';
 import { errorSentence, HubError, notWoken, offlineSentence, type BoardClient } from '../client.ts';
 import { othersPageSentence, outsidePageSentence, secretsItGets } from '../gallery.ts';
 import { formatNumber, language, t } from '../i18n/index.ts';

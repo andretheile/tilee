@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { Problem } from '../../hub/src/shared/types.ts';
+import type { Problem } from '../../shell/src/shared/types.ts';
 import { validateBoard } from '../../hub/src/validate.ts';
 import { mergePinned, parseEdit, type PinnedEntry } from '../src/board-edit.ts';
 import { withTile } from '../src/restore.ts';

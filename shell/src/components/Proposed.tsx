@@ -11,7 +11,7 @@
 // said in words too, and then "Look" is the button that stands out.
 
 import { Fragment, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { parseWidgetRef, tokensForAnotherAccount, type ProposedContents, type RunProposed, type Unsure } from '@tilee/hub/shared';
+import { parseWidgetRef, tokensForAnotherAccount, type ProposedContents, type RunProposed, type Unsure } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { quoted, unsureWords } from '../file-reading.ts';
 import { proposedThings, proposedWords, toldWhole } from '../contents-words.ts';

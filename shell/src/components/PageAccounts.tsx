@@ -5,7 +5,7 @@
 // the owner removes other managers or deletes it; any manager leaves.
 
 import { useEffect, useState } from 'react';
-import type { AccountUser, PageAccount } from '@tilee/hub/shared';
+import type { AccountUser, PageAccount } from '../shared/index.ts';
 import { useAction, type Action } from '../action.ts';
 import type { BoardClient, ClientState } from '../client.ts';
 import { t, tx } from '../i18n/index.ts';

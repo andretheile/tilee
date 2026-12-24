@@ -9,7 +9,7 @@
 // screen for a registration, whose mail tells an address that has a board so instead.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import type { CodeCurrent, CodePurpose, CodeResent, CodeStarted, CodeVerified, SigninOptions, SignupIdentityResponse } from '@tilee/hub/shared';
+import type { CodeCurrent, CodePurpose, CodeResent, CodeStarted, CodeVerified, SigninOptions, SignupIdentityResponse } from '../shared/index.ts';
 import { HubError, type BoardClient } from '../client.ts';
 import { chosenTile } from '../chosen-tile.ts';
 import { handlesFromName } from '../handle-from-name.ts';

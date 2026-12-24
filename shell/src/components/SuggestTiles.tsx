@@ -5,7 +5,7 @@
 // room, what the tiles look like stands beside it (ArriveExamples.tsx).
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import type { LibraryEntry, ThemeTokens } from '@tilee/hub/shared';
+import type { LibraryEntry, ThemeTokens } from '../shared/index.ts';
 import { suggest, TICKED, TOPICS, WHO, type Answers, type Topic, type Who } from '../arriving.ts';
 import type { BoardClient } from '../client.ts';
 import { linkTo } from '../hooks.ts';

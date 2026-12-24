@@ -9,7 +9,7 @@
 // key and sent to its route, never to the workspace.
 
 import { useEffect, useId, useState } from 'react';
-import { MAX_SECRETS, type ConnectorInfo, type SecretsResponse } from '@tilee/hub/shared';
+import { MAX_SECRETS, type ConnectorInfo, type SecretsResponse } from '../shared/index.ts';
 import { canReach, connectorSecretErrorText, secretErrorText, type BoardClient, type ClientState } from '../client.ts';
 import { secretNameText } from '../i18n/errors.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';

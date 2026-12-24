@@ -9,7 +9,7 @@
 // runner is shown as text.
 
 import { useEffect, useRef, useState } from 'react';
-import { projectTitle, type ProjectLicence, type PackagesRequestView, type ProjectRequestView, type ProjectView, type RepositoryRequestView } from '@tilee/hub/shared';
+import { projectTitle, type ProjectLicence, type PackagesRequestView, type ProjectRequestView, type ProjectView, type RepositoryRequestView } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import type { BoardClient, ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';

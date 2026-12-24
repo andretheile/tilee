@@ -3,7 +3,7 @@
 // search, what a card says about an entry's script and secrets, and what of an entry the step of a
 // take shows.
 
-import { ENTRY_SCRIPT_PATTERN, PRODUCT_GALLERY, type EntryProjectView, type GalleryCardEntry, type GalleryIdea, type LibraryEntry, type LibraryFile, type ProposalState, type ProposalView } from '@tilee/hub/shared';
+import { ENTRY_SCRIPT_PATTERN, PRODUCT_GALLERY, type EntryProjectView, type GalleryCardEntry, type GalleryIdea, type LibraryEntry, type LibraryFile, type ProposalState, type ProposalView } from './shared/index.ts';
 import { t } from './i18n/index.ts';
 
 /** The gallery's address: for signed-in accounts of the server, and for visitors where anyone may register. */

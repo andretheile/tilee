@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { openEntries, openRows, saidNow } from '../src/list.ts';
-import { lineTokens, contrastRatio, resolveTheme, themeBase, type NowLine, type PinnedEntry } from '@tilee/hub/shared';
+import { lineTokens, contrastRatio, resolveTheme, themeBase, type NowLine, type PinnedEntry } from '../src/shared/index.ts';
 
 const NOW = Date.parse('2026-12-22T09:00:00Z');
 const TODAY = '2026-12-22';

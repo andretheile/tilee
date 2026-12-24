@@ -41,7 +41,7 @@ import {
   type ProposalCard,
   type ProposalView,
   type ThemeTokens,
-} from '@tilee/hub/shared';
+} from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { consentText, fixRequest, galleryProjectConsentText, galleryProposalConsentText, isPinFault, linesOf, pinRequest, prepareRequest, proposalOpen, proposalStateText } from '../gallery.ts';

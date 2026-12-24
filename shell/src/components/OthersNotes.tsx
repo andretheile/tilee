@@ -8,7 +8,7 @@
 // - A person can end it any time, for what is shown now or for whatever may come from somebody.
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import type { AccountUser, ShownAnswer, ShownNotePage, ShownNotesResponse } from '@tilee/hub/shared';
+import type { AccountUser, ShownAnswer, ShownNotePage, ShownNotesResponse } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import type { BoardClient, ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';

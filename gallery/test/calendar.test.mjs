@@ -31,7 +31,7 @@ import {
   normalizeAddress,
   readAll,
 } from '../starters/calendar/refresh.mjs';
-import { nowLinesOf } from '../../hub/src/shared/types.ts';
+import { nowLinesOf } from '../../shell/src/shared/types.ts';
 import { closeBrowser, NOW, openBoard, tileFrame, until } from './harness.mjs';
 
 after(closeBrowser);

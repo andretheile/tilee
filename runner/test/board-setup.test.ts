@@ -4,7 +4,7 @@
 
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { Problem } from '../../hub/src/shared/types.ts';
+import type { Problem } from '../../shell/src/shared/types.ts';
 import { validateManifest } from '../../hub/src/validate.ts';
 import { cleanupTmp, runBoard, TEMPLATE_DIR, tmpDir, write, writeWorkspace } from './helpers.ts';
 import fs from 'node:fs';

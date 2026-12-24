@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { hasOwnPage, memoryManifest, tileKind, tileReach } from '@tilee/rules/tile-kinds';
-import type { Problem } from '../../hub/src/shared/types.ts';
+import type { Problem } from '../../shell/src/shared/types.ts';
 import { validateManifest } from '../../hub/src/validate.ts';
 import { Git } from '../src/git.ts';
 import { HubClient } from '../src/hub.ts';

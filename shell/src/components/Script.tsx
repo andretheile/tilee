@@ -14,7 +14,7 @@ import {
   type ScriptLanguage,
   type ShownScript,
   type TileScript,
-} from '@tilee/hub/shared';
+} from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { canReach, errorSentence, type BoardClient } from '../client.ts';
 import { linkTo } from '../hooks.ts';

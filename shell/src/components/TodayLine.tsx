@@ -1,6 +1,6 @@
 import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import type { NowLine } from '@tilee/hub/shared';
+import type { NowLine } from '../shared/index.ts';
 import type { BoardClient } from '../client.ts';
 import { focusByPage } from '../focus.ts';
 import { t } from '../i18n/index.ts';

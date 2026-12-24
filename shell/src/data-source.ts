@@ -1,7 +1,7 @@
 // What a tile's frame (WidgetFrame.tsx) reads and writes through: the signed-in client on the board
 // (client.ts), a class of a few lines on the pages for visitors.
 
-import type { DataBy, NowLineInput, PeopleState, QueryAnswer, QueryParam, TileMark } from '@tilee/hub/shared';
+import type { DataBy, NowLineInput, PeopleState, QueryAnswer, QueryParam, TileMark } from './shared/index.ts';
 import { t } from './i18n/index.ts';
 
 export interface DataEntry {

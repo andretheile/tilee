@@ -21,7 +21,7 @@ import {
   type BoardResponse,
   type StaySignedIn,
   type WorkspaceSetup,
-} from '@tilee/hub/shared';
+} from '../shared/index.ts';
 import { AGENT_SERVICES, agentMark, agentRuns } from '../agent-names.ts';
 import { STAY_LABELS } from '../availability.ts';
 import { errorSentence, type BoardClient, type ClientState, type LoginView } from '../client.ts';

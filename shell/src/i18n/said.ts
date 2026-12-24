@@ -5,7 +5,7 @@
 // for a sentence that came without a code (a stored one, or one of a runner that sends none), and
 // for one whose values do not fill its places. No sentence is ever recognised by its English words.
 
-import { CHAT_COMMANDS, type Said } from '@tilee/hub/shared';
+import { CHAT_COMMANDS, type Said } from '../shared/index.ts';
 import { language, saidSentences, t } from './index.ts';
 import type { Values } from './said-table.ts';
 

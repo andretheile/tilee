@@ -8,7 +8,7 @@
 // (Board.tsx, PhoneMoves), and the grid's places stay as they are.
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { closeGaps, GRID_COLUMNS, GRID_ROW_HEIGHT, hasPinnedWidget, isFolder, parseWidgetRef, type BoardResponse, type PinnedEntry } from '@tilee/hub/shared';
+import { closeGaps, GRID_COLUMNS, GRID_ROW_HEIGHT, hasPinnedWidget, isFolder, parseWidgetRef, type BoardResponse, type PinnedEntry } from '../shared/index.ts';
 import { t } from '../i18n/index.ts';
 import { describePlace, firstFree, fit, place, type Rect } from '../layout.ts';
 import { withoutTile } from '../folders.ts';

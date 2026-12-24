@@ -10,7 +10,7 @@
 // says so as the routines panel does, and has no switch.
 
 import { useEffect, useId, useState } from 'react';
-import { CHANNEL_NAMES, type ChannelName, type ChannelsResponse, type Routine } from '@tilee/hub/shared';
+import { CHANNEL_NAMES, type ChannelName, type ChannelsResponse, type Routine } from '../shared/index.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';
 import { t } from '../i18n/index.ts';
 import { settingsPlace } from '../settings-place.ts';

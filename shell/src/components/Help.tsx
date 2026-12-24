@@ -16,7 +16,7 @@
 // offers to try again, and the rest of the page is as it was.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { SOURCE_REPOSITORY_URL, type SigninOptions } from '@tilee/hub/shared';
+import { SOURCE_REPOSITORY_URL, type SigninOptions } from '../shared/index.ts';
 import { chunk, type Chunk } from '../chunks.ts';
 import { HELP_GROUPS, HELP_PARTS, helpFacts, sections, type HelpFacts, type HelpPartId, type HelpSection, type HelpText, type HelpWriter } from '../help.ts';
 import { linkTo, useChunk, useMedia } from '../hooks.ts';

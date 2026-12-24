@@ -6,7 +6,7 @@
 // page's own requests for them are answered here.
 
 import type { Page } from '@playwright/test';
-import type { ChatMessage, ChatResponse, Conversation, TileChat } from '../../hub/src/shared/types.ts';
+import type { ChatMessage, ChatResponse, Conversation, TileChat } from '../../shell/src/shared/types.ts';
 import type { AgentState } from '../support/fake-runner.ts';
 import { G } from '../support/german.ts';
 import { expect, test, type World } from '../support/server.ts';

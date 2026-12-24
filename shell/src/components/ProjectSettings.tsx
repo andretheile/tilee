@@ -18,7 +18,7 @@
 // (rules/project-settings.ts) name the fault.
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { checkValue, settingRequired, type DeclaredSetting, type ProjectSettingsResponse, type ProjectSettingProposal, type ProjectSettingsSummary, type ProjectSettingView, type SettingWords } from '@tilee/hub/shared';
+import { checkValue, settingRequired, type DeclaredSetting, type ProjectSettingsResponse, type ProjectSettingProposal, type ProjectSettingsSummary, type ProjectSettingView, type SettingWords } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient } from '../client.ts';
 import { navigate, SETTINGS_ENTRY } from '../hooks.ts';

@@ -42,7 +42,7 @@ import {
   type PageKind,
   type Thing,
   type TileAddress,
-} from '@tilee/hub/shared';
+} from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState, type DataEntry } from '../client.ts';
 import { t } from '../i18n/index.ts';

@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { manifestConnect, manifestStep, manifestTitle } from '../../hub/src/shared/types.ts';
+import { manifestConnect, manifestStep, manifestTitle } from '../../shell/src/shared/types.ts';
 import { validateManifest } from '../../hub/src/validate.ts';
 import {
   checkStarterJson,

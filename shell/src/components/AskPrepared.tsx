@@ -6,7 +6,7 @@
 // and nothing else.
 
 import { useState } from 'react';
-import { ASK_DAYS, type PreparedAsk } from '@tilee/hub/shared';
+import { ASK_DAYS, type PreparedAsk } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { changeText, needText, outcomeText } from '../ask-words.ts';
 import { preparedStops, useAsks } from '../asks.ts';

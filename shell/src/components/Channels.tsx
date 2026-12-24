@@ -7,7 +7,7 @@
 // sends there, and how to switch it off.
 
 import { useEffect, useId, useState } from 'react';
-import type { ChannelsResponse, TelegramPairingResponse } from '@tilee/hub/shared';
+import type { ChannelsResponse, TelegramPairingResponse } from '../shared/index.ts';
 import { useAction } from '../action.ts';
 import { PushRefused, pushBlocked, pushSupport, rememberDevice, subscribeHere, thisDevice, unsubscribeHere } from '../device-push.ts';
 import { errorSentence, type BoardClient, type ClientState } from '../client.ts';

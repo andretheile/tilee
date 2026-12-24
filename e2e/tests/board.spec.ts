@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { APIRequestContext, Page } from '@playwright/test';
-import { DEFAULT_THEME, resolveTheme } from '../../hub/src/shared/theme.ts';
+import { DEFAULT_THEME, resolveTheme } from '../../shell/src/shared/theme.ts';
 import { expect, FIXTURE_WORKSPACE, test } from '../support/hub.ts';
 import { noticeOf, openNotices } from '../support/menu.ts';
 import { fromNow, SAYER_HTML } from '../support/sayer.ts';

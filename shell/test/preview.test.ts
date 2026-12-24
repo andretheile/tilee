@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PREVIEW_DATA_MAX_BYTES, previewAnswerer } from '../src/preview.ts';
-import { PREVIEW_UPDATED_AT, type ThemeTokens } from '@tilee/hub/shared';
+import { PREVIEW_UPDATED_AT, type ThemeTokens } from '../src/shared/index.ts';
 
 const SHELL = path.resolve(import.meta.dirname, '..', 'src');
 const THEME = { mode: 'dark', style: 'calm', bg: '#000', surface: '#111', fg: '#fff', muted: '#999', border: '#222', accent: '#4f7cff', accentFg: '#fff', danger: '#f00', warning: '#fa0', success: '#0f0', font: 'sans-serif', density: 'comfortable', radius: 14, gap: 16 } as unknown as ThemeTokens;
@@ -112,7 +112,7 @@ describe('the code that answers previews stays apart from the code that answers 
   const imports = (file: string) => [...fs.readFileSync(path.join(SHELL, file), 'utf8').matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)].map((m) => m[1]);
 
   it('preview.ts and the preview\'s frame make no request of any kind', () => {
-    expect(imports('preview.ts')).toEqual(['@tilee/hub/shared']);
+    expect(imports('preview.ts')).toEqual(['../src/shared/index.ts']);
     for (const file of ['preview.ts', 'components/Preview.tsx', 'focus-guard.ts']) {
       const source = fs.readFileSync(path.join(SHELL, file), 'utf8').replace(/^\s*\/\/.*$/gm, '');
       for (const word of ['fetch(', 'XMLHttpRequest', 'new EventSource', 'WebSocket', 'sendBeacon', 'localStorage', 'sessionStorage', 'window.open', 'document.cookie']) {
@@ -126,8 +126,8 @@ describe('the code that answers previews stays apart from the code that answers 
     expect(used).toContain('../preview.ts');
     expect(used.filter((m) => m?.startsWith('.')).sort()).toEqual(['../focus-guard.ts', '../frame-address.ts', '../i18n/index.ts', '../looks/fonts.ts', '../preview.ts', './icons.tsx']);
     // The fonts of the look the page shows: files of the page itself, the same for everyone, and nothing told to anyone.
-    expect(imports('looks/fonts.ts')).toEqual(['@tilee/hub/shared', './font-store.ts']);
-    expect(imports('looks/font-store.ts')).toEqual(['@tilee/hub/shared']);
+    expect(imports('looks/fonts.ts')).toEqual(['../src/shared/index.ts', './font-store.ts']);
+    expect(imports('looks/font-store.ts')).toEqual(['../src/shared/index.ts']);
     // The frame's address, shared with the board's frames, knows only the page's language.
     expect(imports('frame-address.ts').filter((m) => m?.startsWith('.'))).toEqual(['./i18n/index.ts']);
     // The watch of the keyboard talks to nobody either.

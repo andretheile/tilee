@@ -5,7 +5,7 @@
 // The file's name and the reader's own sentence are a stranger's text: shown as text, in quotation marks
 // that nothing in them can close.
 
-import type { IntakeFailure, IntakeReading, ProposedContents, Unsure } from '@tilee/hub/shared';
+import type { IntakeFailure, IntakeReading, ProposedContents, Unsure } from './shared/index.ts';
 import { t } from './i18n/index.ts';
 import { errorSentence } from './client.ts';
 

@@ -2,7 +2,7 @@
 // sent, an app's request for access, and the operator's texts.
 
 import { useEffect } from 'react';
-import { GALLERY_REPOSITORY_URL, SOURCE_REPOSITORY_URL } from '@tilee/hub/shared';
+import { GALLERY_REPOSITORY_URL, SOURCE_REPOSITORY_URL } from '../shared/index.ts';
 import { t } from '../i18n/index.ts';
 import { knownAppName } from '../signin-options.ts';
 import { HelpMark, PageFoot } from './Foot.tsx';

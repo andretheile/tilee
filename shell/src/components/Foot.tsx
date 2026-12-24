@@ -6,7 +6,7 @@
 // their authors'.
 
 import { useEffect, useSyncExternalStore } from 'react';
-import type { SigninOptions } from '@tilee/hub/shared';
+import type { SigninOptions } from '../shared/index.ts';
 import { linkTo } from '../hooks.ts';
 import { askSigninOptionsOnce, knownSigninOptions, subscribeSigninOptions } from '../signin-options.ts';
 import { t } from '../i18n/index.ts';

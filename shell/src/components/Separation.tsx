@@ -24,7 +24,7 @@ import {
   type InternetLevel,
   type SeparationPoint,
   type SeparationState,
-} from '@tilee/hub/shared';
+} from '../shared/index.ts';
 import { errorSentence, HubError, notWoken, offlineSentence, type BoardClient } from '../client.ts';
 import { formatDate, t } from '../i18n/index.ts';
 import { saidText } from '../i18n/said.ts';

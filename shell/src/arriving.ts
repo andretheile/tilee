@@ -4,7 +4,7 @@
 // starters carry these words (gallery/README.md, "Tags that arriving reads"). Pure, without a DOM, so
 // that shell/test/arriving.test.ts tests it on its own.
 
-import type { Language, LibraryEntry } from '@tilee/hub/shared';
+import type { Language, LibraryEntry } from './shared/index.ts';
 
 /** Who uses the board (question 1); null: not answered. */
 export type Who = 'me' | 'family' | 'flatshare';

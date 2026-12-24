@@ -11,7 +11,7 @@
 // - Nothing here runs without a press, and an assistant can only suggest it in words.
 
 import { useEffect, useId, useRef, useState } from 'react';
-import type { AccountUser, NoteFactShown, NoteLinkShown, NotePageResponse, NotePageShown, NoteReader, ShownHead } from '@tilee/hub/shared';
+import type { AccountUser, NoteFactShown, NoteLinkShown, NotePageResponse, NotePageShown, NoteReader, ShownHead } from '../shared/index.ts';
 import { errorSentence, HubError, type BoardClient, type ClientState } from '../client.ts';
 import { aboutHealth } from '../health-words.ts';
 import { t } from '../i18n/index.ts';

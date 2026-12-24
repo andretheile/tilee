@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { ANSWERS, SHOWN, suggest, suggestable, TICKED, TOPICS, WHO, type Answers } from '../src/arriving.ts';
-import type { LibraryEntry } from '@tilee/hub/shared';
+import type { LibraryEntry } from '../src/shared/index.ts';
 
 /** An entry as the library lists it: by default a starter without a script, its tags as given. */
 function entry(id: string, tags: string[], more: Partial<LibraryEntry> = {}): LibraryEntry {
