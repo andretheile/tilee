@@ -202,8 +202,9 @@ A program is built in a stage of its Dockerfile from the official Rust image, fi
 | Where | What they are for |
 |---|---|
 | In a crate, beside the code or in `tests/` | Rules, forms, decisions. They need neither Docker nor the network |
-| `e2e/api/`, **not built yet** | The hub from outside, over HTTP, as a page, a runner, a stranger and an operator meet it. They know nothing of its inside, and are the measure of the new hub against the old one |
+| [`e2e/api/`](../../e2e/api/README.md), begun with the chat | The hub from outside, over HTTP, as a page, a runner, a stranger and an operator meet it. They know nothing of its inside, and are the measure of the new hub against the old one |
 | `e2e/tests/` | The page in a browser, with a runner that plays its part |
+| `e2e/scripts/` | The operator's scripts, run for real against a stand-in for Docker |
 | [`e2e/journeys/`](../../e2e/journeys/README.md) | A few stories with whole Tilees: real containers, a power cut, an update, two servers |
 
 - **A test holds a behaviour and not a shape.** One that breaks when only the inside changes is wrong.
