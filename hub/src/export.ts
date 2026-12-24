@@ -26,7 +26,7 @@ import { EXPORT_FILE_MAX_BYTES, EXPORT_FILES_MAX, EXPORT_FILES_MAX_BYTES, EXPORT
  * work begins: the hub's files read, or the runner asked, whatever it answers.
  */
 export const EXPORTS_PER_HOUR = 6;
-/** Parts of archives made at once on the hub, each while a worker makes it; one download at a time for an account. */
+/** Parts of archives made at once on the hub, each on a processor of its own meanwhile; one download at a time for an account. */
 const EXPORTS_AT_ONCE = 2;
 /** How long the hub waits for the runner's answer to begin, from the trigger. */
 export const EXPORT_WAIT_MS = 60_000;
@@ -401,7 +401,7 @@ interface Waiting {
  * - the hour's counts, per person (whichever account the person acts for);
  * - one download at a time for an account, from its start to the last byte sent: all that a wait for
  *   the runner holds;
- * - EXPORTS_AT_ONCE parts of archives made at once on the hub, each only while a worker makes it;
+ * - EXPORTS_AT_ONCE parts of archives made at once on the hub, each only while it is made;
  * - the bytes the archives being sent hold, together at most `heldBytes`;
  * - the runners' answers waited for.
  *
@@ -499,7 +499,7 @@ export class TileExports {
     return this.#accounts.size;
   }
 
-  /** How many parts of archives workers make now (at most EXPORTS_AT_ONCE). */
+  /** How many parts of archives are made now (at most EXPORTS_AT_ONCE). */
   get partsNow(): number {
     return this.#partsNow;
   }

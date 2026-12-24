@@ -264,12 +264,8 @@ export class HubMetrics {
     if (lane) {
       metric('tilee_picture_lane_waiting', 'gauge', 'Pictures waiting in the lane to be drawn anew.');
       sample('tilee_picture_lane_waiting', lane.waiting);
-      metric('tilee_picture_lane_drawing', 'gauge', 'Pictures being drawn anew now (at most one).');
+      metric('tilee_picture_lane_drawing', 'gauge', 'Pictures being drawn anew now.');
       sample('tilee_picture_lane_drawing', lane.drawing);
-      if (lane.available !== null) {
-        metric('tilee_picture_lane_available', 'gauge', 'Whether the process that draws pictures could be started (1) or not (0).');
-        sample('tilee_picture_lane_available', lane.available ? 1 : 0);
-      }
       metric('tilee_picture_lane_refused_total', 'counter', 'Pictures refused before their body was read: the lane was full, or the account had its places in it.');
       sample('tilee_picture_lane_refused_total', lane.busy.lane, { reason: 'lane_full' });
       sample('tilee_picture_lane_refused_total', lane.busy.account, { reason: 'account' });

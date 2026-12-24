@@ -12,6 +12,13 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 | `crates/front` | The web front: the program that answers on the hub's two ports, sends the page's own files, compresses the tiles' documents, sends the files the hub hands out, passes requests on to the hub and holds the live connections |
 | `crates/link` | The link between the hub and the other machines that workspaces run on. A program, both ends of it in one image (`docker/link.Dockerfile`) |
 | `crates/log` | The log of every Rust program: one line per event, in the form the provisioner and the runner write |
+| `crates/views` | The files of every board on the hub's disk: an account's two views, each replaced whole and read back checked, and one copy of what boards have in common |
+| `crates/sites` | The files of the sites that workspaces publish, each site replaced whole |
+| `crates/history` | The last states of a board that lives on the hub |
+| `crates/disk` | What the three before it keep files with: nothing is reached through a link, and a folder is the old one or the new one, never half of each |
+| `crates/pictures` | Draws a picture that somebody gave anew, from its pixels alone. A program that the hub starts for each one |
+| `crates/search` | Finds what answers a request by meaning: it prepares the texts of the tiles for a model that makes vectors of them, and compares the vectors |
+| `crates/zip` | The archive of a download, made in parts and sent while it is made |
 | `crates/node` | What the hub's Node process loads: one addon, `hub/native/tilee.node`, for all of the hub's parts written in Rust |
 | `crates/servers` | What this server is to other ones: its key, the servers it knows, signed messages and the tiles shared between them ([Between servers](between-servers.md)) |
 | `crates/sqlite` | Opening the one database file of a part (`crates/events`, `crates/servers`) and bringing it up to date |
@@ -21,15 +28,15 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 
 ## The hub's parts
 
-The hub is a Node process. In front of it stands a program of its own, the web front (`crates/front`), which the hub starts and which nothing but its sockets connects to it ([architecture](architecture.md)). Everything else in Rust the hub loads, as one addon. There is one for all of them, so that there is one file to build, to carry in the image and to load, and one copy of every library in it.
+The hub is a Node process. In front of it stands a program of its own, the web front (`crates/front`), which the hub starts and which nothing but its sockets connects to it ([architecture](architecture.md)). A picture that comes from a workspace is drawn anew by a program too (`crates/pictures`), one for each picture, so that a file made to harm a decoder meets nothing of the hub's. Everything else in Rust the hub loads, as one addon. There is one for all of them, so that there is one file to build, to carry in the image and to load, and one copy of every library in it.
 
 - **The part itself** is a crate of its own that knows nothing of Node.
 - **Its binding** is one file in `crates/node/src/`, with one class or a few functions that only pass calls on.
 - **Its types** stand in `hub/src/native.ts`, the one place that loads the addon. The rest of the hub imports `native` from there.
 
-`pnpm native` builds the web front, at `target/release/tilee-front`, and the addon, which it puts at `hub/native/tilee.node`; when nothing changed, that takes a moment. The hub's image builds the same two in a stage of its own.
+`pnpm native` builds the programs that the hub starts, the web front and the one that draws a picture, at `target/release/`, and the addon, which it puts at `hub/native/tilee.node`; when nothing changed, that takes a moment. The hub's image builds the same in a stage of its own.
 
-A call that only computes may answer at once. Whatever opens a file or may take longer than about a millisecond answers later, and works on a thread of Rust's: the hub's main thread serves every person on the server. A binding whose answers must come in an order gives them all through one function of its caller's (`Store` in `crates/node/src/store.rs`, `AccountFiles` in `hub/src/account-files.ts`): Node settles promises of different calls in any order.
+A call that only computes may answer at once. Whatever opens a file or may take longer than about a millisecond answers with a promise, and works on another thread: the hub's main thread serves every person on the server. Node has four threads for files, which `off_the_loop` (`crates/node/src/work.rs`) uses too; what computes for more than a few milliseconds gets a thread of its own with `on_a_thread`, so that no file waits for it. A binding whose answers must come in an order gives them all through one function of its caller's (`Store` in `crates/node/src/store.rs`, `AccountFiles` in `hub/src/account-files.ts`): Node settles promises of different calls in any order.
 
 **A database file is opened by one side only.** Node and Rust each carry a SQLite of their own, and two of them in one process undo each other's file locks. A file that Rust opens is not opened with `node:sqlite` in the same process, in tests neither.
 

@@ -13,13 +13,20 @@ test = false
 doctest = false
 
 [dependencies]
+anyhow.workspace = true
 napi = { version = "3", default-features = false, features = ["napi9", "dyn-symbols", "serde-json"] }
 napi-derive = { version = "3", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
+tilee-disk.workspace = true
 tilee-events.workspace = true
+tilee-history = { path = "../history" }
+tilee-search = { path = "../search" }
 tilee-servers.workspace = true
+tilee-sites = { path = "../sites" }
 tilee-storage.workspace = true
+tilee-views = { path = "../views" }
+tilee-zip = { path = "../zip" }
 
 [build-dependencies]
 napi-build = "2"

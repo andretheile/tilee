@@ -6,11 +6,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LOCAL_USER, type HubConfig } from '../src/config.ts';
+import type { CheckedUpload } from '../src/snapshots.ts';
 
 export const FIXTURE = fileURLToPath(new URL('./fixtures/workspace', import.meta.url));
 
 /** The web front as `pnpm native` builds it. */
 export const FRONT_PROGRAM = fileURLToPath(new URL('../../target/release/tilee-front', import.meta.url));
+export const PICTURE_PROGRAM = fileURLToPath(new URL('../../target/release/tilee-picture', import.meta.url));
 
 const created: string[] = [];
 
@@ -116,6 +118,7 @@ export function testConfig(workspaceDir: string, dataDir: string, ports = { port
     privacyFile: null,
     workers: 2,
     frontProgram: FRONT_PROGRAM,
+    pictureProgram: PICTURE_PROGRAM,
   };
 }
 
@@ -246,4 +249,19 @@ export function moment(): Moment {
     waited = 0;
   }
   return { at: performance.now(), waited };
+}
+
+/** SHA-256 of a text, as the names in the store of the boards' files are. */
+export const hashOf = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
+
+/** The path of the store's copy of a text. */
+export const storedCopyOf = (dataDir: string, text: string): string => path.join(dataDir, 'snapshots', 'blobs', hashOf(text).slice(0, 2), hashOf(text));
+
+/** The upload with one more file that no disk takes (its name is too long), so that writing it fails after the others. */
+export const unwritable = (upload: CheckedUpload): CheckedUpload => ({ ...upload, files: [...upload.files, [`widgets/${'x'.repeat(300)}/index.html`, '']] });
+
+/** The body of a site's upload, as the runner makes it. */
+export function siteUploadBody(upload: { commit: string | null; hash: string; manifestText: string; files: { path: string; bytes: Uint8Array }[] }): Buffer {
+  const header = JSON.stringify({ version: 1, commit: upload.commit ?? '', hash: upload.hash, site: upload.manifestText, files: upload.files.map((f) => ({ path: f.path, size: f.bytes.length })) });
+  return Buffer.concat([Buffer.from(`${header}\n`), ...upload.files.map((f) => Buffer.from(f.bytes))]);
 }

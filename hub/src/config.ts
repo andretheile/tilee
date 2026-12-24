@@ -181,6 +181,8 @@ export interface HubConfig {
   workers: number;
   /** The web front's program (crates/front), which answers on the hub's two ports. */
   frontProgram: string;
+  /** The program that draws a picture anew (crates/pictures), started for each one. */
+  pictureProgram: string;
   /**
    * PUBLISH_ARRIVING_MB, how many bytes of publishes' bodies may be on
    * their way into the hub at once, from every account together (64 MB when not set). Optional, so that
@@ -384,6 +386,7 @@ export function loadConfig(
     workers: parseWorkers(env.HUB_WORKERS),
     // Where cargo puts it; the image has it at the same place.
     frontProgram: path.join(repoRoot, 'target', 'release', 'tilee-front'),
+    pictureProgram: path.join(repoRoot, 'target', 'release', 'tilee-picture'),
     publishArrivingBytes: parseMegabytes('PUBLISH_ARRIVING_MB', env.PUBLISH_ARRIVING_MB, 64),
     publishBytesPerDay: parseMegabytes('PUBLISH_MB_PER_DAY', env.PUBLISH_MB_PER_DAY, 100),
     snapshotCacheBytes: parseMegabytes('SNAPSHOT_CACHE_MB', env.SNAPSHOT_CACHE_MB, 128),

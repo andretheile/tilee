@@ -210,9 +210,6 @@ export interface HubOptions {
   givenSweepMs?: number;
   /** How long a given file's body has to arrive (tests make it short). */
   giveBodyMs?: number;
-  /** The drawing process's code, and its time (tests). */
-  pictureChildUrl?: URL;
-  pictureTimeoutMs?: number;
   /** How long the runner has to take a widget and a site (tests). */
   publishAnswerMs?: { widget: number; site: number };
   /** How long a body has to arrive whole (tests). */
@@ -629,7 +626,7 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
       now: options.now,
       sweepMs: options.givenSweepMs,
     }),
-    pictures: new PictureLane({ log: options.log ?? ((line) => console.error(line)), childUrl: options.pictureChildUrl, timeoutMs: options.pictureTimeoutMs }),
+    pictures: new PictureLane({ program: config.pictureProgram, log: options.log ?? ((line) => console.error(line)) }),
     signer: new UrlSigner(secret),
     // Whether pages exist is read on every check, so that "off" means off everywhere.
     sharing: new SharingStore(db, Date.now, () => config.pages, (owner, change) => events?.shareChanged(owner, change)),
@@ -821,7 +818,6 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
           timers: options.embedTimers,
           // The library's entries and starters, compared for every asker.
           library: librarySource(() => parts),
-          workers,
         })
       : null,
     searchLimiter: searchLimiter(),
@@ -1309,8 +1305,6 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
       await server?.chat.load();
       workers.start();
       load.start();
-      // Whether pictures can be drawn here, said once in the log (and by `hub admin load`).
-      void server?.pictures.check();
       // A board that came back to the hub and was not brought back yet.
       bringBackBoards(context);
       // Server mode never reads a workspace folder.
@@ -1505,7 +1499,7 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
       context.server?.jobs.close();
       context.server?.uploads.close();
       context.server?.givenFiles.close();
-      await context.server?.pictures.close();
+      context.server?.pictures.close();
       context.server?.publishes.close();
       context.server?.invitations.close();
       context.server?.provisioning?.close();

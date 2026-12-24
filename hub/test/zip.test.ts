@@ -1,5 +1,5 @@
-// The zip writer (hub/src/zip.ts: an archive made in parts, deflated where that is smaller), opened
-// by readers that are not ours: the system's `unzip` and Python's `zipfile`. Each is required where
+// The archive of a download (crates/zip: made in parts, deflated where that is smaller), opened by
+// readers that are not ours: the system's `unzip` and Python's `zipfile`. Each is required where
 // it is installed (the Mac and the test machine have both); a machine without one says so and the
 // test of the other still runs.
 
@@ -7,8 +7,9 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { dosDay, readZip, zipEnd, zipPart, type ZipEntry } from '../src/zip.ts';
+import { native, type ArchiveFile } from '../src/native.ts';
 import { removeTempDirs, tempDir } from './helpers.ts';
+import { readZip } from './read-zip.ts';
 
 afterAll(removeTempDirs);
 
@@ -25,19 +26,11 @@ const HAS_UNZIP = has('unzip');
 const HAS_PYTHON = has('python3');
 
 /** An archive of `entries` in parts of `per` files, as the hub sends one. */
-function archive(entries: readonly ZipEntry[], per: number, day = '2026-12-06'): Buffer {
-  const stamp = dosDay(day);
-  const records: Uint8Array[] = [];
-  const centrals: Uint8Array[] = [];
-  let offset = 0;
-  for (let i = 0; i < entries.length; i += per) {
-    const part = zipPart(entries.slice(i, i + per), offset, stamp);
-    records.push(part.records);
-    centrals.push(part.central);
-    offset += part.records.byteLength;
-  }
-  const central = Buffer.concat(centrals);
-  return Buffer.concat([...records, central, zipEnd(entries.length, central.byteLength, offset)]);
+async function archive(entries: readonly ArchiveFile[], per: number): Promise<Buffer> {
+  const made = new native.Archive('2026-12-06');
+  const parts: Uint8Array[] = [];
+  for (let i = 0; i < entries.length; i += per) parts.push(await made.part(entries.slice(i, i + per)));
+  return Buffer.concat([...parts, made.end()]);
 }
 
 const random = (n: number, seed: number): Uint8Array => {
@@ -50,20 +43,20 @@ const random = (n: number, seed: number): Uint8Array => {
   return out;
 };
 
-const ENTRIES: ZipEntry[] = [
-  { path: 'alice-tiles-2026-12-06/README.txt', bytes: new TextEncoder().encode('Hello\nHallo, Größe: ü\n') },
-  { path: 'alice-tiles-2026-12-06/board.json', bytes: new TextEncoder().encode(JSON.stringify({ version: 1, pinned: [] }, null, 2).repeat(50)) },
+const ENTRIES: ArchiveFile[] = [
+  { path: 'alice-tiles-2026-12-06/README.txt', bytes: new TextEncoder().encode('Hello\nHallo, Größe: ü\n'), executable: false },
+  { path: 'alice-tiles-2026-12-06/board.json', bytes: new TextEncoder().encode(JSON.stringify({ version: 1, pinned: [] }, null, 2).repeat(50)), executable: false },
   { path: 'alice-tiles-2026-12-06/widgets/notes/refresh.mjs', bytes: new TextEncoder().encode('#!/usr/bin/env node\nconsole.log(1)\n'), executable: true },
-  { path: 'alice-tiles-2026-12-06/widgets/notes/Straße und Café.md', bytes: new TextEncoder().encode('Ümlaute im Namen\n') },
-  { path: 'alice-tiles-2026-12-06/widgets/notes/empty.txt', bytes: new Uint8Array(0) },
+  { path: 'alice-tiles-2026-12-06/widgets/notes/Straße und Café.md', bytes: new TextEncoder().encode('Ümlaute im Namen\n'), executable: false },
+  { path: 'alice-tiles-2026-12-06/widgets/notes/empty.txt', bytes: new Uint8Array(0), executable: false },
   // Random bytes do not get smaller: stored, not deflated.
-  { path: 'alice-tiles-2026-12-06/widgets/notes/noise.bin', bytes: random(300_000, 7) },
-  { path: 'alice-tiles-2026-12-06/data/notes.json', bytes: new TextEncoder().encode(JSON.stringify({ items: Array.from({ length: 2000 }, (_, i) => ({ i, text: 'same text again' })) })) },
+  { path: 'alice-tiles-2026-12-06/widgets/notes/noise.bin', bytes: random(300_000, 7), executable: false },
+  { path: 'alice-tiles-2026-12-06/data/notes.json', bytes: new TextEncoder().encode(JSON.stringify({ items: Array.from({ length: 2000 }, (_, i) => ({ i, text: 'same text again' })) })), executable: false },
 ];
 
 describe('the zip writer, read by others', () => {
-  it('reads back what it wrote, in parts, deflated and stored, with the mode of a script and UTF-8 names', () => {
-    const zip = archive(ENTRIES, 3);
+  it('reads back what it wrote, in parts, deflated and stored, with the mode of a script and UTF-8 names', async () => {
+    const zip = await archive(ENTRIES, 3);
     const read = readZip(zip);
     expect(read.map((f) => f.path)).toEqual(ENTRIES.map((e) => e.path));
     for (const [i, entry] of ENTRIES.entries()) {
@@ -73,13 +66,13 @@ describe('the zip writer, read by others', () => {
     // The JSON shrank, the noise did not grow.
     expect(zip.byteLength).toBeLessThan(ENTRIES.reduce((sum, e) => sum + e.bytes.byteLength, 0));
     // The same in one part makes the same bytes.
-    expect(archive(ENTRIES, 100).equals(zip)).toBe(true);
+    expect((await archive(ENTRIES, 100)).equals(zip)).toBe(true);
   });
 
   it.runIf(HAS_UNZIP)("the system's unzip tests it, lists it, and puts each file where its name says, with its mode", async () => {
     const dir = await tempDir('zip-unzip-');
     const file = path.join(dir, 'a.zip');
-    fs.writeFileSync(file, archive(ENTRIES, 2));
+    fs.writeFileSync(file, await archive(ENTRIES, 2));
     expect(execFileSync('unzip', ['-t', file], { encoding: 'utf8' })).toMatch(/No errors detected/);
     const out = path.join(dir, 'out');
     execFileSync('unzip', ['-q', file, '-d', out]);
@@ -93,7 +86,7 @@ describe('the zip writer, read by others', () => {
   it.runIf(HAS_PYTHON)("Python's zipfile tests it and reads every file, its name, size, date and mode", async () => {
     const dir = await tempDir('zip-python-');
     const file = path.join(dir, 'a.zip');
-    fs.writeFileSync(file, archive(ENTRIES, 4));
+    fs.writeFileSync(file, await archive(ENTRIES, 4));
     const script = [
       'import json, sys, zipfile',
       'z = zipfile.ZipFile(sys.argv[1])',
@@ -106,10 +99,5 @@ describe('the zip writer, read by others', () => {
     expect(listed).toEqual(
       ENTRIES.map((e) => ({ name: e.path, size: e.bytes.byteLength, date: [2026, 12, 6], mode: e.executable ? 0o100755 : 0o100644, sha: createHash('sha256').update(e.bytes).digest('hex') })),
     );
-  });
-
-  it('says where it cannot go on: ZIP64 is not made', () => {
-    expect(() => zipPart([{ path: 'x', bytes: new Uint8Array(1) }], 0xffffffff - 10)).toThrow(/ZIP64/);
-    expect(() => zipEnd(70_000, 10, 0)).toThrow(/ZIP64/);
   });
 });

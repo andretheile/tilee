@@ -20,7 +20,7 @@ A failed journey prints what each page showed and the end of every container's l
 
 | Variable | What it does |
 |---|---|
-| `JOURNEYS_HUB`, `JOURNEYS_PROVISIONER`, `JOURNEYS_WORKSPACE` | An image to use for that part instead of building it from this checkout, such as a published release's |
+| `JOURNEYS_HUB`, `JOURNEYS_LINK`, `JOURNEYS_PROVISIONER`, `JOURNEYS_WORKSPACE` | An image to use for that part instead of building it from this checkout, such as a published release's |
 | `JOURNEYS_OFFICIAL` | The version of an official build of this very commit, such as `0.6.0`: the journey in `official.spec.ts` that brings a server over to it runs only then, as `release.yml` does with what it has just published. `JOURNEYS_OFFICIAL_SIGNER` names who signed it when that is no release |
 
 ## Writing a journey
@@ -42,7 +42,7 @@ test('a person gets a list from their AI and finds it on their phone', async ({ 
 - **`journey`** brings people and servers. `arrives` is the whole way from an invitation to a board with an AI; `invited`, `alsoOn` and `stranger` are for the rest. People come to a Tilee that the tests of a worker share, each with an account of their own, so leave that one running and as it is.
 - **`journey.anotherTilee(name, { compose, env })`** is a Tilee for this test alone, for a second server or for one the test updates, breaks or sets up differently. `compose` names further compose files, `env` lines of its `.env`. It takes about 15 seconds. Servers find each other by name, `https://<name>.internal`, on a network whose addresses count as public.
 - **A `Person`** (`support/person.ts`) does everything through the page, with what a person sees and presses. A journey never calls the API and never looks into the data. When several journeys need the same steps, they become a method there.
-- **`person.line`** is their connection: `cut()` and `mend()`. **A `Tilee`** (`support/tilee.ts`) has what happens to its server (`powerCut()`, `unplug()`, `plugIn()`) and what its operator does (`update()`, `admin()`, `runChanged()` for a changed build), and `tilee.machine.run()` is for anything else an operator types, in the folder of the checkout. `Machine.rent(name)` (`support/machine.ts`) is one more server with Docker, the images and no Tilee.
+- **`person.line`** is their connection: `cut()` and `mend()`. **A `Tilee`** (`support/tilee.ts`) has what happens to its server (`powerCut()`, `unplug()`, `plugIn()`) and what its operator does (`update()`, `admin()`, `runChanged()` for a changed build), and `tilee.machine.run()` is for anything else an operator types, in the folder of the checkout. `Machine.rent(name)` (`support/machine.ts`) is one more server with Docker, the images and no Tilee, and `tilee.withMachine(name)` is one that runs workspaces for that Tilee.
 - **The AI** is a stand-in (`runner/test/fixtures/fake-cli`). The third argument of `ask` names a script in `agent/`, which it runs in the workspace as its own command. What such a script does, an agent does.
 - **Problems nobody looked at** fail a journey as well: an error in a page, or a request to a host that is none of the servers.
 

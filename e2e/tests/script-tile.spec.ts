@@ -13,6 +13,7 @@ import type { FakeRunner } from '../support/fake-runner.ts';
 import { tileMenu, tileMenuEntry, workspaceOffline } from '../support/menu.ts';
 import { fitsWidth } from '../support/page.ts';
 import { boardFiles, expect, test, type World } from '../support/server.ts';
+import { breakableStreams } from '../support/stream.ts';
 
 const SHOTS = process.env.SHOTS_DIR;
 const shot = async (page: Page, name: string) => void (SHOTS && (await page.screenshot({ path: path.join(SHOTS, `${name}.png`), animations: 'disabled' })));
@@ -124,6 +125,21 @@ test('it is changed in the same form, and only while it is the one the person sa
   await (await tileMenuEntry(tile(page), 'Change the script…')).click();
   await expect(form(page).getByRole('alert')).toContainText('into a form that this page cannot show');
   await expect(code(page)).toHaveCount(0);
+});
+
+test('a form opened before the page knows that the workspace is away shows the script once it is back', async ({ world }) => {
+  const { runner, page } = await board(world, 'script-away');
+  const streams = await breakableStreams(page.context());
+  await page.reload();
+  await workspaceOffline(page, false);
+  await streams.cut();
+  await runner.disconnect();
+  await (await tileMenuEntry(tile(page), 'Change the script…')).click();
+  await expect(form(page).getByRole('alert')).toBeVisible();
+  await streams.mend();
+  await runner.connect();
+  await expect(code(page)).toHaveValue('df -h /\n');
+  await expect(form(page).getByRole('alert')).toHaveCount(0);
 });
 
 test('it is for its owner alone: no way out of the board, and not on a wall', async ({ world }) => {
