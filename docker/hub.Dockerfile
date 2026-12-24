@@ -32,8 +32,6 @@ FROM ${RUST_IMAGE} AS programs
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
-# The script that every tile gets, which the hub carries.
-COPY hub/src/sdk/ hub/src/sdk/
 RUN cargo build --release --locked --package tilee-hub --package tilee-pictures
 
 # ---------------------------------------------------------------- the page
@@ -42,12 +40,10 @@ ARG PNPM_VERSION
 RUN npm install --global --no-fund --no-audit "pnpm@${PNPM_VERSION}"
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
-COPY hub/package.json hub/
 COPY shell/package.json shell/
 COPY rules/package.json rules/
 RUN pnpm install --frozen-lockfile --filter @tilee/shell...
 COPY rules/ rules/
-COPY hub/src/shared/ hub/src/shared/
 COPY shell/ shell/
 RUN pnpm --filter @tilee/shell build
 
