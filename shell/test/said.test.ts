@@ -1,24 +1,28 @@
-// What the hub and the runner say to a person: every sentence of
-// theirs has a code, and the page has a sentence for every code, with exactly the same English, and
-// German (i18n.test.ts checks the German of every sentence of the page, these too). The page falls
-// back to the English text for a code it does not know, and never decides by the English words.
+// What the hub and the runner say to a person: every sentence of theirs has a code, and the page has a sentence for every
+// code, with exactly the same English, and German (i18n.test.ts checks the German of every sentence of the page, these
+// too). The page falls back to the English text for a code it does not know, and never decides by the English words.
 
 import fs from 'node:fs';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { HUB_SAID, plain, say, wire } from '../src/said.ts';
+import { SAID_CODE_PATTERN, saidOf } from '@tilee/hub/shared';
 import { sentenceOf } from '@tilee/rules/said-engine';
 import { RUNNER_SAID } from '../../runner/src/said.ts';
-import { SAID_CODE_PATTERN, saidOf } from '../src/shared/types.ts';
-import { loadGerman, setLanguage } from '../../shell/src/i18n/index.ts';
-import { saidText, toldText } from '../../shell/src/i18n/said.ts';
-import { SAID_SENTENCES } from '../../shell/src/i18n/said-table.ts';
-import { cannotSentence } from '../src/said.ts';
-import { INTERNET_LEVELS, internetFit } from '../src/shared/types.ts';
-import { scanAll } from './said-scan.ts';
+import { loadGerman, setLanguage } from '../src/i18n/index.ts';
+import { saidText, toldText } from '../src/i18n/said.ts';
+import { SAID_SENTENCES } from '../src/i18n/said-table.ts';
 
 // The German catalog is a file of its own in the page; here it is loaded once, before the first switch to German.
 beforeAll(loadGerman);
+afterEach(() => setLanguage('en'));
 
+/** The hub's table, out of its source: a JSON object with comments and a comma at its end. */
+function hubTable(): Record<string, string> {
+  const source = fs.readFileSync(new URL('../../crates/rules/src/said/hub.rs', import.meta.url), 'utf8');
+  const table = /table! (\{[^]*\});/.exec(source)![1]!.replace(/^\s*\/\/.*$/gm, '').replace(/,\s*\}$/, '}');
+  return JSON.parse(table) as Record<string, string>;
+}
+
+const HUB_SAID = hubTable();
 const TABLES: Record<'hub' | 'runner', Readonly<Record<string, string>>> = { hub: HUB_SAID, runner: RUNNER_SAID };
 const PLACE = /\{([a-zA-Z][a-zA-Z0-9]*)\}/g;
 
@@ -29,21 +33,14 @@ function samples(template: string): Record<string, string | number>[] {
   return names.includes('n') ? [{ ...base, n: 1 }, { ...base, n: 2 }] : [base];
 }
 
-afterEach(() => setLanguage('en'));
-
 describe('the codes of the hub and the runner', () => {
   it('are codes, and none is in both tables', () => {
     for (const [who, table] of Object.entries(TABLES)) {
+      expect(Object.keys(table).length, who).toBeGreaterThan(100);
       for (const code of Object.keys(table)) expect(code, `${who}: ${code}`).toMatch(SAID_CODE_PATTERN);
     }
     const both = Object.keys(HUB_SAID).filter((code) => code in RUNNER_SAID);
     expect(both, 'a code of the hub and of the runner').toEqual([]);
-  });
-
-  it("are the same in Rust, the hub's", () => {
-    const source = fs.readFileSync(new URL('../../crates/rules/src/said/hub.rs', import.meta.url), 'utf8');
-    const table = /table! (\{[^]*\});/.exec(source)![1]!.replace(/^\s*\/\/.*$/gm, '').replace(/,\s*\}$/, '}');
-    expect(JSON.parse(table)).toEqual(HUB_SAID);
   });
 
   it('each have a sentence of the page with the same English', () => {
@@ -73,7 +70,7 @@ describe('the codes of the hub and the runner', () => {
 
   it('each have German that differs or is a name', () => {
     for (const [code, sentence] of Object.entries(SAID_SENTENCES)) {
-      const template = HUB_SAID[code as keyof typeof HUB_SAID] ?? RUNNER_SAID[code as keyof typeof RUNNER_SAID] ?? '';
+      const template = TABLES.hub[code] ?? TABLES.runner[code] ?? '';
       for (const values of samples(template)) {
         setLanguage('en');
         const english = sentence!(values);
@@ -87,30 +84,7 @@ describe('the codes of the hub and the runner', () => {
   });
 });
 
-describe('a sentence of the hub or the runner', () => {
-  it('is its English text, and its code with its values', () => {
-    const { text, said } = sentenceOf('{agent} has {n} file.|{agent} has {n} files.', 'test.files', { agent: 'Codex', n: 2 });
-    expect(text).toBe('Codex has 2 files.');
-    expect(said).toEqual({ code: 'test.files', values: { agent: 'Codex', n: 2 } });
-    expect(sentenceOf('{agent} has {n} file.|{agent} has {n} files.', 'test.files', { agent: 'Codex', n: 1 }).text).toBe('Codex has 1 file.');
-    expect(sentenceOf('Stopped.', 'test.stopped')).toEqual({ text: 'Stopped.', said: { code: 'test.stopped' } });
-  });
-
-  it('holds a sentence among its values as its said, and has none when that one has none', () => {
-    const inner = sentenceOf('the time is up', 'test.inner');
-    const outer = sentenceOf('Not started: {reason}.', 'test.outer', { reason: inner });
-    expect(outer).toEqual({ text: 'Not started: the time is up.', said: { code: 'test.outer', values: { reason: { code: 'test.inner' } } } });
-    const free = sentenceOf('Not started: {reason}.', 'test.outer', { reason: plain('Something the CLI said') });
-    expect(free).toEqual({ text: 'Not started: Something the CLI said.', said: null });
-  });
-
-  it('goes out as the field and its said', () => {
-    expect(wire('message', say('chat.new_conversation'))).toEqual({ message: 'New conversation', messageSaid: { code: 'chat.new_conversation' } });
-    expect(wire('message', plain('free text'))).toEqual({ message: 'free text' });
-  });
-});
-
-describe('the said the hub takes from a runner', () => {
+describe('the said the page takes from an answer', () => {
   it('is a code with plain values, or nothing', () => {
     expect(saidOf({ code: 'run.stopped' })).toEqual({ code: 'run.stopped' });
     expect(saidOf({ code: 'run.x', values: { agent: 'Codex', n: 3, why: { code: 'run.y' } } })).toEqual({ code: 'run.x', values: { agent: 'Codex', n: 3, why: { code: 'run.y' } } });
@@ -124,7 +98,7 @@ describe('the said the hub takes from a runner', () => {
   });
 
   it('is untrusted: a name every object has, a value that is no text, number or said, and a said too large in all are refused', () => {
-    // A runner's token can be in an agent's hands; nothing it sends may reach what an object inherits.
+    // What a runner sent can stand in it; nothing of that may reach what an object inherits.
     for (const code of ['constructor', 'toString', 'hasOwnProperty', '__proto__', 'valueOf']) expect(saidOf({ code }), code).toBeNull();
     for (const name of ['constructor', 'toString', 'hasOwnProperty', 'valueOf', 'isPrototypeOf', 'toLocaleString']) {
       expect(saidOf({ code: 'run.x', values: { [name]: 'x' } }), name).toBeNull();
@@ -183,26 +157,5 @@ describe('the page', () => {
     expect(toldText({ text: 'The run was stopped.', said: { code: 'run.stopped' } })).toBe('Der Lauf wurde angehalten.');
     setLanguage('en');
     expect(toldText({ text: 'The run was stopped.', said: { code: 'run.stopped' } })).toBe('The run was stopped.');
-  });
-});
-
-describe('the hub and the runner', () => {
-  it('make every sentence for a person in the files that say such things from a table of codes', () => {
-    // As far as a scan of the source can tell (said-scan.ts): a text that starts with a capital letter
-    // and has three words or more. A sentence of the developers' kind (a small letter first), and one
-    // made at run time from parts, are beyond it; the tests of each part check those.
-    const found = scanAll();
-    expect(found.map((f) => `${f.file}:${f.line}  ${JSON.stringify(f.text)}`), 'a sentence without a code (say() it, or mark a text that is not for a person with said-ignore)').toEqual([]);
-  });
-
-  it('say what an agent does with a level it cannot give with a code', () => {
-    const combos: (readonly ('off' | 'search' | 'sites' | 'open')[])[] = [[], ['off'], ['search'], ['open'], ['off', 'open'], ['search', 'open'], ['off', 'search', 'open'], ['sites', 'open'], ['search', 'sites', 'open'], ['off', 'search', 'sites', 'open']];
-    for (const level of INTERNET_LEVELS) {
-      for (const levels of combos) {
-        const sentence = cannotSentence('Codex', level, levels);
-        if (internetFit(level, levels)?.kind === 'gives') expect(sentence, `${level} with ${levels.join(',')}`).toBeNull();
-        else expect(sentence?.said, `${level} with ${levels.join(',')}`).toBeTruthy();
-      }
-    }
   });
 });

@@ -1,12 +1,11 @@
-// What the hub and the runner say to a person, read from their source:
-// every text in the files that make such sentences that looks like a sentence for a person and does
-// not come from a table of codes (hub/src/said.ts, runner/src/said.ts). Used by said.test.ts; run it
-// by hand to see what is left in some files:
+// What the runner says to a person, read from its source: every text in the files that make such
+// sentences that looks like a sentence for a person and does not come from the table of codes
+// (runner/src/said.ts). Used by said.test.ts; run it by hand to see what is left in some files:
 //
-//   node hub/test/said-scan.ts runner/src/chat.ts
+//   node runner/test/said-scan.ts runner/src/chat.ts
 //
 // "Looks like a sentence for a person": it starts with a capital letter and has three words or more.
-// The hub's and the runner's words for developers and agents (an API error's message, a refusal of a
+// The runner's words for developers and agents (an API error's message, a refusal of a
 // malformed trigger, a log line) start with a small letter, as they always have, or are arguments of
 // a log call; what is rightly not a coded sentence (a prompt for an agent, a commit message, text a
 // vendor or a script wrote) is marked with a comment `said-ignore` on its line or the line before.
@@ -18,22 +17,18 @@ import { parseSync } from 'vite';
 export const ROOT = path.resolve(import.meta.dirname, '..', '..');
 
 /**
- * The files that make what the page shows of the hub and the runner as it comes: chat notices and
- * why a run ended, what a run is doing, the agents' state and their sign-ins, connecting a service,
- * secrets, restores (of the board, and of one widget with its history), refreshes, edits
- * from the page, jobs, routines, the share log, the first visit.
+ * The files that make what the page shows of the runner as it comes: chat notices and why a run
+ * ended, what a run is doing, the agents' state and their sign-ins, connecting a service, secrets,
+ * restores (of the board, and of one widget with its history), refreshes, edits from the page, jobs,
+ * what a take says.
  */
 export const SAYING_FILES = [
-  'hub/src/chat.ts', 'hub/src/routines.ts', 'hub/src/agent-access.ts', 'hub/src/sharing.ts', 'hub/src/shares.ts', 'hub/src/logins.ts',
-  'hub/src/connects.ts', 'hub/src/onboarding.ts', 'hub/src/provisioning.ts', 'hub/src/jobs.ts', 'hub/src/triggers.ts', 'hub/src/checks.ts',
-  'hub/src/agents.ts', 'hub/src/validate.ts', 'hub/src/workspace.ts', 'hub/src/boards.ts', 'hub/src/files.ts',
   'runner/src/chat.ts', 'runner/src/agent-run.ts', 'runner/src/agents/common.ts', 'runner/src/agents/claude.ts', 'runner/src/agents/codex.ts',
   'runner/src/agents/grok.ts', 'runner/src/agents/antigravity.ts', 'runner/src/agents/copilot.ts', 'runner/src/agents/opencode.ts', 'runner/src/agents-report.ts',
   'runner/src/access.ts', 'runner/src/login.ts', 'runner/src/login-crypto.ts', 'runner/src/connect.ts', 'runner/src/secrets.ts',
   'runner/src/restore.ts', 'runner/src/widget-history.ts', 'runner/src/scheduler.ts', 'runner/src/board-edit.ts', 'runner/src/jobs.ts', 'runner/src/usage.ts',
   'runner/src/internet.ts', 'runner/src/runner.ts',
-  // Why a copy cannot be offered, and what a take says.
-  'hub/src/library-check.ts', 'hub/src/library-api.ts', 'hub/src/library-take.ts', 'hub/src/library-update.ts', 'runner/src/take.ts', 'runner/src/offers.ts',
+  'runner/src/take.ts', 'runner/src/offers.ts',
 ] as const;
 
 export interface Found {

@@ -2,7 +2,7 @@
 
 import fs from 'node:fs';
 import { expect, it } from 'vitest';
-import { nowLinesOf, nowNoteOf } from '../src/shared/types.ts';
+import { nowLinesOf, nowNoteOf } from '@tilee/hub/shared';
 
 type Case = { said: unknown; kept?: unknown; refused?: string };
 const cases = JSON.parse(fs.readFileSync(new URL('../../docs/test-vectors/today.json', import.meta.url), 'utf8')) as { now: string; lines: Case[]; notes: Case[] };
