@@ -127,10 +127,9 @@ impl Scripts {
     }
 
     /// Reads what a view of an account's board names, and has fetched what is missing. `pages` are those that a tile's
-    /// frame shows, and `digest` says which state of the view they are, so that one which was read already is not read
-    /// into the store again. It is called when a view was stored, and when its owner looks at it or has it checked:
-    /// what comes back are the problems the pages have with their scripts.
-    pub async fn board<'a>(&self, account: &str, view: View, digest: &str, pages: impl IntoIterator<Item = (&'a TileName, &'a str)>) -> Answer<Vec<Problem>> {
+    /// frame shows. It is called when a view was stored, and when its owner looks at it or has it checked: what comes
+    /// back are the problems the pages have with their scripts.
+    pub async fn board<'a>(&self, account: &str, view: View, pages: impl IntoIterator<Item = (&'a TileName, &'a str)>) -> Answer<Vec<Problem>> {
         if self.from == ScriptsFrom::CodeHosts {
             return Ok(Vec::new());
         }
@@ -139,8 +138,8 @@ impl Scripts {
             Page { tile: tile.clone(), addresses: page::addresses(page), problems }
         };
         let pages = pages.into_iter().map(page).filter(|page| !page.addresses.is_empty() || !page.problems.is_empty()).collect();
-        let (keeper, account, digest) = (Arc::clone(&self.keeper), Arc::from(account), digest.to_owned());
-        self.keeper.kit.change_all(move |all| keeper.board(all, &account, view, &digest, pages)).await
+        let (keeper, account) = (Arc::clone(&self.keeper), Arc::from(account));
+        self.keeper.kit.change_all(move |all| keeper.board(all, &account, view, pages)).await
     }
 
     /// Reads what somebody else's tile names that a signed-in person is shown, and has fetched what is missing, within

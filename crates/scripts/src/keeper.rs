@@ -106,14 +106,14 @@ impl Keeper {
         }
     }
 
-    pub fn board(self: &Arc<Self>, all: &Everyone<'_>, account: &Arc<str>, view: View, digest: &str, pages: Vec<Page>) -> Answer<Vec<Problem>> {
+    pub fn board(self: &Arc<Self>, all: &Everyone<'_>, account: &Arc<str>, view: View, pages: Vec<Page>) -> Answer<Vec<Problem>> {
         let mut names = Vec::new();
         for script in pages.iter().flat_map(|page| scripts(&page.addresses)) {
             if names.len() < self.bounds.names && !names.contains(script.path()) {
                 names.push(Arc::clone(script.path()));
             }
         }
-        Tables::of(all).name(account, view, digest, &names)?;
+        Tables::of(all).name(account, view, &names)?;
         let held = self.look(all, account, Whose::Own)?.map(|held| held.by);
         let mut problems = Vec::new();
         let mut parts_read = 0;
@@ -168,7 +168,7 @@ impl Keeper {
         }
         let held = bound.or(reach.cut.then_some(Bound::Kept)).map(|by| Held { by, left });
         if let Some(held) = &held {
-            self.kit.log.seldom("library.bound", &[("bound", &format_args!("{:?}", held.by)), ("whose", &format_args!("{whose:?}")), ("account", account)]);
+            self.kit.log.seldom("library.bound", &[("bound", &format_args!("{:?}", held.by)), ("whose", &format_args!("{whose:?}")), ("account", &format_args!("@{account}"))]);
         }
         Ok(held)
     }

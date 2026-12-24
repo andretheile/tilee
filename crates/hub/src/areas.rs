@@ -9,9 +9,11 @@ use tilee_boards::Boards;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Commands, Kit, Refusal, Routes, Who};
 use tilee_net::Net;
+use tilee_scripts::Scripts;
 use tilee_workspaces::Workspaces;
 
 use crate::page::{Page, SaysBuild};
+use crate::scripts::{SaysMissing, read_the_unread};
 
 /// What the areas have for those outside.
 pub(crate) struct Areas {
@@ -23,10 +25,13 @@ pub(crate) struct Areas {
 
 impl Areas {
     /// Makes each area with those that it builds on, in the order in which they do.
-    pub fn make(kit: &Arc<Kit>, env: &Env, _net: &Net, page: &Arc<Page>) -> Result<Self, Wrong> {
+    pub fn make(kit: &Arc<Kit>, env: &Env, net: &Net, page: &Arc<Page>) -> Result<Self, Wrong> {
         let workspaces = Workspaces::new(kit);
         let boards = Boards::new(kit, env)?;
         boards.adds(SaysBuild::new(page, kit));
+        let scripts = Scripts::new(kit, env, net.clone())?;
+        boards.adds(SaysMissing(scripts.clone()));
+        read_the_unread(kit, &boards, &scripts);
         let routes = health(env)?.and(workspaces.routes()).and(boards.routes()).and(tilee_entry::routes(kit, env, None)?);
         Ok(Self { routes, tiles: Router::new() })
     }

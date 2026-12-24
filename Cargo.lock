@@ -1864,6 +1864,7 @@ name = "tilee-hub"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "futures-util",
  "serde_json",
  "tempfile",
  "thiserror",
@@ -1872,6 +1873,7 @@ dependencies = [
  "tilee-kit",
  "tilee-net",
  "tilee-rules",
+ "tilee-scripts",
  "tilee-web",
  "tilee-workspaces",
  "tokio",

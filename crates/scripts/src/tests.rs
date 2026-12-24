@@ -108,8 +108,7 @@ impl Hub {
     /// Stores a page of an account as its only one, waits for what is fetched for it, and says what it is then missing.
     async fn stores(&self, account: &str, page: &str) -> Vec<String> {
         let todo = tile("todo");
-        let digest = format!("{:?}", page);
-        self.scripts.board(account, View::Draft, &digest, [(&todo, page)]).await.unwrap();
+        self.scripts.board(account, View::Draft, [(&todo, page)]).await.unwrap();
         self.kit.work.settled().await;
         self.problems(account, page).await
     }
@@ -117,7 +116,7 @@ impl Hub {
     /// The problems of a page, the errors with a mark.
     async fn problems(&self, account: &str, page: &str) -> Vec<String> {
         let todo = tile("todo");
-        let problems = self.scripts.board(account, View::Draft, &format!("{:?}", page), [(&todo, page)]).await.unwrap();
+        let problems = self.scripts.board(account, View::Draft, [(&todo, page)]).await.unwrap();
         assert!(problems.iter().all(|problem| problem.tile == todo && problem.said.said.is_some()));
         problems.into_iter().map(|problem| format!("{}{}", if problem.is_error { "! " } else { "" }, problem.said.text)).collect()
     }
@@ -207,7 +206,7 @@ async fn a_request_waits_for_a_script_that_is_being_fetched_and_only_so_many_do(
     let hub = hub_within(Bounds { readers: 1, ..Bounds::default() }).await;
     let gate = Arc::new(Semaphore::new(0));
     hub.say(CHART, Says::Late(Arc::clone(&gate), "late".into()));
-    hub.scripts.board("anna", View::Draft, "1", [(&tile("todo"), &*page(&[CHART]))]).await.unwrap();
+    hub.scripts.board("anna", View::Draft, [(&tile("todo"), &*page(&[CHART]))]).await.unwrap();
     let first = tokio::spawn({
         let scripts = hub.scripts.clone();
         async move { scripts.find(CHART).await.unwrap() }
@@ -375,7 +374,7 @@ async fn what_was_sent_for_is_let_go_when_the_account_goes() {
         hub.say(path, Says::Late(Arc::clone(&gate), "late".into()));
     }
     let paths: Vec<_> = paths.iter().map(|path| &**path).collect();
-    hub.scripts.board("anna", View::Draft, "1", [(&tile("todo"), &*page(&paths))]).await.unwrap();
+    hub.scripts.board("anna", View::Draft, [(&tile("todo"), &*page(&paths))]).await.unwrap();
     while hub.asked().len() < 4 {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
@@ -521,9 +520,9 @@ async fn whoever_has_the_boards_is_told_of_those_that_were_never_read() {
     let heard = Arc::new(Mutex::new(Vec::new()));
     let hears = Arc::clone(&heard);
     hub.kit.on(move |Unread { account }: &Unread| hears.lock().unwrap().push(account.to_string()));
-    hub.scripts.board("anna", View::Draft, "1", []).await.unwrap();
-    hub.scripts.board("anna", View::Published, "", []).await.unwrap();
-    hub.scripts.board("ben", View::Draft, "1", []).await.unwrap();
+    hub.scripts.board("anna", View::Draft, []).await.unwrap();
+    hub.scripts.board("anna", View::Published, []).await.unwrap();
+    hub.scripts.board("ben", View::Draft, []).await.unwrap();
     hub.round().await;
     assert_eq!(*heard.lock().unwrap(), ["ben"]);
 }
@@ -532,15 +531,13 @@ async fn whoever_has_the_boards_is_told_of_those_that_were_never_read() {
 async fn both_views_of_a_board_name_scripts() {
     let hub = hub().await;
     let (todo, chart, d3) = (tile("todo"), page(&[CHART]), page(&[D3_ARRAY]));
-    hub.scripts.board("anna", View::Published, "1", [(&todo, &*chart)]).await.unwrap();
-    hub.scripts.board("anna", View::Draft, "1", [(&todo, &*d3)]).await.unwrap();
+    hub.scripts.board("anna", View::Published, [(&todo, &*chart)]).await.unwrap();
+    hub.scripts.board("anna", View::Draft, [(&todo, &*d3)]).await.unwrap();
     hub.kit.work.settled().await;
-    // The same state is not read again, whatever comes with it.
-    hub.scripts.board("anna", View::Draft, "1", []).await.unwrap();
     hub.hours_pass(2);
     hub.round().await;
     assert_eq!(hub.has(&[CHART, D3_ARRAY]).await, 2);
-    hub.scripts.board("anna", View::Draft, "2", []).await.unwrap();
+    hub.scripts.board("anna", View::Draft, []).await.unwrap();
     hub.round().await;
     assert_eq!((hub.has(&[CHART]).await, hub.has(&[D3_ARRAY]).await), (1, 0));
 }

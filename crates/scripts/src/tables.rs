@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use rusqlite::{Connection, OptionalExtension as _, Params, Row, params};
 use tilee_kit::{Everyone, Time};
+use tilee_rules::hash::sha256;
 use tilee_views::View;
 
 use crate::address::ScriptPath;
@@ -57,10 +58,9 @@ impl<'a> Tables<'a> {
         self.all("SELECT DISTINCT path FROM tile_library_names WHERE user_id = ? AND (view = 'shown') = ? LIMIT ?", params![account, whose == Whose::Shown, most], |row| row.get(0))
     }
 
-    /// Puts what a view of an account's board names in the place of what it named, unless that was read from the same
-    /// state of it.
-    pub fn name(&self, account: &str, view: View, digest: &str, scripts: &[Arc<str>]) -> Result<()> {
-        let view = view.to_string();
+    /// Puts what a view of an account's board names in the place of what it named, unless that is the same.
+    pub fn name(&self, account: &str, view: View, scripts: &[Arc<str>]) -> Result<()> {
+        let (view, digest) = (view.to_string(), sha256(scripts.join("\n").as_bytes()));
         let read = "SELECT 1 FROM users WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM tile_library_views WHERE user_id = ?1 AND view = ?2 AND digest = ?3)";
         if !self.is(read, params![account, view, digest])? {
             return Ok(());

@@ -4,6 +4,7 @@
 
 mod areas;
 mod page;
+mod scripts;
 
 use std::io;
 use std::sync::Arc;
