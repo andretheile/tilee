@@ -1,3 +1,4 @@
+apps/documents.test.ts
 apps/endpoint.test.ts
 apps/known.test.ts
 apps/tokens.test.ts

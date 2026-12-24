@@ -50,25 +50,28 @@ pub struct Head<'a> {
     pub uploaded_at: &'a str,
 }
 
-/// `index.json`.
-#[derive(Serialize)]
+/// What is kept of a site: `index.json`.
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Index<'a> {
-    name: &'a str,
-    commit: Option<&'a str>,
-    hash: &'a str,
+pub struct Index {
+    pub name: String,
+    pub commit: Option<String>,
+    pub hash: String,
     /// Names this state of the site: it changes with every path, content and the manifest.
-    version: String,
-    manifest: &'a RawValue,
-    uploaded_at: &'a str,
-    bytes: u64,
-    files: BTreeMap<&'a str, File>,
+    pub version: String,
+    pub manifest: Box<RawValue>,
+    pub uploaded_at: String,
+    /// Of all files.
+    pub bytes: u64,
+    /// By their paths.
+    pub files: BTreeMap<String, File>,
 }
 
-#[derive(Serialize)]
-struct File {
-    size: u64,
-    tag: String,
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct File {
+    pub size: u64,
+    /// Names the file's content, for its `ETag`.
+    pub tag: String,
 }
 
 pub struct Sites {
@@ -94,17 +97,13 @@ impl Sites {
         Ok(names(&home)?.into_iter().filter(|name| !name.starts_with('.') && dir_is_real(&home.join(name))).collect())
     }
 
-    /// The text of a site's `index.json`; None when there is no such site, or not the files it speaks of.
-    pub fn index(&self, site: &Site) -> Result<Option<String>> {
-        #[derive(Deserialize)]
-        struct Known {
-            version: String,
-        }
+    /// What is kept of a site; None when there is no such site, or not the files it speaks of.
+    pub fn index(&self, site: &Site) -> Result<Option<Index>> {
         let folder = self.place(site)?.folder();
         let Some((file, _)) = regular_file(&folder, INDEX) else { return Ok(None) };
-        let index = tilee_disk::unless_gone(fs::read_to_string(file), String::new())?;
-        let files = serde_json::from_str(&index).ok().and_then(|Known { version }| below(&folder, &version));
-        Ok(files.is_some_and(|files| dir_is_real(&files)).then_some(index))
+        let index = tilee_disk::unless_gone(fs::read(file), Vec::new())?;
+        let index = serde_json::from_slice(&index).ok().filter(|index: &Index| index.name == site.name);
+        Ok(index.filter(|index| below(&folder, &index.version).is_some_and(|files| dir_is_real(&files))))
     }
 
     /// Where a file of this version of a site lies. Nothing is there when the site has no such file, or has
@@ -118,7 +117,8 @@ impl Sites {
     /// before that, it is removed.
     pub fn write<'a>(&self, site: &Site, head: &Head, files: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> Result<NewSite> {
         let place = self.place(site)?;
-        make_real_dirs(&self.data, &self.home(site.account, site.view)?)?;
+        let home = Home(self.home(site.account, site.view)?);
+        make_real_dirs(&self.data, &home.0)?;
         let folder = place.begin()?;
         let unnamed = folder.path().join(UNNAMED);
         fs::create_dir(&unnamed)?;
@@ -129,22 +129,22 @@ impl Sites {
                 fs::create_dir_all(parent)?;
             }
             write_new(&target, bytes, false).with_context(|| path.to_owned())?;
-            written.insert(path, File { size: bytes.len() as u64, tag: tag_of(bytes) });
+            written.insert(path.to_owned(), File { size: bytes.len() as u64, tag: tag_of(bytes) });
         }
         let version = version(&written, head.manifest);
         fs::rename(&unnamed, folder.path().join(&version))?;
-        let index = serde_json::to_string(&Index {
-            name: site.name,
-            commit: head.commit,
-            hash: head.hash,
+        let index = Index {
+            name: site.name.to_owned(),
+            commit: head.commit.map(str::to_owned),
+            hash: head.hash.to_owned(),
             version,
             manifest: serde_json::from_str(head.manifest)?,
-            uploaded_at: head.uploaded_at,
+            uploaded_at: head.uploaded_at.to_owned(),
             bytes: written.values().map(|file| file.size).sum(),
             files: written,
-        })?;
-        write_new(&folder.path().join(INDEX), index.as_bytes(), false)?;
-        Ok(NewSite { folder, index })
+        };
+        write_new(&folder.path().join(INDEX), &serde_json::to_vec(&index)?, false)?;
+        Ok(NewSite { folder, index, _home: home })
     }
 
     /// Takes a site away. What is left to remove, when there was one.
@@ -168,12 +168,25 @@ impl Sites {
 /// A site that is written whole and that nobody sees yet.
 pub struct NewSite {
     folder: NewFolder,
-    index: String,
+    index: Index,
+    /// It goes after the folder.
+    _home: Home,
+}
+
+/// The folder that has an account's sites in a view. It goes with the last of them, and those around it up to the account's
+/// own when nothing else is in them: an upload that was on its way while its account was deleted leaves nothing behind.
+struct Home(PathBuf);
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        // A folder with something in it stays, and so do those around it.
+        let _ = self.0.ancestors().take(3).try_for_each(fs::remove_dir);
+    }
 }
 
 impl NewSite {
-    /// The text of its `index.json`.
-    pub fn index(&self) -> &str {
+    /// What will be kept of it.
+    pub fn index(&self) -> &Index {
         &self.index
     }
 
@@ -197,7 +210,7 @@ fn tag_of(bytes: &[u8]) -> String {
     tag
 }
 
-fn version(files: &BTreeMap<&str, File>, manifest: &str) -> String {
+fn version(files: &BTreeMap<String, File>, manifest: &str) -> String {
     let mut hash = digest::Context::new(&digest::SHA256);
     for (path, File { size, tag }) in files {
         hash.update(format!("{path}\0{size}\0{tag}\0").as_bytes());

@@ -19,6 +19,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use url::Url;
 
+use crate::addresses::WebHost;
 use crate::fields::{self, Version, keep, one_of};
 use crate::intake::Intake;
 use crate::names::{PublishedFrom, TileName};
@@ -233,25 +234,19 @@ impl Manifest {
 impl Embed {
     /// Its host as an allowed host is named, with the port only when it is not 443.
     pub fn host(&self) -> String {
-        embed_host(&self.url).unwrap_or_default()
+        embed_host(&self.url).map(String::from).unwrap_or_default()
     }
 }
 
 /// The host of an https address that may be embedded.
-fn embed_host(url: &str) -> Option<String> {
+fn embed_host(url: &str) -> Option<WebHost> {
     let url = Url::parse(url).ok()?;
     if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some_and(|password| !password.is_empty()) {
         return None;
     }
     let name = url.host_str()?;
-    let label = |label: &str| {
-        let bytes = label.as_bytes();
-        (1..=63).contains(&bytes.len()) && bytes.iter().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-') && !label.starts_with('-') && !label.ends_with('-')
-    };
-    if name.len() > 253 || !name.split('.').all(label) {
-        return None;
-    }
-    Some(url.port().map_or_else(|| name.to_owned(), |port| format!("{name}:{port}")))
+    let host = url.port().map_or_else(|| name.to_owned(), |port| format!("{name}:{port}"));
+    WebHost::try_from(host).ok()
 }
 
 /// A widget.json while it is read.

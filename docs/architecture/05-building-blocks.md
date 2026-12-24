@@ -98,7 +98,7 @@ flowchart TB
 | **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators. **There so far:** signing in by password or passkey, a new password with a code by mail or a link, a person's e-mail address |
 | **day** | Today, routines, and the rules of what must fit. **There so far:** Today with its entries, the assistant's note and the lines that tiles say, which a person finishes or puts off there or has on their phone, and the rules of what must fit |
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, and questions |
-| **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites. **There so far:** the documents of tiles, the scripts they load, and the picture behind a board |
+| **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites. **There so far:** the documents of tiles, the scripts they load, the picture behind a board, and sites |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, and the check of a tile before others get it |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, chats about a tile, what a run is told, which agent answers and for how long it may, signing in to one, models and internet, and the hub's own commands in the chat |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** refreshing tiles, secrets and connectors, the queries of tiles, and jobs |
@@ -128,9 +128,12 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | Offers | Hides |
 |---|---|
 | `serve`: everything at the tiles' origin, with what other areas have there | What a browser may do with an answer, whoever gives it: a refusal, or an answer that forgot to say it, has the sandbox of a tile. Nothing is opened as a page of its own |
-| `routes`: what a person asks for at the page's origin | How the picture behind a board is checked, kept and shown to those who see the board |
+| `routes`: what a person and their workspace ask for at the page's origin | How the picture behind a board is checked, kept and shown to those who see the board. How a site comes in whole, that a new version takes the place of the old one in one step, and how much there may be of them |
+| `is_host_of_a_site`: whether a name is the host of a site | Which site an operator gave a host of its own (`commands`), and that such a host has this site and nothing else |
 
 What it does by itself: a tile's document is made from the board as it stands for the one who looks, in the look of the place where it is shown, and a browser that has it already is only told so. Whoever asks too often waits, by account or, for strangers, by where they come from.
+
+A **site** is a folder of files that a workspace publishes, with a page of its own for a beginning. Its owner sees it on their board at an address made for them. Everybody sees it for as long as a tile on its owner's page shows it, which is asked at every request. It runs in a sandbox without an origin, under a host of its own too, so that it reaches neither the page nor another site. How its files are kept is in `crates/sites`, which the old hub uses as well.
 
 ### Apps
 
