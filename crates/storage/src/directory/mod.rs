@@ -20,20 +20,20 @@ use std::cell::RefCell;
 use std::fs;
 use std::path::Path;
 
-use rusqlite::{Connection, Params, Transaction, TransactionBehavior};
+use rusqlite::{Connection, Params, Transaction, TransactionBehavior, params};
 use serde::Deserialize;
 
 use crate::clock::Clock;
 use crate::error::{Error, Result};
 use crate::pending::{After, Pending};
-use crate::time::Time;
+use crate::time::{Text, Time};
 use crate::worker::{Reply, Worker};
 
 pub use accounts::{Count, State};
 pub use handles::RetiredKey;
 pub use people::{Kind, Profile, WorkspaceMode};
 pub use sharing::{Access, Admission, Visitor, Way};
-pub use sign_in::{Acts, SignedIn, TokenOf};
+pub use sign_in::{Acts, SESSION, SignedIn, TokenOf};
 pub use tables::Tables;
 
 /// What can be asked of what is between the accounts, as JSON: `{"signIn":{"signedIn":{"session":"5f…"}}}`.
@@ -68,6 +68,9 @@ pub struct Settings {
     #[serde(rename = "secret")]
     pub retired: RetiredKey,
 }
+
+/// The account of a hub without accounts.
+pub const LOCAL: &str = "local";
 
 /// The file, with a thread of its own that answers what is asked one after the other. The file may be open
 /// elsewhere too, also in this process.
@@ -104,8 +107,11 @@ CREATE TEMP VIEW listed_workspaces AS
 /// to this version.
 pub fn open(data_dir: &Path) -> Result<Connection> {
     fs::create_dir_all(data_dir)?;
-    let file = data_dir.join("hub.sqlite");
-    Tables::HUB.bring(&file)?;
+    open_file(&data_dir.join("hub.sqlite"))
+}
+
+fn open_file(file: &Path) -> Result<Connection> {
+    Tables::HUB.bring(file)?;
     let db = Connection::open(file)?;
     // What is deleted is overwritten in its page, such as a mail that waited.
     db.execute_batch("PRAGMA foreign_keys = ON; PRAGMA secure_delete = FAST;")?;
@@ -119,6 +125,16 @@ impl Directory {
     /// Opens the file of this data folder ([`open`]).
     pub fn open(data_dir: &Path, settings: Settings, clock: Clock) -> Result<Self> {
         Ok(Self { worker: Worker::start(open(data_dir)?, |_| ()), settings, clock })
+    }
+
+    /// The one of a hub without accounts, which a person runs on their own computer. It is the same, with one account in
+    /// it, [`LOCAL`], so that nothing else has to know the two kinds of hub. It has a file of its own, as a data folder
+    /// may have been a server's.
+    pub fn alone(data_dir: &Path, clock: Clock) -> Result<Self> {
+        fs::create_dir_all(data_dir)?;
+        let db = open_file(&data_dir.join("local.sqlite"))?;
+        db.execute("INSERT INTO users (id, handle, name, password, created_at) VALUES (?1, ?1, ?1, '', ?2) ON CONFLICT DO NOTHING", params![LOCAL, Text(clock.now())])?;
+        Ok(Self { worker: Worker::start(db, |_| ()), settings: Settings { pages: false, retired: RetiredKey::of(&[]) }, clock })
     }
 
     /// Has `work` find something, after all that was asked before.

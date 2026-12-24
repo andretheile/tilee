@@ -14,8 +14,10 @@ publish = false
 [workspace.dependencies]
 anyhow = "1"
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio"] }
 base64 = "0.22"
 bytes = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 http-body-util = "0.1"
 hyper = "1"
 hyper-util = "0.1"
@@ -28,12 +30,14 @@ tempfile = "3"
 thiserror = "2"
 tilee-disk = { path = "crates/disk" }
 tilee-events = { path = "crates/events" }
+tilee-kit = { path = "crates/kit" }
 tilee-log = { path = "crates/log" }
 tilee-rules = { path = "crates/rules" }
 tilee-servers = { path = "crates/servers" }
 tilee-sqlite = { path = "crates/sqlite" }
 tilee-storage = { path = "crates/storage" }
 tokio = "1"
+url = "2"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
