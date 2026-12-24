@@ -6,6 +6,7 @@ mod error;
 mod file;
 mod json;
 mod question;
+mod records;
 mod shards;
 mod store;
 mod tiles;
@@ -13,5 +14,5 @@ mod time;
 
 pub use error::{Error, Result};
 pub use question::Answer;
-pub use store::{AccountRuns, Asked, Budgets, Forgotten, LargeFile, Options, Person, Store, Swept};
+pub use store::{AccountRuns, Asked, Budgets, DueRecord, Forgotten, LargeFile, Options, Person, Store, Swept};
 pub use time::Time;

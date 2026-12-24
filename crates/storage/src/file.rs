@@ -14,7 +14,7 @@ use crate::error::{Error, Result};
 ///
 /// Times are milliseconds since 1970. What a row says of its contents stands before them, so that it is
 /// read without them.
-const STEPS: [&str; 2] = [TILES, CHAT];
+const STEPS: [&str; 3] = [TILES, CHAT, RECORDS];
 
 /// How long a statement waits for another process that writes to the file.
 const BUSY: Duration = Duration::from_secs(2);
@@ -179,6 +179,23 @@ CREATE TABLE sessions (
 ) STRICT;
 ";
 
+const RECORDS: &str = "
+-- The account's other things, each the hub's record of it, in the order they were made. `due`: when it is to
+-- be looked at next, NULL where nothing waits for a time. `records_version`: the number the last change of them
+-- was given, by which the hub knows whether it has read them as they are.
+CREATE TABLE records (
+  seq    INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind   TEXT NOT NULL,
+  id     TEXT NOT NULL,
+  due    INTEGER,
+  record TEXT NOT NULL,
+  UNIQUE (kind, id)
+) STRICT;
+CREATE INDEX records_due ON records (due) WHERE due IS NOT NULL;
+CREATE TABLE records_version (version INTEGER NOT NULL) STRICT;
+INSERT INTO records_version VALUES (0);
+";
+
 /// Who wrote last where the file may not say it, for as long as the file is open: only so that one
 /// person's writes in a row are one change.
 #[derive(Clone, Debug, PartialEq)]
@@ -243,6 +260,10 @@ impl File {
 
     pub fn db(&self) -> &Connection {
         &self.db
+    }
+
+    pub fn is_nowhere(&self) -> bool {
+        self.path.is_none()
     }
 
     /// Does `work` in one transaction: all of it, or none when it fails.
