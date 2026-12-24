@@ -18,7 +18,7 @@ use crate::conversation::Conversation;
 use crate::files::Preview;
 use crate::message::Message;
 use crate::run::{self, Kept, Run, Underway, shown};
-use crate::{Chat, new_session};
+use crate::{Chat, Wrote, new_session};
 
 /// How many runs wait for one agent's turn at the most.
 const WAITING: usize = 5;
@@ -139,6 +139,7 @@ impl Chat {
         }
         let attachments = self.files.unsent(own, files.files)?;
         self.may_write(own, &conversation, has_builder)?;
+        self.is_news(own, Wrote { account: own.id().into() });
         let command = Command::of(&text);
         if command.is_some() && !attachments.is_empty() {
             return Err(Refusal::invalid("command_with_attachments", "a command of the board takes no files; send the files in a message of their own"));

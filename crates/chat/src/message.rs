@@ -37,6 +37,12 @@ pub(crate) struct Message {
     /// The model that answered, where the agent says it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     model: Option<String>,
+    /// What the person could write now, on the hub's own greeting.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    suggestions: Vec<String>,
+    /// Their codes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    suggestions_said: Vec<Said>,
     #[serde(flatten)]
     pub under: Under,
 }
@@ -154,8 +160,15 @@ impl Message {
             app: None,
             attachments: Vec::new(),
             model: None,
+            suggestions: Vec::new(),
+            suggestions_said: Vec::new(),
             under: Under::default(),
         }
+    }
+
+    pub fn suggests<const N: usize>(&mut self, what: [Sentence; N]) {
+        let (texts, codes): (Vec<_>, Vec<_>) = what.into_iter().map(|sentence| (sentence.text, sentence.said)).unzip();
+        (self.suggestions, self.suggestions_said) = (texts, codes.into_iter().flatten().collect());
     }
 }
 

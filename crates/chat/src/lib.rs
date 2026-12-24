@@ -44,6 +44,7 @@ mod tile_chats;
 mod told;
 mod turns;
 
+use std::any::Any;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -52,6 +53,7 @@ use tilee_boards::{Board, Boards};
 use tilee_channels::Channels;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Account, Answer, Deleting, Everyone, Kit, Own, Routes, RunKind, Time};
+use tilee_rules::agents::Agent;
 use tilee_rules::internet::Level;
 use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
@@ -144,6 +146,21 @@ pub struct Ended {
     pub answer: Option<String>,
     /// What stands there of why it did not end well.
     pub failure: Option<String>,
+}
+
+/// News: an agent of the account is signed in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SignedIn {
+    pub account: Arc<str>,
+    pub agent: Agent,
+    /// Its person just did that on the page. Otherwise the workspace says for the first time that it is.
+    pub on_page: bool,
+}
+
+/// News: somebody wrote to the account's agents, or gave a command.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wrote {
+    pub account: Arc<str>,
 }
 
 /// A run of which nothing was heard for this long is given up.
@@ -274,6 +291,14 @@ impl Chat {
         self.say(own, None, &[Message::notice(conversation, about, sentence, own.now())])
     }
 
+    /// Greets somebody who comes for the first time: `agent` is signed in and builds for them now, and here are a few things
+    /// that they could ask it for.
+    pub fn welcomes(&self, own: &Own<'_>, agent: Agent) -> Answer<()> {
+        let mut greeting = Message::notice(Conversation::Builder, Notice::Welcome, say!("welcome.greeting", agent = agent.label()), own.now());
+        greeting.suggests([say!("welcome.weather"), say!("welcome.todo"), say!("welcome.colours")]);
+        self.say(own, None, &[greeting])
+    }
+
     /// Has the workspace stop a run.
     async fn stop_there(&self, account: &str, run: &str) {
         let is_stopped = match self.workspaces.ask(account, turns::stop(run)).await {
@@ -385,6 +410,12 @@ impl Chat {
 
     fn show(&self, own: &Own<'_>, what: &Value) {
         self.tell(own, Event::new("chat", what));
+    }
+
+    /// Tells the other areas, once it is kept.
+    fn is_news(&self, own: &Own<'_>, news: impl Any + Send + Sync) {
+        let kit = Arc::clone(&self.kit);
+        own.after(move || kit.tell(&news));
     }
 
     fn tell(&self, own: &Own<'_>, event: Event) {

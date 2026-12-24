@@ -22,8 +22,8 @@ use tilee_workspaces::{Asked, Trigger, Why};
 use tokio::time::sleep;
 
 use super::{Access, Notice, Report, conversations};
-use crate::Chat;
 use crate::heard::from_outside;
+use crate::{Chat, SignedIn};
 
 /// How long one may take, and how much later the hub ends it if the runner did not.
 const LIMIT: Duration = Duration::from_secs(10 * 60);
@@ -345,6 +345,7 @@ impl Chat {
         let mut access = Access::of(own, agent)?;
         access.signs_in(own.now());
         self.sets(own, &access)?;
+        self.is_news(own, SignedIn { account: own.id().into(), agent, on_page: true });
         self.tell(own, Event::changed("agents"));
         Ok(())
     }
