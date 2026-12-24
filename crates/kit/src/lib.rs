@@ -244,6 +244,11 @@ impl Kit {
         self.store.due_now::<R>()
     }
 
+    /// The records of this kind that are due by then, of every account.
+    pub fn due_by<R: Record>(&self, until: Time) -> Pending<Vec<DueRecord>> {
+        self.store.due_by::<R>(until)
+    }
+
     /// Ends the live connections whose session or token holds no longer: of this account or person, or all.
     pub async fn end_those_who_may_not(&self, only: Option<&str>) {
         self.live.recheck(&self.directory, only).await;

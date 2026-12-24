@@ -14,6 +14,7 @@ mod refresh;
 mod scripts;
 mod sealed;
 mod secrets;
+mod stands;
 mod usage;
 
 use std::sync::Arc;
@@ -26,6 +27,7 @@ use tilee_workspaces::Workspaces;
 
 pub use connectors::NewConnector;
 pub use refresh::RefreshFailed;
+pub use stands::{Refreshed, Stand};
 
 use connectors::Connectors;
 use connects::Connects;

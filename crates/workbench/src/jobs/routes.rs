@@ -10,11 +10,11 @@ use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tilee_kit::{Answer, By, Caller, Own, Refusal, Routes, RunKind, Sent, Who};
+use tilee_kit::{Account, Answer, By, Caller, Own, Refusal, Routes, RunKind, Sent, Who};
 use tilee_rules::jobs::Ask;
 use tilee_rules::names::TileName;
 use tilee_rules::text;
-use tilee_workspaces::{Status, Trigger};
+use tilee_workspaces::{Status, Trigger, Why};
 
 use super::Jobs;
 use super::declared::{self, Declared};
@@ -133,14 +133,7 @@ async fn start(State(this): This, caller: Caller, Path((tile, job)): Path<(Strin
     if shown.as_ref().is_some_and(|digest| digest.len() != 64 || !digest.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))) {
         return Err(Refusal::invalid("invalid_body", "digest is 64 lower-case hex digits"));
     }
-    this.start(caller, &tile, &job, input, move |_, digest| {
-        if shown.is_some_and(|shown| shown != digest) {
-            let message = "this job was changed after it was shown: its command, secrets, limit or question are not the ones you saw; look at it again";
-            return Err(Refusal::conflict("job_changed", message));
-        }
-        Ok(())
-    })
-    .await
+    this.start(caller, tile, job, input, Wanted::Shown(shown)).await
 }
 
 #[derive(Default, Deserialize)]
@@ -153,40 +146,51 @@ async fn start_requested(State(this): This, caller: Caller, Path(id): Path<Strin
     let StartRequested { input } = sent.json_if_any(BODY).await?;
     is_input(input.as_deref())?;
     let of = id.clone();
-    let kept = this.kit.look(&caller.account, move |own| own.get::<request::Kept>(&of)?.ok_or_else(no_request)).await?;
-    let draft = this.draft(&caller.account).await?;
-    // Said first, as the job may be there no more.
-    let Request { widget, job, .. } = &kept.request;
-    kept.may_start(declared::find(&draft, widget, job).map(|job| job.digest()).as_deref(), this.kit.clock.now())?;
-    this.start(caller, widget, job, input, move |own, digest| {
-        let kept = own.get::<request::Kept>(&id)?.ok_or_else(no_request)?;
-        kept.may_start(Some(digest), own.now())?;
-        kept.becomes(own, Stands::Started)
-    })
-    .await
+    let Request { widget, job, .. } = this.kit.look(&caller.account, move |own| Ok(requested(own, &of)?.request)).await?;
+    this.start(caller, widget, job, input, Wanted::Requested(id)).await
+}
+
+/// What the person wants to start.
+#[derive(Clone)]
+enum Wanted {
+    /// The job with this digest, if the page said which it showed.
+    Shown(Option<String>),
+    /// What the builder asked for with this request.
+    Requested(String),
+}
+
+impl Wanted {
+    /// Refuses it when the job, by its digest, is another one than that, or there is none any more.
+    fn is(&self, own: &Account<'_>, digest: Option<&str>) -> Answer<()> {
+        match self {
+            Self::Shown(Some(shown)) if digest.is_some_and(|digest| digest != shown) => {
+                let message = "this job was changed after it was shown: its command, secrets, limit or question are not the ones you saw; look at it again";
+                Err(Refusal::conflict("job_changed", message))
+            }
+            Self::Shown(_) => Ok(()),
+            Self::Requested(id) => requested(own, id)?.may_start(digest, own.now()),
+        }
+    }
+}
+
+fn requested(own: &Account<'_>, id: &str) -> Answer<request::Kept> {
+    own.get::<request::Kept>(id)?.ok_or_else(|| Refusal::missing("unknown_request", "there is no such request"))
 }
 
 impl Jobs {
-    /// Starts a job. `may` refuses it when the job with this digest is not what the person wants, in the step in which it
-    /// starts.
-    async fn start(
-        self: Arc<Self>,
-        caller: Caller,
-        tile: &str,
-        name: &str,
-        input: Option<String>,
-        may: impl FnOnce(&Own<'_>, &str) -> Answer<()> + Send + 'static,
-    ) -> Answer<(StatusCode, Json<Value>)> {
-        let draft = self.draft(&caller.account).await?;
-        let job = declared::find(&draft, tile, name).ok_or_else(|| Refusal::missing("unknown_job", format!("widgets/{tile:.40}/widget.json declares no job \"{name:.40}\"")))?;
-        let digest = job.digest();
-        let is_protected = self.secrets.is_protected(&caller.account).await?;
-        let kept = Kept::new(tile, name, job.job.limit.ms(), input, self.kit.clock.now());
-        let answers = job.takes(kept.run.input(), self.kit.clock.now());
-        let this = Arc::clone(&self);
-        let starts = self.kit.change_as(&caller, move |own| {
-            may(own, &digest)?;
-            answers?;
+    async fn start(self: Arc<Self>, caller: Caller, tile: String, name: String, input: Option<String>, wanted: Wanted) -> Answer<(StatusCode, Json<Value>)> {
+        let account = &caller.account;
+        let (draft, is_protected) = (self.draft(account).await?, self.secrets.is_protected(account).await?);
+        let what = wanted.clone();
+        // The run, and the digest of its job, unless something refuses it.
+        let ready = move |own: &Account<'_>| {
+            let job = declared::find(&draft, &tile, &name);
+            let digest = job.as_ref().map(Declared::digest);
+            what.is(own, digest.as_deref())?;
+            let (Some(job), Some(digest)) = (job, digest) else {
+                return Err(Refusal::missing("unknown_job", format!("widgets/{tile:.40}/widget.json declares no job \"{name:.40}\"")));
+            };
+            job.takes(input.as_deref(), own.now())?;
             if !is_protected {
                 return Err(Refusal::conflict("not_protected", "jobs need a workspace that runs with separate users; it needs an update first"));
             }
@@ -195,6 +199,17 @@ impl Jobs {
             }
             if own.all::<Kept>()?.iter().any(|kept| kept.run.is_going()) {
                 return Err(Refusal::conflict("job_running", "a job is running in this workspace; one runs at a time"));
+            }
+            Ok((Kept::new(&tile, &name, job.job.limit.ms(), input.clone(), own.now()), digest))
+        };
+        self.kit.look(account, ready.clone()).await?;
+        // Only for a job that nothing refuses.
+        self.workspaces.wake(account, Why::Job).await;
+        let this = Arc::clone(&self);
+        let starts = self.kit.change_as(&caller, move |own| {
+            let (kept, digest) = ready(own)?;
+            if let Wanted::Requested(id) = &wanted {
+                requested(own, id)?.becomes(own, Stands::Started)?;
             }
             own.put(&kept)?;
             let run = &kept.run;
@@ -259,7 +274,7 @@ async fn put_away(State(this): This, caller: Caller, Path(id): Path<String>) -> 
 async fn decline(State(this): This, caller: Caller, Path(id): Path<String>) -> Answer<impl IntoResponse> {
     let jobs = Arc::clone(&this);
     let declines = this.kit.change_as(&caller, move |own| {
-        let kept = own.get::<request::Kept>(&id)?.ok_or_else(no_request)?;
+        let kept = requested(own, &id)?;
         if kept.request.state == Stands::Waiting {
             kept.becomes(own, Stands::Declined)?;
             jobs.changes(own);
@@ -268,10 +283,6 @@ async fn decline(State(this): This, caller: Caller, Path(id): Path<String>) -> A
     });
     declines.await?;
     Ok(Json(json!({ "ok": true })))
-}
-
-fn no_request() -> Refusal {
-    Refusal::missing("unknown_request", "there is no such request")
 }
 
 #[derive(Deserialize)]

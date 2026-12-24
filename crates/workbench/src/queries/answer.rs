@@ -119,8 +119,16 @@ pub(super) struct Given {
     pub rows: Arc<Rows>,
     /// When the workspace answered.
     pub as_of: Time,
-    /// It is an earlier answer, as the workspace gives none now.
-    pub stale: bool,
+    /// Whether it is an earlier answer, as the workspace gives none now; `None` for who is not told.
+    pub stale: Option<bool>,
+}
+
+impl Given {
+    /// Without what says when the workspace was awake: to the quarter of an hour before.
+    pub fn told_less(self) -> Self {
+        let as_of = Time(self.as_of.0 - self.as_of.0.rem_euclid(super::QUARTER));
+        Self { as_of, stale: None, ..self }
+    }
 }
 
 impl IntoResponse for Given {
@@ -131,7 +139,8 @@ impl IntoResponse for Given {
             #[serde(flatten)]
             rows: &'a Rows,
             as_of: Time,
-            stale: bool,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            stale: Option<bool>,
         }
         Json(Shown { rows: &self.rows, as_of: self.as_of, stale: self.stale }).into_response()
     }

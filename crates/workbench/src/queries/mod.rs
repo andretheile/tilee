@@ -7,7 +7,12 @@
 //! - Few statements run at once in a workspace, and visitors never take all of these [`turns`].
 //! - Everybody has a number of questions a minute, the owner one that nobody else can use up.
 //!
-//! The last answer to each question is kept. While the workspace gives none, that one is given, and says that it is old.
+//! The last answer to each question is kept. While the workspace gives none, that one is given, and says that it is old. A
+//! workspace that sleeps is woken only for a question that was never answered.
+//!
+//! When such a workspace answered tells when its owner had their board open. So visitors get the answer that is kept as long
+//! as it is not older than a quarter of an hour, whether the workspace is awake or not, and are not told more exactly from
+//! when an answer is.
 
 mod answer;
 mod fresh;
@@ -32,7 +37,7 @@ use tilee_kit::{Answer, Deleted, Kit, Refusal};
 use tilee_rules::json::stringify;
 use tilee_storage::tiles::{self, Asker as KeptFor, Kind, NewAnswer};
 use tilee_storage::{Time, WorkspaceMode};
-use tilee_workspaces::{Trigger, Unanswered, Workspaces};
+use tilee_workspaces::{Trigger, Unanswered, Why, Workspaces};
 use tokio::sync::oneshot;
 use tokio::time::Instant;
 
@@ -109,6 +114,8 @@ struct Allowed {
 const RUNS: Duration = Duration::from_secs(5);
 /// Over all, with the wait for a turn.
 const ANSWERED: Duration = Duration::from_secs(10);
+/// A quarter of an hour, in milliseconds.
+const QUARTER: i64 = 15 * 60 * 1000;
 
 /// Why there is no answer.
 #[derive(Clone, Debug)]
@@ -248,10 +255,22 @@ impl Queries {
     }
 
     async fn ask(self: &Arc<Self>, question: Question) -> Outcome {
-        let account = Arc::clone(&question.tile.owner);
+        // Another's workspace that sleeps at times.
+        let is_told_less = question.asker != Asker::Owner && self.workspaces.may_sleep(&question.tile.owner);
+        let outcome = self.finds(question, is_told_less).await;
+        if is_told_less { outcome.map(Given::told_less) } else { outcome }
+    }
+
+    /// The answer from memory, from the workspace, or the last one. `kept_first`: the one that is kept will do if it is of
+    /// the last quarter of an hour.
+    async fn finds(self: &Arc<Self>, question: Question, kept_first: bool) -> Outcome {
+        let (account, now) = (Arc::clone(&question.tile.owner), self.kit.clock.now());
         let key: Arc<str> = question.key().into();
-        if let Some(given) = self.fresh.get(&account, &key, self.kit.clock.now()) {
+        if let Some(given) = self.fresh.get(&account, &key, now) {
             return Ok(given);
+        }
+        if kept_first && let Some(last) = self.last(&question, &key).await.filter(|last| (0..QUARTER).contains(&(now.0 - last.as_of.0))) {
+            return Ok(last);
         }
         let asking = (account, key, question.asker.lane());
         let (answer, begins) = match self.asking().entry(asking.clone()) {
@@ -284,9 +303,18 @@ impl Queries {
     }
 
     async fn asks_workspace(&self, question: &Question, key: &Arc<str>) -> Outcome {
-        let until = Instant::now() + self.waits;
         let account = &question.tile.owner;
         self.limits.count(question, self.kit.clock.now()).map_err(|_| Failure::TooOften)?;
+        if !self.workspaces.is_there(account) {
+            if let Some(last) = self.last(question, key).await {
+                return Ok(last);
+            }
+            let why = if question.asker == Asker::Owner { Why::Query } else { Why::Viewer };
+            if !self.workspaces.wake(account, why).await {
+                return Err(Failure::Offline);
+            }
+        }
+        let until = Instant::now() + self.waits;
         let turn = self.turns.take(account, question.asker.lane()).await.ok_or(Failure::Busy)?;
         let allowed = Allowed { ms: RUNS.as_millis(), rows: ROWS, bytes: 1024 * 1024 };
         let trigger = Trigger::new("db-query").with("sql", &question.sql).with("params", &question.values).with("limits", allowed);
@@ -299,7 +327,7 @@ impl Queries {
             Err(Unanswered::Unreadable) => return Err(Failure::Unreadable),
             Err(Unanswered::TooLarge) => return Err(Failure::Database(Failed::TooLarge)),
         };
-        let given = Given { rows, as_of: self.kit.clock.now(), stale: false };
+        let given = Given { rows, as_of: self.kit.clock.now(), stale: Some(false) };
         self.fresh.put(account, key, &given);
         self.keep(question, key, &given).await;
         Ok(given)
@@ -331,11 +359,14 @@ impl Queries {
         let (tile, query, key, hash) = (question.tile.name.clone(), question.query.clone(), Arc::clone(key), sql_hash(&question.sql));
         let kept = self.kit.look(&question.tile.owner, move |own| Ok(own.last_answer(&tile, &query, &key, &hash)?)).await;
         let (kept, answer) = kept.ok()??;
-        Some(Given { rows: Arc::new(serde_json::from_str(&answer?).ok()?), as_of: kept.as_of, stale: true })
+        Some(Given { rows: Arc::new(serde_json::from_str(&answer?).ok()?), as_of: kept.as_of, stale: Some(true) })
     }
 
     /// Looks what is in the database, for its owner.
     async fn contents(&self, account: &Arc<str>) -> Result<Contents, Failure> {
+        if !self.workspaces.wake(account, Why::Database).await {
+            return Err(Failure::Offline);
+        }
         let _turn = self.turns.take(account, Lane::Owner).await.ok_or(Failure::Busy)?;
         match self.workspaces.ask_for::<Reply<_>>(account, Trigger::new("db-info").only_asks().within(self.waits)).await {
             Ok(Reply(contents)) => contents.map_err(Failure::Database),

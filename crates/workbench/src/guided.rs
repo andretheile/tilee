@@ -6,6 +6,7 @@
 //! ended, and nothing of what was in it.
 
 use std::collections::{HashMap, VecDeque};
+use std::fmt::Display;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -19,10 +20,10 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Answer, Caller, Deleted, Kit, Refusal, Routes, Sent, Time, Who, secrets};
+use tilee_kit::{Answer, Caller, Deleted, Kit, Refusal, Routes, Sent, Time, Who, moment, secrets};
 use tilee_rules::said::{Said, Sentence};
 use tilee_rules::text::one_line;
-use tilee_workspaces::{Asked, Left, Trigger, Why, Workspaces};
+use tilee_workspaces::{Asked, Left, Need, Trigger, When, Why, Workspaces};
 use tokio::sync::oneshot;
 use tokio::time::sleep;
 
@@ -48,7 +49,7 @@ pub(crate) trait Guide: Send + Sync + 'static {
     const WRONG_STEP: &'static str;
 
     /// Whose program it is, such as a tile's.
-    type Of: Clone + Serialize + Send + Sync;
+    type Of: Clone + Display + Serialize + Send + Sync;
     /// The `url` that the person opens, with what is said beside it.
     type Link: Clone + Serialize + DeserializeOwned + Send + Sync;
     /// What is said beside the question for what they got there.
@@ -200,6 +201,11 @@ impl<G: Guide> Guided<G> {
             table.going.remove(account);
             table.over.retain(|over| over.account != *account);
         });
+        let weak = Arc::downgrade(&this);
+        workspaces.keeps_awake(move |only, _| {
+            let needs = weak.upgrade().map(|this| this.needs(only.as_ref())).unwrap_or_default();
+            async { Ok(needs) }
+        });
         this
     }
 
@@ -240,6 +246,18 @@ impl<G: Guide> Guided<G> {
         });
         begun.await.unwrap_or_else(|_| Err(Refusal::impossible("nobody said whether it began")))?;
         Ok(id)
+    }
+
+    /// Those that go on, of all accounts or of one, as what these need their workspaces for.
+    fn needs(&self, only: Option<&Arc<str>>) -> Vec<Need> {
+        let table = self.table();
+        let going = table.going.iter().filter(|(account, _)| only.is_none_or(|only| only == *account));
+        let needs = going.map(|(account, Going { of, started_at, .. })| Need {
+            account: Arc::clone(account),
+            when: When::Now,
+            what: format!("a {} is in progress ({} {of}, since {})", G::CALLED, G::OF, moment(Some(&started_at.to_string()))),
+        });
+        needs.collect()
     }
 
     async fn sees_to(&self, account: &Arc<str>, id: &str, asked: Asked) {

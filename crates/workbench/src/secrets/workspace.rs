@@ -18,7 +18,7 @@ use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Answer, Caller, Deleted, Kit, Refusal, Routes, Sent, Who};
 use tilee_rules::secrets::MAX;
 use tilee_storage::{Record, Time};
-use tilee_workspaces::{Left, Trigger, Trusted, Workspaces};
+use tilee_workspaces::{Left, Trigger, Trusted, Why, Workspaces};
 
 use super::{Held, Report};
 use crate::connectors;
@@ -85,6 +85,11 @@ impl State {
         matches!(self, Self::Keeps(..))
     }
 
+    /// Those that are set.
+    pub fn held(self) -> Vec<Held> {
+        if let Self::Keeps(held, _) = self { held } else { Vec::new() }
+    }
+
     /// Why it keeps none, for its person's page.
     pub fn why_not(&self) -> Option<&'static str> {
         match self {
@@ -145,7 +150,7 @@ impl Secrets {
 
     /// Has the workspace do something with a secret. The account's pages hear how it went.
     async fn ask(&self, account: &str, trigger: Trigger, secret: &str) -> Answer<impl IntoResponse + use<>> {
-        let asked = self.workspaces.ask(account, trigger.for_pages(json!({ "name": secret }))).await?;
+        let asked = self.workspaces.ask(account, trigger.for_pages(json!({ "name": secret })).wakes(Why::Secret)).await?;
         Ok((StatusCode::ACCEPTED, Json(json!({ "trigger": asked.id }))))
     }
 }
@@ -178,7 +183,7 @@ async fn list(Has(this): This, caller: Caller) -> Answer<impl IntoResponse> {
     let (workspaces, of) = (this.workspaces.clone(), Arc::clone(account));
     let workspace = this.kit.look_at_all(move |everyone| workspaces.status(everyone, &of)).await?;
     let mut answer = json!({ "available": state.keeps(), "reason": state.why_not(), "publicKey": state.key(), "workspace": workspace });
-    let (secrets, wanted) = super::beside(if let State::Keeps(held, _) = state { held } else { Vec::new() }, used);
+    let (secrets, wanted) = super::beside(state.held(), used);
     (answer["secrets"], answer["wanted"]) = (json!(secrets), json!(wanted));
     Ok(Json(answer))
 }
@@ -211,7 +216,7 @@ async fn names(Has(this): This, caller: Caller) -> Answer<impl IntoResponse> {
     });
     let connectors: Vec<Value> = connectors.collect();
     let available = state.keeps();
-    let (secrets, wanted) = of(if let State::Keeps(held, _) = state { held } else { Vec::new() }, None);
+    let (secrets, wanted) = of(state.held(), None);
     Ok(Json(json!({ "available": available, "secrets": secrets, "wanted": wanted, "connectors": connectors })))
 }
 

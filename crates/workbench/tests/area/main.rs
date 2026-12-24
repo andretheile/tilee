@@ -7,4 +7,5 @@ mod mailbox;
 mod queries;
 mod refresh;
 mod secrets;
+mod stands;
 mod world;
