@@ -17,7 +17,7 @@ use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Deserializer, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use tilee_kit::live::Stream;
 use tilee_kit::settings::{Env, Wrong};
@@ -81,20 +81,18 @@ pub(crate) fn place(env: &Env) -> Result<Option<PathBuf>, Wrong> {
     Ok(Some(path.into()))
 }
 
-/// Answers there for as long as the hub works.
-pub(crate) async fn serve<F>(place: &Path, kit: &Arc<Kit>, jobs: &Jobs, commands: impl Fn(Vec<String>) -> F + Send + Sync + 'static) -> Result<(), Wrong>
+/// The socket at this place, and what answers there. It goes when the hub ends.
+pub(crate) async fn open<F>(place: &Path, kit: &Arc<Kit>, jobs: &Jobs, commands: impl Fn(Vec<String>) -> F + Send + Sync + 'static) -> Result<(UnixListener, Router), Wrong>
 where
     F: Future<Output = Printed> + Send + 'static,
 {
     let listener = bind(place, 0o660, &kit.log).await.map_err(|why| Wrong(format!("PROVISIONER_SOCKET: the hub cannot listen on {}: {why}", place.display())))?;
-    let socket = Socket { kit: Arc::clone(kit), jobs: jobs.clone(), commands: Arc::new(move |args| Box::pin(commands(args))) };
     let place = Place(place.to_owned());
     kit.work.stay(async move {
         let _place = place;
-        // It never ends, and each connection has its own faults.
-        _ = axum::serve(listener, router(socket)).await;
+        std::future::pending().await
     });
-    Ok(())
+    Ok((listener, router(Socket { kit: Arc::clone(kit), jobs: jobs.clone(), commands: Arc::new(move |args| Box::pin(commands(args))) })))
 }
 
 /// Where a socket is, which goes when this is dropped.
@@ -235,6 +233,7 @@ enum Report {
 #[serde(deny_unknown_fields)]
 struct StepSaid {
     step: String,
+    #[serde(default, deserialize_with = "no_null")]
     token: Option<String>,
 }
 
@@ -254,6 +253,11 @@ struct DoneSaid {
     #[serde(default)]
     message: String,
     image: Option<String>,
+}
+
+/// Where it stands, it says something.
+fn no_null<'de, D: Deserializer<'de>>(from: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(from).map(Some)
 }
 
 impl Report {
