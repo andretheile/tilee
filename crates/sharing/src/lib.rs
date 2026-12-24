@@ -22,7 +22,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use futures_util::future::try_join_all;
-use tilee_boards::{Board, Boards, TileId, View};
+use tilee_boards::{Board, Boards, Reshared, TileId, View};
 use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes};
 use tilee_storage::Admission;
 
@@ -156,6 +156,9 @@ impl Sharing {
     /// What follows from the shares and the published board of `owner` as they are now, whatever changed them. It may be
     /// done again at any time.
     fn follow(&self, everyone: &Everyone<'_>, owner: &str, board: &Arc<Board>, tells: &mut Tells) -> Answer<()> {
+        // Whoever goes by what others share, such as a rule of what must fit, looks anew what they may see.
+        let (kit, reshared) = (Arc::clone(&self.kit), Reshared { owner: owner.into() });
+        everyone.after(move || kit.tell(&reshared));
         if !board.is_sent() {
             return Ok(());
         }
