@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::path::{Path as FilePath, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
+use tilee_history::History;
 use tilee_kit::{Answer, Everyone, Kit, Log, Refusal, Time};
 use tilee_rules::snapshot::Path;
 use tilee_views::{File, NewView, Stored, View, Views};
@@ -11,8 +12,9 @@ use tokio::sync::{Mutex as Turns, OwnedMutexGuard};
 
 use crate::board::{Board, Files};
 use crate::memory::Memory;
+use crate::texts::Texts;
 use crate::upload::Upload;
-use crate::{aside, read};
+use crate::{Both, aside, fault, read};
 
 pub(crate) struct Shelf {
     place: Place,
@@ -29,10 +31,6 @@ enum Place {
     Folder(PathBuf),
     Accounts(Arc<Views>),
 }
-
-#[derive(Debug, thiserror::Error)]
-#[error("the files of a board: {0:#}")]
-struct Fault(anyhow::Error);
 
 impl Shelf {
     pub fn of_accounts(data: &FilePath, most: usize, log: Log) -> Self {
@@ -82,7 +80,7 @@ impl Shelf {
             turns.insert(Arc::clone(account), Arc::downgrade(&turn));
             turn
         };
-        Turn { _alone: turn.lock_owned().await, shelf: self, views, account: Arc::clone(account) }
+        Turn { account: Arc::clone(account), _alone: turn.lock_owned().await, shelf: self, views }
     }
 
     pub fn forget(&self, account: &Arc<str>) {
@@ -116,7 +114,7 @@ impl Shelf {
                     }
                 }
                 // The others do not wait for it.
-                Err(fault) => self.log.warn("snapshots.tidy-failed", &[("account", &account), ("error", &fault)]),
+                Err(fault) => self.log.warn("snapshots.tidy-failed", &[("account", &format_args!("@{account}")), ("error", &fault)]),
             }
             drop(turn);
         }
@@ -138,14 +136,14 @@ impl Shelf {
 /// Files are read and written beside the threads that answer.
 async fn on<T: Send + 'static>(views: &Arc<Views>, work: impl FnOnce(&Views) -> anyhow::Result<T> + Send + 'static) -> Answer<T> {
     let views = Arc::clone(views);
-    aside(move || work(&views).map_err(|error| Refusal::broken(Fault(error)))).await
+    aside(move || work(&views).map_err(fault)).await
 }
 
 /// The two views of one account, for nobody else as long as this is there.
 pub(crate) struct Turn<'a> {
+    pub account: Arc<str>,
     shelf: &'a Shelf,
     views: &'a Arc<Views>,
-    account: Arc<str>,
     _alone: OwnedMutexGuard<()>,
 }
 
@@ -167,35 +165,61 @@ impl Turn<'_> {
         .await
     }
 
+    pub async fn boards(&self) -> Answer<Both<Arc<Board>>> {
+        Ok(Both { draft: self.board(View::Draft).await?, published: self.board(View::Published).await? })
+    }
+
+    /// The files of a board that the hub keeps itself, to be changed; `None` for a view that was never stored.
+    pub async fn texts(&self, history: &Arc<History>) -> Answer<Both<Option<Texts>>> {
+        let (account, history, log) = (Arc::clone(&self.account), Arc::clone(history), self.shelf.log.clone());
+        on(self.views, move |views| Both::read(views, &history, &account, &log)).await
+    }
+
     /// What a view takes on the disk.
     pub async fn size(&self, view: View) -> Answer<u64> {
         let account = Arc::clone(&self.account);
         on(self.views, move |views| views.size(&account, view)).await
     }
 
-    /// Puts a board in the place of a view, whole or not at all. `last` is asked in the step that does it, once everything
-    /// is on the disk and nobody sees any of it: the board as it will be. When that refuses, nothing has changed.
-    pub async fn put(&self, kit: &Kit, view: View, upload: Upload, last: impl FnOnce(&Everyone<'_>, &Arc<Board>) -> Answer<()> + Send + 'static) -> Answer<()> {
-        let key = (Arc::clone(&self.account), view);
-        let (memory, now) = (self.shelf.memory.clone(), kit.clock.now());
-        let (new, board) = on(self.views, {
-            let key = key.clone();
-            move |views| write(views, &key.0, view, upload, now, &memory)
-        })
-        .await?;
-        let memory = self.shelf.memory.clone();
-        let replaced = kit.change_all(move |everyone| {
-            last(everyone, &board)?;
-            let replaced = new.put_in_place().map_err(Refusal::broken)?;
-            memory.put(key, &board);
-            Ok(replaced)
+    /// Puts boards in the place of views, whole or not at all, and all of them in one step. `last` is asked in that step, once
+    /// everything is on the disk and nobody sees any of it: it is given the views as they will be. When it says `None` or
+    /// refuses, nothing has changed.
+    pub async fn put<T: Send + 'static>(
+        &self,
+        kit: &Kit,
+        new: Vec<(View, Upload)>,
+        last: impl FnOnce(&Everyone<'_>, Vec<(View, Arc<Board>)>) -> Answer<Option<T>> + Send + 'static,
+    ) -> Answer<Option<T>> {
+        let (account, memory, now) = (Arc::clone(&self.account), self.shelf.memory.clone(), kit.clock.now());
+        let written =
+            on(self.views, move |views| new.into_iter().map(|(view, upload)| Ok((view, write(views, &account, view, upload, now, &memory)?))).collect::<anyhow::Result<Vec<_>>>());
+        let written = written.await?;
+        let (account, memory) = (Arc::clone(&self.account), self.shelf.memory.clone());
+        let step = kit.change_all(move |everyone| {
+            let Some(said) = last(everyone, written.iter().map(|(view, (_, board))| (*view, Arc::clone(board))).collect())? else { return Ok(None) };
+            let (mut replaced, mut failed) = (Vec::new(), None);
+            for (view, (new, board)) in written {
+                match new.put_in_place() {
+                    Ok(old) => replaced.push(old),
+                    // Nothing is in its place yet, and so nothing of this step stays.
+                    Err(error) if replaced.is_empty() => return Err(Refusal::broken(error)),
+                    // What this step noted of the first view belongs to it.
+                    Err(error) => {
+                        failed = Some(error);
+                        break;
+                    }
+                }
+                memory.put((Arc::clone(&account), view), &board);
+            }
+            Ok(Some((said, replaced, failed)))
         });
-        let replaced = replaced.await?;
-        // The new one is there, whether or not the old one can be removed: that is tried again later.
-        if let Err(fault) = aside(move || replaced.remove().map_err(Refusal::broken)).await {
-            self.shelf.log.warn("snapshots.replaced-left", &[("account", &self.account), ("error", &fault)]);
+        let Some((said, replaced, failed)) = step.await? else { return Ok(None) };
+        // The new ones are there, whether or not the old ones can be removed: that is tried again later.
+        let removed = aside(move || replaced.into_iter().try_for_each(|old| old.remove()).map_err(Refusal::broken));
+        if let Err(fault) = removed.await {
+            self.shelf.log.warn("snapshots.replaced-left", &[("account", &format_args!("@{}", self.account)), ("error", &fault)]);
         }
-        Ok(())
+        failed.map_or(Ok(Some(said)), |error| Err(Refusal::broken(error)))
     }
 }
 
@@ -216,5 +240,5 @@ fn tell_damage(stored: &Stored, account: &str, view: View, log: &Log) {
         None if damaged.is_empty() => return,
         None => damaged.join(", "),
     };
-    log.warn("snapshots.damaged", &[("account", &account), ("view", &view), ("what", &what), ("so", &"it is served without them until the next upload")]);
+    log.warn("snapshots.damaged", &[("account", &format_args!("@{account}")), ("view", &view), ("what", &what), ("so", &"it is served without them until the next upload")]);
 }

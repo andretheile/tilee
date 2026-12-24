@@ -162,10 +162,14 @@ impl Views {
 
     /// A view, each of its files checked. None when there is none.
     pub fn read(&self, account: &str, view: View) -> Result<Option<Stored>> {
-        let home = self.home(account)?;
-        let place = Place::new(home, view.name());
-        place.bring_back();
-        let folder = place.folder();
+        Place::new(self.home(account)?, view.name()).bring_back();
+        self.peek(account, view)
+    }
+
+    /// The same for another process beside the one that writes: it touches nothing, and in the moment in which a view is
+    /// put in the place of another one it finds none.
+    pub fn peek(&self, account: &str, view: View) -> Result<Option<Stored>> {
+        let folder = self.home(account)?.join(view.name());
         if !dir_is_real(&folder) {
             return Ok(None);
         }

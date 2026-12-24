@@ -185,7 +185,7 @@ impl Entry {
     }
 
     /// The tile that it is, or those that are in it.
-    fn tiles(&self) -> &[Tile] {
+    pub fn tiles(&self) -> &[Tile] {
         match self {
             Self::Tile(tile) => std::slice::from_ref(tile),
             Self::Folder(folder) => &folder.tiles,
