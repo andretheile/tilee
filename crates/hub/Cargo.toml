@@ -23,6 +23,7 @@ tilee-entry.workspace = true
 tilee-events.workspace = true
 tilee-kit.workspace = true
 tilee-mail.workspace = true
+tilee-meaning.workspace = true
 tilee-net.workspace = true
 tilee-rules.workspace = true
 tilee-scripts.workspace = true
