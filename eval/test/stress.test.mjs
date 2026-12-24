@@ -1,5 +1,5 @@
-// The stress scenarios, tiny: two cheap scenarios with 20 accounts, 3 runners, 3 pages and a few
-// seconds. It needs the built hub (pnpm build). Only the shape is asserted: the command ends with 0
+// The stress scenarios, tiny, with each server that is built: two cheap scenarios with 20 accounts, 3 runners,
+// 3 pages and a few seconds. Only the shape is asserted: the command ends with 0
 // or 1, every scenario has its verdicts with every field, the result file and the table are
 // written, nothing is left in the temporary folder, and every hub it started has ended. Whether a
 // verdict holds is not asserted: a bound in time fails by chance on a busy machine.
@@ -12,6 +12,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { SERVERS, missing } from '../load/hub-process.mjs';
 import { againstBaseline, fitLine } from '../stress/verdicts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -28,13 +29,13 @@ const alive = (pid) => {
 };
 
 describe('the stress scenarios', () => {
-  it('run tiny in hubs of their own, record every verdict with its fields, and leave nothing behind', { timeout: 120_000 }, async () => {
+  for (const server of SERVERS.filter((server) => !missing(server))) it(`run tiny in hubs of their own (${server}), record every verdict with its fields, and leave nothing behind`, { timeout: 120_000 }, async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ts-'));
     const scratch = path.join(tmp, 't');
     const out = path.join(tmp, 'results');
     fs.mkdirSync(scratch);
     try {
-      const args = [STRESS, 'run', '--scenario', 'signins', '--scenario', 'streams', '--accounts', '20', '--runners', '3', '--pages', '3', '--seconds', '3', '--run-seconds', '1', '--label', 'test', '--out', out];
+      const args = [STRESS, 'run', '--server', server, '--scenario', 'signins', '--scenario', 'streams', '--accounts', '20', '--runners', '3', '--pages', '3', '--seconds', '3', '--run-seconds', '1', '--label', 'test', '--out', out];
       let stdout;
       let code = 0;
       try {
@@ -46,7 +47,7 @@ describe('the stress scenarios', () => {
 
       const started = [...stdout.matchAll(/hub started, process (\d+)/g)].map((m) => Number(m[1]));
       const ended = [...stdout.matchAll(/hub ended(?: by \w+)?, process (\d+)/g)].map((m) => Number(m[1]));
-      assert.ok(started.length >= 3, 'a hub for the seeding and one for each scenario');
+      assert.equal(started.length, 2, 'a hub for each scenario');
       assert.deepEqual([...ended].sort(), [...started].sort(), 'every hub started was ended');
       for (const pid of started) assert.equal(alive(pid), false, `process ${pid} is gone`);
       assert.deepEqual(fs.readdirSync(scratch), [], 'nothing is left in the temporary folder');
@@ -54,7 +55,8 @@ describe('the stress scenarios', () => {
       const [file] = fs.readdirSync(out);
       assert.match(file, /^\d{4}-\d{2}-\d{2}-test\.json$/);
       const result = JSON.parse(fs.readFileSync(path.join(out, file), 'utf8'));
-      assert.equal(result.format, 1);
+      assert.equal(result.format, 2);
+      assert.equal(result.server, server);
       assert.match(result.commit.sha, /^[0-9a-f]{40}$/);
       assert.equal(result.options.accounts, 20);
       assert.deepEqual(result.scenarios.map((s) => s.name), ['signins', 'streams']);
@@ -67,7 +69,7 @@ describe('the stress scenarios', () => {
           assert.equal(typeof v.ok, 'boolean');
           assert.ok('measured' in v && 'bound' in v, `${v.what}: measured and bound`);
         }
-        assert.ok(scenario.stages.length > 0 && scenario.stages.every((s) => 'loop' in s && s.requests), `${scenario.name} has its stages' numbers`);
+        assert.ok(scenario.stages.length > 0 && scenario.stages.every((s) => 'wait' in s && s.requests), `${scenario.name} has its stages' numbers`);
       }
       assert.equal(code, result.scenarios.every((s) => s.passed) ? 0 : 1, 'the exit code says whether every scenario passed');
       const text = JSON.stringify(result);
