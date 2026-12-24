@@ -16,7 +16,7 @@ use crate::agents::{self, held_back};
 use crate::conversation::{Conversation, Mode};
 use crate::ending::End;
 use crate::going::Its;
-use crate::message::Message;
+use crate::message::{Message, Notice, one_of};
 use crate::run::{ErrorKind, Internet, Kept, Origin, Run, RunError, Status, Underway};
 use crate::settings::{Kind, internet, setting};
 use crate::told::notes::Notes;
@@ -56,6 +56,8 @@ struct Goes {
     prompt: Option<String>,
     /// It says to its agent session which tile the chat is about.
     introduces: bool,
+    /// The names of files that its message brought and that waited too long to go with it.
+    left_out: Vec<String>,
     agent_run: Trigger,
     /// How long it waited, in milliseconds.
     waited: i64,
@@ -181,6 +183,12 @@ impl Chat {
         if kept.raw {
             agent_run = agent_run.with("raw", true);
         }
+        let brought = message.map(|message| message.attachments).unwrap_or_default();
+        let files = self.files.waiting(own, &brought)?;
+        let left_out = brought.into_iter().filter(|file| files.iter().all(|there| there.id != file.id)).map(|file| file.name).collect();
+        if !files.is_empty() {
+            agent_run = agent_run.with("attachments", files);
+        }
         if let Some(language) = &between.language {
             agent_run = agent_run.with("language", language);
         }
@@ -196,10 +204,10 @@ impl Chat {
         let going = Arc::clone(&self.going);
         own.after(move || going.begins(its, hash, now));
         self.show_run(own, &kept.run)?;
-        Ok(Begun::Goes(Box::new(Goes { waited: now.0 - kept.taken_at.0, run: kept.run, prompt, introduces, agent_run })))
+        Ok(Begun::Goes(Box::new(Goes { waited: now.0 - kept.taken_at.0, run: kept.run, prompt, introduces, left_out, agent_run })))
     }
 
-    async fn send(&self, account: &Arc<str>, Goes { run, prompt, introduces, agent_run, waited }: Goes) -> Answer<()> {
+    async fn send(&self, account: &Arc<str>, Goes { run, prompt, introduces, left_out, agent_run, waited }: Goes) -> Answer<()> {
         let id = run.id.clone();
         let Ok(asked) = self.workspaces.ask(account, agent_run).await else {
             // The workspace went away just now.
@@ -216,13 +224,19 @@ impl Chat {
         };
         let origin = if origin == Origin::Routine { "routine" } else { "chat" };
         self.kit.log.info("chat.dispatched", &[("run", &id), ("agent", &run.agent), ("mode", &mode), ("origin", &origin), ("ms", &waited)]);
-        let (chat, account) = (self.clone(), Arc::clone(account));
+        let (chat, whose) = (self.clone(), Arc::clone(account));
         self.kit.work.stay(async move {
             let outcome = asked.outcome().await;
             let _going = chat.kit.work.going();
-            chat.answered(&account, &id, outcome).await;
+            chat.answered(&whose, &id, outcome).await;
         });
-        Ok(())
+        if left_out.is_empty() {
+            return Ok(());
+        }
+        let which = if left_out.len() == 1 { "one" } else { "many" };
+        let says = one_of("chat.attachment_dropped", which, [("files", left_out.join(", ").into())]);
+        let chat = self.clone();
+        self.kit.change(account, move |own| chat.notice_of(own, &run, Notice::Attachment, says)).await
     }
 
     /// It did not reach the workspace.

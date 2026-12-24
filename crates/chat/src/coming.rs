@@ -15,6 +15,7 @@ use tokio::time::timeout;
 use crate::agents;
 use crate::commands::Command;
 use crate::conversation::Conversation;
+use crate::files::Preview;
 use crate::message::Message;
 use crate::run::{self, Kept, Run, Underway, shown};
 use crate::{Chat, new_session};
@@ -58,12 +59,23 @@ pub enum Took {
 #[derive(Clone)]
 pub(crate) struct Post {
     pub conversation: Conversation,
+    /// It may be empty when files come with it.
     pub text: String,
+    pub files: Brought,
     /// What whoever sends it named it, so that it is taken once.
     pub key: Option<String>,
     /// Who sends it for a page account.
     pub sent_by: Option<String>,
     pub through: Option<Through>,
+}
+
+/// The files that come with a message.
+#[derive(Clone, Default)]
+pub(crate) struct Brought {
+    /// Their ids, and the previews that a page made of pictures.
+    pub files: Vec<(String, Option<Preview>)>,
+    /// Why none can come.
+    pub refused: Option<Refusal>,
 }
 
 /// A message that is kept, and what answers it.
@@ -86,7 +98,7 @@ impl Chat {
     /// page, such as `workspace_offline`. A key that was taken before has what came of that.
     pub async fn takes(&self, account: &Arc<str>, Coming { waits, text, key, tile, through }: Coming) -> Answer<Took> {
         let conversation = tile.map_or(Conversation::Assistant, Conversation::Tile);
-        let post = Post { conversation, text, key: Some(key), sent_by: None, through: Some(through) };
+        let post = Post { conversation, text, files: Brought::default(), key: Some(key), sent_by: None, through: Some(through) };
         let receives = || {
             let (chat, post) = (self.clone(), post.clone());
             // It is never for the builder.
@@ -117,18 +129,27 @@ impl Chat {
 
     /// Takes a person's message, to be answered as soon as it is its turn. A command of the hub's is answered at once, also
     /// while the workspace is away.
-    pub(crate) fn receives(&self, own: &Own<'_>, Post { conversation, text, key, sent_by, through }: Post, has_builder: bool) -> Answer<Received> {
+    pub(crate) fn receives(&self, own: &Own<'_>, Post { conversation, text, files, key, sent_by, through }: Post, has_builder: bool) -> Answer<Received> {
         // Sent again, as whoever sent it did not hear what came of it.
         if let Some(taken) = key.as_deref().map(|key| own.taken(key)).transpose()?.flatten() {
             return before(taken);
         }
+        if let Some(refused) = files.refused {
+            return Err(refused);
+        }
+        let attachments = self.files.unsent(own, files.files)?;
         self.may_write(own, &conversation, has_builder)?;
+        let command = Command::of(&text);
+        if command.is_some() && !attachments.is_empty() {
+            return Err(Refusal::invalid("command_with_attachments", "a command of the board takes no files; send the files in a message of their own"));
+        }
         let of = |conversation, text, run: Option<&str>| {
             let mut message = Message::by_person(conversation, text, run.map(str::to_owned), own.now());
             message.app = through.map(|Through::App(name)| name);
+            message.attachments = attachments;
             message
         };
-        if let Some(command) = Command::of(&text) {
+        if let Some(command) = command {
             let message = of(conversation, text, None);
             let kept = Json::of(&message)?;
             own.post(&kept, key.as_deref(), None, "")?;
@@ -148,6 +169,7 @@ impl Chat {
         let message = of(conversation, text, Some(&run));
         let kept = Json::of(&message)?;
         own.post(&kept, key.as_deref(), Some(&Json::of(&Kept::answering(&message, run.clone(), agent.as_str(), sent_by))?), &new_session())?;
+        self.files.go_with(own, &message.attachments, &message.id)?;
         self.show(own, &json!({ "conversation": message.conversation, "message": message }));
         Ok(Received { message: kept, by: By::New(self.will_go(own, run)) })
     }

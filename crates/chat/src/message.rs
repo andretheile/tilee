@@ -109,6 +109,8 @@ pub enum Notice {
     Internet,
     /// Its agent did not take the model or the thinking level that was chosen.
     Model,
+    /// Files that came with a message did not go with it, as they had waited too long.
+    Attachment,
     /// The assistant changed what it may not, which was put back.
     Reverted,
     /// It proposes a routine, or a change of one.

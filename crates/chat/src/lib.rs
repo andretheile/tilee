@@ -32,6 +32,7 @@ mod coming;
 mod commands;
 mod conversation;
 mod ending;
+mod files;
 mod going;
 mod heard;
 mod message;
@@ -56,6 +57,7 @@ use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
 use tilee_storage::Json;
+use tilee_workbench::Workbench;
 use tilee_workspaces::{Arrived, Left, Workspaces};
 use tokio::sync::OnceCell;
 use tokio::sync::oneshot::{self, Receiver};
@@ -63,6 +65,7 @@ use tokio::time::sleep;
 
 use agents::SignIns;
 use ending::End;
+use files::Files;
 use going::{Going, Its};
 use message::Message;
 use run::{Kept, Underway};
@@ -82,6 +85,7 @@ pub struct Chat {
     workspaces: Workspaces,
     boards: Boards,
     channels: Channels,
+    files: Arc<Files>,
     asks: Arc<Asks>,
     going: Arc<Going>,
     /// Whether the runs that went when the hub stopped are among those that go.
@@ -149,12 +153,13 @@ const ENDING: Duration = Duration::from_secs(5);
 
 impl Chat {
     #[must_use]
-    pub fn new(kit: &Arc<Kit>, workspaces: &Workspaces, boards: &Boards, channels: &Channels) -> Self {
+    pub fn new(kit: &Arc<Kit>, workspaces: &Workspaces, boards: &Boards, channels: &Channels, workbench: &Arc<Workbench>) -> Self {
         let chat = Self {
             kit: Arc::clone(kit),
             workspaces: workspaces.clone(),
             boards: boards.clone(),
             channels: channels.clone(),
+            files: Files::new(kit, workbench),
             asks: Arc::default(),
             going: Arc::default(),
             taken_up: Arc::default(),

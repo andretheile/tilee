@@ -7,7 +7,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{self, Request, header};
-use axum::response::IntoResponse as _;
+use axum::response::{IntoResponse as _, Response};
 use http_body_util::BodyExt as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -20,11 +20,12 @@ use tilee_kit::settings::Env;
 use tilee_kit::{Answer, Clock, Kit, Log, Own, Record, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
+use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 use tokio::time::timeout;
 use tower_service::Service as _;
 
-const PAGE: &str = "https://tilee.example";
+pub const PAGE: &str = "https://tilee.example";
 pub const NOW: &str = "2026-12-24T08:00:00.000Z";
 
 pub struct Hub {
@@ -38,7 +39,7 @@ pub struct Hub {
     /// What came of her questions to other people, the newest first, and what was asked for of that.
     pub settled: Arc<Mutex<(Vec<Settled>, Vec<SettledSince>)>>,
     log: Arc<Mutex<Vec<String>>>,
-    data: Arc<TempDir>,
+    pub data: Arc<TempDir>,
 }
 
 /// A record as an account keeps it, which belongs to a part that is not asked here.
@@ -136,13 +137,16 @@ impl Hub {
         let log = Arc::new(Mutex::new(Vec::new()));
         let writes = Arc::clone(&log);
         let waits = waits.iter().map(|&(name, wait)| (name.to_owned(), Duration::from_millis(wait))).collect();
-        let kit = Kit::open(&env, Tuning::trial([].into(), waits, [].into()), clock, Log::new(Box::new(move |line| writes.lock().unwrap().push(line)))).unwrap();
+        // A file has 1 MB at the most, and three wait.
+        let most = [("upload-bytes", 1 << 20), ("uploads-waiting-bytes", 3 << 20)].map(|(name, most)| (name.to_owned(), most)).into();
+        let kit = Kit::open(&env, Tuning::trial([].into(), waits, most), clock, Log::new(Box::new(move |line| writes.lock().unwrap().push(line)))).unwrap();
         let net = Net::new(Parts::default()).unwrap();
         let post = Post::open(&kit, &env, &net).unwrap();
         let channels = Channels::open(&kit, &env, &net, &post).unwrap();
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
-        let chat = Chat::new(&kit, &workspaces, &boards, &channels);
+        let workbench = Arc::new(Workbench::new(&kit, &workspaces, &boards));
+        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
         let routines = Arc::<Mutex<HashMap<&'static str, Standing>>>::default();
         let stand = Arc::clone(&routines);
         chat.asks_routines(move |_, id| Ok(Some(stand.lock().unwrap().get(id).cloned().unwrap_or_default())));
@@ -156,7 +160,7 @@ impl Hub {
         let ended = Arc::new(Mutex::new(Vec::new()));
         let hears = Arc::clone(&ended);
         kit.on(move |news: &Ended| hears.lock().unwrap().push(news.clone()));
-        Self { router: chat.routes().and(workspaces.routes()).and(boards.routes()).serve(&kit), kit, chat, boards, ended, routines, settled, log, data }
+        Self { router: chat.routes().and(workspaces.routes()).and(boards.routes()).and(workbench.routes()).serve(&kit), kit, chat, boards, ended, routines, settled, log, data }
     }
 
     pub async fn has<R: Record + Send + 'static>(&self, account: &str, record: R) {
@@ -190,9 +194,34 @@ impl Hub {
         self.sends(Request::post(path).header(header::AUTHORIZATION, format!("Bearer {token}")), body).await
     }
 
+    /// Anna's workspace has a file space, and keeps things from its agents.
+    pub async fn has_file_space(&self) {
+        let marks = "INSERT INTO separate_users (user_id, marked_at) VALUES ('anna', '2026-01-01T00:00:00.000Z')";
+        self.kit.change_all(|everyone| Ok(everyone.db().execute(marks, [])?)).await.unwrap();
+        let key = json!({ "kty": "EC", "crv": "P-256", "x": "x".repeat(43), "y": "y".repeat(43) });
+        self.puts("/api/workspace/secrets", json!({ "secrets": [], "publicKey": key, "protected": true })).await;
+        self.puts("/api/workspace/usage", json!({ "files": 1, "database": 1, "limit": 9, "over": false })).await;
+    }
+
+    /// Anna's workspace says something of itself, which is taken.
+    pub async fn puts(&self, path: &str, body: Value) {
+        let (status, body) = self.sends(Request::put(path).header(header::AUTHORIZATION, "Bearer bw_anna"), body).await;
+        assert_eq!(status, 200, "{body}");
+    }
+
     async fn sends(&self, request: http::request::Builder, body: Value) -> (u16, Value) {
         let body = if body.is_null() { Body::empty() } else { Body::from(body.to_string()) };
-        let response = self.router.clone().call(request.body(body).unwrap()).await.unwrap();
+        self.call(request.body(body).unwrap()).await
+    }
+
+    /// The answer to any request.
+    pub async fn answer(&self, request: Request<Body>) -> Response {
+        self.router.clone().call(request).await.unwrap()
+    }
+
+    /// The status and the JSON of the answer to any request.
+    pub async fn call(&self, request: Request<Body>) -> (u16, Value) {
+        let response = self.answer(request).await;
         let status = response.status().as_u16();
         let body = response.into_body().collect().await.unwrap().to_bytes();
         (status, serde_json::from_slice(&body).unwrap())
@@ -205,7 +234,7 @@ impl Hub {
 
     pub async fn runner_of(&self, account: &str) -> Page {
         let request = Request::get("/api/workspace/triggers").header(header::AUTHORIZATION, format!("Bearer bw_{account}")).body(Body::empty());
-        let response = self.router.clone().call(request.unwrap()).await.unwrap();
+        let response = self.answer(request.unwrap()).await;
         assert_eq!(response.status(), 200);
         let runner = Page(response.into_body(), "trigger");
         // Everybody has heard of it, and what waited goes.
@@ -224,9 +253,7 @@ impl Hub {
         for tile in playbooks {
             files[format!("playbooks/{tile}.md")] = "Look twice.".into();
         }
-        let request = Request::put("/api/workspace/snapshot/draft").header(header::AUTHORIZATION, "Bearer bw_anna");
-        let (status, body) = self.sends(request, json!({ "commit": "abc1234", "files": files })).await;
-        assert_eq!(status, 200, "{body}");
+        self.puts("/api/workspace/snapshot/draft", json!({ "commit": "abc1234", "files": files })).await;
     }
 
     /// Anna's workspace says how its agents stand.
