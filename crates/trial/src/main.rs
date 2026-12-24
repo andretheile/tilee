@@ -51,6 +51,9 @@ impl IntoResponse for Refused {
     }
 }
 
+/// The rounds that only a server with machines for workspaces makes. On any other there is nothing to do in them.
+const OF_MACHINES: [&str; 2] = ["provisioning", "sleep"];
+
 /// The rounds that go by themselves in a trial too, as no test can ask for them: Telegram's, which answers when it likes.
 const BY_THEMSELVES: [&str; 4] = ["telegram", "telegram-files", "telegram-inbox", "telegram-topics"];
 
@@ -231,7 +234,7 @@ struct Round {
 
 async fn round(State(trial): State<Arc<Trial>>, Path(id): Path<u64>, Json(Round { name }): Json<Round>) -> Told {
     let (hub, _) = trial.hub(id)?;
-    if hub.kit().work.round(&name).await { Ok(Json(json!({}))) } else { Err(Refused::wrong(format!("there is no round \"{name}\""))) }
+    if hub.kit().work.round(&name).await || OF_MACHINES.contains(&&*name) { Ok(Json(json!({}))) } else { Err(Refused::wrong(format!("there is no round \"{name}\""))) }
 }
 
 async fn settled(State(trial): State<Arc<Trial>>, Path(id): Path<u64>) -> Told {
