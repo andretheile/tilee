@@ -27,6 +27,7 @@ use tilee_log::Log;
 
 pub(crate) use services::Keep;
 
+use crate::database::Supervise;
 use crate::folder::{Folder, Kind, mounted};
 use crate::ids::{Account, group, status};
 use crate::refusal::{About as _, Refusal, Result};
@@ -92,6 +93,9 @@ pub struct Handed {
     pub token: PathBuf,
     /// The socket for `bin/board`, set up as root so that a program sees that it is the right one.
     pub front: UnixListener,
+    /// The way to the database's supervisor: what it says of the database, and what the runner asks of it, each a
+    /// line of JSON. A connector has none.
+    pub database: Option<UnixStream>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -106,9 +110,11 @@ struct Letter {
 pub fn handed() -> Result<Handed> {
     let socket = UnixStream::from(io::stdin().as_fd().try_clone_to_owned()?);
     let (Letter { role, files, token }, given) = wire::receive::<Letter>(&socket)?;
-    let front = given.into_iter().next().ok_or_else(|| Refusal::new("EINVAL", "the start handed no socket over"))?;
+    let mut given = given.into_iter();
+    let front = given.next().ok_or_else(|| Refusal::new("EINVAL", "the start handed no socket over"))?;
+    let database = given.next().map(UnixStream::from);
     rustix::stdio::dup2_stdin(std::fs::File::open("/dev/null")?)?;
-    Ok(Handed { role, files, token, front: front.into() })
+    Ok(Handed { role, files, token, front: front.into(), database })
 }
 
 /// The program. `command` is what runs as `runner`.
@@ -147,8 +153,12 @@ fn start(role: Role, command: &[std::ffi::OsString]) -> Result<std::convert::Inf
     services::start(role)?;
     let front = services::listen("runner", "board.sock")?;
 
+    // Nobody waits for the database: a slow set-up or a volume that is full holds up nothing.
+    let database = if role == Role::Workspace { Some(step::start(&Supervise, "db", &[]).about("the database's supervisor")?.socket) } else { None };
+
     let (here, theirs) = UnixStream::pair()?;
-    wire::send(&here, &Letter { role, files, token }, &[front.as_fd()])?;
+    let handed: Vec<_> = [front.as_fd()].into_iter().chain(database.as_ref().map(|socket| socket.as_fd())).collect();
+    wire::send(&here, &Letter { role, files, token }, &handed)?;
     drop(here);
     runner.enter(None)?;
     std::env::set_current_dir(REPO).about(REPO)?;

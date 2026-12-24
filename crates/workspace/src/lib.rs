@@ -8,6 +8,7 @@
 #![cfg(target_os = "linux")]
 
 mod agents;
+mod database;
 mod exec;
 mod folder;
 mod home;

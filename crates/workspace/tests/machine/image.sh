@@ -2,7 +2,7 @@
 # Makes, in a mount namespace of its own, what the image of a workspace has as far as its users go: this computer's
 # own files, with the image's users, folders and programs over them. Then it holds that until its input ends.
 #
-# $1: tilee-workspace, $2: the tests' stand-in, $3: docker/workspace/users.sh
+# $1: tilee-workspace, $2: the tests' stand-in, $3: docker/workspace/users.sh, $4: docker/postgres
 set -eu
 mount -t tmpfs -o mode=0755 machines /mnt
 mkdir -p /mnt/image /mnt/work /mnt/root /mnt/volumes
@@ -27,7 +27,7 @@ chmod 0755 "$root/opt" "$root/opt/board" "$root/opt/board/bin" "$root/opt/board/
 install -m 0755 "$1" "$root/opt/board/bin/tilee-workspace"
 install -m 0755 "$2" "$root/opt/board/bin/stand-in"
 for name in bash sh zsh; do ln -sf /opt/board/bin/tilee-workspace "$root/opt/board/shim/$name"; done
-for name in board-prep board-start board-repo board-upload board-pipe board-codex-env; do
+for name in board-db board-prep board-start board-repo board-upload board-pipe board-codex-env; do
   ln -sf /opt/board/bin/tilee-workspace "$root/opt/board/runner/exec/$name"
 done
 ln -sf /opt/board/bin/tilee-workspace "$root/opt/board/shim/git"
@@ -35,6 +35,8 @@ ln -sf /opt/board/bin/tilee-workspace "$root/opt/board/shim/git"
 rm -f "$root/usr/local/bin/codex"
 printf '#!/bin/sh\necho "$(id -un) $*"\nread line\necho "heard $line"\n' > "$root/usr/local/bin/codex"
 chmod 0755 "$root/usr/local/bin/codex"
+install -d -m 0755 "$root/etc/board" "$root/etc/board/db"
+install -m 0644 "$4"/* "$root/etc/board/db"
 install -m 0755 "$3" "$root/opt/users.sh"
 chroot "$root" /opt/users.sh
 
