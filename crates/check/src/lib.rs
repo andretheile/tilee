@@ -23,9 +23,11 @@ mod html;
 mod page;
 mod private;
 mod problem;
+mod project;
 mod published;
 mod reading;
 
-pub use copy::{Copy, Left, Project};
+pub use copy::{Copy, Left};
 pub use problem::{Problem, Reason};
+pub use project::{Project, ShownProject};
 pub use published::{Refused, Site, Tile, Why, published_site, published_tile};

@@ -5,11 +5,11 @@ use std::collections::{BTreeSet, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use tilee_rules::hash::{Sha256, sha256};
+use tilee_rules::hash::sha256;
 use tilee_rules::json::{parse, stringify};
 use tilee_rules::manifest::Manifest;
 use tilee_rules::problems::Problems;
-use tilee_rules::projects::{Hosts, Name, Packages};
+use tilee_rules::projects::Name;
 use tilee_rules::said::Sentence;
 use tilee_rules::secrets::SecretName;
 use tilee_rules::taken::{self, EXAMPLE, File, MANIFEST, PAGE, PLAYBOOK, Script};
@@ -18,6 +18,7 @@ use tilee_rules::{playbook, say, text};
 use crate::cover::cover_warnings;
 use crate::private::private_lines;
 use crate::problem::{MOST, Problem, Reason, shown_name};
+use crate::project::Project;
 
 /// A tile as others would get it.
 #[derive(Clone, Debug, PartialEq)]
@@ -38,41 +39,6 @@ pub struct Copy {
     /// What it runs of its owner's projects, and brings along.
     pub project: Option<Project>,
     faults: Vec<Problem>,
-}
-
-/// A project of packages that goes with a tile, as its owner's record had it when they offered the tile.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(into = "WrittenProject")]
-pub struct Project {
-    pub name: Name,
-    #[serde(flatten)]
-    pub packages: Packages,
-    pub hosts: Hosts,
-    /// What it is for, in the words its owner agreed to.
-    pub purpose: String,
-    /// Its version in the gallery it is from.
-    #[serde(rename = "galleryVersion", default)]
-    pub gallery_version: Option<u32>,
-}
-
-/// The lock's hash is written down with it, for whoever reads the record without this crate.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct WrittenProject {
-    name: Name,
-    #[serde(flatten)]
-    packages: Packages,
-    lock_sha256: Sha256,
-    hosts: Hosts,
-    purpose: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    gallery_version: Option<u32>,
-}
-
-impl From<Project> for WrittenProject {
-    fn from(Project { name, packages, hosts, purpose, gallery_version }: Project) -> Self {
-        Self { name, lock_sha256: packages.lock().sha256(), packages, hosts, purpose, gallery_version }
-    }
 }
 
 /// Something that only the workspace can say, because the hub never gets it: a file that it left out, or the value of a
