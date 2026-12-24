@@ -99,7 +99,7 @@ flowchart TB
 | **day** | Today, routines, and the rules of what must fit. **There so far:** Today with its entries, the assistant's note and the lines that tiles say, which a person finishes or puts off there, and the rules of what must fit |
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, and questions |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites |
-| **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, what the galleries elsewhere have, what administrators took down, and the program that checks a gallery's folder (`pnpm gallery:check`) |
+| **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the library with its starters, its ideas and what people offer, what the galleries elsewhere have, what administrators took down, and the program that checks a gallery's folder (`pnpm gallery:check`) |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, chats about a tile, what a run is told, which agent answers and for how long it may, signing in to one, models and internet, and the hub's own commands in the chat |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** refreshing tiles, secrets and connectors, the queries of tiles, and jobs |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
@@ -127,7 +127,9 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 
 | Offers | Hides |
 |---|---|
-| `starters`: what comes with the product, for the library and the assistant | Their files, and that one with a fault is left out |
+| `routes`: the library for the page, for a builder's run and for a workspace that brings a copy of a tile | What is in the list and what is not at this moment, that the list is made once for everybody and made anew when something changed, that a copy is offered only as its owner was shown it, and how often an account may have one looked through |
+| Nothing for a newer version of something taken: a tile on a board says it itself, and so does the list of notices | What a version changes, and whom a change concerns |
+| `previewed`: the page at the address of a preview | For whom the address was made, and that it shows nothing once they signed out or there is another version |
 | Nothing for the galleries that the hub follows: they are there once a `Gallery` is made | When each is asked and for what, that a stranger's files are judged before anything of them is kept, and that an idea stays when its newer version is not taken |
 | `take_down`, `lift`: an administrator takes something from everybody, or gives it back. A `Subject` is an account, a script, a gallery or anything the library shows | In which table that stands. That it is noted beside the database too, and is taken down again when the database comes back from a backup that does not know of it |
 | `forget`: an account is deleted, in the change that deletes it | What still named it |
