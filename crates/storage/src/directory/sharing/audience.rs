@@ -14,14 +14,14 @@ use crate::time::Text;
 /// Whom a tile is shared with.
 #[derive(Debug, Default, Serialize)]
 pub struct Audience {
-    lists: Vec<ListShare>,
+    pub lists: Vec<ListShare>,
     /// Those it is shared with one by one.
-    persons: Vec<PersonShare>,
+    pub persons: Vec<PersonShare>,
     /// Everyone on this server.
-    everyone: Option<Access>,
+    pub everyone: Option<Access>,
     /// It is on its owner's page, which others see while the page is on.
-    page: bool,
-    link: Option<Link>,
+    pub page: bool,
+    pub link: Option<Link>,
 }
 
 impl Audience {
@@ -31,29 +31,29 @@ impl Audience {
 }
 
 #[derive(Debug, Serialize)]
-struct ListShare {
+pub struct ListShare {
     #[serde(flatten)]
-    list: List,
-    access: Access,
+    pub list: List,
+    pub access: Access,
 }
 
 #[derive(Debug, Serialize)]
-struct PersonShare {
+pub struct PersonShare {
     #[serde(flatten)]
-    person: Known,
-    access: Access,
+    pub person: Known,
+    pub access: Access,
 }
 
 /// A public link, which shows a tile to whoever has it.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Link {
-    owner: String,
-    tile: String,
-    token: String,
+    pub owner: String,
+    pub tile: String,
+    pub token: String,
     /// The SHA-256 of the token.
-    hash: String,
-    created_at: String,
+    pub hash: String,
+    pub created_at: String,
 }
 
 impl Link {
@@ -83,11 +83,13 @@ const LISTS_OF: &str = "SELECT a.widget, l.id, l.name, a.access FROM audience_li
 const PERSONS_OF: &str = "SELECT s.widget, u.id, u.handle, u.name, s.access FROM person_shares s JOIN users u ON u.id = s.person_id WHERE s.owner_id = ?1";
 
 impl Everyone<'_> {
-    pub(super) fn audience(&self, owner: &str, tile: &str) -> Result<Audience> {
+    /// Whom a tile is shared with.
+    pub fn audience(&self, owner: &str, tile: &str) -> Result<Audience> {
         Ok(self.audiences_of(owner, Some(tile))?.remove(tile).unwrap_or_default())
     }
 
-    pub(super) fn audiences(&self, owner: &str) -> Result<BTreeMap<String, Audience>> {
+    /// That of each of the owner's tiles that is shared.
+    pub fn audiences(&self, owner: &str) -> Result<BTreeMap<String, Audience>> {
         self.audiences_of(owner, None)
     }
 
@@ -130,7 +132,9 @@ impl Everyone<'_> {
         Ok(found)
     }
 
-    pub(super) fn set_audience(&self, owner: &str, tile: &str, lists: &[Share], everyone: Option<Access>, page: Option<bool>) -> Result<Shared> {
+    /// Whom a tile is shared with besides single persons, in the place of what it was; the place on the owner's page stays
+    /// where `page` is `None`.
+    pub fn set_audience(&self, owner: &str, tile: &str, lists: &[Share], everyone: Option<Access>, page: Option<bool>) -> Result<Shared> {
         self.change(|| {
             if let Some(refused) = self.not_the_owners(owner, lists)? {
                 return Ok(refused);
@@ -167,7 +171,8 @@ impl Everyone<'_> {
         })
     }
 
-    pub(super) fn share_many(&self, owner: &str, tiles: &[String], lists: &[Share], persons: &[Share], everyone: Option<Access>) -> Result<Shared> {
+    /// Shares each of these tiles with these as well, all at one moment, or none of them.
+    pub fn share_many(&self, owner: &str, tiles: &[String], lists: &[Share], persons: &[Share], everyone: Option<Access>) -> Result<Shared> {
         self.change(|| {
             if let Some(refused) = self.not_the_owners(owner, lists)? {
                 return Ok(refused);
@@ -199,7 +204,8 @@ impl Everyone<'_> {
         })
     }
 
-    pub(super) fn share_person(&self, owner: &str, tile: &str, person: &str, access: Access) -> Result<Shared> {
+    /// Shares a tile with one person, or changes what they may do there.
+    pub fn share_person(&self, owner: &str, tile: &str, person: &str, access: Access) -> Result<Shared> {
         self.change(|| {
             if let Some(refused) = self.cannot_share_with(owner, person)? {
                 return Ok(refused);
@@ -289,8 +295,8 @@ impl Everyone<'_> {
         self.note(owner, tile, &Said::code(code))
     }
 
-    /// False when it was not shared with them alone. A list they are on still shows it to them.
-    pub(super) fn stop_person(&self, owner: &str, tile: &str, person: &str) -> Result<bool> {
+    /// Ends that a tile is shared with this person alone; false when it was not. A list they are on still shows it to them.
+    pub fn stop_person(&self, owner: &str, tile: &str, person: &str) -> Result<bool> {
         self.change(|| {
             let stopped = self.db.prepare_cached("DELETE FROM person_shares WHERE owner_id = ? AND widget = ? AND person_id = ?")?.execute([owner, tile, person])? > 0;
             if stopped {
@@ -300,8 +306,8 @@ impl Everyone<'_> {
         })
     }
 
-    /// Answers with the tiles that this ended for.
-    pub(super) fn leave(&self, person: &str, owner: &str) -> Result<Vec<String>> {
+    /// This person no longer wants what the owner shares with them alone. Answers with the tiles that this ended for.
+    pub fn leave(&self, person: &str, owner: &str) -> Result<Vec<String>> {
         self.change(|| {
             let tiles = self.person_tiles(owner, person)?;
             self.db.prepare_cached("DELETE FROM person_shares WHERE owner_id = ? AND person_id = ?")?.execute([owner, person])?;
@@ -312,11 +318,13 @@ impl Everyone<'_> {
         })
     }
 
-    pub(super) fn person_tiles(&self, owner: &str, person: &str) -> Result<Vec<String>> {
+    /// The tiles the owner shares with this person alone.
+    pub fn person_tiles(&self, owner: &str, person: &str) -> Result<Vec<String>> {
         self.column("SELECT widget FROM person_shares WHERE owner_id = ? AND person_id = ? ORDER BY widget", [owner, person])
     }
 
-    pub(super) fn person_owners(&self, person: &str) -> Result<Vec<Known>> {
+    /// Who shares a tile with this person alone.
+    pub fn person_owners(&self, person: &str) -> Result<Vec<Known>> {
         let mut owners = self.db.prepare_cached(
             "SELECT DISTINCT u.id, u.handle, u.name FROM person_shares s JOIN users u ON u.id = s.owner_id WHERE s.person_id = ? ORDER BY u.name COLLATE NOCASE, u.handle",
         )?;
@@ -324,9 +332,10 @@ impl Everyone<'_> {
         Ok(owners.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Answers with what the tile was shared with, or None. A place on the owner's page goes too where this server
-    /// has no pages now, for a later tile of that name.
-    pub(super) fn end_audience(&self, owner: &str, tile: &str, said: &Said) -> Result<Option<Audience>> {
+    /// Ends all sharing of a tile, and answers with whom it was shared with, or `None`. A place on the owner's page goes
+    /// too where this server has no pages now, for a later tile of that name. The log says why: `reason` is the code of a
+    /// sentence of the hub's.
+    pub fn end_audience(&self, owner: &str, tile: &str, reason: &str) -> Result<Option<Audience>> {
         self.change(|| {
             let before = self.audience(owner, tile)?;
             let mut ended = 0;
@@ -334,26 +343,28 @@ impl Everyone<'_> {
                 ended += self.db.prepare_cached(&format!("DELETE FROM {table} WHERE owner_id = ? AND widget = ?"))?.execute([owner, tile])?;
             }
             if ended > 0 {
-                self.note(owner, tile, said)?;
+                self.note(owner, tile, &Said::code(reason))?;
             }
             Ok((!before.is_empty()).then_some(before))
         })
     }
 
-    pub(super) fn keep_on_page(&self, owner: &str, tiles: &[String], said: &Said) -> Result<()> {
+    /// Takes the owner's tiles off their page except these, for a `reason` as in [`Self::end_audience`].
+    pub fn keep_on_page(&self, owner: &str, tiles: &[String], reason: &str) -> Result<()> {
         self.change(|| {
             for tile in self.column("SELECT widget FROM page_shares WHERE owner_id = ?", [owner])? {
                 if !tiles.contains(&tile) {
                     self.db.prepare_cached("DELETE FROM page_shares WHERE owner_id = ? AND widget = ?")?.execute([owner, &tile])?;
-                    self.note(owner, &tile, said)?;
+                    self.note(owner, &tile, &Said::code(reason))?;
                 }
             }
             Ok(())
         })
     }
 
-    /// Answers with the link that this one took the place of.
-    pub(super) fn create_link(&self, owner: &str, tile: &str, token: &str, hash: &str) -> Result<Option<Link>> {
+    /// Makes a public link for a tile, in the place of the one it had, which is the answer. It is kept with its token, for
+    /// the owner to copy again.
+    pub fn create_link(&self, owner: &str, tile: &str, token: &str, hash: &str) -> Result<Option<Link>> {
         self.change(|| {
             let replaced = self.link_of(owner, tile)?;
             let mut link = self.db.prepare_cached(
@@ -366,7 +377,8 @@ impl Everyone<'_> {
         })
     }
 
-    pub(super) fn revoke_link(&self, owner: &str, tile: &str) -> Result<Option<Link>> {
+    /// Ends the public link of a tile, and answers with it.
+    pub fn revoke_link(&self, owner: &str, tile: &str) -> Result<Option<Link>> {
         self.change(|| {
             let revoked = self.link_of(owner, tile)?;
             if revoked.is_some() {
@@ -382,6 +394,7 @@ impl Everyone<'_> {
         Ok(link.query_one([owner, tile], Link::read).optional()?)
     }
 
+    /// The link whose token has this SHA-256.
     pub fn link(&self, hash: &str) -> Result<Option<Link>> {
         let mut link = self.db.prepare_cached("SELECT owner_id, widget, token, hash, created_at FROM public_links WHERE hash = ?")?;
         Ok(link.query_one([hash], Link::read).optional()?)
