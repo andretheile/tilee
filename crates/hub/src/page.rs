@@ -161,7 +161,7 @@ type Asked = Query<HashMap<String, String>>;
 
 async fn document(State(Filled { page, boards, sharing, kit }): State<Filled>, caller: Option<Caller>, client: Client, Query(asked): Asked, uri: Uri) -> Answer<Response> {
     let kept_by_nobody = [(header::CACHE_CONTROL, "no-store")];
-    let name = uri.path().rsplit('/').next().unwrap_or_default();
+    let name = uri.path().trim_end_matches('/').rsplit('/').next().unwrap_or_default();
     // What has a file's name and is none is not found: a page that was built anew has other files.
     if name.rfind('.').is_some_and(|at| at > 0) {
         return Ok((StatusCode::NOT_FOUND, page.headers(&BTreeSet::new()), kept_by_nobody, "Not found").into_response());

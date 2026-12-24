@@ -297,7 +297,7 @@ export class World {
 
   /** What is kept of one account, in the file of its own. */
   file(handle: string): AccountFile {
-    return new AccountFile(this.dataDir, handle);
+    return new AccountFile(this.dataDir, idFor(handle));
   }
 
   noNumberIn(text: string, where: string): void {

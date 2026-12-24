@@ -121,6 +121,8 @@ pub struct How {
     /// What the account wrote since then is newer than the archive and stays.
     pub keep_since: Option<Time>,
     pub now: Time,
+    /// How much an account may keep on this server, in bytes.
+    pub data_limit: u64,
     /// What all areas said, for the account's record of who sees what.
     pub said: Says,
     told: Mutex<Vec<(&'static str, Value)>>,
@@ -132,8 +134,9 @@ type Then = Box<dyn FnOnce(&Everyone<'_>) -> Answer<()> + Send>;
 
 impl How {
     #[must_use]
-    pub fn new(account: Arc<str>, is_restore: bool, with: With, keep_since: Option<Time>, now: Time) -> Self {
-        Self { account, is_restore, with, keep_since, now, said: Says::default(), told: Mutex::default(), then: Mutex::default(), ids: Key::of(random::<32>().as_bytes()) }
+    pub fn new(kit: &crate::Kit, account: Arc<str>, is_restore: bool, with: With, keep_since: Option<Time>) -> Self {
+        let (now, data_limit, ids) = (kit.clock.now(), kit.settings.data_limit, Key::of(random::<32>().as_bytes()));
+        Self { account, is_restore, with, keep_since, now, data_limit, said: Says::default(), told: Mutex::default(), then: Mutex::default(), ids }
     }
 
     /// Has the script that reads the archive be told how something went while it was put into the account.

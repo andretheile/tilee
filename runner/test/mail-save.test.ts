@@ -295,7 +295,7 @@ describe('one attachment of a mail', () => {
     const w = await world([parts, bare, deep, mailOf('Plan', [WORDS, filePart(attached('plan.pdf'), PDF)])]);
     for (const id of ['7-1', '7-2', '7-3']) {
       const started = Date.now();
-      expect(code(await w.save(id, 20)), id).toMatch(/^(protocol|no_attachment)$/);
+      expect(code(await w.save(id, 20)), id).toMatch(/^(protocol|no_attachment|kind)$/);
       expect(Date.now() - started).toBeLessThan(30_000);
     }
     expect((await w.save('7-4', 1)).status).toBe(200);

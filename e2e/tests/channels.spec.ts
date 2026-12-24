@@ -1,5 +1,5 @@
 // Where I am told, end to end: a hub that polls the stand-in for Telegram's API
-// (hub/test/telegram-stand-in.ts, started here, never Telegram), the fake runner answering the runs.
+// (e2e/api/support/telegram-stand-in.ts, started here, never Telegram), the fake runner answering the runs.
 // Settings shows what passes through Telegram before anything is switched on, a code to pair with,
 // then the chat as paired; a message written on Telegram becomes a run whose answer goes back there
 // and stands on the board with the message marked; a question about a tile answered there with a press, and
@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { STAND_IN_TOKEN, TelegramStandIn } from '../../hub/test/telegram-stand-in.ts';
+import { STAND_IN_TOKEN, TelegramStandIn } from '../api/support/telegram-stand-in.ts';
 import type { AgentState, FakeRunner, Trigger } from '../support/fake-runner.ts';
 import { startServerHub, type ServerHub } from '../support/hub.ts';
 import { tileMenuEntry } from '../support/menu.ts';

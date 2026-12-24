@@ -22,6 +22,9 @@ use tower_service::Service as _;
 
 const PAGE: &str = "https://tilee.example";
 
+/// What a tile of that name holds.
+pub const TODO: &str = "/api/data/todo";
+
 pub struct Hub {
     pub kit: Arc<Kit>,
     pub boards: Boards,
@@ -34,11 +37,22 @@ pub struct Hub {
     env: HashMap<String, String>,
 }
 
+/// The folder of a board, for a hub without accounts.
+pub struct Folder(pub TempDir);
+
+impl Folder {
+    pub fn has(&self, path: &str, text: &str) {
+        let path = self.0.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+}
+
 impl Hub {
     /// Anna, Ben and Cara, signed in with sessions of their names. Anna shares `todo` with Ben to change and `plan` to look
     /// at, and has a workspace with the token `bw_1`. Cara's board is on the hub.
     pub async fn with_people() -> Self {
-        let hub = Self::new(&[("MODE", "server"), ("DATA_LIMIT_MB", "1")]);
+        let hub = Self::new(&[("MODE", "server"), ("WORKSPACE_MODE", "hybrid"), ("DATA_LIMIT_MB", "1")]);
         hub.add_people().await;
         hub
     }
@@ -56,6 +70,13 @@ impl Hub {
                ('anna', 'todo', 'ben', 'edit', '2026-01-01T00:00:00.000Z'), ('anna', 'plan', 'ben', 'view', '2026-01-01T00:00:00.000Z');"
         ))
         .await;
+    }
+
+    /// One without accounts, whose board is this folder.
+    pub fn of_folder(files: &[(&str, &str)]) -> (Self, Folder) {
+        let folder = Folder(tempfile::tempdir().unwrap());
+        files.iter().for_each(|(path, text)| folder.has(path, text));
+        (Self::new(&[("MODE", "local"), ("WORKSPACE_DIR", folder.0.path().to_str().unwrap())]), folder)
     }
 
     pub fn new(env: &[(&str, &str)]) -> Self {
@@ -113,6 +134,22 @@ impl Hub {
             tiles.iter().flat_map(|tile| [(format!("widgets/{tile}/widget.json"), r#"{ "version": 1, "title": "T" }"#), (format!("widgets/{tile}/index.html"), "<p>")]).collect();
         let files: Vec<_> = files.iter().map(|(path, text)| (path.as_str(), *text)).collect();
         self.has(account, view, &files);
+    }
+
+    /// What Anna shares of `todo` with Ben from now on.
+    pub async fn shares(&self, access: Option<&str>) {
+        self.sql("DELETE FROM person_shares WHERE widget = 'todo'").await;
+        if let Some(access) = access {
+            self.sql(&format!("INSERT INTO person_shares (owner_id, widget, person_id, access, shared_at) VALUES ('anna', 'todo', 'ben', '{access}', '2026-01-01T00:00:00.000Z')"))
+                .await;
+        }
+    }
+
+    /// Stores something in Anna's `todo`, and answers the version it got.
+    pub async fn puts(&self, who: &str, data: &Value) -> String {
+        let (status, stored) = self.asks(who, "PUT", TODO, data.to_string()).await;
+        assert_eq!(status, 200, "{stored}");
+        stored["updatedAt"].as_str().unwrap().to_owned()
     }
 
     /// The same hub once it was started anew, with nothing in its memory.
@@ -213,20 +250,35 @@ pub fn store(data: &Path, account: &str, view: View, files: &[(&str, &str)], pro
     Views::new(data).write(account, view, &head, &files).unwrap().put_in_place().unwrap().remove().unwrap();
 }
 
-/// What acts for Anna besides herself and her workspace.
+/// What acts for Anna besides herself and her workspace, and a chat of Ben's.
 fn tokens() -> Routes {
     let of = |by| Ok(Caller::new("anna", by, |_| Ok(true)));
-    let run = move |id: &'static str, kind| of(By::Run(Run { id: id.into(), kind }));
     Routes::new()
         .takes("bc_", move |_| async move { of(By::Connector { id: "c".into(), name: "Home".into(), token: "t".into() }) })
-        .takes("br_", move |Token { secret, .. }| async move {
-            match secret.as_str() {
-                "br_chat" => run("r1", RunKind::Assistant),
-                "br_routine" => run("r2", RunKind::Routine("water".into())),
-                _ => Err(Refusal::unknown("invalid_token", "no")),
-            }
-        })
+        .takes("br_", |Token { secret, .. }| async move { run_of(&secret).ok_or_else(|| Refusal::unknown("invalid_token", "no")) })
         .takes("ba_", move |_| async move { of(By::App { scopes: Arc::new(["board:read".into(), "board:write".into()]) }) })
+}
+
+/// The run that has a token, as it comes with it.
+pub fn run(token: &str) -> Caller {
+    run_of(token).unwrap()
+}
+
+fn run_of(token: &str) -> Option<Caller> {
+    let (account, id, kind) = match token {
+        "br_chat" => ("anna", "r1", RunKind::Assistant),
+        "br_routine" => ("anna", "r2", RunKind::Routine("water".into())),
+        "br_later" => ("anna", "r3", RunKind::Assistant),
+        "br_builder" => ("anna", "r4", RunKind::Builder),
+        "br_bens" => ("ben", "r5", RunKind::Assistant),
+        _ => return None,
+    };
+    Some(Caller::new(account, By::Run(Run { id: id.into(), kind }), |_| Ok(true)))
+}
+
+/// A list of these names, as the page of a tile stores it.
+pub fn items(names: &[&str]) -> Value {
+    json!({ "items": names.iter().map(|name| json!({ "id": name, "text": name, "done": false })).collect::<Vec<_>>() })
 }
 
 pub fn tile(owner: &str, name: &str) -> TileId {
