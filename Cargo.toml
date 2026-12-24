@@ -54,6 +54,7 @@ tilee-storage = { path = "crates/storage" }
 tilee-tiles = { path = "crates/tiles" }
 tilee-views = { path = "crates/views" }
 tilee-web = { path = "crates/web" }
+tilee-workbench = { path = "crates/workbench" }
 tilee-workspaces = { path = "crates/workspaces" }
 tokio = "1"
 url = "2"

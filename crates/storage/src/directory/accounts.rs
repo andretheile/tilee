@@ -213,6 +213,13 @@ impl Everyone<'_> {
         Ok(language.flatten().and_then(|language| language.parse().ok()).unwrap_or_default())
     }
 
+    /// The time zone an account lives in, which is UTC until it chose one.
+    pub fn timezone(&self, account: &str) -> Result<String> {
+        let mut timezone = self.db.prepare_cached("SELECT timezone FROM users WHERE id = ?")?;
+        let timezone: Option<Option<String>> = timezone.query_one([account], |row| row.get(0)).optional()?;
+        Ok(timezone.flatten().unwrap_or_else(|| "UTC".to_owned()))
+    }
+
     fn set_language(&self, account: &str, language: &str, first: bool) -> Result<()> {
         self.db.prepare_cached("UPDATE users SET language = ?2 WHERE id = ?1 AND NOT (?3 AND language IS NOT NULL)")?.execute(params![account, language, first])?;
         Ok(())
