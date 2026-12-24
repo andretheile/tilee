@@ -5,10 +5,10 @@
 // the runtime: the sentences, their plurals and the dates in both languages.
 
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { de } from '../../shell/src/i18n/de.ts';
-import { formatDate, formatFixed, formatNumber, formatRelative, loadGerman, setLanguage, t, tx } from '../../shell/src/i18n/index.ts';
-import { ERROR_SENTENCES, secretNameText } from '../../shell/src/i18n/errors.ts';
-import { secretNameProblem } from '../src/shared/types.ts';
+import { de } from '../src/i18n/de.ts';
+import { formatDate, formatFixed, formatNumber, formatRelative, loadGerman, setLanguage, t, tx } from '../src/i18n/index.ts';
+import { ERROR_SENTENCES, secretNameText } from '../src/i18n/errors.ts';
+import { secretNameProblem } from '@tilee/hub/shared';
 import { englishOf, placesOf, scanShell, type Found } from './i18n-scan.ts';
 
 // The German catalog is a file of its own in the page; here it is loaded once, before the first switch to German.

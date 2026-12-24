@@ -2,8 +2,8 @@
 // hub saved it under, read back, with its time in the person's own zone and their language.
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { loadGerman, setLanguage } from '../../shell/src/i18n/index.ts';
-import { restoredOf, versionLines } from '../../shell/src/restored.ts';
+import { loadGerman, setLanguage } from '../src/i18n/index.ts';
+import { restoredOf, versionLines } from '../src/restored.ts';
 
 const NOW = Date.parse('2026-12-22T08:00:00Z');
 const old = { sha: '614f532aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', message: 'Change the budget', at: '2026-12-21T22:22:31.000Z', author: 'Ada' };

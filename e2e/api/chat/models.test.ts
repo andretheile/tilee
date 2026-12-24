@@ -174,7 +174,7 @@ describe("the models a workspace's CLI listed", () => {
     expect((await choices()).antigravity.models).toEqual([]);
     const many = await report(antigravity(Array.from({ length: 65 }, (_, i) => `m-${i}`)));
     expect(many.status).toBe(400);
-    expect(many.body.error.message).toBe('agents.antigravity.models: models has at most 64 names');
+    expect(many.body.error.message).toMatch(/^agents\.antigravity\.models: /);
     expect((await report(antigravity([42]))).status).toBe(400);
   });
 

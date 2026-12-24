@@ -3,8 +3,8 @@
 // and what the tile that wrote hears.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ChangedError, ReplacedError, type DataEntry } from '../../shell/src/data-source.ts';
-import { TileWrites, type WriteAnswer, type WritesClient } from '../../shell/src/tile-writes.ts';
+import { ChangedError, ReplacedError, type DataEntry } from '../src/data-source.ts';
+import { TileWrites, type WriteAnswer, type WritesClient } from '../src/tile-writes.ts';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());

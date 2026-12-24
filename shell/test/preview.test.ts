@@ -7,10 +7,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PREVIEW_DATA_MAX_BYTES, previewAnswerer } from '../../shell/src/preview.ts';
-import { PREVIEW_UPDATED_AT, type ThemeTokens } from '../src/shared/index.ts';
+import { PREVIEW_DATA_MAX_BYTES, previewAnswerer } from '../src/preview.ts';
+import { PREVIEW_UPDATED_AT, type ThemeTokens } from '@tilee/hub/shared';
 
-const SHELL = path.resolve(import.meta.dirname, '..', '..', 'shell', 'src');
+const SHELL = path.resolve(import.meta.dirname, '..', 'src');
 const THEME = { mode: 'dark', style: 'calm', bg: '#000', surface: '#111', fg: '#fff', muted: '#999', border: '#222', accent: '#4f7cff', accentFg: '#fff', danger: '#f00', warning: '#fa0', success: '#0f0', font: 'sans-serif', density: 'comfortable', radius: 14, gap: 16 } as unknown as ThemeTokens;
 
 function answerer(example: unknown = { items: [{ id: 'a', done: false }] }) {

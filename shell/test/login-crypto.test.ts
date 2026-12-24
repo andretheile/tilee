@@ -6,7 +6,7 @@ import { createDecipheriv, createPrivateKey, createPublicKey, diffieHellman, hkd
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { base64url, encryptLoginCode, encryptSecretValue, fromBase64url, isLoginPublicJwk, type EncryptedLoginCode } from '../../shell/src/login-crypto.ts';
+import { base64url, encryptLoginCode, encryptSecretValue, fromBase64url, isLoginPublicJwk, type EncryptedLoginCode } from '../src/login-crypto.ts';
 
 interface Vector {
   testOnly: boolean;
