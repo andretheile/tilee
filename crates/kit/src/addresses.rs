@@ -12,6 +12,8 @@ use tilee_storage::Time;
 use crate::Kit;
 use crate::secrets::{Key, ServerSecret, random_bytes};
 
+/// In seconds.
+const HOUR: i64 = 3600;
 const HOLDS: Duration = Duration::from_hours(12);
 /// What is sealed is filled up to a multiple of so many bytes. All addresses of tiles need less than three, and so have one
 /// length: a tile, which can read its own, cannot tell by it who looks.
@@ -24,6 +26,8 @@ const SEALED_MOST: usize = 4096;
 pub(crate) struct Keys {
     tickets: Key,
     seals: LessSafeKey,
+    /// For [`Kit::seal_steadily`].
+    nonces: Key,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -56,6 +60,13 @@ impl Kit {
         self.addresses.seal(purpose, fields, self.clock.now())
     }
 
+    /// The same, but it stays one text for the same fields within an hour, and holds to the end of the hour that is twelve
+    /// hours on, so that a browser can keep what it got there. Whoever sees two can tell whether they say the same.
+    #[must_use]
+    pub fn seal_steadily(&self, purpose: &str, fields: &impl Serialize) -> String {
+        self.addresses.seal_steadily(purpose, fields, self.clock.now())
+    }
+
     /// What was sealed for this purpose, while it holds.
     #[must_use]
     pub fn unseal<T: DeserializeOwned>(&self, purpose: &str, sealed: &str) -> Option<T> {
@@ -66,12 +77,12 @@ impl Kit {
 impl Keys {
     pub fn of(secret: &ServerSecret) -> Self {
         let key = secret.own().sign("sealed widget addresses v1");
-        Self { tickets: secret.own(), seals: LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &key).expect("a key of 32 bytes")) }
+        let seals = LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &key).expect("a key of 32 bytes"));
+        Self { tickets: secret.own(), seals, nonces: secret.key("sealed widget addresses, steady nonces v1") }
     }
 
     fn ticket(&self, what: &str, now: Time) -> String {
-        let hour = 3600;
-        let until = seconds(now + HOLDS) / hour * hour;
+        let until = seconds(now + HOLDS) / HOUR * HOUR;
         format!("{until}.{}", self.tickets.sign_text(&format!("{what}\n{until}")))
     }
 
@@ -81,9 +92,18 @@ impl Keys {
     }
 
     fn seal(&self, purpose: &str, fields: &impl Serialize, now: Time) -> String {
-        let mut sealed = serde_json::to_vec(&Until { fields, e: seconds(now + HOLDS) }).expect("fields of an address are texts");
-        sealed.resize(sealed.len().div_ceil(BLOCK).max(BLOCKS_LEAST) * BLOCK, b' ');
-        let nonce: [u8; NONCE_LEN] = random_bytes();
+        self.seal_with(random_bytes(), purpose, plain(fields, seconds(now + HOLDS)))
+    }
+
+    fn seal_steadily(&self, purpose: &str, fields: &impl Serialize, now: Time) -> String {
+        let plain = plain(fields, (seconds(now + HOLDS) / HOUR + 1) * HOUR);
+        // Two texts that differ never have one nonce, which is all that the cipher asks of it.
+        let signature = self.nonces.sign(&format!("{purpose}\0{plain}"));
+        self.seal_with(*signature.first_chunk().expect("a signature is longer than a nonce"), purpose, plain)
+    }
+
+    fn seal_with(&self, nonce: [u8; NONCE_LEN], purpose: &str, plain: String) -> String {
+        let mut sealed = plain.into_bytes();
         self.seals.seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), Aad::from(purpose), &mut sealed).expect("so little can always be sealed");
         URL_SAFE_NO_PAD.encode([&nonce[..], &sealed].concat())
     }
@@ -98,6 +118,13 @@ impl Keys {
         let Until { fields, e } = serde_json::from_slice(plain).ok()?;
         (e > seconds(now)).then_some(fields)
     }
+}
+
+/// What is sealed: the fields and until when they hold.
+fn plain(fields: &impl Serialize, until: i64) -> String {
+    let plain = serde_json::to_string(&Until { fields, e: until }).expect("fields of an address are texts");
+    let length = plain.len().div_ceil(BLOCK).max(BLOCKS_LEAST) * BLOCK;
+    format!("{plain:length$}")
 }
 
 fn seconds(at: Time) -> i64 {
@@ -160,6 +187,23 @@ mod tests {
             assert_eq!(keys.unseal::<Shared>("shared", other, now), None, "{other}");
         }
         assert_eq!(Keys::of(&ServerSecret::of(&[8; 32])).unseal::<Shared>("shared", &sealed, now), None);
+    }
+
+    #[test]
+    fn what_is_sealed_steadily_is_the_same_for_an_hour_and_holds_for_twelve() {
+        let keys = keys();
+        let seal = |fields: &Shared, time| keys.seal_steadily("given", fields, at(time));
+        let sealed = seal(&todo(), "2026-12-24T08:00:00.000Z");
+        assert_eq!(seal(&todo(), "2026-12-24T08:59:59.999Z"), sealed);
+        let other = Shared { w: "tada".into(), ..todo() };
+        for different in [seal(&todo(), "2026-12-24T09:00:00.000Z"), seal(&other, "2026-12-24T08:00:00.000Z"), keys.seal_steadily("gave", &todo(), at("2026-12-24T08:00:00.000Z"))]
+        {
+            assert_eq!(different.len(), sealed.len());
+            // Neither the nonce nor what follows it.
+            assert!(different[..16] != sealed[..16] && different[16..] != sealed[16..]);
+        }
+        assert_eq!(keys.unseal("given", &sealed, at("2026-12-24T20:59:59.999Z")), Some(todo()));
+        assert_eq!(keys.unseal::<Shared>("given", &sealed, at("2026-12-24T21:00:00.000Z")), None);
     }
 
     #[test]

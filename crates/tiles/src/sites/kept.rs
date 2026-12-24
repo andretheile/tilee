@@ -6,9 +6,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use tilee_boards::{Board, View};
-use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal};
 use tilee_rules::names::TileName;
 use tilee_rules::site::SITES_MAX;
@@ -17,6 +16,7 @@ use tilee_storage::Visitor;
 
 use super::address::Addresses;
 use super::upload::Upload;
+use crate::aside;
 
 /// Which site of whom.
 #[derive(Clone, Debug)]
@@ -112,8 +112,8 @@ impl Kept {
         self.0.files.write(&which.site(), &head, upload.files.iter().map(|(path, bytes)| (path.as_str(), *bytes))).map_err(broken)
     }
 
-    /// Puts a site in its place, whole or not at all.
-    pub async fn put(&self, caller: &Caller, which: &Which, new: NewSite) -> Answer<()> {
+    /// Puts a site in its place, whole or not at all. `then` is done once it is there.
+    pub async fn put(&self, caller: &Caller, which: &Which, new: NewSite, then: impl FnOnce() + Send + 'static) -> Answer<()> {
         let (kept, of) = (self.clone(), which.clone());
         let puts = self.0.kit.change_as(caller, move |own| {
             let there = kept.all(&of.account, of.view)?;
@@ -121,19 +121,19 @@ impl Kept {
                 return Err(Refusal::conflict("too_many_sites", format!("an account has at most {SITES_MAX} sites")));
             }
             let replaced = new.put_in_place()?;
-            own.after(move || kept.tell(&of));
+            own.after(then);
             Ok(replaced)
         });
         self.clear_away(which, puts.await?).await;
         Ok(())
     }
 
-    pub async fn remove(&self, caller: &Caller, which: &Which) -> Answer<()> {
+    pub async fn remove(&self, caller: &Caller, which: &Which, then: impl FnOnce() + Send + 'static) -> Answer<()> {
         let (kept, of) = (self.clone(), which.clone());
         let takes = self.0.kit.change_as(caller, move |own| {
             let taken = kept.0.files.remove(&of.site()).map_err(broken)?;
             if taken.is_some() {
-                own.after(move || kept.tell(&of));
+                own.after(then);
             }
             Ok(taken)
         });
@@ -161,15 +161,6 @@ impl Kept {
         Ok(all)
     }
 
-    /// Has the pages that show a site look at it again.
-    fn tell(&self, Which { account, view, .. }: &Which) {
-        let live = &self.0.kit.live;
-        live.tell(&Topic::Account(Arc::clone(account)), &Event::new("board", &json!({ "view": view })));
-        if *view == View::Published {
-            live.tell(&Topic::Page(Arc::clone(account)), &Event::changed("page"));
-        }
-    }
-
     /// Removes what is in use no longer. If that fails now, it goes with a later change.
     async fn clear_away(&self, which: &Which, old: Replaced) {
         if let Err(error) = aside(move || Ok(old.remove()?)).await {
@@ -194,9 +185,4 @@ fn is_on_the_page(everyone: &Everyone<'_>, owner: &str, published: &Arc<Board>, 
 
 fn broken(error: impl std::fmt::Display) -> Refusal {
     Refusal::broken(io::Error::other(format!("{error:#}")))
-}
-
-/// Does what takes long beside the threads that answer.
-async fn aside<T: Send + 'static>(work: impl FnOnce() -> Answer<T> + Send + 'static) -> Answer<T> {
-    tokio::task::spawn_blocking(work).await.unwrap_or_else(|error| Err(Refusal::broken(error)))
 }
