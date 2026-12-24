@@ -44,6 +44,13 @@ impl Data {
         &self.value
     }
 
+    /// What was sent as JSON, with room for so many bytes beside what a tile holds.
+    pub(crate) async fn sent(sent: Sent, beside: usize) -> Answer<Value> {
+        let bytes = sent.bytes(Self::MOST + beside).await.map_err(|refusal| if refusal.status() == StatusCode::PAYLOAD_TOO_LARGE { too_large() } else { refusal })?;
+        let text = String::from_utf8_lossy(&bytes);
+        json::parse(text.trim_start_matches('\u{feff}')).map_err(|error| Refusal::invalid("invalid_json", format!("the body must be JSON: {error}")))
+    }
+
     pub(crate) fn json(&self) -> &str {
         self.json.get()
     }
@@ -276,14 +283,12 @@ impl Boards {
     /// Reads what a request wants to write. What a workspace, a connector or an app writes is counted.
     pub async fn sent(&self, caller: &Caller, sent: Sent) -> Answer<Data> {
         self.count(caller)?;
-        let bytes = sent.bytes(Data::MOST).await.map_err(|refusal| if refusal.status() == StatusCode::PAYLOAD_TOO_LARGE { too_large() } else { refusal })?;
-        let text = String::from_utf8_lossy(&bytes);
-        let value = json::parse(text.trim_start_matches('\u{feff}')).map_err(|error| Refusal::invalid("invalid_json", format!("the body must be JSON: {error}")))?;
+        let value = Data::sent(sent, 0).await?;
         Data::of(value)
     }
 
-    /// Counts a write of what is not a person at the board.
-    pub(crate) fn count(&self, caller: &Caller) -> Answer<()> {
+    /// Counts a write of what is not a person at the board, and refuses one too many.
+    pub fn count(&self, caller: &Caller) -> Answer<()> {
         if !matches!(caller.by, By::Workspace { .. } | By::Run(_) | By::Connector { .. } | By::App { .. }) {
             return Ok(());
         }

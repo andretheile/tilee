@@ -96,6 +96,11 @@ pub fn line(text: &str, max: usize) -> String {
 pub(crate) static INVISIBLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u{2800}]").unwrap());
 static QUOTATION_MARK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\p{Quotation_Mark}").unwrap());
 
+/// Whether something in a text does not show, so that two that look the same are not.
+pub fn hides_something(text: &str) -> bool {
+    INVISIBLE.is_match(text)
+}
+
 /// A text by somebody else as it is quoted: on one line, with nothing in it that does not show, and without a quotation
 /// mark that is not a plain one, at which a reader could take the quotation to be over.
 pub fn quotable(text: &str) -> String {
