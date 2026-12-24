@@ -58,6 +58,14 @@ pub enum Reason {
     Jobs,
     Project,
     From,
+    // What a gallery says of an idea or a project, and what stands beside the tile there.
+    Name,
+    Index,
+    Hash,
+    IdeaJson,
+    Licence,
+    ProjectJson,
+    Lock,
     // What stands in a text.
     Email,
     LooksLikeKey,

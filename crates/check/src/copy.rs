@@ -253,7 +253,7 @@ impl Copy {
 }
 
 /// Where a file stands among those of a tile.
-fn place(file: &str) -> (u8, &str) {
+pub(crate) fn place(file: &str) -> (u8, &str) {
     let place = match file {
         PAGE => 0,
         MANIFEST => 1,

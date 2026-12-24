@@ -2,6 +2,7 @@
 //!
 //! - [`Copy`]: a tile that its owner offers to others, or has offered.
 //! - [`published_tile`] and [`published_site`]: what somebody's program publishes from outside.
+//! - [`gallery`]: what other people's galleries have, and what somebody proposes to one.
 //!
 //! Every text here is hostile: somebody's agent wrote it, and everybody on the server would get it. So nothing
 //! here fails on a text, and each check takes time that grows with the length of what it reads and with nothing
@@ -17,6 +18,7 @@ macro_rules! regex {
 
 mod copy;
 mod cover;
+pub mod gallery;
 mod html;
 mod page;
 mod private;
@@ -25,6 +27,5 @@ mod published;
 mod reading;
 
 pub use copy::{Copy, Left, Project};
-pub use page::page_faults;
 pub use problem::{Problem, Reason};
 pub use published::{Refused, Site, Tile, Why, published_site, published_tile};
