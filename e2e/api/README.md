@@ -34,6 +34,7 @@ Around it stand those a server has to do with, each in a file of its own. What t
 | `making-world.ts` | the machines on which workspaces are made, and what each side is told of it |
 | `machine.ts` | the machine on which workspaces sleep and wake |
 | `provisioner.ts` | the provisioner itself, with the real scripts and a stand-in for Docker |
+| `shares.ts` | what people share with each other, and what the page of whoever may see it is told |
 | `archives.ts` | archives of an account, as the scripts for them write, send and read them |
 
 ## What a test may use
