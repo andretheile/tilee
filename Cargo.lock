@@ -2040,6 +2040,7 @@ dependencies = [
  "tilee-scripts",
  "tilee-sharing",
  "tilee-storage",
+ "tilee-tiles",
  "tilee-web",
  "tilee-workbench",
  "tilee-workspaces",
@@ -2334,6 +2335,34 @@ dependencies = [
  "tilee-rules",
  "tilee-sqlite",
  "tokio",
+]
+
+[[package]]
+name = "tilee-tiles"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "crc32fast",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tilee-boards",
+ "tilee-disk",
+ "tilee-document",
+ "tilee-kit",
+ "tilee-mail",
+ "tilee-net",
+ "tilee-rules",
+ "tilee-scripts",
+ "tilee-storage",
+ "tilee-views",
+ "tilee-web",
+ "tilee-workspaces",
+ "tokio",
+ "tower-service",
+ "url",
 ]
 
 [[package]]

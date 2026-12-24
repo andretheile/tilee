@@ -35,69 +35,25 @@ const HOW_FAR = {
 };
 const FROM_DAY = { label: 'From which day', type: 'date', min: '2010-01-01', max: 'today', default: '2024-01-01' };
 
-const problemOf = (raw: unknown) => {
-  const read = readAsk(raw);
-  return 'problem' in read ? `${read.problem.field} ${read.problem.rule}` : null;
+/** What the hub reads alike (crates/rules/src/jobs.rs). */
+const CASES = JSON.parse(fs.readFileSync(path.join(RUNNER_DIR, '..', 'docs', 'test-vectors', 'job-ask.json'), 'utf8')) as {
+  today: string;
+  questions: { written: unknown; ask?: JobAsk; problem?: string }[];
+  answers: { ask: JobAsk | null; input?: unknown; slack: number; refusal: string | null }[];
 };
 
 describe('a job\'s question in widget.json', () => {
-  it('reads a choice and a date, with their labels trimmed', () => {
-    expect(readAsk({ ...HOW_FAR, label: '  How far back ' })).toEqual({ ask: HOW_FAR });
-    expect(readAsk(FROM_DAY)).toEqual({ ask: FROM_DAY });
-    expect(readAsk({ label: 'Day', type: 'date' })).toEqual({ ask: { label: 'Day', type: 'date' } });
-    expect(readAsk({ label: 'Pick', type: 'choice', choices: [{ value: 'a', label: 'A' }, { value: 'b.c_d-1', label: 'B' }] })).toEqual({
-      ask: { label: 'Pick', type: 'choice', choices: [{ value: 'a', label: 'A' }, { value: 'b.c_d-1', label: 'B' }] },
-    });
-  });
-
-  it('says what is wrong with a question that is not one', () => {
-    const two = [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }];
-    expect(problemOf('How far')).toMatch(/^ask must be one question/);
-    expect(problemOf({ label: 'x', type: 'text' })).toMatch(/^ask\.type must be "choice" or "date"/);
-    expect(problemOf({ label: 'x', type: 'number' })).toMatch(/^ask\.type/);
-    expect(problemOf({ type: 'choice', choices: two })).toMatch(/^ask\.label must be a short text/);
-    expect(problemOf({ label: 'x'.repeat(81), type: 'choice', choices: two })).toMatch(/^ask\.label must be at most 80/);
-    expect(problemOf({ label: 'a‮b', type: 'choice', choices: two })).toMatch(/^ask\.label must be plain text/);
-    expect(problemOf({ label: 'x', type: 'choice', choices: [two[0]] })).toMatch(/^ask\.choices must be 2 to 8/);
-    expect(problemOf({ label: 'x', type: 'choice', choices: Array.from({ length: 9 }, (_, i) => ({ value: `v${i}`, label: `L${i}` })) })).toMatch(/^ask\.choices must be 2 to 8/);
-    expect(problemOf({ label: 'x', type: 'choice', choices: [two[0], { value: 'a', label: 'Again' }] })).toMatch(/^ask\.choices\[1\]\.value is "a" a second time/);
-    expect(problemOf({ label: 'x', type: 'choice', choices: [two[0], { value: 'a b', label: 'B' }] })).toMatch(/^ask\.choices\[1\]\.value must be 1 to 64/);
-    expect(problemOf({ label: 'x', type: 'choice', choices: [two[0], { value: 'v'.repeat(65), label: 'B' }] })).toMatch(/^ask\.choices\[1\]\.value/);
-    expect(problemOf({ label: 'x', type: 'choice', choices: [two[0], { value: 'b' }] })).toMatch(/^ask\.choices\[1\]\.label must be a short text/);
-    expect(problemOf({ label: 'x', type: 'choice', choices: [two[0], { value: 'b', label: 'B', note: 1 }] })).toMatch(/^ask\.choices\[1\] has "note"/);
-    expect(problemOf({ label: 'x', type: 'choice', choices: two, default: 'c' })).toMatch(/^ask\.default must be one of the choices/);
-    expect(problemOf({ label: 'x', type: 'choice', choices: two, min: '2020-01-01' })).toMatch(/^ask has "min"/);
-    expect(problemOf({ label: 'x', type: 'date', choices: two })).toMatch(/^ask has "choices"/);
-    expect(problemOf({ label: 'x', type: 'date', min: '2023-02-29' })).toMatch(/^ask\.min must be a day/);
-    expect(problemOf({ label: 'x', type: 'date', max: 'tomorrow' })).toMatch(/^ask\.max must be a day/);
-    expect(problemOf({ label: 'x', type: 'date', min: '2024-01-02', max: '2024-01-01' })).toMatch(/^ask\.min must not be after/);
-    expect(problemOf({ label: 'x', type: 'date', default: 'today' })).toMatch(/^ask\.default must be a day/);
-    expect(problemOf({ label: 'x', type: 'date', min: '2020-01-01', default: '2019-12-31' })).toMatch(/^ask\.default must be within/);
+  it('is read with its labels trimmed, or it is said what is wrong with it', () => {
+    for (const { written, ask, problem } of CASES.questions) {
+      const read = readAsk(written);
+      expect('problem' in read ? `${read.problem.field} ${read.problem.rule}` : read.ask, JSON.stringify(written)).toEqual(problem ?? ask);
+    }
   });
 
   it('checks an answer: a choice\'s value, a day in its span, with today\'s slack; none for a job that asks nothing', () => {
-    const choice = (readAsk(HOW_FAR) as { ask: JobAsk }).ask;
-    const date = (readAsk(FROM_DAY) as { ask: JobAsk }).ask;
-    const today = '2026-12-10';
-    expect(checkAnswer(undefined, undefined, today, 1)).toBeNull();
-    expect(checkAnswer(undefined, '365', today, 1)).toBe('not_asked');
-    expect(checkAnswer(choice, '365', today, 1)).toBeNull();
-    expect(checkAnswer(choice, undefined, today, 1)).toBe('missing');
-    expect(checkAnswer(choice, '', today, 1)).toBe('missing');
-    expect(checkAnswer(choice, '366', today, 1)).toBe('not_a_choice');
-    expect(checkAnswer(choice, 365, today, 1)).toBe('not_a_choice');
-    expect(checkAnswer(choice, 'The last year', today, 1)).toBe('not_a_choice');
-    expect(checkAnswer(date, '2010-01-01', today, 1)).toBeNull();
-    expect(checkAnswer(date, '2009-12-31', today, 1)).toBe('too_early');
-    expect(checkAnswer(date, '2026-02-30', today, 1)).toBe('not_a_day');
-    expect(checkAnswer(date, '2026-1-1', today, 1)).toBe('not_a_day');
-    // `today`: the person may be a day ahead of UTC; not two.
-    expect(checkAnswer(date, '2026-12-11', today, 1)).toBeNull();
-    expect(checkAnswer(date, '2026-12-12', today, 1)).toBe('too_late');
-    // The page, which knows the person's day, takes no slack.
-    expect(checkAnswer(date, '2026-12-11', today, 0)).toBe('too_late');
-    expect(checkAnswer({ label: 'x', type: 'date', min: 'today' }, '2026-12-09', today, 1)).toBeNull();
-    expect(checkAnswer({ label: 'x', type: 'date', min: 'today' }, '2026-12-08', today, 1)).toBe('too_early');
+    for (const { ask, input, slack, refusal } of CASES.answers) {
+      expect(checkAnswer(ask ?? undefined, input, CASES.today, slack), `${ask?.label}: ${JSON.stringify(input)}`).toBe(refusal);
+    }
   });
 
   it('a job\'s digest holds its question first, as the hub writes it; a job without one has the digest it had', async () => {

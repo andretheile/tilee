@@ -56,6 +56,7 @@ tilee-sharing = { path = "crates/sharing" }
 tilee-sqlite = { path = "crates/sqlite" }
 tilee-stand-ins = { path = "crates/stand-ins" }
 tilee-storage = { path = "crates/storage" }
+tilee-tiles = { path = "crates/tiles" }
 tilee-views = { path = "crates/views" }
 tilee-web = { path = "crates/web" }
 tilee-workbench = { path = "crates/workbench" }

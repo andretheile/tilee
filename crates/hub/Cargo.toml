@@ -29,6 +29,7 @@ tilee-rules.workspace = true
 tilee-scripts.workspace = true
 tilee-sharing.workspace = true
 tilee-storage.workspace = true
+tilee-tiles.workspace = true
 tilee-web.workspace = true
 tilee-workbench.workspace = true
 tilee-workspaces.workspace = true
