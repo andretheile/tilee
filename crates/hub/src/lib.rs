@@ -4,6 +4,7 @@
 
 mod archive;
 mod areas;
+mod for_apps;
 mod monitoring;
 mod not_there;
 mod page;

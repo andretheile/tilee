@@ -11,19 +11,19 @@ use crate::question::Account;
 /// A message among those of every conversation, with its run when that is kept.
 #[derive(Debug, Serialize)]
 pub struct Placed {
-    seq: i64,
-    message: Json,
-    run: Option<Json>,
+    pub seq: i64,
+    pub message: Json,
+    pub run: Option<Json>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct Unheard {
     /// Where the message that is answered stands, when it is kept.
-    message: Option<i64>,
+    pub message: Option<i64>,
     /// What routines wrote in its conversation, the newest first.
-    here: Vec<Placed>,
+    pub here: Vec<Placed>,
     /// The same for each conversation whose reports arrive on the phone too.
-    phone: Vec<Vec<Placed>>,
+    pub phone: Vec<Vec<Placed>>,
 }
 
 const WITH_RUN: &str = "messages m LEFT JOIN runs r ON r.id = m.run";
@@ -32,7 +32,8 @@ const WITH_RUN: &str = "messages m LEFT JOIN runs r ON r.id = m.run";
 const BY_ROUTINE: &str = "(m.role = 'agent' AND m.message ->> '$.routine.id' IS NOT NULL OR m.notice = 'told' AND r.routine IS NOT NULL)";
 
 impl Account<'_> {
-    pub(super) fn news_since(&self, conversation: &str, agent: &str, routine: Option<&str>, run: &str) -> Result<Option<Time>> {
+    /// Since when what happened is news to a run of the conversation, or of the routine; `None` when nothing says.
+    pub fn news_since(&self, conversation: &str, agent: &str, routine: Option<&str>, run: &str) -> Result<Option<Time>> {
         if let Some(routine) = routine {
             let last = "SELECT MAX(run ->> '$.startedAt') FROM runs WHERE routine = ? AND id != ? AND status = 'done'";
             return Ok(self.db().prepare_cached(last)?.query_one([routine, run], |row| at(row, 0))?);
@@ -43,7 +44,9 @@ impl Account<'_> {
         Ok(self.db().prepare_cached(&sql)?.query_one([started.max(answered)], |row| at(row, 0)).optional()?.flatten())
     }
 
-    pub(super) fn unheard(&self, conversation: &str, agent: &str, message: &str, phone: &[String], since: Time, newest: i64) -> Result<Unheard> {
+    /// What routines wrote that the agent session of a message's conversation was not told; for a message from the phone
+    /// also what they wrote in the conversations of `phone` since `since`.
+    pub fn unheard(&self, conversation: &str, agent: &str, message: &str, phone: &[String], since: Time, newest: i64) -> Result<Unheard> {
         let message = self.db().prepare_cached("SELECT seq FROM messages WHERE id = ?")?.query_one([message], |row| row.get(0)).optional()?;
         let started = self.session_start(conversation, message.unwrap_or(i64::MAX))?;
         let here = self.by_routines(conversation, started.max(self.answered_last(conversation, agent, false)?), None, newest)?;
@@ -55,11 +58,14 @@ impl Account<'_> {
         Ok(Unheard { message, here, phone })
     }
 
-    pub(super) fn by_routine(&self, conversation: &str, routine: &str, newest: i64) -> Result<Vec<Placed>> {
+    /// What a routine wrote in a conversation, the newest first.
+    pub fn by_routine(&self, conversation: &str, routine: &str, newest: i64) -> Result<Vec<Placed>> {
         self.placed(&format!("m.conversation = ? AND {BY_ROUTINE} AND COALESCE(m.message ->> '$.routine.id', r.routine) = ?"), params![conversation, routine, newest])
     }
 
-    pub(super) fn since_run(&self, conversation: &str, run: &str, after: i64, newest: i64) -> Result<Vec<Placed>> {
+    /// What was said in a conversation after a message, and by the person while that routine's run went, which it was not
+    /// told: a message whose own run came after it. The newest first.
+    pub fn since_run(&self, conversation: &str, run: &str, after: i64, newest: i64) -> Result<Vec<Placed>> {
         self.placed(
             "m.conversation = ?1 AND m.run IS NOT NULL AND m.run != ?2
              AND (m.seq > ?3 OR m.role = 'user' AND r.seq > (SELECT seq FROM runs WHERE id = ?2))
