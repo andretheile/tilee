@@ -83,7 +83,7 @@ impl Chat {
     /// Takes what the workspace says of a run. It is read here, on the account's own thread, so that all of it goes on in
     /// the order in which it came in.
     pub(crate) fn hear(&self, own: &Own<'_>, run: &str, body: &[u8]) -> Answer<()> {
-        let Batch { events: UpTo(events) } = read_json(body)?;
+        let Batch { events: UpTo(events) } = read_json(body, "invalid_body")?;
         let Some((mut kept, _)) = Underway::of(own)?.take_going(run) else {
             return Err(gone(own, run)?);
         };

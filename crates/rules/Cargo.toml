@@ -18,6 +18,7 @@ serde.workspace = true
 # What a text holds is compared with what JavaScript makes of the same text: in the order it is written,
 # and with every number read to the nearest one there is.
 serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
+serde_path_to_error.workspace = true
 thiserror.workspace = true
 url = "2"
 

@@ -33,6 +33,13 @@ impl From<SystemTime> for Time {
     }
 }
 
+impl From<Time> for SystemTime {
+    fn from(at: Time) -> Self {
+        let from_1970 = Duration::from_millis(at.0.unsigned_abs());
+        if at.0 < 0 { UNIX_EPOCH - from_1970 } else { UNIX_EPOCH + from_1970 }
+    }
+}
+
 impl Add<Duration> for Time {
     type Output = Self;
 
@@ -165,6 +172,7 @@ mod tests {
     fn a_moment_of_the_machine_is_before_1970_or_after() {
         let ms = Duration::from_millis(1500);
         assert_eq!((Time::from(UNIX_EPOCH + ms), Time::from(UNIX_EPOCH - ms)), (Time(1500), Time(-1500)));
+        assert_eq!((SystemTime::from(Time(1500)), SystemTime::from(Time(-1500))), (UNIX_EPOCH + ms, UNIX_EPOCH - ms));
         assert_eq!((Time(1500) + ms, Time(1500) - ms, Time(1500) - Duration::MAX), (Time(3000), Time(0), Time(i64::MIN + 1501)));
     }
 

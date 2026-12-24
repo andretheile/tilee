@@ -151,10 +151,16 @@ impl Live {
 
     /// Tells it to everybody who has a page of their own account open.
     pub fn tell_everybody(&self, event: &Event) {
-        let accounts: Vec<Topic> = self.table().hears.keys().filter(|topic| matches!(topic, Topic::Account(_))).cloned().collect();
-        for topic in accounts {
-            self.tell(&topic, event);
+        for account in self.present() {
+            self.tell(&Topic::Account(account), event);
         }
+    }
+
+    /// The accounts that have a page of their own open. Nobody else hears what is told to an account now.
+    #[must_use]
+    pub fn present(&self) -> Vec<Arc<str>> {
+        let account = |topic: &Topic| if let Topic::Account(account) = topic { Some(Arc::clone(account)) } else { None };
+        self.table().hears.keys().filter_map(account).collect()
     }
 
     /// Has a part of the hub hear everything that is told, whether a page is open or not. It is told where the event

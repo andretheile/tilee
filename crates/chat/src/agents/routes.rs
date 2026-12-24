@@ -7,7 +7,6 @@ use axum::extract::{Path, State};
 use axum::response::Json;
 use axum::routing::{get, post, put};
 use serde::Deserialize;
-use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tilee_kit::live::Event;
 use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who};
@@ -98,8 +97,7 @@ struct Stay {
 
 async fn stay(State(chat): State<Chat>, caller: Caller, Path(agent): Path<String>, sent: Sent) -> Answer<Json<Value>> {
     let agent = known(&agent)?;
-    let choices = StaySignedIn::ALL.map(|stay| json!(stay).to_string()).join(", ");
-    let Stay { stay_signed_in } = read(sent, "invalid_access", &format!("staySignedIn is {choices}")).await?;
+    let Stay { stay_signed_in } = sent.refused_as("invalid_access").json(1024).await?;
     let change = move |access: &mut Access, state: Option<Option<bool>>, now| {
         access.stays(stay_signed_in, now);
         // The hub never learns more of one that cannot say whether it is signed in.
@@ -121,10 +119,9 @@ struct Pause {
 
 async fn pause(State(chat): State<Chat>, caller: Caller, Path(agent): Path<String>, sent: Sent) -> Answer<Json<Value>> {
     let agent = known(&agent)?;
-    let wrong = r#"hours is a number of hours, more than 0 and at most 720, or null for "until resumed""#;
-    let Pause { hours } = read(sent, "invalid_pause", wrong).await?;
+    let Pause { hours } = sent.refused_as("invalid_pause").json(1024).await?;
     if hours.is_some_and(|hours| hours <= 0.0 || hours > PAUSE_HOURS) {
-        return Err(Refusal::invalid("invalid_pause", wrong));
+        return Err(Refusal::invalid("invalid_pause", r#"hours is more than 0 and at most 720, or null for "until resumed""#));
     }
     let change = move |access: &mut Access, _, now| {
         let until = hours.map(|hours| now + Duration::from_millis((hours * 3_600_000.0).round() as u64));
@@ -167,10 +164,4 @@ async fn changes(
 
 fn known(agent: &str) -> Answer<Agent> {
     agent.parse().map_err(|_| Refusal::invalid("invalid_agent", names()))
-}
-
-/// Reads a body whose fault has a code of its own.
-async fn read<T: DeserializeOwned>(sent: Sent, code: &str, wrong: &str) -> Answer<T> {
-    let body: Value = sent.json(1024).await?;
-    T::deserialize(body).map_err(|_| Refusal::invalid(code, wrong.to_owned()))
 }

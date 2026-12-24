@@ -370,7 +370,7 @@ impl Boards {
         // As the tile's page has it for the one who writes.
         let data_version = match how.back {
             Some((_, version)) => version,
-            None => [draft.as_ref(), Some(&published)].into_iter().flatten().find_map(|board| Some(board.tiles.get(&tile.name)?.data_version)),
+            None => [draft.as_ref(), Some(&published)].into_iter().flatten().find_map(|board| Some(board.tiles.get(&tile.name)?.manifest.data_version.into())),
         };
         let new = NewContents {
             tile: tile.name.to_string(),
@@ -423,7 +423,7 @@ impl Boards {
         if !draft.has(&tile.name) && !published.has(&tile.name) {
             return Err(unknown_tile(&tile.name));
         }
-        if draft.tiles.get(&tile.name).is_some_and(|tile| tile.kind.reach() == Reach::Owner) {
+        if draft.tiles.get(&tile.name).is_some_and(|tile| tile.manifest.kind.reach() == Reach::Owner) {
             let message = format!("\"{}\" shows what the assistant knows and has no data of its own; nothing is kept for it here", tile.name);
             return Err(Refusal::conflict("no_contents", message));
         }
@@ -437,7 +437,7 @@ impl Boards {
         let (account, is_person) = match &writer.who {
             Who::Push(may) => {
                 may(everyone)?;
-                let shows = published.tiles.get(&tile.name).is_some_and(|tile| tile.kind.has_own_page());
+                let shows = published.tiles.get(&tile.name).is_some_and(|tile| tile.manifest.kind.has_own_page());
                 return if shows { Ok(nobody) } else { Err(not_shared()) };
             }
             Who::Caller(caller) => {
