@@ -60,7 +60,7 @@ impl Areas {
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
         let workbench = Arc::new(Workbench::new(kit, &workspaces, &boards));
         let chat = Chat::new(kit, &workspaces, &boards, &channels, &workbench);
-        let gallery = Gallery::new(env, &tilee_gallery::On { kit, net, channels: &channels, workspaces: &workspaces, boards: &boards, chat: &chat })?;
+        let gallery = Gallery::new(env, &tilee_gallery::On { kit, net, channels: &channels, workspaces: &workspaces, boards: &boards, workbench: &workbench, chat: &chat })?;
         let tiles = Tiles::new(kit, &boards, &scripts);
         // Before the sharing, which looks up on a board what an entry of Today names of others.
         let day = Day::new(kit, &channels, &boards, &workspaces, &chat);

@@ -24,6 +24,7 @@ use tilee_rules::text::{first_units, is_space, units};
 use tokio::task::spawn_blocking;
 
 use super::Library;
+use super::arriving::OnItsWay;
 use super::copies::{Checked, ShownCopy};
 use super::entry::{Reader, Shown};
 use super::offers::Prepared;
@@ -299,13 +300,12 @@ async fn update(State(library): On, caller: Caller, Path(tile): Path<String>, Qu
     Ok(Json(library.update(&reader, &named(&tile)?).await?))
 }
 
-async fn renew(State(library): On, caller: Caller, Path(tile): Path<String>, Query(asked): Query<Asked>, sent: Sent) -> Answer<(StatusCode, Json<Value>)> {
+async fn renew(State(library): On, caller: Caller, Path(tile): Path<String>, Query(asked): Query<Asked>, sent: Sent) -> Answer<(StatusCode, Json<OnItsWay>)> {
     only_a_person(&caller, UPDATES)?;
     let tile = named(&tile)?;
     let yes = sent.json(SMALL).await?;
     let reader = asked.reader(&library, &caller).await?;
-    let trigger = library.renew(&caller, &reader, &tile, yes).await?;
-    Ok((StatusCode::ACCEPTED, Json(json!({ "trigger": trigger }))))
+    Ok((StatusCode::ACCEPTED, Json(library.renew(&caller, &reader, &tile, yes).await?)))
 }
 
 /// What a builder offers its person instead of building something.

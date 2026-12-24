@@ -14,6 +14,7 @@ fn file(path: &str, content: &str) -> File {
 /// A copy of somebody's tile, as a gallery would have it taken.
 fn copy(name: &str) -> Take {
     Take {
+        id: "take-1".into(),
         origin: Origin::Entry { entry: "le_abcdefghijkl".into(), by: Some("Ben".into()), account: Some("ben".into()) },
         version: 1,
         title: "Todo".into(),

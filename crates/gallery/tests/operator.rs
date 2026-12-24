@@ -79,8 +79,9 @@ impl Hub {
         let post = Post::open(&kit, &hub.env, &net).unwrap();
         let (channels, workspaces) = (Channels::open(&kit, &hub.env, &net, &post).unwrap(), Workspaces::new(&kit, &hub.env, &post).unwrap());
         let boards = Boards::new(&kit, &hub.env, &workspaces).unwrap();
-        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &Arc::new(Workbench::new(&kit, &workspaces, &boards)));
-        Gallery::new(&hub.env, &On { kit: &kit, net: &net, channels: &channels, workspaces: &workspaces, boards: &boards, chat: &chat }).unwrap();
+        let workbench = Arc::new(Workbench::new(&kit, &workspaces, &boards));
+        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
+        Gallery::new(&hub.env, &On { kit: &kit, net: &net, channels: &channels, workspaces: &workspaces, boards: &boards, workbench: &workbench, chat: &chat }).unwrap();
         kit.work.settled().await;
         kit.change_all(|all| Ok(all.db().execute_batch(THERE)?)).await.unwrap();
         kit.close().await;

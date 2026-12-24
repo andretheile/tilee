@@ -13,18 +13,21 @@ use serde_json::{Value, json};
 use tilee_boards::{Board, View};
 use tilee_chat::{Came, Playbook};
 use tilee_check::ShownProject;
+use tilee_kit::secrets::random_id;
 use tilee_kit::{Answer, Caller, Refusal};
 use tilee_rules::hash::Sha256;
 use tilee_rules::manifest::TakenFrom;
 use tilee_rules::names::TileName;
 use tilee_rules::taken::{Facts, File, Tile};
+use tilee_workbench::projects::{Standing, standing};
 use tilee_workspaces::{Trigger, Why};
 
+use super::arriving::{Coming, OnItsWay};
 use super::changes::Changes;
 use super::entry::{Reader, Shown};
 use super::on_board::source;
 use super::takes::{Agreed, NotYet, changed, needs_workspace};
-use super::{Instructions, Library, Standing, Whole};
+use super::{Instructions, Library, Whole};
 use crate::ids::Id;
 
 /// What a person says yes to: `TileUpdateRequest` in the page's types.
@@ -148,9 +151,8 @@ impl Library {
         })
     }
 
-    /// Has the workspace write the newest version of what a tile was taken from, as its person agreed to it. Gives the id
-    /// of what it was asked, under which the pages hear how it went.
-    pub async fn renew(self: &Arc<Self>, caller: &Caller, reader: &Reader, tile: &TileName, yes: Yes) -> Answer<String> {
+    /// Has the workspace write the newest version of what a tile was taken from, as its person agreed to it.
+    pub async fn renew(self: &Arc<Self>, caller: &Caller, reader: &Reader, tile: &TileName, yes: Yes) -> Answer<OnItsWay> {
         let next = self.next(reader, tile).await?;
         let follows = match next.is_agreed(&yes, reader) {
             Ok(follows) => follows,
@@ -160,7 +162,10 @@ impl Library {
         let turn = self.begins(caller, &next.whole, false).await?;
         let Next { from, whole, copy, comes, .. } = next;
         let version = whole.entry.facts.version;
-        let trigger = Trigger::new("library-update").with("widget", tile).with("entry", &from.entry).with("version", version).with("base", &yes.base).with("files", copy.files());
+        let id = random_id();
+        let known = Trigger::new("library-update").known_as(&id).for_pages(json!({ "widget": tile, "entry": from.entry }));
+        let trigger = known.clone().with("widget", tile).with("entry", &from.entry).with("version", version).with("base", &yes.base).with("files", copy.files());
+        let trigger = whole.runs().into_iter().fold(trigger, |trigger, project| trigger.with("project", project));
         let trigger = match comes {
             Some(Comes::Asked | Comes::Without { is_own: false }) => {
                 let playbook = whole.instructions().filter(|_| follows == Some(true));
@@ -168,18 +173,22 @@ impl Library {
             }
             _ => trigger,
         };
-        let asked = self.workspaces.ask(&caller.account, trigger.for_pages(json!({ "widget": tile, "entry": from.entry }))).await?;
-        let (id, tile, work) = (asked.id.clone(), tile.clone(), self.kit.work.clone());
-        self.kit.work.stay(async move {
-            if asked.outcome().await.ok
-                && let Some(comes) = comes
-            {
-                let _going = work.going();
-                turn.library().updated(turn.account(), &whole, &tile, comes, follows == Some(true)).await;
-            }
-            drop(turn);
-        });
-        Ok(id)
+        let whole = Arc::new(whole);
+        let coming = Coming { id, whole: &whole, language: reader.language, is_newer: true };
+        let (workspaces, tile, of) = (self.workspaces.clone(), tile.clone(), Arc::clone(&whole));
+        let sends = async move {
+            let asked = workspaces.ask(turn.account(), trigger).await?;
+            Ok(async move {
+                let is_there = asked.outcome().await.ok;
+                if let Some(comes) = comes.filter(|_| is_there) {
+                    let _going = turn.library().kit.work.going();
+                    turn.library().updated(turn.account(), &of, &tile, comes, follows == Some(true)).await;
+                }
+                is_there
+            })
+        };
+        let (workspaces, account) = (self.workspaces.clone(), Arc::clone(&caller.account));
+        self.arrives(caller, coming, sends, move |why| workspaces.gives_up(&account, known, why)).await
     }
 
     /// The newest version for a tile of the reader's, if there is one that they do not have.
@@ -211,10 +220,10 @@ impl Library {
     /// What has to be done in the workspace for the project of a new version.
     async fn sets_up(&self, reader: &Reader, whole: &Whole) -> Answer<Option<SetsUp>> {
         let Some(project) = whole.project.as_ref().map(|project| project.to(reader.language).clone()) else { return Ok(None) };
-        let (projects, shown) = (Arc::clone(&self.projects), project.shown());
+        let shown = project.shown();
         let look = self.kit.look(&reader.account, move |own| {
             let hosts = |project: &tilee_check::Project| project.hosts.iter().map(ToString::to_string).collect::<BTreeSet<_>>();
-            Ok(match projects.standing(own, &project.name)? {
+            Ok(match standing(own, &project.name)? {
                 Standing::Packages { project: there, .. } if there.packages.lock().sha256() == project.packages.lock().sha256() && hosts(&there) == hosts(&project) => None,
                 Standing::Packages { .. } => Some("changed"),
                 Standing::None => Some("added"),

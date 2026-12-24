@@ -13,11 +13,12 @@ use tilee_kit::{Answer, Caller, Refusal};
 use tilee_rules::names::TileName;
 use tilee_rules::say;
 use tilee_rules::taken::{EXAMPLE, File, PLAYBOOK, Tile};
+use tilee_workbench::projects::{Standing, standing};
 
 use super::changes::Changes;
 use super::entry::Reader;
 use super::offers::{Offer, Offers, Prepared};
-use super::{Change, Library, Standing};
+use super::{Change, Library};
 use crate::ids::Id;
 
 /// What a person says yes to when they offer a tile, and which of its versions they were shown.
@@ -145,11 +146,11 @@ impl Library {
 
     /// Reads a copy. Whether the project that it names goes with it is on record with its owner.
     async fn read(&self, account: &str, tile: &TileName, prepared: Prepared) -> Answer<(Copy, Prepared)> {
-        let (tile, projects) = (tile.clone(), Arc::clone(&self.projects));
+        let tile = tile.clone();
         let read = self.kit.look(account, move |own| {
             let mut failed = None;
-            let copy = Copy::read(prepared.files.clone(), &prepared.left, &tile, |name| match projects.standing(own, name) {
-                Ok(Standing::Packages { ready: true, project }) => Ok(Some(project)),
+            let copy = Copy::read(prepared.files.clone(), &prepared.left, &tile, |name| match standing(own, name) {
+                Ok(Standing::Packages { ready: true, project }) => Ok(Some(*project)),
                 Ok(Standing::Packages { ready: false, .. }) => Err(say!("library.problem.project_not_ready", name = &**name)),
                 Ok(Standing::Repository) => Err(say!("library.problem.project_repository", name = &**name)),
                 Ok(Standing::None) => Err(say!("library.problem.project_unknown", name = &**name)),

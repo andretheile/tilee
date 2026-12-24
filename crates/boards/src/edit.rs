@@ -7,6 +7,7 @@ use std::sync::Arc;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use tilee_history::State;
+use tilee_kit::secrets::random_id;
 use tilee_kit::{Answer, Refusal};
 use tilee_rules::board::{Entry, NoBoard, Tile};
 use tilee_rules::names::TileName;
@@ -44,6 +45,8 @@ pub enum Edit {
 /// A copy of a tile from elsewhere. Whoever takes it has judged its files.
 #[derive(Clone, Debug)]
 pub struct Take {
+    /// Under this the pages hear how it went. They may know it before the copy is asked for.
+    pub id: String,
     pub origin: Origin,
     pub version: u32,
     /// What a person knows it as.
@@ -58,6 +61,13 @@ pub struct Take {
     pub besides: Map<String, Value>,
 }
 
+impl Take {
+    /// What the pages know of it.
+    pub(crate) fn known(&self) -> Trigger {
+        Trigger::new("library-take").known_as(&self.id).for_pages(json!({ "entry": self.origin.reference() }))
+    }
+}
+
 impl Edit {
     /// As a workspace is asked for it. `kept` are the names that a new tile is not to have.
     pub(crate) fn trigger(&self, kept: &[String]) -> Answer<Trigger> {
@@ -67,9 +77,8 @@ impl Edit {
             Self::Page(order) => Trigger::new("board-edit").with("page", order.as_ref().map(|order| json!({ "pinned": order }))).for_pages(edit("page")),
             Self::Theme(theme) => Trigger::new("board-edit").with("theme", theme).for_pages(edit("theme")),
             Self::Take(take) => {
-                let entry = take.origin.reference();
-                let trigger = Trigger::new("library-take").with("entry", entry).with("version", take.version).with("title", &take.title).with("name", &take.name);
-                let trigger = trigger.with("avoid", kept).with("files", &take.files).with("place", take.place).for_pages(json!({ "entry": entry }));
+                let trigger = take.known().with("entry", take.origin.reference()).with("version", take.version).with("title", &take.title).with("name", &take.name);
+                let trigger = trigger.with("avoid", kept).with("files", &take.files).with("place", take.place);
                 take.besides.iter().fold(trigger, |trigger, (name, what)| trigger.with(name, what))
             }
             Self::Restore { state, tile: None } => Trigger::new("restore").with("sha", state).for_pages(json!({ "sha": state })),
@@ -81,6 +90,8 @@ impl Edit {
 
 /// A change that the hub is to make itself.
 pub(crate) struct Plan {
+    /// Under this the pages hear how it went.
+    pub id: String,
     pub kind: &'static str,
     /// What it is about, for the pages to know what they hear of.
     pub names: Value,
@@ -122,7 +133,7 @@ pub(crate) struct Brings {
 
 impl Plan {
     fn new(kind: &'static str, names: Value, message: impl Into<String>, does: impl Fn(&mut Texts) -> Result<Vec<Sentence>, NotMade> + Send + Sync + 'static) -> Self {
-        Self { kind, names, message: message.into(), brings: None, does: Box::new(does) }
+        Self { id: random_id(), kind, names, message: message.into(), brings: None, does: Box::new(does) }
     }
 
     /// The first board of an account, which has nothing on it yet.
@@ -157,7 +168,7 @@ impl Plan {
 
     /// `kept`: the tiles whose contents are kept, also those that left. A copy is not to begin with what another held.
     pub fn take(take: Take, texts: &Both<Texts>, kept: &[String]) -> Answer<Self> {
-        let Take { origin, title, name, files, place, .. } = take;
+        let Take { id, origin, title, name, files, place, .. } = take;
         if texts.draft.tiles().len().max(texts.published.tiles().len()) >= TILES {
             return Err(too_large("too_many_widgets", format!("the board already has {TILES} tiles; remove one first")));
         }
@@ -172,7 +183,7 @@ impl Plan {
             let is_placed = !place || texts.place(&tile)?;
             Ok(if is_placed { Vec::new() } else { vec![say!("hubboard.unplaced", title = &*title)] })
         });
-        Ok(Self { brings: Some(brings), ..plan })
+        Ok(Self { id, brings: Some(brings), ..plan })
     }
 
     pub fn remove(tile: TileName, texts: &Both<Texts>) -> Answer<Self> {

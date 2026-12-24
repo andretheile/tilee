@@ -42,6 +42,7 @@ pub struct Hub {
     pub gallery: Gallery,
     pub boards: Boards,
     pub chat: Chat,
+    workspaces: Workspaces,
     log: Arc<Mutex<Vec<String>>>,
     pub router: Router,
     data: Arc<TempDir>,
@@ -111,6 +112,11 @@ impl Hub {
         hub
     }
 
+    /// The same, where packages may take only so long to load.
+    pub async fn with_loads_of(gallery: &Path, packages: Duration) -> Self {
+        Self::first(gallery, &[], HashMap::from([("project-take".into(), packages)])).await
+    }
+
     /// The hub once it was started anew with this gallery. This one ends.
     pub async fn again(self, gallery: &Path) -> Self {
         self.kit.work.settled().await;
@@ -142,9 +148,9 @@ impl Hub {
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let workbench = Arc::new(Workbench::new(&kit, &workspaces, &boards));
         let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
-        let gallery = Gallery::new(&env, &On { kit: &kit, net: &net, channels: &channels, workspaces: &workspaces, boards: &boards, chat: &chat }).unwrap();
+        let gallery = Gallery::new(&env, &On { kit: &kit, net: &net, channels: &channels, workspaces: &workspaces, boards: &boards, workbench: &workbench, chat: &chat }).unwrap();
         let areas = channels.routes().and(workspaces.routes()).and(boards.routes()).and(workbench.routes()).and(chat.routes()).and(gallery.routes());
-        Self { router: areas.and(runs()).serve(&kit), kit, clock, gallery, boards, chat, log, data, key: None }
+        Self { router: areas.and(runs()).serve(&kit), kit, clock, gallery, boards, chat, workspaces, log, data, key: None }
     }
 
     /// Somebody has no workspace any more, so that the hub keeps their board.
@@ -153,11 +159,24 @@ impl Hub {
         self.boards.begin(person).await;
     }
 
+    pub fn is_there(&self, person: &str) -> bool {
+        self.workspaces.is_there(person)
+    }
+
     /// Somebody's workspace is there for as long as this is kept.
     pub async fn runner(&self, person: &str) -> Runner<'_> {
         let answer = self.answers(&format!("bw_{person}"), "GET", "/api/workspace/triggers", Body::empty()).await;
         assert_eq!(answer.status(), 200);
         Runner { hub: self, token: format!("bw_{person}"), answer }
+    }
+
+    /// The same with a workspace that keeps what its scripts run apart from its agents.
+    pub async fn protected_runner(&self, person: &str) -> Runner<'_> {
+        self.sql(&format!("INSERT INTO separate_users (user_id, marked_at) VALUES ('{person}', '2026-01-01T00:00:00.000Z') ON CONFLICT DO NOTHING")).await;
+        let key = json!({ "kty": "EC", "crv": "P-256", "x": "x".repeat(43), "y": "y".repeat(43) });
+        let says = json!({ "secrets": [], "publicKey": key, "protected": true });
+        self.does(&format!("bw_{person}"), "PUT", "/api/workspace/secrets", says).await;
+        self.runner(person).await
     }
 
     /// Something is changed behind the hub's back, as an administrator's command does.
@@ -304,6 +323,20 @@ pub struct Page<'a> {
 }
 
 impl Page<'_> {
+    /// How something went that it waits for under this id.
+    pub async fn hears_of(&mut self, id: &Value) -> Value {
+        loop {
+            let frame = timeout(Duration::from_secs(5), self.answer.body_mut().frame()).await.expect("it hears of it").unwrap().unwrap();
+            let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
+            for data in text.split("\n\n").filter_map(|event| event.strip_prefix("event: trigger\ndata: ")) {
+                let how: Value = serde_json::from_str(data).unwrap();
+                if how["id"] == *id {
+                    return how;
+                }
+            }
+        }
+    }
+
     /// The names of the events that came since it was asked last.
     pub async fn heard(&mut self) -> Vec<String> {
         self.hub.kit.work.settled().await;
@@ -378,11 +411,28 @@ impl OwnIdea {
         fs::create_dir_all(&idea).unwrap();
         let all: [(&str, &str); 4] = [("idea.json", &card.to_string()), ("widget.json", &manifest.to_string()), ("index.html", page), ("example.json", "{ \"runs\": 3 }\n")];
         for (file, text) in all.iter().chain(files) {
-            fs::write(idea.join(file), text).unwrap();
+            let path = idea.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
         }
         let made = Command::new(env!("CARGO_BIN_EXE_tilee-gallery")).arg("index").arg(written.path()).arg("--out").arg(folder.path().join("shared")).output().unwrap();
         assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
         Self(folder)
+    }
+
+    /// The same, where the idea runs the project `sleep`, which is one package at this version.
+    pub fn with_project(version: u32, package: &str) -> Self {
+        let refresh = json!({ "command": "./refresh.py", "every": "1h" });
+        let manifest = json!({ "version": 1, "title": "Runs", "size": { "w": 4, "h": 3 }, "dataVersion": 1, "project": "sleep", "refresh": refresh });
+        let about = json!({ "version": version, "package": "sleep-tool", "hosts": ["api.example.org"], "purpose": { "en": "Reads your sleep.", "de": "Liest deinen Schlaf." } });
+        let lock = format!("sleep-tool=={package} --hash=sha256:{}\n", "a".repeat(64));
+        let files = [
+            ("widget.json", &*manifest.to_string()),
+            ("refresh.py", "#!/usr/bin/env python3\nprint('{}')\n"),
+            ("../../projects/sleep/project.json", &about.to_string()),
+            ("../../projects/sleep/lock.txt", &lock),
+        ];
+        Self::new(version, &files)
     }
 
     pub fn path(&self) -> &Path {

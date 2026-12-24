@@ -130,7 +130,7 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 |---|---|
 | `routes`: the library for the page, for a builder's run and for a workspace that brings a copy of a tile | What is in the list and what is not at this moment, that the list is made once for everybody and made anew when something changed, that a copy is offered only as its owner was shown it, and how often an account may have one looked through |
 | Nothing for a newer version of something taken: a tile on a board says it itself, and so does the list of notices | What a version changes, and whom a change concerns |
-| Nothing for a take or an update: a person asks for both through the routes | That nothing comes on a board that its person did not see as it is now: the version, a stranger's script, the project, what their assistant is to follow. That an idea is judged once more just before, and that an account takes one thing at a time |
+| Nothing for a take or an update: a person asks for both through the routes | That nothing comes on a board that its person did not see as it is now: the version, a stranger's script, the project, what their assistant is to follow. That an idea is judged once more just before, and that an account takes one thing at a time. That the workspace has the project of packages before the tile that runs it, and that a project does not stay without its tile |
 | Nothing for the chat: the gallery fills in what that asks of it | Which ideas are gone, so that no assistant follows their instructions any more, and which tiles others get too |
 | `previewed`: the page at the address of a preview | For whom the address was made, and that it shows nothing once they signed out or there is another version |
 | `visited`: the page of a starter or an idea at the address that visitors without an account get | That only a server where anybody may make an account shows them anything, and that nothing of the people here is among it |
@@ -197,6 +197,7 @@ What it does by itself: it keeps a vector for every published tile and everythin
 |---|---|
 | `ask`: has a workspace do something, and hears how it went; `ask_for`: a question with an answer of its own form | Which connection it is, that a runner connects anew in the middle of it, how long an answer may take, and what a runner may say |
 | `Trigger`: what is asked, of a kind that the asking area knows | That nothing a trigger carries is kept |
+| `Trigger::known_as`, `gives_up`: the page is told of something before the workspace is asked, or though it never is | That the page hears how it went under the same id in any case |
 | `is_there`, `can`, `status`; `takes_what_waits`: whether what waits for a workspace is done some time | What is remembered of a workspace, and since when |
 | `keeps_awake`: an area says what an account needs its workspace for, now or soon | Whether a workspace sleeps, and when it is stopped or started for that. No area is asked by its name |
 | `Trigger::wakes`, `wake`, `page`: something needs a workspace that may sleep | That it wakes, who else waits for it, a stop that is taken back, another one that makes room for it on a full machine, and who hears that it did not wake |

@@ -3,6 +3,7 @@
 //!
 //! A person offers a copy of one of their tiles, which their builder prepared and the hub looked through ([`copies`]).
 
+mod arriving;
 mod changes;
 mod copies;
 mod entry;
@@ -29,7 +30,7 @@ use tilee_check::gallery::Worded;
 use tilee_kit::limits::{Rate, Wait};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Account, Answer, Deleted, Everyone, Kit, Refusal, Suspended};
+use tilee_kit::{Answer, Deleted, Everyone, Kit, Refusal, Suspended};
 use tilee_meaning::Meaning;
 use tilee_rules::Language;
 use tilee_rules::clock::Zone;
@@ -37,6 +38,7 @@ use tilee_rules::hash::sha256;
 use tilee_rules::names::TileName;
 use tilee_rules::projects;
 use tilee_rules::taken::{EXAMPLE, File, PLAYBOOK, Tile, is_file};
+use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 
 use crate::On;
@@ -67,7 +69,7 @@ pub struct Library {
     workspaces: Workspaces,
     boards: Boards,
     chat: Chat,
-    projects: Arc<dyn Projects>,
+    workbench: Arc<Workbench>,
     stock: Arc<Stock>,
     /// None where the hub has no service that knows what a text means.
     meaning: Option<Meaning>,
@@ -78,26 +80,6 @@ pub struct Library {
     takes: Takes,
     /// None where nobody can make an account by themself.
     visitors: Option<Visitors>,
-}
-
-/// What the workspaces' area knows of the projects of an account.
-pub trait Projects: Send + Sync + 'static {
-    fn standing(&self, own: &Account<'_>, name: &projects::Name) -> Answer<Standing>;
-
-    /// Whether what a project runs is kept apart from the account's agents, which a tile from elsewhere needs.
-    fn is_protected(&self, own: &Account<'_>) -> Answer<bool>;
-}
-
-/// How a project of an account stands.
-#[expect(dead_code, reason = "the projects of the workspaces' area come after this")]
-pub enum Standing {
-    None,
-    /// It is a repository, which goes nowhere.
-    Repository,
-    Packages {
-        ready: bool,
-        project: tilee_check::Project,
-    },
 }
 
 /// What changed in the library.
@@ -170,8 +152,8 @@ impl Whole {
 
 impl Library {
     /// Whether visitors see it is for `REGISTRATION` to say, and whether it is searched by meaning for `EMBED_URL`.
-    pub fn new(env: &Env, on: &On<'_>, projects: Arc<dyn Projects>, sources: Sources, proposals: Option<Arc<Proposals>>) -> Result<Arc<Self>, Wrong> {
-        let On { kit, net, channels, workspaces, boards, chat } = on;
+    pub fn new(env: &Env, on: &On<'_>, sources: Sources, proposals: Option<Arc<Proposals>>) -> Result<Arc<Self>, Wrong> {
+        let On { kit, net, channels, workspaces, boards, workbench, chat } = on;
         let stock = Arc::new(Stock::new(kit, sources));
         let meaning = Meaning::new(env, tilee_meaning::On { kit, net, boards }, Texts(Arc::clone(&stock)))?;
         let library = Arc::new(Self {
@@ -179,7 +161,7 @@ impl Library {
             workspaces: Workspaces::clone(workspaces),
             boards: Boards::clone(boards),
             chat: Chat::clone(chat),
-            projects,
+            workbench: Arc::clone(workbench),
             stock,
             meaning,
             proposals,
@@ -212,6 +194,7 @@ impl Library {
                 Stands::Gone => Idea::Gone,
             })
         });
+        workbench.projects().offered_by(|everyone, entry| Ok(Offers::of(everyone).offer(entry)?.map(|offer| offer.owner)));
         chat.asks_offered(|everyone, account, tile| Ok(Offers::of(everyone).is_offered(account, tile)?));
         let chat = Chat::clone(chat);
         kit.on(move |_: &IdeasChanged| {

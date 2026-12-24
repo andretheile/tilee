@@ -20,10 +20,10 @@ use tilee_boards::Boards;
 use tilee_channels::Channels;
 use tilee_chat::Chat;
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Account, Answer, Kit, Routes};
+use tilee_kit::{Answer, Kit, Routes};
 use tilee_net::Net;
 use tilee_rules::names::TileName;
-use tilee_rules::projects;
+use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 
 pub use commands::commands;
@@ -34,7 +34,7 @@ pub use starters::{Idea, IdeaWords, Starter, Starters};
 pub use takedowns::{Down, Subject, Was, lift, take_down};
 
 use followed::Followed;
-use library::{Library, Projects, Sources, Standing};
+use library::{Library, Sources};
 use proposals::Proposals;
 
 /// The gallery of one hub. A copy of it is the same one.
@@ -51,20 +51,8 @@ pub struct On<'a> {
     pub channels: &'a Channels,
     pub workspaces: &'a Workspaces,
     pub boards: &'a Boards,
+    pub workbench: &'a Arc<Workbench>,
     pub chat: &'a Chat,
-}
-
-/// The projects of an account, until the workspaces' area says how they stand.
-struct NoProjects;
-
-impl Projects for NoProjects {
-    fn standing(&self, _: &Account<'_>, _: &projects::Name) -> Answer<Standing> {
-        Ok(Standing::None)
-    }
-
-    fn is_protected(&self, _: &Account<'_>) -> Answer<bool> {
-        Ok(false)
-    }
 }
 
 impl Gallery {
@@ -81,9 +69,7 @@ impl Gallery {
             return Ok(Self { library: None });
         }
         let sources = Sources { starters: Arc::new(starters), followed: followed.into(), product: kit.settings.name.as_str().into() };
-        let projects = Arc::new(NoProjects);
-        let proposals = Proposals::new(env, on, Arc::clone(&projects) as _)?;
-        let library = Library::new(env, on, projects, sources.clone(), proposals)?;
+        let library = Library::new(env, on, sources.clone(), Proposals::new(env, on)?)?;
         takedowns::begin(kit, &sources.starters);
         followed::begin(kit, Net::clone(net), &sources.followed, folder.join("shared"));
         Ok(Self { library: Some(library) })

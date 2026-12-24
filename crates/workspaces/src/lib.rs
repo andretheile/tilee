@@ -48,11 +48,12 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tilee_kit::limits::Rate;
-use tilee_kit::live::Stream;
+use tilee_kit::live::{Stream, Topic};
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, By, Caller, Everyone, Kit, Refusal, Routes, Sent, Time, Token, Who, secrets};
 use tilee_mail::Post;
 use tilee_rules::abilities::{Abilities, Ability};
+use tilee_rules::said::Sentence;
 use tilee_storage::{Back, Profile, WorkspaceMode};
 
 use jobs::Jobs;
@@ -253,6 +254,13 @@ impl Workspaces {
     pub async fn ask(&self, account: &str, trigger: Trigger) -> Answer<Asked> {
         self.awake_for(account, &trigger).await;
         self.lines.ask(account, trigger).ok_or_else(Refusal::workspace_offline)
+    }
+
+    /// What the account's pages [know](Trigger::known_as) and wait for is not asked after all, as what comes before it did
+    /// not go well. They hear why, as if the workspace had said it.
+    pub fn gives_up(&self, account: &Arc<str>, trigger: Trigger, why: Sentence) {
+        let Trigger { kind, known_as: Some(id), pages: Some(names), .. } = trigger else { return };
+        self.kit.live.tell(&Topic::Account(Arc::clone(account)), &Outcome::without(why).event(&id, kind, names));
     }
 
     /// Asks the workspace something that it answers in a form of its own, `T`, which is what the kind of trigger says. An

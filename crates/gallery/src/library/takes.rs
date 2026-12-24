@@ -10,13 +10,15 @@ use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use axum::Json;
 use axum::http::StatusCode;
-use axum::response::Response;
+use axum::response::{IntoResponse as _, Response};
 use serde::Deserialize;
 use serde_json::{Map, json};
 use tilee_boards::origins::Origin;
-use tilee_boards::{Edit, Take};
+use tilee_boards::{Changed, Edit, Take};
 use tilee_chat::Came;
+use tilee_kit::secrets::random_id;
 use tilee_kit::{Answer, Caller, Refusal};
 use tilee_rules::hash::Sha256;
 use tilee_rules::manifest::TakenFrom;
@@ -24,6 +26,7 @@ use tilee_rules::names::TileName;
 use tilee_rules::taken::Tile;
 use tilee_workspaces::Why;
 
+use super::arriving::Coming;
 use super::entry::{Of, Reader};
 use super::offers::Offers;
 use super::{Library, Sources, Whole};
@@ -92,6 +95,14 @@ impl Turn {
 
     pub fn account(&self) -> &Arc<str> {
         &self.account
+    }
+
+    /// Waits until the copy is on the board, and notes it: whether it is.
+    async fn brings(self, changed: Changed, whole: Arc<Whole>, follows: Option<bool>) -> bool {
+        let Some(tile) = changed.tile().await else { return false };
+        let _going = self.library.kit.work.going();
+        self.library.arrived(&self.account, &whole, &tile, follows).await;
+        true
     }
 }
 
@@ -219,7 +230,10 @@ impl Library {
         if follows == Some(true) {
             besides.insert("playbook".to_owned(), json!(whole.instructions()));
         }
+        besides.extend(whole.runs().map(|project| ("project".to_owned(), project)));
+        let id = random_id();
         let take = Take {
+            id: id.clone(),
             origin: whole.origin(&self.stock.sources),
             version,
             title: whole.entry.facts.words.to(reader.language).title.clone(),
@@ -228,28 +242,24 @@ impl Library {
             place,
             besides,
         };
-        let changed = self.boards.change(caller, Edit::Take(take)).await?;
-        let answer = changed.answer();
-        let work = self.kit.work.clone();
-        let noted = async move {
-            if let Some(tile) = changed.tile().await {
-                let _going = work.going();
-                turn.library.arrived(&turn.account, &whole, &tile, follows).await;
-            }
-            drop(turn);
-        };
         if is_on_hub {
-            noted.await
-        } else {
-            self.kit.work.stay(noted)
+            let changed = self.boards.change(caller, Edit::Take(take)).await?;
+            let answer = changed.answer();
+            turn.brings(changed, Arc::new(whole), follows).await;
+            return Ok(answer);
         }
-        Ok(answer)
+        let whole = Arc::new(whole);
+        let coming = Coming { id, whole: &whole, language: reader.language, is_newer: false };
+        let (boards, by, asked, of) = (self.boards.clone(), caller.clone(), take.clone(), Arc::clone(&whole));
+        let sends = async move { boards.change(&by, Edit::Take(asked)).await.map(|changed| turn.brings(changed, of, follows)) };
+        let (boards, account) = (self.boards.clone(), Arc::clone(&caller.account));
+        let on_its_way = self.arrives(caller, coming, sends, move |why| boards.gives_up(&account, &take, why)).await?;
+        Ok((StatusCode::ACCEPTED, Json(on_its_way)).into_response())
     }
 
     /// Refuses a project for a workspace in which it would run as the person's agents do.
     pub(super) async fn may_set_up(&self, account: &str, sets_up: bool) -> Answer<()> {
-        let projects = Arc::clone(&self.projects);
-        if sets_up && !self.kit.look(account, move |own| projects.is_protected(own)).await? {
+        if sets_up && !self.workbench.is_protected(account).await? {
             return Err(Refusal::conflict(
                 "not_protected",
                 "this tile runs a project, which needs a workspace with separate users; it needs an update by your administrator first",

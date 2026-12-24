@@ -28,11 +28,12 @@ use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Caller, Kit, Refusal, aside};
 use tilee_net::{Pull, Repository};
 use tilee_rules::names::TileName;
+use tilee_workbench::projects::{Standing, standing};
 use tokio::sync::{Mutex, oneshot};
 
 use crate::On;
 use crate::followed::Kept;
-use crate::library::{Offer, Offers, Projects, Standing, too_often};
+use crate::library::{Offer, Offers, too_often};
 use folder::{Beside, Folder, ProjectFolder, Typed};
 use stored::{Offered, Proposal, State, Stored};
 
@@ -47,7 +48,6 @@ const FOLDERS_AN_HOUR: usize = 20;
 pub struct Proposals {
     kit: Arc<Kit>,
     repository: Repository,
-    projects: Arc<dyn Projects>,
     made: Rate<Arc<str>>,
     /// Held while the gallery is asked how things stand.
     asking: Mutex<()>,
@@ -55,10 +55,10 @@ pub struct Proposals {
 
 impl Proposals {
     /// None when the operator did not set the app up.
-    pub fn new(env: &Env, on: &On<'_>, projects: Arc<dyn Projects>) -> Result<Option<Arc<Self>>, Wrong> {
+    pub fn new(env: &Env, on: &On<'_>) -> Result<Option<Arc<Self>>, Wrong> {
         let Some(repository) = settings::open(env, on.net)? else { return Ok(None) };
         let made = Rate::new(FOLDERS_AN_HOUR, Duration::from_hours(1)).forgetting();
-        let proposals = Arc::new(Self { kit: Arc::clone(on.kit), repository, projects, made, asking: Mutex::default() });
+        let proposals = Arc::new(Self { kit: Arc::clone(on.kit), repository, made, asking: Mutex::default() });
         notices::begin(&proposals, on);
         proposals.ask();
         Ok(Some(proposals))
@@ -116,9 +116,9 @@ impl Proposals {
     /// which has to be what the tile was offered with.
     async fn beside(&self, offer: &Offer) -> Answer<Option<Beside>> {
         let Some(offered) = &offer.project else { return Ok(None) };
-        let (name, projects) = (offered.name.clone(), Arc::clone(&self.projects));
+        let name = offered.name.clone();
         let refused = |why: String| Err(Refusal::conflict("not_shareable", why));
-        let Standing::Packages { ready: true, project: ours } = self.kit.look(&offer.account, move |own| projects.standing(own, &name)).await? else {
+        let Standing::Packages { ready: true, project: ours } = self.kit.look(&offer.account, move |own| standing(own, &name)).await? else {
             let why = "which is not a ready project of packages of your workspace now; only such a project can be shared with it";
             return refused(format!("this tile runs the project {}, {why}", offered.name));
         };
@@ -128,7 +128,7 @@ impl Proposals {
         }
         let name = ours.name.clone();
         let theirs = self.kit.look_at_all(move |everyone| Ok(Kept::of(everyone).project_of_product(&name)?)).await?;
-        Ok(Some(Beside::new(ours, offered, theirs)))
+        Ok(Some(Beside::new(*ours, offered, theirs)))
     }
 
     /// Makes the folder that the gallery would get of an offer, which is as it has to be there.

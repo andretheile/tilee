@@ -6,6 +6,7 @@ mod hub;
 mod list;
 mod on_board;
 mod previews;
+mod projects;
 mod proposals;
 mod search;
 mod takes;
