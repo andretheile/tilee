@@ -178,6 +178,16 @@ mod tests {
     }
 
     #[test]
+    fn a_moment_is_written_with_its_distance_from_utc() {
+        for text in ["2026-12-24T17:00:00Z", "2026-12-24T17:00Z", "2026-12-24T18:00:00+01:00", "2026-12-24T12:00:00.000-0500"] {
+            assert_eq!(moment(text), Some(at("2026-12-24T17:00:00Z")), "{text}");
+        }
+        for none in ["", "2026-12-24", "2026-12-24T17:00:00", "2026-12-24 17:00Z", "2026-02-30T17:00:00Z", "2026-12-24T17:00Z[UTC]", "2026-12-24T25:00Z", "+002026-12-24T17:00Z"] {
+            assert_eq!(moment(none), None, "{none}");
+        }
+    }
+
+    #[test]
     fn a_time_on_the_wall_is_a_moment() {
         for (wall, name, moment) in [
             (date(2026, 11, 25).at(7, 0, 0, 0), "Europe/Berlin", "2026-11-25T06:00:00Z"),

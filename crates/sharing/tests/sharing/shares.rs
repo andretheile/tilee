@@ -5,9 +5,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tilee_kit::live::Topic;
 use tilee_kit::secrets;
-use tilee_sharing::{Published, Tile};
 
-use crate::hub::Hub;
+use crate::hub::{Hub, page};
 
 const NOTHING: Value = Value::Null;
 
@@ -244,14 +243,13 @@ async fn a_tile_that_left_the_board_is_shared_with_nobody() {
     let link = hub.does("anna", "POST", "/api/shares/todo/public-link", NOTHING).await["url"].as_str().unwrap().to_owned();
     hub.opens("link", Topic::Link(secrets::hash(link.rsplit('/').next().unwrap()).into()));
     hub.told();
-    // Nothing else is shared than before, and the next change finds that the tile is gone.
-    hub.publishes("anna", [("plan", Tile::default())]);
-    hub.does("anna", "PUT", "/api/shares/plan/people/carl", json!({ "access": "view" })).await;
-    assert_eq!(hub.told(), ["anna: shares", "ben: notices", "ben: shared", "carl: notices", "carl: shared", "link: over", "page: page"]);
+    hub.publishes("anna", [("plan", page("PLAN"))]).await;
+    let board = "anna: board {\"view\":\"published\"}";
+    assert_eq!(hub.told(), [board, "anna: shares", "ben: notices", "ben: shared", "link: over", "page: page"]);
     let log = hub.does("anna", "GET", "/api/shares/log", NOTHING).await;
     assert_eq!((&log[0]["changeSaid"]["code"], &log[0]["widget"]), (&json!("share.unpublished"), &json!("todo")));
     // A later tile of that name begins with nobody.
-    hub.publishes("anna", [("plan", Tile::default()), ("todo", Tile::default())]);
+    hub.publishes("anna", [("plan", page("PLAN")), ("todo", page("TODO"))]).await;
     assert!(hub.does("anna", "GET", "/api/shares", NOTHING).await["widgets"]["todo"].is_null());
 }
 
@@ -319,25 +317,16 @@ async fn a_person_looks_from_when_others_may_change_a_tile() {
 }
 
 #[tokio::test]
-async fn a_tile_that_leaves_the_board_while_it_is_shared_is_shared_with_nobody() {
-    let hub = Hub::new().await;
-    let without_it = Published { is_there: true, tiles: [("plan".to_owned(), Tile::default())].into() };
-    // Whoever listens is told of both.
-    hub.closes_all_pages();
-    *hub.others.meanwhile.lock().unwrap() = Some(("anna", without_it.into()));
-    let shared = hub.does("anna", "PUT", "/api/shares/todo/people/ben", json!({ "access": "view" })).await;
-    assert_eq!(shared, json!({ "lists": [], "instance": false, "public": null, "page": false }));
-    assert_eq!(hub.does("ben", "GET", "/api/lists", NOTHING).await["memberOf"], json!([]));
-}
-
-#[tokio::test]
-async fn a_board_that_is_not_there_ends_nothing() {
-    let hub = Hub::new().await;
+async fn a_board_that_was_never_sent_ends_nothing() {
+    let hub = Hub::empty().await;
     let family = hub.list("Family", &["ben"]).await;
-    hub.does("anna", "PUT", "/api/shares/todo", with(&[&family], json!(false))).await;
-    hub.has_no_board("anna");
+    let shares = "SELECT COUNT(*) FROM person_shares";
+    hub.sql("INSERT INTO person_shares (owner_id, widget, person_id, access, shared_at) VALUES ('anna', 'todo', 'ben', 'view', '')").await;
     hub.does("anna", "PUT", &format!("/api/lists/{family}/members/carl"), NOTHING).await;
-    assert_eq!(hub.does("anna", "GET", "/api/shares", NOTHING).await["widgets"]["todo"]["lists"][0]["name"], "Family");
+    assert_eq!(hub.count(shares).await, 1);
+    // The first board says what there is.
+    hub.publishes("anna", [("plan", page("PLAN"))]).await;
+    assert_eq!(hub.count(shares).await, 0);
 }
 
 #[tokio::test]
@@ -349,8 +338,8 @@ async fn the_monitoring_is_told_that_something_is_shared_and_never_what() {
     // What somebody may do with it is another right, and no other share.
     hub.does("anna", "PUT", "/api/shares/todo/people/ben", json!({ "access": "view" })).await;
     hub.does("anna", "POST", "/api/shares/todo/public-link", NOTHING).await;
-    hub.publishes("anna", []);
     hub.does("anna", "DELETE", &format!("/api/lists/{family}"), NOTHING).await;
+    hub.publishes("anna", []).await;
     assert_eq!(
         hub.happened(),
         ["tile.shared list", "tile.shared everyone", "tile.shared page", "tile.shared person", "tile.shared link", "tile.unshared list", "tile.unshared all"]

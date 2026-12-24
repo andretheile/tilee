@@ -16,14 +16,16 @@ fn found(hub: &Hub, address: &str) -> Option<Address> {
 #[tokio::test]
 async fn an_address_says_what_it_is_of_and_for_whom_while_it_holds() {
     let hub = Hub::with_people().await;
-    let todo = || tile("anna", "todo");
+    // So long that no key holds them by chance.
+    let (owner, other) = ("anna-of-the-long-name", "ben-of-the-long-name");
+    let todo = || tile(owner, "todo");
     let lists = vec!["l".repeat(16); 40];
     let all = [
         Address::Own { tile: todo(), view: View::Draft },
         Address::Own { tile: todo(), view: View::Published },
-        Address::Shared { tile: todo(), viewer: "ben".into() },
+        Address::Shared { tile: todo(), viewer: other.into() },
         Address::OnPage { tile: todo(), visitor: Visitor::Anonymous },
-        Address::OnPage { tile: todo(), visitor: Visitor::User { id: "ben".into() } },
+        Address::OnPage { tile: todo(), visitor: Visitor::User { id: other.into() } },
         Address::OnPage { tile: todo(), visitor: Visitor::StandIn { lists: Vec::new() } },
         Address::OnPage { tile: todo(), visitor: Visitor::StandIn { lists } },
         Address::Linked { link: "abc".into() },
@@ -34,9 +36,9 @@ async fn an_address_says_what_it_is_of_and_for_whom_while_it_holds() {
         // The page's own fields come after.
         assert_eq!(found(&hub, &if address.contains('?') { format!("{address}&locale=de") } else { address.clone() }).as_ref(), Some(of));
     }
-    assert!(addresses[0].starts_with("http://localhost:4401/w/anna/todo/?v=draft&t="));
+    assert!(addresses[0].starts_with("http://localhost:4401/w/anna-of-the-long-name/todo/?v=draft&t="));
     // A tile that reads its own address learns nobody's name.
-    assert!(addresses[2..].iter().all(|address| !address.contains("anna") && !address.contains("ben")));
+    assert!(addresses[2..].iter().all(|address| !address.contains(owner) && !address.contains(other)));
     hub.clock.set(Some(hub.clock.now() + Duration::from_hours(14)));
     assert!(addresses.iter().all(|address| found(&hub, address).is_none()));
 }
