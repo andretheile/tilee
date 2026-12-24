@@ -5,15 +5,16 @@ use std::sync::{Arc, Mutex};
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
+use axum::extract::State;
 use axum::http::request::Builder;
-use axum::http::{Request, StatusCode, header};
+use axum::http::{HeaderValue, Request, StatusCode, header};
 use axum::response::Response;
 use axum::routing::{delete, get, put};
 use serde::{Deserialize, Serialize};
 use tempfile::TempDir;
 use tilee_kit::clients::Client;
 use tilee_kit::settings::Env;
-use tilee_kit::{Answer, By, Caller, Clock, Inside, Kit, Log, Record, Refusal, Routes, Run, RunKind, Sent, Token, Tuning, Who, secrets};
+use tilee_kit::{Answer, Asks, By, Caller, Clock, Confirmed, Inside, Kit, Log, Password, Place, Record, Refusal, Routes, Run, RunKind, Sent, Token, Tuning, Who, secrets};
 use tower_service::Service as _;
 
 const PAGE: &str = "https://tilee.example";
@@ -320,4 +321,43 @@ async fn a_change_is_made_only_with_the_right_to_it() {
     let wishes = kit.look("anna", |own| Ok(own.all::<Wish>()?)).await.unwrap();
     assert_eq!(wishes.iter().map(Record::id).collect::<Vec<_>>(), ["tea"]);
     kit.close().await;
+}
+
+#[derive(Deserialize)]
+struct Door {
+    #[serde(default)]
+    password: Password,
+}
+
+async fn open(State(kit): State<Arc<Kit>>, asks: Asks, sent: Sent) -> Answer<(Confirmed, &'static str)> {
+    let door: Door = sent.json(100).await?;
+    Ok((kit.confirm(asks, door.password, Place::Connectors).await?, "open"))
+}
+
+#[tokio::test]
+async fn a_person_shows_that_it_is_them() {
+    let routes = |hub: &Hub| Routes::new().at("/api/door", Who::PERSON, put(open).with_state(Arc::clone(&hub.kit))).serve(&hub.kit);
+    let mut hub = hub("server").with_anna().await;
+    hub.router = routes(&hub);
+    let opens = |body: &str| as_anna("PUT", "/api/door").header(header::ORIGIN, PAGE).body(Body::from(body.to_owned())).unwrap();
+    assert_eq!(hub.router.clone().call(opens(r#"{"password":"right"}"#)).await.unwrap().status(), StatusCode::INTERNAL_SERVER_ERROR);
+
+    hub.kit.confirms_with(|asks: Asks, password: Password, place| async move {
+        assert_eq!((asks.caller.person().map(AsRef::as_ref), place), (Some("anna"), Place::Connectors));
+        match password.as_str() {
+            Some("right") => Ok(Confirmed::with(HeaderValue::from_static("used=; Max-Age=0"))),
+            Some(_) => Err(Refusal::unknown("bad_credentials", "the password is wrong")),
+            None => Err(Refusal::invalid("password_required", "enter your current password to continue")),
+        }
+    });
+    for (body, status) in [(r#"{"password":"right"}"#, 200), (r#"{"password":"wrong"}"#, 401), (r#"{"password":""}"#, 400), (r#"{"password":7}"#, 400), ("{}", 400)] {
+        let response = hub.router.clone().call(opens(body)).await.unwrap();
+        assert_eq!(response.status().as_u16(), status, "{body}");
+        assert_eq!(response.headers().contains_key(header::SET_COOKIE), status == 200, "{body}");
+    }
+
+    let mut alone = self::hub("local");
+    alone.router = routes(&alone);
+    let request = request("PUT", "/api/door").body(Body::from("{}")).unwrap();
+    assert_eq!(alone.router.clone().call(request).await.unwrap().status(), StatusCode::NOT_FOUND);
 }
