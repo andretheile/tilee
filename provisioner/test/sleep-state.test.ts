@@ -12,7 +12,7 @@ import type { ContainerInfo } from '../src/docker.ts';
 import type { Provisioner } from '../src/provisioner.ts';
 import { parseState, type State } from '../src/state.ts';
 import { cleanupTmp, sleep, until, world, type World } from './helpers.ts';
-import { newJobId, newWorkspaceToken } from './stand-in-hub.ts';
+import { newJobId, newWorkspaceToken } from '../../e2e/scripts/support/stand-in-hub.ts';
 
 let worlds: World[] = [];
 afterEach(async (ctx) => {

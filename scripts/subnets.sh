@@ -1,5 +1,5 @@
 # The arithmetic of the workspaces' subnets, as a unit of its own:
-# scripts/lib.sh sources it, and provisioner/test/subnets.test.ts tests it alone. Not meant to be run
+# scripts/lib.sh sources it, and e2e/scripts/subnets.test.ts tests it alone. Not meant to be run
 # on its own.
 #
 # Every function here is pure: it reads its arguments and standard input, prints to standard output,

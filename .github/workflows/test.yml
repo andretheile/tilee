@@ -119,9 +119,10 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       # gallery:test drives the starters in Chromium.
       - run: pnpm exec playwright install --with-deps chromium
-      # One of the provisioner's tests runs a real hub, with its parts written in Rust.
+      # Some of the provisioner's and of the scripts' tests run a real hub, with its parts written in Rust.
       - run: rustup toolchain install
       - run: pnpm provisioner:test
+      - run: pnpm scripts:test
       - run: pnpm deploy:test
       # The runner image has shellcheck.
       - run: shellcheck tools/deploy/deploy
