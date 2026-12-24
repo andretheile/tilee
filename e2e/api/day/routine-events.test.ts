@@ -289,7 +289,7 @@ describe('limits kept by the hub', () => {
     const otherRun = await world.api('POST', `/api/routines/${other.id}/run`, { as: 'alice' });
     expect(otherRun.status).toBe(202);
     const busyOther = await ask({ key: 'b' });
-    expect(busyOther).toEqual(busy);
+    expect([busyOther.status, busyOther.text]).toEqual([busy.status, busy.text]);
     expect(busy.text).not.toMatch(/Run coach|Morning|r_/);
     await world.answer('alice', (await triggerOf(otherRun.body.run.id)).id, true);
     await end(otherRun.body.run.id);

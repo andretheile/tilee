@@ -5,9 +5,8 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 const template = path.join(repoRoot, 'workspace-template');
 const target = path.resolve(process.env.WORKSPACE_DIR || path.join(repoRoot, 'dev-workspace'));
 const port = process.env.PORT || '4400';

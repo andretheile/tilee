@@ -378,14 +378,14 @@ human_bytes() {
 # through the provisioner, and the hub answers only what is about the workspaces it had made here
 # (hub/src/machine-admin.ts).
 hub_admin() {
-  local cli=(docker exec "$HUB_CONTAINER" node hub/dist/admin.js)
+  local cli=(docker exec "$HUB_CONTAINER" tilee-hub admin)
   if hub_is_elsewhere; then cli=(docker exec "$PROVISIONER_CONTAINER" board-provisioner hub-admin); fi
   if [[ "$PUTTING_BACK" == 1 ]]; then steady "${cli[@]}" "$@" </dev/null; else "${cli[@]}" "$@"; fi
 }
 
 # The command a person types here for what hub_admin does with these words.
 hub_admin_by_hand() {
-  if hub_is_elsewhere; then echo "docker exec $PROVISIONER_CONTAINER board-provisioner hub-admin $*"; else echo "docker exec $HUB_CONTAINER node hub/dist/admin.js $*"; fi
+  if hub_is_elsewhere; then echo "docker exec $PROVISIONER_CONTAINER board-provisioner hub-admin $*"; else echo "docker exec $HUB_CONTAINER tilee-hub admin $*"; fi
 }
 
 # Whether a workspace's database volume holds a database.

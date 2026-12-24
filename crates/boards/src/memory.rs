@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
+use tilee_kit::numbers::{Count, Numbers};
 use tilee_views::View;
 
 use crate::board::Board;
@@ -27,6 +28,8 @@ struct Inner {
     kept: HashMap<Key, (u64, Arc<Board>)>,
     order: BTreeMap<u64, Key>,
     asked: u64,
+    /// How often one had to go for others.
+    gone: Count,
 }
 
 /// What something takes in memory, counted until it is let go.
@@ -62,8 +65,16 @@ impl Page {
 const BESIDES: usize = 1024;
 
 impl Memory {
-    pub fn new(most: usize) -> Self {
-        Self(Arc::new(Mutex::new(Inner { most, held: Arc::default(), pages: HashMap::new(), boards: HashMap::new(), kept: HashMap::new(), order: BTreeMap::new(), asked: 0 })))
+    pub fn new(most: usize, numbers: &Numbers) -> Self {
+        let held = Arc::new(AtomicUsize::new(0));
+        let gone = numbers.count("tilee_snapshot_cache_evictions_total", "Total snapshot cache LRU evictions.");
+        let inner = Inner { most, held: Arc::clone(&held), pages: HashMap::new(), boards: HashMap::new(), kept: HashMap::new(), order: BTreeMap::new(), asked: 0, gone };
+        let this = Self(Arc::new(Mutex::new(inner)));
+        numbers.level("tilee_snapshot_cache_entries", "Loaded user snapshot views currently held in the in-memory cache.", &this.0, |inner| {
+            inner.lock().unwrap_or_else(PoisonError::into_inner).kept.len() as f64
+        });
+        numbers.level("tilee_snapshot_cache_bytes", "Estimated memory bytes held by the snapshot cache.", &held, |held| held.load(Ordering::Relaxed) as f64);
+        this
     }
 
     pub fn weigh(&self, bytes: usize) -> Weight {
@@ -96,6 +107,7 @@ impl Memory {
         while inner.held.load(Ordering::Relaxed) > inner.most && inner.order.len() > 1 {
             let Some((_, oldest)) = inner.order.pop_first() else { break };
             inner.kept.remove(&oldest);
+            inner.gone.up();
         }
         // What nobody has any more leaves its name behind.
         if inner.boards.len() > 2 * inner.kept.len() + 100 {
@@ -141,6 +153,7 @@ impl Inner {
 #[cfg(test)]
 mod tests {
     use tilee_disk::sha256;
+    use tilee_kit::numbers::Value;
     use tilee_rules::names::TileName;
     use tilee_rules::snapshot::{Path, TileFile};
 
@@ -168,7 +181,8 @@ mod tests {
         const BOARD: usize = BESIDES + DESCRIBED.len();
         const PAGE: usize = BESIDES + 2000;
         // Room for four boards and two pages.
-        let memory = Memory::new(4 * BOARD + 2 * PAGE);
+        let numbers = Numbers::default();
+        let memory = Memory::new(4 * BOARD + 2 * PAGE, &numbers);
         let held = || memory.inner().held.load(Ordering::Relaxed);
         for account in ["a", "b", "c"] {
             board(&memory, account, "xy");
@@ -180,6 +194,8 @@ mod tests {
         // The third page is one too many: the boards go that nobody asked for since.
         let there: Vec<_> = ["a", "b", "c", "d", "e"].into_iter().filter(|account| memory.get(&((*account).into(), View::Draft)).is_some()).collect();
         assert_eq!(there, ["d", "e"]);
+        let told: Vec<_> = numbers.read().into_iter().map(|reading| reading.values[0].1).collect();
+        assert_eq!(told, [Value::Count(3), Value::Level(2.0), Value::Level(held() as f64)]);
         memory.forget(&"d".into());
         assert!(memory.get(&("d".into(), View::Draft)).is_none());
         drop(last);

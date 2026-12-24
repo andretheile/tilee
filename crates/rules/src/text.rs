@@ -82,6 +82,15 @@ pub fn one_line(text: &str, max: usize) -> String {
     first(trim(&spaced(text, |c| c.is_ascii_control())), max).to_owned()
 }
 
+/// A text that somebody else wrote as one line for a person: with one space for each run of what does not show, and cut to
+/// `max` code points.
+pub fn line(text: &str, max: usize) -> String {
+    let gone = |c: char| is_control_or_invisible(c) || is_space(c) || matches!(c, '\u{61c}' | '\u{2066}'..='\u{2069}');
+    // It may be long, so it is cut roughly first.
+    let line = first_units(text, max * 8).split(gone).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ");
+    cut(&line, max).into_owned()
+}
+
 /// What draws nothing, changes the direction of text or cannot be shown. The braille blank is a letter for Unicode.
 pub(crate) static INVISIBLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u{2800}]").unwrap());
 static QUOTATION_MARK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\p{Quotation_Mark}").unwrap());

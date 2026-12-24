@@ -1,6 +1,6 @@
 //! Where the boards are kept: on the disk, and those that were asked for last in memory.
 
-use std::path::{Path as FilePath, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 use tilee_history::History;
@@ -31,16 +31,17 @@ enum Place {
 }
 
 impl Shelf {
-    pub fn of_accounts(data: &FilePath, most: usize, log: Log) -> Self {
-        Self::at(Place::Accounts(Arc::new(Views::new(data))), most, log)
+    /// `most`: how much memory the boards may take that were asked for last.
+    pub fn of_accounts(kit: &Kit, most: usize) -> Self {
+        Self::at(Place::Accounts(Arc::new(Views::new(&kit.settings.data_dir))), kit, most)
     }
 
-    pub fn of_folder(folder: PathBuf, log: Log) -> Self {
-        Self::at(Place::Folder(folder), 0, log)
+    pub fn of_folder(folder: PathBuf, kit: &Kit) -> Self {
+        Self::at(Place::Folder(folder), kit, 0)
     }
 
-    fn at(place: Place, most: usize, log: Log) -> Self {
-        Self { place, memory: Memory::new(most), log, turns: Turns::default(), shares: OnceLock::new() }
+    fn at(place: Place, kit: &Kit, most: usize) -> Self {
+        Self { place, memory: Memory::new(most, &kit.numbers), log: kit.log.clone(), turns: Turns::default(), shares: OnceLock::new() }
     }
 
     /// The board as it is now. One that was never sent has no tiles.

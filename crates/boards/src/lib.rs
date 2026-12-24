@@ -14,9 +14,11 @@
 //! - The news [`Written`], and [`Stored`] for a whole board.
 
 mod addresses;
+mod archive;
 mod board;
 mod commits;
 mod contents;
+mod earlier;
 mod edit;
 mod faults;
 mod files;
@@ -25,6 +27,7 @@ mod memory;
 pub mod origins;
 mod own;
 mod past;
+mod proposed;
 mod read;
 mod routes;
 mod seen;
@@ -34,6 +37,7 @@ mod space;
 mod stored;
 mod texts;
 mod upload;
+mod watched;
 
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
@@ -46,11 +50,14 @@ use tilee_rules::names::TileName;
 use tilee_workspaces::{MovedToHub, Workspaces};
 
 pub use addresses::Address;
+pub use archive::archive;
 pub use board::{Board, Playbook, Tile};
 pub use contents::{Attempt, Base, Data, Held, NotChanged, Rest, Writer, WritingRun, Written};
+pub use earlier::Standing;
 pub use edit::{Edit, Take};
 pub use handover::commands;
 pub use own::Changed;
+pub use proposed::{Proposal, Proposed, Proposer, Read, Waiting};
 pub use seen::Seen;
 pub use shown::{Fields, Part, Shown, To};
 pub use space::{Notice, Space};
@@ -125,8 +132,8 @@ pub struct TileId {
 impl Boards {
     pub fn new(kit: &Arc<Kit>, env: &Env, workspaces: &Workspaces) -> Result<Self, Wrong> {
         let shelf = match &kit.settings.kind {
-            HubKind::Local { workspace } => shelf::Shelf::of_folder(workspace.clone(), kit.log.clone()),
-            HubKind::Server => shelf::Shelf::of_accounts(&kit.settings.data_dir, env.megabytes("SNAPSHOT_CACHE_MB", 128)? as usize, kit.log.clone()),
+            HubKind::Local { workspace } => shelf::Shelf::of_folder(workspace.clone(), kit),
+            HubKind::Server => shelf::Shelf::of_accounts(kit, env.megabytes("SNAPSHOT_CACHE_MB", 128)? as usize),
         };
         let boards = Self(Arc::new(Inner {
             kit: Arc::clone(kit),
@@ -154,7 +161,9 @@ impl Boards {
                 boards.placed.forget(account);
             }
         });
-        if !kit.settings.is_local() {
+        if kit.settings.is_local() {
+            boards.watch();
+        } else {
             boards.keep_tidy();
             boards.take_back();
         }
