@@ -76,6 +76,9 @@ pub(crate) struct Under {
     /// What the assistant proposes for the builder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suggestion: Option<Suggestion>,
+    /// The ideas of the gallery that the builder offers instead of building.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub offers: Vec<OfferCard>,
     /// The tiles whose copy for others the builder made or changed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub prepared: Vec<TileName>,
@@ -90,6 +93,13 @@ pub(crate) struct Under {
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Suggestion {
     pub request: String,
+}
+
+/// An idea of the gallery with a sentence of the builder's on how well it fits.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OfferCard {
+    pub entry: String,
+    pub sentence: String,
 }
 
 /// What a notice of the hub's in a conversation is about.

@@ -180,6 +180,8 @@ fn answer(kept: &Kept, end: &End) -> Option<(Sentence, Under)> {
     let text = trim(&end.text);
     let words = if !(text.is_empty() || kept.quiet && says_nothing(text)) {
         Sentence::plain(first_units(text, ANSWER))
+    } else if !under.offers.is_empty() {
+        say!("chat.offers_only")
     } else if !under.prepared.is_empty() {
         say!("chat.copy_only")
     } else if !under.playbooks.is_empty() {

@@ -54,7 +54,7 @@ use serde_json::{Value, json};
 use tilee_boards::{Board, Boards, Stored};
 use tilee_channels::Channels;
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Account, Answer, Deleting, Everyone, Kit, Own, Routes, RunKind, Time};
+use tilee_kit::{Account, Answer, By, Caller, Deleting, Everyone, Kit, Own, Refusal, Routes, RunKind, Time};
 use tilee_rules::agents::Agent;
 use tilee_rules::internet::Level;
 use tilee_rules::names::TileName;
@@ -79,7 +79,7 @@ pub use agents::NoAgent;
 pub use asked::{Report, Writer};
 pub use coming::{Coming, Through, Took};
 pub use conversation::{Conversation, NoConversation};
-pub use message::Notice;
+pub use message::{Notice, OfferCard};
 pub use playbooks::{Came, FromIdea, Idea, Playbook};
 pub use run::{ErrorKind, Internet, Origin, RoutineRef, Run, RunError, Status};
 pub use told::Settled;
@@ -335,6 +335,23 @@ impl Chat {
     #[must_use]
     pub fn was_led_here(&self, secret: &str) -> bool {
         self.checks.is_led_here(secret)
+    }
+
+    /// Puts ideas of the gallery under the answer of a builder's run, which it offers instead of building: `caller` is that
+    /// run, and what it offered before goes.
+    pub async fn offers(&self, caller: &Caller, run: &str, ideas: Vec<OfferCard>) -> Answer<()> {
+        match &caller.by {
+            By::Run(by) if by.kind == RunKind::Builder && *by.id == *run => {}
+            By::Run(by) if by.kind == RunKind::Builder => return Err(Refusal::missing("unknown_run", "there is no such run")),
+            _ => return Err(Refusal::forbidden("token_not_allowed", "offer cards come from a builder run, with its run token")),
+        }
+        let run = run.to_owned();
+        let offers = self.kit.change_as(caller, move |own| {
+            let Some((mut kept, _)) = Underway::of(own)?.take_going(&run) else { return Err(routes::gone(own, &run)?) };
+            kept.under.offers = ideas;
+            Ok(own.keep_run(Some(&Json::of(&kept)?), &[])?)
+        });
+        offers.await
     }
 
     /// Says something about a run in its conversation in the hub's own name.
