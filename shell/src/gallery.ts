@@ -1,5 +1,5 @@
 // What the gallery decides by itself, without a DOM, so that it can be
-// tested on its own (hub/test/gallery-page.test.ts): which previews are live, which ideas fit the
+// tested on its own (shell/test/gallery-page.test.ts): which previews are live, which ideas fit the
 // search, what a card says about an entry's script and secrets, and what of an entry the step of a
 // take shows.
 
@@ -29,8 +29,8 @@ export function chooseLive(order: readonly string[], near: ReadonlySet<string>, 
 }
 
 /**
- * Words that say nothing about a widget, as the hub counts a search by words (hub/src/embed-api.ts,
- * FILLER; a test keeps the two the same).
+ * Words that say nothing about a widget, as the hub counts a search by words
+ * (docs/test-vectors/gallery.json has them for both).
  */
 export const FILLER_WORDS: ReadonlySet<string> = new Set(
   (
@@ -110,7 +110,7 @@ export function galleryProposalConsentText(): string {
 /**
  * The sentence the consent adds for a tile that runs a project of packages of the person's workspace,
  * in the page's language: which project, its main package and version, how many packages and the
- * hosts. Its English is GALLERY_PROJECT_CONSENT_TEXT (a test keeps the two the same).
+ * hosts. Its English is the hub's (docs/test-vectors/gallery.json).
  */
 export function galleryProjectConsentText(project: Pick<EntryProjectView, 'name' | 'package' | 'version' | 'packages' | 'hosts'>): string {
   return t(
@@ -226,7 +226,7 @@ export function linesOf(text: string): string[] {
 
 /**
  * The consent to offering a widget, in the page's language, shown in the tile's Share dialog. Its English is
- * LIBRARY_CONSENT_TEXT of its version (a test keeps the two the same): a new text is a new version.
+ * what the hub keeps for its version (docs/test-vectors/gallery.json): a new text is a new version.
  */
 export function consentText(): string {
   return t(

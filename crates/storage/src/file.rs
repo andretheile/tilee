@@ -26,11 +26,13 @@ const STATEMENTS: usize = 128;
 const REWRITTEN_BYTES: u64 = 8 * 1024 * 1024;
 
 /// What a write frees is overwritten, so that nothing deleted stays in a file. The write-ahead log is
-/// written back every 100 pages and then cut, so that a file and its log take little more than its rows.
+/// written back every 100 pages and then cut, so that a file and its log take little more than its rows. An open file keeps
+/// at most 512 KB of its pages in memory, as there are many, and the system keeps those it reads as well.
 const SETTINGS: &str = "
 PRAGMA secure_delete = ON;
 PRAGMA wal_autocheckpoint = 100;
 PRAGMA journal_size_limit = 65536;
+PRAGMA cache_size = -512;
 ";
 
 const TILES: &str = "

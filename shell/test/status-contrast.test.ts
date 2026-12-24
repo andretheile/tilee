@@ -39,7 +39,7 @@ describe('the connection status in the header', () => {
     let cases = 0;
     const drawn = THEME_STYLES.flatMap((style) => [undefined, ...variantsOf(style)].map((variant) => ({ style, variant })));
     for (const { style, variant } of drawn) {
-      // clean promises its neutral text 4.5:1 (hub/test/theme.test.ts), and so does every plate.
+      // clean promises its neutral text 4.5:1 (shell/test/theme.test.ts), and so does every plate.
       const min = presetOf({ style, variant }).minContrast ?? 4.5;
       for (const dark of [false, true]) {
         for (const palette of [undefined, ...THEME_PALETTES] as (ThemePalette | undefined)[]) {

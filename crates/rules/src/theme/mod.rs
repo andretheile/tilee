@@ -326,6 +326,7 @@ mod tests {
         for case in cases()["tokens"].as_array().unwrap() {
             let (theme, problems) = read(&case["file"]);
             assert_eq!(problems, [""; 0], "{}", case["file"]);
+            assert!(json::same(&json!(theme), &case["theme"]), "{}: {}", case["file"], json!(theme));
             let tokens = theme.tokens();
             assert!(json::same(&json!(tokens), &case["tokens"]), "{}: {}", case["file"], json!(tokens));
             assert_eq!(hash::sha256(tokens.tile_css()), case["css"], "{}", case["file"]);

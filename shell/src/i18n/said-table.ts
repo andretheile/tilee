@@ -3,7 +3,7 @@
 // of its own that comes with the German catalog (loadGerman in index.ts). Never import it as a value.
 //
 // The English here is exactly the hub's or the runner's (hub/src/said.ts, runner/src/said.ts);
-// hub/test/said.test.ts checks every code of both against this table. A part of the hub or the
+// shell/test/said.test.ts checks every code of both against this table. A part of the hub or the
 // runner has a heading of its own here, as there; the German is in de.ts under the same heading.
 
 import { CHAT_COMMANDS } from '../shared/index.ts';
@@ -16,7 +16,7 @@ export type Values = Record<string, string | number>;
 
 /**
  * `t` for a said's values, whose names are the hub's and the runner's: the typecheck still holds
- * every key to the catalog, and hub/test/said.test.ts holds the places to the hub's and the runner's
+ * every key to the catalog, and shell/test/said.test.ts holds the places to the hub's and the runner's
  * English.
  */
 const t = translate as <K extends Phrase>(key: K, values?: Values) => string;

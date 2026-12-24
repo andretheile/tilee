@@ -246,6 +246,14 @@ impl Kit {
         self.store.due_now::<R>()
     }
 
+    /// Goes over the files of all accounts and deletes what was kept there for long enough, such as earlier contents of
+    /// tiles. The answer is who has copies of notes there, for others to see.
+    pub async fn sweep_files(&self) -> Answer<Vec<String>> {
+        let now = self.clock.now();
+        let swept = Pending::<_, Refusal>::of(|done| self.store.sweep(now, move |swept| done(swept.map_err(Refusal::from))));
+        Ok(swept.await?.showing)
+    }
+
     /// The runs of agents that wait or go now, of every account that has any.
     pub fn runs_underway(&self) -> Pending<Vec<AccountRuns>> {
         self.store.underway_now()

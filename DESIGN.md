@@ -2,7 +2,7 @@
 
 A board belongs to one person. Its richness is in that person's tiles and what they hold; the page around them stays calm and out of the way.
 
-`shell/src/shared/theme.ts` holds the values, `shell/src/shared/looks.ts` what a style changes besides them, `shell/src/styles.css` and `shell/src/atelier.css` the page's styles, and `hub/test/theme.test.ts` checks what this file promises.
+`shell/src/shared/theme.ts` holds the values, `shell/src/shared/looks.ts` what a style changes besides them, `shell/src/styles.css` and `shell/src/atelier.css` the page's styles, and `shell/test/theme.test.ts` checks what this file promises.
 
 ## For every style
 - **Calm chrome.** When the board is healthy and connected, its status stays quiet: a small dot and small text that keeps its contrast. No glowing status dots, rows of pills or pulsing badges. Alerts (unpublished changes, problems, a workspace offline) show only while there is one.
@@ -73,7 +73,7 @@ What `day` is made of:
 - **A board that names a style keeps it.** The product never changes a named style, and the settings write the chosen one out, so a later change of the standard does not move anyone. Whoever leaves one can come back.
 
 A look is a style that changes more than colours, and there are few places where it may. Everything else is shared: dialogs, the settings, the gallery, the sign-in and the open chat follow a look through its values alone.
-- **Its values** (`StylePreset`, `theme.ts`): a palette for light and dark, an accent, a corner radius, a tile shadow, and the contrast it keeps, 7:1 for a new one. `hub/test/theme.test.ts` checks every style there is.
+- **Its values** (`StylePreset`, `theme.ts`): a palette for light and dark, an accent, a corner radius, a tile shadow, and the contrast it keeps, 7:1 for a new one. `shell/test/theme.test.ts` checks every style there is.
 - **What code has to know** (`StyleLook`, `looks.ts`): its font and the files it brings, the settings it brings itself, whether Today and the chat can be moved (`adjusts`), whether its accent is the second colour of a print (`print`), the space between tiles (`gap`, which the page sets as `--grid-gap`), and whether the day stands in the grid (`dayColumns`), has a calendar's leaf (`calendar`), which pattern the free places have (`mosaic`), and whether the board is a list (`list`). The Look settings do not offer what it brings itself; what `theme.json` holds of them stays there and shows again after the look. A component asks for a part of the look, never for a style's name, and takes the look from the board's theme (`lookOf`, `useLook`), where the person's own choice of the layout and the pattern is in it. A look that puts a part of the page somewhere else adds a field there that says so.
 - **Its own tones**, where the board's colours are not enough (`shell/src/shared/looks/tones.ts`): variables for the page, and the colours of a tile on a folder's cover or one that is about today, all made of the tokens in effect.
 - **Its drawing**: `shell/src/looks/<key>.css`, every rule under `:root[data-style='<key>']` and none with `!important`; and for the tiles `StyleLook.tile`, in the same lowest layer as the SDK's base, so that a tile's own rules win.
