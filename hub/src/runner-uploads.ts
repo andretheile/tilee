@@ -168,7 +168,7 @@ async function siteBytes(dir: string): Promise<number> {
   return folderBytes(dir);
 }
 
-/** The bytes of the files below a folder, links not followed; 0 when there is none. */
+/** The bytes of the files below a folder, links not followed; 0 when there is none, and nothing for a file that goes meanwhile. */
 async function folderBytes(dir: string): Promise<number> {
   let total = 0;
   let entries;
@@ -180,7 +180,7 @@ async function folderBytes(dir: string): Promise<number> {
   for (const entry of entries) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) total += await folderBytes(full);
-    else if (entry.isFile()) total += (await fs.lstat(full)).size;
+    else if (entry.isFile()) total += (await fs.lstat(full).catch(() => null))?.size ?? 0;
   }
   return total;
 }
