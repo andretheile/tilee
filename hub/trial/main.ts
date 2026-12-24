@@ -213,7 +213,14 @@ async function turns(): Promise<void> {
   for (let i = 0; i < 3; i++) await asleep(0);
 }
 
-async function settled({ hub: { context } }: Running): Promise<void> {
+/** What the hub changed of the accounts' records is in their files, where a test may look; what could not be kept is in the log. */
+async function kept({ context }: Hub): Promise<void> {
+  const { accounts, accountRecords } = context.server ?? {};
+  await Promise.allSettled((accounts?.users() ?? []).map(async ({ id }) => (await accountRecords!.of(id)).saved()));
+}
+
+async function settled({ hub }: Running): Promise<void> {
+  const { context } = hub;
   // What one part does may give another something to do.
   for (let i = 0; i < 2; i++) {
     await turns();
@@ -223,6 +230,7 @@ async function settled({ hub: { context } }: Running): Promise<void> {
     await context.server?.deletions.settled();
   }
   await turns();
+  await kept(hub);
 }
 
 async function start(env: Record<string, string>, settings: TrialSettings): Promise<{ id: string }> {
@@ -282,6 +290,7 @@ const MOVES = {
   },
   async round({ hub }: Running, { name }: { name: Round }) {
     await ROUNDS[name](hub);
+    await kept(hub);
     return {};
   },
   async settled(running: Running) {
