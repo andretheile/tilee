@@ -8,7 +8,7 @@ use crate::directory::Everyone;
 use crate::error::Result;
 
 /// Who looks at somebody else's tile.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Visitor {
     /// An account that is signed in.

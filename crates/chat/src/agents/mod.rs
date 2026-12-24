@@ -164,7 +164,7 @@ impl Chat {
 
 /// All conversations of the account.
 fn conversations(own: &Account<'_>) -> Answer<impl Iterator<Item = Conversation> + use<>> {
-    let of_tiles = own.all::<TileChat>()?.into_iter().map(|chat| Conversation::Tile(chat.widget));
+    let of_tiles = own.all::<TileChat>()?.into_iter().map(|chat| Conversation::Tile(chat.tile));
     Ok([Conversation::Assistant, Conversation::Builder].into_iter().chain(of_tiles))
 }
 

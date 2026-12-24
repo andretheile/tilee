@@ -23,6 +23,8 @@ pub(crate) struct Areas {
     pub routes: Routes,
     /// At the address of the tiles.
     pub tiles: Router,
+    /// What the page's document needs to know of whoever opens it.
+    pub boards: Boards,
     pub workspaces: Workspaces,
 }
 
@@ -33,9 +35,9 @@ impl Areas {
         let workspaces = Workspaces::new(kit, env, &post)?;
         let boards = Boards::new(kit, env, &workspaces)?;
         boards.adds(SaysBuild::new(page, kit));
-        let chat = Chat::new(kit, &workspaces);
+        let chat = Chat::new(kit, &workspaces, &boards);
         let routes = health(env)?.and(workspaces.routes()).and(boards.routes()).and(chat.routes()).and(tilee_entry::routes(kit, env, &post)?);
-        Ok(Self { routes, tiles: Router::new(), workspaces })
+        Ok(Self { routes, tiles: Router::new(), boards, workspaces })
     }
 }
 

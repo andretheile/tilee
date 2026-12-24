@@ -32,6 +32,7 @@ const SUGGESTION: usize = 2000;
 pub(crate) fn of(chat: &Chat) -> Routes {
     crate::agents::routes(chat)
         .and(crate::settings::routes(chat))
+        .and(crate::tile_chats::routes(chat))
         .at("/api/chat", Who::PERSON, get(read).with_state(chat.clone()))
         .at("/api/chat/messages", Who::PERSON, post(send).with_state(chat.clone()))
         .at("/api/chat/new", Who::PERSON, post(anew).with_state(chat.clone()))

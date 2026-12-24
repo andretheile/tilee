@@ -1,0 +1,172 @@
+//! What only this hub can put into an address, for the origin of the tiles, which has no session to ask who somebody is.
+
+use std::time::Duration;
+
+use aws_lc_rs::aead::{AES_256_GCM, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey};
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use tilee_storage::Time;
+
+use crate::Kit;
+use crate::secrets::{Key, ServerSecret, random_bytes};
+
+const HOLDS: Duration = Duration::from_hours(12);
+/// What is sealed is filled up to a multiple of so many bytes. All addresses of tiles need less than three, and so have one
+/// length: a tile, which can read its own, cannot tell by it who looks.
+const BLOCK: usize = 64;
+const BLOCKS_LEAST: usize = 3;
+/// More than any address has, also of a visitor who is on many lists.
+const SEALED_MOST: usize = 4096;
+
+/// The keys, drawn from the server's secret. Addresses that an earlier hub made with it hold on.
+pub(crate) struct Keys {
+    tickets: Key,
+    seals: LessSafeKey,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Until<T> {
+    #[serde(flatten)]
+    fields: T,
+    /// In seconds.
+    e: i64,
+}
+
+impl Kit {
+    /// Shows for twelve hours that this hub made an address for `what`, which can be read in it. It stays the same for up to
+    /// an hour, so that a browser can keep what it got there.
+    #[must_use]
+    pub fn ticket(&self, what: &str) -> String {
+        self.addresses.ticket(what, self.clock.now())
+    }
+
+    /// Whether a ticket is for this, and holds.
+    #[must_use]
+    pub fn admits(&self, ticket: &str, what: &str) -> bool {
+        self.addresses.admits(ticket, what, self.clock.now())
+    }
+
+    /// Hides `fields` in an address, where nobody but this hub can read or change them, for twelve hours. It is another
+    /// text each time, so that nobody who sees two can tell whether they say the same. What is sealed for one purpose
+    /// cannot be opened for another.
+    #[must_use]
+    pub fn seal(&self, purpose: &str, fields: &impl Serialize) -> String {
+        self.addresses.seal(purpose, fields, self.clock.now())
+    }
+
+    /// What was sealed for this purpose, while it holds.
+    #[must_use]
+    pub fn unseal<T: DeserializeOwned>(&self, purpose: &str, sealed: &str) -> Option<T> {
+        self.addresses.unseal(purpose, sealed, self.clock.now())
+    }
+}
+
+impl Keys {
+    pub fn of(secret: &ServerSecret) -> Self {
+        let key = secret.own().sign("sealed widget addresses v1");
+        Self { tickets: secret.own(), seals: LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &key).expect("a key of 32 bytes")) }
+    }
+
+    fn ticket(&self, what: &str, now: Time) -> String {
+        let hour = 3600;
+        let until = (seconds(now + HOLDS) / hour + 1) * hour;
+        format!("{until}.{}", self.tickets.sign_text(&format!("{what}\n{until}")))
+    }
+
+    fn admits(&self, ticket: &str, what: &str, now: Time) -> bool {
+        let Some((until, signature)) = ticket.split_once('.') else { return false };
+        self.tickets.signed(&format!("{what}\n{until}"), signature) && until.parse().is_ok_and(|until: i64| until > seconds(now))
+    }
+
+    fn seal(&self, purpose: &str, fields: &impl Serialize, now: Time) -> String {
+        let mut sealed = serde_json::to_vec(&Until { fields, e: seconds(now + HOLDS) }).expect("fields of an address are texts");
+        sealed.resize(sealed.len().div_ceil(BLOCK).max(BLOCKS_LEAST) * BLOCK, b' ');
+        let nonce: [u8; NONCE_LEN] = random_bytes();
+        self.seals.seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), Aad::from(purpose), &mut sealed).expect("so little can always be sealed");
+        URL_SAFE_NO_PAD.encode([&nonce[..], &sealed].concat())
+    }
+
+    fn unseal<T: DeserializeOwned>(&self, purpose: &str, sealed: &str, now: Time) -> Option<T> {
+        if sealed.len() > SEALED_MOST {
+            return None;
+        }
+        let mut sealed = URL_SAFE_NO_PAD.decode(sealed).ok()?;
+        let (nonce, sealed) = sealed.split_first_chunk_mut::<NONCE_LEN>()?;
+        let plain = self.seals.open_in_place(Nonce::assume_unique_for_key(*nonce), Aad::from(purpose), sealed).ok()?;
+        let Until { fields, e } = serde_json::from_slice(plain).ok()?;
+        (e > seconds(now)).then_some(fields)
+    }
+}
+
+fn seconds(at: Time) -> i64 {
+    at.0.div_euclid(1000)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Debug, PartialEq, Serialize, Deserialize)]
+    struct Shared {
+        o: String,
+        w: String,
+    }
+
+    fn keys() -> Keys {
+        Keys::of(&ServerSecret::of(&[7; 32]))
+    }
+
+    fn at(time: &str) -> Time {
+        time.parse().unwrap()
+    }
+
+    fn todo() -> Shared {
+        Shared { o: "100000000000001".into(), w: "todo".into() }
+    }
+
+    /// Both were made by the hub before this one, at eight.
+    const TICKET: &str = "1798146000.L62SP2IBtA7LJk6qDgNvDs0_St3y1N85y3RRFjDVo4g";
+    const SEALED: &str = "ZUoEEgD330oKB2Dg2ABDR3GuAQ2OmJnS5oDvD9YGdZkMM2vKAT-On5l-GatmaUrJQZdFneq6WnaYhodEP2gN4C1YPYjGEiYEIW-6ZfWvNCytqbfove0zQQ6RB4wH-c-kO6x4R6WqXhDTBnThdc5SIztZgpGBM-WAFK2e999ysxD690xhYgsN50ee124-LcWBfS2GzgHybgvLr-wlvBcV-9DAAib-lFaiZGcrHRrKMwovo7lzcWtcdK7tZ6IPK807ea7-gUUqmk2dcOZgBq7_uW5wHIrfRHKDn8aF1w";
+
+    #[test]
+    fn a_ticket_is_the_same_for_an_hour_and_holds_for_twelve() {
+        let (keys, what) = (keys(), "asset\n100000000000001\nbackground\nv1");
+        for time in ["2026-12-24T08:00:00.000Z", "2026-12-24T08:59:59.999Z"] {
+            assert_eq!(keys.ticket(what, at(time)), TICKET);
+        }
+        assert_ne!(keys.ticket(what, at("2026-12-24T09:00:00.000Z")), TICKET);
+        let admits = |ticket: &str, what, time| keys.admits(ticket, what, at(time));
+        assert!(admits(TICKET, what, "2026-12-24T20:59:59.999Z"));
+        assert!(!admits(TICKET, what, "2026-12-24T21:00:00.000Z"));
+        assert!(!admits(TICKET, "asset\n100000000000002\nbackground\nv1", "2026-12-24T08:00:00.000Z"));
+        for other in ["", ".", &TICKET.replace("1798146000", "1898146000"), &TICKET[..TICKET.len() - 1], &TICKET.replace('.', "")] {
+            assert!(!admits(other, what, "2026-12-24T08:00:00.000Z"), "{other}");
+        }
+    }
+
+    #[test]
+    fn what_is_sealed_is_read_for_its_purpose_while_it_holds() {
+        let keys = keys();
+        let now = at("2026-12-24T08:00:00.000Z");
+        let sealed = keys.seal("shared", &todo(), now);
+        for sealed in [SEALED, &sealed] {
+            assert_eq!(keys.unseal("shared", sealed, at("2026-12-24T19:59:59.999Z")), Some(todo()));
+            assert_eq!(keys.unseal::<Shared>("shared", sealed, at("2026-12-24T20:00:00.000Z")), None);
+            assert_eq!(keys.unseal::<Shared>("page", sealed, now), None);
+        }
+        for other in ["", "a", "%", &SEALED[1..], &SEALED[..SEALED.len() - 4], &SEALED.replace("ZUoE", "ZUoF"), &"A".repeat(5000)] {
+            assert_eq!(keys.unseal::<Shared>("shared", other, now), None, "{other}");
+        }
+        assert_eq!(Keys::of(&ServerSecret::of(&[8; 32])).unseal::<Shared>("shared", &sealed, now), None);
+    }
+
+    #[test]
+    fn what_is_sealed_tells_nothing_of_what_it_is() {
+        let (keys, now) = (keys(), at("2026-12-24T08:00:00.000Z"));
+        let long = Shared { o: "1".repeat(40), w: "w".repeat(40) };
+        assert_eq!(keys.seal("shared", &long, now).len(), keys.seal("shared", &todo(), now).len());
+        assert_ne!(keys.seal("shared", &todo(), now), keys.seal("shared", &todo(), now));
+    }
+}

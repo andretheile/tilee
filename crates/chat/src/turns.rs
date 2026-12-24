@@ -4,13 +4,13 @@
 use std::sync::Arc;
 
 use serde_json::json;
-use tilee_kit::{Answer, Everyone, Own, secrets};
+use tilee_boards::{Board, View};
+use tilee_kit::{Account, Answer, Everyone, Own, secrets};
 use tilee_rules::agents::{Agent, RunToken, label};
 use tilee_rules::say;
 use tilee_storage::{Json, State};
 use tilee_workspaces::{Outcome, Trigger};
 
-use crate::Chat;
 use crate::agents::{self, held_back};
 use crate::conversation::{Conversation, Mode};
 use crate::ending::End;
@@ -18,13 +18,26 @@ use crate::going::Its;
 use crate::message::Message;
 use crate::run::{ErrorKind, Internet, Kept, Origin, Run, RunError, Status, Underway};
 use crate::settings::{Kind, internet, setting};
+use crate::tile_chats::TileChat;
+use crate::told::notes::Notes;
+use crate::told::{self, Around, Prompt};
+use crate::{Asks, Chat, Settled, SettledSince};
+
+/// The run whose turn it is, and what has to be asked elsewhere before it goes.
+struct Ahead {
+    run: String,
+    /// Whom it is for.
+    person: String,
+    /// The questions to other people that it is told of.
+    settled: Option<SettledSince>,
+}
 
 /// What a run needs of what is between the accounts.
 struct Between {
-    /// Whom the run is for.
-    person: String,
+    run: String,
     has_builder: bool,
     language: Option<String>,
+    settled: Vec<Settled>,
 }
 
 /// What became of the run whose turn it was.
@@ -41,6 +54,8 @@ struct Goes {
     run: Run,
     /// What goes back when it cannot be sent.
     prompt: Option<String>,
+    /// It says to its agent session which tile the chat is about.
+    introduces: bool,
     agent_run: Trigger,
     /// How long it waited, in milliseconds.
     waited: i64,
@@ -69,14 +84,18 @@ impl Chat {
         if !self.workspaces.is_there(account) {
             return Ok(false);
         }
-        let person = self.kit.look(account, move |own| Ok(Underway::of(own)?.next(mode).map(|(kept, _)| kept.person(own.id()))));
-        let Some(person) = person.await? else { return Ok(false) };
-        let (of, chat) = (Arc::clone(account), self.clone());
+        if !self.kit.look(account, move |own| Ok(Underway::of(own)?.next(mode).is_some())).await? {
+            return Ok(false);
+        }
+        let board = self.boards.board(account, View::Draft).await?;
+        let (chat, of) = (self.clone(), Arc::clone(&board));
+        let Some(ahead) = self.kit.look(account, move |own| chat.ahead(own, mode, &of)).await? else { return Ok(false) };
+        let (of, asks, chat) = (Arc::clone(account), Arc::clone(&self.asks), self.clone());
         let begins = self.kit.change_if(
             account,
-            move |everyone| Between::of(everyone, &of, person),
+            move |everyone| Between::of(everyone, &of, ahead, &asks),
             move |own, between| match between {
-                Some(between) => chat.begin(own, mode, &between),
+                Some(between) => chat.begin(own, mode, &board, &between),
                 None => Ok(Begun::None),
             },
         );
@@ -87,10 +106,34 @@ impl Chat {
         }
     }
 
+    fn ahead(&self, own: &Account<'_>, mode: Mode, board: &Board) -> Answer<Option<Ahead>> {
+        let Some((kept, _)) = Underway::of(own)?.next(mode) else { return Ok(None) };
+        let settled = match self.notes(own, &kept, board)?.filter(|_| !kept.raw) {
+            Some(notes) => Some(SettledSince { since: told::since(own, &kept)?, tiles: notes.tiles(), most: told::SETTLED }),
+            None => None,
+        };
+        Ok(Some(Ahead { person: kept.person(own.id()), run: kept.run.id, settled }))
+    }
+
+    /// Whose notes a run uses, by the board as it is now: a folder may have got or lost a tile. The builder's uses none.
+    fn notes(&self, own: &Account<'_>, kept: &Kept, board: &Board) -> Answer<Option<Notes>> {
+        let Run { conversation, routine, .. } = &kept.run;
+        if *conversation == Conversation::Builder {
+            return Ok(None);
+        }
+        let routine = routine.as_ref().map(|routine| self.standing(own, &routine.id)).transpose()?.flatten();
+        Notes::of(own, board, conversation, routine.as_ref()).map(Some)
+    }
+
     /// Takes the run whose turn it is. It is stored as one that goes before it does, so that it is never sent twice.
-    fn begin(&self, own: &Own<'_>, mode: Mode, between: &Between) -> Answer<Begun> {
+    fn begin(&self, own: &Own<'_>, mode: Mode, board: &Board, between: &Between) -> Answer<Begun> {
         let Some((mut kept, message)) = Underway::of(own)?.next(mode) else { return Ok(Begun::None) };
-        if kept.person(own.id()) != between.person {
+        if kept.run.id != between.run {
+            return Ok(Begun::Again);
+        }
+        if self.is_there(own, &kept.run.conversation).is_err() {
+            // The chat about a tile was removed while a message to it was on its way.
+            self.clear(own, &kept.run.conversation)?;
             return Ok(Begun::Again);
         }
         let agent = match its_agent(own, &kept, message.as_ref(), between)? {
@@ -102,7 +145,8 @@ impl Chat {
         };
         let kind = Kind::of(&kept.run);
         kept.setting = setting(own, agent, kind)?;
-        let internet = internet(own, kind)?;
+        let its_own = kept.run.routine.as_ref().map(|routine| self.standing(own, &routine.id)).transpose()?.flatten().and_then(|standing| standing.internet);
+        let internet = internet(own, kind, its_own)?;
         kept.run.internet = internet.as_ref().map(|(asked, _)| Internet { asked: *asked, given: None, note: None, note_said: None });
         let (token, now) = (format!("{}{}", RunToken::PREFIX, secrets::random_secret()), own.now());
         let hash = secrets::hash(&token);
@@ -110,11 +154,17 @@ impl Chat {
         (kept.run.status, kept.run.started_at) = (Status::Running, Some(now));
         let prompt = kept.prompt.take();
 
-        let text = prompt.clone().or(message.map(|message| message.text)).unwrap_or_default();
+        let words = prompt.clone().or(message.as_ref().map(|message| message.text.clone())).unwrap_or_default();
+        let notes = self.notes(own, &kept, board)?;
+        let around = Around { board, has_builder: between.has_builder, settled: &between.settled, notes: notes.as_ref() };
+        let Prompt { text, introduces } = self.tells(own, &kept, message.as_ref(), words, &around)?;
+        if introduces {
+            introduced(own, &kept.run.conversation, Some(&kept.session))?;
+        }
         let mut agent_run = Trigger::new("agent-run")
             .with("run", &kept.run.id)
             .with("agent", agent)
-            .with("prompt", between.tells(&kept, text))
+            .with("prompt", text)
             .with("conversation", &kept.session)
             .with("newConversation", kept.starts_session)
             .with("mode", if mode == Mode::Builder { "builder" } else { "assistant" })
@@ -134,6 +184,9 @@ impl Chat {
         if let Some(language) = &between.language {
             agent_run = agent_run.with("language", language);
         }
+        if let Some(notes) = notes {
+            agent_run = agent_run.with("notes", notes);
+        }
         if let Some(routine) = &kept.run.routine {
             agent_run = agent_run.with("routine", json!({ "id": routine.id, "title": routine.title, "quiet": kept.quiet }));
         }
@@ -143,15 +196,15 @@ impl Chat {
         let going = Arc::clone(&self.going);
         own.after(move || going.begins(its, hash, now));
         self.show_run(own, &kept.run)?;
-        Ok(Begun::Goes(Box::new(Goes { waited: now.0 - kept.taken_at.0, run: kept.run, prompt, agent_run })))
+        Ok(Begun::Goes(Box::new(Goes { waited: now.0 - kept.taken_at.0, run: kept.run, prompt, introduces, agent_run })))
     }
 
-    async fn send(&self, account: &Arc<str>, Goes { run, prompt, agent_run, waited }: Goes) -> Answer<()> {
+    async fn send(&self, account: &Arc<str>, Goes { run, prompt, introduces, agent_run, waited }: Goes) -> Answer<()> {
         let id = run.id.clone();
         let Ok(asked) = self.workspaces.ask(account, agent_run).await else {
             // The workspace went away just now.
             let chat = self.clone();
-            return self.kit.change(account, move |own| chat.waits_again(own, &id, prompt)).await;
+            return self.kit.change(account, move |own| chat.waits_again(own, &id, prompt, introduces)).await;
         };
         if !self.going.is_sent(&id) {
             // Whoever stopped it meanwhile could not ask the workspace for that yet.
@@ -173,8 +226,11 @@ impl Chat {
     }
 
     /// It did not reach the workspace.
-    fn waits_again(&self, own: &Own<'_>, run: &str, prompt: Option<String>) -> Answer<()> {
+    fn waits_again(&self, own: &Own<'_>, run: &str, prompt: Option<String>, introduces: bool) -> Answer<()> {
         let Some((mut kept, _)) = Underway::of(own)?.take_going(run) else { return Ok(()) };
+        if introduces {
+            introduced(own, &kept.run.conversation, None)?;
+        }
         (kept.run.status, kept.run.started_at, kept.token, kept.prompt) = (Status::Queued, None, None, prompt);
         own.keep_run(Some(&Json::of(&kept)?), &[])?;
         let (going, id) = (Arc::clone(&self.going), kept.run.id.clone());
@@ -238,23 +294,29 @@ fn its_agent(own: &Own<'_>, kept: &Kept, message: Option<&Message>, between: &Be
     })
 }
 
-/// Told to the assistant of a person whose builder is switched off.
-const NO_BUILDER: &str = "This person works without a builder: nobody makes or changes tiles for them. Never offer to hand something to a builder or use `bin/board suggest-build`; say what can be done with their data, Today, routines or tiles from the gallery.";
+/// Keeps which agent session was told what a chat about a tile is about.
+fn introduced(own: &Own<'_>, conversation: &Conversation, session: Option<&str>) -> Answer<()> {
+    if let Conversation::Tile(tile) = conversation
+        && let Some(mut chat) = own.get::<TileChat>(tile)?
+    {
+        chat.introduced_session = session.map(str::to_owned);
+        own.put(&chat)?;
+    }
+    Ok(())
+}
 
 impl Between {
     /// Nothing for an account that is not served, whose runs do not begin.
-    fn of(everyone: &Everyone<'_>, account: &str, person: String) -> Answer<Option<Self>> {
+    fn of(everyone: &Everyone<'_>, account: &str, Ahead { run, person, settled }: Ahead, asks: &Asks) -> Answer<Option<Self>> {
         if everyone.state(account)? != State::Served {
             return Ok(None);
         }
         let language = everyone.choices(account)?.and_then(|choices| choices.language);
         let has_builder = everyone.choices(&person)?.is_some_and(|choices| choices.builder);
-        Ok(Some(Self { person, has_builder, language }))
-    }
-
-    /// What the agent is told in the end: the person's words or the routine's, and before them what it has to know. A
-    /// command for the agent itself goes as it is.
-    fn tells(&self, kept: &Kept, text: String) -> String {
-        if kept.raw || self.has_builder { text } else { format!("{NO_BUILDER}\n\n{text}") }
+        let settled = match (settled, asks.settled.get()) {
+            (Some(which), Some(asks)) => asks(everyone, account, &which)?,
+            _ => Vec::new(),
+        };
+        Ok(Some(Self { run, has_builder, language, settled }))
     }
 }

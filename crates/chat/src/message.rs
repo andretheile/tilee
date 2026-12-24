@@ -13,7 +13,7 @@ use crate::run::{RoutineRef, Run};
 pub(crate) struct Message {
     pub id: String,
     pub conversation: Conversation,
-    role: Role,
+    pub role: Role,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     notice: Option<Notice>,
     pub text: String,
@@ -24,10 +24,16 @@ pub(crate) struct Message {
     /// The run it started, or that it is about.
     pub run: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    routine: Option<RoutineRef>,
+    pub routine: Option<RoutineRef>,
     /// What a person's message came by, when it was not typed on the board.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel: Option<String>,
+    /// The name of the app that a person's message came through.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    /// The files that a person sent with it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<Attachment>,
     /// The model that answered, where the agent says it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     model: Option<String>,
@@ -35,9 +41,23 @@ pub(crate) struct Message {
     under: Under,
 }
 
+/// A file that goes with a message. What it holds is with the hub until the workspace has it.
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct Attachment {
+    pub id: String,
+    pub name: String,
+    pub size: u64,
+    /// As the browser named it.
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// A small picture of it, which the page made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<String>,
+}
+
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Role {
+pub(crate) enum Role {
     User,
     Agent,
     Notice,
@@ -91,6 +111,8 @@ pub enum Notice {
     Model,
     /// The assistant changed what it may not, which was put back.
     Reverted,
+    /// It proposes a routine, or a change of one.
+    Routine,
     Welcome,
     Workspace,
 }
@@ -127,6 +149,8 @@ impl Message {
             run: None,
             routine: None,
             channel: None,
+            app: None,
+            attachments: Vec::new(),
             model: None,
             under: Under::default(),
         }

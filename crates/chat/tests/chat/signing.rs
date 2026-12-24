@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 use tilee_kit::live::{Event, Topic};
 
-use crate::hub::{Hub, NOW, Page, TileChat, said};
+use crate::hub::{Hub, NOW, Page, said, tile_chat};
 
 const LINK: &str = "https://claude.com/cai/oauth/authorize?code=true";
 const MINUTE: i64 = 60_000;
@@ -113,7 +113,7 @@ async fn a_person_opens_the_link_and_hands_the_code_back() {
 #[tokio::test]
 async fn who_is_signed_in_goes_on() {
     let (hub, mut runner, _) = world().await;
-    hub.has("anna", TileChat(json!({ "widget": "todo" }))).await;
+    hub.has("anna", tile_chat("todo")).await;
     let agent = |signed_in: bool| json!({ "installed": true, "signedIn": signed_in, "internetLevels": ["off", "search"], "separationRev": 1 });
     hub.asks("PUT", "/api/agents/claude/access", json!({ "staySignedIn": 4 })).await;
     hub.reports(json!({ "claude": agent(true), "codex": agent(false) })).await;

@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use crate::hub::{Hub, NOW, TileChat, routine, said};
+use crate::hub::{Hub, NOW, routine, said, tile_chat};
 
 const MODELS: &str = "/api/agents/models";
 
@@ -65,7 +65,7 @@ async fn a_choice_changes_only_what_it_names() {
     assert_eq!((&built["model"], &built["effort"], built.get("internet")), (&json!("sonnet[1m]"), &json!("high"), None));
     assert_eq!((&asked["model"], &asked["internet"], &asked["sites"]), (&json!("opus"), &json!("sites"), &json!(["b.example", "*.a.example"])));
     hub.ends(asked["run"].as_str().unwrap(), "Nothing.").await;
-    hub.change(|chat, own| chat.start(own, routine())).await.unwrap();
+    hub.starts(routine()).await.unwrap();
     hub.kit.work.settled().await;
     let done = runner.hears().await;
     assert_eq!((&done["model"], &done["effort"], &done["internet"]), (&json!("haiku"), &json!("low"), &json!("off")));
@@ -131,7 +131,7 @@ async fn a_command_stops_the_run_of_its_conversation() {
     let mut runner = hub.runner().await;
     let run = hub.run("assistant", "Count to a million").await;
     runner.hears().await;
-    hub.has("anna", TileChat(json!({ "widget": "todo" }))).await;
+    hub.has("anna", tile_chat("todo")).await;
     assert_eq!(commands(&hub, "assistant:todo", "/stop").await, "Nothing is running in this conversation.");
     assert_eq!(commands(&hub, "assistant", "/stop").await, "Stopping the run that is going.");
     let stops = runner.hears().await;
@@ -142,7 +142,7 @@ async fn a_command_stops_the_run_of_its_conversation() {
 async fn a_command_shows_and_sets_what_the_settings_do() {
     let hub = Hub::new().await;
     hub.reports(json!({ "claude": agent(json!(["off", "search", "open"]), json!(["opus", "next"])) })).await;
-    hub.has("anna", TileChat(json!({ "widget": "todo" }))).await;
+    hub.has("anna", tile_chat("todo")).await;
     for (text, says) in [
         ("/model", "The assistant uses “opus” (the default). Choices: opus, next, sonnet, haiku, fable; your account may offer other names too."),
         ("/model my model", "“my model” is not a model name. Choices: opus, next, sonnet, haiku, fable; your account may offer other names too."),

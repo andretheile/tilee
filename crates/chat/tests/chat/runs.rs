@@ -1,7 +1,8 @@
 //! What is asked of the agents goes to the workspace, and comes back as an answer.
 
 use serde_json::{Value, json};
-use tilee_chat::{Conversation, Notice, Routine, Status};
+use tilee_chat::{Conversation, Notice, Routine, Standing, Status};
+use tilee_rules::internet::Level;
 use tilee_rules::say;
 use tilee_storage::Json;
 
@@ -126,7 +127,7 @@ async fn one_goes_after_the_other_and_the_builder_beside_the_assistant() {
     let builds = hub.run("builder", "a clock").await;
     assert_eq!([next_run(&mut runner).await, next_run(&mut runner).await].map(|goes| goes["run"].clone()), [json!(first), json!(builds)]);
     let second = hub.writes("assistant", "two").await["run"].clone();
-    let does = hub.change(|chat, own| Ok(chat.start(own, routine())?.unwrap())).await;
+    let does = hub.starts(routine()).await.unwrap();
     assert_eq!((&second["status"], hub.reads("assistant").await["queued"].clone()), (&json!("queued"), json!(2)));
     assert!(runner.heard().await.is_empty());
 
@@ -139,7 +140,7 @@ async fn one_goes_after_the_other_and_the_builder_beside_the_assistant() {
     let is = json!({
         "id": goes["id"], "runToken": goes["runToken"], "type": "agent-run", "run": does.id, "agent": "claude", "prompt": "Which plants need water?",
         "conversation": "routine:r1", "newConversation": true, "mode": "assistant", "origin": "routine", "model": "haiku", "effort": null, "internet": "off",
-        "routine": { "id": "r1", "title": "Plants", "quiet": false }
+        "notes": { "own": null, "read": "all", "make": [] }, "routine": { "id": "r1", "title": "Plants", "quiet": false }
     });
     assert_eq!(goes, is);
     assert_eq!(hub.reads("builder").await["run"]["id"], json!(builds));
@@ -159,9 +160,15 @@ async fn a_run_is_started_as_its_person_chose() {
     assert_eq!((&goes["sites"], &goes["raw"], &goes["language"]), (&json!(["example.org"]), &json!(true), &json!("de")));
     hub.ends(&run, "").await;
 
-    hub.change(|chat, own| Ok(chat.start(own, routine())?.unwrap())).await;
+    hub.starts(routine()).await.unwrap();
     let goes = next_run(&mut runner).await;
     assert_eq!((&goes["model"], &goes["internet"], goes.get("sites")), (&json!("haiku"), &json!("search"), None));
+    hub.ends(goes["run"].as_str().unwrap(), "").await;
+    // This one has a level of its own.
+    hub.routines.lock().unwrap().insert("r1", Standing { internet: Some(Level::Sites), ..Standing::default() });
+    hub.starts(routine()).await.unwrap();
+    let goes = next_run(&mut runner).await;
+    assert_eq!((&goes["internet"], &goes["sites"]), (&json!("sites"), &json!(["example.org"])));
 }
 
 #[tokio::test]
@@ -325,7 +332,7 @@ async fn why_a_run_did_not_end_well_is_said() {
 
     // A quiet routine that fails says so where the routines are, unless its person has to sign in.
     let quiet = async |end: Value| {
-        let run = hub.change(|chat, own| Ok(chat.start(own, Routine { quiet: true, ..routine() })?.unwrap())).await;
+        let run = hub.starts(Routine { quiet: true, ..routine() }).await.unwrap();
         hub.kit.work.settled().await;
         let before = hub.reads("assistant").await["messages"].as_array().unwrap().len();
         assert_eq!(hub.says(&run.id, end).await.0, 200);

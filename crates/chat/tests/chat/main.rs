@@ -5,4 +5,6 @@ mod hub;
 mod runs;
 mod settings;
 mod signing;
+mod tile_chats;
+mod told;
 mod waiting;

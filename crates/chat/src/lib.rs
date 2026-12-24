@@ -6,12 +6,14 @@
 //!
 //! ```
 //! # use std::sync::Arc;
+//! # use tilee_boards::{Boards, View};
 //! # use tilee_chat::{Chat, NoAgent, Routine};
 //! # use tilee_kit::{Answer, Kit};
-//! async fn water(kit: &Arc<Kit>, chat: Chat) -> Answer<()> {
+//! async fn water(kit: &Arc<Kit>, boards: Boards, chat: Chat) -> Answer<()> {
+//!     let board = boards.board("anna", View::Draft).await?;
 //!     let change = kit.change("anna", move |own| {
-//!         let routine = Routine { id: "r1".into(), title: "Plants".into(), prompt: "Which plants need water?".into(), quiet: false, tile: None };
-//!         match chat.start(own, routine)? {
+//!         let routine = Routine { id: "r1".into(), title: "Plants".into(), prompt: "Which plants need water?".into(), quiet: false };
+//!         match chat.start(own, &board, routine)? {
 //!             Ok(run) => { /* own.put(…): the routine's record says that run.id does it */ }
 //!             Err(NoAgent::Paused(_)) => { /* the routine is skipped */ }
 //!             Err(other) => return Err(other.into()),
@@ -35,15 +37,18 @@ mod routes;
 mod run;
 mod settings;
 mod tile_chats;
+mod told;
 mod turns;
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
+use tilee_boards::{Board, Boards};
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Account, Answer, Deleting, Kit, Own, Refusal, Routes};
+use tilee_kit::{Account, Answer, Deleting, Everyone, Kit, Own, Refusal, Routes, Time};
+use tilee_rules::internet::Level;
 use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
@@ -58,22 +63,55 @@ use ending::End;
 use going::{Going, Its};
 use message::Message;
 use run::{Kept, Underway};
-use tile_chats::TileChat;
 
 pub use agents::NoAgent;
 pub use conversation::{Conversation, NoConversation};
 pub use message::Notice;
 pub use run::{ErrorKind, Internet, Origin, RoutineRef, Run, RunError, Status};
+pub use told::Settled;
 
 /// The chat of every account. Clones are the same one.
 #[derive(Clone)]
 pub struct Chat {
     kit: Arc<Kit>,
     workspaces: Workspaces,
+    boards: Boards,
+    asks: Arc<Asks>,
     going: Arc<Going>,
     /// Whether the runs that went when the hub stopped are among those that go.
     taken_up: Arc<OnceCell<()>>,
     signing: Arc<SignIns>,
+}
+
+/// What the chat asks the areas that build on it.
+#[derive(Default)]
+struct Asks {
+    routines: OnceLock<Box<AsksRoutines>>,
+    settled: OnceLock<Box<AsksSettled>>,
+}
+
+type AsksRoutines = dyn Fn(&Account<'_>, &str) -> Answer<Option<Standing>> + Send + Sync;
+type AsksSettled = dyn Fn(&Everyone<'_>, &str, &SettledSince) -> Answer<Vec<Settled>> + Send + Sync;
+
+/// How a routine stands.
+#[derive(Clone, Debug, Default)]
+pub struct Standing {
+    /// The tile of the account that it belongs to. It answers in the chat about that, if there is one, and in the board's
+    /// otherwise.
+    pub tile: Option<TileName>,
+    /// It goes through the notes of all, and suggests what to tidy.
+    pub tidies: bool,
+    /// The level of internet that its person allowed it; `None` for the one that all routines have.
+    pub internet: Option<Level>,
+}
+
+/// Which questions to other people are asked for: of those that were settled after a moment, the newest.
+#[derive(Clone, Debug)]
+pub struct SettledSince {
+    pub since: Time,
+    /// Those about these tiles of the account; `None` for all.
+    pub tiles: Option<Vec<TileName>>,
+    pub most: usize,
 }
 
 /// A routine to be done now.
@@ -85,8 +123,6 @@ pub struct Routine {
     pub prompt: String,
     /// It may end without a word, and does not say why it did not end well.
     pub quiet: bool,
-    /// The tile it belongs to: it answers in the chat about that, if there is one, and in the board's otherwise.
-    pub tile: Option<TileName>,
 }
 
 /// News: a run is over, or will never begin.
@@ -129,8 +165,16 @@ enum Taken {
 
 impl Chat {
     #[must_use]
-    pub fn new(kit: &Arc<Kit>, workspaces: &Workspaces) -> Self {
-        let chat = Self { kit: Arc::clone(kit), workspaces: workspaces.clone(), going: Arc::default(), taken_up: Arc::default(), signing: Arc::default() };
+    pub fn new(kit: &Arc<Kit>, workspaces: &Workspaces, boards: &Boards) -> Self {
+        let chat = Self {
+            kit: Arc::clone(kit),
+            workspaces: workspaces.clone(),
+            boards: boards.clone(),
+            asks: Arc::default(),
+            going: Arc::default(),
+            taken_up: Arc::default(),
+            signing: Arc::default(),
+        };
         let goes_on = chat.clone();
         kit.on(move |Arrived { account, .. }: &Arrived| {
             let (chat, account) = (goes_on.clone(), Arc::clone(account));
@@ -156,16 +200,27 @@ impl Chat {
         if self.kit.settings.is_local() { Routes::new() } else { routes::of(self) }
     }
 
-    /// Has the assistant do a routine, as soon as no other run of it is in the way; or says why no agent can now.
-    pub fn start(&self, own: &Own<'_>, routine: Routine) -> Answer<Result<Run, NoAgent>> {
+    /// Says once how the chat learns how a routine stands, by its id. It asks when it needs that and keeps nothing of it.
+    pub fn asks_routines(&self, how: impl Fn(&Account<'_>, &str) -> Answer<Option<Standing>> + Send + Sync + 'static) {
+        _ = self.asks.routines.set(Box::new(how));
+    }
+
+    /// Says once how the chat learns what came of the questions that an account asked other people, the newest first.
+    pub fn asks_settled(&self, how: impl Fn(&Everyone<'_>, &str, &SettledSince) -> Answer<Vec<Settled>> + Send + Sync + 'static) {
+        _ = self.asks.settled.set(Box::new(how));
+    }
+
+    /// Has the assistant do a routine, as soon as no other run of it is in the way; or says why no agent can now. `board`
+    /// is the account's draft, as it was just before.
+    pub fn start(&self, own: &Own<'_>, board: &Board, routine: Routine) -> Answer<Result<Run, NoAgent>> {
         let agent = match agents::for_routine(own)? {
             Ok(agent) => agent,
             Err(why) => return Ok(Err(why)),
         };
-        let Routine { id, title, prompt, quiet, tile } = routine;
-        let conversation = match tile {
-            Some(tile) if own.get::<TileChat>(&tile)?.is_some() => Conversation::Tile(tile),
-            _ => Conversation::Assistant,
+        let Routine { id, title, prompt, quiet } = routine;
+        let conversation = match self.standing(own, &id)?.and_then(|standing| standing.tile) {
+            Some(tile) => tile_chats::about(own, board, &tile)?,
+            None => Conversation::Assistant,
         };
         let kept = Kept::doing(RoutineRef { id, title }, prompt, quiet, conversation, agent.as_str(), own.now());
         own.keep_run(Some(&Json::of(&kept)?), &[])?;
@@ -201,6 +256,25 @@ impl Chat {
         }
         let why = if is_there { say!("chat.stopped_offline") } else { say!("chat.cancelled_before") };
         self.end(own, kept, Some(RunError::new(ErrorKind::Cancelled, why)), End::default()).map(Some)
+    }
+
+    /// Ends a run that still waits for its turn, as what it is to do may not be done any longer.
+    pub fn withdraw(&self, own: &Own<'_>, run: &str, why: Sentence) -> Answer<()> {
+        if let Some((kept, _)) = Underway::of(own)?.take(run).filter(|(kept, _)| kept.run.status == Status::Queued) {
+            self.end(own, kept, Some(RunError::new(ErrorKind::Cancelled, why)), End::default())?;
+        }
+        Ok(())
+    }
+
+    /// A run as it stands once it went, or was found to wait. For whoever asks after the change in which it was started.
+    pub async fn stands(&self, account: &Arc<str>, run: String) -> Answer<Run> {
+        self.go_on(account).await;
+        self.kit.look(account, move |own| own.run(&run)?.map_or_else(|| Err(routes::gone(own, &run)?), |kept| run::shown(&kept))).await
+    }
+
+    /// Says something about a run in its conversation in the hub's own name.
+    pub fn notice_of(&self, own: &Own<'_>, run: &Run, about: Notice, sentence: Sentence) -> Answer<()> {
+        self.say(own, None, &[Message::about(run, about, sentence, own.now())])
     }
 
     /// Says something in a conversation in the hub's own name.
@@ -263,19 +337,16 @@ impl Chat {
     /// A new run goes at once if its turn has come, and otherwise the pages hear that it waits. The answer is how it stands
     /// then.
     async fn comes(&self, account: &Arc<str>, run: String) -> Answer<Run> {
-        self.go_on(account).await;
-        let chat = self.clone();
-        let look = self.kit.look(account, move |own| {
-            let run = match own.run(&run)? {
-                Some(kept) => run::shown(&kept)?,
-                None => return Err(routes::gone(own, &run)?),
-            };
-            if run.status == Status::Queued {
-                chat.kit.live.tell(&Topic::Account(own.id().into()), &run_event(own, &run)?);
-            }
-            Ok(run)
-        });
-        look.await
+        let run = self.stands(account, run).await?;
+        if run.status == Status::Queued {
+            let (live, waits) = (self.kit.live.clone(), run.clone());
+            let look = self.kit.look(account, move |own| {
+                live.tell(&Topic::Account(own.id().into()), &run_event(own, &waits)?);
+                Ok(())
+            });
+            look.await?;
+        }
+        Ok(run)
     }
 
     /// Takes a person's message, to be answered as soon as it is its turn. A command of the hub's is answered at once, also
@@ -320,16 +391,6 @@ impl Chat {
             self.show(own, &json!({ "conversation": divider.conversation, "message": divider }));
         }
         Ok(stands)
-    }
-
-    /// Refuses the chat about a tile that has none.
-    fn is_there(&self, own: &Account<'_>, conversation: &Conversation) -> Answer<()> {
-        match conversation {
-            Conversation::Tile(tile) if own.get::<TileChat>(tile)?.is_none() => {
-                Err(Refusal::missing("unknown_tile_chat", "there is no tile chat of yours for this tile; open one first"))
-            }
-            _ => Ok(()),
-        }
     }
 
     /// Writes what became of a run, and what is said with that.

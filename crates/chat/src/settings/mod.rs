@@ -178,13 +178,13 @@ pub(crate) fn setting(own: &Account<'_>, agent: Agent, kind: Kind) -> Answer<Set
 }
 
 /// How much of the internet a run of this kind is started with, and the sites if it is only some; nothing for the
-/// builder's.
-pub(crate) fn internet(own: &Account<'_>, kind: Kind) -> Answer<Option<(Level, Option<Vec<Site>>)>> {
+/// builder's. A routine may have a level of its own.
+pub(crate) fn internet(own: &Account<'_>, kind: Kind, its_own: Option<Level>) -> Answer<Option<(Level, Option<Vec<Site>>)>> {
     let Internet { assistant, routine, sites } = Internet::of(own)?;
     let level = match kind {
         Kind::Builder => return Ok(None),
         Kind::Assistant => assistant,
-        Kind::Routine => routine,
+        Kind::Routine => its_own.unwrap_or(routine),
     };
     Ok(Some((level, (level == Level::Sites).then_some(sites))))
 }

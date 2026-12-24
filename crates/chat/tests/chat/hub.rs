@@ -1,5 +1,6 @@
 //! A hub that has the chat and the workspaces, and Anna, who uses it.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -11,7 +12,8 @@ use http_body_util::BodyExt as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use tilee_chat::{Chat, Ended, Routine};
+use tilee_boards::{Boards, View};
+use tilee_chat::{Chat, Ended, NoAgent, Routine, Run, Settled, SettledSince, Standing};
 use tilee_kit::live::Topic;
 use tilee_kit::settings::Env;
 use tilee_kit::{Answer, Clock, Kit, Log, Own, Record, Tuning, secrets};
@@ -27,8 +29,13 @@ pub const NOW: &str = "2026-12-24T08:00:00.000Z";
 pub struct Hub {
     pub kit: Arc<Kit>,
     pub chat: Chat,
+    boards: Boards,
     router: Router,
     ended: Arc<Mutex<Vec<Ended>>>,
+    /// How Anna's routines stand, by their ids.
+    pub routines: Arc<Mutex<HashMap<&'static str, Standing>>>,
+    /// What came of her questions to other people, the newest first, and what was asked for of that.
+    pub settled: Arc<Mutex<(Vec<Settled>, Vec<SettledSince>)>>,
     log: Arc<Mutex<Vec<String>>>,
     data: Arc<TempDir>,
 }
@@ -61,8 +68,13 @@ pub fn access(until: Value, paused: bool, paused_until: Value) -> Access {
     Access(json!({ "agent": "claude", "stay": "always", "signedInUntil": until, "counting": true, "paused": paused, "pausedUntil": paused_until }))
 }
 
+/// A chat about a tile that is open.
+pub fn tile_chat(tile: &str) -> TileChat {
+    TileChat(json!({ "widget": tile, "id": "tc_0123456789ab", "title": tile, "createdAt": NOW, "threadId": null, "topicFrom": NOW, "introducedSession": null }))
+}
+
 pub fn routine() -> Routine {
-    Routine { id: "r1".into(), title: "Plants".into(), prompt: "Which plants need water?".into(), quiet: false, tile: None }
+    Routine { id: "r1".into(), title: "Plants".into(), prompt: "Which plants need water?".into(), quiet: false }
 }
 
 /// What each message says, with who says it or what it is about.
@@ -105,7 +117,7 @@ impl Hub {
     pub async fn busy() -> (Self, [Page; 2]) {
         let hub = Self::new().await;
         let workspaces = [hub.runner().await, hub.runner_of("club").await];
-        hub.has("anna", TileChat(json!({ "widget": "busy" }))).await;
+        hub.has("anna", tile_chat("busy")).await;
         hub.writes("assistant:busy", "Count to a million").await;
         (hub, workspaces)
     }
@@ -126,11 +138,22 @@ impl Hub {
         let kit = Kit::open(&env, Tuning::trial([].into(), waits, [].into()), clock, Log::new(Box::new(move |line| writes.lock().unwrap().push(line)))).unwrap();
         let post = Post::open(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
-        let chat = Chat::new(&kit, &workspaces);
+        let boards = Boards::new(&kit, &env, &workspaces).unwrap();
+        let chat = Chat::new(&kit, &workspaces, &boards);
+        let routines = Arc::<Mutex<HashMap<&'static str, Standing>>>::default();
+        let stand = Arc::clone(&routines);
+        chat.asks_routines(move |_, id| Ok(Some(stand.lock().unwrap().get(id).cloned().unwrap_or_default())));
+        let settled = Arc::<Mutex<(Vec<Settled>, Vec<SettledSince>)>>::default();
+        let asked = Arc::clone(&settled);
+        chat.asks_settled(move |_, _, which| {
+            let (settled, asked) = &mut *asked.lock().unwrap();
+            asked.push(which.clone());
+            Ok(settled.iter().filter(|settled| settled.at > which.since).take(which.most).cloned().collect())
+        });
         let ended = Arc::new(Mutex::new(Vec::new()));
         let hears = Arc::clone(&ended);
         kit.on(move |news: &Ended| hears.lock().unwrap().push(news.clone()));
-        Self { router: chat.routes().and(workspaces.routes()).serve(&kit), kit, chat, ended, log, data }
+        Self { router: chat.routes().and(workspaces.routes()).and(boards.routes()).serve(&kit), kit, chat, boards, ended, routines, settled, log, data }
     }
 
     pub async fn has<R: Record + Send + 'static>(&self, account: &str, record: R) {
@@ -141,6 +164,12 @@ impl Hub {
     pub async fn change<T: Send + 'static>(&self, work: impl FnOnce(&Chat, &Own<'_>) -> Answer<T> + Send + 'static) -> T {
         let chat = self.chat.clone();
         self.kit.change("anna", move |own| work(&chat, own)).await.unwrap()
+    }
+
+    /// Has Anna's assistant do a routine.
+    pub async fn starts(&self, routine: Routine) -> Result<Run, NoAgent> {
+        let board = self.boards.board("anna", View::Draft).await.unwrap();
+        self.change(move |chat, own| chat.start(own, &board, routine)).await
     }
 
     /// What Anna's browser asks: the status, and the body.
@@ -180,6 +209,21 @@ impl Hub {
         self.kit.look_at_all(|_| Ok(())).await.unwrap();
         self.kit.work.settled().await;
         runner
+    }
+
+    /// Anna's workspace sends her board: what stands on it, and which of its tiles have a playbook.
+    pub async fn has_board(&self, pinned: Value, playbooks: &[&str]) {
+        let mut files = json!({ "board.json": json!({ "version": 1, "title": "Annas", "pinned": pinned }).to_string() });
+        for (name, title) in [("todo", "To do"), ("notes", "Notes"), ("extra", "Extra")] {
+            files[format!("widgets/{name}/widget.json")] = json!({ "version": 1, "title": title }).to_string().into();
+            files[format!("widgets/{name}/index.html")] = "<!doctype html><p>".into();
+        }
+        for tile in playbooks {
+            files[format!("playbooks/{tile}.md")] = "Look twice.".into();
+        }
+        let request = Request::put("/api/workspace/snapshot/draft").header(header::AUTHORIZATION, "Bearer bw_anna");
+        let (status, body) = self.sends(request, json!({ "commit": "abc1234", "files": files })).await;
+        assert_eq!(status, 200, "{body}");
     }
 
     /// Anna's workspace says how its agents stand.

@@ -1756,6 +1756,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "tilee-boards",
  "tilee-kit",
  "tilee-mail",
  "tilee-net",

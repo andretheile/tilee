@@ -1,11 +1,11 @@
 //! What is asked of the agents while they are busy, or away.
 
 use serde_json::{Value, json};
-use tilee_chat::{Conversation, NoAgent, Notice, Origin, Routine, Status};
+use tilee_chat::{Conversation, NoAgent, Notice, Origin, Routine, Run, Standing, Status};
 use tilee_rules::agents::Agent;
 use tilee_rules::say;
 
-use crate::hub::{Agents, Chosen, Hub, NOW, TileChat, access, routine, said};
+use crate::hub::{Agents, Chosen, Hub, NOW, access, routine, said, tile_chat};
 
 #[tokio::test]
 async fn a_message_waits_for_its_turn_and_every_page_sees_it() {
@@ -42,7 +42,7 @@ async fn a_message_that_is_sent_again_is_taken_once() {
 #[tokio::test]
 async fn five_wait_for_each_agent_at_the_most() {
     let (hub, _busy) = Hub::busy().await;
-    hub.has("anna", TileChat(json!({ "widget": "todo" }))).await;
+    hub.has("anna", tile_chat("todo")).await;
     for text in ["1", "2", "3", "4"] {
         hub.writes("assistant", text).await;
     }
@@ -80,7 +80,7 @@ async fn no_message_is_taken_that_no_agent_could_answer() {
     let (hub, _busy) = Hub::busy().await;
     let claude = |installed: bool, signed_in: Value| Agents(json!({ "agents": { "claude": { "installed": installed, "signedIn": signed_in } }, "at": NOW }));
     let refused = async || hub.refused("POST", "/api/chat/messages", json!({ "text": "Hi" })).await;
-    let starts = async || hub.change(|chat, own| chat.start(own, routine())).await.map(|run| run.status);
+    let starts = async || hub.starts(routine()).await.map(|run| run.status);
 
     hub.has("anna", claude(true, json!(false))).await;
     assert_eq!((refused().await, starts().await), ((409, "not_signed_in".into()), Err(NoAgent::SignedOut(Agent::Claude))));
@@ -132,10 +132,10 @@ async fn a_run_that_waits_can_be_stopped() {
 #[tokio::test]
 async fn a_routine_waits_like_a_message() {
     let (hub, _busy) = Hub::busy().await;
-    hub.has("anna", TileChat(json!({ "widget": "plants" }))).await;
-    let tile = |name: &str| Some(name.try_into().unwrap());
-    let (board, plants) = (Routine { tile: tile("todo"), ..routine() }, Routine { tile: tile("plants"), quiet: true, ..routine() });
-    let started = hub.change(move |chat, own| Ok([chat.start(own, board)?.unwrap(), chat.start(own, plants)?.unwrap()])).await;
+    hub.has("anna", tile_chat("plants")).await;
+    let of = |tile: &str| Standing { tile: Some(tile.try_into().unwrap()), ..Standing::default() };
+    hub.routines.lock().unwrap().extend([("r1", of("todo")), ("r2", of("plants"))]);
+    let started = [hub.starts(routine()).await.unwrap(), hub.starts(Routine { id: "r2".into(), quiet: true, ..routine() }).await.unwrap()];
     // It answers in the chat about its tile, if somebody opened one.
     assert_eq!(started.each_ref().map(|run| run.conversation.to_string()), ["assistant", "assistant:plants"]);
     assert!(started.iter().all(|run| run.origin == Origin::Routine && run.routine.as_ref().unwrap().title == "Plants"));
@@ -148,6 +148,31 @@ async fn a_routine_waits_like_a_message() {
     // A quiet one does not say why it did nothing.
     assert!(said(&hub.reads("assistant:plants").await).is_empty());
     assert_eq!((hub.ended().len(), hub.change(|chat, own| chat.underway(own)).await.len()), (2, 1));
+}
+
+#[tokio::test]
+async fn what_a_routine_may_no_longer_do_is_not_done() {
+    let (hub, _busy) = Hub::busy().await;
+    let run = hub.starts(routine()).await.unwrap();
+    let stands = async |run: &Run| hub.chat.stands(&"anna".into(), run.id.clone()).await;
+    assert_eq!(stands(&run).await.unwrap(), run);
+    let of = run.clone();
+    let withdraws = hub.change(move |chat, own| {
+        chat.withdraw(own, &of.id, say!("chat.stopped"))?;
+        chat.notice_of(own, &of, Notice::Routine, say!("chat.new_conversation"))
+    });
+    withdraws.await;
+    let state = hub.reads("assistant").await;
+    assert_eq!(said(&state), [("cancelled", "Stopped."), ("routine", "New conversation")]);
+    assert_eq!((&state["messages"][1]["run"], &state["messages"][1]["routine"]["id"]), (&json!(run.id), &json!("r1")));
+    assert_eq!((stands(&run).await.unwrap().status, hub.ended().len()), (Status::Cancelled, 1));
+
+    // What goes already goes on.
+    let going = hub.change(|chat, own| chat.underway(own)).await.remove(0);
+    let id = going.id.clone();
+    hub.change(move |chat, own| chat.withdraw(own, &id, say!("chat.stopped"))).await;
+    assert_eq!(stands(&going).await.unwrap().status, Status::Running);
+    assert_eq!(stands(&Run { id: "run_unknown0".into(), ..going }).await.unwrap_err().code(), "unknown_run");
 }
 
 #[tokio::test]

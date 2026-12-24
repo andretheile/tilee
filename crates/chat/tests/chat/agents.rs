@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use tilee_chat::{Conversation, NoAgent, Status};
 use tilee_rules::agents::Agent;
 
-use crate::hub::{Chosen, Hub, NOW, Page, TileChat, routine, said};
+use crate::hub::{Chosen, Hub, NOW, Page, routine, said, tile_chat};
 
 const HOUR: i64 = 60 * 60_000;
 
@@ -82,7 +82,7 @@ async fn a_person_chooses_among_the_agents_that_are_there() {
 #[tokio::test]
 async fn the_only_one_that_is_signed_in_answers() {
     let hub = Hub::new().await;
-    hub.has("anna", TileChat(json!({ "widget": "todo" }))).await;
+    hub.has("anna", tile_chat("todo")).await;
     // Nobody chose one that is offered here.
     hub.has("anna", Chosen(json!({ "agent": "cursor", "by": "user" }))).await;
     reports(&hub, json!({ "claude": agent(true), "codex": agent(true), "grok": agent(Value::Null) })).await;
@@ -102,7 +102,7 @@ async fn the_only_one_that_is_signed_in_answers() {
         assert_eq!((&last["notice"], &last["textSaid"]), (&json!("agent"), &json!({ "code": "chat.took_over", "values": { "agent": "Codex", "from": "Claude Code" } })));
     }
     // Routines wait until a person chose it, which may be the same one.
-    let starts = async || hub.change(|chat, own| chat.start(own, routine())).await.map(|run| run.status);
+    let starts = async || hub.starts(routine()).await.map(|run| run.status);
     assert_eq!(starts().await, Err(NoAgent::TookOver(Agent::Codex)));
     assert_eq!(hub.asks("PUT", "/api/agents/active", json!({ "agent": "codex" })).await.0, 200);
     assert_eq!(starts().await, Ok(Status::Queued));
