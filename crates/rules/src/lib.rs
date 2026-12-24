@@ -11,6 +11,8 @@ pub mod hash;
 pub mod jobs;
 pub mod json;
 mod language;
+pub mod mails;
+pub mod markdown;
 pub mod run_paths;
 pub mod said;
 pub mod secrets;

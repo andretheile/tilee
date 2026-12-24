@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 aws-lc-rs.workspace = true
+icu_properties = "2"
 indexmap = { workspace = true, features = ["serde"] }
 jiff = { version = "1", default-features = false, features = ["serde", "std", "tzdb-bundle-always"] }
 ryu-js = "1"
