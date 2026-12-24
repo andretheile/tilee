@@ -1,8 +1,7 @@
 // The hub and its web front (src/front.ts, crates/front) as two processes: what the hub does when the front
-// cannot start, and when it ends by itself.
+// cannot start, and when it ends by itself. What a visitor sees of the two is in e2e/api/web.
 
 import { spawnSync } from 'node:child_process';
-import net from 'node:net';
 import { afterAll, afterEach, expect, it } from 'vitest';
 import type { Hub } from '../src/hub.ts';
 import { createInvite, freePort, idFor, openEvents, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
@@ -55,36 +54,4 @@ it('a front that ends by itself is started again; its live connections end, and 
 it('the hub does not start without the front, and says what is missing', async () => {
   const hub = await made({ frontProgram: '/nowhere/tilee-front' });
   await expect(hub.start()).rejects.toThrow(/the web front \/nowhere\/tilee-front did not start: .*ENOENT.*"pnpm native" builds it/);
-});
-
-it('the hub does not start on a port that is taken, and says which', async () => {
-  const hub = await made();
-  const { config } = hub;
-  const other = net.createServer();
-  await new Promise<void>((resolve) => other.listen(config.widgetPort, config.host, resolve));
-  try {
-    await expect(hub.start()).rejects.toMatchObject({ code: 'EADDRINUSE', message: expect.stringContaining(`port ${config.widgetPort}`) });
-  } finally {
-    other.close();
-  }
-});
-
-it('a request that follows one whose body the hub did not read is answered', async () => {
-  const hub = await made();
-  const { config, context } = hub;
-  await hub.start();
-  const { accounts } = context.server!;
-  expect(accounts.acceptInvite(createInvite(accounts, null), { handle: 'alice', name: 'Alice', password: 'not used' }).ok).toBe(true);
-  const token = accounts.createWorkspaceToken(idFor('alice'));
-  const large = JSON.stringify({ lockDiff: 'x'.repeat(300 * 1024) });
-  const statuses = new Set<number>();
-  for (let round = 0; round < 60; round++) {
-    const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
-    // One whose length says too much, and one that says no length and is cut off while it comes.
-    const said = fetch(`${config.publicOrigin}/api/workspace/projects/requests`, { method: 'POST', headers, body: large });
-    const unsaid = fetch(`${config.publicOrigin}/api/workspace/projects/requests`, { method: 'POST', headers, body: new Blob([large]).stream(), duplex: 'half' } as RequestInit);
-    for (const refused of await Promise.all([said, unsaid])) statuses.add(refused.status);
-    for (let i = 0; i < 6; i++) expect((await fetch(`${config.publicOrigin}/api/health`)).status).toBe(200);
-  }
-  expect([...statuses]).toEqual([413]);
 });

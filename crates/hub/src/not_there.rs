@@ -1,17 +1,24 @@
-//! What the areas are told of others that are not in the hub yet: the answers of a hub where nobody uses those. Each goes
-//! when its area comes.
+//! What sharing asks of other areas. Of those that are not in the hub yet it gets the answers of a hub where nobody uses
+//! them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::ready;
+use std::sync::Arc;
 
+use tilee_boards::{Boards, View};
 use tilee_kit::live::Stream;
 use tilee_kit::{Answer, Everyone};
 use tilee_sharing::{Later, Line, Look, Picture, Writer};
+use tilee_tiles::{Backdrop, Tiles};
 
 use crate::page::SaysBuild;
 
 /// `workbench`, `gallery`, `tiles`, `channels` and `day`, as sharing knows them.
-pub(crate) struct ForSharing(pub SaysBuild);
+pub(crate) struct ForSharing {
+    pub says_build: SaysBuild,
+    pub boards: Boards,
+    pub tiles: Arc<Tiles>,
+}
 
 impl tilee_sharing::Needs for ForSharing {
     fn is_arriving(&self, _: &Everyone<'_>, _: &str, _: &str) -> Answer<bool> {
@@ -23,15 +30,17 @@ impl tilee_sharing::Needs for ForSharing {
     }
 
     fn complete(&self, looks: Vec<Look>) -> Later<Vec<Look>> {
-        Box::pin(ready(Ok(looks)))
+        let (boards, tiles) = (self.boards.clone(), Arc::clone(&self.tiles));
+        Box::pin(async move { complete(&boards, &tiles, looks).await })
     }
 
-    fn picture(&self, _: &str) -> Later<Option<Picture>> {
-        Box::pin(ready(Ok(None)))
+    fn picture(&self, account: &str) -> Later<Option<Picture>> {
+        let (tiles, account) = (Arc::clone(&self.tiles), account.to_owned());
+        Box::pin(async move { Ok(tiles.backdrop(&account).await?.map(|Backdrop { version, address }| Picture { version, address })) })
     }
 
     fn greets(&self, stream: Stream) -> Stream {
-        self.0.greets(stream)
+        self.says_build.greets(stream)
     }
 
     fn writers(&self, _: &str, _: BTreeSet<String>) -> Later<BTreeMap<String, Writer>> {
@@ -49,4 +58,18 @@ impl tilee_sharing::Needs for ForSharing {
     fn routine(&self, _: &str, _: &str) -> Later<Option<String>> {
         Box::pin(ready(Ok(None)))
     }
+}
+
+async fn complete(boards: &Boards, tiles: &Tiles, mut looks: Vec<Look>) -> Answer<Vec<Look>> {
+    let mut asked = Vec::with_capacity(looks.len());
+    for look in &looks {
+        asked.push((look.tile.clone(), boards.board(&look.tile.owner, View::Published).await?));
+    }
+    for (look, now) in looks.iter_mut().zip(tiles.to_others(&asked).await?) {
+        look.revision = now.revision;
+        if let Some(site) = &mut look.site {
+            site.address = now.site;
+        }
+    }
+    Ok(looks)
 }

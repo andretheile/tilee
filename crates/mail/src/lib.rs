@@ -124,17 +124,17 @@ impl Post {
 
     /// Writes to whoever runs the server.
     pub fn report(&self, everyone: &Everyone<'_>, report: &Report<'_>) -> Result<Posted> {
-        match self.0.way.as_ref().map(|way| &way.admin) {
-            Some(None) => {
-                match report.about() {
-                    Some(handle) => self.0.kit.log.info("mail.no-admin-mail", &[("kind", &report.kind()), ("account", &format_args!("@{handle}"))]),
-                    None => self.log("mail.no-admin-mail", report.kind()),
-                }
-                Ok(Posted::NoAddress)
-            }
-            Some(Some(admin)) => self.write(everyone, Share::Rest, admin, report.kind(), Some(report.letter(self.app()))),
-            None => self.not_set_up(report.kind()),
+        let (event, posted) = match self.0.way.as_ref().map(|way| &way.admin) {
+            Some(Some(admin)) => return self.write(everyone, Share::Rest, admin, report.kind(), Some(report.letter(self.app()))),
+            Some(None) => ("mail.no-admin-mail", Posted::NoAddress),
+            None => (NOT_SET_UP, Posted::NotNow),
+        };
+        // The log is all that whoever runs the server has of it.
+        match report.about() {
+            Some(handle) => self.0.kit.log.info(event, &[("kind", &report.kind()), ("account", &format_args!("@{handle}"))]),
+            None => self.log(event, report.kind()),
         }
+        Ok(posted)
     }
 
     /// Deletes what waits for the address of an account that goes, but not what is for whoever runs the server, who may
@@ -159,18 +159,16 @@ impl Post {
         self.0.kit.log.info(event, &[("kind", &kind)]);
     }
 
-    fn not_set_up(&self, kind: &str) -> Result<Posted> {
-        self.log("mail.not-set-up", kind);
-        Ok(Posted::NotNow)
-    }
-
     fn has_room(&self, everyone: &Everyone<'_>, share: Share) -> bool {
         self.0.way.as_ref().is_some_and(|way| !way.sending.is_down() && way.hour.lock().unwrap_or_else(PoisonError::into_inner).has_room(everyone.now(), share))
     }
 
     /// `letter` is what stands in it, or `None` when it goes to nobody.
     fn write(&self, everyone: &Everyone<'_>, share: Share, to: &EmailAddress, kind: &str, letter: Option<Letter>) -> Result<Posted> {
-        let Some(way) = &self.0.way else { return self.not_set_up(kind) };
+        let Some(way) = &self.0.way else {
+            self.log(NOT_SET_UP, kind);
+            return Ok(Posted::NotNow);
+        };
         let (reference, to) = (self.reference(to), to.to_string());
         let (to, Letter { subject, text }) = match letter {
             Some(letter) => (Some(&*to), letter),
@@ -186,5 +184,6 @@ impl Post {
     }
 }
 
+const NOT_SET_UP: &str = "mail.not-set-up";
 /// What the table and the log call every answer to somebody who wants a code.
 const CODE: &str = "code";

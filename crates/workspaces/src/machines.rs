@@ -1,6 +1,7 @@
 //! The machines that have the server's workspaces: which of them is connected, what each has, and which one a workspace is
 //! on or goes to.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 
@@ -225,14 +226,13 @@ impl Machines {
         if let Some(home) = self.home(everyone, job)? {
             return Ok(with_line(home));
         }
-        let mut best: Option<(i64, &str)> = None;
-        for name in self.0.keys().filter(|name| self.line(name).is_some() && !without.contains(*name)) {
+        let mut best = None;
+        for (name, open) in self.0.iter().filter_map(|(name, machine)| Some((name, machine.open.as_ref()?))).filter(|(name, _)| !without.contains(*name)) {
             let room = if job.is_new { self.room(everyone, name)? } else { 0 };
-            if best.is_none_or(|(most, _)| room > most) {
-                best = Some((room, name));
-            }
+            // Of two with as much, the one that is there for longer.
+            best = best.max(Some((room, Reverse(open.place), name)));
         }
-        Ok(best.and_then(|(_, name)| with_line(name)))
+        Ok(best.and_then(|(_, _, name)| with_line(name)))
     }
 
     /// The machine that has a job's workspace, or a part of it, if one is known to. One that is away and never said what it

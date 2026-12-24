@@ -44,6 +44,7 @@ mod watched;
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
 use tilee_history::History;
 use tilee_kit::limits::Rate;
 use tilee_kit::settings::{Env, HubKind, Wrong};
@@ -126,7 +127,7 @@ impl<T> Both<T> {
 }
 
 /// A tile, wherever it is from.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TileId {
     /// The account it belongs to.
     pub owner: Arc<str>,
