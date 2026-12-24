@@ -1504,10 +1504,12 @@ dependencies = [
  "aws-lc-rs",
  "indexmap",
  "jiff",
+ "regex",
  "ryu-js",
  "serde",
  "serde_json",
  "thiserror",
+ "url",
 ]
 
 [[package]]
@@ -1566,6 +1568,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "tilee-rules",
  "tilee-sqlite",
  "tokio",
 ]
