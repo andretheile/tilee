@@ -1,0 +1,165 @@
+//! The body of a request.
+
+use std::time::Duration;
+
+use axum::body::{Body, Bytes};
+use axum::extract::{FromRequest, Request};
+use axum::http::{HeaderMap, StatusCode, header};
+use http_body_util::BodyExt as _;
+use serde::de::DeserializeOwned;
+use tokio::time::{Instant, timeout_at};
+
+use crate::Tuning;
+use crate::refusal::{Answer, Refusal};
+
+/// How long a request may take to come in whole, unless its route gives it longer.
+const WHOLE: Duration = Duration::from_secs(30);
+
+/// What a request sent, not read yet. Whoever reads it says how much it may be, and reads no more than that.
+pub struct Sent {
+    body: Body,
+    declared: Option<u64>,
+    until: Instant,
+}
+
+impl Sent {
+    /// Gives it this long to come in, for a file, which takes its time on a slow connection.
+    #[must_use]
+    pub fn within(self, limit: Duration) -> Self {
+        Self { until: Instant::now() + limit, ..self }
+    }
+
+    /// The JSON that was sent: 400 `invalid_json`, or 400 `invalid_body` with what is wrong with it and where.
+    pub async fn json<T: DeserializeOwned>(self, most: usize) -> Answer<T> {
+        let bytes = self.bytes(most).await?;
+        let mut json = serde_json::Deserializer::from_slice(&bytes);
+        let read = serde_path_to_error::deserialize(&mut json).map_err(|error| {
+            if !error.inner().is_data() {
+                return Refusal::invalid("invalid_json", "the body must be JSON");
+            }
+            let place = error.path().to_string();
+            // Where in the text it stands says nothing to somebody who made it with a program.
+            let what = error.into_inner().to_string();
+            let what = what.rsplit_once(" at line ").map_or(what.as_str(), |(what, _)| what);
+            Refusal::invalid("invalid_body", if place == "." { what.to_owned() } else { format!("{place}: {what}") })
+        })?;
+        json.end().map_err(|_| Refusal::invalid("invalid_json", "the body must be JSON"))?;
+        Ok(read)
+    }
+
+    /// All of it: 413 `payload_too_large` when it is more than `most` bytes, and 408 `too_slow` when it does not come in
+    /// time.
+    pub async fn bytes(self, most: usize) -> Answer<Bytes> {
+        let mut parts = self.parts(most)?;
+        let mut whole = Vec::new();
+        while let Some(part) = parts.next().await? {
+            whole.extend_from_slice(&part);
+        }
+        Ok(whole.into())
+    }
+
+    /// It in parts, as they come, for what is too large to be held. The same is refused as with [`Self::bytes`].
+    pub fn parts(self, most: usize) -> Answer<Parts> {
+        if self.declared.is_some_and(|declared| declared > most as u64) {
+            return Err(too_large(most));
+        }
+        Ok(Parts { body: self.body, until: self.until, most, left: most })
+    }
+}
+
+pub struct Parts {
+    body: Body,
+    until: Instant,
+    most: usize,
+    left: usize,
+}
+
+impl Parts {
+    /// The next part; `None` after the last.
+    pub async fn next(&mut self) -> Answer<Option<Bytes>> {
+        loop {
+            let frame =
+                timeout_at(self.until, self.body.frame()).await.map_err(|_| Refusal::new(StatusCode::REQUEST_TIMEOUT, "too_slow", "the request took too long to arrive"))?;
+            let Some(frame) = frame else { return Ok(None) };
+            // The connection broke off: nobody hears the answer.
+            let frame = frame.map_err(|_| Refusal::invalid("invalid_body", "the body did not arrive whole"))?;
+            let Ok(part) = frame.into_data() else { continue };
+            self.left = self.left.checked_sub(part.len()).ok_or_else(|| too_large(self.most))?;
+            return Ok(Some(part));
+        }
+    }
+}
+
+fn too_large(most: usize) -> Refusal {
+    Refusal::new(StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large", format!("the body may have at most {most} bytes"))
+}
+
+impl<S: Sync> FromRequest<S> for Sent {
+    type Rejection = Refusal;
+
+    async fn from_request(request: Request, _: &S) -> Answer<Self> {
+        let limit = request.extensions().get::<Tuning>().map_or(WHOLE, |tuning| tuning.wait("body", WHOLE));
+        Ok(Self { declared: declared(request.headers()), until: Instant::now() + limit, body: request.into_body() })
+    }
+}
+
+fn declared(headers: &HeaderMap) -> Option<u64> {
+    headers.get(header::CONTENT_LENGTH)?.to_str().ok()?.parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde::Deserialize;
+
+    use super::*;
+
+    #[derive(Debug, Deserialize, PartialEq)]
+    struct List {
+        title: String,
+        things: Vec<Thing>,
+    }
+
+    #[derive(Debug, Deserialize, PartialEq)]
+    struct Thing {
+        count: u8,
+    }
+
+    async fn sent(body: impl Into<Body>) -> Sent {
+        Sent::from_request(Request::new(body.into()), &()).await.unwrap()
+    }
+
+    async fn refused(body: &'static str, most: usize) -> String {
+        sent(body).await.json::<List>(most).await.unwrap_err().to_string()
+    }
+
+    #[tokio::test]
+    async fn reads_json_and_says_where_it_is_wrong() {
+        let list = List { title: "Milk".into(), things: vec![Thing { count: 2 }] };
+        assert_eq!(sent(r#"{"title":"Milk","things":[{"count":2}],"other":1}"#).await.json::<List>(100).await.unwrap(), list);
+        assert_eq!(refused("", 100).await, "invalid_json: the body must be JSON");
+        assert_eq!(refused(r#"{"title":"Milk","things":[]} {}"#, 100).await, "invalid_json: the body must be JSON");
+        assert_eq!(refused("[]", 100).await, "invalid_body: invalid length 0, expected struct List with 2 elements");
+        assert_eq!(refused(r#"{"title":"Milk"}"#, 100).await, "invalid_body: missing field `things`");
+        assert_eq!(refused(r#"{"title":"Milk","things":[{"count":2},{"count":"two"}]}"#, 100).await, "invalid_body: things[1].count: invalid type: string \"two\", expected u8");
+    }
+
+    #[tokio::test]
+    async fn takes_no_more_than_it_may_be() {
+        assert_eq!(refused(r#"{"title":"Milk","things":[]}"#, 10).await, "payload_too_large: the body may have at most 10 bytes");
+        assert_eq!(sent("0123456789").await.bytes(10).await.unwrap(), "0123456789");
+        assert_eq!(sent("0123456789").await.bytes(9).await.unwrap_err().status(), StatusCode::PAYLOAD_TOO_LARGE);
+        let mut declared = Request::new(Body::from("0123456789"));
+        declared.headers_mut().insert(header::CONTENT_LENGTH, 10.into());
+        assert!(Sent::from_request(declared, &()).await.unwrap().parts(9).is_err());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn waits_so_long_and_no_longer() {
+        let never = || Body::from_stream(futures_util::stream::pending::<Result<Bytes, std::io::Error>>());
+        let began = Instant::now();
+        assert_eq!(sent(never()).await.bytes(10).await.unwrap_err().code(), "too_slow");
+        assert_eq!(began.elapsed().as_secs(), 30);
+        assert_eq!(sent(never()).await.within(Duration::from_secs(90)).bytes(10).await.unwrap_err().code(), "too_slow");
+        assert_eq!(began.elapsed().as_secs(), 120);
+    }
+}

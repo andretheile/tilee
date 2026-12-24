@@ -14,12 +14,15 @@ publish = false
 [workspace.dependencies]
 anyhow = "1"
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio"] }
 base64 = "0.22"
 bytes = "1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 http-body-util = "0.1"
 hyper = "1"
 hyper-util = "0.1"
 indexmap = "2"
+regex = "1"
 rusqlite = { version = "0.44", default-features = false, features = ["bundled", "cache"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
@@ -34,6 +37,7 @@ tilee-servers = { path = "crates/servers" }
 tilee-sqlite = { path = "crates/sqlite" }
 tilee-storage = { path = "crates/storage" }
 tokio = "1"
+url = "2"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
