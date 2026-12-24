@@ -114,7 +114,8 @@ describe('a message', () => {
     ]);
     await Promise.all([world.api('POST', `/api/chat/runs/${three.body.run.id}/cancel`, { as: 'alice' }), send('five'), events(two.body.run.id, [{ type: 'text', text: 'Hm.' }])]);
     const kept = (await chat()).messages.map((m) => m.id);
-    expect(kept.length).toBeGreaterThanOrEqual(9);
+    // Five messages, /help with its answer, and what broke. The cancelled one says so as well, unless it was with the runner by then.
+    expect(kept.length).toBeGreaterThanOrEqual(8);
     await waitFor(() => (chatEvents(page).filter((e) => 'message' in e).length >= kept.length ? true : undefined));
     expect(chatEvents(page).flatMap((e) => ('message' in e ? [e.message.id] : []))).toEqual(kept);
   });
