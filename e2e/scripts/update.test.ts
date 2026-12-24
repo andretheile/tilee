@@ -63,7 +63,7 @@ async function machine(workspaces: Array<{ handle: string; env?: Record<string, 
   docker.addHub();
   docker.update((s) => {
     s.images[NEXT] = NEXT_ID;
-    s.hubAdmin = { node: process.execPath, script: path.join(ROOT, 'hub', 'src', 'admin.ts'), env: { MODE: 'server', DATA_DIR: hub.dataDir } };
+    s.hubAdmin = { program: process.execPath, args: [path.join(ROOT, 'hub', 'src', 'admin.ts')], env: { MODE: 'server', DATA_DIR: hub.dataDir } };
   });
   const runner: Machine['runner'] = {};
   const reportedFor = new Map<string, string>();

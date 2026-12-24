@@ -372,7 +372,7 @@ test.beforeAll(async () => {
   const at = await startHub(made, { name: HUB, network: HUB_NET, data: HUB_DATA, image: IMAGE.hub });
   // With no users yet, its start lines name the invite command as it works for this image: inside the
   // container, which compose.yaml names board-hub (this test's container has a name of its own).
-  await until('the start lines', () => logs(HUB).includes('No users yet: create an invite with "docker exec board-hub node hub/dist/admin.js invite"'), 10_000);
+  await until('the start lines', () => logs(HUB).includes('No users yet: create an invite with "docker exec board-hub tilee-hub admin invite"'), 10_000);
   server = hubInContainer(HUB, at, {
     output: () => logsToKeep(HUB),
     // An account without an onboarding record (createAccount makes one): it goes from the hub's

@@ -4,6 +4,7 @@
 
 mod archive;
 mod areas;
+pub mod image;
 mod monitoring;
 mod not_there;
 mod page;

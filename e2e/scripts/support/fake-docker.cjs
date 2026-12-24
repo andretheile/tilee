@@ -28,8 +28,8 @@
 // `docker pull` fetches from state.registry[<name>:<tag>] = { digest, labels, signedBy }, `docker tag`
 // names an image, and a run of cosign (scripts/official-build) finds the signature good when the
 // identity it asks for is the image's signedBy.
-// `docker exec <hub> ... hub/dist/admin.js busy|agents <handle>` runs the real admin CLI
-// of a hub of the tests when state.hubAdmin = { node, script, env } says where, and the other admin
+// `docker exec <hub> tilee-hub admin busy|agents <handle>` runs the real admin CLI
+// of a hub of the tests when state.hubAdmin = { program, args, env } says where, and the other admin
 // commands too; without it, `busy` answers from state.busy[handle] (lines of reasons), `agents`
 // from state.agents[handle] (its lines), and `workspaces` that none has slept.
 
@@ -384,14 +384,17 @@ function record() {
   fs.appendFileSync(CALLS, `${JSON.stringify(entry)}\n`);
 }
 
+/** Where `admin` stands in a call of the hub's admin CLI; -1 in any other. */
+const adminAt = () => args.findIndex((arg, i) => arg === 'admin' && args[i - 1] === 'tilee-hub');
+
 /**
- * `docker exec <hub> ... hub/dist/admin.js hold <handle> --check` (scripts/lib.sh,
+ * `docker exec <hub> tilee-hub admin hold <handle> --check` (scripts/lib.sh,
  * hold_check), which add-workspace, remove-workspace and restore-database ask before they
  * change anything. A read of the hub, not recorded among the calls, so that what the scripts change is
  * compared without it; answered from state.held[handle] (the reason, exit code 3), else not held.
  */
 function holdCheck() {
-  const at = args.indexOf('hub/dist/admin.js');
+  const at = adminAt();
   if (args[0] !== 'exec' || at < 0 || args[at + 1] !== 'hold' || !args.includes('--check')) return false;
   let held = null;
   try {
@@ -408,7 +411,7 @@ function holdCheck() {
 
 /**
  * On a machine whose hub is on another one (scripts/join-hub) the container of the hub's name is the
- * link, which has no Node, and the scripts ask the hub through the provisioner: that question is the
+ * link, which has no such program, and the scripts ask the hub through the provisioner: that question is the
  * hub's admin CLI's here too, once it is recorded as it was asked.
  */
 function throughTheProvisioner() {
@@ -416,8 +419,8 @@ function throughTheProvisioner() {
   const elsewhere = hub?.labels['board.role'] === 'link-machine';
   if (args[3] === 'hub-admin') {
     if (!elsewhere) fail('fake docker: hub-admin on the hub\'s own machine', 2);
-    args.splice(1, 3, 'board-hub', 'node', 'hub/dist/admin.js');
-  } else if (elsewhere && args[2] === 'node') fail('OCI runtime exec failed: exec: "node": executable file not found in $PATH', 127);
+    args.splice(1, 3, 'board-hub', 'tilee-hub', 'admin');
+  } else if (elsewhere && args[2] === 'tilee-hub') fail('OCI runtime exec failed: exec: "tilee-hub": executable file not found in $PATH', 127);
 }
 
 function main() {
@@ -701,7 +704,7 @@ function main() {
   }
   if (a0 === 'exec') {
     // Only the hub's admin CLI, as the scripts without the provisioner's flags call it.
-    const at = args.indexOf('hub/dist/admin.js');
+    const at = adminAt();
     if (at < 0) fail(`fake docker: exec ${args.slice(1).join(' ')}`, 2);
     const [command, ...commandArgs] = args.slice(at + 1);
     // A command the test makes fail with a message of its choosing (faults.adminFails[command]).
@@ -713,7 +716,7 @@ function main() {
     // A hub of the tests answers with its real admin CLI, on its own data.
     if (s.hubAdmin && !['provisioner-token'].includes(command)) {
       unlock();
-      const r = require('node:child_process').spawnSync(s.hubAdmin.node, [s.hubAdmin.script, command, ...commandArgs], {
+      const r = require('node:child_process').spawnSync(s.hubAdmin.program, [...s.hubAdmin.args, command, ...commandArgs], {
         encoding: 'utf8',
         env: { PATH: process.env.PATH, ...s.hubAdmin.env },
         timeout: 30_000,

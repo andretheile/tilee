@@ -445,7 +445,7 @@ save_prov_state() {
 busy() {
   container_exists "$HUB" || return 0
   local out code=0
-  out="$(docker exec "$HUB" node --disable-warning=ExperimentalWarning hub/dist/admin.js busy 2>&1)" || code=$?
+  out="$(docker exec "$HUB" tilee-hub admin busy 2>&1)" || code=$?
   if [[ "$code" -ne 0 ]]; then
     printf 'the hub could not say (%s)' "$(head -n 1 <<<"$out" | masked)"
     return 1

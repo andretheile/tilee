@@ -197,7 +197,7 @@ export class Tilee {
 
   /** The admin CLI, as an operator runs it on the server. */
   admin(...args: string[]): Promise<string> {
-    return this.machine.run(`docker exec board-hub node hub/dist/admin.js ${args.map((arg) => `'${arg}'`).join(' ')}`);
+    return this.machine.run(`docker exec board-hub tilee-hub admin ${args.map((arg) => `'${arg}'`).join(' ')}`);
   }
 
   /** A link that lets one new person in. */

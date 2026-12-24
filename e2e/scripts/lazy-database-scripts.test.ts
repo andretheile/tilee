@@ -68,7 +68,7 @@ case "$1" in
   stop) rm -f "$S/running"; exit 0 ;;
   rm) rm -f "$S/container" "$S/running"; exit 0 ;;
   exec)
-    if [[ "$*" == *hub/dist/admin.js* ]]; then exit 0; fi
+    if [[ "$*" == *"tilee-hub admin"* ]]; then exit 0; fi
     if has exec_fails; then echo "Error response from daemon: Container board-ws-ann is paused, unpause the container before exec" >&2; exit 1; fi
     if [[ "$*" == *board-db-presence* ]]; then has look_fails && exit 1; if has cluster; then echo present; else echo absent; fi; exit 0; fi
     if [[ "$*" == *PG_VERSION* ]]; then has cluster && exit 0; exit 1; fi

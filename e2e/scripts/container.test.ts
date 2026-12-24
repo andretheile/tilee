@@ -79,11 +79,11 @@ describe.skipIf(!ON)('the provisioner on a real Docker', () => {
     // The stand-in hub: the provisioner's paths on the socket, the runner's mock hub on 4400, an admin
     // CLI that prints a provisioner token, where scripts/start-provisioner asks for it.
     const stub = tmpDir('bp-stub-');
-    fs.mkdirSync(path.join(stub, 'hub', 'dist'), { recursive: true });
     fs.writeFileSync(
-      path.join(stub, 'hub', 'dist', 'admin.js'),
-      "if (process.argv[2] !== 'provisioner-token') { console.error('unknown command'); process.exit(2); }\n" +
+      path.join(stub, 'tilee-hub'),
+      "#!/usr/bin/env node\nif (process.argv[3] !== 'provisioner-token') { console.error('unknown command'); process.exit(2); }\n" +
         "fetch('http://127.0.0.1:4499/control/provisioner-token', { method: 'POST' }).then((r) => r.json()).then((j) => { console.log(j.token); console.error('New provisioner token, shown only this once.'); });\n",
+      { mode: 0o755 },
     );
     // On a network of its own, as compose.yaml puts the hub on board-hub-net. On the default network
     // bridge, which sorts after board-ws-..., the test machine's Docker (29.1.3) published the port
@@ -94,7 +94,7 @@ describe.skipIf(!ON)('the provisioner on a real Docker', () => {
     made.containers.add(HUB);
     must([
       'run', '-d', '--name', HUB, '--network', HUB_NET, '--user', '1000:1000', '-p', '127.0.0.1::4499',
-      '-v', `${path.join(ROOT, 'e2e')}:/work/e2e:ro`, '-v', `${path.join(ROOT, 'runner')}:/work/runner:ro`, '-v', `${path.join(ROOT, 'rules')}:/work/rules:ro`, '-v', `${stub}:/stub:ro`, '-w', '/stub',
+      '-v', `${path.join(ROOT, 'e2e')}:/work/e2e:ro`, '-v', `${path.join(ROOT, 'runner')}:/work/runner:ro`, '-v', `${path.join(ROOT, 'rules')}:/work/rules:ro`, '-v', `${stub}/tilee-hub:/usr/local/bin/tilee-hub:ro`,
       // As the provisioner mounts it: the image's own empty folder must not give the volume its owner.
       '--mount', `type=volume,source=${VOLUMES.provision},target=/run/board-provision,volume-nocopy`,
       '--entrypoint', 'node', PROVISIONER_IMAGE, '/work/e2e/scripts/support/stand-in-hub-cli.ts',

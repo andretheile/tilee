@@ -5,9 +5,10 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use tempfile::TempDir;
-use tilee_hub::{Hub, NotStarted, Parts, admin};
+use tilee_hub::{Hub, NotStarted, Parts, admin, image};
 use tilee_kit::settings::Env;
 use tilee_kit::{Clock, Console, Log, Tuning};
+use tilee_storage::Tables;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -118,6 +119,21 @@ async fn it_does_not_start_with_a_wrong_setting_or_a_port_that_is_taken() {
     let _other = TcpListener::bind(("127.0.0.1", world.ports[1])).await.unwrap();
     let taken = why(world.start(&[]).await);
     assert!(taken.starts_with(&format!("cannot listen on 127.0.0.1 port {}", world.ports[1])), "{taken}");
+}
+
+#[tokio::test]
+async fn whoever_runs_the_image_learns_how_it_is_and_what_data_is_there() {
+    let world = World::new().await;
+    let env = world.env(&[]);
+    let known = format!("{} {}", Tables::HUB.newest(), Tables::HUB.oldest());
+    assert!(!image::is_well(&env).await);
+    assert_eq!(image::data_versions(&env).unwrap(), format!("none {known}"));
+
+    let hub = world.start(&[]).await.unwrap();
+    assert!(image::is_well(&env).await);
+    assert_eq!(image::data_versions(&env).unwrap(), format!("{} {known}", Tables::HUB.newest()));
+    hub.stop().await;
+    assert!(!image::is_well(&env).await);
 }
 
 #[derive(Default)]

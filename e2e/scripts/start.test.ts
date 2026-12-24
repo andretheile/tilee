@@ -101,7 +101,7 @@ describe('scripts/start-provisioner', () => {
     const r = start(docker, envFile, '--no-build');
     expect(r.code, r.stderr).toBe(0);
     const calls = docker.calls();
-    expect(calls.filter((c) => c.args[0] === 'exec').map((c) => c.args.slice(1))).toEqual([[HUB, 'node', 'hub/dist/admin.js', 'provisioner-token', 'main']]);
+    expect(calls.filter((c) => c.args[0] === 'exec').map((c) => c.args.slice(1))).toEqual([[HUB, 'tilee-hub', 'admin', 'provisioner-token', 'main']]);
     const withToken = calls.filter((c) => JSON.stringify(c).includes(BP));
     expect(withToken.map((c) => [c.args.slice(-2), c.stdin])).toEqual([[['board-provisioner', 'store-token'], `${BP}\n`]]);
     // The short-lived containers have the provisioner's own few rights.
