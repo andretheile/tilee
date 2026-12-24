@@ -21,7 +21,8 @@ fn an_agents_command_runs_as_the_user_of_its_kind_of_run() {
         assert_eq!(container.agent("claude", "work", &[shell, "-c", "id -un; echo $0"], &[]).ended().out, if shell == "zsh" { "work\n/bin/bash\n" } else { "work\n/bin/sh\n" });
     }
     assert_eq!(container.agent("claude", "work", &["bash", "-c", "kill -TERM $$"], &[]).ended().code, -15);
-    let ran = container.run("claude", &["/opt/board/shim/bash", "--version"]);
+    // By a CLI whose service has had nothing to start: one that ends clears every process of its user away.
+    let ran = container.run("grok", &["/opt/board/shim/bash", "--version"]);
     assert!(ran.out.starts_with("GNU bash") && ran.out.ends_with("(board-sh: commands run as work or quiet)\n"), "{ran:?}");
 }
 
