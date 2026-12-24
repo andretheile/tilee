@@ -15,6 +15,7 @@ entry/forgotten-password.test.ts
 entry/passkeys-challenges.test.ts
 entry/passkeys-refused.test.ts
 entry/workspace-tokens.test.ts
+operator/agents.test.ts
 operator/archive.test.ts
 operator/monitoring.test.ts
 workbench/connector-refresh.test.ts
