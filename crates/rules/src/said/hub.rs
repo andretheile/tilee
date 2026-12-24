@@ -2,7 +2,7 @@
 //!
 //! How to add one: give it a code under the heading of its part (a new part gets a heading of its own),
 //! make it with [`say!`](crate::say), and add the page's sentence for the code, with its German, in
-//! `shell/src/i18n/said-table.ts` and `de.ts`. `hub/test/said.test.ts` reads the table as JSON with comments, so
+//! `shell/src/i18n/said-table.ts` and `de.ts`. `shell/test/said.test.ts` reads the table as JSON with comments, so
 //! each code stands with its English on a line of its own.
 
 use super::Table;
