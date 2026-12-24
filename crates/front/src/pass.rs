@@ -1,6 +1,7 @@
 //! Passing a request on to the hub and its answer back, both as they come, so that nothing large waits here.
 
 use std::convert::Infallible;
+use std::error::Error;
 use std::io;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -12,17 +13,19 @@ use std::time::Duration;
 use bytes::Bytes;
 use http_body_util::combinators::BoxBody;
 use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
+use hyper::body::{Body, Incoming};
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
-use hyper::{Request, Response, StatusCode, Uri};
-use hyper_util::client::legacy::{Client, Error};
+use hyper::{Method, Request, Response, StatusCode, Uri};
+use hyper_util::client::legacy::Client;
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use tilee_log::Log;
 use tokio::net::UnixStream;
 use tokio::sync::Notify;
 use tokio::time::{Instant, sleep};
 
+use crate::documents::Documents;
 use crate::files::Files;
+use crate::handed::{self, Places};
 use crate::link::StreamId;
 use crate::streams::Streams;
 
@@ -31,6 +34,10 @@ use crate::streams::Streams;
 const PEER: HeaderName = HeaderName::from_static("tilee-peer");
 /// In the hub's answer: the number of the live connection this request opened.
 const STREAM: HeaderName = HeaderName::from_static("tilee-stream");
+/// In the hub's answer, which then has no body: where the file lies that the caller is given.
+const FILE: HeaderName = HeaderName::from_static("tilee-file");
+/// Beside it for a file anybody may load: the caller's name, under which its sends are counted.
+const FILE_FOR: HeaderName = HeaderName::from_static("tilee-file-for");
 
 /// What belongs to one connection and not to the message (RFC 9110, 7.6.1). `Expect` is answered here.
 const OF_THE_CONNECTION: [HeaderName; 9] = [
@@ -53,27 +60,36 @@ const IDLE: Duration = Duration::from_secs(60);
 const BUSY: Duration = Duration::from_millis(20);
 const BUSY_MOST: Duration = Duration::from_secs(30);
 
-pub type AnswerBody = BoxBody<Bytes, hyper::Error>;
+/// The hub takes a body up to this size off the connection also when it does not want it.
+const SMALL: u64 = 64 * 1024;
+
+pub type AnswerBody = BoxBody<Bytes, Box<dyn Error + Send + Sync>>;
 
 /// The way to one of the hub's two sites.
 #[derive(Clone)]
 pub struct Hub {
     client: Client<Socket, Incoming>,
+    /// For a request with a body that is large or of unknown length, on a connection of its own: the hub may
+    /// answer without having read it all, and then ends the connection at a moment when another request could
+    /// have begun on it.
+    once: Client<Socket, Incoming>,
     streams: Streams,
     /// The files answered here before the hub is asked.
     files: Option<Files>,
+    /// Where the hub's answers may be tiles' documents.
+    documents: Option<Documents>,
+    places: Places,
     log: Log,
 }
 
 impl Hub {
-    pub fn new(socket: &Path, streams: Streams, files: Option<Files>, log: Log) -> Self {
-        let client = Client::builder(TokioExecutor::new())
-            .pool_timer(TokioTimer::new())
-            .pool_idle_timeout(IDLE)
-            // The caller's own Host goes on, and a request without one stays without.
-            .set_host(false)
-            .build(Socket::from(socket));
-        Self { client, streams, files, log }
+    pub fn new(socket: &Path, streams: Streams, files: Option<Files>, documents: Option<Documents>, log: Log) -> Self {
+        let mut builder = Client::builder(TokioExecutor::new());
+        // The caller's own Host goes on, and a request without one stays without.
+        builder.pool_timer(TokioTimer::new()).pool_idle_timeout(IDLE).set_host(false);
+        let client = builder.build(Socket::from(socket));
+        let once = builder.pool_max_idle_per_host(0).build(Socket::from(socket));
+        Self { client, once, streams, files, documents, places: Places::default(), log }
     }
 
     /// `cut` ends the caller's connection at once.
@@ -97,13 +113,29 @@ impl Hub {
             request.headers_mut().insert(PEER, peer);
         }
 
-        let mut response = match self.client.request(request).await {
+        let sends = request.method() != Method::HEAD;
+        let small = request.body().size_hint().upper().is_some_and(|length| length <= SMALL);
+        let client = if small { &self.client } else { &self.once };
+        let asked = self.documents.as_ref().map(|documents| (documents, documents.ask(&mut request)));
+        let mut response = match client.request(request).await {
             Ok(response) => response,
-            Err(error) => return self.unanswered(&error),
+            Err(error) => {
+                let cause = Error::source(&error).map(ToString::to_string).unwrap_or_default();
+                self.log.seldom("hub.unanswered", &[("error", &error), ("cause", &cause)]);
+                return unanswered();
+            }
         };
         drop_connection_headers(response.headers_mut());
+        let for_whom = response.headers_mut().remove(FILE_FOR);
+        if let Some(file) = response.headers_mut().remove(FILE) {
+            return self.hand(file, for_whom.filter(|_| sends), response, cut).await;
+        }
         let Some(stream) = response.headers_mut().remove(STREAM) else {
-            return response.map(BodyExt::boxed);
+            let response = response.map(|body| body.map_err(Into::into).boxed());
+            return match asked {
+                Some((documents, asked)) => documents.answer(asked, response).await,
+                None => response,
+            };
         };
         let live = stream.to_str().ok().and_then(|id| id.parse::<StreamId>().ok()).and_then(|id| self.streams.claim(id, cut));
         let Some(live) = live else {
@@ -113,11 +145,42 @@ impl Hub {
         response.map(|_| live.map_err(never).boxed())
     }
 
-    fn unanswered(&self, error: &Error) -> Response<AnswerBody> {
-        let cause = std::error::Error::source(error).map(ToString::to_string).unwrap_or_default();
-        self.log.seldom("hub.unanswered", &[("error", error), ("cause", &cause)]);
-        refusal(StatusCode::BAD_GATEWAY, "hub_unavailable", "the server did not answer; try again in a moment")
+    /// `response` with the file at `place` as its body.
+    async fn hand(&self, place: HeaderValue, for_whom: Option<HeaderValue>, mut response: Response<Incoming>, cut: Arc<Notify>) -> Response<AnswerBody> {
+        let held = match for_whom.map(|caller| self.places.take(caller, cut)) {
+            Some(None) => {
+                let mut busy = refusal(StatusCode::SERVICE_UNAVAILABLE, "busy", "too many files are being sent; try again in a moment");
+                busy.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
+                return instead(response, busy);
+            }
+            held => held.flatten(),
+        };
+        match handed::body(&place, held).await {
+            Ok((length, body)) => {
+                response.headers_mut().insert(header::CONTENT_LENGTH, length.into());
+                response.map(|_| body)
+            }
+            Err(error) => {
+                self.log.seldom("file.unread", &[("error", &error)]);
+                instead(response, refusal(StatusCode::NOT_FOUND, "file_gone", "the file is not there any more"))
+            }
+        }
     }
+}
+
+/// `refusal` in place of a file's `response`, with what the hub allows a page to do with either.
+fn instead(response: Response<Incoming>, mut refusal: Response<AnswerBody>) -> Response<AnswerBody> {
+    let mut headers = response.into_parts().0.headers;
+    for of_the_file in [header::CONTENT_DISPOSITION, header::CONTENT_LENGTH, header::ETAG] {
+        headers.remove(of_the_file);
+    }
+    headers.extend(std::mem::take(refusal.headers_mut()));
+    *refusal.headers_mut() = headers;
+    refusal
+}
+
+pub fn unanswered() -> Response<AnswerBody> {
+    refusal(StatusCode::BAD_GATEWAY, "hub_unavailable", "the server did not answer; try again in a moment")
 }
 
 fn drop_connection_headers(headers: &mut HeaderMap) {
@@ -139,7 +202,14 @@ fn refusal(status: StatusCode, code: &str, message: &str) -> Response<AnswerBody
     response
 }
 
-pub fn never(never: Infallible) -> hyper::Error {
+pub fn whole(status: StatusCode, headers: HeaderMap, body: Bytes) -> Response<AnswerBody> {
+    let mut response = Response::new(Full::from(body).map_err(never).boxed());
+    *response.status_mut() = status;
+    *response.headers_mut() = headers;
+    response
+}
+
+pub fn never(never: Infallible) -> Box<dyn Error + Send + Sync> {
     match never {}
 }
 

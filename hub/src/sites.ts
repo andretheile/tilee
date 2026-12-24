@@ -103,7 +103,8 @@ export function siteUploadBody(upload: { commit: string | null; hash: string; ma
 
 /** A file of a site as the widget origin serves it. */
 interface SiteFile {
-  bytes: Buffer;
+  /** Where it lies; gone when the site was replaced since its index was read, and a request a moment later gets the new site. */
+  path: string;
   type: string;
   tag: string;
 }
@@ -225,24 +226,12 @@ export class SiteStore {
     });
   }
 
-  /** A file of a site, or null when the site has no such file. `rel` is a path inside the site. */
-  async file(user: string, view: BoardView, name: string, rel: string, index?: SiteIndex): Promise<SiteFile | null> {
-    const site = index ?? (await this.get(user, view, name));
-    if (!site || !Object.hasOwn(site.files, rel)) return null;
+  /** A file of the site with this index, or null when it has no such file. `rel` is a path inside the site. */
+  file(user: string, view: BoardView, name: string, rel: string, site: SiteIndex): SiteFile | null {
+    if (!Object.hasOwn(site.files, rel)) return null;
     const type = siteFileType(rel);
     if (!type || sitePathProblem(rel) !== null) return null;
-    let handle: fs.FileHandle | undefined;
-    try {
-      handle = await fs.open(path.join(this.#siteDir(user, view, name), FILES_DIR, ...rel.split('/')), fsSync.constants.O_RDONLY | fsSync.constants.O_NOFOLLOW);
-      const stat = await handle.stat();
-      if (!stat.isFile()) return null;
-      return { bytes: await handle.readFile(), type, tag: site.files[rel]!.tag };
-    } catch {
-      // Replaced since the index was read: a request a moment later gets the new site.
-      return null;
-    } finally {
-      await handle?.close();
-    }
+    return { path: path.join(this.#siteDir(user, view, name), FILES_DIR, ...rel.split('/')), type, tag: site.files[rel]!.tag };
   }
 
   #serial<T>(key: string, fn: () => Promise<T>): Promise<T> {

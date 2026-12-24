@@ -13,6 +13,17 @@ export function apiError(c: Context, status: ContentfulStatusCode, code: string,
 }
 
 /**
+ * For an answer without a body: the web front sends the file at `path` as its body, with its length
+ * (crates/front/src/handed.rs), so that nothing of a file passes the hub's main loop. When the file is
+ * gone, the caller gets a 404 `file_gone`. For a file anybody may load, `caller` is whom its sends are
+ * counted for: over the front's bounds the answer is 503.
+ */
+export const handed = (path: string, caller?: string): Record<string, string> => ({
+  'tilee-file': encodeURI(path),
+  ...(caller === undefined ? {} : { 'tilee-file-for': caller }),
+});
+
+/**
  * A route's limit on its body: a larger one is answered 413 with `code` and `message`, which say
  * what the route's own limit is (in bytes unless the route says otherwise).
  */

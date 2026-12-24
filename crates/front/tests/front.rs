@@ -23,6 +23,7 @@ struct World {
     folder: TempDir,
     link: UnixStream,
     page: SocketAddr,
+    tiles: SocketAddr,
     front: JoinHandle<anyhow::Result<()>>,
 }
 
@@ -45,7 +46,7 @@ async fn start(page: u16, tiles: u16) -> World {
         folder.path().join("shell")
     );
     order(&mut link, 1, wanted.as_bytes()).await;
-    World { folder, link, page: ([127, 0, 0, 1], page).into(), front }
+    World { folder, link, page: ([127, 0, 0, 1], page).into(), tiles: ([127, 0, 0, 1], tiles).into(), front }
 }
 
 async fn world() -> World {
@@ -114,6 +115,23 @@ async fn answer(site: &str, request: Request<Incoming>) -> Response<Full<Bytes>>
     let path = request.uri().path().to_owned();
     if let Some(id) = path.strip_prefix("/live/") {
         return Response::builder().header("tilee-stream", id).header("content-type", "text/event-stream").body(Full::default()).unwrap();
+    }
+    if path.starts_with("/document") {
+        // As the hub does: the version is the document's, and a caller that holds it gets no body.
+        let version = if request.uri().query() == Some("new") { "v2" } else { "v1" };
+        let held = request.headers().get("if-none-match").map_or("", |held| held.to_str().unwrap()).to_owned();
+        let known = held.contains(&format!("\"{version}\""));
+        let answer = Response::builder()
+            .status(if known { StatusCode::NOT_MODIFIED } else { StatusCode::OK })
+            .header("tilee-document", "alice")
+            .header("etag", format!("\"{version}\""))
+            .header("cache-control", if path == "/document/preview" { "no-store" } else { "private, no-cache" })
+            .header("x-held", held);
+        return answer.body(Full::from(if known { String::new() } else { format!("{version} {}", "of a tile. ".repeat(500)) })).unwrap();
+    }
+    if path.starts_with("/file/") {
+        // The query is the place.
+        return Response::builder().header("tilee-file", request.uri().query().unwrap()).header("content-type", "image/png").body(Full::default()).unwrap();
     }
     if path == "/early" {
         return Response::builder().status(StatusCode::PAYLOAD_TOO_LARGE).body(Full::from("too large")).unwrap();
@@ -210,6 +228,78 @@ async fn requests_wait_for_a_hub_that_is_busy() {
     for caller in callers {
         let answer = rest(caller).await;
         assert!(answer.starts_with("HTTP/1.1 200 OK\r\n"), "{answer}");
+    }
+}
+
+#[tokio::test]
+async fn a_document_is_compressed_and_kept_here() {
+    let mut world = world().await;
+    let ask = async |path: &str, headers: &str| {
+        let mut caller = TcpStream::connect(world.tiles).await.unwrap();
+        caller.write_all(format!("GET {path} HTTP/1.1\r\nHost: x\r\n{headers}Connection: close\r\n\r\n").as_bytes()).await.unwrap();
+        let mut answer = Vec::new();
+        timeout(SOON, caller.read_to_end(&mut answer)).await.expect("an end").unwrap();
+        let body = answer.windows(4).position(|four| four == b"\r\n\r\n").unwrap() + 4;
+        (String::from_utf8(answer[..body].to_vec()).unwrap(), answer[body..].to_vec())
+    };
+    let read = |body: &[u8]| String::from_utf8(zstd::decode_all(body).unwrap()).unwrap();
+    let zstd = "Accept-Encoding: gzip, zstd\r\n";
+
+    let (head, body) = ask("/document?a", zstd).await;
+    assert!(head.starts_with("HTTP/1.1 200 ") && head.contains("content-encoding: zstd\r\n") && head.contains("etag: \"v1-zstd\"\r\n"), "{head}");
+    assert!(head.contains("vary: Accept-Encoding\r\n") && head.contains("x-held: \r\n") && !head.contains("tilee-"), "{head}");
+    assert!(read(&body).starts_with("v1 of a tile. "));
+
+    // Again: the hub hears which version is here, and only says that it is still the one.
+    let (head, again) = ask("/document?a", zstd).await;
+    assert!(head.starts_with("HTTP/1.1 200 ") && head.contains("x-held: \"v1\"\r\n") && head.contains("content-type: text/html; charset=utf-8\r\n"), "{head}");
+    assert_eq!(again, body);
+
+    // A caller that holds it, in whatever encoding, gets none.
+    let (head, none) = ask("/document?a", &format!("{zstd}If-None-Match: W/\"v1-br\"\r\n")).await;
+    assert!(head.starts_with("HTTP/1.1 304 ") && head.contains("etag: \"v1-br\"\r\n") && none.is_empty(), "{head}");
+    // One that holds another version gets this one.
+    let (head, again) = ask("/document?a", &format!("{zstd}If-None-Match: \"v0-zstd\"\r\n")).await;
+    assert!(head.starts_with("HTTP/1.1 200 ") && head.contains("x-held: \"v0\", \"v1\"\r\n") && again == body, "{head}");
+
+    let (head, new) = ask("/document?new", zstd).await;
+    assert!(head.contains("etag: \"v2-zstd\"\r\n") && read(&new).starts_with("v2 "), "{head}");
+    let (head, plain) = ask("/document?a", "").await;
+    assert!(!head.contains("content-encoding") && head.contains("etag: \"v1\"\r\n") && plain.starts_with(b"v1 of a tile. "), "{head}");
+
+    // What nobody may keep is not kept here either.
+    for _ in 0..2 {
+        let (head, body) = ask("/document/preview", zstd).await;
+        assert!(head.contains("x-held: \r\n") && read(&body).starts_with("v1 "), "{head}");
+    }
+
+    // The account is deleted.
+    order(&mut world.link, 6, b"alice").await;
+    let forgotten = async { while !ask("/document?a", zstd).await.0.contains("x-held: \r\n") {} };
+    timeout(SOON, forgotten).await.expect("nothing kept");
+}
+
+#[tokio::test]
+async fn a_file_the_hub_hands_out_comes_from_the_disk() {
+    let world = world().await;
+    let content = "0123456789".repeat(30_000);
+    let place = world.folder.path().join("ä photo");
+    std::fs::write(&place, &content).unwrap();
+    let place = place.to_str().unwrap().replace('ä', "%C3%A4").replace(' ', "%20");
+    let ask = async |method: &str, place: &str| world.ask(&format!("{method} /file/?{place} HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n")).await;
+
+    let answer = ask("GET", &place).await;
+    let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+    assert!(head.starts_with("HTTP/1.1 200") && head.contains("content-type: image/png") && head.contains("content-length: 300000"), "{head}");
+    assert!(!head.contains("tilee-file"), "{head}");
+    assert!(body == content);
+
+    let answer = ask("HEAD", &place).await;
+    assert!(answer.contains("content-length: 300000") && answer.ends_with("\r\n\r\n"), "{answer}");
+
+    for gone in [format!("{place}-gone"), world.folder.path().to_str().unwrap().to_owned()] {
+        let answer = ask("GET", &gone).await;
+        assert!(answer.starts_with("HTTP/1.1 404") && answer.contains("no-store") && answer.contains("file_gone") && !answer.contains(&gone), "{answer}");
     }
 }
 

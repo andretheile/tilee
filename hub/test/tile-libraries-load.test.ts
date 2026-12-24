@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import type { HubConfig } from '../src/config.ts';
 import type { HubOptions } from '../src/hub.ts';
-import { HUB_RESERVE, libraryReport, MIRROR_SENDING, MIRROR_SENDING_PER_CLIENT, SMALL_ACCOUNT, tilePages, type LibraryBounds, type LibraryFetch } from '../src/tile-libraries.ts';
+import { HUB_RESERVE, libraryReport, SMALL_ACCOUNT, tilePages, type LibraryBounds, type LibraryFetch } from '../src/tile-libraries.ts';
 import { MAX_PARTS } from '../src/tile-library-rules.ts';
 import { loadGerman, setLanguage } from '../../shell/src/i18n/index.ts';
 import { saidText } from '../../shell/src/i18n/said.ts';
@@ -50,7 +50,7 @@ function fetchFrom(port: number, ca: string): LibraryFetch {
 /** A hub in server mode whose libraries come from the stand-in, with the given accounts. */
 async function start(bounds: Partial<LibraryBounds> = {}, users = ['alice', 'bob'], hub: HubOptions & { config?: Partial<HubConfig> } = {}): Promise<World> {
   standIn = await galleryStandIn(NAMES);
-  world = await createWorld({ ...hub, config: { pages: true, ...hub.config }, libraryFetch: fetchFrom(standIn.port, standIn.ca), libraryBounds: bounds });
+  world = await createWorld({ ...hub, config: { pages: true, trustedProxies: ['127.0.0.1'], ...hub.config }, libraryFetch: fetchFrom(standIn.port, standIn.ca), libraryBounds: bounds });
   for (const u of users) world.addUser(u);
   return world;
 }
@@ -65,9 +65,12 @@ async function upload(w: World, who: string, html: string): Promise<void> {
 }
 
 const requested = (p: string) => standIn!.requests.filter((r) => r.path === p).length;
-/** A request of the mirror, from the client address `from` (the connection's, as the node server gives it). */
+/** A request of the mirror, from the client address `from`, as the proxy says it. */
 const mirror = (w: World, p: string, headers: Record<string, string> = {}, method = 'GET', from = '198.51.100.1') =>
-  w.hub.widgetApp.request(`${WIDGETS}${p}`, { method, headers: { 'sec-fetch-dest': 'script', ...headers } }, { incoming: { socket: { remoteAddress: from } } });
+  w.hub.widgetApp.request(`${WIDGETS}${p}`, { method, headers: { 'sec-fetch-dest': 'script', 'x-forwarded-for': from, ...headers } });
+/** The web front's bounds (crates/front/src/handed.rs): files being sent at once, to all and to one address. */
+const MIRROR_SENDING = 128;
+const MIRROR_SENDING_PER_CLIENT = 8;
 const until = async (done: () => boolean | Promise<boolean>, ms = 5_000): Promise<number> => {
   const t0 = performance.now();
   while (!(await done())) {
@@ -223,43 +226,33 @@ describe('one account cannot stall the hub', () => {
   });
 });
 
-describe("the mirror's answers hold no file in memory", () => {
-  it('thirty unread answers of a 10 MB file grow the memory by a few MB; a 304 reads nothing of the file', async () => {
+describe('what the mirror sends', () => {
+  it('a file byte for byte; a 304 reads nothing of it; one whose bytes are gone or cut short is not found', async () => {
     const w = await start({}, ['mallory']);
-    const big = '/gh/mallory/blob@1.0.0/big.js';
-    standIn!.answers.set(big, `/*${'x'.repeat(10 * 1024 * 1024 - 8)}*/`);
-    await upload(w, 'mallory', pageNaming(big));
-    const before = process.memoryUsage().arrayBuffers;
-    const held: Response[] = [];
-    for (let i = 0; i < 30; i++) {
-      // No session, no account: anyone's request, from thirty addresses (one holds at most 8 places).
-      const res = await w.hub.widgetApp.request(`${WIDGETS}${big}`, {}, { incoming: { socket: { remoteAddress: `198.51.100.${i + 10}` } } });
-      expect(res.status).toBe(200);
-      expect(res.headers.get('content-length')).toBe(String(10 * 1024 * 1024 - 4));
-      held.push(res);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    const grown = process.memoryUsage().arrayBuffers - before;
-    console.log(`30 unread answers of a 10 MB file grew arrayBuffers by ${(grown / 1024 / 1024).toFixed(1)} MB`);
-    expect(grown).toBeLessThan(16 * 1024 * 1024);
-    for (const res of held) await res.body?.cancel();
-    // One read to its end is the file, byte for byte.
-    const whole = await w.hub.widgetApp.request(`${WIDGETS}${big}`);
-    expect((await whole.text()).length).toBe(10 * 1024 * 1024 - 4);
-    // The 304 comes from the kept hash: with the bytes gone from the disk it is still answered.
+    const file = '/gh/mallory/blob@1.0.0/file.js';
+    const text = `/*${'x'.repeat(1024 * 1024)}*/`;
+    standIn!.answers.set(file, text);
+    await upload(w, 'mallory', pageNaming(file));
+    const whole = await mirror(w, file);
+    expect([whole.status, whole.headers.get('content-length')]).toEqual([200, String(text.length)]);
+    expect((await whole.text()) === text).toBe(true);
     const etag = whole.headers.get('etag')!;
-    const sha = (w.hub.context.server!.db.prepare('SELECT sha256 FROM tile_library_files WHERE path = ?').get(big) as { sha256: string }).sha256;
-    fs.rmSync(path.join(w.dataDir, 'tile-libraries', sha));
-    const again = await mirror(w, big, { 'if-none-match': etag });
-    expect([again.status, again.headers.get('etag')]).toEqual([304, etag]);
-    const gone = await mirror(w, big);
-    expect([gone.status, gone.headers.get('cache-control')]).toEqual([404, 'no-store']);
+    const { sha256 } = w.hub.context.server!.db.prepare('SELECT sha256 FROM tile_library_files WHERE path = ?').get(file) as { sha256: string };
+    const kept = path.join(w.dataDir, 'tile-libraries', sha256);
+    for (const lose of [() => fs.truncateSync(kept, 10), () => fs.rmSync(kept)]) {
+      lose();
+      const again = await mirror(w, file, { 'if-none-match': etag });
+      expect([again.status, again.headers.get('etag')]).toEqual([304, etag]);
+      const gone = await mirror(w, file);
+      expect([gone.status, gone.headers.get('cache-control')]).toEqual([404, 'no-store']);
+    }
   }, 60_000);
 
   it(`at most ${MIRROR_SENDING} answers are sent at once: beyond, 503 with Retry-After; every refusal is no-store`, async () => {
     const w = await start({}, ['mallory']);
     const file = '/npm/wide@1.0.0/wide.js';
-    standIn!.answers.set(file, `/*${'y'.repeat(1024 * 1024)}*/`);
+    // Larger than what the buffers of a connection nobody reads take.
+    standIn!.answers.set(file, `/*${'y'.repeat(10 * 1024 * 1024 - 8)}*/`);
     await upload(w, 'mallory', pageNaming(file));
     // From 16 addresses, 8 each: no address holds more.
     const address = (i: number) => `198.51.100.${Math.floor(i / MIRROR_SENDING_PER_CLIENT) + 10}`;
@@ -630,7 +623,7 @@ describe('readers who do not read hold few places, and not for long', () => {
   it(`an IPv6 client holds places by its /48: 16 /64s of one /48 get ${MIRROR_SENDING_PER_CLIENT} together; a client of another /48 and an IPv4 client are answered`, async () => {
     const w = await start({}, ['alice']);
     const big = '/npm/three-like@1.0.0/three.module.js';
-    standIn!.answers.set(big, `/*${'x'.repeat(1024 * 1024)}*/`);
+    standIn!.answers.set(big, `/*${'x'.repeat(10 * 1024 * 1024 - 8)}*/`);
     await upload(w, 'alice', pageNaming(big));
     // 8 readers in each of 16 /64s of one /48 (and of one /56), nobody reading.
     const held: Response[] = [];
@@ -647,12 +640,12 @@ describe('readers who do not read hold few places, and not for long', () => {
       // Others are answered: another /48, an IPv4 client; each read to its end.
       for (const from of ['2001:db8:1::1', '203.0.113.7']) {
         const res = await mirror(w, big, {}, 'GET', from);
-        expect([res.status, (await res.arrayBuffer()).byteLength]).toEqual([200, 1024 * 1024 + 4]);
+        expect([res.status, (await res.arrayBuffer()).byteLength]).toEqual([200, 10 * 1024 * 1024 - 4]);
       }
     } finally {
       for (const res of held) await res.body?.cancel();
     }
-  });
+  }, 60_000);
 
   it(`${MIRROR_SENDING} connections from one address that do not read: ${MIRROR_SENDING_PER_CLIENT} are sent to, the others refused at once, and everyone else is answered`, async () => {
     const port = await freePort();
@@ -695,75 +688,6 @@ describe('readers who do not read hold few places, and not for long', () => {
     }
     // Once they went, the address is answered again.
     await until(async () => (await ask(small)).status === 200);
-  }, 60_000);
-
-  it('a send its reader takes slower than the least rate is cut after the grace: its place is free again, its reader gets an error; one read at its pace is not', async () => {
-    const w = await start({ sendGraceMs: 600, sendCheckMs: 50 }, ['alice']);
-    const big = '/npm/stalled@1.0.0/big.js';
-    standIn!.answers.set(big, `/*${'x'.repeat(10 * 1024 * 1024 - 8)}*/`);
-    await upload(w, 'alice', pageNaming(big));
-    // Eight answers nobody reads, from one address: its places are full.
-    const t0 = performance.now();
-    const held: Response[] = [];
-    for (let i = 0; i < MIRROR_SENDING_PER_CLIENT; i++) held.push(await mirror(w, big, {}, 'GET', '198.51.100.9'));
-    expect(held.map((r) => r.status)).toEqual(held.map(() => 200));
-    expect((await mirror(w, big, {}, 'GET', '198.51.100.9')).status).toBe(503);
-    // A reader who reads at its pace is not cut: the whole file, though it took longer than the grace.
-    const reader = (await mirror(w, big, {}, 'GET', '198.51.100.10')).body!.getReader();
-    let read = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      read += value.byteLength;
-      // 64 KB every 5 ms: about 13 MB a second, over 600 ms for the file.
-      await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    expect(read).toBe(10 * 1024 * 1024 - 4);
-    // The eight are cut: the address is answered again, and each of them ends in an error.
-    const freed = await until(async () => {
-      const res = await mirror(w, big, {}, 'GET', '198.51.100.9');
-      await res.body?.cancel();
-      return res.status === 200;
-    });
-    const t1 = performance.now() - t0;
-    for (const res of held) await expect(res.arrayBuffer()).rejects.toThrow('the script was read too slowly');
-    console.log(`eight sends nobody read were cut, their address answered again ${Math.round(t1 - freed)}–${Math.round(t1)} ms after they began (grace 600 ms here, 30 s in the hub); one read at 13 MB a second went to its end`);
-  }, 60_000);
-
-  it("over a connection: a reader who stops reading is cut after the grace, though the connection's buffers took part of the file; the hub closes the connection", async () => {
-    const port = await freePort();
-    const widgetPort = await freePort();
-    // One place for an address, so that its next request shows when the place is free; a file larger
-    // than the buffers of both ends of a connection on this machine (a few MB each).
-    const w = await start({ sendGraceMs: 600, sendCheckMs: 50, sendingPerClient: 1, fileBytes: 40 * 1024 * 1024 }, ['alice'], { config: { port, widgetPort } });
-    await w.hub.start();
-    const big = '/npm/stalled@1.0.0/big.js';
-    const size = 32 * 1024 * 1024;
-    standIn!.answers.set(big, `/*${'x'.repeat(size - 4)}*/`);
-    const small = '/npm/tiny@1.0.0/tiny.js';
-    standIn!.answers.set(small, 'export const tiny = 1;');
-    await upload(w, 'alice', pageNaming(big, small));
-    const ask = (p: string) => fetch(`http://127.0.0.1:${widgetPort}${p}`, { headers: { host: 'localhost:4401', 'sec-fetch-dest': 'script' } });
-    const s = net.connect(widgetPort, '127.0.0.1');
-    s.on('error', () => {});
-    await new Promise<void>((resolve) => s.once('connect', () => resolve()));
-    const asked = performance.now();
-    s.write(`GET ${big} HTTP/1.1\r\nHost: localhost:4401\r\nSec-Fetch-Dest: script\r\n\r\n`);
-    // Its answer has begun, so the address's one place is its own; now it stops reading.
-    const first = await new Promise<Buffer>((resolve) => s.once('data', (chunk: Buffer) => (s.pause(), resolve(chunk))));
-    expect(first.toString('latin1')).toMatch(/^HTTP\/1\.1 200 /);
-    expect((await ask(small)).status).toBe(503);
-    const freed = await until(async () => (await ask(small)).status === 200);
-    const t1 = performance.now() - asked;
-    // Read now: what the buffers held, then the end, short of the file.
-    let received = first.byteLength;
-    const closed = new Promise<void>((resolve) => s.once('close', () => resolve()));
-    s.on('data', (chunk: Buffer) => (received += chunk.byteLength));
-    s.resume();
-    await closed;
-    console.log(`a connection that stopped reading: its place free ${Math.round(t1 - freed)}–${Math.round(t1)} ms after its request (grace 600 ms); it had received ${(received / 1024 / 1024).toFixed(1)} of ${size / 1024 / 1024} MB when the hub closed it`);
-    expect(received).toBeGreaterThan(0);
-    expect(received).toBeLessThan(size);
   }, 60_000);
 });
 
