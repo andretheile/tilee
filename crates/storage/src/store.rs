@@ -14,16 +14,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use serde::{Deserialize, Serialize};
+use tilee_clock::{Clock, Time};
 
 use crate::chat::Underway;
-use crate::clock::Clock;
 use crate::error::{Error, Result};
 use crate::file::Scrubbed;
 use crate::pending::Pending;
 use crate::question::{Account, Answer, Own};
 use crate::records::Record;
 use crate::shards::{self, Shards};
-use crate::time::Time;
 use crate::worker::Reply;
 
 /// How much is kept, and for how long: what the hub's TypeScript says of it to people too, and so gives.
@@ -41,6 +40,15 @@ pub struct Options {
     pub messages_per_conversation: i64,
     #[serde(default)]
     pub budgets: Budgets,
+}
+
+impl Options {
+    /// What a server keeps, of which its operator says how many bytes an account's contents may take.
+    #[must_use]
+    pub fn with(data_limit: u64) -> Self {
+        let data_limit = i64::try_from(data_limit).unwrap_or(i64::MAX);
+        Self { data_limit, earlier_per_tile: 20, earlier_days: 30, proposed_days: 14, messages_per_conversation: 500, budgets: Budgets::default() }
+    }
 }
 
 /// The limits nobody is told of, in bytes where nothing else is said. What is over one goes, the oldest

@@ -7,12 +7,12 @@ use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ValueRef};
 use rusqlite::{OptionalExtension, Row, ToSql, params};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::value::RawValue;
+use tilee_clock::Time;
 
 use super::earlier::RunChanges;
 use crate::error::Result;
 use crate::json::Json;
 use crate::question::{Account, Answer, said};
-use crate::time::Time;
 
 /// What a row counts toward an account's limit besides its contents: its name, its times, itself.
 const ROW_BYTES: i64 = 100;
