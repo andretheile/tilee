@@ -1,0 +1,18 @@
+[package]
+name = "tilee-document"
+description = "The document that shows a tile: its page in the viewer's language, with the SDK and the addresses of its scripts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aws-lc-rs.workspace = true
+indexmap.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
+tilee-rules.workspace = true
+
+[lints]
+workspace = true

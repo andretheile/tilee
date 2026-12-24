@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use tilee_log::Log;
+use tokio::runtime::Handle;
 use tokio::sync::{Notify, watch};
 use tokio::time::{MissedTickBehavior, interval};
 
@@ -19,6 +20,8 @@ type Rounds = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = Answer<()>> + Send>> +
 pub struct Work(Arc<Inner>);
 
 struct Inner {
+    /// Where all of it is done, also what is begun on another thread, such as that of a change.
+    runtime: Handle,
     tuning: Tuning,
     log: Log,
     /// How many tasks go on that wait for nobody and no time.
@@ -29,9 +32,10 @@ struct Inner {
 }
 
 impl Work {
+    /// Of the async runtime in which this is called. There has to be one.
     #[must_use]
     pub fn new(tuning: Tuning, log: Log) -> Self {
-        Self(Arc::new(Inner { tuning, log, going: watch::Sender::new(0), ends: watch::Sender::new(false), rounds: Mutex::default() }))
+        Self(Arc::new(Inner { runtime: Handle::current(), tuning, log, going: watch::Sender::new(0), ends: watch::Sender::new(false), rounds: Mutex::default() }))
     }
 
     /// Does something beside the request that wants it, whose answer does not wait for it. It counts as going on until it
@@ -48,7 +52,7 @@ impl Work {
     /// only while it holds a [`Going`].
     pub fn stay(&self, what: impl Future<Output = ()> + Send + 'static) {
         let mut ends = self.0.ends.subscribe();
-        tokio::spawn(async move {
+        self.0.runtime.spawn(async move {
             tokio::select! {
                 () = what => {}
                 _ = ends.wait_for(|ended| *ended) => {}
@@ -238,6 +242,16 @@ mod tests {
         tokio::task::yield_now().await;
         work.settled().await;
         assert_eq!(count.load(Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn it_begins_from_any_thread() {
+        let (work, _) = work(Tuning::default());
+        let (tells, told) = tokio::sync::oneshot::channel();
+        let begins = work.clone();
+        std::thread::spawn(move || begins.begin(async move { tells.send(()).unwrap() }));
+        told.await.unwrap();
+        work.settled().await;
     }
 
     trait ThenOk: Future<Output = ()> + Sized {
