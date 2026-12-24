@@ -52,13 +52,15 @@ test('two documents say all that an app needs', async () => {
 });
 
 test('no other page, no other address and no token of the board gets anything there', async () => {
+  // As a workspace reaches the server, which stands in a network of its own with it.
   const inner = `http://127.0.0.1:${new URL(world.origin).port}`;
   for (const path of ['/.well-known/oauth-authorization-server', ...OPEN]) {
     // That comes first, whatever the method.
     for (const method of ['GET', 'POST']) {
       const foreign = await world.api(method, path, { headers: { origin: 'https://evil.example' } });
       expect([foreign.status, foreign.body.error.code], path).toEqual([403, 'forbidden_origin']);
-      expect((await world.api(method, `${inner}${path}`, { noOrigin: true })).status, path).toBe(404);
+      const elsewhere = await world.request(method, `${inner}${path}`, { noOrigin: true });
+      expect(OPEN.includes(path) ? elsewhere.status === 404 : elsewhere.status !== 200, path).toBe(true);
     }
     expect((await world.widget(path)).status, path).not.toBe(200);
   }

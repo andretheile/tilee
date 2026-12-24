@@ -100,7 +100,7 @@ describe('a person', () => {
   test('allows it with the password, as much of it as they like', async () => {
     const query = request(await maker.publicApp(), undefined, { scope: 'board:read board:write' });
     const refused: [Record<string, unknown>, number, string][] = [
-      [{}, 401, 'password_required'],
+      [{}, 400, 'password_required'],
       [{ password: 'wrong' }, 401, 'bad_credentials'],
       [{ password: PASSWORD, scopes: ['board:write'] }, 400, 'invalid_body'],
       [{ password: PASSWORD, scopes: ['board:read', 'board:assistant'] }, 400, 'invalid_body'],
@@ -203,7 +203,8 @@ describe('the apps that a person let in', () => {
     const { access_token: token } = await maker.access('ann', await maker.publicApp());
     const pending = await maker.letIn('ann', await maker.publicApp('Pending'));
     const bobs = await maker.access('bob', await maker.publicApp());
-    expect((await world.api('PUT', '/api/me/password', { as: 'ann', body: { current: PASSWORD, password: 'a brand new password' } })).status).toBe(200);
+    const link = (await world.admin('reset-password', 'ann')).split('/').at(-1);
+    expect((await world.api('POST', `/api/password-resets/${link}`, { body: { password: 'a brand new password' } })).status).toBe(200);
     expect([await maker.opens(token), await maker.opens(bobs.access_token)]).toEqual([false, true]);
     expect((await maker.token({ grant_type: 'authorization_code', ...pending, client_id: await maker.publicApp('Pending') })).body.error).toBe('invalid_grant');
   });

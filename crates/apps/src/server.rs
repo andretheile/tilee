@@ -36,6 +36,7 @@ const MOST_SENT: usize = 16 * 1024;
 pub(crate) fn routes(apps: &Arc<Apps>) -> Routes {
     let of = || Arc::clone(apps);
     Routes::new()
+        .at("/.well-known/", Who::SERVICE, any(document).with_state(of()))
         .at("/.well-known/{*document}", Who::SERVICE, any(document).with_state(of()))
         .at("/api/oauth/register", Who::SERVICE, any(register).with_state(of()))
         .at("/api/oauth/token", Who::SERVICE, any(token).with_state(of()))
