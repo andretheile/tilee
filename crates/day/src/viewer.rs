@@ -1,6 +1,6 @@
 //! Whoever looks at Today: the tiles that they see, and what those say to them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use futures_util::future::try_join_all;
@@ -205,12 +205,17 @@ pub(crate) fn midnight(zone: &Zone, now: Time) -> Time {
     Time(zone.midnight(days_after(zone.day(now.0), 1)))
 }
 
-/// The tile that somebody's board names so, whether they see it or not. `None` for one of an account that is not here.
-pub(crate) fn id_of(everyone: &Everyone<'_>, person: &Arc<str>, name: &TileRef) -> Answer<Option<TileId>> {
-    let Some(Shared { owner, tile, .. }) = Shared::of(name) else {
-        return Ok(TileName::try_from(&**name).ok().map(|tile| TileId { owner: Arc::clone(person), name: tile }));
-    };
-    Ok(everyone.called(&owner)?.map(|owner| TileId { owner: owner.id.into(), name: tile }))
+/// The tiles that somebody's board names so, whether they see them or not, without those of accounts that are not here.
+pub(crate) fn ids_of<'a>(everyone: &Everyone<'_>, person: &Arc<str>, names: impl IntoIterator<Item = &'a TileRef>) -> Answer<HashSet<TileId>> {
+    let mut ids = HashSet::new();
+    for name in names {
+        if let Some(Shared { owner, tile, .. }) = Shared::of(name) {
+            ids.extend(everyone.called(&owner)?.map(|owner| TileId { owner: owner.id.into(), name: tile }));
+        } else {
+            ids.extend(TileName::try_from(&**name).ok().map(|tile| TileId { owner: Arc::clone(person), name: tile }));
+        }
+    }
+    Ok(ids)
 }
 
 /// The time zone in which an account's days are counted: the one that the person's browser told, and in a hub without
