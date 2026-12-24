@@ -95,7 +95,7 @@ impl Library {
         }
         let found = match of {
             What::Entry(id, version) => {
-                let whole = if let Ok(id) = id.parse::<Id>() { self.whole(id).await? } else { None };
+                let whole = if let Ok(id) = id.parse::<Id>() { self.stock.whole(id).await? } else { None };
                 whole.filter(|whole| whole.entry.facts.version == version).and_then(|whole| Some((whole.entry.name.clone(), whole.file(PAGE)?.to_owned())))
             }
             What::Copy(tile, hash) => {

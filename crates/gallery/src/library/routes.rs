@@ -13,7 +13,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tilee_boards::{Tile, View};
+use tilee_boards::Tile;
 use tilee_chat::OfferCard;
 use tilee_check::Left;
 use tilee_kit::{Answer, By, Caller, Refusal, Routes, RunKind, Sent, Who};
@@ -113,25 +113,30 @@ struct Found<'a> {
     score: Option<Option<f64>>,
 }
 
-async fn list(State(library): On, caller: Caller, Query(asked): Query<Asked>) -> Answer<Response> {
-    if let Some(request) = &asked.q {
-        if request.trim().is_empty() || units(request) > REQUEST_MOST {
+async fn list(State(library): On, caller: Caller, Query(mut asked): Query<Asked>) -> Answer<Response> {
+    let search = match asked.q.take() {
+        None => None,
+        Some(request) if request.trim().is_empty() || units(&request) > REQUEST_MOST => {
             return Err(Refusal::invalid("invalid_query", format!("q is 1 to {REQUEST_MOST} characters")));
         }
-        library.may_search(&caller.account)?;
-    }
+        Some(request) => Some(library.search(&caller.account, request, false).await?),
+    };
     let reader = asked.reader(&library, &caller).await?;
-    let shelf = library.shelf().await?;
+    let shelf = library.stock.shelf().await?;
     let mut theirs = library.theirs(&caller.account, &shelf).await?;
     // Of a long list each entry gets an address for its preview, which takes a while.
     let answer = spawn_blocking(move || {
         let mut found = |entry, score| Found { entry: library.show(entry, &reader, &mut theirs), score };
-        let listed = match &asked.q {
+        let listed = match &search {
             None => Listed { by: None, entries: shelf.entries().iter().map(|entry| found(entry, None)).collect() },
-            Some(request) => {
-                let matches = shelf.by_words(request, None, FOUND_MOST).into_iter();
-                let entries = matches.filter_map(|one| if let What::Entry(entry) = one.what { Some(found(entry, Some(None))) } else { None });
-                Listed { by: Some("words"), entries: entries.collect() }
+            Some(search) => {
+                let mut entries = Vec::new();
+                for one in search.best(FOUND_MOST) {
+                    if let What::Entry(entry) = one.what {
+                        entries.push(found(entry, Some(search.score(&one))));
+                    }
+                }
+                Listed { by: Some(search.by()), entries }
             }
         };
         Json(listed).into_response()
@@ -164,21 +169,22 @@ async fn search(State(library): On, caller: Caller, sent: Sent) -> Answer<Respon
     if request.trim().is_empty() || units(&request) > REQUEST_MOST {
         return Err(Refusal::invalid("invalid_body", format!("q: what the person asked for, in 1 to {REQUEST_MOST} characters")));
     }
-    library.may_search(&caller.account)?;
+    let search = library.search(&caller.account, request, true).await?;
     let reader = library.kit.look_at_all(move |everyone| Reader::of(everyone, &caller, None)).await?;
-    let (shelf, own) = (library.shelf().await?, library.boards.board(&reader.account, View::Published).await?);
     let answer = spawn_blocking(move || {
-        let found = shelf.by_words(&request, Some(&own), MATCHES_MOST).into_iter();
-        let matches = found.map(|one| match one.what {
-            What::Own(widget, Tile { manifest, .. }) => {
-                Matched::Own { widget, title: manifest.title_in(reader.language), description: manifest.description.as_deref().unwrap_or_default(), score: None }
-            }
-            What::Entry(entry) => {
-                let entry = entry.shown(&reader, library.preview(&reader, entry), Vec::new(), None);
-                Matched::Entry { entry: Box::new(Found { entry, score: Some(None) }), score: None }
+        let matches = search.best(MATCHES_MOST).into_iter().map(|one| {
+            let score = search.score(&one);
+            match one.what {
+                What::Own(widget, Tile { manifest, .. }) => {
+                    Matched::Own { widget, title: manifest.title_in(reader.language), description: manifest.description.as_deref().unwrap_or_default(), score }
+                }
+                What::Entry(entry) => {
+                    let entry = entry.shown(&reader, library.preview(&reader, entry), Vec::new(), None);
+                    Matched::Entry { entry: Box::new(Found { entry, score: Some(score) }), score }
+                }
             }
         });
-        Json(Matches { by: "words", matches: matches.collect() }).into_response()
+        Json(Matches { by: search.by(), matches: matches.collect() }).into_response()
     });
     answer.await.map_err(Refusal::broken)
 }
@@ -189,7 +195,7 @@ async fn one(State(library): On, caller: Caller, Path(id): Path<String>, Query(a
 
 async fn show_one(library: &Library, caller: &Caller, id: crate::ids::Id, asked: &Asked) -> Answer<Response> {
     let reader = asked.reader(library, caller).await?;
-    let whole = library.whole(id).await?.ok_or_else(unknown_entry)?;
+    let whole = library.stock.whole(id).await?.ok_or_else(unknown_entry)?;
     Ok(Json(library.show_whole(&whole, &reader).await?).into_response())
 }
 
@@ -203,7 +209,7 @@ struct ShownIdea<'a> {
 
 async fn ideas(State(library): On, caller: Caller, Query(asked): Query<Asked>) -> Answer<Json<Value>> {
     let Reader { language, .. } = asked.reader(&library, &caller).await?;
-    let ideas: Vec<_> = library.sources.starters.ideas().iter().map(|idea| ShownIdea { id: &idea.id, words: idea.words(language) }).collect();
+    let ideas: Vec<_> = library.stock.sources.starters.ideas().iter().map(|idea| ShownIdea { id: &idea.id, words: idea.words(language) }).collect();
     Ok(Json(json!({ "ideas": ideas })))
 }
 
@@ -316,7 +322,7 @@ async fn offer_cards(State(library): On, caller: Caller, Path(run): Path<String>
     if !(1..=CARDS_MOST).contains(&offers.len()) {
         return Err(Refusal::invalid("invalid_body", format!("offers: offer 1 to {CARDS_MOST} entries")));
     }
-    let shelf = library.shelf().await?;
+    let shelf = library.stock.shelf().await?;
     let mut seen = BTreeSet::new();
     for OfferCard { entry, sentence } in &mut offers {
         if !entry.parse().is_ok_and(|id| shelf.get(&id).is_some()) {

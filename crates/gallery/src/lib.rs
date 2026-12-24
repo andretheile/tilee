@@ -83,7 +83,7 @@ impl Gallery {
         let sources = Sources { starters: Arc::new(starters), followed: followed.into(), product: kit.settings.name.as_str().into() };
         let projects = Arc::new(NoProjects);
         let proposals = Proposals::new(env, on, Arc::clone(&projects) as _)?;
-        let library = Library::new(on, projects, sources.clone(), proposals, env.get("REGISTRATION") == Some("open"));
+        let library = Library::new(env, on, projects, sources.clone(), proposals)?;
         takedowns::begin(kit);
         followed::begin(kit, Net::clone(net), &sources.followed, folder.join("shared"));
         Ok(Self { library: Some(library) })

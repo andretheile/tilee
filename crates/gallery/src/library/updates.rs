@@ -193,8 +193,8 @@ impl Library {
         let (tile, (id, from)) =
             board.tiles.get(name).and_then(of).ok_or_else(|| Refusal::missing("no_source", "this tile has no record of where it was taken from, so it cannot be updated"))?;
         let gone = || Refusal::new(StatusCode::GONE, "source_gone", "what this tile was taken from is not in the gallery any more");
-        let whole = self.whole(id).await?.ok_or_else(gone)?;
-        let copy = whole.copy(&self.sources).ok_or_else(gone)?;
+        let whole = self.stock.whole(id).await?.ok_or_else(gone)?;
+        let copy = whole.copy(&self.stock.sources).ok_or_else(gone)?;
         let facts = copy.facts();
         let is_newer = match whole.entry.id {
             Id::Starter(_) => from.hash.as_ref() != Some(&facts.hash),

@@ -22,6 +22,7 @@ tilee-check.workspace = true
 tilee-disk.workspace = true
 tilee-document.workspace = true
 tilee-kit.workspace = true
+tilee-meaning.workspace = true
 tilee-net.workspace = true
 tilee-rules.workspace = true
 tilee-scripts.workspace = true

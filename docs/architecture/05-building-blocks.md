@@ -65,7 +65,7 @@ The hub runs as a server with accounts, or on a developer's computer without any
 ```mermaid
 flowchart TB
     Hub["<b>hub</b><br/>the program and its admin commands"]
-    Areas["<b>Areas</b><br/>entry, day, sharing, tiles, gallery,<br/>chat, workbench, boards, workspaces, channels,<br/>scripts"]
+    Areas["<b>Areas</b><br/>entry, day, sharing, tiles, gallery,<br/>chat, workbench, meaning, boards, workspaces,<br/>channels, scripts"]
     Common["<b>What every area uses</b><br/>kit, web, mail, net, storage"]
     Parts["<b>Parts that know one thing</b><br/>views, sites, history, search,<br/>servers, events, document,<br/>check, zip, pictures"]
     Ground["<b>Ground</b><br/>rules, clock, disk, sqlite, log"]
@@ -99,9 +99,10 @@ flowchart TB
 | **day** | Today, routines, and the rules of what must fit. **There so far:** Today with its entries, the assistant's note and the lines that tiles say, which a person finishes or puts off there or has on their phone, and the rules of what must fit |
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, questions, what others share with somebody, and what they changed since somebody looked |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites. **There so far:** the documents of tiles, the scripts they load, and the picture behind a board |
-| **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the library with its starters, its ideas and what people offer, what the galleries elsewhere have, proposals to the product's gallery, what administrators took down, and the program that checks a gallery's folder (`pnpm gallery:check`) |
+| **gallery** | The library of tiles, ideas, copies, galleries elsewhere, and the searches in it. **There so far:** the library with its starters, its ideas and what people offer, what the galleries elsewhere have, proposals to the product's gallery, what administrators took down, and the program that checks a gallery's folder (`pnpm gallery:check`) |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, chats about a tile, what a run is told, which agent answers and for how long it may, signing in to one, whether it is kept from its own login, models and internet, files, playbooks, and the hub's own commands in the chat |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** refreshing tiles, secrets and connectors, the queries of tiles, and jobs |
+| **meaning** | Search by meaning: which of a person's tiles and which things of the library answer what somebody asks for in their own words. **There** |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
 | **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine, connecting one of a person's own, and removing the one of an account that is deleted |
 | **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries. What a person writes to their assistant in Telegram comes in here too. |
@@ -173,6 +174,17 @@ A tool asks the board's own routes, inside the program. So whatever holds there 
 A rule of what must fit ("Every match has four cars") is data that an assistant writes once and the hub checks alone, with neither an agent nor the person's workspace. It is looked at a few seconds after something that it reads was changed, and when a day begins. Which tiles whose rules read is in memory, by tile, so a write to a tile that no rule reads costs one look into a table. The rules read each tile with the right that their person has at that moment. When one can no longer be checked, the person is told, as its silence would read as if all fitted.
 
 A routine is something that the person has their assistant do by itself, at its times or when its tile asks for it. What one does and may do is the person's to say: what an agent makes or changes of it waits for their yes, and anybody may take something away. One run of a routine goes at a time. One that comes due meanwhile waits for its turn, and the chat then has its run as it has any other. The day says to the workspaces when the next one is due, so that one that sleeps is awake by then.
+
+### Meaning
+
+**There**, for the gallery to come. `crates/meaning` finds what somebody asks for in their own words among their published tiles and in the library. A server without the embedding service (`EMBED_URL`) has none of it, and searches go by the words.
+
+| Offers | Hides |
+|---|---|
+| `near`: what answers this request, the best first, or that this cannot be said by meaning now | The service and its model, how close is close enough, and that a search waits 2.5 seconds at most |
+| `Library`: what whoever has the library tells of it, and `library_changed` | When something is read again, and that nobody is shown what is gone in the meantime |
+
+What it does by itself: it keeps a vector for every published tile and everything in the library. One text after the other goes to the service, behind all else, and only when it is another one than before. After the start of the hub, and when the service has another model, it looks at one account after the other. While the service is away it asks again after 5 seconds and then after longer and longer, up to 10 minutes. The tiles of an account are compared for that account alone, and no request and no text goes into the log.
 
 ### Workspaces
 
@@ -449,11 +461,12 @@ As of 24 December 2026, on the branch where the server is moved.
 | entry | **Begun** | `hub/src/` |
 | workspaces | **There** | `hub/src/` |
 | boards | **Begun** | `hub/src/` |
+| meaning | **There**, for the gallery to come | `hub/src/` |
 | workbench | **Begun** | `hub/src/` |
 | sharing | **Begun** | `hub/src/` |
 | chat | **Begun** | `hub/src/` |
 | tiles | **Begun** | `hub/src/` |
-| day | **Not built yet** | `hub/src/` |
+| day | **Begun** | `hub/src/` |
 | channels | **Begun** | `hub/src/` |
 | hub | **Begun** | `hub/src/` |
 | provisioner | **There**, and in use | |

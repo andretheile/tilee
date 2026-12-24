@@ -75,7 +75,7 @@ impl Library {
         if board.tiles.values().all(|tile| source(tile).is_none()) {
             return Ok(Vec::new());
         }
-        let shelf = self.shelf().await?;
+        let shelf = self.stock.shelf().await?;
         let mut news = Vec::new();
         for (name, tile) in &board.tiles {
             let Some((id, from)) = source(tile) else { continue };

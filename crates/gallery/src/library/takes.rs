@@ -193,8 +193,8 @@ impl Library {
     /// Puts a copy of something on the person's board, called `name` if that is free. They were shown `version` of it. The
     /// answer is that of the board; what is done after it is done also when nobody waits.
     pub async fn take(self: &Arc<Self>, caller: &Caller, reader: &Reader, id: Id, (version, agreed): (u32, &Agreed), (name, place): (Option<TileName>, bool)) -> Answer<Response> {
-        let whole = self.whole(id).await?.ok_or_else(unknown_entry)?;
-        let tile = whole.copy(&self.sources).ok_or_else(unknown_entry)?;
+        let whole = self.stock.whole(id).await?.ok_or_else(unknown_entry)?;
+        let tile = whole.copy(&self.stock.sources).ok_or_else(unknown_entry)?;
         let is_on_hub = self.is_on_hub(&caller.account).await?;
         if is_on_hub && (tile.has_script() || whole.project.is_some()) {
             return Err(needs_workspace("this tile includes a script and needs a workspace, which Settings, Workspace sets up"));
@@ -220,7 +220,7 @@ impl Library {
             besides.insert("playbook".to_owned(), json!(whole.instructions()));
         }
         let take = Take {
-            origin: whole.origin(&self.sources),
+            origin: whole.origin(&self.stock.sources),
             version,
             title: whole.entry.facts.words.to(reader.language).title.clone(),
             name: name.unwrap_or_else(|| whole.entry.name.clone()),

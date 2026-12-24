@@ -5,19 +5,27 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use tilee_check::ShownProject;
 use tilee_check::gallery::Worded;
 use tilee_kit::{Answer, Everyone, Kit};
 use tilee_rules::names::TileName;
 use tilee_rules::taken::Tile;
+use tokio::sync::Mutex;
+use tokio::time::Instant;
 
+use super::Whole;
 use super::entry::{Entry, Facts, Of, project_for_tile, shown_project};
 use super::offers::{AboutStarter, Listed, Offers};
 use crate::followed::{Followed, Kept, Kind, Shown};
 use crate::ids::{GalleryId, Id};
 use crate::starters::Starters;
 
+/// For so long the list is taken as it was. What changes in this hub is seen at once; an administrator's command is
+/// another process.
+const FRESH: Duration = Duration::from_secs(1);
 /// So many are read in one question, so that others get their turn between two of them.
 const AT_ONCE: usize = 100;
 
@@ -27,6 +35,23 @@ pub struct Shelf {
     entries: Vec<Entry>,
     places: HashMap<Id, usize>,
     read: HashMap<Id, Read>,
+}
+
+/// All that the library has: the list as it is now, and each entry with its files.
+pub struct Stock {
+    kit: Arc<Kit>,
+    pub sources: Sources,
+    /// The list that was made last.
+    latest: Mutex<Latest>,
+    /// How often something changed.
+    changes: AtomicU64,
+}
+
+#[derive(Default)]
+struct Latest {
+    shelf: Arc<Shelf>,
+    /// When it was made, and after how many changes.
+    made: Option<(Instant, u64)>,
 }
 
 /// Where the hub gets what nobody here offers.
@@ -42,6 +67,37 @@ impl Sources {
     /// Where one of the galleries is, for people.
     pub fn host(&self, gallery: &GalleryId) -> Option<String> {
         self.followed.iter().find(|one| one.id == *gallery)?.host()
+    }
+}
+
+impl Stock {
+    pub fn new(kit: &Arc<Kit>, sources: Sources) -> Self {
+        Self { kit: Arc::clone(kit), sources, latest: Mutex::default(), changes: AtomicU64::default() }
+    }
+
+    /// Whoever asks for the list from now on gets another one.
+    pub fn changed(&self) {
+        self.changes.fetch_add(1, Ordering::Release);
+    }
+
+    /// All that everybody may take.
+    pub async fn shelf(&self) -> Answer<Arc<Shelf>> {
+        // Whoever comes meanwhile waits for the same list.
+        let mut latest = self.latest.lock().await;
+        let changes = self.changes.load(Ordering::Acquire);
+        let is_fresh = |(at, after): (Instant, u64)| after == changes && at.elapsed() < self.kit.tuning.wait("library", FRESH);
+        if !latest.made.is_some_and(is_fresh) {
+            let made = (Instant::now(), changes);
+            latest.shelf = Arc::new(Shelf::make(&self.kit, &self.sources, &latest.shelf).await?);
+            latest.made = Some(made);
+        }
+        Ok(Arc::clone(&latest.shelf))
+    }
+
+    /// An entry with its files, while everybody may take it.
+    pub async fn whole(&self, id: Id) -> Answer<Option<Whole>> {
+        let sources = self.sources.clone();
+        self.kit.look_at_all(move |everyone| Whole::of(everyone, &sources, &id)).await
     }
 }
 
@@ -157,7 +213,12 @@ impl Shelf {
 
     /// The hash of the files that a take of this starter writes now.
     pub fn starter_hash(&self, id: &Id) -> Option<&str> {
-        self.get(id).filter(|entry| entry.of == Of::Product).and_then(|_| self.read.get(id)).map(|read| &*read.state)
+        self.get(id).filter(|entry| entry.of == Of::Product).map(|_| self.state(id))
+    }
+
+    /// Another one whenever the entry says or has something else.
+    pub fn state(&self, id: &Id) -> &str {
+        self.read.get(id).map(|read| &*read.state).unwrap_or_default()
     }
 }
 

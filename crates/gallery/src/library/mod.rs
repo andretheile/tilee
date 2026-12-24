@@ -19,8 +19,6 @@ mod visitors;
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
 
 use axum::http::StatusCode;
 use serde::Serialize;
@@ -30,7 +28,9 @@ use tilee_chat::{Chat, Idea};
 use tilee_check::gallery::Worded;
 use tilee_kit::limits::{Rate, Wait};
 use tilee_kit::live::{Event, Topic};
+use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Account, Answer, Deleted, Everyone, Kit, Refusal, Suspended};
+use tilee_meaning::Meaning;
 use tilee_rules::Language;
 use tilee_rules::clock::Zone;
 use tilee_rules::hash::sha256;
@@ -38,8 +38,6 @@ use tilee_rules::names::TileName;
 use tilee_rules::projects;
 use tilee_rules::taken::{EXAMPLE, File, PLAYBOOK, Tile, is_file};
 use tilee_workspaces::Workspaces;
-use tokio::sync::Mutex;
-use tokio::time::Instant;
 
 use crate::On;
 use crate::followed::{self, IdeasChanged, Kept, Kind, Stands};
@@ -48,7 +46,8 @@ use crate::proposals::{Proposals, Proposed};
 use entry::{Entry, Facts, Of, Shown, project_for_tile, shown_project};
 use judge::Judge;
 use on_board::{OnBoard, SaysNewer};
-use shelf::Shelf;
+use search::Texts;
+use shelf::{Shelf, Stock};
 use takes::Takes;
 use visitors::Visitors;
 
@@ -60,10 +59,6 @@ pub use shelf::Sources;
 
 /// The event that says that an account's list of notices may be another one.
 const NOTICES: &str = "notices";
-const SEARCHES_A_MINUTE: usize = 30;
-/// For so long the list is taken as it was. What changes in this hub is seen at once; an administrator's command is
-/// another process.
-const FRESH: Duration = Duration::from_secs(1);
 /// So much of a hash names a state of a tile.
 const SHORT: usize = 16;
 
@@ -73,25 +68,16 @@ pub struct Library {
     boards: Boards,
     chat: Chat,
     projects: Arc<dyn Projects>,
-    sources: Sources,
+    stock: Arc<Stock>,
+    /// None where the hub has no service that knows what a text means.
+    meaning: Option<Meaning>,
     /// None where nothing can be proposed to the product's gallery.
     pub proposals: Option<Arc<Proposals>>,
-    /// The list that was made last.
-    latest: Mutex<Latest>,
-    /// How often something changed.
-    changes: AtomicU64,
     judge: Judge,
     searches: Rate<Arc<str>>,
     takes: Takes,
     /// None where nobody can make an account by themself.
     visitors: Option<Visitors>,
-}
-
-#[derive(Default)]
-struct Latest {
-    shelf: Arc<Shelf>,
-    /// When it was made, and after how many changes.
-    made: Option<(Instant, u64)>,
 }
 
 /// What the workspaces' area knows of the projects of an account.
@@ -183,27 +169,24 @@ impl Whole {
 }
 
 impl Library {
-    pub fn new(
-        On { kit, channels, workspaces, boards, chat, .. }: &On<'_>,
-        projects: Arc<dyn Projects>,
-        sources: Sources,
-        proposals: Option<Arc<Proposals>>,
-        is_open: bool,
-    ) -> Arc<Self> {
+    /// Whether visitors see it is for `REGISTRATION` to say, and whether it is searched by meaning for `EMBED_URL`.
+    pub fn new(env: &Env, on: &On<'_>, projects: Arc<dyn Projects>, sources: Sources, proposals: Option<Arc<Proposals>>) -> Result<Arc<Self>, Wrong> {
+        let On { kit, net, channels, workspaces, boards, chat } = on;
+        let stock = Arc::new(Stock::new(kit, sources));
+        let meaning = Meaning::new(env, tilee_meaning::On { kit, net, boards }, Texts(Arc::clone(&stock)))?;
         let library = Arc::new(Self {
             kit: Arc::clone(kit),
             workspaces: Workspaces::clone(workspaces),
             boards: Boards::clone(boards),
             chat: Chat::clone(chat),
             projects,
-            sources,
+            stock,
+            meaning,
             proposals,
-            latest: Mutex::default(),
-            changes: AtomicU64::default(),
             judge: Judge::new(),
-            searches: Rate::new(SEARCHES_A_MINUTE, Duration::from_mins(1)).forgetting(),
+            searches: search::limit(),
             takes: Takes::default(),
-            visitors: is_open.then(Visitors::default),
+            visitors: (env.get("REGISTRATION") == Some("open")).then(Visitors::default),
         });
         boards.adds(SaysNewer(Arc::downgrade(&library)));
         let on = Arc::downgrade(&library);
@@ -220,7 +203,7 @@ impl Library {
             }
         };
         let (ideas, suspended, deleted) = (changed(|| Change::Ideas), changed(|| Change::People), changed(|| Change::People));
-        let followed = Arc::clone(&library.sources.followed);
+        let followed = Arc::clone(&library.stock.sources.followed);
         chat.asks_ideas(move |everyone, idea| {
             let Ok(Id::Idea(gallery, name)) = idea.parse() else { return Ok(Idea::Gone) };
             Ok(match Kept::of(everyone).stands(&followed, &gallery, &name)? {
@@ -243,27 +226,7 @@ impl Library {
             }
             deleted();
         });
-        library
-    }
-
-    /// All that everybody may take.
-    pub async fn shelf(&self) -> Answer<Arc<Shelf>> {
-        // Whoever comes meanwhile waits for the same list.
-        let mut latest = self.latest.lock().await;
-        let changes = self.changes.load(Ordering::Acquire);
-        let is_fresh = |(at, after): (Instant, u64)| after == changes && at.elapsed() < self.kit.tuning.wait("library", FRESH);
-        if !latest.made.is_some_and(is_fresh) {
-            let made = (Instant::now(), changes);
-            latest.shelf = Arc::new(Shelf::make(&self.kit, &self.sources, &latest.shelf).await?);
-            latest.made = Some(made);
-        }
-        Ok(Arc::clone(&latest.shelf))
-    }
-
-    /// An entry with its files, while everybody may take it.
-    pub async fn whole(&self, id: Id) -> Answer<Option<Whole>> {
-        let sources = self.sources.clone();
-        self.kit.look_at_all(move |everyone| Whole::of(everyone, &sources, &id)).await
+        Ok(library)
     }
 
     /// An entry as a reader is shown it, with what of `theirs` belongs to it.
@@ -277,7 +240,7 @@ impl Library {
 
     /// The same with its files.
     pub async fn show_whole<'a>(&self, whole: &'a Whole, reader: &Reader) -> Answer<ShownWhole<'a>> {
-        let mut theirs = self.theirs(&reader.account, &*self.shelf().await?).await?;
+        let mut theirs = self.theirs(&reader.account, &*self.stock.shelf().await?).await?;
         let Whole { entry, files, .. } = whole;
         let example = self.example(whole, reader.language, &reader.zone);
         let is_read = reader.session.is_some() && !theirs.is_on_hub;
@@ -293,7 +256,7 @@ impl Library {
     /// The made-up data that an entry is shown with.
     fn example(&self, Whole { entry, files, .. }: &Whole, language: Language, zone: &Zone) -> Value {
         let example = match &entry.id {
-            Id::Starter(name) => self.sources.starters.get(name).map(|starter| starter.example(language, self.kit.clock.now().0, zone)),
+            Id::Starter(name) => self.stock.sources.starters.get(name).map(|starter| starter.example(language, self.kit.clock.now().0, zone)),
             _ => files.iter().find(|file| file.path == EXAMPLE).and_then(|file| tilee_rules::json::parse(&file.content).ok()),
         };
         example.unwrap_or_default()
@@ -312,12 +275,6 @@ impl Library {
         Ok(Theirs { tiles: shelf.on_board(&board, is_on_hub, language), is_on_hub, proposed })
     }
 
-    /// Counts a search of an account.
-    fn may_search(&self, account: &Arc<str>) -> Answer<()> {
-        let counted = self.searches.take(Arc::clone(account), self.kit.clock.now());
-        counted.map_err(|wait| too_often(wait, format!("at most {SEARCHES_A_MINUTE} searches a minute; wait a little")))
-    }
-
     pub async fn is_on_hub(&self, account: &Arc<str>) -> Answer<bool> {
         let (boards, account) = (self.boards.clone(), Arc::clone(account));
         self.kit.look_at_all(move |everyone| boards.is_on_hub(everyone, &account)).await
@@ -325,7 +282,10 @@ impl Library {
 
     /// Tells every open page that the library is another one, and those whose list of notices may be another one that too.
     async fn changed(&self, change: &Change) {
-        self.changes.fetch_add(1, Ordering::Release);
+        self.stock.changed();
+        if let Some(meaning) = &self.meaning {
+            meaning.library_changed();
+        }
         let live = &self.kit.live;
         live.tell_everybody(&Event::changed("library"));
         for account in live.present() {

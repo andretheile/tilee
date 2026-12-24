@@ -24,7 +24,7 @@ use tilee_kit::settings::Env;
 use tilee_kit::{By, Caller, Clock, Kit, Log, Refusal, Routes, Run, RunKind, Token, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
-use tilee_stand_ins::{APP, GitHubStandIn};
+use tilee_stand_ins::{APP, EmbeddingStandIn, GitHubStandIn};
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 use tokio::time::timeout;
@@ -63,6 +63,13 @@ impl Hub {
     /// The same where anybody may make an account.
     pub async fn for_visitors() -> Self {
         Self::first(&product(), &[("REGISTRATION", "open")], HashMap::new()).await
+    }
+
+    /// The same with a service that knows what a text means.
+    pub async fn with_meaning(service: &EmbeddingStandIn) -> Self {
+        let hub = Self::first(&product(), &[("EMBED_URL", &service.address())], HashMap::new()).await;
+        hub.settles().await;
+        hub
     }
 
     /// The same with the gallery's app at GitHub, and with Ruth, who runs the server.
@@ -229,6 +236,13 @@ impl Hub {
         runner.says(&asked, json!({ "ok": true, "widget": asked["name"] })).await;
         self.until(async || before["mine"] == true || self.gets(&person, &path).await["taken"] != before["taken"]).await;
         asked
+    }
+
+    /// All that comes of what was done is done, also what is found by its meaning.
+    pub async fn settles(&self) {
+        self.kit.work.settled().await;
+        self.kit.look_at_all(|_| Ok(())).await.unwrap();
+        self.kit.work.settled().await;
     }
 
     /// Waits until something is so that nobody waits for, because it comes after an answer.

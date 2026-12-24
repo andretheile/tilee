@@ -85,9 +85,9 @@ impl Library {
         if let Some(list) = last.as_ref().filter(|list| list.made.elapsed() < KEPT) {
             return Ok(list.clone());
         }
-        let shelf = self.shelf().await?;
+        let shelf = self.stock.shelf().await?;
         let ids: Vec<_> = shelf.entries().iter().filter(|entry| !matches!(entry.of, Of::Account(_))).map(|entry| entry.id.clone()).collect();
-        let sources = self.sources.clone();
+        let sources = self.stock.sources.clone();
         let all = self.kit.look_at_all(move |everyone| ids.iter().filter_map(|id| Whole::of(everyone, &sources, id).transpose()).collect::<Answer<Vec<_>>>()).await?;
         let library = Arc::clone(self);
         let made = aside(move || {
@@ -113,7 +113,7 @@ impl Library {
     /// The page at such an address, of which `named` is what stands after `/gallery/`, and what the tile is called.
     pub async fn visited(&self, named: &str) -> Answer<Option<(TileName, String)>> {
         let Some((id, version)) = self.visitors.as_ref().and_then(|_| of_address(named)) else { return Ok(None) };
-        let whole = self.whole(id).await?.filter(|whole| whole.entry.facts.version == version);
+        let whole = self.stock.whole(id).await?.filter(|whole| whole.entry.facts.version == version);
         Ok(whole.and_then(|whole| Some((whole.entry.name.clone(), whole.file(PAGE)?.to_owned()))))
     }
 }
