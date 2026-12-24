@@ -52,7 +52,7 @@ impl Hub {
     /// Anna, Ben and Cara, signed in with sessions of their names. Anna shares `todo` with Ben to change and `plan` to look
     /// at, and has a workspace with the token `bw_1`. Cara's board is on the hub.
     pub async fn with_people() -> Self {
-        let hub = Self::new(&[("MODE", "server"), ("DATA_LIMIT_MB", "1")]);
+        let hub = Self::new(&[("MODE", "server"), ("WORKSPACE_MODE", "hybrid"), ("DATA_LIMIT_MB", "1")]);
         hub.add_people().await;
         hub
     }
