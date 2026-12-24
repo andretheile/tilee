@@ -26,9 +26,12 @@ pub enum Address {
         tile: TileId,
         viewer: Arc<str>,
     },
-    /// The same for a tile on another server. Nothing else that is here is for it, so nothing seals its address.
-    #[serde(skip)]
-    Elsewhere { tile: Tile, viewer: Arc<str> },
+    /// The same for a tile on another server.
+    Elsewhere {
+        #[serde(flatten)]
+        tile: Tile,
+        viewer: Arc<str>,
+    },
     /// On its owner's page.
     OnPage {
         #[serde(flatten)]

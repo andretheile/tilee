@@ -223,12 +223,17 @@ pub fn spelled_out(text: &str) -> String {
 }
 
 /// What names are put in order by, so that `Änne` stands beside `Anna` and `ben` before `Carl`: a list that people read is
-/// never in the order of code points. Names that are alike in it are told apart by whoever sorts them.
+/// never in the order of code points. Of names with the same letters, those without marks come first, and then those in small
+/// letters. Names that are the same are told apart by whoever sorts them.
 #[must_use]
-pub fn in_order(name: &str) -> String {
-    let letters = DecomposingNormalizerBorrowed::new_nfkd().normalize(name);
-    let is_mark = |c: char| CodePointMapData::<GeneralCategory>::new().get(c) == GeneralCategory::NonspacingMark;
-    letters.chars().filter(|c| !is_mark(*c)).flat_map(char::to_lowercase).collect()
+pub fn in_order(name: &str) -> impl Ord + use<> {
+    let spelled = DecomposingNormalizerBorrowed::new_nfkd().normalize(name);
+    let is_mark = |c: &char| CodePointMapData::<GeneralCategory>::new().get(*c) == GeneralCategory::NonspacingMark;
+    let small = |c: char| c.to_lowercase();
+    let letters: String = spelled.chars().filter(|c| !is_mark(c)).flat_map(small).collect();
+    let marked: String = spelled.chars().flat_map(small).collect();
+    let capitals: Vec<bool> = spelled.chars().map(char::is_uppercase).collect();
+    (letters, marked, capitals)
 }
 
 #[cfg(test)]
@@ -287,6 +292,9 @@ mod tests {
         let mut names = ["Zoë", "ben", "Änne", "Carl", "anna", "Özlem", "Åsa", "Otto"];
         names.sort_by_key(|name| in_order(name));
         assert_eq!(names, ["anna", "Änne", "Åsa", "ben", "Carl", "Otto", "Özlem", "Zoë"]);
+        let mut alike = ["Bob", "bób", "BOB", "bob"];
+        alike.sort_by_key(|name| in_order(name));
+        assert_eq!(alike, ["bob", "Bob", "BOB", "bób"]);
     }
 
     #[test]
