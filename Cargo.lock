@@ -1778,6 +1778,7 @@ dependencies = [
  "thiserror",
  "tilee-disk",
  "tilee-document",
+ "tilee-history",
  "tilee-kit",
  "tilee-mail",
  "tilee-net",

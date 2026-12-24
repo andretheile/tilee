@@ -197,7 +197,7 @@ async fn can_have_one(kit: &Kit, account: &Profile) -> Result<(), Failed> {
 
 async fn waits(kit: &Kit, account: &Profile) -> Answer<bool> {
     let id = account.id.clone();
-    kit.look_at_all(move |everyone| Ok(everyone.is_handed_over(&id)?)).await
+    kit.look_at_all(move |everyone| Ok(everyone.moving(&id)?.handover.is_some())).await
 }
 
 fn object(pairs: impl IntoIterator<Item = (&'static str, impl Into<Value>)>) -> Value {
