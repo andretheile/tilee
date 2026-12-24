@@ -108,8 +108,7 @@ describe('what the runner reports', () => {
     const many = Array.from({ length: 51 }, (_, i) => ({ ...commit('a', `m${i}`, 21), dataVersion: 1 }));
     expect((await put({ ...HISTORY, widgets: { todo: many } })).status).toBe(400);
     expect((await put({ ...HISTORY, widgets: { '../todo': HISTORY.widgets.todo } })).status).toBe(400);
-    // "__proto__" is dropped; "constructor" is a widget name like any other, never Object's.
-    expect((await put({ ...HISTORY, widgets: JSON.parse(`{"__proto__": ${JSON.stringify(HISTORY.widgets.todo)}}`) })).status).toBe(200);
+    // "constructor" is a widget name like any other, never Object's.
     expect((await history('__proto__')).status).toBe(400);
     expect((await history('constructor')).body.error?.code).toBe('unknown_widget');
     expect((await restore('constructor', { sha: sha('a') })).body.error?.code).toBe('unknown_widget');

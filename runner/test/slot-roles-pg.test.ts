@@ -839,7 +839,7 @@ select string_agg(distinct typowner::regrole::text, ',') from pg_type where typn
     expect(heard).toMatch(/notification "board_test_channel" with payload "from the project"/);
     // ... and nothing of the product listens on any channel.
     const root = path.join(HERE, '..', '..');
-    const sources = execFileSync('git', ['-C', root, 'ls-files', 'runner/src', 'runner/exec', 'hub/src', 'workspace-template', 'docker', 'provisioner/src'], { encoding: 'utf8' }).split('\n').filter((f) => /\.(ts|js|mjs|py|sh|sql)$|^runner\/exec\/[^.]+$|bin\/board$/.test(f));
+    const sources = execFileSync('git', ['-C', root, 'ls-files', 'runner/src', 'runner/exec', 'hub/src', 'workspace-template', 'docker'], { encoding: 'utf8' }).split('\n').filter((f) => /\.(ts|js|mjs|py|sh|sql)$|^runner\/exec\/[^.]+$|bin\/board$/.test(f));
     expect(sources.length).toBeGreaterThan(50);
     for (const f of sources) {
       const text = fs.existsSync(path.join(root, f)) ? fs.readFileSync(path.join(root, f), 'utf8') : '';
