@@ -90,7 +90,7 @@ flowchart TB
 |---|---|
 | **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators; the apps a person let in, and the authorization server for them |
 | **day** | Today, routines, and the rules of what must fit |
-| **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers |
+| **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, and tiles that know their people |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, and the document that shows a tile, with the SDK in it |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks |
@@ -267,7 +267,8 @@ As of 24 December 2026, on the branch where the server is moved.
 | rules | **Begun** | `rules/`, `hub/src/` |
 | gallery | **Begun** | `hub/src/` |
 | entry | **Begun** | `hub/src/` |
-| day, sharing, tiles, chat, workbench, boards, workspaces, channels | **Not built yet** | `hub/src/` |
+| sharing | **Begun** | `hub/src/` |
+| day, tiles, chat, workbench, boards, workspaces, channels | **Not built yet** | `hub/src/` |
 | hub, and its trial | **Not built yet** | `hub/src/`, `hub/trial/` |
 | provisioner | **Not built yet** | `provisioner/` |
 | workspace | **Begun** | `runner/exec/` |

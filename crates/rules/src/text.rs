@@ -8,6 +8,10 @@
 //! The page counts and trims text as JavaScript does, so what is said here of white space and of UTF-16
 //! units is JavaScript's: a text that the page takes is taken here too.
 
+use icu_normalizer::DecomposingNormalizerBorrowed;
+use icu_properties::CodePointMapData;
+use icu_properties::props::GeneralCategory;
+
 /// A text's length as a person counts it: in code points.
 pub fn code_points(text: &str) -> usize {
     text.chars().count()
@@ -121,6 +125,15 @@ pub fn hides_in_lines(text: &str) -> bool {
     text.contains(|c| is_hidden(c) && !matches!(c, '\n' | '\t'))
 }
 
+/// What names are put in order by, so that `Änne` stands beside `Anna` and `ben` before `Carl`: a list that people read is
+/// never in the order of code points. Names that are alike in it are told apart by whoever sorts them.
+#[must_use]
+pub fn in_order(name: &str) -> String {
+    let letters = DecomposingNormalizerBorrowed::new_nfkd().normalize(name);
+    let is_mark = |c: char| CodePointMapData::<GeneralCategory>::new().get(c) == GeneralCategory::NonspacingMark;
+    letters.chars().filter(|c| !is_mark(*c)).flat_map(char::to_lowercase).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -142,6 +155,13 @@ mod tests {
         assert_eq!((code_points("a🥛ü"), units("a🥛ü")), (3, 4));
         assert_eq!((first("a🥛ü", 2), first("a🥛ü", 9)), ("a🥛", "a🥛ü"));
         assert_eq!(["", "a", "a", "a🥛", "a🥛ü", "a🥛ü"], [0, 1, 2, 3, 4, 5].map(|max| first_units("a🥛ü", max)));
+    }
+
+    #[test]
+    fn puts_names_in_the_order_people_expect() {
+        let mut names = ["Zoë", "ben", "Änne", "Carl", "anna", "Özlem", "Åsa", "Otto"];
+        names.sort_by_key(|name| in_order(name));
+        assert_eq!(names, ["anna", "Änne", "Åsa", "ben", "Carl", "Otto", "Özlem", "Zoë"]);
     }
 
     #[test]

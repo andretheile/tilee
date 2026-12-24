@@ -29,6 +29,7 @@ pub mod secrets;
 pub mod site;
 pub mod snapshot;
 pub mod taken;
+pub mod telegram;
 pub mod text;
 pub mod theme;
 pub mod tile_files;
