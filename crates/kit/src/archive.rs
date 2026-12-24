@@ -124,18 +124,27 @@ pub struct How {
     /// What all areas said, for the account's record of who sees what.
     pub said: Says,
     told: Mutex<Vec<(&'static str, Value)>>,
+    then: Mutex<Vec<Then>>,
     ids: Key,
 }
+
+type Then = Box<dyn FnOnce(&Everyone<'_>) -> Answer<()> + Send>;
 
 impl How {
     #[must_use]
     pub fn new(account: Arc<str>, is_restore: bool, with: With, keep_since: Option<Time>, now: Time) -> Self {
-        Self { account, is_restore, with, keep_since, now, said: Says::default(), told: Mutex::default(), ids: Key::of(random::<32>().as_bytes()) }
+        Self { account, is_restore, with, keep_since, now, said: Says::default(), told: Mutex::default(), then: Mutex::default(), ids: Key::of(random::<32>().as_bytes()) }
     }
 
     /// Has the script that reads the archive be told how something went while it was put into the account.
     pub fn tell(&self, name: &'static str, what: impl Into<Value>) {
         self.told.lock().unwrap_or_else(PoisonError::into_inner).push((name, what.into()));
+    }
+
+    /// Has `what` done between the accounts once the account's own things are replaced, as a part of the same change: for what
+    /// follows there from something that only [`Archived::put_own`] sees.
+    pub fn then(&self, what: impl FnOnce(&Everyone<'_>) -> Answer<()> + Send + 'static) {
+        self.then.lock().unwrap_or_else(PoisonError::into_inner).push(Box::new(what));
     }
 
     /// The id that something gets here: what the archive names by an id is a new thing on this server. It is the same one
@@ -241,9 +250,11 @@ impl Read {
             // Nothing on an account's thread ever waits for this one.
             let own = store.change(&account, move |own| {
                 self.0.iter().try_for_each(|fields| fields.put_own(own, &how))?;
-                Ok(how.told.into_inner().unwrap_or_else(PoisonError::into_inner))
+                Ok((how.told.into_inner().unwrap_or_else(PoisonError::into_inner), how.then.into_inner().unwrap_or_else(PoisonError::into_inner)))
             });
-            own.wait()
+            let (told, then) = own.wait()?;
+            then.into_iter().try_for_each(|then| then(everyone))?;
+            Ok(told)
         });
         change.await
     }
