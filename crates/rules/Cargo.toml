@@ -9,7 +9,6 @@ publish.workspace = true
 [dependencies]
 aws-lc-rs.workspace = true
 indexmap = { workspace = true, features = ["serde"] }
-# The zones are in the program: no image has to bring them, and two machines reckon alike.
 jiff = { version = "1", default-features = false, features = ["serde", "std", "tzdb-bundle-always"] }
 ryu-js = "1"
 serde.workspace = true

@@ -144,10 +144,6 @@ impl Table {
         code
     }
 
-    pub fn codes(self) -> impl Iterator<Item = Code> {
-        self.0.iter().map(|&(name, english)| Code { name, english })
-    }
-
     /// The English of a sentence of which only the code and its values were kept; `None` for a code that this table does not have.
     pub fn again(self, said: &Said) -> Option<String> {
         if said.code == SENTENCES {
@@ -168,14 +164,6 @@ impl Table {
 }
 
 impl Code {
-    pub const fn name(self) -> &'static str {
-        self.name
-    }
-
-    pub const fn english(self) -> &'static str {
-        self.english
-    }
-
     /// The sentence with its values in their places. A sentence among them gives its text to the English and
     /// its said to the said; one without a said leaves the whole sentence without one, so that the page
     /// shows it in English rather than half translated.
@@ -453,7 +441,7 @@ mod tests {
     fn a_code_made_while_the_program_runs() {
         assert_eq!(TEST.code("test.none"), None);
         let code = TEST.code("test.outer").unwrap();
-        assert_eq!((code.name(), code.english()), ("test.outer", "Not started: {reason}."));
+        assert_eq!(code.say([("reason", "x".into())]), sentence!(TEST, "test.outer", reason = "x"));
         assert_eq!(code.say([]).text, "Not started: {reason}.");
     }
 
@@ -480,9 +468,9 @@ mod tests {
     #[test]
     fn the_hubs_codes_are_codes_and_each_is_there_once() {
         let mut seen = std::collections::HashSet::new();
-        for code in HUB.codes() {
-            assert!(is_code(code.name()), "{}", code.name());
-            assert!(seen.insert(code.name()), "{} is there twice", code.name());
+        for (code, _) in HUB.0 {
+            assert!(is_code(code), "{code}");
+            assert!(seen.insert(code), "{code} is there twice");
         }
     }
 

@@ -6,16 +6,19 @@
 //! is moved forward by the length of the jump (02:30 becomes 03:30), as cron does; one that comes twice
 //! counts at its first occurrence.
 //!
-//! The zones and their changes are in the program itself and no file of the machine is asked, so the hub and
-//! every workspace reckon alike.
+//! The zones and their changes are in the program itself, so the hub and every workspace reckon alike. The files
+//! of the machine are never asked: Debian leaves out the older names (`Asia/Calcutta`), which accounts have.
+
+use std::sync::LazyLock;
 
 use jiff::civil::{DateTime, Time};
-use jiff::tz::TimeZone;
+use jiff::tz::{TimeZone, TimeZoneDatabase};
 use jiff::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
 pub use jiff::civil::Date;
 
+static ZONES: LazyLock<TimeZoneDatabase> = LazyLock::new(TimeZoneDatabase::bundled);
 /// The longest name of a time zone that is looked up.
 const NAME_MAX: usize = 64;
 
@@ -80,7 +83,7 @@ impl Zone {
             return None;
         }
         // One of the names that are found stands for a zone that nobody knows.
-        TimeZone::get(name).ok().filter(|zone| !zone.is_unknown() && zone.iana_name().is_some()).map(Self)
+        ZONES.get(name).ok().filter(|zone| !zone.is_unknown() && zone.iana_name().is_some()).map(Self)
     }
 
     pub fn utc() -> Self {

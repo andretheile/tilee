@@ -52,7 +52,7 @@ pub fn entries(object: &Map<String, Value>) -> impl Iterator<Item = (&String, &V
 
 /// Whether every object of JavaScript has something by this name (`constructor`): a page that looks one up in a
 /// table would find that, so nobody gives such a name to anything.
-pub fn is_inherited(name: &str) -> bool {
+pub(crate) fn is_inherited(name: &str) -> bool {
     matches!(
         name,
         "constructor"
