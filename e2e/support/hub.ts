@@ -125,7 +125,7 @@ function adminLater(env: NodeJS.ProcessEnv, args: string[]): Promise<AdminRun> {
 
 /**
  * `extraEnv` adds to the hub's settings; pages are on (PAGES) unless it says otherwise. `oidc` is
- * the providers of an OIDC_FILE the hub is given, such as a stand-in's (hub/test/oidc-stand-in.ts).
+ * the providers of an OIDC_FILE the hub is given, such as a stand-in's (e2e/api/support/oidc-stand-in.ts).
  * The tests
  * play many browsers from one machine: the hub believes X-Forwarded-For from loopback, as it would
  * from its proxy, so that the helpers that sign in (server.ts) can each come from an address of
