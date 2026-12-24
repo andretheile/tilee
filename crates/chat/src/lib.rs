@@ -35,6 +35,7 @@ mod conversation;
 mod ending;
 mod files;
 mod going;
+mod happened;
 mod heard;
 mod message;
 mod needs;
@@ -76,7 +77,7 @@ use message::Message;
 use playbooks::{OnBoard, Switches};
 use run::{Kept, Underway};
 
-pub use agents::NoAgent;
+pub use agents::{NoAgent, commands};
 pub use archived::archive;
 pub use asked::{Report, Writer};
 pub use coming::{Coming, Through, Took};
@@ -223,6 +224,7 @@ impl Chat {
             checks.forget(account);
             switches.forget(account);
         });
+        chat.says_what_happens();
         let needs = chat.clone();
         workspaces.keeps_awake(move |only, _| {
             let chat = needs.clone();

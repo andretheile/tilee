@@ -25,7 +25,7 @@ const DETAIL: usize = 200;
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Report {
     agents: BTreeMap<String, State>,
-    at: Time,
+    pub at: Time,
 }
 
 /// How an agent stands in the workspace.

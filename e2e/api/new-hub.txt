@@ -10,6 +10,7 @@ boards/tile-collapse.test.ts
 boards/widget-server.test.ts
 chat/archive.test.ts
 chat/chat.test.ts
+chat/copilot.test.ts
 chat/opencode.test.ts
 chat/playbooks.test.ts
 chat/uploads.test.ts
@@ -20,6 +21,7 @@ entry/forgotten-password.test.ts
 entry/passkeys-challenges.test.ts
 entry/passkeys-refused.test.ts
 entry/workspace-tokens.test.ts
+operator/agents.test.ts
 operator/archive.test.ts
 operator/monitoring.test.ts
 workbench/connector-board.test.ts
@@ -33,5 +35,6 @@ workbench/queries-visitors.test.ts
 workbench/queries.test.ts
 workbench/refresh.test.ts
 workbench/secrets.test.ts
+workspaces/asked-for.test.ts
 workspaces/making.test.ts
 workspaces/sleeping.test.ts

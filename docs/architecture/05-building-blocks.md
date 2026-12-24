@@ -209,7 +209,7 @@ A playbook is what the builder wrote for the assistant about a tile. One that is
 
 A check finds out whether an agent can get at the login of its own program. The workspace tries it with two short runs, one like the builder's and one like the assistant's, and reports what came of them. Whether the assistant's got out to the internet the hub sees for itself, by an address that only this check knows. What was found counts for as long as the agent is run in the same way.
 
-Behind a person's bell the chat has the sign-ins that ended or will within three days, and the playbooks that went off because their idea is gone.
+What happens to a person's workspace, their connectors and their board stands in the conversation with their assistant, although nobody asked. Behind their bell the chat has the sign-ins that ended or will within three days, and the playbooks that went off because their idea is gone.
 
 | Offers | Hides |
 |---|---|
@@ -227,6 +227,7 @@ Behind a person's bell the chat has the sign-ins that ended or will within three
 | `asks_routines`, `asks_settled`: where a later area says how a routine stands, and what came of questions to others | What an agent was told already, how much of it there is room for, and that nobody hears what another tile's routine wrote |
 | `Ended`: news that a run is over, with its answer or why there is none | What its agent said on the way, and what is told a person of a run that was not started as they chose |
 | `SignedIn`, `Wrote`: news that an agent is signed in, and that a person wrote to one | |
+| `commands`: how an account's agents stand, for the scripts of whoever runs the server | |
 | `archive`: what an account's archive has of the chat and of its agents | What of a message only this server knows, that an agent's session goes with its login alone, and what an agent may reach in a copy |
 
 ### Kit

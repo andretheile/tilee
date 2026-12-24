@@ -65,11 +65,12 @@ async fn all(State(chat): State<Chat>, caller: Caller) -> Answer<Json<Value>> {
     let ended = chat.signing.last_end(&caller.account, chat.kit.clock.now());
     let kit = chat.kit.clone();
     let look = kit.look(&caller.account, move |own| {
-        let mut agents = json!({});
+        let mut agents = BTreeMap::new();
         for (agent, state) in Report::of(own)?.agents() {
-            agents[agent.as_str()] = json!(state);
-            agents[agent.as_str()]["access"] = json!(Access::of(own, agent)?.stand(own.now()));
-            agents[agent.as_str()]["separation"] = json!(chat.separation(own, agent, state)?);
+            let mut shown = json!(state);
+            shown["access"] = json!(Access::of(own, agent)?.stand(own.now()));
+            shown["separation"] = json!(chat.separation(own, agent, state)?);
+            agents.insert(agent.as_str(), shown);
         }
         let (active, by) = Chosen::of(own)?.unzip();
         let mut answer = json!({ "separateUsers": is_protected, "agents": agents, "active": active, "activeChosenBy": by, "workspace": workspace, "login": going });
