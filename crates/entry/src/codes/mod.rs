@@ -1,0 +1,289 @@
+//! Proving with a code that an e-mail address is one's own.
+//!
+//! Somebody claims an address, and the eight digits that it is sent prove it. All of it is in memory alone, so that a
+//! restart ends it. A claim belongs to the browser that made it, or to the session: a code is of no use anywhere else.
+//!
+//! **Nobody learns here whether an address has an account.** Every claim is checked, counted, answered and queued as a
+//! mail in the same way, and where an address gets no code, whatever is typed is wrong.
+
+mod challenge;
+mod limits;
+
+use std::collections::HashMap;
+use std::fmt::Display;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use axum::extract::State;
+use axum::http::header::SET_COOKIE;
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Json};
+use axum::routing::{get, post};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tilee_kit::clients::Client;
+use tilee_kit::secrets::{hash, random_secret};
+use tilee_kit::{Answer, Cookie, Deleting, Everyone, Refusal, Routes, Sent, Time, Who};
+use tilee_mail::{CodeFor, Posted};
+use tilee_rules::email::EmailAddress;
+use tilee_rules::mails::Purpose;
+use tilee_storage::State as Standing;
+
+use crate::entry::{Entry, FromOutside, address_of, language_of};
+use challenge::{Challenge, LIFE, name};
+use limits::Limits;
+
+pub(crate) use challenge::{Claim, Shown, Whose};
+
+const BODY: usize = 16 * 1024;
+/// How many claims there are at once.
+const MOST: usize = 10_000;
+/// The longest thing that is taken for a code.
+const LONGEST: usize = 64;
+
+pub(crate) struct Codes {
+    entry: Arc<Entry>,
+    cookie: Cookie,
+    claimed: Mutex<Claimed>,
+    limits: Limits,
+}
+
+type Claimed = HashMap<Holder, Challenge>;
+
+/// Whose a claim is: a browser's, which has a secret for it in a cookie, or a session's.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Holder {
+    Browser(String),
+    Session(Arc<str>),
+}
+
+/// An address that was proven, and until when that holds.
+#[derive(Clone, Debug)]
+pub(crate) struct Proven {
+    pub claim: Claim,
+    holder: Holder,
+    ends: Time,
+}
+
+#[derive(Deserialize)]
+#[serde(default)]
+struct Asked {
+    purpose: Value,
+    address: Value,
+    language: Value,
+}
+
+/// What is sent with a code: `{"code":"1234 5678"}`.
+#[derive(Deserialize)]
+pub(crate) struct Typed {
+    code: String,
+}
+
+impl Codes {
+    pub fn new(entry: &Arc<Entry>) -> Arc<Self> {
+        let kit = &entry.kit;
+        let cookie = Cookie::new("board_code", &kit.settings).strict();
+        let codes = Arc::new(Self { entry: Arc::clone(entry), cookie, claimed: Mutex::default(), limits: Limits::new() });
+        let hears = Arc::downgrade(&codes);
+        kit.on(move |Deleting { account }: &Deleting| {
+            let Some(codes) = hears.upgrade() else { return };
+            codes.claimed().retain(|_, challenge| challenge.claim.whose.as_ref().is_none_or(|whose| whose.person != *account));
+            codes.limits.forget(account);
+        });
+        codes
+    }
+
+    /// `/api/codes`: for somebody who is not signed in.
+    pub fn routes(self: &Arc<Self>) -> Routes {
+        let state = || Arc::clone(self);
+        Routes::new()
+            .at("/api/codes", Who::ANYBODY, post(Self::ask).with_state(state()))
+            .at("/api/codes/current", Who::ANYBODY, get(Self::show).delete(Self::give_up).with_state(state()))
+            .at("/api/codes/current/resend", Who::ANYBODY, post(Self::ask_again).with_state(state()))
+            .at("/api/codes/current/verify", Who::ANYBODY, post(Self::prove).with_state(state()))
+    }
+
+    async fn ask(State(this): State<Arc<Self>>, _: FromOutside, from: Client, headers: HeaderMap, sent: Sent) -> Answer<impl IntoResponse> {
+        this.can_be_sent()?;
+        let Asked { purpose, address, language } = sent.json(BODY).await?;
+        if purpose != "reset" {
+            return Err(Refusal::invalid("invalid_purpose", "purpose is \"signup\" or \"reset\""));
+        }
+        let (address, language) = (address_of(&address)?, language_of(&language)?.unwrap_or_default());
+        let secret = random_secret();
+        let claim = move |everyone: &Everyone<'_>| {
+            let whose = whose(everyone, &address)?;
+            Ok(Claim { purpose: Purpose::NewPassword, address, language, whose })
+        };
+        let shown = this.send(Holder::Browser(hash(&secret)), from, claim).await?;
+        // A browser has one at a time.
+        if let Ok(earlier) = this.of_browser(&headers) {
+            this.claimed().remove(&earlier);
+        }
+        let Shown { purpose, address, expires_at, resend_at, sends_left, .. } = shown;
+        let started = json!({ "purpose": purpose, "address": address, "expiresAt": expires_at, "resendAt": resend_at, "sendsLeft": sends_left });
+        Ok((StatusCode::ACCEPTED, [(SET_COOKIE, this.cookie.keep(&secret, LIFE))], Json(started)))
+    }
+
+    async fn show(State(this): State<Arc<Self>>, _: FromOutside, headers: HeaderMap) -> Answer<Json<Shown>> {
+        let holder = this.of_browser(&headers)?;
+        let shown = this.claimed().get(&holder).map(Challenge::shown);
+        shown.map(Json).ok_or_else(no_challenge)
+    }
+
+    async fn give_up(State(this): State<Arc<Self>>, _: FromOutside, headers: HeaderMap) -> impl IntoResponse {
+        if let Ok(holder) = this.of_browser(&headers) {
+            this.claimed().remove(&holder);
+        }
+        ([(SET_COOKIE, this.cookie.forget())], Json(json!({ "ok": true })))
+    }
+
+    async fn ask_again(State(this): State<Arc<Self>>, _: FromOutside, headers: HeaderMap) -> Answer<impl IntoResponse> {
+        this.send_again(this.of_browser(&headers)?).await
+    }
+
+    async fn prove(State(this): State<Arc<Self>>, _: FromOutside, from: Client, headers: HeaderMap, sent: Sent) -> Answer<impl IntoResponse> {
+        let typed = sent.json(BODY).await?;
+        let Proven { claim, ends, .. } = this.check(this.of_browser(&headers)?, &typed, from)?;
+        // It holds for a while from now on, and so does the cookie.
+        let left = Duration::from_millis((ends.0 - this.entry.kit.clock.now().0).max(0).unsigned_abs());
+        let cookie = this.cookie.keep(this.cookie.of(&headers).unwrap_or_default(), left);
+        let proven = json!({ "purpose": name(claim.purpose), "address": claim.address.to_string(), "handle": claim.whose.map(|whose| whose.handle) });
+        Ok(([(SET_COOKIE, cookie)], Json(proven)))
+    }
+
+    /// Refuses on a server that sends no mail.
+    pub fn can_be_sent(&self) -> Answer<()> {
+        let is_off = || Refusal::conflict("codes_off", "this server sends no mail, so no code can be sent (mail is not set up)");
+        self.entry.post.is_set_up().then_some(()).ok_or_else(is_off)
+    }
+
+    /// Sends a code for what `claim` finds to be claimed, in the place of what the holder claimed before. `claim` refuses
+    /// what may not be claimed, in the words of its route.
+    pub async fn send(self: &Arc<Self>, holder: Holder, from: Client, claim: impl FnOnce(&Everyone<'_>) -> Answer<Claim> + Send + 'static) -> Answer<Shown> {
+        let this = Arc::clone(self);
+        // All of it is one step, so that no two take the last one that a limit leaves.
+        let send = self.entry.kit.change_all(move |everyone| {
+            let (now, from) = (everyone.now(), Some(from));
+            let claim = claim(everyone)?;
+            this.limits.check(&claim, from, now)?;
+            let mut claimed = this.claimed();
+            claimed.retain(|_, challenge| now < challenge.ends());
+            if claimed.len() >= MOST {
+                let message = "too many codes are waiting to be typed right now; try again in a few minutes";
+                return Err(Refusal::new(StatusCode::SERVICE_UNAVAILABLE, "busy", message));
+            }
+            let challenge = Challenge::new(claim, now);
+            this.post(everyone, &challenge)?;
+            this.limits.count(&challenge.claim, from, now);
+            this.say("codes.started", &challenge.claim, &[]);
+            let shown = challenge.shown();
+            claimed.insert(holder, challenge);
+            Ok(shown)
+        });
+        send.await
+    }
+
+    /// Sends the same once more.
+    pub async fn send_again(self: &Arc<Self>, holder: Holder) -> Answer<impl IntoResponse> {
+        let this = Arc::clone(self);
+        let send = self.entry.kit.change_all(move |everyone| {
+            let now = everyone.now();
+            let mut claimed = this.claimed();
+            let challenge = live(&mut claimed, &holder, now)?;
+            challenge.may_be_sent(now)?;
+            this.limits.check(&challenge.claim, None, now)?;
+            this.post(everyone, challenge)?;
+            challenge.was_sent(now);
+            this.limits.count(&challenge.claim, None, now);
+            this.say("codes.resent", &challenge.claim, &[]);
+            Ok(challenge.shown())
+        });
+        let Shown { resend_at, sends_left, .. } = send.await?;
+        Ok((StatusCode::ACCEPTED, Json(json!({ "resendAt": resend_at, "sendsLeft": sends_left }))))
+    }
+
+    /// Whether what somebody typed is the code of what they claimed.
+    pub fn check(&self, holder: Holder, Typed { code }: &Typed, from: Client) -> Answer<Proven> {
+        if code.len() > LONGEST {
+            return Err(Refusal::invalid("invalid_body", "send { \"code\": \"<the 8 digits from the e-mail>\" }"));
+        }
+        let now = self.entry.kit.clock.now();
+        let mut claimed = self.claimed();
+        let challenge = live(&mut claimed, &holder, now)?;
+        challenge.may_be_typed(now)?;
+        // Only a try that could have been right counts. Otherwise a code of no use would do to use up other people's.
+        self.limits.take_try(from, now)?;
+        if let Err(left) = challenge.is_typed(code, now) {
+            self.say("codes.wrong", &challenge.claim, &[("left", &left)]);
+            if left == 0 {
+                self.say("codes.expired", &challenge.claim, &[("by", &"tries")]);
+            }
+            return Err(Refusal::invalid("wrong_code", "that code is not right").beside("triesLeft", left));
+        }
+        self.say("codes.verified", &challenge.claim, &[]);
+        Ok(Proven { claim: challenge.claim.clone(), holder, ends: challenge.ends() })
+    }
+
+    /// What the browser that asks has proven for this purpose.
+    pub fn proven(&self, headers: &HeaderMap, purpose: Purpose) -> Answer<Proven> {
+        let holder = self.of_browser(headers)?;
+        let claimed = self.claimed();
+        let challenge = claimed.get(&holder).filter(|challenge| challenge.is_proven() && challenge.claim.purpose == purpose).ok_or_else(no_challenge)?;
+        Ok(Proven { claim: challenge.claim.clone(), ends: challenge.ends(), holder })
+    }
+
+    /// Ends what was proven, for the one thing that it was proven for. False when something else was done with it already.
+    pub fn use_up(&self, proven: &Proven) -> bool {
+        self.claimed().remove(&proven.holder).is_some()
+    }
+
+    /// Has the browser forget what it proved, with the answer to what it did with it.
+    pub fn forget(&self) -> (HeaderName, HeaderValue) {
+        (SET_COOKIE, self.cookie.forget())
+    }
+
+    /// The claim of the browser that asks. If that has ended, the browser forgets it.
+    fn of_browser(&self, headers: &HeaderMap) -> Answer<Holder> {
+        let holder = Holder::Browser(hash(self.cookie.of(headers).ok_or_else(no_challenge)?));
+        let is_there = live(&mut self.claimed(), &holder, self.entry.kit.clock.now()).is_ok();
+        is_there.then_some(holder).ok_or_else(|| no_challenge().header(SET_COOKIE, self.cookie.forget()))
+    }
+
+    /// Hands over the mail, or that there is none.
+    fn post(&self, everyone: &Everyone<'_>, challenge: &Challenge) -> Answer<()> {
+        let Claim { purpose, address, language, .. } = &challenge.claim;
+        let what = if *purpose == Purpose::NewPassword { CodeFor::NewPassword } else { CodeFor::Known };
+        match self.entry.post.answer(everyone, address, *language, what, challenge.mail().as_ref())? {
+            Posted::Yes => Ok(()),
+            _ => Err(Refusal::new(StatusCode::SERVICE_UNAVAILABLE, "mail_unavailable", "no e-mail can be sent right now; try again in a few minutes")),
+        }
+    }
+
+    fn say(&self, event: &str, claim: &Claim, more: &[(&str, &dyn Display)]) {
+        let (purpose, reference) = (name(claim.purpose), self.entry.post.reference(&claim.address));
+        let fields: [(&str, &dyn Display); 2] = [("purpose", &purpose), ("ref", &reference)];
+        self.entry.kit.log.info(event, &[&fields, more].concat());
+    }
+
+    fn claimed(&self) -> MutexGuard<'_, Claimed> {
+        self.claimed.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// What a holder claims, as long as there is anything to say of it.
+fn live<'a>(claimed: &'a mut Claimed, holder: &Holder, now: Time) -> Answer<&'a mut Challenge> {
+    claimed.get_mut(holder).filter(|challenge| now < challenge.ends()).ok_or_else(no_challenge)
+}
+
+/// Whose account has an address, if they may sign in to it. The same is asked whatever is found, so that the time it takes
+/// tells nothing.
+fn whose(everyone: &Everyone<'_>, address: &EmailAddress) -> Answer<Option<Whose>> {
+    let person = everyone.person_at(&address.lookup())?.unwrap_or_default();
+    let (state, account) = (everyone.state(&person)?, everyone.account(&person)?);
+    Ok(account.filter(|_| state == Standing::Served).map(|account| Whose { person: person.into(), handle: account.handle }))
+}
+
+fn no_challenge() -> Refusal {
+    Refusal::missing("no_challenge", "there is no code for this page: it ended, it was asked for in another browser, or more than an hour ago")
+}

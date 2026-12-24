@@ -6,20 +6,23 @@ use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Json, Response};
+use serde_json::Value;
 use tilee_kit::limits::Wait;
 use tilee_kit::secrets::{hash, random_secret};
 use tilee_kit::settings::Wrong;
+use tilee_kit::clients::PastProxies;
 use tilee_kit::{Answer, By, Caller, Everyone, Kit, Refusal};
+use tilee_mail::Post;
+use tilee_rules::Language;
 use tilee_rules::addresses::Server;
+use tilee_rules::email::EmailAddress;
 use tilee_rules::mails::Mail;
 
-use crate::mail::Post;
 use crate::me::Me;
 
 pub(crate) struct Entry {
     pub kit: Arc<Kit>,
-    /// `None` on a server that sends no mail.
-    pub post: Option<Arc<dyn Post>>,
+    pub post: Post,
     /// This server, as an address names it.
     pub here: Server,
     /// The hash of the terms of use that it has now, if it has any.
@@ -31,6 +34,8 @@ pub(crate) struct Entry {
 pub(crate) enum Way {
     Password,
     Passkey,
+    /// With a new password, after a code by mail or by an administrator's link.
+    Code,
 }
 
 impl Way {
@@ -38,6 +43,7 @@ impl Way {
         match self {
             Self::Password => "password",
             Self::Passkey => "passkey",
+            Self::Code => "code",
         }
     }
 }
@@ -57,7 +63,7 @@ impl IntoResponse for SignedIn {
 }
 
 impl Entry {
-    pub fn new(kit: Arc<Kit>, post: Option<Arc<dyn Post>>, terms: Option<String>) -> Result<Self, Wrong> {
+    pub fn new(kit: Arc<Kit>, post: Post, terms: Option<String>) -> Result<Self, Wrong> {
         let here = Server::at(kit.settings.origin.as_str()).map_err(|_| Wrong(format!("PUBLIC_ORIGIN has no name that a server can have: {}", kit.settings.origin)))?;
         Ok(Self { kit, post, here, terms })
     }
@@ -81,8 +87,10 @@ impl Entry {
 
     /// Tells a person by mail that something about how they get in is new. `mail` is made for their handle.
     pub fn tell(&self, everyone: &Everyone<'_>, person: &str, mail: impl FnOnce(&str) -> Mail<'_>) -> Answer<()> {
-        let (Some(post), Some(account)) = (&self.post, everyone.account(person)?) else { return Ok(()) };
-        post.tell(everyone, person, &mail(&account.handle))
+        if let Some(account) = everyone.account(person)? {
+            self.post.tell(everyone, person, &mail(&account.handle))?;
+        }
+        Ok(())
     }
 }
 
@@ -124,6 +132,34 @@ impl<S: Sync> FromRequestParts<S> for FromPage {
         let is_said = parts.headers.contains_key(header::ORIGIN);
         is_said.then_some(Self).ok_or_else(|| Refusal::forbidden("forbidden_origin", "a request that changes something must carry the board’s own Origin"))
     }
+}
+
+/// The request comes from a browser out there, and what changes something from a page of this server. A workspace reaches
+/// the hub directly, and nothing in it is to have the server write to people, or to open an account of theirs.
+pub(crate) struct FromOutside;
+
+impl<S: Sync> FromRequestParts<S> for FromOutside {
+    type Rejection = Refusal;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Answer<Self> {
+        if !parts.method.is_safe() {
+            FromPage::from_request_parts(parts, state).await?;
+        }
+        let is_past = parts.extensions.get::<PastProxies>().is_some();
+        let inside = || Refusal::forbidden("not_from_workspace", "this path takes requests through the board’s proxy only, never from a workspace");
+        (!is_past).then_some(Self).ok_or_else(inside)
+    }
+}
+
+/// The address that a body has.
+pub(crate) fn address_of(typed: &Value) -> Answer<EmailAddress> {
+    typed.as_str().and_then(EmailAddress::read).ok_or_else(|| Refusal::invalid("invalid_address", "that is not an e-mail address"))
+}
+
+/// The language that a body has, if it has one.
+pub(crate) fn language_of(typed: &Value) -> Answer<Option<Language>> {
+    let unknown = || Refusal::invalid("invalid_language", "language must be \"en\" or \"de\"");
+    (!typed.is_null()).then(|| typed.as_str().and_then(|typed| typed.parse().ok()).ok_or_else(unknown)).transpose()
 }
 
 /// Somebody tried too often.

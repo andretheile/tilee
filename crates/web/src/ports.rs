@@ -8,7 +8,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use axum::response::{IntoResponse as _, Response};
-use tilee_kit::clients::Client;
+use tilee_kit::clients::{Client, PastProxies};
 use tilee_kit::settings::{Env, Origin, Settings, Wrong};
 use tilee_kit::{Kit, Log};
 use tokio::net::{TcpListener, TcpStream};
@@ -176,6 +176,9 @@ async fn answer(connection: TcpStream, site: Arc<Site>, proxies: Arc<Proxies>, h
     let answer = |mut request: Request<Body>| {
         let client: Client = proxies.client(peer.ip(), request.headers());
         request.extensions_mut().insert(client);
+        if proxies.are_past(peer.ip()) {
+            request.extensions_mut().insert(PastProxies);
+        }
         site.answer(request)
     };
     connection::serve(connection, headers, stopping, answer).await;
