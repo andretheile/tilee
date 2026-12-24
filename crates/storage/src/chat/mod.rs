@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
 use crate::json::Json;
-use crate::question::{Account, Answer, said};
+use crate::question::{Account, Answer, Own, said};
 pub use runs::Underway;
 use tilee_clock::Time;
 use whole::Archive;
@@ -89,10 +89,10 @@ struct Message {
 /// What came of a message that was sent before with the same key.
 #[derive(Debug, Serialize)]
 pub struct Taken {
-    message: Json,
+    pub message: Json,
     /// The notice after it: the hub's answer to a command.
-    answer: Option<Json>,
-    run: Option<Json>,
+    pub answer: Option<Json>,
+    pub run: Option<Json>,
 }
 
 /// What a message was given.
@@ -106,8 +106,28 @@ pub enum Posted {
 
 #[derive(Debug, Serialize)]
 pub struct Session {
-    session: String,
-    fresh: bool,
+    pub session: String,
+    /// Its next run starts it.
+    pub fresh: bool,
+}
+
+impl Own<'_> {
+    /// Adds a person's message with the run that answers it, or without one where the hub does; `session` names the
+    /// conversation's agent session if it has none. When the `key` was used before, nothing is added.
+    pub fn post(&self, message: &Json, key: Option<&str>, run: Option<&Json>, session: &str) -> Result<Posted> {
+        Account::post(self, message, key, run, session)
+    }
+
+    /// Writes what became of a run, or adds a new one, and adds what is said with that.
+    pub fn keep_run(&self, run: Option<&Json>, messages: &[Json]) -> Result<()> {
+        Account::keep_run(self, run, messages)
+    }
+
+    /// The conversation's next run starts the agent session `session`. The answer is the divider that stands at the end
+    /// of the conversation then: the one before, if nothing was said since.
+    pub fn new_session(&self, session: &str, divider: Json) -> Result<Json> {
+        Account::new_session(self, session, divider)
+    }
 }
 
 impl Account<'_> {
@@ -234,13 +254,15 @@ impl Account<'_> {
         Ok(files)
     }
 
-    fn messages(&self, conversation: Option<&str>, newest: i64) -> Result<Vec<Json>> {
+    /// The newest messages, of one conversation or of all; the first is the oldest.
+    pub fn messages(&self, conversation: Option<&str>, newest: i64) -> Result<Vec<Json>> {
         let mut rows =
             self.db().prepare_cached("SELECT message FROM (SELECT seq, message FROM messages WHERE ?1 IS NULL OR conversation = ?1 ORDER BY seq DESC LIMIT ?2) ORDER BY seq")?;
         Ok(rows.query_map(params![conversation, newest], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?)
     }
 
-    fn taken(&self, key: &str) -> Result<Option<Taken>> {
+    /// What came of the message with this key.
+    pub fn taken(&self, key: &str) -> Result<Option<Taken>> {
         let found = self
             .db()
             .prepare_cached("SELECT message, conversation, seq, run FROM messages WHERE key = ?")?
