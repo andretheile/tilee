@@ -4,6 +4,7 @@ apps/endpoint.test.ts
 apps/known.test.ts
 apps/tokens.test.ts
 apps/vendors.test.ts
+boards/api.test.ts
 boards/assets.test.ts
 boards/editing.test.ts
 boards/edits.test.ts
@@ -52,6 +53,7 @@ entry/workspace-tokens.test.ts
 operator/agents.test.ts
 operator/archive.test.ts
 operator/monitoring.test.ts
+operator/starts.test.ts
 sharing/links.test.ts
 sharing/lists.test.ts
 sharing/page-owner.test.ts
@@ -60,6 +62,7 @@ sharing/people.test.ts
 sharing/shown.test.ts
 sharing/told.test.ts
 web/hosts.test.ts
+web/page.test.ts
 web/slow-readers.test.ts
 web/streams.test.ts
 workbench/assistant-tables-asked.test.ts
