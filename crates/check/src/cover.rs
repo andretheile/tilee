@@ -4,8 +4,8 @@
 
 use tilee_rules::{say, text};
 
-use super::html::{Mark, Tag, is_space, marks};
-use super::{Lines, Problem, Reason};
+use crate::html::{Mark, Tag, is_space, marks};
+use crate::problem::{Lines, Problem, Reason};
 
 /// A page that has more fields outside than this needs no longer list of them.
 const FIELDS_NAMED: usize = 5;

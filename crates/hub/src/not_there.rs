@@ -3,12 +3,15 @@
 
 use std::future::ready;
 
+use tilee_kit::live::Stream;
 use tilee_kit::{Answer, Everyone};
-use tilee_sharing::{Later, Line, Look};
+use tilee_sharing::{Later, Line, Look, Picture};
 use tilee_workbench::Workbench;
 
+use crate::page::SaysBuild;
+
 /// `workbench`, `gallery`, `tiles`, `channels` and `day`, as sharing knows them.
-pub(crate) struct ForSharing;
+pub(crate) struct ForSharing(pub SaysBuild);
 
 impl tilee_sharing::Needs for ForSharing {
     fn is_arriving(&self, _: &Everyone<'_>, _: &str, _: &str) -> Answer<bool> {
@@ -21,6 +24,14 @@ impl tilee_sharing::Needs for ForSharing {
 
     fn complete(&self, looks: Vec<Look>) -> Later<Vec<Look>> {
         Box::pin(ready(Ok(looks)))
+    }
+
+    fn picture(&self, _: &str) -> Later<Option<Picture>> {
+        Box::pin(ready(Ok(None)))
+    }
+
+    fn greets(&self, stream: Stream) -> Stream {
+        self.0.greets(stream)
     }
 
     fn asks_on_phone(&self, _: &str, _: &str) {}
