@@ -34,7 +34,8 @@ pub struct Hub {
 
 impl Hub {
     /// Anna and Ben, signed in with sessions of their names, on the day of [`NOON`]. Each has `todo`, `notes` and `plan`
-    /// on their board; Anna shares `todo` with Ben to change and `plan` to look at, and Ben has both on his.
+    /// on their board; Anna shares `todo` with Ben to change and `plan` to look at, and Ben has both on his. Anna's
+    /// connector runs her `plan`.
     pub async fn new() -> Self {
         let hub = Self::with(&[("MODE", "server"), ("DATA_LIMIT_MB", "1")]);
         let sessions = ["anna", "ben"].map(|who| format!("('{}', '{who}', '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z')", secrets::hash(who))).join(",");
@@ -43,7 +44,11 @@ impl Hub {
                ('anna', 'anna', 'Anna', '', '2026-01-01T00:00:00.000Z'), ('ben', 'ben', 'Ben', '', '2026-01-01T00:00:00.000Z');
              INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES {sessions};
              INSERT INTO person_shares (owner_id, widget, person_id, access, shared_at) VALUES
-               ('anna', 'todo', 'ben', 'edit', '2026-01-01T00:00:00.000Z'), ('anna', 'plan', 'ben', 'view', '2026-01-01T00:00:00.000Z');"
+               ('anna', 'todo', 'ben', 'edit', '2026-01-01T00:00:00.000Z'), ('anna', 'plan', 'ben', 'view', '2026-01-01T00:00:00.000Z');
+             INSERT INTO connectors (id, user_id, name, hash, created_at) VALUES ('c', 'anna', 'home', 't', '2026-01-01T00:00:00.000Z');
+             INSERT INTO tile_runs (user_id, widget, connector, digest, bytes, uploaded_at) VALUES ('anna', 'plan', 'home', 'files', 1, '2026-01-01T00:00:00.000Z');
+             INSERT INTO tile_run_approvals (connector_id, widget, digest, reaches, approved_at, approved_by) VALUES
+               ('c', 'plan', 'files', '[]', '2026-01-01T00:00:00.000Z', 'anna');"
         ))
         .await;
         hub.has_board("anna", &["todo", "notes", "plan"]).await;
@@ -87,7 +92,12 @@ impl Hub {
         let mut files = Map::new();
         files.insert("board.json".into(), json!({ "version": 1, "title": "Board", "pinned": entries }).to_string().into());
         for tile in tiles.iter().filter(|tile| !tile.starts_with('@')) {
-            files.insert(format!("widgets/{tile}/widget.json"), json!({ "version": 1, "title": tile }).to_string().into());
+            let mut manifest = json!({ "version": 1, "title": tile });
+            if *tile == "plan" {
+                manifest["refresh"] = json!({ "command": "./refresh.mjs", "every": "1h" });
+                manifest["runsAt"] = "home".into();
+            }
+            files.insert(format!("widgets/{tile}/widget.json"), manifest.to_string().into());
             files.insert(format!("widgets/{tile}/index.html"), "<p>".into());
         }
         for view in ["draft", "published"] {
