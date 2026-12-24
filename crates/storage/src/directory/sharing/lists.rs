@@ -199,17 +199,18 @@ impl Everyone<'_> {
         })
     }
 
-    /// Whether the owner shares something with this person by name, or has them on a list: naming them again tells the owner
-    /// nothing.
+    /// Whether the owner shares something with this person by name, has them on a list, or shows them notes: naming them again
+    /// tells the owner nothing.
     pub fn knows(&self, owner: &str, person: &str) -> Result<bool> {
         let mut knows = self.db.prepare_cached(
             "SELECT 1 FROM person_shares WHERE owner_id = ?1 AND person_id = ?2
-             UNION ALL SELECT 1 FROM list_members m JOIN lists l ON l.id = m.list_id WHERE l.owner_id = ?1 AND m.user_id = ?2",
+             UNION ALL SELECT 1 FROM list_members m JOIN lists l ON l.id = m.list_id WHERE l.owner_id = ?1 AND m.user_id = ?2
+             UNION ALL SELECT 1 FROM entry_shares WHERE owner_id = ?1 AND person_id = ?2",
         )?;
         Ok(knows.exists([owner, person])?)
     }
 
-    /// Everybody whom the owner knows in that way.
+    /// Everybody whom the owner shares something with by name, or has on a list.
     pub fn known(&self, owner: &str) -> Result<Vec<Named>> {
         let mut known = self.db.prepare_cached(
             "SELECT handle, name FROM users WHERE kind = 'person' AND id IN (

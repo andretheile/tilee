@@ -6,7 +6,7 @@ use std::sync::{Arc, OnceLock};
 use tilee_history::History;
 use tilee_kit::{Answer, Everyone, Kit, Log, Refusal, Time, Turns};
 use tilee_rules::snapshot::Path;
-use tilee_views::{File, NewView, Stored, View, Views};
+use tilee_views::{File, NewView, Stored, Swept, View, Views};
 
 use crate::board::{Board, Files};
 use crate::memory::Memory;
@@ -93,7 +93,7 @@ impl Shelf {
                 *self.shares.get_or_init(|| why.is_none())
             }
         };
-        let (mut leftovers, mut shared, mut kept, mut removed, mut bytes) = (0, 0, 0, 0, 0);
+        let (mut leftovers, mut shared) = (0, 0);
         for account in on(views, Views::accounts).await? {
             let turn = self.turn_of(views, &account.as_str().into()).await;
             let of = account.clone();
@@ -111,22 +111,30 @@ impl Shelf {
             drop(turn);
         }
         // After the sharing, so that a copy which a board has just taken is not removed before.
-        for shelf in 0..=u8::MAX {
-            let swept = on(views, move |views| views.sweep(shelf)).await?;
-            leftovers += swept.leftovers;
-            kept += swept.kept;
-            removed += swept.removed;
-            bytes += swept.removed_bytes;
-        }
+        let Swept { kept, removed, removed_bytes, leftovers: unshared } = sweep(views).await?;
+        leftovers += unshared;
         if leftovers + shared + removed > 0 {
-            self.log.info("snapshots.collected", &[("removed", &removed), ("bytes", &bytes), ("leftovers", &leftovers), ("shared", &shared), ("store", &kept)]);
+            self.log.info("snapshots.collected", &[("removed", &removed), ("bytes", &removed_bytes), ("leftovers", &leftovers), ("shared", &shared), ("store", &kept)]);
         }
         Ok(())
     }
 }
 
+/// Removes the files that boards had in common and that none has any more.
+pub(crate) async fn sweep(views: &Arc<Views>) -> Answer<Swept> {
+    let mut all = Swept::default();
+    for shelf in 0..=u8::MAX {
+        let Swept { kept, removed, removed_bytes, leftovers } = on(views, move |views| views.sweep(shelf)).await?;
+        all.kept += kept;
+        all.removed += removed;
+        all.removed_bytes += removed_bytes;
+        all.leftovers += leftovers;
+    }
+    Ok(all)
+}
+
 /// Files are read and written beside the threads that answer.
-async fn on<T: Send + 'static>(views: &Arc<Views>, work: impl FnOnce(&Views) -> anyhow::Result<T> + Send + 'static) -> Answer<T> {
+pub(crate) async fn on<T: Send + 'static>(views: &Arc<Views>, work: impl FnOnce(&Views) -> anyhow::Result<T> + Send + 'static) -> Answer<T> {
     let views = Arc::clone(views);
     aside(move || work(&views).map_err(fault)).await
 }

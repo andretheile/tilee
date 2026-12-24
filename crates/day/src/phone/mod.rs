@@ -19,7 +19,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tilee_boards::{TileId, View};
 use tilee_channels::{Channels, PhoneGone, TileLine};
-use tilee_kit::{Account, Answer, By, Caller, Deleted, Own, Refusal, Routes, Who};
+use tilee_kit::{Account, Answer, By, Caller, Deleted, Own, Refusal, Routes, Time, Who};
 use tilee_rules::board::TileRef;
 use tokio::sync::OnceCell;
 
@@ -219,7 +219,8 @@ impl Day {
 
     async fn who_has_on_phone(&self) -> Answer<&Mutex<Readers>> {
         let find = async || {
-            let everybody: BTreeSet<Arc<str>> = self.0.kit.ever_due::<OnPhone>().await?.into_iter().map(|due| due.account.into()).collect();
+            // What somebody has on their phone is looked at again some day, however late.
+            let everybody: BTreeSet<Arc<str>> = self.0.kit.due_by::<OnPhone>(Time(i64::MAX)).await?.into_iter().map(|due| due.account.into()).collect();
             let mut readers = Readers::default();
             for person in everybody {
                 readers.set(&person, self.ids_on_phone(&person).await?);

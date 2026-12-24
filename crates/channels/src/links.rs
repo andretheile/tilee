@@ -9,8 +9,8 @@ use tilee_storage::{Result, Text};
 /// How many messages go to a person a day on one channel.
 pub const A_DAY: i64 = 40;
 
-/// A way to reach a person.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// A way to reach a person. Several are always named in this order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Channel {
     Telegram,

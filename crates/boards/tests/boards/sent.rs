@@ -209,4 +209,12 @@ async fn boards_that_have_the_same_page_share_it_on_the_disk() {
     assert_eq!(file("anna"), file("ben"));
     let log = hub.log();
     assert!(log.len() == 1 && log[0].starts_with("info  snapshots.collected removed=0 bytes=0 leftovers=0 shared="), "{log:?}");
+
+    // Beside the hub, an operator has removed what no board has any more.
+    hub.has_tiles("ben", &[]);
+    hub.asks("bw_1", "PUT", DRAFT, board(&[("todo", "<p>other")])).await;
+    let (code, said) = hub.admin(&["gc-snapshots"]).await;
+    let expected = "store: 1 files kept; removed 2 that no board uses (33 bytes) and 0 leftovers of interrupted uploads\nsharing: on";
+    assert_eq!((code, &*said), (0, expected));
+    assert_eq!(hub.admin(&["gc-snapshots", "now"]).await.0, 2);
 }
