@@ -83,7 +83,7 @@ fn whatever_a_program_started_ends_with_it() {
     // For a user that is not cleared after every program too.
     for user in ["script", "project1"] {
         assert_eq!(container.script(user, &format!("{detaches} sleep 0.1; echo done")).out, "done\n");
-        assert_eq!(container.processes_of(user), [""; 0]);
+        assert_eq!(container.left_by_programs(user), [""; 0]);
         // And with whoever asked for it.
         let asked = container.ask("runner", user, &sh(&format!("{detaches} echo runs; wait; sleep 1003")));
         asked.wait_for("runs");
@@ -195,7 +195,7 @@ fn an_end_reaches_every_process_of_the_user_and_what_is_about_to_start() {
     let asked = container.ask("runner", "project1", &sh("setsid sleep 1000 & echo runs; sleep 1000"));
     asked.wait_for("runs");
     assert_eq!(container.control("project1", json!({ "control": "end-all" })), json!({ "ended": 3, "left": 0 }));
-    assert_eq!(container.processes_of("project1"), [""; 0]);
+    assert_eq!(container.left_by_programs("project1"), [""; 0]);
     assert_eq!(asked.end().code, -9);
 
     // Ends in the middle of many starts: each start is over or was refused, and nothing is left.

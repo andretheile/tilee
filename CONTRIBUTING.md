@@ -31,13 +31,12 @@ Run the checks and the suites your change can reach. None of these talks to a re
 
 | Command | What it tests | Needs |
 |---|---|---|
-| `pnpm typecheck`, `pnpm runner:typecheck` | Types of the hub, the page, the provisioner and the browser tests; the runner | Node |
-| `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked` | The parts written in Rust ([the rules they follow](docs/architecture/08-concepts.md#rules-for-what-is-written-in-rust)) | Rust, through `rustup` |
+| `pnpm typecheck`, `pnpm runner:typecheck` | Types of the hub, the page and the browser tests; the runner | Node |
+| `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked` | The parts written in Rust ([the rules they follow](docs/architecture/08-concepts.md#rules-for-what-is-written-in-rust)); the provisioner with the real scripts against a stand-in for Docker | Rust, through `rustup`; Node |
 | `pnpm test` | The hub (vitest), in local and in server mode, and its database across starts; every request goes through the web front, as on a server (`hub/test/through-front.ts`) | Node, Rust |
 | `pnpm api:test` | The hub from outside, over HTTP ([e2e/api](e2e/api/README.md)) | Node, Rust |
 | `pnpm shell:test` | What the page works out by itself, without a browser and without a server (`shell/test/`) | Node |
 | `pnpm runner:test` | The runner, with stand-in CLIs | Node, git, Python 3, Rust |
-| `pnpm provisioner:test` | The provisioner | Node, Rust |
 | `pnpm scripts:test` | The operator's scripts (`scripts/`), run for real against a stand-in for Docker (`e2e/scripts/`) | Node, Python 3, Rust |
 | `pnpm deploy:test` | The deployer (`tools/deploy/deploy`), with stand-ins for Docker, the repository and GitHub's API | Linux: bash 4 or later, git, Python 3, curl, flock, pkill |
 | `pnpm gallery:check`, `pnpm gallery:test` | The starters, the ideas and the copy of the shared gallery; the starters in a browser | Rust for `gallery:check`; Node and Playwright's Chromium for `gallery:test` |
@@ -53,7 +52,7 @@ Run the checks and the suites your change can reach. None of these talks to a re
 | `tools/own-machine-check` | A workspace on a person's own computer, built and started as `compose.workspace.yaml` does, and what it made | Docker |
 | `pnpm journeys` | Whole Tilees, each on a server of its own with its real proxy, provisioner and workspaces, used by people in browsers: arriving, building, sharing, an update, a power cut, moving, sleeping, scripts without an AI, workspaces on another machine, and two servers. How to write one: [`e2e/journeys/README.md`](e2e/journeys/README.md) | Docker with privileged containers, and `pnpm exec playwright install chromium` once |
 | `E2E_CONTAINERS=1 pnpm exec playwright test -c e2e/playwright.config.ts --workers=1 <spec>` | The real hub, provisioner and workspaces in containers, driven by a browser: `containers`, `provisioner-containers`, `sleep-containers`, `archive-containers` | Docker |
-| `pnpm audit` | The packages of the lock file against the advisories of the npm registry; it needs the network. Not part of the workflow, so that an advisory published overnight does not stop unrelated pull requests: run it now and then and before a release. One advisory is ignored on purpose (`auditConfig` in `pnpm-workspace.yaml`: the folder `provisioner` has the name of a malicious package), so "1 ignored" is as it should be and the exit code is 0 when nothing else is found | Node, pnpm |
+| `pnpm audit` | The packages of the lock file against the advisories of the npm registry; it needs the network. Not part of the workflow, so that an advisory published overnight does not stop unrelated pull requests: run it now and then and before a release. | Node, pnpm |
 
 The container tests make Docker objects named `board-…` and remove them at the end: run them on a machine meant for tests, never on a server that runs Tilee.
 
