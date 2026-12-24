@@ -84,17 +84,17 @@ flowchart TB
 
 ### Areas
 
-**Not built yet**, all of them, and they may still be cut differently. Each is one crate with a subject whole: its service, its SQL, its timers and its routes.
+**Not built yet**, but for a first piece of the gallery, and they may still be cut differently. Each is one crate with a subject whole: its service, its SQL, its timers and its routes.
 
 | Area | What it is for |
 |---|---|
 | **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts, invitations, page accounts, deletion; the apps a person let in, and the authorization server for them. Every way in ends in one function that makes the session |
-| **boards** | What a board looks like and holds: its two views, changing and arranging it, tiles' data, tiles' documents and sites on their own origin, uploads, backgrounds |
+| **boards** | What a board looks like and holds: its two views, changing and arranging it, tiles' data, answering for tiles and sites on their own origin, uploads, backgrounds |
 | **workspaces** | What is asked of a runner and what comes back: requests, sleeping and waking, making one, on which machine, secrets, connectors, queries, jobs, mailbox |
 | **chat** | Conversations, the runs of agents, their sign-ins and models, playbooks |
 | **day** | Today, routines, and the rules of what must fit |
 | **sharing** | Lists, links, pages, questions to the people a tile is shared with, tiles between servers |
-| **gallery** | Starters, ideas and libraries of tiles; offering, publishing, search by meaning |
+| **gallery** | What tiles are made from and handed on by. **There:** the document that shows a tile, with the SDK in it, and the starters and ideas. **Not yet:** offering, publishing, the libraries tiles load, search by meaning |
 | **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries |
 
 ### Kit
@@ -164,7 +164,7 @@ Mail, web push and Telegram come into the same crate.
 
 | Crate | What it is for | |
 |---|---|---|
-| **rules** | What Tilee decides by rule alone: no file, no clock, no network. The hub, the runner and the provisioner ask the same crate. Types that hold only what is valid, so that nobody has to remember a check | **Begun:** names and addresses, texts and mails, times, jobs, changes to a tile's data, what a run may ask for |
+| **rules** | What Tilee decides by rule alone: no file, no clock, no network. The hub, the runner and the provisioner ask the same crate. Types that hold only what is valid, so that nobody has to remember a check | **Begun:** names and addresses, texts and mails, times, jobs, changes to a tile's data, agents and their models, what a run may ask for |
 | **clock** | A moment, as every program counts and writes it, and a clock that a test can set | There |
 | **disk** | Files that are never reached through a link, and folders replaced as a whole | There |
 | **sqlite** | Opens a part's own database and takes it, step by step, to the form the part knows | There |
@@ -256,7 +256,8 @@ As of 24 December 2026, on the branch where the server is moved.
 | kit | **There**, for the areas to come | `hub/src/` |
 | rules | **Begun** | `rules/`, `hub/src/` |
 | net, web, hub, trial | **Not built yet** | `hub/src/`, `crates/front` |
-| entry, boards, workspaces, chat, day, sharing, gallery, channels | **Not built yet** | `hub/src/` |
+| gallery | **Begun** | `hub/src/` |
+| entry, boards, workspaces, chat, day, sharing, channels | **Not built yet** | `hub/src/` |
 | provisioner | **Not built yet** | `provisioner/` |
 | workspace | **Begun** | `runner/exec/` |
 | runner | **Not built yet** | `runner/src/` |

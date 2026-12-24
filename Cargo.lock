@@ -1430,6 +1430,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-gallery"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "indexmap",
+ "jiff",
+ "regex",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tilee-rules",
+]
+
+[[package]]
 name = "tilee-history"
 version = "0.1.0"
 dependencies = [

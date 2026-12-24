@@ -17,6 +17,8 @@ pub(crate) const RESERVED_NAMES: [&str; 6] = ["PATH", "HOME", "USER", "SHELL", "
 pub const MAX: usize = 50;
 /// A value has at most so many bytes of UTF-8; encrypted, with its 16-byte tag, at most 16 more.
 pub const VALUE_MAX_BYTES: usize = 8 * 1024;
+/// The user's name and the password of a mailbox have at most so many bytes, with their JSON, encrypted and with the tag.
+pub const MAILBOX_MAX_BYTES: usize = 4096;
 
 checked_text! {
     /// The name of a secret: 2 to 64 capital letters, digits and underscores, starting with a letter, and none of

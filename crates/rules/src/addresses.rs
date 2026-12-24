@@ -17,6 +17,7 @@ use std::fmt;
 use url::{Host, Url};
 
 use crate::checked::{Not, checked_text};
+use crate::names::TileName;
 use crate::text;
 
 checked_text! {
@@ -40,11 +41,24 @@ checked_text! {
     Server, check_server, Not
 }
 
+checked_text! {
+    /// The server of a mailbox that a person connects for their assistant: a host's name in lower case with a letter
+    /// at the beginning of its last part. No address of a machine, no wildcard, and no port, which is always 993.
+    MailServer, check_mail_server, Not
+}
+
 /// A person: their handle, and the server they are on unless it is this one. Written as `anna@tilee.example`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Person {
     pub handle: Handle,
     pub server: Option<Server>,
+}
+
+/// A tile that somebody shares: whose it is, and what they call it. Written as `@anna@tilee.example/budget`.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Tile {
+    pub owner: Person,
+    pub name: TileName,
 }
 
 /// The handles that nobody can take, besides those shorter than three characters: the server has something of its own
@@ -208,6 +222,38 @@ impl fmt::Display for Person {
     }
 }
 
+impl Tile {
+    /// The longest address of a tile: an `@`, a person's address, `/` and a tile's name.
+    pub const MAX: usize = 1 + Person::MAX + 1 + TileName::MAX;
+
+    /// The tile that somebody named on the server `here`: `@anna/budget` or `@anna@tilee.example/budget`. The bare name
+    /// of a tile of one's own is no address.
+    pub fn read(typed: &str, here: &Server) -> Option<Self> {
+        let (owner, name) = text::trim(typed).rsplit_once('/')?;
+        Some(Self { owner: Person::read(owner.strip_prefix('@').map(|_| owner)?, here)?, name: name.try_into().ok()? })
+    }
+
+    /// Whether a text has the form in which a board keeps the address of a tile. More have it than are an address (an
+    /// empty part in the server's name, a port that is none), and a board that has one stays what it is: it is a tile that
+    /// nobody shares.
+    pub fn is_written(text: &str) -> bool {
+        let Some((owner, name)) = text.strip_prefix('@').and_then(|address| address.split_once('/')) else { return false };
+        let (handle, server) = owner.split_once('@').map_or((owner, None), |(handle, server)| (handle, Some(server)));
+        let is_server = |server: &str| {
+            let (host, port) = server.split_once(':').map_or((server, None), |(host, port)| (host, Some(port)));
+            let is_port = |port: &str| (1..=5).contains(&port.len()) && !port.starts_with('0') && port.bytes().all(|b| b.is_ascii_digit());
+            (1..=Server::HOST_MAX).contains(&host.len()) && host.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_.-".contains(&b)) && port.is_none_or(is_port)
+        };
+        check_handle(handle).is_ok() && server.is_none_or(is_server) && TileName::try_from(name).is_ok()
+    }
+}
+
+impl fmt::Display for Tile {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "@{}/{}", self.owner, self.name)
+    }
+}
+
 const NO_SERVER: Not = Not("the name of a server");
 
 fn check_handle(text: &str) -> Result<(), Not> {
@@ -223,6 +269,19 @@ fn check_number(text: &str) -> Result<(), Not> {
 
 fn check_server(text: &str) -> Result<(), Not> {
     if Server::read(text).is_some_and(|server| *server == *text) { Ok(()) } else { Err(NO_SERVER) }
+}
+
+fn check_mail_server(text: &str) -> Result<(), Not> {
+    let top = text.rsplit_once('.').map(|(_, top)| top);
+    let is = text.len() <= Server::HOST_MAX && text.split('.').all(is_host_label) && top.is_some_and(|top| top.starts_with(|c: char| c.is_ascii_lowercase()));
+    if is { Ok(()) } else { Err(Not("the name of a mail server")) }
+}
+
+/// Whether a text is one part of a host's name as it is registered: 1 to 63 small letters, digits and hyphens, with no
+/// hyphen at either end.
+pub(crate) fn is_host_label(text: &str) -> bool {
+    let is_part = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
+    (1..=63).contains(&text.len()) && text.bytes().all(is_part) && !text.starts_with('-') && !text.ends_with('-')
 }
 
 /// A port as it is written: from 1 on, with no zeros in front.
@@ -248,6 +307,7 @@ mod tests {
         origins: Vec<(String, String)>,
         servers: Vec<(String, Option<String>)>,
         persons: Vec<(String, Option<Named>)>,
+        tiles: Vec<(String, Option<NamedTile>)>,
         numbers: Vec<(String, bool)>,
     }
 
@@ -255,6 +315,13 @@ mod tests {
     struct Named {
         handle: String,
         server: Option<String>,
+    }
+
+    #[derive(Deserialize)]
+    struct NamedTile {
+        owner: String,
+        server: Option<String>,
+        widget: String,
     }
 
     fn cases() -> Cases {
@@ -286,6 +353,56 @@ mod tests {
         }
         assert_eq!(Person::read("@Anna@Example.org:4400", &own).unwrap().to_string(), "anna@example.org:4400");
         assert_eq!(Person::read("@Anna@tilee.example", &own).unwrap().to_string(), "anna");
+    }
+
+    #[test]
+    fn a_tile_is_named_by_its_owner_and_its_name() {
+        let Cases { own, tiles, .. } = cases();
+        for (typed, named) in tiles {
+            let tile = Tile::read(&typed, &own);
+            let read = tile.clone().map(|tile| (String::from(tile.owner.handle), tile.owner.server.map(String::from), String::from(tile.name)));
+            assert_eq!(read, named.map(|named| (named.owner, named.server, named.widget)), "{typed}");
+            if let Some(tile) = tile {
+                assert!(Tile::is_written(&tile.to_string()), "{tile}");
+                assert_eq!(Tile::read(&tile.to_string(), &own), Some(tile));
+            }
+        }
+        assert_eq!(Tile::read("@Anna@example.org/budget", &own).unwrap().to_string(), "@anna@example.org/budget");
+    }
+
+    /// What boards have today stays what it is, though nobody could type it.
+    #[test]
+    fn a_board_keeps_more_than_is_an_address() {
+        for kept in ["@anna/budget", "@a_b-c@tilee.example:443/x", "@anna@_a..b.:99999/budget", "@anna@1.1/0"] {
+            assert!(Tile::is_written(kept), "{kept}");
+        }
+        for not in [
+            "budget",
+            "@anna",
+            "anna/budget",
+            " @anna/budget",
+            "@Anna/budget",
+            "@anna@/budget",
+            "@anna@a:/x",
+            "@anna@a:0/x",
+            "@anna@a:123456/x",
+            "@anna@[::1]/x",
+            "@anna@a@b/x",
+            "@anna/a/b",
+            "@anna/a_b",
+        ] {
+            assert!(!Tile::is_written(not), "{not}");
+        }
+    }
+
+    #[test]
+    fn a_mail_server_is_a_registered_name() {
+        for good in ["imap.example.org", "a.b1", "mail.xn--p1ai"] {
+            assert!(MailServer::try_from(good).is_ok(), "{good}");
+        }
+        for bad in ["", "localhost", "imap.example.org:993", "*.example.org", "Imap.example.org", "192.168.1.5", "a..org", "a-.org", "a.1b", "imap.example.org."] {
+            assert!(MailServer::try_from(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]
