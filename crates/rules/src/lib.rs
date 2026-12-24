@@ -28,6 +28,7 @@ pub mod passed_files;
 pub mod playbook;
 pub mod private_text;
 pub mod problems;
+pub mod projects;
 pub mod run_paths;
 pub mod said;
 pub mod secrets;
