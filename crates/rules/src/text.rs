@@ -1,0 +1,175 @@
+//! Plain text from someone else (a runner, an agent, a tile's author, a person) as Tilee takes it: its
+//! length, one line of it cut to a length, and the named classes of the characters it may not hold or
+//! that are not shown as they are.
+//!
+//! The classes differ, some on purpose and some for reasons nobody wrote down; each says which. A class
+//! changes here for all its users at once: one that ought to differ gets a name of its own.
+//!
+//! The page counts and trims text as JavaScript does, so what is said here of white space and of UTF-16
+//! units is JavaScript's: a text that the page takes is taken here too.
+
+/// A text's length as a person counts it: in code points.
+pub fn code_points(text: &str) -> usize {
+    text.chars().count()
+}
+
+/// A text's length as JavaScript's `length` says it: in UTF-16 units.
+pub fn units(text: &str) -> usize {
+    text.chars().map(char::len_utf16).sum()
+}
+
+/// The beginning of a text, at most `max` UTF-16 units of it, and never half a character.
+pub fn first_units(text: &str, max: usize) -> &str {
+    let mut read = 0;
+    let end = text.char_indices().find(|(_, c)| {
+        read += c.len_utf16();
+        read > max
+    });
+    end.map_or(text, |(at, _)| &text[..at])
+}
+
+/// The beginning of a text, at most `max` code points of it.
+pub fn first(text: &str, max: usize) -> &str {
+    text.char_indices().nth(max).map_or(text, |(at, _)| &text[..at])
+}
+
+/// What JavaScript takes for white space, in `trim` and in `\s`: U+FEFF is, and U+0085 is not.
+pub fn is_space(c: char) -> bool {
+    c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}')
+}
+
+/// A text without the white space around it, as JavaScript's `trim` leaves it.
+pub fn trim(text: &str) -> &str {
+    text.trim_matches(is_space)
+}
+
+/// A text as one line: each run of ASCII's control characters one space, trimmed, cut to `max` code points.
+pub fn one_line(text: &str, max: usize) -> String {
+    first(trim(&spaced(text, |c| c.is_ascii_control())), max).to_owned()
+}
+
+/// A text with one space for each run of the characters that `gone` names.
+pub fn spaced(text: &str, gone: impl Fn(char) -> bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut in_run = false;
+    for c in text.chars() {
+        let run = gone(c);
+        if !run {
+            out.push(c);
+        } else if !in_run {
+            out.push(' ');
+        }
+        in_run = run;
+    }
+    out
+}
+
+/// The control characters (C0, DEL, C1), the line and paragraph separators (U+2028, U+2029) and the marks
+/// that change the direction of text: what a text that others read in one line may not hold (a tile's
+/// manifest, a gallery entry, a suggestion, a site's publish), and what an address shown in a problem loses.
+pub fn is_control_or_bidi(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+/// What a name in a tile's folder may not hold and the archive shows as `?`: [`is_control_or_bidi`] and also
+/// what shows nothing, since a file's name must be read as it is.
+pub fn is_hidden_in_name(c: char) -> bool {
+    is_control_or_bidi(c) || matches!(c, '\u{ad}' | '\u{180e}' | '\u{200b}'..='\u{200d}' | '\u{2060}'..='\u{2065}' | '\u{feff}')
+}
+
+/// What a title from the gallery or a tile's chat shows as a space: [`is_control_or_bidi`] and the zero-width
+/// U+200B to U+200D, but not U+061C. Why it leaves U+061C, the Arabic letter mark, is not known.
+pub fn is_control_or_invisible(c: char) -> bool {
+    c != '\u{61c}' && (is_control_or_bidi(c) || matches!(c, '\u{200b}'..='\u{200d}'))
+}
+
+/// What no text from a repository, no playbook and no title of a tile's step shows as it is: Unicode's
+/// control characters, its format characters (those that change the direction of text, the invisible ones,
+/// the whole block of tag characters), and the line and paragraph separators. The same list, range for
+/// range, is HIDDEN in `runner/exec/board-project`.
+pub fn is_hidden(c: char) -> bool {
+    matches!(
+        c,
+        '\0'..='\u{1f}'
+            | '\u{7f}'..='\u{9f}'
+            | '\u{ad}'
+            | '\u{600}'..='\u{605}'
+            | '\u{61c}'
+            | '\u{6dd}'
+            | '\u{70f}'
+            | '\u{890}'..='\u{891}'
+            | '\u{8e2}'
+            | '\u{180e}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{206f}'
+            | '\u{feff}'
+            | '\u{fff9}'..='\u{fffb}'
+            | '\u{110bd}'
+            | '\u{110cd}'
+            | '\u{13430}'..='\u{1343f}'
+            | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}'
+            | '\u{e0000}'..='\u{e007f}'
+    )
+}
+
+/// Whether a text of several lines holds a character that does not show: [`is_hidden`], but a line feed and a
+/// tab are its lines.
+pub fn hides_in_lines(text: &str) -> bool {
+    text.contains(|c| is_hidden(c) && !matches!(c, '\n' | '\t'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The characters a class has, as ranges.
+    fn ranges(class: impl Fn(char) -> bool) -> Vec<(u32, u32)> {
+        let mut out: Vec<(u32, u32)> = Vec::new();
+        for c in ('\0'..=char::MAX).filter(|c| class(*c)) {
+            match out.last_mut() {
+                Some((_, last)) if *last + 1 == c as u32 => *last = c as u32,
+                _ => out.push((c as u32, c as u32)),
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn counts_as_a_person_and_as_javascript_does() {
+        assert_eq!((code_points("a🥛ü"), units("a🥛ü")), (3, 4));
+        assert_eq!((first("a🥛ü", 2), first("a🥛ü", 9)), ("a🥛", "a🥛ü"));
+        assert_eq!(["", "a", "a", "a🥛", "a🥛ü", "a🥛ü"], [0, 1, 2, 3, 4, 5].map(|max| first_units("a🥛ü", max)));
+    }
+
+    #[test]
+    fn trims_as_javascript_does() {
+        assert_eq!(trim(" \t\r\n\u{b}\u{c}\u{a0}\u{1680}\u{2000}\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}a b\u{feff} "), "a b");
+        assert_eq!(trim("\u{85}a\u{200b}"), "\u{85}a\u{200b}");
+    }
+
+    #[test]
+    fn makes_one_line_of_several() {
+        assert_eq!(one_line("\n one\r\n\ttwo \u{7f} three\u{85}\n", 100), "one two   three\u{85}");
+        assert_eq!(one_line("🥛🥛🥛", 2), "🥛🥛");
+    }
+
+    #[test]
+    fn the_classes_are_these() {
+        let controls = [(0, 0x1f), (0x7f, 0x9f)];
+        let with = |more: &[(u32, u32)]| [&controls, more].concat();
+        assert_eq!(ranges(is_control_or_bidi), with(&[(0x61c, 0x61c), (0x200e, 0x200f), (0x2028, 0x202e), (0x2066, 0x2069)]));
+        assert_eq!(ranges(is_hidden_in_name), with(&[(0xad, 0xad), (0x61c, 0x61c), (0x180e, 0x180e), (0x200b, 0x200f), (0x2028, 0x202e), (0x2060, 0x2069), (0xfeff, 0xfeff)]));
+        assert_eq!(ranges(is_control_or_invisible), with(&[(0x200b, 0x200f), (0x2028, 0x202e), (0x2066, 0x2069)]));
+    }
+
+    #[test]
+    fn a_text_of_lines_may_have_lines() {
+        assert!(!hides_in_lines("one\n\ttwo"));
+        for hidden in ["one\r\ntwo", "a\u{200b}b", "a\u{e0041}", "\u{feff}a"] {
+            assert!(hides_in_lines(hidden), "{hidden:?}");
+        }
+    }
+}
