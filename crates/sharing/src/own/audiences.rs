@@ -17,9 +17,9 @@ use tilee_storage::sharing::{LISTS, ListShare, PERSONS, Share, Shared};
 use tilee_storage::{Access, Named};
 
 use super::no_list;
-use crate::needs::{Published, Tile};
 use crate::tells::Tells;
 use crate::{Sharing, people};
+use tilee_boards::{Board, Tile};
 
 /// The most bytes a request here sends.
 pub(super) const BODY: usize = 16 * 1024;
@@ -117,11 +117,11 @@ fn name_of(tile: &str) -> Answer<()> {
 }
 
 /// Refuses a tile that others cannot be shown there, and answers with the tile.
-fn shareable<'a>(board: &'a Published, name: &str, to: Reach) -> Answer<&'a Tile> {
+fn shareable<'a>(board: &'a Board, name: &str, to: Reach) -> Answer<&'a Tile> {
     let Some(tile) = board.tiles.get(name) else {
         return Err(Refusal::conflict("not_published", format!("\"{name}\" is not in your published board: a widget can be shared once your agent has committed it")));
     };
-    match tile.kind.reach() {
+    match tile.manifest.kind.reach() {
         Reach::Owner => Err(Refusal::conflict("owner_only", format!("\"{name}\" is for you alone: it cannot be shared, put on a page or given a link"))),
         Reach::Page if to != Reach::Page => {
             Err(Refusal::conflict("site_page_only", "a site is shown to others only on your page, at its own public address: put it on your page instead"))
@@ -147,7 +147,7 @@ impl Sharing {
         self: &Arc<Self>,
         caller: &Caller,
         tiles: Vec<String>,
-        work: impl FnOnce(&Everyone<'_>, &str, &Published, &mut Tells) -> Answer<T> + Send + 'static,
+        work: impl FnOnce(&Everyone<'_>, &str, &Board, &mut Tells) -> Answer<T> + Send + 'static,
     ) -> Answer<T> {
         let (this, owner) = (Arc::clone(self), caller.account.to_string());
         let shared = self.change(caller, &caller.account, move |everyone, board, tells| {

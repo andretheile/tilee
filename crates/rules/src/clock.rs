@@ -72,6 +72,14 @@ pub fn time_of_day(text: &str) -> Option<Time> {
     Time::new(digit(a)? * 10 + digit(b)?, digit(c)? * 10 + digit(d)?, 0, 0).ok()
 }
 
+/// A moment as a text that says how far its clock is from UTC, `2026-12-24T18:00:00+01:00` or `2026-12-24T17:00Z`; `None`
+/// for anything else.
+pub fn moment(text: &str) -> Option<i64> {
+    // The name of a zone in brackets would be read as well.
+    let is_one = text.as_bytes().get(10) == Some(&b'T') && !text.contains('[');
+    text.parse::<Timestamp>().ok().filter(|_| is_one).map(|moment| moment.as_millisecond())
+}
+
 /// A time zone by its IANA name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Zone(TimeZone);
@@ -157,6 +165,16 @@ mod tests {
         }
         for bad in ["Mars/Olympus", "", "Europe/Berlin; DROP TABLE", "../etc", "+01:00", "Etc/Unknown", "Europe", &"x".repeat(65)] {
             assert_eq!(Zone::named(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_moment_is_written_with_its_distance_from_utc() {
+        for text in ["2026-12-24T17:00:00Z", "2026-12-24T17:00Z", "2026-12-24T18:00:00+01:00", "2026-12-24T12:00:00.000-0500"] {
+            assert_eq!(moment(text), Some(at("2026-12-24T17:00:00Z")), "{text}");
+        }
+        for none in ["", "2026-12-24", "2026-12-24T17:00:00", "2026-12-24 17:00Z", "2026-02-30T17:00:00Z", "2026-12-24T17:00Z[UTC]", "2026-12-24T25:00Z", "+002026-12-24T17:00Z"] {
+            assert_eq!(moment(none), None, "{none}");
         }
     }
 
