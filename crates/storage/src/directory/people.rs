@@ -23,7 +23,8 @@ impl Profile {
         Ok(Self { id: row.get(at)?, handle: row.get(at + 1)?, name: row.get(at + 2)?, created_at: row.get(at + 3)?, kind: row.get(at + 4)?, workspace_mode: row.get(at + 5)? })
     }
 
-    pub(super) fn is_person(&self) -> bool {
+    #[must_use]
+    pub fn is_person(&self) -> bool {
         self.kind == Kind::Person
     }
 }

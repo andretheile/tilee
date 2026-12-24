@@ -1,7 +1,9 @@
 //! Which agents there are, which of them answers, and for how long each may.
 
+use std::sync::{Arc, Mutex};
+
 use serde_json::{Value, json};
-use tilee_chat::{Conversation, NoAgent, Status};
+use tilee_chat::{Conversation, NoAgent, SignedIn, Status, Wrote};
 use tilee_rules::agents::Agent;
 
 use crate::hub::{Chosen, Hub, NOW, Page, routine, said, tile_chat};
@@ -32,20 +34,54 @@ fn set(agent: &str, stay: Value, until: Value) -> Value {
 }
 
 #[tokio::test]
+async fn a_sign_in_that_ends_soon_is_among_the_notices() {
+    let hub = Hub::new().await;
+    // It is eight o’clock on the 24th.
+    let ends = |at: &str, signed_in: Value| {
+        let mut state = agent(true);
+        (state["expiresAt"], state["signedIn"]) = (at.into(), signed_in);
+        state
+    };
+    let states = [
+        ("claude", ends("2026-12-27T09:00:00+01:00", json!(true))),
+        ("codex", ends("2026-12-24T07:59:59Z", Value::Null)),
+        ("copilot", ends("2026-12-27T08:00:00.001Z", json!(true))),
+        ("opencode", ends("2026-12-24T07:00:00Z", json!(false))),
+    ];
+    reports(&hub, json!(std::collections::BTreeMap::from(states))).await;
+    let (_, list) = hub.asks("GET", "/api/notices", Value::Null).await;
+    let notices = list["notices"].as_array().unwrap().iter().map(|notice| ["key", "at", "expiresAt", "ended", "group"].map(|field| notice[field].clone()));
+    assert_eq!(
+        notices.collect::<Vec<_>>(),
+        [
+            [json!("signin:claude:2026-12-27T09:00:00+01:00"), json!("2026-12-27T08:00:00.000Z"), json!("2026-12-27T09:00:00+01:00"), json!(false), json!("waiting")],
+            [json!("signin:codex:2026-12-24T07:59:59Z"), json!("2026-12-24T07:59:59.000Z"), json!("2026-12-24T07:59:59Z"), json!(true), json!("waiting")],
+        ]
+    );
+}
+
+#[tokio::test]
 async fn a_report_is_shown_and_told_when_it_is_another() {
     let hub = Hub::new().await;
+    // The workspace was there before.
+    drop(hub.runner().await);
+    hub.told(&mut hub.page()).await;
     let mut page = hub.page();
     let (claude, codex) = (agent(true), agent(false));
     let sent = json!({ "claude": claude, "codex": codex, "cursor": agent(true), "newer": agent(true) });
     reports(&hub, sent.clone()).await;
     assert_eq!(hub.told(&mut page).await, ["agents", "notices"]);
     let access = json!({ "staySignedIn": "always", "signedInUntil": null, "paused": false, "pausedUntil": null });
-    let with_access = |mut state: Value| {
-        state["access"] = access.clone();
+    let separation = json!({
+        "commands": "unconfirmed", "tools": "unconfirmed", "network": "unconfirmed", "version": null, "separationRev": null, "checkedAt": null, "checking": null, "problem": null,
+        "internet": "search", "incomplete": false, "unfinished": [], "keptFrom": {},
+    });
+    let shows = |mut state: Value| {
+        (state["access"], state["separation"]) = (access.clone(), separation.clone());
         state
     };
     let shown = json!({
-        "agents": { "claude": with_access(claude), "codex": with_access(codex) }, "active": "claude", "activeChosenBy": "user",
+        "separateUsers": false, "agents": { "claude": shows(claude), "codex": shows(codex) }, "active": "claude", "activeChosenBy": "user",
         "workspace": { "online": false, "lastSeen": NOW }, "login": null
     });
     assert_eq!(agents(&hub).await, shown);
@@ -216,4 +252,64 @@ async fn what_a_runner_does_not_do_is_written_down() {
         tokio::task::yield_now().await;
     }
     assert_eq!(written().await, [r#"warn  pause account=@anna agent=claude why="not now""#]);
+}
+
+#[tokio::test]
+async fn others_hear_who_signed_in_and_who_wrote() {
+    let hub = Hub::new().await;
+    let news = Arc::new(Mutex::new(Vec::new()));
+    let (hears, too) = (Arc::clone(&news), Arc::clone(&news));
+    hub.kit.on(move |SignedIn { account, agent, on_page }: &SignedIn| hears.lock().unwrap().push(format!("{account}: {agent}, {on_page}")));
+    hub.kit.on(move |Wrote { account }: &Wrote| too.lock().unwrap().push(format!("{account} wrote")));
+    let heard = || std::mem::take(&mut *news.lock().unwrap());
+    // Of Claude it was known.
+    for _ in 0..2 {
+        reports(&hub, json!({ "claude": agent(true), "codex": agent(true), "grok": agent(false) })).await;
+    }
+    assert_eq!(heard(), ["anna: codex, false"]);
+
+    let mut runner = hub.runner().await;
+    let login = hub.asks("POST", "/api/agents/grok/login", Value::Null).await.1["login"].as_str().unwrap().to_owned();
+    hub.answers(&runner.hears().await, true, "").await;
+    assert_eq!(hub.posts("bw_anna", &format!("/api/workspace/logins/{login}/steps"), json!({ "step": "done", "ok": true, "message": "" })).await.0, 200);
+    assert_eq!(heard(), ["anna: grok, true"]);
+
+    hub.asks("POST", "/api/chat/messages", json!({ "text": "/help" })).await;
+    hub.writes("builder", "Hi").await;
+    hub.refused("POST", "/api/chat/messages", json!({ "text": "", "attachments": ["up_a"] })).await;
+    assert_eq!(heard(), ["anna wrote", "anna wrote"]);
+}
+
+#[tokio::test]
+async fn somebody_new_is_greeted_with_what_they_could_ask_for() {
+    let hub = Hub::new().await;
+    hub.change(|chat, own| chat.welcomes(own, Agent::Claude)).await;
+    let greeting = &hub.reads("builder").await["messages"][0];
+    assert_eq!((&greeting["notice"], &greeting["textSaid"]["code"]), (&json!("welcome"), &json!("welcome.greeting")));
+    assert_eq!(greeting["text"], "Claude Code is connected and builds your board here. Tell it what you'd like to see, in your own words.");
+    assert_eq!(greeting["suggestions"], json!(["Show the weather where I live", "A list of things to do this week", "Make the colours warmer"]));
+    assert_eq!(greeting["suggestionsSaid"], json!([{ "code": "welcome.weather" }, { "code": "welcome.todo" }, { "code": "welcome.colours" }]));
+}
+
+#[tokio::test]
+async fn all_agents_sign_out_before_a_workspace_goes() {
+    let hub = Hub::new().await;
+    // It is not there.
+    hub.chat.signs_out("anna").await.unwrap();
+    reports(&hub, json!({ "claude": agent(true), "codex": agent(false), "grok": agent(true) })).await;
+    // Nothing of that is told a workspace that comes later.
+    hub.kit.work.settled().await;
+    let mut runner = hub.runner().await;
+    let answers = async {
+        for name in ["claude", "grok"] {
+            let trigger = runner.hears().await;
+            assert_eq!(trigger, json!({ "id": trigger["id"], "type": "logout", "agent": name }));
+            hub.answers(&trigger, name == "claude", "").await;
+        }
+    };
+    tokio::join!(hub.chat.signs_out("anna"), answers).0.unwrap();
+    assert_eq!(hub.log().iter().filter(|line| line.contains("account.logout account=@anna agent=")).count(), 2, "{:?}", hub.log());
+    let signs_out = hub.chat.signs_out("anna");
+    drop(runner);
+    signs_out.await.unwrap();
 }

@@ -8,7 +8,7 @@ use std::time::Duration;
 use axum::Json;
 use axum::extract::State;
 use axum::response::IntoResponse;
-use axum::routing::put;
+use axum::routing::{get, put};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tilee_channels::{Channels, Notice};
@@ -89,10 +89,28 @@ pub(crate) struct Usages {
 /// A runner reports when it starts, every ten minutes, and at once when something is over or a database is made.
 const REPORTS_A_MINUTE: usize = 30;
 
+/// What a page asks. A hub without accounts answers it too.
+pub(crate) fn of_page(kit: &Arc<Kit>) -> Routes {
+    Routes::new().at("/api/me/storage", Who::PERSON, get(room).with_state(Arc::clone(kit)))
+}
+
 pub(crate) fn routes(kit: &Arc<Kit>, secrets: &Arc<Secrets>) -> Routes {
     let reports = Rate::new(REPORTS_A_MINUTE, Duration::from_secs(60)).forgetting();
     let this = Arc::new(Usages { kit: Arc::clone(kit), secrets: Arc::clone(secrets), reports });
     Routes::new().at("/api/workspace/usage", Who::WORKSPACE, put(report).with_state(this))
+}
+
+/// How much room everything of an account takes: what its tiles hold, which the hub keeps, and its workspace.
+#[derive(Serialize)]
+struct Room {
+    used: i64,
+    limit: u64,
+    workspace: Option<Usage>,
+}
+
+async fn room(State(kit): State<Arc<Kit>>, caller: Caller) -> Answer<Json<Room>> {
+    let limit = kit.settings.data_limit;
+    Ok(Json(kit.look(&caller.account, move |own| Ok(Room { used: own.contents_size()?, limit, workspace: own.get("")? })).await?))
 }
 
 async fn report(State(this): State<Arc<Usages>>, caller: Caller, sent: Sent) -> Answer<impl IntoResponse> {
