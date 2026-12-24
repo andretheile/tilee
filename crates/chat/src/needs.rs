@@ -5,8 +5,8 @@ use std::sync::Arc;
 use tilee_kit::{Answer, Time};
 use tilee_workspaces::{Need, When, Why};
 
-use crate::Chat;
-use crate::run::{Kept, Status, Underway};
+use crate::run::{Kept, Origin, Status, Underway};
+use crate::{Chat, Conversation};
 
 impl Chat {
     /// All that goes there or waits to, of every account or of one.
@@ -33,5 +33,11 @@ fn of_run(account: &Arc<str>, kept: &Kept) -> Need {
         Status::Queued => (When::Waits(if kept.run.routine.is_some() { Why::Routine } else { Why::Chat }), "waits", kept.taken_at),
         _ => (When::Now, "runs", kept.run.started_at.unwrap_or(kept.taken_at)),
     };
-    Need { account: Arc::clone(account), when, what: format!("an agent run {does} ({}, since {since})", kept.run.id) }
+    let whose = match &kept.run.conversation {
+        _ if kept.run.origin == Origin::Routine => "a routine's run".to_owned(),
+        Conversation::Tile(tile) => format!("a tile chat's run, of {tile}"),
+        Conversation::Assistant => "the assistant's run".to_owned(),
+        Conversation::Builder => "the builder's run".to_owned(),
+    };
+    Need { account: Arc::clone(account), when, what: format!("an agent run {does} ({}, {whose}, since {since})", kept.run.id) }
 }

@@ -3,6 +3,7 @@
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use tilee_channels::Channel;
 use tilee_chat::{Internet, Run, Status};
 use tilee_kit::{Record, Time, secrets};
 use tilee_rules::clock::Zone;
@@ -101,15 +102,6 @@ impl Asks {
     pub fn is_nothing(&self) -> bool {
         self.writes.is_empty() && !self.on_event && self.tell.is_empty()
     }
-}
-
-/// A way to a person outside of their board.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum Channel {
-    Telegram,
-    Mail,
-    Device,
 }
 
 /// What became of it the last time it was to run.

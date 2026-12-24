@@ -4,6 +4,7 @@
 //! a builder can ask them to let it do more, and an assistant cannot even that. Everybody may take something away.
 
 use serde_json::Value;
+use tilee_channels::Channel;
 use tilee_chat::{Chat, Conversation, Status};
 use tilee_kit::{Account, Answer, By, Caller, Refusal, RunKind};
 use tilee_rules::clock::Weekday;
@@ -12,7 +13,7 @@ use tilee_rules::json;
 use tilee_rules::names::TileName;
 use tilee_rules::text::{code_points, trim};
 
-use super::routine::{Channel, Does, Routine};
+use super::routine::{Does, Routine};
 use super::schedule::{At, Schedule};
 
 /// What is to be another than it is. The person's answers to what a builder asked are among it.
@@ -409,13 +410,11 @@ fn runs_a_day(sent: &Place<'_>) -> Read<u32> {
     }
 }
 
-/// In the order in which they are always named.
+/// Each once, in the order in which they are always named.
 fn channels(sent: &Place<'_>) -> Read<Vec<Channel>> {
-    let known = |sent: &Place<'_>| match sent.value.as_str() {
-        Some("telegram") => Ok(Channel::Telegram),
-        Some("mail") => Ok(Channel::Mail),
-        Some("device") => Ok(Channel::Device),
-        _ => sent.wrong("a channel is \"telegram\", \"mail\" or \"device\""),
+    let known = |sent: &Place<'_>| match Channel::ALL.into_iter().find(|channel| sent.value == channel.as_str()) {
+        Some(channel) => Ok(channel),
+        None => sent.wrong("a channel is \"telegram\", \"mail\" or \"device\""),
     };
     let mut channels = sent.list("must be a list of channels", known)?;
     channels.sort_unstable();
