@@ -24,6 +24,7 @@ tilee-rules.workspace = true
 tilee-sharing.workspace = true
 tilee-storage.workspace = true
 tilee-web.workspace = true
+tilee-workbench.workspace = true
 tilee-workspaces.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "time"] }
 

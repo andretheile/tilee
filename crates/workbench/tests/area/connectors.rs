@@ -10,11 +10,11 @@ use crate::world::{As, PASSWORD, Said, World, key, ok, sealed};
 const ANNA: As = As::Person("anna");
 const BEN: As = As::Person("ben");
 const WORKSPACE: As = As::Workspace("anna");
-const SCRIPT: &str = "#!/usr/bin/env node\nconsole.log(process.env.BOARD_REACH_PLUG);\n";
+pub const SCRIPT: &str = "#!/usr/bin/env node\nconsole.log(process.env.BOARD_REACH_PLUG);\n";
 
 /// The `widget.json` of a tile that reads a plug at home.
-fn plug() -> Value {
-    json!({ "title": "Plug", "runsAt": "home", "reaches": ["plug"], "refresh": { "command": "./refresh.mjs", "every": "5m" } })
+pub fn plug() -> Value {
+    json!({ "title": "Plug", "runsAt": "home", "reaches": [{ "name": "plug", "label": "Where the plug is" }], "refresh": { "command": "./refresh.mjs", "every": "5m" } })
 }
 
 fn files(manifest: &Value, script: &str) -> Value {
@@ -23,24 +23,24 @@ fn files(manifest: &Value, script: &str) -> Value {
 }
 
 impl World {
-    async fn sends_files(&self, manifest: &Value, script: &str) -> String {
+    pub async fn sends_files(&self, manifest: &Value, script: &str) -> String {
         let sent = self.asks(WORKSPACE, "PUT", "/api/workspace/tile-runs/plug", files(manifest, script)).await.ok();
         sent["digest"].as_str().unwrap().to_owned()
     }
 
     /// The connector's path and its token.
-    async fn makes_connector(&self) -> (String, String) {
+    pub async fn makes_connector(&self) -> (String, String) {
         let made = self.asks(ANNA, "POST", "/api/connectors", json!({ "name": "home", "password": PASSWORD })).await.ok();
         (format!("/api/connectors/{}", made["id"].as_str().unwrap()), made["token"].as_str().unwrap().to_owned())
     }
 
-    async fn says_yes(&self, connector: &str, digest: &str, reaches: Value) -> Said {
+    pub async fn says_yes(&self, connector: &str, digest: &str, reaches: Value) -> Said {
         self.asks(ANNA, "POST", &format!("{connector}/tiles/plug/approval"), json!({ "digest": digest, "reaches": reaches })).await
     }
 
     /// All that it takes until the plug runs at Anna's home: the connector's path, its token and the files' digest.
-    async fn runs_plug(&self) -> (String, String, String) {
-        self.has_tiles("anna", &[("plug", plug())]);
+    pub async fn runs_plug(&self) -> (String, String, String) {
+        self.has_tiles("anna", &[("plug", plug())]).await;
         let digest = self.sends_files(&plug(), SCRIPT).await;
         let (connector, token) = self.makes_connector().await;
         self.says_yes(&connector, &digest, json!({ "plug": "192.168.178.59" })).await.ok();
@@ -160,7 +160,7 @@ async fn its_token_opens_its_own_routes_alone_and_its_first_use_is_told_once() {
 #[tokio::test]
 async fn a_tile_runs_there_once_its_files_came_and_the_person_said_yes() {
     let world = World::new().await;
-    world.has_tiles("anna", &[("plug", plug())]);
+    world.has_tiles("anna", &[("plug", plug())]).await;
     let (connector, token) = world.makes_connector().await;
     let state = async || world.sees().await["tiles"].clone();
     assert_eq!(state().await, json!([{ "widget": "plug", "title": "Plug", "state": "no_files" }]));
@@ -197,7 +197,7 @@ async fn a_tile_runs_there_once_its_files_came_and_the_person_said_yes() {
 #[tokio::test]
 async fn a_yes_is_for_the_files_there_are_and_one_home_address_for_each_of_their_places() {
     let world = World::new().await;
-    world.has_tiles("anna", &[("plug", plug())]);
+    world.has_tiles("anna", &[("plug", plug())]).await;
     let digest = world.sends_files(&plug(), SCRIPT).await;
     let (connector, token) = world.makes_connector().await;
     let says = |digest: &str, reaches| {
@@ -225,9 +225,9 @@ async fn a_yes_is_for_the_files_there_are_and_one_home_address_for_each_of_their
 #[tokio::test]
 async fn the_person_sees_the_script_of_the_files_and_not_of_the_published_tile() {
     let world = World::new().await;
-    world.has_tiles("anna", &[("plug", plug())]);
+    world.has_tiles("anna", &[("plug", plug())]).await;
     let mut sent = plug();
-    sent["reaches"] = json!(["router"]);
+    sent["reaches"] = json!([{ "name": "router", "label": "The router" }]);
     sent["refresh"] = json!({ "command": "./refresh.mjs", "every": "1m", "secrets": ["BANK_PASSWORD"] });
     let digest = world.sends_files(&sent, SCRIPT).await;
     let (connector, token) = world.makes_connector().await;
@@ -242,7 +242,7 @@ async fn the_person_sees_the_script_of_the_files_and_not_of_the_published_tile()
     let mut elsewhere = plug();
     elsewhere["runsAt"] = json!("cabin");
     let mut nowhere = plug();
-    nowhere["runsNowhere"] = json!("It needs a database.");
+    nowhere["refresh"]["database"] = json!(true);
     for manifest in [elsewhere, nowhere, json!({ "title": "Plug", "refresh": { "command": "./refresh.mjs", "every": "1m" } })] {
         let digest = world.sends_files(&manifest, SCRIPT).await;
         let seen = look().await;
@@ -286,6 +286,44 @@ async fn the_connector_gets_the_files_said_yes_to_and_is_told_when_that_changes(
 }
 
 #[tokio::test]
+async fn it_reads_and_writes_the_tiles_it_runs_and_no_others() {
+    let world = World::new().await;
+    let (connector, token, _) = world.runs_plug().await;
+    world.has_tiles("anna", &[("notes", json!({ "title": "Notes" })), ("plug", plug())]).await;
+    let connects = As::Token(&token);
+    let writes = |tile: &str| {
+        let (world, path) = (&world, format!("/api/data/{tile}"));
+        async move { (world.asks(connects, "PUT", &path, json!({ "watts": 7 })).await, world.gets(connects, &path).await) }
+    };
+    let (written, read) = writes("plug").await;
+    assert_eq!((written.status, &read.ok()["data"]), (200, &json!({ "watts": 7 })));
+    let (written, read) = writes("notes").await;
+    assert_eq!((written.code(), read.code()), ((403, "not_this_connector"), (403, "not_this_connector")));
+    world.asks(ANNA, "DELETE", &format!("{connector}/tiles/plug/approval"), Value::Null).await.ok();
+    let (written, read) = writes("plug").await;
+    assert_eq!((written.code(), read.code()), ((403, "not_this_connector"), (403, "not_this_connector")));
+    // Nobody else is asked for a yes.
+    assert_eq!(world.asks(WORKSPACE, "PUT", "/api/data/plug", json!({ "watts": 8 })).await.status, 200);
+}
+
+#[tokio::test]
+async fn it_hears_when_another_tile_is_published_that_it_may_run_or_one_is_no_more() {
+    let world = World::new().await;
+    let (_, token, _) = world.runs_plug().await;
+    let (mut stream, mut page) = (world.hears(As::Token(&token), "/api/connector/triggers").await, world.page("anna").await);
+    world.has_tiles("anna", &[("notes", json!({ "title": "Notes" })), ("plug", plug())]).await;
+    assert_eq!(world.told(&mut stream).await, [""; 0]);
+    world.told(&mut page).await;
+    world.sends_board("anna", "draft", &[]).await;
+    assert_eq!(world.told(&mut stream).await, [""; 0]);
+    world.sends_board("anna", "published", &[("notes", json!({ "title": "Notes" }))]).await;
+    assert_eq!(stream.task().await["type"], "tiles");
+    assert_eq!(world.runs(&token).await, json!([]));
+    let told = world.told(&mut page).await;
+    assert!(told.ends_with(&["connectors".to_owned(), "notices".to_owned()]), "{told:?}");
+}
+
+#[tokio::test]
 async fn files_that_nothing_names_any_more_go_from_the_disk() {
     let world = World::new().await;
     let (_, _, digest) = world.runs_plug().await;
@@ -312,15 +350,15 @@ async fn files_that_nothing_names_any_more_go_from_the_disk() {
 async fn four_tiles_run_at_one_connector_and_the_others_say_why_not() {
     let world = World::new().await;
     let mut refused = plug();
-    refused["runsNowhere"] = json!("It needs a database.");
+    refused["refresh"]["database"] = json!(true);
     // One that is refused anyway takes nobody's place.
     let tiles = [("a0", refused), ("a1", plug()), ("a2", plug()), ("a3", plug()), ("a4", plug()), ("plug", plug()), ("notes", json!({ "title": "Notes" }))];
-    world.has_tiles("anna", &tiles);
+    world.has_tiles("anna", &tiles).await;
     world.makes_connector().await;
     let seen = world.sees().await["tiles"].clone();
     let states: Vec<_> = seen.as_array().unwrap().iter().map(|tile| (tile["widget"].as_str().unwrap(), tile["state"].as_str().unwrap())).collect();
     assert_eq!(states, [("a0", "refused"), ("a1", "no_files"), ("a2", "no_files"), ("a3", "no_files"), ("a4", "no_files"), ("plug", "refused")]);
-    assert_eq!(seen[0]["reason"], json!({ "message": "It needs a database." }));
+    assert_eq!(seen[0]["reason"]["messageSaid"], json!({ "code": "problem.runs_at_database" }));
     let said = json!({ "code": "problem.connector_too_many", "values": { "connector": "home", "n": 4 } });
     assert_eq!(seen[5]["reason"], json!({ "message": "the connector \"home\" runs at most 4 tiles, so this one runs nowhere", "messageSaid": said }));
 }
@@ -332,9 +370,9 @@ async fn files_are_taken_of_a_tile_that_names_a_connector_and_as_many_as_there_i
         let (world, path) = (&world, format!("/api/workspace/tile-runs/{tile}"));
         async move { world.asks(WORKSPACE, "PUT", &path, body).await }
     };
-    world.has_tiles("anna", &[("plug", json!({ "title": "Plug", "refresh": { "command": "./refresh.mjs", "every": "5m" } }))]);
+    world.has_tiles("anna", &[("plug", json!({ "title": "Plug", "refresh": { "command": "./refresh.mjs", "every": "5m" } }))]).await;
     assert_eq!(send("plug", files(&plug(), SCRIPT)).await.code(), (409, "not_marked"));
-    world.has_tiles("anna", &[("plug", plug())]);
+    world.has_tiles("anna", &[("plug", plug())]).await;
     assert_eq!(send("Plug!", files(&plug(), SCRIPT)).await.code(), (400, "invalid_widget_name"));
     let file = |path: &str| json!({ "path": path, "exec": false, "content": "" });
     for (bad, message) in [
@@ -350,8 +388,8 @@ async fn files_are_taken_of_a_tile_that_names_a_connector_and_as_many_as_there_i
     }
     let many: Vec<_> = (0..501).map(|n| file(&format!("f{n}"))).collect();
     assert_eq!(send("plug", json!({ "files": many })).await.code(), (413, "too_large"));
-    world.has_room(100);
-    assert_eq!(send("plug", files(&plug(), SCRIPT)).await.code(), (409, "workspace_uploads_full"));
+    world.has_used("anna", 1024 * 1024 - 1000);
+    assert_eq!(send("plug", files(&plug(), SCRIPT)).await.code(), (413, "workspace_uploads_full"));
     assert_eq!(world.gets(WORKSPACE, "/api/workspace/tile-runs").await.ok(), json!({ "tiles": {} }));
 }
 
@@ -360,7 +398,7 @@ async fn its_tiles_are_named_in_the_persons_language() {
     let world = World::new().await;
     let mut manifest = plug();
     manifest["de"] = json!({ "title": "Steckdose" });
-    world.has_tiles("anna", &[("plug", manifest)]);
+    world.has_tiles("anna", &[("plug", manifest)]).await;
     let (connector, _) = world.makes_connector().await;
     world.does("UPDATE users SET language = 'de'").await;
     assert_eq!(world.sees().await["tiles"][0]["title"], "Steckdose");
@@ -372,7 +410,9 @@ async fn a_secret_goes_to_the_connector_that_is_there_and_nobody_else_sees_its_v
     let world = World::new().await;
     let mut manifest = plug();
     manifest["refresh"]["secrets"] = json!(["PLUG_TOKEN", "WEATHER_KEY"]);
-    world.drafts("anna", &[("plug", manifest), ("at-work", json!({ "title": "Work", "refresh": { "command": "x", "every": "1h", "secrets": ["OTHER_KEY"] } }))]);
+    world
+        .sends_board("anna", "draft", &[("plug", manifest), ("at-work", json!({ "title": "Work", "refresh": { "command": "x", "every": "1h", "secrets": ["OTHER_KEY"] } }))])
+        .await;
     let (connector, token) = world.makes_connector().await;
     let connects = As::Token(&token);
     let path = format!("{connector}/secrets/PLUG_TOKEN");
