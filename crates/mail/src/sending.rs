@@ -236,10 +236,12 @@ impl Sending {
         };
         let is_secret = mail.is_code && matches!(result, Err(failure) if failure.against != Against::Relay);
         let reference = if is_secret { "" } else { &mail.reference };
+        // How a code's mail went has a name of its own, for a try that sent nothing is told like one that did.
+        let (sent, failed) = if mail.is_code { ("mail.code", "mail.code") } else { ("mail.sent", "mail.failed") };
         match result {
-            Ok(_) => log.info("mail.sent", &[("kind", &mail.kind), ("ref", &reference), ("reply", &code)]),
+            Ok(_) => log.info(sent, &[("kind", &mail.kind), ("ref", &reference), ("reply", &code)]),
             Err(_) if is_secret => log.warn("mail.refused", &[("kind", &mail.kind), ("reply", &code), ("try", &number), ("then", &then)]),
-            Err(_) => log.warn("mail.failed", &[("kind", &mail.kind), ("ref", &reference), ("reply", &code), ("try", &number), ("then", &then)]),
+            Err(_) => log.warn(failed, &[("kind", &mail.kind), ("ref", &reference), ("reply", &code), ("try", &number), ("then", &then)]),
         }
         let tried = Tried { at: self.kit.clock.now(), kind: mail.kind.clone(), reference: reference.to_owned(), number, ok: result.is_ok(), result: code };
         self.status.tried(tried).await;

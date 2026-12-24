@@ -1,6 +1,7 @@
 //! People, their chats with the bot, and their assistants.
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
@@ -22,6 +23,8 @@ pub const CHAT: To<'static> = To::These(&[Channel::Telegram]);
 struct Assistant {
     heard: Mutex<Vec<String>>,
     answers: Mutex<VecDeque<Answer<Option<String>>>>,
+    /// Their workspaces do not run.
+    is_away: AtomicBool,
 }
 
 impl Assistant {
@@ -40,6 +43,9 @@ impl Assistant {
                     None => String::new(),
                 };
                 this.heard.lock().unwrap().push(format!("{}{tile}: {}{file}", said.account, said.text));
+                if this.is_away.load(Ordering::Relaxed) {
+                    return Err(Refusal::workspace_offline());
+                }
                 this.answers.lock().unwrap().pop_front().unwrap_or(Ok(None))
             }
         });
@@ -52,6 +58,10 @@ impl Assistant {
 
     fn answers(&self, next: Answer<Option<&str>>) {
         self.answers.lock().unwrap().push_back(next.map(|answer| answer.map(str::to_owned)));
+    }
+
+    fn goes_away(&self) {
+        self.is_away.store(true, Ordering::Relaxed);
     }
 }
 
@@ -298,9 +308,7 @@ async fn a_message_waits_for_a_workspace_that_starts() {
     }
     assert_eq!(assistant.heard(), ["bo: One", "bo: One", "bo: One", "bo: One", "bo: Two"]);
     // Not for ever, though, and only ten of them.
-    for _ in 0..1000 {
-        assistant.answers(Err(Refusal::workspace_offline()));
-    }
+    assistant.goes_away();
     for number in 0..10 {
         world.write_only(&hub, BO, &number.to_string()).await;
     }
@@ -316,8 +324,7 @@ async fn a_hub_that_ends_passes_on_the_rest_when_it_starts() {
     let (world, hub) = World::with_bot().await;
     world.pair(&hub, "anna", ANNA).await;
     world.pair(&hub, "bo", BO).await;
-    let assistant = Assistant::of(&hub);
-    assistant.answers(Err(Refusal::workspace_offline()));
+    Assistant::of(&hub).goes_away();
     let update = world.telegram.write(BO, "One");
     world.taken(&hub, update).await;
     // Telegram has one of the messages, or not: nobody knows. It is not asked again, and she reads it on her board.

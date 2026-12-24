@@ -380,10 +380,10 @@ async fn nobody_can_tell_a_code_that_goes_to_nobody_from_another() {
             world.relay.fail(None);
             hub.later(10_000).await;
         }
-        said.push(hub.log().into_iter().filter(|line| line.starts_with("mail.sent") || line.starts_with("mail.failed")).collect::<Vec<_>>());
+        said.push(hub.log().into_iter().filter(|line| line.starts_with("mail.code")).collect::<Vec<_>>());
     }
     let reference = said[0][0].split_once("ref=").unwrap().1[..8].to_owned();
-    assert_eq!(said[0][0], format!("mail.sent kind=code ref={reference} reply=ok"));
+    assert_eq!(said[0][0], format!("mail.code kind=code ref={reference} reply=ok"));
     assert!(said[0].len() == 3 && said[0] == said[1] && said[1] == said[2], "{said:?}");
     // What only a mail can meet is said without the reference.
     world.relay.fail(Fault::Rcpt);
