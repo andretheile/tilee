@@ -3,7 +3,9 @@
 //! under `[dev-dependencies]` only, so that no test reaches a real server and nobody real is written to.
 
 mod certificate;
+mod relay;
 mod web;
 
 pub use certificate::Certificate;
+pub use relay::{Fault, RELAY_PASSWORD, RELAY_USER, Received, RelayStandIn};
 pub use web::{Asked, Reply, Web};

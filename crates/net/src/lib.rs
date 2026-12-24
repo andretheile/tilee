@@ -13,11 +13,14 @@
 //!   are counted as they arrive, whatever its `Content-Length` says.
 //! - Nothing is sent but what the caller names. A connection serves one request.
 //! - Whoever no longer wants the answer drops the future, which ends the connection.
+//!
+//! On it stand the outside services that Tilee speaks to: mail through a relay ([`Relay`]).
 
 mod connect;
 mod file;
 mod guard;
 mod request;
+mod smtp;
 
 pub use connect::{Lookup, Net, NotAnAuthority, Parts};
 pub use file::{File, file_problem};
@@ -25,4 +28,5 @@ pub use guard::{Reach, is_public};
 pub use hyper::header;
 pub use hyper::{HeaderMap, Method, StatusCode};
 pub use request::{Answer, Ask, Failure};
+pub use smtp::{Against, Mail, MailAddress, MailFailure, Relay, RelayAnswer, RelaySettings, RelayTls, Sender};
 pub use url::Url;

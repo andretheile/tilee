@@ -48,7 +48,7 @@ const FILE: File = File { client: "Tilee-test/1", accept: "text/plain", stays: "
 /// A way out that ends at the stand-ins, and trusts their certificates beside the public authorities.
 fn net(trusted: &[&Certificate]) -> Net {
     let authorities = trusted.iter().map(|certificate| certificate.pem()).collect();
-    Net::new(Parts { reach: Reach::only(|address| address == HERE), lookup: lookup(), authorities }).unwrap()
+    Net::new(Parts { reach: Reach::only(|address| address == HERE), lookup: lookup(), authorities, ..Parts::default() }).unwrap()
 }
 
 async fn world() -> World {
@@ -121,7 +121,7 @@ async fn a_name_is_looked_up_once_and_the_connection_goes_where_that_said() {
         let first = count.fetch_add(1, Ordering::SeqCst) == 0;
         async move { Ok(vec![if first { HERE } else { "10.0.0.5".parse().unwrap() }]) }
     });
-    let net = Net::new(Parts { reach: Reach::only(|address| address == HERE), lookup: changing, authorities: vec![certificate.pem()] }).unwrap();
+    let net = Net::new(Parts { reach: Reach::only(|address| address == HERE), lookup: changing, authorities: vec![certificate.pem()], ..Parts::default() }).unwrap();
     let url: Url = format!("https://out.test:{}/file", web.address.port()).parse().unwrap();
     assert_eq!(&net.file(&url, &FILE).await.unwrap()[..], b"what it holds");
     assert_eq!(asked.load(Ordering::SeqCst), 1);

@@ -6,6 +6,7 @@ use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
 use std::sync::Arc;
+use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
@@ -53,11 +54,13 @@ pub struct Parts {
     pub lookup: Lookup,
     /// Authorities to trust beside the public ones, each file with one certificate or several in PEM.
     pub authorities: Vec<Vec<u8>>,
+    /// How long a mail relay, a push service or Telegram may take for one answer.
+    pub patience: Duration,
 }
 
 impl Default for Parts {
     fn default() -> Self {
-        Self { reach: Reach::public(), lookup: Lookup::system(), authorities: Vec::new() }
+        Self { reach: Reach::public(), lookup: Lookup::system(), authorities: Vec::new(), patience: Duration::from_secs(20) }
     }
 }
 
@@ -71,6 +74,7 @@ pub struct Net {
     reach: Reach,
     lookup: Lookup,
     tls: TlsConnector,
+    pub(crate) patience: Duration,
 }
 
 impl fmt::Debug for Net {
@@ -107,7 +111,7 @@ impl Net {
             .expect("the provider has the cipher suites of both versions")
             .with_root_certificates(roots)
             .with_no_client_auth();
-        Ok(Self { reach: parts.reach, lookup: parts.lookup, tls: Arc::new(config).into() })
+        Ok(Self { reach: parts.reach, lookup: parts.lookup, tls: Arc::new(config).into(), patience: parts.patience })
     }
 
     /// Connects to `host`; with `guarded`, only where all of its addresses may be reached.

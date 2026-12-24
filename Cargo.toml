@@ -20,6 +20,7 @@ http-body-util = "0.1"
 hyper = "1"
 hyper-util = "0.1"
 indexmap = "2"
+jiff = { version = "1", default-features = false, features = ["std"] }
 rusqlite = { version = "0.44", default-features = false, features = ["bundled", "cache"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
