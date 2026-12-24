@@ -1,41 +1,38 @@
-// A tile's own reader of a file, the hub's part (intakes-api.ts), refusals first: who may start one and
-// for which file, that only the runner says what was read, that nothing is written before the press, what
-// the page hears for each way it can end, and that a file is read again against the tile as it is now.
+// A tile's own reader of a file, the server's part, refusals first: who may start one and for which file,
+// that only the runner says what was read, that nothing is written before the press, what the page hears
+// for each way it can end, and that a file is read again against the tile as it is now.
 // How the script runs is in runner/test/intake.test.ts and intake-container.test.ts.
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { ChatResponse, IntakeReading, NoticesResponse, ProposedContents, ProposedResponse, PutDataResponse } from '../src/shared/types.ts';
-import { viewerManifest } from '../src/shares.ts';
-import { validateManifest } from '../src/validate.ts';
-import { boardFiles, removeTempDirs, type EventStream } from './helpers.ts';
-import { runnerKey } from './runner-key.ts';
-import { createWorld, REPORT, type World } from './world.ts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { boardFiles, boardOf, haveClaude, publish, shownTo } from '../support/board.ts';
+import { reportUsage, separates } from '../support/database-world.ts';
+import { Sharing } from '../support/shares.ts';
+import type { ChatResponse, IntakeReading, NoticesResponse, ProposedContents, ProposedResponse, PutDataResponse } from '../support/types.ts';
+import type { EventStream } from '../support/wire.ts';
+import { createWorld, type World } from '../support/world.ts';
 
 let world: World;
 let runner: EventStream;
 let page: EventStream;
 
-const MANIFEST = { version: 1, title: 'Roster', intake: { command: './intake.py', files: ['xls', 'csv'] } };
-const FILES = boardFiles({ 'widgets/todo/widget.json': JSON.stringify(MANIFEST) });
+const INTAKE = { command: './intake.py', files: ['xls', 'csv'] };
+const filesWith = (intake: unknown) => boardFiles({ 'widgets/todo/widget.json': JSON.stringify({ version: 1, title: 'Roster', intake }) });
 
 async function setUp(knows?: string): Promise<void> {
-  world = await createWorld({ triggerTimeoutMs: 60_000, routineTickMs: 0 });
+  world = await createWorld();
   for (const handle of ['alice', 'bob']) {
-    world.addUser(handle);
-    expect((await world.api('PUT', '/api/workspace/agents', { token: handle, body: REPORT })).status).toBe(200);
-    expect((await world.api('PUT', '/api/agents/active', { as: handle, body: { agent: 'claude' } })).status).toBe(200);
-    for (const kind of ['published', 'draft']) expect((await world.api('PUT', `/api/workspace/snapshot/${kind}`, { token: handle, body: { commit: 'abc1234', files: FILES } })).status).toBe(200);
-    world.separateUsers(handle);
-    await world.api('PUT', '/api/workspace/secrets', { token: handle, body: { secrets: [], publicKey: runnerKey().publicJwk, protected: true } });
-    await world.api('PUT', '/api/workspace/usage', { token: handle, body: { files: 1000, database: 2000, limit: 8 * 1024 ** 3, over: false } });
+    await world.addUser(handle);
+    await publish(world, handle, filesWith(INTAKE));
+    await separates(world, handle);
+    expect((await reportUsage(world, handle)).status).toBe(200);
   }
+  await haveClaude(world, 'alice', 'bob');
   runner = await world.runner('alice', knows);
   await world.runner('bob');
   page = await world.shell('alice');
 }
 beforeEach(() => setUp());
 afterEach(() => world.close());
-afterAll(removeTempDirs);
 
 const code = (res: { body: any }) => res.body.error?.code as string | undefined;
 const items = (...names: string[]) => ({ items: names.map((text) => ({ id: text, text })) });
@@ -68,20 +65,20 @@ async function run(conversation: 'assistant' | 'builder'): Promise<{ run: string
 }
 
 describe('widget.json', () => {
-  const read = (intake: unknown) => {
-    const problems: Parameters<typeof validateManifest>[2] = [];
-    return { manifest: validateManifest({ version: 1, title: 'T', intake }, 'widget.json', problems)!, problems };
-  };
-  it('names the script and the kinds of file; one that is not right is an error and reads nothing', () => {
-    expect(read({ command: ' ./intake.py ', files: ['xls', 'xls', 'csv'] })).toEqual({ manifest: expect.objectContaining({ intake: { command: './intake.py', files: ['xls', 'csv'] } }), problems: [] });
+  it('names the script and the kinds of file; one that is not right is an error and reads nothing', async () => {
+    const right = await boardOf(world, 'alice', filesWith({ command: ' ./intake.py ', files: ['xls', 'xls', 'csv'] }));
+    expect(right.widgets.todo!.manifest.intake).toEqual(INTAKE);
+    expect(right.problems).toEqual([]);
     for (const wrong of ['./intake.py', {}, { command: '', files: ['xls'] }, { command: './a', files: [] }, { command: './a', files: ['.xls'] }, { command: './a', files: ['XLS'] }, { command: './a', files: ['xls'], secrets: ['KEY'] }]) {
-      const { manifest, problems } = read(wrong);
-      expect(manifest.intake, JSON.stringify(wrong)).toBeUndefined();
-      expect(problems).toMatchObject([{ level: 'error' }]);
+      const { widgets, problems } = await boardOf(world, 'alice', filesWith(wrong));
+      expect(widgets.todo!.manifest.intake, JSON.stringify(wrong)).toBeUndefined();
+      expect(problems, JSON.stringify(wrong)).toMatchObject([{ level: 'error' }]);
     }
   });
-  it('is not told to the people a tile is shared with', () => {
-    expect(viewerManifest(read({ command: './intake.py', files: ['xls'] }).manifest)).not.toHaveProperty('intake');
+
+  it('is not told to the people a tile is shared with', async () => {
+    await new Sharing(world).share('alice', { everyone: 'view' });
+    expect((await shownTo(world, 'bob', '@alice/todo')).manifest).not.toHaveProperty('intake');
   });
 });
 
