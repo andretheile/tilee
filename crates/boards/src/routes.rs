@@ -1,10 +1,11 @@
 //! What is asked of the boards over the web.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
+use axum::response::{IntoResponse as _, Response};
 use axum::routing::{get, post, put};
 use serde::{Deserialize, Serialize};
 use tilee_kit::limits::Rate;
@@ -13,13 +14,14 @@ use tilee_kit::{Answer, By, Caller, Refusal, Routes, Sent, Time, Who};
 use tilee_rules::manifest::Reach;
 use tilee_rules::names::TileName;
 use tilee_rules::problems::{Level, Problem};
+use tilee_rules::theme::Theme;
 use tilee_storage::sharing::Told;
 use tilee_workspaces::Status;
 
 use crate::commits::{self, Commits};
 use crate::contents::{Attempt, Base, Held, Writer, unknown_tile};
 use crate::faults::Fault;
-use crate::shown::To;
+use crate::shown::{Fields, To};
 use crate::upload::{self, Upload};
 use crate::{Boards, TileId, View};
 
@@ -32,6 +34,7 @@ type Asked = Query<HashMap<String, String>>;
 pub(crate) fn routes(boards: &Boards) -> Routes {
     let on = || boards.clone();
     Routes::new()
+        .at("/api/board", Who::PERSON, get(board).with_state(on()))
         .at("/api/data/{tile}", Who::PERSON | Who::WORKSPACE | Who::CONNECTOR | Who::READING_APP | Who::WRITING_APP, get(data).put(put_data).with_state(on()))
         .at("/api/check", Who::PERSON | Who::WORKSPACE, get(check).with_state(on()))
         .at("/api/events", Who::PERSON, get(events).with_state(on()))
@@ -39,6 +42,63 @@ pub(crate) fn routes(boards: &Boards) -> Routes {
         .at("/api/history", Who::PERSON, get(history).with_state(on()))
         .at("/api/workspace/snapshot/{view}", Who::WORKSPACE, put(snapshot).with_state(on()))
         .at("/api/workspace/history", Who::WORKSPACE, put(put_history).with_state(on()))
+}
+
+/// A board as its page gets it. The parts add theirs.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Page<'a> {
+    app_name: &'a str,
+    mode: &'static str,
+    /// The handle of the account.
+    user: Option<String>,
+    widget_origin: &'a str,
+    board: &'a Fields,
+    theme: &'a Theme,
+    widgets: &'a BTreeMap<String, Fields>,
+    problems: Vec<Problem>,
+    #[serde(flatten)]
+    of_a_server: Option<OfServer<'a>>,
+    #[serde(flatten)]
+    more: &'a Fields,
+}
+
+/// What there is only on a hub with accounts.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OfServer<'a> {
+    view: View,
+    has_unpublished_changes: bool,
+    workspace: Status,
+    frame_hosts: &'a BTreeSet<String>,
+    /// Whether people may have pages here.
+    pages: bool,
+}
+
+async fn board(State(boards): State<Boards>, caller: Caller, Query(asked): Asked) -> Answer<Response> {
+    let settings = &boards.0.kit.settings;
+    let view = match asked.get("view") {
+        Some(view) if !settings.is_local() => View::named(view).ok_or_else(|| Refusal::invalid("invalid_view", "view is \"draft\" or \"published\""))?,
+        _ => View::Draft,
+    };
+    let (account, workspaces) = (Arc::clone(&caller.account), boards.0.workspaces.clone());
+    let mut shown = boards.show(caller, view, To::Page { visit: asked.get("visit").is_some_and(|visit| visit == "1") }).await?;
+    let (user, workspace) = boards.0.kit.look_at_all(move |everyone| Ok((everyone.handle(&account)?, workspaces.status(everyone, &account)?))).await?;
+    let problems = shown.wrong();
+    let of_a_server = OfServer { view, has_unpublished_changes: !shown.board.is_same_as(&shown.other), workspace, frame_hosts: &shown.frames, pages: settings.pages };
+    Ok(Json(Page {
+        app_name: &settings.name,
+        mode: if settings.is_local() { "local" } else { "server" },
+        user,
+        widget_origin: settings.tiles.as_str(),
+        board: &shown.layout,
+        theme: &shown.board.theme,
+        widgets: &shown.tiles,
+        problems,
+        of_a_server: (!settings.is_local()).then_some(of_a_server),
+        more: &shown.answer,
+    })
+    .into_response())
 }
 
 async fn data(State(boards): State<Boards>, caller: Caller, Path(name): Path<String>) -> Answer<Json<Held>> {
@@ -85,7 +145,7 @@ struct Check {
 
 async fn check(State(boards): State<Boards>, caller: Caller) -> Answer<Json<Check>> {
     let account = Arc::clone(&caller.account);
-    let shown = boards.show(caller, View::Draft, To::Builder).await?;
+    let mut shown = boards.show(caller, View::Draft, To::Builder).await?;
     let (runtime_errors, problems) = (boards.faults(&account, &shown.board), shown.wrong());
     Ok(Json(Check {
         ok: runtime_errors.is_empty() && problems.iter().all(|problem| problem.level != Level::Error),

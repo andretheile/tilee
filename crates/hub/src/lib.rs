@@ -61,10 +61,10 @@ impl Hub {
         let ports = Ports::read(env, &kit.settings)?;
         let monitoring = Monitoring::read(env)?;
         let page = Page::read(env, &kit.settings)?;
-        let Areas { routes, tiles } = Areas::make(&kit, env, &net, &page)?;
+        let Areas { routes, tiles, boards } = Areas::make(&kit, env, &net, &page)?;
         let of_ports = ports.settings();
         let (listening, for_monitoring) = (ports.listen().await?, monitoring.listen().await?);
-        let serving = listening.serve(&kit, page.around(routes, &kit), tiles, |_| false);
+        let serving = listening.serve(&kit, page.around(routes, &boards, &kit), tiles, |_| false);
         monitoring.begin(&kit, &serving, for_monitoring);
         look_who_may(&kit);
         Ok(Self { kit, serving, ports: of_ports })
