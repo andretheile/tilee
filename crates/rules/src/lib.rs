@@ -21,6 +21,7 @@ pub mod manifest;
 pub mod markdown;
 pub mod names;
 pub mod passed_files;
+pub mod playbook;
 pub mod private_text;
 pub mod problems;
 pub mod run_paths;
