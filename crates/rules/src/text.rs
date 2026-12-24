@@ -37,6 +37,17 @@ pub fn first(text: &str, max: usize) -> &str {
     text.char_indices().nth(max).map_or(text, |(at, _)| &text[..at])
 }
 
+/// Whether each accented letter that there is as one character is written as one (NFC).
+pub fn is_composed(text: &str) -> bool {
+    ComposingNormalizerBorrowed::new_nfc().is_normalized(text)
+}
+
+/// A text in Unicode's form NFC, in which a letter and its accents are one character if there is one: the same text
+/// typed on two devices is the same here.
+pub fn composed(text: &str) -> Cow<'_, str> {
+    ComposingNormalizerBorrowed::new_nfc().normalize(text)
+}
+
 /// What JavaScript takes for white space, in `trim` and in `\s`: U+FEFF is, and U+0085 is not.
 pub fn is_space(c: char) -> bool {
     c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}')
@@ -45,12 +56,6 @@ pub fn is_space(c: char) -> bool {
 /// A text without the white space around it, as JavaScript's `trim` leaves it.
 pub fn trim(text: &str) -> &str {
     text.trim_matches(is_space)
-}
-
-/// A text in Unicode's form NFC, in which a letter and its accents are one character if there is one: the same text
-/// typed on two devices is the same here.
-pub fn composed(text: &str) -> Cow<'_, str> {
-    ComposingNormalizerBorrowed::new_nfc().normalize(text)
 }
 
 /// A text as one line: each run of ASCII's control characters one space, trimmed, cut to `max` code points.
