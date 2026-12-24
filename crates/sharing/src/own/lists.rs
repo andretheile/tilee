@@ -207,6 +207,6 @@ async fn remove_member(State(this): State<Arc<Sharing>>, caller: Caller, Path((l
     Ok(done())
 }
 
-pub(super) fn done() -> Json<Value> {
+pub(crate) fn done() -> Json<Value> {
     Json(json!({ "ok": true }))
 }
