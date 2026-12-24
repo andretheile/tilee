@@ -13,7 +13,7 @@ mod seal;
 mod subscription;
 
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use hyper::StatusCode;
 use hyper::header::{AUTHORIZATION, CONTENT_ENCODING, HeaderName, HeaderValue, RETRY_AFTER, USER_AGENT};
@@ -80,13 +80,14 @@ impl Pushes {
         self.key.public()
     }
 
-    pub async fn send(&self, to: &Subscription, notice: &Notice<'_>) -> Pushed {
+    /// `now` is the hub's time, from which on the push service may know for a while that it is the hub.
+    pub async fn send(&self, to: &Subscription, notice: &Notice<'_>, now: SystemTime) -> Pushed {
         let mut ask = Ask::post(to.endpoint.clone(), "application/octet-stream", seal::seal(to, message(notice).as_bytes()))
             .with(CONTENT_ENCODING, "aes128gcm")
             .with(HeaderName::from_static("ttl"), KEPT)
             .with(HeaderName::from_static("urgency"), "normal")
             .with(USER_AGENT, "Tilee-push/1");
-        let (Ok(topic), Ok(token)) = (HeaderValue::from_str(notice.topic), HeaderValue::from_str(&self.key.token_for(&to.endpoint))) else {
+        let (Ok(topic), Ok(token)) = (HeaderValue::from_str(notice.topic), HeaderValue::from_str(&self.key.token_for(&to.endpoint, now))) else {
             return Pushed::Refused { why: "address".into() };
         };
         ask.headers.insert(HeaderName::from_static("topic"), topic);

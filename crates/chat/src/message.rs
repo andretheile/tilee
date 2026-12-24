@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tilee_channels::Channel;
 use tilee_kit::Time;
 use tilee_kit::secrets::random;
 use tilee_rules::names::TileName;
@@ -46,7 +47,7 @@ pub(crate) struct Message {
     pub routine: Option<RoutineRef>,
     /// What a person's message came by, when it was not typed on the board.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub channel: Option<String>,
+    pub channel: Option<Channel>,
     /// The name of the app that a person's message came through.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
@@ -170,6 +171,10 @@ pub enum Notice {
     Routine,
     Welcome,
     Workspace,
+    /// Something did not reach the person on a channel.
+    Channel,
+    /// What an assistant told them there by itself.
+    Told,
 }
 
 impl Message {
@@ -180,6 +185,11 @@ impl Message {
 
     pub fn notice(conversation: Conversation, about: Notice, sentence: Sentence, now: Time) -> Self {
         Self { notice: Some(about), ..Self::of(Role::Notice, conversation, sentence, now) }
+    }
+
+    /// The same, about something that a run said on a channel, or that did not go there.
+    pub fn on(self, channel: Channel, run: Option<String>) -> Self {
+        Self { channel: Some(channel), run, ..self }
     }
 
     /// The same, about a run, in its conversation.
@@ -216,7 +226,7 @@ impl Message {
     /// Why no hub has written it, for one from outside: there is something in it that is longer or more than it gets
     /// here, or that a page could not show safely.
     pub fn is_right(&self) -> Result<(), &'static str> {
-        let Self { text, text_said, routine, app, channel, attachments, model, suggestions, suggestions_said, under, .. } = self;
+        let Self { text, text_said, routine, app, attachments, model, suggestions, suggestions_said, under, .. } = self;
         let Under { suggestion, offers, prepared, changed_offered, playbooks, contents: _, proposed: _, next } = under;
         let is_short = |text: &Option<String>| text.as_deref().is_none_or(|text| units(text) <= NAME);
         let is_said = |said: &Said| Said::from_outside(&json!(said)).is_some();
@@ -226,7 +236,7 @@ impl Message {
             (code_points(text) <= ANSWER, "its text is too long"),
             (text_said.iter().chain(suggestions_said).all(is_said), "it has what is not the code of a text"),
             (routine.as_ref().is_none_or(|routine| units(&routine.id) <= NAME && units(&routine.title) <= NAME), "its routine is none"),
-            (is_short(app) && is_short(channel) && is_short(model), "it has a name that is too long"),
+            (is_short(app) && is_short(model), "it has a name that is too long"),
             (attachments.len() <= ATTACHED_PER_MESSAGE && attachments.iter().all(is_file), "it has a file that is none, or too many"),
             (attachments.iter().all(has_preview), "it has what is not a preview the page makes"),
             (suggestions.len().max(suggestions_said.len()) <= UNDER && suggestions.iter().all(|text| no_next_step(text).is_none()), "it suggests what nobody could write"),

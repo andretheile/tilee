@@ -32,6 +32,7 @@ mod asked;
 mod coming;
 mod commands;
 mod conversation;
+mod elsewhere;
 mod ending;
 mod files;
 mod going;
@@ -55,7 +56,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tilee_boards::{Board, Boards, Stored};
-use tilee_channels::Channels;
+use tilee_channels::{Channel, Channels};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Account, Answer, By, Caller, Deleting, Everyone, Kit, Own, Refusal, Routes, RunKind, Time, Turns};
 use tilee_rules::agents::Agent;
@@ -132,6 +133,8 @@ pub struct Standing {
     pub tidies: bool,
     /// The level of internet that its person allowed it; `None` for the one that all routines have.
     pub internet: Option<Level>,
+    /// Where its person lets it tell them what it says, besides the chat.
+    pub tells: Vec<Channel>,
 }
 
 /// Which questions to other people are asked for: of those that were settled after a moment, the newest.
@@ -163,6 +166,9 @@ pub struct Ended {
     pub answer: Option<String>,
     /// What stands there of why it did not end well.
     pub failure: Option<String>,
+    /// The channels on which its person hears of it, as they wrote there, or let the routine tell them there. What it left
+    /// goes there before anything that is said once this is heard.
+    pub told_on: Vec<Channel>,
 }
 
 /// News: an agent of the account is signed in.
@@ -242,6 +248,7 @@ impl Chat {
             let chat = looks.clone();
             async move { chat.switches_off_what_is_gone().await }
         });
+        chat.listens();
         chat
     }
 

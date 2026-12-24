@@ -66,7 +66,7 @@ impl Chat {
                 [Some(words), said, settled].into_iter().flatten().collect::<Vec<_>>().join("\n\n")
             }
             (None, Some(message)) if kept.run.conversation != Conversation::Builder => {
-                let said: Vec<_> = [said::by_routines(own, kept, message)?, settled].into_iter().flatten().collect();
+                let said: Vec<_> = [said::by_routines(own, &self.channels, kept, message)?, settled].into_iter().flatten().collect();
                 if said.is_empty() { words } else { format!("{}\n\nThe user's message:\n{words}", said.join("\n\n")) }
             }
             _ => words,

@@ -135,8 +135,8 @@ pub(crate) struct Kept {
     pub token: Option<String>,
     /// What it has for the space under its answer so far.
     pub under: Under,
-    /// How many texts it sent to the person outside of the board.
-    told: u32,
+    /// How many times it told the person something away from the board.
+    pub told: u32,
 }
 
 impl Kept {

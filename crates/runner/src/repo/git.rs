@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 use tilee_workspace::refusal::{Refusal, Result};
 
-use super::files::{Files, Write};
+use super::files::Files;
 use crate::users::{Command, Output, User, Users};
 
 /// The name on a commit where the workspace has set none.
@@ -82,7 +82,7 @@ const ENVIRONMENT: [(&str, &str); 15] = [
 
 /// These never read a file of the folder, so no filter can apply. Whatever writes an index does: git then reads each file
 /// again that may have changed within the same second.
-const READS_NO_FILE: [&str; 6] = ["rev-parse", "ls-tree", "cat-file", "config", "init", "fast-import"];
+const READS_NO_FILE: [&str; 7] = ["rev-parse", "ls-tree", "cat-file", "config", "init", "fast-import", "update-ref"];
 /// So deep repositories inside the repository are looked through for names. Git is not run where there are deeper ones.
 const DEEPEST: usize = 3;
 
@@ -106,17 +106,6 @@ pub struct Git {
     folder: PathBuf,
     program: &'static str,
     home: String,
-}
-
-/// A file as a commit has it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Held {
-    pub path: String,
-    /// `100644`, or `100755` for a program, or `120000` for a link.
-    pub mode: String,
-    /// The name that git has for its content.
-    pub object: String,
-    pub size: u64,
 }
 
 /// Where a call works: a repository and its folder.
@@ -149,87 +138,12 @@ impl Git {
         self.run(args, Vec::new()).await.map(|output| output.exit == 0)
     }
 
-    async fn given(&self, args: &[&str], input: Vec<u8>) -> Result<Vec<u8>> {
+    pub async fn given(&self, args: &[&str], input: Vec<u8>) -> Result<Vec<u8>> {
         let output = self.run(args, input).await?;
         if output.exit == 0 { Ok(output.out) } else { Err(failed(args, &output)) }
     }
 
-    /// The commit that a name stands for; `None` when it stands for none.
-    pub async fn commit(&self, name: &str) -> Result<Option<String>> {
-        let output = self.run(&["rev-parse", "-q", "--verify", "--end-of-options", &format!("{name}^{{commit}}")], Vec::new()).await?;
-        Ok(Some(String::from_utf8_lossy(&output.out).trim().to_owned()).filter(|commit| output.exit == 0 && !commit.is_empty()))
-    }
-
-    /// The files that a commit has.
-    pub async fn held(&self, commit: &str) -> Result<Vec<Held>> {
-        let tree = self.says(&["ls-tree", "-r", "-z", "-l", "--full-tree", commit]).await?;
-        Ok(tree.split('\0').filter_map(held).collect())
-    }
-
-    /// The contents of these files, by their objects. One whose object is damaged is not among them.
-    pub async fn contents<'a>(&self, of: impl IntoIterator<Item = &'a Held>) -> Result<BTreeMap<String, Vec<u8>>> {
-        let objects: BTreeSet<_> = of.into_iter().map(|held| held.object.as_str()).collect();
-        if objects.is_empty() {
-            return Ok(BTreeMap::new());
-        }
-        let asked = objects.into_iter().flat_map(|object| [object, "\n"]).collect::<String>();
-        let out = self.given(&["cat-file", "--batch"], asked.into()).await?;
-        let (mut rest, mut contents) = (out.as_slice(), BTreeMap::new());
-        // `<object> blob <size>`, and on the lines after it the content; or `<object> missing`.
-        while let Some(end) = rest.iter().position(|&byte| byte == b'\n') {
-            let about = String::from_utf8_lossy(&rest[..end]).into_owned();
-            rest = &rest[end + 1..];
-            let Some((object, size)) = about.split_once(" blob ").and_then(|(object, size)| Some((object, size.parse().ok()?))) else { continue };
-            let Some((content, after)) = rest.split_at_checked(size) else { break };
-            contents.insert(object.to_owned(), content.to_owned());
-            rest = after.strip_prefix(b"\n").unwrap_or(after);
-        }
-        Ok(contents)
-    }
-
-    /// Of these files, those that the latest commit does not have with exactly these bytes. One that is a program there
-    /// stays one.
-    pub async fn lacking(&self, files: Vec<Write>) -> Result<Vec<Write>> {
-        let Some(latest) = self.commit("HEAD").await? else { return Ok(files) };
-        let paths: BTreeSet<_> = files.iter().map(|file| file.path.clone()).collect();
-        let held: BTreeMap<_, _> = self.held(&latest).await?.into_iter().filter(|held| paths.contains(&held.path)).map(|held| (held.path.clone(), held)).collect();
-        let contents = self.contents(held.values()).await?;
-        let lacking = files.into_iter().filter_map(|file| {
-            let Some(held) = held.get(&file.path) else { return Some(file) };
-            let is_same = contents.get(&held.object) == Some(&file.data);
-            (!is_same).then(|| if held.mode == "100755" { file.executable() } else { file })
-        });
-        Ok(lacking.collect())
-    }
-
-    /// Commits these files, with exactly these bytes: no setting and no file of the repository's changes their line ends
-    /// or anything else. Whatever else is changed in the folder, or was made ready for a commit, stays as it is.
-    pub async fn commit_files(&self, files: &[Write], message: &str) -> Result<String> {
-        let latest = self.commit("HEAD").await?;
-        // A name, an address, and the time.
-        let who = self.says(&["var", "GIT_COMMITTER_IDENT"]).await?;
-        let mut stream = format!("commit HEAD\ncommitter {}\ndata {}\n{message}\n", who.trim(), message.len() + 1).into_bytes();
-        if let Some(latest) = latest {
-            stream.extend(format!("from {latest}\n").into_bytes());
-        }
-        for file in files {
-            let mode = if file.is_executable() { "100755" } else { "100644" };
-            let path = file.path.replace('\\', r"\\").replace('"', "\\\"").replace('\n', r"\n");
-            stream.extend(format!("M {mode} inline \"{path}\"\ndata {}\n", file.data.len()).into_bytes());
-            stream.extend_from_slice(&file.data);
-            stream.push(b'\n');
-        }
-        stream.extend_from_slice(b"done\n");
-        // It fails when there is another latest commit by now.
-        self.given(&["fast-import", "--quiet", "--done"], stream).await?;
-        // The folder's index does not know of it yet. An agent's git may hold that just now: then these files show as
-        // changed until the next commit of everything, which has them as they are here.
-        let paths = files.iter().flat_map(|file| [file.path.as_str(), "\0"]).collect::<String>();
-        let _ = self.given(&["reset", "--quiet", "--pathspec-from-file=-", "--pathspec-file-nul"], paths.into()).await;
-        self.commit("HEAD").await?.ok_or_else(|| Refusal::new("git", "git made no commit"))
-    }
-
-    async fn run(&self, args: &[&str], input: Vec<u8>) -> Result<Output> {
+    pub async fn run(&self, args: &[&str], input: Vec<u8>) -> Result<Output> {
         let command = *args.first().unwrap_or(&"");
         let mut settings: Vec<_> = SETTINGS.iter().map(|&(name, value)| (name.to_owned(), value)).collect();
         if !READS_NO_FILE.contains(&command) {
@@ -299,15 +213,6 @@ impl Git {
         let emptied = drivers.iter().flat_map(|(kind, name)| kind.settings().iter().map(move |&(setting, value)| (format!("{kind}.{name}.{setting}"), value)));
         Ok(emptied.chain(identity.into_iter().map(|(name, value)| (name.to_owned(), value))).collect())
     }
-}
-
-/// A file from a line of `ls-tree`: `<mode> <type> <object> <size>`, a tab, the path. A repository inside is none.
-fn held(line: &str) -> Option<Held> {
-    let (about, path) = line.split_once('\t')?;
-    let mut about = about.split_ascii_whitespace();
-    let (mode, kind, object, size) = (about.next()?, about.next()?, about.next()?, about.next()?);
-    (kind == "blob").then_some(())?;
-    Some(Held { path: path.to_owned(), mode: mode.to_owned(), object: object.to_owned(), size: size.parse().ok()? })
 }
 
 /// What a file can name a program for.

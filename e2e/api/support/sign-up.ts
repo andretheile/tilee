@@ -28,6 +28,21 @@ export async function proven(world: MailWorld, address: string, { code, language
   return browser;
 }
 
+/** Sets a new password with a code to `address`, of which the person is told by another mail. */
+export async function resetPassword(world: MailWorld, address: string, language = 'en', beforeIt: () => void = () => {}): Promise<Browser> {
+  // Whatever is on its way there comes before the code.
+  await world.settled();
+  const browser = world.browser();
+  const asked = await browser.api('POST', '/api/codes', { purpose: 'reset', address, language });
+  if (asked.status !== 202) throw new Error(`no code for ${address}: ${asked.status} ${asked.text}`);
+  const typed = await browser.api('POST', '/api/codes/current/verify', { code: codeIn((await world.mailsTo(address)).at(-1)) });
+  if (typed.status !== 200) throw new Error(`the code for ${address} was refused: ${typed.status} ${typed.text}`);
+  beforeIt();
+  const set = await browser.api('POST', '/api/password-reset', { password: 'a brand new password' });
+  if (set.status !== 200) throw new Error(`no new password for ${address}: ${set.status} ${set.text}`);
+  return browser;
+}
+
 /** Makes the account in a browser that proved an address. */
 export function signUp(browser: Browser, body: Record<string, unknown> = {}): Promise<Answer<MeResponse & { error?: { code: string } }>> {
   return browser.api('POST', '/api/signup', { handle: 'anna', name: 'Anna Berg', password: PASSWORD, ...body });
