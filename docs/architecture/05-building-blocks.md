@@ -66,7 +66,7 @@ The hub runs as a server with accounts, or on a developer's computer without any
 flowchart TB
     Hub["<b>hub</b><br/>the program and its admin commands"]
     Areas["<b>Areas</b><br/>entry, day, sharing, tiles, gallery,<br/>chat, workbench, boards, workspaces, channels"]
-    Common["<b>What every area uses</b><br/>kit, net, storage"]
+    Common["<b>What every area uses</b><br/>kit, web, net, storage"]
     Parts["<b>Parts that know one thing</b><br/>views, sites, history, search,<br/>servers, events, zip, pictures"]
     Ground["<b>Ground</b><br/>rules, clock, disk, sqlite, log"]
     Hub --> Areas
@@ -78,7 +78,7 @@ flowchart TB
 
 ### Hub
 
-**Not built yet.** `crates/hub` is the program: the web server, putting the areas together, and what only an operator sees, such as numbers, load, export and import. `tilee-hub admin` is the operator's command line, for the running server.
+**Not built yet.** `crates/hub` is the program: it puts the areas together and answers on the two ports, and it has what only an operator sees, such as numbers, load, export and import. `tilee-hub admin` is the operator's command line, for the running server.
 
 `tilee-trial` is to be the same hub as a program for the [tests from outside](08-concepts.md#tests): it holds many hubs in one process, with a clock that can be set and rounds that can be asked for. For the old hub it is there (`hub/trial/`).
 
@@ -114,21 +114,24 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | `live`: telling pages, workspaces and connectors something as it happens | Who hears it, slow readers, and that a stream ends with its session or token |
 | `tell` and `on`: news from one area to others | Who listens. The area that tells it does not know |
 | `Work`: tasks beside a request, and rounds that come again | Never two rounds at once, a fault that ends only its round, stopping |
+| `confirm`: a person shows again that it is them, before something that adds a way in or cannot be undone | Password or a sign-in at a service of theirs, which only the area knows that signs people in |
 | `limits`: how often something may be tried, and `Wait` for "not now, but after this long" | What a full table does, and that no network may fill it alone |
 | `secrets`: random secrets, their hashes, keys drawn from the server's one secret for each purpose | The secret's file, comparing in constant time |
 | `Settings` | Reading them, and that a wrong one stops the start and is named |
 
+### Web
+
+**Not built yet.** `crates/web` sends files and tiles' documents and keeps the documents compressed. It decides nothing about who may have what.
+
 ### Net
 
-**There**, but for mail, web push and Telegram, which come into the same crate. `crates/net` is the only place that opens a connection to another machine.
+**There**, but for mail, web push and Telegram, which come into the same crate. `crates/net` is the only place that opens a connection to another machine. The tests of all areas reach stand-ins on their own machine instead (`crates/stand-ins`), which no program has.
 
 | Offers | Hides |
 |---|---|
 | `ask`: a request to an address that somebody else chose | That the host is looked up once, that all its addresses must be public, and that the connection goes to one of these |
 | `ask_configured`: a request to an address the operator set, wherever it is | One time for the whole request, bytes counted as they arrive, no redirect |
 | `file`: one file of a gallery or a library | |
-
-In tests, what would be reached outside is a server of `crates/stand-ins` on the same machine. No program has that crate.
 
 ### Storage
 
@@ -255,9 +258,10 @@ As of 24 December 2026, on the branch where the server is moved.
 | storage, views, sites, history, search, servers, events, zip, pictures, clock, disk, sqlite, log, link | **There**, and in use by the old hub | |
 | kit, net | **There**, for the areas to come | `hub/src/` |
 | rules | **Begun** | `rules/`, `hub/src/` |
+| web | **Not built yet** | `hub/src/`, `crates/front` |
 | gallery | **Begun** | `hub/src/` |
 | entry, day, sharing, tiles, chat, workbench, boards, workspaces, channels | **Not built yet** | `hub/src/` |
-| hub, and its trial | **Not built yet** | `hub/src/`, `hub/trial/`, `crates/front` |
+| hub, and its trial | **Not built yet** | `hub/src/`, `hub/trial/` |
 | provisioner | **Not built yet** | `provisioner/` |
 | workspace | **Begun** | `runner/exec/` |
 | runner | **Not built yet** | `runner/src/` |
