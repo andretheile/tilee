@@ -2,6 +2,7 @@
 //!
 //! `src/main.rs` is the program. The program for the tests (`crates/trial`) starts hubs with the same function.
 
+mod archive;
 mod areas;
 mod monitoring;
 mod page;

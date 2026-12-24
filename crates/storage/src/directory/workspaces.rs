@@ -245,6 +245,11 @@ impl Everyone<'_> {
         Ok(Some(Moved { from, to, back }))
     }
 
+    /// Whether the account's board is still to be taken over from the hub by its workspace.
+    pub fn is_handed_over(&self, account: &str) -> Result<bool> {
+        Ok(self.board(account)?.handover.is_some())
+    }
+
     fn board(&self, account: &str) -> Result<Board> {
         let mut column = self.db.prepare_cached("SELECT board_handover FROM users WHERE id = ?")?;
         let column: Option<String> = column.query_one([account], |row| row.get(0)).optional()?.flatten();

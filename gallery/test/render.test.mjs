@@ -134,6 +134,13 @@ describe('renderTolerant', () => {
     assert.deepEqual(twice.problems.map((p) => p.code), ['strings_twice']);
   });
 
+  it('fills a page up to a length, and leaves the places after it as they are', () => {
+    const long = 'x'.repeat(1_500_000);
+    const { html, problems } = renderTolerant(`<p>{{t.a}}</p>\n<p>{{t.a}}</p>\n<p>{{t.a}}{{t.a}}</p>${block({ en: { a: long }, de: { a: long } })}`, 'en');
+    assert.equal(html, `<p>${long}</p>\n<p>${long}</p>\n<p>{{t.a}}{{t.a}}</p>`);
+    assert.deepEqual(problems.map((p) => [p.code, p.line]), [['too_large', 3]]);
+  });
+
   it('refuses a language it does not keep', () => {
     assert.throws(() => renderTolerant('<p></p>', 'fr'), fault('invalid_language'));
   });

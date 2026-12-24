@@ -1,7 +1,7 @@
 // Docker on this computer, called without holding the test's process: the people's lines to their
 // servers (internet.ts) run in it too.
 
-import { run } from '../../support/containers.ts';
+import { run, sleep } from '../../support/containers.ts';
 
 export { sleep, until } from '../../support/containers.ts';
 
@@ -18,3 +18,20 @@ export async function command(program: string, args: string[], options: Options 
 }
 
 export const docker = (args: string[], options?: Options): Promise<string> => command('docker', args, options);
+
+/**
+ * Removes containers with everything in them. On a busy computer the processes of a server that was killed can take
+ * longer to end than Docker waits for them ("is zombie and can not be killed"); it is asked again until they have.
+ */
+export async function removeContainers(containers: string[], timeoutMs = 2 * 60_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      await docker(['rm', '--force', '--volumes', ...containers]);
+      return;
+    } catch (error) {
+      if (!String(error).includes('is zombie and can not be killed') || Date.now() > deadline) throw error;
+      await sleep(1000);
+    }
+  }
+}

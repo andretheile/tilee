@@ -1904,6 +1904,7 @@ dependencies = [
  "tilee-mail",
  "tilee-net",
  "tilee-rules",
+ "tilee-storage",
  "tilee-web",
  "tilee-workspaces",
  "tokio",
