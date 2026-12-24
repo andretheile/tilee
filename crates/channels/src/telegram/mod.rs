@@ -36,6 +36,7 @@ use pairing::Codes;
 pub use pairing::{chat_of, open_until};
 pub use questions::{Answered, Pressed, Question};
 use questions::{Presses, Says};
+pub use topics::Replaced;
 
 /// The rounds.
 const OUTBOX: &str = "telegram";

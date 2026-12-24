@@ -1,5 +1,6 @@
 //! What reaches people by mail, in Telegram and on their devices, at stand-ins for the services in between, and what waits for them.
 
+mod archive;
 mod files;
 mod hub;
 mod notices;

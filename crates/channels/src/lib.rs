@@ -56,6 +56,7 @@ use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 
 use serde::Serialize;
+use tilee_kit::archive::Archive;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Everyone, Kit, Refusal, Round, Routes};
@@ -245,6 +246,13 @@ pub struct Remark {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PhoneGone {
     pub account: Arc<str>,
+}
+
+/// What becomes of an account's chats about tiles in Telegram when an archive replaces them. It looks at them, so it comes
+/// before the area that has these chats.
+#[must_use]
+pub fn archive() -> Archive {
+    Archive::new().with::<telegram::Replaced>()
 }
 
 impl Channels {

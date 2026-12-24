@@ -5,7 +5,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rusqlite::params;
-use tilee_kit::{Answer, Everyone, Time};
+use serde::{Deserialize, Serialize};
+use tilee_kit::archive::{Archived, How};
+use tilee_kit::{Answer, Everyone, Own, Time};
 use tilee_net::{BotFailure, Undone};
 use tilee_rules::Language;
 use tilee_storage::{Result, State};
@@ -199,10 +201,7 @@ impl Telegram {
 
     /// The chat about a tile was removed. What waits to be said in it goes, and its topic is called removed.
     pub fn tile_chat_removed(&self, everyone: &Everyone<'_>, account: &str, about: &TileChat) -> Result<()> {
-        everyone.db().prepare_cached("DELETE FROM telegram_outbox WHERE user_id = ? AND tile = ?")?.execute([account, &about.tile])?;
-        let (Some(topic), Some(chat)) = (about.thread_id, chat_of(everyone, account)?) else { return Ok(()) };
-        let removed = if everyone.language(account)? == Language::De { "entfernt" } else { "removed" };
-        end(everyone, account, chat, topic, Some(&format!("{} ({removed})", about.title)))?;
+        removed(everyone, account, about)?;
         self.soon(everyone, TOPICS);
         Ok(())
     }
@@ -213,6 +212,29 @@ impl Telegram {
         let (bot, topic) = (itself.name.as_ref().filter(|_| itself.topics)?, about.thread_id?);
         Some(format!("https://t.me/{bot}/{topic}"))
     }
+}
+
+/// What an account's archive has of this: nothing, as the topics belong to the person's chat with the bot, which stays where
+/// it is. The chats about tiles that an archive replaces are removed, though.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Replaced {}
+
+impl Archived for Replaced {
+    const FIELDS: &'static [&'static str] = &[];
+
+    fn put_own(&self, own: &Own<'_>, how: &How) -> Answer<()> {
+        let (chats, account) = (own.all::<TileChat>()?, Arc::clone(&how.account));
+        how.then(move |everyone| Ok(chats.iter().try_for_each(|about| removed(everyone, &account, about))?));
+        Ok(())
+    }
+}
+
+fn removed(everyone: &Everyone<'_>, account: &str, about: &TileChat) -> Result<()> {
+    everyone.db().prepare_cached("DELETE FROM telegram_outbox WHERE user_id = ? AND tile = ?")?.execute([account, &about.tile])?;
+    let (Some(topic), Some(chat)) = (about.thread_id, chat_of(everyone, account)?) else { return Ok(()) };
+    let removed = if everyone.language(account)? == Language::De { "entfernt" } else { "removed" };
+    end(everyone, account, chat, topic, Some(&format!("{} ({removed})", about.title)))
 }
 
 fn end(everyone: &Everyone<'_>, account: &str, chat: i64, topic: i64, name: Option<&str>) -> Result<()> {
