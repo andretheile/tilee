@@ -4,7 +4,8 @@ use std::fs;
 use std::path::Path;
 
 use serde_json::Value;
-use tilee_gallery::{Starters, page_problems};
+use tilee_document::page_problems;
+use tilee_gallery::Starters;
 use tilee_rules::Language;
 use tilee_rules::clock::Zone;
 
