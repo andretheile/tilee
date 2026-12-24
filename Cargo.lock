@@ -1341,13 +1341,13 @@ dependencies = [
 name = "tilee-workspace"
 version = "0.1.0"
 dependencies = [
- "aws-lc-rs",
  "base64",
  "nix",
  "rustix",
  "serde",
  "serde_json",
  "tempfile",
+ "tilee-rules",
 ]
 
 [[package]]

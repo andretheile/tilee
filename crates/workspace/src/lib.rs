@@ -16,5 +16,4 @@ pub mod refusal;
 pub mod repo;
 pub mod share;
 pub mod stand_ins;
-pub mod text;
 pub mod upload;

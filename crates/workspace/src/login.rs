@@ -7,9 +7,9 @@
 
 use std::path::Path;
 
-use aws_lc_rs::digest::{SHA256, digest};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use tilee_rules::hash::sha256;
 
 use crate::folder::{Folder, Kind};
 use crate::refusal::{Refusal, Result};
@@ -168,8 +168,8 @@ impl Login {
         Ok(match (self.decide)(&data) {
             Err(state) => state,
             Ok(()) => {
-                let stamp = digest(&SHA256, format!("{}:{}:{}:{}", entry.device(), entry.inode(), entry.written().1, entry.size()).as_bytes());
-                State::SignedIn { stamp: stamp.as_ref()[..8].iter().map(|byte| format!("{byte:02x}")).collect() }
+                let stamp = sha256(format!("{}:{}:{}:{}", entry.device(), entry.inode(), entry.written().1, entry.size()));
+                State::SignedIn { stamp: stamp[..16].to_owned() }
             }
         })
     }

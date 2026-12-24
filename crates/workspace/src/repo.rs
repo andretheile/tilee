@@ -18,11 +18,11 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use rustix::io::Errno;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use tilee_rules::text::is_hidden;
 
 use crate::folder::{Entry, Folder, Kind, MAX_DEPTH, MAX_ENTRIES, OpenFile, Writing};
 use crate::memory::{self, Kept, MEMORY, Notes, Owners, Settled};
 use crate::refusal::{About as _, Refusal, Result};
-use crate::text::shows;
 
 /// The image's repository, in which `memory/` must be the runner's.
 pub const REPO: &str = "/workspace";
@@ -554,7 +554,7 @@ impl Reading {
                 return Ok(false);
             }
             // A name that is no text cannot be shown, and not named either.
-            let Some(name) = name.to_str().filter(|name| name.chars().all(shows)) else {
+            let Some(name) = name.to_str().filter(|name| !name.contains(is_hidden)) else {
                 self.found.more += 1;
                 continue;
             };
