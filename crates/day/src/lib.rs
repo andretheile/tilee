@@ -6,8 +6,10 @@
 //! All of it is on the board that a page gets, to which the day adds its part. Nobody asks this area for anything.
 
 mod finish;
+mod fits;
 mod lines;
 mod placed;
+mod readers;
 mod routes;
 mod said;
 mod viewer;
@@ -18,6 +20,7 @@ use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use tilee_boards::{Board, Boards, Part, Shown, To, View};
+use tilee_channels::Channels;
 use tilee_chat::Chat;
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Topic};
@@ -27,6 +30,7 @@ use tilee_storage::tiles::TodayText;
 use tilee_workbench::RefreshFailed;
 
 use finish::Finished;
+use fits::Fits;
 use placed::Placed;
 
 /// The scripts of a workspace say their tiles' lines at most this often, all of them together. One that runs every few
@@ -42,19 +46,21 @@ struct Inner {
     boards: Boards,
     chat: Chat,
     finished: Finished,
+    fits: Fits,
     /// Lines that scripts said, by account.
     said: Rate<Arc<str>>,
 }
 
 impl Day {
-    /// Adds Today to every board that is shown from now on.
+    /// From now on Today is on every board that is shown, and rules are looked at.
     #[must_use]
-    pub fn new(kit: &Arc<Kit>, boards: &Boards, chat: &Chat) -> Self {
+    pub fn new(kit: &Arc<Kit>, channels: &Channels, boards: &Boards, chat: &Chat) -> Self {
         let day = Self(Arc::new(Inner {
             kit: Arc::clone(kit),
             boards: boards.clone(),
             chat: chat.clone(),
             finished: Finished::default(),
+            fits: Fits::new(kit),
             said: Rate::new(SAID_A_MINUTE, Duration::from_secs(60)).forgetting(),
         }));
         // The boards have their parts, so this one must not have the boards.
@@ -65,11 +71,17 @@ impl Day {
                 Day(day).silences_scripts(failed);
             }
         });
+        fits::begin(&day, channels);
         day
     }
 
+    /// The person chose another time zone, which is kept already: what must fit in the days to come does so by their days.
+    pub fn zone_changed(&self, account: &Arc<str>) {
+        self.rules_move(account);
+    }
+
     pub fn routes(&self) -> Routes {
-        routes::routes(self)
+        routes::routes(self).and(fits::routes(self))
     }
 
     async fn add_to(&self, shown: &mut Shown) -> Answer<()> {
@@ -102,8 +114,14 @@ impl Day {
 
     /// Has the pages of an account ask for Today again, once this change of it is kept.
     fn tell(&self, own: &Own<'_>) {
+        self.tell_of(own, ["now"]);
+    }
+
+    /// Has them ask again for each of these.
+    fn tell_of(&self, own: &Own<'_>, what: impl IntoIterator<Item = &'static str>) {
         let (kit, account) = (Arc::clone(&self.0.kit), Topic::Account(own.id().into()));
-        own.after(move || kit.live.tell(&account, &Event::changed("now")));
+        let events: Vec<_> = what.into_iter().map(Event::changed).collect();
+        own.after(move || events.iter().for_each(|event| kit.live.tell(&account, event)));
     }
 }
 

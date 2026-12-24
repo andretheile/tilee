@@ -41,7 +41,7 @@ use std::time::Duration;
 use tilee_history::History;
 use tilee_kit::limits::Rate;
 use tilee_kit::settings::{Env, HubKind, Wrong};
-use tilee_kit::{Answer, Caller, Deleted, Everyone, Kit, Own, Refusal, Routes};
+use tilee_kit::{Answer, Caller, Deleted, Everyone, Kit, Own, Refusal, Routes, aside};
 use tilee_rules::names::TileName;
 use tilee_workspaces::{MovedToHub, Workspaces};
 
@@ -54,7 +54,7 @@ pub use own::Changed;
 pub use seen::Seen;
 pub use shown::{Fields, Part, Shown, To};
 pub use space::{Notice, Space};
-pub use stored::Stored;
+pub use stored::{Reshared, Stored};
 pub use tilee_views::View;
 
 /// What is not a person at the board writes at most this often into the tiles of an account.
@@ -294,9 +294,4 @@ struct Fault(anyhow::Error);
 
 fn fault(error: anyhow::Error) -> Refusal {
     Refusal::broken(Fault(error))
-}
-
-/// Does what takes long beside the threads that answer.
-async fn aside<T: Send + 'static>(work: impl FnOnce() -> Answer<T> + Send + 'static) -> Answer<T> {
-    tokio::task::spawn_blocking(work).await.unwrap_or_else(|error| Err(Refusal::broken(error)))
 }
