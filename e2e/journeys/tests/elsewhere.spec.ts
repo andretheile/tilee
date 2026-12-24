@@ -6,7 +6,7 @@ import { expect, test } from '../support/journey.ts';
 /** A Tilee whose own machine makes no workspaces. */
 const APART = { compose: ['compose.link.yaml'], env: { PROVISION_MAX_WORKSPACES: '0', SLEEP_AFTER: '1' } };
 
-test('a script runs in a workspace on another machine, which sleeps, wakes and gets over a pulled cable', async ({ journey }) => {
+test('a script runs in a workspace on another machine, which sleeps and wakes', async ({ journey }) => {
   const tilee = await journey.anotherTilee('apart', APART);
   const shed = await tilee.withMachine('shed', { PROVISION_SLEEP: 'on' });
   const mira = await journey.invited('Mira', { at: tilee });
@@ -25,11 +25,20 @@ test('a script runs in a workspace on another machine, which sleeps, wakes and g
   await expect(mira.printed('greeting')).toHaveText('Good morning from Python');
   await mira.changeScript('greeting', 'print("Good morning from", "Python")', 'print("Good evening")');
   await expect(mira.printed('greeting')).toHaveText('Good evening');
+});
 
-  // The cable between the machines is out for a while.
-  await shed.unplug();
+test('the cable between the machines is out for a while', async ({ journey }) => {
+  const tilee = await journey.anotherTilee('cabled', APART);
+  const attic = await tilee.withMachine('attic');
+  const mira = await journey.invited('Mira', { at: tilee });
+  await mira.accept();
+  await mira.passOnAgent();
+  await mira.writeScript('Greeting', 'Python', 'print("Good evening")');
   await expect(mira.printed('greeting')).toHaveText('Good evening');
-  await shed.plugIn();
+
+  await attic.unplug();
+  await expect(mira.printed('greeting')).toHaveText('Good evening');
+  await attic.plugIn();
   // What she asks for now goes into a connection that is dead already, and is answered all the same.
   await mira.changeScript('greeting', 'print("Good evening")', 'print("Back again")');
   await expect(mira.printed('greeting')).toHaveText('Back again');
