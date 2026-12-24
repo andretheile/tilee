@@ -16,10 +16,12 @@ thiserror.workspace = true
 tilee-kit.workspace = true
 tilee-rules.workspace = true
 tilee-storage.workspace = true
-tokio = { workspace = true, features = ["sync", "time"] }
+tokio = { workspace = true, features = ["net", "sync", "time"] }
 
 [dev-dependencies]
 http-body-util.workspace = true
+hyper = { workspace = true, features = ["client", "http1"] }
+hyper-util = { workspace = true, features = ["tokio"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 tower-service = "0.3"

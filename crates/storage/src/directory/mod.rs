@@ -35,6 +35,7 @@ pub use people::{Kind, Known, Named, Profile, WorkspaceMode};
 pub use sharing::{Access, Admission, Visitor, Way};
 pub use sign_in::{Acts, SESSION, SignedIn, TokenOf};
 pub use tables::Tables;
+pub use workspaces::{Back, Moved};
 
 /// What can be asked of what is between the accounts, as JSON: `{"signIn":{"signedIn":{"session":"5f…"}}}`.
 #[derive(Debug, Deserialize)]
