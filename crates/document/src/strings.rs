@@ -10,7 +10,7 @@ use indexmap::IndexSet;
 use serde_json::{Map, Value};
 use tilee_rules::{Language, json, text};
 
-use super::inside_a_script;
+use crate::inside_a_script;
 
 const OPEN: &str = "{{t.";
 const MARK: &str = "/*STRINGS*/";
@@ -18,29 +18,11 @@ const MARK_WITH_OBJECT: &str = "/*STRINGS*/{}";
 /// How a key looks, as it is told to whoever writes a tile.
 const KEY: &str = "/^[a-z][a-zA-Z0-9]*$/";
 
+/// How many characters the strings that are put into one page may have together.
+const FILLED_MOST: usize = 4_000_000;
+
 /// The strings of one language, by their keys.
 type Words = Map<String, Value>;
-
-/// The strings of a page, the same keys in both languages.
-pub(crate) struct Strings(Value);
-
-impl Strings {
-    /// Reads strings from their JSON. `file` is what a fault names.
-    pub fn read(json: &str, file: &str) -> Result<Self, String> {
-        let strings = json::parse(json).map_err(|error| format!("{file} is not valid JSON: {error}"))?;
-        check(&strings, file)?;
-        Ok(Self(strings))
-    }
-
-    /// The page with these strings as its block, one key a line.
-    pub fn put_into(&self, page: &str) -> String {
-        let at = page.rfind("</body>").unwrap_or(page.len());
-        let (before, after) = page.split_at(at);
-        let line = if after.is_empty() && !before.ends_with('\n') { "\n" } else { "" };
-        let strings = inside_a_script(&json::stringify_indented(&self.0));
-        [before, line, "<script type=\"application/json\" data-board-strings>\n", &strings, "\n</script>\n", after].concat()
-    }
-}
 
 /// Something in a page that could not be put into words, and is shown as it stands.
 #[derive(Debug, PartialEq, Eq)]
@@ -62,6 +44,21 @@ pub fn page_problems(page: &str) -> Vec<String> {
         told.extend(in_language(page, language).1.iter().map(Problem::to_string));
     }
     told.into_iter().collect()
+}
+
+/// The page of a starter with the strings of its `strings.json` as its block, one key a line; or what is wrong
+/// with either of the two.
+pub fn with_strings(page: &str, strings: &str) -> Result<String, String> {
+    let strings = json::parse(strings).map_err(|error| format!("strings.json is not valid JSON: {error}"))?;
+    check(&strings, "strings.json")?;
+    let (before, after) = page.split_at(page.rfind("</body>").unwrap_or(page.len()));
+    let line = if after.is_empty() && !before.ends_with('\n') { "\n" } else { "" };
+    let block = inside_a_script(&json::stringify_indented(&strings));
+    let page = [before, line, "<script type=\"application/json\" data-board-strings>\n", &block, "\n</script>\n", after].concat();
+    match page_problems(&page).first() {
+        Some(problem) => Err(format!("index.html: {problem}")),
+        None => Ok(page),
+    }
 }
 
 /// A page in one of the languages: without its strings block, and with its places filled from it. What cannot be
@@ -87,14 +84,25 @@ pub(crate) fn in_language(page: &str, language: Language) -> (String, Vec<Proble
         tell(at, fault);
     }
     let mut edits: Vec<_> = blocks.into_iter().map(|(range, _)| (range, String::new())).collect();
-    for (range, place) in found.places {
-        match place {
-            Place::AllStrings => edits.push((range, inside_a_script(&json::stringify(&Value::Object(words.clone()))))),
-            Place::String(key) => match words.get(key).and_then(Value::as_str) {
-                Some(string) => edits.push((range, escaped(string))),
-                None => tell(range.start, format!("{{{{t.{key}}}}} has no string in {language} in the strings block; it is shown as it is")),
-            },
-        }
+    let mut room = FILLED_MOST;
+    for (range, key) in found.strings {
+        let Some(string) = words.get(key).and_then(Value::as_str) else {
+            tell(range.start, format!("{{{{t.{key}}}}} has no string in {language} in the strings block; it is shown as it is"));
+            continue;
+        };
+        let string = escaped(string);
+        let Some(left) = room.checked_sub(text::units(&string)) else {
+            tell(
+                range.start,
+                format!("the strings of a page may be {FILLED_MOST} characters long together, each counted at every place it stands; from here on they are not put in"),
+            );
+            break;
+        };
+        room = left;
+        edits.push((range, string));
+    }
+    if let Some(range) = found.all_strings {
+        edits.push((range, inside_a_script(&json::stringify(&Value::Object(words)))));
     }
     edits.sort_unstable_by_key(|(range, _)| range.start);
 
@@ -179,17 +187,12 @@ fn escaped(string: &str) -> String {
     out
 }
 
-/// Where a string goes in a page.
-#[derive(Clone, Copy)]
-enum Place<'a> {
-    String(&'a str),
-    AllStrings,
-}
-
 /// The places of a page, and what looks like one and cannot be filled, each with where it is.
 #[derive(Default)]
 struct Places<'a> {
-    places: Vec<(Range<usize>, Place<'a>)>,
+    /// Each for the string with this key.
+    strings: Vec<(Range<usize>, &'a str)>,
+    all_strings: Option<Range<usize>>,
     faults: Vec<(usize, String)>,
 }
 
@@ -207,7 +210,7 @@ impl<'a> Places<'a> {
             } else if let Some(element) = elements.around(at) {
                 found.faults.push((at, format!("{{{{t.{key}}}}} is inside a <{element}>; there, use the strings object ({MARK_WITH_OBJECT})")));
             } else {
-                found.places.push((at..at + OPEN.len() + key.len() + 2, Place::String(key)));
+                found.strings.push((at..at + OPEN.len() + key.len() + 2, key));
             }
         }
         let mut marks = Vec::new();
@@ -221,7 +224,7 @@ impl<'a> Places<'a> {
             }
         }
         if let [first, others @ ..] = marks.as_slice() {
-            found.places.push((*first..first + MARK_WITH_OBJECT.len(), Place::AllStrings));
+            found.all_strings = Some(*first..first + MARK_WITH_OBJECT.len());
             if let Some(second) = others.first() {
                 found.faults.push((*second, format!("{MARK_WITH_OBJECT} may stand once in a page; it is there {} times", marks.len())));
             }
@@ -373,26 +376,38 @@ mod tests {
     fn strings_that_are_not_right_say_what_is_wrong() {
         let good = json!({ "a": "A" });
         for (strings, fault) in [
-            (json!([]), "s.json must be an object with \"en\" and \"de\""),
-            (json!({ "en": good, "de": good, "fr": good }), "s.json has a language \"fr\"; only en and de are kept"),
-            (json!({ "en": good }), "s.json has no object for \"de\""),
-            (json!({ "en": { "Bad-key": "x" }, "de": good }), "s.json: \"Bad-key\" (en) is not a key: keys match /^[a-z][a-zA-Z0-9]*$/"),
-            (json!({ "en": { "a": 3 }, "de": good }), "s.json: \"a\" (en) must be a string"),
-            (json!({ "en": good, "de": { "a": "say {{t.b}}" } }), "s.json: \"a\" (de) contains \"{{t.\" or \"/*STRINGS*/\", which rendering would leave in the page"),
-            (json!({ "en": good, "de": { "a": "A", "c": "C" } }), "s.json: \"c\" has a string in de but none in en"),
+            (json!([]), "strings.json must be an object with \"en\" and \"de\""),
+            (json!({ "en": good, "de": good, "fr": good }), "strings.json has a language \"fr\"; only en and de are kept"),
+            (json!({ "en": good }), "strings.json has no object for \"de\""),
+            (json!({ "en": { "Bad-key": "x" }, "de": good }), "strings.json: \"Bad-key\" (en) is not a key: keys match /^[a-z][a-zA-Z0-9]*$/"),
+            (json!({ "en": { "a": 3 }, "de": good }), "strings.json: \"a\" (en) must be a string"),
+            (json!({ "en": good, "de": { "a": "say {{t.b}}" } }), "strings.json: \"a\" (de) contains \"{{t.\" or \"/*STRINGS*/\", which rendering would leave in the page"),
+            (json!({ "en": good, "de": { "a": "A", "c": "C" } }), "strings.json: \"c\" has a string in de but none in en"),
         ] {
-            assert_eq!(Strings::read(&strings.to_string(), "s.json").err().as_deref(), Some(fault));
+            assert_eq!(with_strings("", &strings.to_string()).err().as_deref(), Some(fault));
         }
     }
 
     #[test]
     fn strings_go_into_a_page_before_its_end() {
-        let strings = Strings::read(r#"{"en":{"a":"</script>"},"de":{"a":"Ä"}}"#, "strings.json").unwrap();
+        let with = |page: &str| with_strings(page, r#"{"en":{"a":"</script>"},"de":{"a":"Ä"}}"#).unwrap();
         let block =
             "<script type=\"application/json\" data-board-strings>\n{\n  \"en\": {\n    \"a\": \"\\u003c/script\\u003e\"\n  },\n  \"de\": {\n    \"a\": \"Ä\"\n  }\n}\n</script>\n";
-        assert_eq!(strings.put_into("<body><p>{{t.a}}</p></body>"), format!("<body><p>{{{{t.a}}}}</p>{block}</body>"));
-        assert_eq!(strings.put_into("<p>{{t.a}}</p>"), format!("<p>{{{{t.a}}}}</p>\n{block}"));
-        assert_eq!(in_language(&strings.put_into("<p>{{t.a}}</p>\n"), De), ("<p>Ä</p>\n\n".to_owned(), vec![]));
+        assert_eq!(with("<body><p>{{t.a}}</p></body>"), format!("<body><p>{{{{t.a}}}}</p>{block}</body>"));
+        assert_eq!(with("<p>{{t.a}}</p>"), format!("<p>{{{{t.a}}}}</p>\n{block}"));
+        assert_eq!(in_language(&with("<p>{{t.a}}</p>\n"), De), ("<p>Ä</p>\n\n".to_owned(), vec![]));
+    }
+
+    #[test]
+    fn a_page_is_filled_up_to_a_length() {
+        let long = "x".repeat(1_500_000);
+        let strings = block(&json!({ "en": { "a": long, "b": "B" }, "de": { "a": long, "b": "B" } }));
+        let (page, problems) = in_language(&format!("<p>{{{{t.a}}}}</p>\n<p>{{{{t.a}}}}</p>\n<p>{{{{t.a}}}}{{{{t.b}}}}</p>{strings}"), En);
+        assert!(page == format!("<p>{long}</p>\n<p>{long}</p>\n<p>{{{{t.a}}}}{{{{t.b}}}}</p>"));
+        assert_eq!(
+            problems.iter().map(Problem::to_string).collect::<Vec<_>>(),
+            ["line 3: the strings of a page may be 4000000 characters long together, each counted at every place it stands; from here on they are not put in"]
+        );
     }
 
     #[test]
@@ -402,6 +417,7 @@ mod tests {
             "{{t.".repeat(250_000),
             "<script>/*STRINGS*/".repeat(50_000),
             "<script data-board-strings>".repeat(40_000),
+            "<script data-board-strings".repeat(40_000),
             "<style>{{t.a}}</style>".repeat(45_000),
         ] {
             let started = Instant::now();

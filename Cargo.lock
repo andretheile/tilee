@@ -1737,6 +1737,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-document"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "indexmap",
+ "regex",
+ "serde",
+ "serde_json",
+ "tilee-rules",
+]
+
+[[package]]
 name = "tilee-entry"
 version = "0.1.0"
 dependencies = [
@@ -1802,14 +1814,14 @@ dependencies = [
 name = "tilee-gallery"
 version = "0.1.0"
 dependencies = [
- "aws-lc-rs",
+ "aho-corasick",
  "indexmap",
  "jiff",
  "regex",
  "serde",
  "serde_json",
  "tempfile",
- "thiserror",
+ "tilee-document",
  "tilee-rules",
 ]
 
