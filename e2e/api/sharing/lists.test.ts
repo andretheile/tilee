@@ -69,6 +69,10 @@ describe('lists', () => {
     expect(code(await sharing.tryAdd('alice', list, 'nobody'))).toEqual([404, 'unknown_user']);
     expect((await sharing.tryAdd('alice', list, 'alice')).status).toBe(400);
     expect((await listsOf('alice')).owned[0]?.members).toEqual([{ handle: 'bob', name: 'Bob Example' }]);
+    // However the handle is written, it takes somebody off as it put them on.
+    expect((await sharing.tryAdd('alice', list, '@Carol')).status).toBe(200);
+    expect((await sharing.tryTakeOff('alice', list, '@BOB')).status).toBe(200);
+    expect((await listsOf('alice')).owned[0]?.members).toEqual([{ handle: 'carol', name: 'Carol Example' }]);
   });
 
   it('show their people and their name to the owner only; who is on one sees whose it is and what it shows them', async () => {

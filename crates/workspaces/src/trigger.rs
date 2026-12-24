@@ -6,8 +6,8 @@ use axum::http::StatusCode;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use tilee_kit::Refusal;
 use tilee_kit::live::Event;
+use tilee_kit::{Going, Refusal, Work};
 use tilee_rules::names::TileName;
 use tilee_rules::said::{Said, Sentence};
 use tilee_rules::{say, text};
@@ -102,16 +102,28 @@ impl Trigger {
 }
 
 /// Something that was asked of a runner. How it went is heard by the pages also when nobody waits for it here.
-#[derive(Debug)]
 pub struct Asked {
     pub id: String,
-    pub(crate) outcome: oneshot::Receiver<Outcome>,
+    /// What follows from it goes on from the moment when it was said.
+    pub(crate) outcome: oneshot::Receiver<(Outcome, Going)>,
+    pub(crate) work: Work,
 }
 
 impl Asked {
     /// Waits until the runner says how it went, or did not in time.
     pub async fn outcome(self) -> Outcome {
-        self.outcome.await.unwrap_or_else(|_| Outcome::without(Sentence::plain("The hub is shutting down.")))
+        self.outcome.await.map_or_else(|_| Outcome::without(Sentence::plain("The hub is shutting down.")), |(outcome, _)| outcome)
+    }
+
+    /// Does something once the runner said how it went, or did not in time. The wait until then is not something that goes
+    /// on ([`Work::settled`]).
+    pub fn then<F: Future<Output = ()> + Send>(self, what: impl FnOnce(Outcome) -> F + Send + 'static) {
+        let Self { outcome, work, .. } = self;
+        work.stay(async move {
+            if let Ok((outcome, _going)) = outcome.await {
+                what(outcome).await;
+            }
+        });
     }
 }
 

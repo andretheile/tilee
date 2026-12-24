@@ -10,6 +10,7 @@ publish.workspace = true
 aws-lc-rs.workspace = true
 indexmap.workspace = true
 rusqlite.workspace = true
+rustix = { workspace = true, features = ["process"] }
 serde.workspace = true
 serde_json = { workspace = true, features = ["preserve_order"] }
 thiserror.workspace = true

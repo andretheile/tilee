@@ -110,7 +110,7 @@ impl Choice {
 }
 
 impl Setting {
-    fn read(agent: Agent, kind: Kind, sent: &Value) -> Answer<Self> {
+    pub(super) fn read(agent: Agent, kind: Kind, sent: &Value) -> Answer<Self> {
         let kind = kind.as_str();
         if !sent.is_null() && !sent.is_object() {
             return Err(Refusal::invalid("invalid_model", format!(r#"{kind} is {{ "model", "effort" }} or null"#)));

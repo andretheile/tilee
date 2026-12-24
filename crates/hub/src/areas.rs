@@ -55,8 +55,8 @@ impl Areas {
         read_boards(kit, &boards, &scripts);
         let of_boards = boards.clone();
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
-        let workbench = Workbench::new(kit, &workspaces, &boards);
-        let chat = Chat::new(kit, &workspaces, &boards, &channels);
+        let workbench = Arc::new(Workbench::new(kit, &workspaces, &boards));
+        let chat = Chat::new(kit, &workspaces, &boards, &channels, &workbench);
         let tiles = Tiles::new(kit, &boards, &scripts);
         // Before the sharing, which looks up on a board what an entry of Today names of others.
         let day = Day::new(kit, &channels, &boards, &workspaces, &chat);
@@ -87,7 +87,7 @@ pub(crate) fn commands(net: &Net) -> Commands {
 
 /// What the areas have in an account's archive.
 pub(crate) fn archive() -> Archive {
-    tilee_channels::archive().and(tilee_boards::archive()).and(tilee_day::archive())
+    tilee_channels::archive().and(tilee_boards::archive()).and(tilee_chat::archive()).and(tilee_day::archive())
 }
 
 /// What a tile of an account is called on its board, or the board itself when somebody gave it a title.

@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use std::str::FromStr;
 
 use anyhow::{Context, Result, bail};
-use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+use tilee_disk::allow_many_files;
 use tilee_link::code::{Code, check_address, check_token};
 use tilee_link::gate::{Gate, GateSettings};
 use tilee_link::keys::SecretKey;
@@ -65,14 +65,6 @@ fn from_stdin() -> Result<String> {
 
 fn membership() -> Result<Membership> {
     MachineState::new(state()).membership()?.context("this machine belongs to no hub yet: scripts/join-hub")
-}
-
-/// Every connection of a workspace takes two open files here, and Docker starts a container with a limit
-/// of 1024 on some machines. A program may raise its own as far as the machine's administrator allows.
-fn allow_many_files() {
-    let limit = getrlimit(Resource::Nofile);
-    // Refused, the program works on with what it has, and says so when that runs out.
-    let _ = setrlimit(Resource::Nofile, Rlimit { current: limit.maximum, maximum: limit.maximum });
 }
 
 /// Ends when Docker asks the container to stop. The connections it carried end with it, and whoever held
