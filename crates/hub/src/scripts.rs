@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
-use tilee_boards::{Board, Boards, Part, Shown, View};
+use tilee_boards::{Board, Boards, Part, Shown, Stored, View};
 use tilee_kit::{Answer, Kit};
 use tilee_rules::names::TileName;
 use tilee_rules::snapshot::{Path, TileFile};
@@ -29,16 +29,23 @@ impl Part for SaysMissing {
     }
 }
 
-/// Reads the boards of which nobody ever said what they name, one after the other.
-pub(crate) fn read_the_unread(kit: &Arc<Kit>, boards: &Boards, scripts: &Scripts) {
+/// Reads what a board names as soon as it is stored, so that it is there when somebody looks, and what those name of which
+/// nobody ever said it. One after the other: of two that are stored in one view, the later one counts.
+pub(crate) fn read_boards(kit: &Arc<Kit>, boards: &Boards, scripts: &Scripts) {
     let (tells, mut hears) = unbounded_channel();
+    let (tells_stored, work) = (tells.clone(), kit.work.clone());
+    kit.on(move |stored: &Stored| _ = tells_stored.send((Arc::clone(&stored.account), vec![(stored.view, Some(Arc::clone(&stored.now)))], work.going())));
     let work = kit.work.clone();
-    kit.on(move |Unread { account }| _ = tells.send((Arc::clone(account), work.going())));
+    kit.on(move |Unread { account }| _ = tells.send((Arc::clone(account), View::BOTH.map(|view| (view, None)).into(), work.going())));
+
     let (boards, scripts, log) = (boards.clone(), scripts.clone(), kit.log.clone());
     kit.work.stay(async move {
-        while let Some((account, _going)) = hears.recv().await {
-            for view in View::BOTH {
-                let read = async { scripts.board(&account, view, pages(&*boards.board(&account, view).await?)).await };
+        while let Some((account, views, _going)) = hears.recv().await {
+            for (view, now) in views {
+                let read = async {
+                    let board = if let Some(now) = now { now } else { boards.board(&account, view).await? };
+                    scripts.board(&account, view, pages(&board)).await
+                };
                 if let Err(error) = read.await {
                     log.warn("library.unread", &[("account", &format_args!("@{account}")), ("error", &error)]);
                 }

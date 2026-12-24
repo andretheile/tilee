@@ -1,10 +1,9 @@
 //! What the package of a project says of itself in its contract, the `contract.toml` in its wheel: which values a person
 //! may set for it, and which of its commands the person's assistant may run.
 //!
-//! The words are a stranger's. The workspace's helper reads the file as the project's user and hands on its parts as
-//! plain values, the runner reads them into a [`Contract`], and the hub reads what a runner sends in the same way,
-//! because a runner may be a stranger's software too. What breaks a rule is not in a contract, only the reason is, and
-//! that quotes nothing that could hide in a text.
+//! The words are a stranger's. The project's own user reads the file into a [`Contract`], and whoever takes one from
+//! them, the runner and then the hub, reads it by the same rules again: a runner may be a stranger's software too.
+//! What breaks a rule is not in a contract, only the reason is, and that quotes nothing that could hide in a text.
 
 mod commands;
 mod settings;
@@ -42,35 +41,27 @@ pub enum Contract {
 pub type Section<T> = Result<Option<T>, String>;
 
 impl Contract {
-    /// Reads what the workspace's helper found (`contract` of its answer), with the main package's own programs. For
-    /// whoever builds with the package it also says what was left out of the settings, and why.
-    pub fn read(found: &Value, scripts: &[String]) -> (Self, Vec<String>) {
-        if found.get("found") != Some(&Value::Bool(true)) {
-            return (Self::Missing, Vec::new());
-        }
-        let Some(Value::Object(sections)) = found.get("sections") else {
-            let why = found.get("problem").and_then(Value::as_str).filter(|why| !why.is_empty());
-            return (Self::Unreadable(sentence(why.unwrap_or("the contract could not be read"))), Vec::new());
-        };
-        let section = |name: &str| sections.get(name).filter(|section| !section.is_null());
-        let table = |name: &str| section(name).and_then(Value::as_object).into_iter().flatten();
-
+    /// Reads a `contract.toml`, its values as JSON has them, beside the main package's own programs. For whoever builds
+    /// with the package it also says what was left out of the settings, and why.
+    pub fn read(document: &Value, scripts: &[String]) -> (Self, Vec<String>) {
+        let at = |table: &str, field: &str| document.get(table)?.get(field).filter(|value| !value.is_null());
+        // The contract's other variables, of which no setting may have the name, each with its place.
         let mut others = HashMap::new();
-        for (place, names) in table("names") {
-            for name in strings(names) {
-                others.entry(name).or_insert_with(|| place.clone());
+        for (table, field) in [("secrets", "env"), ("database", "env"), ("database", "schema_env"), ("disk", "token_dir_env"), ("disk", "data_dir_env")] {
+            for name in at(table, field).map(strings).unwrap_or_default() {
+                others.entry(name).or_insert_with(|| format!("[{table}].{field}"));
             }
         }
-        let (settings, notes) = match section("settings").map(|settings| Settings::read(settings, &others)).transpose() {
+        let (settings, notes) = match document.get("settings").map(|settings| Settings::read(settings, &others)).transpose() {
             Ok(Some((settings, notes))) => (Ok(Some(settings)), notes),
             Ok(None) => (Ok(None), Vec::new()),
             Err(why) => (Err(sentence(&why)), Vec::new()),
         };
-        let commands = section("assistant").map(|assistant| {
-            let forbidden = table("forbidden").filter(|(_, command)| command.is_array()).map(|(place, command)| (place.clone(), strings(command)));
-            let rest =
-                Rest { scripts: scripts.to_vec(), tables: section("tables").filter(|tables| tables.is_array()).map(strings).unwrap_or_default(), forbidden: forbidden.collect() };
-            Commands::read(assistant, section("exit_codes"), rest)
+        let commands = document.get("assistant").map(|assistant| {
+            let list = |table, field| at(table, field).filter(|value| value.is_array()).map(strings);
+            let forbidden = [("database", "migrate"), ("commands", "login_start"), ("commands", "login_code"), ("commands", "sync_once"), ("commands", "backfill")];
+            let forbidden = forbidden.into_iter().filter_map(|(table, field)| Some((format!("[{table}].{field}"), list(table, field)?))).collect();
+            Commands::read(assistant, at("commands", "exit_codes"), Rest { scripts: scripts.to_vec(), tables: list("database", "tables").unwrap_or_default(), forbidden })
         });
         (Self::Read { settings, commands: commands.transpose().map_err(|why| sentence(&why)) }, notes)
     }

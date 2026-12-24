@@ -80,13 +80,20 @@ pub async fn session(State(trial): State<Arc<Trial>>, Path(id): Path<u64>, Json(
     Ok(Json(json!({ "session": session.await?? })))
 }
 
-/// Moves an account's workspace, as the ways of the page do in the end.
+/// Moves an account's workspace, as the ways of the page do in the end. On the hub it has a board from the first moment.
 pub async fn workspace(State(trial): State<Arc<Trial>>, Path(id): Path<u64>, Json(Moves { handle, to }): Json<Moves>) -> Told {
     let (hub, _) = trial.hub(id)?;
     let moved = hub.kit().change_all(move |everyone| {
-        Ok(known(everyone, &handle).and_then(|account| asked::<Value>(everyone, &json!({ "workspaces": { "move": { "account": account.id, "to": to } } })).map_err(Refused::from)))
+        let moved = known(everyone, &handle).and_then(|account| {
+            asked::<Value>(everyone, &json!({ "workspaces": { "move": { "account": account.id, "to": to } } }))?;
+            Ok(account.id)
+        });
+        Ok(moved)
     });
-    moved.await??;
+    let account = moved.await??;
+    if to == WorkspaceMode::Hub {
+        hub.boards().begin(&account).await;
+    }
     Ok(Json(json!({})))
 }
 

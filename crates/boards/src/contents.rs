@@ -43,6 +43,10 @@ impl Data {
     pub fn value(&self) -> &Value {
         &self.value
     }
+
+    pub(crate) fn json(&self) -> &str {
+        self.json.get()
+    }
 }
 
 impl Serialize for Data {
@@ -113,6 +117,11 @@ impl Writer {
     #[must_use]
     pub fn looking(self) -> Self {
         Self { looked: true, ..self }
+    }
+
+    /// Who writes, when the tile is not theirs.
+    pub(crate) fn somebody_else(&self, tile: &TileId) -> Option<Arc<str>> {
+        self.account().filter(|account| **account != tile.owner).cloned()
     }
 
     /// Whose own tiles they may change without being asked twice.
@@ -229,14 +238,20 @@ pub type Rest = Option<Box<dyn FnOnce(&Own<'_>) -> Answer<()> + Send>>;
 
 pub(crate) type Judge = Arc<dyn Fn(&Attempt, &Everyone<'_>) -> Answer<Rest> + Send + Sync>;
 
-/// How something is written, besides what.
-#[derive(Clone, Copy)]
-pub(crate) struct How {
+/// What is to be stored, as it is found out in the step that stores it.
+pub(crate) struct New {
+    pub data: Data,
     pub base: Base,
     /// It is a change of its own, never joined with the one before it.
     pub alone: bool,
     /// Earlier contents are put back: when they had been stored, and the form that they have.
     pub back: Option<(Time, Option<i64>)>,
+}
+
+impl New {
+    fn of(data: Data, base: Base) -> Self {
+        Self { data, base, alone: false, back: None }
+    }
 }
 
 /// Why nothing was written, though they may.
@@ -247,12 +262,12 @@ pub(crate) enum Stays<N> {
 }
 
 /// What was found out where everybody's rights are, for the step that writes.
-struct Right {
+pub(crate) struct Right {
     named: Named,
     person: Option<Arc<str>>,
     /// The owner's name, for somebody else who writes.
     owner: Option<String>,
-    rest: Vec<Rest>,
+    pub rest: Vec<Rest>,
 }
 
 const NOBODY: Named = Named { kept: None, told: None };
@@ -306,14 +321,16 @@ impl Boards {
     ///
     /// What was there before is kept, so that it can be put back. The owner's pages are told, and [`Written`] is news.
     pub async fn write(&self, writer: &Writer, tile: &TileId, base: Base, data: Data) -> Answer<Arc<Written>> {
-        self.write_so(writer, tile, How { base, alone: false, back: None }, data).await
+        self.write_new(writer, tile, move |_, _| Ok(New::of(data, base))).await
     }
 
-    pub(crate) async fn write_so(&self, writer: &Writer, tile: &TileId, how: How, data: Data) -> Answer<Arc<Written>> {
-        let current = match self.store(writer, tile, how, move |_| Ok::<_, std::convert::Infallible>((data, ()))).await? {
+    /// The same for what is found out in the owner's records: `makes` is given the form of the contents that the tile reads
+    /// now, where that is known.
+    pub(crate) async fn write_new(&self, writer: &Writer, tile: &TileId, makes: impl FnOnce(&Own<'_>, Option<i64>) -> Answer<New> + Send + 'static) -> Answer<Arc<Written>> {
+        let current = match self.store(writer, tile, move |own, form| Ok((makes(own, form)?, ()))).await? {
             Ok((written, ())) => return Ok(written),
             Err(Stays::Changed(current)) => current,
-            Err(Stays::Not(never)) => match never {},
+            Err(Stays::Not(refusal)) => return Err(refusal),
         };
         let named = !matches!(writer.who, Who::Push(_));
         let tile = tile.clone();
@@ -340,13 +357,12 @@ impl Boards {
         tile: &TileId,
         change: impl FnOnce(&mut Value) -> Result<T, NotMade> + Send + 'static,
     ) -> Result<(Time, T), NotChanged> {
-        let how = How { base: Base::Any, alone: false, back: None };
         let name = tile.name.clone();
-        let stored = self.store(writer, tile, how, move |own| {
+        let stored = self.store(writer, tile, move |own, _| {
             let held = own.contents(&name).map_err(Refusal::from)?.ok_or(NotChanged::Item(NotMade::Gone))?;
             let mut value = json::parse(&held.json).map_err(Refusal::from)?;
             let given = change(&mut value).map_err(NotChanged::Item)?;
-            Ok((Data::of(value)?, given))
+            Ok((New::of(Data::of(value)?, Base::Any), given))
         });
         match stored.await? {
             Ok((written, given)) => Ok((written.updated_at, given)),
@@ -360,32 +376,9 @@ impl Boards {
         &self,
         writer: &Writer,
         tile: &TileId,
-        how: How,
-        makes: impl FnOnce(&Own<'_>) -> Result<(Data, T), N> + Send + 'static,
+        makes: impl FnOnce(&Own<'_>, Option<i64>) -> Result<(New, T), N> + Send + 'static,
     ) -> Answer<Result<(Arc<Written>, T), Stays<N>>> {
-        let is_own = writer.account().is_some_and(|account| *account == tile.owner);
-        let published = self.board(&tile.owner, View::Published).await?;
-        let draft = if is_own { Some(self.own_board_with(tile, &published).await?) } else { None };
-        // As the tile's page has it for the one who writes.
-        let data_version = match how.back {
-            Some((_, version)) => version,
-            None => [draft.as_ref(), Some(&published)].into_iter().flatten().find_map(|board| Some(board.tiles.get(&tile.name)?.manifest.data_version.into())),
-        };
-        let new = NewContents {
-            tile: tile.name.to_string(),
-            kind: writer.kind(),
-            person: None,
-            by: None,
-            run: writer.run().map(|run| run.to_string()),
-            data_version,
-            put_back: how.back.map(|(stored_at, _)| stored_at),
-            alone: how.alone,
-            base: match how.base {
-                Base::Any => None,
-                Base::Nothing => Some(None),
-                Base::From(at) => Some(Some(at.to_string())),
-            },
-        };
+        let (published, form) = self.before(writer, tile).await?;
         let may = {
             let (boards, writer, tile) = (self.clone(), writer.clone(), tile.clone());
             move |everyone: &Everyone<'_>| boards.right(everyone, &writer, &tile, published)
@@ -394,12 +387,26 @@ impl Boards {
         let owner = Arc::clone(&tile.owner);
         let write = self.0.kit.change_if(&owner, may, move |own, right: Right| {
             right.rest.into_iter().flatten().try_for_each(|rest| rest(own))?;
-            let (data, given) = match makes(own) {
+            let (New { data, base, alone, back }, given) = match makes(own, form) {
                 Ok(made) => made,
                 Err(why) => return Ok(Err(Stays::Not(why))),
             };
-            let new = NewContents { person: right.person.as_deref().map(str::to_owned), by: right.named.kept.clone(), ..new };
-            let (updated_at, replaced, changes) = match own.write_contents(&new, data.json.get())? {
+            let new = NewContents {
+                tile: tile.name.to_string(),
+                kind: writer.kind(),
+                person: right.person.as_deref().map(str::to_owned),
+                by: right.named.kept.clone(),
+                run: writer.run().map(|run| run.to_string()),
+                data_version: back.map_or(form, |(_, form)| form),
+                put_back: back.map(|(stored_at, _)| stored_at),
+                alone,
+                base: match base {
+                    Base::Any => None,
+                    Base::Nothing => Some(None),
+                    Base::From(at) => Some(Some(at.to_string())),
+                },
+            };
+            let (updated_at, replaced, changes) = match own.write_contents(&new, data.json())? {
                 Stored::Done { updated_at, replaced, changed } => (updated_at, replaced, changed),
                 Stored::Changed(current) => return Ok(Err(Stays::Changed(current))),
                 Stored::Full { limit } => return Err(full(&writer, right.owner, limit)),
@@ -416,6 +423,15 @@ impl Boards {
         write.await
     }
 
+    /// What has to be known of the boards before the step that asks for the right and writes: what the owner published, and
+    /// the form of the contents that the tile reads, as its page has it for the one who writes.
+    pub(crate) async fn before(&self, writer: &Writer, tile: &TileId) -> Answer<(Arc<Board>, Option<i64>)> {
+        let published = self.board(&tile.owner, View::Published).await?;
+        let draft = if writer.somebody_else(tile).is_none() && writer.account().is_some() { Some(self.own_board_with(tile, &published).await?) } else { None };
+        let form = [draft.as_ref(), Some(&published)].into_iter().flatten().find_map(|board| Some(board.tiles.get(&tile.name)?.manifest.data_version.into()));
+        Ok((published, form))
+    }
+
     /// The draft of an account in which the tile is, or what is wrong with writing it at all.
     async fn own_board_with(&self, tile: &TileId, published: &Board) -> Answer<Arc<Board>> {
         let draft = self.board(&tile.owner, View::Draft).await?;
@@ -430,7 +446,7 @@ impl Boards {
     }
 
     /// Whether they may write the tile now, and as whom.
-    fn right(&self, everyone: &Everyone<'_>, writer: &Writer, tile: &TileId, published: Arc<Board>) -> Answer<Right> {
+    pub(crate) fn right(&self, everyone: &Everyone<'_>, writer: &Writer, tile: &TileId, published: Arc<Board>) -> Answer<Right> {
         let published = self.here(&tile.owner, View::Published).unwrap_or(published);
         let nobody = Right { named: NOBODY, person: None, owner: None, rest: Vec::new() };
         let (account, is_person) = match &writer.who {
@@ -483,7 +499,7 @@ pub(crate) fn unknown_tile(name: &str) -> Refusal {
 }
 
 /// One answer for every reason: not shared, no such account or tile, not published.
-fn not_shared() -> Refusal {
+pub(crate) fn not_shared() -> Refusal {
     Refusal::missing("not_found", "this widget is not shared with you")
 }
 
