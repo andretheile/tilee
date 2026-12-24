@@ -32,6 +32,8 @@ pub struct Board {
     files: Option<BTreeMap<Path, String>>,
     /// The tiles that have a folder, whether they can be shown or not.
     folders: BTreeSet<TileName>,
+    /// The pages of those that cannot be shown.
+    loose_pages: BTreeMap<TileName, Arc<Page>>,
     playbooks: BTreeMap<TileName, Arc<Page>>,
     /// It counts toward what the boards in memory may take, for as long as somebody has it.
     _weight: Weight,
@@ -91,6 +93,7 @@ impl Board {
             problems,
             files: None,
             folders: BTreeSet::new(),
+            loose_pages: BTreeMap::new(),
             playbooks: BTreeMap::new(),
             _weight: weigh(0),
         }
@@ -115,17 +118,29 @@ impl Board {
         let described = files.texts.iter().filter(|(path, _)| !matches!(path, Path::Tile(_, TileFile::Page) | Path::Playbook(_))).map(|(_, file)| file.text().len()).sum::<usize>();
         let problems = problems.list().into_iter().chain(files.problems).collect();
         let hashes = files.texts.iter().map(|(path, file)| (path.clone(), file.sha256().to_owned())).collect();
-        let playbooks = files.texts.into_iter().filter_map(|(path, text)| match path {
-            Path::Playbook(tile) if text.text().len() <= playbook::MAX_BYTES && files.folders.contains(&tile) => Some((tile, text)),
-            _ => None,
-        });
-        Self { layout, theme, tiles, problems, files: Some(hashes), playbooks: playbooks.collect(), folders: files.folders, _weight: weigh(described) }
+        let (mut loose_pages, mut playbooks) = (BTreeMap::new(), BTreeMap::new());
+        for (path, text) in files.texts {
+            match path {
+                Path::Tile(tile, TileFile::Page) if !tiles.contains_key(&tile) => _ = loose_pages.insert(tile, text),
+                Path::Playbook(tile) if text.text().len() <= playbook::MAX_BYTES && files.folders.contains(&tile) => _ = playbooks.insert(tile, text),
+                _ => {}
+            }
+        }
+        Self { layout, theme, tiles, problems, files: Some(hashes), folders: files.folders, loose_pages, playbooks, _weight: weigh(described) }
     }
 
     /// Whether the tile has a folder on the board. What it holds is kept for as long as that is so.
     #[must_use]
     pub fn has(&self, tile: &str) -> bool {
         self.folders.contains(tile)
+    }
+
+    /// The page that a tile's frame shows, with its revision. Whoever makes a tile sees its page also while its description
+    /// is wrong, and the tile is not on the board.
+    #[must_use]
+    pub fn page(&self, tile: &TileName) -> Option<(&str, &str)> {
+        let page = self.tiles.get(tile).map_or_else(|| self.loose_pages.get(tile), |tile| tile.page.as_ref())?;
+        Some((page.text(), revision(page.sha256())))
     }
 
     /// What the assistant follows for a tile. Only a draft has any.
@@ -196,7 +211,7 @@ impl Tile {
         let (shows, page_ignored) = match manifest.kind {
             Kind::Widget => {
                 let page = own_page(files, &page, problems)?;
-                return Some(Self { manifest, revision: revision(page.sha256()), page: Some(Arc::clone(page)) });
+                return Some(Self { manifest, revision: revision(page.sha256()).to_owned(), page: Some(Arc::clone(page)) });
             }
             Kind::Embed => (format!("embed\n{}", manifest.embed.as_ref()?.url), say!("problem.embed_html")),
             Kind::Site => {
@@ -209,7 +224,7 @@ impl Tile {
         if files.texts.contains_key(&page) {
             problems.warning(&page.to_string(), page_ignored, "");
         }
-        Some(Self { manifest, revision: revision(&sha256(shows.as_bytes())), page: None })
+        Some(Self { manifest, revision: revision(&sha256(shows.as_bytes())).to_owned(), page: None })
     }
 }
 
@@ -250,6 +265,6 @@ fn described(tile: &str) -> String {
     format!("widgets/{tile}/widget.json")
 }
 
-fn revision(sha256: &str) -> String {
-    sha256[..12].to_owned()
+fn revision(sha256: &str) -> &str {
+    &sha256[..12]
 }
