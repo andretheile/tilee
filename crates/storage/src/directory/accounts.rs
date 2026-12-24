@@ -222,6 +222,13 @@ impl Everyone<'_> {
         Ok(self.db.prepare_cached("UPDATE users SET timezone = ?2 WHERE id = ?1 AND timezone IS NOT ?2")?.execute([account, timezone])? > 0)
     }
 
+    /// Puts these in the place of what the account chose, or of nothing.
+    pub fn restore_choices(&self, account: &str, language: Option<Language>, timezone: Option<&str>) -> Result<()> {
+        let mut choices = self.db.prepare_cached("UPDATE users SET language = ?2, timezone = ?3 WHERE id = ?1")?;
+        choices.execute(params![account, language.map(Language::as_str), timezone])?;
+        Ok(())
+    }
+
     /// False where the account is no person's.
     fn accept_terms(&self, person: &str, terms: &str) -> Result<bool> {
         let mut accept = self.db.prepare_cached("UPDATE users SET terms_hash = ?, terms_accepted_at = ? WHERE id = ? AND kind = 'person'")?;

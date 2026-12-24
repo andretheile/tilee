@@ -1914,6 +1914,7 @@ dependencies = [
  "tilee-net",
  "tilee-rules",
  "tilee-scripts",
+ "tilee-storage",
  "tilee-web",
  "tilee-workspaces",
  "tokio",
