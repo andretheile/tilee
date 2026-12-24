@@ -3,6 +3,7 @@
 use rusqlite::{OptionalExtension as _, Params, Row};
 use serde::Serialize;
 
+use crate::accounts::Account;
 use crate::keys::Random;
 use crate::name::ServerName;
 use crate::words::{Person, Titles, Why};
@@ -31,7 +32,7 @@ pub struct Given {
 }
 
 pub(crate) struct NewShare {
-    pub owner: Person,
+    pub owner: Account,
     pub widget: String,
     pub titles: Titles,
     pub handle: String,
@@ -118,7 +119,7 @@ impl Servers {
     // --- what the other server says ---------------------------------------------------------------
 
     /// The other person took the tile. Only the one it was offered to can, and what they are here from
-    /// now on is their account's id, not their handle.
+    /// now on is the id that their server gave them, not their handle.
     pub(crate) fn taken(&mut self, from: &ServerName, share: &Random, person: &Person) -> Result<Option<Vec<News>>> {
         let taken = self
             .db

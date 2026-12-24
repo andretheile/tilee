@@ -124,6 +124,7 @@ type MessageHeaders = Record<string, string>;
 export type ServerAnswer = { status: number; headers: MessageHeaders; body: string };
 /** A request the hub makes: with a message to the other server's inbox, without one for its card. */
 export type ServerSending = { id: string; to: string; path: string; message: { headers: MessageHeaders; body: string } | null };
+/** Somebody of this server by their number, which stays here; or somebody of another one by the id that it calls them. */
 export type ServerPerson = { id: string; handle: string; name: string };
 /** What a person asked for, or why it cannot be done. */
 export type Decided<T> = { done: T } | { refused: ShareRefusal };

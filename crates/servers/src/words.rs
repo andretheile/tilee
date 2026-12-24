@@ -14,7 +14,7 @@ const VERSION_MOST: usize = 200;
 /// A person as their own server names them to another one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Person {
-    /// The lasting id of their account. What is shared belongs to it, and it is no secret.
+    /// What their server calls their account, always the same. What is shared belongs to it, and it is no secret.
     pub id: String,
     pub handle: String,
     /// What they call themselves. Anybody can call themselves anything.

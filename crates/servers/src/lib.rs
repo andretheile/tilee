@@ -9,6 +9,7 @@
 //!
 //! People of this server are named by their account's id everywhere here.
 
+mod accounts;
 mod card;
 mod confirm;
 mod given;
@@ -30,6 +31,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::Connection;
 use serde::Serialize;
 
+pub use accounts::Account;
 pub use card::{CARD, CARD_MOST};
 pub use confirm::{Proposal, Wish};
 pub use given::Given;
@@ -41,6 +43,7 @@ pub use received::{Copy, Received};
 pub use standing::{Build, Standing};
 pub use words::{Data, MESSAGE_MOST, Page, Person, Refusal, Title, Titles};
 
+use accounts::Ids;
 use inbox::Asked;
 use keys::{KeyId, Random, ServerKey};
 use outbox::{Flying, Lane};
@@ -192,6 +195,7 @@ pub struct Servers {
     name: ServerName,
     key_file: PathBuf,
     key: ServerKey,
+    ids: Ids,
     build: Option<Build>,
     db: Connection,
     clock: Box<dyn Fn() -> Millis + Send>,
@@ -218,6 +222,7 @@ impl Servers {
             name: ServerName::parse(options.name)?,
             key: ServerKey::load_or_make(&key_file)?,
             key_file,
+            ids: Ids::open(&db)?,
             build: options.build,
             db,
             releases: list.and_then(|list| Releases::read(&list).ok()).unwrap_or_default(),

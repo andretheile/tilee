@@ -14,7 +14,7 @@ A server takes part only when its operator sets `SERVERS=on`. Without it, none o
 
 - A **server** is called by the host of its address in lower-case ASCII, with its port when that is not 443: `tilee.app`, `home.example:8443`. Never an IP address.
 - A **person** on another server is `mira@mira.example`, a **tile** there `@mira@mira.example/plans` ([`rules/addresses.ts`](../rules/addresses.ts)).
-- An **account's id** is its lasting name for other servers. A share belongs to the server and the id, not to the handle, so that whoever gets a handle later gets nothing with it. An id is no secret, and knowing one is no right. Another server takes it as it is: 1 to 40 letters, digits, `-` and `_`.
+- An **account's id** is what its server calls it to others, for as long as it stands. A share belongs to the server and the id, not to the handle, so that whoever gets a handle later gets nothing with it. An id is no secret, and knowing one is no right. Another server takes it as it is: 1 to 40 letters, digits, `-` and `_`. A Tilee server makes it from the account's number with a key of its own ([`crates/servers/src/accounts.rs`](../crates/servers/src/accounts.rs)), and tells the number itself to nobody.
 
 ## Keys
 
@@ -119,7 +119,7 @@ An offer, and what is answered to a `read` by a server that holds nothing yet:
   "say": "offer",
   "share": "q83vEjRWeJCrze8SNFZ4kA",
   "to": "mira",
-  "from": { "id": "482913750264819", "handle": "andi", "name": "Andi" },
+  "from": { "id": "r5Yk0vQ2mZt8cXw1LhNf7g", "handle": "andi", "name": "Andi" },
   "tile": { "name": "budget", "title": "Budget", "de": { "title": "Haushalt" } },
   "may": "look"
 }
@@ -127,7 +127,7 @@ An offer, and what is answered to a `read` by a server that holds nothing yet:
 
 ```json
 {
-  "from": { "id": "482913750264819", "handle": "andi", "name": "Andi" },
+  "from": { "id": "r5Yk0vQ2mZt8cXw1LhNf7g", "handle": "andi", "name": "Andi" },
   "manifest": { "title": "Budget", "de": { "title": "Haushalt" } },
   "page": { "version": "3f2a…", "html": "<!doctype html>…" },
   "data": { "version": "9c1b…", "at": "2026-12-24T10:12:00.000Z", "value": { "rows": [] } }

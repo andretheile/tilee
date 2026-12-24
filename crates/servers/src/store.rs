@@ -1,10 +1,16 @@
 //! `servers.sqlite` in the hub's data folder: the servers this one knows, and what is shared with people on them.
 //!
-//! Only this crate opens the file. People of this server stand in it by their account's id, which
-//! is what other servers know them by as well.
+//! Only this crate opens the file. People of this server stand in it by their account's number, and
+//! people of other servers by the id that their server gave them (accounts.rs).
 
 /// The steps that make the file (tilee-sqlite).
 pub const STEPS: &[&str] = &[r"
+CREATE TABLE about (
+  one INTEGER PRIMARY KEY CHECK (one = 1),
+  -- What makes the ids that other servers know the accounts here by.
+  key BLOB NOT NULL
+) STRICT;
+
 CREATE TABLE peers (
   server TEXT PRIMARY KEY,
   -- The key that is believed to be its own, from its first card on.

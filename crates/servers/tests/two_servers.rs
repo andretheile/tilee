@@ -9,7 +9,7 @@ use tempfile::TempDir;
 use tilee_servers::keys::ServerKey;
 use tilee_servers::signed::{Headers, sign_request};
 use tilee_servers::{
-    About, Answer, Build, CARD, Error, Fact, Given, News, No, Page, Person, Proposal, Received, Sending, ServerName, Servers, Signed, State, Step, Titles, Trouble, Wish,
+    About, Account, Answer, Build, CARD, Error, Fact, Given, News, No, Page, Proposal, Received, Sending, ServerName, Servers, Signed, State, Step, Titles, Trouble, Wish,
 };
 
 const SECOND: i64 = 1000;
@@ -30,7 +30,7 @@ struct Hub {
     servers: Servers,
     folder: TempDir,
     build: Option<Build>,
-    people: BTreeMap<String, Person>,
+    people: BTreeMap<String, Account>,
     /// By the owner's id and the tile's name.
     tiles: HashMap<(String, String), Tile>,
     news: Vec<News>,
@@ -80,7 +80,7 @@ impl Net {
     fn add(&mut self, server: &str, people: &[&str], build: Option<Build>) {
         let folder = tempfile::tempdir().unwrap();
         let servers = open(&self.clock, &folder, server, build.clone());
-        let person = |handle: &&str| ((*handle).to_owned(), Person { handle: (*handle).to_owned(), name: handle.to_uppercase(), id: id(server, handle) });
+        let person = |handle: &&str| ((*handle).to_owned(), Account { handle: (*handle).to_owned(), name: handle.to_uppercase(), id: id(server, handle) });
         let hub = Hub { servers, folder, build, people: people.iter().map(person).collect(), tiles: HashMap::new(), news: Vec::new() };
         self.hubs.insert(server.to_owned(), RefCell::new(hub));
     }
@@ -279,7 +279,7 @@ impl Net {
     }
 }
 
-/// Fifteen digits, as the hub gives them, of the server and the handle.
+/// The number of an account, as the hub gives them: fifteen digits, of the server and the handle.
 fn id(server: &str, handle: &str) -> String {
     let sum = format!("{handle}@{server}").bytes().fold(7_u64, |sum, byte| (sum * 131 + u64::from(byte)) % 899_999_999_999_999);
     (100_000_000_000_000 + sum).to_string()
@@ -468,9 +468,10 @@ fn a_server_that_was_not_offered_a_tile_gets_nothing_of_it() {
     let mut net = Net::pair();
     net.add("thief.example", &["mira"], None);
     let share = net.shared();
-    // The thief knows the share, and Mira's id.
+    // The thief knows the share, and what Mira's server calls her.
     let id = share.share;
-    let person = format!(r#"{{"id":"{}","handle":"mira","name":"Mira"}}"#, self::id("mira.example", "mira"));
+    let accepted = net.carried.borrow().iter().map(|(message, _)| serde_json::from_str::<serde_json::Value>(&message.body).unwrap()).find(|say| say["say"] == "accept");
+    let person = accepted.unwrap()["person"].to_string();
     for (say, status) in [
         (format!(r#"{{"say":"accept","share":"{id}","person":{person}}}"#), 404),
         (format!(r#"{{"say":"read","share":"{id}","have":{{}}}}"#), 404),
@@ -497,6 +498,26 @@ fn an_offer_is_taken_by_the_one_it_was_for() {
     assert_eq!((accept("mira", "3"), read()), (200, 200));
     // Said again it is the same, and for somebody else who has the handle by now it is not.
     assert_eq!((accept("mira", "3"), accept("mira", "4")), (200, 404));
+}
+
+#[test]
+fn an_account_has_one_lasting_id_for_other_servers_and_its_number_stays_at_home() {
+    let mut net = Net::pair();
+    net.add("home.example", &["eva"], None);
+    net.shared();
+    net.looks();
+    // Neither a restart nor a new key of the server gives anybody another one.
+    net.servers("tilee.app", Servers::renew_key).unwrap();
+    net.restart("tilee.app");
+    net.offer("andi@tilee.app", "plans", "eva@home.example");
+    let owner = |server: &str, handle: &str| net.servers(server, |servers| servers.received(&id(server, handle))).unwrap().remove(0).owner.id;
+    let andi = owner("mira.example", "mira");
+    assert_eq!((andi.len(), &andi), (22, &owner("home.example", "eva")));
+    for (message, answer) in net.carried.borrow().iter() {
+        for number in [id("tilee.app", "andi"), id("mira.example", "mira"), id("home.example", "eva")] {
+            assert!(!message.body.contains(&number) && !answer.body.contains(&number), "{} {}", message.body, answer.body);
+        }
+    }
 }
 
 #[test]

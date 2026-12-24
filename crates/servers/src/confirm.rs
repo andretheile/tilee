@@ -3,11 +3,12 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::accounts::Account;
 use crate::given::{Given, NewShare};
 use crate::keys::Random;
 use crate::name::ServerName;
 use crate::standing::Standing;
-use crate::words::{Person, Titles};
+use crate::words::Titles;
 use crate::{Error, MINUTE, Millis, No, Result, Servers};
 
 /// How long the owner has for the second step.
@@ -22,7 +23,7 @@ const PROPOSALS: usize = 1000;
 pub struct Wish {
     /// The session in which it is asked, and in which alone it can be confirmed.
     pub session: String,
-    pub owner: Person,
+    pub owner: Account,
     pub widget: String,
     pub titles: Titles,
     pub handle: String,

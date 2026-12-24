@@ -7,9 +7,6 @@
 // handle, and a tile by its address, `@anna/budget`. So a handle or an address becomes an id where it
 // comes in, and an id becomes a handle where it goes out, with the functions here. An address that is
 // kept (a board, the notes, a rule of what must fit) stays the text it is and is read when it is used.
-//
-// Other Tilee servers are told both (docs/between-servers.md): what is shared with somebody there belongs
-// to their number, whatever they are called later.
 
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';

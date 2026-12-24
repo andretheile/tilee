@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use serde_json::value::RawValue;
 
+use crate::accounts::Account;
 use crate::keys::Random;
 use crate::name::ServerName;
 use crate::outbox::Sending;
@@ -28,7 +29,7 @@ pub enum Step {
 pub enum About {
     /// Another server's card. How that went is said by [`Servers::sent`], and the reply is [`Fact::Asked`].
     Card { sending: Sending },
-    /// The id of the account that has this handle.
+    /// The number of the account that has this handle.
     Person { handle: String },
     /// A tile as its owner has it published now, with its page and data where the other server has other versions.
     Tile { owner: String, widget: String, have: Have },
@@ -48,7 +49,7 @@ pub enum Fact {
     NotNow,
     /// `manifest` and the data's `value` are JSON, passed on as they are written.
     Tile {
-        from: Person,
+        from: Account,
         manifest: String,
         page: Option<Page>,
         data: Option<DataText>,
@@ -175,13 +176,13 @@ impl Servers {
     }
 
     /// The tile goes out only if it is still shared now, after the hub took its time to read it.
-    fn give_out(&mut self, claim: &Claim, share: &Random, from: Person, manifest: String, page: Option<Page>, data: Option<DataText>) -> Result<Step> {
+    fn give_out(&mut self, claim: &Claim, share: &Random, from: Account, manifest: String, page: Option<Page>, data: Option<DataText>) -> Result<Step> {
         if self.reads(&claim.from, share)?.is_none() {
             return Ok(self.refuse(claim, Refusal::Gone));
         }
         let data = data.map(|data| Ok::<_, serde_json::Error>(Data { version: data.version, at: data.at, value: RawValue::from_string(data.value)? })).transpose();
         let (Ok(manifest), Ok(data)) = (RawValue::from_string(manifest), data) else { return Ok(self.refuse(claim, Refusal::NotNow)) };
-        let answer = self.signed(To::Request(claim.signature()), 200, &Tile { from, manifest, page, data });
+        let answer = self.signed(To::Request(claim.signature()), 200, &Tile { from: self.ids.told(from), manifest, page, data });
         Ok(if answer.body.len() > MESSAGE_MOST { self.refuse(claim, Refusal::NotNow) } else { Step::Answer { answer, news: Vec::new() } })
     }
 

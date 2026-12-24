@@ -7,13 +7,14 @@ use std::collections::BTreeSet;
 
 use serde::Serialize;
 
+use crate::accounts::Account;
 use crate::card::CARD;
 use crate::given::titles;
 use crate::keys::{Random, Signature};
 use crate::name::ServerName;
 use crate::peers::{CARD_COUNTS_FOR, Trouble};
 use crate::signed::{Headers, INBOX, To, answer_holds, sign_request};
-use crate::words::{May, Person, Refusal, Refused, Say, TileNamed, Why, read_tile};
+use crate::words::{May, Refusal, Refused, Say, TileNamed, Why, read_tile};
 use crate::{Answer, DAY, HOUR, MINUTE, Millis, News, Reason, Result, Servers, store};
 
 /// How many requests are on their way at once.
@@ -162,13 +163,14 @@ impl Servers {
             (Said::Offer, _) => {
                 let mut offer = self.db.prepare_cached("SELECT * FROM given WHERE server = ?1 AND share = ?2")?;
                 Some(offer.query_row(key, |row| {
-                    let from = Person { id: row.get("owner")?, handle: row.get("owner_handle")?, name: row.get("owner_name")? };
-                    Ok(Say::Offer { share, to: row.get("handle")?, from, tile: TileNamed { name: row.get("widget")?, titles: titles(row)? }, may: May::Look })
+                    let owner = Account { id: row.get("owner")?, handle: row.get("owner_handle")?, name: row.get("owner_name")? };
+                    Ok(Say::Offer { share, to: row.get("handle")?, from: self.ids.told(owner), tile: TileNamed { name: row.get("widget")?, titles: titles(row)? }, may: May::Look })
                 })?)
             }
             (Said::Accept, _) => {
                 let mut accept = self.db.prepare_cached("SELECT person, person_handle, person_name FROM received WHERE server = ?1 AND share = ?2")?;
-                Some(Say::Accept { share, person: accept.query_row(key, |row| Ok(Person { id: row.get(0)?, handle: row.get(1)?, name: row.get(2)? }))? })
+                let person = accept.query_row(key, |row| Ok(Account { id: row.get(0)?, handle: row.get(1)?, name: row.get(2)? }))?;
+                Some(Say::Accept { share, person: self.ids.told(person) })
             }
             (Said::Changed, _) => {
                 // From here on it is told. If this fails it is not, and if it reads meanwhile it may be told again.

@@ -10,6 +10,7 @@ import type { HubConfig } from '../src/config.ts';
 import type { HubOptions } from '../src/hub.ts';
 import type { Net } from '../src/net-request.ts';
 import { allowOnly, testLookup } from './gallery-stand-in.ts';
+import { noNumberIn } from './numbers.ts';
 import { makeCertificate } from './smtp-stand-in.ts';
 import { createWorld, type World } from './world.ts';
 
@@ -26,6 +27,7 @@ export interface Servers {
   /** Every request that came, whoever it was for. */
   requests: { to: string; method: string; path: string; body: string; status: number | null }[];
   net: Net;
+  /** Throws when one server told another the number of an account. */
   close(): Promise<void>;
 }
 
@@ -35,6 +37,14 @@ export async function startServers(names: readonly string[]): Promise<Servers> {
   const standing = new Map<string, AtName>();
   const worlds: World[] = [];
   const requests: Servers['requests'] = [];
+  const numbersTold: unknown[] = [];
+  const told = (text: string, where: string) => {
+    try {
+      for (const { hub } of worlds) noNumberIn(hub, text, where);
+    } catch (error) {
+      numbersTold.push(error);
+    }
+  };
   const listener = https.createServer({ cert, key }, (req, res) => {
     const chunks: Buffer[] = [];
     req.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -44,12 +54,15 @@ export async function startServers(names: readonly string[]): Promise<Servers> {
       const body = Buffer.concat(chunks).toString('utf8');
       const seen: Servers['requests'][number] = { to: host, method: req.method ?? '', path: req.url ?? '', body, status: null };
       requests.push(seen);
+      told(body, `a message to ${host}`);
       // Nothing there: the connection ends, as it does with a server that is switched off.
       if (!answers) return void res.destroy();
       const headers = Object.entries(req.headers).filter((header): header is [string, string] => typeof header[1] === 'string');
       void Promise.resolve(answers(new Request(`https://${host}${req.url}`, { method: req.method, headers, ...(body ? { body } : {}) }))).then(async (answer) => {
         seen.status = answer.status;
-        res.writeHead(answer.status, Object.fromEntries(answer.headers)).end(Buffer.from(await answer.arrayBuffer()));
+        const said = Buffer.from(await answer.arrayBuffer());
+        told(said.toString('utf8'), `an answer of ${host}`);
+        res.writeHead(answer.status, Object.fromEntries(answer.headers)).end(said);
       });
     });
   });
@@ -77,6 +90,7 @@ export async function startServers(names: readonly string[]): Promise<Servers> {
       for (const world of worlds) await world.close();
       listener.closeAllConnections();
       await new Promise<void>((resolve) => listener.close(() => resolve()));
+      if (numbersTold.length > 0) throw numbersTold[0];
     },
   };
 }

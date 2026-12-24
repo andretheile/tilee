@@ -4,6 +4,7 @@ use rusqlite::{OptionalExtension as _, Row};
 use serde::Serialize;
 use serde_json::value::RawValue;
 
+use crate::accounts::Account;
 use crate::given::titles;
 use crate::keys::Random;
 use crate::name::ServerName;
@@ -124,7 +125,7 @@ impl Servers {
     }
 
     /// The person takes an offer. `person` is how their account stands now.
-    pub fn accept(&mut self, person: &Person, server: &ServerName, share: &Random) -> Result<Received> {
+    pub fn accept(&mut self, person: &Account, server: &ServerName, share: &Random) -> Result<Received> {
         let now = self.now();
         let change = self.db.transaction()?;
         let taken = change
