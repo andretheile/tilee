@@ -2,7 +2,7 @@
 //! one ended.
 
 use std::collections::HashSet;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use rusqlite::{Row, params};
@@ -33,7 +33,6 @@ pub struct Sending {
     under_way: Mutex<HashSet<i64>>,
     /// Asks for a look whether the relay is there.
     doubts: mpsc::UnboundedSender<Going>,
-    round: OnceLock<Round>,
 }
 
 /// A mail that is to be tried.
@@ -111,7 +110,7 @@ struct Found {
 }
 
 impl Found {
-    fn look(everyone: &Everyone<'_>, under_way: &HashSet<i64>) -> Result<Self> {
+    fn look(everyone: &Everyone<'_>, under_way: &HashSet<i64>, places: usize) -> Result<Self> {
         let (mut found, now) = (Self::default(), everyone.now().0);
         let mut all = everyone.db().prepare_cached("SELECT * FROM mail_waiting ORDER BY queued_at, id")?;
         let mut all = all.query([])?;
@@ -132,7 +131,7 @@ impl Found {
             delete(everyone, mail.id)?;
         }
         found.due.sort_by_key(Waiting::due_at);
-        found.due.truncate(PLACES.saturating_sub(under_way.len()));
+        found.due.truncate(places);
         Ok(found)
     }
 }
@@ -142,53 +141,33 @@ fn delete(everyone: &Everyone<'_>, id: i64) -> Result<()> {
     Ok(())
 }
 
-/// One of the places at the relay, free again when this is dropped.
-struct Place {
-    sending: Arc<Sending>,
-    mail: i64,
-}
-
-impl Drop for Place {
-    fn drop(&mut self) {
-        self.sending.under_way().remove(&self.mail);
-        self.sending.look();
-    }
-}
-
 impl Sending {
-    /// Begins with what waits, and with a look whether the relay is there.
-    pub fn begin(kit: &Arc<Kit>, relay: Relay, at: String) -> Arc<Self> {
+    /// Begins with what waits, and with a look whether the relay is there. The round that is given looks at what waits.
+    pub fn begin(kit: &Arc<Kit>, relay: Relay, at: String) -> (Arc<Self>, Round) {
         let (doubts, doubted) = mpsc::unbounded_channel();
         let status = Status::new(&kit.settings.data_dir, kit.log.clone());
-        let this = Arc::new(Self { kit: Arc::clone(kit), relay, at, status, under_way: Mutex::default(), doubts, round: OnceLock::new() });
+        let this = Arc::new(Self { kit: Arc::clone(kit), relay, at, status, under_way: Mutex::default(), doubts });
         kit.work.stay(Arc::clone(&this).watch(doubted));
         this.doubt();
-        let sends = Arc::clone(&this);
-        // One that is to be tried again waits for the next round.
-        this.round.get_or_init(|| kit.work.every("mail", Duration::from_secs(5), move || Arc::clone(&sends).send_due()));
-        this.look();
-        this
+        let (finds, sends) = (Arc::clone(&this), Arc::clone(&this));
+        let next = move |places| Arc::clone(&finds).due(places);
+        let round = kit.work.queue("mail", Duration::from_secs(5), PLACES, next, move |mail| Arc::clone(&sends).send(mail));
+        round.soon();
+        (this, round)
     }
 
     pub fn is_down(&self) -> bool {
         self.status.is_down()
     }
 
-    /// Looks soon at what waits.
-    pub fn look(&self) {
-        if let Some(round) = self.round.get() {
-            round.soon();
-        }
-    }
-
     fn under_way(&self) -> MutexGuard<'_, HashSet<i64>> {
         self.under_way.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    async fn send_due(self: Arc<Self>) -> Answer<()> {
+    async fn due(self: Arc<Self>, places: usize) -> Answer<Vec<Waiting>> {
         // Only this adds to them, and it is done once at a time.
         let under_way = self.under_way().clone();
-        let found = self.kit.change_all(move |everyone| Ok(Found::look(everyone, &under_way)?)).await?;
+        let found = self.kit.change_all(move |everyone| Ok(Found::look(everyone, &under_way, places)?)).await?;
         for mail in found.late {
             self.kit.log.warn("mail.dropped", &[("kind", &mail.kind), ("ref", &mail.reference), ("after_s", &(LATE / 1000))]);
         }
@@ -196,12 +175,13 @@ impl Sending {
             let unknown = RelayAnswer { code: "unknown".into(), words: Vec::new() };
             self.tell(&mail, &Err(MailFailure { step: "message", answer: unknown, against: Against::Mail }), "given up").await;
         }
-        for mail in found.due {
-            self.under_way().insert(mail.id);
-            let place = Place { sending: Arc::clone(&self), mail: mail.id };
-            self.kit.work.begin(async move { place.sending.attempt(&mail).await });
-        }
-        Ok(())
+        self.under_way().extend(found.due.iter().map(|mail| mail.id));
+        Ok(found.due)
+    }
+
+    async fn send(self: Arc<Self>, mail: Waiting) {
+        self.attempt(&mail).await;
+        self.under_way().remove(&mail.id);
     }
 
     async fn attempt(&self, mail: &Waiting) {
