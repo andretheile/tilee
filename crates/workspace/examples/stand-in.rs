@@ -17,6 +17,7 @@ fn main() {
     match args[..] {
         ["runner"] => runner(),
         ["ask", service, files, request, input] => ask(service, files.parse().unwrap(), request, input),
+        ["opened", service, path] => opened(service, path),
         ["listen", address] => listen(address),
         ["connect", address] => println!("{}", connect(address)),
         ["after", file, program, ref args @ ..] => after(file, program, args),
@@ -87,6 +88,24 @@ fn ask(service: &str, files: usize, request: &str, input: &str) {
             Ok(answer) => println!("{answer}"),
             Err(error) => return println!("cut off: {error}"),
         }
+    }
+}
+
+/// Has a service's user open a file, and reads it as the runner does.
+fn opened(service: &str, path: &str) {
+    let service = UnixStream::connect(format!("/run/board/{service}/exec.sock")).unwrap();
+    let (mine, its) = UnixStream::pair().unwrap();
+    let (nothing, error) = (std::fs::File::open("/dev/null").unwrap(), std::io::stderr());
+    let request = format!("{{\"argv\": [\"/opt/board/runner/exec/board-open\", {path:?}], \"cwd\": \"/\"}}\n");
+    let mut space = [std::mem::MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(3))];
+    let mut control = SendAncillaryBuffer::new(&mut space);
+    let files = [nothing.as_fd(), its.as_fd(), error.as_fd()];
+    assert!(control.push(SendAncillaryMessage::ScmRights(&files)));
+    sendmsg(&service, &[std::io::IoSlice::new(request.as_bytes())], &mut control, SendFlags::empty()).unwrap();
+    drop(its);
+    match tilee_workspace::open::receive(&mine) {
+        Ok(mut file) => println!("{}", std::io::read_to_string(&mut file).unwrap()),
+        Err(refusal) => println!("{}: {refusal}", refusal.code),
     }
 }
 

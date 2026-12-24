@@ -16,6 +16,7 @@ mod home;
 mod ids;
 mod login;
 mod memory;
+pub mod open;
 mod prepare;
 mod processes;
 pub mod program;

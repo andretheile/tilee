@@ -9,6 +9,7 @@ mod container;
 mod database;
 mod fenced;
 mod network;
+mod open;
 mod prepare;
 mod services;
 mod shell;
