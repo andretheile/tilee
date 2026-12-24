@@ -340,7 +340,16 @@ flowchart LR
     Script -->|"bin/board"| Runner
 ```
 
-**Runner. Not built yet.** `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in that agent's adapter alone. It has the workspace's token and passes it to nobody.
+**Runner. Begun:** its way to the hub, the repository and the secrets are there; the board, agents, scripts and jobs come next. `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in that agent's adapter alone. It has the workspace's token and passes it to nobody.
+
+| Part of the runner | What it is for | What it hides |
+|---|---|---|
+| **hub** | Asking the hub for something, and the line on which the hub asks | The token, a hub that is away or busy, a line that ended without a word |
+| **triggers** | What the hub asks for. Each part of the runner says which kinds it answers | That each is done once, however often it arrives, and that the answer gets there |
+| **reports** | What the hub keeps a copy of. A part of the runner says that its own has changed | When it goes up and in which order, what the hub has already, what is sent again |
+| **repo** | The repository: what is in it, commits, the agents' tools, a board that comes from the hub | That everything there is done as the user whose it is, and that nothing in it can have git start a program |
+| **secrets** | The keys and tokens of tiles' scripts | How the page seals a value, and where it is kept |
+| **users** | Starting a program as another user | The services |
 
 **Workspace. Begun:** the start program, the services, the agents' shell, the preparation of the volumes, the database's supervisor and the helpers are there, for the image to use once the runner does. `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; the supervisor, which makes the database at its first need and holds every session to its limits; and the helpers that act as one user each: for the files of the repository and of the file space, a project's programs, its repository and its packages, a tile's reader of a file, and the person's mailbox. What a stranger wrote is taken apart by them, never by the runner. Before a container is made, the same program prepares its volumes in a container of its own. Its library is the way to a service, which the runner uses. No `unsafe` in it, and no program that is root once the container has started.
 
@@ -409,7 +418,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | hub | **Begun** | `hub/src/` |
 | provisioner | **There**, and in use | |
 | workspace | **Begun** | `runner/exec/` |
-| runner | **Not built yet** | `runner/src/` |
+| runner | **Begun** | `runner/src/` |
 | Page, tile SDK, embedding service | **There**, and stay as they are | |
 
 The new hub grows beside the old one and takes its place in one step ([decision 3](09-decisions.md#3-a-new-hub-beside-the-old-one-and-one-change-over)). With the old hub go `hub/`, `crates/front`, which answers on its ports, and `crates/node`, through which it loads what is written in Rust. Until then the old hub never opens a database by Node's own SQLite: two copies of SQLite in one process undo each other's file locks.

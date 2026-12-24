@@ -2313,6 +2313,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-runner"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "base64 0.22.1",
+ "futures-util",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tilee-clock",
+ "tilee-disk",
+ "tilee-log",
+ "tilee-net",
+ "tilee-rules",
+ "tilee-stand-ins",
+ "tilee-workspace",
+ "tokio",
+]
+
+[[package]]
 name = "tilee-scripts"
 version = "0.1.0"
 dependencies = [
