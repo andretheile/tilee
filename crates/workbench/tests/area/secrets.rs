@@ -1,4 +1,5 @@
 use serde_json::{Value, json};
+use tilee_workspaces::Trusted;
 
 use crate::world::{As, Said, World, key, ok, sealed};
 
@@ -39,7 +40,7 @@ async fn a_page_sees_what_is_set_who_uses_it_and_what_is_missing() {
     world.marks_anna().await;
     let mut at_home = weather();
     at_home["runsAt"] = json!("home");
-    world.drafts("anna", &[("weather", weather()), ("rain", weather()), ("plug", at_home)]);
+    world.sends_board("anna", "draft", &[("weather", weather()), ("rain", weather()), ("plug", at_home)]).await;
     let _runner = world.hears(WORKSPACE, "/api/workspace/triggers").await;
     let mut page = world.page("anna").await;
     assert_eq!(world.reports(&["WEATHER_KEY", "UNUSED_KEY"], true).await.ok(), json!({ "ok": true, "stored": true }));
@@ -96,7 +97,7 @@ async fn a_value_is_passed_on_once_and_the_page_hears_how_it_went() {
 async fn only_a_workspace_with_separate_users_keeps_any() {
     let world = World::new().await;
     let not_protected = (false, json!("not_protected"));
-    world.drafts("anna", &[("weather", weather())]);
+    world.sends_board("anna", "draft", &[("weather", weather())]).await;
     // An agent could send this report: without the administrator's mark it says nothing.
     world.reports(&["WEATHER_KEY"], true).await.ok();
     assert_eq!(world.keeps().await, not_protected);
@@ -117,6 +118,8 @@ async fn only_a_workspace_with_separate_users_keeps_any() {
     assert_eq!((world.told(&mut page).await, world.keeps().await), (vec!["secrets".to_owned(), "agents".to_owned()], (true, Value::Null)));
     world.does("DELETE FROM separate_users").await;
     assert_eq!(world.keeps().await, (false, json!("not_protected")));
+    world.kit.tell(&Trusted { account: "anna".into() });
+    assert_eq!(world.told(&mut page).await, ["secrets", "agents"]);
 }
 
 #[tokio::test]
@@ -196,7 +199,7 @@ async fn an_agent_learns_what_the_connectors_have_too() {
     let world = World::new().await;
     let mut at_home = weather();
     at_home["runsAt"] = json!("home");
-    world.drafts("anna", &[("plug", at_home)]);
+    world.sends_board("anna", "draft", &[("plug", at_home)]).await;
     world
         .does(&format!(
             "INSERT INTO connectors (id, user_id, name, hash, created_at) VALUES ('cn_1', 'anna', 'home', 'x', '{AT}');
