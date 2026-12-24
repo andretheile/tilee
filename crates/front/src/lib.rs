@@ -2,13 +2,14 @@
 //! socket, and holds the live connections itself: the hub says once what goes to which of them, and what
 //! many open connections take (writing, waiting for slow readers, signs of life) happens here, off the hub's
 //! one main loop. The files of the page's build it answers without the hub, and it compresses the tiles'
-//! documents and keeps them so. Routes move from the hub into this program one at a time.
+//! documents and keeps them so. A file the hub hands to a caller it reads from the disk. Routes move from the hub into this program one at a time.
 //!
 //! The hub starts it (`hub/src/front.ts`) with a private folder that has three sockets of the hub's:
 //! `link.sock` ([`link`]), and `page.sock` and `tiles.sock`, which speak HTTP. It ends with the hub.
 
 mod documents;
 mod files;
+mod handed;
 pub mod link;
 mod negotiate;
 mod pass;

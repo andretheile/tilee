@@ -129,6 +129,10 @@ async fn answer(site: &str, request: Request<Incoming>) -> Response<Full<Bytes>>
             .header("x-held", held);
         return answer.body(Full::from(if known { String::new() } else { format!("{version} {}", "of a tile. ".repeat(500)) })).unwrap();
     }
+    if path.starts_with("/file/") {
+        // The query is the place.
+        return Response::builder().header("tilee-file", request.uri().query().unwrap()).header("content-type", "image/png").body(Full::default()).unwrap();
+    }
     if path == "/early" {
         return Response::builder().status(StatusCode::PAYLOAD_TOO_LARGE).body(Full::from("too large")).unwrap();
     }
@@ -273,6 +277,30 @@ async fn a_document_is_compressed_and_kept_here() {
     order(&mut world.link, 6, b"alice").await;
     let forgotten = async { while !ask("/document?a", zstd).await.0.contains("x-held: \r\n") {} };
     timeout(SOON, forgotten).await.expect("nothing kept");
+}
+
+#[tokio::test]
+async fn a_file_the_hub_hands_out_comes_from_the_disk() {
+    let world = world().await;
+    let content = "0123456789".repeat(30_000);
+    let place = world.folder.path().join("ä photo");
+    std::fs::write(&place, &content).unwrap();
+    let place = place.to_str().unwrap().replace('ä', "%C3%A4").replace(' ', "%20");
+    let ask = async |method: &str, place: &str| world.ask(&format!("{method} /file/?{place} HTTP/1.1\r\nhost: x\r\nconnection: close\r\n\r\n")).await;
+
+    let answer = ask("GET", &place).await;
+    let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+    assert!(head.starts_with("HTTP/1.1 200") && head.contains("content-type: image/png") && head.contains("content-length: 300000"), "{head}");
+    assert!(!head.contains("tilee-file"), "{head}");
+    assert!(body == content);
+
+    let answer = ask("HEAD", &place).await;
+    assert!(answer.contains("content-length: 300000") && answer.ends_with("\r\n\r\n"), "{answer}");
+
+    for gone in [format!("{place}-gone"), world.folder.path().to_str().unwrap().to_owned()] {
+        let answer = ask("GET", &gone).await;
+        assert!(answer.starts_with("HTTP/1.1 404") && answer.contains("no-store") && answer.contains("file_gone") && !answer.contains(&gone), "{answer}");
+    }
 }
 
 #[tokio::test]
