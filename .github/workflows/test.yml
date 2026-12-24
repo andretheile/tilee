@@ -16,6 +16,10 @@
 # passed. So a job that needs another says in its `if` that it runs also when that one failed, and then
 # builds what it lacks itself or fails.
 #
+# The suites with a browser fetch Playwright's Chromium without `--with-deps`: GitHub's machines have
+# every library it needs, and what the packages added were fonts for other scripts, at the price of
+# a package server that once took 19 minutes to answer.
+#
 # It runs on `pull_request`, never `pull_request_target`: a pull request from a fork gets a token
 # that can only read, and no secret. Every action is pinned to a commit, its tag beside it. Each job's
 # set-up after its checkout is the local action .github/actions/setup.
@@ -157,7 +161,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - uses: ./.github/actions/native
       # One of its tests loads a tile's page in Chromium.
-      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm exec playwright install --only-shell chromium
       # The 2 stands here and in the job's name and matrix.
       - run: pnpm test --shard=${{ matrix.shard }}/2
 
@@ -193,7 +197,7 @@ jobs:
       # One of its tests runs a real hub, with its parts written in Rust.
       - uses: ./.github/actions/native
       # Another loads a tile's page in Chromium.
-      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm exec playwright install --only-shell chromium
       - run: pnpm runner:test
 
   provisioner-and-gallery:
@@ -212,7 +216,7 @@ jobs:
       # One of the provisioner's tests runs a real hub, with its parts written in Rust.
       - uses: ./.github/actions/native
       # gallery:test drives the starters in Chromium.
-      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm exec playwright install --only-shell chromium
       - run: pnpm provisioner:test
       - run: pnpm gallery:check
       - run: pnpm gallery:test
@@ -240,7 +244,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - uses: ./.github/actions/native
-      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm exec playwright install --only-shell chromium
       - run: pnpm build
       # The 4 stands here and in the job's name and matrix.
       - run: pnpm exec playwright test -c e2e/playwright.config.ts --shard=${{ matrix.shard }}/4 --reporter=list,html
@@ -301,7 +305,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm exec playwright install --only-shell chromium
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         id: buildx
         with:
