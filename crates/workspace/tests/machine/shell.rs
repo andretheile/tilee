@@ -73,10 +73,10 @@ fn a_command_gets_the_open_files_of_the_cli_but_no_way_back_to_it() {
                   way = socket.socket(socket.AF_UNIX); way.connect('\\0of-the-cli')\n\
                   at(20, os.open('/etc/passwd', os.O_RDONLY)); at(21, os.open('/proc/self/environ', os.O_RDONLY)); at(22, os.open('/proc/self', os.O_RDONLY))\n\
                   at(23, way.fileno()); at(24, a.fileno()); at(3, b.fileno()); at(4, way.fileno())\n\
-                  os.execvp('bash', ['bash', '-c', 'for n in 3 4 20 21 22 23 24; do [ -e /proc/self/fd/$n ] && echo -n \"$n \"; done; head -c 4 <&20'])";
+                  os.execvp('bash', ['bash', '-c', 'for n in /proc/$$/fd/*; do [ -e $n ] && echo -n \"${n##*/} \"; done; head -c 4 <&20'])";
     let looks = |cli: &str| container.agent(cli, "work", &["/usr/bin/python3", "-c", script], &[]).ended().out;
-    assert_eq!(looks("claude"), "20 root");
-    assert_eq!(looks("grok"), "3 20 root");
+    assert_eq!(looks("claude"), "0 1 2 20 root");
+    assert_eq!(looks("grok"), "0 1 2 20 3 root");
 }
 
 #[test]

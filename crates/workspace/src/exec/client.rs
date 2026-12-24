@@ -132,10 +132,12 @@ pub(super) fn own_files() -> Result<Vec<(i32, std::os::fd::OwnedFd)>> {
 
     let (here, there) = UnixStream::pair()?;
     let mut numbers: Vec<i32> = std::fs::read_dir("/proc/self/fd")?.filter_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok()).collect();
+    // The folder just read had a number too, which the first file that comes back may get.
+    numbers.retain(|number| std::fs::symlink_metadata(format!("/proc/self/fd/{number}")).is_ok());
     numbers.sort_unstable();
     let mut files = Vec::new();
     for number in numbers.into_iter().filter(|&number| number != here.as_raw_fd() && number != there.as_raw_fd()) {
-        // It sends itself each one, and gets it back as one of its own. The folder just read is closed again.
+        // It sends itself each one, and gets it back as one of its own.
         let sent = sendmsg::<()>(here.as_raw_fd(), &[io::IoSlice::new(b"0\n")], &[ControlMessage::ScmRights(&[number])], MsgFlags::empty(), None);
         if sent.is_ok() {
             files.extend(wire::receive::<u8>(&there)?.1.into_iter().map(|file| (number, file)));

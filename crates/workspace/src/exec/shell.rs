@@ -23,6 +23,7 @@ use super::environment::{Environment, SHELLS, of_command};
 use super::service::ENVIRONMENT;
 use super::{MAX_FILES, Program, Reason};
 use crate::agents::{self, Cli};
+use crate::refusal::{Refusal, Result};
 use crate::wire::{Bytes, borrowed};
 
 /// Something is not as it has to be, and the command did not run.
@@ -73,7 +74,7 @@ pub(crate) fn shell(called: &OsStr, args: &[OsString]) -> ExitCode {
     let user = user();
     let Some(cli) = agents::of_user(&user) else {
         // Anybody else has the real shell.
-        let error = Command::new(real).args(args).env_clear().envs(env).exec();
+        let error = Refusal::from(Command::new(real).args(args).env_clear().envs(env).exec());
         eprintln!("board-sh: {real}: {error}");
         return ExitCode::from(NOT_RUN);
     };
@@ -110,7 +111,7 @@ pub(crate) fn shell(called: &OsStr, args: &[OsString]) -> ExitCode {
 /// The files that a command gets: those this process has open, as from any shell, but nothing that would be a
 /// way back to the CLI. No socket beyond the first three goes along, such as one to the CLI's vendor or its own
 /// server, and nothing in `/proc` (the Antigravity CLI leaves its own folder and memory open there).
-fn files_for_a_command(cli: &Cli) -> crate::refusal::Result<Vec<(i32, OwnedFd)>> {
+fn files_for_a_command(cli: &Cli) -> Result<Vec<(i32, OwnedFd)>> {
     let mut files = own_files()?;
     files.retain(|(number, file)| !is_in_proc(*number) && (*number <= 2 || !is_socket(*number) || (cli.pairs.contains(number) && is_own_pair(file))));
     for number in 0..3 {
