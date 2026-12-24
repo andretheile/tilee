@@ -15,14 +15,14 @@ import { SAID_SENTENCES } from '../src/i18n/said-table.ts';
 beforeAll(loadGerman);
 afterEach(() => setLanguage('en'));
 
-/** The hub's table, out of its source: a JSON object with comments and a comma at its end. */
-function hubTable(): Record<string, string> {
-  const source = fs.readFileSync(new URL('../../crates/rules/src/said/hub.rs', import.meta.url), 'utf8');
-  const table = /table! (\{[^]*\});/.exec(source)![1]!.replace(/^\s*\/\/.*$/gm, '').replace(/,\s*\}$/, '}');
+/** The table in a source in Rust: a JSON object with comments and a comma at its end. */
+function tableIn(file: string): Record<string, string> {
+  const source = fs.readFileSync(new URL(file, import.meta.url), 'utf8');
+  const table = /table! (\{[^]*?\n\});/.exec(source)![1]!.replace(/^\s*\/\/.*$/gm, '').replace(/,\s*\}$/, '}');
   return JSON.parse(table) as Record<string, string>;
 }
 
-const HUB_SAID = hubTable();
+const HUB_SAID = tableIn('../../crates/rules/src/said/hub.rs');
 const TABLES: Record<'hub' | 'runner', Readonly<Record<string, string>>> = { hub: HUB_SAID, runner: RUNNER_SAID };
 const PLACE = /\{([a-zA-Z][a-zA-Z0-9]*)\}/g;
 
@@ -41,6 +41,11 @@ describe('the codes of the hub and the runner', () => {
     }
     const both = Object.keys(HUB_SAID).filter((code) => code in RUNNER_SAID);
     expect(both, 'a code of the hub and of the runner').toEqual([]);
+  });
+
+  // The runner in Rust has the codes of what it does already. It gets the others with the rest of its work.
+  it('are the same in both runners, as far as the one in Rust has them', () => {
+    expect(RUNNER_SAID).toMatchObject(tableIn('../../crates/runner/src/said.rs'));
   });
 
   it('each have a sentence of the page with the same English', () => {
