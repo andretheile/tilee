@@ -1874,6 +1874,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-mail"
+version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tilee-disk",
+ "tilee-kit",
+ "tilee-net",
+ "tilee-rules",
+ "tilee-stand-ins",
+ "tilee-storage",
+ "tokio",
+]
+
+[[package]]
 name = "tilee-net"
 version = "0.1.0"
 dependencies = [

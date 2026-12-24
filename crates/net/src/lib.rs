@@ -32,6 +32,6 @@ pub use hyper::header;
 pub use hyper::{HeaderMap, Method, StatusCode};
 pub use push::{NotSubscribed, Notice, PushKeyError, Pushed, Pushes, Subscription};
 pub use request::{Answer, Ask, Failure};
-pub use smtp::{Against, Mail, MailAddress, MailFailure, Relay, RelayAnswer, RelaySettings, RelayTls, Sender};
+pub use smtp::{Against, Mail, MailAddress, MailFailure, NoPassword, Relay, RelayAnswer, RelaySettings, RelayTls, Sender};
 pub use telegram::{Bot, BotFailure, BotSettings, Button, Came, FromPerson, Heard, Listening, NoToken, OurFile, Place, Press, TheirFile, Undone, Update, Words};
 pub use url::Url;

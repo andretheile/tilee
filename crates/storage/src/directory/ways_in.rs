@@ -258,6 +258,12 @@ impl Everyone<'_> {
         Ok(address.query_one([account], |row| Ok(Address { lookup: row.get(0)?, display: row.get(1)?, verified_at: row.get(2)? })).optional()?)
     }
 
+    /// Where a person has their mail, and the language that they chose. `None` without a confirmed address.
+    pub fn mailbox(&self, person: &str) -> Result<Option<(String, Option<String>)>> {
+        let mut mailbox = self.db.prepare_cached("SELECT a.display, u.language FROM account_addresses a JOIN users u ON u.id = a.user_id WHERE u.id = ?")?;
+        Ok(mailbox.query_one([person], |row| Ok((row.get(0)?, row.get(1)?))).optional()?)
+    }
+
     /// The person whose address this is.
     pub fn person_at(&self, address: &str) -> Result<Option<String>> {
         Ok(self.db.prepare_cached("SELECT user_id FROM account_addresses WHERE address = ?")?.query_one([address], |row| row.get(0)).optional()?)
