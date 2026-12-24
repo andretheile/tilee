@@ -22,7 +22,7 @@ use serde_json::json;
 use tilee_kit::clients::Client;
 use tilee_kit::limits::{Failures, Rate};
 use tilee_kit::secrets::{hash, random_secret};
-use tilee_kit::{Answer, Everyone, Refusal, Routes, Sent, Who};
+use tilee_kit::{Answer, Asks, Confirmed, Everyone, Password, Place, Refusal, Routes, Sent, Who};
 use tilee_rules::addresses::{Handle, Person as Named, Server};
 use tilee_rules::email::EmailAddress;
 use tilee_rules::text;
@@ -30,7 +30,7 @@ use tilee_storage::State as Standing;
 use tokio::sync::Semaphore;
 use tokio::task::spawn_blocking;
 
-use crate::entry::{Entry, Person, SignedIn, Way, busy, too_many};
+use crate::entry::{Entry, SignedIn, Way, busy, too_many};
 
 /// The longest password, as JavaScript counts it.
 const LONGEST: usize = 1024;
@@ -162,21 +162,20 @@ impl Passwords {
         Ok(([(SET_COOKIE, kit.session.forget())], Json(json!({ "ok": true }))))
     }
 
-    /// Asks the person who is signed in for their password again, before something that cannot be undone or that adds a
-    /// way in.
-    pub async fn confirm(&self, person: &Person, password: Option<String>, from: Client) -> Answer<()> {
-        let id = person.id.to_string();
+    /// Whether somebody who is signed in is the person, whose password it is: what [`tilee_kit::Kit::confirm`] asks.
+    pub async fn confirm(self: Arc<Self>, Asks { caller, client, .. }: Asks, password: Password, _: Place) -> Answer<Confirmed> {
+        let id = caller.person().ok_or_else(|| Refusal::unknown("not_signed_in", "sign in first"))?.to_string();
         let find = self.entry.kit.look_at_all(move |everyone| Ok((everyone.account(&id)?, Kept::of(everyone, id)?)));
         let (Some(account), kept) = find.await? else { return Err(Refusal::unknown("not_signed_in", "sign in first")) };
         let Some(kept) = kept else {
             let message = "this account has no password: confirm that it is you by signing in with the service you use for it, then try again";
             return Err(Refusal::unknown("confirmation_required", message));
         };
-        let given = password.filter(|password| !password.is_empty() && text::units(password) <= LONGEST);
+        let given = password.as_str().filter(|password| text::units(password) <= LONGEST);
         let password = given.ok_or_else(|| Refusal::invalid("password_required", "enter your current password to continue"))?;
         // Counted with those who sign in with this handle.
-        let right = self.check(account.handle, password, from, |_| Ok(Some(kept))).await?;
-        right.map(|_| ()).ok_or_else(|| Refusal::unknown("bad_credentials", "the password is wrong"))
+        let right = self.check(account.handle, password.to_owned(), client, |_| Ok(Some(kept))).await?;
+        right.map(|_| Confirmed::default()).ok_or_else(|| Refusal::unknown("bad_credentials", "the password is wrong"))
     }
 
     /// Whose password it is, if it is the one of whom `find` finds. The limits come first, before anybody is looked up.

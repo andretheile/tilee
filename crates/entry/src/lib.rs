@@ -31,5 +31,7 @@ pub fn routes(kit: &Arc<Kit>, env: &Env, post: Option<Arc<dyn Post>>) -> Result<
         return Ok(me);
     }
     let passwords = Passwords::new(&entry);
-    Ok(me.and(texts).and(passwords.routes()).and(passkeys::routes(&entry, &passwords, env)?))
+    let routes = me.and(texts).and(passwords.routes()).and(passkeys::routes(&entry, env)?);
+    kit.confirms_with(move |asks, password, place| Arc::clone(&passwords).confirm(asks, password, place));
+    Ok(routes)
 }

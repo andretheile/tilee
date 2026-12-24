@@ -28,13 +28,12 @@ use tilee_kit::clients::Client;
 use tilee_kit::limits::{Failures, Rate};
 use tilee_kit::secrets::hash;
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Answer, Cookie, Everyone, Refusal, Routes, Sent, Time, Who};
+use tilee_kit::{Answer, Asks, Cookie, Everyone, Password, Place, Refusal, Routes, Sent, Time, Who};
 use tilee_rules::mails::{Mail, Report};
 use tilee_rules::own_words;
 use tokio::sync::Semaphore;
 
 use crate::entry::{Entry, FromPage, Person, SignedIn, Way, busy, too_many};
-use crate::passwords::Passwords;
 use ceremony::{Assertion, Claim, Made, Refused};
 use challenges::{Challenges, LIFE};
 use cose::{Algorithm, PublicKey};
@@ -54,7 +53,6 @@ const BODY: usize = 64 * 1024;
 /// The passkeys of a server that has them.
 struct Passkeys {
     entry: Arc<Entry>,
-    passwords: Arc<Passwords>,
     settings: Settings,
     challenges: Challenges,
     /// Ties what a browser was asked to that browser.
@@ -94,7 +92,8 @@ enum Problem {
 
 #[derive(Deserialize)]
 struct Proof {
-    password: Option<String>,
+    #[serde(default)]
+    password: Password,
 }
 
 #[derive(Deserialize)]
@@ -114,7 +113,7 @@ struct Answered {
 }
 
 /// A person's own passkeys, and signing in with one. On a server without passkeys all of it says so.
-pub(crate) fn routes(entry: &Arc<Entry>, passwords: &Arc<Passwords>, env: &Env) -> Result<Routes, Wrong> {
+pub(crate) fn routes(entry: &Arc<Entry>, env: &Env) -> Result<Routes, Wrong> {
     const OWN: &str = "/api/passkeys";
     const ASK_TO_ADD: &str = "/api/passkeys/registration";
     const ONE: &str = "/api/passkeys/{id}";
@@ -132,7 +131,6 @@ pub(crate) fn routes(entry: &Arc<Entry>, passwords: &Arc<Passwords>, env: &Env) 
     };
     let passkeys = Arc::new(Passkeys {
         entry: Arc::clone(entry),
-        passwords: Arc::clone(passwords),
         challenges: Challenges::new(&kit.secret),
         cookie: Cookie::new("board_passkey", &kit.settings).strict(),
         settings,
@@ -189,9 +187,9 @@ impl Passkeys {
     }
 
     /// What the browser needs to have a passkey made, for a person who gives their password again.
-    async fn ask_to_add(State(this): State<Arc<Self>>, person: Person, from: Client, sent: Sent) -> Answer<Json<Value>> {
+    async fn ask_to_add(State(this): State<Arc<Self>>, person: Person, asks: Asks, sent: Sent) -> Answer<impl IntoResponse> {
         let Proof { password } = sent.json(BODY).await?;
-        this.passwords.confirm(&person, password, from).await?;
+        let confirmed = this.entry.kit.confirm(asks, password, Place::Passkeys).await?;
         let (session, host) = (Arc::clone(&person.session), this.settings.site.host.clone());
         let look = this.entry.kit.change_all(move |everyone| {
             // It may have ended while the password was checked.
@@ -205,7 +203,7 @@ impl Passkeys {
         let challenge = challenge.ok_or_else(|| busy("too many passkeys are being added right now; try again in a minute"))?;
         let algorithms = this.settings.algorithms.iter().map(|algorithm| json!({ "alg": algorithm.number(), "type": "public-key" }));
         let known = |transports: Vec<Transport>| transports.into_iter().filter(|transport| *transport != Transport::Unknown).collect::<Vec<_>>();
-        Ok(Json(json!({ "options": {
+        let options = json!({
             "challenge": challenge,
             "rp": { "name": this.entry.kit.settings.name, "id": this.settings.site.host },
             "user": { "id": user_handle, "name": profile.handle, "displayName": profile.name },
@@ -217,7 +215,8 @@ impl Passkeys {
             "authenticatorSelection": { "residentKey": "required", "requireResidentKey": true, "userVerification": "required" },
             "extensions": { "credProps": true },
             "hints": [],
-        } })))
+        });
+        Ok((confirmed, Json(json!({ "options": options }))))
     }
 
     /// Adds the passkey that the browser had made for what the session asked last, under a name of the person's.
@@ -363,7 +362,8 @@ fn is_right(entry: &Entry, everyone: &Everyone<'_>, passkey: &Passkey, counter: 
     let stored = store::counter(everyone, &passkey.id)?.ok_or_else(bad_passkey)?;
     // Devices that count at all count on. Otherwise there may be a copy of this one.
     if (counter > 0 || stored > 0) && counter <= stored {
-        entry.kit.log.warn("passkeys.counter-back", &[("account", &passkey.person), ("passkey", &passkey.id), ("stored", &stored), ("sent", &counter)]);
+        let account = everyone.account(&passkey.person)?.map_or_else(String::new, |person| format!("@{}", person.handle));
+        entry.kit.log.warn("passkeys.counter-back", &[("account", &account), ("passkey", &passkey.id), ("stored", &stored), ("sent", &counter)]);
         return Err(bad_passkey());
     }
     if user_handle.is_some() && store::user_handle(everyone, &passkey.person)?.as_deref() != user_handle {

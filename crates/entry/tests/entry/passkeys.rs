@@ -1,74 +1,89 @@
-use std::net::Ipv4Addr;
+//! A person's passkeys, and signing in with one.
+
 use std::time::Duration;
 
+use axum::http::{Request, header};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use rusqlite::types::Value as Sql;
 use serde_json::{Map, Value, json};
-use tilee_entry::passkeys::{Asked, Assertion, Denied, Info, NotDone, Passkeys, Problem, Refused, Settings};
-use tilee_kit::clients::Client;
 
 use crate::device::{Device, HAS_EXTENSIONS, HOST, MAY_BE_SYNCED, ORIGIN, PRESENT, SYNCED, Sent, VERIFIED, cbor};
-use crate::world::World;
+use crate::world::{Answered, Browser, PASSWORD, World};
 
 const MINUTE: Duration = Duration::from_secs(60);
 
 /// What a hostile program does to what a browser would send.
 type Change = Box<dyn FnOnce(&mut Sent)>;
 
-fn passkeys_with(world: &World, algorithms: &str, origin: &str) -> Passkeys {
-    Passkeys::new(world.server.clone(), Settings::read(true, Some(algorithms), origin).unwrap().unwrap())
-}
-
-fn server() -> (World, Passkeys) {
-    let world = World::new();
-    let passkeys = passkeys_with(&world, "", ORIGIN);
-    (world, passkeys)
-}
-
-fn client(last: u8) -> Client {
-    Client::from(Ipv4Addr::new(192, 0, 2, last))
-}
-
-/// A device with a passkey of the person of this session.
-async fn device(passkeys: &Passkeys, session: &str) -> Device {
-    let mut device = Device::new();
-    let options = passkeys.ask_to_add(session).await.unwrap();
-    passkeys.add(session, "Phone".into(), &device.make(&options)).await.unwrap();
-    device
-}
-
-async fn own(passkeys: &Passkeys, session: &str) -> Vec<Value> {
-    let own = serde_json::to_value(passkeys.own(session).await.unwrap()).unwrap();
-    assert_eq!((&own["max"], &own["address"]), (&json!(10), &json!(HOST)));
-    own["passkeys"].as_array().unwrap().clone()
-}
-
-/// Whom it signs in.
-async fn sign_in(passkeys: &Passkeys, Asked { cookie, .. }: &Asked, assertion: &Assertion) -> Option<String> {
-    match passkeys.sign_in(Some(cookie), assertion, client(1)).await {
-        Ok(session) => Some(session.person),
-        Err(Denied::BadPasskey) => None,
-        Err(other) => panic!("{other}"),
+impl Browser {
+    /// What the page gets to have a device make a passkey.
+    async fn asks_to_add(&self) -> Value {
+        let asked = self.asks("POST", "/api/passkeys/registration", json!({ "password": PASSWORD })).await;
+        assert_eq!(asked.status, 200, "{asked:?}");
+        asked.body["options"].clone()
     }
+
+    async fn adds(&self, name: &str, made: Value) -> Answered {
+        self.asks("POST", "/api/passkeys", json!({ "name": name, "response": made })).await
+    }
+
+    /// Adds a passkey of a new device.
+    async fn device(&self) -> Device {
+        let mut device = Device::new();
+        let made = device.make(&self.asks_to_add().await);
+        assert_eq!(self.adds("Phone", made).await.status, 201);
+        device
+    }
+
+    async fn own(&self) -> Vec<Value> {
+        let own = self.asks("GET", "/api/passkeys", json!(null)).await.body;
+        assert_eq!((&own["max"], &own["address"]), (&json!(10), &json!(HOST)));
+        own["passkeys"].as_array().unwrap().clone()
+    }
+
+    /// What the page gets to have a device sign in, and a cookie with it.
+    async fn asks_to_sign_in(&self) -> Value {
+        let asked = self.asks("POST", "/api/signin/passkey/options", json!(null)).await;
+        assert_eq!(asked.status, 200, "{asked:?}");
+        asked.body["options"].clone()
+    }
+
+    async fn signs_in(&self, assertion: &Value) -> Answered {
+        self.asks("POST", "/api/signin/passkey", json!({ "response": assertion })).await
+    }
+
+    fn has_a_challenge(&self) -> bool {
+        self.cookies.lock().unwrap().contains_key("__Host-board_passkey")
+    }
+}
+
+/// Whom it signs in, in a browser that asked.
+async fn signed_in(browser: &Browser, assertion: &Value) -> Option<String> {
+    let answered = browser.signs_in(assertion).await;
+    if answered.status == 200 {
+        return Some(answered.body["user"]["handle"].as_str().unwrap().to_owned());
+    }
+    assert_eq!((answered.status, answered.code()), (401, "bad_passkey"));
+    None
 }
 
 #[tokio::test]
 async fn passkeys_of_the_old_server_sign_in_with_what_it_had_asked() {
     let old: Value = serde_json::from_str(include_str!("old_server.json")).unwrap();
-    let (world, _) = server();
-    let passkeys = passkeys_with(&world, "ES256,EdDSA,RS256,ML-DSA-44,ML-DSA-65,ML-DSA-87", ORIGIN);
+    let world = World::with(&[("PASSKEY_ALGORITHMS", "ES256,EdDSA,RS256,ML-DSA-44,ML-DSA-65,ML-DSA-87")]).await;
     world.db.execute("INSERT INTO passkey_users (user_id, user_handle) VALUES ('1', ?)", [old["user_handle"].as_str()]).unwrap();
     for case in old["cases"].as_array().unwrap() {
-        let row = case["stored"].as_object().unwrap();
-        insert(&world, row);
-        let assertion = serde_json::from_value(case["assertion"].clone()).unwrap();
-        let session = passkeys.sign_in(case["cookie"].as_str(), &assertion, client(1)).await.unwrap();
-        assert!(session.person == "1" && world.is_in(&session), "{}", case["algorithm"]);
+        insert(&world, case["stored"].as_object().unwrap());
+        let browser = world.browser();
+        browser.cookies.lock().unwrap().insert("__Host-board_passkey".into(), case["cookie"].as_str().unwrap().into());
+        assert_eq!(signed_in(&browser, &case["assertion"]).await.as_deref(), Some("anna"), "{}", case["algorithm"]);
+        assert_eq!(browser.who().await.as_deref(), Some("anna"));
     }
-    let names: Vec<_> = own(&passkeys, "anna").await.iter().map(|passkey| (passkey["algorithm"].clone(), passkey["synced"].clone(), passkey["fits"].clone())).collect();
+    let own = world.browser_of("anna").own().await;
+    let own: Vec<_> = own.iter().map(|passkey| (passkey["algorithm"].clone(), passkey["synced"].clone(), passkey["fits"].clone())).collect();
     let expected = [("ES256", false), ("EdDSA", false), ("RS256", false), ("ML-DSA-44", true), ("ML-DSA-65", true), ("ML-DSA-87", true)];
-    assert!(expected.iter().all(|(name, synced)| names.contains(&(json!(name), json!(synced), json!(true)))), "{names:?}");
+    assert!(expected.iter().all(|(name, synced)| own.contains(&(json!(name), json!(synced), json!(true)))), "{own:?}");
 }
 
 /// Stores a passkey as the old server had it stored.
@@ -86,8 +101,8 @@ fn insert(world: &World, row: &Map<String, Value>) {
 #[tokio::test]
 async fn a_browser_is_asked_as_the_old_server_asked_it() {
     let old: Value = serde_json::from_str(include_str!("old_server.json")).unwrap();
-    let (_world, passkeys) = server();
-    let mut creation = passkeys.ask_to_add("anna").await.unwrap();
+    let world = World::new().await;
+    let mut creation = world.browser_of("anna").asks_to_add().await;
     let mut before = old["cases"][0]["creation"].clone();
     for options in [&mut creation, &mut before] {
         assert_eq!(options["challenge"].as_str().unwrap().len(), 43);
@@ -98,84 +113,119 @@ async fn a_browser_is_asked_as_the_old_server_asked_it() {
     }
     assert_eq!(creation, before);
 
-    let mut asked = passkeys.ask_to_sign_in(None);
+    let mut asked = world.browser().asks("POST", "/api/signin/passkey/options", json!(null)).await;
+    assert_eq!(asked.body["expiresAt"], "2026-12-24T08:05:00.000Z");
+    let cookie = asked.headers[header::SET_COOKIE].to_str().unwrap();
+    assert!(cookie.starts_with("__Host-board_passkey=hs256.1798099500.") && cookie.ends_with("; Max-Age=299; Path=/; HttpOnly; Secure; SameSite=Strict"), "{cookie}");
     let mut before = old["cases"][0]["request"].clone();
-    for options in [&mut asked.options, &mut before] {
+    for options in [&mut asked.body["options"], &mut before] {
         assert_eq!(options["challenge"].as_str().unwrap().len(), 43);
         assert!((295_000..=300_000).contains(&options["timeout"].as_i64().unwrap()));
         options["challenge"].take();
         options["timeout"].take();
     }
-    assert_eq!(asked.options, before);
+    assert_eq!(asked.body["options"], before);
 }
 
 #[tokio::test]
 async fn a_person_adds_names_and_removes_their_passkeys() {
-    let (world, passkeys) = server();
+    let world = World::new().await;
+    let (anna, berta) = (world.browser_of("anna"), world.browser_of("berta"));
     let mut phone = Device::new();
-    let options = passkeys.ask_to_add("anna").await.unwrap();
+    let options = anna.asks_to_add().await;
     assert_eq!((&options["user"]["name"], &options["user"]["displayName"]), (&json!("anna"), &json!("Anna A.")));
     let made = phone.make_with(&options, |sent| {
         sent.flags |= MAY_BE_SYNCED | SYNCED;
         sent.transports = json!(["usb", "usb", "by pigeon", "smart-card"]);
     });
-    let Info { id, created_at, .. } = passkeys.add("anna", "Phone".into(), &made).await.unwrap();
-    assert!(id.starts_with("pk_") && id.len() == 19, "{id}");
+    let added = anna.adds("  My   phone ", made).await;
+    let id = added.body["passkey"]["id"].as_str().unwrap().to_owned();
+    assert!(added.status == 201 && id.starts_with("pk_") && id.len() == 19, "{added:?}");
+    let created_at = &added.body["passkey"]["createdAt"];
     let listed = json!({
-        "id": id, "name": "Phone", "createdAt": created_at, "lastUsedAt": null, "synced": true, "madeFor": HOST, "algorithm": "ES256", "fits": true, "problem": null,
+        "id": id, "name": "My phone", "createdAt": created_at, "lastUsedAt": null, "synced": true, "madeFor": HOST, "algorithm": "ES256", "fits": true, "problem": null,
     });
-    assert_eq!(own(&passkeys, "anna").await, [listed]);
+    assert_eq!((&added.body["passkey"], anna.own().await), (&listed, vec![listed.clone()]));
     assert_eq!(world.finds::<String>("SELECT device_type || transports || origin FROM passkeys"), format!("multiDevice[\"usb\",\"smart-card\"]{ORIGIN}"));
 
     // The next one is for another device, and for the same account.
-    let next = passkeys.ask_to_add("anna").await.unwrap();
+    let next = anna.asks_to_add().await;
     assert_eq!(next["user"], options["user"]);
     let known = next["excludeCredentials"].as_array().unwrap();
     assert_eq!((known.len(), &known[0]["type"], &known[0]["transports"]), (1, &json!("public-key"), &json!(["usb", "smart-card"])));
 
     // Of nobody else can they be named or removed.
-    assert!(matches!(passkeys.rename("berta", &id, "Mine".into()).await, Err(NotDone::NotThere)));
-    assert!(matches!(passkeys.remove("berta", &id).await, Err(NotDone::NotThere)));
-    assert_eq!(own(&passkeys, "berta").await, [Value::Null; 0]);
-    assert_eq!(passkeys.rename("anna", &id, "Old phone".into()).await.unwrap().name, "Old phone");
-    assert_eq!(world.mails(), ["1 PasskeyAdded"]);
-    passkeys.remove("anna", &id).await.unwrap();
-    assert!(matches!(passkeys.remove("anna", &id).await, Err(NotDone::NotThere)));
-    assert_eq!(world.mails(), ["1 PasskeyRemoved"]);
-    let asked = passkeys.ask_to_sign_in(None);
-    assert_eq!(sign_in(&passkeys, &asked, &phone.sign_in(&asked.options)).await, None);
+    let path = format!("/api/passkeys/{id}");
+    for (method, body) in [("PATCH", json!({ "name": "Mine" })), ("DELETE", json!(null))] {
+        let refused = berta.asks(method, &path, body).await;
+        assert_eq!((refused.status, refused.code()), (404, "not_found"));
+    }
+    assert_eq!(berta.own().await, [Value::Null; 0]);
+    assert_eq!(anna.asks("PATCH", &path, json!({ "name": "Old phone" })).await.body["passkey"]["name"], "Old phone");
+    let refused = anna.asks("PATCH", &path, json!({ "name": "\u{202e}enohp" })).await;
+    assert_eq!((refused.status, refused.code()), (400, "invalid_name"));
+    assert_eq!(world.mails(), [r#"1 PasskeyAdded { handle: "anna" }"#]);
+    assert_eq!(anna.asks("DELETE", &path, json!(null)).await.body, json!({ "ok": true }));
+    assert_eq!(anna.asks("DELETE", &path, json!(null)).await.status, 404);
+    assert_eq!(world.mails(), [r#"1 PasskeyRemoved { handle: "anna" }"#]);
+    let browser = world.browser();
+    let options = browser.asks_to_sign_in().await;
+    assert_eq!(signed_in(&browser, &phone.sign_in(&options)).await, None);
+}
+
+#[tokio::test]
+async fn a_new_one_takes_the_password_again() {
+    let world = World::new().await;
+    let anna = world.browser_of("anna");
+    for (body, status, code) in [
+        (json!({}), 400, "password_required"),
+        (json!({ "password": "" }), 400, "password_required"),
+        (json!({ "password": 7 }), 400, "password_required"),
+        (json!({ "password": "wrong" }), 401, "bad_credentials"),
+    ] {
+        let refused = anna.asks("POST", "/api/passkeys/registration", body).await;
+        assert_eq!((refused.status, refused.code()), (status, code));
+    }
+    let refused = world.browser_of("carl").asks("POST", "/api/passkeys/registration", json!({ "password": PASSWORD })).await;
+    assert_eq!((refused.status, refused.code()), (401, "confirmation_required"));
+    let refused = anna.adds("Phone", Device::new().make(&json!({ "challenge": "A".repeat(43) }))).await;
+    assert_eq!((refused.status, refused.code()), (404, "no_challenge"));
 }
 
 #[tokio::test]
 async fn while_a_session_acts_for_a_page_account_the_passkeys_are_the_persons() {
-    let (world, passkeys) = server();
-    world.does("UPDATE sessions SET acting_as = '3' WHERE hash = 'anna'");
-    device(&passkeys, "anna").await;
+    let world = World::new().await;
+    world.does("UPDATE sessions SET acting_as = '3' WHERE user_id = '1'");
+    let anna = world.browser_of("anna");
+    assert_eq!(anna.who().await.as_deref(), Some("choir"));
+    anna.device().await;
     assert_eq!(world.finds::<String>("SELECT user_id FROM passkeys"), "1");
-    assert_eq!(own(&passkeys, "anna").await.len(), 1);
+    assert_eq!(anna.own().await.len(), 1);
 }
 
 #[tokio::test]
 async fn a_person_has_at_most_ten() {
-    let (_world, passkeys) = server();
+    let world = World::new().await;
+    let anna = world.browser_of("anna");
     for _ in 0..9 {
-        device(&passkeys, "anna").await;
+        anna.device().await;
     }
     // Asked for while there was room.
-    let options = passkeys.ask_to_add("anna").await.unwrap();
-    let removed = own(&passkeys, "anna").await[0]["id"].as_str().unwrap().to_owned();
-    passkeys.add("anna", String::new(), &Device::new().make(&options)).await.unwrap();
-    assert!(matches!(passkeys.ask_to_add("anna").await, Err(NotDone::TooMany)));
-    passkeys.remove("anna", &removed).await.unwrap();
-    assert!(passkeys.ask_to_add("anna").await.is_ok());
-    assert!(passkeys.ask_to_add("berta").await.is_ok());
+    let options = anna.asks_to_add().await;
+    let removed = anna.own().await[0]["id"].as_str().unwrap().to_owned();
+    assert_eq!(anna.adds("Tenth", Device::new().make(&options)).await.status, 201);
+    let refused = anna.asks("POST", "/api/passkeys/registration", json!({ "password": PASSWORD })).await;
+    assert_eq!((refused.status, refused.code()), (409, "too_many_passkeys"));
+    assert_eq!(anna.asks("DELETE", &format!("/api/passkeys/{removed}"), json!(null)).await.status, 200);
+    anna.asks_to_add().await;
+    world.browser_of("berta").asks_to_add().await;
 }
 
 #[tokio::test]
 async fn a_passkey_is_added_only_as_it_was_asked_for() {
-    let (world, passkeys) = server();
+    let world = World::new().await;
     let client = |name: &'static str, value: Value| move |sent: &mut Sent| _ = sent.client.insert(name.into(), value);
-    let cases: Vec<(&str, Option<Refused>, Change)> = vec![
+    let cases: Vec<(&str, Option<&str>, Change)> = vec![
         ("right", None, Box::new(|_| {})),
         ("signed by itself", None, Box::new(|sent| (sent.format, sent.signs_itself) = ("packed", true))),
         ("nothing said of whether the device finds it", None, Box::new(|sent| sent.is_discoverable = None)),
@@ -185,110 +235,114 @@ async fn a_passkey_is_added_only_as_it_was_asked_for() {
             None,
             Box::new(|sent| (sent.flags, sent.rest) = (sent.flags | HAS_EXTENSIONS, cbor(|to| _ = to.map(1).unwrap().str("credProtect").unwrap().u8(2).unwrap()))),
         ),
-        ("no check of the person", Some(Refused::NotVerified), Box::new(|sent| sent.flags &= !VERIFIED)),
-        ("nobody there", Some(Refused::Invalid), Box::new(|sent| sent.flags &= !PRESENT)),
-        ("synced though it may not be", Some(Refused::Invalid), Box::new(|sent| sent.flags |= SYNCED)),
-        ("not found by the device", Some(Refused::NotDiscoverable), Box::new(|sent| sent.is_discoverable = Some(false))),
-        ("another algorithm", Some(Refused::Algorithm), Box::new(|sent| _ = sent.key.splice(4..5, [0x38, 0x22]))),
-        ("another curve", Some(Refused::Invalid), Box::new(|sent| sent.key[6] = 2)),
-        ("a point beside the curve", Some(Refused::Invalid), Box::new(|sent| *sent.key.last_mut().unwrap() ^= 1)),
-        ("no key", Some(Refused::Invalid), Box::new(|sent| sent.key.clear())),
-        ("more than a key", Some(Refused::Invalid), Box::new(|sent| sent.rest = vec![0])),
-        ("another kind of attestation", Some(Refused::Attestation), Box::new(|sent| sent.format = "tpm")),
+        ("no check of the person", Some("not_verified"), Box::new(|sent| sent.flags &= !VERIFIED)),
+        ("nobody there", Some("invalid"), Box::new(|sent| sent.flags &= !PRESENT)),
+        ("synced though it may not be", Some("invalid"), Box::new(|sent| sent.flags |= SYNCED)),
+        ("not found by the device", Some("not_discoverable"), Box::new(|sent| sent.is_discoverable = Some(false))),
+        ("another algorithm", Some("algorithm"), Box::new(|sent| _ = sent.key.splice(4..5, [0x38, 0x22]))),
+        ("another curve", Some("invalid"), Box::new(|sent| sent.key[6] = 2)),
+        ("a point beside the curve", Some("invalid"), Box::new(|sent| *sent.key.last_mut().unwrap() ^= 1)),
+        ("no key", Some("invalid"), Box::new(|sent| sent.key.clear())),
+        ("more than a key", Some("invalid"), Box::new(|sent| sent.rest = vec![0])),
+        ("another kind of attestation", Some("attestation"), Box::new(|sent| sent.format = "tpm")),
         (
             "certificates",
-            Some(Refused::Attestation),
+            Some("attestation"),
             Box::new(|sent| {
                 sent.format = "packed";
                 sent.statement = cbor(|to| _ = to.map(2).unwrap().str("x5c").unwrap().array(1).unwrap().bytes(b"a certificate").unwrap().str("sig").unwrap().bytes(b"").unwrap());
             }),
         ),
-        ("a statement that says nothing", Some(Refused::Invalid), Box::new(|sent| sent.format = "packed")),
-        ("a statement where there is none", Some(Refused::Invalid), Box::new(|sent| sent.signs_itself = true)),
-        ("a statement of no form", Some(Refused::Invalid), Box::new(|sent| sent.statement = vec![0xbf])),
-        ("another ceremony", Some(Refused::Invalid), Box::new(client("type", json!("webauthn.get")))),
-        ("another challenge", Some(Refused::Invalid), Box::new(client("challenge", json!("A".repeat(43))))),
-        ("another origin", Some(Refused::Invalid), Box::new(client("origin", json!("https://tilee.example.org")))),
-        ("a sibling's origin", Some(Refused::Invalid), Box::new(client("origin", json!("https://widgets.tilee.example")))),
-        ("another host", Some(Refused::Invalid), Box::new(|sent| sent.host = "example")),
-        ("in another site's frame", Some(Refused::Invalid), Box::new(client("crossOrigin", json!(true)))),
-        ("in a frame", Some(Refused::Invalid), Box::new(client("topOrigin", json!(ORIGIN)))),
+        ("a statement that says nothing", Some("invalid"), Box::new(|sent| sent.format = "packed")),
+        ("a statement where there is none", Some("invalid"), Box::new(|sent| sent.signs_itself = true)),
+        ("a statement of no form", Some("invalid"), Box::new(|sent| sent.statement = vec![0xbf])),
+        ("another ceremony", Some("invalid"), Box::new(client("type", json!("webauthn.get")))),
+        ("another challenge", Some("invalid"), Box::new(client("challenge", json!("A".repeat(43))))),
+        ("another origin", Some("invalid"), Box::new(client("origin", json!("https://tilee.example.org")))),
+        ("a sibling's origin", Some("invalid"), Box::new(client("origin", json!("https://widgets.tilee.example")))),
+        ("another host", Some("invalid"), Box::new(|sent| sent.host = "example")),
+        ("in another site's frame", Some("invalid"), Box::new(client("crossOrigin", json!(true)))),
+        ("in a frame", Some("invalid"), Box::new(client("topOrigin", json!(ORIGIN)))),
     ];
-    for (what, refused, change) in cases {
-        let options = passkeys.ask_to_add("anna").await.unwrap();
-        let added = passkeys.add("anna", what.into(), &Device::new().make_with(&options, change)).await;
-        match (added, refused) {
-            (Ok(_), None) => {}
-            (Err(NotDone::Refused(is)), Some(refused)) if is == refused => {}
-            (added, _) => panic!("{what}: {added:?}"),
+    for (at, (what, refused, change)) in cases.into_iter().enumerate() {
+        // From more than one address, as each may ask for a password so many times.
+        let anna = world.browser_of("anna").from(1 + (at / 20) as u8);
+        let options = anna.asks_to_add().await;
+        let added = anna.adds(what, Device::new().make_with(&options, change)).await;
+        match refused {
+            None => assert_eq!(added.status, 201, "{what}"),
+            Some(reason) => assert_eq!((added.status, added.code(), added.body["reason"].as_str()), (400, "passkey_refused", Some(reason)), "{what}"),
         }
     }
-    assert_eq!(own(&passkeys, "anna").await.len(), 5);
+    assert_eq!(world.browser_of("anna").own().await.len(), 5);
     assert_eq!(world.mails().len(), 5);
 }
 
 #[tokio::test]
 async fn a_passkey_is_added_once_for_the_session_that_asked_and_in_time() {
-    let (world, passkeys) = server();
-    let is_not_asked_for = |added| matches!(added, Err(NotDone::NotAskedFor));
+    let world = World::new().await;
+    let (anna, berta) = (world.browser_of("anna"), world.browser_of("berta"));
     let mut device = Device::new();
-    let first = passkeys.ask_to_add("anna").await.unwrap();
-    let options = passkeys.ask_to_add("anna").await.unwrap();
-    assert!(is_not_asked_for(passkeys.add("berta", String::new(), &device.make(&options)).await));
-    passkeys.add("anna", String::new(), &device.make(&options)).await.unwrap();
-    assert!(is_not_asked_for(passkeys.add("anna", String::new(), &device.make(&options)).await));
+    let first = anna.asks_to_add().await;
+    let options = anna.asks_to_add().await;
+    assert_eq!(berta.adds("Phone", device.make(&options)).await.code(), "no_challenge");
+    // A name that is none is no answer yet.
+    assert_eq!(anna.adds("", device.make(&options)).await.code(), "invalid_name");
+    assert_eq!(anna.adds("Phone", device.make(&options)).await.status, 201);
+    assert_eq!(anna.adds("Phone", device.make(&options)).await.code(), "no_challenge");
 
     // A credential that somebody has already is refused as anything that is not right.
-    for session in ["anna", "berta"] {
-        let options = passkeys.ask_to_add(session).await.unwrap();
-        assert!(matches!(passkeys.add(session, String::new(), &device.make(&options)).await, Err(NotDone::Refused(Refused::Invalid))));
+    for browser in [&anna, &berta] {
+        let options = browser.asks_to_add().await;
+        assert_eq!(browser.adds("Phone", device.make(&options)).await.body["reason"], "invalid");
     }
     // One that is asked for later ends the one before.
-    passkeys.ask_to_add("anna").await.unwrap();
-    assert!(matches!(passkeys.add("anna", String::new(), &Device::new().make(&first)).await, Err(NotDone::Refused(Refused::Invalid))));
+    anna.asks_to_add().await;
+    assert_eq!(anna.adds("Phone", Device::new().make(&first)).await.body["reason"], "invalid");
 
-    let options = passkeys.ask_to_add("anna").await.unwrap();
+    let options = anna.asks_to_add().await;
     world.later(5 * MINUTE);
-    assert!(is_not_asked_for(passkeys.add("anna", String::new(), &device.make(&options)).await));
+    assert_eq!(anna.adds("Phone", device.make(&options)).await.code(), "no_challenge");
     assert_eq!(world.finds::<u32>("SELECT COUNT(*) FROM passkeys"), 1);
 }
 
 #[tokio::test]
-async fn nothing_is_done_for_a_session_that_ended_meanwhile() {
-    let (world, passkeys) = server();
-    let options = passkeys.ask_to_add("anna").await.unwrap();
-    // As with a new password.
-    world.does("DELETE FROM sessions");
-    let is_over = |error: NotDone| matches!(error, NotDone::SignedOut);
-    assert!(is_over(passkeys.add("anna", String::new(), &Device::new().make(&options)).await.unwrap_err()));
-    assert!(is_over(passkeys.ask_to_add("anna").await.unwrap_err()));
-    assert!(is_over(passkeys.own("anna").await.unwrap_err()));
-    assert!(is_over(passkeys.rename("anna", "pk_", String::new()).await.unwrap_err()));
-    assert!(is_over(passkeys.remove("anna", "pk_").await.unwrap_err()));
-    assert_eq!(world.finds::<u32>("SELECT COUNT(*) FROM passkeys"), 0);
-    assert_eq!(world.mails(), [""; 0]);
-}
-
-#[tokio::test]
 async fn a_passkey_signs_its_person_in() {
-    let (world, passkeys) = server();
-    let (anna, berta) = (device(&passkeys, "anna").await, device(&passkeys, "berta").await);
-    for (device, person) in [(&anna, "1"), (&berta, "2"), (&anna, "1")] {
-        let asked = passkeys.ask_to_sign_in(None);
-        let session = passkeys.sign_in(Some(&asked.cookie), &device.sign_in(&asked.options), client(1)).await.unwrap();
-        assert!(session.person == person && world.is_in(&session));
+    let world = World::new().await;
+    let (anna, berta) = (world.browser_of("anna").device().await, world.browser_of("berta").device().await);
+    for (device, person) in [(&anna, "anna"), (&berta, "berta"), (&anna, "anna")] {
+        let browser = world.browser();
+        let options = browser.asks_to_sign_in().await;
+        assert!(browser.has_a_challenge());
+        assert_eq!(signed_in(&browser, &device.sign_in(&options)).await.as_deref(), Some(person));
+        assert_eq!(browser.who().await.as_deref(), Some(person));
+        assert!(!browser.has_a_challenge());
     }
     // A device may leave out whose passkey it is.
-    let asked = passkeys.ask_to_sign_in(None);
-    assert_eq!(sign_in(&passkeys, &asked, &anna.sign_in_with(&asked.options, |sent| sent.user_handle = None)).await, Some("1".into()));
-    assert!(own(&passkeys, "anna").await[0]["lastUsedAt"].is_string());
+    let browser = world.browser();
+    let options = browser.asks_to_sign_in().await;
+    assert_eq!(signed_in(&browser, &anna.sign_in_with(&options, |sent| sent.user_handle = None)).await.as_deref(), Some("anna"));
+    assert!(browser.own().await[0]["lastUsedAt"].is_string());
     assert_eq!(world.events(), ["signin.done 1 passkey", "signin.done 2 passkey", "signin.done 1 passkey", "signin.done 1 passkey"]);
 }
 
 #[tokio::test]
+async fn only_a_page_of_the_server_signs_in() {
+    let world = World::new().await;
+    for path in ["/api/signin/passkey/options", "/api/signin/passkey"] {
+        for origin in [None, Some("https://tiles.tilee.example")] {
+            let request = Request::builder().method("POST").uri(path);
+            let request = origin.into_iter().fold(request, |request, origin| request.header(header::ORIGIN, origin));
+            let refused = world.browser().sends(request, json!({})).await;
+            assert_eq!((refused.status, refused.code()), (403, "forbidden_origin"));
+        }
+    }
+}
+
+#[tokio::test]
 async fn whatever_is_wrong_signs_nobody_in_and_is_said_of_nothing() {
-    let (world, passkeys) = server();
-    let (anna, berta) = (device(&passkeys, "anna").await, device(&passkeys, "berta").await);
+    let world = World::new().await;
+    let (anna, berta) = (world.browser_of("anna").device().await, world.browser_of("berta").device().await);
     let stranger = Device::new();
     let handle = berta.user_handle.clone();
     let client = |name: &'static str, value: Value| move |sent: &mut Sent| _ = sent.client.insert(name.into(), value);
@@ -308,138 +362,165 @@ async fn whatever_is_wrong_signs_nobody_in_and_is_said_of_nothing() {
         ("in another site's frame", &anna, Box::new(client("crossOrigin", json!(true)))),
         ("in a frame", &anna, Box::new(client("topOrigin", json!(ORIGIN)))),
     ];
+    let browser = world.browser();
     for (what, device, change) in cases {
-        let asked = passkeys.ask_to_sign_in(None);
-        assert_eq!(sign_in(&passkeys, &asked, &device.sign_in_with(&asked.options, change)).await, None, "{what}");
+        let options = browser.asks_to_sign_in().await;
+        assert_eq!(signed_in(&browser, &device.sign_in_with(&options, change)).await, None, "{what}");
     }
-    assert_eq!(world.finds::<u32>("SELECT COUNT(*) FROM sessions"), 2);
+    assert_eq!(world.finds::<u32>("SELECT COUNT(*) FROM sessions"), 3);
     assert_eq!(world.finds::<u32>("SELECT COUNT(*) FROM passkeys WHERE last_used_at IS NOT NULL"), 0);
     // Of the first four a signature was checked.
     assert_eq!(world.events(), ["signin.refused nobody passkey, 4 times"]);
     // None of it is in the way of the person.
-    let asked = passkeys.ask_to_sign_in(None);
-    assert_eq!(sign_in(&passkeys, &asked, &anna.sign_in(&asked.options)).await, Some("1".into()));
+    let options = browser.asks_to_sign_in().await;
+    assert_eq!(signed_in(&browser, &anna.sign_in(&options)).await.as_deref(), Some("anna"));
 }
 
 #[tokio::test]
 async fn a_counter_that_does_not_go_on_is_a_copy() {
-    let (world, passkeys) = server();
-    let device = device(&passkeys, "anna").await;
+    let world = World::new().await;
+    let device = world.browser_of("anna").device().await;
     let id: String = world.finds("SELECT id FROM passkeys");
-    let mut signed_in = Vec::new();
+    let mut was_signed_in = Vec::new();
     for counter in [0, 0, 5, 5, 4, 0, 6] {
-        let asked = passkeys.ask_to_sign_in(None);
-        signed_in.push(sign_in(&passkeys, &asked, &device.sign_in_with(&asked.options, |sent| sent.counter = counter)).await.is_some());
+        let browser = world.browser();
+        let options = browser.asks_to_sign_in().await;
+        was_signed_in.push(signed_in(&browser, &device.sign_in_with(&options, |sent| sent.counter = counter)).await.is_some());
     }
-    assert_eq!(signed_in, [true, true, true, false, false, false, true]);
-    let line = |sent| format!("passkeys.counter-back account=1 passkey={id} stored=5 sent={sent}");
+    assert_eq!(was_signed_in, [true, true, true, false, false, false, true]);
+    let line = |sent| format!("passkeys.counter-back account=@anna passkey={id} stored=5 sent={sent}");
     assert_eq!(world.log(), [line(5), line(4), line(0)]);
 }
 
 #[tokio::test]
 async fn an_answer_signs_in_once_in_the_browser_that_asked_and_in_time() {
-    let (world, passkeys) = server();
-    let device = device(&passkeys, "anna").await;
-    let (asked, other) = (passkeys.ask_to_sign_in(None), passkeys.ask_to_sign_in(None));
-    let answer = device.sign_in(&asked.options);
-    assert_eq!(sign_in(&passkeys, &other, &answer).await, None);
-    assert!(matches!(passkeys.sign_in(None, &answer, client(1)).await, Err(Denied::BadPasskey)));
-    // Two at the same moment.
-    let both = tokio::join!(sign_in(&passkeys, &asked, &answer), sign_in(&passkeys, &asked, &answer));
+    let world = World::new().await;
+    let device = world.browser_of("anna").device().await;
+    let (browser, other) = (world.browser(), world.browser());
+    let (options, others) = (browser.asks_to_sign_in().await, other.asks_to_sign_in().await);
+    let answer = device.sign_in(&options);
+    assert_eq!(signed_in(&other, &answer).await, None);
+    assert_eq!(signed_in(&world.browser(), &answer).await, None);
+    // Two at the same moment, with the same cookies.
+    let cookies = browser.cookies.lock().unwrap().clone();
+    let both = tokio::join!(signed_in(&browser, &answer), signed_in(&browser, &answer));
     assert!(both.0.is_some() != both.1.is_some(), "{both:?}");
-    assert_eq!(sign_in(&passkeys, &asked, &answer).await, None);
+    *browser.cookies.lock().unwrap() = cookies;
+    assert_eq!(signed_in(&browser, &answer).await, None);
 
     // What was asked by the server before it started anew holds.
-    let answer = device.sign_in(&other.options);
-    assert_eq!(sign_in(&passkeys_with(&world, "", ORIGIN), &other, &answer).await, Some("1".into()));
-    let asked = passkeys.ask_to_sign_in(None);
+    let again = world.again(&[]).await;
+    let after = again.browser();
+    *after.cookies.lock().unwrap() = other.cookies.lock().unwrap().clone();
+    assert_eq!(signed_in(&after, &device.sign_in(&others)).await.as_deref(), Some("anna"));
+    let late = world.browser();
+    let options = late.asks_to_sign_in().await;
     world.later(5 * MINUTE);
-    assert_eq!(sign_in(&passkeys, &asked, &device.sign_in(&asked.options)).await, None);
+    assert_eq!(signed_in(&late, &device.sign_in(&options)).await, None);
 }
 
 #[tokio::test]
 async fn a_suspended_account_is_not_signed_in_until_it_is_served_again() {
-    let (world, passkeys) = server();
-    let device = device(&passkeys, "anna").await;
-    let asked = passkeys.ask_to_sign_in(None);
-    let answer = device.sign_in(&asked.options);
+    let world = World::new().await;
+    let device = world.browser_of("anna").device().await;
+    let browser = world.browser();
+    let answer = device.sign_in(&browser.asks_to_sign_in().await);
     world.does("UPDATE users SET suspended_at = '2026-12-24T08:00:00.000Z' WHERE id = '1'");
-    assert_eq!(sign_in(&passkeys, &asked, &answer).await, None);
+    assert_eq!(signed_in(&browser, &answer).await, None);
     world.does("UPDATE users SET suspended_at = NULL WHERE id = '1'");
     // Nothing of the first try was kept.
-    assert_eq!(sign_in(&passkeys, &asked, &answer).await, Some("1".into()));
+    assert_eq!(signed_in(&browser, &answer).await.as_deref(), Some("anna"));
 }
 
 #[tokio::test]
 async fn a_client_tries_thirty_times_and_fails_five_times_with_one_passkey_in_a_quarter_of_an_hour() {
-    let (world, passkeys) = server();
-    let device = device(&passkeys, "anna").await;
-    let asked = passkeys.ask_to_sign_in(None);
-    let (right, wrong) = (device.sign_in(&asked.options), device.sign_in_with(&asked.options, |sent| sent.signature = Some(vec![0])));
-    let answer = |answer, cookie: Option<&'static str>, from: u8| {
-        let (passkeys, asked) = (&passkeys, &asked);
-        async move { passkeys.sign_in(Some(cookie.unwrap_or(&asked.cookie)), answer, client(from)).await }
-    };
+    let world = World::new().await;
+    let device = world.browser_of("anna").device().await;
+    let browser = world.browser();
+    let options = browser.asks_to_sign_in().await;
+    let (right, wrong) = (device.sign_in(&options), device.sign_in_with(&options, |sent| sent.signature = Some(vec![0])));
     for _ in 0..5 {
-        assert!(matches!(answer(&wrong, None, 1).await, Err(Denied::BadPasskey)));
+        assert_eq!(signed_in(&browser, &wrong).await, None);
     }
-    assert!(matches!(answer(&right, None, 1).await, Err(Denied::TooManyFailures(wait)) if wait.0 <= 15 * MINUTE && wait.0 > 14 * MINUTE));
+    let refused = browser.signs_in(&right).await;
+    assert_eq!((refused.status, refused.code()), (429, "too_many_attempts"));
+    assert!((14 * 60 + 1..=15 * 60).contains(&refused.wait()));
     // An answer to nothing that was asked is no failure, but a try.
+    let without = world.browser().from(2);
     for _ in 0..30 {
-        assert!(matches!(answer(&wrong, Some("made up"), 2).await, Err(Denied::BadPasskey)));
+        assert_eq!(signed_in(&without, &wrong).await, None);
     }
-    assert!(matches!(answer(&right, None, 2).await, Err(Denied::TooManyTries(_))));
+    assert_eq!(browser.clone().from(2).signs_in(&right).await.code(), "too_many_attempts");
     // Others are not held up, and success forgets the failures.
-    assert!(matches!(answer(&wrong, None, 3).await, Err(Denied::BadPasskey)));
-    assert_eq!(answer(&right, None, 3).await.unwrap().person, "1");
+    let third = browser.clone().from(3);
+    assert_eq!(signed_in(&third, &wrong).await, None);
+    assert_eq!(signed_in(&third, &right).await.as_deref(), Some("anna"));
     world.later(15 * MINUTE);
-    let asked = passkeys.ask_to_sign_in(None);
     for from in [1, 2] {
-        let asked = if from == 1 { &asked } else { &passkeys.ask_to_sign_in(None) };
-        assert!(passkeys.sign_in(Some(&asked.cookie), &device.sign_in(&asked.options), client(from)).await.is_ok());
+        let browser = world.browser().from(from);
+        let options = browser.asks_to_sign_in().await;
+        assert_eq!(signed_in(&browser, &device.sign_in(&options)).await.as_deref(), Some("anna"));
     }
 }
 
 #[tokio::test]
 async fn four_are_checked_at_once() {
-    let (_world, passkeys) = server();
-    let device = device(&passkeys, "anna").await;
-    let asked: Vec<_> = (0..5).map(|_| passkeys.ask_to_sign_in(None)).collect();
-    let answers: Vec<_> = asked.iter().map(|asked| device.sign_in(&asked.options)).collect();
-    let one = |at: usize| passkeys.sign_in(Some(&asked[at].cookie), &answers[at], client(1));
+    let world = World::new().await;
+    let device = world.browser_of("anna").device().await;
+    let mut asked = Vec::new();
+    for _ in 0..5 {
+        let browser = world.browser();
+        let answer = device.sign_in(&browser.asks_to_sign_in().await);
+        asked.push((browser, answer));
+    }
+    let one = |at: usize| asked[at].0.signs_in(&asked[at].1);
     let (a, b, c, d, e) = tokio::join!(one(0), one(1), one(2), one(3), one(4));
-    assert!([a, b, c, d].iter().all(Result::is_ok));
-    assert!(matches!(e, Err(Denied::Busy)));
-    assert!(one(4).await.is_ok());
+    assert!([a, b, c, d].iter().all(|answered| answered.status == 200));
+    assert_eq!((e.status, e.code(), e.wait()), (429, "busy", 1));
+    assert_eq!(one(4).await.status, 200);
 }
 
 #[tokio::test]
 async fn a_passkey_that_does_not_fit_any_more_is_listed_with_why() {
-    let (world, passkeys) = server();
-    let device = device(&passkeys, "anna").await;
-    passkeys.note_address().await.unwrap();
-    passkeys.note_address().await.unwrap();
-    assert_eq!((world.mails(), world.log()), (vec!["1 PasskeyAdded".into()], vec![]));
+    let world = World::new().await;
+    let device = world.browser_of("anna").device().await;
+    let again = world.again(&[]).await;
+    assert_eq!((again.mails(), again.log()), (vec![], vec![]));
 
-    let moved = passkeys_with(&world, "", "https://board.example");
-    for mails in [vec!["PasskeysOfOtherAddress { old: \"tilee.example\", new: \"board.example\", passkeys: 1, accounts: 1 }".to_owned()], vec![]] {
-        moved.note_address().await.unwrap();
+    for is_first in [true, false] {
+        let moved = world.again(&[("PUBLIC_ORIGIN", "https://board.example")]).await;
         let still = "passkeys.other-address address=tilee.example passkeys=1 accounts=1 signing-in-under=board.example".to_owned();
-        let changed = (!mails.is_empty()).then(|| "passkeys.address-changed from=tilee.example to=board.example".to_owned());
-        assert_eq!(world.log(), changed.into_iter().chain([still]).collect::<Vec<_>>());
-        assert_eq!(world.mails(), mails);
+        let changed = is_first.then(|| "passkeys.address-changed from=tilee.example to=board.example".to_owned());
+        assert_eq!(moved.log(), changed.into_iter().chain([still]).collect::<Vec<_>>());
+        let mail = r#"PasskeysMoved { from: "tilee.example", to: "board.example", passkeys: 1, accounts: 1 }"#;
+        assert_eq!(moved.mails(), if is_first { vec![mail] } else { vec![] });
     }
-    let choosy = passkeys_with(&world, "EdDSA", ORIGIN);
-    for (passkeys, problem) in [(&moved, Problem::Address), (&choosy, Problem::Algorithm)] {
-        let own = serde_json::to_value(passkeys.own("anna").await.unwrap()).unwrap();
+    for (setting, value, problem, host) in [("PUBLIC_ORIGIN", "https://board.example", "address", "board.example"), ("PASSKEY_ALGORITHMS", "EdDSA", "algorithm", HOST)] {
+        let world = world.again(&[(setting, value)]).await;
+        let origin = format!("https://{host}");
+        let asks = |method: &str, path: &str| Request::builder().method(method).uri(path).header(header::ORIGIN, &origin);
+        let anna = world.browser_of("anna");
+        let own = anna.sends(asks("GET", "/api/passkeys"), json!(null)).await.body;
         assert_eq!((&own["passkeys"][0]["fits"], &own["passkeys"][0]["problem"]), (&json!(false), &json!(problem)));
-        assert_eq!(passkeys.ask_to_add("anna").await.unwrap()["excludeCredentials"].as_array().unwrap().len(), usize::from(problem != Problem::Address));
-        let asked = passkeys.ask_to_sign_in(None);
-        let host = if problem == Problem::Address { "board.example" } else { HOST };
-        let answer = device.sign_in_with(&asked.options, |sent| {
+        let options = anna.sends(asks("POST", "/api/passkeys/registration"), json!({ "password": PASSWORD })).await.body;
+        assert_eq!(options["options"]["excludeCredentials"].as_array().unwrap().len(), usize::from(problem != "address"));
+        let browser = world.browser();
+        let options = browser.sends(asks("POST", "/api/signin/passkey/options"), json!(null)).await.body;
+        let answer = device.sign_in_with(&options["options"], |sent| {
             sent.host = host;
-            sent.client.insert("origin".into(), json!(format!("https://{host}")));
+            sent.client.insert("origin".into(), json!(origin));
         });
-        assert_eq!(sign_in(passkeys, &asked, &answer).await, None);
+        assert_eq!(browser.sends(asks("POST", "/api/signin/passkey"), json!({ "response": answer })).await.code(), "bad_passkey");
     }
+}
+
+#[tokio::test]
+async fn a_server_without_passkeys_says_so() {
+    let world = World::with(&[("PASSKEYS", "off"), ("PASSKEY_ALGORITHMS", "ES256")]).await;
+    assert_eq!(world.log(), ["passkeys.off ignored=PASSKEY_ALGORITHMS"]);
+    for (method, path) in [("GET", "/api/passkeys"), ("POST", "/api/passkeys/registration"), ("DELETE", "/api/passkeys/pk_1"), ("POST", "/api/signin/passkey")] {
+        let refused = world.browser_of("anna").asks(method, path, json!(null)).await;
+        assert_eq!((refused.status, refused.code()), (404, "passkeys_off"));
+    }
+    assert_eq!(world.browser().asks("GET", "/api/passkeys", json!(null)).await.code(), "not_signed_in");
 }
