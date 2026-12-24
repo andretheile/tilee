@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use tilee_disk::sha256;
 use tilee_document::page_problems;
+use tilee_rules::board::Board as Layout;
 use tilee_rules::manifest::{Kind, Manifest, windows_over_limit};
 use tilee_rules::names::TileName;
 use tilee_rules::playbook;
@@ -21,6 +22,8 @@ use crate::memory::{Page, Weight};
 ///
 /// A broken file never keeps it from being shown. What can be read is used, and the rest is in `problems`.
 pub struct Board {
+    /// What stands on it, and where. A tile of the account's own that is there may be one that cannot be shown.
+    pub layout: Layout,
     pub theme: Theme,
     /// The tiles that can be shown.
     pub tiles: BTreeMap<TileName, Tile>,
@@ -81,11 +84,22 @@ impl Files {
 impl Board {
     /// The board when there are no files that could be read.
     pub(crate) fn without_files(problems: Vec<Problem>, weigh: impl FnOnce(usize) -> Weight) -> Self {
-        Self { theme: Theme::default(), tiles: BTreeMap::new(), problems, files: None, folders: BTreeSet::new(), playbooks: BTreeMap::new(), _weight: weigh(0) }
+        Self {
+            layout: Layout::default(),
+            theme: Theme::default(),
+            tiles: BTreeMap::new(),
+            problems,
+            files: None,
+            folders: BTreeSet::new(),
+            playbooks: BTreeMap::new(),
+            _weight: weigh(0),
+        }
     }
 
     pub(crate) fn of(files: Files, weigh: impl FnOnce(usize) -> Weight) -> Self {
         let mut problems = Problems::default();
+        let layout = files.get(&Path::Board, &mut problems);
+        let layout = layout.map(|text| Layout::read(text.text(), |tile| files.folders.contains(tile), &mut problems)).unwrap_or_default();
         let theme = match files.texts.get(&Path::Theme) {
             Some(text) => Theme::read(text.text(), &mut problems),
             None => {
@@ -105,7 +119,7 @@ impl Board {
             Path::Playbook(tile) if text.text().len() <= playbook::MAX_BYTES && files.folders.contains(&tile) => Some((tile, text)),
             _ => None,
         });
-        Self { theme, tiles, problems, files: Some(hashes), playbooks: playbooks.collect(), folders: files.folders, _weight: weigh(described) }
+        Self { layout, theme, tiles, problems, files: Some(hashes), playbooks: playbooks.collect(), folders: files.folders, _weight: weigh(described) }
     }
 
     /// Whether the tile has a folder on the board. What it holds is kept for as long as that is so.

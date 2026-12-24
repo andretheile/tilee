@@ -7,6 +7,19 @@
 # The container suites (BOARD_CONTAINER_TEST=1, E2E_CONTAINERS=1) are not run here: they need Docker
 # with privileges and take half an hour; CONTRIBUTING.md says how to run them.
 #
+# Two things keep a round short. The hub's parts written in Rust are built once ("Rust parts") and every
+# suite takes them from there. And a push to dev whose files are exactly those that a pull request of
+# this repository passed all of this with, runs none of it again ("Checked before"): that is every merge
+# of a pull request that was up to date with dev. main has no such short cut.
+#
+# A check that main's ruleset requires must end with a conclusion of its own: a skipped one counts as
+# passed. So a job that needs another says in its `if` that it runs also when that one failed, and then
+# builds what it lacks itself or fails.
+#
+# The suites with a browser fetch Playwright's Chromium without `--with-deps`: GitHub's machines have
+# every library it needs, and what the packages added were fonts for other scripts, at the price of
+# a package server that once took 19 minutes to answer.
+#
 # It runs on `pull_request`, never `pull_request_target`: a pull request from a fork gets a token
 # that can only read, and no secret. Every action is pinned to a commit, its tag beside it. Each job's
 # set-up after its checkout is the local action .github/actions/setup.
@@ -36,8 +49,59 @@ env:
   COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
 
 jobs:
+  # Whether a pull request passed every check of this file with exactly these files, folders and modes:
+  # git's tree says that in one id. "All checks" leaves an artifact named after the tree; here only one
+  # that a run of this workflow for a pull request from a branch of this repository made counts, never a
+  # fork's. Whoever can make such a run could as well push to dev (docs/deployments.md). Anything that
+  # cannot be read means no, and every check runs.
+  tree:
+    name: Checked before
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      id: ${{ steps.tree.outputs.id }}
+      passed: ${{ steps.tree.outputs.passed }}
+    steps:
+      - id: tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASK: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' }}
+        run: |
+          id="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq .tree.sha || true)"
+          passed=false
+          if [[ "$ASK" == true && "$id" =~ ^[0-9a-f]{40}$ ]]; then
+            runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=passed-$id&per_page=100" \
+              --jq '.artifacts[] | select(.expired | not) | .workflow_run | select(.repository_id == .head_repository_id) | .id' || true)"
+            for run in $runs; do
+              made="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '"\(.event) \(.path)"' || true)"
+              [[ "$made" == "pull_request .github/workflows/test.yml" ]] || continue
+              passed=true
+              echo "These files passed every check in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run" | tee -a "$GITHUB_STEP_SUMMARY"
+              break
+            done
+          fi
+          echo "tree ${id:-unknown}, passed before: $passed"
+          { echo "id=$id"; echo "passed=$passed"; } >> "$GITHUB_OUTPUT"
+
+  # Builds the hub's parts written in Rust, or finds them built, for the jobs below. It runs on every push
+  # to dev, checked before or not: what it keeps there, the next pull requests start from.
+  native:
+    name: Rust parts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/native
+
   types-and-build:
     name: Types and build
+    needs: [tree, native]
+    if: ${{ !cancelled() && needs.tree.outputs.passed != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -47,7 +111,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - run: rustup toolchain install
+      - uses: ./.github/actions/native
       - run: pnpm typecheck
       - run: pnpm runner:typecheck
       # What the page works out by itself, without a browser.
@@ -57,61 +121,73 @@ jobs:
       - run: pnpm --filter @tilee/provisioner build
       # The benchmark's own tests: its checks and its table, without a hub (eval/README.md).
       - run: pnpm eval:test
+      # The deployer's: here and not with the provisioner's, whose job is one of the long ones.
+      - run: pnpm deploy:test
+      # The runner image has shellcheck.
+      - run: shellcheck tools/deploy/deploy
 
   # The parts written in Rust (docs/architecture/08-concepts.md). The runner image has rustup, which
   # installs the version that rust-toolchain.toml names.
   rust:
     name: Rust
+    needs: [tree]
+    if: ${{ !cancelled() && needs.tree.outputs.passed != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - run: rustup toolchain install
-      - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
+      - uses: ./.github/actions/rust-checks
 
-  # Each suite on a runner of its own: some hold bounds of time that a busy machine misses, and the
-  # hub's alone takes about 10 minutes on a hosted runner.
+  # Each suite on a runner of its own: some hold bounds of time that a busy machine misses. The hub's
+  # is by far the longest and runs in two jobs. Vitest splits by files, not by time: of 2074 seconds of
+  # tests, 835 and 1239 (three files at a time, so about 5 and 7 minutes). One file alone takes five
+  # minutes, so a third job would shorten little.
+  hub-shard:
+    name: Hub suite, shard ${{ matrix.shard }} of 2
+    needs: [tree, native]
+    if: ${{ !cancelled() && needs.tree.outputs.passed != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: ./.github/actions/native
+      # One of its tests loads a tile's page in Chromium.
+      - run: pnpm exec playwright install --only-shell chromium
+      # The 2 stands here and in the job's name and matrix.
+      - run: pnpm test --shard=${{ matrix.shard }}/2
+
+  # The check "Hub suite", as "Browser suite" below.
   hub:
     name: Hub suite
+    needs: [tree, hub-shard]
+    if: ${{ always() && needs.tree.outputs.passed != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      SHARDS: ${{ needs.hub-shard.result }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      # One of its tests loads a tile's page in Chromium.
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: rustup toolchain install
-      - run: pnpm test
-      # The same hub from outside (e2e/api/README.md).
-      - run: pnpm api:test
+      - name: Every shard passed
+        run: |
+          [[ "$SHARDS" == success ]] || { echo "::error::The shards of the hub's suite ended as \"$SHARDS\", not as success."; exit 1; }
+          echo "Every shard of the hub's suite passed."
 
-  runner:
-    name: Runner suite
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      # One of its tests loads a tile's page in Chromium.
-      - run: pnpm exec playwright install --with-deps chromium
-      # Another runs a real hub, with its parts written in Rust.
-      - run: rustup toolchain install
-      - run: pnpm runner:test
-
-  provisioner-and-gallery:
-    name: Provisioner suite and gallery
+  # The same hub from outside (e2e/api/README.md).
+  outside:
+    name: From outside
+    needs: [tree, native]
+    if: ${{ !cancelled() && needs.tree.outputs.passed != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -121,33 +197,65 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
-      # gallery:test drives the starters in Chromium.
-      - run: pnpm exec playwright install --with-deps chromium
+      - uses: ./.github/actions/native
+      - run: pnpm api:test
+
+  runner:
+    name: Runner suite
+    needs: [tree, native]
+    if: ${{ !cancelled() && needs.tree.outputs.passed != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # One of its tests runs a real hub, with its parts written in Rust.
+      - uses: ./.github/actions/native
+      # Another loads a tile's page in Chromium.
+      - run: pnpm exec playwright install --only-shell chromium
+      - run: pnpm runner:test
+
+  provisioner-and-gallery:
+    name: Provisioner suite and gallery
+    needs: [tree, native]
+    if: ${{ !cancelled() && needs.tree.outputs.passed != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
       # Some of the provisioner's and of the scripts' tests run a real hub, with its parts written in Rust.
-      - run: rustup toolchain install
+      - uses: ./.github/actions/native
+      # gallery:test drives the starters in Chromium.
+      - run: pnpm exec playwright install --only-shell chromium
       - run: pnpm provisioner:test
       - run: pnpm scripts:test
-      - run: pnpm deploy:test
-      # The runner image has shellcheck.
-      - run: shellcheck tools/deploy/deploy
       - run: pnpm gallery:check
       - run: pnpm gallery:test
 
-  # The browser tests, in three jobs: one run of all of them took 20 to 28 minutes and held every
-  # deployment back. Playwright splits by files and by their number of tests, not by time; with the
-  # logged durations of the last runs the three shards came to 7.2, 7.8 and 7.5 minutes of tests
-  # (about 8 minutes with the set-up, as long as the hub's suite). Each shard starts its own hubs and
-  # has two workers, as the whole run had. A fourth shard would not shorten a run that waits for the
-  # hub's suite anyway.
+  # The browser tests, in four jobs: one run of all of them took 20 to 28 minutes and held every
+  # deployment back. Playwright splits by files and by their number of tests, not by time; each job then
+  # takes about as long as the longest of the other suites. Each shard starts its own hubs and has the
+  # configuration's two workers: with three, on GitHub's machines, each test took that much longer.
   browser-shard:
-    name: Browser suite, shard ${{ matrix.shard }} of 3
+    name: Browser suite, shard ${{ matrix.shard }} of 4
+    needs: [tree, native]
+    if: ${{ !cancelled() && needs.tree.outputs.passed != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       # One shard's failure must not hide the others': a pull request shows every failing test at once.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -155,11 +263,11 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: rustup toolchain install
+      - uses: ./.github/actions/native
+      - run: pnpm exec playwright install --only-shell chromium
       - run: pnpm build
-      # The 3 stands here and in the job's name and matrix.
-      - run: pnpm exec playwright test -c e2e/playwright.config.ts --shard=${{ matrix.shard }}/3 --reporter=list,html
+      # The 4 stands here and in the job's name and matrix.
+      - run: pnpm exec playwright test -c e2e/playwright.config.ts --shard=${{ matrix.shard }}/4 --reporter=list,html
         env:
           PLAYWRIGHT_HTML_OPEN: never
       - name: Keep the report
@@ -174,17 +282,16 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The check "Browser suite" that the ruleset of main requires, and that the deployment jobs need:
-  # it passes when every shard did. A matrix gives its jobs names of their own, and a required check
-  # that never reports blocks every pull request. It must also run when a shard failed: a job whose
-  # needs failed is skipped, and a skipped required check counts as passed, which would let a pull
-  # request with failing browser tests be merged. `always()` and not `!cancelled()`: it then ends
-  # with a conclusion of its own also when the run was cancelled by hand (a shard that was cancelled
-  # is no success either), at the cost of a few seconds on a runner.
+  # The check "Browser suite" that the ruleset of main requires: it passes when every shard did. A matrix
+  # gives its jobs names of their own, and a required check that never reports blocks every pull request.
+  # It must also run when a shard failed: a job whose needs failed is skipped, and a skipped required check
+  # counts as passed, which would let a pull request with failing browser tests be merged. `always()` and
+  # not `!cancelled()`: it then ends with a conclusion of its own also when the run was cancelled by hand
+  # (a shard that was cancelled is no success either), at the cost of a few seconds on a runner.
   browser:
     name: Browser suite
-    needs: [browser-shard]
-    if: always()
+    needs: [tree, browser-shard]
+    if: ${{ always() && needs.tree.outputs.passed != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -197,13 +304,20 @@ jobs:
           [[ "$SHARDS" == success ]] || { echo "::error::The browser shards ended as \"$SHARDS\", not as success."; exit 1; }
           echo "Every shard of the browser suite passed."
 
-  # Whole Tilees, used by people in browsers (e2e/journeys/README.md). The four images come from
-  # GitHub's cache as far as this change left them alone; the workspace's layers are those that
-  # workspace-image.yml keeps. No deployment waits for this job: a pull request to dev showed it before.
-  journeys:
-    name: Journeys
+  # Whole Tilees, used by people in browsers (e2e/journeys/README.md), in two jobs, each with images of
+  # its own: images.hcl there says what they are built from and which layers come from GitHub's cache.
+  # Playwright splits by the number of tests, not by time. No deployment waits for these jobs: a pull
+  # request to dev showed them before.
+  journeys-shard:
+    name: Journeys, shard ${{ matrix.shard }} of 2
+    needs: [tree]
+    if: ${{ !cancelled() && needs.tree.outputs.passed != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -211,66 +325,27 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install --only-shell chromium
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         id: buildx
         with:
           # Only for the four images: the journeys build the rest on top of them, which Docker's own
           # builder can and this one, in a container of its own, cannot.
           use: false
-          # The same BuildKit as in workspace-image.yml, whose cache is read here.
+          # The same BuildKit as in hub-image.yml and workspace-image.yml, whose cache is read here.
           driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - uses: docker/bake-action@018cb6412ab401ebaa809aa5f85966b74628600f # v7.4.0
         with:
           builder: ${{ steps.buildx.outputs.name }}
-          context: .
-          file: docker/workspace.Dockerfile
-          build-args: |
-            WITH_CLAUDE=0
-            WITH_CODEX=0
-            WITH_GROK=0
-            WITH_ANTIGRAVITY=0
-            WITH_COPILOT=0
-            WITH_OPENCODE=0
-          tags: tilee-workspace:journeys
+          source: .
+          files: e2e/journeys/images.hcl
           load: true
           provenance: false
-          cache-from: type=gha,scope=workspace-amd64
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          builder: ${{ steps.buildx.outputs.name }}
-          context: .
-          file: docker/hub.Dockerfile
-          tags: tilee-hub:journeys
-          load: true
-          provenance: false
-          cache-from: type=gha,scope=hub-amd64
-          # A pull request reads the cache and writes none.
-          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=hub-amd64' || '' }}
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          builder: ${{ steps.buildx.outputs.name }}
-          context: .
-          file: docker/provisioner.Dockerfile
-          tags: tilee-provisioner:journeys
-          load: true
-          provenance: false
-          cache-from: type=gha,scope=provisioner-amd64
-          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=provisioner-amd64' || '' }}
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          builder: ${{ steps.buildx.outputs.name }}
-          context: .
-          file: docker/link.Dockerfile
-          tags: tilee-link:journeys
-          load: true
-          provenance: false
-          cache-from: type=gha,scope=link-amd64
-          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=link-amd64' || '' }}
       # Otherwise every container that starts breaks off what the browsers are asking for just then
       # (e2e/journeys/README.md, "Running them").
       - run: sudo sysctl net.ipv6.conf.default.disable_ipv6=1
-      - run: pnpm journeys
+      # The 2 stands here and in the job's name and matrix.
+      - run: pnpm journeys --shard=${{ matrix.shard }}/2
         env:
           JOURNEYS_LINK: tilee-link:journeys
           JOURNEYS_WORKSPACE: tilee-workspace:journeys
@@ -280,24 +355,86 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: playwright-report-journeys
+          name: playwright-report-journeys-${{ matrix.shard }}
           path: |
             e2e/journeys/playwright-report/
             e2e/journeys/test-results/
           if-no-files-found: ignore
           retention-days: 14
 
-  # The deployment of a push to dev or main: one job per stage, after every check passed, in the
-  # repository itself only (forks have no variables), never for a pull request or a run by hand. It
-  # has no rights, no secret and no action; it only waits until the stage's health address names
-  # this commit, or DEPLOY_WAIT_MINUTES (200 when unset, longer than a deployer waits for nobody being
-  # busy; at most 230) passed. Running in the
-  # environment, after the environment's rules (its branch, an approval), is what the stage's
+  # On a push, keeps the layers of the two images that no other workflow builds, for the journeys of the
+  # pull requests after it. A pull request reads the cache and writes none.
+  image-layers:
+    name: Layers of the images
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        id: buildx
+        with:
+          # The same BuildKit as in hub-image.yml and workspace-image.yml, whose cache is read here.
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+      - uses: docker/bake-action@018cb6412ab401ebaa809aa5f85966b74628600f # v7.4.0
+        with:
+          builder: ${{ steps.buildx.outputs.name }}
+          source: .
+          files: e2e/journeys/images.hcl
+          targets: link,provisioner
+          provenance: false
+          set: |
+            link.cache-to=type=gha,mode=max,scope=link-amd64
+            provisioner.cache-to=type=gha,mode=max,scope=provisioner-amd64
+
+  # The mark that "Checked before" looks for when the pull request is merged: an artifact named after the
+  # tree that was checked, only when every single check of this file ended as a success. That GitHub could
+  # not keep it is no fault of the pull request; the merge then runs every check again.
+  #
+  # This job and the deployments need the shards themselves and not the checks that sum them up: when
+  # every runner is busy, each job that waits for another one queues once more.
+  passed:
+    name: All checks
+    needs: [tree, types-and-build, rust, hub-shard, outside, runner, provisioner-and-gallery, browser-shard, journeys-shard]
+    if: ${{ always() && needs.tree.outputs.passed != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      RESULTS: ${{ join(needs.*.result, ' ') }}
+      TREE: ${{ needs.tree.outputs.id }}
+    steps:
+      - name: Every check passed
+        run: |
+          [[ "$RESULTS" =~ ^success(\ success){8}$ ]] || { echo "::error::Not every check passed: $RESULTS"; exit 1; }
+          echo "$TREE" > "$RUNNER_TEMP/tree"
+      - if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.tree.outputs.id != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: passed-${{ needs.tree.outputs.id }}
+          path: ${{ runner.temp }}/tree
+          retention-days: 14
+          overwrite: true
+
+  # The deployment of a push to dev or main: one job per stage, after every check but the journeys passed
+  # (for dev: in this run, or in the pull request's with the same files), in the repository itself only
+  # (forks have no variables), never for a pull request or a run by hand. It has no rights, no secret and
+  # no action; it only waits until the stage's health address names this commit, or DEPLOY_WAIT_MINUTES
+  # (200 when unset, longer than a deployer waits for nobody being busy; at most 230) passed. Running in
+  # the environment, after the environment's rules (its branch, an approval), is what the stage's
   # deployer looks for; this job's end is what GitHub shows as deployed or failed.
   deploy-dev:
     name: Deploy to dev
-    needs: [types-and-build, rust, hub, runner, provisioner-and-gallery, browser]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.DEV_HEALTH_URL != ''
+    needs: [tree, types-and-build, rust, hub-shard, outside, runner, provisioner-and-gallery, browser-shard]
+    # Without a word about the jobs it needs, a skipped one would skip this one too.
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/dev' && vars.DEV_HEALTH_URL != ''
+      && ((needs.tree.result == 'success' && needs.tree.outputs.passed == 'true') || (
+      needs.types-and-build.result == 'success' && needs.rust.result == 'success' && needs.hub-shard.result == 'success'
+      && needs.outside.result == 'success' && needs.runner.result == 'success' && needs.provisioner-and-gallery.result == 'success' && needs.browser-shard.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     permissions: {}
@@ -329,7 +466,7 @@ jobs:
 
   deploy-prod:
     name: Deploy to prod
-    needs: [types-and-build, rust, hub, runner, provisioner-and-gallery, browser]
+    needs: [types-and-build, rust, hub-shard, outside, runner, provisioner-and-gallery, browser-shard]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PROD_HEALTH_URL != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 240

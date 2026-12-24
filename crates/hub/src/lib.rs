@@ -64,10 +64,10 @@ impl Hub {
         let ports = Ports::read(env, &kit.settings)?;
         let monitoring = Monitoring::read(env)?;
         let page = Page::read(env, &kit.settings)?;
-        let Areas { routes, tiles, workspaces } = Areas::make(&kit, env, &net, &page)?;
+        let Areas { routes, tiles, boards, workspaces } = Areas::make(&kit, env, &net, &page)?;
         let of_ports = ports.settings();
         let (listening, for_monitoring) = (ports.listen().await?, monitoring.listen().await?);
-        let serving = listening.serve(&kit, page.around(routes, &kit), tiles, |_| false);
+        let serving = listening.serve(&kit, page.around(routes, &boards, &kit), tiles, |_| false);
         monitoring.begin(&kit, &serving, for_monitoring);
         let (env, clock) = (env.clone(), kit.clock.clone());
         // The scripts on a machine without a hub give their commands on the line that its provisioner has to this one.

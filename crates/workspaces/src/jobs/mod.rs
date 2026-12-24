@@ -31,7 +31,7 @@ use tilee_mail::Post;
 use tilee_rules::mails::{Mail, Report};
 use tilee_storage::{Profile, WorkspaceMode};
 
-use crate::machines::{self, Inventory, Machines, Open, Placed};
+use crate::machines::{self, Inventory, Machines, Open, Placed, Workspace};
 use crate::tokens::Tokens;
 use crate::{Lines, MovedToHub, SetupChanged, holds};
 
@@ -41,6 +41,25 @@ pub(crate) use job::{Job, Kind, State, Step};
 const LOOKS: Duration = Duration::from_secs(5);
 /// A workspace that took longer than this is mailed about, as its person was told that it would be.
 const LONG: Duration = Duration::from_secs(2 * 60);
+
+/// News: a start or a stop of the workspace of `handle` is further than before, or over.
+pub(crate) struct Moved {
+    pub handle: String,
+}
+
+/// News: a machine said what it has.
+pub(crate) struct Listed {
+    pub machine: String,
+}
+
+/// A workspace on a machine, as that said last.
+pub(crate) struct Placement {
+    pub machine: String,
+    pub handle: String,
+    /// Whether its machine starts and stops it.
+    pub can_sleep: bool,
+    pub is_running: bool,
+}
 
 /// All jobs. Clones are the same ones.
 #[derive(Clone)]
@@ -193,6 +212,44 @@ impl Jobs {
         Ok(Some(setup))
     }
 
+    /// Has the workspace of `handle` started or stopped; the id of the job, or the one that goes on with it already. Whoever
+    /// wants to know how it goes hears [`Moved`].
+    pub fn queue(&self, everyone: &Everyone<'_>, handle: &str, kind: Kind) -> Answer<Result<String, Job>> {
+        if let Some(open) = Job::open(everyone, handle)? {
+            return Ok(Err(open));
+        }
+        let id = Job::queue_other(everyone, handle, kind)?;
+        self.0.kit.log.info("provision.queued", &[("job", &id), ("type", &kind.word()), ("account", &format_args!("@{handle}"))]);
+        self.at(everyone).go_on()?;
+        Ok(Ok(id))
+    }
+
+    /// Ends a start or a stop that nobody accepted yet, so that it is never done. `false` when it is too late for that.
+    pub fn take_back(&self, everyone: &Everyone<'_>, id: &str) -> Answer<bool> {
+        let Some(mut job) = Job::with_id(everyone, id)?.filter(|job| job.is_open() && job.state != State::Accepted) else { return Ok(false) };
+        job.becomes(State::Failed, everyone.now());
+        (job.code, job.message) = (Some("not_needed".to_owned()), Some("taken back by the hub before the provisioner accepted it".to_owned()));
+        self.at(everyone).keep(&job)?;
+        Ok(true)
+    }
+
+    /// Why nobody would stop the workspace of `handle` now, if so.
+    pub fn no_stop(&self, everyone: &Everyone<'_>, handle: &str) -> Answer<Option<&'static str>> {
+        self.at(everyone).memory.machines.no_stop(everyone, handle)
+    }
+
+    /// The workspaces that the machines have: which one, whose, whether it can be stopped and started, and whether it runs.
+    pub fn workspaces(&self, everyone: &Everyone<'_>) -> Vec<Placement> {
+        let now = self.at(everyone);
+        let place = |(machine, workspace): (&str, &Workspace)| Placement {
+            machine: machine.to_owned(),
+            handle: workspace.handle.to_string(),
+            can_sleep: workspace.can_sleep,
+            is_running: workspace.is_running,
+        };
+        now.memory.machines.workspaces().map(place).collect()
+    }
+
     /// The runner of an account's workspace connected.
     pub fn runner_came(&self, everyone: &Everyone<'_>, account: &str) -> Answer<()> {
         let Some(account) = everyone.account(account)? else { return Ok(()) };
@@ -228,9 +285,12 @@ impl Jobs {
 
     /// Takes what a machine says it has; `said` is that as it was sent.
     pub fn has(&self, everyone: &Everyone<'_>, inventory: Inventory, said: &str) -> Answer<()> {
+        let (kit, machine) = (Arc::clone(&self.0.kit), inventory.machine.clone());
         let mut now = self.at(everyone);
         now.memory.machines.has(everyone, inventory, said)?;
-        now.go_on()
+        now.go_on()?;
+        everyone.after(move || kit.tell(&Listed { machine }));
+        Ok(())
     }
 
     /// Takes what the provisioner of a machine says of a job.
@@ -311,7 +371,7 @@ impl Now<'_> {
             if let Some(why) = &hold
                 && !remembered.is_held
             {
-                self.of.kit.log.info("provision.waits", &[("job", &job.id), ("account", &format_args!("@{}", job.handle)), ("why", why)]);
+                self.of.kit.log.info("provision.held", &[("job", &job.id), ("account", &format_args!("@{}", job.handle)), ("why", &why.why())]);
             }
             remembered.is_held = hold.is_some();
             if hold.is_none() {
@@ -346,6 +406,11 @@ impl Now<'_> {
     fn take(&mut self, mut job: Job, said: Said) -> Answer<()> {
         let now = self.everyone.now();
         let is_accepted = job.state == State::Accepted;
+        let can_wait = matches!(job.kind, Kind::Start | Kind::Stop);
+        // Also of a job that is over for the hub: then it was held, and is not any more.
+        if matches!(said, Said::Accepts { .. }) || can_wait && matches!(said, Said::Ended { .. }) {
+            self.pauses(&job, false);
+        }
         if !job.is_open() {
             return Err(Refusal::conflict("job_ended", "this job is done or failed already"));
         }
@@ -367,6 +432,9 @@ impl Now<'_> {
             Said::Holds { until } => {
                 job.becomes(State::Held, now);
                 job.until = until;
+                if can_wait && until.is_none() {
+                    self.pauses(&job, true);
+                }
             }
             Said::Ended { failed: Some(code), message, image } => {
                 job.image = image.or(job.image);
@@ -388,6 +456,13 @@ impl Now<'_> {
             }
         }
         self.keep(&job)
+    }
+
+    /// Whether the machine of this job holds what it is given to start or to stop.
+    fn pauses(&mut self, job: &Job, is_paused: bool) {
+        if let Some(machine) = &job.machine {
+            self.memory.machines.pauses(machine, is_paused);
+        }
     }
 
     /// A job failed, for now or for good.
@@ -494,7 +569,12 @@ impl Now<'_> {
         let fields: [(&str, &dyn Display); 7] =
             [("job", &job.id), ("type", &job.kind.word()), ("account", &format_args!("@{}", job.handle)), ("is", &state), ("step", &step), ("code", &code), ("machine", &machine)];
         self.of.kit.log.info("provision.job", &fields);
-        self.changed(&job.handle)
+        if matches!(job.kind, Kind::Create | Kind::Remove) {
+            return self.changed(&job.handle);
+        }
+        let (kit, handle) = (Arc::clone(&self.of.kit), job.handle.clone());
+        self.everyone.after(move || kit.tell(&Moved { handle }));
+        Ok(())
     }
 
     /// Tells everybody, once it is kept, that the workspace of an account may be somewhere else now.

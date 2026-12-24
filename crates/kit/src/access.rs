@@ -15,7 +15,6 @@ use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, any};
 use futures_util::FutureExt as _;
-use tilee_rules::run_paths;
 
 use crate::caller::{By, Caller, RunKind};
 use crate::clients::Client;
@@ -25,7 +24,7 @@ use crate::{Kit, secrets};
 /// Who may use a route: some of these, joined with `|`.
 ///
 /// The runs of the account's agents are not among them, as their paths are in a table that the workspace's own socket
-/// asks too: [`run_paths`].
+/// asks too: [`RunKind::may`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Who(u16);
 
@@ -90,13 +89,14 @@ pub struct Token {
 type Knows = Arc<dyn Fn(Token) -> Pin<Box<dyn Future<Output = Answer<Caller>> + Send>> + Send + Sync>;
 
 /// The routes of an area, and the tokens it gives out.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Routes {
     routes: Vec<Route>,
     tokens: Vec<(&'static str, Knows)>,
     others: Option<Route>,
 }
 
+#[derive(Clone)]
 struct Route {
     path: String,
     who: Who,
@@ -320,12 +320,12 @@ impl Gate {
             By::Workspace { .. } => (who.has(Who::WORKSPACE), who.has(Who::PERSON).then_some("a workspace token may only use the data, check and workspace paths")),
             By::Connector { .. } => (who.has(Who::CONNECTOR), Some(FOR_CONNECTORS)),
             By::Run(run) => {
-                let (kind, scope) = match run.kind {
-                    RunKind::Builder => (run_paths::RunKind::Builder, FOR_BUILDERS),
-                    RunKind::Assistant => (run_paths::RunKind::Assistant, FOR_ASSISTANTS),
-                    RunKind::Routine(_) => (run_paths::RunKind::Routine, FOR_ROUTINES),
+                let scope = match run.kind {
+                    RunKind::Builder => FOR_BUILDERS,
+                    RunKind::Assistant => FOR_ASSISTANTS,
+                    RunKind::Routine(_) => FOR_ROUTINES,
                 };
-                (run_paths::may(kind, request.method.as_str(), request.uri.path()), Some(scope))
+                (run.kind.may(&request.method, request.uri.path()), Some(scope))
             }
             By::App { scopes } => {
                 let reads = matches!(request.method, Method::GET | Method::HEAD);

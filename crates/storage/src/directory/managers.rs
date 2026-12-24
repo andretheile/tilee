@@ -107,7 +107,8 @@ impl Everyone<'_> {
         Ok(manages.exists([account, person])?)
     }
 
-    pub(super) fn managed_by(&self, person: &str) -> Result<Vec<Profile>> {
+    /// The page accounts that a person manages, by their names.
+    pub fn managed_by(&self, person: &str) -> Result<Vec<Profile>> {
         self.profiles(
             &format!("SELECT {PROFILE} FROM users WHERE kind = 'page' AND id IN (SELECT account_id FROM page_managers WHERE manager_id = ?) ORDER BY name COLLATE NOCASE, handle"),
             person,
