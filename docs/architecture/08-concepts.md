@@ -189,7 +189,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
 
-`cargo test --package tilee-log` tests one crate. The check "Rust" on GitHub runs all three.
+`cargo test --package tilee-log` tests one crate. The check "Rust" on GitHub runs all three, and the tests that only root can run: `cargo test --package tilee-workspace -- --ignored`, on Linux with `nft` and `tini`.
 
 ### Images
 
@@ -202,6 +202,7 @@ A program is built in a stage of its Dockerfile from the official Rust image, fi
 | Where | What they are for |
 |---|---|
 | In a crate, beside the code or in `tests/` | Rules, forms, decisions. They need neither Docker nor the network |
+| `crates/workspace/tests/machine/` | Who reaches what in a workspace's container: the real start, users and packet filter, in a container that the tests make themselves. They need root |
 | [`e2e/api/`](../../e2e/api/README.md) | The hub from outside, over HTTP, as a page, a runner, a stranger and an operator meet it. They know nothing of its inside, and are the measure of the new hub against the old one |
 | `shell/test/` | What the page works out by itself, without a browser and without a server |
 | `e2e/tests/` | The page in a browser, with a runner that plays its part |

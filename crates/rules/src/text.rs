@@ -9,10 +9,12 @@
 //! units is JavaScript's: a text that the page takes is taken here too.
 
 use std::borrow::Cow;
+use std::sync::LazyLock;
 
 use icu_normalizer::{ComposingNormalizerBorrowed, DecomposingNormalizerBorrowed};
 use icu_properties::CodePointMapData;
 use icu_properties::props::GeneralCategory;
+use regex::{Captures, Regex};
 
 /// A text's length as a person counts it: in code points.
 pub fn code_points(text: &str) -> usize {
@@ -32,6 +34,16 @@ pub fn first_units(text: &str, max: usize) -> &str {
         read > max
     });
     end.map_or(text, |(at, _)| &text[..at])
+}
+
+/// The end of a text, at most `max` UTF-16 units of it, and never half a character.
+pub fn last_units(text: &str, max: usize) -> &str {
+    let mut read = 0;
+    let before = text.char_indices().rev().find(|(_, c)| {
+        read += c.len_utf16();
+        read > max
+    });
+    before.map_or(text, |(at, c)| &text[at + c.len_utf8()..])
 }
 
 /// The beginning of a text, at most `max` code points of it.
@@ -68,6 +80,18 @@ pub fn trim(text: &str) -> &str {
 /// A text as one line: each run of ASCII's control characters one space, trimmed, cut to `max` code points.
 pub fn one_line(text: &str, max: usize) -> String {
     first(trim(&spaced(text, |c| c.is_ascii_control())), max).to_owned()
+}
+
+/// What draws nothing, changes the direction of text or cannot be shown. The braille blank is a letter for Unicode.
+pub(crate) static INVISIBLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u{2800}]").unwrap());
+static QUOTATION_MARK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\p{Quotation_Mark}").unwrap());
+
+/// A text by somebody else as it is quoted: on one line, with nothing in it that does not show, and without a quotation
+/// mark that is not a plain one, at which a reader could take the quotation to be over.
+pub fn quotable(text: &str) -> String {
+    let shown = INVISIBLE.replace_all(text, " ");
+    let plain = QUOTATION_MARK.replace_all(&shown, |mark: &Captures<'_>| if matches!(&mark[0], "'" | "‘" | "’" | "‚" | "‛" | "‹" | "›" | "＇") { "'" } else { "\"" });
+    plain.split(is_space).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 /// A text with one space for each run of the characters that `gone` names.
@@ -178,6 +202,17 @@ mod tests {
         assert_eq!((code_points("a🥛ü"), units("a🥛ü")), (3, 4));
         assert_eq!((first("a🥛ü", 2), first("a🥛ü", 9)), ("a🥛", "a🥛ü"));
         assert_eq!(["", "a", "a", "a🥛", "a🥛ü", "a🥛ü"], [0, 1, 2, 3, 4, 5].map(|max| first_units("a🥛ü", max)));
+    }
+
+    #[test]
+    fn the_end_of_a_text_is_whole_characters_too() {
+        assert_eq!(["", "ü", "ü", "🥛ü", "a🥛ü", "a🥛ü"], [0, 1, 2, 3, 4, 5].map(|max| last_units("a🥛ü", max)));
+    }
+
+    #[test]
+    fn nothing_in_a_quoted_text_ends_the_quotation() {
+        assert_eq!(quotable(" The “plug”\r\n\tsaid: «no», 'yes’\u{202e} \u{200b}\u{3164}\u{e0041}. "), r#"The "plug" said: "no", 'yes' ."#);
+        assert_eq!(quotable("\n\u{2800}"), "");
     }
 
     #[test]
