@@ -5,21 +5,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { boardFiles, publish, REPORT } from '../support/board.ts';
+import { Agents } from '../support/agents.ts';
+import { boardFiles, publish } from '../support/board.ts';
 import { createLocalWorld } from '../support/local-world.ts';
 import { PASSWORD } from '../support/mail-world.ts';
 import { accessFor, createMcpWorld } from '../support/mcp-world.ts';
 import { idFor } from '../support/numbers.ts';
-import type { ChatMessage, ChatResponse, EarlierContentsResponse, PostMessageResponse, PutDataResponse, Routine } from '../support/types.ts';
+import type { ChatMessage, ChatResponse, EarlierContentsResponse, PutDataResponse } from '../support/types.ts';
 import { readZip } from '../support/read-zip.ts';
-import type { EventStream } from '../support/wire.ts';
 import { type World } from '../support/world.ts';
 
 let world: World;
-let runners: Record<string, EventStream>;
+let agents: Agents;
 let family: string;
-
-type Trigger = Record<string, any>;
 
 const share = async (access: 'view' | 'edit', widget = 'todo', more: Record<string, unknown> = {}) => {
   const res = await world.api('PUT', `/api/shares/${widget}`, { as: 'alice', body: { lists: [{ id: family, access }], instance: false, ...more } });
@@ -28,16 +26,11 @@ const share = async (access: 'view' | 'edit', widget = 'todo', more: Record<stri
 
 beforeEach(async () => {
   world = await createMcpWorld();
-  runners = {};
   for (const handle of ['alice', 'bob', 'carol']) {
     await world.addUser(handle, undefined, { password: PASSWORD });
     await publish(world, handle);
   }
-  for (const handle of ['alice', 'bob']) {
-    expect((await world.api('PUT', '/api/workspace/agents', { token: handle, body: REPORT })).status).toBe(200);
-    expect((await world.api('PUT', '/api/agents/active', { as: handle, body: { agent: 'claude' } })).status).toBe(200);
-    runners[handle] = await world.runner(handle);
-  }
+  agents = await Agents.of(world, 'alice', 'bob');
   family = (await world.api('POST', '/api/lists', { as: 'alice', body: { name: 'Family' } })).body.id;
   for (const who of ['bob', 'carol']) expect((await world.api('PUT', `/api/lists/${family}/members/${who}`, { as: 'alice' })).status).toBe(200);
 });
@@ -62,26 +55,6 @@ const undo = (run: string, more: Record<string, unknown> = {}) => world.api('POS
 const undoShared = (run: string, as = 'bob') => world.api('POST', '/api/shared/alice/todo/contents/undo', { as, body: { run } });
 const code = (res: { body: any }) => res.body.error?.code as string | undefined;
 
-/** A run of `handle`'s chat that is running, and its token. */
-async function chatRun(handle = 'alice', conversation: 'assistant' | 'builder' = 'assistant'): Promise<{ run: string; token: string }> {
-  const sent = await world.api<PostMessageResponse>('POST', '/api/chat/messages', { as: handle, body: { text: 'Put milk on the list', conversation } });
-  expect(sent.status, sent.text).toBe(202);
-  return taken(handle, sent.body.run.id);
-}
-async function routineRun(): Promise<{ run: string; token: string }> {
-  const made = (await world.api<Routine>('POST', '/api/routines', { as: 'alice', body: { title: 'Lists', prompt: 'Keep the lists.', schedule: { kind: 'every', minutes: 60 } } })).body;
-  const started = await world.api('POST', `/api/routines/${made.id}/run`, { as: 'alice' });
-  expect(started.status).toBe(202);
-  return taken('alice', started.body.run.id);
-}
-async function taken(handle: string, run: string): Promise<{ run: string; token: string }> {
-  const trigger = (await runners[handle]!.waitFor((e) => e.event === 'trigger' && (e.data as Trigger).run === run)).data as Trigger;
-  await world.answer(handle, trigger.id, true);
-  return { run, token: trigger.runToken };
-}
-const end = (run: string, handle = 'alice') =>
-  world.api('POST', `/api/workspace/runs/${run}/events`, { token: handle, body: { events: [{ type: 'end', ok: true, text: 'Done.', error: null, commit: null }] } });
-
 const items = (...names: string[]) => ({ items: names.map((text) => ({ id: text, text, done: false })) });
 
 describe('who learns of earlier contents', () => {
@@ -90,7 +63,7 @@ describe('who learns of earlier contents', () => {
     await put({ as: 'alice' }, items('marmalade'));
     await put({ as: 'bob' }, items('bread'), SHARED);
     const [kept] = (await list()).earlier;
-    const { token } = await chatRun();
+    const { token } = await agents.chat('alice');
     const paths: [string, string, unknown][] = [
       ['GET', '/api/widgets/todo/contents', undefined],
       ['DELETE', '/api/widgets/todo/contents', undefined],
@@ -152,19 +125,19 @@ describe('who learns of earlier contents', () => {
 describe('the kind of writer comes from how the request signed in', () => {
   it('and never from what it says', async () => {
     await share('edit');
-    const assistant = await chatRun();
+    const assistant = await agents.chat('alice');
     await put(bearer(assistant.token), { kind: 'person', n: 1 });
-    await end(assistant.run);
+    await agents.end('alice', assistant);
     await put({ token: 'alice' }, { n: 2 });
-    const builder = await chatRun('alice', 'builder');
+    const builder = await agents.chat('alice', 'builder');
     await put({ ...bearer(builder.token) }, { n: 3 }, `${OWN}?kind=person`);
-    await end(builder.run);
-    const bobs = await chatRun('bob');
+    await agents.end('alice', builder);
+    const bobs = await agents.chat('bob');
     await put(bearer(bobs.token), { n: 4 }, SHARED);
     await put({ as: 'bob' }, { n: 5 }, SHARED);
     await share('edit', 'todo');
     expect((await world.api('PUT', '/api/shares/todo', { as: 'alice', body: { lists: [], instance: false } })).status).toBe(200);
-    const routine = await routineRun();
+    const routine = await agents.routine('alice');
     await put(bearer(routine.token), { n: 6 });
     const address = (await world.api('POST', '/api/widgets/todo/push-address', { as: 'alice' })).body.url as string;
     expect((await world.api('POST', new URL(address).pathname, { body: { n: 7 } })).status).toBe(204);
@@ -268,10 +241,10 @@ describe('putting earlier contents back', () => {
 describe('undoing what a run changed', () => {
   it('puts back what was there before its first write, once', async () => {
     await put({ as: 'alice' }, items('Milk', 'Flour'));
-    const { run, token } = await chatRun();
+    const { run, token } = await agents.chat('alice');
     await put(bearer(token), items('Milk'));
     await put(bearer(token), items('Eggs'));
-    await end(run);
+    await agents.end('alice', { run });
     const res = await undo(run);
     expect(res.status, res.text).toBe(200);
     expect((await now()).data).toEqual(items('Milk', 'Flour'));
@@ -283,7 +256,7 @@ describe('undoing what a run changed', () => {
 
   it('not once anybody changed the tile since, also when the run wrote after them', async () => {
     await put({ as: 'alice' }, { n: 0 });
-    const { run, token } = await chatRun();
+    const { run, token } = await agents.chat('alice');
     await put(bearer(token), { n: 1 });
     await put({ as: 'alice' }, { n: 2 });
     expect(code(await undo(run))).toBe('changed');
@@ -294,7 +267,7 @@ describe('undoing what a run changed', () => {
 
   it('but a page that saves the same again has changed nothing', async () => {
     await put({ as: 'alice' }, { n: 0 });
-    const { run, token } = await chatRun();
+    const { run, token } = await agents.chat('alice');
     await put(bearer(token), { n: 1 });
     await put({ as: 'alice' }, { n: 1 });
     expect((await undo(run)).status).toBe(200);
@@ -302,7 +275,7 @@ describe('undoing what a run changed', () => {
   });
 
   it('nothing for a run that changed nothing, one that filled an empty tile, and one that does not exist', async () => {
-    const { run, token } = await chatRun();
+    const { run, token } = await agents.chat('alice');
     await put(bearer(token), { n: 1 });
     for (const id of [run, 'run_nothing']) {
       const res = await undo(id);
@@ -315,10 +288,10 @@ describe('undoing what a run changed', () => {
   it('an editor undoes what their own assistant did, nobody else’s run, and only while they may edit', async () => {
     await share('edit');
     await put({ as: 'alice' }, { n: 0 });
-    const alices = await chatRun('alice');
+    const alices = await agents.chat('alice');
     await put(bearer(alices.token), { n: 1 });
     expect(code(await undoShared(alices.run))).toBe('not_kept');
-    const bobs = await chatRun('bob');
+    const bobs = await agents.chat('bob');
     await put(bearer(bobs.token), { n: 2 }, SHARED);
     expect(code(await undoShared(bobs.run, 'carol'))).toBe('not_kept');
     await share('view');
@@ -338,7 +311,7 @@ describe('undoing what a run changed', () => {
   it('a removed editor’s undo writes nothing, and the owner can still undo it', async () => {
     await share('edit');
     await put({ as: 'alice' }, { n: 0 });
-    const bobs = await chatRun('bob');
+    const bobs = await agents.chat('bob');
     await put(bearer(bobs.token), { n: 1 }, SHARED);
     expect((await world.api('DELETE', `/api/lists/${family}/members/bob`, { as: 'alice' })).status).toBe(200);
     expect((await undoShared(bobs.run)).status).toBe(404);
@@ -361,10 +334,10 @@ const changed = (added: string[], removed: string[]) => ({
 describe('what an answer says its run changed', () => {
   it('a tile and what changed, that it was put back, and that nothing is kept any more', async () => {
     await put({ as: 'alice' }, items('Flour'));
-    const { run, token } = await chatRun();
+    const { run, token } = await agents.chat('alice');
     await put(bearer(token), items('Milk'));
     await put(bearer(token), items('Milk'));
-    await end(run);
+    await agents.end('alice', { run });
     expect((await answered()).contents).toEqual([{ tile: 'todo', changes: changed(['Milk'], ['Flour']) }]);
     expect((await undo(run)).status).toBe(200);
     expect((await answered()).contents).toMatchObject([{ tile: 'todo', stands: 'back' }]);
@@ -376,14 +349,14 @@ describe('what an answer says its run changed', () => {
   });
 
   it('nothing where nothing changed in the end, nor for a tile that was empty', async () => {
-    const first = await chatRun();
+    const first = await agents.chat('alice');
     await put(bearer(first.token), items('Milk'));
-    await end(first.run);
+    await agents.end('alice', first);
     expect(await answered()).not.toHaveProperty('contents');
-    const second = await chatRun();
+    const second = await agents.chat('alice');
     await put(bearer(second.token), items('Bread'));
     await put(bearer(second.token), items('Milk'));
-    await end(second.run);
+    await agents.end('alice', second);
     expect(await answered()).not.toHaveProperty('contents');
   });
 
@@ -391,9 +364,9 @@ describe('what an answer says its run changed', () => {
     const names = ['one', 'two', 'three', 'four'];
     await publish(world, 'alice', boardFiles(Object.fromEntries(names.flatMap((n) => [[`widgets/${n}/index.html`, '<p></p>'], [`widgets/${n}/widget.json`, JSON.stringify({ version: 1, title: n })]]))));
     for (const n of names) await put({ as: 'alice' }, items(), `/api/data/${n}`);
-    const { run, token } = await chatRun();
+    const { run, token } = await agents.chat('alice');
     for (const n of names) await put(bearer(token), items('a', 'b', 'c', 'd', 'e'), `/api/data/${n}`);
-    await end(run);
+    await agents.end('alice', { run });
     const { contents } = await answered();
     expect(contents!.map((c) => c.tile)).toEqual(['one', 'two', 'three']);
     expect(contents![0]!.changes).toEqual({ lists: [{ list: 'items', added: { count: 5, names: ['a', 'b', 'c'] } }], other: false });
@@ -401,26 +374,26 @@ describe('what an answer says its run changed', () => {
 
   it('also when the run failed without a word, when its report is a routine’s, and in the builder’s chat', async () => {
     await put({ as: 'alice' }, items('Flour'));
-    const failed = await chatRun();
+    const failed = await agents.chat('alice');
     await put(bearer(failed.token), items('Milk'));
     await world.api('POST', `/api/workspace/runs/${failed.run}/events`, { token: 'alice', body: { events: [{ type: 'end', ok: false, text: '', error: { kind: 'crash', message: 'It broke.' }, commit: null }] } });
     expect(await answered()).toMatchObject({ text: 'I changed what is in a tile.', textSaid: { code: 'chat.contents_only' }, contents: [{ tile: 'todo' }] });
-    const routine = await routineRun();
+    const routine = await agents.routine('alice');
     await put(bearer(routine.token), items('Bread'));
-    await end(routine.run);
+    await agents.end('alice', routine);
     expect(await answered()).toMatchObject({ run: routine.run, routine: { title: 'Lists' }, contents: [{ tile: 'todo', changes: changed(['Bread'], ['Milk']) }] });
-    const builder = await chatRun('alice', 'builder');
+    const builder = await agents.chat('alice', 'builder');
     await put(bearer(builder.token), items('Eggs'));
-    await end(builder.run);
+    await agents.end('alice', builder);
     expect((await answered('alice', 'builder')).contents).toMatchObject([{ tile: 'todo' }]);
   });
 
   it('of a tile shared with the person: to them alone, and no longer theirs to undo once they may not edit', async () => {
     await share('edit');
     await put({ as: 'alice' }, items('Flour'));
-    const { run, token } = await chatRun('bob');
+    const { run, token } = await agents.chat('bob');
     await put(bearer(token), items('Milk'), SHARED);
-    await end(run, 'bob');
+    await agents.end('bob', { run });
     expect((await answered('bob')).contents).toEqual([{ tile: '@alice/todo', changes: changed(['Milk'], ['Flour']) }]);
     expect((await world.api('GET', '/api/chat', { as: 'alice' })).text).not.toContain('Flour');
     await share('view');
@@ -432,9 +405,9 @@ describe('what an answer says its run changed', () => {
 
   it('is in no archive of the account', async () => {
     await put({ as: 'alice' }, items('marmalade'));
-    const { run, token } = await chatRun();
+    const { run, token } = await agents.chat('alice');
     await put(bearer(token), items('Milk'));
-    await end(run);
+    await agents.end('alice', { run });
     expect(JSON.stringify(await answered())).toContain('marmalade');
     const archive = await world.admin('export-account', 'alice');
     expect(archive).toContain('Done.');
@@ -447,10 +420,10 @@ describe('"undo that", said to the assistant', () => {
 
   it('puts back what the assistant changed last, in an earlier run or a routine, and tells nothing of it', async () => {
     await put({ as: 'alice' }, items('Flour'));
-    const first = await chatRun();
+    const first = await agents.chat('alice');
     await put(bearer(first.token), items('Milk'));
-    await end(first.run);
-    const second = await chatRun();
+    await agents.end('alice', first);
+    const second = await agents.chat('alice');
     const res = await ask(second);
     expect(res.status, res.text).toBe(200);
     expect(res.body).toEqual({ updatedAt: expect.any(String), by: null });
@@ -458,30 +431,30 @@ describe('"undo that", said to the assistant', () => {
     // Said once more, it undoes the undoing; the answer has its own "Undo".
     expect((await ask(second)).status).toBe(200);
     expect((await now()).data).toEqual(items('Milk'));
-    await end(second.run);
-    const routine = await routineRun();
+    await agents.end('alice', second);
+    const routine = await agents.routine('alice');
     await put(bearer(routine.token), items('Bread'));
-    await end(routine.run);
-    const third = await chatRun();
+    await agents.end('alice', routine);
+    const third = await agents.chat('alice');
     expect((await ask(third)).status).toBe(200);
     expect((await now()).data).toEqual(items('Milk'));
-    await end(third.run);
+    await agents.end('alice', third);
     expect((await answered()).contents).toEqual([{ tile: 'todo', changes: changed(['Milk'], ['Bread']) }]);
   });
 
   it('only from a chat with the assistant: no routine, no builder, no other run’s token, no script, no page and no app', async () => {
     await put({ as: 'alice' }, items('Flour'));
-    const first = await chatRun();
+    const first = await agents.chat('alice');
     await put(bearer(first.token), items('Milk'));
-    await end(first.run);
-    for (const at of [await routineRun(), await chatRun('alice', 'builder')]) {
+    await agents.end('alice', first);
+    for (const at of [await agents.routine('alice'), await agents.chat('alice', 'builder')]) {
       const res = await ask(at);
       expect(res.status).toBe(403);
       expect(code(res)).toBe('token_not_allowed');
-      await end(at.run);
+      await agents.end('alice', at);
     }
-    const mine = await chatRun();
-    const bobs = await chatRun('bob');
+    const mine = await agents.chat('alice');
+    const bobs = await agents.chat('bob');
     expect((await ask(mine, 'todo', bobs.run)).status).toBe(404);
     expect((await ask(first)).status).toBe(401);
     const at = `/api/workspace/runs/${mine.run}/undo`;
@@ -495,16 +468,16 @@ describe('"undo that", said to the assistant', () => {
   it('not what a person, the builder or somebody else’s assistant changed, nor contents of another form', async () => {
     await share('edit');
     await put({ as: 'alice' }, items('Flour'));
-    const first = await chatRun();
+    const first = await agents.chat('alice');
     await put(bearer(first.token), items('Milk'));
-    await end(first.run);
+    await agents.end('alice', first);
     await put({ as: 'alice' }, items('Milk', 'Eggs'));
-    const mine = await chatRun();
+    const mine = await agents.chat('alice');
     expect(code(await ask(mine))).toBe('not_last');
-    const bobs = await chatRun('bob');
+    const bobs = await agents.chat('bob');
     await put(bearer(bobs.token), items('Rum'), SHARED);
     expect(code(await ask(mine))).toBe('not_last');
-    const builder = await chatRun('alice', 'builder');
+    const builder = await agents.chat('alice', 'builder');
     await put(bearer(builder.token), items('Tea'));
     expect(code(await ask(mine))).toBe('not_last');
     // Written in an older form than the tile reads by now.
@@ -519,9 +492,9 @@ describe('"undo that", said to the assistant', () => {
   it('in a tile shared with the person, only what their own assistant did, and only while they may edit', async () => {
     await share('edit');
     await put({ as: 'alice' }, { n: 0 });
-    const bobs = await chatRun('bob');
+    const bobs = await agents.chat('bob');
     expect(code(await ask(bobs, '@alice/todo'))).toBe('not_last');
-    const alices = await chatRun();
+    const alices = await agents.chat('alice');
     await put(bearer(alices.token), { n: 1 });
     expect(code(await ask(bobs, '@alice/todo'))).toBe('not_last');
     await put(bearer(bobs.token), { n: 2 }, SHARED);
@@ -555,9 +528,9 @@ describe('a tile that knows its people', () => {
     expect((await list('chores')).earlier[0]!.change.writer).toEqual({ kind: 'person', own: false, by: null });
     expect(bytes()).not.toContain(idFor('bob'));
     expect((await answer('bob', 'yes')).status).toBe(200);
-    const bobs = await chatRun('bob');
+    const bobs = await agents.chat('bob');
     await put(bearer(bobs.token), { n: 2 }, CHORES);
-    await end(bobs.run, 'bob');
+    await agents.end('bob', bobs);
     expect((await answered('bob')).contents).toMatchObject([{ tile: '@alice/chores' }]);
     const named = (await list('chores')).earlier[0]!.change.writer;
     expect(named).toEqual({ kind: 'assistant', own: false, by: { id: expect.stringMatching(/^pp_/), name: 'Bob Example' } });

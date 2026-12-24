@@ -35,6 +35,12 @@ operator/monitoring.test.ts
 sharing/audiences.test.ts
 sharing/links.test.ts
 sharing/lists.test.ts
+sharing/notes-owner.test.ts
+sharing/other-servers-rogue.test.ts
+sharing/other-servers.test.ts
+sharing/page-owner.test.ts
+sharing/pages.test.ts
+sharing/people.test.ts
 sharing/shown.test.ts
 sharing/told.test.ts
 workbench/connector-board.test.ts
