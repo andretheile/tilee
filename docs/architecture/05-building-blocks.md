@@ -88,7 +88,7 @@ flowchart TB
 
 | Area | What it is for |
 |---|---|
-| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators; the apps a person let in, and the authorization server for them |
+| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators; the apps a person let in, and the authorization server for them. **There so far:** passkeys |
 | **day** | Today, routines, and the rules of what must fit |
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites |
@@ -132,13 +132,14 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 
 ### Net
 
-**There**, but for mail, web push and Telegram, which come into the same crate. `crates/net` is the only place that opens a connection to another machine. The tests of all areas reach stand-ins on their own machine instead (`crates/stand-ins`), which no program has.
+**There.** `crates/net` is the only place that opens a connection to another machine. The tests of all areas reach stand-ins on their own machine instead (`crates/stand-ins`), which no program has.
 
 | Offers | Hides |
 |---|---|
 | `ask`: a request to an address that somebody else chose | That the host is looked up once, that all its addresses must be public, and that the connection goes to one of these |
 | `ask_configured`: a request to an address the operator set, wherever it is | One time for the whole request, bytes counted as they arrive, no redirect |
 | `file`: one file of a gallery or a library | |
+| `Relay`: a mail through the operator's relay; `Bot`: the server's Telegram bot; `Pushes`: a notification on a person's device | How each of the three is spoken to, and what their refusals mean |
 
 ### Storage
 
