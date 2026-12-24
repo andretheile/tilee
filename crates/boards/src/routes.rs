@@ -5,18 +5,22 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use serde::{Deserialize, Serialize};
+use tilee_kit::limits::Rate;
 use tilee_kit::live::{Stream, Topic};
 use tilee_kit::{Answer, By, Caller, Refusal, Routes, Sent, Time, Who};
 use tilee_rules::manifest::Reach;
 use tilee_rules::names::TileName;
 use tilee_rules::problems::{Level, Problem};
 use tilee_storage::sharing::Told;
+use tilee_workspaces::Status;
 
+use crate::commits::{self, Commits};
 use crate::contents::{Attempt, Base, Held, Writer, unknown_tile};
 use crate::faults::Fault;
 use crate::shown::To;
+use crate::upload::{self, Upload};
 use crate::{Boards, TileId, View};
 
 /// At most this many pages of a person hear what happens. One more ends the oldest's connection.
@@ -32,6 +36,9 @@ pub(crate) fn routes(boards: &Boards) -> Routes {
         .at("/api/check", Who::PERSON | Who::WORKSPACE, get(check).with_state(on()))
         .at("/api/events", Who::PERSON, get(events).with_state(on()))
         .at("/api/widget-errors", Who::PERSON, post(fault).with_state(on()))
+        .at("/api/history", Who::PERSON, get(history).with_state(on()))
+        .at("/api/workspace/snapshot/{view}", Who::WORKSPACE, put(snapshot).with_state(on()))
+        .at("/api/workspace/history", Who::WORKSPACE, put(put_history).with_state(on()))
 }
 
 async fn data(State(boards): State<Boards>, caller: Caller, Path(name): Path<String>) -> Answer<Json<Held>> {
@@ -106,6 +113,35 @@ async fn fault(State(boards): State<Boards>, caller: Caller, sent: Sent) -> Answ
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
+async fn snapshot(State(boards): State<Boards>, caller: Caller, Path(view): Path<String>, sent: Sent) -> Answer<Json<serde_json::Value>> {
+    let view = View::named(&view).ok_or_else(|| Refusal::missing("unknown_snapshot", "the snapshot kind is \"draft\" or \"published\""))?;
+    boards.counts(&boards.0.uploads, &caller, "snapshot")?;
+    let upload = boards.0.space.take_in(&caller.account, sent, upload::MOST, move |body| Upload::read(body, view)).await?;
+    let account = Arc::clone(&caller.account);
+    boards.take(&account, view, upload, move |everyone| caller.still(everyone)).await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+async fn put_history(State(boards): State<Boards>, caller: Caller, sent: Sent) -> Answer<Json<serde_json::Value>> {
+    boards.counts(&boards.0.commits, &caller, "history")?;
+    let commits = boards.0.space.take_in(&caller.account, sent, commits::MOST, Commits::read).await?;
+    boards.keep_commits(&caller, commits).await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+#[derive(Serialize)]
+struct History {
+    #[serde(flatten)]
+    commits: commits::Shown,
+    workspace: Status,
+}
+
+async fn history(State(boards): State<Boards>, caller: Caller) -> Answer<Json<History>> {
+    let (account, workspaces) = (Arc::clone(&caller.account), boards.0.workspaces.clone());
+    let workspace = boards.0.kit.look_at_all(move |everyone| workspaces.status(everyone, &account)).await?;
+    Ok(Json(History { commits: boards.commits(&caller.account).await?, workspace }))
+}
+
 impl Base {
     /// `?base=`: the `updatedAt` that the change was made from; empty or `null` where nothing was stored. Left out, the
     /// write replaces whatever is there.
@@ -121,6 +157,12 @@ impl Base {
 }
 
 impl Boards {
+    /// Counts an upload before any of it is read.
+    fn counts(&self, uploads: &Rate<Arc<str>>, caller: &Caller, what: &str) -> Answer<()> {
+        let taken = uploads.take(Arc::clone(&caller.account), self.0.kit.clock.now());
+        taken.map_err(|wait| Refusal::too_many(wait, format!("too many {what} uploads for this workspace; try again in a moment")))
+    }
+
     /// The tile of their own that a request names, and whether something is kept for it.
     async fn own_tile(&self, caller: Caller, name: &str, writes: bool) -> Answer<(TileId, Attempt, bool)> {
         let name: TileName =

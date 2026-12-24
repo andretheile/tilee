@@ -12,6 +12,7 @@ use tilee_mail::Post;
 use tilee_net::Net;
 use tilee_workspaces::Workspaces;
 
+use crate::monitoring;
 use crate::page::{Page, SaysBuild};
 
 /// What the areas have for those outside.
@@ -27,7 +28,7 @@ impl Areas {
     pub fn make(kit: &Arc<Kit>, env: &Env, net: &Net, page: &Arc<Page>) -> Result<Self, Wrong> {
         let post = Post::open(kit, env, net)?;
         let workspaces = Workspaces::new(kit);
-        let boards = Boards::new(kit, env)?;
+        let boards = Boards::new(kit, env, &workspaces)?;
         boards.adds(SaysBuild::new(page, kit));
         let routes = health(env)?.and(workspaces.routes()).and(boards.routes()).and(tilee_entry::routes(kit, env, &post)?);
         Ok(Self { routes, tiles: Router::new() })
@@ -36,7 +37,7 @@ impl Areas {
 
 /// What an operator can have done on the server.
 pub(crate) fn commands() -> Commands {
-    tilee_workspaces::commands()
+    monitoring::commands().and(tilee_workspaces::commands())
 }
 
 /// Whoever starts a hub, or looks after it, asks whether it answers and which build it is.

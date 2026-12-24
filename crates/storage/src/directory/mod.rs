@@ -27,11 +27,12 @@ use tilee_clock::{Clock, Time};
 use crate::error::{Error, Result};
 use crate::pending::{After, Pending};
 use crate::time::Text;
-use crate::worker::{Reply, Worker};
+use crate::worker::{Reply, Watch, Worker};
 
 pub use accounts::{Choices, Count, State};
 pub use handles::RetiredKey;
 pub use joining::NewAddress;
+pub use overview::Listed;
 pub use people::{Kind, Known, Named, Profile, WorkspaceMode};
 pub use refusal::{Outcome, Refusal};
 pub use sharing::{Access, Admission, Visitor, Way};
@@ -185,6 +186,11 @@ impl Directory {
     /// Asks in JSON, and is answered in JSON.
     pub fn ask(&self, now: Time, question: String, done: impl FnOnce(Result<String>) + Send + 'static) {
         self.with(now, move |everyone| everyone.answer(&question), done);
+    }
+
+    /// Has `watch` hear how long each question waited and took.
+    pub fn watched(&self, watch: Watch) {
+        self.worker.watched(watch);
     }
 
     /// Answers what was asked before, then closes the file. What is asked after that has [`crate::Error::Closed`] for an
