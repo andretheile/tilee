@@ -4,25 +4,34 @@
 //! Some of these rules the page decides as well, in TypeScript. Such a rule has its cases in
 //! `docs/test-vectors/`, and both are held to them.
 
+pub mod abilities;
 pub mod addresses;
+pub mod agents;
 mod checked;
 pub mod clock;
 pub mod data_changes;
 pub mod email;
 pub mod hash;
+pub mod internet;
 pub mod item_change;
 pub mod jobs;
 pub mod json;
 mod language;
 pub mod mails;
+pub mod manifest;
 pub mod markdown;
 pub mod names;
 pub mod own_words;
+pub mod passed_files;
 pub mod private_text;
 pub mod run_paths;
 pub mod said;
 pub mod secrets;
+pub mod site;
+pub mod snapshot;
+pub mod taken;
 pub mod text;
+pub mod tile_files;
 
 pub use checked::Not;
 pub use language::Language;

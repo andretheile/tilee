@@ -267,7 +267,16 @@ mod tests {
 
     #[test]
     fn nothing_is_the_password_of_what_is_no_hash() {
-        for kept in ["", "scrypt", "scrypt$32768$8$1$AAAA$", "scrypt$1000$8$1$AAAA$AAAA", "scrypt$0$8$1$AAAA$AAAA", "scrypt$2$0$1$AAAA$AAAA", "bcrypt$2$1$1$AAAA$AAAA", "scrypt$2$1$1$AAAA$AAAA$"] {
+        for kept in [
+            "",
+            "scrypt",
+            "scrypt$32768$8$1$AAAA$",
+            "scrypt$1000$8$1$AAAA$AAAA",
+            "scrypt$0$8$1$AAAA$AAAA",
+            "scrypt$2$0$1$AAAA$AAAA",
+            "bcrypt$2$1$1$AAAA$AAAA",
+            "scrypt$2$1$1$AAAA$AAAA$",
+        ] {
             assert!(!is_of("", kept), "{kept}");
         }
     }
