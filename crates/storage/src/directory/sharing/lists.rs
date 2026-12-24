@@ -11,22 +11,22 @@ use crate::time::Text;
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Lists {
-    owned: Vec<OwnedList>,
+    pub owned: Vec<OwnedList>,
     /// The lists of others that the account is on, without what those are called.
-    member_of: Vec<MemberOf>,
+    pub member_of: Vec<MemberOf>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct OwnedList {
-    id: String,
-    name: String,
-    members: Vec<Named>,
+    pub id: String,
+    pub name: String,
+    pub members: Vec<Named>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct MemberOf {
-    id: String,
-    owner: Known,
+    pub id: String,
+    pub owner: Known,
 }
 
 #[derive(Debug, Serialize)]
@@ -38,13 +38,13 @@ pub struct List {
 /// A list that was deleted, and whom and what that concerns.
 #[derive(Debug, Serialize)]
 pub struct Deleted {
-    members: Vec<String>,
+    pub members: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct Left {
-    owner: String,
-    removed: bool,
+    pub owner: String,
+    pub removed: bool,
 }
 
 /// What became of a change of a list.
@@ -69,7 +69,8 @@ pub enum Changed {
 }
 
 impl Everyone<'_> {
-    pub(super) fn lists(&self, account: &str) -> Result<Lists> {
+    /// The lists an account has, and those it is on.
+    pub fn lists(&self, account: &str) -> Result<Lists> {
         let mut owned: Vec<OwnedList> = self.lists_of(account)?.into_iter().map(|List { id, name }| OwnedList { id, name, members: Vec::new() }).collect();
         let mut members = self.db.prepare_cached(
             "SELECT m.list_id, u.handle, u.name FROM lists l JOIN list_members m ON m.list_id = l.id JOIN users u ON u.id = m.user_id
@@ -96,20 +97,23 @@ impl Everyone<'_> {
         Ok(lists.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub(super) fn list(&self, owner: &str, list: &str) -> Result<Option<List>> {
+    pub fn list(&self, owner: &str, list: &str) -> Result<Option<List>> {
         let mut found = self.db.prepare_cached("SELECT id, name FROM lists WHERE id = ? AND owner_id = ?")?;
         Ok(found.query_one([list, owner], |row| Ok(List { id: row.get(0)?, name: row.get(1)? })).optional()?)
     }
 
-    pub(super) fn members(&self, owner: &str, list: &str) -> Result<Vec<String>> {
+    /// Who is on a list of the owner's.
+    pub fn members(&self, owner: &str, list: &str) -> Result<Vec<String>> {
         self.column("SELECT m.user_id FROM list_members m JOIN lists l ON l.id = m.list_id WHERE l.id = ? AND l.owner_id = ?", [list, owner])
     }
 
-    pub(super) fn list_tiles(&self, owner: &str, list: &str) -> Result<Vec<String>> {
+    /// The tiles that are shared with a list of the owner's.
+    pub fn list_tiles(&self, owner: &str, list: &str) -> Result<Vec<String>> {
         self.column("SELECT widget FROM audience_lists WHERE owner_id = ? AND list_id = ? ORDER BY widget", [owner, list])
     }
 
-    pub(super) fn create_list(&self, owner: &str, id: &str, name: &str) -> Result<Changed> {
+    /// A new list, with an id that no other has.
+    pub fn create_list(&self, owner: &str, id: &str, name: &str) -> Result<Changed> {
         self.change(|| {
             let has: i64 = self.db.prepare_cached("SELECT COUNT(*) FROM lists WHERE owner_id = ?")?.query_one([owner], |row| row.get(0))?;
             if has >= LISTS {
@@ -123,7 +127,7 @@ impl Everyone<'_> {
         })
     }
 
-    pub(super) fn rename_list(&self, owner: &str, list: &str, name: &str) -> Result<Changed> {
+    pub fn rename_list(&self, owner: &str, list: &str, name: &str) -> Result<Changed> {
         self.change(|| {
             if self.list(owner, list)?.is_none() {
                 return Ok(Changed::NoList);
@@ -140,7 +144,8 @@ impl Everyone<'_> {
         Ok(self.db.prepare_cached("SELECT 1 FROM lists WHERE owner_id = ? AND name = ? COLLATE NOCASE AND id IS NOT ?")?.exists(params![owner, name, except])?)
     }
 
-    pub(super) fn delete_list(&self, owner: &str, list: &str) -> Result<Option<Deleted>> {
+    /// Deletes a list, which ends what is shared with it, and answers with whom it had. `None` when it is not the owner's.
+    pub fn delete_list(&self, owner: &str, list: &str) -> Result<Option<Deleted>> {
         self.change(|| {
             let Some(List { id, name }) = self.list(owner, list)? else { return Ok(None) };
             let members = self.members(owner, &id)?;
@@ -152,7 +157,7 @@ impl Everyone<'_> {
         })
     }
 
-    pub(super) fn add_member(&self, owner: &str, list: &str, person: &str) -> Result<Changed> {
+    pub fn add_member(&self, owner: &str, list: &str, person: &str) -> Result<Changed> {
         self.change(|| {
             if self.list(owner, list)?.is_none() {
                 return Ok(Changed::NoList);
@@ -178,7 +183,9 @@ impl Everyone<'_> {
         })
     }
 
-    pub(super) fn remove_member(&self, asker: &str, list: &str, person: &str) -> Result<Option<Left>> {
+    /// Takes somebody off a list: anybody, when the list's owner asks, and otherwise only who asks. `None`: there is no such
+    /// list, for the one who asks.
+    pub fn remove_member(&self, asker: &str, list: &str, person: &str) -> Result<Option<Left>> {
         self.change(|| {
             let owner: Option<String> = self.db.prepare_cached("SELECT owner_id FROM lists WHERE id = ?")?.query_one([list], |row| row.get(0)).optional()?;
             let Some(owner) = owner.filter(|owner| owner == asker || person == asker) else { return Ok(None) };
@@ -188,7 +195,9 @@ impl Everyone<'_> {
         })
     }
 
-    pub(super) fn knows(&self, owner: &str, person: &str) -> Result<bool> {
+    /// Whether the owner shares something with this person by name, or has them on a list: naming them again tells the owner
+    /// nothing.
+    pub fn knows(&self, owner: &str, person: &str) -> Result<bool> {
         let mut knows = self.db.prepare_cached(
             "SELECT 1 FROM person_shares WHERE owner_id = ?1 AND person_id = ?2
              UNION ALL SELECT 1 FROM list_members m JOIN lists l ON l.id = m.list_id WHERE l.owner_id = ?1 AND m.user_id = ?2",
@@ -196,7 +205,8 @@ impl Everyone<'_> {
         Ok(knows.exists([owner, person])?)
     }
 
-    pub(super) fn known(&self, owner: &str) -> Result<Vec<Named>> {
+    /// Everybody whom the owner knows in that way.
+    pub fn known(&self, owner: &str) -> Result<Vec<Named>> {
         let mut known = self.db.prepare_cached(
             "SELECT handle, name FROM users WHERE kind = 'person' AND id IN (
                SELECT person_id FROM person_shares WHERE owner_id = ?1
