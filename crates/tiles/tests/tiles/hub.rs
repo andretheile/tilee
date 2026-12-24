@@ -13,6 +13,7 @@ use tilee_boards::{Address, Boards, TileId, View};
 use tilee_kit::clients::Client;
 use tilee_kit::settings::Env;
 use tilee_kit::{Clock, Kit, Log, Routes, Tuning, secrets};
+use tilee_mail::Post;
 use tilee_net::Net;
 use tilee_scripts::Scripts;
 use tilee_tiles::Tiles;
@@ -63,8 +64,10 @@ impl Hub {
         let lines = Arc::clone(&log);
         let writes = Log::new(Box::new(move |line: String| lines.lock().unwrap().push(line.split_once(' ').unwrap().1.to_owned())));
         let kit = Kit::open(&env, Tuning::default(), clock.clone(), writes).unwrap();
-        let boards = Boards::new(&kit, &env, &Workspaces::new(&kit)).unwrap();
-        let scripts = Scripts::new(&kit, &env, Net::new(tilee_net::Parts::default()).unwrap()).unwrap();
+        let net = Net::new(tilee_net::Parts::default()).unwrap();
+        let workspaces = Workspaces::new(&kit, &env, &Post::open(&kit, &env, &net).unwrap()).unwrap();
+        let boards = Boards::new(&kit, &env, &workspaces).unwrap();
+        let scripts = Scripts::new(&kit, &env, net).unwrap();
         let tiles = Tiles::new(&kit, &boards, &scripts);
         Self { page: tiles.routes().serve(&kit), tiles: tiles.serve(Routes::new()), kit, boards, clock, log, data }
     }
