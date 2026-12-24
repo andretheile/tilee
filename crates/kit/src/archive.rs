@@ -22,6 +22,7 @@ use serde_json::{Map, Value};
 use tilee_storage::{Account, Everyone, Own, Time};
 
 use crate::secrets::{Key, random};
+use crate::sent::what_is_wrong;
 use crate::{Answer, Refusal};
 
 /// Fields of the file that an area has.
@@ -50,6 +51,11 @@ pub trait Archived: Default + Serialize + DeserializeOwned + Send + Sync + 'stat
         Ok(())
     }
 
+    /// Each token that it may hold, or that nobody took along: a file has all of them or none.
+    fn tokens(&self) -> Vec<Option<&str>> {
+        Vec::new()
+    }
+
     /// `with` is what may be believed of it, or was written.
     fn about(&self, with: With, now: Time) -> About {
         _ = (with, now);
@@ -73,6 +79,11 @@ pub trait Archived: Default + Serialize + DeserializeOwned + Send + Sync + 'stat
         _ = (own, how);
         Ok(())
     }
+}
+
+/// Reads a part of a file. Otherwise it is what is wrong with it, and where: `chat.messages.0.at: it is missing`.
+pub fn read_part<T: DeserializeOwned>(part: Map<String, Value>) -> Result<T, String> {
+    serde_path_to_error::deserialize(Value::Object(part)).map_err(what_is_wrong)
 }
 
 /// What is taken along that lets somebody in: only into a file that is encrypted.
@@ -182,9 +193,9 @@ impl Archive {
         self
     }
 
-    /// Reads all fields out of a file. What is left over belongs to nobody.
-    pub fn read(&self, mut file: Map<String, Value>) -> Result<Read, String> {
-        let read = self.0.iter().map(|fields| fields.read(&mut file)).collect::<Result<_, _>>()?;
+    /// Reads all fields out of a file, which says what is in it `with` the rest. What is left over belongs to nobody.
+    pub fn read(&self, mut file: Map<String, Value>, with: With) -> Result<Read, String> {
+        let read = self.0.iter().map(|fields| fields.read(&mut file, with)).collect::<Result<_, _>>()?;
         match file.keys().next() {
             Some(unknown) => Err(format!("it has \"{unknown}\", which no export writes")),
             None => Ok(Read(read)),
@@ -266,7 +277,7 @@ impl Read {
 /// [`Archived`] of whatever type.
 trait Fields: Send + Sync {
     fn empty(&self) -> Box<dyn Fields>;
-    fn read(&self, file: &mut Map<String, Value>) -> Result<Arc<dyn Fields>, String>;
+    fn read(&self, file: &mut Map<String, Value>, with: With) -> Result<Arc<dyn Fields>, String>;
     fn write(&self) -> Answer<Map<String, Value>>;
     fn take_between(&mut self, everyone: &Everyone<'_>, account: &str, with: With) -> Answer<()>;
     fn take_own(&mut self, own: &Account<'_>, with: With) -> Answer<()>;
@@ -283,14 +294,19 @@ impl<T: Archived> Fields for Of<T> {
         Box::new(Self(T::default()))
     }
 
-    fn read(&self, file: &mut Map<String, Value>) -> Result<Arc<dyn Fields>, String> {
+    fn read(&self, file: &mut Map<String, Value>, with: With) -> Result<Arc<dyn Fields>, String> {
         let mut own = Map::new();
         for name in T::FIELDS {
             let (name, value) = file.remove_entry(*name).ok_or_else(|| format!("it has no \"{name}\""))?;
             own.insert(name, value);
         }
-        let read: T = serde_json::from_value(Value::Object(own)).map_err(|error| format!("{}: {error}", T::FIELDS.join(", ")))?;
+        let read: T = read_part(own)?;
         read.is_right()?;
+        match (with.tokens, read.tokens().iter().any(|token| token.is_some() != with.tokens)) {
+            (false, true) => return Err("it says that it holds no tokens, and holds some".into()),
+            (true, true) => return Err("it says that it holds the tokens, and some are missing".into()),
+            (_, false) => {}
+        }
         Ok(Arc::new(Self(read)))
     }
 

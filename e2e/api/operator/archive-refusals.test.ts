@@ -40,7 +40,7 @@ describe('it is not taken with', () => {
     // It goes to the agent's program as an argument.
     'a session that is no number of one': ['-c', `x${'y'.repeat(128)}`].map((session) => [() => chat({ sessions: [{ conversation: 'builder', session, fresh: false }] }), /not a session id/]),
     'a message that no server writes': [
-      [() => message({ notice: 'other' }), /messages\.0\.notice/],
+      [() => message({ notice: 'other' }), /messages\.0.*notice/],
       [() => message({ textSaid: { code: 'no code' } }), /not the code of a text/],
       [() => message({ attachments: [{ id: 'up_1', name: 'x.png', size: 1, type: 'image/png', preview: 'data:text/html;base64,PGI+' }] }), /not a preview the page makes/],
       [() => message({ offers: [{ entry: '../x', sentence: '' }] }), /not an entry of a library/],

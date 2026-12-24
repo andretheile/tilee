@@ -8,7 +8,7 @@ use std::hash::Hash;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value, json};
 use tilee_channels::TileChat;
-use tilee_kit::archive::{About, Archive, Archived, How, With};
+use tilee_kit::archive::{About, Archive, Archived, How, With, read_part};
 use tilee_kit::{Account, Answer, Own, Record, Time};
 use tilee_rules::names::TileName;
 use tilee_rules::text::{code_points, is_control_or_bidi, is_space, trim};
@@ -92,7 +92,7 @@ impl TryFrom<Map<String, Value>> for Line {
     type Error = String;
 
     fn try_from(given: Map<String, Value>) -> Result<Self, String> {
-        let line = Self(serde_json::from_value(Value::Object(given.clone())).map_err(|error| error.to_string())?);
+        let line = Self(read_part(given.clone())?);
         let known = json!(line);
         // What stands for nothing is written no longer.
         let is_there = |value: &Value| !value.is_null() && value.as_array().is_none_or(|all| !all.is_empty());
