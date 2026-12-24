@@ -218,9 +218,9 @@ jobs:
       - run: pnpm gallery:test
 
   # The browser tests, in four jobs: one run of all of them took 20 to 28 minutes and held every
-  # deployment back. Playwright splits by files and by their number of tests, not by time. Each shard
-  # starts its own hubs. Three workers and not the configuration's two: with two, a runner's four
-  # processors were busy to a third; a fourth worker made each test slower and the whole hardly faster.
+  # deployment back. Playwright splits by files and by their number of tests, not by time; each job then
+  # takes about as long as the longest of the other suites. Each shard starts its own hubs and has the
+  # configuration's two workers: with three, on GitHub's machines, each test took that much longer.
   browser-shard:
     name: Browser suite, shard ${{ matrix.shard }} of 4
     needs: [tree, native]
@@ -243,7 +243,7 @@ jobs:
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm build
       # The 4 stands here and in the job's name and matrix.
-      - run: pnpm exec playwright test -c e2e/playwright.config.ts --workers=3 --shard=${{ matrix.shard }}/4 --reporter=list,html
+      - run: pnpm exec playwright test -c e2e/playwright.config.ts --shard=${{ matrix.shard }}/4 --reporter=list,html
         env:
           PLAYWRIGHT_HTML_OPEN: never
       - name: Keep the report
