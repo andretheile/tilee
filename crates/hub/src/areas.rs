@@ -15,6 +15,7 @@ use tilee_rules::Language;
 use tilee_rules::mails::{Mail, Report};
 use tilee_workspaces::Workspaces;
 
+use crate::monitoring;
 use crate::page::{Page, SaysBuild};
 
 /// What the areas have for those outside.
@@ -43,7 +44,7 @@ impl Areas {
 
 /// What an operator can have done on the server. `net` is the way out to other machines.
 pub(crate) fn commands(net: &Net) -> Commands {
-    tilee_workspaces::commands().and(tilee_mail::commands(net))
+    monitoring::commands().and(tilee_workspaces::commands()).and(tilee_mail::commands(net))
 }
 
 /// What a tile of an account is called on its board.

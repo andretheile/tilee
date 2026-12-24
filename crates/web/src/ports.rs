@@ -1,6 +1,7 @@
 //! The hub's two ports, and the names it answers under at each.
 
 use std::io;
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -9,15 +10,16 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use axum::response::{IntoResponse as _, Response};
 use tilee_kit::clients::Client;
+use tilee_kit::numbers::{Count, Numbers};
 use tilee_kit::settings::{Env, Origin, Settings, Wrong};
 use tilee_kit::{Kit, Log};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::{TcpListener, UnixListener};
 use tokio::time::{sleep, timeout};
 use tokio_util::task::TaskTracker;
 use tower_service::Service as _;
 
 use crate::address::Proxies;
-use crate::connection::{self, Stopping};
+use crate::connection::{self, Connection, Stopping};
 
 const LOOPBACK: &str = "127.0.0.1";
 /// How long the headers of a request may take to come in.
@@ -132,15 +134,22 @@ impl Listening {
         let Ports { page: Port { origin, .. }, tiles: Port { origin: tiles_origin, .. }, proxies, more_names, .. } = ports;
         let is_more = Box::new(move |name: &str| more_names.iter().any(|more| more == name));
         let sites = [
-            (page_port, Site { origin, here: page_here, more: is_more, is_page: true, router: page }),
-            (tiles_port, Site { origin: tiles_origin, here: tiles_here, more: Box::new(is_site), is_page: false, router: tiles }),
+            (page_port, Site { origin, here: page_here, more: is_more, is_page: true, router: page, answers: Answers::among(&kit.numbers, "shell") }),
+            (tiles_port, Site { origin: tiles_origin, here: tiles_here, more: Box::new(is_site), is_page: false, router: tiles, answers: Answers::among(&kit.numbers, "widget") }),
         ];
-        let serving = Serving { stopping: Stopping::default(), connections: TaskTracker::new() };
-        let proxies = Arc::new(proxies);
         let headers = kit.tuning.wait("body", HEADERS);
+        let serving = Serving { stopping: Stopping::default(), connections: TaskTracker::new(), headers, log: kit.log.clone() };
+        let proxies = Arc::new(proxies);
         for (port, site) in sites {
-            let accepting = accept(port, Arc::new(site), Arc::clone(&proxies), headers, serving.clone(), kit.log.clone());
-            serving.connections.spawn(accepting);
+            let (site, proxies) = (Arc::new(site), Arc::clone(&proxies));
+            serving.accept(Door::Port(port), move |peer, mut request| {
+                if let Some(peer) = peer {
+                    let client: Client = proxies.client(peer, request.headers());
+                    request.extensions_mut().insert(client);
+                }
+                let site = Arc::clone(&site);
+                async move { site.answer(request).await }
+            });
         }
         serving
     }
@@ -151,9 +160,23 @@ impl Listening {
 pub struct Serving {
     stopping: Stopping,
     connections: TaskTracker,
+    headers: Duration,
+    log: Log,
 }
 
 impl Serving {
+    /// Answers with `router` at a further door too, for a program that whoever runs the server set up beside it: a port of
+    /// an inner network, or a socket. The names under which it is asked are not looked at, and nobody is a client there.
+    pub fn also(&self, door: Door, router: Router) {
+        self.accept(door, move |_, request| {
+            let mut router = router.clone();
+            async move {
+                let Ok(answer) = router.call(request).await;
+                answer
+            }
+        });
+    }
+
     /// Takes no more requests, lets those under way end if they do so soon, and ends all connections.
     pub async fn stop(&self) {
         self.stopping.gently.cancel();
@@ -163,37 +186,52 @@ impl Serving {
             self.connections.wait().await;
         }
     }
-}
 
-async fn accept(port: TcpListener, site: Arc<Site>, proxies: Arc<Proxies>, headers: Duration, serving: Serving, log: Log) {
-    loop {
-        let accepted = tokio::select! {
-            accepted = port.accept() => accepted,
-            () = serving.stopping.gently.cancelled() => return,
-        };
-        match accepted {
-            Ok((connection, _)) => {
-                serving.connections.spawn(answer(connection, Arc::clone(&site), Arc::clone(&proxies), headers, serving.stopping.clone()));
+    fn accept<F>(&self, door: Door, answer: impl Fn(Option<IpAddr>, Request<Body>) -> F + Clone + Send + Sync + 'static)
+    where
+        F: Future<Output = Response> + Send + 'static,
+    {
+        let serving = self.clone();
+        self.connections.spawn(async move {
+            loop {
+                let accepted = tokio::select! {
+                    accepted = door.next() => accepted,
+                    () = serving.stopping.gently.cancelled() => return,
+                };
+                match accepted {
+                    Ok((connection, peer)) => {
+                        let (answer, stopping, headers) = (answer.clone(), serving.stopping.clone(), serving.headers);
+                        serving.connections.spawn(async move { connection::serve(connection, headers, stopping, |request| answer(peer, request)).await });
+                    }
+                    // One caller's connection that broke before it was taken says nothing about the next.
+                    Err(error) if matches!(error.kind(), io::ErrorKind::ConnectionAborted | io::ErrorKind::ConnectionReset) => {}
+                    Err(error) => {
+                        serving.log.seldom("connection.refused", &[("error", &error)]);
+                        sleep(NO_CONNECTION).await;
+                    }
+                }
             }
-            // One caller's connection that broke before it was taken says nothing about the next.
-            Err(error) if matches!(error.kind(), io::ErrorKind::ConnectionAborted | io::ErrorKind::ConnectionReset) => {}
-            Err(error) => {
-                log.seldom("connection.refused", &[("error", &error)]);
-                sleep(NO_CONNECTION).await;
-            }
-        }
+        });
     }
 }
 
-async fn answer(connection: TcpStream, site: Arc<Site>, proxies: Arc<Proxies>, headers: Duration, stopping: Stopping) {
-    // Without a peer it has broken off already.
-    let Ok(peer) = connection.peer_addr() else { return };
-    let answer = |mut request: Request<Body>| {
-        let client: Client = proxies.client(peer.ip(), request.headers());
-        request.extensions_mut().insert(client);
-        site.answer(request)
-    };
-    connection::serve(connection, headers, stopping, answer).await;
+/// Where connections come in.
+pub enum Door {
+    Port(TcpListener),
+    /// A socket on this machine, where who connects has no address.
+    Socket(UnixListener),
+}
+
+impl Door {
+    async fn next(&self) -> io::Result<(Connection, Option<IpAddr>)> {
+        Ok(match self {
+            Self::Port(port) => {
+                let (connection, peer) = port.accept().await?;
+                (Connection::Left(connection), Some(peer.ip()))
+            }
+            Self::Socket(socket) => (Connection::Right(socket.accept().await?.0), None),
+        })
+    }
 }
 
 struct Site {
@@ -203,14 +241,49 @@ struct Site {
     more: Box<dyn Fn(&str) -> bool + Send + Sync>,
     is_page: bool,
     router: Router,
+    answers: Answers,
+}
+
+/// How many answers a site gave.
+struct Answers {
+    /// By the hundreds of their status.
+    of: [(u16, Count); 5],
+    /// Because somebody asked too often, or for too much at once.
+    refused: Count,
+}
+
+impl Answers {
+    fn among(numbers: &Numbers, site: &'static str) -> Self {
+        let numbers = numbers.of("origin", site);
+        let of = [(1, "1xx"), (2, "2xx"), (3, "3xx"), (4, "4xx"), (5, "5xx")];
+        Self {
+            of: of.map(|(hundreds, class)| {
+                (hundreds, numbers.of("status_class", class).count("tilee_http_requests_total", "Answers, by the address they were asked at and their status."))
+            }),
+            refused: numbers.count("tilee_rate_limit_refusals_total", "Answers 429, where a limit refused a request, by the address it was asked at."),
+        }
+    }
+
+    fn gave(&self, status: StatusCode) {
+        if let Some((_, count)) = self.of.iter().find(|(hundreds, _)| status.as_u16() / 100 == *hundreds) {
+            count.up();
+        }
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            self.refused.up();
+        }
+    }
 }
 
 impl Site {
     async fn answer(&self, request: Request<Body>) -> Response {
-        if let Err(elsewhere) = self.is_asked(&request) {
-            return elsewhere;
-        }
-        let Ok(answer) = self.router.clone().call(request).await;
+        let answer = match self.is_asked(&request) {
+            Ok(()) => {
+                let Ok(answer) = self.router.clone().call(request).await;
+                answer
+            }
+            Err(elsewhere) => elsewhere,
+        };
+        self.answers.gave(answer.status());
         answer
     }
 

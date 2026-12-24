@@ -22,14 +22,15 @@ pub enum Question {
     WithoutTerms { terms: String, first: usize },
 }
 
+/// An account in the list of all.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Listed {
     #[serde(flatten)]
-    account: Profile,
-    has_token: bool,
+    pub account: Profile,
+    pub has_token: bool,
     /// When its workspace was last there.
-    last_seen: Option<String>,
+    pub last_seen: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -82,13 +83,14 @@ pub struct WithoutTerms {
 impl Everyone<'_> {
     pub(super) fn answer_overview(&self, question: Question) -> Result<String> {
         Ok(match question {
-            Question::Accounts => serde_json::to_string(&self.list_accounts()?),
+            Question::Accounts => serde_json::to_string(&self.accounts()?),
             Question::Details => serde_json::to_string(&self.details()?),
             Question::WithoutTerms { terms, first } => serde_json::to_string(&self.without_terms(&terms, first)?),
         }?)
     }
 
-    fn list_accounts(&self) -> Result<Vec<Listed>> {
+    /// Every account, by its handle.
+    pub fn accounts(&self) -> Result<Vec<Listed>> {
         let mut accounts = self.db.prepare(&format!(
             "SELECT {PROFILE}, EXISTS (SELECT 1 FROM workspace_tokens t WHERE t.user_id = u.id), (SELECT s.last_seen_at FROM workspace_state s WHERE s.user_id = u.id)
              FROM users u ORDER BY handle"

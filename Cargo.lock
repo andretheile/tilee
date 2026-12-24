@@ -1884,12 +1884,16 @@ name = "tilee-hub"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "rustix",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror",
  "tilee-boards",
  "tilee-channels",
+ "tilee-disk",
  "tilee-entry",
+ "tilee-events",
  "tilee-kit",
  "tilee-mail",
  "tilee-net",
