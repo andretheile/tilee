@@ -46,7 +46,7 @@ export interface WorldOptions extends TrialSettings {
 const ENV = {
   MODE: 'server',
   PAGES: 'on',
-  // Tests make many accounts; the default of 8 places is tested in entry/invitations.test.ts.
+  // Tests make many accounts; the default of 8 places is tested in entry/places.test.ts.
   MAX_WORKSPACES: '100',
   TRUSTED_PROXIES: '127.0.0.1',
   DEVICE_NOTIFICATIONS: 'off',
@@ -304,15 +304,20 @@ export class World {
 
   /** The server stops and starts again with what it keeps, after `meanwhile`, and with these settings changed. Event streams end; people and runners have to come back. */
   async restart(meanwhile: () => void | Promise<void> = () => {}, env: Record<string, string> = {}): Promise<void> {
-    await this.close();
+    await this.#stop();
     await meanwhile();
     this.env = { ...this.env, ...env };
     this.#hub = await (await theTrial()).hub({ ...this.env }, this.#settings);
     this.#closed = false;
+    await this.caughtUp();
   }
 
   /** Stops the server; its data stays until the test file ends. */
-  async close(): Promise<void> {
+  close(): Promise<void> {
+    return this.#stop();
+  }
+
+  async #stop(): Promise<void> {
     if (this.#closed) return;
     await this.caughtUp();
     this.#closed = true;
@@ -354,6 +359,7 @@ export async function createWorld({ env = {}, dataDir, at, ...settings }: WorldO
   const given = Object.fromEntries(Object.entries(all).filter((one): one is [string, string] => one[1] !== undefined));
   const world = new World(await trial.hub(given, settings), given, settings);
   open.push(world);
+  await world.caughtUp();
   return world;
 }
 
