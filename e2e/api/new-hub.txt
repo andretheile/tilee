@@ -1,1 +1,2 @@
 entry/first.test.ts
+entry/forgotten-password.test.ts
