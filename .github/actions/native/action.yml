@@ -9,8 +9,10 @@
 #
 # A run for a pull request can read what dev and main kept, and what it keeps itself only it can read, so
 # nothing that a pull request built reaches another one, dev or a release. No image is built from this.
+#
+# The program for the tests from outside (tilee-trial, e2e/api/README.md) is among them.
 name: The hub's parts written in Rust
-description: Restores tilee-front, tilee-picture and the addon from the cache, or builds and keeps them.
+description: Restores tilee-front, tilee-picture, tilee-trial and the addon from the cache, or builds and keeps them.
 runs:
   using: composite
   steps:
@@ -37,7 +39,7 @@ runs:
         key: native-crates-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', '.github/actions/native/action.yml') }}-${{ hashFiles('Cargo.lock') }}
         restore-keys: native-crates-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', '.github/actions/native/action.yml') }}-
     - if: steps.built.outputs.cache-hit != 'true'
-      run: rustup toolchain install && node hub/scripts/build-native.mjs
+      run: rustup toolchain install && node hub/scripts/build-native.mjs && TILEE_TRIAL=new node hub/scripts/build-native.mjs
       shell: bash
       env:
         CARGO_PROFILE_RELEASE_LTO: 'off'

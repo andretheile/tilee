@@ -19,6 +19,7 @@ use tower_service::Service as _;
 use crate::address::Proxies;
 use crate::connection::{self, Stopping};
 
+const LOOPBACK: &str = "127.0.0.1";
 /// How long the headers of a request may take to come in.
 const HEADERS: Duration = Duration::from_secs(30);
 /// How long to wait when the system gives no connection (too many open files).
@@ -55,12 +56,26 @@ impl Ports {
             if is_host(&host) { Ok(host) } else { Err(wrong()) }
         });
         Ok(Self {
-            host: env.get("HOST").unwrap_or("127.0.0.1").trim_start_matches('[').trim_end_matches(']').to_owned(),
+            host: env.get("HOST").unwrap_or(LOOPBACK).trim_start_matches('[').trim_end_matches(']').to_owned(),
             page: Port { number: env.port("PORT", 4400)?, origin: settings.origin.clone() },
             tiles: Port { number: env.port("WIDGET_PORT", 4401)?, origin: settings.tiles.clone() },
             proxies: Proxies::read(env)?,
             more_names: more_names.collect::<Result<_, _>>()?,
         })
+    }
+
+    /// What the operator set of it, for the lines that the hub begins with.
+    #[must_use]
+    pub fn settings(&self) -> Vec<(&'static str, String)> {
+        let mut settings = Vec::new();
+        if self.host != LOOPBACK {
+            settings.push(("Bound to", self.host.clone()));
+        }
+        if !self.more_names.is_empty() {
+            settings.push(("Also host", self.more_names.join(", ")));
+        }
+        settings.extend(self.proxies.settings());
+        settings
     }
 
     /// Takes both ports. Who connects from now on waits until the hub answers.

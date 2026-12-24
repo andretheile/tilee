@@ -111,6 +111,11 @@ impl Everyone<'_> {
         Ok(taken.then_some(Refusal::Taken))
     }
 
+    /// Whether the account of this handle was deleted, as far as that is still known.
+    pub fn was_deleted(&self, handle: &str) -> Result<bool> {
+        Ok(self.is_retired(handle)? || self.db.prepare_cached("SELECT 1 FROM workspace_removals WHERE handle = ?")?.exists([handle])?)
+    }
+
     fn is_retired(&self, handle: &str) -> Result<bool> {
         let mut retired = self.db.prepare_cached("SELECT 1 FROM retired_handles WHERE hash = ? AND retired_at > ?")?;
         Ok(retired.exists(params![self.settings.retired.hash(handle), self.retired_since()])?)
