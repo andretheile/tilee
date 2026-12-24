@@ -11,7 +11,7 @@ import { Machine } from './machine.ts';
 import { currentRun } from './run.ts';
 
 /** What an operator gets with the repository and the commands need. */
-const CHECKOUT = ['scripts', 'docker', ...fs.readdirSync(ROOT).filter((file) => /^compose.*\.yaml$/.test(file))];
+const CHECKOUT = ['scripts', 'docker', 'package.json', ...fs.readdirSync(ROOT).filter((file) => /^compose.*\.yaml$/.test(file))];
 
 /** How a Tilee is set up differently from the others. */
 export interface Setup {
@@ -23,6 +23,8 @@ export interface Setup {
 
 /** For the archives of the journeys, which hold made-up things only. */
 const PASSPHRASE = 'four words nobody guesses';
+
+const signedBy = (signer?: string) => (signer ? `OFFICIAL_BUILD_REPOSITORY='${signer.split('/', 2).join('/')}' OFFICIAL_BUILD_SIGNER='${signer}'` : '');
 
 export class Tilee {
   /** Its name in the test, such as north. */
@@ -94,6 +96,20 @@ export class Tilee {
   /** An update: every container but the workspaces' is replaced by a new one, and the data stays. */
   update(): Promise<void> {
     return this.up('--force-recreate');
+  }
+
+  /**
+   * Fetches the hub of an official build in place of the one the server has, once its signature is
+   * good; the next update runs it. `signer` is who must have signed it instead of the release workflow
+   * for that version's tag.
+   */
+  async fetchOfficialBuild(version: string, signer?: string): Promise<void> {
+    await this.machine.run(`${signedBy(signer)} scripts/official-build get --version '${version}'`);
+  }
+
+  /** What the operator is told about the build that runs. */
+  build(signer?: string): Promise<string> {
+    return this.machine.run(`${signedBy(signer)} scripts/official-build show || true`);
   }
 
   /** The server loses its power and starts again; nobody types anything on it. */

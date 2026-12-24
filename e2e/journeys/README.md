@@ -12,13 +12,14 @@ pnpm journeys together            # one file
 pnpm journeys -g "power cut"      # by title
 ```
 
-They need Docker with the right to start privileged containers, about 3 GB of memory and 6 GB of disk for each worker (`--workers=1` for a small computer) and `pnpm exec playwright install chromium` once. Runs do not disturb each other, nor a Tilee on the same computer; everything a run made goes with it. A run that was killed leaves containers and a network with the label `tilee.journeys=<run>`.
+They need Docker with the right to start privileged containers, about 3 GB of memory and 6 GB of disk for each worker (`--workers=1` for a small computer) and `pnpm exec playwright install chromium` once. Runs do not disturb each other, nor a Tilee on the same computer; everything a run made goes with it. Only `official.spec.ts` needs the internet, for GitHub's registry and Sigstore's keys. A run that was killed leaves containers and a network with the label `tilee.journeys=<run>`.
 
 A failed journey keeps a trace of each page and the log of every container in `e2e/journeys/test-results/`.
 
 | Variable | What it does |
 |---|---|
 | `JOURNEYS_HUB`, `JOURNEYS_LINK`, `JOURNEYS_PROVISIONER`, `JOURNEYS_WORKSPACE` | An image to use for that part instead of building it from this checkout, such as a published release's |
+| `JOURNEYS_OFFICIAL` | The version of an official build of this very commit, such as `0.6.0`: the journey in `official.spec.ts` that brings a server over to it runs only then, as `release.yml` does with what it has just published. `JOURNEYS_OFFICIAL_SIGNER` names who signed it when that is no release |
 
 ## Writing a journey
 
