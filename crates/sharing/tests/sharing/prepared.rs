@@ -2,6 +2,8 @@
 
 use serde_json::{Value, json};
 
+use tilee_channels::Channel::{Device, Mail, Telegram};
+
 use crate::asks::{DAY, answers, asked, asks, give, question, waits, with_rides};
 use crate::hub::{Hub, page};
 use crate::phones::labels;
@@ -189,8 +191,7 @@ async fn prepared_questions_do_not_pile_up() {
     }
     assert_eq!(refused(&hub, "chat", json!({ "text": "Question 4?" })).await, "429 too_many_prepared");
     let third = prepared(&hub, "chat", json!({ "text": "Question 3?" })).await;
-    let of_run = hub.sharing.prepared_by("anna", "chat").await.unwrap();
-    assert_eq!((of_run.len(), of_run.last().unwrap().as_str()), (3, id(&third)));
+    assert_eq!(all(&hub).await.iter().filter(|one| id(one) == id(&third)).count(), 1);
     hub.sql(
         "WITH RECURSIVE n (i) AS (SELECT 4 UNION ALL SELECT i + 1 FROM n WHERE i < 10)
          INSERT INTO ask_prepared (id, asker_id, owner_id, widget, text, answers, need, run, made_at) SELECT 'pa_' || i, 'anna', 'anna', 'rides', i, '[]', 1, 'r', '2027-01-04T11:00:00.000Z' FROM n",
@@ -338,7 +339,8 @@ async fn a_prepared_question_says_all_that_it_would_send() {
     let question = prepared(&hub, "chat", json!({ "until": "2027-01-06T18:00", "change": enters() })).await;
     // It is Anna's alone.
     hub.puts("ben", id(&question)).await;
-    assert!(hub.phones().is_empty() && hub.puts("anna", id(&question)).await);
+    assert!(hub.phones().is_empty());
+    hub.run_ends("chat", &[Telegram]).await;
     let got = hub.message("anna");
     assert_eq!(
         got.text,
@@ -357,17 +359,37 @@ async fn a_prepared_question_says_all_that_it_would_send() {
     assert_eq!(hub.press("anna", &no).await.1, "Asked Ben, Carl: “Who can drive on Thursday?”", "it is too late for a no");
 
     let other = prepared(&hub, "chat", json!({ "text": "One more?" })).await;
-    hub.puts("anna", id(&other)).await;
+    hub.run_ends("chat", &[Telegram]).await;
     let button = |value: u8| format!("ask:{}:{value}", id(&other));
     assert_eq!(hub.press("anna", &button(0)).await.1, "Not asked: “One more?”");
     assert_eq!(hub.press("anna", &button(1)).await.0, GONE);
 }
 
 #[tokio::test]
+async fn it_goes_where_its_person_hears_of_the_run() {
+    let hub = shared().await;
+    let mut of_chat = Vec::new();
+    for text in ["First?", "Second?", "Sent before?"] {
+        of_chat.push(prepared(&hub, "chat", json!({ "text": text })).await);
+    }
+    let of_routine = prepared(&hub, "routine", json!({ "text": "Every week?" })).await;
+    hub.does("anna", "POST", &format!("/api/asks/prepared/{}/send", id(&of_chat[2])), json!({ "people": ["ben"] })).await;
+    hub.phones();
+    // Of these ends she hears on her board alone, or elsewhere.
+    hub.run_ends("chat", &[]).await;
+    hub.run_ends("routine", &[Mail, Device]).await;
+    assert!(hub.phones().is_empty());
+    hub.run_ends("chat", &[Mail, Telegram]).await;
+    assert_eq!(hub.phones(), [&of_chat[0], &of_chat[1]].map(|one| format!("anna is asked {}", id(one))), "in the order in which they were written");
+    hub.run_ends("routine", &[Telegram]).await;
+    assert_eq!(hub.phones(), [format!("anna is asked {}", id(&of_routine))]);
+}
+
+#[tokio::test]
 async fn one_that_cannot_go_says_why_and_stays() {
     let hub = shared().await;
     let question = prepared(&hub, "chat", json!({ "until": "2027-01-04T18:00" })).await;
-    hub.puts("anna", id(&question)).await;
+    hub.run_ends("chat", &[Telegram]).await;
     let (send, before) = (format!("ask:{}:1", id(&question)), hub.message("anna"));
     for tile in 0..10 {
         asked(&hub, "anna", &[["ben", "carl", "dora"][tile % 3]], json!({})).await;

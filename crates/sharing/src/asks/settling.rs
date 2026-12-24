@@ -5,7 +5,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use tilee_boards::{Board, NotChanged, TileId, View, Writer};
-use tilee_channels::TileLine;
+use tilee_channels::{Channel, TileLine};
+use tilee_chat::Ended;
 use tilee_kit::limits::Rate;
 use tilee_kit::{Answer, Deleting, Everyone, Refusal, secrets};
 use tilee_rules::item_change::{ItemChange, NotMade, Place, Word, Words};
@@ -46,6 +47,13 @@ pub(crate) fn begin(sharing: &Arc<Sharing>) {
         if let Some(this) = weak.upgrade() {
             let account = Arc::clone(account);
             this.clone().aside("ask.leave-failed", async move { this.leaves_questions(&account).await });
+        }
+    });
+    let weak = Arc::downgrade(sharing);
+    sharing.kit.on(move |Ended { account, run, told_on, .. }: &Ended| {
+        if let Some(this) = weak.upgrade().filter(|_| told_on.contains(&Channel::Telegram)) {
+            let (person, run) = (Arc::clone(account), run.id.clone());
+            this.clone().aside("ask.not-put", async move { this.puts_in_telegram(person, run).await });
         }
     });
     let (says, does) = (Arc::downgrade(sharing), Arc::downgrade(sharing));

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tilee_boards::TileId;
-use tilee_channels::Answered;
+use tilee_channels::{Answered, AskedBy};
 use tilee_kit::{Answer, By, Caller, Everyone, Refusal, RunKind, Time, secrets};
 use tilee_rules::Language;
 use tilee_rules::names::TileName;
@@ -251,11 +251,17 @@ impl Sharing {
         Ok(prepared)
     }
 
-    /// The ids of what a run prepared and what still waits, in the order in which it was written, for whoever tells its
-    /// person of the run's end.
-    pub async fn prepared_by(&self, person: &str, run: &str) -> Answer<Vec<String>> {
-        let (person, run) = (person.to_owned(), run.to_owned());
-        self.kit.look_at_all(move |everyone| kept::unsent_of_run(everyone, &person, &run)).await
+    /// Puts what a run prepared and what still waits into its person's chat in Telegram, to be sent off from there. For a
+    /// run of whose end they hear there: it then stands after what the run said.
+    pub(super) async fn puts_in_telegram(&self, person: Arc<str>, run: String) -> Answer<()> {
+        let channels = self.channels.clone();
+        let put = self.kit.change_all(move |everyone| {
+            for question in kept::unsent_of_run(everyone, &person, &run)? {
+                channels.ask(everyone, &person, &question, AskedBy::TheirAssistant)?;
+            }
+            Ok(())
+        });
+        put.await
     }
 
     /// Sends a prepared question because its person pressed for it, to those whom they saw it would go to, by the ids that the

@@ -9,7 +9,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tilee_chat::Ended;
 use tilee_kit::Deleting;
 
 use crate::hub::Hub;
@@ -125,13 +124,7 @@ impl World {
         for (file, from, to) in edits {
             self.anna.edits(file, from, to);
         }
-        self.run_ends().await;
-    }
-
-    async fn run_ends(&self) {
-        let run = json!({ "id": "run_1", "conversation": "assistant", "origin": "chat", "status": "done", "agent": "claude", "startedAt": null, "endedAt": null, "error": null });
-        self.hub.kit.tell(&Ended { account: "anna".into(), run: serde_json::from_value(run).unwrap(), answer: None, failure: None, told_on: Vec::new() });
-        self.hub.settles().await;
+        self.hub.run_ends("run_1", &[]).await;
     }
 
     pub async fn says(&self, who: &str, answer: &str) -> Value {
@@ -393,7 +386,7 @@ async fn a_deleted_note_is_gone_for_everybody_at_once() {
         notes.files.insert("trip.md".to_owned(), text.clone());
         text
     };
-    world.run_ends().await;
+    world.hub.run_ends("run_1", &[]).await;
     assert_eq!(world.sees("ben").await, ["Christmas in Lindau: Bring the red sledge."]);
     world.hub.told();
     let sledge = text.lines().find(|line| line.contains("sledge")).unwrap();
@@ -409,7 +402,7 @@ async fn a_deleted_note_is_gone_for_everybody_at_once() {
         world.anna.has(HOTEL, &files().lock().unwrap().files[HOTEL]);
     }
     // What is back is not shown because it was once.
-    world.run_ends().await;
+    world.hub.run_ends("run_1", &[]).await;
     assert!(world.sees("ben").await.is_empty());
 }
 

@@ -14,8 +14,8 @@ use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tilee_boards::Boards;
-use tilee_channels::Channels;
-use tilee_chat::Chat;
+use tilee_channels::{Channel, Channels};
+use tilee_chat::{Chat, Ended};
 use tilee_kit::clients::Client;
 use tilee_kit::live::{Event, Stream, Topic};
 use tilee_kit::settings::Env;
@@ -296,6 +296,13 @@ impl Hub {
     pub async fn settles(&self) {
         self.kit.work.settled().await;
         self.hear();
+    }
+
+    /// A run of Anna's is over, and she hears of it on these channels.
+    pub async fn run_ends(&self, run: &str, told_on: &[Channel]) {
+        let run = json!({ "id": run, "conversation": "assistant", "origin": "chat", "status": "done", "agent": "claude", "startedAt": null, "endedAt": null, "error": null });
+        self.kit.tell(&Ended { account: "anna".into(), run: serde_json::from_value(run).unwrap(), answer: None, failure: None, told_on: told_on.to_vec() });
+        self.settles().await;
     }
 
     /// The answer to something that is done.
