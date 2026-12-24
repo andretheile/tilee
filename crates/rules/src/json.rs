@@ -30,6 +30,47 @@ pub fn stringify_indented(value: &Value) -> String {
     out
 }
 
+/// The text of a file of a board that is to say this, or none when the file (`before`) says it already, perhaps in
+/// another form: nothing is written only to make it look different.
+///
+/// It is made for people who read what changed: every field of the file on a line of its own, and every tile.
+pub fn file_text(value: &Value, before: Option<&str>) -> Option<String> {
+    let text = |value: &Value| {
+        let mut out = String::new();
+        write_lines(&mut out, value, 0);
+        out + "\n"
+    };
+    let now = text(value);
+    let same = before.and_then(|before| parse(before).ok()).is_some_and(|before| text(&before) == now);
+    (!same).then_some(now)
+}
+
+/// Writes an object or a list on one line when all that is in it is plain, and otherwise each part on its own. The file
+/// itself is never on one line.
+fn write_lines(out: &mut String, value: &Value, depth: usize) {
+    let plain = |value: &Value| !value.is_array() && !value.is_object();
+    let (open, close, parts): (_, _, Vec<(String, &Value)>) = match value {
+        Value::Array(list) => ("[", "]", list.iter().map(|part| (String::new(), part)).collect()),
+        Value::Object(object) => ("{", "}", entries(object).map(|(key, part)| (quoted(key) + ": ", part)).collect()),
+        _ => return out.push_str(&stringify(value)),
+    };
+    let one_line = parts.iter().all(|(_, part)| plain(part)) && (value.is_array() || depth > 0 || parts.is_empty());
+    let space = if value.is_object() && !parts.is_empty() { " " } else { "" };
+    let line = |depth: usize| format!("\n{}", "  ".repeat(depth));
+    let (begin, between, end) = if one_line { (space.to_owned(), ", ".to_owned(), space.to_owned()) } else { (line(depth + 1), format!(",{}", line(depth + 1)), line(depth)) };
+    out.push_str(open);
+    out.push_str(&begin);
+    for (at, (key, part)) in parts.into_iter().enumerate() {
+        if at > 0 {
+            out.push_str(&between);
+        }
+        out.push_str(&key);
+        write_lines(out, part, depth + 1);
+    }
+    out.push_str(&end);
+    out.push_str(close);
+}
+
 /// A text in quotation marks, as JSON writes it.
 pub(crate) fn quoted(text: &str) -> String {
     stringify(&text.into())
@@ -168,6 +209,39 @@ mod tests {
 
     fn rewritten(text: &str) -> String {
         stringify(&parse(text).unwrap())
+    }
+
+    #[test]
+    fn a_file_has_a_line_for_each_thing_that_a_person_changes() {
+        let value = json!({ "title": "T", "plain": { "a": 1, "b": null }, "tags": ["a", 1.0], "none": {}, "empty": [], "tiles": [{ "at": { "x": 1 }, "in": [[]] }] });
+        let text = r#"{
+  "title": "T",
+  "plain": { "a": 1, "b": null },
+  "tags": ["a", 1],
+  "none": {},
+  "empty": [],
+  "tiles": [
+    {
+      "at": { "x": 1 },
+      "in": [
+        []
+      ]
+    }
+  ]
+}
+"#;
+        assert_eq!(file_text(&value, None).as_deref(), Some(text));
+        for (value, text) in [(json!({ "a": 1 }), "{\n  \"a\": 1\n}\n"), (json!({}), "{}\n"), (json!([1, 2]), "[1, 2]\n"), (json!("x"), "\"x\"\n")] {
+            assert_eq!(file_text(&value, None).as_deref(), Some(text));
+        }
+    }
+
+    #[test]
+    fn a_file_is_not_written_only_to_look_different() {
+        let value = json!({ "a": 1, "b": [2] });
+        for (before, same) in [("{\"a\":1.0,\"b\":[2]}", true), ("{\"b\":[2],\"a\":1}", false), ("{\"a\":1}", false), ("{", false)] {
+            assert_eq!(file_text(&value, Some(before)).is_none(), same, "{before}");
+        }
     }
 
     #[test]

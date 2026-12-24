@@ -320,6 +320,8 @@ impl Memory {
 mod tests {
     use super::*;
 
+    const DESCRIBED: &str = r#"{ "version": 1, "title": "T" }"#;
+
     /// A board of one tile, whose page is this text a thousand times.
     fn board(memory: &Mutex<Memory>, account: &str, text: &str) -> Arc<Board> {
         let text = text.repeat(1000);
@@ -328,7 +330,7 @@ mod tests {
         files.folders.insert(tile.clone());
         let sha256 = sha256(text.as_bytes());
         files.texts.insert(Path::Tile(tile.clone(), TileFile::Page), page(memory, text, sha256));
-        files.texts.insert(Path::Tile(tile, TileFile::Manifest), page(memory, "{}".into(), "-".into()));
+        files.texts.insert(Path::Tile(tile, TileFile::Manifest), page(memory, DESCRIBED.into(), "-".into()));
         let board = board_of(Ok(files), memory);
         lock(memory).put((account.into(), View::Draft), &board);
         board
@@ -336,7 +338,7 @@ mod tests {
 
     #[test]
     fn memory_has_the_boards_asked_for_last_and_a_page_once() {
-        const BOARD: usize = BESIDES + 2;
+        const BOARD: usize = BESIDES + DESCRIBED.len();
         const PAGE: usize = BESIDES + 2000;
         // Room for four boards and two pages.
         let shelf = Shelf::of_accounts(FilePath::new("/none"), 4 * BOARD + 2 * PAGE);

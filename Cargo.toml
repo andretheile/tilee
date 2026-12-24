@@ -29,6 +29,7 @@ rustix = "1"
 scrypt = { version = "0.12", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
+serde_path_to_error = "0.1"
 tempfile = "3"
 thiserror = "2"
 tilee-boards = { path = "crates/boards" }
@@ -40,9 +41,11 @@ tilee-events = { path = "crates/events" }
 tilee-hub = { path = "crates/hub" }
 tilee-kit = { path = "crates/kit" }
 tilee-log = { path = "crates/log" }
+tilee-mail = { path = "crates/mail" }
 tilee-net = { path = "crates/net" }
 tilee-rules = { path = "crates/rules" }
 tilee-servers = { path = "crates/servers" }
+tilee-sharing = { path = "crates/sharing" }
 tilee-sqlite = { path = "crates/sqlite" }
 tilee-stand-ins = { path = "crates/stand-ins" }
 tilee-storage = { path = "crates/storage" }

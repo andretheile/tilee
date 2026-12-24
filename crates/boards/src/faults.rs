@@ -71,7 +71,7 @@ impl Faults {
             let (then, now) = (fault.revision.as_ref(), board.tiles.get(&fault.tile).map(|tile| &tile.revision));
             then.is_none() || now.is_none() || then == now
         });
-        let told = |fault: &Fault| match board.tiles.get(&fault.tile).and_then(|tile| tile.published.as_ref()) {
+        let told = |fault: &Fault| match board.tiles.get(&fault.tile).and_then(|tile| tile.manifest.published.as_ref()) {
             Some(from) => Fault { message: NOT_TOLD.to_owned(), stack: String::new(), source: Some(from.source.clone()), ..fault.clone() },
             None => fault.clone(),
         };

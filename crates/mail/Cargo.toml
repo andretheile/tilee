@@ -1,0 +1,26 @@
+[package]
+name = "tilee-mail"
+description = "The mails that Tilee's hub writes: who gets them, how many go in an hour, and when one is tried again"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tilee-disk.workspace = true
+tilee-kit.workspace = true
+tilee-net.workspace = true
+tilee-rules.workspace = true
+tilee-storage.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+tilee-stand-ins.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[lints]
+workspace = true
