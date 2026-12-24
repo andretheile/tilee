@@ -17,7 +17,7 @@ mod time;
 mod worker;
 
 pub use directory::{
-    Access, Acts, Address, Admission, Choices, Count, Directory, Everyone, Kind, Known, LOCAL, Named, Profile, RetiredKey, SESSION, Settings, SignedIn, State, Tables, TokenOf,
+    Access, Acts, Address, Admission, Choices, Count, Directory, Everyone, Kind, Known, LOCAL, Moved, Named, NewAddress, Outcome, PasswordSet, Profile, Refusal, RetiredKey, SESSION, Settings, SignedIn, State, Tables, TokenOf,
     Visitor, Way, WorkspaceMode, open as open_directory, pages, sharing,
 };
 pub use error::{Error, Result};

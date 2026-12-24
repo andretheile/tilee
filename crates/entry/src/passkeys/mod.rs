@@ -159,7 +159,7 @@ impl Passkeys {
         let look = kit.change_all(move |everyone| {
             let (last, others) = (store::note_host(everyone, &host)?, store::of_other_hosts(everyone, &host)?);
             let old = last.filter(|last| *last != host);
-            if let (Some(from), Some(post), false) = (&old, post, others.is_empty()) {
+            if let (Some(from), false) = (&old, others.is_empty()) {
                 let passkeys = others.iter().map(|(_, passkeys, _)| u64::from(*passkeys)).sum();
                 let accounts = store::accounts_of_other_hosts(everyone, &host)?.into();
                 post.report(everyone, &Report::PasskeysMoved { from, to: &host, passkeys, accounts })?;

@@ -65,7 +65,7 @@ pub(crate) struct Proven {
     ends: Time,
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(default)]
 struct Asked {
     purpose: Value,
@@ -185,7 +185,7 @@ impl Codes {
     }
 
     /// Sends the same once more.
-    pub async fn send_again(self: &Arc<Self>, holder: Holder) -> Answer<impl IntoResponse> {
+    pub async fn send_again(self: &Arc<Self>, holder: Holder) -> Answer<(StatusCode, Json<Value>)> {
         let this = Arc::clone(self);
         let send = self.entry.kit.change_all(move |everyone| {
             let now = everyone.now();
@@ -284,6 +284,6 @@ fn whose(everyone: &Everyone<'_>, address: &EmailAddress) -> Answer<Option<Whose
     Ok(account.filter(|_| state == Standing::Served).map(|account| Whose { person: person.into(), handle: account.handle }))
 }
 
-fn no_challenge() -> Refusal {
+pub(crate) fn no_challenge() -> Refusal {
     Refusal::missing("no_challenge", "there is no code for this page: it ended, it was asked for in another browser, or more than an hour ago")
 }

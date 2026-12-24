@@ -7,10 +7,10 @@ use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Json, Response};
 use serde_json::Value;
+use tilee_kit::clients::PastProxies;
 use tilee_kit::limits::Wait;
 use tilee_kit::secrets::{hash, random_secret};
 use tilee_kit::settings::Wrong;
-use tilee_kit::clients::PastProxies;
 use tilee_kit::{Answer, By, Caller, Everyone, Kit, Refusal};
 use tilee_mail::Post;
 use tilee_rules::Language;
@@ -83,6 +83,11 @@ impl Entry {
     /// Tells the monitoring that somebody was not who they said. `person` is the account they meant, where that is known.
     pub fn refused(&self, person: Option<&str>, way: Way) {
         self.kit.happened("signin.refused", [("account", person.into()), ("how", way.name().into())]);
+    }
+
+    /// The language that a person chose for their board.
+    pub fn language(&self, everyone: &Everyone<'_>, person: &str) -> Answer<Option<Language>> {
+        Ok(everyone.choices(person)?.and_then(|choices| choices.language?.parse().ok()))
     }
 
     /// Tells a person by mail that something about how they get in is new. `mail` is made for their handle.
@@ -160,6 +165,11 @@ pub(crate) fn address_of(typed: &Value) -> Answer<EmailAddress> {
 pub(crate) fn language_of(typed: &Value) -> Answer<Option<Language>> {
     let unknown = || Refusal::invalid("invalid_language", "language must be \"en\" or \"de\"");
     (!typed.is_null()).then(|| typed.as_str().and_then(|typed| typed.parse().ok()).ok_or_else(unknown)).transpose()
+}
+
+/// For whoever proved that it is their account, and may not sign in to it now.
+pub(crate) fn suspended() -> Refusal {
+    Refusal::forbidden("account_suspended", "this account is suspended by the administrator of this server")
 }
 
 /// Somebody tried too often.

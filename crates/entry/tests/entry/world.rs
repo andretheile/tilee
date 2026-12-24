@@ -14,11 +14,12 @@ use rusqlite::Connection;
 use rusqlite::types::FromSql;
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use tilee_entry::Post;
 use tilee_kit::clients::Client;
 use tilee_kit::secrets::hash;
-use tilee_kit::{Answer, Clock, Everyone, Kit, Log, Time, Tuning};
-use tilee_rules::mails::{Mail, Report};
+use tilee_kit::{Clock, Kit, Log, Time, Tuning};
+use tilee_mail::Post;
+use tilee_net::{Net, Parts};
+use tilee_stand_ins::{Certificate, RELAY_PASSWORD, RELAY_USER, Received, RelayStandIn};
 use tower_service::Service as _;
 
 use crate::device::ORIGIN;
@@ -36,42 +37,36 @@ pub struct World {
     router: Router,
     /// What another process does with the file.
     pub db: Connection,
-    mails: Lines,
     log: Lines,
-    folder: Arc<TempDir>,
+    /// How many mails were looked at.
+    seen: Mutex<usize>,
+    stays: Arc<Stays>,
+}
+
+/// What stays when the server ends.
+struct Stays {
+    folder: TempDir,
+    relay: RelayStandIn,
+    certificate: Certificate,
 }
 
 type Lines = Arc<Mutex<Vec<String>>>;
 
-/// Writes down who gets which mail. That is all there is to see of it before the step that it is in is kept.
-struct Mails(Lines);
-
-impl Post for Mails {
-    fn tell(&self, everyone: &Everyone<'_>, person: &str, mail: &Mail<'_>) -> Answer<()> {
-        let (lines, line) = (self.0.clone(), format!("{person} {mail:?}"));
-        everyone.after(move || lines.lock().unwrap().push(line));
-        Ok(())
-    }
-
-    fn report(&self, everyone: &Everyone<'_>, report: &Report<'_>) -> Answer<()> {
-        let (lines, line) = (self.0.clone(), format!("{report:?}"));
-        everyone.after(move || lines.lock().unwrap().push(line));
-        Ok(())
-    }
-}
-
 impl World {
-    /// With passkeys, and with the persons Anna (1) and Berta (2), Anna's page account, the choir (3), and Carl (4), who
-    /// has no password. The secret of each one's session is their handle.
+    /// With mail and passkeys, and with the persons Anna (1), whose e-mail address is `Anna@example.org`, and Berta (2),
+    /// Anna's page account, the choir (3), and Carl (4), who has no password. The secret of each one's session is their
+    /// handle.
     pub async fn new() -> Self {
         Self::with(&[]).await
     }
 
     /// The same with other settings.
     pub async fn with(settings: &[(&str, &str)]) -> Self {
-        let folder = Arc::new(tempfile::tempdir().unwrap());
+        let (folder, certificate) = (tempfile::tempdir().unwrap(), Certificate::of(&["127.0.0.1"]));
         std::fs::write(folder.path().join("secret"), "07".repeat(32)).unwrap();
-        let world = Self::open(folder, Clock::new(), settings).await;
+        std::fs::write(folder.path().join("relay"), RELAY_PASSWORD).unwrap();
+        let relay = RelayStandIn::start(&certificate).await;
+        let world = Self::open(Arc::new(Stays { folder, relay, certificate }), Clock::new(), settings).await;
         world.kit.clock.move_by(NOW.0 - world.kit.clock.now().0);
         world.does(&format!(
             "INSERT INTO users (id, handle, name, password, created_at, kind, workspace_mode) VALUES
@@ -83,26 +78,32 @@ impl World {
             let at = "2026-12-24T07:30:00.000Z";
             world.db.execute("INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES (?1, ?2, ?3, ?3)", [&hash(handle), id, at]).unwrap();
         }
+        world.has_address("1", "Anna@example.org");
         world
     }
 
     /// The server as it starts again, with these settings and what it had stored.
     pub async fn again(&self, settings: &[(&str, &str)]) -> Self {
-        Self::open(Arc::clone(&self.folder), self.kit.clock.clone(), settings).await
+        Self::open(Arc::clone(&self.stays), self.kit.clock.clone(), settings).await
     }
 
-    async fn open(folder: Arc<TempDir>, clock: Clock, settings: &[(&str, &str)]) -> Self {
-        let data = folder.path().to_str().unwrap().to_owned();
-        let usual =
-            [("MODE", "server"), ("DATA_DIR", data.as_str()), ("PUBLIC_ORIGIN", ORIGIN), ("PAGES", "on"), ("PASSKEYS", "on"), ("EVENTS_TOKEN_FILE", "x"), ("ADMINS", "berta")];
-        let env = usual.into_iter().chain(settings.iter().copied()).collect();
-        let (mails, log) = (Lines::default(), Lines::default());
+    async fn open(stays: Arc<Stays>, clock: Clock, settings: &[(&str, &str)]) -> Self {
+        let data = stays.folder.path().to_str().unwrap().to_owned();
+        let (port, password) = (stays.relay.address.port().to_string(), format!("{data}/relay"));
+        let server = [("MODE", "server"), ("DATA_DIR", &*data), ("PUBLIC_ORIGIN", ORIGIN), ("PAGES", "on"), ("PASSKEYS", "on"), ("EVENTS_TOKEN_FILE", "x"), ("ADMINS", "berta")];
+        let relay = [("SMTP_HOST", "127.0.0.1"), ("SMTP_PORT", &*port), ("SMTP_USER", RELAY_USER), ("SMTP_PASSWORD_FILE", &*password)];
+        let mail = [("MAIL_FROM", "Tilee <no-reply@example.org>"), ("ADMIN_MAIL", "operator@example.org")];
+        let env = server.into_iter().chain(relay).chain(mail).chain(settings.iter().copied()).collect();
+        let log = Lines::default();
         let lines = Arc::clone(&log);
         let kit = Kit::open(&env, Tuning::default(), clock, Log::new(Box::new(move |line| lines.lock().unwrap().push(line)))).unwrap();
-        let router = tilee_entry::routes(&kit, &env, Some(Arc::new(Mails(Arc::clone(&mails))))).unwrap().serve(&kit);
+        let net = Net::new(Parts { authorities: vec![stays.certificate.pem()], ..Parts::default() }).unwrap();
+        let post = Post::open(&kit, &env, &net).unwrap();
+        let router = tilee_entry::routes(&kit, &env, &post).unwrap().serve(&kit);
         kit.work.settled().await;
         let file = PathBuf::from(data).join("hub.sqlite");
-        Self { kit, router, db: Connection::open(file).unwrap(), mails, log, folder }
+        let seen = Mutex::new(stays.relay.mails().len());
+        Self { kit, router, db: Connection::open(file).unwrap(), log, seen, stays }
     }
 
     /// Somebody's who is not signed in.
@@ -136,9 +137,25 @@ impl World {
         self.kit.clock.move_by(i64::try_from(how_long.as_millis()).unwrap());
     }
 
-    /// The mails since this was asked last.
-    pub fn mails(&self) -> Vec<String> {
-        std::mem::take(&mut self.mails.lock().unwrap())
+    /// The mails that arrived since this was asked last.
+    pub async fn letters(&self) -> Vec<Received> {
+        self.kit.work.settled().await;
+        let mails = self.stays.relay.mails();
+        let seen = std::mem::replace(&mut *self.seen.lock().unwrap(), mails.len());
+        mails.into_iter().skip(seen).collect()
+    }
+
+    /// The same, as whom each is for and what it is about.
+    pub async fn mails(&self) -> Vec<String> {
+        self.letters().await.into_iter().map(|mail| format!("{}: {}", mail.to, mail.subject)).collect()
+    }
+
+    /// The code of the one mail that arrived, which is for this address.
+    pub async fn code_for(&self, address: &str) -> String {
+        let letters = self.letters().await;
+        let [letter] = &letters[..] else { panic!("one mail and not {letters:?}") };
+        assert_eq!(letter.to, address);
+        letter.subject.chars().filter(char::is_ascii_digit).collect()
     }
 
     /// The lines of the log since this was asked last, from the name of the event on.
