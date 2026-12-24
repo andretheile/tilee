@@ -4,20 +4,23 @@
 // These tests use the builder conversation; the assistant beside it, run tokens and suggestions are
 // in conversations.test.ts, the chats of tiles in chat-tiles.test.ts.
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MESSAGES_KEPT } from '../src/account-files.ts';
-import { ANSWER_MAX, RUN_STALE_MS } from '../src/chat.ts';
-import type { ChatEvent, ChatResponse, PostMessageResponse } from '../src/shared/types.ts';
-import { keptIn } from './chat-records.ts';
-import { idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
-import { createWorld, REPORT, type World } from './world.ts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { aMessage } from '../support/account-file.ts';
+import { REPORT } from '../support/board.ts';
+import type { ChatEvent, ChatResponse, PostMessageResponse } from '../support/types.ts';
+import { waitFor } from '../support/wait.ts';
+import type { EventStream } from '../support/wire.ts';
+import { createWorld, type World } from '../support/world.ts';
+
+const MESSAGES_KEPT = 500;
+const ANSWER_MAX = 100_000;
 
 let world: World;
 let runner: EventStream;
 
 async function setUp(options: Parameters<typeof createWorld>[0] = {}): Promise<void> {
-  world = await createWorld({ triggerTimeoutMs: 400, ...options });
-  for (const handle of ['alice', 'bob']) world.addUser(handle);
+  world = await createWorld({ waits: { trigger: 400 }, ...options });
+  for (const handle of ['alice', 'bob']) await world.addUser(handle);
   expect((await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: REPORT })).status).toBe(200);
   expect((await world.api('PUT', '/api/agents/active', { as: 'alice', body: { agent: 'claude' } })).status).toBe(200);
   runner = await world.runner('alice');
@@ -25,7 +28,6 @@ async function setUp(options: Parameters<typeof createWorld>[0] = {}): Promise<v
 
 beforeEach(() => setUp());
 afterEach(() => world.close());
-afterAll(removeTempDirs);
 
 const chat = async (as = 'alice') => (await world.api<ChatResponse>('GET', '/api/chat?conversation=builder', { as })).body;
 const send = (text: string, as = 'alice') =>
@@ -260,7 +262,7 @@ describe('the queue', () => {
     const first = (await send('one')).body.run;
     const second = (await send('two')).body.run;
     runner.close();
-    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
+    await waitFor(async () => (await world.online('alice') ? undefined : true));
     // The run still reports from the workspace and ends; nothing can start the next one now.
     await events(first.id, [{ type: 'end', ok: true, text: 'one done', error: null, commit: null }]);
     expect((await chat()).run).toBeNull();
@@ -339,9 +341,8 @@ describe('the runner', () => {
   });
 
   it('a run with no events for 5 minutes is marked failed with timeout', async () => {
-    expect(RUN_STALE_MS).toBe(5 * 60_000);
     await world.close();
-    await setUp({ runStaleMs: 300, runSweepMs: 50, triggerTimeoutMs: 60_000 });
+    await setUp({ waits: { trigger: 60_000, run: 300 }, every: { runs: 50 } });
     const page = await world.shell('alice');
     const first = (await send('one')).body.run;
     const second = (await send('two')).body.run;
@@ -389,12 +390,9 @@ describe('conversations', () => {
 
 describe('storage', () => {
   it('keeps the last 500 messages of a conversation and shows the last 100', async () => {
-    runner.close();
-    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
-    const chatHub = world.hub.context.server!.chat;
-    const own = await world.records('alice');
-    await Promise.all(Array.from({ length: MESSAGES_KEPT + 20 }, (_, i) => chatHub.post(own, 'builder', `message ${i}`, 'claude')));
-    expect(await keptIn(world).count(idFor('alice'))).toBe(MESSAGES_KEPT);
+    world.file('alice').keep(null, ...Array.from({ length: MESSAGES_KEPT + 19 }, (_, i) => aMessage(`message ${i}`, { role: 'user', conversation: 'builder' })));
+    expect((await send(`message ${MESSAGES_KEPT + 19}`)).status).toBe(202);
+    expect(world.file('alice').messages().length).toBe(MESSAGES_KEPT);
     const state = await chat();
     expect(state.messages).toHaveLength(100);
     expect(state.messages.at(-1)?.text).toBe(`message ${MESSAGES_KEPT + 19}`);

@@ -6,24 +6,26 @@
 // conversation is not known never has the builder's rights. The first prompt goes with the first run
 // that really starts, and never names a tile that is not on the board.
 
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { QUEUE_MAX } from '../src/chat.ts';
-import { hashSecret } from '../src/secrets.ts';
-import type { ChatResponse, Conversation, PostMessageResponse, TileChatsResponse } from '../src/shared/types.ts';
-import { aMessage, aRun, keptIn } from './chat-records.ts';
-import { rowsIn } from './data-files.ts';
-import { boardFiles, type EventStream, idFor, removeTempDirs, waitFor } from './helpers.ts';
-import { newTileChat, TILE_CHAT } from '../src/tile-chats.ts';
-import { putRecords, removeRecord } from './records.ts';
-import { createWorld, REPORT, type World } from './world.ts';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished,  } from 'vitest';
+import { aRun } from '../support/account-file.ts';
+import { boardFiles, REPORT } from '../support/board.ts';
+import { sha256 } from '../support/hash.ts';
+import { Machine } from '../support/machine.ts';
+import { runnerKey } from '../support/runner-key.ts';
+import type { ChatResponse, Conversation, PostMessageResponse, TileChatsResponse } from '../support/types.ts';
+import { waitFor } from '../support/wait.ts';
+import type { EventStream } from '../support/wire.ts';
+import { createWorld, type World } from '../support/world.ts';
+
+const QUEUE_MAX = 5;
 
 let world: World;
 let runner: EventStream;
 const EXTRA = { 'widgets/extra/index.html': '<!doctype html><p>extra</p>', 'widgets/extra/widget.json': JSON.stringify({ version: 1, title: 'Extra' }) };
 
-beforeEach(async () => {
-  world = await createWorld({ triggerTimeoutMs: 400, routineTickMs: 0 });
-  for (const handle of ['alice', 'bob']) world.addUser(handle);
+async function start(made: World): Promise<void> {
+  world = made;
+  for (const handle of ['alice', 'bob']) await world.addUser(handle);
   expect((await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: REPORT })).status).toBe(200);
   expect((await world.api('PUT', '/api/agents/active', { as: 'alice', body: { agent: 'claude' } })).status).toBe(200);
   runner = await world.runner('alice');
@@ -37,11 +39,11 @@ beforeEach(async () => {
     ],
   });
   expect((await world.api('PUT', '/api/workspace/snapshot/draft', { token: 'alice', body: { commit: 'abc1234', files: boardFiles({ 'board.json': board, ...EXTRA }) } })).status).toBe(200);
-});
-afterEach(() => world.close());
-afterAll(removeTempDirs);
+}
 
-const server = () => world.hub.context.server!;
+beforeEach(async () => start(await createWorld({ waits: { trigger: 400 } })));
+afterEach(() => world.close());
+
 const open = (widget: string, title?: string, as = 'alice') => world.api<{ tileChat: { conversation: string; title: string } }>('POST', '/api/chat/tiles', { as, body: { widget, ...(title ? { title } : {}) } });
 const list = async (as = 'alice') => (await world.api<TileChatsResponse>('GET', '/api/chat/tiles', { as })).body.tileChats;
 const remove = (widget: string, as = 'alice') => world.api('DELETE', `/api/chat/tiles/${widget}`, { as });
@@ -57,9 +59,19 @@ const nextRun = async (count: number) => {
 };
 /** How many messages, runs and sessions of a tile's chat the account's file has. */
 const left = (conversation = 'assistant:todo') =>
-  ['messages', 'runs', 'sessions'].map((table) => rowsIn<{ n: number }>(world.dataDir, idFor('alice'), `SELECT COUNT(*) AS n FROM ${table} WHERE conversation = '${conversation}'`)[0]!.n);
+  ['messages', 'runs', 'sessions'].map((table) => world.file('alice').rows<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table} WHERE conversation = '${conversation}'`)[0]!.n);
 const PREAMBLE = 'This conversation is the chat of one';
-const ATTACHED = (id: string) => [{ id, name: 'list.csv', size: 3, type: 'text/csv' }];
+/** Alice's workspace takes files, and one of hers goes with a message to a conversation. */
+const sendFile = async (text: string, conversation: string): Promise<{ run: string; file: string }> => {
+  await world.separateUsers('alice');
+  await world.api('PUT', '/api/workspace/secrets', { token: 'alice', body: { secrets: [], publicKey: runnerKey().publicJwk, protected: true } });
+  await world.api('PUT', '/api/workspace/usage', { token: 'alice', body: { files: 1000, database: 2000, limit: 8 * 1024 ** 3, over: false } });
+  const { id } = (await world.api('POST', '/api/chat/uploads', { as: 'alice', raw: 'a,b', headers: { 'x-upload-name': 'list.csv', 'content-type': 'text/csv' } })).body;
+  const sent = await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text, conversation, attachments: [id] } });
+  expect(sent.status, sent.text).toBe(202);
+  return { run: sent.body.run.id, file: id };
+};
+const fetched = async (file: string) => (await world.request('GET', `/api/workspace/uploads/${file}`, { token: 'alice' })).status;
 
 describe('opening a tile chat', () => {
   it('is for a widget or a folder of the person’s own board, once however often it is asked, with the name of its folder or the tile’s title, and only with a session', async () => {
@@ -88,7 +100,9 @@ describe('opening a tile chat', () => {
   });
 
   it('at most 32 per account', async () => {
-    await putRecords(await world.records('alice'), TILE_CHAT, ...Array.from({ length: 32 }, (_, i) => newTileChat(`w${i}`, 'x', '2026-12-01T00:00:00.000Z')));
+    await open('notes');
+    const [opened] = world.file('alice').records('tile-chat');
+    for (let i = 1; i < 32; i++) world.file('alice').putRecord('tile-chat', `w${i}`, { ...opened, widget: `w${i}` });
     expect((await open('todo')).body).toMatchObject({ error: { code: 'too_many_tile_chats' } });
   });
 });
@@ -146,7 +160,7 @@ describe('a tile chat', () => {
       statuses.push((await send(`waiting ${i}`, conversation)).status);
     }
     expect(statuses).toEqual([202, 202, 202, 202, 202, 429, 429]);
-    expect(server().chat.queuedInMode(idFor('alice'), 'assistant')).toBe(QUEUE_MAX);
+    expect((await chat('assistant')).body.queuedInMode).toBe(QUEUE_MAX);
     // The builder has a queue of its own and runs beside them.
     expect((await send('add a clock', 'builder')).body.run.status).toBe('running');
     // The oldest waiting one goes next, whichever chat it is in.
@@ -169,7 +183,15 @@ describe('a tile chat', () => {
 
   it('runs the routines of the tiles of its folder, and of its tile; others run in the board’s', async () => {
     await open('todo');
-    const start = async (id: string, widget: string | null) => (await server().chat.startRoutine(await world.records('alice'), { id, title: id, prompt: 'look', quiet: false, widget }, 'claude').started).conversation;
+    const start = async (title: string, widget: string | null) => {
+      const made = await world.api('POST', '/api/routines', { as: 'alice', body: { title, prompt: 'look', schedule: { kind: 'daily', times: ['07:00'] }, widget } });
+      const started = await world.api('POST', `/api/routines/${made.body.id}/run`, { as: 'alice' });
+      expect(started.status, `${made.text} ${started.text}`).toBe(202);
+      await end(started.body.run.id, 'NOTHING');
+      // A tile has one routine of its own.
+      await world.api('DELETE', `/api/routines/${made.body.id}`, { as: 'alice' });
+      return started.body.run.conversation;
+    };
     expect(await start('r_1', 'todo')).toBe('assistant:todo');
     expect(await start('r_2', 'extra')).toBe('assistant:todo');
     expect(await start('r_3', null)).toBe('assistant');
@@ -190,10 +212,14 @@ describe('a tile chat', () => {
 
   it('a run token whose run names a conversation the hub does not know has the assistant’s rights, never the builder’s', async () => {
     const known = ['assistant:gone-tile', 'Builder', 'builder ', 'something'].map((conversation, i) => ({ conversation: conversation as Conversation, id: `run_unknown${i}`, token: `br_${String(i).repeat(43)}` }));
-    for (const { conversation, id, token } of known) await keptIn(world).keep(idFor('alice'), aRun(id, { conversation, status: 'running', endedAt: null, token: hashSecret(token) }));
-    // As a hub that starts finds them.
-    await server().chat.load();
-    for (const { id, token } of known) expect(server().chat.runToken(token)).toMatchObject({ run: id, mode: 'assistant' });
+    for (const { conversation, id, token } of known) world.file('alice').keep(aRun(id, { conversation, status: 'running', endedAt: null, token: sha256(token) }));
+    // As a server that starts finds them.
+    await world.restart();
+    for (const { token } of known) {
+      const headers = { authorization: `Bearer ${token}` };
+      expect((await world.api('GET', '/api/now', { headers })).status).toBe(200);
+      expect((await world.api('GET', '/api/workspace/secrets', { headers })).status).toBe(403);
+    }
   });
 });
 
@@ -275,7 +301,7 @@ describe('removing a tile chat', () => {
     expect((await remove('todo')).status).toBe(200);
     expect(cancels()).toContain(going.id);
     // The running one's token no longer works, and its events are not taken.
-    expect(server().chat.runToken(firstRun.runToken)).toBeNull();
+    expect((await world.api('GET', '/api/now', { headers: { authorization: `Bearer ${firstRun.runToken}` } })).status).toBe(401);
     expect((await end(going.id, 'late')).status).toBe(404);
     // The board's own waiting run goes on, never the removed chat's.
     const next = await nextRun(2);
@@ -297,27 +323,25 @@ describe('removing a tile chat', () => {
 
   it('deletes the files its messages carried', async () => {
     await open('todo');
-    const id = `up_${'a'.repeat(32)}`;
-    await keptIn(world).keep(idFor('alice'), null, [aMessage('see the file', { role: 'user', conversation: 'assistant:todo', attachments: ATTACHED(id) })]);
-    const deleted = vi.spyOn(server().uploads, 'delete');
+    const { file } = await sendFile('see the file', 'assistant:todo');
+    expect(await fetched(file)).toBe(200);
     expect((await remove('todo')).status).toBe(200);
-    expect(deleted).toHaveBeenCalledWith(expect.objectContaining({ account: idFor('alice') }), id);
+    expect(await fetched(file)).toBe(404);
   });
 
   it('while a message to it waits for the workspace’s wake: the message is refused after the wait, and nothing of it is stored', async () => {
+    await world.close();
+    await start(await Machine.world());
+    const machine = await Machine.connect(world, 'alice');
+    onTestFinished(() => machine.disconnect());
     await open('todo');
-    const sleep = server().sleep;
-    const awake = sleep.awake.bind(sleep);
-    sleep.awake = async (user: string, why: Parameters<typeof sleep.awake>[1]) => {
-      // Removed in another tab meanwhile.
-      expect((await remove('todo')).status).toBe(200);
-      return awake(user, why);
-    };
-    try {
-      expect((await send('are you there?', 'assistant:todo')).body).toMatchObject({ error: { code: 'unknown_tile_chat' } });
-    } finally {
-      sleep.awake = awake;
-    }
+    await machine.fallAsleep('alice');
+    const sent = send('are you there?', 'assistant:todo');
+    await machine.nextJob('start', 'alice');
+    // Removed in another tab meanwhile.
+    expect((await remove('todo')).status).toBe(200);
+    runner = await machine.wake('alice');
+    expect((await sent).body).toMatchObject({ error: { code: 'unknown_tile_chat' } });
     expect(left()).toEqual([0, 0, 0]);
     expect(runTriggers()).toEqual([]);
     await open('todo');
@@ -329,18 +353,15 @@ describe('removing a tile chat', () => {
     await open('todo');
     const board = (await send('board one', 'assistant')).body.run;
     await nextRun(1);
-    const waiting = (await send('tile one', 'assistant:todo')).body.run;
-    expect(waiting.status).toBe('queued');
-    const id = `up_${'b'.repeat(32)}`;
-    await keptIn(world).keep(idFor('alice'), null, [aMessage('see the file', { role: 'user', conversation: 'assistant:todo', attachments: ATTACHED(id) })]);
+    const { file } = await sendFile('tile one', 'assistant:todo');
+    expect((await chat('assistant:todo')).body.queued).toBe(1);
     // It went while its run was on its way into the queue.
-    await removeRecord(await world.records('alice'), TILE_CHAT, 'todo');
-    const deleted = vi.spyOn(server().uploads, 'delete');
+    world.file('alice').removeRecord('tile-chat', 'todo');
     await end(board.id, 'board answer');
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(runTriggers()).toHaveLength(1);
     expect(left()).toEqual([0, 0, 0]);
-    expect(deleted).toHaveBeenCalledWith(expect.objectContaining({ account: idFor('alice') }), id);
+    expect(await fetched(file)).toBe(404);
   });
 
   it('another person cannot remove one', async () => {

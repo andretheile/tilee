@@ -6,22 +6,21 @@
 //
 // The refusals come first.
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { runTokenMay } from '@tilee/rules/run-paths';
-import { hashSecret } from '../src/secrets.ts';
-import type { ChatResponse, PostMessageResponse, Routine } from '../src/shared/types.ts';
-import { keptIn } from './chat-records.ts';
-import { dataFile, everyRow } from './data-files.ts';
-import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
-import { createWorld, REPORT, type World } from './world.ts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { boardFiles, REPORT } from '../support/board.ts';
+import { sha256 } from '../support/hash.ts';
+import type { ChatResponse, PostMessageResponse, Routine } from '../support/types.ts';
+import { waitFor } from '../support/wait.ts';
+import type { EventStream } from '../support/wire.ts';
+import { createWorld, type World } from '../support/world.ts';
 
 let world: World;
 let runner: EventStream;
 
 async function setUp(options: Parameters<typeof createWorld>[0] = {}): Promise<void> {
-  world = await createWorld({ triggerTimeoutMs: 60_000, routineTickMs: 0, ...options });
+  world = await createWorld({ ...options });
   for (const handle of ['alice', 'bob']) {
-    world.addUser(handle);
+    await world.addUser(handle);
     expect((await world.api('PUT', '/api/workspace/agents', { token: handle, body: REPORT })).status).toBe(200);
     expect((await world.api('PUT', '/api/agents/active', { as: handle, body: { agent: 'claude' } })).status).toBe(200);
     for (const kind of ['published', 'draft']) {
@@ -33,7 +32,6 @@ async function setUp(options: Parameters<typeof createWorld>[0] = {}): Promise<v
 
 beforeEach(() => setUp());
 afterEach(() => world.close());
-afterAll(removeTempDirs);
 
 type Trigger = Record<string, any>;
 
@@ -86,11 +84,11 @@ describe("what a builder's run token may not do (refusals first)", () => {
     }
     // Nothing reached the hub: the run is still going, and no trigger stream was opened with it.
     expect((await chat('builder')).run?.id).toBe(run);
-    expect(world.hub.context.server!.triggers.isOnline(idFor('alice'))).toBe(true);
+    expect(await world.online('alice')).toBe(true);
     runner.close();
-    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
+    await waitFor(async () => (await world.online('alice') ? undefined : true));
     expect((await withRun(token, 'GET', '/api/workspace/triggers')).status).toBe(403);
-    expect(world.hub.context.server!.triggers.isOnline(idFor('alice'))).toBe(false);
+    expect(await world.online('alice')).toBe(false);
   });
 
   it('nothing a session does: chat, account, agents, sharing, layout, history, running a routine, secrets values', async () => {
@@ -191,20 +189,20 @@ describe("what a builder's run token may not do (refusals first)", () => {
     // Stopped while the workspace is away, which the hub does at once.
     const three = await running('builder');
     runner.close();
-    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
+    await waitFor(async () => (await world.online('alice') ? undefined : true));
     expect((await withRun(three.token, 'GET', '/api/now')).status).toBe(200);
     expect((await world.api('POST', `/api/chat/runs/${three.run}/cancel`, { as: 'alice' })).body).toMatchObject({ run: { status: 'cancelled' } });
     expect((await withRun(three.token, 'GET', '/api/now')).status).toBe(401);
-    expect((await keptIn(world).runs(idFor('alice'), [one.run, two.run, three.run])).map((run) => 'token' in run)).toEqual([false, false, false]);
+    expect((world.file('alice').runs([one.run, two.run, three.run])).map((run) => 'token' in run)).toEqual([false, false, false]);
   });
 
   it('stops working when the hub gives its run up', async () => {
     await world.close();
-    await setUp({ runStaleMs: 20, runSweepMs: 60_000 });
+    await setUp({ waits: { run: 20 } });
     const { run, token } = await running('builder');
     expect((await withRun(token, 'GET', '/api/check')).status).toBe(200);
     await new Promise((r) => setTimeout(r, 40));
-    world.hub.context.server!.chat.sweep();
+    await world.round('runs');
     expect((await chat('builder')).messages.at(-1)).toMatchObject({ run, notice: 'failed' });
     expect((await withRun(token, 'GET', '/api/check')).status).toBe(401);
   });
@@ -250,8 +248,8 @@ describe("what a builder's run token may do", () => {
     expect(builder.trigger).toMatchObject({ mode: 'builder', origin: 'chat', runToken: expect.stringMatching(/^br_[A-Za-z0-9_-]{43}$/) });
     expect(assistant.trigger).toMatchObject({ mode: 'assistant', runToken: expect.stringMatching(/^br_[A-Za-z0-9_-]{43}$/) });
     expect(builder.token).not.toBe(assistant.token);
-    for (const { run, token } of [builder, assistant]) expect((await keptIn(world).runs(idFor('alice'), [run]))[0]!.token).toBe(hashSecret(token));
-    const stored = JSON.stringify(everyRow(dataFile(world.dataDir, idFor('alice'))));
+    for (const { run, token } of [builder, assistant]) expect((world.file('alice').runs([run]))[0]!.token).toBe(sha256(token));
+    const stored = JSON.stringify(world.file('alice').everyRow());
     for (const { token } of [builder, assistant]) expect(stored).not.toContain(token.slice(3));
     // The next builder run gets a new one.
     await end(builder.run);
@@ -372,33 +370,32 @@ describe('the list, in one place', () => {
     ['GET', '/api/shared/bob/notes/queries/q'],
   ];
 
-  it('is exactly this', () => {
+  it('is exactly this', async () => {
+    const { token: builder } = await running('builder');
+    const { run, token: asked } = await running('assistant');
+    const may = async (token: string, method: string, path: string) => {
+      const answer = await withRun(token, method, path, ['GET', 'HEAD', 'DELETE'].includes(method) ? undefined : {});
+      expect(answer.status, `${method} ${path}`).not.toBe(401);
+      // An answer to HEAD does not say why.
+      return !(answer.status === 403 && (method === 'HEAD' || answer.body.error?.code === 'token_not_allowed'));
+    };
+    const lists: [[string, string][], ('chat' | 'routine' | 'builder')[]][] = [
+      [BOTH, ['chat', 'routine', 'builder']],
+      [ASSISTANT_ONLY, ['chat', 'routine']],
+      [CHAT_ONLY, ['chat']],
+      [BUILDER_ONLY, ['builder']],
+      [NEITHER, []],
+    ];
+    const check = async (kind: 'chat' | 'routine' | 'builder', token: string) => {
+      for (const [list, kinds] of lists) for (const [method, path] of list) expect(await may(token, method, path), `${kind} ${method} ${path}`).toBe(kinds.includes(kind));
+    };
+    await check('builder', builder);
+    await check('chat', asked);
     // A routine's run may what an assistant's may, but for the widgets others share.
-    for (const [method, path] of BOTH) {
-      expect(runTokenMay('assistant', method, path), `assistant ${method} ${path}`).toBe(true);
-      expect(runTokenMay('routine', method, path), `routine ${method} ${path}`).toBe(true);
-      expect(runTokenMay('builder', method, path), `builder ${method} ${path}`).toBe(true);
-    }
-    for (const [method, path] of ASSISTANT_ONLY) {
-      expect(runTokenMay('assistant', method, path), `assistant ${method} ${path}`).toBe(true);
-      expect(runTokenMay('routine', method, path), `routine ${method} ${path}`).toBe(true);
-      expect(runTokenMay('builder', method, path), `builder ${method} ${path}`).toBe(false);
-    }
-    for (const [method, path] of CHAT_ONLY) {
-      expect(runTokenMay('assistant', method, path), `assistant ${method} ${path}`).toBe(true);
-      expect(runTokenMay('routine', method, path), `routine ${method} ${path}`).toBe(false);
-      expect(runTokenMay('builder', method, path), `builder ${method} ${path}`).toBe(false);
-    }
-    for (const [method, path] of BUILDER_ONLY) {
-      expect(runTokenMay('assistant', method, path), `assistant ${method} ${path}`).toBe(false);
-      expect(runTokenMay('routine', method, path), `routine ${method} ${path}`).toBe(false);
-      expect(runTokenMay('builder', method, path), `builder ${method} ${path}`).toBe(true);
-    }
-    for (const [method, path] of NEITHER) {
-      expect(runTokenMay('assistant', method, path), `assistant ${method} ${path}`).toBe(false);
-      expect(runTokenMay('routine', method, path), `routine ${method} ${path}`).toBe(false);
-      expect(runTokenMay('builder', method, path), `builder ${method} ${path}`).toBe(false);
-    }
+    await end(run);
+    const made = await world.api('POST', '/api/routines', { as: 'alice', body: { title: 'Morning', prompt: 'Look.', schedule: { kind: 'daily', times: ['07:00'] } } });
+    const started = await world.api('POST', `/api/routines/${made.body.id}/run`, { as: 'alice' });
+    await check('routine', (await triggerOf(runner, started.body.run.id)).runToken);
   });
 
   it('the library: a builder reads it, and never offers, takes or withdraws', async () => {
@@ -413,7 +410,7 @@ describe('the list, in one place', () => {
 });
 
 describe('one builder run and one assistant-or-routine run at a time', () => {
-  const going = async () => (await keptIn(world).underway()).flatMap(({ runs }) => runs.map(({ run }) => run)).filter((run) => run.status === 'running');
+  const going = async () => world.file('alice').runs().filter((run) => run.status === 'running');
   const runningNow = async () => (await going()).map(({ conversation, origin }) => ({ conversation, origin })).sort((a, b) => a.conversation.localeCompare(b.conversation));
   const liveTokens = async () => (await going()).filter((run) => run.token).length;
 

@@ -4,10 +4,12 @@
 // writes the person's shared widgets only where the person let it, and never another person's; a
 // builder's run never another person's. The workspace's writes to both paths are one count.
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { PostMessageResponse, Routine } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
-import { createWorld, REPORT, type World } from './world.ts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { boardFiles, REPORT } from '../support/board.ts';
+import type { PostMessageResponse, Routine } from '../support/types.ts';
+import { waitFor } from '../support/wait.ts';
+import type { EventStream } from '../support/wire.ts';
+import { createWorld, type World } from '../support/world.ts';
 
 let world: World;
 let runner: EventStream;
@@ -15,9 +17,9 @@ let runner: EventStream;
 type Trigger = Record<string, any>;
 
 beforeEach(async () => {
-  world = await createWorld({ triggerTimeoutMs: 60_000, routineTickMs: 0, config: { pages: true } });
+  world = await createWorld();
   for (const handle of ['alice', 'bob']) {
-    world.addUser(handle);
+    await world.addUser(handle);
     expect((await world.api('PUT', '/api/workspace/agents', { token: handle, body: REPORT })).status).toBe(200);
     expect((await world.api('PUT', '/api/agents/active', { as: handle, body: { agent: 'claude' } })).status).toBe(200);
     for (const kind of ['published', 'draft']) {
@@ -27,7 +29,6 @@ beforeEach(async () => {
   runner = await world.runner('alice');
 });
 afterEach(() => world.close());
-afterAll(removeTempDirs);
 
 const withRun = <T = any>(token: string, method: string, path: string, body?: unknown) =>
   world.api<T>(method, path, { headers: { authorization: `Bearer ${token}` }, body });

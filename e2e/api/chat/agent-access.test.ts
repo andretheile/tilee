@@ -4,11 +4,12 @@
 // paused or after the time, not even a run that already waited in the queue. The clock is the
 // hub's option, so the tests move time instead of waiting.
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { AgentsResponse, ChatResponse, RoutinesResponse } from '../src/shared/types.ts';
-import { createHub } from './test-hub.ts';
-import { removeTempDirs, serverConfig, waitFor, type EventStream } from './helpers.ts';
-import { BASE, createWorld, REPORT, RUNS_WITH, type World } from './world.ts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { REPORT, RUNS_WITH } from '../support/board.ts';
+import type { AgentsResponse, ChatResponse, RoutinesResponse } from '../support/types.ts';
+import { waitFor } from '../support/wait.ts';
+import type { EventStream } from '../support/wire.ts';
+import { createWorld, type World } from '../support/world.ts';
 
 const HOUR = 60 * 60 * 1000;
 const START = Date.parse('2026-11-27T10:00:00.000Z');
@@ -32,15 +33,14 @@ const settle = () => new Promise((r) => setTimeout(r, 30));
 
 beforeEach(async () => {
   clock = START;
-  world = await createWorld({ now: () => clock, routineTickMs: 0, triggerTimeoutMs: 60_000 });
-  world.addUser('alice');
-  world.addUser('bob');
+  world = await createWorld({ at: clock });
+  await world.addUser('alice');
+  await world.addUser('bob');
   runner = await world.runner('alice');
   expect((await report(REPORT)).status).toBe(200);
   expect((await world.api('PUT', '/api/agents/active', { as: 'alice', body: { agent: 'claude' } })).status).toBe(200);
 });
 afterEach(() => world.close());
-afterAll(removeTempDirs);
 
 describe('who may change it (refusals first)', () => {
   it('a workspace token and a run token cannot use the three paths, for themselves or anyone', async () => {
@@ -48,7 +48,7 @@ describe('who may change it (refusals first)', () => {
     expect(await waitFor(() => triggers('access-set')[0])).toMatchObject({ agent: 'claude', staySignedIn: 'always', signedInUntil: null });
     expect((await send('hello')).status).toBe(202);
     const run = await waitFor(() => triggers('agent-run')[0]);
-    const tokens = [`Bearer ${world.tokenFor('alice')}`, `Bearer ${run.runToken}`, `Bearer ${world.tokenFor('bob')}`];
+    const tokens = [`Bearer ${await world.tokenFor('alice')}`, `Bearer ${run.runToken}`, `Bearer ${await world.tokenFor('bob')}`];
     for (const authorization of tokens) {
       for (const [method, path, body] of [
         ['PUT', '/api/agents/claude/access', { staySignedIn: 1 }],
@@ -117,21 +117,21 @@ describe('stay signed in', () => {
     expect((await world.api('GET', '/api/workspace/agent-access', { token: 'alice' })).body.agents.claude).toEqual({ staySignedIn: 4, signedInUntil: null, paused: false, pausedUntil: null });
 
     const login = (await world.api('POST', '/api/agents/claude/login', { as: 'alice' })).body.login as string;
-    clock += 5 * 60_000;
+    clock = await world.pass(5 * 60_000);
     expect((await world.api('POST', `/api/workspace/logins/${login}/steps`, { token: 'alice', body: { step: 'done', ok: true, message: '' } })).status).toBe(200);
     const until = iso(clock + 4 * HOUR);
     const set = await waitFor(() => triggers('access-set')[3]);
     expect(set).toEqual({ id: expect.any(String), type: 'access-set', agent: 'claude', staySignedIn: 4, signedInUntil: until });
     expect(await access()).toEqual({ staySignedIn: 4, signedInUntil: until, paused: false, pausedUntil: null });
     // The runner's report that follows does not start it again.
-    clock += 1000;
+    clock = await world.pass(1000);
     await report(REPORT);
     await settle();
     expect(triggers('access-set')).toHaveLength(4);
     expect((await world.api('GET', '/api/workspace/agent-access', { token: 'alice' })).body.agents.claude).toEqual({ staySignedIn: 4, signedInUntil: until, paused: false, pausedUntil: null });
 
     // A guided sign-in while it is signed in is a new sign-in: the time starts again.
-    clock += HOUR;
+    clock = await world.pass(HOUR);
     const again = (await world.api('POST', '/api/agents/claude/login', { as: 'alice' })).body.login as string;
     await world.api('POST', `/api/workspace/logins/${again}/steps`, { token: 'alice', body: { step: 'done', ok: true, message: '' } });
     expect(await waitFor(() => triggers('access-set')[4])).toMatchObject({ staySignedIn: 4, signedInUntil: iso(clock + 4 * HOUR) });
@@ -141,14 +141,14 @@ describe('stay signed in', () => {
     await report(signedOut);
     await world.api('PUT', '/api/agents/claude/access', { as: 'alice', body: { staySignedIn: 4 } });
     // The runner saw the sign-in while the hub could not be reached, started its own time, and reports at once.
-    clock += 30_000;
+    clock = await world.pass(30_000);
     await report(REPORT);
     const until = iso(clock + 4 * HOUR);
     expect(await waitFor(() => triggers('access-set').find((t) => t.signedInUntil !== null))).toMatchObject({ staySignedIn: 4, signedInUntil: until });
     const sent = triggers('access-set').length;
     // Later reports that still say signed in (the hourly check, a restart of the runner) change nothing.
     for (const step of [10 * 60_000, HOUR, 2 * HOUR]) {
-      clock += step;
+      clock = await world.pass(step);
       await report({ agents: { ...REPORT.agents, claude: { ...REPORT.agents.claude, detail: `check ${step}` } } });
     }
     await settle();
@@ -160,7 +160,7 @@ describe('stay signed in', () => {
   it('a sign-in over the server\'s shell starts the time with the runner\'s report', async () => {
     await report(signedOut);
     await world.api('PUT', '/api/agents/claude/access', { as: 'alice', body: { staySignedIn: 1 } });
-    clock += 10_000;
+    clock = await world.pass(10_000);
     await report(REPORT);
     const set = await waitFor(() => triggers('access-set').find((t) => t.signedInUntil !== null));
     expect(set).toMatchObject({ agent: 'claude', staySignedIn: 1, signedInUntil: iso(clock + HOUR) });
@@ -170,11 +170,11 @@ describe('stay signed in', () => {
     await report(signedOut);
     await world.api('PUT', '/api/agents/claude/access', { as: 'alice', body: { staySignedIn: 12 } });
     await report(REPORT);
-    clock += 3 * HOUR;
+    clock = await world.pass(3 * HOUR);
     const extend = await world.api('PUT', '/api/agents/claude/access', { as: 'alice', body: { staySignedIn: 12 } });
     expect(extend.body.access.signedInUntil).toBe(iso(clock + 12 * HOUR));
     await waitFor(() => triggers('access-set').find((t) => t.signedInUntil === iso(clock + 12 * HOUR)));
-    clock += HOUR;
+    clock = await world.pass(HOUR);
     expect((await world.api('PUT', '/api/agents/claude/access', { as: 'alice', body: { staySignedIn: 24 } })).body.access.signedInUntil).toBe(iso(clock + 24 * HOUR));
     const always = await world.api('PUT', '/api/agents/claude/access', { as: 'alice', body: { staySignedIn: 'always' } });
     expect(always.body.access).toMatchObject({ staySignedIn: 'always', signedInUntil: null });
@@ -205,7 +205,7 @@ describe('stay signed in', () => {
     // runner hears the choice and no end, not the end that passed.
     await report(REPORT);
     const until = iso(clock + HOUR);
-    clock += HOUR + 1000;
+    clock = await world.pass(HOUR + 1000);
     const before = triggers('access-set').length;
     await report(signedOut);
     expect(await waitFor(() => triggers('access-set')[before])).toMatchObject({ staySignedIn: 1, signedInUntil: null });
@@ -238,19 +238,10 @@ describe('after a restart of the hub', () => {
     await world.api('PUT', '/api/agents/claude/access', { as: 'alice', body: { staySignedIn: 4 } });
     await report(REPORT);
     await world.api('POST', '/api/agents/codex/pause', { as: 'alice', body: { hours: 2 } });
-    const token = world.tokenFor('alice');
     const before = (await world.api('GET', '/api/workspace/agent-access', { token: 'alice' })).body;
     expect(before.agents.claude.signedInUntil).toBe(iso(START + 4 * HOUR));
-    await world.close();
-    const again = createHub(serverConfig(world.dataDir), { now: () => clock, routineTickMs: 0 });
-    try {
-      const res = await again.shellApp.request(`${BASE}/api/workspace/agent-access`, { headers: { authorization: `Bearer ${token}` } });
-      expect(await res.json()).toEqual(before);
-    } finally {
-      await again.close();
-    }
-    // The afterEach closes the first world again, which does nothing.
-    world = await createWorld({ routineTickMs: 0 });
+    await world.restart();
+    expect((await world.api('GET', '/api/workspace/agent-access', { token: 'alice' })).body).toEqual(before);
   });
 });
 
@@ -262,7 +253,7 @@ describe('pause', () => {
     expect(pause.body.access).toMatchObject({ paused: true, pausedUntil: until });
     expect(await waitFor(() => triggers('pause')[0])).toEqual({ id: expect.any(String), type: 'pause', agent: 'claude', until });
     expect((await world.api('GET', '/api/workspace/agent-access', { token: 'alice' })).body.agents.claude).toEqual({ staySignedIn: 'always', signedInUntil: null, paused: true, pausedUntil: until });
-    clock += 8 * HOUR;
+    clock = await world.pass(8 * HOUR);
     expect(await access()).toMatchObject({ paused: false, pausedUntil: null });
     expect((await world.api('GET', '/api/workspace/agent-access', { token: 'alice' })).body.agents.claude.paused).toBe(false);
     expect((await send('hello')).status).toBe(202);
@@ -303,7 +294,7 @@ describe('nothing that needs the model runs while paused or after the time', () 
     await report(signedOut);
     await world.api('PUT', '/api/agents/claude/access', { as: 'alice', body: { staySignedIn: 1 } });
     await report(REPORT);
-    clock += HOUR;
+    clock = await world.pass(HOUR);
     const res = await send('hello');
     expect(res.status).toBe(409);
     expect(res.body).toMatchObject({ error: { code: 'agent_unavailable', message: expect.stringMatching(/time/i) } });
@@ -318,7 +309,7 @@ describe('nothing that needs the model runs while paused or after the time', () 
     await world.api('PUT', '/api/agents/claude/access', { as: 'alice', body: { staySignedIn: 1 } });
     await report(REPORT);
     const routine = (await world.api('POST', '/api/routines', { as: 'alice', body: { title: 'Morning', prompt: 'Look', schedule: { kind: 'every', minutes: 15 } } })).body;
-    clock += HOUR;
+    clock = await world.pass(HOUR);
     await report(signedOut);
     const res = await send('hello');
     expect(res.status).toBe(409);
@@ -328,7 +319,7 @@ describe('nothing that needs the model runs while paused or after the time', () 
       // The sentence's code beside it, for the page to say it in its language.
       messageSaid: { code: 'access.time_up', values: { agent: 'Claude Code' } },
     });
-    await world.hub.context.server!.routines.tick();
+    await world.round('routines');
     const listed = (await world.api<RoutinesResponse>('GET', '/api/routines', { as: 'alice' })).body.routines.find((r) => r.id === routine.id)!;
     expect(listed.lastRun).toMatchObject({ skipped: 'unavailable', message: 'Skipped: the time you chose for Claude Code was up.' });
     // Signed in again: available; signed out by the user before the time: not signed in, and nothing else.
@@ -357,13 +348,13 @@ describe('nothing that needs the model runs while paused or after the time', () 
     expect(chosen.body.access).toMatchObject({ staySignedIn: 12, signedInUntil: null });
     // Its runner reports the sign-in: the 12 hours start now, the runner hears the end, and as the
     // only signed-in agent it answers the chat.
-    clock += HOUR;
+    clock = await world.pass(HOUR);
     await report(only(true));
     expect((await access('antigravity')).signedInUntil).toBe(iso(clock + 12 * HOUR));
     expect(await waitFor(() => triggers('access-set').find((t) => t.agent === 'antigravity' && t.signedInUntil))).toMatchObject({ staySignedIn: 12, signedInUntil: iso(clock + 12 * HOUR) });
     expect((await agents()).active).toBe('antigravity');
     // The time is up: a message for it is refused with the reason, as for Claude Code.
-    clock += 13 * HOUR;
+    clock = await world.pass(13 * HOUR);
     const refused = await send('hello');
     expect(refused.status).toBe(409);
     expect(refused.body.error).toMatchObject({ code: 'agent_unavailable', message: 'The time you chose for Antigravity is up. Sign in again in Settings, Your AI, to use it.' });
@@ -382,8 +373,8 @@ describe('nothing that needs the model runs while paused or after the time', () 
   it('a routine that comes due is skipped with the reason, which the routines panel shows', async () => {
     const routine = (await world.api('POST', '/api/routines', { as: 'alice', body: { title: 'Morning', prompt: 'Look', schedule: { kind: 'every', minutes: 15 } } })).body;
     await world.api('POST', '/api/agents/claude/pause', { as: 'alice', body: { hours: 1 } });
-    clock += 16 * 60_000;
-    await world.hub.context.server!.routines.tick();
+    clock = await world.pass(16 * 60_000);
+    await world.round('routines');
     const listed = (await world.api<RoutinesResponse>('GET', '/api/routines', { as: 'alice' })).body.routines.find((r) => r.id === routine.id)!;
     expect(listed.lastRun).toMatchObject({ ok: false, run: null, skipped: 'unavailable', message: expect.stringMatching(/paused/i) });
     const run = await world.api('POST', `/api/routines/${routine.id}/run`, { as: 'alice' });
@@ -392,8 +383,8 @@ describe('nothing that needs the model runs while paused or after the time', () 
     await settle();
     expect(triggers('agent-run')).toEqual([]);
     // Once the pause is over, it runs on its schedule again.
-    clock += 60 * 60_000;
-    await world.hub.context.server!.routines.tick();
+    clock = await world.pass(60 * 60_000);
+    await world.round('routines');
     await waitFor(() => triggers('agent-run')[0]);
   });
 

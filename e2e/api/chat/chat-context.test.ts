@@ -4,34 +4,40 @@
 // buttons under a routine's report (bin/board suggest). What a message by Telegram brings of the tiles'
 // chats is in channels-topics.test.ts.
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { CONTEXT_LIMITS, excerpt } from '../src/chat-context.ts';
-import type { ChatResponse, PostMessageResponse } from '../src/shared/types.ts';
-import { allMessages, keptIn } from './chat-records.ts';
-import { boardFiles, type EventStream, idFor, removeTempDirs, waitFor } from './helpers.ts';
-import { ROUTINE } from '../src/routines.ts';
-import { patchRecord } from './records.ts';
-import { createWorld, REPORT, type World } from './world.ts';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { boardFiles, REPORT } from '../support/board.ts';
+import { createMailWorld } from '../support/mail-world.ts';
+import { TelegramStandIn } from '../support/telegram-stand-in.ts';
+import { pairTelegram, telegramEnv } from '../support/telegram-world.ts';
+import type { ChatResponse, PostMessageResponse } from '../support/types.ts';
+import { waitFor } from '../support/wait.ts';
+import type { EventStream } from '../support/wire.ts';
+import { createWorld, type World } from '../support/world.ts';
+
+const CONTEXT_LIMITS = { reports: 5, messages: 12, each: 1500, total: 6000, phoneMs: 24 * 60 * 60 * 1000 };
 
 let world: World;
 let runner: EventStream;
 
-beforeEach(async () => {
-  world = await createWorld({ triggerTimeoutMs: 60_000, routineTickMs: 0 });
-  world.addUser('alice');
+/** Alice's workspace with an agent that is signed in, and a board of two tiles. */
+async function ready(): Promise<void> {
   expect((await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: REPORT })).status).toBe(200);
   expect((await world.api('PUT', '/api/agents/active', { as: 'alice', body: { agent: 'claude' } })).status).toBe(200);
   runner = await world.runner('alice');
   const at = (widget: string, x: number) => ({ widget, x, y: 0, w: 4, h: 3 });
   const board = JSON.stringify({ version: 1, title: 'Board', pinned: [at('todo', 0), at('notes', 4)] });
   expect((await world.api('PUT', '/api/workspace/snapshot/draft', { token: 'alice', body: { commit: 'abc1234', files: boardFiles({ 'board.json': board }) } })).status).toBe(200);
+}
+
+beforeEach(async () => {
+  world = await createWorld();
+  await world.addUser('alice');
+  await ready();
 });
 afterEach(() => world.close());
-afterAll(removeTempDirs);
 
 type Trigger = Record<string, any>;
 
-const server = () => world.hub.context.server!;
 const open = (widget: string) => world.api('POST', '/api/chat/tiles', { as: 'alice', body: { widget, title: `The ${widget}` } });
 const send = async (text: string, conversation = 'assistant') => {
   const posted = await world.api<PostMessageResponse>('POST', '/api/chat/messages', { as: 'alice', body: { text, conversation } });
@@ -121,10 +127,23 @@ describe('a routine’s question and the person’s answer', () => {
   });
 
   it('what a routine sent outside the board counts as its report, once for all the channels', async () => {
-    const coach = await routine('Coach');
+    await world.close();
+    const telegram = await TelegramStandIn.start();
+    onTestFinished(() => telegram.close());
+    world = await createMailWorld({ env: await telegramEnv(telegram) });
+    await world.addUser('alice', 'Alice', { address: 'alice@example.org' });
+    await ready();
+    await pairTelegram(world, telegram, 'alice', 700);
+    expect((await world.api('PATCH', '/api/channels/telegram', { as: 'alice', body: { assistant: true } })).status).toBe(200);
+    expect((await world.api('PATCH', '/api/channels/mail', { as: 'alice', body: { on: true, assistant: true } })).status).toBe(200);
+    const tell = async (run: string, text: string) => {
+      const { runToken } = await triggerOf(run);
+      const told = await world.api('POST', `/api/workspace/runs/${run}/tell`, { headers: { authorization: `Bearer ${runToken}` }, body: { text } });
+      expect(told.body, told.text).toEqual({ told: [{ channel: 'telegram', sent: true }, { channel: 'mail', sent: true }] });
+    };
+    const coach = await routine('Coach', null, { tell: ['telegram', 'mail'] });
     const run = await start(coach);
-    await triggerOf(run);
-    for (const channel of ['telegram', 'device'] as const) server().chat.told(idFor('alice'), run, channel, 'How is your knee?', 'assistant');
+    await tell(run, 'How is your knee?');
     // Quiet: its answer leaves no message, and what it sent stands.
     await end(run, 'NOTHING');
     const prompt = await talk('Better');
@@ -135,7 +154,7 @@ describe('a routine’s question and the person’s answer', () => {
     expect(quotes(told)).toEqual(['How is your knee?', 'Better', 'Fine.']);
     expect(told).toContain('you sent to the user outside the board: "How is your knee?"');
     // What was said between the text and the answer of one run is no part of its report.
-    server().chat.told(idFor('alice'), next, 'telegram', 'And your foot?', 'assistant');
+    await tell(next, 'And your foot?');
     const between = await send('Foot is fine');
     await end(next, 'I asked about the foot.');
     await triggerOf(between);
@@ -181,8 +200,8 @@ describe('a routine’s question and the person’s answer', () => {
     expect(quotes(await talk('Fine, I said'))).toEqual(['How is your knee?']);
     expect(await talk('Thanks')).toBe('Thanks');
     // The other agent has a session of its own, which saw nothing of it.
-    const ids = (await allMessages(world, idFor('alice'))).flatMap((m) => (m.run ? [m.run] : []));
-    for (const run of await keptIn(world).runs(idFor('alice'), ids)) if (run.origin === 'chat') await keptIn(world).keep(idFor('alice'), { ...run, agent: 'codex' });
+    const ids = (world.file('alice').messages()).flatMap((m) => (m.run ? [m.run] : []));
+    for (const run of world.file('alice').runs(ids)) if (run.origin === 'chat') world.file('alice').keep({ ...run, agent: 'codex' });
     expect(quotes(await talk('Fine, once more'))).toEqual(['How is your knee?']);
   });
 
@@ -191,7 +210,7 @@ describe('a routine’s question and the person’s answer', () => {
     await runs(coach, 'How is your knee?');
     await talk('Fine');
     await runs(coach, 'And your foot?');
-    await keptIn(world).import(idFor('alice'), { messages: await allMessages(world, idFor('alice')), sessions: await keptIn(world).sessions(idFor('alice')) });
+    world.file('alice').forgetRuns();
     expect(quotes(await talk('Fine too'))).toEqual(['And your foot?']);
     expect(quotes(await runs(coach, 'Good.'))).toEqual(['And your foot?', 'Fine too', 'Fine.']);
   });
@@ -300,13 +319,16 @@ describe('limits', () => {
     expect(next.filter((t) => t.startsWith('b')).length).toBeGreaterThanOrEqual(3);
   });
 
-  it('counts a text as it is quoted, so that no prompt grows past what the runner takes', () => {
-    for (const text of ['"'.repeat(5000), '\n'.repeat(5000), '\u{1F600}'.repeat(5000), 'x'.repeat(100_000)]) {
-      const cut = excerpt(text, 1500);
-      expect(JSON.stringify(cut).length - 2).toBeLessThanOrEqual(1500);
+  it('counts a text as it is quoted, so that no prompt grows past what the runner takes', async () => {
+    const coach = await routine('Coach', null, { quiet: false });
+    for (const text of [`a${'"'.repeat(5000)}`, 'line\n'.repeat(1000), '\u{1F600}'.repeat(5000), 'x'.repeat(99_000)]) {
+      await runs(coach, text);
+      const [cut = ''] = quotes(await talk('ok'));
+      expect(cut.length, text.slice(0, 10)).toBeGreaterThan(300);
+      expect(JSON.stringify(cut).length - 2).toBeLessThanOrEqual(CONTEXT_LIMITS.each);
+      // No half of a character is left where it was cut.
       expect(Buffer.from(cut, 'utf8').toString('utf8')).toBe(cut);
     }
-    expect(excerpt('short', 1500)).toBe('short');
   });
 });
 
@@ -334,7 +356,7 @@ describe('buttons under a routine’s report', () => {
 
   it('say where else the report goes, which has none', async () => {
     const coach = await routine('Coach');
-    await patchRecord(await world.records('alice'), ROUTINE, coach, { tell: ['telegram'] });
+    world.file('alice').patchRecord('routine', coach, { tell: ['telegram'] });
     const run = await start(coach);
     expect(await suggest(run, ['Knee is fine'])).toEqual({ shown: true, also: ['telegram'] });
     await end(run, 'How is your knee?');
