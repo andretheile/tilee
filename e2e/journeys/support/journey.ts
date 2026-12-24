@@ -82,9 +82,12 @@ export const test = base.extend<{ journey: Journey; tilee: Tilee }, { shared: ()
     await use(journey);
 
     if (test.status !== test.expectedStatus) {
+      for (const visitor of visitors) console.log(await visitor.sees());
       for (const each of tilees) {
         for (const [part, log] of Object.entries(await each.logs())) {
-          await test.attach(`${each.name}, ${part}`, { body: log || '(nothing)', contentType: 'text/plain' });
+          const name = `${each.name}, ${part}`;
+          console.log(`\n--- ${name}, the end of its log ---\n${log.split('\n').slice(-200).join('\n')}`);
+          await test.attach(name, { body: log || '(nothing)', contentType: 'text/plain' });
         }
       }
     }

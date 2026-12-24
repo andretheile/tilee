@@ -39,6 +39,15 @@ export class Visitor {
     return new Visitor(browser, line, page);
   }
 
+  /** What their page and the tiles in it show just now, in words, for the report of a test that failed. */
+  async sees(): Promise<string> {
+    const parts = this.page.frames().map(async (frame) => {
+      const shown = await frame.locator('body').ariaSnapshot({ timeout: 5000 }).catch((error: Error) => error.message);
+      return `\n--- ${frame.url()} ---\n${shown}`;
+    });
+    return (await Promise.all(parts)).join('\n');
+  }
+
   async leave(): Promise<void> {
     for (const host of this.line.strangers) this.problems.push(`the page asked for ${host}, which is none of the servers`);
     await this.page.context().close();
