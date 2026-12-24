@@ -1,0 +1,98 @@
+//! What a text that others read may not hold: an email address, and a string shaped like a key or a token.
+//! A copy for the library is searched for them, and a playbook.
+
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+/// Where an email address starts in a text, at most `max` of them: a local part, `@`, a domain with a top
+/// level of letters, not followed by a `/` (`npm/x@1.2.3-beta.ab/dist`). Found from each `@` outwards, at most
+/// 64 characters to the left and 253 to the right, so that a long run of letters cannot make it slow.
+pub fn email_offsets(text: &str, max: usize) -> Vec<usize> {
+    let bytes = text.as_bytes();
+    let found = text.match_indices('@').filter_map(|(at, _)| {
+        let local = bytes[..at].iter().rev().take(64).take_while(|c| c.is_ascii_alphanumeric() || b"._%+-".contains(c)).count();
+        let run = bytes[at + 1..].iter().take(253).take_while(|c| c.is_ascii_alphanumeric() || b".-".contains(c)).count();
+        // A full stop at the end is the sentence's, not the domain's.
+        let domain = text[at + 1..at + 1 + run].trim_end_matches(['.', '-']);
+        let after = bytes.get(at + 1 + domain.len());
+        (local > 0 && is_domain(domain) && after != Some(&b'/')).then_some(at - local)
+    });
+    found.take(max).collect()
+}
+
+/// A domain with a top level of letters; a package's version on a CDN (`chart.js@4.4.1`) has none.
+fn is_domain(text: &str) -> bool {
+    let Some((names, top)) = text.rsplit_once('.') else { return false };
+    names.split('.').all(|name| !name.is_empty()) && (2..=24).contains(&top.len()) && top.bytes().all(|c| c.is_ascii_alphabetic())
+}
+
+/// Shapes of keys and tokens that are not ordinary code.
+pub static KEY_SHAPES: LazyLock<Vec<Regex>> = LazyLock::new(|| {
+    let shapes = [
+        r"\b(?:sk|rk|pk)-[A-Za-z0-9_-]{8,}",
+        r"\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{10,}",
+        r"\bgh[pousr]_[A-Za-z0-9]{30,}",
+        r"\bgithub_pat_[A-Za-z0-9_]{20,}",
+        r"\bxox[abposr]-[A-Za-z0-9-]{10,}",
+        r"\bAKIA[0-9A-Z]{16}\b",
+        r"\bAIza[0-9A-Za-z_-]{35}",
+        r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
+        r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}",
+        r"\bBearer[\s\x{feff}]+[A-Za-z0-9._~+/-]{20,}",
+    ];
+    // A word is of ASCII's letters here: a key right after an `ä` is a key.
+    shapes.map(|shape| Regex::new(&shape.replace(r"\b", r"(?-u:\b)")).unwrap()).into()
+});
+
+/// A long run of letters and digits; it is a token when [`is_token_run`] says so.
+pub static LONG_RUN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z0-9_\-+=]{32,}").unwrap());
+
+/// Whether a long run has both letters and digits in it, as a token does.
+pub fn is_token_run(run: &str) -> bool {
+    run.bytes().any(|c| c.is_ascii_digit()) && run.bytes().any(|c| c.is_ascii_alphabetic())
+}
+
+/// Whether a text holds a key or a token by its shape.
+pub fn holds_key(text: &str) -> bool {
+    KEY_SHAPES.iter().any(|shape| shape.is_match(text)) || LONG_RUN.find_iter(text).any(|run| is_token_run(run.as_str()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_addresses_and_leaves_packages() {
+        let text = "Ask ä.alex@example.org. Or mia%x@mail.example.co, not a@b, x@1.2.3, chart.js@4.4.1, npm/x@1.2.3-beta.ab/dist or @example.org";
+        let found: Vec<_> = email_offsets(text, 9).into_iter().map(|at| &text[at..at + 5]).collect();
+        assert_eq!(found, [".alex", "mia%x"]);
+        assert_eq!(email_offsets(text, 1).len(), 1);
+        assert_eq!(email_offsets("a@example..org a@.example.org a@example.org-- a@example.o", 9), [30]);
+        assert_eq!(email_offsets(&format!("{}@example.org", "a".repeat(100)), 9), [36]);
+        assert!(email_offsets(&"a@".repeat(100_000), 9).is_empty());
+    }
+
+    #[test]
+    fn knows_the_shapes_of_keys() {
+        let letters = "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz";
+        for key in [
+            "äsk-12345678".to_owned(),
+            "pk_live_1234567890".into(),
+            format!("ghp_{letters}"),
+            format!("github_pat_{letters}"),
+            "xoxb-1234567890".into(),
+            "AKIAABCDEFGHIJKLMNOP".into(),
+            format!("AIza{}", &letters[..35]),
+            "-----BEGIN RSA PRIVATE KEY-----".into(),
+            "eyJabcdefgh.eyJabcdefgh".into(),
+            format!("Bearer  {letters}"),
+            format!("x = {}1", &letters[..31]),
+        ] {
+            assert!(holds_key(&key), "{key}");
+        }
+        for text in ["task-12345678", "Bearer of news", "AKIAABCDEFGHIJKLMNOPQ", letters, "12345678901234567890123456789012", "a1"] {
+            assert!(!holds_key(text), "{text}");
+        }
+    }
+}

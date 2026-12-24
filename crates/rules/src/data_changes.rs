@@ -8,13 +8,14 @@
 //! things: a change deeper in one is a change of it.
 //!
 //! The names are text that somebody typed, or a stranger's: one line, cut, without control or direction
-//! characters (as `shortName` there does it for the rules of a board).
-
-use std::borrow::Cow;
+//! characters.
 
 use indexmap::IndexMap;
 use serde::Serialize;
 use serde_json::{Map, Value};
+
+use crate::json::{parse, same};
+use crate::text::{first, first_units, is_control_or_bidi, is_space, spaced, trim};
 
 /// This many names of one kind of change are told; the count says how many there are.
 const NAMES: usize = 5;
@@ -81,7 +82,7 @@ pub enum Detail {
 
 /// What changed from `before` to `after`, both JSON; `None` within when nothing did. An error when it
 /// cannot be told, such as for contents nested too deep.
-pub(super) fn changes(before: &str, after: &str, detail: Detail) -> serde_json::Result<Option<Changes>> {
+pub fn changes(before: &str, after: &str, detail: Detail) -> serde_json::Result<Option<Changes>> {
     let (before, after) = (parse(before)?, parse(after)?);
     if same(&before, &after) {
         return Ok(None);
@@ -123,7 +124,7 @@ impl Changes {
     }
 
     fn compare(&mut self, key: &str, was: &Things, is: &Things, detail: Detail) {
-        let mut list = List { list: short(key), ..List::default() };
+        let mut list = List { list: short_name(key), ..List::default() };
         for (id, thing) in is {
             let Some(before) = was.get(id) else {
                 note(&mut list.added, thing);
@@ -139,7 +140,7 @@ impl Changes {
                 None => {}
             }
             // A thing that was ticked and got another name is both.
-            let more = ticked.is_none_or(|(key, _)| name(before) != name(thing) || (detail == Detail::Full && differ_beside(key, before, thing)));
+            let more = ticked.is_none_or(|(key, _)| name_of(before) != name_of(thing) || (detail == Detail::Full && differ_beside(key, before, thing)));
             if more {
                 note(&mut list.changed, thing);
             }
@@ -196,46 +197,21 @@ fn note(told: &mut Option<Told>, thing: &Thing) {
     let told = told.get_or_insert_default();
     told.count += 1;
     if told.names.len() < NAMES {
-        told.names.extend(name(thing));
+        told.names.extend(name_of(thing));
     }
 }
 
-/// What a thing is called; `None` when it has no name that can be shown.
-fn name(thing: &Thing) -> Option<String> {
-    NAME_KEYS.iter().filter_map(|key| thing.get(*key)?.as_str()).map(short).find(|name| !name.is_empty())
+/// What a thing of a list is called; `None` when it has no name that can be shown.
+pub fn name_of(thing: &Thing) -> Option<String> {
+    NAME_KEYS.iter().filter_map(|key| thing.get(*key)?.as_str()).map(short_name).find(|name| !name.is_empty())
 }
 
-fn short(text: &str) -> String {
-    let mut read = 0;
-    let shown = text.chars().take_while(|c| {
-        read += c.len_utf16();
-        read <= NAME_READ
-    });
-    let shown: String = shown.map(|c| if hidden(c) { ' ' } else { c }).collect();
-    let line = shown.split(' ').filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ");
-    match line.char_indices().nth(NAME_LENGTH) {
-        None => line,
-        Some(_) => {
-            let cut: String = line.chars().take(NAME_LENGTH - 1).collect();
-            format!("{}…", cut.trim_end())
-        }
-    }
-}
-
-/// White space, control and direction characters, and what stands for a broken character.
-fn hidden(c: char) -> bool {
-    c.is_whitespace() || c.is_control() || matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{feff}' | '\u{fffd}')
-}
-
-/// Whether two values are the same; the order of an object's keys does not count, nor how a number is
-/// written.
-fn same(a: &Value, b: &Value) -> bool {
-    match (a, b) {
-        (Value::Number(a), Value::Number(b)) => a.as_f64() == b.as_f64(),
-        (Value::Array(a), Value::Array(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b)),
-        (Value::Object(a), Value::Object(b)) => same_things(a, b),
-        _ => a == b,
-    }
+/// A text as a name in a summary: one line of it, cut; empty when nothing of it can be shown.
+pub fn short_name(text: &str) -> String {
+    // White space, control and direction characters, and what stands for a broken character.
+    let line = spaced(first_units(text, NAME_READ), |c| is_space(c) || is_control_or_bidi(c) || c == '\u{fffd}');
+    let line = trim(&line);
+    if first(line, NAME_LENGTH) == line { line.to_owned() } else { format!("{}…", first(line, NAME_LENGTH - 1).trim_end()) }
 }
 
 fn same_things(a: &Thing, b: &Thing) -> bool {
@@ -246,38 +222,6 @@ fn same_things(a: &Thing, b: &Thing) -> bool {
 fn differ_beside(key: &str, a: &Thing, b: &Thing) -> bool {
     let others = |thing: &Thing| thing.keys().filter(|other| *other != key).count();
     others(a) != others(b) || a.iter().any(|(other, a)| other != key && !b.get(other).is_some_and(|b| same(a, b)))
-}
-
-fn parse(json: &str) -> serde_json::Result<Value> {
-    serde_json::from_str(&whole(json))
-}
-
-/// JSON may hold half of a character of two UTF-16 units, as a text that a page cut in its middle does,
-/// and Rust's text may not: such a half becomes a replacement character.
-fn whole(json: &str) -> Cow<'_, str> {
-    if !json.contains("\\ud") && !json.contains("\\uD") {
-        return json.into();
-    }
-    let unit = |at: usize| json.get(at..at + 6)?.strip_prefix("\\u").and_then(|hex| u16::from_str_radix(hex, 16).ok());
-    let mut whole = String::with_capacity(json.len());
-    let mut rest = 0;
-    while let Some(found) = json[rest..].find('\\') {
-        let at = rest + found;
-        whole.push_str(&json[rest..at]);
-        let (text, length) = match (unit(at), unit(at + 6)) {
-            (Some(0xd800..=0xdbff), Some(0xdc00..=0xdfff)) => (&json[at..at + 12], 12),
-            (Some(0xd800..=0xdfff), _) => ("\\ufffd", 6),
-            // The backslash with what it escapes, which may be another one.
-            _ => {
-                let escaped = json[at + 1..].chars().next().map_or(0, char::len_utf8);
-                (&json[at..at + 1 + escaped], 1 + escaped)
-            }
-        };
-        whole.push_str(text);
-        rest = at + length;
-    }
-    whole.push_str(&json[rest..]);
-    whole.into()
 }
 
 #[cfg(test)]
@@ -421,28 +365,13 @@ mod tests {
     }
 
     #[test]
-    fn names_are_as_the_rules_have_them() {
-        let cases = parse(include_str!("../../../../docs/test-vectors/names.json")).unwrap();
+    fn names_are_as_the_page_has_them() {
+        let cases = parse(include_str!("../../../docs/test-vectors/names.json")).unwrap();
         for case in cases["names"].as_array().unwrap() {
-            assert_eq!(short(case[0].as_str().unwrap()), case[1], "{case}");
+            assert_eq!(short_name(case[0].as_str().unwrap()), case[1], "{case}");
         }
-        let named = |thing: Value| name(thing.as_object().unwrap());
+        let named = |thing: Value| name_of(thing.as_object().unwrap());
         assert_eq!(named(json!({ "label": "Label", "name": "Name", "title": " ", "text": 7 })), Some("Name".into()));
         assert_eq!(named(json!({ "amount": 5 })), None);
-    }
-
-    #[test]
-    fn half_characters_are_read_and_escapes_stay_what_they_were() {
-        for (json, read) in [
-            (r#""\ud83d""#, "\u{fffd}"),
-            (r#""\ude00\ud83d\ude00\uD83D""#, "\u{fffd}😀\u{fffd}"),
-            (r#""\\ud83d \"\ud83d\n""#, "\\ud83d \"\u{fffd}\n"),
-            (r#""\ud83dé""#, "\u{fffd}é"),
-        ] {
-            assert_eq!(parse(json).unwrap(), read, "{json}");
-        }
-        for broken in [r#""\ud8"#, r#""\ud83"#, "\"\\ud83d\\", r#""\ud83é""#] {
-            assert!(parse(broken).is_err(), "{broken}");
-        }
     }
 }
