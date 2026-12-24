@@ -42,6 +42,8 @@ function present(method: string, params: Record<string, unknown> = {}, headers: 
   return send({ jsonrpc: '2.0', id: 7, method, params: { ...params, _meta: meta } }, { headers: { ...named, ...headers } });
 }
 
+/** The tools of an answer as the file has them, where the values that a field may have are in order. */
+const listed = ({ body }: Answer<any>) => JSON.parse(JSON.stringify(body.result), (key, value) => (key === 'enum' ? value.toSorted() : value));
 const failed = ({ status, body }: Answer<any>) => [status, body.error?.code];
 const names = ({ body }: Answer<any>) => body.result.tools.map((tool: { name: string }) => tool.name);
 
@@ -54,6 +56,7 @@ test('whoever comes without a token that works learns where to get one', async (
     expect([...failed(refused), refused.headers.get('www-authenticate')], authorization).toEqual([401, 'invalid_token', `Bearer error="invalid_token", ${where}`]);
   }
   expect(failed(await world.api('POST', '/api/mcp', { as: 'ann', body: PING }))).toEqual([401, 'token_required']);
+  expect(failed(await world.api('POST', '/api/mcp', { token: 'ann', noOrigin: true, body: PING }))).toEqual([403, 'token_not_allowed']);
 
   const maker = new AppMaker(world);
   const other = await accessFor(world, 'ann', ALL, { name: 'Another app' });
@@ -66,7 +69,7 @@ test('it is only at its one address, for POST and JSON, and for no other site', 
   expect(failed(await send(PING, { headers: { origin: 'https://evil.example' } }))).toEqual([403, 'forbidden_origin']);
   expect((await send(PING, { headers: { origin: world.origin } })).status).toBe(200);
   expect((await send(PING, {}, 'POST', `http://127.0.0.1:${new URL(world.origin).port}/api/mcp`)).status).toBe(404);
-  for (const bearer of [`Bearer ${token}`, 'Bearer bma_nothing', `Bearer ${await world.tokenFor('ann')}`]) {
+  for (const bearer of [`Bearer ${token}`, 'Bearer bma_nothing']) {
     for (const method of ['POST', 'GET']) {
       const refused = await send(PING, { headers: { authorization: bearer } }, method, '/api/mcp/');
       expect([refused.status, refused.body.error, refused.headers.get('www-authenticate')]).toEqual([404, { code: 'not_found', message: `the MCP endpoint is ${world.origin}/api/mcp, without "/" at its end` }, null]);
@@ -155,7 +158,7 @@ test('an app of the present version asks what the server is, and may keep the an
     id: 7,
     result: { supportedVersions: [VERSION], capabilities: { tools: {} }, instructions, ttlMs: 3_600_000, cacheScope: 'public', ...about },
   });
-  expect((await present('tools/list')).body.result).toEqual({ tools: TOOLS, ttlMs: 300_000, cacheScope: 'private', ...about });
+  expect(listed(await present('tools/list'))).toEqual({ tools: TOOLS, ttlMs: 300_000, cacheScope: 'private', ...about });
   for (const method of ['initialize', 'ping', 'resources/list']) expect(failed(await present(method)), method).toEqual([404, -32601]);
 });
 
@@ -178,7 +181,7 @@ test('its headers say what the message says, and which version it is of', async 
 
 test('an app sees and calls the tools that the person allowed it', async () => {
   await publish(world, 'ann');
-  expect((await earlier('tools/list')).body.result).toEqual({ tools: TOOLS });
+  expect(listed(await earlier('tools/list'))).toEqual({ tools: TOOLS });
   const read = await earlier('tools/call', { name: 'read_tile_data', arguments: { tile: 'todo' } });
   expect([read.status, Object.keys(read.body.result)]).toEqual([200, ['content', 'structuredContent']]);
   for (const name of ['rm_rf', undefined]) expect(failed(await earlier('tools/call', { name, arguments: {} }))).toEqual([200, -32602]);

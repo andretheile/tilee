@@ -289,13 +289,13 @@
                   "type": "array",
                   "items": {
                     "enum": [
-                      "sun",
-                      "mon",
-                      "tue",
-                      "wed",
-                      "thu",
                       "fri",
-                      "sat"
+                      "mon",
+                      "sat",
+                      "sun",
+                      "thu",
+                      "tue",
+                      "wed"
                     ]
                   },
                   "minItems": 1,

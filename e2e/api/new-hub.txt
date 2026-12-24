@@ -1,3 +1,7 @@
+apps/endpoint.test.ts
+apps/known.test.ts
+apps/tokens.test.ts
+apps/vendors.test.ts
 entry/first.test.ts
 entry/forgotten-password.test.ts
 operator/archive.test.ts
