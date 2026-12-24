@@ -86,9 +86,9 @@ pub(crate) async fn serve<F>(place: &Path, kit: &Arc<Kit>, jobs: &Jobs, commands
 where
     F: Future<Output = Printed> + Send + 'static,
 {
-    let listener = listen(place, &kit.log).await.map_err(|why| Wrong(format!("PROVISIONER_SOCKET: the hub cannot listen on {}: {why}", place.display())))?;
+    let listener = bind(place, 0o660, &kit.log).await.map_err(|why| Wrong(format!("PROVISIONER_SOCKET: the hub cannot listen on {}: {why}", place.display())))?;
     let socket = Socket { kit: Arc::clone(kit), jobs: jobs.clone(), commands: Arc::new(move |args| Box::pin(commands(args))) };
-    let place = Removes(place.to_owned());
+    let place = Place(place.to_owned());
     kit.work.stay(async move {
         let _place = place;
         // It never ends, and each connection has its own faults.
@@ -97,10 +97,10 @@ where
     Ok(())
 }
 
-/// Removes the socket when the hub ends.
-struct Removes(PathBuf);
+/// Where a socket is, which goes when this is dropped.
+pub(crate) struct Place(pub PathBuf);
 
-impl Drop for Removes {
+impl Drop for Place {
     fn drop(&mut self) {
         _ = fs::remove_file(&self.0);
     }
@@ -286,7 +286,7 @@ fn is_image(text: &str) -> bool {
 
 /// The socket at this place, for the group that its folder belongs to. One that an earlier run left is taken away, and
 /// nothing else that is there.
-async fn listen(place: &Path, log: &Log) -> Result<UnixListener, String> {
+pub(crate) async fn bind(place: &Path, mode: u32, log: &Log) -> Result<UnixListener, String> {
     let folder = place.parent().unwrap_or(Path::new("/"));
     let there = folder.display();
     let group = match fs::metadata(folder) {
@@ -302,18 +302,18 @@ async fn listen(place: &Path, log: &Log) -> Result<UnixListener, String> {
         Ok(_) if matches!(timeout(Duration::from_secs(1), UnixStream::connect(place)).await, Ok(Ok(_))) => return Err("another process listens on it (a second hub?)".to_owned()),
         Ok(_) => {
             fs::remove_file(place).map_err(|error| error.to_string())?;
-            log.info("provision.socket-left", &[("removed", &place.display())]);
+            log.info("socket.left-behind", &[("removed", &place.display())]);
         }
     }
     let open = || -> io::Result<UnixListener> {
         let listener = UnixListener::bind(place)?;
-        fs::set_permissions(place, fs::Permissions::from_mode(0o660))?;
+        fs::set_permissions(place, fs::Permissions::from_mode(mode))?;
         Ok(listener)
     };
     let listener = open().map_err(|error| if error.kind() == ErrorKind::PermissionDenied { format!("the hub's user may not write in {there}") } else { error.to_string() })?;
     // The folder gives it its group anyway, if it is made as it should be.
     if let Err(error) = chown(place, None, Some(group)) {
-        log.warn("provision.socket-group", &[("group", &group), ("error", &error)]);
+        log.warn("socket.group", &[("group", &group), ("error", &error)]);
     }
     Ok(listener)
 }
