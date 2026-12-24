@@ -66,7 +66,7 @@ The hub runs as a server with accounts, or on a developer's computer without any
 flowchart TB
     Hub["<b>hub</b><br/>the program and its admin commands"]
     Areas["<b>Areas</b><br/>entry, day, sharing, tiles, gallery,<br/>chat, workbench, boards, workspaces, channels"]
-    Common["<b>What every area uses</b><br/>kit, web, net, storage"]
+    Common["<b>What every area uses</b><br/>kit, web, mail, net, storage"]
     Parts["<b>Parts that know one thing</b><br/>views, sites, history, search,<br/>servers, events, document,<br/>zip, pictures"]
     Ground["<b>Ground</b><br/>rules, clock, disk, sqlite, log"]
     Hub --> Areas
@@ -160,6 +160,17 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | `ask_configured`: a request to an address the operator set, wherever it is | One time for the whole request, bytes counted as they arrive, no redirect |
 | `file`: one file of a gallery or a library | |
 | `Relay`: a mail through the operator's relay; `Bot`: the server's Telegram bot; `Pushes`: a notification on a person's device | How each of the three is spoken to, and what their refusals mean |
+
+### Mail
+
+**There**, and used by nobody yet. `crates/mail` is the one that writes the hub's mails. Whoever has something to say hands it to the `Post` in the very step that it tells of, so it goes out exactly when that step is kept.
+
+| Offers | Hides |
+|---|---|
+| `tell`: a mail to a person | Their address and language, and that a suspended account hears only what concerns the ways into it |
+| `answer`: a code, or the mail or the silence instead of one | That nobody can tell the three apart: not by the answer, the hour's limit, the log or how long others' mails take |
+| `send`, `report`: to an address that is not the account's, and to whoever runs the server | |
+| What became of it at once: goes out, no address, not now | The queue in the database, three tries, the hour's limit and its quarters, looking whether the relay is there, a server without mail, never sending twice |
 
 ### Storage
 

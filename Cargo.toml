@@ -41,6 +41,7 @@ tilee-events = { path = "crates/events" }
 tilee-hub = { path = "crates/hub" }
 tilee-kit = { path = "crates/kit" }
 tilee-log = { path = "crates/log" }
+tilee-mail = { path = "crates/mail" }
 tilee-net = { path = "crates/net" }
 tilee-rules = { path = "crates/rules" }
 tilee-servers = { path = "crates/servers" }

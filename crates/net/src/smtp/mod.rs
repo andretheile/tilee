@@ -9,7 +9,6 @@ mod address;
 mod message;
 mod talk;
 
-use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
@@ -86,9 +85,16 @@ pub struct Relay {
     lately: Mutex<Option<Duration>>,
 }
 
+/// The file has no password that the hub can read: the system's name for why.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct NoPassword(&'static str);
+
 impl Relay {
-    pub fn new(settings: RelaySettings, net: Net) -> Self {
-        Self { settings, net, lately: Mutex::default() }
+    /// Fails when there is no password now. One that is lost later is a failure of each mail.
+    pub fn new(settings: RelaySettings, net: Net) -> Result<Self, NoPassword> {
+        read_password(&settings.password_file)?;
+        Ok(Self { settings, net, lately: Mutex::default() })
     }
 
     /// Whether the relay is there and lets the hub in. Nothing is sent.
@@ -129,7 +135,7 @@ impl Relay {
     /// Connects, has the relay prove who it is, and logs in.
     async fn log_in(&self) -> Result<Talk, MailFailure> {
         let Self { settings: RelaySettings { host, port, tls, user, password_file, .. }, net, .. } = self;
-        let password = read_password(password_file).map_err(|error| Step::Auth.failed(format!("password_file_{}", code_of(&error))))?;
+        let password = read_password(password_file).map_err(|NoPassword(why)| Step::Auth.failed(format!("password_file_{why}")))?;
         let stream = self.in_time(Step::Connect, net.connect(host, *port, false)).await?;
         let mut talk = match tls {
             RelayTls::FromTheStart => {
@@ -192,8 +198,8 @@ async fn quit(mut talk: Talk) {
 }
 
 /// The text of a password's file, without one end of a line.
-fn read_password(file: &Path) -> io::Result<String> {
-    let text = std::fs::read_to_string(file)?;
+fn read_password(file: &Path) -> Result<String, NoPassword> {
+    let text = std::fs::read_to_string(file).map_err(|error| NoPassword(code_of(&error)))?;
     let password = text.strip_suffix('\n').map_or(&text[..], |line| line.strip_suffix('\r').unwrap_or(line));
-    if password.is_empty() { Err(io::Error::other("the file is empty")) } else { Ok(password.to_owned()) }
+    if password.is_empty() { Err(NoPassword("empty")) } else { Ok(password.to_owned()) }
 }
