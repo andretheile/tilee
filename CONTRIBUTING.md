@@ -35,6 +35,7 @@ Run the checks and the suites your change can reach. None of these talks to a re
 | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked` | The parts written in Rust ([the rules they follow](docs/architecture/08-concepts.md#rules-for-what-is-written-in-rust)); the provisioner with the real scripts against a stand-in for Docker | Rust, through `rustup`; Node |
 | `pnpm test` | The hub (vitest), in local and in server mode, and its database across starts; every request goes through the web front, as on a server (`hub/test/through-front.ts`) | Node, Rust |
 | `pnpm api:test` | The hub from outside, over HTTP ([e2e/api](e2e/api/README.md)) | Node, Rust |
+| `pnpm shell:test` | What the page works out by itself, without a browser and without a server (`shell/test/`) | Node |
 | `pnpm runner:test` | The runner, with stand-in CLIs | Node, git, Python 3, Rust |
 | `pnpm scripts:test` | The operator's scripts (`scripts/`), run for real against a stand-in for Docker (`e2e/scripts/`) | Node, Python 3, Rust |
 | `pnpm deploy:test` | The deployer (`tools/deploy/deploy`), with stand-ins for Docker, the repository and GitHub's API | Linux: bash 4 or later, git, Python 3, curl, flock, pkill |

@@ -152,7 +152,7 @@ const FRAME_DESTINATIONS = new Set(['iframe', 'frame', 'object', 'embed']);
 /**
  * How the widget origin logs an error it did not expect: by its kind and where it was thrown, never
  * its message, which can carry the path or a header it was made from; and at most 10 lines a minute,
- * with the count of the rest, so that nobody fills the hub's log from outside. A malformed address throws nowhere (hub/test/sites.test.ts).
+ * with the count of the rest, so that nobody fills the hub's log from outside. A malformed address throws nowhere (e2e/api/boards/sites.test.ts).
  */
 export function widgetErrorLog(write: (line: string) => void = (line) => console.error(line), now: () => number = Date.now): (error: unknown) => void {
   let since = -Infinity;

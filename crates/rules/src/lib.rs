@@ -13,6 +13,7 @@ pub mod clock;
 pub mod data_changes;
 pub mod email;
 mod fields;
+pub mod fits;
 pub mod hash;
 pub mod intake;
 pub mod internet;

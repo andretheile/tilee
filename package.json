@@ -23,6 +23,7 @@
     "looks": "playwright test -c e2e/looks/playwright.config.ts",
     "films": "playwright test -c e2e/films/playwright.config.ts",
     "typecheck": "pnpm --filter @tilee/hub typecheck && pnpm --filter @tilee/shell typecheck && tsc -p e2e/tsconfig.json",
+    "shell:test": "pnpm --filter @tilee/shell test",
     "runner:build": "pnpm --filter @tilee/runner build",
     "runner:test": "pnpm native && pnpm --filter @tilee/runner test",
     "runner:typecheck": "pnpm --filter @tilee/runner typecheck",
@@ -37,6 +38,7 @@
   "devDependencies": {
     "@playwright/test": "^1.65.1",
     "@types/node": "^25.9.12",
+    "sharp": "0.35.6",
     "typescript": "^7.0.2",
     "vitest": "^5.1.1"
   }

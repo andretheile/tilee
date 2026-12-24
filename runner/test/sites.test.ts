@@ -2,7 +2,7 @@
 // large, with a dot, a link or a folder too deep keeps the whole site out, and the reason goes with
 // the draft's problems; the working folder is read through the repo's helper, never through a link;
 // the latest commit's sites go up as git has them, and one that breaks a rule keeps its last good
-// version at the hub. The rules are the hub's (hub/test/sites.test.ts compares them).
+// version at the hub. The rules are the hub's (site-paths.test.ts).
 
 import fs from 'node:fs';
 import path from 'node:path';

@@ -67,6 +67,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - run: pnpm typecheck
       - run: pnpm runner:typecheck
+      - run: pnpm shell:test
 
   # The server from outside (e2e/api/README.md): the same tests for the hub in TypeScript and, area by
   # area as it gets there, for the one in Rust.
