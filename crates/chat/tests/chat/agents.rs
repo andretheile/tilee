@@ -79,7 +79,7 @@ async fn a_report_is_shown_and_told_when_it_is_another() {
     };
     let shown = json!({
         "separateUsers": false, "agents": { "claude": shows(claude), "codex": shows(codex) }, "active": "claude", "activeChosenBy": "user",
-        "workspace": { "online": false, "lastSeen": null }, "login": null
+        "workspace": { "online": false, "lastSeen": NOW }, "login": null
     });
     assert_eq!(agents(&hub).await, shown);
     reports(&hub, sent).await;

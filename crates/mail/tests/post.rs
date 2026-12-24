@@ -419,7 +419,7 @@ async fn whoever_runs_the_server_gets_the_reports() {
     let hub = world.hub(&[]).await;
     hub.log();
     assert_eq!(hub.step(failed).await.unwrap(), Posted::NoAddress);
-    assert_eq!(hub.log(), ["mail.no-admin-mail kind=workspace-failed"]);
+    assert_eq!(hub.log(), ["mail.no-admin-mail kind=workspace-failed account=@anna"]);
     hub.kit.close().await;
 
     let hub = world.hub(&[("ADMIN_MAIL", "ruth@example.org")]).await;
@@ -460,7 +460,7 @@ async fn what_waits_when_the_hub_ends_goes_out_once() {
     let post = hub.post.clone();
     hub.kit.change_all(move |everyone| Ok(post.send(everyone, &address("ben@example.org"), Language::En, &ADDED)?)).await.unwrap();
     world.relay.mails_once(1).await;
-    hub.kit.work.end();
+    hub.kit.work.end().await;
     drop(hub);
     world.relay.fail(None);
 

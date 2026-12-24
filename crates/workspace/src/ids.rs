@@ -3,7 +3,7 @@
 use std::ffi::CString;
 use std::path::PathBuf;
 
-use nix::unistd::{Gid, Uid, User, geteuid, getresgid, getresuid, setgroups, setresgid, setresuid};
+use nix::unistd::{Gid, Group, Uid, User, geteuid, getresgid, getresuid, setgroups, setresgid, setresuid};
 use rustix::process::{DumpableBehavior, dumpable_behavior, set_dumpable_behavior};
 use serde::{Deserialize, Serialize};
 
@@ -41,6 +41,12 @@ impl Account {
         std::env::set_current_dir("/")?;
         Ok(ids)
     }
+}
+
+/// The number of a group of the image.
+pub fn group(name: &str) -> Result<u32> {
+    let group = Group::from_name(name).about(name)?.ok_or_else(|| Refusal::new("ENOENT", format!("the group {name} is missing from this image")))?;
+    Ok(group.gid.as_raw())
 }
 
 /// A line of numbers of this process's in `/proc/self/status`, which are hexadecimal for a set of rights.

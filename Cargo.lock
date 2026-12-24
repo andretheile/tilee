@@ -2432,6 +2432,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tilee-clock",
  "tilee-log",
  "tilee-rules",
 ]

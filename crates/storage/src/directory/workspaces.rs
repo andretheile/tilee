@@ -159,18 +159,20 @@ pub struct WorkspaceToken {
     pub first_used_at: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+/// The workspaces that the server has room for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Places {
-    total: i64,
+    pub total: i64,
     pub used: i64,
     /// By invitations that are open.
-    held: i64,
+    pub held: i64,
     pub left: i64,
 }
 
+/// Somebody asked for a workspace that the server makes.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Request {
+pub struct WorkspaceRequest {
     pub requested_at: Time,
     pub ends_at: Time,
 }
@@ -179,13 +181,13 @@ pub struct Request {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Removal {
-    handle: String,
-    deleted_at: String,
-    since: String,
+    pub handle: String,
+    pub deleted_at: String,
+    pub since: String,
     /// The day until which the person was told it would be gone.
-    until: String,
+    pub until: String,
     /// The code of why it waits.
-    reason: String,
+    pub reason: String,
 }
 
 impl Everyone<'_> {
@@ -212,11 +214,8 @@ impl Everyone<'_> {
             GiveUpRequest { person } => serde_json::to_string(&self.give_up_request(&person)?),
             QueueCreate { handle, job } => serde_json::to_string(&self.queue_create(&handle, &job)?),
             Removals => serde_json::to_string(&self.removals()?),
-            AddRemoval { handle, deleted_at, until, reason } => {
-                let add = "INSERT OR IGNORE INTO workspace_removals (handle, deleted_at, since, until, reason) VALUES (?, ?, ?, ?, ?)";
-                serde_json::to_string(&(self.db.execute(add, params![handle, deleted_at, Text(self.now), until, reason])? > 0))
-            }
-            EndRemoval { handle } => serde_json::to_string(&(self.db.execute("DELETE FROM workspace_removals WHERE handle = ?", [handle])? > 0)),
+            AddRemoval { handle, deleted_at, until, reason } => serde_json::to_string(&self.add_removal(&handle, &deleted_at, &until, &reason)?),
+            EndRemoval { handle } => serde_json::to_string(&self.end_removal(&handle)?),
         };
         Ok(json?)
     }
@@ -290,7 +289,7 @@ impl Everyone<'_> {
 
     /// Every account whose workspace the server makes uses a place, from the invitation or the job that makes it
     /// until the workspace is removed, which may be later than the account. An invitation that is open holds one.
-    pub(super) fn places(&self, total: i64) -> Result<Places> {
+    pub fn places(&self, total: i64) -> Result<Places> {
         let used: i64 = self.db.query_one(
             "SELECT COUNT(*) FROM (
                SELECT u.handle FROM users u WHERE u.workspace_mode = 'provisioned' AND (
@@ -307,7 +306,9 @@ impl Everyone<'_> {
         Ok(Places { total, used, held, left: (total - used - held).max(0) })
     }
 
-    fn request(&self, person: &str, places: i64, job: &str, ends: Time) -> Result<Outcome<()>> {
+    /// Has the server make a workspace for a person whose board is on the hub, with the job of this id, while one of its
+    /// `places` is left. It is asked for until `ends`.
+    pub fn request(&self, person: &str, places: i64, job: &str, ends: Time) -> Result<Outcome<()>> {
         self.change(|| {
             let Some(account) = self.person(person)? else { return Ok(Err(Refusal::NotFound)) };
             if account.workspace_mode != WorkspaceMode::Hub {
@@ -324,9 +325,9 @@ impl Everyone<'_> {
     }
 
     /// The request of a person for a workspace that the server makes, while it waits.
-    pub fn requested(&self, person: &str) -> Result<Option<Request>> {
+    pub fn requested(&self, person: &str) -> Result<Option<WorkspaceRequest>> {
         let mut request = self.db.prepare_cached("SELECT requested_at, ends_at FROM managed_requests WHERE user_id = ?")?;
-        Ok(request.query_one([person], |row| Ok(Request { requested_at: row.get::<_, Text>(0)?.0, ends_at: row.get::<_, Text>(1)?.0 })).optional()?)
+        Ok(request.query_one([person], |row| Ok(WorkspaceRequest { requested_at: row.get::<_, Text>(0)?.0, ends_at: row.get::<_, Text>(1)?.0 })).optional()?)
     }
 
     /// Whose requests should have ended by now.
@@ -360,9 +361,21 @@ impl Everyone<'_> {
         Ok(())
     }
 
-    fn removals(&self) -> Result<Vec<Removal>> {
+    /// The workspaces that wait for an administrator to remove them, the oldest first.
+    pub fn removals(&self) -> Result<Vec<Removal>> {
         let mut removals = self.db.prepare_cached("SELECT handle, deleted_at, since, until, reason FROM workspace_removals ORDER BY since, handle")?;
         let removals = removals.query_map([], |row| Ok(Removal { handle: row.get(0)?, deleted_at: row.get(1)?, since: row.get(2)?, until: row.get(3)?, reason: row.get(4)? }))?;
         Ok(removals.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The workspace of a deleted account waits for an administrator from now on. False where it waited already.
+    pub fn add_removal(&self, handle: &str, deleted_at: &str, until: &str, reason: &str) -> Result<bool> {
+        let add = "INSERT OR IGNORE INTO workspace_removals (handle, deleted_at, since, until, reason) VALUES (?, ?, ?, ?, ?)";
+        Ok(self.db.execute(add, params![handle, deleted_at, Text(self.now), until, reason])? > 0)
+    }
+
+    /// It is removed. False where it did not wait.
+    pub fn end_removal(&self, handle: &str) -> Result<bool> {
+        Ok(self.db.execute("DELETE FROM workspace_removals WHERE handle = ?", [handle])? > 0)
     }
 }

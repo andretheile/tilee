@@ -29,18 +29,20 @@ use tilee_kit::live::{Event, Line, Stream};
 use tilee_kit::{Answer, Everyone, Kit, Refusal, Time, secrets};
 use tilee_mail::Post;
 use tilee_rules::mails::{Mail, Report};
-use tilee_storage::{Profile, WorkspaceMode};
+use tilee_storage::{Outcome, Profile, WorkspaceMode};
 
 use crate::machines::{self, Inventory, Machines, Open, Placed, Workspace};
 use crate::tokens::Tokens;
-use crate::{Lines, MovedToHub, SetupChanged, holds};
+use crate::{Ended, Lines, MovedToHub, RequestEnded, SetupChanged, holds, leaving};
 
-pub(crate) use job::{Job, Kind, State, Step};
+pub(crate) use job::{Job, Kind, LEFT_SOMETHING, State, Step};
 
 /// How often it is looked whether something is due.
 const LOOKS: Duration = Duration::from_secs(5);
 /// A workspace that took longer than this is mailed about, as its person was told that it would be.
 const LONG: Duration = Duration::from_secs(2 * 60);
+/// How long somebody's request for a workspace waits.
+const REQUEST: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// News: a start or a stop of the workspace of `handle` is further than before, or over.
 pub(crate) struct Moved {
@@ -50,6 +52,16 @@ pub(crate) struct Moved {
 /// News: a machine said what it has.
 pub(crate) struct Listed {
     pub machine: String,
+}
+
+/// What becomes of a workspace whose account is being deleted.
+pub(crate) enum Removing {
+    /// It was never made.
+    Nothing,
+    /// Something is still done to it, which ends by itself. Whoever asks again hears what then.
+    Later,
+    /// The job of this id removes it.
+    With(String),
 }
 
 /// A workspace on a machine, as that said last.
@@ -183,7 +195,20 @@ impl Jobs {
 
     /// Has a workspace made for an account whose workspace is the server's to make.
     pub fn make(&self, everyone: &Everyone<'_>, account: &Profile) -> Answer<()> {
-        let job = Job::queue(everyone, account)?;
+        self.queued(everyone, account, &Job::queue(everyone, account)?)
+    }
+
+    /// Makes a workspace for a person who asks for one, if there is a place left: within a day, or not at all
+    /// ([`RequestEnded`]).
+    pub fn request(&self, everyone: &Everyone<'_>, person: &Profile, places: i64) -> Answer<Outcome<()>> {
+        let job = Job::new_id();
+        if let Err(why) = everyone.request(&person.id, places, &job, everyone.now() + REQUEST)? {
+            return Ok(Err(why));
+        }
+        self.queued(everyone, person, &job).map(Ok)
+    }
+
+    fn queued(&self, everyone: &Everyone<'_>, account: &Profile, job: &str) -> Answer<()> {
         self.0.kit.log.info("provision.queued", &[("job", &job), ("account", &format_args!("@{}", account.handle))]);
         let mut now = self.at(everyone);
         now.changed(&account.handle)?;
@@ -218,10 +243,41 @@ impl Jobs {
         if let Some(open) = Job::open(everyone, handle)? {
             return Ok(Err(open));
         }
-        let id = Job::queue_other(everyone, handle, kind)?;
+        self.queue_on(everyone, handle, kind, None).map(Ok)
+    }
+
+    fn queue_on(&self, everyone: &Everyone<'_>, handle: &str, kind: Kind, machine: Option<&str>) -> Answer<String> {
+        let id = Job::queue_other(everyone, handle, kind, machine)?;
         self.0.kit.log.info("provision.queued", &[("job", &id), ("type", &kind.word()), ("account", &format_args!("@{handle}"))]);
         self.at(everyone).go_on()?;
-        Ok(Ok(id))
+        Ok(id)
+    }
+
+    /// Has the workspace of `handle` removed, whose account is being deleted, and nothing else done to it any more.
+    /// `was_there`: its runner connected once.
+    pub fn remove(&self, everyone: &Everyone<'_>, handle: &str, was_there: bool) -> Answer<Removing> {
+        match Job::open(everyone, handle)? {
+            Some(job) if job.kind == Kind::Remove => return Ok(Removing::With(job.id)),
+            Some(job) if job.state == State::Accepted => return Ok(Removing::Later),
+            _ => {}
+        }
+        let began = Job::that_began(everyone, handle)?;
+        Job::forget(everyone, handle)?;
+        if began.is_none() && !was_there {
+            return Ok(Removing::Nothing);
+        }
+        let machine = began.and_then(|job| job.machine);
+        self.queue_on(everyone, handle, Kind::Remove, machine.as_deref()).map(Removing::With)
+    }
+
+    /// When the files go of the workspace of `handle`, which was removed `since` then, if its machine said so.
+    pub fn files_go(&self, everyone: &Everyone<'_>, handle: &str, since: Time) -> Option<Time> {
+        self.at(everyone).memory.machines.files_go(handle, since)
+    }
+
+    /// Whether the provisioner of this machine is connected.
+    pub fn is_connected(&self, everyone: &Everyone<'_>, machine: &str) -> bool {
+        self.at(everyone).memory.machines.line(machine).is_some()
     }
 
     /// Ends a start or a stop that nobody accepted yet, so that it is never done. `false` when it is too late for that.
@@ -455,7 +511,8 @@ impl Now<'_> {
                 }
             }
         }
-        self.keep(&job)
+        self.keep(&job)?;
+        if job.kind == Kind::Remove && job.state == State::Done { leaving::removed_after_all(&self.of.kit, self.everyone, &job) } else { Ok(()) }
     }
 
     /// Whether the machine of this job holds what it is given to start or to stop.
@@ -487,7 +544,11 @@ impl Now<'_> {
             remembered.on = None;
         }
         self.keep(&job)?;
-        if job.kind == Kind::Create && job.state == State::Failed { self.not_made(&job, account.as_ref()) } else { Ok(()) }
+        match job.kind {
+            Kind::Create if job.state == State::Failed => self.not_made(&job, account.as_ref()),
+            Kind::Remove => leaving::not_removed_either(&self.of.kit, self.everyone, &job),
+            _ => Ok(()),
+        }
     }
 
     /// Whether a machine is connected that was not asked yet. The one that has the job now had no room.
@@ -507,7 +568,7 @@ impl Now<'_> {
         if let Some(token) = &job.token {
             self.of.tokens.end(self.everyone, &account.id, token)?;
         }
-        self.end_request(account)
+        self.end_request(account, Ended::Failed)
     }
 
     /// The runner of a workspace that was made is there.
@@ -545,7 +606,7 @@ impl Now<'_> {
                             self.of.tokens.end(self.everyone, &person, token)?;
                         }
                     }
-                    self.end_request(&account)?;
+                    self.end_request(&account, Ended::Expired)?;
                 }
             }
         }
@@ -553,10 +614,16 @@ impl Now<'_> {
     }
 
     /// Whoever asked for a workspace gets none, and has their board on the hub again.
-    fn end_request(&self, account: &Profile) -> Answer<()> {
-        if let Some(back) = self.everyone.give_up_request(&account.id)?.and_then(|moved| moved.back) {
-            let (kit, account) = (Arc::clone(&self.of.kit), account.id.as_str().into());
-            self.everyone.after(move || kit.tell(&MovedToHub { account, back }));
+    fn end_request(&self, account: &Profile, why: Ended) -> Answer<()> {
+        if let Some(moved) = self.everyone.give_up_request(&account.id)? {
+            self.of.kit.log.info("provision.request-ended", &[("account", &format_args!("@{}", account.handle)), ("why", &why.word())]);
+            let (kit, account): (_, Arc<str>) = (Arc::clone(&self.of.kit), account.id.as_str().into());
+            self.everyone.after(move || {
+                if let Some(back) = moved.back {
+                    kit.tell(&MovedToHub { account: Arc::clone(&account), back });
+                }
+                kit.tell(&RequestEnded { account, why });
+            });
         }
         self.changed(&account.handle)
     }
