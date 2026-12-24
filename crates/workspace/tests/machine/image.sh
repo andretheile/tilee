@@ -38,7 +38,6 @@ chmod 0755 "$root/usr/local/bin/codex"
 install -m 0755 "$3" "$root/opt/users.sh"
 chroot "$root" /opt/users.sh
 
-printf '{"layout": "users", "phase": "done"}' > "$root/home/.board-homes"
 install -d -m 2770 "$root/files/kept"
 umount -l "$root"
 echo made

@@ -91,9 +91,9 @@ pub enum Question {
 #[serde(rename_all = "camelCase")]
 pub struct Address {
     /// As it is compared.
-    lookup: String,
+    pub lookup: String,
     /// As it was typed, which mails go to.
-    display: String,
+    pub display: String,
     verified_at: String,
 }
 
@@ -179,7 +179,8 @@ impl Everyone<'_> {
         Ok(json?)
     }
 
-    fn password(&self, person: &str) -> Result<Option<String>> {
+    /// The hash of a person's password; empty without one, and none for an account that is no person's.
+    pub fn password(&self, person: &str) -> Result<Option<String>> {
         Ok(self.db.prepare_cached("SELECT password FROM users WHERE id = ? AND kind = 'person'")?.query_one([person], |row| row.get(0)).optional()?)
     }
 
@@ -252,12 +253,13 @@ impl Everyone<'_> {
         Ok(())
     }
 
-    pub(super) fn address(&self, account: &str) -> Result<Option<Address>> {
+    pub fn address(&self, account: &str) -> Result<Option<Address>> {
         let mut address = self.db.prepare_cached("SELECT address, display, verified_at FROM account_addresses WHERE user_id = ?")?;
         Ok(address.query_one([account], |row| Ok(Address { lookup: row.get(0)?, display: row.get(1)?, verified_at: row.get(2)? })).optional()?)
     }
 
-    pub(super) fn person_at(&self, address: &str) -> Result<Option<String>> {
+    /// The person whose address this is.
+    pub fn person_at(&self, address: &str) -> Result<Option<String>> {
         Ok(self.db.prepare_cached("SELECT user_id FROM account_addresses WHERE address = ?")?.query_one([address], |row| row.get(0)).optional()?)
     }
 

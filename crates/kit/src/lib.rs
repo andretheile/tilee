@@ -45,13 +45,14 @@
 mod access;
 mod caller;
 pub mod clients;
+mod confirm;
+mod cookies;
 pub mod limits;
 pub mod live;
 mod news;
 mod refusal;
 pub mod secrets;
 mod sent;
-mod session;
 pub mod settings;
 mod tuning;
 mod work;
@@ -65,6 +66,7 @@ use tilee_events::Events;
 use tilee_storage::{Directory, Options, Pending, RetiredKey, Store};
 
 use clients::Client;
+use confirm::Confirming;
 use limits::Rate;
 use live::Live;
 use news::News;
@@ -73,9 +75,11 @@ use settings::{Env, Settings, Wrong};
 
 pub use access::{Inside, Routes, Token, Who};
 pub use caller::{By, Caller, Run, RunKind};
+pub use confirm::{Asks, Confirmed, Password, Place};
+pub use cookies::{Cookie, SessionCookie};
+pub use news::{Deleted, Deleting};
 pub use refusal::{Answer, Broke, Refusal};
 pub use sent::{Parts, Sent};
-pub use session::SessionCookie;
 pub use tilee_log::Log;
 pub use tilee_storage::{Account, Clock, DueRecord, Everyone, Own, Record, Time};
 pub use tuning::Tuning;
@@ -94,6 +98,7 @@ pub struct Kit {
     directory: Directory,
     store: Store,
     news: News,
+    confirming: Confirming,
     events: Option<Events>,
     strangers: Rate<Client>,
 }
@@ -122,9 +127,10 @@ impl Kit {
             directory: directory.map_err(|error| cannot(&error))?,
             store: Store::new(data, &Options::with(env.megabytes("DATA_LIMIT_MB", 200)?), clock.clone()),
             events: events.transpose().map_err(|error| cannot(&error))?,
-            session: SessionCookie::new(settings.origin.is_https()),
+            session: SessionCookie::new(&settings),
             live: Live::new(),
             news: News::default(),
+            confirming: Confirming::default(),
             work: Work::new(tuning.clone(), log.clone()),
             strangers: Rate::new(STRANGERS, Duration::from_secs(60)).forgetting(),
             settings,
@@ -195,6 +201,20 @@ impl Kit {
     /// thread of a change, so it has to be quick; what takes time goes into [`Work::begin`].
     pub fn on<N: Any + Send + Sync>(&self, hears: impl Fn(&N) + Send + Sync + 'static) {
         self.news.on(hears);
+    }
+
+    /// Has the person who asks show again that it is them, with their password or a sign-in at a service of theirs from
+    /// just before. What comes back belongs into the answer.
+    pub async fn confirm(&self, asks: Asks, password: Password, place: Place) -> Answer<Confirmed> {
+        if self.settings.is_local() {
+            return Err(Refusal::missing("not_found", "server mode only"));
+        }
+        self.confirming.ask(asks, password, place).await
+    }
+
+    /// Says how a person shows it.
+    pub fn confirms_with<F: Future<Output = Answer<Confirmed>> + Send + 'static>(&self, how: impl Fn(Asks, Password, Place) -> F + Send + Sync + 'static) {
+        self.confirming.with(how);
     }
 
     /// The records of this kind that are due now, of every account.

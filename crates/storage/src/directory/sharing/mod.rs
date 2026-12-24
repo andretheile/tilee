@@ -16,6 +16,7 @@ mod audience;
 mod lists;
 mod log;
 mod titles;
+mod writer;
 
 use rusqlite::ToSql;
 use rusqlite::types::{Assign, FromSql, FromSqlResult, ValueRef};
@@ -24,12 +25,16 @@ use serde_json::value::RawValue;
 
 use super::Everyone;
 use crate::error::Result;
-pub use access::{Admission, Visitor, Way};
-use log::Said;
+pub use access::{Admission, SharedTile, Viewers, Visitor, Way};
+pub use audience::{Audience, Link, ListShare, PersonShare, Shared};
+pub use lists::{Changed, Deleted, Left, List, Lists, MemberOf, OwnedList};
+pub use log::Line;
+pub use titles::Ended;
+pub use writer::{Told, Writer};
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]
-pub enum Question {
+pub(super) enum Question {
     /// The lists an account has, and those it is on.
     Lists {
         account: String,
@@ -293,8 +298,8 @@ impl Everyone<'_> {
             Leave { person, owner } => self.with_logged(self.leave(&person, &owner)?),
             PersonTiles { owner, person } => serde_json::to_string(&self.person_tiles(&owner, &person)?),
             PersonOwners { person } => serde_json::to_string(&self.person_owners(&person)?),
-            EndAudience { owner, tile, reason } => self.with_logged(self.end_audience(&owner, &tile, &Said::code(&reason))?),
-            KeepOnPage { owner, tiles, reason } => self.with_logged(self.keep_on_page(&owner, &tiles, &Said::code(&reason))?),
+            EndAudience { owner, tile, reason } => self.with_logged(self.end_audience(&owner, &tile, &reason)?),
+            KeepOnPage { owner, tiles, reason } => self.with_logged(self.keep_on_page(&owner, &tiles, &reason)?),
             CreateLink { owner, tile, token, hash } => self.with_logged(self.create_link(&owner, &tile, &token, &hash)?),
             RevokeLink { owner, tile } => self.with_logged(self.revoke_link(&owner, &tile)?),
             Link { hash } => serde_json::to_string(&self.link(&hash)?),
@@ -305,7 +310,7 @@ impl Everyone<'_> {
             EditedByOthers { owner } => serde_json::to_string(&self.edited_by_others(&owner)?),
             SharedWith { account } => serde_json::to_string(&self.shared_with(&account)?),
             Log { owner } => serde_json::to_string(&self.log(&owner)?),
-            Note { owner, tile, change } => self.with_logged(self.change(|| self.note(&owner, &tile, &Said::code(&change)))?),
+            Note { owner, tile, change } => self.with_logged(self.log_share(&owner, &tile, &change)?),
             NoteTitle { viewer, owner, tile, title } => serde_json::to_string(&self.note_title(&viewer, &owner, &tile, title.get())?),
             Title { viewer, owner, tile } => serde_json::to_string(&self.title(&viewer, &owner, &tile)?),
             KeepTitles { viewer, tiles } => serde_json::to_string(&self.keep_titles(&viewer, &tiles)?),

@@ -4,6 +4,7 @@
 #
 # Every number stays what it is: volumes hold files by them. No user may have a number from 1301 to 1304, 1321 to
 # 1325 and 1341 to 1348: those keep a service from the signals of its own user (crates/workspace/src/start/services.rs).
+# The user 1004 and the group 1112 are nobody's.
 set -eu
 
 group() { groupadd --gid "$1" "$2"; }
@@ -62,7 +63,11 @@ user 1015 intake $nologin /var/lib/board/intake-run
 
 chmod 0755 /home
 for who in runner claude codex grok agy copilot opencode work quiet script job; do folder 0700 "$who" "$who" "/home/$who"; done
+# A new volume takes these homes over from the image, and this says that they are as this image has them.
+printf '{"layout": "users", "phase": "done", "manifest": {}}\n' > /home/.board-homes
+chmod 0600 /home/.board-homes
 folder 2750 db ask-db /run/board/db
+ln -s /run/board/db /run/postgresql
 folder 0700 db db /var/lib/board/db
 folder 0700 intake intake /var/lib/board/intake-run
 folder 2775 work repo /workspace

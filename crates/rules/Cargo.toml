@@ -8,9 +8,10 @@ publish.workspace = true
 
 [dependencies]
 aws-lc-rs.workspace = true
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 icu_properties = "2"
 indexmap = { workspace = true, features = ["serde"] }
-jiff = { version = "1", default-features = false, features = ["serde", "std", "tzdb-bundle-always"] }
+jiff = { workspace = true, features = ["serde", "tzdb-bundle-always"] }
 regex.workspace = true
 ryu-js = "1"
 serde.workspace = true
@@ -19,6 +20,9 @@ serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
 thiserror.workspace = true
 url = "2"
+
+[dev-dependencies]
+base64.workspace = true
 
 [lints]
 workspace = true

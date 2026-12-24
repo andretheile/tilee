@@ -17,8 +17,8 @@ mod time;
 mod worker;
 
 pub use directory::{
-    Access, Acts, Admission, Count, Directory, Everyone, Kind, LOCAL, Profile, RetiredKey, SESSION, Settings, SignedIn, State, Tables, TokenOf, Visitor, Way, WorkspaceMode,
-    open as open_directory,
+    Access, Acts, Address, Admission, Choices, Count, Directory, Everyone, Kind, Known, LOCAL, Named, Profile, RetiredKey, SESSION, Settings, SignedIn, State, Tables, TokenOf,
+    Visitor, Way, WorkspaceMode, open as open_directory, pages, sharing,
 };
 pub use error::{Error, Result};
 pub use json::Json;
@@ -27,3 +27,4 @@ pub use question::{Account, Answer, Own};
 pub use records::Record;
 pub use store::{AccountRuns, Asked, Budgets, DueRecord, Forgotten, LargeFile, Options, Person, Store, Swept};
 pub use tilee_clock::{Clock, Time};
+pub use time::Text;

@@ -7,20 +7,20 @@
 
 #![cfg(target_os = "linux")]
 
-pub mod agents;
+mod agents;
 mod exec;
-pub mod folder;
-pub mod home;
+mod folder;
+mod home;
 mod ids;
-pub mod login;
-pub mod memory;
+mod login;
+mod memory;
 mod processes;
 pub mod program;
-pub mod refusal;
-pub mod repo;
-pub mod share;
-pub mod stand_ins;
+mod refusal;
+mod repo;
+mod share;
+mod stand_ins;
 pub mod start;
 mod step;
-pub mod upload;
+mod upload;
 mod wire;
