@@ -145,12 +145,16 @@ async fn is_put_back_only_over_what_the_person_looks_at_and_while_it_is_kept() {
     let id = &hub.earlier().await["earlier"][1]["id"];
     let late = hub.restores(id, &json!({ "base": old })).await;
     assert_eq!((code(&late), &late.1["data"], &late.1["updatedAt"]), ((409, "changed"), &json!(3), &json!(now)));
-    for body in [json!({}), json!({ "base": "" }), json!({ "base": now, "other": 1 })] {
+    // Somebody who sees nothing in the tile does not see what is there.
+    assert_eq!(code(&hub.restores(id, &json!({ "base": "" })).await), (409, "changed"));
+    for body in [json!({}), json!({ "base": now, "other": 1 })] {
         assert_eq!(code(&hub.restores(id, &body).await), (400, "invalid_body"), "{body}");
     }
     let base = json!({ "base": now });
     for none in ["0", "-1", "1e3", "x", "99999999999999999999"] {
-        assert_eq!(code(&hub.asks("anna", "POST", &format!("{EARLIER}/{none}/restore"), base.to_string()).await), (404, "not_kept"), "{none}");
+        for base in [&base, &json!({ "base": "" })] {
+            assert_eq!(code(&hub.asks("anna", "POST", &format!("{EARLIER}/{none}/restore"), base.to_string()).await), (404, "not_kept"), "{none}");
+        }
     }
     assert_eq!(code(&hub.asks("anna", "GET", "/api/widgets/ghost/contents", "").await), (404, "unknown_widget"));
     assert_eq!(code(&hub.asks("anna", "GET", "/api/widgets/No!/contents", "").await), (400, "invalid_widget_name"));
