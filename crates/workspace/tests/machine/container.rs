@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 const TESTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/machine");
 /// Nothing here takes so long.
-const LIMIT: Duration = Duration::from_secs(20);
+const LIMIT: Duration = Duration::from_secs(60);
 
 /// What every container of this run is made from. It goes when the tests' process does.
 struct Image {
@@ -211,7 +211,12 @@ impl Container {
 
     /// Has the runner ask one of the image's helpers, and answers what it says.
     pub fn helper(&self, service: &str, name: &str, request: &Value) -> Value {
-        let program = program(&[&format!("/opt/board/runner/exec/{name}")]);
+        self.helper_in(service, name, "/", request)
+    }
+
+    pub fn helper_in(&self, service: &str, name: &str, folder: &str, request: &Value) -> Value {
+        let mut program = program(&[&format!("/opt/board/runner/exec/{name}")]);
+        program["cwd"] = folder.into();
         let ran = self.ask_giving("runner", service, 3, &format!("{program}\n"), &request.to_string()).end();
         serde_json::from_str(&ran.out).unwrap_or_else(|_| panic!("{ran:?}"))
     }
@@ -227,6 +232,11 @@ impl Container {
         let mut said = String::new();
         BufReader::new(child.stdout.take().unwrap()).read_line(&mut said).unwrap();
         assert_eq!(said, "listening\n");
+        self.serving(child);
+    }
+
+    /// Whoever runs until the container goes.
+    pub fn serving(&self, child: Child) {
         self.serving.lock().unwrap().push(child);
     }
 

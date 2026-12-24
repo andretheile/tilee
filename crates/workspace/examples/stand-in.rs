@@ -20,6 +20,7 @@ fn main() {
         ["opened", service, path] => opened(service, path),
         ["listen", address] => listen(address),
         ["connect", address] => println!("{}", connect(address)),
+        ["host", folder, proxy] => host(folder, proxy),
         ["after", file, program, ref args @ ..] => after(file, program, args),
         _ => panic!("{args:?}?"),
     }
@@ -115,6 +116,71 @@ fn after(file: &str, program: &str, args: &[&str]) {
         std::thread::sleep(Duration::from_millis(5));
     }
     panic!("{program}: {}", std::process::Command::new(program).args(args).exec());
+}
+
+/// The host `githost.test` behind the runner's proxy, with the certificate `ca.pem` in this folder. It has the
+/// repositories in `git`, those below `/private` for `anna` with the password `secret` alone, and the wheels in `files`
+/// as an index of packages. What the proxy is asked for, and every request, is a line on standard output.
+#[tokio::main]
+async fn host(folder: &str, proxy: &str) {
+    use tilee_stand_ins::{Certificate, Reply, Web};
+    let certificate = Certificate::of(&["githost.test"]);
+    std::fs::write(format!("{folder}/ca.pem"), certificate.pem()).unwrap();
+    let root = std::path::PathBuf::from(folder);
+    let web = Web::start(Some(&certificate), move |asked| {
+        println!("{} {} {}", asked.method, asked.path, asked.header("authorization").unwrap_or("-"));
+        let root = root.clone();
+        async move {
+            if asked.path.starts_with("/private/") && asked.header("authorization") != Some("Basic YW5uYTpzZWNyZXQ=") {
+                Reply::status(401).with("www-authenticate", "Basic realm=\"x\"")
+            } else if let Some(name) = asked.path.strip_prefix("/simple/") {
+                let wheels = std::fs::read_dir(root.join("files")).unwrap().map(|file| file.unwrap().file_name().into_string().unwrap());
+                let name = name.trim_matches('/').replace('-', "_");
+                Reply::ok(wheels.filter(|wheel| wheel.starts_with(&format!("{name}-"))).map(|wheel| format!("<a href=\"/files/{wheel}\">{wheel}</a>\n")).collect::<String>())
+                    .with("content-type", "text/html")
+            } else if asked.path.starts_with("/files/") {
+                Reply::ok(std::fs::read(root.join(&asked.path[1..])).unwrap())
+            } else {
+                tokio::task::spawn_blocking(move || Reply::Raw(git(&root.join("git"), &asked))).await.unwrap()
+            }
+        }
+    })
+    .await;
+    let listener = tokio::net::TcpListener::bind(proxy).await.unwrap();
+    println!("listening");
+    while let Ok((mut stream, _)) = listener.accept().await {
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+            let mut head = Vec::new();
+            while !head.ends_with(b"\r\n\r\n") {
+                head.push(stream.read_u8().await?);
+            }
+            println!("{}", String::from_utf8_lossy(&head).lines().next().unwrap_or_default());
+            if !head.starts_with(b"CONNECT githost.test:443 ") {
+                return stream.write_all(b"HTTP/1.1 403 No\r\n\r\n").await;
+            }
+            stream.write_all(b"HTTP/1.1 200 Yes\r\n\r\n").await?;
+            tokio::io::copy_bidirectional(&mut stream, &mut tokio::net::TcpStream::connect(web.address).await?).await.map(drop)
+        });
+    }
+}
+
+/// What git's own program for a server answers to a request.
+fn git(repositories: &std::path::Path, asked: &tilee_stand_ins::Asked) -> Vec<u8> {
+    use std::process::{Command, Stdio};
+    let (path, query) = asked.path.split_once('?').unwrap_or((&asked.path, ""));
+    let mut backend = Command::new("git");
+    backend.arg("http-backend").env("GIT_PROJECT_ROOT", repositories).env("GIT_HTTP_EXPORT_ALL", "1").env("PATH_INFO", path).env("QUERY_STRING", query);
+    backend.env("REQUEST_METHOD", &asked.method).env("CONTENT_LENGTH", asked.body.len().to_string());
+    for (name, header) in [("CONTENT_TYPE", "content-type"), ("HTTP_CONTENT_ENCODING", "content-encoding"), ("GIT_PROTOCOL", "git-protocol")] {
+        backend.envs(asked.header(header).map(|value| (name, value)));
+    }
+    let mut backend = backend.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    backend.stdin.take().unwrap().write_all(&asked.body).unwrap();
+    let said = backend.wait_with_output().unwrap().stdout;
+    // It says its status as a header, if it is another than 200.
+    let status = said.strip_prefix(b"Status: ").map_or("200 OK".into(), |said| String::from_utf8_lossy(said).lines().next().unwrap_or_default().to_owned());
+    [format!("HTTP/1.1 {status}\r\nconnection: close\r\n").as_bytes(), &said].concat()
 }
 
 /// Tells everybody who comes who is here.

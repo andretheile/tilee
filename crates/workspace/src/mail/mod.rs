@@ -16,7 +16,7 @@ use std::io::{Read, Write};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use rustix::process::{Resource, Rlimit, setrlimit};
+use rustix::process::Resource;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use tilee_rules::clock::{Date, day};
@@ -24,6 +24,8 @@ use tilee_rules::text::{first, is_hidden, spaced, trim};
 
 use imap::{Fetched, Id, Mailbox, Search, Server};
 use letter::{Head, Letter, MOST_FILES};
+
+use crate::follow;
 
 const MIB: usize = 1024 * 1024;
 const LARGEST_REQUEST: u64 = 64 * 1024;
@@ -253,9 +255,7 @@ fn answer(request: &Request) -> Result<(Answer, Option<Vec<u8>>), Fail> {
     // Whatever a mail or a server does to what reads it: no file, a bounded memory, and no more of a processor than
     // the time that it has.
     let limits = [(Resource::Fsize, 0), (Resource::Core, 0), (Resource::Cpu, *seconds + 5), (Resource::As, 512 * MIB as u64)];
-    for (what, most) in limits {
-        setrlimit(what, Rlimit { current: Some(most), maximum: Some(most) }).map_err(|_| Fail::Input)?;
-    }
+    follow::limit(limits).map_err(|_| Fail::Input)?;
     let mut mailbox = Mailbox::open(server, Instant::now() + Duration::from_secs(*seconds))?;
     let answer = question.answer(&mut mailbox)?;
     mailbox.leave();

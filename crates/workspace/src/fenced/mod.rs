@@ -10,8 +10,7 @@ mod fence;
 mod intake;
 
 use std::collections::BTreeMap;
-use std::io::{PipeReader, Read as _};
-use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::{CommandExt as _, ExitStatusExt as _};
 use std::path::Path;
@@ -22,14 +21,13 @@ use std::time::{Duration, Instant};
 use nix::sys::signal::Signal;
 use nix::unistd::{User, getuid};
 use regex::Regex;
-use rustix::event::{PollFd, PollFlags, Timespec, poll};
-use rustix::process::{Pid, PidfdFlags, Resource, Rlimit, pidfd_open, setrlimit};
-use serde::de::DeserializeOwned;
+use rustix::process::{Resource, Rlimit, setrlimit};
 use serde::{Deserialize, Serialize};
 use tilee_rules::text::is_hidden;
 
 use crate::exec::{clear_user, end_user};
 use crate::folder::Folder;
+use crate::follow::{Followed, follow, limit};
 use crate::refusal::{About as _, Refusal, Result};
 use crate::step::{self, Step};
 use crate::wire;
@@ -43,10 +41,6 @@ const MIB: u64 = 1024 * 1024;
 const LIMITS: [(Resource, u64); 5] = [(Resource::Fsize, 64 * MIB), (Resource::Nofile, 256), (Resource::Data, 1024 * MIB), (Resource::Nproc, 64), (Resource::Core, 0)];
 /// The longest that any of them may run, in seconds.
 const LONGEST: u64 = 60;
-/// How much of the end of its errors is kept.
-const STDERR_TAIL: usize = 8 * 1024;
-/// After the program's own end, what it printed last is read for this long at most.
-const DRAIN: Duration = Duration::from_secs(1);
 
 /// A program and what it gets. It is all it gets: nothing of this process's comes on top.
 struct Fenced<'a> {
@@ -105,81 +99,19 @@ impl Fenced<'_> {
         // It closes when the process has become the program.
         let refused = wire::receive::<Refusal>(&program.socket).ok();
 
-        let mut printed = Printed { stdout: Some(stdout), stderr: Some(stderr), out: Vec::new(), err: Vec::new(), most: self.most, cut: false };
-        let pid = i32::try_from(program.child.id()).ok().and_then(Pid::from_raw).ok_or_else(|| Refusal::new("ESRCH", "the program has no number"))?;
-        let process = pidfd_open(pid, PidfdFlags::empty())?;
-        let timed_out = !printed.read(started + Duration::from_secs(self.seconds), Some(process.as_fd()))?;
-        // Also what detached itself from the program and holds the pipes.
-        let left = end_user();
-        printed.read(Instant::now() + DRAIN, None)?;
-        let status = program.child.wait()?;
+        // Also what detached itself from the program, and may hold the pipes still.
+        let mut left = 0;
+        let followed = follow(&mut program.child, (stdout, stderr), started + Duration::from_secs(self.seconds), self.most, || left = end_user())?;
         let ms = started.elapsed().as_millis();
         // Whatever is still there keeps the next program from starting.
         let _ = clear();
         if let Some((refusal, _)) = refused {
             return Err(refusal);
         }
+        let Followed { status, timed_out, printed } = followed;
         let signal = status.signal().and_then(|signal| Signal::try_from(signal).ok()).map(Signal::as_str);
-        Ok(Ended { exit: status.code(), signal, timed_out, ms, stdout: printed.out, cut: printed.cut, stderr_tail: shown(&printed.err), left })
+        Ok(Ended { exit: status.code(), signal, timed_out, ms, stdout: printed.out, cut: printed.is_cut, stderr_tail: shown(&printed.err), left })
     }
-}
-
-/// What a program has printed so far.
-struct Printed {
-    /// None once it is closed.
-    stdout: Option<PipeReader>,
-    stderr: Option<PipeReader>,
-    out: Vec<u8>,
-    err: Vec<u8>,
-    most: usize,
-    cut: bool,
-}
-
-impl Printed {
-    /// Reads until `program` ends, or without one until nothing more can come. False when the time is up before.
-    fn read(&mut self, until: Instant, program: Option<BorrowedFd<'_>>) -> Result<bool> {
-        loop {
-            let mut looks: Vec<PollFd<'_>> = Vec::new();
-            for file in program.into_iter().chain([&self.stdout, &self.stderr].into_iter().flatten().map(|pipe| pipe.as_fd())) {
-                looks.push(PollFd::from_borrowed_fd(file, PollFlags::IN));
-            }
-            if looks.is_empty() {
-                return Ok(true);
-            }
-            let left = until.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                return Ok(false);
-            }
-            let patience = Timespec::try_from(left).unwrap_or(Timespec { tv_sec: 1, tv_nsec: 0 });
-            rustix::io::retry_on_intr(|| poll(&mut looks, Some(&patience)))?;
-            let mut ready = looks.iter().map(|look| !look.revents().is_empty()).collect::<Vec<_>>().into_iter();
-            if program.is_some() && ready.next() == Some(true) {
-                return Ok(true);
-            }
-            let (out, err) = (self.stdout.is_some() && ready.next() == Some(true), self.stderr.is_some() && ready.next() == Some(true));
-            if out {
-                let chunk = piece(&mut self.stdout)?;
-                let room = self.most - self.out.len();
-                self.cut |= chunk.len() > room;
-                self.out.extend(chunk.into_iter().take(room));
-            }
-            if err {
-                self.err.extend(piece(&mut self.stderr)?);
-                self.err.drain(..self.err.len().saturating_sub(STDERR_TAIL));
-            }
-        }
-    }
-}
-
-/// What a pipe has now; one that has ended is gone then.
-fn piece(pipe: &mut Option<PipeReader>) -> Result<Vec<u8>> {
-    let mut chunk = vec![0; 64 * 1024];
-    let read = pipe.as_mut().map_or(Ok(0), |pipe| pipe.read(&mut chunk))?;
-    if read == 0 {
-        *pipe = None;
-    }
-    chunk.truncate(read);
-    Ok(chunk)
 }
 
 /// A program's text for the runner: without what steers a terminal, and without any character that does not show but
@@ -220,9 +152,7 @@ impl Becoming {
             return Err(Refusal::new("EINVAL", "it was started without its files"));
         };
         rustix::process::setsid()?;
-        for (what, most) in LIMITS {
-            setrlimit(what, Rlimit { current: Some(most), maximum: Some(most) })?;
-        }
+        limit(LIMITS)?;
         // The time of a processor, too: a program that keeps the clock waiting is ended by the kernel.
         setrlimit(Resource::Cpu, Rlimit { current: Some(self.seconds), maximum: Some(self.seconds + 1) })?;
         rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o077));
@@ -234,34 +164,6 @@ impl Becoming {
             fence::close(&files.collect::<Vec<_>>(), Path::new(&self.folder))?;
         }
         Err(command.exec().into())
-    }
-}
-
-/// Answers one request, an object of JSON on standard input, with one on standard output.
-fn answer<T: DeserializeOwned>(most: u64, does: impl FnOnce(T) -> Result<Ended>) -> ExitCode {
-    #[derive(Serialize)]
-    struct Done {
-        ok: bool,
-        #[serde(flatten)]
-        ended: Ended,
-    }
-    let mut request = Vec::new();
-    let read = std::io::stdin().take(most + 1).read_to_end(&mut request).map_err(Refusal::from).and_then(|_| {
-        if request.len() as u64 > most {
-            return Err(Refusal::new("bad_request", format!("the request is larger than {} KB", most / 1024)));
-        }
-        serde_json::from_slice(&request).map_err(|error| Refusal::new("bad_request", format!("the request cannot be read: {error}")))
-    });
-    let (answer, code) = match read.and_then(does) {
-        Ok(ended) => (serde_json::to_string(&Done { ok: true, ended }), ExitCode::SUCCESS),
-        Err(refusal) => (serde_json::to_string(&serde_json::json!({ "ok": false, "code": refusal.code, "error": refusal.message })), ExitCode::FAILURE),
-    };
-    match answer {
-        Ok(answer) => {
-            println!("{answer}");
-            code
-        }
-        Err(_) => ExitCode::FAILURE,
     }
 }
 

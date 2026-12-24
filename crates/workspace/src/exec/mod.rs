@@ -28,12 +28,13 @@ use serde_json::value::RawValue;
 
 pub(crate) use client::pipe;
 pub(crate) use end::EndUser;
+pub(crate) use fresh::remove_own;
 pub(crate) use hold::{Become, Hold};
 pub(crate) use service::{Rules, Serve};
 pub(crate) use shell::{bridge, shell};
 
 use crate::ids::Ids;
-use crate::refusal::{Refusal, Result};
+use crate::refusal::Result;
 use crate::wire::Bytes;
 
 /// Every service has its folder here.
@@ -134,8 +135,7 @@ struct Pass {
 /// Empties the home of a user who keeps nothing from one program to the next, and the folders for everybody of what
 /// is theirs. None of their processes may be left.
 pub(crate) fn clear_user(home: &Path, uid: u32) -> Result<()> {
-    let left = fresh::clear(home, uid).home;
-    if left.is_empty() { Ok(()) } else { Err(Refusal::new("ENOTEMPTY", left.join("; "))) }
+    fresh::all_gone(fresh::clear(home, uid).home)
 }
 
 /// Ends every other process of this process's user. Answers how many are still there.
