@@ -13,12 +13,12 @@ const VOLUME: &str = "mount -t tmpfs -o mode=0700 database /var/lib/board/db; ch
 const AS_DB: &str = "as_db() { setpriv --reuid=db --regid=db --init-groups --no-new-privs env \"$@\"; }\n";
 const BOARD_DB: &str = "/opt/board/runner/exec/board-db";
 
-fn workspace(before: &str) -> Container {
+pub fn workspace(before: &str) -> Container {
     Start { before: &[VOLUME, AS_DB, before].concat(), ..Start::default() }.container()
 }
 
 /// A workspace whose database is ready.
-fn with_database() -> Container {
+pub fn with_database() -> Container {
     let container = workspace("");
     assert_eq!(asks(&container, &[json!("ensure")]), [json!({ "Ok": { "created": true } })]);
     container
@@ -36,7 +36,7 @@ fn asks(container: &Container, asks: &[Value]) -> Vec<Value> {
     answers.into_iter().map(|mut answer| answer["answer"].take()).collect()
 }
 
-fn ask(container: &Container, ask: Value) -> Value {
+pub fn ask(container: &Container, ask: Value) -> Value {
     asks(container, &[ask]).remove(0)
 }
 
@@ -46,9 +46,9 @@ fn refusal(container: &Container, what: Value) -> String {
     answer["Err"]["message"].as_str().unwrap_or_else(|| panic!("{answer}")).to_owned()
 }
 
-const PSQL: [&str; 9] = ["/usr/lib/postgresql/17/bin/psql", "-h", "/run/board/db", "-d", "board", "-XAtq", "-v", "ON_ERROR_STOP=1", "-c"];
+pub const PSQL: [&str; 9] = ["/usr/lib/postgresql/17/bin/psql", "-h", "/run/board/db", "-d", "board", "-XAtq", "-v", "ON_ERROR_STOP=1", "-c"];
 
-fn sql(container: &Container, user: &str, statements: &str) -> Ran {
+pub fn sql(container: &Container, user: &str, statements: &str) -> Ran {
     container.run(user, &[&PSQL[..], &[statements]].concat())
 }
 
