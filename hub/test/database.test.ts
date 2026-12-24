@@ -237,11 +237,14 @@ describe('how much a workspace is asked', () => {
     // One answer lets the next in line go.
     await answer(queries()[0]!.id, ROWS);
     await waitFor(() => (queries().length === RUNNING_MAX + 1 ? true : undefined));
-    // The line is full: the next is refused at once.
-    const line = Array.from({ length: QUEUE_MAX }, (_, i) => own('one', [100 + i]));
-    const refused = await own('one', [999]);
-    expect(refused.status).toBe(429);
-    expect(refused.body.error.code).toBe('too_many_queries');
+    // One waits in the line already: of these, two find it full and are refused at once.
+    const refused: string[] = [];
+    const line = Array.from({ length: QUEUE_MAX + 1 }, async (_, i) => {
+      const res = await own('one', [100 + i]);
+      if (res.status === 429) refused.push(res.body.error.code);
+    });
+    await waitFor(() => (refused.length === 2 ? true : undefined));
+    expect(refused).toEqual(['too_many_queries', 'too_many_queries']);
     for (const trigger of queries()) await answer(trigger.id, ROWS);
     await Promise.all([...pending, ...line]);
     expect(world.hub.context.server!.queries.running('alice')).toBe(0);
