@@ -101,7 +101,7 @@ export async function restartScenario(world, o, { signal, restarts, bounds }) {
   await writer.stop();
 
   // Every accepted run ends: by its runner's end, or by the hub's own rule for a run that hears
-  // nothing (chat.ts, RUN_STALE_MS and the sweep).
+  // nothing (SILENT in crates/chat/src/lib.rs).
   const accepted = [...chats.accepted];
   const accountsOf = new Map();
   for (const [run, { page }] of accepted) {

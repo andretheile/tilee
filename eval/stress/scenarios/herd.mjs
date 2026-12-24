@@ -1,21 +1,21 @@
 // `herd`: the morning. Every account with a runner gets a routine due in the same minute, made as the
 // page makes one (POST /api/routines, a daily time in the account's time zone), while every
 // workspace is asleep (the stand-in provisioner of the hub's tests, driven by eval/load/sleep.mjs).
-// The hub wakes each a minute before its routine (ROUTINE_EARLY_MS in hub/src/sleep.ts), and starts
+// The hub wakes each a minute before its routine (EARLY in crates/workspaces/src/needs.rs), and starts
 // the routine's run when it is due (the routines' tick, every 20 seconds). Then the same again with
 // room for only a quarter of the workspaces at once: the provisioner refuses a start beyond that
 // (code `memory_budget`), and the hub puts an idle workspace to sleep first, or tells the person the
-// server is full and tries the wake again after 5 minutes (retryMs in sleep.ts).
+// server is full and tries the wake again after 5 minutes (`again` in crates/workspaces/src/sleep/mod.rs).
 
 import { addressOf, eachLimited } from '../../load/seed.mjs';
 import { spread } from '../../load/stats.mjs';
 import { verdict } from '../verdicts.mjs';
-import { LOOP_P99_MS } from './bounds.mjs';
+import { WAIT_P99_MS } from './bounds.mjs';
 import { sleep, until } from '../world.mjs';
 
 /**
  * The longest wait for every workspace to fall asleep: the hub stops none within 2 minutes of its
- * start (youngMs in sleep.ts), nor before SLEEP_AFTER (1 minute here) without a page, and looks every
+ * start (`young` in crates/workspaces/src/sleep/mod.rs), nor before SLEEP_AFTER (1 minute here) without a page, and looks every
  * 15 seconds; a minute more for the stops to be played.
  */
 const ASLEEP_WAIT_MS = 5 * 60_000;
@@ -23,10 +23,10 @@ const ASLEEP_WAIT_MS = 5 * 60_000;
 const DUE_AHEAD_MS = 2 * 60_000 + 15_000;
 /**
  * Every routine is to have run within this time after its minute: the wake (the runner has 60
- * seconds to connect, wakeMs), the routines' tick (20 s), the run itself, and a minute of room.
+ * seconds to connect), the routines' tick (20 s), the run itself, and a minute of room.
  */
 const RUN_WITHIN_MS = 60_000 + 20_000 + 60_000;
-/** A failed wake is tried again after 5 minutes (retryMs in sleep.ts): each wave beyond the budget waits that long. */
+/** A failed wake is tried again after 5 minutes (`again` there): each wave beyond the budget waits that long. */
 const RETRY_MS = 5 * 60_000;
 /** Room for a quarter of the workspaces in the second morning. */
 const BUDGET_SHARE = 0.25;
@@ -131,7 +131,7 @@ export default {
       .map((m) => `${m.name}: ${m.once}/${m.of} ran once, start median ${Math.round(m.startMs.median / 100) / 10} s, last end ${Math.round(m.endMs.max / 100) / 10} s after the minute; ${m.refused} starts refused`)
       .join('; '),
   async run(world, o) {
-    await world.start({ sleepAfterMinutes: 1 });
+    await world.start();
     const indices = [...Array(Math.min(o.runners, world.accounts.length)).keys()];
     await world.addRunners(indices);
     const driver = await world.provisioner(world.runners);
@@ -152,7 +152,7 @@ export default {
       verdicts.push(verdict(`${m.name}: every routine ran exactly once`, m.once === m.of, { once: m.once, twice: m.twice, none: m.none, of: m.of }, { once: m.of }));
       const failedWake = Object.entries(m.lastRuns).filter(([k]) => /^failed|^skipped|^not run/.test(k));
       verdicts.push(verdict(`${m.name}: no routine failed or was skipped for a workspace that did not wake`, failedWake.length === 0, m.lastRuns, { failed: 0 }));
-      verdicts.push(verdict(`${m.name}: the main loop's 99th of 100 stays under ${LOOP_P99_MS} ms`, (m.stage.loop?.p99 ?? Infinity) < LOOP_P99_MS, { p99: m.stage.loop?.p99 ?? null }, { ms: LOOP_P99_MS }));
+      verdicts.push(verdict(`${m.name}: 1 of 100 questions that need nothing waits under ${WAIT_P99_MS} ms`, (m.stage.wait?.p99 ?? Infinity) < WAIT_P99_MS, { p99: m.stage.wait?.p99 ?? null }, { ms: WAIT_P99_MS }));
     }
     return { verdicts, notes, stages: mornings.map((m) => m.stage), numbers: { mornings: mornings.map(({ stage, ...rest }) => rest) } };
   },
