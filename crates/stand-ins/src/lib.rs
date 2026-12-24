@@ -11,7 +11,7 @@ mod web;
 
 pub use certificate::Certificate;
 pub use embedding::{Embedding, EmbeddingStandIn};
-pub use push::{Device, PushStandIn};
+pub use push::{Device, PushStandIn, good_until};
 pub use relay::{Fault, RELAY_PASSWORD, RELAY_USER, Received, RelayStandIn};
 pub use telegram::{BOT_NAME, Given, Said, TelegramStandIn, Topic, Trouble};
 pub use web::{Asked, Reply, Web};
