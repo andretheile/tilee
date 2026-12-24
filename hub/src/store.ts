@@ -1,30 +1,11 @@
 // What the tiles hold, as the hub asks for it: their contents and what those were before, what was
 // proposed for them, the last answers of their queries, the texts of the account's Today and the copies of
-// the notes it shows to others. The store itself is written in Rust (crates/storage, the module `tiles`),
-// which says what is kept, for how long and in what form; here is what can be asked, in TypeScript's types.
-//
-// Every call answers with a promise, and what is asked of one account takes effect in the order it was
-// asked. So whoever writes checks the right in the same step as the call, with nothing awaited between
-// them (data-write.ts), and a read asked after a write sees it, whether or not the write was awaited.
-//
-// An account that is deleted or being deleted gets no file: what is read of it is empty, and what is
-// written goes nowhere. Whether it stands is asked in the same step as the question (account-stands.ts).
+// the notes it shows to others. All of it is in the account's file (account-files.ts); here is what can be
+// asked, in TypeScript's types.
 
 import type { DataChanges } from '@tilee/rules/data-changes';
-import { isAccountId } from './account-ids.ts';
-import { accountStands } from './account-stands.ts';
-import { native, type NativeTiles } from './native.ts';
-import {
-  EARLIER_CONTENTS_DAYS,
-  EARLIER_CONTENTS_PER_TILE,
-  PROPOSED_DAYS,
-  WIDGET_NAME_PATTERN,
-  WIDGET_REF_PATTERN,
-  type ContentsWriterKind,
-  type Conversation,
-  type ProposedState,
-  type Unsure,
-} from './shared/types.ts';
+import type { AccountFiles } from './account-files.ts';
+import { WIDGET_NAME_PATTERN, WIDGET_REF_PATTERN, type ContentsWriterKind, type Conversation, type ProposedState, type Unsure } from './shared/types.ts';
 
 export interface StoredData {
   /** JSON text as stored. */
@@ -197,24 +178,8 @@ export interface UserData {
   nowZone: { entries: string; updatedAt: string } | null;
 }
 
-/** An account whose file is too large to be written anew, and its bytes: only its log was emptied. */
-export interface LargeFile {
-  account: string;
-  bytes: number;
-}
-
-interface StoreOptions {
-  /** How much a user's data may take in all, in bytes. */
-  limitBytes?: number;
-  now?: () => number;
-  /** What a user's kept answers, earlier contents and proposals may take, in bytes, where tests make it smaller (crates/storage has them). */
-  budgets?: { answers?: number; earlier?: number; proposed?: number };
-}
-
 /** What a row costs besides its JSON: its name, its times, the row itself. */
 const ROW_BYTES = 100;
-/** A user's data may take this much in all unless DATA_LIMIT_MB says otherwise. */
-const DEFAULT_DATA_LIMIT_BYTES = 200 * 1024 * 1024;
 
 /** What a row of `json` counts toward the limit. */
 export function rowBytes(json: string): number {
@@ -222,36 +187,15 @@ export function rowBytes(json: string): number {
 }
 
 export class DataStore {
-  readonly #tiles: NativeTiles;
-  readonly #dataDir: string;
-  /** The data limit of every account, in bytes as rows count them. */
-  readonly limitBytes: number;
-  readonly #now: () => number;
+  readonly #files: AccountFiles;
 
-  constructor(dataDir: string, { limitBytes = DEFAULT_DATA_LIMIT_BYTES, now = Date.now, budgets }: StoreOptions = {}) {
-    this.#dataDir = dataDir;
-    this.limitBytes = limitBytes;
-    this.#now = now;
-    this.#tiles = new native.Tiles(
-      dataDir,
-      JSON.stringify({
-        dataLimit: limitBytes,
-        earlierPerTile: EARLIER_CONTENTS_PER_TILE,
-        earlierDays: EARLIER_CONTENTS_DAYS,
-        proposedDays: PROPOSED_DAYS,
-        budgets,
-      }),
-    );
+  constructor(files: AccountFiles) {
+    this.#files = files;
   }
 
-  /**
-   * Asks the account's file: the question's name, what it is about, and the contents it brings, which go as
-   * the text they are. The answer has what is said of it and the contents it holds, if any.
-   */
-  async #ask<T>(user: string, question: string, about?: object, contents?: string): Promise<{ said: T; contents: string | null }> {
-    const asked = JSON.stringify(about ? { [question]: about } : question);
-    const answer = await this.#tiles.ask(known(user), accountStands(this.#dataDir, user), this.#now(), asked, contents);
-    return { said: JSON.parse(answer.said) as T, contents: answer.contents ?? null };
+  /** The question's name, what it is about, and the contents it brings. */
+  #ask<T>(user: string, question: string, about?: object, contents?: string): Promise<{ said: T; contents: string | null }> {
+    return this.#files.ask<T>(user, { tiles: about ? { [question]: about } : question }, contents);
   }
 
   async #said<T>(user: string, question: string, about?: object, contents?: string): Promise<T> {
@@ -266,7 +210,7 @@ export class DataStore {
 
   /** How much of the limit the user's data takes. */
   async usage(user: string): Promise<{ used: number; limit: number }> {
-    return { used: await this.#said<number>(user, 'usage'), limit: this.limitBytes };
+    return { used: await this.#said<number>(user, 'usage'), limit: this.#files.limitBytes };
   }
 
   async get(user: string, widget: string): Promise<StoredData | null> {
@@ -449,58 +393,6 @@ export class DataStore {
     for (const item of data.widgets) named(item.widget);
     return this.#said(user, 'import', { data, keepSince });
   }
-
-  /**
-   * The pass over every account's file, also of accounts nobody writes to any more: deletes the earlier
-   * contents and the proposed ones that are older than they are kept. Returns how many went, and the
-   * accounts whose file holds a copy of a shown note: only the rights say which of them may stay
-   * (entry-shares.ts).
-   */
-  async sweep(): Promise<{ gone: number; showing: string[] }> {
-    return JSON.parse(await this.#tiles.sweep(this.#now())) as { gone: number; showing: string[] };
-  }
-
-  /**
-   * A deleted account's file is closed and deleted. A later call for it would make a new, empty file while
-   * the account stands; the deletion removes the account's folder after this, and forgets it again at its
-   * last step.
-   */
-  async forgetAccount(user: string): Promise<void> {
-    await this.#ask(user, 'forget');
-  }
-
-  /**
-   * For a deleted account: other accounts' data that names `person` as its last writer, or among its
-   * earlier contents, names nobody instead; the data and its versions stay. What an assistant proposed
-   * for a tile of `person` goes: it is kept under the tile's address, which has the handle. `owners` first
-   * (those whose tiles the person could write, found before the person's rows went), then, with
-   * `everywhere`, every other account's file that exists (a share that ended earlier left the name where
-   * the person wrote then). A file it changed is scrubbed, so that its bytes hold the name no more; `held` are those another
-   * process held back, which the deletion scrubs again. A file it cannot read makes all of it fail, to be
-   * tried again.
-   */
-  async forgetWriter(person: { id: string; handle: string }, owners: readonly string[], everywhere: boolean): Promise<{ changed: number; held: string[]; large: LargeFile[] }> {
-    return JSON.parse(await this.#tiles.forgetPerson({ ...person, id: known(person.id) }, owners.map(known), everywhere, this.#now())) as { changed: number; held: string[]; large: LargeFile[] };
-  }
-
-  /**
-   * The account's data file written anew without its freed space, and its log emptied. `busy` while another
-   * process holds it; `large` for one that is too large, of which only the log is emptied.
-   */
-  scrub(user: string): Promise<'done' | 'busy' | { large: number }> {
-    return this.#said(user, 'scrub');
-  }
-
-  /** Answers what was asked before, then closes every file. What is asked after that fails. */
-  close(): Promise<void> {
-    return this.#tiles.close();
-  }
-}
-
-/** An account's id, which it has to be: a handle in its place would find nothing and say nothing. */
-function known(user: string): string {
-  if (!isAccountId(user)) throw new Error(`invalid user id: ${JSON.stringify(user)}`);
-  return user;
 }
 
 /** A widget's name, which it has to be. */

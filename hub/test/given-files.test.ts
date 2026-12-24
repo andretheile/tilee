@@ -15,6 +15,7 @@ import { PictureLane } from '../src/picture-lane.ts';
 import { PICTURE_BOUNDS, sniffPicture } from '../src/picture-rules.ts';
 import type { ChatResponse, GivenFileRef } from '../src/shared/types.ts';
 import { widgetCsp } from '../src/widget-server.ts';
+import { aMessage, keptIn } from './chat-records.ts';
 import { boardFiles, idFor, PICTURE_PROGRAM, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -344,9 +345,7 @@ describe('chat files: shown, downloaded, never inline or framed', () => {
     const givenBroken = await giveFile(world, 'alice', broken, { name: 'broken.png' });
     expect(givenBroken.body).toMatchObject({ picture: false, notPicture: expect.stringContaining('could not be read') });
 
-    world.hub.context
-      .server!.db.prepare('INSERT INTO chat_messages (id, user_id, conversation, role, text, at, run) VALUES (?, ?, ?, ?, ?, ?, NULL)')
-      .run('msg1', idFor('alice'), 'assistant', 'agent', `Here: ${givenPic.body.ref}, ${givenGpx.body.ref}, ${givenFake.body.ref}`, new Date().toISOString());
+    await keptIn(world).keep(idFor('alice'), null, [aMessage(`Here: ${givenPic.body.ref}, ${givenGpx.body.ref}, ${givenFake.body.ref}`, { id: 'msg1' })]);
     const msg = (await world.api<ChatResponse>('GET', '/api/chat?conversation=assistant', { as: 'alice' })).body.messages.find((m) => m.id === 'msg1')!;
     const [picRef, gpxRef, fakeRef] = msg.files as GivenFileRef[];
     expect(picRef).toMatchObject({ picture: true, url: expect.stringMatching(new RegExp(`^${WIDGETS}/f/`)) });
@@ -526,9 +525,7 @@ describe('limits and the 30 days', () => {
     expect((await world.api('DELETE', `/api/files/${f1.body.id}`, { as: 'alice' })).status).toBe(200);
     expect((await giveFile(world, 'alice', Buffer.alloc(600, 67), { name: 'three.txt' })).status).toBe(201);
 
-    world.hub.context
-      .server!.db.prepare('INSERT INTO chat_messages (id, user_id, conversation, role, text, at, run) VALUES (?, ?, ?, ?, ?, ?, NULL)')
-      .run('msg-exp', idFor('alice'), 'assistant', 'agent', `Download: ${f2.body.ref}`, new Date(clock).toISOString());
+    await keptIn(world).keep(idFor('alice'), null, [aMessage(`Download: ${f2.body.ref}`, { id: 'msg-exp', at: new Date(clock).toISOString() })]);
     const before = (await world.api<ChatResponse>('GET', '/api/chat?conversation=assistant', { as: 'alice' })).body.messages.find((m) => m.id === 'msg-exp')!.files![0]!;
     expect(before.expired).toBeUndefined();
     expect((await fetchWidget(world, before.url!)).status).toBe(200);

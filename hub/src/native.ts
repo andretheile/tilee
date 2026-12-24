@@ -4,18 +4,26 @@
 
 import { createRequire } from 'node:module';
 
-/** What the tiles hold (crates/storage). Questions, options and what is said are JSON; store.ts has their types. */
-export interface NativeTiles {
-  /** `now` in milliseconds; `contents`: those of a tile that the question brings or the answer holds. */
-  ask(account: string, stands: boolean, now: number, question: string, contents?: string): Promise<{ said: string; contents?: string }>;
-  sweep(now: number): Promise<string>;
-  forgetPerson(person: { id: string; handle: string }, accounts: string[], everywhere: boolean, now: number): Promise<string>;
-  close(): Promise<void>;
+/** What every account has (crates/storage). Questions, options and what is said are JSON; store.ts and chat-store.ts have their types. */
+export interface NativeStore {
+  /**
+   * Each question has a number, with which its answer comes. A closed store throws. `now` in
+   * milliseconds; `contents`: those of a tile that the question brings.
+   */
+  ask(number: number, account: string, stands: boolean, now: number, question: string, contents?: string): void;
+  sweep(number: number, now: number): void;
+  underway(number: number, now: number): void;
+  forgetPerson(number: number, person: { id: string; handle: string }, accounts: string[], everywhere: boolean, now: number): void;
+  close(number: number): void;
 }
+
+/** An answer of the store: an error, or what is said with the contents of a tile that it holds. The calls come in the order of the answers. */
+export type Answered = (number: number, error: string | null, said: string | null, contents: string | null) => void;
 
 /** Everything the addon offers, part by part. */
 export interface Native {
-  Tiles: new (dataDir: string, options: string) => NativeTiles;
+  /** Until it is closed, a store keeps the process from ending. */
+  Store: new (dataDir: string, options: string, answered: Answered) => NativeStore;
   Views: new (dataDir: string) => NativeViews;
   /** What a view takes on the disk with its record, before it is written. */
   viewSize(head: ViewHead, files: readonly { path: string; bytes: number }[]): number;

@@ -18,6 +18,7 @@ import { boardCameToHub } from '../src/hub-board.ts';
 import { LABEL_VALUES } from '../src/metrics.ts';
 import { Sealer } from '../src/secrets.ts';
 import type { ChatResponse } from '../src/shared/types.ts';
+import { aMessage, keptIn } from './chat-records.ts';
 import { boardFiles, idFor, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
@@ -54,12 +55,9 @@ function pictureIn(html: string, key: string): string | null {
   return match ? ((JSON.parse(match[1]!) as Record<string, string>)[key] ?? null) : null;
 }
 
-let messages = 0;
 /** A chat message of the assistant that names `ref`, and the address the chat gives it to alice now. */
 async function chatAddress(ref: string): Promise<string> {
-  server()
-    .db.prepare('INSERT INTO chat_messages (id, user_id, conversation, role, text, at, run) VALUES (?, ?, ?, ?, ?, ?, NULL)')
-    .run(`msg-given-${++messages}`, idFor('alice'), 'assistant', 'agent', `Here: ${ref}`, new Date().toISOString());
+  await keptIn(world!).keep(idFor('alice'), null, [aMessage(`Here: ${ref}`)]);
   const chat = await world!.api<ChatResponse>('GET', '/api/chat?conversation=assistant', { as: 'alice' });
   const file = chat.body.messages.flatMap((m) => m.files ?? []).find((f) => `file:${f.id}` === ref);
   expect(file?.url).toBeTruthy();

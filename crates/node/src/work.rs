@@ -31,24 +31,13 @@ pub fn off_the_loop<T: ToNapiValue + TypeName + Send + 'static>(work: impl FnOnc
 /// For work that computes for longer: on a thread that begins and ends with it, so that nothing else has to
 /// wait for one of Node's. How many run at once is for the caller to bound.
 pub fn on_a_thread<T: ToNapiValue + Send + 'static>(env: &Env, work: impl FnOnce() -> anyhow::Result<T> + Send + 'static) -> Result<Object<'_>> {
-    let mut begun = Ok(());
-    let promise = promise(env, |done| {
-        let work = move || done(catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|_| Err(anyhow::anyhow!("the work panicked"))));
-        begun = thread::Builder::new().name("tilee-work".to_owned()).spawn(work).map(|_| ());
-    })?;
-    begun?;
-    Ok(promise)
-}
-
-type Done<T, E> = Box<dyn FnOnce(std::result::Result<T, E>) + Send>;
-
-/// For work that has its own threads: the promise of what `start` gives to its argument, from whatever thread.
-pub fn promise<T: ToNapiValue + Send + 'static, E: Display + 'static>(env: &Env, start: impl FnOnce(Done<T, E>)) -> Result<Object<'_>> {
     let (deferred, promise) = env.create_deferred()?;
-    start(Box::new(move |answer| match answer {
-        Ok(answer) => deferred.resolve(move |_| Ok(answer)),
-        Err(error) => deferred.reject(failed(&error)),
-    }));
+    thread::Builder::new().name("tilee-work".to_owned()).spawn(move || {
+        match catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|_| Err(anyhow::anyhow!("the work panicked"))) {
+            Ok(answer) => deferred.resolve(move |_| Ok(answer)),
+            Err(error) => deferred.reject(failed(&error)),
+        }
+    })?;
     Ok(promise)
 }
 

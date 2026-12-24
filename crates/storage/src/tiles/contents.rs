@@ -9,9 +9,9 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::value::RawValue;
 
 use super::earlier::RunChanges;
-use super::json::Json;
-use super::question::{Account, Answer, said};
 use crate::error::Result;
+use crate::json::Json;
+use crate::question::{Account, Answer, said};
 use crate::time::Time;
 
 /// What a row counts toward an account's limit besides its contents: its name, its times, itself.
@@ -28,7 +28,7 @@ pub(super) fn row_bytes(json: &str) -> i64 {
 /// What kind of writer changed a tile's contents.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub(super) enum Kind {
+pub enum Kind {
     Person,
     Assistant,
     Routine,
@@ -74,7 +74,7 @@ impl FromSql for Kind {
 /// Who wrote: `by` is a person's id, `None` for nobody or for somebody the tile may not name. `other`: a
 /// person other than the owner, or what acts for them.
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub(super) struct Writer {
+pub struct Writer {
     pub kind: Kind,
     pub by: Option<String>,
     pub other: bool,
@@ -83,7 +83,7 @@ pub(super) struct Writer {
 /// Contents to be written.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct NewContents {
+pub struct NewContents {
     pub tile: String,
     pub kind: Kind,
     /// The person who writes, or whose assistant or app does. Never stored from here.
@@ -109,7 +109,7 @@ fn given<'de, D: Deserializer<'de>>(value: D) -> std::result::Result<Option<Opti
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Version {
+pub struct Version {
     pub updated_at: Time,
     pub by: Option<String>,
 }
@@ -141,7 +141,7 @@ enum Written {
 }
 
 /// A tile's row without its contents.
-pub(super) struct Present {
+pub struct Present {
     pub updated_at: Time,
     pub size: i64,
     pub writer: Writer,

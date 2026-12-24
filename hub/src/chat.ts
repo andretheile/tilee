@@ -3,32 +3,37 @@
 // mode has the board's conversation and a tile chat per tile the person opened one for
 // (tile-chats.ts), each with its own messages and agent session. Each message starts one run of the
 // active agent in the workspace. Routines start assistant runs of their own, without a message of
-// the user, in the tile chat of their tile when it has one. Messages and runs are kept in
-// hub.sqlite, keyed by user; what a running run has said and done so far is kept in memory, for a
-// page that opens or reloads in the middle of it.
+// the user, in the tile chat of their tile when it has one.
+//
+// Messages and runs are in the account's file (chat-store.ts). The runs that wait or go, with what they
+// said and did so far, are in memory too (chat-runs.ts), so that every check on them is made at once.
+// What a page sees of the chat is in the store first, but for what a run says while it goes. The store
+// answers in the order it is asked, so the events of an account come in that order, and a page that reads
+// a conversation misses none that came before its answer.
 //
 // One run at a time per mode: per user at most one builder run and at most one assistant run (of
 // any of its conversations, routine runs included) go at a time, and an assistant run can go while a
 // builder run is going. A further run waits in its mode's one queue, at most 5 per mode, and the
 // oldest starts when the one before it ends. A run that the runner has not reported on for 5
-// minutes is marked failed by the hub. Every lookup is keyed by the user the request acts for, so
-// another user's run behaves exactly like one that does not exist.
+// minutes is marked failed by the hub. A run is kept as running before it goes to the runner, so that
+// a hub that stops in between never sends it twice. Every lookup is keyed by the user the request acts
+// for, so another user's run behaves exactly like one that does not exist.
 //
 // Every run, builder runs too, gets a run token (`br_…`) in its trigger, for the
 // agent's commands in place of the workspace token; auth.ts decides what it may do by
-// the kind of run. Only its SHA-256 is stored, and it works only while its run is running: the
-// lookup joins the run and checks its status, and the row is deleted when the run ends.
+// the kind of run. Only its SHA-256 is kept, with the run, and it works only while its run is running.
 
 import { RUN_TOKEN_PATTERN, RUN_TOKEN_PREFIX } from '@tilee/rules/agent-words';
 import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { oneLine } from '@tilee/rules/text';
 import { CHANGE_NAME_MAX } from '@tilee/rules/data-changes';
 import { randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
-import { chatContext, CONTEXT_LIMITS, newsSince, routineContext, saysNothing, settledAsks, type PhoneChat, type SettledAsk } from './chat-context.ts';
+import { chatContext, chatHistory, CONTEXT_LIMITS, routineContext, routineHistory, saysNothing, settledAsks, type ChatHistory, type PhoneChat, type RoutineHistory, type SettledAsk } from './chat-context.ts';
+import { RunsUnderway, type Underway } from './chat-runs.ts';
+import type { AnswerParts, ChatStore, StoredRun, TakenBefore } from './chat-store.ts';
 import { choicesFor, INTERNET_DEFAULTS, isModelName, MODEL_DEFAULTS, type ModelSettings } from './models.ts';
 import { repeat, type Repeated } from './repeat.ts';
-import { cannotSentence, plain, reported, say, sentences, storedSaid, type HubCode, type Sentence } from './said.ts';
+import { cannotSentence, plain, reported, say, sentences, type HubCode, type Sentence } from './said.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import {
   AGENT_LABELS,
@@ -60,6 +65,7 @@ import {
   type ChatEvent,
   type ChatAttachment,
   type ChatMessage,
+  type ChatNotice,
   type ChatResponse,
   type ChatRun,
   type Conversation,
@@ -82,7 +88,6 @@ import type { RunNotes, TriggerHub, TriggerRecord } from './triggers.ts';
 
 export const CHAT_TEXT_MAX = 8000;
 export const QUEUE_MAX = 5;
-export const MESSAGES_KEPT = 500;
 export const MESSAGES_SHOWN = 100;
 export const RUN_STALE_MS = 5 * 60_000;
 export const ACTIVITY_MAX = 120;
@@ -94,7 +99,7 @@ export const REVERTED_PATH_MAX = 300;
 /** Folder names in an `end` event's `widgets` and `offers`. */
 export const RUN_FOLDERS_MAX = 50;
 /** Tiles an answer shows a copy's next step for, and tiles it shows the hint for. */
-const ANSWER_TILES_MAX = 3;
+export const ANSWER_TILES_MAX = 3;
 /** Tiles one run may propose new contents for, each with its card under the answer: beyond it nothing is proposed, so that no card is missing there. */
 export const PROPOSALS_PER_RUN = 10;
 /** How often the hub looks for runs it has not heard about. */
@@ -181,113 +186,6 @@ function runError(kind: RunErrorKind, sentence: Sentence): RunError {
   return { kind, message: sentence.text, messageSaid: sentence.said };
 }
 
-interface RunRow {
-  id: string;
-  user_id: string;
-  status: RunStatus;
-  agent: string;
-  message_id: string;
-  conversation: string;
-  /** The agent's session to resume (`cv_…`). */
-  session: string;
-  origin: string;
-  prompt: string | null;
-  routine_id: string | null;
-  routine_title: string | null;
-  quiet: number;
-  suggestion: string | null;
-  /** The builder's offer cards, as stored: JSON. */
-  offers: string | null;
-  model: string | null;
-  effort: string | null;
-  raw: number;
-  new_conversation: number;
-  /** The person who sent its message while acting for a page account; null for the account's own. */
-  sent_by: string | null;
-  /** When the message or the routine that asked for the run was accepted. */
-  created_at: string;
-  started_at: string | null;
-  ended_at: string | null;
-  heard: number;
-  error_kind: string | null;
-  error_message: string | null;
-  error_said: string | null;
-  internet: string | null;
-  internet_given: string | null;
-  internet_note: string | null;
-  internet_note_said: string | null;
-}
-
-interface MessageRow {
-  id: string;
-  conversation: string;
-  role: ChatMessage['role'];
-  text: string;
-  at: string;
-  run: string | null;
-  notice: string | null;
-  routine_id: string | null;
-  routine_title: string | null;
-  suggestion: string | null;
-  model: string | null;
-  attachments: string | null;
-  suggestions: string | null;
-  said: string | null;
-  offers: string | null;
-  channel: string | null;
-  app: string | null;
-}
-
-const MESSAGE_COLUMNS = 'id, conversation, role, text, at, run, notice, routine_id, routine_title, suggestion, model, attachments, suggestions, said, offers, channel, app';
-
-/** What a message keeps of the codes of its text and its suggestions, as stored. */
-export function saidsOf(raw: string | null): { text?: Said; suggestions?: Said[] } {
-  if (!raw) return {};
-  try {
-    const parsed = JSON.parse(raw) as { text?: unknown; suggestions?: unknown };
-    const text = saidOf(parsed.text);
-    const suggestions = Array.isArray(parsed.suggestions) ? parsed.suggestions.map((s) => saidOf(s)) : [];
-    return { ...(text ? { text } : {}), ...(suggestions.length > 0 && suggestions.every(Boolean) ? { suggestions: suggestions as Said[] } : {}) };
-  } catch {
-    return {};
-  }
-}
-
-/** What a notice offers to put into the input, as stored. */
-export function suggestionsOf(raw: string | null): string[] | undefined {
-  if (!raw) return undefined;
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return undefined;
-    const texts = parsed.filter((t): t is string => typeof t === 'string' && t.length > 0 && t.length <= SUGGESTION_TEXT_MAX).slice(0, SUGGESTIONS_MAX);
-    return texts.length > 0 ? texts : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** What a message keeps of its files, as stored. */
-export function attachmentsOf(raw: string | null): ChatAttachment[] | undefined {
-  if (!raw) return undefined;
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return undefined;
-    const out = parsed.filter(
-      (a): a is ChatAttachment => !!a && typeof a === 'object' && typeof a.id === 'string' && typeof a.name === 'string' && typeof a.size === 'number' && typeof a.type === 'string',
-    );
-    return out.length > 0 ? out.map((a) => ({ id: a.id, name: a.name, size: a.size, type: a.type, ...(typeof a.preview === 'string' ? { preview: a.preview } : {}) })) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-interface Live {
-  text: string;
-  activity: string[];
-  /** The code of each activity line, or null. */
-  activitySaid: (Said | null)[];
-}
-
 /** A routine run to start. */
 interface RoutineStart {
   id: string;
@@ -318,16 +216,20 @@ export interface EndedRun {
   failure: string | null;
   /** The channel the message this run answers came through, or null (typed on the board, or a routine). */
   via: ChannelName | null;
+  /** When it went to the runner; null when it never did. */
+  startedAt: string | null;
 }
 
 interface ChatHubOptions {
-  db: DatabaseSync;
+  store: ChatStore;
   triggers: TriggerHub;
   /** The model and thinking level per kind of run. */
   models: ModelSettings;
   publish(user: string, event: ChatEvent): void;
   /** A run ended (routines record how theirs went). */
   onRunEnded?(user: string, run: EndedRun): void;
+  /** A run began to wait or to go, or ended. */
+  onUnderway?(): void;
   /** A command changed the model settings: the `models` event. */
   onSettings?(user: string): void;
   /** Whether the user's widget is in this server's gallery now (an entry of theirs that no administrator removed). */
@@ -396,30 +298,6 @@ interface ChatHubOptions {
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 const newId = (prefix: string): string => `${prefix}_${randomBytes(12).toString('base64url')}`;
 const cut = (text: string, max: number): string => (text.length > max ? text.slice(0, max) : text);
-const conversationOf = (value: string): Conversation => (isConversation(value) ? value : 'builder');
-const routineOf = (id: string | null, title: string | null): RoutineRef | undefined => (id ? { id, title: title ?? '' } : undefined);
-
-/**
- * What stands under an agent's answer besides its text, as `chat_messages.offers` keeps it (and
- * `chat_runs.offers` while the run goes): the offer cards, the tiles the run prepared a copy for
- * others of, the tiles in the gallery it changed, those whose contents it changed, the changes of
- * tiles it proposed, and the next steps it suggests. Stored as the
- * list of cards alone where there is nothing else (as every answer until the others were added),
- * else as an object of them.
- */
-export interface AnswerParts {
-  offers?: OfferCard[];
-  prepared?: string[];
-  changedOffered?: string[];
-  /** The tiles whose instructions for the assistant the run changed. */
-  playbooks?: string[];
-  /** The tiles whose contents the run changed, and what: never in an archive (withoutContents). */
-  contents?: RunContents[];
-  /** The changes of tiles the run proposed, by the proposal's id (store.ts): never in an archive either. */
-  proposed?: RunProposed[];
-  next?: string[];
-}
-
 /** At most this many next steps under an answer, each one line of at most NEXT_STEP_MAX characters. */
 export const NEXT_STEPS_MAX = 3;
 const NEXT_STEP_MAX = 80;
@@ -432,190 +310,45 @@ export function nextStepProblem(text: string): string | null {
   return null;
 }
 
-/** An answer's parts, as stored; only well-formed ones. */
-export function answerPartsOf(raw: string | null): AnswerParts {
-  if (!raw) return {};
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (Array.isArray(parsed)) {
-      const offers = cardsOf(parsed);
-      return offers ? { offers } : {};
-    }
-    if (!parsed || typeof parsed !== 'object') return {};
-    const { offers, prepared, changedOffered, playbooks, contents, proposed, next } = parsed as Record<string, unknown>;
-    const cards = cardsOf(offers);
-    const copies = widgetsOf(prepared);
-    const changed = widgetsOf(changedOffered);
-    const instructions = widgetsOf(playbooks);
-    const written = contentsOf(contents);
-    const waiting = proposedOf(proposed);
-    const steps = Array.isArray(next) ? next.filter((t): t is string => typeof t === 'string' && nextStepProblem(t) === null).slice(0, NEXT_STEPS_MAX) : [];
-    return {
-      ...(cards ? { offers: cards } : {}),
-      ...(copies ? { prepared: copies } : {}),
-      ...(changed ? { changedOffered: changed } : {}),
-      ...(instructions ? { playbooks: instructions } : {}),
-      ...(written ? { contents: written } : {}),
-      ...(waiting ? { proposed: waiting } : {}),
-      ...(steps.length ? { next: steps } : {}),
-    };
-  } catch {
-    return {};
-  }
-}
-
-/** An answer's parts as `chat_messages.offers` keeps them; null for none. */
-export function answerPartsJson(parts: AnswerParts): string | null {
-  const offers = parts.offers?.slice(0, LIBRARY_LIMITS.offerCards) ?? [];
-  const prepared = parts.prepared?.slice(0, ANSWER_TILES_MAX) ?? [];
-  const changedOffered = parts.changedOffered?.slice(0, ANSWER_TILES_MAX) ?? [];
-  const playbooks = parts.playbooks?.slice(0, ANSWER_TILES_MAX) ?? [];
-  const contents = contentsOf(parts.contents) ?? [];
-  const proposed = proposedOf(parts.proposed) ?? [];
-  const next = parts.next?.slice(0, NEXT_STEPS_MAX) ?? [];
-  if (prepared.length === 0 && changedOffered.length === 0 && playbooks.length === 0 && contents.length === 0 && proposed.length === 0 && next.length === 0) return offers.length > 0 ? JSON.stringify(offers) : null;
-  return JSON.stringify({
-    ...(offers.length ? { offers } : {}),
-    ...(prepared.length ? { prepared } : {}),
-    ...(changedOffered.length ? { changedOffered } : {}),
-    ...(playbooks.length ? { playbooks } : {}),
-    ...(contents.length ? { contents } : {}),
-    ...(proposed.length ? { proposed } : {}),
-    ...(next.length ? { next } : {}),
-  });
-}
-
-/** An answer's parts as an archive has them: without what its run changed in tiles or proposed for them, which is not in one either. */
-export function withoutContents(raw: string | null): string | null {
-  const { contents: _, proposed: __, ...parts } = answerPartsOf(raw);
-  return answerPartsJson(parts);
-}
-
 /** Under an answer stand at most this many names of one kind of change, of at most this many lists. */
 const ANSWER_NAMES_MAX = 3;
 const ANSWER_LISTS_MAX = 3;
 const CHANGE_KINDS = ['added', 'removed', 'ticked', 'unticked', 'changed'] as const;
 
-const isTile = (tile: unknown): tile is string => typeof tile === 'string' && (WIDGET_NAME_PATTERN.test(tile) || WIDGET_REF_PATTERN.test(tile));
-
-/** The proposals of a run, only well-formed ones and within the limit. */
-function proposedOf(value: unknown): RunProposed[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const made = (value as unknown[]).flatMap((one): RunProposed[] => {
-    const { id, tile } = (one ?? {}) as { id?: unknown; tile?: unknown };
-    return Number.isSafeInteger(id) && isTile(tile) ? [{ id: id as number, tile }] : [];
-  });
-  return made.length > 0 ? made.slice(0, PROPOSALS_PER_RUN) : undefined;
-}
-
-/** The tiles whose contents a run changed, only well-formed ones and within the limits. */
-function contentsOf(value: unknown): RunContents[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const tiles = (value as unknown[]).flatMap((one): RunContents[] => {
-    const { tile, changes } = (one ?? {}) as { tile?: unknown; changes?: unknown };
-    if (!isTile(tile)) return [];
-    return [{ tile, changes: changesOf(changes) }];
-  });
-  return tiles.length > 0 ? tiles.slice(0, ANSWER_TILES_MAX) : undefined;
-}
-
-function changesOf(value: unknown): DataChanges | null {
-  const { lists, other } = (value ?? {}) as { lists?: unknown; other?: unknown };
-  if (!Array.isArray(lists)) return null;
-  const kept = (lists as unknown[]).flatMap((one): ListChanges[] => {
-    const raw = (one ?? {}) as Record<string, unknown>;
-    if (typeof raw.list !== 'string') return [];
-    const list: ListChanges = { list: raw.list.slice(0, CHANGE_NAME_MAX) };
+/** What a run changed in a tile, as its answer says it: a few names of each kind of change, of a few lists. */
+function shortened({ lists, other }: DataChanges): DataChanges {
+  const kept = lists.slice(0, ANSWER_LISTS_MAX).map((list): ListChanges => {
+    const short: ListChanges = { list: list.list.slice(0, CHANGE_NAME_MAX) };
     for (const kind of CHANGE_KINDS) {
-      const { count, names } = (raw[kind] ?? {}) as { count?: unknown; names?: unknown };
-      if (!Number.isSafeInteger(count) || (count as number) < 1 || !Array.isArray(names)) continue;
-      const texts = names.filter((n): n is string => typeof n === 'string' && n !== '' && [...n].length <= CHANGE_NAME_MAX && !CONTROL_OR_BIDI.test(n));
-      list[kind] = { count: count as number, names: texts.slice(0, ANSWER_NAMES_MAX) };
+      const change = list[kind];
+      if (change) short[kind] = { count: change.count, names: change.names.slice(0, ANSWER_NAMES_MAX) };
     }
-    return [list];
+    return short;
   });
-  return { lists: kept.slice(0, ANSWER_LISTS_MAX), other: other === true || kept.length > ANSWER_LISTS_MAX };
+  return { lists: kept, other: other || lists.length > ANSWER_LISTS_MAX };
 }
 
-function widgetsOf(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const names = value.filter((w): w is string => typeof w === 'string' && WIDGET_NAME_PATTERN.test(w)).slice(0, ANSWER_TILES_MAX);
-  return names.length > 0 ? names : undefined;
+/** The parts that have something in them. */
+function filled(parts: AnswerParts): AnswerParts {
+  return Object.fromEntries(Object.entries(parts).filter(([, part]) => (Array.isArray(part) ? part.length > 0 : part)));
 }
 
-function cardsOf(parsed: unknown): OfferCard[] | undefined {
-  if (!Array.isArray(parsed)) return undefined;
-  const cards = parsed
-    .filter((o): o is OfferCard => !!o && typeof o === 'object' && isLibraryId((o as OfferCard).entry) && typeof (o as OfferCard).sentence === 'string')
-    .slice(0, LIBRARY_LIMITS.offerCards)
-    .map((o) => ({ entry: o.entry, sentence: o.sentence.slice(0, LIBRARY_LIMITS.offerSentence) }));
-  return cards.length > 0 ? cards : undefined;
+/** What the page sees of a run. */
+export function shownRun({ id, conversation, origin, status, agent, startedAt, endedAt, error, routine, internet }: StoredRun): ChatRun {
+  return { id, conversation, origin, status, agent, startedAt, endedAt, error, ...(routine ? { routine } : {}), ...(internet ? { internet } : {}) };
 }
 
-export function suggestionOf(raw: string | null): { request: string } | undefined {
-  if (!raw) return undefined;
-  try {
-    const parsed = JSON.parse(raw) as { request?: unknown };
-    return typeof parsed.request === 'string' ? { request: parsed.request } : undefined;
-  } catch {
-    return undefined;
-  }
+/** The answer to a message whose key was used before: as the first one got it. */
+function answeredBefore({ message, run, answer }: TakenBefore): PostMessageResponse | ChatCommandResponse {
+  if (message.run === null) return { message, notice: answer ?? message, run: null };
+  // Its run went with the oldest ones of the conversation.
+  const over: ChatRun = { id: message.run, conversation: message.conversation, origin: 'chat', status: 'done', agent: 'claude', startedAt: null, endedAt: null, error: null };
+  return { message, run: run ? shownRun(run) : over };
 }
 
-/** The agent a run row names: one of the agents or one that left (the hub writes no other id). */
-function runAgent(value: string): RunAgentName {
-  return isAgentName(value) || isGoneAgentName(value) ? value : 'claude';
-}
-
-function toRun(row: RunRow): ChatRun {
-  const run: ChatRun = {
-    id: row.id,
-    conversation: conversationOf(row.conversation),
-    origin: row.origin === 'routine' ? 'routine' : 'chat',
-    status: row.status,
-    agent: runAgent(row.agent),
-    startedAt: row.started_at,
-    endedAt: row.ended_at,
-    error: row.error_kind ? { kind: row.error_kind as RunErrorKind, message: row.error_message ?? '' } : null,
-  };
-  const errorSaid = storedSaid(row.error_said);
-  if (run.error && errorSaid) run.error.messageSaid = errorSaid;
-  const routine = routineOf(row.routine_id, row.routine_title);
-  if (routine) run.routine = routine;
-  if (isInternetLevel(row.internet)) {
-    run.internet = { asked: row.internet, given: isInternetLevel(row.internet_given) ? row.internet_given : null, note: row.internet_note };
-    const noteSaid = storedSaid(row.internet_note_said);
-    if (noteSaid) run.internet.noteSaid = noteSaid;
-  }
-  return run;
-}
-
-function toMessage(row: MessageRow): ChatMessage {
-  const message: ChatMessage = {
-    id: row.id,
-    conversation: conversationOf(row.conversation),
-    role: row.role,
-    text: row.text,
-    at: row.at,
-    run: row.run,
-  };
-  if (row.notice) message.notice = row.notice as NonNullable<ChatMessage['notice']>;
-  const routine = routineOf(row.routine_id, row.routine_title);
-  if (routine) message.routine = routine;
-  const suggestion = suggestionOf(row.suggestion);
-  if (suggestion) message.suggestion = suggestion;
-  if (row.role === 'agent') Object.assign(message, answerPartsOf(row.offers));
-  if (row.model) message.model = row.model;
-  const attachments = attachmentsOf(row.attachments);
-  if (attachments) message.attachments = attachments;
-  const suggestions = row.role === 'notice' ? suggestionsOf(row.suggestions) : undefined;
-  if (suggestions) message.suggestions = suggestions;
-  const said = saidsOf(row.said);
-  if (said.text) message.textSaid = said.text;
-  if (isChannelName(row.channel)) message.channel = row.channel;
-  if (row.role === 'user' && row.app) message.app = row.app;
-  if (suggestions && said.suggestions?.length === suggestions.length) message.suggestionsSaid = said.suggestions;
-  return message;
+/** The kind of run a run token and the rights of an app go by: only a chat run of the builder's conversation is the builder's, anything else has the assistant's rights, the smaller ones. */
+function kindOf({ id, conversation, origin, routine }: StoredRun): { id: string; mode: ChatMode; origin: RunOrigin; routine: string | null } {
+  return { id, mode: conversation === 'builder' && origin === 'chat' ? 'builder' : 'assistant', origin, routine: routine?.id ?? null };
 }
 
 /** The longest reason the runner may give for a level it could not give. */
@@ -748,35 +481,40 @@ export interface RunProposer {
 }
 
 export class ChatHub {
-  readonly #db: DatabaseSync;
+  readonly #store: ChatStore;
   readonly #options: ChatHubOptions;
   readonly #now: () => number;
   readonly #log: (line: string) => void;
   readonly #staleMs: number;
-  readonly #live = new Map<string, Live>();
+  readonly #runs: RunsUnderway;
   /** Per run, the last batch of its events that took its place (turn()), until it is done. */
   readonly #batches = new Map<string, Promise<void>>();
+  /** Per account and mode, the last look for a run to start, until it is done (dispatch). */
+  readonly #looks = new Map<string, Promise<void>>();
   readonly #timers = new Set<NodeJS.Timeout>();
   readonly #rounds: Repeated;
 
   constructor(options: ChatHubOptions) {
-    this.#db = options.db;
+    this.#store = options.store;
     this.#options = options;
     this.#now = options.now ?? Date.now;
     this.#log = options.log ?? ((line) => console.log(line));
     this.#staleMs = options.staleMs ?? RUN_STALE_MS;
-    // Tokens of runs that ended while the hub was down.
-    this.#db.prepare("DELETE FROM run_tokens WHERE run_id NOT IN (SELECT id FROM chat_runs WHERE status = 'running')").run();
+    this.#runs = new RunsUnderway(() => options.onUnderway?.());
     this.#rounds = repeat({ name: 'chat.sweep', everyMs: options.sweepMs ?? SWEEP_MS, work: () => this.sweep(), log: this.#log });
   }
 
-  /**
-   * What memory holds of a deleted account's runs (their text so far). Its
-   * rows and run tokens go with the account.
-   */
+  /** Takes up the runs that waited or went when the hub stopped: their agents go on, and so do their tokens. Before anything asks of a run. */
+  async load(): Promise<void> {
+    for (const { account, runs } of await this.#store.underway()) {
+      for (const one of runs) this.#runs.add(account, one, { kept: true, sent: one.run.status === 'running', heard: true, lastHeard: this.#now() });
+    }
+  }
+
+  /** What memory holds of a deleted account's runs. The rest is in its file, which goes with the account. */
   forget(user: string): void {
+    this.#runs.forget(user);
     const prefix = `${user}\n`;
-    for (const key of [...this.#live.keys()]) if (key.startsWith(prefix)) this.#live.delete(key);
     for (const key of [...this.#batches.keys()]) if (key.startsWith(prefix)) this.#batches.delete(key);
   }
 
@@ -793,57 +531,47 @@ export class ChatHub {
   // --- reading -----------------------------------------------------------------------------
 
   /** `GET /api/chat`: the last 100 messages, the running run with what it said so far, and the queue. */
-  state(user: string, conversation: Conversation): ChatResponse {
-    const rows = this.#db
-      .prepare(`SELECT ${MESSAGE_COLUMNS} FROM chat_messages WHERE user_id = ? AND conversation = ? ORDER BY seq DESC LIMIT ?`)
-      .all(user, conversation, MESSAGES_SHOWN) as unknown as MessageRow[];
-    const running = this.#running(user, conversation);
-    const live = running ? this.#liveOf(user, running.id) : null;
+  async state(user: string, conversation: Conversation): Promise<ChatResponse> {
+    const messages = await this.#store.messages(user, conversation, MESSAGES_SHOWN);
+    // As they are now: what they said while the store was read is not told again.
+    const running = this.#runs.running(user, conversation);
     return {
       conversation,
-      messages: rows.reverse().map(toMessage),
-      run: running && live ? { ...toRun(running), text: live.text, activity: [...live.activity], activitySaid: [...live.activitySaid] } : null,
-      queued: this.queued(user, conversation),
-      queuedInMode: this.queuedInMode(user, conversationMode(conversation)),
+      messages,
+      run: running ? { ...shownRun(running.run), text: running.text, activity: [...running.activity], activitySaid: [...running.activitySaid] } : null,
+      ...this.#waiting(user, conversation),
     };
   }
 
-  /** Whether run `id` is one of the user's, of their assistant: in a chat, or a routine's. */
-  isAssistantRun(user: string, id: string): boolean {
-    const row = this.#run(user, id);
-    return row !== null && conversationMode(conversationOf(row.conversation)) === 'assistant';
+  /** The runs that wait for their turn: in a conversation, and in its mode's one queue. */
+  #waiting(user: string, conversation: Conversation): { queued: number; queuedInMode: number } {
+    const inMode = this.#runs.queuedInMode(user, conversationMode(conversation));
+    return { queued: inMode.filter(({ run }) => run.conversation === conversation).length, queuedInMode: inMode.length };
+  }
+
+  /** Whether run `id` is one of the user's, of their assistant: in a chat, or a routine's. It may have ended. */
+  async isAssistantRun(user: string, id: string): Promise<boolean> {
+    const run = await this.#find(user, id);
+    return run !== null && conversationMode(run.conversation) === 'assistant';
   }
 
   /**
-   * Whether run `id` answers what the user wrote themselves in the chat of their board: no tile's chat, no
-   * routine's run, no builder's, and no message that came through an app, whose answer goes to its vendor.
+   * Whether the running run `id` answers what the user wrote themselves in the chat of their board: no tile's
+   * chat, no routine's run, no builder's, and no message that came through an app, whose answer goes to its vendor.
    */
   isBoardChatRun(user: string, id: string): boolean {
-    const row = this.#run(user, id);
-    if (row === null || row.conversation !== 'assistant' || row.routine_id !== null) return false;
-    const message = this.#db.prepare('SELECT app FROM chat_messages WHERE id = ? AND user_id = ?').get(row.message_id, user) as { app: string | null } | undefined;
-    return message !== undefined && message.app === null;
-  }
-
-  /** Runs waiting for their turn in a conversation. */
-  queued(user: string, conversation: Conversation): number {
-    const row = this.#db
-      .prepare("SELECT COUNT(*) AS n FROM chat_runs WHERE user_id = ? AND conversation = ? AND status = 'queued'")
-      .get(user, conversation) as { n: number };
-    return row.n;
+    const one = this.#runs.get(user, id);
+    return one !== null && one.run.conversation === 'assistant' && one.message !== null && one.message.app === undefined;
   }
 
   /** Runs waiting in a mode's one queue, of all its conversations (the limit of QUEUE_MAX is on this). */
   queuedInMode(user: string, mode: ChatMode): number {
-    const row = this.#db
-      .prepare(`SELECT COUNT(*) AS n FROM chat_runs WHERE user_id = ? AND ${mode === 'builder' ? "conversation = 'builder'" : "conversation != 'builder'"} AND status = 'queued'`)
-      .get(user) as { n: number };
-    return row.n;
+    return this.#runs.queuedInMode(user, mode).length;
   }
 
   /** Whether a run of the conversation is running right now. */
   isRunning(user: string, conversation: Conversation): boolean {
-    return this.#running(user, conversation) !== null;
+    return this.#runs.running(user, conversation) !== null;
   }
 
   /**
@@ -851,57 +579,46 @@ export class ChatHub {
    * token is counted under, since that token is the runner's and names no run.
    */
   currentRun(user: string): string | null {
-    return (this.#runningInMode(user, 'builder') ?? this.#runningInMode(user, 'assistant'))?.id ?? null;
+    return (this.#runs.runningInMode(user, 'builder') ?? this.#runs.runningInMode(user, 'assistant'))?.run.id ?? null;
   }
 
-  /** Whether a routine run of the user is waiting or running (then the next one is skipped). */
-  routineActive(user: string): boolean {
-    return Boolean(this.#db.prepare("SELECT 1 FROM chat_runs WHERE user_id = ? AND origin = 'routine' AND status IN ('queued', 'running')").get(user));
+  /** Whether a routine's run of the user waits or goes (then the next one is skipped); with `routine`, one of that. */
+  routineActive(user: string, routine?: string): boolean {
+    return this.#runs.of(user).some(({ run }) => run.routine && (routine === undefined || run.routine.id === routine));
+  }
+
+  /** The routine whose run this is, while it goes. */
+  routineOf(user: string, id: string): RoutineRef | null {
+    return this.#runs.get(user, id)?.run.routine ?? null;
   }
 
   /** Whether any run of the user is going or waiting, in either conversation (no check then). */
   busy(user: string): boolean {
-    return Boolean(this.#db.prepare("SELECT 1 FROM chat_runs WHERE user_id = ? AND status IN ('queued', 'running')").get(user));
+    return this.#runs.of(user).length > 0;
   }
 
-  #run(user: string, id: string): RunRow | null {
+  /** What asked for the first run that waits: it needs the workspace. Null when none waits. */
+  firstWaiting(user: string): RunOrigin | null {
+    return this.#runs.of(user).find(({ run }) => run.status === 'queued')?.run.origin ?? null;
+  }
+
+  /** Every run that waits or goes, of every account; `only` of one. */
+  *underway(only?: string): Iterable<{ user: string; run: StoredRun }> {
+    for (const [user, runs] of only === undefined ? this.#runs.all() : [[only, this.#runs.of(only)] as const]) for (const { run } of runs) yield { user, run };
+  }
+
+  /** A run as it is kept, whether it is over or not. */
+  async #find(user: string, id: string): Promise<StoredRun | null> {
     if (!RUN_ID_PATTERN.test(id)) return null;
-    const row = this.#db.prepare('SELECT * FROM chat_runs WHERE id = ? AND user_id = ?').get(id, user) as RunRow | undefined;
-    return row ?? null;
-  }
-
-  #running(user: string, conversation: Conversation): RunRow | null {
-    const row = this.#db
-      .prepare("SELECT * FROM chat_runs WHERE user_id = ? AND conversation = ? AND status = 'running' ORDER BY seq LIMIT 1")
-      .get(user, conversation) as RunRow | undefined;
-    return row ?? null;
-  }
-
-  /** The run going in a mode, in any of its conversations. */
-  #runningInMode(user: string, mode: ChatMode): RunRow | null {
-    const row = this.#db
-      .prepare(`SELECT * FROM chat_runs WHERE user_id = ? AND ${mode === 'builder' ? "conversation = 'builder'" : "conversation != 'builder'"} AND status = 'running' ORDER BY seq LIMIT 1`)
-      .get(user) as RunRow | undefined;
-    return row ?? null;
+    return this.#runs.get(user, id)?.run ?? (await this.#store.runs(user, [id]))[0] ?? null;
   }
 
   /**
-   * The user's runs that are running now, each with its kind as a run token has it (runToken): only a
-   * chat run of the builder conversation is the builder's. What an app's call is held to (Rule R,
-   * mcp-rights.ts).
+   * The user's runs that are running now, each with its kind as a run token has it (runToken). What an
+   * app's call is held to (Rule R, mcp-rights.ts).
    */
   runningRuns(user: string): { id: string; mode: ChatMode; origin: RunOrigin; routine: string | null }[] {
-    const rows = this.#db.prepare("SELECT id, conversation, origin, routine_id FROM chat_runs WHERE user_id = ? AND status = 'running' ORDER BY seq").all(user) as {
-      id: string;
-      conversation: string;
-      origin: string;
-      routine_id: string | null;
-    }[];
-    return rows.map((row) => {
-      const origin: RunOrigin = row.origin === 'routine' ? 'routine' : 'chat';
-      const mode: ChatMode = row.conversation === 'builder' && origin === 'chat' ? 'builder' : 'assistant';
-      return { id: row.id, mode, origin, routine: origin === 'routine' ? row.routine_id : null };
-    });
+    return this.#runs.of(user).flatMap(({ run }) => (run.status === 'running' ? [kindOf(run)] : []));
   }
 
   /**
@@ -910,32 +627,23 @@ export class ChatHub {
    * was sent with, and once it ended its answer, the sentence of a failure that left none, and its build
    * suggestion. Null when there is no such run.
    */
-  runReport(user: string, id: string): { run: ChatRun; app: string | null; key: string | null; answer: string | null; failure: string | null; suggestion: string | null } | null {
-    const row = this.#run(user, id);
-    if (!row) return null;
-    const message = row.message_id
-      ? (this.#db.prepare('SELECT app, client_key FROM chat_messages WHERE id = ? AND user_id = ?').get(row.message_id, user) as { app: string | null; client_key: string | null } | undefined)
-      : undefined;
-    const answer = this.#db
-      .prepare("SELECT text, suggestion FROM chat_messages WHERE user_id = ? AND run = ? AND role = 'agent' ORDER BY seq DESC LIMIT 1")
-      .get(user, id) as { text: string; suggestion: string | null } | undefined;
-    const failure = this.#db
-      .prepare("SELECT text FROM chat_messages WHERE user_id = ? AND run = ? AND role = 'notice' AND notice IN ('failed', 'auth', 'cancelled', 'unavailable') ORDER BY seq DESC LIMIT 1")
-      .get(user, id) as { text: string } | undefined;
-    const suggestion = suggestionOf(answer?.suggestion ?? null) ?? suggestionOf(row.suggestion);
-    return { run: toRun(row), app: message?.app ?? null, key: message?.client_key ?? null, answer: answer?.text ?? null, failure: failure?.text ?? null, suggestion: suggestion?.request ?? null };
+  async runReport(user: string, id: string): Promise<{ run: ChatRun; app: string | null; key: string | null; answer: string | null; failure: string | null; suggestion: string | null } | null> {
+    const report = RUN_ID_PATTERN.test(id) ? await this.#store.report(user, id) : null;
+    if (!report) return null;
+    const { run, message, key, answer, failure } = report;
+    const suggestion = answer?.suggestion ?? run.under.suggestion;
+    return { run: shownRun(run), app: message?.app ?? null, key, answer: answer?.text ?? null, failure: failure?.text ?? null, suggestion: suggestion?.request ?? null };
   }
 
-  /** The conversation a run of the user belongs to, or null when there is no such run. */
+  /** The conversation of a run that waits or goes, or null when there is no such run. */
   runConversation(user: string, id: string): Conversation | null {
-    const row = this.#run(user, id);
-    return row && isConversation(row.conversation) ? row.conversation : null;
+    return this.#runs.get(user, id)?.run.conversation ?? null;
   }
 
-  /** The person a run is for: who sent its message while acting for a page account, else the account's own. Null when there is no such run. */
+  /** The person a run that waits or goes is for: who sent its message while acting for a page account, else the account's own. Null when there is no such run. */
   runPerson(user: string, id: string): string | null {
-    const row = this.#run(user, id);
-    return row ? (row.sent_by ?? user) : null;
+    const one = this.#runs.get(user, id);
+    return one ? (one.run.sentBy ?? user) : null;
   }
 
   /**
@@ -945,15 +653,10 @@ export class ChatHub {
    */
   builderSwitchedOff(person: string, accounts: readonly string[]): number {
     let ended = 0;
-    for (const account of [person, ...accounts.filter((a) => a !== person)]) {
-      const runsIn = (status: string) =>
-        (
-          this.#db
-            .prepare("SELECT id FROM chat_runs WHERE user_id = ? AND conversation = 'builder' AND origin = 'chat' AND status = ? AND COALESCE(sent_by, user_id) = ? ORDER BY seq")
-            .all(account, status, person) as { id: string }[]
-        ).map((r) => r.id);
-      // The waiting ones first, so that the end of the running one starts none of them.
-      for (const id of [...runsIn('queued'), ...runsIn('running')]) if (this.cancel(account, id).ok) ended += 1;
+    for (const account of new Set([person, ...accounts])) {
+      const theirs = this.#runs.of(account).filter(({ run }) => run.conversation === 'builder' && run.origin === 'chat' && (run.sentBy ?? account) === person);
+      for (const one of theirs) this.#unwaited(this.#stop(account, one));
+      ended += theirs.length;
     }
     return ended;
   }
@@ -963,275 +666,188 @@ export class ChatHub {
     return [...CONVERSATIONS, ...(this.#options.tileConversations?.(user) ?? [])];
   }
 
-  #liveOf(user: string, run: string): Live {
-    const key = `${user}\n${run}`;
-    let live = this.#live.get(key);
-    if (!live) {
-      live = { text: '', activity: [], activitySaid: [] };
-      this.#live.set(key, live);
-    }
-    return live;
-  }
-
-  /**
-   * The user and the run a run token belongs to, while that run is running, with the kind of run.
-   * Only a run of the builder conversation counts as the builder's; anything else has the
-   * assistant's rights, the smaller ones.
-   */
+  /** The user and the run a run token belongs to, while that run is running, with the kind of run. */
   runToken(token: string): { user: string; run: string; mode: ChatMode; origin: RunOrigin; routine: string | null } | null {
-    if (!RUN_TOKEN_PATTERN.test(token)) return null;
-    const row = this.#db
-      .prepare(
-        `SELECT t.user_id, t.run_id, r.conversation, r.origin, r.routine_id FROM run_tokens t
-         JOIN chat_runs r ON r.id = t.run_id AND r.user_id = t.user_id
-         WHERE t.hash = ? AND r.status = 'running'`,
-      )
-      .get(hashSecret(token)) as { user_id: string; run_id: string; conversation: string; origin: string; routine_id: string | null } | undefined;
-    if (!row) return null;
-    const origin: RunOrigin = row.origin === 'routine' ? 'routine' : 'chat';
-    const mode: ChatMode = row.conversation === 'builder' && origin === 'chat' ? 'builder' : 'assistant';
-    return { user: row.user_id, run: row.run_id, mode, origin, routine: origin === 'routine' ? row.routine_id : null };
+    const found = RUN_TOKEN_PATTERN.test(token) ? this.#runs.byToken(hashSecret(token)) : null;
+    if (!found) return null;
+    const { id, ...kind } = kindOf(found.one.run);
+    return { user: found.user, run: id, ...kind };
   }
 
   // --- writing -----------------------------------------------------------------------------
 
-  #addMessage(user: string, message: Omit<ChatMessage, 'id' | 'at'>, key: string | null = null): ChatMessage {
-    const stored: ChatMessage = { id: newId('msg'), at: this.#iso(), ...message };
-    this.#db
-      .prepare(
-        `INSERT INTO chat_messages (id, user_id, conversation, role, text, at, run, notice, routine_id, routine_title, suggestion, model, client_key, attachments, suggestions, said, offers, channel, app)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        stored.id,
-        user,
-        stored.conversation,
-        stored.role,
-        stored.text,
-        stored.at,
-        stored.run,
-        stored.notice ?? null,
-        stored.routine?.id ?? null,
-        stored.routine?.title ?? null,
-        stored.suggestion ? JSON.stringify(stored.suggestion) : null,
-        stored.model ?? null,
-        key,
-        stored.attachments?.length ? JSON.stringify(stored.attachments) : null,
-        // Only on a notice the hub makes.
-        stored.role === 'notice' && stored.suggestions?.length ? JSON.stringify(stored.suggestions.slice(0, SUGGESTIONS_MAX)) : null,
-        // The codes of the text and the suggestions, so that they read
-        // in the page's language after a switch too.
-        stored.textSaid || stored.suggestionsSaid
-          ? JSON.stringify({ ...(stored.textSaid ? { text: stored.textSaid } : {}), ...(stored.suggestionsSaid ? { suggestions: stored.suggestionsSaid.slice(0, SUGGESTIONS_MAX) } : {}) })
-          : null,
-        // Only on an agent's answer.
-        stored.role === 'agent' ? answerPartsJson(stored) : null,
-        // Where a person's message came from, or which channel a notice is about.
-        stored.channel ?? null,
-        // The app a person's message came through (apps with access).
-        stored.role === 'user' ? (stored.app ?? null) : null,
-      );
-    // The last 500 messages per user and conversation; runs that are over go with them.
-    this.#db
-      .prepare(
-        `DELETE FROM chat_messages WHERE user_id = ? AND conversation = ? AND seq <= (
-           SELECT seq FROM chat_messages WHERE user_id = ? AND conversation = ? ORDER BY seq DESC LIMIT 1 OFFSET ?)`,
-      )
-      .run(user, stored.conversation, user, stored.conversation, MESSAGES_KEPT);
-    this.#db
-      .prepare(
-        `DELETE FROM chat_runs WHERE user_id = ? AND conversation = ? AND status NOT IN ('queued', 'running') AND seq <= (
-           SELECT seq FROM chat_runs WHERE user_id = ? AND conversation = ? ORDER BY seq DESC LIMIT 1 OFFSET ?)`,
-      )
-      .run(user, stored.conversation, user, stored.conversation, MESSAGES_KEPT);
-    this.#options.publish(user, { conversation: stored.conversation, message: stored });
-    if (stored.role === 'user') this.#options.onUserMessage?.(user);
-    return stored;
+  /** Keeps what became of a run and what is said with that. The chat goes on when the store cannot, and the log says so. */
+  async #keep(user: string, run: StoredRun | null, messages: readonly ChatMessage[] = []): Promise<void> {
+    try {
+      await this.#store.keep(user, run, messages);
+    } catch (error) {
+      this.#log(`chat.not_kept${run ? ` run=${run.id}` : ''} ${(error as Error).message}`);
+    }
+  }
+
+  #message(message: Omit<ChatMessage, 'id' | 'at'>): ChatMessage {
+    return { id: newId('msg'), at: this.#iso(), ...message };
   }
 
   /** A message whose text is one of the hub's sentences: the text, and its code beside it. */
-  #say(user: string, message: Omit<ChatMessage, 'id' | 'at' | 'text' | 'textSaid'>, sentence: Sentence): ChatMessage {
-    return this.#addMessage(user, { ...message, text: sentence.text, ...(sentence.said ? { textSaid: sentence.said } : {}) });
+  #sentence(message: Omit<ChatMessage, 'id' | 'at' | 'text' | 'textSaid'>, sentence: Sentence): ChatMessage {
+    return this.#message({ ...message, text: sentence.text, ...(sentence.said ? { textSaid: sentence.said } : {}) });
+  }
+
+  #publishMessage(user: string, message: ChatMessage): void {
+    this.#options.publish(user, { conversation: message.conversation, message });
+    if (message.role === 'user') this.#options.onUserMessage?.(user);
+  }
+
+  #publishRun(user: string, run: ChatRun): void {
+    this.#options.publish(user, { conversation: run.conversation, run, ...this.#waiting(user, run.conversation) });
+  }
+
+  /** Says something in a conversation: kept, then told to its pages. */
+  async #say(user: string, message: ChatMessage, run: StoredRun | null = null): Promise<void> {
+    await this.#keep(user, run, [message]);
+    this.#publishMessage(user, message);
   }
 
   /**
    * A notice the hub makes by itself, such as the greeting at the end of the first visit, with
    * what it offers to put into the input: at most 3 texts of at most 60 characters.
    */
-  notice(user: string, conversation: Conversation, text: string | Sentence, kind: NonNullable<ChatMessage['notice']>, suggestions: (string | Sentence)[] = []): ChatMessage {
-    const sentence = typeof text === 'string' ? plain(text) : text;
-    const offered = suggestions
-      .map((s) => (typeof s === 'string' ? plain(s) : s))
-      .filter((s) => s.text.length > 0 && s.text.length <= SUGGESTION_TEXT_MAX)
-      .slice(0, SUGGESTIONS_MAX);
-    const saids = offered.map((s) => s.said);
-    return this.#say(
+  notice(user: string, conversation: Conversation, sentence: Sentence, kind: ChatNotice, suggestions: Sentence[] = []): void {
+    const offered = suggestions.filter((s) => s.text.length > 0 && s.text.length <= SUGGESTION_TEXT_MAX).slice(0, SUGGESTIONS_MAX);
+    const saids = offered.flatMap((s) => (s.said ? [s.said] : []));
+    void this.#say(
       user,
-      {
-        conversation,
-        role: 'notice',
-        notice: kind,
-        run: null,
-        ...(offered.length > 0 ? { suggestions: offered.map((s) => s.text) } : {}),
-        ...(offered.length > 0 && saids.every(Boolean) ? { suggestionsSaid: saids as Said[] } : {}),
-      },
-      sentence,
+      this.#sentence(
+        {
+          conversation,
+          role: 'notice',
+          notice: kind,
+          run: null,
+          ...(offered.length > 0 ? { suggestions: offered.map((s) => s.text) } : {}),
+          ...(offered.length > 0 && saids.length === offered.length ? { suggestionsSaid: saids } : {}),
+        },
+        sentence,
+      ),
     );
   }
 
   /**
    * A notice about a channel, in a conversation of the assistant's mode (the board's assistant
-   * unless another is named): what the assistant sent with bin/board tell (`told`, the text as
-   * sent), or that a message was not sent, and why (`channel`). `run` is the run it is about, when
+   * unless another is named): that a message was not sent, and why. `run` is the run it is about, when
    * there is one.
    */
-  channelNotice(user: string, kind: 'told' | 'channel', channel: ChannelName, text: string | Sentence, run: string | null = null, conversation: Conversation = 'assistant'): ChatMessage {
-    const target: Conversation = conversationMode(conversation) === 'assistant' ? conversation : 'assistant';
-    return this.#say(user, { conversation: target, role: 'notice', notice: kind, channel, run }, typeof text === 'string' ? plain(text) : text);
+  channelNotice(user: string, channel: ChannelName, sentence: Sentence, run: string | null = null, conversation: Conversation = 'assistant'): void {
+    void this.#say(user, this.#sentence({ conversation: conversationMode(conversation) === 'assistant' ? conversation : 'assistant', role: 'notice', notice: 'channel', channel, run }, sentence));
   }
 
-  #publishRun(user: string, id: string): ChatRun | null {
-    const row = this.#run(user, id);
-    if (!row) return null;
-    const run = toRun(row);
-    this.#options.publish(user, { conversation: run.conversation, run, queued: this.queued(user, run.conversation), queuedInMode: this.queuedInMode(user, conversationMode(run.conversation)) });
-    return run;
+  /** How many texts a run that goes sent to the person outside the board (`told`). */
+  toldBy(user: string, id: string): number {
+    return this.#runs.get(user, id)?.run.told ?? 0;
   }
 
-  /** The agent session of a conversation, and whether the next run starts it. */
-  #session(user: string, conversation: Conversation): { session: string; fresh: boolean } {
-    const row = this.#db.prepare('SELECT session, fresh FROM chat_sessions WHERE user_id = ? AND conversation = ?').get(user, conversation) as
-      | { session: string; fresh: number }
-      | undefined;
-    if (row) return { session: row.session, fresh: row.fresh === 1 };
-    const session = newId('cv');
-    this.#db.prepare('INSERT INTO chat_sessions (user_id, conversation, session, fresh) VALUES (?, ?, ?, 1)').run(user, conversation, session);
-    return { session, fresh: true };
-  }
-
-  /** A queued run in a conversation, in its agent session. */
-  #queue(
-    user: string,
-    conversation: Conversation,
-    agent: AgentName,
-    fields: { runId: string; messageId: string; origin: RunOrigin; prompt: string | null; routine: RoutineStart | null; raw?: boolean; sentBy?: string | null },
-  ): void {
-    const { runId } = fields;
-    // A routine run never resumes the chat's agent session: it starts a fresh
-    // one of its own every time, so the chat's session does not grow with every run.
-    const { session, fresh } = fields.routine ? { session: `routine:${fields.routine.id}`, fresh: true } : this.#session(user, conversation);
-    this.#db
-      .prepare(
-        `INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at,
-           conversation, origin, prompt, routine_id, routine_title, quiet, raw, sent_by)
-         VALUES (?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        runId,
-        user,
-        agent,
-        fields.messageId,
-        session,
-        fresh ? 1 : 0,
-        this.#iso(),
-        conversation,
-        fields.origin,
-        fields.prompt,
-        fields.routine?.id ?? null,
-        fields.routine?.title ?? null,
-        fields.routine?.quiet ? 1 : 0,
-        fields.raw && !fields.routine ? 1 : 0,
-        fields.sentBy ?? null,
-      );
-    if (fresh && !fields.routine) this.#db.prepare('UPDATE chat_sessions SET fresh = 0 WHERE user_id = ? AND conversation = ?').run(user, conversation);
+  /** What a run sent to the person outside the board with bin/board tell, the text as sent: a notice in a conversation of the assistant's mode. */
+  told(user: string, id: string, channel: ChannelName, text: string, conversation: Conversation): void {
+    const run = this.#runs.get(user, id)?.run ?? null;
+    if (run) run.told += 1;
+    void this.#say(user, this.#message({ conversation, role: 'notice', notice: 'told', channel, run: id, text }), run);
   }
 
   /**
-   * Stores the user's message and a queued run for it, then starts it when nothing else runs in
-   * its conversation. The caller has checked the workspace, the agent and the queue. `sentBy`: the
-   * person who sent it while acting for the page account `user`. `app`: the name of the app it came
-   * through (apps with access), told to the run before the message.
+   * Keeps the user's message and a queued run for it, then starts it when nothing else runs in
+   * its mode. The run has its place in the queue at once; the caller has checked the workspace, the
+   * agent and the queue in the same step. `sentBy`: the person who sent it while acting for the page
+   * account `user`. `app`: the name of the app it came through (apps with access), told to the run before
+   * the message. A message whose `key` was used before is not kept: the answer is the first one's.
    */
-  post(
+  async post(
     user: string,
     conversation: Conversation,
     text: string,
     agent: AgentName,
-    key: string | null = null,
-    attachments: ChatAttachment[] = [],
-    channel: ChannelName | null = null,
-    sentBy: string | null = null,
-    app: string | null = null,
-  ): PostMessageResponse {
-    const runId = newId('run');
-    const message = this.#addMessage(
-      user,
-      { conversation, role: 'user', text, run: runId, ...(attachments.length > 0 ? { attachments } : {}), ...(channel ? { channel } : {}), ...(app ? { app } : {}) },
-      key,
-    );
-    // Not one of the hub's own commands, but it starts with "/": the CLI's own command or the user's
-    // skill, sent as it is.
-    const raw = text.startsWith('/');
-    this.#queue(user, conversation, agent, { runId, messageId: message.id, origin: 'chat', prompt: null, routine: null, raw, sentBy: sentBy !== user ? sentBy : null });
-    if (!this.#dispatch(user, conversationMode(conversation))) this.#publishRun(user, runId);
-    const run = this.#run(user, runId);
-    return {
-      message,
-      run: run ? toRun(run) : { id: runId, conversation, origin: 'chat', status: 'queued', agent, startedAt: null, endedAt: null, error: null },
+    { key = null, attachments = [], channel = null, sentBy = user, app = null }: { key?: string | null; attachments?: ChatAttachment[]; channel?: ChannelName | null; sentBy?: string; app?: string | null } = {},
+  ): Promise<PostMessageResponse | ChatCommandResponse> {
+    const id = newId('run');
+    const message = this.#message({ conversation, role: 'user', text, run: id, ...(attachments.length > 0 ? { attachments } : {}), ...(channel ? { channel } : {}), ...(app ? { app } : {}) });
+    const run: StoredRun = {
+      ...this.#newRun(id, conversation, agent),
+      message: message.id,
+      // Not one of the hub's own commands, but it starts with "/": the CLI's own command or the user's
+      // skill, sent as it is.
+      raw: text.startsWith('/'),
+      ...(sentBy !== user ? { sentBy } : {}),
     };
+    const one = this.#runs.add(user, { run, message }, { kept: false, sent: false, heard: false, lastHeard: this.#now() });
+    const giveUp = () => {
+      this.#runs.remove(user, one);
+      void this.#dispatch(user, conversationMode(conversation));
+    };
+    let posted: Awaited<ReturnType<ChatStore['post']>>;
+    try {
+      posted = await this.#store.post(user, message, key, run, newId('cv'));
+    } catch (error) {
+      giveUp();
+      throw error;
+    }
+    if ('taken' in posted) {
+      giveUp();
+      return answeredBefore(posted.taken);
+    }
+    if (posted.kept) [run.session, run.startsSession] = [posted.kept.session, posted.kept.fresh];
+    one.kept = true;
+    this.#publishMessage(user, message);
+    return { message, run: await this.#queued(user, one) };
+  }
+
+  /** A run as it begins to wait. */
+  #newRun(id: string, conversation: Conversation, agent: AgentName): StoredRun {
+    return {
+      ...{ id, conversation, origin: 'chat', status: 'queued', agent, startedAt: null, endedAt: null, error: null },
+      ...{ message: null, session: '', startsSession: false, takenAt: this.#iso(), raw: false, under: {}, told: 0 },
+    };
+  }
+
+  /** The run was kept: it starts when it is its turn, else the page hears that it waits. */
+  async #queued(user: string, one: Underway): Promise<ChatRun> {
+    await this.#dispatch(user, conversationMode(one.run.conversation));
+    const shown = shownRun(one.run);
+    if (shown.status === 'queued') this.#publishRun(user, shown);
+    return shown;
   }
 
   /**
    * The answer the hub gave to a message sent with `key` before, or null when no message has that
    * key. A page that lost the answer (the hub restarted) sends the message again with the same key
-   * and gets this, so that it is never stored or run twice.
+   * and gets this, so that it is never kept or run twice.
    */
-  byKey(user: string, key: string): PostMessageResponse | ChatCommandResponse | null {
-    const row = this.#db
-      .prepare(`SELECT seq, ${MESSAGE_COLUMNS} FROM chat_messages WHERE user_id = ? AND client_key = ?`)
-      .get(user, key) as (MessageRow & { seq: number }) | undefined;
-    if (!row) return null;
-    const message = toMessage(row);
-    if (row.run) {
-      const run = this.#run(user, row.run);
-      return {
-        message,
-        run: run ? toRun(run) : { id: row.run, conversation: message.conversation, origin: 'chat', status: 'done', agent: 'claude', startedAt: null, endedAt: null, error: null },
-      };
-    }
-    // A command: its answer is the next message of the conversation.
-    const next = this.#db
-      .prepare(`SELECT ${MESSAGE_COLUMNS} FROM chat_messages WHERE user_id = ? AND conversation = ? AND seq > ? AND role = 'notice' ORDER BY seq LIMIT 1`)
-      .get(user, row.conversation, row.seq) as MessageRow | undefined;
-    return next ? { message, notice: toMessage(next), run: null } : { message, notice: message, run: null };
+  async byKey(user: string, key: string): Promise<PostMessageResponse | ChatCommandResponse | null> {
+    const taken = await this.#store.taken(user, key);
+    return taken && answeredBefore(taken);
   }
 
   /**
    * Starts a routine run in the assistant's mode: in the chat of the folder its widget is in, or in its
    * widget's tile chat, when there is one, else in the board's conversation. It waits
-   * behind an assistant run that is going; the caller has checked that no other routine run is.
+   * behind an assistant run that is going; the caller has checked that no other routine run is. It waits
+   * at once, under the id given back; `started` is the run once it went or was found to wait.
    */
-  startRoutine(user: string, routine: RoutineStart, agent: AgentName): ChatRun {
-    const runId = newId('run');
+  startRoutine(user: string, routine: RoutineStart, agent: AgentName): { id: string; started: Promise<ChatRun> } {
     const widget = routine.widget ?? routine.asked?.widget ?? null;
     const tile = widget ? (this.#options.tileChatFor?.(user, widget) ?? null) : null;
-    const conversation: Conversation = tile ? tileConversation(tile) : 'assistant';
-    this.#queue(user, conversation, agent, { runId, messageId: '', origin: 'routine', prompt: routinePrompt(routine), routine });
-    if (!this.#dispatch(user, 'assistant')) this.#publishRun(user, runId);
-    const run = this.#run(user, runId);
-    return run
-      ? toRun(run)
-      : {
-          id: runId,
-          conversation,
-          origin: 'routine',
-          status: 'queued',
-          agent,
-          startedAt: null,
-          endedAt: null,
-          error: null,
-          routine: { id: routine.id, title: routine.title },
-        };
+    const id = newId('run');
+    const run: StoredRun = {
+      ...this.#newRun(id, tile ? tileConversation(tile) : 'assistant', agent),
+      origin: 'routine',
+      routine: { id: routine.id, title: routine.title },
+      prompt: routinePrompt(routine),
+      quiet: routine.quiet,
+      // Never the chat's agent session: a fresh one of its own every time, so that the chat's does not
+      // grow with every run.
+      session: `routine:${routine.id}`,
+      startsSession: true,
+    };
+    const one = this.#runs.add(user, { run, message: null }, { kept: true, sent: false, heard: false, lastHeard: this.#now() });
+    return { id, started: this.#keep(user, run).then(() => this.#queued(user, one)) };
   }
 
   // --- chat commands -------------------------------------------------
@@ -1240,14 +856,19 @@ export class ChatHub {
    * One of the five commands the hub answers itself, or null when `text` is not one of them. The
    * user's message and the answer are kept as messages; no run starts.
    */
-  command(user: string, conversation: Conversation, text: string, agent: AgentName | null, key: string | null = null, channel: ChannelName | null = null): ChatCommandResponse | null {
+  async command(user: string, conversation: Conversation, text: string, agent: AgentName | null, key: string | null = null, channel: ChannelName | null = null): Promise<PostMessageResponse | ChatCommandResponse | null> {
     const match = /^\/([a-z]+)(?:\s+([\s\S]*))?$/i.exec(text.trim());
     const name = match ? `/${(match[1] ?? '').toLowerCase()}` : '';
     if (!match || !this.isCommand(text)) return null;
     const argument = (match[2] ?? '').trim();
-    const message = this.#addMessage(user, { conversation, role: 'user', text: text.trim(), run: null, ...(channel ? { channel } : {}) }, key);
+    const message = this.#message({ conversation, role: 'user', text: text.trim(), run: null, ...(channel ? { channel } : {}) });
+    const posted = await this.#store.post(user, message, key, null, '');
+    if ('taken' in posted) return answeredBefore(posted.taken);
+    this.#publishMessage(user, message);
     const answer = this.#answer(user, conversation, name, argument, agent);
-    const notice = answer === null ? this.newConversation(user, conversation) : this.#say(user, { conversation, role: 'notice', notice: 'command', run: null }, answer);
+    if (answer === null) return { message, notice: await this.newConversation(user, conversation), run: null };
+    const notice = this.#sentence({ conversation, role: 'notice', notice: 'command', run: null }, answer);
+    await this.#say(user, notice);
     return { message, notice, run: null };
   }
 
@@ -1264,9 +885,9 @@ export class ChatHub {
     if (name === '/new') return null;
     if (name === '/web') return this.#web(user, conversation, argument, agent);
     if (name === '/stop') {
-      const running = this.#running(user, conversation);
+      const running = this.#runs.running(user, conversation);
       if (!running) return say('chat.stop.nothing');
-      this.cancel(user, running.id);
+      this.#unwaited(this.#stop(user, running));
       return say('chat.stop.stopping');
     }
     if (!agent) return say('chat.command.no_agent');
@@ -1350,163 +971,173 @@ export class ChatHub {
   }
 
   /** The next run of a conversation starts a new agent session. Earlier messages stay. */
-  newConversation(user: string, conversation: Conversation): ChatMessage {
-    this.#session(user, conversation);
-    this.#db.prepare('UPDATE chat_sessions SET session = ?, fresh = 1 WHERE user_id = ? AND conversation = ?').run(newId('cv'), user, conversation);
-    const last = this.#db
-      .prepare(`SELECT ${MESSAGE_COLUMNS} FROM chat_messages WHERE user_id = ? AND conversation = ? ORDER BY seq DESC LIMIT 1`)
-      .get(user, conversation) as MessageRow | undefined;
+  async newConversation(user: string, conversation: Conversation): Promise<ChatMessage> {
+    const divider = this.#sentence({ conversation, role: 'notice', notice: 'conversation', run: null }, say('chat.new_conversation'));
+    const stands = await this.#store.newSession(user, newId('cv'), divider);
     // Pressing it twice gives one divider.
-    if (last?.notice === 'conversation') return toMessage(last);
-    return this.#say(user, { conversation, role: 'notice', notice: 'conversation', run: null }, say('chat.new_conversation'));
+    if (stands.id === divider.id) this.#publishMessage(user, divider);
+    return stands;
   }
+
+  // --- starting runs ------------------------------------------------------------------------
 
   /** Starts the oldest waiting run of each mode that has none running, when the runner is connected. */
-  dispatch(user: string): boolean {
-    let started = false;
-    for (const mode of CONVERSATIONS) started = this.#dispatch(user, mode) || started;
-    return started;
+  async dispatch(user: string): Promise<void> {
+    await Promise.all(CONVERSATIONS.map((mode) => this.#dispatch(user, mode)));
   }
 
-  #dispatch(user: string, mode: ChatMode): boolean {
-    const { triggers } = this.#options;
-    if (!triggers.isOnline(user) || this.#runningInMode(user, mode) || this.#options.held?.(user, mode)) return false;
-    const next = this.#db
-      .prepare(`SELECT * FROM chat_runs WHERE user_id = ? AND ${mode === 'builder' ? "conversation = 'builder'" : "conversation != 'builder'"} AND status = 'queued' ORDER BY seq LIMIT 1`)
-      .get(user) as RunRow | undefined;
-    if (!next) return false;
-    const conversation = conversationOf(next.conversation);
-    // A tile chat removed while this run was on its way (a message that waited for the workspace's
-    // wake): nothing of it starts, and what was left of it goes, so that a chat opened for the tile
-    // later starts fresh.
-    const tile = tileOfConversation(conversation);
-    if (tile && this.#options.tileConversations && !this.#options.tileConversations(user).includes(conversation)) {
-      this.#options.tileChatGone?.(user, this.endTileChat(user, tile));
-      return this.#dispatch(user, mode);
+  /** One look at a time for each mode: what happens during one is seen by the next. What goes wrong is in the log, and the run waits on. */
+  #dispatch(user: string, mode: ChatMode): Promise<void> {
+    const key = `${user}\n${mode}`;
+    const look = (this.#looks.get(key) ?? Promise.resolve())
+      .then(() => this.#startNext(user, mode))
+      .catch((error: Error) => this.#log(`chat.not_dispatched mode=${mode} ${error.message}`))
+      .then(() => {
+        if (this.#looks.get(key) === look) this.#looks.delete(key);
+      });
+    this.#looks.set(key, look);
+    return look;
+  }
+
+  async #startNext(user: string, mode: ChatMode): Promise<void> {
+    for (let one = this.#next(user, mode); one; one = this.#next(user, mode)) {
+      const refused = this.#refusal(user, one);
+      if (refused === 'no_chat') {
+        this.#options.tileChatGone?.(user, await this.endTileChat(user, tileOfConversation(one.run.conversation)!));
+      } else if (refused) {
+        await this.#end(user, one, refused.status, refused.error);
+      } else {
+        const history = await this.#history(user, one);
+        // As it is now: what was read may have taken a while.
+        if (this.#next(user, mode) === one && this.#refusal(user, one) === null) return this.#start(user, one, history);
+      }
     }
-    const source =
-      next.origin === 'routine'
-        ? null
-        : (this.#db.prepare('SELECT text, attachments, app FROM chat_messages WHERE id = ? AND user_id = ?').get(next.message_id, user) as
-            | { text: string; attachments: string | null; app: string | null }
-            | undefined);
-    let prompt = next.origin === 'routine' ? next.prompt : (source?.text ?? null);
-    if (prompt === null) {
-      this.#end(user, next.id, 'failed', runError('crash', say('chat.message_gone')));
-      return this.#dispatch(user, mode);
-    }
+  }
+
+  /** The run of a mode that is to start now, or null. */
+  #next(user: string, mode: ChatMode): Underway | null {
+    if (!this.#options.triggers.isOnline(user) || this.#runs.runningInMode(user, mode) || this.#options.held?.(user, mode)) return null;
+    const first = this.#runs.queuedInMode(user, mode)[0];
+    // One that is still being kept starts once it is (post).
+    return first?.kept ? first : null;
+  }
+
+  /**
+   * Why a run whose turn it is does not start, and how it ends then; null when it does. `no_chat`: its
+   * tile chat was removed while it was on its way (a message that waited for the workspace's wake):
+   * nothing of it starts, and what was left of it goes, so that a chat opened for the tile later starts fresh.
+   */
+  #refusal(user: string, { run, message }: Underway): 'no_chat' | { status: 'failed' | 'cancelled'; error: RunError } | null {
+    const { conversation, routine, agent } = run;
+    if (tileOfConversation(conversation) && this.#options.tileConversations && !this.#options.tileConversations(user).includes(conversation)) return 'no_chat';
+    if (!routine && !message) return { status: 'failed', error: runError('crash', say('chat.message_gone')) };
     // A routine's run that waited in the queue starts only if its routine is still allowed: an agent
-    // may have changed it meanwhile, or it waited across the update that made routines need consent.
-    if (next.origin === 'routine' && next.routine_id && this.#options.routineAllowed && !this.#options.routineAllowed(user, next.routine_id, next.id)) {
-      this.#end(user, next.id, 'cancelled', runError('cancelled', say('chat.routine_not_allowed')));
-      return this.#dispatch(user, mode);
+    // may have changed it meanwhile.
+    if (routine && this.#options.routineAllowed && !this.#options.routineAllowed(user, routine.id, run.id)) {
+      return { status: 'cancelled', error: runError('cancelled', say('chat.routine_not_allowed')) };
     }
-    const beyond = next.origin === 'routine' && next.routine_id ? (this.#options.routineBeyond?.(user, next.routine_id) ?? null) : null;
-    if (beyond) {
-      this.#end(user, next.id, 'failed', runError('unavailable', beyond));
-      return this.#dispatch(user, mode);
-    }
+    const beyond = routine ? (this.#options.routineBeyond?.(user, routine.id) ?? null) : null;
+    if (beyond) return { status: 'failed', error: runError('unavailable', beyond) };
     // The hub's own check before it starts a run: nothing that needs the model
     // starts while its agent is paused or its time is up, also a run that waited in the queue.
     // A run of an agent this hub does not offer ends; it never goes to another agent.
-    if (!isAgentName(next.agent)) {
-      this.#end(user, next.id, 'failed', runError('unavailable', say('chat.agent_not_offered', { agent: isGoneAgentName(next.agent) ? GONE_AGENT_LABELS[next.agent] : next.agent })));
-      return this.#dispatch(user, mode);
-    }
-    const agentName: AgentName = next.agent;
+    if (!isAgentName(agent)) return { status: 'failed', error: runError('unavailable', say('chat.agent_not_offered', { agent: GONE_AGENT_LABELS[agent] })) };
     // A builder message of a person whose builder was switched off since it was sent never starts.
-    const person = next.origin === 'routine' ? user : (next.sent_by ?? user);
-    const builderOff = this.#options.builderOff?.(person) ?? false;
-    if (builderOff && mode === 'builder' && next.origin === 'chat') {
-      this.#end(user, next.id, 'cancelled', runError('cancelled', say('chat.cancelled_before')));
-      return this.#dispatch(user, mode);
-    }
-    const unavailable = this.#options.unavailable?.(user, agentName) ?? null;
-    if (unavailable) {
-      this.#end(user, next.id, 'failed', runError('unavailable', say('chat.not_started', { reason: unavailable })));
-      return this.#dispatch(user, mode);
-    }
-    const now = this.#iso();
-    this.#db
-      .prepare("UPDATE chat_runs SET status = 'running', started_at = ?, last_event_at = ? WHERE id = ? AND user_id = ?")
-      .run(now, now, next.id, user);
-    this.#live.set(`${user}\n${next.id}`, { text: '', activity: [], activitySaid: [] });
-    // Every run's agent gets a token of its own, which works only
-    // while this run runs; the runner answers the agent's commands with it.
-    const runToken = `${RUN_TOKEN_PREFIX}${randomSecret()}`;
-    this.#db.prepare('INSERT INTO run_tokens (hash, user_id, run_id, created_at) VALUES (?, ?, ?, ?)').run(hashSecret(runToken), user, next.id, now);
+    if (conversation === 'builder' && !routine && this.#builderOff(user, run)) return { status: 'cancelled', error: runError('cancelled', say('chat.cancelled_before')) };
+    const unavailable = this.#options.unavailable?.(user, agent) ?? null;
+    return unavailable && { status: 'failed', error: runError('unavailable', say('chat.not_started', { reason: unavailable })) };
+  }
+
+  /** Whether an administrator switched off the builder of the person the run is for. */
+  #builderOff(user: string, run: StoredRun): boolean {
+    return this.#options.builderOff?.(run.sentBy ?? user) ?? false;
+  }
+
+  /** What was said that the run may be told of (chat-context.ts); nothing for the builder's, nor for a message sent as it is. */
+  async #history(user: string, { run, message }: Underway): Promise<{ chat?: ChatHistory; routine?: RoutineHistory }> {
+    const { routine } = run;
+    if (routine) return { routine: await routineHistory(this.#store, user, run, routine.id, this.#now()) };
+    if (run.conversation === 'builder' || run.raw) return {};
+    const phone = run.conversation === 'assistant' && message?.channel === 'telegram' ? (this.#options.phoneChats?.(user) ?? []) : [];
+    return { chat: await chatHistory(this.#store, user, run, phone, this.#now()) };
+  }
+
+  /** Sends a run to the runner, as everything is now. */
+  async #start(user: string, one: Underway, history: { chat?: ChatHistory; routine?: RoutineHistory }): Promise<void> {
+    const { triggers, models } = this.#options;
+    const { run, message } = one;
+    const { id, conversation, origin, routine, raw, session } = run;
+    const agent = run.agent as AgentName;
+    const mode = conversationMode(conversation);
+    const tile = tileOfConversation(conversation);
     // The model and thinking level as they are now, kept with the run.
-    const origin: RunOrigin = next.origin === 'routine' ? 'routine' : 'chat';
-    const setting = this.#options.models.forRun(user, next.agent, origin === 'routine' ? 'routine' : mode);
+    const setting = models.forRun(user, agent, origin === 'routine' ? 'routine' : mode);
     // How much internet it has: an assistant or routine run only, the routine's
     // own level else the user's for its kind, decided in one place (models.ts) and kept with the run.
     // A builder run carries none: it always has the internet.
-    const internet =
-      mode === 'builder' && origin === 'chat'
-        ? null
-        : origin === 'routine'
-          ? this.#options.models.internetForRun(user, 'routine', next.routine_id ? (this.#options.routineInternet?.(user, next.routine_id) ?? null) : null)
-          : this.#options.models.internetForRun(user, 'assistant');
-    this.#db
-      .prepare('UPDATE chat_runs SET model = ?, effort = ?, internet = ?, internet_given = NULL, internet_note = NULL WHERE id = ? AND user_id = ?')
-      .run(setting.model, setting.effort, internet?.internet ?? null, next.id, user);
+    const internet = routine ? models.internetForRun(user, 'routine', this.#options.routineInternet?.(user, routine.id) ?? null) : mode === 'builder' ? null : models.internetForRun(user, 'assistant');
     // Whose notes it uses, by the board as it is now: a folder may have got or lost a tile.
-    const notes = mode === 'assistant' ? this.#options.notesFor?.(user, tile, next.origin === 'routine' ? next.routine_id : null) : undefined;
+    const notes = mode === 'assistant' ? this.#options.notesFor?.(user, tile, routine?.id ?? null) : undefined;
     // What came of questions to other people since: the board's chat hears of all, any other of those about its own tiles.
-    const settled = () =>
-      this.#options.settledAsks?.(
-        user,
-        newsSince(this.#db, user, { conversation, agent: agentName, routine: next.origin === 'routine' ? next.routine_id : null, id: next.id }, this.#now()),
-        notes?.own ? [notes.own, ...(notes.read === 'all' ? [] : notes.read)] : tile ? [tile] : null,
-        CONTEXT_LIMITS.asks,
-      ) ?? [];
-    // What was said in the conversation and its session has not seen (chat-context.ts), but for a message sent as it is.
-    if (mode === 'assistant' && origin === 'chat' && next.raw !== 1) {
-      const phone = !tile && this.#via(user, next.message_id) === 'telegram' ? (this.#options.phoneChats?.(user) ?? []) : null;
-      const context = chatContext(this.#db, user, { conversation, agent: agentName, message: next.message_id }, phone, this.#now(), settled());
+    const settled = (since: string) =>
+      this.#options.settledAsks?.(user, since, notes?.own ? [notes.own, ...(notes.read === 'all' ? [] : notes.read)] : tile ? [tile] : null, CONTEXT_LIMITS.asks) ?? [];
+
+    const asked = run.prompt;
+    let prompt = asked ?? message?.text ?? '';
+    // What was said in the conversation and its session has not seen.
+    if (history.chat) {
+      const context = chatContext(history.chat, settled(history.chat.since));
       if (context) prompt = `${context}\n${prompt}`;
-    } else if (origin === 'routine' && next.routine_id) {
+    } else if (history.routine && routine) {
       // A tile's routine that answers in the board's chat, since its tile has none, reads no notes of
       // another tile, and so not what another tile's routine wrote there either.
       const own = tile ? null : (notes?.own ?? null);
-      const closed = (routine: string) => own !== null && this.#options.notesFor?.(user, null, routine).own !== own;
-      for (const context of [routineContext(this.#db, user, { conversation, routine: next.routine_id }, closed), settledAsks(settled())]) if (context) prompt = `${prompt}\n\n${context}`;
+      const closed = (other: string) => own !== null && this.#options.notesFor?.(user, null, other).own !== own;
+      for (const context of [routineContext(history.routine, routine.id, closed), settledAsks(settled(history.routine.since))]) if (context) prompt = `${prompt}\n\n${context}`;
     }
     // The first run of a tile chat's agent session that really starts says which tile it is about:
     // not a message sent to the agent as it is (it goes as typed), and not while the tile is off the
     // board (the first run after it is back says it then).
-    let introduces = false;
-    if (tile && origin === 'chat' && next.raw !== 1) {
-      const context = this.#options.tileChatContext?.(user, tile);
-      if (context && context.widgets && context.introduced !== next.session) {
-        prompt = `${tileChatPreamble(context.title, context.folder, context.widgets, context.playbooks)}\n\n${prompt}`;
-        introduces = true;
-      }
-    }
+    const about = tile && !routine && !raw ? this.#options.tileChatContext?.(user, tile) : null;
+    const introduces = Boolean(about?.widgets && about.introduced !== session);
+    if (introduces && about?.widgets) prompt = `${tileChatPreamble(about.title, about.folder, about.widgets, about.playbooks)}\n\n${prompt}`;
     // How the person wishes the assistant whose notes the run uses to be.
-    const wish = notes && next.raw !== 1 ? (this.#options.wishFor?.(user, notes.own) ?? null) : null;
+    const wish = notes && !raw ? (this.#options.wishFor?.(user, notes.own) ?? null) : null;
     if (wish) prompt = `${wishLine(wish)}\n\n${prompt}`;
     // A message that came through an app the person let in says so before it (apps with access).
-    if (source?.app && next.raw !== 1) prompt = `${appLine(source.app)}\n\n${prompt}`;
+    if (message?.app && !raw) prompt = `${appLine(message.app)}\n\n${prompt}`;
     // A person without the builder: their assistant, tile chats and routines are told before anything else.
-    if (builderOff && next.raw !== 1) prompt = `${NO_BUILDER_LINE}\n\n${prompt}`;
+    if (!raw && this.#builderOff(user, run)) prompt = `${NO_BUILDER_LINE}\n\n${prompt}`;
     // The files the message carried: those still at the hub go with the run.
-    const carried = attachmentsOf(source?.attachments ?? null) ?? [];
+    const carried = message?.attachments ?? [];
     const attachments = carried.length > 0 ? (this.#options.uploads?.(user, carried) ?? []) : [];
     const language = this.#options.language?.(user) ?? null;
+
+    // Every run's agent gets a token of its own, which works only
+    // while this run runs; the runner answers the agent's commands with it.
+    const runToken = `${RUN_TOKEN_PREFIX}${randomSecret()}`;
+    run.model = setting.model;
+    run.effort = setting.effort;
+    if (internet) run.internet = { asked: internet.internet, given: null, note: null };
+    // The prompt goes to the runner; a routine's stays in its routine.
+    delete run.prompt;
+    this.#runs.started(user, one, hashSecret(runToken), this.#now());
+    await this.#keep(user, run);
+    // Stopped meanwhile.
+    if (this.#runs.get(user, id) !== one) return;
     const sent = triggers.send(user, {
       type: 'agent-run',
-      run: next.id,
-      agent: agentName,
+      run: id,
+      agent,
       prompt,
-      conversation: next.session,
-      newConversation: next.new_conversation === 1,
+      conversation: session,
+      newConversation: run.startsSession,
       mode,
       origin,
       model: setting.model,
       effort: setting.effort,
       ...(internet ?? {}),
-      ...(next.raw === 1 && origin === 'chat' ? { raw: true } : {}),
+      ...(raw ? { raw: true } : {}),
       ...(attachments.length > 0 ? { attachments } : {}),
       // The person's language, for the runner to tell the agent.
       ...(language ? { language } : {}),
@@ -1514,31 +1145,27 @@ export class ChatHub {
       ...(notes ? { notes } : {}),
       // The hub's own MCP endpoint, which the run's agent does not load (apps with access).
       ...(this.#options.ownMcp ? { ownMcp: this.#options.ownMcp } : {}),
-      ...(next.origin === 'routine' && next.routine_id
-        ? { routine: { id: next.routine_id, title: next.routine_title ?? '', quiet: next.quiet === 1 } }
-        : {}),
+      ...(routine ? { routine: { id: routine.id, title: routine.title, quiet: run.quiet === true } } : {}),
     });
     if (!sent) {
-      this.#db.prepare("UPDATE chat_runs SET status = 'queued', started_at = NULL, last_event_at = NULL WHERE id = ? AND user_id = ?").run(next.id, user);
-      this.#db.prepare('DELETE FROM run_tokens WHERE run_id = ? AND user_id = ?').run(next.id, user);
-      this.#live.delete(`${user}\n${next.id}`);
-      return false;
+      if (asked !== undefined) run.prompt = asked;
+      this.#runs.waitsAgain(one);
+      return this.#keep(user, run);
     }
+    one.sent = true;
     // How long the message or routine waited for its run to go to the runner, a queue included.
-    const accepted = Date.parse(next.created_at);
-    this.#log(`chat.dispatched run=${next.id} agent=${agentName} mode=${mode} origin=${origin}${Number.isFinite(accepted) ? ` ms=${this.#now() - accepted}` : ''}`);
-    if (introduces && tile) this.#options.tileChatIntroduced?.(user, tile, next.session);
-    // The prompt went to the runner; a routine's stays in its routine.
-    if (next.prompt !== null) this.#db.prepare('UPDATE chat_runs SET prompt = NULL WHERE id = ? AND user_id = ?').run(next.id, user);
+    this.#log(`chat.dispatched run=${id} agent=${agent} mode=${mode} origin=${origin} ms=${this.#now() - Date.parse(run.takenAt)}`);
+    if (introduces && tile) this.#options.tileChatIntroduced?.(user, tile, session);
+    this.#publishRun(user, shownRun(run));
     // A file that is no longer here (it waited more than a day for the workspace) is said, once.
     const missing = carried.filter((a) => !attachments.some((p) => p.id === a.id));
     if (missing.length > 0) {
       const files = missing.map((a) => a.name).join(', ');
-      this.#say(user, { conversation, role: 'notice', notice: 'attachment', run: next.id }, say(missing.length === 1 ? 'chat.attachment_dropped.one' : 'chat.attachment_dropped.many', { files }));
+      this.#unwaited(this.#say(user, this.#sentence({ conversation, role: 'notice', notice: 'attachment', run: id }, say(missing.length === 1 ? 'chat.attachment_dropped.one' : 'chat.attachment_dropped.many', { files }))));
     }
-    this.#publishRun(user, next.id);
-    return true;
   }
+
+  // --- what a run does while it goes ----------------------------------------------------------
 
   /**
    * The place of a batch of a run's events, taken when its body has been read: `ready`
@@ -1564,78 +1191,81 @@ export class ChatHub {
     };
   }
 
-  /** Events the runner reports for one of the user's runs, as checkRunEvents gives them (run-events.ts). */
-  events(user: string, id: string, events: readonly RunEvent[]): 'ok' | 'not_found' | 'ended' {
-    const row = this.#run(user, id);
-    if (!row) return 'not_found';
-    if (row.status !== 'running') return 'ended';
-    const conversation = conversationOf(row.conversation);
-    this.#db.prepare('UPDATE chat_runs SET last_event_at = ?, heard = 1 WHERE id = ? AND user_id = ?').run(this.#iso(), id, user);
-    const live = this.#liveOf(user, id);
+  /**
+   * Events the runner reports for one of the user's runs, as checkRunEvents gives them (run-events.ts).
+   * What the run says goes to the pages before this gives the loop back; its end is kept once this is done.
+   */
+  async events(user: string, id: string, events: readonly RunEvent[]): Promise<'ok' | 'not_found' | 'ended'> {
+    const one = this.#runs.get(user, id);
+    if (!one) return (await this.#find(user, id)) ? 'ended' : 'not_found';
+    const { run } = one;
+    const { conversation } = run;
+    if (run.status !== 'running') return 'ended';
+    one.heard = true;
+    one.lastHeard = this.#now();
     for (const event of events) {
       if (event.type === 'start') {
         // What the run was given, kept once: the level it was asked for is
         // the hub's own record, whatever the event says.
         // A run without a level (a builder run) keeps none, and a second start event changes nothing.
-        if (event.internet) {
-          const note = event.internet.note ? oneLine(event.internet.note, RUN_INTERNET_NOTE_MAX) : null;
-          // Its code only with the whole note: one that was cut is shown as it came.
-          const noteSaid = note && note === event.internet.note ? saidOf(event.noteSaid) : null;
-          const kept = this.#db
-            .prepare('UPDATE chat_runs SET internet_given = ?, internet_note = ?, internet_note_said = ? WHERE id = ? AND user_id = ? AND internet IS NOT NULL AND internet_given IS NULL')
-            .run(event.internet.given, note || null, noteSaid ? JSON.stringify(noteSaid) : null, id, user);
-          if (kept.changes > 0) this.#publishRun(user, id);
-          // Given more than was asked, the run is stopped at once, with
-          // the trigger the chat's own stop sends, and ends here now, so that its token stops working;
-          // #end leaves the warning, for a routine too. Nothing it reported after that counts.
-          const asked = isInternetLevel(row.internet) ? row.internet : null;
-          if (kept.changes > 0 && asked && moreThanAsked(asked, event.internet.given)) {
-            this.#options.triggers.send(user, { type: 'run-cancel', run: id });
-            this.#end(user, id, 'cancelled', runError('cancelled', say('chat.internet_stopped')));
-            return 'ok';
-          }
+        if (!event.internet || !run.internet || run.internet.given) continue;
+        const { asked } = run.internet;
+        const { given } = event.internet;
+        const note = event.internet.note ? oneLine(event.internet.note, RUN_INTERNET_NOTE_MAX) : '';
+        // Its code only with the whole note: one that was cut is shown as it came.
+        const noteSaid = note && note === event.internet.note ? saidOf(event.noteSaid) : null;
+        run.internet = { asked, given, note: note || null, ...(noteSaid ? { noteSaid } : {}) };
+        // Given more than was asked, the run is stopped at once, with
+        // the trigger the chat's own stop sends, and ends here now, so that its token stops working;
+        // #end leaves the warning, for a routine too. Nothing it reported after that counts.
+        if (moreThanAsked(asked, given)) {
+          this.#options.triggers.send(user, { type: 'run-cancel', run: id });
+          await this.#end(user, one, 'cancelled', runError('cancelled', say('chat.internet_stopped')));
+          return 'ok';
         }
-        continue;
-      }
-      if (event.type === 'text') {
+        const shown = shownRun(run);
+        this.#unwaited(this.#keep(user, run).then(() => this.#publishRun(user, shown)));
+      } else if (event.type === 'text') {
         // Only what the answer can still hold goes on to the page: an answer has at most
         // ANSWER_MAX characters, and what a runner sends decides nothing about how much the page
         // has to take and format.
-        const text = event.text.slice(0, Math.max(0, ANSWER_MAX - live.text.length));
+        const text = event.text.slice(0, Math.max(0, ANSWER_MAX - one.text.length));
         if (!text) continue;
-        live.text += text;
+        one.text += text;
         this.#options.publish(user, { conversation, run: id, event: { type: 'text', text } });
       } else if (event.type === 'activity') {
         // The line as checkRunEvents cleaned and cut it (run-events.ts), with its code only when it is whole.
         const label = event.label;
         // The runner repeats the current activity during a long silent step, to show it is alive:
         // that keeps the run from going stale, and is not a new line.
-        if (!label || label === live.activity.at(-1)) continue;
+        if (!label || label === one.activity.at(-1)) continue;
         const labelSaid = saidOf(event.labelSaid);
-        live.activity = [...live.activity, label].slice(-ACTIVITY_KEEP);
-        live.activitySaid = [...live.activitySaid, labelSaid].slice(-ACTIVITY_KEEP);
+        one.activity = [...one.activity, label].slice(-ACTIVITY_KEEP);
+        one.activitySaid = [...one.activitySaid, labelSaid].slice(-ACTIVITY_KEEP);
         this.#options.publish(user, { conversation, run: id, event: { type: 'activity', label, ...(labelSaid ? { labelSaid } : {}) } });
       } else {
         // `text` events include what the agent wrote on the way; `end.text` is the answer.
-        const answer = event.text.trim();
-        const extra = { reverted: event.reverted ?? [], stray: event.stray, model: event.model, effortIgnored: event.effortIgnored === true, modelAs: event.modelAs, widgets: event.widgets, offers: event.offers, playbooks: event.playbooks };
-        if (event.ok) this.#end(user, id, 'done', null, answer, extra);
-        else {
-          const error: RunError = event.error ?? runError('crash', say('chat.run_failed'));
-          this.#end(user, id, error.kind === 'cancelled' ? 'cancelled' : 'failed', error, answer, extra);
-        }
-        break;
+        const error = event.ok ? null : (event.error ?? runError('crash', say('chat.run_failed')));
+        await this.#end(user, one, error === null ? 'done' : error.kind === 'cancelled' ? 'cancelled' : 'failed', error, event.text.trim(), event);
+        return 'ok';
       }
     }
     return 'ok';
   }
 
+  /** The user's run `id` while it goes, for what its agent says of it with its token. */
+  #going(user: string, id: string): Underway | null {
+    const one = this.#runs.get(user, id);
+    return one?.run.status === 'running' ? one : null;
+  }
+
   /** The assistant proposes something for the builder, from any conversation of its mode; a second one replaces the first. */
   suggest(user: string, id: string, request: string): 'ok' | 'not_found' | 'ended' {
-    const row = this.#run(user, id);
-    if (!row || !isConversation(row.conversation) || conversationMode(row.conversation) !== 'assistant') return 'not_found';
-    if (row.status !== 'running') return 'ended';
-    this.#db.prepare('UPDATE chat_runs SET suggestion = ? WHERE id = ? AND user_id = ?').run(JSON.stringify({ request }), id, user);
+    const run = this.#going(user, id)?.run;
+    if (!run) return 'ended';
+    if (conversationMode(run.conversation) !== 'assistant') return 'not_found';
+    run.under.suggestion = { request };
+    void this.#keep(user, run);
     return 'ok';
   }
 
@@ -1645,11 +1275,11 @@ export class ChatHub {
    * caller has checked that every entry exists and is not hidden.
    */
   offer(user: string, id: string, cards: readonly OfferCard[]): 'ok' | 'not_found' | 'ended' {
-    const row = this.#run(user, id);
-    if (!row || row.conversation !== 'builder' || row.origin !== 'chat') return 'not_found';
-    if (row.status !== 'running') return 'ended';
-    const kept = cards.slice(0, LIBRARY_LIMITS.offerCards).map((c) => ({ entry: c.entry, sentence: c.sentence.slice(0, LIBRARY_LIMITS.offerSentence) }));
-    this.#db.prepare('UPDATE chat_runs SET offers = ? WHERE id = ? AND user_id = ?').run(answerPartsJson({ ...answerPartsOf(row.offers), offers: kept }), id, user);
+    const run = this.#going(user, id)?.run;
+    if (!run) return 'ended';
+    if (run.conversation !== 'builder' || run.origin !== 'chat') return 'not_found';
+    run.under.offers = cards.slice(0, LIBRARY_LIMITS.offerCards).map((c) => ({ entry: c.entry, sentence: c.sentence.slice(0, LIBRARY_LIMITS.offerSentence) }));
+    void this.#keep(user, run);
     return 'ok';
   }
 
@@ -1660,14 +1290,12 @@ export class ChatHub {
    * None where nobody can press them: a run whose message came through a channel, whose answer goes
    * back there (`channel`, with the channel).
    */
-  suggestNext(user: string, id: string, texts: readonly string[]): { result: 'ok' | 'not_found' | 'ended' } | { result: 'channel'; channel: ChannelName } {
-    const row = this.#run(user, id);
-    if (!row) return { result: 'not_found' };
-    if (row.status !== 'running') return { result: 'ended' };
-    const channel = this.#via(user, row.message_id);
-    if (channel) return { result: 'channel', channel };
-    const next = texts.slice(0, NEXT_STEPS_MAX);
-    this.#db.prepare('UPDATE chat_runs SET offers = ? WHERE id = ? AND user_id = ?').run(answerPartsJson({ ...answerPartsOf(row.offers), next }), id, user);
+  suggestNext(user: string, id: string, texts: readonly string[]): { result: 'ok' | 'ended' } | { result: 'channel'; channel: ChannelName } {
+    const one = this.#going(user, id);
+    if (!one) return { result: 'ended' };
+    if (one.message?.channel) return { result: 'channel', channel: one.message.channel };
+    one.run.under.next = texts.slice(0, NEXT_STEPS_MAX);
+    void this.#keep(user, one.run);
     return { result: 'ok' };
   }
 
@@ -1677,13 +1305,13 @@ export class ChatHub {
    * of it. The first ANSWER_TILES_MAX tiles count.
    */
   wroteContents(user: string, id: string, tile: string, changed: RunChanges | null): void {
-    const row = this.#run(user, id);
-    if (!row || row.status !== 'running') return;
-    const parts = answerPartsOf(row.offers);
-    const contents = new Map((parts.contents ?? []).map((c) => [c.tile, c]));
+    const run = this.#going(user, id)?.run;
+    if (!run) return;
+    const contents = new Map((run.under.contents ?? []).map((c) => [c.tile, c]));
     if (!changed) contents.delete(tile);
-    else if (contents.has(tile) || contents.size < ANSWER_TILES_MAX) contents.set(tile, { tile, changes: changed.changes });
-    this.#db.prepare('UPDATE chat_runs SET offers = ? WHERE id = ? AND user_id = ?').run(answerPartsJson({ ...parts, contents: [...contents.values()] }), id, user);
+    else if (contents.has(tile) || contents.size < ANSWER_TILES_MAX) contents.set(tile, { tile, changes: changed.changes && shortened(changed.changes) });
+    run.under.contents = [...contents.values()];
+    void this.#keep(user, run);
   }
 
   /**
@@ -1692,63 +1320,59 @@ export class ChatHub {
    * (intakes-api.ts).
    */
   proposer(user: string, id: string, reader = false): RunProposer | null {
-    const row = this.#run(user, id);
-    if (!row || row.status !== 'running') return null;
-    const conversation = conversationOf(row.conversation);
+    const one = this.#going(user, id);
+    if (!one) return null;
+    const { conversation, routine } = one.run;
     if (!reader && conversationMode(conversation) !== 'assistant') return null;
-    return { conversation, routine: row.origin === 'routine' ? (row.routine_id ?? '') : null, channel: this.#via(user, row.message_id) ?? null };
+    return { conversation, routine: routine?.id ?? null, channel: one.message?.channel ?? null };
   }
 
   /** Whether the run's answer has room for the card of one more proposal, for `tile`. */
   roomForProposal(user: string, id: string, tile: string): boolean {
-    const kept = answerPartsOf(this.#run(user, id)?.offers ?? null).proposed ?? [];
+    const kept = this.#going(user, id)?.run.under.proposed ?? [];
     return kept.length < PROPOSALS_PER_RUN || kept.some((p) => p.tile === tile);
   }
 
   /** A run proposed new contents for a tile: its answer shows the card. A newer one for the same tile takes the place of the one before. */
   proposedContents(user: string, id: string, made: RunProposed): void {
-    const row = this.#run(user, id);
-    if (!row || row.status !== 'running') return;
-    const parts = answerPartsOf(row.offers);
-    const proposed = [...(parts.proposed ?? []).filter((p) => p.tile !== made.tile), made];
-    this.#db.prepare('UPDATE chat_runs SET offers = ? WHERE id = ? AND user_id = ?').run(answerPartsJson({ ...parts, proposed }), id, user);
+    const run = this.#going(user, id)?.run;
+    if (!run) return;
+    run.under.proposed = [...(run.under.proposed ?? []).filter((p) => p.tile !== made.tile), made];
+    void this.#keep(user, run);
   }
 
+  // --- ending runs --------------------------------------------------------------------------
+
   /** Stops a waiting run at once, or asks the runner to stop a running one. */
-  cancel(user: string, id: string): CancelResult {
-    const row = this.#run(user, id);
-    if (!row) return { ok: false, reason: 'not_found' };
-    if (row.status === 'queued') {
-      this.#end(user, id, 'cancelled', runError('cancelled', say('chat.cancelled_before')));
-      const run = this.#run(user, id);
-      return { ok: true, run: toRun(run ?? row), stopping: false };
-    }
-    if (row.status !== 'running') return { ok: false, reason: 'ended' };
-    const sent = this.#options.triggers.send(user, { type: 'run-cancel', run: id });
-    if (!sent) {
-      // Nothing can reach the workspace now; the user wants the run gone from the chat.
-      this.#end(user, id, 'cancelled', runError('cancelled', say('chat.stopped_offline')));
-      const run = this.#run(user, id);
-      return { ok: true, run: toRun(run ?? row), stopping: false };
-    }
-    return { ok: true, run: toRun(row), stopping: true };
+  async cancel(user: string, id: string): Promise<CancelResult> {
+    const one = this.#runs.get(user, id);
+    if (!one) return { ok: false, reason: (await this.#find(user, id)) ? 'ended' : 'not_found' };
+    const stopping = await this.#stop(user, one);
+    return { ok: true, run: shownRun(one.run), stopping };
+  }
+
+  /** Ends a run that did not go to the runner, or asks the runner to stop it: whether it was asked. */
+  async #stop(user: string, one: Underway): Promise<boolean> {
+    if (one.sent && this.#options.triggers.send(user, { type: 'run-cancel', run: one.run.id })) return true;
+    // Nothing can reach the workspace now; the user wants the run gone from the chat.
+    await this.#end(user, one, 'cancelled', runError('cancelled', say(one.sent ? 'chat.stopped_offline' : 'chat.cancelled_before')));
+    return false;
   }
 
   /** The runner's answer to `agent-run` or `run-cancel`; `message` with its code, when the runner gave one. */
   triggerAnswered(user: string, record: TriggerRecord, ok: boolean, message: Sentence, timedOut: boolean): void {
-    if (!record.run) return;
-    const row = this.#run(user, record.run);
-    if (!row || row.status !== 'running') return;
+    const one = record.run ? this.#going(user, record.run) : null;
+    if (!one) return;
     if (record.type === 'agent-run') {
       // The runner answers at once whether it took the run. No answer and no event: it never started.
-      if (!timedOut && !ok) this.#end(user, row.id, 'failed', runError('crash', message.text ? message : say('chat.not_started_by_workspace')));
+      if (!timedOut && !ok) this.#unwaited(this.#end(user, one, 'failed', runError('crash', message.text ? message : say('chat.not_started_by_workspace'))));
       // Events of the run that are still being checked (turn()) are an answer too.
-      else if (timedOut && row.heard === 0 && !this.#batches.has(`${user}\n${row.id}`)) this.#end(user, row.id, 'failed', runError('crash', say('chat.no_answer')));
+      else if (timedOut && !one.heard && !this.#batches.has(`${user}\n${one.run.id}`)) this.#unwaited(this.#end(user, one, 'failed', runError('crash', say('chat.no_answer'))));
     } else if (record.type === 'run-cancel' && (!ok || timedOut)) {
       // The runner could not stop it, perhaps because it has just ended: wait for its `end`.
       const timer = setTimeout(() => {
         this.#timers.delete(timer);
-        if (this.#run(user, row.id)?.status === 'running') this.#end(user, row.id, 'cancelled', runError('cancelled', say('chat.stopped')));
+        this.#unwaited(this.#end(user, one, 'cancelled', runError('cancelled', say('chat.stopped'))));
       }, CANCEL_FALLBACK_MS);
       timer.unref();
       this.#timers.add(timer);
@@ -1756,16 +1380,16 @@ export class ChatHub {
   }
 
   /** Marks runs the runner has not reported on for 5 minutes as failed. */
-  sweep(): void {
-    const cutoff = new Date(this.#now() - this.#staleMs).toISOString();
-    const stale = this.#db
-      .prepare("SELECT id, user_id FROM chat_runs WHERE status = 'running' AND last_event_at < ?")
-      .all(cutoff) as { id: string; user_id: string }[];
-    for (const { id, user_id: user } of stale) {
-      // Whatever the agent is still doing there is no longer waited for.
-      this.#options.triggers.send(user, { type: 'run-cancel', run: id });
-      this.#end(user, id, 'failed', runError('timeout', say('chat.stale', { n: Math.round(this.#staleMs / 60_000) })));
-    }
+  async sweep(): Promise<void> {
+    const cutoff = this.#now() - this.#staleMs;
+    const stale = [...this.#runs.all()].flatMap(([user, runs]) => runs.filter((one) => one.run.status === 'running' && one.lastHeard < cutoff).map((one) => ({ user, one })));
+    await Promise.all(
+      stale.map(({ user, one }) => {
+        // Whatever the agent is still doing there is no longer waited for.
+        this.#options.triggers.send(user, { type: 'run-cancel', run: one.run.id });
+        return this.#end(user, one, 'failed', runError('timeout', say('chat.stale', { n: Math.round(this.#staleMs / 60_000) })));
+      }),
+    );
   }
 
   /**
@@ -1773,28 +1397,17 @@ export class ChatHub {
    * Said once, calmly, in every conversation, the tile chats included.
    */
   agentTookOver(user: string, from: AgentName, to: AgentName): void {
-    for (const conversation of this.conversations(user)) {
-      // Routines wait for the user's own choice; the page offers it here.
-      this.#say(user, { conversation, role: 'notice', notice: 'agent', run: null }, say('chat.took_over', { agent: AGENT_LABELS[to], from: AGENT_LABELS[from] }));
-    }
+    // Routines wait for the user's own choice; the page offers it here.
+    for (const conversation of this.conversations(user)) this.notice(user, conversation, say('chat.took_over', { agent: AGENT_LABELS[to], from: AGENT_LABELS[from] }), 'agent');
   }
 
   /** After a sign-in, in each conversation where the chat last said the login had ended: say that it works again. */
-  signedIn(user: string, agent: AgentName): void {
-    for (const conversation of this.conversations(user)) {
-      const last = this.#db
-        .prepare("SELECT notice FROM chat_messages WHERE user_id = ? AND conversation = ? AND notice IN ('auth', 'signed-in') ORDER BY seq DESC LIMIT 1")
-        .get(user, conversation) as { notice: string } | undefined;
-      if (last?.notice !== 'auth') continue;
-      this.#say(user, { conversation, role: 'notice', notice: 'signed-in', run: null }, say('chat.signed_in', { agent: AGENT_LABELS[agent] }));
-    }
-  }
-
-  /** The channel the message of a run came through. */
-  #via(user: string, messageId: string | null): ChannelName | null {
-    if (!messageId) return null;
-    const row = this.#db.prepare('SELECT channel FROM chat_messages WHERE id = ? AND user_id = ?').get(messageId, user) as { channel: string | null } | undefined;
-    return isChannelName(row?.channel) ? row.channel : null;
+  async signedIn(user: string, agent: AgentName): Promise<void> {
+    await Promise.all(
+      this.conversations(user).map(async (conversation) => {
+        if ((await this.#store.lastNotice(user, conversation, ['auth', 'signed-in'])) === 'auth') this.notice(user, conversation, say('chat.signed_in', { agent: AGENT_LABELS[agent] }), 'signed-in');
+      }),
+    );
   }
 
   /**
@@ -1804,148 +1417,118 @@ export class ChatHub {
    * routine that has nothing to say leaves no message, and its failures show in the routines
    * panel rather than in the chat, except an expired login.
    */
-  #end(
-    user: string,
-    id: string,
-    status: Exclude<RunStatus, 'queued' | 'running'>,
-    error: RunError | null,
-    answer = '',
-    extra: { reverted?: readonly string[]; stray?: string; model?: string; effortIgnored?: boolean; modelAs?: string; widgets?: readonly string[]; offers?: readonly string[]; playbooks?: readonly string[] } = {},
-  ): void {
-    const reverted = extra.reverted ?? [];
-    const row = this.#run(user, id);
-    if (!row || (row.status !== 'running' && row.status !== 'queued')) return;
-    const wasRunning = row.status === 'running';
-    const message = error ? cut(error.message.trim(), ERROR_MAX) : null;
-    // The error's code, kept with the run, its notice and its routine.
-    const errorSaid = error ? (saidOf(error.messageSaid) ?? null) : null;
-    this.#db.prepare('DELETE FROM run_tokens WHERE run_id = ? AND user_id = ?').run(id, user);
-    this.#db
-      .prepare('UPDATE chat_runs SET status = ?, ended_at = ?, error_kind = ?, error_message = ?, error_said = ? WHERE id = ? AND user_id = ?')
-      .run(status, this.#iso(), error?.kind ?? null, message, errorSaid ? JSON.stringify(errorSaid) : null, id, user);
-    this.#live.delete(`${user}\n${id}`);
+  async #end(user: string, one: Underway, status: EndedRun['status'], error: RunError | null, answer = '', extra: Partial<Extract<RunEvent, { type: 'end' }>> = {}): Promise<void> {
+    const { run } = one;
+    if (this.#runs.get(user, run.id) !== one) return;
+    const wasRunning = run.status === 'running';
+    this.#runs.remove(user, one);
+    const message = error ? cut(error.message.trim(), ERROR_MAX) : '';
+    // The error's code, kept with the run, its notice and its routine: only with the whole message.
+    const errorSaid = error && message === error.message.trim() ? saidOf(error.messageSaid) : null;
+    run.status = status;
+    run.endedAt = this.#iso();
+    run.error = error && { kind: error.kind, message, ...(errorSaid ? { messageSaid: errorSaid } : {}) };
 
-    const conversation = conversationOf(row.conversation);
-    const routine = routineOf(row.routine_id, row.routine_title);
-    const quiet = row.origin === 'routine' && row.quiet === 1;
+    const { id, conversation, routine, internet, model, effort } = run;
     const about = { conversation, run: id, ...(routine ? { routine } : {}) };
-    const suggestion = suggestionOf(row.suggestion);
-    const under = answerPartsOf(row.offers);
-    const offers = under.offers;
-    // What waits for the person's yes, however the run ended.
-    const { proposed } = under;
-    // The next steps of a run that ended well (suggestNext).
-    const next = status === 'done' ? under.next : undefined;
-    const text = quiet && saysNothing(answer) ? '' : answer;
+    const said: ChatMessage[] = [];
+    const tell = (notice: ChatNotice, sentence: Sentence): string => {
+      said.push(this.#sentence({ ...about, role: 'notice', notice }, sentence));
+      return sentence.text;
+    };
+    const text = run.quiet && saysNothing(answer) ? '' : answer;
     // What a channel is told of this run's end.
     let told: string | null = null;
     let failure: string | null = null;
     // A builder's chat run that changed a prepared copy: its next step stands under the answer. One
     // that changed a tile of the person's in this server's gallery: the hint that the tile changed
     // since, but not for the tile whose copy it changed. The page shows both as they are when it looks.
-    const copies = row.conversation === 'builder' && row.origin === 'chat' && status === 'done' ? (extra.offers ?? []).slice(0, ANSWER_TILES_MAX) : [];
-    const changed =
-      row.conversation === 'builder' && row.origin === 'chat' && status === 'done'
-        ? (extra.widgets ?? []).filter((w) => !copies.includes(w) && this.#options.offered?.(user, w) === true).slice(0, ANSWER_TILES_MAX)
-        : [];
+    const built = conversation === 'builder' && status === 'done';
+    const prepared = built ? (extra.offers ?? []).slice(0, ANSWER_TILES_MAX) : [];
+    const changedOffered = built ? (extra.widgets ?? []).filter((w) => !prepared.includes(w) && this.#options.offered?.(user, w) === true).slice(0, ANSWER_TILES_MAX) : [];
     // A builder's run that changed a tile's instructions for the assistant says so under its answer,
     // however it ended: the person reads what their assistant follows now.
-    const playbooks = row.conversation === 'builder' ? (extra.playbooks ?? []).slice(0, ANSWER_TILES_MAX) : [];
-    // What it changed in tiles, however it ended: that is when a person wants it back most.
-    const contents = under.contents ?? [];
-    const parts = {
-      ...(offers ? { offers } : {}),
-      ...(copies.length ? { prepared: copies } : {}),
-      ...(changed.length ? { changedOffered: changed } : {}),
-      ...(playbooks.length ? { playbooks } : {}),
-      ...(contents.length ? { contents } : {}),
-      ...(proposed ? { proposed } : {}),
-      ...(next ? { next } : {}),
-    };
-    // A chat run that says nothing says at least that; a routine that has nothing to say stays silent,
-    // except about what waits for the person.
-    const onlyContents = contents.length > 0 && row.origin === 'chat';
-    if (text || suggestion || offers || copies.length > 0 || playbooks.length > 0 || onlyContents || proposed) {
-      // The agent's own words, or the hub's sentence for an answer that is a suggestion, offer cards, changed instructions or a proposed change only.
-      const said = text
-        ? plain(cut(text, ANSWER_MAX))
-        : offers
-          ? say('chat.offers_only')
-          : copies.length > 0
-            ? say('chat.copy_only')
-            : playbooks.length > 0
-              ? say('chat.playbooks_only')
-              : suggestion
-                ? say('chat.suggestion_only')
-                : proposed
-                  ? say('chat.proposed_only')
-                  : say('chat.contents_only');
-      told = said.text;
-      this.#say(user, { ...about, role: 'agent', ...(suggestion ? { suggestion } : {}), ...parts, ...(extra.model ? { model: extra.model } : {}) }, said);
+    const playbooks = conversation === 'builder' ? (extra.playbooks ?? []).slice(0, ANSWER_TILES_MAX) : [];
+    // What it changed in tiles, and what waits for the person's yes, however it ended: that is when a
+    // person wants it back most. The next steps only of a run that ended well (suggestNext).
+    const { next, ...under } = run.under;
+    const parts = filled({ ...under, prepared, changedOffered, playbooks, ...(status === 'done' ? { next } : {}) });
+    // The agent's own words, or the hub's sentence for an answer that is a suggestion, offer cards, changed
+    // instructions or a proposed change only. A chat run that says nothing says at least that; a routine
+    // that has nothing to say stays silent, except about what waits for the person.
+    const words = text
+      ? plain(cut(text, ANSWER_MAX))
+      : parts.offers
+        ? say('chat.offers_only')
+        : parts.prepared
+          ? say('chat.copy_only')
+          : parts.playbooks
+            ? say('chat.playbooks_only')
+            : parts.suggestion
+              ? say('chat.suggestion_only')
+              : parts.proposed
+                ? say('chat.proposed_only')
+                : parts.contents && !routine
+                  ? say('chat.contents_only')
+                  : null;
+    if (words) {
+      told = words.text;
+      said.push(this.#sentence({ ...about, role: 'agent', ...parts, ...(extra.model ? { model: extra.model } : {}) }, words));
     } else if ((this.#options.proposals?.(user, id) ?? 0) > 0) {
       // A run that left no answer still leaves the place where the chat asks about its routines.
-      this.#say(user, { ...about, role: 'notice', notice: 'routine' }, say('chat.routine_proposed'));
+      tell('routine', say('chat.routine_proposed'));
     }
-    const label = runAgentLabel(runAgent(row.agent));
-    const kind: RunKind = row.origin === 'routine' ? 'routine' : conversationMode(conversation);
+    const label = runAgentLabel(run.agent);
+    const kind: RunKind = routine ? 'routine' : conversationMode(conversation);
     // The run had another level of internet than the one it was started with:
     // said once, with the runner's reason. Less than asked is said calmly, for a routine only when
     // it left an answer; more than asked is a warning, always, also for a routine that left none
     // (the run was stopped for it).
-    const asked = isInternetLevel(row.internet) ? row.internet : null;
-    const given = isInternetLevel(row.internet_given) ? row.internet_given : null;
-    if (asked && given && given !== asked && (row.origin !== 'routine' || text || suggestion || moreThanAsked(asked, given))) {
-      const note = row.internet_note ? reported(row.internet_note, storedSaid(row.internet_note_said)) : null;
-      this.#say(user, { ...about, role: 'notice', notice: 'internet' }, internetNotice(asked, given, note, label));
+    if (internet?.given && internet.given !== internet.asked && (!routine || text || parts.suggestion || moreThanAsked(internet.asked, internet.given))) {
+      tell('internet', internetNotice(internet.asked, internet.given, internet.note ? reported(internet.note, internet.noteSaid) : null, label));
     }
-    if (extra.effortIgnored && row.effort) {
-      // The CLI refused the thinking level, and the runner repeated the run without it.
-      this.#say(user, { ...about, role: 'notice', notice: 'model' }, say(`chat.effort_ignored.${kind}`, { agent: label, effort: row.effort }));
-    }
-    if (extra.modelAs && row.model && row.effort && row.model.startsWith(`${extra.modelAs}-`) && isModelName(row.agent, extra.modelAs)) {
+    // The CLI refused the thinking level, and the runner repeated the run without it.
+    if (extra.effortIgnored && effort) tell('model', say(`chat.effort_ignored.${kind}`, { agent: label, effort }));
+    if (extra.modelAs && model && effort && model.startsWith(`${extra.modelAs}-`) && isModelName(run.agent, extra.modelAs)) {
       // The setting's model ended in another thinking level: the runner started the run with the name that takes the setting's level.
-      this.#say(user, { ...about, role: 'notice', notice: 'model' }, say('chat.model_short', { agent: label, effort: row.effort, model: row.model, short: extra.modelAs }));
+      tell('model', say('chat.model_short', { agent: label, effort, model, short: extra.modelAs }));
     }
-    if (error?.kind === 'crash' && row.model && error.message.toLowerCase().includes(row.model.toLowerCase())) {
-      // A refused model is not retried; say which setting it was and where it is changed.
-      this.#say(user, { ...about, role: 'notice', notice: 'model' }, say(`chat.model_refused.${kind}`, { agent: label, model: row.model }));
-    }
-    if (reverted.length > 0) {
+    // A refused model is not retried; say which setting it was and where it is changed.
+    if (error?.kind === 'crash' && model && error.message.toLowerCase().includes(model.toLowerCase())) tell('model', say(`chat.model_refused.${kind}`, { agent: label, model }));
+    if (extra.reverted?.length) {
       // Where its new files went, when the runner says: moved, not deleted.
-      const files = reverted.join(', ');
-      this.#say(user, { ...about, role: 'notice', notice: 'reverted' }, extra.stray ? say('chat.reverted_moved', { files, folder: extra.stray }) : say('chat.reverted', { files }));
+      const files = extra.reverted.join(', ');
+      tell('reverted', extra.stray ? say('chat.reverted_moved', { files, folder: extra.stray }) : say('chat.reverted', { files }));
     }
-    if (error) {
-      if (error.kind === 'auth' && POLICY_DENIED.test(error.message)) {
-        // Signed in, but an organisation's policy switched the CLI off for this
-        // account. Signing in again would not help: said in plain words.
-        failure = this.#say(user, { ...about, role: 'notice', notice: 'failed' }, policyText(label)).text;
-      } else if (error.kind === 'auth') {
-        failure = this.#say(user, { ...about, role: 'notice', notice: 'auth' }, say('chat.auth', { agent: label })).text;
-      } else if (!quiet && errorSaid?.code !== 'chat.internet_stopped') {
-        // (A run stopped for more internet than asked has its warning already, above.)
-        // Paused, out of time or signed out: a calm notice that the page adds
-        // what to do to (resume, or sign in again); it is not a crash.
-        const notice = error.kind === 'cancelled' ? 'cancelled' : error.kind === 'unavailable' ? 'unavailable' : 'failed';
-        const why = message
-          ? reported(message, message === error.message.trim() ? errorSaid : null)
-          : say(error.kind === 'cancelled' ? 'chat.stopped' : error.kind === 'unavailable' ? 'chat.not_available' : 'chat.run_failed');
-        failure = this.#say(user, { ...about, role: 'notice', notice }, why).text;
-      }
+    if (error?.kind === 'auth') {
+      // Signed in, but an organisation's policy switched the CLI off for this
+      // account: signing in again would not help, which is said in plain words.
+      failure = POLICY_DENIED.test(error.message) ? tell('failed', policyText(label)) : tell('auth', say('chat.auth', { agent: label }));
+    } else if (error && !run.quiet && errorSaid?.code !== 'chat.internet_stopped') {
+      // (A run stopped for more internet than asked has its warning already, above.)
+      // Paused, out of time or signed out: a calm notice that the page adds
+      // what to do to (resume, or sign in again); it is not a crash.
+      const notice = error.kind === 'cancelled' ? 'cancelled' : error.kind === 'unavailable' ? 'unavailable' : 'failed';
+      const why = message ? reported(message, errorSaid) : say(error.kind === 'cancelled' ? 'chat.stopped' : error.kind === 'unavailable' ? 'chat.not_available' : 'chat.run_failed');
+      failure = tell(notice, why);
     }
-    this.#publishRun(user, id);
+
+    await this.#keep(user, run, said);
+    for (const one of said) this.#publishMessage(user, one);
+    this.#publishRun(user, shownRun(run));
     this.#options.onRunEnded?.(user, {
       id,
       conversation,
       routine: routine ?? null,
       status,
-      error: error ? { kind: error.kind, message: message ?? '', messageSaid: message === error.message.trim() ? errorSaid : null } : null,
-      internet: asked ? { asked, given } : null,
+      error: run.error,
+      internet: internet ? { asked: internet.asked, given: internet.given } : null,
       answer: told,
       failure,
-      via: this.#via(user, row.message_id),
+      via: one.message?.channel ?? null,
+      startedAt: run.startedAt,
     });
-    if (wasRunning) this.#dispatch(user, conversationMode(conversation));
+    if (wasRunning) await this.#dispatch(user, conversationMode(conversation));
   }
 
   /**
@@ -1954,29 +1537,22 @@ export class ChatHub {
    * its runs and its agent session are deleted, so that nothing of it is left and a chat opened for
    * the tile later starts fresh. The files its messages carried, for the caller to delete.
    */
-  endTileChat(user: string, widget: string): string[] {
+  async endTileChat(user: string, widget: string): Promise<string[]> {
     const conversation = tileConversation(widget);
-    // The waiting ones first, so that the end of the running one starts none of them.
-    const runsIn = (status: string) =>
-      (this.#db.prepare('SELECT id FROM chat_runs WHERE user_id = ? AND conversation = ? AND status = ? ORDER BY seq').all(user, conversation, status) as { id: string }[]).map((r) => r.id);
-    for (const id of runsIn('queued')) this.#end(user, id, 'cancelled', runError('cancelled', say('chat.cancelled_before')));
-    for (const id of runsIn('running')) {
-      this.#options.triggers.send(user, { type: 'run-cancel', run: id });
-      this.#end(user, id, 'cancelled', runError('cancelled', say('chat.stopped')));
-    }
-    const files = new Set<string>();
-    for (const row of this.#db.prepare('SELECT attachments FROM chat_messages WHERE user_id = ? AND conversation = ? AND attachments IS NOT NULL').all(user, conversation) as { attachments: string }[]) {
-      for (const a of attachmentsOf(row.attachments) ?? []) files.add(a.id);
-    }
-    const runs = (this.#db.prepare('SELECT id FROM chat_runs WHERE user_id = ? AND conversation = ?').all(user, conversation) as { id: string }[]).map((r) => r.id);
-    this.#db.prepare('DELETE FROM chat_messages WHERE user_id = ? AND conversation = ?').run(user, conversation);
-    this.#db.prepare('DELETE FROM chat_runs WHERE user_id = ? AND conversation = ?').run(user, conversation);
-    this.#db.prepare('DELETE FROM chat_sessions WHERE user_id = ? AND conversation = ?').run(user, conversation);
-    for (const id of runs) {
-      this.#db.prepare('DELETE FROM run_tokens WHERE run_id = ? AND user_id = ?').run(id, user);
-      this.#live.delete(`${user}\n${id}`);
-      this.#batches.delete(`${user}\n${id}`);
-    }
-    return [...files];
+    const ends = this.#runs
+      .of(user)
+      .filter(({ run }) => run.conversation === conversation)
+      .map((one) => {
+        if (one.sent) this.#options.triggers.send(user, { type: 'run-cancel', run: one.run.id });
+        return this.#end(user, one, 'cancelled', runError('cancelled', say(one.sent ? 'chat.stopped' : 'chat.cancelled_before')));
+      });
+    const files = this.#store.end(user, conversation);
+    await Promise.all(ends);
+    return files;
+  }
+
+  /** Nobody waits for it: what goes wrong is in the log. */
+  #unwaited(work: Promise<unknown>): void {
+    void work.catch((error: Error) => this.#log(`chat.failed ${error.message}`));
   }
 }

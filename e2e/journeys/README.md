@@ -16,7 +16,7 @@ They need Docker with the right to start privileged containers, about 3 GB of me
 
 On a Linux computer, switch IPv6 off for new network interfaces first: `sudo sysctl net.ipv6.conf.default.disable_ipv6=1`, until the next restart. Otherwise each container that starts gives the computer an address, and Chromium then breaks off every request that is running, also those of a person in another journey: their page says that the server cannot be reached. The run says so when it happened.
 
-A failed journey keeps a trace of each page and the log of every container in `e2e/journeys/test-results/`.
+A failed journey prints what each page showed and the end of every container's log, and keeps a trace of each page and the whole logs in `e2e/journeys/test-results/`.
 
 | Variable | What it does |
 |---|---|

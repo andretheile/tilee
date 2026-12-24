@@ -43,13 +43,13 @@ enum Id<'a> {
 
 /// Things of one list that had the same done to them: how many, and the names of the first that have one.
 #[derive(Debug, Default, Serialize)]
-pub(super) struct Told {
+pub struct Told {
     count: usize,
     names: Vec<String>,
 }
 
 #[derive(Debug, Default, Serialize)]
-pub(super) struct List {
+pub struct List {
     /// The list's key in the contents; empty when the contents are the list.
     list: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -65,7 +65,7 @@ pub(super) struct List {
 }
 
 #[derive(Debug, Default, Serialize)]
-pub(super) struct Changes {
+pub struct Changes {
     lists: Vec<List>,
     /// Something changed that `lists` does not say.
     other: bool,
@@ -74,7 +74,7 @@ pub(super) struct Changes {
 /// How much of a change is told: in `Full` before somebody says yes to it. A thing that was ticked and
 /// changed in any other way then counts as changed too, and what a tile without contents gets as added.
 #[derive(Clone, Copy, PartialEq)]
-pub(super) enum Detail {
+pub enum Detail {
     Brief,
     Full,
 }

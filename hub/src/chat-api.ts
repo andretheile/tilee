@@ -134,8 +134,8 @@ export async function submitMessage(
   if (!hasConversation(server, user, chat)) return { ok: false, status: 404, code: 'unknown_tile_chat', message: NO_TILE_CHAT };
   // The hub's own commands start no run, so they work while the workspace is offline.
   if (attachments.length === 0) {
-    const command = server.chat.command(user, chat, text, server.agents.active(user), key, channel);
-    if (command) return { ok: true, status: 200, body: command satisfies ChatCommandResponse };
+    const command = await server.chat.command(user, chat, text, server.agents.active(user), key, channel);
+    if (command) return { ok: true, status: 200, body: command };
   } else if (server.chat.isCommand(text)) {
     return { ok: false, status: 400, code: 'command_with_attachments', message: 'a command of the board takes no files; send the files in a message of their own' };
   }
@@ -147,7 +147,7 @@ export async function submitMessage(
   }
   // The same message sent again while it waited (the page lost its answer) was taken by
   // the copy that went first; this one gets its answer, as after a restart.
-  const taken = key ? server.chat.byKey(user, key) : null;
+  const taken = key ? await server.chat.byKey(user, key) : null;
   if (taken) return { ok: true, status: taken.run === null ? 200 : 202, body: taken };
   // A tile chat removed while the message waited (in another tab, say) takes nothing more.
   if (!hasConversation(server, user, chat)) return { ok: false, status: 404, code: 'unknown_tile_chat', message: NO_TILE_CHAT };
@@ -168,10 +168,10 @@ export async function submitMessage(
   if (server.chat.queuedInMode(user, conversationMode(chat)) >= QUEUE_MAX) {
     return { ok: false, status: 429, code: 'queue_full', message: `${QUEUE_MAX} messages are already waiting; send this one when the agent has caught up` };
   }
-  const posted = server.chat.post(user, chat, text, ready.agent, key, attachments, channel, person, input.app ?? null);
+  const posted = await server.chat.post(user, chat, text, ready.agent, { key, attachments, channel, sentBy: person, app: input.app ?? null });
   // The files wait for the runner now, a day at most (uploads.ts).
   if (attachments.length > 0) server.uploads.name(user, attachments.map((a) => a.id), posted.message.id);
-  return { ok: true, status: 202, body: posted satisfies PostMessageResponse };
+  return { ok: true, status: 202, body: posted };
 }
 
 function tileChatOf(server: ServerParts, row: TileChatRow): TileChat {
@@ -188,11 +188,12 @@ function tileChatOf(server: ServerParts, row: TileChatRow): TileChat {
  * one stopped), its messages and the files they carried, its agent session, what waits to go out for
  * it to a channel; its Telegram topic is marked as removed, never closed or deleted. False when there was none.
  */
-function removeTileChat(server: ServerParts, user: string, widget: string): boolean {
+async function removeTileChat(server: ServerParts, user: string, widget: string): Promise<boolean> {
   const removed = server.tileChats.remove(user, widget);
   if (!removed) return false;
-  for (const id of server.chat.endTileChat(user, widget)) server.uploads.delete(user, id);
+  const files = server.chat.endTileChat(user, widget);
   server.channels.tileChatRemoved(user, removed);
+  for (const id of await files) server.uploads.delete(user, id);
   return true;
 }
 
@@ -239,9 +240,9 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json({ tileChat: tileChatOf(server, opened.chat) }, opened.created ? 201 : 200);
   });
 
-  app.delete('/api/chat/tiles/:widget', (c) => {
+  app.delete('/api/chat/tiles/:widget', async (c) => {
     const widget = c.req.param('widget') ?? '';
-    if (!WIDGET_NAME_PATTERN.test(widget) || !removeTileChat(server, c.get('user'), widget)) return apiError(c, 404, 'unknown_tile_chat', NO_TILE_CHAT);
+    if (!WIDGET_NAME_PATTERN.test(widget) || !(await removeTileChat(server, c.get('user'), widget))) return apiError(c, 404, 'unknown_tile_chat', NO_TILE_CHAT);
     return c.json({ ok: true });
   });
 
@@ -251,7 +252,7 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     const user = c.get('user');
     if (!hasConversation(server, user, asked)) return apiError(c, 404, 'unknown_tile_chat', NO_TILE_CHAT);
     const sessionHash = c.get('session');
-    const state = server.chat.state(user, asked);
+    const state = await server.chat.state(user, asked);
     const messages = (await withStanding(ctx, user, state.messages)).map((message) => {
       if (message.role !== 'agent' && message.notice !== 'told') return message;
       const files = server.givenFiles.resolveRefsForChat(user, message.text, sessionHash, server.sealer, ctx.config.widgetOrigin);
@@ -277,7 +278,7 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     const user = c.get('user');
     const key = body.key ?? null;
     // Already here: the page did not get the answer (the hub restarted). The same answer again.
-    const earlier = key ? server.chat.byKey(user, key) : null;
+    const earlier = key ? await server.chat.byKey(user, key) : null;
     if (earlier) return c.json(earlier, earlier.run === null ? 200 : 202);
     // The files: the user's own, uploaded for a message and not yet named by one; a preview only for
     // a picture, and only what the page makes of it (uploads.ts, validPreview).
@@ -303,8 +304,8 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     return submitted.said ? sayingError(c, submitted.status, submitted.code, submitted.said) : apiError(c, submitted.status, submitted.code, submitted.message);
   });
 
-  app.post('/api/chat/runs/:id/cancel', (c) => {
-    const result = server.chat.cancel(c.get('user'), c.req.param('id') ?? '');
+  app.post('/api/chat/runs/:id/cancel', async (c) => {
+    const result = await server.chat.cancel(c.get('user'), c.req.param('id') ?? '');
     if (!result.ok) return result.reason === 'not_found' ? unknownRun(c) : ended(c);
     return c.json({ run: result.run, stopping: result.stopping }, result.stopping ? 202 : 200);
   });
@@ -315,7 +316,7 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     const chat: Conversation = (body.conversation as Conversation | undefined) ?? DEFAULT_CONVERSATION;
     if (chat === 'builder' && !server.accounts.hasBuilder(c.get('actor') || c.get('user'))) return apiError(c, 403, 'builder_off', BUILDER_OFF_MESSAGE);
     if (!hasConversation(server, c.get('user'), chat)) return apiError(c, 404, 'unknown_tile_chat', NO_TILE_CHAT);
-    return c.json({ message: server.chat.newConversation(c.get('user'), chat) });
+    return c.json({ message: await server.chat.newConversation(c.get('user'), chat) });
   });
 
   // --- the runner's side -------------------------------------------------------------------
@@ -333,7 +334,7 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
       const checked = body.byteLength <= EVENTS_INLINE_BYTES ? checkRunEvents(body) : await ctx.workers.run<RunEventsCheck>('events', { body }, transferOf(body));
       if (!checked.ok) return apiError(c, checked.status, checked.code, checked.message);
       await turn.ready;
-      const result = ctx.bus.sliced(user, () => server.chat.events(user, run, checked.events));
+      const result = await ctx.bus.sliced(user, () => server.chat.events(user, run, checked.events));
       if (result === 'not_found') return unknownRun(c);
       if (result === 'ended') return ended(c);
       // Answered once the open streams have them; they are handed on in slices (events.ts).
@@ -359,7 +360,6 @@ export function registerChatRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     if (new Set(body.texts).size !== body.texts.length) return apiError(c, 400, 'invalid_suggestion', 'each suggestion once');
     const answer = server.chat.suggestNext(c.get('user'), run.id, body.texts);
-    if (answer.result === 'not_found') return unknownRun(c);
     if (answer.result === 'ended') return ended(c);
     // Nobody can press a button there: said, and nothing is kept.
     if (answer.result === 'channel') return c.json({ shown: false, reason: 'channel', channel: answer.channel });

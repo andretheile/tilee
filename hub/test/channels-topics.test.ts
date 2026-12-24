@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChannelsResponse, ChatMessage, ChatResponse, TelegramPairingResponse, TileChatsResponse } from '../src/shared/types.ts';
+import { aMessage, keptIn } from './chat-records.ts';
 import { boardFiles, idFor, removeTempDirs, tempDir, type EventStream } from './helpers.ts';
 import { STAND_IN_BOT, STAND_IN_TOKEN, TelegramStandIn } from './telegram-stand-in.ts';
 import { createWorld, REPORT, type World } from './world.ts';
@@ -406,8 +407,7 @@ describe('without topics', () => {
     await open('todo', 'My "coach"');
     await open('notes', 'Savings');
     const [coach, savings] = [await routineOf('Coach', 'todo'), await routineOf('Savings', 'notes')];
-    await report(coach, 'An old question?');
-    server().db.prepare(`UPDATE chat_messages SET at = ? WHERE user_id = '${idFor('alice')}' AND text = 'An old question?'`).run(new Date(Date.now() - 25 * 60 * 60_000).toISOString());
+    await keptIn(world).keep(idFor('alice'), null, [aMessage('An old question?', { conversation: 'assistant:todo', routine: { id: coach, title: 'Coach' }, at: new Date(Date.now() - 25 * 60 * 60_000).toISOString() })]);
     await report(coach, 'How is your knee?');
     await report(savings, 'Move 50 to the holiday?');
     // On the page each chat is by itself.

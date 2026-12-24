@@ -1,6 +1,7 @@
 import type { SourceStore } from './sources.ts';
 import type { PublishHub } from './publish.ts';
 import type { DatabaseSync } from 'node:sqlite';
+import type { AccountFiles } from './account-files.ts';
 import type { AccountStore } from './accounts.ts';
 import type { ArrangedBoards } from './arranged.ts';
 import type { AskHub } from './asks.ts';
@@ -17,6 +18,7 @@ import type { GivenFileStore } from './given-files.ts';
 import type { PictureLane } from './picture-lane.ts';
 import type { AgentStore } from './agents.ts';
 import type { BoardSource } from './boards.ts';
+import type { ChatStore } from './chat-store.ts';
 import type { ChatHub } from './chat.ts';
 import type { TileChatStore } from './tile-chats.ts';
 import type { ConnectHub } from './connects.ts';
@@ -145,6 +147,8 @@ export interface ServerParts {
   logins: LoginHub;
   /** Chat messages, runs, the two queues (one per mode) and run tokens. */
   chat: ChatHub;
+  /** What is kept of the chat, for whoever only reads it. */
+  chatStore: ChatStore;
   /** The tile chats: which tiles have a chat of their own, and their Telegram topics. */
   tileChats: TileChatStore;
   /** Routines and their scheduler. */
@@ -279,6 +283,8 @@ export function isProtected(server: ServerParts, user: string): boolean {
 /** Everything the two HTTP apps need. */
 export interface HubContext {
   config: HubConfig;
+  /** Every account's own file: what its tiles hold (`store`) and its chat. */
+  accountFiles: AccountFiles;
   store: DataStore;
   bus: EventBus;
   runtimeErrors: RuntimeErrorLog;

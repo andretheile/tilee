@@ -19,7 +19,7 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 | `crates/search` | Finds what answers a request by meaning: it prepares the texts of the tiles for a model that makes vectors of them, and compares the vectors |
 | `crates/zip` | The archive of a download, made in parts and sent while it is made |
 | `crates/node` | What the hub's Node process loads: one addon, `hub/native/tilee.node`, for all of the hub's parts written in Rust |
-| `crates/storage` | Where the hub keeps what the tiles hold: one SQLite file per account, asked through `DataStore` (`hub/src/store.ts`) |
+| `crates/storage` | What the hub keeps for each account in a file of its own: what the tiles hold (asked through `DataStore`, `hub/src/store.ts`) and the chat (`ChatStore`, `hub/src/chat-store.ts`) |
 
 `rustup` installs the toolchain that `rust-toolchain.toml` names by itself, with the first `cargo` command in the repository. The hub needs it, because parts of it are written in Rust: `pnpm dev`, `pnpm build` and `pnpm test` build them first. Nobody needs Rust to work on the page, the runner or the provisioner.
 
@@ -33,7 +33,7 @@ The hub is a Node process. In front of it stands a program of its own, the web f
 
 `pnpm native` builds the programs that the hub starts, the web front and the one that draws a picture, at `target/release/`, and the addon, which it puts at `hub/native/tilee.node`; when nothing changed, that takes a moment. The hub's image builds the same in a stage of its own.
 
-A call that only computes may answer at once. Whatever opens a file or may take longer than about a millisecond answers with a promise, and works on another thread: the hub's main thread serves every person on the server. Node has four threads for files, which `off_the_loop` (`crates/node/src/work.rs`) uses too; what computes for more than a few milliseconds gets a thread of its own with `on_a_thread`, so that no file waits for it.
+A call that only computes may answer at once. Whatever opens a file or may take longer than about a millisecond answers with a promise, and works on another thread: the hub's main thread serves every person on the server. Node has four threads for files, which `off_the_loop` (`crates/node/src/work.rs`) uses too; what computes for more than a few milliseconds gets a thread of its own with `on_a_thread`, so that no file waits for it. A binding whose answers must come in an order gives them all through one function of its caller's (`Store` in `crates/node/src/store.rs`, `AccountFiles` in `hub/src/account-files.ts`): Node settles promises of different calls in any order.
 
 **A database file is opened by one side only.** Node and Rust each carry a SQLite of their own, and two of them in one process undo each other's file locks. A file that Rust opens is not opened with `node:sqlite` in the same process, in tests neither.
 

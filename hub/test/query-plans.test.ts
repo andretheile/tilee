@@ -156,8 +156,8 @@ function faults(statements: ReadonlySet<string>): string[] {
 
 describe('no table that grows with the accounts is read whole', () => {
   it('on a timer', () => {
-    // The clock did reach the timers, such as the round for runs without a sign of life.
-    expect([...asked.byTimers].some((sql) => sql.includes("status = 'running' AND last_event_at < ?"))).toBe(true);
+    // The clock did reach the timers, such as the round for the routines that are due.
+    expect([...asked.byTimers].some((sql) => sql.includes('next_run <= ?'))).toBe(true);
     expect(faults(asked.byTimers)).toEqual([]);
   });
 

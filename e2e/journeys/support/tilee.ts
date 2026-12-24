@@ -21,6 +21,9 @@ export interface Setup {
   env?: Record<string, string>;
 }
 
+/** Everybody whom the tests of one worker bring gets a workspace, however many tests that worker has. */
+const ROOM = { MAX_WORKSPACES: '60', PROVISION_MAX_WORKSPACES: '60', PROVISION_MEMORY_BUDGET: '100g', PROVISION_CREATES_PER_DAY: '60' };
+
 /** For the archives of the journeys, which hold made-up things only. */
 const PASSPHRASE = 'four words nobody guesses';
 
@@ -62,6 +65,7 @@ export class Tilee {
         WIDGET_HOST: tilesHost,
         ACME_EMAIL: `operator@${host}`,
         PROVISIONER_SOCKET: '/run/board-provision/hub.sock',
+        ...ROOM,
         ...env,
       };
       await machine.write('/srv/tilee/.env', Object.entries(lines).map(([key, value]) => `${key}=${value}\n`).join(''));
@@ -133,6 +137,31 @@ export class Tilee {
   async importWorkspace(handle: string, archive: string): Promise<void> {
     await this.machine.bring('/root/import', [archive]);
     await this.machine.run(`scripts/import-workspace '/root/import/${path.basename(archive)}' --as '${handle}' --replace --managed main`, { input: `${PASSPHRASE}\n${handle}\n` });
+  }
+
+  /** Tonight's backup: everyone's boards, workspaces and data, as a folder of this computer. */
+  async backup(to: string): Promise<string> {
+    await this.machine.run('scripts/backup /srv/backups --files');
+    const files = (await this.machine.run('ls -d /srv/backups/2*')).trim();
+    return this.machine.fetch(files, to);
+  }
+
+  /**
+   * Puts such a backup on this server, which is new, with nobody on it: the hub's data and, for each of
+   * `handles`, the workspace, as docker/README.md has it under "Restoring". Everybody signs in again.
+   */
+  async restore(backup: string, handles: string[]): Promise<void> {
+    await this.machine.bring('/srv/restore', [`${backup}/.`]);
+    const unpack = (volume: string) =>
+      `docker run --rm --network none --user 0 --entrypoint tar -v ${volume}:/target -v /srv/restore:/backup:ro board-hub:latest -xzf /backup/${volume}.tar.gz -C /target`;
+    await this.machine.run(`docker compose rm --stop --force hub && docker volume rm board-hub-data && docker volume create board-hub-data && ${unpack('board-hub-data')}`);
+    await this.machine.run('docker compose up --detach --wait && scripts/connect-hub && scripts/start-provisioner --no-build --new-token');
+    await this.#reachable();
+    for (const handle of handles) {
+      const repo = `board-ws-${handle}-repo`;
+      await this.machine.run(`docker volume create --label board.workspace=${handle} --label board.provisioned=main ${repo} && ${unpack(repo)} && scripts/add-workspace ${handle} --managed main`);
+    }
+    await this.admin('sign-out-everyone');
   }
 
   /**

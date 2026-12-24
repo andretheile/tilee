@@ -4180,6 +4180,35 @@ export interface RoutineRef {
   title: string;
 }
 
+/**
+ * The kinds of notices in a chat, among them: `auth` (the login ended; sign in again), `signed-in`
+ * (signed in again after that), `conversation` (a new conversation starts here), `failed` and
+ * `cancelled` (how a run that gave no answer ended, so that it still shows after a reload), `reverted`
+ * (the files an assistant run changed and the runner put back), `routine` (a run without an answer
+ * proposed a routine, or a change to one), `unavailable` (a run that did not start or was stopped
+ * because its agent is paused, out of time or signed out).
+ */
+export const CHAT_NOTICES = [
+  'auth',
+  'signed-in',
+  'conversation',
+  'failed',
+  'cancelled',
+  'reverted',
+  'command',
+  'model',
+  'routine',
+  'unavailable',
+  'internet',
+  'agent',
+  'attachment',
+  'welcome',
+  'told',
+  'channel',
+  'workspace',
+] as const;
+export type ChatNotice = (typeof CHAT_NOTICES)[number];
+
 /** A chat message. */
 export interface ChatMessage {
   id: string;
@@ -4189,15 +4218,8 @@ export interface ChatMessage {
   at: string;
   /** The run it started, or the run it is about. */
   run: string | null;
-  /**
-   * Notices only: `auth` (the login ended; sign in again), `signed-in` (signed in again after
-   * that), `conversation` (a new conversation starts here), `failed` and `cancelled` (how a run
-   * that gave no answer ended, so that it still shows after a reload), `reverted` (the files an
-   * assistant run changed and the runner put back), `routine` (a run without an answer proposed a
-   * routine, or a change to one), `unavailable` (a run that did not start or
-   * was stopped because its agent is paused, out of time or signed out).
-   */
-  notice?: 'auth' | 'signed-in' | 'conversation' | 'failed' | 'cancelled' | 'reverted' | 'command' | 'model' | 'routine' | 'unavailable' | 'internet' | 'agent' | 'attachment' | 'welcome' | 'told' | 'channel' | 'workspace';
+  /** Notices only: what it is about. */
+  notice?: ChatNotice;
   /**
    * On a user's message, the channel it came through (none: typed on the board);
    * on a notice `told`, the channel the assistant's text went to (bin/board tell); on a notice
