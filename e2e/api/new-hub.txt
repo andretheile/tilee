@@ -6,6 +6,8 @@ boards/assets.test.ts
 boards/editing.test.ts
 boards/edits.test.ts
 boards/first.test.ts
+boards/history.test.ts
+boards/local-folder.test.ts
 boards/phone-order.test.ts
 boards/tile-collapse.test.ts
 boards/widget-server.test.ts
@@ -34,5 +36,8 @@ workbench/queries.test.ts
 workbench/refresh.test.ts
 workbench/secrets-runs.test.ts
 workbench/secrets.test.ts
+workspaces/full-machine.test.ts
 workspaces/making.test.ts
+workspaces/sleep-operator.test.ts
 workspaces/sleeping.test.ts
+workspaces/stopping.test.ts
