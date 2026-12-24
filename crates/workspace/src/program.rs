@@ -8,32 +8,50 @@ use std::process::ExitCode;
 use nix::unistd::{Uid, User};
 use serde::Serialize;
 
+use crate::exec::{Become, EndUser, Hold, Serve};
 use crate::home::{self, Home};
-use crate::login::{self, Login};
+use crate::login::Login;
 use crate::refusal::{Refusal, Result};
-use crate::{repo, share, stand_ins, upload};
+use crate::start::{AsRunner, Keep};
+use crate::step::{self, Step as _};
+use crate::{agents, exec, repo, share, stand_ins, start, upload};
 
 /// An argument that a program does not take.
 const USAGE: u8 = 2;
 /// What it was asked for was refused.
 const REFUSED: u8 = 3;
 
-/// Runs the program of this name; None when there is none.
-pub fn run(name: &str, args: &[OsString]) -> Option<ExitCode> {
+/// Runs the program of this name; None when there is none. `called` is how it was called, a name or a path.
+pub fn run(called: &OsStr, args: &[OsString]) -> Option<ExitCode> {
+    let name = Path::new(called).file_name()?.to_str()?;
     // A folder or a file is never more open than the program says, and never closed to the group by chance.
     let umask = |mask| rustix::process::umask(rustix::fs::Mode::from_raw_mode(mask));
+    // An agent's own: `board-codex-home`, `board-agy-login`.
+    let of_an_agent = |what: &str| agents::of_user(name.strip_prefix("board-")?.strip_suffix(what)?);
+    if let Some(home) = of_an_agent("-home").and_then(|cli| cli.home.as_ref()) {
+        return Some(prepare(name, home, args));
+    }
+    if let Some(login) = of_an_agent("-login").and_then(|cli| cli.login.as_ref()) {
+        return Some(sign_in(name, login, args));
+    }
     Some(match name {
+        "bash" | "sh" | "zsh" | "-bash" | "-sh" | "-zsh" | "board-sh" => exec::shell(called, args),
+        "board-codex-env" => exec::bridge(),
+        "board-pipe" => match args {
+            [socket] => exec::pipe(Path::new(socket)),
+            _ => Args::of(name, args).wrong("it takes the path of a socket"),
+        },
+        "board-start" => start::run(args),
+        Serve::NAME => step::run::<Serve>(),
+        Keep::NAME => step::run::<Keep>(),
+        Hold::NAME => step::run::<Hold>(),
+        Become::NAME => step::run::<Become>(),
+        EndUser::NAME => step::run::<EndUser>(),
+        AsRunner::NAME => step::run::<AsRunner>(),
         "board-git" => stand_ins::git(),
         "board-agy-refuse" => stand_ins::refuse(),
         "board-opencode" => stand_ins::opencode(args),
         "board-webfetch" => webfetch(),
-        "board-codex-home" => prepare(name, &home::CODEX, args),
-        "board-copilot-home" => prepare(name, &home::COPILOT, args),
-        "board-agy-home" => prepare(name, &home::ANTIGRAVITY, args),
-        "board-grok-home" => prepare(name, &home::GROK, args),
-        "board-opencode-home" => prepare(name, &home::OPENCODE, args),
-        "board-agy-login" => sign_in(name, &login::ANTIGRAVITY, args),
-        "board-copilot-login" => sign_in(name, &login::COPILOT, args),
         "board-agy-share" => share(name, args),
         "board-repo" => {
             umask(0o002);
