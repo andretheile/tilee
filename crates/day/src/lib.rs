@@ -1,0 +1,122 @@
+//! What a person's day brings: Today above their board, and what the tiles say for it.
+//!
+//! Today has three things. Entries bring a tile up there for a while, the assistant's note stands above them ([`placed`]),
+//! and the tiles say lines of their own, which the person hides, puts off or finishes there ([`lines`], [`finish`]).
+//!
+//! All of it is on the board that a page gets, to which the day adds its part. Nobody asks this area for anything.
+
+mod finish;
+mod lines;
+mod placed;
+mod routes;
+mod said;
+mod viewer;
+mod who;
+
+use std::sync::{Arc, Weak};
+use std::time::Duration;
+
+use futures_util::future::BoxFuture;
+use tilee_boards::{Board, Boards, Part, Shown, To, View};
+use tilee_chat::Chat;
+use tilee_kit::limits::Rate;
+use tilee_kit::live::{Event, Topic};
+use tilee_kit::{Answer, Kit, Own, Routes};
+use tilee_rules::board::TileRef;
+use tilee_storage::tiles::TodayText;
+use tilee_workbench::RefreshFailed;
+
+use finish::Finished;
+use placed::Placed;
+
+/// The scripts of a workspace say their tiles' lines at most this often, all of them together. One that runs every few
+/// minutes says them once a run; one that loops is held here.
+const SAID_A_MINUTE: usize = 30;
+
+/// Clones are the same day.
+#[derive(Clone)]
+pub struct Day(Arc<Inner>);
+
+struct Inner {
+    kit: Arc<Kit>,
+    boards: Boards,
+    chat: Chat,
+    finished: Finished,
+    /// Lines that scripts said, by account.
+    said: Rate<Arc<str>>,
+}
+
+impl Day {
+    /// Adds Today to every board that is shown from now on.
+    #[must_use]
+    pub fn new(kit: &Arc<Kit>, boards: &Boards, chat: &Chat) -> Self {
+        let day = Self(Arc::new(Inner {
+            kit: Arc::clone(kit),
+            boards: boards.clone(),
+            chat: chat.clone(),
+            finished: Finished::default(),
+            said: Rate::new(SAID_A_MINUTE, Duration::from_secs(60)).forgetting(),
+        }));
+        // The boards have their parts, so this one must not have the boards.
+        boards.adds(OnBoard(Arc::downgrade(&day.0)));
+        let hears = Arc::downgrade(&day.0);
+        kit.on(move |failed: &RefreshFailed| {
+            if let Some(day) = hears.upgrade() {
+                Day(day).silences_scripts(failed);
+            }
+        });
+        day
+    }
+
+    pub fn routes(&self) -> Routes {
+        routes::routes(self)
+    }
+
+    async fn add_to(&self, shown: &mut Shown) -> Answer<()> {
+        let account = Arc::clone(&shown.caller.account);
+        let now = self.0.kit.clock.now();
+        let look = self.0.kit.look(&account, move |own| {
+            let today = own.today()?;
+            let of_others: Vec<String> = today.pages().filter(|tile| tile.starts_with('@')).map(str::to_owned).collect();
+            Ok((Placed::of(&today, now), of_others))
+        });
+        let (placed, mut gone) = look.await?;
+        // The tiles that an entry names count for what the page may show, whoever asks for the board.
+        shown.now = placed.entries.iter().map(|entry| entry.widget.to_string()).collect();
+        let To::Page { .. } = shown.to else { return Ok(()) };
+
+        let board = &shown.board;
+        let viewer = self.viewer(&account, tiles_on(board)).await?;
+        let lines = self.lines(&viewer).await?;
+        gone.retain(|name| !viewer.tiles.iter().any(|tile| *tile.name == **name) && !(viewer::is_elsewhere(name) && board.layout.has(name)));
+        if shown.view == View::Draft && board.is_sent() && !gone.is_empty() {
+            // Somebody shares them no longer, or they were taken off the board.
+            let forget = move |own: &Own<'_>| Ok(gone.iter().try_for_each(|tile| own.set_today(TodayText::Page(tile), None))?);
+            self.0.kit.change(&account, forget).await?;
+        }
+        shown.layout.set("now", placed.on_board());
+        shown.answer.set("nowNote", placed.note);
+        shown.answer.set("nowLines", lines);
+        Ok(())
+    }
+
+    /// Has the pages of an account ask for Today again, once this change of it is kept.
+    fn tell(&self, own: &Own<'_>) {
+        let (kit, account) = (Arc::clone(&self.0.kit), Topic::Account(own.id().into()));
+        own.after(move || kit.live.tell(&account, &Event::changed("now")));
+    }
+}
+
+/// The tiles on a board, without those of the person's own that cannot be shown.
+fn tiles_on(board: &Board) -> impl Iterator<Item = TileRef> {
+    board.layout.tiles().map(|tile| &tile.name).filter(|name| !name.is_own() || board.tiles.contains_key(&***name)).cloned()
+}
+
+/// Today's part of a board that is shown.
+struct OnBoard(Weak<Inner>);
+
+impl Part for OnBoard {
+    fn adds<'a>(&'a self, shown: &'a mut Shown) -> BoxFuture<'a, Answer<()>> {
+        Box::pin(async move { if let Some(day) = self.0.upgrade() { Day(day).add_to(shown).await } else { Ok(()) } })
+    }
+}

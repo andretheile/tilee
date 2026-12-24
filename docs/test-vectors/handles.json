@@ -1,5 +1,5 @@
 {
-  "about": "The handles that no new account takes and that have no page, because the address belongs to the server itself, besides every handle shorter than three characters. The hub (hub/src/shared/types.ts) and the provisioner (provisioner/src/checks.ts) have the list, held to this by hub/test/reserved-handles.test.ts, and so do the rules in Rust (crates/rules/src/addresses.rs).",
+  "about": "The handles that no new account takes and that have no page, because the address belongs to the server itself, besides every handle shorter than three characters. The server is held to it by e2e/api/entry/operator-texts.test.ts. The rules in Rust, which the provisioner goes by, have it too (crates/rules/src/addresses.rs).",
   "reserved": [
     "a", "about", "admin", "api", "assets", "board", "embed", "explore", "favicon.ico", "forgot", "gallery", "help", "hilfe", "hub",
     "impressum", "imprint", "invite", "library", "lists", "local", "login", "logout", "nutzungsbedingungen", "p", "privacy", "provisioner",

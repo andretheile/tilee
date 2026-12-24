@@ -85,5 +85,6 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - uses: ./.github/actions/native
       - run: pnpm api:test
-      # Those that the hub in Rust passes already.
+      # Those that the hub in Rust passes already, also when the one in TypeScript failed.
       - run: pnpm api:new
+        if: ${{ !cancelled() }}

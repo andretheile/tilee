@@ -271,7 +271,7 @@ export class World {
 
   /** The same for a command that reads its standard input, such as the import of an account. */
   async adminReading(input: string, ...args: string[]): Promise<AdminRun> {
-    const run = await (await theTrial()).admin(this.env, args, input);
+    const run = await (await theTrial()).admin(this.env, args, input, this.#settings.reach);
     await this.caughtUp();
     return run;
   }
