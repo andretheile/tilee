@@ -190,6 +190,8 @@ pub struct Settings {
     pub pages: bool,
     /// Tiles can be shared with people on other servers.
     pub other_servers: bool,
+    /// What the tiles of one account may hold altogether, in bytes.
+    pub data_limit: u64,
     /// The handles of those who run the server.
     pub admins: Vec<String>,
 }
@@ -226,6 +228,7 @@ impl Settings {
             kind: if is_server { HubKind::Server } else { HubKind::Local { workspace: env.folder("WORKSPACE_DIR", "dev-workspace")? } },
             pages: is_server && env.switch("PAGES", false)?,
             other_servers,
+            data_limit: env.megabytes("DATA_LIMIT_MB", 200)?,
             admins: admins(env)?,
         })
     }
