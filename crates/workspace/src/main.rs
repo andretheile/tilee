@@ -7,14 +7,13 @@ use std::process::ExitCode;
 #[cfg(target_os = "linux")]
 fn main() -> ExitCode {
     let mut args = std::env::args_os();
-    let called = args.next().unwrap_or_default();
+    let mut called = args.next().unwrap_or_default();
     let mut args: Vec<_> = args.collect();
-    let mut name = std::path::Path::new(&called).file_name().unwrap_or_default().to_string_lossy().into_owned();
-    if name == "tilee-workspace" && !args.is_empty() {
-        name = args.remove(0).to_string_lossy().into_owned();
+    if std::path::Path::new(&called).ends_with("tilee-workspace") && !args.is_empty() {
+        called = args.remove(0);
     }
-    tilee_workspace::program::run(&name, &args).unwrap_or_else(|| {
-        eprintln!("tilee-workspace: there is no program {name:?}");
+    tilee_workspace::program::run(&called, &args).unwrap_or_else(|| {
+        eprintln!("tilee-workspace: there is no program {}", called.display());
         ExitCode::from(2)
     })
 }
