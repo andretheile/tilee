@@ -3,8 +3,10 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use tilee_kit::Everyone;
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Everyone, Kit};
+
+use crate::Sharing;
 
 /// Collected while something is changed, so that whoever is concerned in several ways hears of each thing once.
 #[derive(Default)]
@@ -16,6 +18,10 @@ pub(crate) struct Tells {
     links: Vec<String>,
     /// People who are no longer to be found as the writers of a tile, each with the tile.
     unnamed: Vec<(String, Vec<String>)>,
+    /// Questions that are to go to somebody's phone.
+    phones: Vec<(String, String)>,
+    /// Questions that ended by themselves.
+    over: Vec<String>,
     page: bool,
 }
 
@@ -55,11 +61,22 @@ impl Tells {
         }
     }
 
+    /// This question goes to this person's phone, where they have one.
+    pub fn phone(&mut self, person: &str, question: &str) {
+        self.phones.push((person.to_owned(), question.to_owned()));
+    }
+
+    /// This question ended by itself: what it is to enter in the tile is entered, and its asker is told.
+    pub fn over(&mut self, question: &str) {
+        self.over.push(question.to_owned());
+    }
+
     /// Has all of it told once the change is kept, about the tiles of `owner`.
-    pub fn once_kept(self, everyone: &Everyone<'_>, kit: &Arc<Kit>, owner: &str) {
+    pub fn once_kept(self, everyone: &Everyone<'_>, sharing: &Arc<Sharing>, owner: &str) {
         let happened = everyone.logged();
-        let (kit, owner) = (Arc::clone(kit), owner.to_owned());
+        let (sharing, owner) = (Arc::clone(sharing), owner.to_owned());
         everyone.after(move || {
+            let kit = &sharing.kit;
             for (tile, persons) in self.unnamed {
                 // It is done before anything that is asked of the account from now on.
                 drop(kit.change(&owner, move |own| Ok(own.forget_writers(&tile, &persons)?)));
@@ -75,6 +92,13 @@ impl Tells {
             }
             for link in self.links {
                 kit.live.end(&Topic::Link(link.into()));
+            }
+            for (person, question) in self.phones {
+                sharing.needs.asks_on_phone(&person, &question);
+            }
+            for question in self.over {
+                let this = Arc::clone(&sharing);
+                sharing.aside("ask.enter-failed", async move { this.follow_up(&question).await });
             }
             for (kind, with) in happened.iter().filter_map(|code| means(code)) {
                 kit.happened(kind, [("account", owner.as_str().into()), ("with", with.into())]);
