@@ -25,6 +25,7 @@ pub fn commands() -> Commands {
 }
 
 async fn gc_snapshots(order: Order) -> Result<(), Failed> {
+    let [] = order.words()?;
     let views = Arc::new(Views::new(&order.kit.settings.data_dir));
     let Swept { kept, removed, removed_bytes, leftovers } = sweep(&views).await?;
     order.say(format!("store: {kept} files kept; removed {removed} that no board uses ({removed_bytes} bytes) and {leftovers} leftovers of interrupted uploads"));
