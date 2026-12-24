@@ -1716,12 +1716,19 @@ dependencies = [
 name = "tilee-net"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
+ "base64 0.22.1",
  "bytes",
  "http-body-util",
  "hyper",
  "hyper-util",
  "if-addrs",
+ "jiff",
+ "serde_json",
+ "tempfile",
  "thiserror",
+ "tilee-log",
+ "tilee-rules",
  "tilee-stand-ins",
  "tokio",
  "tokio-rustls",
@@ -1836,7 +1843,10 @@ dependencies = [
 name = "tilee-stand-ins"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
+ "base64 0.22.1",
  "rcgen",
+ "serde_json",
  "tokio",
  "tokio-rustls",
 ]
