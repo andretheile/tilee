@@ -18,7 +18,7 @@
 //!   author's text, shown as text only.
 //! - Nothing else: a key that a question does not have is a fault.
 //!
-//! The page has the same rule (`rules/job-ask.ts`).
+//! The page has the same rule (`rules/job-ask.ts`); `docs/test-vectors/job-ask.json` has the cases for both.
 
 use std::ops::Deref;
 
@@ -339,105 +339,55 @@ mod tests {
         json!({ "type": "date", "label": "From which day", "min": "2010-01-01", "max": "today", "default": "2024-01-01" })
     }
 
-    fn with(mut base: Value, key: &str, value: Value) -> Value {
-        base[key] = value;
-        base
+    /// What the runner and the page read alike.
+    #[derive(Deserialize)]
+    struct Cases {
+        today: String,
+        questions: Vec<Question>,
+        answers: Vec<Answered>,
+    }
+
+    #[derive(Deserialize)]
+    struct Question {
+        written: Value,
+        ask: Option<Value>,
+        problem: Option<String>,
+    }
+
+    #[derive(Deserialize)]
+    struct Answered {
+        ask: Option<Value>,
+        input: Option<Value>,
+        slack: i64,
+        refusal: Value,
+    }
+
+    fn cases() -> Cases {
+        serde_json::from_str(include_str!("../../../docs/test-vectors/job-ask.json")).unwrap()
     }
 
     #[test]
-    fn reads_a_choice_and_a_date_and_writes_them_as_they_are_kept() {
-        for (raw, read) in [
-            (how_far(), how_far()),
-            (from_day(), from_day()),
-            (with(how_far(), "label", json!("\u{feff} How far back ")), how_far()),
-            (json!({ "label": "Day", "type": "date" }), json!({ "type": "date", "label": "Day" })),
-            (
-                json!({ "label": "Pick", "type": "choice", "choices": [{ "label": " A", "value": "a" }, { "value": "b.c_d-1", "label": "B" }] }),
-                json!({ "type": "choice", "label": "Pick", "choices": [{ "value": "a", "label": "A" }, { "value": "b.c_d-1", "label": "B" }] }),
-            ),
-        ] {
-            let ask = Ask::read(&raw).unwrap();
-            let kept = serde_json::to_string(&ask).unwrap();
-            assert_eq!(kept, read.to_string());
-            assert_eq!(serde_json::from_str::<Ask>(&kept).unwrap(), ask);
-        }
-    }
-
-    #[test]
-    fn says_what_is_wrong_with_a_question() {
-        let two = json!([{ "value": "a", "label": "A" }, { "value": "b", "label": "B" }]);
-        let choice = |key: &str, value: Value| with(json!({ "label": "x", "type": "choice", "choices": two }), key, value);
-        let second = |second: Value| json!({ "label": "x", "type": "choice", "choices": [{ "value": "a", "label": "A" }, second] });
-        let date = |key: &str, value: Value| with(json!({ "label": "x", "type": "date" }), key, value);
-        for (raw, problem) in [
-            (json!("How far"), r#"ask must be one question, { "label", "type": "choice" or "date", … }"#),
-            (json!({ "label": "x", "type": "text" }), r#"ask.type must be "choice" or "date""#),
-            (json!({ "label": "x" }), r#"ask.type must be "choice" or "date""#),
-            (json!({ "type": "choice", "choices": two }), "ask.label must be a short text"),
-            (choice("label", json!(" \u{feff}")), "ask.label must be a short text"),
-            (choice("label", json!("x".repeat(81))), "ask.label must be at most 80 characters"),
-            (choice("label", json!("a\u{202e}b")), "ask.label must be plain text, without control or direction characters"),
-            (choice("label", json!("a\n")), "ask.label must be plain text, without control or direction characters"),
-            (choice("choices", json!([two[0]])), r#"ask.choices must be 2 to 8 choices, each { "value", "label" }"#),
-            (choice("choices", json!(vec![&two[0]; 9])), r#"ask.choices must be 2 to 8 choices, each { "value", "label" }"#),
-            (second(json!("b")), r#"ask.choices[1] must be { "value", "label" }"#),
-            (second(json!({ "value": "a", "label": "Again" })), r#"ask.choices[1].value is "a" a second time"#),
-            (second(json!({ "value": "a b", "label": "B" })), r#"ask.choices[1].value must be 1 to 64 letters, digits, ".", "_" or "-""#),
-            (second(json!({ "value": "v".repeat(65), "label": "B" })), r#"ask.choices[1].value must be 1 to 64 letters, digits, ".", "_" or "-""#),
-            (second(json!({ "value": "b" })), "ask.choices[1].label must be a short text"),
-            (second(json!({ "value": "b", "label": "B", "note": 1 })), r#"ask.choices[1] has "note", which a question of this type does not have (it takes "value", "label")"#),
-            (choice("default", json!("c")), "ask.default must be one of the choices' values"),
-            (choice("default", json!(null)), "ask.default must be one of the choices' values"),
-            (choice("min", json!("2020-01-01")), r#"ask has "min", which a question of this type does not have (it takes "label", "type", "choices", "default")"#),
-            (date("choices", two.clone()), r#"ask has "choices", which a question of this type does not have (it takes "label", "type", "min", "max", "default")"#),
-            (date("min", json!("2023-02-29")), r#"ask.min must be a day, such as "2020-01-01", or "today""#),
-            (date("max", json!("tomorrow")), r#"ask.max must be a day, such as "2020-01-01", or "today""#),
-            (with(date("min", json!("2024-01-02")), "max", json!("2024-01-01")), r#"ask.min must not be after "max""#),
-            (date("default", json!("today")), r#"ask.default must be a day, such as "2024-01-01""#),
-            (with(date("min", json!("2020-01-01")), "default", json!("2019-12-31")), r#"ask.default must be within "min" and "max""#),
-            (with(date("max", json!("2020-01-01")), "default", json!("2020-01-02")), r#"ask.default must be within "min" and "max""#),
-        ] {
-            assert_eq!(Ask::read(&raw).unwrap_err().to_string(), problem);
+    fn reads_a_question_and_writes_it_as_it_is_kept() {
+        for Question { written, ask, problem } in cases().questions {
+            match Ask::read(&written) {
+                Ok(read) => {
+                    let kept = serde_json::to_string(&read).unwrap();
+                    assert_eq!(Some(&kept), ask.map(|ask| ask.to_string()).as_ref(), "{written}");
+                    assert_eq!(serde_json::from_str::<Ask>(&kept).unwrap(), read);
+                }
+                Err(why) => assert_eq!(Some(why.to_string()), problem, "{written}"),
+            }
         }
     }
 
     #[test]
     fn checks_an_answer() {
-        use Refusal::{Missing, NotAChoice, NotADay, NotAsked, TooEarly, TooLate};
-        let today = clock::day("2026-12-10").unwrap();
-        let answer = |ask: Option<&Value>, input: Value, slack: i64| {
-            let ask = ask.map(|ask| Ask::read(ask).unwrap());
-            check_answer(ask.as_ref(), Some(&input).filter(|input| !input.is_null()), today, slack)
-        };
-        assert_eq!(answer(None, json!(null), 1), Ok(()));
-        assert_eq!(answer(None, json!("365"), 1), Err(NotAsked));
-        for (input, is) in [
-            (json!("365"), Ok(())),
-            (json!(null), Err(Missing)),
-            (json!(""), Err(Missing)),
-            (json!("366"), Err(NotAChoice)),
-            (json!(365), Err(NotAChoice)),
-            (json!("The last year"), Err(NotAChoice)),
-        ] {
-            assert_eq!(answer(Some(&how_far()), input, 1), is);
+        let Cases { today, answers, .. } = cases();
+        for Answered { ask, input, slack, refusal } in answers {
+            let ask = ask.map(|ask| Ask::read(&ask).unwrap());
+            let is = check_answer(ask.as_ref(), input.as_ref(), clock::day(&today).unwrap(), slack);
+            assert_eq!(json!(is.err()), refusal, "{input:?}");
         }
-        for (input, slack, is) in [
-            ("2010-01-01", 1, Ok(())),
-            ("2009-12-31", 1, Err(TooEarly)),
-            ("2026-02-30", 1, Err(NotADay)),
-            ("2026-1-1", 1, Err(NotADay)),
-            // The person may be a day ahead of UTC, not two; the page, which knows the person's day, takes no slack.
-            ("2026-12-11", 1, Ok(())),
-            ("2026-12-12", 1, Err(TooLate)),
-            ("2026-12-11", 0, Err(TooLate)),
-        ] {
-            assert_eq!(answer(Some(&from_day()), json!(input), slack), is, "{input}");
-        }
-        assert_eq!(answer(Some(&from_day()), json!(20_261_211), 1), Err(NotADay));
-        let from_today = json!({ "label": "x", "type": "date", "min": "today" });
-        assert_eq!(answer(Some(&from_today), json!("2026-12-09"), 1), Ok(()));
-        assert_eq!(answer(Some(&from_today), json!("2026-12-08"), 1), Err(TooEarly));
-        assert_eq!(serde_json::to_value(NotAChoice).unwrap(), "not_a_choice");
     }
 
     #[test]
