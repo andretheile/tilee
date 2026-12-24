@@ -1,7 +1,8 @@
 //! What is asked of the agents goes to the workspace, and comes back as an answer.
 
 use serde_json::{Value, json};
-use tilee_chat::{Conversation, Notice, Routine, Standing, Status};
+use tilee_chat::{Conversation, Notice, OfferCard, Routine, Standing, Status};
+use tilee_kit::{By, Caller, RunKind};
 use tilee_rules::internet::Level;
 use tilee_rules::say;
 use tilee_storage::Json;
@@ -220,6 +221,45 @@ async fn a_run_may_do_something_for_as_long_as_it_goes() {
 }
 
 #[tokio::test]
+async fn the_builder_may_offer_ideas_of_the_gallery_instead_of_building() {
+    let hub = Hub::new().await;
+    let _runner = hub.runner().await;
+    let run = hub.run("builder", "I want to see my week").await;
+    let by = |id: &str, kind| Caller::new("anna", By::Run(tilee_kit::Run { id: id.into(), kind }), |_| Ok(true));
+    let offers = async |caller: Caller, run: &str, sentences: &[&str]| {
+        let cards = sentences.iter().map(|&sentence| OfferCard { entry: "gi_product_week".into(), sentence: sentence.into() }).collect();
+        hub.chat.offers(&caller, run, cards).await.map_err(|refusal| refusal.code().to_owned())
+    };
+
+    assert_eq!(offers(by(&run, RunKind::Assistant), &run, &["It fits."]).await, Err("token_not_allowed".into()));
+    assert_eq!(offers(by("run_other", RunKind::Builder), &run, &["It fits."]).await, Err("unknown_run".into()));
+    // What it says last is what it offers.
+    for sentences in [["It nearly fits."], ["It fits."]] {
+        assert_eq!(offers(by(&run, RunKind::Builder), &run, &sentences).await, Ok(()));
+    }
+    hub.ends(&run, "").await;
+    let state = hub.reads("builder").await;
+    let answer = state["messages"].as_array().unwrap().last().unwrap();
+    assert_eq!(answer["text"], "I found something in the gallery that may fit.");
+    assert_eq!(answer["offers"], json!([{ "entry": "gi_product_week", "sentence": "It fits." }]));
+    assert_eq!(offers(by(&run, RunKind::Builder), &run, &["It fits."]).await, Err("run_ended".into()));
+}
+
+#[tokio::test]
+async fn an_answer_says_which_changed_tiles_are_in_the_gallery() {
+    let hub = Hub::new().await;
+    let _runner = hub.runner().await;
+    hub.chat.asks_offered(|_, account, tile| Ok(account == "anna" && tile != "notes"));
+    let ends = |tiles: &[&str]| json!([{ "type": "end", "ok": true, "text": "Done.", "widgets": tiles, "offers": ["todo"] }]);
+    let run = hub.run("builder", "Larger letters").await;
+    assert_eq!(hub.says(&run, ends(&["todo", "notes", "a", "b", "c", "d"])).await.0, 200);
+    let state = hub.reads("builder").await;
+    let answer = state["messages"].as_array().unwrap().last().unwrap();
+    // Not the tile whose copy for others was made anew.
+    assert_eq!((&answer["prepared"], &answer["changedOffered"]), (&json!(["todo"]), &json!(["a", "b", "c"])));
+}
+
+#[tokio::test]
 async fn a_run_that_goes_is_stopped_in_the_workspace() {
     let hub = Hub::new().await;
     let mut runner = hub.runner().await;
@@ -246,7 +286,7 @@ async fn a_run_that_goes_is_stopped_in_the_workspace() {
 async fn a_run_that_the_workspace_does_not_take_fails() {
     let hub = Hub::new().await;
     let mut runner = hub.runner().await;
-    let last = async || {
+    let last = async |hub: &Hub| {
         hub.kit.work.settled().await;
         let state = hub.reads("assistant").await;
         let (about, text) = said(&state).last().map(|(about, text)| ((*about).to_owned(), (*text).to_owned())).unwrap();
@@ -256,13 +296,15 @@ async fn a_run_that_the_workspace_does_not_take_fails() {
     for (says, shows) in [("Claude Code is not installed", "Claude Code is not installed"), ("", "The workspace did not start the run.")] {
         hub.run("assistant", "one").await;
         hub.answers(&next_run(&mut runner).await, false, says).await;
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        assert_eq!(last().await, fails(shows));
+        assert_eq!(last(&hub).await, fails(shows));
     }
-    let (silent, speaks) = (hub.run("assistant", "two").await, hub.run("builder", "three").await);
+    // Nor may it say nothing at all, which does not matter once it said something of the run.
+    let hub = Hub::with_waits(&[("trigger", 1000)]).await;
+    let _runner = hub.runner().await;
+    let (speaks, silent) = (hub.run("builder", "three").await, hub.run("assistant", "two").await);
     assert_eq!(hub.says(&speaks, json!([])).await.0, 200);
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-    assert_eq!(last().await, fails("The workspace did not answer."));
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    assert_eq!(last(&hub).await, fails("The workspace did not answer."));
     assert_eq!(hub.ended().last().unwrap().run.id, silent);
     assert_eq!(hub.reads("builder").await["run"]["id"], json!(speaks));
 }

@@ -278,7 +278,11 @@ async fn the_owner_undoes_what_the_assistant_of_an_editor_did() {
 #[tokio::test]
 async fn an_answer_can_say_how_its_change_stands() {
     let hub = with_todo().await;
-    let stands = async |account: &str, name: &str, run: &str| hub.boards.standing(&account.into(), &name.try_into().unwrap(), run).await.unwrap();
+    let stand = async |account: &str, name: &str, runs: &[&str]| {
+        let runs = runs.iter().map(|run| (*run).to_owned()).collect();
+        hub.boards.standing(&account.into(), &name.try_into().unwrap(), runs).await.unwrap()
+    };
+    let stands = async |account: &str, name: &str, run: &str| stand(account, name, &[run]).await[0];
     hub.puts("anna", &json!(0)).await;
     hub.puts("br_chat", &json!(1)).await;
     assert_eq!(stands("anna", "todo", "r1").await, Standing::Stands);
@@ -287,10 +291,9 @@ async fn an_answer_can_say_how_its_change_stands() {
     hub.puts("anna", &json!(2)).await;
     assert_eq!(stands("anna", "todo", "r1").await, Standing::Stands);
     hub.puts_in_annas(&run("br_bens"), &json!(3)).await;
-    assert_eq!(stands("ben", "@anna/todo", "r5").await, Standing::Stands);
-    assert_eq!(stands("ben", "@anna/todo", "r1").await, Standing::Gone);
+    assert_eq!(stand("ben", "@anna/todo", &["r5", "r1"]).await, [Standing::Stands, Standing::Gone]);
     hub.shares(Some("view")).await;
-    assert_eq!(stands("ben", "@anna/todo", "r5").await, Standing::Gone);
+    assert_eq!(stand("ben", "@anna/todo", &["r5", "r1"]).await, [Standing::Gone, Standing::Gone]);
     hub.shares(Some("edit")).await;
     assert_eq!(stands("ben", "@anna/todo", "r5").await, Standing::Stands);
     hub.asks("anna", "DELETE", EARLIER, "").await;

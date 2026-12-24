@@ -5,6 +5,7 @@ mod routes;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use tilee_kit::live::Event;
 use tilee_kit::{Account, Answer, Own, Record};
 use tilee_rules::agents::Agent;
@@ -37,8 +38,8 @@ pub(crate) enum Kind {
 
 /// What was chosen for one agent.
 #[derive(Serialize, Deserialize)]
-struct Settings {
-    agent: Agent,
+pub(crate) struct Settings {
+    pub agent: Agent,
     settings: Kinds,
 }
 
@@ -75,6 +76,14 @@ impl Record for Internet {
 
     fn id(&self) -> &str {
         ""
+    }
+}
+
+impl Settings {
+    /// The same without what this hub does not know, in whose place is what the agent has by itself.
+    pub fn known(&self) -> Self {
+        let known = self.settings.iter().map(|(kind, setting)| (*kind, Setting::read(self.agent, *kind, &json!(setting)).unwrap_or_default()));
+        Self { agent: self.agent, settings: known.collect() }
     }
 }
 
