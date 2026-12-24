@@ -1774,7 +1774,7 @@ name = "tilee-rules"
 version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
- "base64",
+ "base64 0.22.1",
  "icu_normalizer",
  "icu_properties",
  "indexmap",
@@ -1873,7 +1873,7 @@ dependencies = [
 name = "tilee-workspace"
 version = "0.1.0"
 dependencies = [
- "base64",
+ "base64 0.22.1",
  "nix",
  "rustix",
  "serde",
