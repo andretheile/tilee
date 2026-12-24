@@ -73,12 +73,12 @@ pub fn time_of_day(text: &str) -> Option<Time> {
     Time::new(digit(a)? * 10 + digit(b)?, digit(c)? * 10 + digit(d)?, 0, 0).ok()
 }
 
-/// A moment as a text that says its time zone, `2026-12-24T18:00:00Z` or `2026-12-24T18:00+01:00`; `None` for anything
-/// else, also for a time without a zone. The hour 24 is the end of a day.
+/// A moment as a text that says how far its clock is from UTC, `2026-12-24T18:00:00Z`, `2026-12-24T18:00+01:00` or, as
+/// some programs write it, `+0100`; `None` for anything else. The hour 24 is the end of a day.
 pub fn moment(text: &str) -> Option<i64> {
     static FORM: LazyLock<Regex> = LazyLock::new(|| {
         let time = r"(?<at>[0-9-]{10}T(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:\.[0-9]{1,9})?)?)|(?<end>[0-9-]{10})T24:00(?::00(?:\.0{1,9})?)?";
-        Regex::new(&format!("^(?:{time})(?<zone>Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$")).unwrap()
+        Regex::new(&format!("^(?:{time})(?<zone>Z|[+-](?:[01][0-9]|2[0-3]):?[0-5][0-9])$")).unwrap()
     });
     let form = FORM.captures(text)?;
     let (at, later) = match form.name("end") {
@@ -178,16 +178,6 @@ mod tests {
     }
 
     #[test]
-    fn a_moment_is_written_with_its_distance_from_utc() {
-        for text in ["2026-12-24T17:00:00Z", "2026-12-24T17:00Z", "2026-12-24T18:00:00+01:00", "2026-12-24T12:00:00.000-0500"] {
-            assert_eq!(moment(text), Some(at("2026-12-24T17:00:00Z")), "{text}");
-        }
-        for none in ["", "2026-12-24", "2026-12-24T17:00:00", "2026-12-24 17:00Z", "2026-02-30T17:00:00Z", "2026-12-24T17:00Z[UTC]", "2026-12-24T25:00Z", "+002026-12-24T17:00Z"] {
-            assert_eq!(moment(none), None, "{none}");
-        }
-    }
-
-    #[test]
     fn a_time_on_the_wall_is_a_moment() {
         for (wall, name, moment) in [
             (date(2026, 11, 25).at(7, 0, 0, 0), "Europe/Berlin", "2026-11-25T06:00:00Z"),
@@ -258,6 +248,7 @@ mod tests {
             ("2026-12-24T24:00+01:00", "2026-12-24T23:00:00Z"),
             ("2026-12-31T24:00:00.000Z", "2027-01-01T00:00:00Z"),
             ("0000-01-01T00:00Z", "0000-01-01T00:00:00Z"),
+            ("2026-12-24T18:00:00.250+0100", "2026-12-24T17:00:00.250Z"),
         ] {
             assert_eq!(moment(text), Some(at(is)), "{text}");
         }
@@ -274,10 +265,10 @@ mod tests {
             "2026-12-24T18:60Z",
             "2026-12-24T18:00:60Z",
             "2026-12-24T18:00.5Z",
-            "2026-12-24T18:00+0100",
             "2026-12-24T18:00+24:00",
             "2026-12-24T18:00Z[UTC]",
             "--00000000T18:00Z",
+            "+002026-12-24T18:00Z",
         ] {
             assert_eq!(moment(bad), None, "{bad}");
         }
