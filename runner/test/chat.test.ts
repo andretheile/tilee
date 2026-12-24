@@ -90,6 +90,23 @@ describe('chat runs', () => {
     expect(prompt).toBe(`${PROMPT_PREFIX}\n\n${text}`);
   });
 
+  it('has a new tile at the hub before the hub hears that the run is over', async () => {
+    const s = await setup('claude', { timings: { eventIntervalMs: 1 } });
+    let atEnd: string[] | null = null;
+    let run: ChatRun | null = null;
+    const hubAny = s.hub as unknown as { route: (req: { url?: string }, ...rest: unknown[]) => Promise<void> };
+    const original = hubAny.route.bind(s.hub);
+    hubAny.route = async (req, ...rest) => {
+      // A slow way for the board, a quick one for what the run says.
+      if (req.url?.includes('/snapshot/')) await new Promise((r) => setTimeout(r, 1000));
+      await original(req, ...rest);
+      if (run?.endedAt) atEnd ??= Object.keys(s.user.snapshots.draft!.files);
+    };
+    run = await send(s, 'I need a list [fake:edit widgets/list/index.html]');
+    await until(() => atEnd, 15_000, 'the end at the hub');
+    expect(atEnd).toContain('widgets/list/index.html');
+  });
+
   it('logs where a run\'s start time goes, in order, with ms rising from the trigger\'s arrival, and sends its first batch at once', async () => {
     // An interval far longer than the fake CLI's start: a first batch that waited for it would show.
     const intervalMs = 3000;

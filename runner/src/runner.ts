@@ -81,8 +81,8 @@ const SCHEDULER_GRACE_MS = 10_000;
  * that no stop comes after this.
  */
 const SLEEP_READY_MS = 2 * 60_000;
-/** How long a take waits for the draft upload before it answers (as an edit from the page does). */
-const TAKE_UPLOAD_WAIT_MS = 10_000;
+/** How long a take and the end of a builder's run wait for the draft upload (as an edit from the page does). */
+const DRAFT_UPLOAD_WAIT_MS = 10_000;
 
 export interface RunnerTimings {
   /** Quiet time after the last change before the draft is uploaded. */
@@ -509,6 +509,7 @@ export class Runner {
           socketPath: () => this.socket.path,
           sessions: this.sessions,
           timings: { ...this.timings.run, eventIntervalMs: this.timings.eventIntervalMs, keepAliveMs: this.timings.runKeepAliveMs, retryMinMs: this.timings.retryMinMs, retryMaxMs: this.timings.retryMaxMs, ...(this.timings.bridgeDeadlineMs ? { bridgeDeadlineMs: this.timings.bridgeDeadlineMs } : {}) },
+          uploadBoard: () => this.draftUp(),
           afterRun: () => {
             this.allowance?.touch();
             void this.headCheck.request();
@@ -988,12 +989,17 @@ export class Runner {
 
   /**
    * After a library write's commit, in this order: the new HEAD is looked at, the manifests are read
-   * again (the schedules), and the draft goes up, waited for at most TAKE_UPLOAD_WAIT_MS.
+   * again (the schedules), and the draft goes up.
    */
   private async afterLibraryWrite(o: { headCheck: boolean; schedules: boolean }): Promise<void> {
     if (o.headCheck) await this.headCheck.request();
     if (o.schedules) await this.syncSchedules();
-    await Promise.race([this.uploads.uploadDraftNow().catch(() => {}), sleep(TAKE_UPLOAD_WAIT_MS)]);
+    await this.draftUp();
+  }
+
+  /** The draft goes to the hub now, waited for at most DRAFT_UPLOAD_WAIT_MS. */
+  private async draftUp(): Promise<void> {
+    await Promise.race([this.uploads.uploadDraftNow().catch(() => {}), sleep(DRAFT_UPLOAD_WAIT_MS)]);
   }
 
   /**
