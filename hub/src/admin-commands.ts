@@ -924,16 +924,16 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
 
 /**
  * Runs any command and gives its exit code. Some talk to the mail relay, wait for the running hub's answer or
- * read the accounts' files; the rest is done at once (runAdmin). `ca` is one more authority that the relay's
- * certificate may come from.
+ * read the accounts' files; the rest is done at once (runAdmin). `relay` has one more authority that the mail
+ * relay's certificate may come from, and how long it may take for an answer.
  */
-export async function runCommand(args: readonly string[], config: HubConfig, io: AdminIo, now: () => number = Date.now, ca?: string): Promise<number> {
+export async function runCommand(args: readonly string[], config: HubConfig, io: AdminIo, now: () => number = Date.now, relay: { ca?: string; timeoutMs?: number } = {}): Promise<number> {
   const rest = args.slice(1);
   switch (args[0]) {
     case 'mail-test':
-      return runMailTest(rest, config, io, { now, ca });
+      return runMailTest(rest, config, io, { now, ...relay });
     case 'remove-passkeys':
-      return runRemovePasskeys(rest, config, io, { now, ca });
+      return runRemovePasskeys(rest, config, io, { now, ca: relay.ca });
     case 'sleep':
     case 'wake':
       return runSleepCommand(args, config, io, { now });
@@ -1292,7 +1292,7 @@ export async function runSleepCommand(args: readonly string[], config: HubConfig
  * settings, straight from this process, and the relay's answer. The administrator typed the address,
  * so the relay's whole answer is printed, also on a failure.
  */
-export async function runMailTest(args: readonly string[], config: HubConfig, io: AdminIo, options: { ca?: string | Buffer | (string | Buffer)[]; now?: () => number } = {}): Promise<number> {
+export async function runMailTest(args: readonly string[], config: HubConfig, io: AdminIo, options: { ca?: string | Buffer | (string | Buffer)[]; timeoutMs?: number; now?: () => number } = {}): Promise<number> {
   if (args.length !== 1) {
     io.err(`mail-test needs exactly one address\n\n${ADMIN_USAGE}`);
     return 2;
@@ -1318,7 +1318,7 @@ export async function runMailTest(args: readonly string[], config: HubConfig, io
   });
   io.err(`Sending a test mail through ${mail.host}:${mail.port} (${mail.tls}) as ${mail.user}, from ${mail.from.address.display}…`);
   try {
-    const reply = await sendMessage(smtpSettings(mail, config.publicOrigin, { ca: options.ca }), { from: mail.from.address.display, to: address.display }, message);
+    const reply = await sendMessage(smtpSettings(mail, config.publicOrigin, options), { from: mail.from.address.display, to: address.display }, message);
     io.out(`Sent. The relay answered: ${reply.lines.join(' | ')}`);
     return 0;
   } catch (error) {
@@ -1647,7 +1647,7 @@ export async function runRemovePasskeys(args: readonly string[], config: HubConf
     id: randomBytes(12).toString('base64url'),
   });
   try {
-    await sendMessage(smtpSettings(mail, config.publicOrigin, { ca: options.ca }), { from: mail.from.address.display, to: address.display }, message);
+    await sendMessage(smtpSettings(mail, config.publicOrigin, options), { from: mail.from.address.display, to: address.display }, message);
     io.err(`Told ${maskAddress(address.display)} by mail.`);
   } catch (error) {
     io.err(`The mail to ${maskAddress(address.display)} was not sent (${error instanceof SmtpError ? `the ${error.stage} step failed` : (error as Error).message}): tell the person yourself.`);

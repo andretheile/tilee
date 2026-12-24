@@ -127,7 +127,7 @@ impl World {
 
     async fn run_ends(&self) {
         let run = json!({ "id": "run_1", "conversation": "assistant", "origin": "chat", "status": "done", "agent": "claude", "startedAt": null, "endedAt": null, "error": null });
-        self.hub.kit.tell(&Ended { account: "anna".into(), run: serde_json::from_value(run).unwrap(), answer: None, failure: None });
+        self.hub.kit.tell(&Ended { account: "anna".into(), run: serde_json::from_value(run).unwrap(), answer: None, failure: None, told_on: Vec::new() });
         self.hub.settles().await;
     }
 

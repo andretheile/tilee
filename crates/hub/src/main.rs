@@ -40,7 +40,7 @@ async fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
     let Some((first, command)) = words.split_first() else { return run(&env).await };
     match first.as_str() {
-        "admin" => admin(&env, command, Clock::new(), Arc::new(Terminal)).await.into(),
+        "admin" => admin(&env, command, Clock::new(), tilee_net::Parts::default(), Arc::new(Terminal)).await.into(),
         "healthy" if image::is_well(&env).await => ExitCode::SUCCESS,
         "healthy" => ExitCode::FAILURE,
         "data-versions" => match image::data_versions(&env) {

@@ -166,11 +166,11 @@ async fn an_operators_command_is_explained() {
     let world = World::new().await;
     let said = Arc::new(Said::default());
     let console: Arc<dyn Console> = Arc::<Said>::clone(&said);
-    assert_eq!(admin(&world.env(&[]), &["help".to_owned()], Clock::new(), console).await, 0);
+    assert_eq!(admin(&world.env(&[]), &["help".to_owned()], Clock::new(), tilee_net::Parts::default(), console).await, 0);
     assert!(said.0.lock().unwrap().starts_with("Usage: tilee-hub admin <command>"));
 
     let said = Arc::new(Said::default());
     let console: Arc<dyn Console> = Arc::<Said>::clone(&said);
-    assert_eq!(admin(&world.env(&[("EXTRA_CA_FILE", "/none")]), &["jobs".to_owned()], Clock::new(), console).await, 1);
+    assert_eq!(admin(&world.env(&[("EXTRA_CA_FILE", "/none")]), &["jobs".to_owned()], Clock::new(), tilee_net::Parts::default(), console).await, 1);
     assert!(said.0.lock().unwrap().starts_with("Configuration error: EXTRA_CA_FILE cannot be read: /none"));
 }

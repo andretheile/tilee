@@ -62,9 +62,14 @@ export class Machine {
   }
 
   /** A server with a provisioner to come. */
-  static async world({ env, waits, ...options }: WorldOptions = {}): Promise<World> {
+  static async world(options: WorldOptions = {}): Promise<World> {
+    return createWorld(await Machine.settings(options));
+  }
+
+  /** What such a server has set, for a world that has something else besides. */
+  static async settings({ env, waits, ...options }: WorldOptions = {}): Promise<WorldOptions> {
     const socket = path.join(await tempDir('tilee-machine-'), 'hub.sock');
-    return createWorld({ ...options, env: { PROVISIONER_SOCKET: socket, SLEEP_AFTER: '30', ...env }, waits: { 'sleep-young': 0, ...waits } });
+    return { ...options, env: { PROVISIONER_SOCKET: socket, SLEEP_AFTER: '30', ...env }, waits: { 'sleep-young': 0, ...waits } };
   }
 
   /** The provisioner connects, and has these people's workspaces, each running and with its runner. */

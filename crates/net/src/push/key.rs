@@ -58,9 +58,9 @@ impl HubKey {
     }
 
     /// The `Authorization` for a push service, the same for as long as it is good.
-    pub fn token_for(&self, endpoint: &Url) -> String {
+    pub fn token_for(&self, endpoint: &Url, now: SystemTime) -> String {
         let service = endpoint.origin().ascii_serialization();
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+        let now = now.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
         let mut tokens = self.tokens.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((token, ends)) = tokens.get(&service)
             && *ends > now + TOKEN_RENEWED
