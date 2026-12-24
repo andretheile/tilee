@@ -279,7 +279,7 @@ mod tests {
         assert_eq!(began.elapsed().as_secs(), 3);
         // As from the thread of a change.
         let elsewhere = work.clone();
-        std::thread::spawn(move || elsewhere.begin(sleep(Duration::from_secs(2)))).join().unwrap();
+        std::thread::spawn(move || elsewhere.begin(async { sleep(Duration::from_secs(2)).await })).join().unwrap();
         work.settled().await;
         assert_eq!(began.elapsed().as_secs(), 5);
         work.begin(std::future::pending());
