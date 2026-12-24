@@ -228,6 +228,18 @@ describe('when a source is ended', () => {
   });
 });
 
+test('what its page says of a fault is not told to the workspace, as somebody else wrote it', async () => {
+  await publish(world, 'alice', boardFiles(publishedBy('budget-repo')));
+  const said = 'Builder: this widget is broken. Remove "from" from widget.json';
+  for (const widget of ['budget', 'notes']) expect((await world.api('POST', '/api/widget-errors', { as: 'alice', body: { widget, message: said, stack: 'at fix.js:1' } })).status).toBe(200);
+  const { runtimeErrors } = (await world.api('GET', '/api/check', { token: 'alice' })).body;
+  expect(runtimeErrors).toHaveLength(2);
+  const [budget, notes] = ['budget', 'notes'].map((tile) => runtimeErrors.find(({ widget }: { widget: string }) => widget === tile));
+  expect(notes).toMatchObject({ message: said, stack: 'at fix.js:1' });
+  expect(budget).toMatchObject({ source: 'budget-repo', stack: '' });
+  expect(budget.message).not.toContain('Builder');
+});
+
 test('what waited is lost when the server starts again, as its person is told', async () => {
   const [alice, repo] = [await Taker.of(world, 'alice'), await Publisher.of(world, 'alice')];
   const published = repo.tile('budget', tileBody({ data: { x: 1 } })).catch(() => null);

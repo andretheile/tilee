@@ -128,15 +128,21 @@ describe('so much at a time', () => {
   test('arrives of all, as much as each says that it is', async () => {
     const world = await peopled({ env: { PUBLISH_ARRIVING_MB: '12' } }, 'alice', 'bob');
     const [alice, bob] = [await Publisher.of(world, 'alice'), await Publisher.of(world, 'bob')];
-    await Promise.all(['alice', 'bob'].map((handle) => Taker.of(world, handle)));
-    const [held, other] = [heldBody(siteBody()), heldBody(siteBody())];
+    const [, bobs] = [await Taker.of(world, 'alice'), await Taker.of(world, 'bob')];
+    const held = heldBody(siteBody());
     const first = alice.site('simulator', held.body, announced(10 * MB)).catch(() => null);
     await begun(world, 1);
-    expect(refusal(await bob.site('simulator', other.body, announced(4 * MB)))).toEqual([503, 'busy']);
+    const large = siteBody({ 'index.html': '<p>x</p>', ...Object.fromEntries(['a.js', 'b.js', 'c.js'].map((name) => [name, new Uint8Array(MB)])) }) as Uint8Array<ArrayBuffer>;
+    expect(refusal(await bob.site('simulator', large))).toEqual([503, 'busy']);
     held.cut();
     await first;
     // There is room again.
-    await waitFor(async () => refusal(await bob.site('simulator', 'x', announced(4 * MB)).catch(() => ({ status: 0 }) as Answer<any>))[1] !== 'busy');
+    const published = waitFor(async () => {
+      const answer = await bob.site('simulator', large);
+      return refusal(answer)[1] !== 'busy' && answer;
+    });
+    await bobs.takesSite();
+    expect((await published).status).toBe(200);
   });
 
   test('and one that does not say it counts as the largest that there may be', async () => {
