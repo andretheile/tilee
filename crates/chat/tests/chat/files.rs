@@ -99,6 +99,38 @@ async fn a_file_goes_with_its_message_and_is_the_workspaces_then() {
 }
 
 #[tokio::test]
+async fn a_tile_reads_a_file_by_itself() {
+    let hub = Hub::new().await;
+    let manifest = json!({ "version": 1, "title": "To do", "intake": { "command": "./intake.py", "files": ["xls"] } });
+    let files = json!({ "widgets/todo/widget.json": manifest.to_string(), "widgets/todo/index.html": "<p>" });
+    hub.puts("/api/workspace/snapshot/draft", json!({ "commit": "abc1234", "files": files })).await;
+    let path = "/api/widgets/todo/intake";
+    // It is said first that there is no such tile, and then why no file can go there now.
+    assert_eq!(hub.refused("POST", "/api/widgets/nothing/intake", json!({ "upload": "up_a" })).await, (404, "unknown_widget".into()));
+    assert_eq!(hub.refused("POST", path, json!({ "upload": "up_a" })).await, (409, "not_protected".into()));
+    hub.has_file_space().await;
+    let mut runner = hub.runner().await;
+    let id = hub.uploaded("plan.xls").await;
+    for wrong in [json!({}), json!({ "upload": id, "proposal": 1 }), json!({ "file": "/files/plan.xls" }), json!({ "upload": 1 })] {
+        assert_eq!(hub.refused("POST", path, wrong).await, (400, "invalid_body".into()));
+    }
+    assert_eq!(hub.refused("POST", path, json!({ "proposal": 12 })).await, (404, "not_kept".into()));
+    let other = hub.uploaded("plan.pdf").await;
+    assert_eq!(hub.refused("POST", path, json!({ "upload": other })).await, (409, "no_reader".into()));
+    hub.asks("POST", "/api/chat/messages", json!({ "text": "Look", "attachments": [other] })).await;
+    runner.hears().await;
+    for gone in ["up_a", &other] {
+        assert_eq!(hub.refused("POST", path, json!({ "upload": gone })).await, (404, "unknown_upload".into()));
+    }
+
+    let (status, reading) = hub.asks("POST", path, json!({ "upload": id })).await;
+    assert_eq!((status, &reading["state"], &reading["name"]), (202, &json!("reading"), &json!("plan.xls")));
+    let trigger = runner.hears().await;
+    let upload = json!({ "id": id, "name": "plan.xls", "size": 5, "type": "text/plain" });
+    assert_eq!((&trigger["type"], &trigger["id"], &trigger["upload"]), (&json!("intake"), &reading["id"], &upload));
+}
+
+#[tokio::test]
 async fn none_is_taken_without_a_place_for_it() {
     let hub = Hub::new().await;
     let refused = async |reason: &str| {
