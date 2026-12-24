@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::fs;
+use std::path::Path;
 use std::sync::Mutex;
 
 use tempfile::TempDir;
@@ -51,7 +52,7 @@ impl Hub {
     async fn starts_again(self) -> Self {
         self.kit.close().await;
         let hub = Self::on(self.data);
-        begin(&hub.kit);
+        begin(&hub.kit, &Arc::new(Starters::read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gallery"), "Tilee")));
         hub.kit.work.settled().await;
         hub
     }
@@ -134,7 +135,8 @@ async fn whatever_was_taken_down_stays_down_when_the_database_is_from_before() {
 #[tokio::test]
 async fn what_is_not_there_can_be_down_if_it_may_come() {
     let hub = Hub::new().await;
-    for subject in all() {
+    // This build has no starter of the last name, and another one may.
+    for subject in all().into_iter().chain([shown("st_nothing")]) {
         take_down(&hub.kit, subject).await.unwrap();
     }
     // The database is from before the account was made.
@@ -147,7 +149,7 @@ async fn what_is_not_there_can_be_down_if_it_may_come() {
     assert_eq!(hub.down().await, down);
     assert_eq!(hub.logged().len(), down.len());
     // One that is brought back later has them still.
-    assert_eq!(hub.noted().len(), 9);
+    assert_eq!(hub.noted().len(), 10);
     assert_eq!(take_down(&hub.kit, Subject::Account("8".into())).await.unwrap().was, Was::Absent);
 }
 

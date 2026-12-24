@@ -15,6 +15,7 @@ use std::sync::Arc;
 use axum::http::StatusCode;
 use tilee_kit::{Answer, Deleted, Kit, Refusal};
 
+use crate::Starters;
 use crate::ids::{GalleryId, Id};
 use marks::{Marked, Marks};
 use record::{Note, Record};
@@ -101,9 +102,9 @@ pub async fn lift(kit: &Arc<Kit>, subject: Subject) -> Answer<Vec<Subject>> {
 }
 
 /// Has everything down that is to be, before anybody is served, and forgets the accounts that are deleted.
-pub(crate) fn begin(kit: &Arc<Kit>) {
-    let of = Arc::clone(kit);
-    let done = kit.change_all(move |all| take_down_again(&of, &Marks::of(&of, all)));
+pub(crate) fn begin(kit: &Arc<Kit>, starters: &Arc<Starters>) {
+    let (of, starters) = (Arc::clone(kit), Arc::clone(starters));
+    let done = kit.change_all(move |all| take_down_again(&of, &starters, &Marks::of(&of, all)));
     let log = kit.log.clone();
     kit.work.begin(async move {
         if let Err(error) = done.await {
@@ -124,7 +125,7 @@ pub(crate) fn begin(kit: &Arc<Kit>) {
 
 /// Takes down what the record has down and the database has not, and notes what the database has down and the record does
 /// not know. That is so when it could not be noted, or was taken down before there was a record.
-fn take_down_again(kit: &Kit, marks: &Marks<'_>) -> Answer<()> {
+fn take_down_again(kit: &Kit, starters: &Starters, marks: &Marks<'_>) -> Answer<()> {
     let mut record = match Record::read(kit) {
         Ok(record) => record,
         Err(why) => {
@@ -141,6 +142,8 @@ fn take_down_again(kit: &Kit, marks: &Marks<'_>) -> Answer<()> {
         let named = if let Subject::Account(account) = subject { format!("@{account}") } else { subject.to_string() };
         let (kind, since) = (subject.kind(), note.at);
         match (note.is_down, down.contains_key(subject)) {
+            // It stays noted for a build that has the starter again.
+            (true, false) if matches!(subject, Subject::Shown(Id::Starter(name)) if starters.get(name).is_none()) => {}
             (true, false) => match marks.take_down(subject, note.sha256.as_ref()) {
                 Ok(marked) if marked.changed || !subject.is_a_row() => kit.log.info("takedown.restored", &[("kind", &kind), ("subject", &named), ("since", &since)]),
                 // Nothing brought it back so far.
