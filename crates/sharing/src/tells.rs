@@ -86,7 +86,8 @@ impl Tells {
                 // It is done before anything that is asked of the account from now on.
                 drop(kit.change(&owner, move |own| Ok(own.forget_writers(&tile, &persons)?)));
             }
-            for (what, account) in self.again {
+            // So the lists of what is shared (`shares`, `shared`) come before what follows from them (`notices`, `asks`).
+            for (what, account) in self.again.into_iter().rev() {
                 kit.live.tell(&Topic::Account(account.into()), &Event::changed(what));
             }
             for (topic, event) in self.events {
