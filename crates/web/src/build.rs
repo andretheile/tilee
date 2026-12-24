@@ -8,8 +8,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
 use aws_lc_rs::digest::{SHA256, digest};
-use axum::body::{Body, Bytes};
-use axum::http::{HeaderMap, HeaderValue, Method, Request, StatusCode, header};
+use axum::body::Bytes;
+use axum::http::request::Parts;
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse as _, Response};
 use base64::Engine as _;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
@@ -27,6 +28,8 @@ const ASK_AGAIN: HeaderValue = HeaderValue::from_static("no-cache");
 pub struct Build {
     folder: PathBuf,
     files: Mutex<HashMap<PathBuf, Arc<File>>>,
+    /// Those that no build has, as what is in them is the operator's to say.
+    made: HashMap<&'static str, (&'static str, Arc<File>)>,
 }
 
 /// The page's own document.
@@ -50,7 +53,14 @@ struct File {
 impl Build {
     #[must_use]
     pub fn new(folder: PathBuf) -> Self {
-        Self { folder, files: Mutex::default() }
+        Self { folder, files: Mutex::default(), made: HashMap::new() }
+    }
+
+    /// Has another file at `path`, with these bytes.
+    #[must_use]
+    pub fn and(mut self, path: &'static str, media_type: &'static str, bytes: impl Into<Bytes>) -> Self {
+        self.made.insert(path, (media_type, Arc::new(File::new((None, 0), bytes.into(), Vec::new()))));
+        self
     }
 
     #[must_use]
@@ -71,17 +81,23 @@ impl Build {
     }
 
     /// The file that a request asks for, with `headers` beside its own ones; `None` when it is for no file of the build.
-    pub async fn file(&self, request: &Request<Body>, headers: &HeaderMap) -> Option<Response> {
-        if request.method() != Method::GET && request.method() != Method::HEAD {
+    pub async fn file(&self, request: &Parts, headers: &HeaderMap) -> Option<Response> {
+        if request.method != Method::GET && request.method != Method::HEAD {
             return None;
         }
-        let path = request.uri().path();
-        let kind = kind_of(path)?;
-        let file = self.read(&path[1..], &kind).await?;
+        let path = request.uri.path();
+        let (kind, file) = match self.made.get(path) {
+            Some((media_type, file)) => (Kind { media_type, compressed: false, in_pieces: false }, Arc::clone(file)),
+            None => {
+                let kind = kind_of(path)?;
+                let file = self.read(&path[1..], &kind).await?;
+                (kind, file)
+            }
+        };
         let mut headers = headers.clone();
         headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind.media_type));
         headers.insert(header::CACHE_CONTROL, if path.starts_with(HASHED) { FOR_A_YEAR } else { ASK_AGAIN });
-        Some(file.answer(request.headers(), headers, &kind))
+        Some(file.answer(&request.headers, headers, &kind))
     }
 
     async fn read(&self, path: &str, kind: &Kind) -> Option<Arc<File>> {
@@ -104,8 +120,7 @@ impl Build {
                 }
             }
         }
-        let version = digest(&SHA256, &bytes).as_ref()[..12].iter().map(|byte| format!("{byte:02x}")).collect();
-        let file = Arc::new(File { changed, bytes, version, smaller });
+        let file = Arc::new(File::new(changed, bytes, smaller));
         self.files.lock().unwrap_or_else(PoisonError::into_inner).insert(place, Arc::clone(&file));
         Some(file)
     }
@@ -142,6 +157,11 @@ fn kind_of(path: &str) -> Option<Kind> {
 }
 
 impl File {
+    fn new(changed: (Option<SystemTime>, u64), bytes: Bytes, smaller: Vec<(&'static str, Bytes)>) -> Self {
+        let version = digest(&SHA256, &bytes).as_ref()[..12].iter().map(|byte| format!("{byte:02x}")).collect();
+        Self { changed, bytes, version, smaller }
+    }
+
     fn answer(&self, asked: &HeaderMap, mut headers: HeaderMap, kind: &Kind) -> Response {
         let (mut encoding, mut bytes) = (None, &self.bytes);
         if kind.compressed {
@@ -209,6 +229,7 @@ fn piece(range: &str, size: usize) -> Piece {
 #[cfg(test)]
 mod tests {
     use axum::body::to_bytes;
+    use axum::http::Request;
 
     use super::*;
 
@@ -280,7 +301,7 @@ mod tests {
                 request = request.header(*name, *value);
             }
             let ours = HeaderMap::from_iter([(header::REFERRER_POLICY, HeaderValue::from_static("same-origin"))]);
-            let answer = self.1.file(&request.body(Body::empty()).unwrap(), &ours).await.unwrap();
+            let answer = self.1.file(&request.body(()).unwrap().into_parts().0, &ours).await.unwrap();
             let (parts, body) = answer.into_parts();
             assert_eq!(parts.headers[header::REFERRER_POLICY], "same-origin");
             (parts.status.as_u16(), parts.headers, to_bytes(body, 100_000).await.unwrap())
@@ -324,6 +345,17 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_file_that_the_hub_makes_is_one_of_them() {
+        let mut folder = Folder::new();
+        folder.1 = Build::new(folder.0.path().to_owned()).and("/manifest.webmanifest", "application/manifest+json", "{}");
+        let (status, headers, body) = folder.asks("/manifest.webmanifest", &[("accept-encoding", "br")]).await;
+        assert_eq!((status, &body[..], &headers[header::CONTENT_TYPE]), (200, &b"{}"[..], &HeaderValue::from_static("application/manifest+json")));
+        assert_eq!((&headers[header::CACHE_CONTROL], headers.contains_key(header::CONTENT_ENCODING)), (&ASK_AGAIN, false));
+        let etag = headers[header::ETAG].to_str().unwrap().to_owned();
+        assert_eq!(folder.asks("/manifest.webmanifest", &[("if-none-match", &etag)]).await.0, 304);
+    }
+
+    #[tokio::test]
     async fn a_new_build_is_there_at_once() {
         let folder = Folder::new();
         assert_eq!(folder.1.document().await.unwrap(), None);
@@ -337,6 +369,6 @@ mod tests {
         assert_ne!(folder.1.document().await.unwrap().unwrap().build, first.build);
         assert_eq!(&folder.asks("/sw.js", &[]).await.2[..], b"two!");
         std::fs::remove_file(folder.0.path().join("sw.js")).unwrap();
-        assert!(folder.1.file(&Request::builder().uri("/sw.js").body(Body::empty()).unwrap(), &HeaderMap::new()).await.is_none());
+        assert!(folder.1.file(&Request::get("/sw.js").body(()).unwrap().into_parts().0, &HeaderMap::new()).await.is_none());
     }
 }
