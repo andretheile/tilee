@@ -4,6 +4,7 @@ apps/known.test.ts
 apps/tokens.test.ts
 apps/vendors.test.ts
 boards/assets.test.ts
+boards/editing.test.ts
 boards/edits.test.ts
 boards/first.test.ts
 boards/phone-order.test.ts
@@ -12,6 +13,7 @@ boards/widget-server.test.ts
 chat/chat.test.ts
 chat/opencode.test.ts
 day/first.test.ts
+day/now.test.ts
 day/routine-sleep.test.ts
 day/routine-widgets.test.ts
 entry/codes-many.test.ts
@@ -29,9 +31,11 @@ workbench/connector-tiles.test.ts
 workbench/connectors.test.ts
 workbench/database.test.ts
 workbench/jobs.test.ts
+workbench/queries-page.test.ts
 workbench/queries-visitors.test.ts
 workbench/queries.test.ts
 workbench/refresh.test.ts
+workbench/secrets-runs.test.ts
 workbench/secrets.test.ts
 workspaces/making.test.ts
 workspaces/sleeping.test.ts
