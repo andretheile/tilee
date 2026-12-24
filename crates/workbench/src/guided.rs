@@ -1,5 +1,6 @@
 //! A program in a workspace that leads its person through something at another service: it gives them a link, asks for what
-//! they got there, and says in the end whether it worked. So a tile's script connects a service.
+//! they got there, and says in the end whether it worked. So a tile's script connects a service, and an agent signs in at
+//! its vendor.
 //!
 //! It is known only while it goes on, and kept nowhere: a hub that starts anew knows none, and the runner ends its own.
 //! What the person gives is not even known here, as only the runner can read it. The log says that one began and how it
@@ -20,7 +21,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Answer, Caller, Deleted, Kit, Refusal, Routes, Sent, Time, Who, moment, secrets};
+use tilee_kit::{Answer, Caller, Deleting, Kit, Own, Refusal, Routes, Sent, Time, Who, moment, secrets};
 use tilee_rules::said::{Said, Sentence};
 use tilee_rules::text::one_line;
 use tilee_workspaces::{Asked, Left, Need, Trigger, When, Why, Workspaces};
@@ -30,7 +31,7 @@ use tokio::time::sleep;
 use crate::sealed::{Limit, PublicKey, Sealed};
 
 /// Something of this kind, and what it is called.
-pub(crate) trait Guide: Send + Sync + 'static {
+pub trait Guide: Send + Sync + 'static {
     /// `connect`: the pages hear of it by this name, and its id has this name.
     const NAME: &'static str;
     /// What a runner is told to begin one, to hand it what the person gave, and to stop it.
@@ -39,14 +40,18 @@ pub(crate) trait Guide: Send + Sync + 'static {
     const WAKES: Why;
     /// What its ids begin with.
     const ID: &'static str;
-    /// `connection`, in a sentence.
+    /// `connection`, in a sentence and in the log.
     const CALLED: &'static str;
+    /// `connected`, in the log.
+    const WORKED: &'static str;
     /// The name of what it is [of](Self::Of).
     const OF: &'static str;
     /// The code and the message for a runner whose link is shown to nobody.
     const NOT_SHOWN: (&'static str, &'static str);
     /// The code for a runner whose step is none.
     const WRONG_STEP: &'static str;
+    /// A page that opens in the middle of it is given the last link too when other steps came after it.
+    const LINK_STAYS: bool;
 
     /// Whose program it is, such as a tile's.
     type Of: Clone + Display + Serialize + Send + Sync;
@@ -55,20 +60,26 @@ pub(crate) trait Guide: Send + Sync + 'static {
     /// What is said beside the question for what they got there.
     type Question: Clone + Serialize + DeserializeOwned + Send + Sync;
 
+    /// What an operator reads of whose program it is.
+    fn whose(of: &Self::Of) -> String {
+        of.to_string()
+    }
+
+    /// Whether the person may be shown this link.
     fn shows(of: &Self::Of, link: &Self::Link) -> bool;
 
     /// What the person is told of one that did not come to its own end.
     fn says(why: Stopped, of: &Self::Of) -> Sentence;
 }
 
-pub(crate) struct Triggers {
+pub struct Triggers {
     pub start: &'static str,
     pub code: &'static str,
     pub cancel: &'static str,
 }
 
 /// Why one is over before its program said how it went.
-pub(crate) enum Stopped {
+pub enum Stopped {
     Cancelled,
     /// Its link is one that may not be shown.
     Link,
@@ -140,10 +151,15 @@ struct Going<G: Guide> {
     id: String,
     of: G::Of,
     started_at: Time,
-    /// The last step.
+    /// The last step, and the last link.
     step: Option<StepOf<G>>,
+    link: Option<StepOf<G>>,
     waits_for_code: bool,
+    follows: Follows,
 }
+
+/// What is done once it worked, in the same step in which that is known.
+type Follows = Arc<dyn Fn(&Own<'_>) -> Answer<()> + Send + Sync>;
 
 /// How one ended, as the page was told.
 struct Over {
@@ -175,7 +191,8 @@ impl<G: Guide> Table<G> {
     }
 }
 
-pub(crate) struct Guided<G: Guide> {
+/// All of one kind that go on.
+pub struct Guided<G: Guide> {
     kit: Arc<Kit>,
     workspaces: Workspaces,
     table: Mutex<Table<G>>,
@@ -183,6 +200,7 @@ pub(crate) struct Guided<G: Guide> {
 }
 
 impl<G: Guide> Guided<G> {
+    #[must_use]
     pub fn new(kit: &Arc<Kit>, workspaces: &Workspaces) -> Arc<Self> {
         let table = Mutex::new(Table { going: HashMap::new(), over: VecDeque::new() });
         let this = Arc::new(Self { kit: Arc::clone(kit), workspaces: workspaces.clone(), table, starts: Rate::new(STARTS.0, STARTS.1).forgetting() });
@@ -195,7 +213,7 @@ impl<G: Guide> Guided<G> {
             }
         });
         let weak = Arc::downgrade(&this);
-        kit.on(move |Deleted { account }: &Deleted| {
+        kit.on(move |Deleting { account }: &Deleting| {
             let Some(this) = weak.upgrade() else { return };
             let mut table = this.table();
             table.going.remove(account);
@@ -209,8 +227,12 @@ impl<G: Guide> Guided<G> {
         this
     }
 
-    /// Has the runner begin one, and sees to its end. The answer is its id.
-    pub async fn begin(self: &Arc<Self>, account: &Arc<str>, of: G::Of) -> Answer<String> {
+    /// Has the runner begin one, and sees to its end. The answer is its id. `follows` is done when it worked, before the
+    /// pages hear that; if it cannot be done this one goes on, and its runner may say so again.
+    ///
+    /// # Errors
+    /// The account has one that goes on, or began too many. Its workspace is not there.
+    pub async fn begin(self: &Arc<Self>, account: &Arc<str>, of: G::Of, follows: impl Fn(&Own<'_>) -> Answer<()> + Send + Sync + 'static) -> Answer<String> {
         if !self.workspaces.wake(account, G::WAKES).await {
             return Err(Refusal::workspace_offline());
         }
@@ -224,7 +246,8 @@ impl<G: Guide> Guided<G> {
                 let message = format!("too many {}s started; try again in 10 minutes", G::CALLED);
                 Refusal::new(StatusCode::TOO_MANY_REQUESTS, &format!("too_many_{}s", G::NAME), message).retry_after(wait)
             })?;
-            table.going.insert(Arc::clone(account), Going { id: id.clone(), of: of.clone(), started_at: now, step: None, waits_for_code: false });
+            let going = Going { id: id.clone(), of: of.clone(), started_at: now, step: None, link: None, waits_for_code: false, follows: Arc::new(follows) };
+            table.going.insert(Arc::clone(account), going);
         }
         // Its end is seen to also when the page that began it is gone.
         let (this, account, its) = (Arc::clone(self), Arc::clone(account), id.clone());
@@ -234,7 +257,7 @@ impl<G: Guide> Guided<G> {
             let trigger = Trigger::new(G::TRIGGERS.start).with(G::NAME, &its).with(G::OF, &of).for_pages(names);
             match this.workspaces.ask(&account, trigger).await {
                 Ok(asked) => {
-                    this.kit.log.info(&format!("{}.started", G::NAME), &[("id", &its), ("account", &format_args!("@{account}"))]);
+                    this.kit.log.info(G::CALLED, &[("id", &its), ("account", &format_args!("@{account}")), (G::OF, &of), ("how", &"started")]);
                     let _ = says.send(Ok(()));
                     this.sees_to(&account, &its, asked).await;
                 }
@@ -255,7 +278,7 @@ impl<G: Guide> Guided<G> {
         let needs = going.map(|(account, Going { of, started_at, .. })| Need {
             account: Arc::clone(account),
             when: When::Now,
-            what: format!("a {} is in progress ({} {of}, since {})", G::CALLED, G::OF, moment(Some(&started_at.to_string()))),
+            what: format!("a {} is in progress ({}, since {})", G::CALLED, G::whose(of), moment(Some(&started_at.to_string()))),
         });
         needs.collect()
     }
@@ -288,28 +311,45 @@ impl<G: Guide> Guided<G> {
     }
 
     /// Takes a step that the runner says.
-    async fn goes_on(&self, account: &Arc<str>, id: &str, step: StepOf<G>) -> Answer<()> {
-        {
+    async fn goes_on(self: &Arc<Self>, caller: &Caller, id: &str, step: StepOf<G>) -> Answer<()> {
+        let account = &caller.account;
+        let follows = {
             let mut table = self.table();
             let going = table.get(account, id, self.kit.clock.now())?;
             match &step {
-                Step::Done { ok, .. } => {
-                    let how = if *ok { "it worked" } else { "it did not work" };
-                    self.ends(&mut table, account, id, step, how);
+                Step::Done { ok: true, .. } => Some(Arc::clone(&going.follows)),
+                Step::Done { ok: false, .. } => {
+                    self.ends(&mut table, account, id, step, &format!("not {}", G::WORKED));
                     return Ok(());
                 }
-                Step::Link(link) if !G::shows(&going.of, link) => _ = self.stops(&mut table, account, id, Stopped::Link, "link not allowed"),
+                Step::Link(link) if !G::shows(&going.of, link) => {
+                    self.stops(&mut table, account, id, Stopped::Link, "link not allowed");
+                    None
+                }
                 Step::Link(_) | Step::NeedCode { .. } => {
-                    // After something that was wrong it asks again, with another key.
-                    going.waits_for_code |= matches!(step, Step::NeedCode { .. });
+                    if let Step::Link(_) = step {
+                        going.link = Some(step.clone());
+                    } else {
+                        // After something that was wrong it asks again, with another key.
+                        going.waits_for_code = true;
+                    }
                     self.shows(account, &told::<G>(going, &step));
                     going.step = Some(step);
                     return Ok(());
                 }
             }
-        }
-        self.runner_stops(account, id).await;
-        Err(Refusal::forbidden(G::NOT_SHOWN.0, G::NOT_SHOWN.1))
+        };
+        let Some(follows) = follows else {
+            self.runner_stops(account, id).await;
+            return Err(Refusal::forbidden(G::NOT_SHOWN.0, G::NOT_SHOWN.1));
+        };
+        let (this, its) = (Arc::clone(self), id.to_owned());
+        let worked = self.kit.change_as(caller, move |own| {
+            let account = Arc::from(own.id());
+            own.after(move || _ = this.ends(&mut this.table(), &account, &its, step, G::WORKED));
+            follows(own)
+        });
+        worked.await
     }
 
     /// Hands the runner what the page encrypted for it, once for each time that it asked. The answer is the id of what the
@@ -318,7 +358,9 @@ impl<G: Guide> Guided<G> {
         if !std::mem::take(&mut self.table().get(account, id, self.kit.clock.now())?.waits_for_code) {
             return Err(Refusal::conflict("not_waiting_for_code", format!("this {} is not waiting for anything to be pasted right now", G::CALLED)));
         }
-        Ok(self.workspaces.ask(account, given.on(about::<G>(G::TRIGGERS.code, id))).await?.id)
+        let asked = self.workspaces.ask(account, given.on(about::<G>(G::TRIGGERS.code, id))).await;
+        let asked = asked.inspect_err(|_| drop(self.table().get(account, id, self.kit.clock.now()).map(|going| going.waits_for_code = true)))?;
+        Ok(asked.id)
     }
 
     /// Ends it as its person wants, who can begin another at once. The answer is the id of what the runner is asked, if it
@@ -349,7 +391,7 @@ impl<G: Guide> Guided<G> {
         while table.over.front().is_some_and(|first| first.until <= now) {
             table.over.pop_front();
         }
-        self.kit.log.info(&format!("{}.ended", G::NAME), &[("id", &id), ("how", &how)]);
+        self.kit.log.info(G::CALLED, &[("id", &id), ("how", &how)]);
         self.shows(account, &told);
         table.over.push_back(Over { account: Arc::clone(account), id, until: now + REMEMBERED, told });
         true
@@ -361,7 +403,13 @@ impl<G: Guide> Guided<G> {
 
     /// What goes on, for a page that opens in the middle of it.
     pub fn now(&self, account: &str) -> Option<Value> {
-        self.table().going.get(account).map(|going| json!({ "id": going.id, G::OF: going.of, "startedAt": going.started_at, "step": going.step }))
+        let table = self.table();
+        let Going { id, of, started_at, step, link, .. } = table.going.get(account)?;
+        let mut now = json!({ "id": id, G::OF: of, "startedAt": started_at, "step": step });
+        if G::LINK_STAYS {
+            now["link"] = json!(link);
+        }
+        Some(now)
     }
 
     /// How the account's last one ended, for a page that did not hear it.
@@ -420,6 +468,6 @@ async fn cancel<G: Guide>(State(this): This<G>, caller: Caller, Path(id): Path<S
 
 async fn step<G: Guide>(State(this): This<G>, caller: Caller, Path(id): Path<String>, sent: Sent) -> Answer<Json<Value>> {
     let step = sent.refused_as(G::WRONG_STEP).json(16 * 1024).await?;
-    this.goes_on(&caller.account, &id, step).await?;
+    this.goes_on(&caller, &id, step).await?;
     Ok(Json(json!({ "ok": true })))
 }

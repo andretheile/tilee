@@ -44,13 +44,19 @@ impl Guide for Connect {
     const WAKES: Why = Why::Connect;
     const ID: &'static str = "cn_";
     const CALLED: &'static str = "connection";
+    const WORKED: &'static str = "connected";
     const OF: &'static str = "widget";
     const NOT_SHOWN: (&'static str, &'static str) = ("link_not_allowed", "a connect link must be an https address without a user name or password; the connection has ended");
     const WRONG_STEP: &'static str = "invalid_step";
+    const LINK_STAYS: bool = false;
 
     type Of = TileName;
     type Link = Link;
     type Question = Question;
+
+    fn whose(tile: &TileName) -> String {
+        format!("widget {tile}")
+    }
 
     /// There is no list of sites, as the script is one of the person's own tile, which the page says.
     fn shows(_: &TileName, Link { url, .. }: &Link) -> bool {
@@ -99,7 +105,7 @@ async fn start(State(this): This, caller: Caller, Path(tile): Path<String>) -> A
         return Err(Refusal::conflict("no_connect_script", format!("widgets/{tile}/widget.json has no connect script")));
     }
     this.secrets.held(account).await?;
-    let id = this.guided.begin(account, tile).await?;
+    let id = this.guided.begin(account, tile, |_| Ok(())).await?;
     Ok((StatusCode::ACCEPTED, Json(json!({ "connect": id }))))
 }
 

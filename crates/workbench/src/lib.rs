@@ -9,7 +9,7 @@
 mod connectors;
 mod connects;
 mod export;
-mod guided;
+pub mod guided;
 mod jobs;
 mod kept;
 mod mailbox;
@@ -44,7 +44,6 @@ use tilee_workspaces::{Arrived, Need, Trigger, When, Workspaces};
 pub use connectors::NewConnector;
 pub use notes::Wish;
 pub use refresh::RefreshFailed;
-pub use sealed::{Limit, PublicKey, Sealed};
 pub use stands::{Refreshed, Stand};
 pub use usage::Usage;
 
