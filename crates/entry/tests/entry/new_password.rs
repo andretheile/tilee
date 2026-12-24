@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::json;
-use tilee_entry::NewPassword;
 use tilee_kit::secrets::hash;
+use tilee_workspaces::MovedToHub;
 
 use crate::world::{Answered, Browser, PASSWORD, World};
 
@@ -48,11 +48,11 @@ impl World {
         ));
     }
 
-    /// Whose password is new, and whether their board came back to the hub, from now on.
-    fn hears_of_new_passwords(&self) -> impl Fn() -> Vec<(String, bool)> {
+    /// Whose board came back to the hub, from now on.
+    fn hears_of_boards(&self) -> impl Fn() -> Vec<String> {
         let heard = Arc::new(Mutex::new(Vec::new()));
         let hears = Arc::clone(&heard);
-        self.kit.on(move |NewPassword { account, moved }: &NewPassword| hears.lock().unwrap().push((account.to_string(), moved.is_some())));
+        self.kit.on(move |MovedToHub { account, .. }: &MovedToHub| hears.lock().unwrap().push(account.to_string()));
         move || std::mem::take(&mut heard.lock().unwrap())
     }
 }
@@ -70,7 +70,7 @@ async fn a_code_gives_a_new_password_and_ends_every_other_way_in() {
          INSERT INTO workspace_tokens (user_id, hash, created_at, own) VALUES ('1', 'token', '2026-12-01T00:00:00.000Z', 1)",
     );
     world.has_passkey("1");
-    let (elsewhere, news) = (world.browser_of("anna"), world.hears_of_new_passwords());
+    let (elsewhere, news) = (world.browser_of("anna"), world.hears_of_boards());
     let browser = world.proven().await;
     let done = browser.chooses(NEW).await;
     assert_eq!((done.status, &done.body["user"]["handle"], &done.body["address"]), (200, &json!("anna"), &json!("Anna@example.org")));
@@ -78,8 +78,8 @@ async fn a_code_gives_a_new_password_and_ends_every_other_way_in() {
     assert_eq!(browser.cookies.lock().unwrap().keys().collect::<Vec<_>>(), ["__Host-board_session"]);
     assert!(signs_in(&world, NEW).await && !signs_in(&world, PASSWORD).await);
     assert_eq!(world.finds::<u32>("SELECT COUNT(*) FROM passkeys"), 0);
-    assert_eq!(news(), [("1".to_owned(), true)]);
-    assert_eq!(world.events(), ["signin.done 1 code", "signin.done 1 password", "signin.refused 1 password, 1 times"]);
+    assert_eq!(news(), ["1"]);
+    assert_eq!(world.events(), ["signin.done anna code", "signin.done anna password", "signin.refused anna password, 1 times"]);
     let letters = world.letters().await;
     // In the language of the account, and not in that of the page.
     assert_eq!((&*letters[0].to, &*letters[0].subject, letters.len()), ("anna@example.org", "Dein Passwort für Tilee wurde geändert", 1));
@@ -137,7 +137,7 @@ async fn of_two_at_once_one_password_is_set() {
 #[tokio::test]
 async fn a_link_gives_a_new_password_once() {
     let world = World::new().await;
-    let news = world.hears_of_new_passwords();
+    let news = world.hears_of_boards();
     let link = format!("/api/password-resets/{LINK}");
     let shown = async || world.browser().asks("GET", &link, json!(null)).await.body;
     let (nobodys, annas) = (json!({ "valid": false, "handle": null }), json!({ "valid": true, "handle": "anna" }));
@@ -154,7 +154,7 @@ async fn a_link_gives_a_new_password_once() {
     assert_eq!((browser.who().await.as_deref(), elsewhere.who().await), (Some("anna"), None));
     assert!(signs_in(&world, NEW).await && !signs_in(&world, PASSWORD).await);
     // Of a password from the administrator the person hears when more than that ended.
-    assert_eq!((news(), world.mails().await), (vec![("1".to_owned(), false)], vec![]));
+    assert_eq!((news(), world.mails().await), (vec![], vec![]));
     let again = world.browser().chooses_with_link("another new password").await;
     assert_eq!((again.status, again.code(), shown().await), (404, "invalid_reset", nobodys));
 

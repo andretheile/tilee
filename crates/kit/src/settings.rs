@@ -240,6 +240,12 @@ impl Settings {
     pub fn is_local(&self) -> bool {
         self.kind != HubKind::Server
     }
+
+    /// Whether the person with this handle is one of those who run the server. A page account never is.
+    #[must_use]
+    pub fn is_run_by(&self, handle: &str) -> bool {
+        self.admins.iter().any(|admin| admin == handle)
+    }
 }
 
 fn admins(env: &Env) -> Result<Vec<String>, Wrong> {
