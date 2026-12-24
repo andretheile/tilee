@@ -17,6 +17,7 @@ tilee-apps.workspace = true
 tilee-boards.workspace = true
 tilee-channels.workspace = true
 tilee-chat.workspace = true
+tilee-day.workspace = true
 tilee-disk.workspace = true
 tilee-entry.workspace = true
 tilee-events.workspace = true

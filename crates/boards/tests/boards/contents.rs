@@ -7,7 +7,7 @@ use axum::body::Body;
 use futures_util::stream;
 use serde_json::{Value, json};
 use tilee_boards::{Attempt, Base, Data, NotChanged, View, Writer};
-use tilee_kit::{By, Refusal, RunKind};
+use tilee_kit::{By, Caller, Refusal, RunKind};
 use tilee_rules::item_change::{ItemChange, NotMade, Words};
 
 use crate::hub::{Hub, code, session, tile};
@@ -161,6 +161,12 @@ async fn an_area_further_down_may_forbid_it() {
     assert_eq!(code(&hub.asks("br_routine", "PUT", "/api/data/todo", "2").await), (403, "shared_widget"));
     assert_eq!(hub.asks("br_chat", "PUT", "/api/data/todo", "3").await.0, 200);
     assert_eq!(hub.news(), ["anna/todo by Script: 1", "anna/todo by Assistant in r1 of anna: 3"]);
+
+    // The same holds for what an area keeps beside the contents.
+    let connector = Caller::new("anna", By::Connector { id: "c".into(), name: "Home".into(), token: "t".into() }, |_| Ok(true));
+    let beside = async |name| hub.boards.change_for(&connector, name, |own, tile| Ok(format!("{}/{}", own.id(), tile.name))).await.map_err(|refusal| refusal.code().to_owned());
+    assert_eq!(beside("todo").await, Ok("anna/todo".into()));
+    assert_eq!((beside("plan").await, beside("gone").await), (Err("not_this_connector".into()), Err("unknown_widget".into())));
 }
 
 #[tokio::test]

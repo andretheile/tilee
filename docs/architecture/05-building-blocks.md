@@ -96,7 +96,7 @@ flowchart TB
 |---|---|
 | **apps** | The AI apps of other makers that a person let use their board: how one is let in, and the tools it then calls |
 | **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators. **There so far:** signing in by password or passkey, a new password with a code by mail or a link, a person's e-mail address |
-| **day** | Today, routines, and the rules of what must fit |
+| **day** | Today, routines, and the rules of what must fit. **There so far:** Today with its entries, the assistant's note and the lines that tiles say, which a person finishes or puts off there |
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, and questions |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites. **There so far:** the documents of tiles, the scripts they load, and the picture behind a board |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, and the check of a tile before others get it |
@@ -328,7 +328,7 @@ flowchart LR
 
 **Workspace. Begun:** the start program, the services, the agents' shell and the first helpers are there, for the image to use once the runner does. Preparing the volumes and the database's supervisor are not built yet. `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; and the helpers that act as one user each. Its library is the way to a service, which the runner uses. No `unsafe` in it, and no program that is root once the container has started.
 
-**Provisioner. Not built yet.** `crates/provisioner` takes jobs from the hub and makes them so with Docker, whatever state it finds. From the hub it takes a job's kind, a handle and a token and nothing else: the image, limits, mounts and commands are its own settings, so that a hub in the wrong hands cannot start what it likes.
+**Provisioner. There.** `crates/provisioner` takes jobs from the hub and makes them so with Docker, whatever state it finds. From the hub it takes a job's kind, a handle and a token and nothing else: the image, limits, mounts and commands are its own settings, so that a hub in the wrong hands cannot start what it likes.
 
 **Link. There.** `crates/link` is one program for both ends. `machine` stands in for the hub on another computer: the provisioner finds its socket and the workspaces find `hub:4400` there. `gate` beside the hub lets in the machines the operator added and nobody else. What it carries it does not read.
 
@@ -391,7 +391,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | day | **Not built yet** | `hub/src/` |
 | channels | **Begun** | `hub/src/` |
 | hub | **Begun** | `hub/src/` |
-| provisioner | **Not built yet** | `provisioner/` |
+| provisioner | **There**, and in use | |
 | workspace | **Begun** | `runner/exec/` |
 | runner | **Not built yet** | `runner/src/` |
 | Page, tile SDK, embedding service | **There**, and stay as they are | |
