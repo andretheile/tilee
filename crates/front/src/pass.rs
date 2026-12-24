@@ -12,7 +12,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use http_body_util::combinators::BoxBody;
 use http_body_util::{BodyExt, Full};
-use hyper::body::Incoming;
+use hyper::body::{Body, Incoming};
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Request, Response, StatusCode, Uri};
 use hyper_util::client::legacy::Client;
@@ -54,12 +54,19 @@ const IDLE: Duration = Duration::from_secs(60);
 const BUSY: Duration = Duration::from_millis(20);
 const BUSY_MOST: Duration = Duration::from_secs(30);
 
+/// The hub takes a body up to this size off the connection also when it does not want it.
+const SMALL: u64 = 64 * 1024;
+
 pub type AnswerBody = BoxBody<Bytes, hyper::Error>;
 
 /// The way to one of the hub's two sites.
 #[derive(Clone)]
 pub struct Hub {
     client: Client<Socket, Incoming>,
+    /// For a request with a body that is large or of unknown length, on a connection of its own: the hub may
+    /// answer without having read it all, and then ends the connection at a moment when another request could
+    /// have begun on it.
+    once: Client<Socket, Incoming>,
     streams: Streams,
     /// The files answered here before the hub is asked.
     files: Option<Files>,
@@ -70,13 +77,12 @@ pub struct Hub {
 
 impl Hub {
     pub fn new(socket: &Path, streams: Streams, files: Option<Files>, documents: Option<Documents>, log: Log) -> Self {
-        let client = Client::builder(TokioExecutor::new())
-            .pool_timer(TokioTimer::new())
-            .pool_idle_timeout(IDLE)
-            // The caller's own Host goes on, and a request without one stays without.
-            .set_host(false)
-            .build(Socket::from(socket));
-        Self { client, streams, files, documents, log }
+        let mut builder = Client::builder(TokioExecutor::new());
+        // The caller's own Host goes on, and a request without one stays without.
+        builder.pool_timer(TokioTimer::new()).pool_idle_timeout(IDLE).set_host(false);
+        let client = builder.build(Socket::from(socket));
+        let once = builder.pool_max_idle_per_host(0).build(Socket::from(socket));
+        Self { client, once, streams, files, documents, log }
     }
 
     /// `cut` ends the caller's connection at once.
@@ -100,8 +106,10 @@ impl Hub {
             request.headers_mut().insert(PEER, peer);
         }
 
+        let small = request.body().size_hint().upper().is_some_and(|length| length <= SMALL);
+        let client = if small { &self.client } else { &self.once };
         let asked = self.documents.as_ref().map(|documents| (documents, documents.ask(&mut request)));
-        let mut response = match self.client.request(request).await {
+        let mut response = match client.request(request).await {
             Ok(response) => response,
             Err(error) => {
                 let cause = std::error::Error::source(&error).map(ToString::to_string).unwrap_or_default();
