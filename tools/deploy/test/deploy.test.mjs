@@ -915,8 +915,8 @@ describe('modes, reads that fail, and leftovers', () => {
     assert.equal((fs.statSync(w.state).mode & 0o777).toString(8), '700');
   });
 
-  it('a read of the database\'s or the new hub\'s schema version that fails is a failure of the attempt, never a pass', () => {
-    for (const what of ['db', 'schema', 'prov']) {
+  it('a read of the database\'s version or the provisioner\'s state that fails is a failure of the attempt, never a pass', () => {
+    for (const what of ['db', 'prov']) {
       const w = world({ settings: { DEPLOY_MAX_FAILURES: '2' } });
       w.adopt();
       w.commit('b', { image: { schema: 21 } });

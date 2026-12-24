@@ -33,12 +33,15 @@ pub(crate) fn begin(sharing: &Arc<Sharing>) {
     });
 }
 
-/// What a tile holds now, as somebody else's page hears it. Behind a public link it is not said whose tile it is.
+/// What a tile holds now, as somebody else's page hears it: with the tile's address on a board, and its name on its owner's
+/// page. Behind a public link it is not said whose tile it is.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Holds<'a> {
     #[serde(rename = "ref", skip_serializing_if = "Option::is_none")]
     address: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<&'a str>,
     data: &'a RawValue,
     updated_at: Time,
     by: Option<&'a Told>,
@@ -60,6 +63,8 @@ impl Sharing {
         self.aside("shared-data.not-told", self.kit.look_at_all(move |everyone| this.tell_of(everyone, &tile, &data, updated_at, by.as_ref())));
     }
 
+    /// Whoever may be told who wrote it hears one event and everybody else another, and not one each: every connection then
+    /// sends the same bytes.
     fn tell_of(&self, everyone: &Everyone<'_>, tile: &TileId, data: &RawValue, updated_at: Time, by: Option<&Told>) -> Answer<()> {
         // A tile that has just left the board is still shared for a moment.
         if self.boards.here(&tile.owner, View::Published).is_some_and(|board| !board.tiles.contains_key(&tile.name)) {
@@ -68,15 +73,19 @@ impl Sharing {
         let viewers = self.viewers(everyone, &tile.owner, &tile.name)?;
         if !viewers.is_empty() {
             let address = reference(&handle_of(everyone, &tile.owner)?, &tile.name);
-            // Two events and not one for each: every connection then sends the same bytes.
-            let event = |by| Event::new("shared-data", &Holds { address: Some(&address), data, updated_at, by });
+            let event = |by| Event::new("shared-data", &Holds { address: Some(&address), name: None, data, updated_at, by });
             let (named, unnamed) = (LazyCell::new(|| event(by)), LazyCell::new(|| event(None)));
             for (viewer, admission) in viewers {
                 self.kit.live.tell(&Topic::Account(viewer.into()), if admission.named { &named } else { &unnamed });
             }
         }
+        let event = |name, by| Event::new("data", &Holds { address: None, name, data, updated_at, by });
+        let (named, unnamed) = (LazyCell::new(|| event(Some(&*tile.name), by)), LazyCell::new(|| event(Some(&*tile.name), None)));
+        for (visit, admission) in self.visits.seeing(everyone, tile)? {
+            visit.line.tell(if admission.named { &named } else { &unnamed });
+        }
         if let Some(link) = everyone.audience(&tile.owner, &tile.name)?.link {
-            self.kit.live.tell(&Topic::Link(link.hash.into()), &Event::new("data", &Holds { address: None, data, updated_at, by: None }));
+            self.kit.live.tell(&Topic::Link(link.hash.into()), &event(None, None));
         }
         Ok(())
     }
@@ -120,6 +129,10 @@ impl Sharing {
         } else if was.is_some_and(|was| was.revision != is.revision) {
             let event = Event::new("shared-widget", &json!({ "ref": reference(&handle_of(everyone, owner)?, name), "revision": revision }));
             viewers.for_each(|viewer| tells.event(&viewer, event.clone()));
+            let event = Event::new("widget", &json!({ "name": name, "revision": revision }));
+            for (visit, _) in self.visits.seeing(everyone, &look.tile)? {
+                tells.line(visit.line.clone(), event.clone());
+            }
         }
         if let Some(link) = everyone.audience(owner, name)?.link {
             tells.link(link.hash, Event::new("widget", &json!({ "revision": revision })));

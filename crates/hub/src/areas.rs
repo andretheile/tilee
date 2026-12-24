@@ -25,7 +25,7 @@ use tilee_workspaces::Workspaces;
 use crate::for_apps::ForApps;
 use crate::not_there::ForSharing;
 use crate::page::{Page, SaysBuild};
-use crate::scripts::{SaysMissing, read_the_unread};
+use crate::scripts::{SaysMissing, read_boards};
 use crate::{archive, monitoring};
 
 /// What the areas have for those outside.
@@ -36,6 +36,7 @@ pub(crate) struct Areas {
     pub tiles: Router,
     /// What the page's document needs to know of whoever opens it.
     pub boards: Boards,
+    pub sharing: Arc<Sharing>,
     pub workspaces: Workspaces,
 }
 
@@ -49,7 +50,7 @@ impl Areas {
         boards.adds(SaysBuild::new(page, kit));
         let scripts = Scripts::new(kit, env, net.clone())?;
         boards.adds(SaysMissing(scripts.clone()));
-        read_the_unread(kit, &boards, &scripts);
+        read_boards(kit, &boards, &scripts);
         let of_boards = boards.clone();
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
         let workbench = Arc::new(Workbench::new(kit, &workspaces, &boards));
@@ -57,7 +58,7 @@ impl Areas {
         let tiles = Tiles::new(kit, &boards, &scripts);
         // Before the sharing, which looks up on a board what an entry of Today names of others.
         let day = Day::new(kit, &channels, &boards, &chat);
-        let sharing = Sharing::new(kit, &boards, Arc::new(ForSharing));
+        let sharing = Sharing::new(kit, env, &boards, Arc::new(ForSharing(SaysBuild::new(page, kit))))?;
         let areas = [
             channels.routes(),
             workspaces.routes(),
@@ -73,7 +74,7 @@ impl Areas {
         // The names of sites come with the next part of the tiles.
         let on = tilee_apps::On { kit, net, boards: &boards, assistant: Arc::new(ForApps::new(kit, chat)), is_site: Box::new(|_| false), board: &board };
         let apps = tilee_apps::routes(env, on)?;
-        Ok(Self { routes: board.and(apps), tiles: tiles.serve(Routes::new()), boards, workspaces })
+        Ok(Self { routes: board.and(apps), tiles: tiles.serve(Routes::new()), boards, sharing, workspaces })
     }
 }
 
@@ -84,7 +85,7 @@ pub(crate) fn commands(net: &Net) -> Commands {
 
 /// What the areas have in an account's archive.
 pub(crate) fn archive() -> Archive {
-    tilee_channels::archive().and(tilee_chat::archive()).and(tilee_day::archive())
+    tilee_channels::archive().and(tilee_boards::archive()).and(tilee_chat::archive()).and(tilee_day::archive())
 }
 
 /// What a tile of an account is called on its board, or the board itself when somebody gave it a title.

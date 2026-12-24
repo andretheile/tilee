@@ -84,4 +84,4 @@ export async function runsPlug(world: World, handle: string): Promise<{ connecto
 }
 
 /** The triggers of one type that a runner or a connector was sent. */
-export const triggers = (stream: EventStream, type: string): any[] => stream.events.filter((event) => event.event === 'trigger').map((event) => event.data as any).filter((trigger) => trigger.type === type);
+export const triggers = (stream: EventStream, type?: string): any[] => stream.events.filter((event) => event.event === 'trigger').map((event) => event.data as any).filter((trigger) => !type || trigger.type === type);

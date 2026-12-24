@@ -140,3 +140,18 @@ test('the history is what the workspace says of its commits', async () => {
   expect(page.events.map(({ event }) => event)).toContain('history');
   expect(await history()).toMatchObject({ head: COMMIT, commits });
 });
+
+test('the scripts that its pages load are known once a board is stored, before anybody looks at it', async () => {
+  const world = await createWorld();
+  await world.addUser('alice');
+  const loads = (version: string) => boardFiles({ 'widgets/notes/index.html': `<script src="https://cdn.jsdelivr.net/npm/chart.js@${version}/dist/chart.umd.min.js"></script>` });
+  const named = () => world.db.prepare("SELECT view, path FROM tile_library_names WHERE path LIKE '/npm/chart.js@%' ORDER BY view, path").all().map((row) => ({ ...row }));
+  const script = (view: string, version: string) => ({ view, path: `/npm/chart.js@${version}/dist/chart.umd.min.js` });
+
+  await send(world, 'alice', 'draft', loads('4.4.1'));
+  await expect.poll(named).toEqual([script('draft', '4.4.1')]);
+  await send(world, 'alice', 'published', loads('4.4.1'));
+  await expect.poll(named).toEqual([script('draft', '4.4.1'), script('published', '4.4.1')]);
+  await send(world, 'alice', 'draft', loads('4.4.2'));
+  await expect.poll(named).toEqual([script('draft', '4.4.2'), script('published', '4.4.1')]);
+});

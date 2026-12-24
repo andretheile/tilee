@@ -3,7 +3,7 @@
 mod access;
 mod archived;
 mod checks;
-mod commands;
+mod operator;
 mod report;
 mod routes;
 mod signing;
@@ -27,7 +27,7 @@ use crate::{Chat, SignedIn};
 use access::Access;
 pub(crate) use archived::Archived;
 pub(crate) use checks::Checks;
-pub use commands::commands;
+pub use operator::commands;
 pub(crate) use report::Report;
 use report::State;
 

@@ -1,6 +1,6 @@
 // A server-mode hub with mail set up, for the browser tests of mail: the
-// stand-in relay of the hub's own tests (hub/test/smtp-stand-in.ts) runs in the test's process, the
-// hub trusts its certificate through NODE_EXTRA_CA_CERTS, and the relay's password is in a file as on
+// stand-in relay of the hub's own tests (e2e/api/support/smtp-stand-in.ts) runs in the test's process, the
+// hub is told to trust its certificate, and the relay's password is in a file as on
 // a server. No test ever reaches a real relay. Each browser comes from an address of its own (the
 // hub believes X-Forwarded-For from loopback, support/hub.ts), so that the limits per client address
 // count what one test does.
@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Browser, BrowserContext } from '@playwright/test';
-import { RELAY_PASSWORD, RELAY_USER, StandInRelay, type ReceivedMail } from '../../hub/test/smtp-stand-in.ts';
+import { RELAY_PASSWORD, RELAY_USER, StandInRelay, type ReceivedMail } from '../api/support/smtp-stand-in.ts';
 import { FakeRunner } from './fake-runner.ts';
 import { startServerHub, type ServerHub } from './hub.ts';
 import { skipFirstVisit, boardFiles, PASSWORD } from './server.ts';
@@ -41,7 +41,6 @@ export async function startMailHub(options: { privacy?: string | null; env?: Rec
     SMTP_USER: RELAY_USER,
     SMTP_PASSWORD_FILE: password,
     MAIL_PER_HOUR: '10000',
-    NODE_EXTRA_CA_CERTS: ca,
     ...options.env,
   };
   if (options.privacy !== null) {
@@ -49,7 +48,7 @@ export async function startMailHub(options: { privacy?: string | null; env?: Rec
     fs.writeFileSync(notice, options.privacy ?? PRIVACY_TEXT);
     env.PRIVACY_FILE = notice;
   }
-  const { hub, stop } = await startServerHub(env, { oidc: options.oidc });
+  const { hub, stop } = await startServerHub(env, { oidc: options.oidc, authority: ca });
   return {
     server: hub,
     relay,

@@ -84,19 +84,10 @@ async fn a_file_that_the_disk_damaged_is_left_out_and_said() {
 
 #[tokio::test]
 async fn without_accounts_it_is_what_the_folder_has_now() {
-    let folder = tempfile::tempdir().unwrap();
-    let write = |path: &str, text: &str| {
-        let path = folder.path().join(path);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, text).unwrap();
-    };
-    for (path, text) in BOARD {
-        write(path, text);
-    }
-    write("widgets/My Tile/index.html", "");
-    std::fs::remove_file(folder.path().join("theme.json")).unwrap();
-    std::os::unix::fs::symlink("/etc/passwd", folder.path().join("widgets/pageless/index.html")).unwrap();
-    let hub = Hub::new(&[("MODE", "local"), ("WORKSPACE_DIR", folder.path().to_str().unwrap())]);
+    let (hub, folder) = Hub::of_folder(BOARD);
+    folder.has("widgets/My Tile/index.html", "");
+    std::fs::remove_file(folder.0.path().join("theme.json")).unwrap();
+    std::os::unix::fs::symlink("/etc/passwd", folder.0.path().join("widgets/pageless/index.html")).unwrap();
     let (_, check) = hub.asks("", "GET", "/api/check", "").await;
     let problems: Vec<_> = check["problems"].as_array().unwrap().iter().map(|problem| (problem["file"].as_str().unwrap(), problem["message"].as_str().unwrap())).collect();
     assert_eq!(
@@ -108,13 +99,31 @@ async fn without_accounts_it_is_what_the_folder_has_now() {
         ]
     );
     assert_eq!(hub.asks("", "PUT", "/api/data/new", "1").await.0, 404);
-    write("widgets/new/index.html", "");
+    folder.has("widgets/new/index.html", "");
     let (status, stored) = hub.asks("", "PUT", "/api/data/new", "1").await;
     assert_eq!((status, &stored["by"]), (200, &Value::Null));
 
     let got = page(&hub, "", "?view=published").await;
     assert_eq!(json!([got["mode"], got["user"], got["widgets"]["todo"]["url"]]), json!(["local", "local", "http://localhost:4401/w/local/todo/"]));
     assert!(["view", "workspace", "frameHosts", "pages"].iter().all(|field| got.get(field).is_none()));
+}
+
+#[tokio::test]
+async fn without_accounts_its_page_hears_what_somebody_writes_in_the_folder() {
+    let (hub, folder) = Hub::of_folder(BOARD);
+    let looks = async || assert!(hub.kit.work.round("folder").await);
+    looks().await;
+    let mut page = hub.answers("", "GET", "/api/events", "").await;
+    folder.has("widgets/todo/index.html", "<p>new");
+    looks().await;
+    let heard = hears(&mut page, "event: widget").await;
+    let revision = &hub.boards.board("local", View::Draft).await.unwrap().tiles["todo"].revision;
+    assert!(heard.ends_with(&format!("event: widget\ndata: {{\"name\":\"todo\",\"revision\":\"{revision}\"}}\n\n")), "{heard}");
+    // Without a change nothing is told; a new title is the board's.
+    looks().await;
+    folder.has("widgets/todo/widget.json", r#"{ "version": 1, "title": "New" }"#);
+    looks().await;
+    assert_eq!(hears(&mut page, "event: board").await, "event: board\ndata: {}\n\n");
 }
 
 /// What the page gets, without the ticket in an address.

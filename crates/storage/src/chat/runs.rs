@@ -95,6 +95,11 @@ impl Account<'_> {
         Ok(rows.query_map([], |row| Ok(Underway { run: row.get(0)?, message: row.get(1)? }))?.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Whether there is a run that waits or goes.
+    pub(crate) fn runs_any(&self) -> Result<bool> {
+        Ok(self.db().prepare_cached("SELECT EXISTS (SELECT 1 FROM runs WHERE ended_at IS NULL)")?.query_one([], |row| row.get(0))?)
+    }
+
     /// What became of a run until now.
     pub fn report(&self, id: &str) -> Result<Option<Report>> {
         let Some(run) = self.run(id)? else { return Ok(None) };

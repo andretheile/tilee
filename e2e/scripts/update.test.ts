@@ -1,20 +1,21 @@
-// Updating the workspaces one after another, with the real scripts and the stand-in docker, and a
-// hub of the tests: the hub's own code (hub/test/world.ts) on a data folder of its own, whose real
-// admin CLI answers the scripts' `docker exec` (the stand-in runs it, fake-docker.cjs), and whose
-// busy-now.json says what is in progress. The test plays each workspace's runner: when a new
-// container appears, it reports its agents to the hub with the token add-workspace gave it, or
-// reports a sign-in lost, or says nothing.
+// Updating the workspaces one after another, with the real scripts and the stand-in docker, and a server
+// of the tests from outside (e2e/api): its real admin CLI answers the scripts' `docker exec` on the server's
+// data folder (the stand-in runs it, fake-docker.cjs). The test plays each workspace's runner: when a new
+// container appears, it reports its agents to the server with the token add-workspace gave it, or reports a
+// sign-in lost, or says nothing.
 
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { removeTempDirs } from '../../hub/test/helpers.ts';
-import { createWorld, REPORT, type World as HubWorld } from '../../hub/test/world.ts';
-import { freePort, idFor, readEvents, tempDir, type EventStream } from '../../hub/test/helpers.ts';
-import { StandInProvisioner } from '../../hub/test/stand-in-provisioner.ts';
-import { runAdmin } from '../../hub/src/admin-commands.ts';
-import { AGENT_ACCESS } from '../../hub/src/agent-access.ts';
-import type { Database } from '../../hub/src/sqlite-db.ts';
+import { REPORT } from '../api/support/board.ts';
+import { Machine as Provisioned } from '../api/support/machine.ts';
+import { idFor } from '../api/support/numbers.ts';
+import { SERVER } from '../api/support/trial.ts';
+import type { EventStream } from '../api/support/wire.ts';
+import { closeWorlds, createWorld, type World } from '../api/support/world.ts';
 import { cleanupTmp, FakeDocker, IMAGE, IMAGE_ID, ROOT, runScript, runScriptAsync, SCRIPTS, sleep, until, type FakeCall } from './support/docker.ts';
+
+/** The admin CLI of the server on trial, as a process of its own. */
+const ADMIN = SERVER === 'new' ? { program: path.join(ROOT, 'target', 'release', 'tilee-hub'), args: ['admin'] } : { program: process.execPath, args: [path.join(ROOT, 'hub', 'src', 'admin.ts')] };
 
 const NEXT = 'board-workspace:next';
 const NEXT_ID = `sha256:${'b'.repeat(64)}`;
@@ -25,9 +26,9 @@ const SIGNED_OUT = { agents: { ...REPORT.agents, claude: { ...REPORT.agents.clau
 const QUICK = { BOARD_UPDATE_BACK_SECONDS: '3', BOARD_UPDATE_RETRY_SECONDS: '1', BOARD_UPDATE_POLL_SECONDS: '0.2' };
 
 interface Machine {
-  hub: HubWorld;
-  /** The hub's stand-in provisioner, with sleeping on (machine(…, { sleeping: true })). */
-  provisioner: StandInProvisioner | null;
+  world: World;
+  /** The stand-in provisioner, with sleeping on (machine(…, { sleeping: true })). */
+  provisioned: Provisioned | null;
   /** What the stand-in provisioner does with a start: carry it out (the container runs, its runner connects) or fail it. */
   starts: 'run' | 'fail';
   docker: FakeDocker;
@@ -36,34 +37,27 @@ interface Machine {
   /** The order in which workspace containers were started, by name. */
   started(): string[];
   update(args?: string[], env?: Record<string, string>, onSpawn?: (child: import('node:child_process').ChildProcess) => void): Promise<{ code: number | null; stdout: string; stderr: string }>;
-  db(): Database;
   stop(): Promise<void>;
 }
 
 const machines: Machine[] = [];
 afterEach(async () => {
   for (const m of machines.splice(0)) await m.stop();
+  await closeWorlds();
   cleanupTmp();
-  await removeTempDirs();
 });
 
 /**
- * A machine with the hub of the tests and these workspaces, made by scripts/add-workspace (each with
- * its own limits, as BOARD_WS_* gave them), each of whose runners has reported REPORT (claude signed in).
+ * A machine with the server and these workspaces, made by scripts/add-workspace (each with its own limits,
+ * as BOARD_WS_* gave them), each of whose runners has reported REPORT (claude signed in).
  */
 async function machine(workspaces: Array<{ handle: string; env?: Record<string, string>; args?: string[] }>, opts: { sleeping?: boolean } = {}): Promise<Machine> {
-  // With sleeping, a hub that runs (its socket, its round for sleeping workspaces every 100 ms).
-  const socket = opts.sleeping ? path.join(await tempDir('pa-up-'), 'hub.sock') : null;
-  const hub = await createWorld({
-    routineTickMs: 0,
-    ...(socket ? { sleepTimes: { tickMs: 100, youngMs: 0, wakeMs: 8000 }, provisionSyncMs: 0, config: { provisionerSocket: socket, port: await freePort(), widgetPort: await freePort() } } : {}),
-  });
-  if (socket) await hub.hub.start();
+  const world = await (opts.sleeping ? Provisioned.world({ every: { sleep: 100, provisioning: 100 }, waits: { 'sleep-wake': 8000 } }) : createWorld());
   const docker = new FakeDocker();
   docker.addHub();
   docker.update((s) => {
     s.images[NEXT] = NEXT_ID;
-    s.hubAdmin = { node: process.execPath, script: path.join(ROOT, 'hub', 'src', 'admin.ts'), env: { MODE: 'server', DATA_DIR: hub.dataDir } };
+    s.hubAdmin = { ...ADMIN, env: { MODE: 'server', DATA_DIR: world.dataDir } };
   });
   const runner: Machine['runner'] = {};
   const reportedFor = new Map<string, string>();
@@ -89,7 +83,7 @@ async function machine(workspaces: Array<{ handle: string; env?: Record<string, 
         reportedFor.set(handle, c.id);
         const how = runner[handle] ?? 'report';
         if (how === 'silent') continue;
-        const res = await hub.request('PUT', '/api/workspace/agents', { headers: { authorization: `Bearer ${token}` }, body: how === 'lost' ? SIGNED_OUT : REPORT });
+        const res = await world.request('PUT', '/api/workspace/agents', { token, body: how === 'lost' ? SIGNED_OUT : REPORT });
         if (res.status !== 200) problems.push(`the report of ${handle}: ${res.status}`);
       }
     } finally {
@@ -98,70 +92,56 @@ async function machine(workspaces: Array<{ handle: string; env?: Record<string, 
   };
   const timer = setInterval(() => void play(), 50);
   for (const w of workspaces) {
-    hub.addUser(w.handle);
+    await world.addUser(w.handle);
     const r = runScript(SCRIPTS, 'add-workspace', [w.handle, ...(w.args ?? [])], { docker, env: w.env });
     if (r.code !== 0) throw new Error(`add-workspace ${w.handle}: ${r.stderr}`);
   }
   // The tokens the workspaces were made with, before the calls that hold them are cleared.
   const madeWith = new Map(workspaces.map((w) => [w.handle, tokenOf(w.handle)]));
-  // The provisioner, played: its inventory says it starts and stops every
-  // workspace, and a start makes the container run and its runner connect (or fails, as `starts` says).
-  let provisioner: StandInProvisioner | null = null;
+  // The provisioner, played: its inventory says it starts and stops every workspace, and a start makes the
+  // container run and its runner connect (or fails, as `starts` says).
+  const provisioned = opts.sleeping ? await Provisioned.connect(world) : null;
+  await provisioned?.has(workspaces);
   const streams: EventStream[] = [];
   const done = new Set<string>();
-  let serving: NodeJS.Timeout | null = null;
-  if (socket) {
-    const token = runAdminInProcess(hub, 'provisioner-token');
-    provisioner = new StandInProvisioner(socket, token);
-    expect(await provisioner.connect()).toBe(200);
-    const res = await provisioner.inventory({
-      machine: 'main',
-      workspaces: workspaces.map((w) => ({ handle: w.handle, running: true, managed: true, memory: 1610612736, deleteAt: null, sleep: true })),
-      capacity: { maxWorkspaces: 8, workspaces: workspaces.length, memoryBudget: '12g', memoryCommitted: 0 },
+  const start = async (id: string, handle: string) => {
+    const { provisioner } = provisioned!;
+    if (m.starts === 'fail') return void (await provisioner.done(id, false, 'start_failed', 'docker start failed'));
+    await provisioner.step(id, 'accepted');
+    if (stopped) return;
+    docker.update((s) => {
+      s.containers[`board-ws-${handle}`]!.running = true;
     });
-    if (res.status !== 200) throw new Error(`inventory: ${res.text}`);
-    const stand = provisioner;
-    serving = setInterval(() => {
-      for (const job of stand.jobs) {
-        if (job.type !== 'start' || done.has(job.id)) continue;
-        done.add(job.id);
-        void (async () => {
-          if (m.starts === 'fail') return void (await stand.done(job.id, false, 'start_failed', 'docker start failed'));
-          await stand.step(job.id, 'accepted');
-          if (stopped) return;
-          docker.update((s) => {
-            s.containers[`board-ws-${job.handle}`]!.running = true;
-          });
-          await stand.done(job.id, true, null, 'started');
-          const controller = new AbortController();
-          const stream = await hub.hub.shellApp.request('http://localhost:4400/api/workspace/triggers', { headers: { authorization: `Bearer ${tokenOf(job.handle) ?? madeWith.get(job.handle)}` }, signal: controller.signal });
-          streams.push(await readEvents(stream, controller));
-        })();
-      }
-    }, 50);
-  }
+    await provisioner.done(id, true, null, 'started');
+    streams.push(await world.events('/api/workspace/triggers', { token: tokenOf(handle) ?? madeWith.get(handle) }));
+  };
+  const serving = setInterval(() => {
+    for (const { type, id, handle } of provisioned?.provisioner.jobs ?? []) {
+      if (type !== 'start' || done.has(id)) continue;
+      done.add(id);
+      void start(id, handle);
+    }
+  }, 50);
   await until('every runner to report', async () => {
     await play();
     return workspaces.every((w) => reportedFor.has(w.handle));
   });
   docker.clearCalls();
   const m: Machine = {
-    hub,
-    provisioner,
+    world,
+    provisioned,
     starts: 'run',
     docker,
     runner,
     started: () => docker.calls().filter((c) => c.args[0] === 'run' && c.args.includes('--detach')).map((c) => c.args[c.args.indexOf('--name') + 1]!),
     update: (args = [], env = {}, onSpawn) => runScriptAsync(SCRIPTS, 'update-workspaces', args, { docker, env: { ...QUICK, ...env }, onSpawn }),
-    db: () => hub.hub.context.server!.db,
     async stop() {
       stopped = true;
       clearInterval(timer);
-      if (serving) clearInterval(serving);
+      clearInterval(serving);
       for (const stream of streams) stream.close();
-      await provisioner?.disconnect();
+      await provisioned?.disconnect();
       while (playing) await sleep(10);
-      await hub.close();
       // Every report the test's runners sent was taken.
       expect(problems).toEqual([]);
     },
@@ -172,29 +152,19 @@ async function machine(workspaces: Array<{ handle: string; env?: Record<string, 
 
 const image = (m: Machine, handle: string) => m.docker.read().containers[`board-ws-${handle}`]!.image;
 
-/** The hub's admin CLI in this process, on the hub's data (a provisioner's token, say). */
-function runAdminInProcess(hub: HubWorld, ...args: string[]): string {
-  const out: string[] = [];
-  const code = runAdmin(args, hub.hub.config, { out: (l) => out.push(l), err: () => {} });
-  if (code !== 0) throw new Error(`admin ${args.join(' ')}: ${code}`);
-  return out[0]!;
-}
-
 /** Asleep by the hub's word: the workspace sleeps, its container is stopped. */
 function asleep(m: Machine, handle: string): void {
   m.docker.update((s) => (s.containers[`board-ws-${handle}`]!.running = false));
-  m.db().prepare("INSERT INTO workspace_sleep (user_id, state, since) VALUES (?, 'asleep', ?) ON CONFLICT (user_id) DO UPDATE SET state = 'asleep'").run(idFor(handle), new Date().toISOString());
+  m.world.db.prepare("INSERT INTO workspace_sleep (user_id, state, since) VALUES (?, 'asleep', ?) ON CONFLICT (user_id) DO UPDATE SET state = 'asleep'").run(idFor(handle), new Date().toISOString());
 }
-const fields = { title: 'Morning', prompt: 'Say hello', quiet: false, widget: null, writes: [], wantsWrites: [], proposedRun: null, internet: null };
-/** A routine due within the next minute makes the workspace busy; returns how to end that. */
+/** A routine due within the next two minutes makes the workspace busy; returns how to end that. */
 async function dueRoutine(m: Machine, handle: string): Promise<() => Promise<void>> {
-  const routines = m.hub.hub.context.server!.routines;
-  const own = await m.hub.records(handle);
-  const routine = routines.create(own, { ...fields, schedule: { kind: 'every', minutes: 1 }, enabled: true, approved: true })!;
-  await own.saved();
+  const time = new Date(Date.now() + 60_000).toISOString().slice(11, 16);
+  const body = { title: 'Morning', prompt: 'Say hello', quiet: false, schedule: { kind: 'daily', times: [time] } };
+  const made = await m.world.api('POST', '/api/routines', { as: handle, body });
+  expect(made.status, made.text).toBe(201);
   return async () => {
-    routines.update(own, routine.id, { enabled: false });
-    await own.saved();
+    expect((await m.world.api('DELETE', `/api/routines/${made.body.id}`, { as: handle })).status).toBeLessThan(300);
   };
 }
 
@@ -238,7 +208,7 @@ describe('scripts/update-workspaces', () => {
   it('a container without a processor or process limit and without an allowance keeps none, and gets add-workspace\'s allowance', async () => {
     const m = await machine([]);
     // As one made by hand long ago: memory only, no allowance in its environment, no report yet.
-    m.hub.addUser('old');
+    await m.world.addUser('old');
     m.docker.addHandMade('old');
     const r = await m.update(['--image', NEXT]);
     expect(r.code, r.stdout + r.stderr).toBe(0);
@@ -314,9 +284,7 @@ describe('scripts/update-workspaces', () => {
     const m = await machine([{ handle: 'ann' }]);
     m.runner.ann = 'lost';
     // Signed in, and its time is up: the runner signs it out.
-    const own = await m.hub.records('ann');
-    own.put(AGENT_ACCESS, { agent: 'claude', stay: 1, signedInUntil: new Date(Date.now() - 1000).toISOString(), counting: true, paused: false, pausedUntil: null });
-    await own.saved();
+    m.world.file('ann').putRecord('agent-access', 'claude', { agent: 'claude', stay: 1, signedInUntil: new Date(Date.now() - 1000).toISOString(), counting: true, paused: false, pausedUntil: null });
     const r = await m.update(['--image', NEXT]);
     expect(r.code, r.stdout + r.stderr).toBe(0);
     expect(r.stdout).toMatch(/ann: updated in \d+ s, .*; signed in as before: claude; the time chosen for claude ran out meanwhile/);
@@ -473,7 +441,7 @@ describe('a workspace that sleeps', () => {
     m.docker.update((s) => (s.containers['board-ws-bob']!.running = false));
     const r = await m.update(['--image', NEXT]);
     expect(r.code, r.stdout + r.stderr).toBe(0);
-    const said = m.hub.log.filter((l) => /^(sleep|provision)\./.test(l)).join('\n');
+    const said = m.world.log.filter((line) => /^(sleep|provision)\./.test(line)).join('\n');
     expect(r.stdout, `${r.stdout}\n${r.stderr}\n${said}\n${JSON.stringify(m.docker.calls().filter((c) => c.args.includes('wake')))}`).toContain('ann: asleep: woken through the hub (awake)');
     expect(r.stdout).toContain('Waking the workspaces that sleep, through the hub, before the update: ann');
     expect(r.stdout).toContain('ann: asleep: woken through the hub (awake); it is updated in its turn and falls asleep again by itself');
@@ -490,10 +458,10 @@ describe('a workspace that sleeps', () => {
     const pause = calls.findIndex((c) => c.args.join(' ').endsWith('board-provisioner pause'));
     expect(wake).toBeGreaterThanOrEqual(0);
     expect(wake).toBeLessThan(pause);
-    expect(m.provisioner!.jobs.filter((j) => j.type === 'start').map((j) => j.handle)).toEqual(['ann']);
+    expect(m.provisioned!.provisioner.jobs.filter((j) => j.type === 'start').map((j) => j.handle)).toEqual(['ann']);
     // Nothing here puts it to sleep again: that is the hub's, by itself.
-    expect(m.provisioner!.jobs.filter((j) => j.type === 'stop')).toEqual([]);
-    expect(m.hub.hub.context.server!.sleep.state(idFor('ann'))).toBe('awake');
+    expect(m.provisioned!.provisioner.jobs.filter((j) => j.type === 'stop')).toEqual([]);
+    expect(await m.world.admin('workspaces')).toMatch(/^ann +awake/m);
   }, 120_000);
 
   it('one that cannot be woken is named and left as it is; the others are updated', async () => {
@@ -518,7 +486,7 @@ describe('a workspace that sleeps', () => {
     expect(r.stdout).toContain('ann: asleep: would be woken through the hub first (hub admin wake), then updated as the others');
     expect(r.stdout).not.toContain('ann: not running');
     expect(m.docker.calls().filter(MUTATING)).toEqual([]);
-    expect(m.provisioner!.jobs).toEqual([]);
+    expect(m.provisioned!.provisioner.jobs).toEqual([]);
   }, 120_000);
 });
 

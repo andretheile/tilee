@@ -18,7 +18,7 @@ impl Hub {
     /// Puts an archive into the account `club`, and answers what is said to be left out.
     async fn clubs(&self, file: Map<String, Value>, is_restore: bool, with: With) -> Vec<String> {
         let read = tilee_chat::archive().read(file).unwrap();
-        let (judged, how) = (read.clone(), How::new("club".into(), is_restore, with, None, self.kit.clock.now()));
+        let (judged, how) = (read.clone(), How::new(&self.kit, "club".into(), is_restore, with, None));
         let (says, how) = self.kit.look_at_all(move |everyone| Ok((judged.says(everyone, &how)?, how))).await.unwrap();
         read.put(&self.kit, how).await.unwrap();
         says.left_out.into_iter().map(|item| item.text).collect()
