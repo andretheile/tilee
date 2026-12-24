@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { DAY_MS } from '../src/state.ts';
 import { cleanupTmp, until, world, type World } from './helpers.ts';
-import { newJobId } from './stand-in-hub.ts';
+import { newJobId } from '../../e2e/scripts/support/stand-in-hub.ts';
 
 let w: World | null = null;
 afterEach(async () => {

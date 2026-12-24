@@ -2,7 +2,7 @@
 
 For whoever runs a Tilee hub on their own server: setting it up, keeping it running, updating it and backing it up. Run every command from the root of this repository on the server.
 
-This guide says what to do. [`docs/operator-guide.md`](../docs/operator-guide.md) explains what the hub and the workspaces keep apart, what an agent in a workspace can and cannot reach, and what stays open; read it before you let other people onto your server. [`docs/architecture.md`](../docs/architecture.md) describes the parts.
+This guide says what to do. [`docs/operator-guide.md`](../docs/operator-guide.md) explains what the hub and the workspaces keep apart, what an agent in a workspace can and cannot reach, and what stays open; read it before you let other people onto your server. [`docs/architecture/`](../docs/architecture/README.md) describes the parts.
 
 ## What runs on a server
 

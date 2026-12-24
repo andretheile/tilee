@@ -69,19 +69,19 @@ fn admit(who: Standing, person: Option<Access>, list: Option<Access>, open: &Ope
 /// Whom a tile is shared with, for what is to be told to them.
 #[derive(Debug, Serialize)]
 pub struct Viewers {
-    accounts: Vec<String>,
+    pub accounts: Vec<String>,
     /// Everyone who is signed in may see it too.
-    everyone: bool,
+    pub everyone: bool,
 }
 
 #[derive(Debug, Serialize)]
 pub struct SharedTile {
-    owner: String,
-    tile: String,
+    pub owner: String,
+    pub tile: String,
 }
 
 /// The people that a tile is shared with by name, without its owner.
-const PEOPLE: &str = "
+pub(super) const PEOPLE: &str = "
 SELECT m.user_id FROM audience_lists a JOIN list_members m ON m.list_id = a.list_id WHERE a.owner_id = ?1 AND a.widget = ?2 AND m.user_id <> ?1
 UNION SELECT person_id FROM person_shares WHERE owner_id = ?1 AND widget = ?2";
 
@@ -133,16 +133,19 @@ impl Everyone<'_> {
         Ok(Some(Open { everyone, page }))
     }
 
-    pub(super) fn viewers(&self, owner: &str, tile: &str) -> Result<Viewers> {
+    /// Who may be told of a change of a tile.
+    pub fn viewers(&self, owner: &str, tile: &str) -> Result<Viewers> {
         let open = self.open_to(owner, tile)?;
         Ok(Viewers { accounts: self.people(owner, tile)?, everyone: open.is_some_and(|open| open.everyone.is_some() || open.page) })
     }
 
-    pub(super) fn people(&self, owner: &str, tile: &str) -> Result<Vec<String>> {
+    /// Whom a tile is shared with by name, one by one or on a list, without its owner.
+    pub fn people(&self, owner: &str, tile: &str) -> Result<Vec<String>> {
         self.column(PEOPLE, [owner, tile])
     }
 
-    pub(super) fn edited_by_others(&self, owner: &str) -> Result<Vec<String>> {
+    /// The owner's tiles that somebody else may change.
+    pub fn edited_by_others(&self, owner: &str) -> Result<Vec<String>> {
         self.column(
             "SELECT widget FROM person_shares WHERE owner_id = ?1 AND access = 'edit'
              UNION SELECT a.widget FROM audience_lists a JOIN list_members m ON m.list_id = a.list_id WHERE a.owner_id = ?1 AND a.access = 'edit' AND m.user_id <> ?1
@@ -151,7 +154,8 @@ impl Everyone<'_> {
         )
     }
 
-    pub(super) fn shared_with(&self, account: &str) -> Result<Vec<SharedTile>> {
+    /// Every tile that is shared with an account in another way than on a page.
+    pub fn shared_with(&self, account: &str) -> Result<Vec<SharedTile>> {
         let mut shared = self.db.prepare_cached(
             "SELECT owner_id, widget FROM person_shares WHERE person_id = ?1
              UNION SELECT a.owner_id, a.widget FROM list_members m JOIN audience_lists a ON a.list_id = m.list_id WHERE m.user_id = ?1 AND a.owner_id <> ?1
