@@ -27,6 +27,7 @@ describe('how often', () => {
     ['its board', 30, '/api/workspace/snapshot/draft', { commit: 'abc1234', files: boardFiles() }, 'PUT'],
     ['its history', 10, '/api/workspace/history', { head: 'abcd1234', commits: [] }, 'PUT'],
     ['how its scripts ran', 30, '/api/workspace/refresh-status', { widgets: { todo: ran } }, 'PUT'],
+    ['the room it takes', 30, '/api/workspace/usage', { files: 1, database: 0, databasePresent: false, limit: 1024, over: false }, 'PUT'],
     ["a tile's data", 120, '/api/data/todo', { n: 1 }, 'PUT'],
   ];
   it.each(PATHS)('%s %d times a minute, each account by itself', async (_, times, at, body, method) => {
@@ -42,6 +43,33 @@ describe('how often', () => {
     await world.pass(61_000);
     expect((await sends(method, at, body)).status).toBe(200);
   });
+});
+
+it('two boards of an account may be on their way at once, and one of another account beside them', async () => {
+  await start();
+  await world.tokenFor('alice');
+  const upload = JSON.stringify({ commit: 'abc1234', files: boardFiles() });
+  /** An upload whose last byte comes when it is let go. */
+  const onTheWay = (token: string) => {
+    let go = () => {};
+    const body = new ReadableStream<Uint8Array>({
+      start(to) {
+        to.enqueue(Buffer.from(upload.slice(0, -1)));
+        go = () => (to.enqueue(Buffer.from(upload.slice(-1))), to.close());
+      },
+    });
+    const answer = world.api('PUT', '/api/workspace/snapshot/draft', { token, raw: body, headers: { 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(upload)) } });
+    return { go: () => (go(), answer) };
+  };
+  const [first, second] = [onTheWay('alice'), onTheWay('alice')];
+  const status = async (handle: string) => (await board(boardFiles(), 'published', handle)).status;
+  // Both have come once the server answered what was asked after them.
+  for (let i = 0; i < 3; i++) await sends('GET', '/api/check', undefined);
+  const refused = await board(boardFiles(), 'published');
+  expect([refused.status, refused.body.error.code, Number(refused.headers.get('retry-after')) > 0, await status('bob')]).toEqual([503, 'busy', true, 200]);
+  expect((await first.go()).status).toBe(200);
+  expect(await status('alice')).toBe(200);
+  expect((await second.go()).status).toBe(200);
 });
 
 it('how scripts ran is kept for the tiles of the draft only', async () => {

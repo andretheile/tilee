@@ -17,6 +17,8 @@ pub const REPO: &str = "/workspace";
 pub const FILES: &str = "/files";
 pub const KEPT: &str = "kept";
 pub const DATABASE: &str = "/var/lib/board/db";
+/// A folder for each project's user.
+pub const PROJECTS: &str = "/var/lib/board/projects";
 /// The folder in the runner's home with the token and what else it alone reads.
 pub const RUNNERS: &str = ".board";
 
