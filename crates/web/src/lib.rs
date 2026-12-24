@@ -2,6 +2,7 @@
 //!
 //! - [`Ports`]: the hub's two ports, one for the page and one for the tiles, each with the names it answers under. Who
 //!   somebody is counted as behind a proxy is found out here, and connections that go nowhere end here.
+//! - [`Serving::also`]: further doors, for programs beside the hub.
 //! - [`Build`]: the files of the page, as they are built.
 //! - [`Compressed`]: the documents of the tiles on their way, compressed once for everybody who gets the same.
 //! - [`send`] and [`ForAnybody`]: a file from the disk.
@@ -19,4 +20,4 @@ mod ports;
 pub use build::{Build, Document};
 pub use compressed::{Compressed, Version};
 pub use file::{ForAnybody, Loads, send};
-pub use ports::{Ports, Serving};
+pub use ports::{Door, Ports, Serving};

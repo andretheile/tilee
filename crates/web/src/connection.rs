@@ -16,9 +16,10 @@ use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper_util::rt::{TokioIo, TokioTimer};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::net::TcpStream;
+use tokio::net::{TcpStream, UnixStream};
 use tokio::sync::Notify;
 use tokio::time::{Instant, Sleep, sleep_until, timeout};
+use tokio_util::either::Either;
 use tokio_util::sync::CancellationToken;
 
 /// A connection whose reader takes nothing at all for this long is cut.
@@ -49,13 +50,18 @@ pub(crate) struct Stopping {
     pub now: CancellationToken,
 }
 
+/// It goes over a port, or over a socket on this machine.
+pub(crate) type Connection = Either<TcpStream, UnixStream>;
+
 /// Answers the requests of one connection until it ends. `headers` is how long those of one request may take.
-pub(crate) async fn serve<F>(connection: TcpStream, headers: Duration, stopping: Stopping, answer: impl Fn(Request<Body>) -> F)
+pub(crate) async fn serve<F>(connection: Connection, headers: Duration, stopping: Stopping, answer: impl Fn(Request<Body>) -> F)
 where
     F: Future<Output = Response<Body>>,
 {
-    // Small events go out at once.
-    _ = connection.set_nodelay(true);
+    if let Either::Left(connection) = &connection {
+        // Small events go out at once.
+        _ = connection.set_nodelay(true);
+    }
     let cut = Cut::default();
     let service = service_fn(|mut request: Request<Incoming>| {
         request.extensions_mut().insert(cut.clone());
@@ -118,7 +124,7 @@ impl Drop for Wanted {
 
 /// A connection that fails once its reader has taken nothing for [`STUCK`].
 struct Unstuck {
-    connection: TcpStream,
+    connection: Connection,
     waits: Option<Pin<Box<Sleep>>>,
 }
 

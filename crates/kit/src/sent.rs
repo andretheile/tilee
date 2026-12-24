@@ -31,6 +31,12 @@ impl Sent {
         Self { until: Instant::now() + limit, ..self }
     }
 
+    /// How much it is at the most, as far as that is known before it is read, when no more than `most` is taken.
+    #[must_use]
+    pub fn at_most(&self, most: usize) -> usize {
+        self.declared.and_then(|declared| usize::try_from(declared).ok()).map_or(most, |declared| declared.min(most))
+    }
+
     /// Has JSON of another form refused with this code, and not with `invalid_body`.
     #[must_use]
     pub fn refused_as(self, wrong: &'static str) -> Self {

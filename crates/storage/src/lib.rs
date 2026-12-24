@@ -19,8 +19,8 @@ mod worker;
 
 pub use chat::{Posted, Session, Taken, Underway};
 pub use directory::{
-    Access, Acts, Address, Admission, Choices, Count, Directory, Everyone, Kind, Known, LOCAL, Named, Profile, RetiredKey, SESSION, Settings, SignedIn, State, Tables, TokenOf,
-    Visitor, Way, WorkspaceMode, open as open_directory, pages, sharing,
+    Access, Acts, Address, Admission, Choices, Count, Directory, Everyone, Kind, Known, LOCAL, Listed, Named, Profile, RetiredKey, SESSION, Settings, SignedIn, State, Tables,
+    TokenOf, Visitor, Way, WorkspaceMode, open as open_directory, pages, sharing,
 };
 pub use error::{Error, Result};
 pub use json::Json;
@@ -30,3 +30,4 @@ pub use records::Record;
 pub use store::{AccountRuns, Asked, Budgets, DueRecord, Forgotten, LargeFile, Options, Person, Store, Swept};
 pub use tilee_clock::{Clock, Time};
 pub use time::Text;
+pub use worker::Watch;

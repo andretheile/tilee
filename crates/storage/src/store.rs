@@ -23,7 +23,7 @@ use crate::pending::Pending;
 use crate::question::{Account, Answer, Own};
 use crate::records::Record;
 use crate::shards::{self, Shards};
-use crate::worker::Reply;
+use crate::worker::{Reply, Watch};
 
 /// How much is kept, and for how long: what the hub's TypeScript says of it to people too, and so gives.
 #[derive(Clone, Debug, Deserialize)]
@@ -159,6 +159,11 @@ impl Store {
         let users = data_dir.into().join("users");
         let threads = thread::available_parallelism().map_or(1, usize::from).min(THREADS);
         Self { shards: Arc::new(Shards::start(threads, &users, options)), users, all_read: Arc::default(), clock }
+    }
+
+    /// Has `watch` hear how long each question waited and took, of whatever account.
+    pub fn watched(&self, watch: &Watch) {
+        self.shards.watched(watch);
     }
 
     /// Has `work` look at what an account has, after all that was asked of it before.
