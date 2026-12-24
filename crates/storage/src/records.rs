@@ -6,13 +6,28 @@
 //! new one, a number drawn at random, and a change of any other version than the kept one is refused, as another
 //! process wrote in between.
 
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 use crate::json::Json;
-use crate::question::{Account, Answer, said};
+use crate::question::{Account, Answer, Own, said};
 use crate::time::Time;
+
+/// A kind of record. The part whose record it is has its rules.
+pub trait Record: Serialize + DeserializeOwned {
+    /// Its name in the file.
+    const KIND: &'static str;
+
+    /// What it is found by among those of its kind.
+    fn id(&self) -> &str;
+
+    /// When it is to be looked at next ([`crate::Store::due`]); `None`: not before it changes.
+    fn due(&self) -> Option<Time> {
+        None
+    }
+}
 
 /// What can be asked of an account's records.
 #[derive(Debug, Deserialize)]
@@ -55,8 +70,51 @@ pub struct Due {
     pub at: Time,
 }
 
+fn read<R: Record>(record: &str) -> Result<R> {
+    serde_json::from_str(record).map_err(|error| Error::Record { kind: R::KIND, error })
+}
+
 impl Account<'_> {
-    pub fn answer_records(&self, question: &Question) -> Result<Answer> {
+    /// The account's records of a kind, in the order they were made.
+    pub fn all<R: Record>(&self) -> Result<Vec<R>> {
+        let mut rows = self.db().prepare_cached("SELECT record FROM records WHERE kind = ? ORDER BY seq")?;
+        let mut rows = rows.query([R::KIND])?;
+        let mut found = Vec::new();
+        while let Some(row) = rows.next()? {
+            found.push(read(row.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?)?);
+        }
+        Ok(found)
+    }
+
+    pub fn get<R: Record>(&self, id: &str) -> Result<Option<R>> {
+        let mut row = self.db().prepare_cached("SELECT record FROM records WHERE kind = ? AND id = ?")?;
+        let record: Option<String> = row.query_one([R::KIND, id], |row| row.get(0)).optional()?;
+        record.as_deref().map(read).transpose()
+    }
+}
+
+impl Own<'_> {
+    /// Adds the record, or puts it in the place of the one with its id.
+    pub fn put<R: Record>(&self, record: &R) -> Result<()> {
+        let json = serde_json::to_string(record).map_err(|error| Error::Record { kind: R::KIND, error })?;
+        self.db().prepare_cached(PUT)?.execute(params![R::KIND, record.id(), record.due(), json])?;
+        self.records_changed.set(true);
+        Ok(())
+    }
+
+    /// Whether there was one.
+    pub fn delete<R: Record>(&self, id: &str) -> Result<bool> {
+        let gone = self.db().prepare_cached(DELETE)?.execute([R::KIND, id])?;
+        self.records_changed.set(self.records_changed.get() || gone > 0);
+        Ok(gone > 0)
+    }
+}
+
+const PUT: &str = "INSERT INTO records (kind, id, due, record) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET due = excluded.due, record = excluded.record";
+const DELETE: &str = "DELETE FROM records WHERE kind = ? AND id = ?";
+
+impl Account<'_> {
+    pub(crate) fn answer_records(&self, question: &Question) -> Result<Answer> {
         match question {
             Question::Read { version } => said(self.records(*version)?),
             Question::Change { from, to, changes } => said(self.change_records(*from, *to, changes)?),
@@ -81,11 +139,8 @@ impl Account<'_> {
             }
             for Change { kind, id, due, record } in changes {
                 match record {
-                    Some(record) => self
-                        .db()
-                        .prepare_cached("INSERT INTO records (kind, id, due, record) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET due = excluded.due, record = excluded.record")?
-                        .execute(params![kind, id, due, record])?,
-                    None => self.db().prepare_cached("DELETE FROM records WHERE kind = ? AND id = ?")?.execute([kind, id])?,
+                    Some(record) => self.db().prepare_cached(PUT)?.execute(params![kind, id, due, record])?,
+                    None => self.db().prepare_cached(DELETE)?.execute([kind, id])?,
                 };
             }
             self.db().prepare_cached("UPDATE records_version SET version = ?")?.execute([to])?;
@@ -98,7 +153,7 @@ impl Account<'_> {
     }
 
     /// Those that are to be looked at, now or later.
-    pub fn due(&self) -> Result<Vec<Due>> {
+    pub(crate) fn due(&self) -> Result<Vec<Due>> {
         let mut rows = self.db().prepare_cached("SELECT kind, id, due FROM records WHERE due IS NOT NULL")?;
         Ok(rows.query_map([], |row| Ok(Due { kind: row.get(0)?, id: row.get(1)?, at: row.get(2)? }))?.collect::<rusqlite::Result<_>>()?)
     }
