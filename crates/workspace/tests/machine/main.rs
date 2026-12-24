@@ -1,0 +1,12 @@
+//! The services, the shells and the start program in a container of their own, with the image's real users.
+//!
+//! They need root, and a kernel that gives it namespaces, overlays and a packet filter; no Docker.
+//! `cargo test -p tilee-workspace -- --ignored`, as root.
+
+#![cfg(target_os = "linux")]
+
+mod container;
+mod network;
+mod services;
+mod shell;
+mod start;

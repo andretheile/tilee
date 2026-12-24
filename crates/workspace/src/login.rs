@@ -8,7 +8,6 @@
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
 use tilee_rules::hash::sha256;
 
 use crate::folder::{Folder, Kind};
@@ -17,14 +16,14 @@ use crate::refusal::{Refusal, Result};
 /// The login of one CLI.
 pub struct Login {
     /// The folders below the home, and the file.
-    folders: &'static [&'static str],
-    file: &'static str,
-    max: u64,
-    decide: fn(&[u8]) -> Decided,
+    pub(crate) folders: &'static [&'static str],
+    pub(crate) file: &'static str,
+    pub(crate) max: u64,
+    pub(crate) decide: fn(&[u8]) -> Decided,
 }
 
 /// Whether a file's bytes are a login; else a fixed word that says why not.
-type Decided = std::result::Result<(), State>;
+pub(crate) type Decided = std::result::Result<(), State>;
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "kebab-case")]
@@ -42,11 +41,11 @@ pub enum State {
     },
 }
 
-fn signed_out(why: &str) -> State {
+pub(crate) fn signed_out(why: &str) -> State {
     State::SignedOut { why: why.to_owned() }
 }
 
-fn unknown(why: &str) -> State {
+pub(crate) fn unknown(why: &str) -> State {
     State::Unknown { why: why.to_owned() }
 }
 
@@ -54,65 +53,6 @@ fn unknown(why: &str) -> State {
 pub struct SignedOut {
     /// False: there was nothing to remove.
     pub removed: bool,
-}
-
-/// agy 1.5.17 writes `{"auth_method", "token": {"access_token", "refresh_token", ...}}`. A sign-out inside a
-/// session writes the file anew and keeps some fields, so it is a refresh token that makes a login.
-pub const ANTIGRAVITY: Login = Login { folders: &[".gemini", "antigravity-cli"], file: "antigravity-oauth-token", max: 64 * 1024, decide: antigravity };
-
-/// Without a keychain GitHub Copilot CLI keeps its login in its state file, whose removal is the documented
-/// way to sign out. The form is read from the names in the program (1.0.116), not from a file it wrote.
-pub const COPILOT: Login = Login { folders: &[".copilot"], file: "config.json", max: 1024 * 1024, decide: copilot };
-
-fn object(data: &[u8]) -> std::result::Result<Map<String, Value>, State> {
-    match serde_json::from_slice(data) {
-        Ok(Value::Object(object)) => Ok(object),
-        Ok(_) => Err(unknown("not-an-object")),
-        Err(_) => Err(unknown("not-json")),
-    }
-}
-
-fn antigravity(data: &[u8]) -> Decided {
-    match object(data)?.get("token") {
-        None | Some(Value::Null) => Err(signed_out("no-refresh-token")),
-        Some(Value::Object(token)) => match token.get("refresh_token") {
-            None | Some(Value::Null) => Err(signed_out("no-refresh-token")),
-            Some(Value::String(token)) if token.trim().is_empty() => Err(signed_out("no-refresh-token")),
-            Some(Value::String(_)) => Ok(()),
-            Some(_) => Err(unknown("refresh-token-not-text")),
-        },
-        Some(_) => Err(unknown("token-not-an-object")),
-    }
-}
-
-fn copilot(data: &[u8]) -> Decided {
-    // The program begins its file with comment lines. No text of JSON goes over a line, so what starts with
-    // `//` is one.
-    let is_comment = |line: &&[u8]| line.trim_ascii_start().starts_with(b"//");
-    let data = data.split(|c| *c == b'\n').filter(|line| !is_comment(line)).collect::<Vec<_>>().join(&b'\n');
-    let state = object(&data)?;
-    let has_text = |value: &Value| value.as_str().is_some_and(|text| !text.trim().is_empty());
-
-    let users = match state.get("loggedInUsers") {
-        None | Some(Value::Null) => &[][..],
-        Some(Value::Array(users)) => users,
-        Some(_) => return Err(unknown("users-not-a-list")),
-    };
-    if !users.iter().all(|user| user.get("login").is_some_and(has_text)) {
-        return Err(unknown("user-not-an-object"));
-    }
-    let mut token = false;
-    for store in ["copilotTokens", "authTokens"].iter().filter_map(|name| state.get(*name)) {
-        let Value::Object(store) = store else { return Err(unknown("tokens-not-an-object")) };
-        token |= store.values().any(|value| has_text(value) || value.as_object().is_some_and(|value| value.values().any(has_text)));
-    }
-    match (users.is_empty(), token) {
-        (false, true) => Ok(()),
-        (true, false) => Err(signed_out("no-login")),
-        // A keychain would hold it.
-        (false, false) => Err(unknown("user-without-token")),
-        (true, true) => Err(unknown("token-without-user")),
-    }
 }
 
 /// The way to the folder with the file.
@@ -204,54 +144,25 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn a_login_of_antigravity_has_a_refresh_token() {
-        for (text, expected) in [
-            (r#"{"token":{"refresh_token":"r"}}"#, Ok(())),
-            (r#"{"token":{"refresh_token":" "}}"#, Err(signed_out("no-refresh-token"))),
-            (r#"{"auth_method":"x"}"#, Err(signed_out("no-refresh-token"))),
-            (r#"{"token":[]}"#, Err(unknown("token-not-an-object"))),
-            (r#"{"token":{"refresh_token":1}}"#, Err(unknown("refresh-token-not-text"))),
-            ("[]", Err(unknown("not-an-object"))),
-            ("{", Err(unknown("not-json"))),
-        ] {
-            assert_eq!(antigravity(text.as_bytes()), expected, "{text}");
-        }
-    }
-
-    #[test]
-    fn a_login_of_copilot_has_a_user_and_a_token() {
-        for (text, expected) in [
-            ("// managed\n  // twice\n{\"firstLaunchAt\":\"x\"}", Err(signed_out("no-login"))),
-            (r#"{"loggedInUsers":[{"login":"ada"}],"copilotTokens":{"github.com:ada":"t"}}"#, Ok(())),
-            (r#"{"loggedInUsers":[{"login":"ada"}],"authTokens":{"x":{"token":"t"}}}"#, Ok(())),
-            (r#"{"loggedInUsers":[{"login":"ada"}],"authTokens":{"x":""}}"#, Err(unknown("user-without-token"))),
-            (r#"{"authTokens":{"x":"t"}}"#, Err(unknown("token-without-user"))),
-            (r#"{"loggedInUsers":{}}"#, Err(unknown("users-not-a-list"))),
-            (r#"{"loggedInUsers":["ada"]}"#, Err(unknown("user-not-an-object"))),
-            (r#"{"authTokens":[]}"#, Err(unknown("tokens-not-an-object"))),
-        ] {
-            assert_eq!(copilot(text.as_bytes()), expected, "{text}");
-        }
-    }
+    const LOGIN: &Login = crate::agents::COPILOT.login.as_ref().unwrap();
 
     #[test]
     fn a_sign_out_removes_the_login_and_a_link_only_itself() {
         let home = tempfile::tempdir().unwrap();
-        assert_eq!(COPILOT.status(home.path()).unwrap(), signed_out("no-file"));
-        assert!(!COPILOT.sign_out(home.path()).unwrap().removed);
+        assert_eq!(LOGIN.status(home.path()).unwrap(), signed_out("no-file"));
+        assert!(!LOGIN.sign_out(home.path()).unwrap().removed);
         let folder = home.path().join(".copilot");
         fs::create_dir(&folder).unwrap();
         fs::write(folder.join("config.json"), r#"{"loggedInUsers":[{"login":"a"}],"authTokens":{"x":"t"}}"#).unwrap();
         fs::write(folder.join("settings.json"), "{}").unwrap();
-        assert!(matches!(COPILOT.status(home.path()).unwrap(), State::SignedIn { stamp } if stamp.len() == 16));
+        assert!(matches!(LOGIN.status(home.path()).unwrap(), State::SignedIn { stamp } if stamp.len() == 16));
         fs::rename(&folder, home.path().join("moved")).unwrap();
         symlink("moved", &folder).unwrap();
-        assert_eq!(COPILOT.status(home.path()).unwrap(), unknown("link"));
-        assert!(COPILOT.sign_out(home.path()).unwrap().removed);
+        assert_eq!(LOGIN.status(home.path()).unwrap(), unknown("link"));
+        assert!(LOGIN.sign_out(home.path()).unwrap().removed);
         assert!(!folder.exists() && home.path().join("moved/config.json").exists());
         fs::rename(home.path().join("moved"), &folder).unwrap();
-        assert!(COPILOT.sign_out(home.path()).unwrap().removed);
+        assert!(LOGIN.sign_out(home.path()).unwrap().removed);
         assert!(!folder.join("config.json").exists() && folder.join("settings.json").exists());
     }
 }

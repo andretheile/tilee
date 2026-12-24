@@ -32,6 +32,11 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      # As root in a container of their own, with the image's users (crates/workspace/tests/machine).
+      - run: sudo apt-get install -y --no-install-recommends nftables tini
+      - run: cargo test -p tilee-workspace --locked -- --ignored
+        env:
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo -E
 
   types:
     name: Types
