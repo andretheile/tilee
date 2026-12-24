@@ -7,6 +7,7 @@ use axum::routing::{any, get};
 use serde_json::json;
 use tilee_boards::{Boards, View};
 use tilee_channels::Channels;
+use tilee_chat::Chat;
 use tilee_kit::archive::Archive;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Commands, Kit, Refusal, Routes, Who};
@@ -20,7 +21,8 @@ use tilee_tiles::Tiles;
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 
-use crate::not_there::{ForApps, ForSharing};
+use crate::for_apps::ForApps;
+use crate::not_there::ForSharing;
 use crate::page::{Page, SaysBuild};
 use crate::scripts::{SaysMissing, read_the_unread};
 use crate::{archive, monitoring};
@@ -52,10 +54,11 @@ impl Areas {
         let workbench = Workbench::new(kit, &workspaces, &boards);
         let tiles = Tiles::new(kit, &boards, &scripts);
         let sharing = Sharing::new(kit, &boards, Arc::new(ForSharing));
-        let areas = [channels.routes(), workspaces.routes(), boards.routes(), workbench.routes(), tiles.routes(), sharing.routes(), tilee_entry::routes(kit, env, &post)?];
+        let chat = Chat::new(kit, &workspaces, &boards, &channels);
+        let areas = [channels.routes(), workspaces.routes(), boards.routes(), workbench.routes(), tiles.routes(), sharing.routes(), chat.routes(), tilee_entry::routes(kit, env, &post)?];
         let board = areas.into_iter().fold(health(env)?, Routes::and);
         // The names of sites come with the next part of the tiles.
-        let on = tilee_apps::On { kit, net, boards: &boards, assistant: Arc::new(ForApps), is_site: Box::new(|_| false), board: &board };
+        let on = tilee_apps::On { kit, net, boards: &boards, assistant: Arc::new(ForApps::new(kit, chat)), is_site: Box::new(|_| false), board: &board };
         let apps = tilee_apps::routes(env, on)?;
         Ok(Self { routes: board.and(apps), tiles: tiles.serve(Routes::new()), boards, workspaces })
     }

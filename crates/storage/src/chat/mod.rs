@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::Result;
 use crate::json::Json;
 use crate::question::{Account, Answer, Own, said};
+pub use heard::Placed;
 pub use runs::Underway;
 use tilee_clock::Time;
 use whole::Archive;
@@ -127,6 +128,11 @@ impl Own<'_> {
     /// of the conversation then: the one before, if nothing was said since.
     pub fn new_session(&self, session: &str, divider: Json) -> Result<Json> {
         Account::new_session(self, session, divider)
+    }
+
+    /// Deletes a conversation with its runs and its agent session. The answer are the files that its messages carried.
+    pub fn end_conversation(&self, conversation: &str) -> Result<Vec<String>> {
+        Account::end_conversation(self, conversation)
     }
 }
 
@@ -281,7 +287,8 @@ impl Account<'_> {
         Ok(Some(Taken { message, answer, run }))
     }
 
-    fn last_notice(&self, conversation: &str, kinds: &[String]) -> Result<Option<String>> {
+    /// What the last notice of the conversation is about, of those that are about one of `kinds`.
+    pub fn last_notice(&self, conversation: &str, kinds: &[impl Serialize]) -> Result<Option<String>> {
         Ok(self
             .db()
             .prepare_cached("SELECT notice FROM messages WHERE conversation = ? AND notice IN (SELECT value FROM json_each(?)) ORDER BY seq DESC LIMIT 1")?
