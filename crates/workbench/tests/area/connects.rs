@@ -53,6 +53,6 @@ async fn a_runner_that_does_not_say_that_it_began_has_begun_when_it_goes_on() {
 async fn nothing_of_a_deleted_account_is_known() {
     let (world, _runner) = World::with_service().await;
     world.connects().await.ok();
-    world.kit.tell(&tilee_kit::Deleted { account: "anna".into() });
+    world.kit.tell(&tilee_kit::Deleting { account: "anna".into() });
     assert_eq!(world.connection().await, json!({ "connect": null }));
 }

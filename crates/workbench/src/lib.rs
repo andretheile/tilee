@@ -7,7 +7,7 @@
 
 mod connectors;
 mod connects;
-mod guided;
+pub mod guided;
 mod jobs;
 mod kept;
 mod mailbox;
@@ -26,10 +26,10 @@ mod usage;
 use std::sync::Arc;
 
 use tilee_boards::Boards;
-use tilee_kit::{Account, Answer, Everyone, Kit, Own, Refusal, Routes, Time, moment};
 use tilee_kit::limits::Wait;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::secrets::random_id;
+use tilee_kit::{Account, Answer, Everyone, Kit, Own, Refusal, Routes, Time, moment};
 use tilee_rules::names::TileName;
 use tilee_storage::{Record, WorkspaceMode};
 use tilee_workspaces::{Arrived, Need, Trigger, When, Workspaces};
@@ -37,7 +37,6 @@ use tilee_workspaces::{Arrived, Need, Trigger, When, Workspaces};
 pub use connectors::NewConnector;
 pub use notes::Wish;
 pub use refresh::RefreshFailed;
-pub use sealed::{Limit, PublicKey, Sealed};
 pub use stands::{Refreshed, Stand};
 pub use usage::Usage;
 
