@@ -287,6 +287,7 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
       activeChosenBy: server.agents.chosenBy(user),
       workspace: workspaceStatus(server, user),
       login: server.logins.current(user),
+      loginEnded: server.logins.ended(user),
     };
     return c.json(body);
   });

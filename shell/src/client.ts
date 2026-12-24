@@ -2971,6 +2971,8 @@ export class BoardClient implements DataSource {
         if (step?.step === 'need-code' && JSON.stringify(view.publicKey) !== JSON.stringify(step.publicKey)) view = this.#withStep(view, step);
         if (view !== shown) this.#set({ login: view });
       }
+      // The one it shows ended while its stream was down; of any other this says nothing here.
+      if (shown?.id && agents.loginEnded) this.#loginEvent(agents.loginEnded);
     } catch {
       // The panel shows "Loading…" until this works; the next `agents` event tries again.
     }
@@ -4698,11 +4700,17 @@ export class BoardClient implements DataSource {
 
   // --- connecting a service --------------------------------------------------------------
 
-  /** The connection in progress, shown again after a reload. */
+  /** The connection in progress, shown again after a reload, and what the page did not hear of the one it shows while its stream was down. */
   async loadConnect(): Promise<void> {
     try {
-      const { connect } = await this.#call<ConnectsResponse>('GET', '/api/connects');
-      if (connect && !this.#state.connect) this.#set({ connect: this.#connectViewOf(connect) });
+      const { connect, ended } = await this.#call<ConnectsResponse>('GET', '/api/connects');
+      const shown = this.#state.connect;
+      if (connect && !shown) this.#set({ connect: this.#connectViewOf(connect) });
+      if (!shown?.id) return;
+      const step = connect?.id === shown.id ? connect.step : null;
+      const news = step?.step === 'need-code' ? JSON.stringify(shown.publicKey) !== JSON.stringify(step.publicKey) : step?.step === 'link' && shown.url !== step.url;
+      if (connect && step && news) this.#connectEvent({ connect: connect.id, widget: connect.widget, ...step });
+      if (ended) this.#connectEvent(ended);
     } catch {
       // Nothing to show.
     }
