@@ -8,6 +8,7 @@ use tempfile::TempDir;
 use tilee_hub::{Hub, NotStarted, Parts, admin};
 use tilee_kit::settings::Env;
 use tilee_kit::{Clock, Console, Log, Tuning};
+use tilee_net::Net;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -141,6 +142,7 @@ async fn an_operators_command_is_explained() {
     let world = World::new().await;
     let said = Arc::new(Said::default());
     let console: Arc<dyn Console> = Arc::<Said>::clone(&said);
-    assert_eq!(admin(&world.env(&[]), &["help".to_owned()], Clock::new(), console).await, 0);
+    let net = Net::new(tilee_net::Parts::default()).unwrap();
+    assert_eq!(admin(&world.env(&[]), &["help".to_owned()], Clock::new(), &net, console).await, 0);
     assert!(said.0.lock().unwrap().starts_with("Usage: tilee-hub admin <command>"));
 }

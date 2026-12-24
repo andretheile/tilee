@@ -8,6 +8,7 @@ use std::time::Duration;
 use tilee_hub::{Hub, NotStarted, Parts, admin};
 use tilee_kit::settings::Env;
 use tilee_kit::{Clock, Console, Log, Tuning};
+use tilee_net::Net;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::time::timeout;
 
@@ -38,7 +39,10 @@ async fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
     match words.split_first() {
         None => run(&env).await,
-        Some((first, command)) if first == "admin" => admin(&env, command, Clock::new(), Arc::new(Terminal)).await.into(),
+        Some((first, command)) if first == "admin" => {
+            let net = Net::new(tilee_net::Parts::default()).expect("the authorities that everybody trusts are there");
+            admin(&env, command, Clock::new(), &net, Arc::new(Terminal)).await.into()
+        }
         Some((other, _)) => {
             eprintln!("tilee-hub runs the hub, and `tilee-hub admin <command>` an operator's command; it does not know \"{other}\"");
             ExitCode::from(2)
