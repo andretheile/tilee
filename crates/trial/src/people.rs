@@ -4,6 +4,9 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Path, State};
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use scrypt::{Params, scrypt};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -36,23 +39,21 @@ pub struct Moves {
 
 pub async fn person(State(trial): State<Arc<Trial>>, Path(id): Path<u64>, Json(new): Json<NewPerson>) -> Told {
     let kit = Arc::clone(trial.hub(id)?.0.kit());
-    if new.password.is_some() {
-        return Err(Refused::wrong("a person with a password cannot be made yet"));
-    }
     let drawn = Arc::clone(&kit);
     let session = kit.change_all(move |everyone| Ok(make(&drawn, everyone, &new)));
     Ok(Json(json!({ "session": session.await?? })))
 }
 
-fn make(kit: &Kit, everyone: &Everyone<'_>, NewPerson { handle, name, address, .. }: &NewPerson) -> Result<String, Refused> {
+fn make(kit: &Kit, everyone: &Everyone<'_>, NewPerson { handle, name, password, address }: &NewPerson) -> Result<String, Refused> {
     let code = hash(&random_secret());
     let invitation = json!({ "id": hash(&code), "code": code, "handle": null, "note": null, "madeBy": null, "places": 1_000_000, "listed": false });
     may::<Value>(everyone, &json!({ "joining": { "invite": invitation } }))?;
+    let password = password.as_deref().map_or_else(|| "nobody knows it".to_owned(), kept);
     let mut drawn = 0;
     let account = loop {
         let id = kit.tuning.account_number(handle, drawn);
         let person = json!({
-            "id": id, "handle": handle, "name": name, "password": "nobody knows it", "language": null, "timezone": null, "terms": null, "address": null, "identity": null,
+            "id": id, "handle": handle, "name": name, "password": password, "language": null, "timezone": null, "terms": null, "address": null, "identity": null,
         });
         // Its workspace is one that the server makes, as an invitation's always is, and nobody leads it through the first
         // steps.
@@ -87,6 +88,15 @@ pub async fn workspace(State(trial): State<Arc<Trial>>, Path(id): Path<u64>, Jso
     });
     moved.await??;
     Ok(Json(json!({})))
+}
+
+/// What is kept of a password, made with the least work: a server judges one by the work that it names.
+fn kept(password: &str) -> String {
+    let (salt, mut key) = (random_secret(), [0; 64]);
+    let salt = salt.as_bytes();
+    let work = Params::new(1, 8, 1).expect("these are in scrypt's bounds");
+    scrypt(password.as_bytes(), salt, &work, &mut key).expect("the key has a length that scrypt gives");
+    format!("scrypt$2$8$1${}${}", URL_SAFE_NO_PAD.encode(salt), URL_SAFE_NO_PAD.encode(key))
 }
 
 fn begin_session(everyone: &Everyone<'_>, account: &str) -> Result<String, Refused> {

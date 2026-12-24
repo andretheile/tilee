@@ -1845,10 +1845,12 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "tilee-entry",
  "tilee-kit",
  "tilee-net",
  "tilee-rules",
  "tilee-web",
+ "tilee-workspaces",
  "tokio",
 ]
 
@@ -2061,6 +2063,8 @@ name = "tilee-trial"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
+ "scrypt",
  "serde",
  "serde_json",
  "tilee-hub",

@@ -58,7 +58,7 @@ impl Failed {
 
 impl From<Refusal> for Failed {
     fn from(refusal: Refusal) -> Self {
-        Self::Because(refusal.to_string())
+        Self::Because(format!("{refusal:#}"))
     }
 }
 
@@ -241,17 +241,35 @@ impl Order {
     /// The handle that is the one word left.
     pub fn handle(&self) -> Result<Handle, Failed> {
         let [word] = self.words()?;
-        let typed = word.trim().trim_start_matches('@').to_lowercase();
-        Handle::try_from(typed.as_str()).map_err(|_| Failed::Because(format!("\"{word}\" is not a handle")))
+        handle(word)
     }
 
     /// The account of the handle that is the one word left.
     pub async fn account(&self) -> Result<Profile, Failed> {
-        let handle = self.handle()?;
+        let [word] = self.words()?;
+        self.account_of(word).await
+    }
+
+    /// The account of a handle that was given among other words.
+    pub async fn account_of(&self, word: &str) -> Result<Profile, Failed> {
+        let handle = handle(word)?;
         let of = handle.clone();
         let account = self.kit.look_at_all(move |everyone| Ok(everyone.called(&of)?)).await?;
         account.ok_or_else(|| Failed::Because(format!("there is no user \"{handle}\"")))
     }
+}
+
+fn handle(word: &str) -> Result<Handle, Failed> {
+    let typed = word.trim().trim_start_matches('@').to_lowercase();
+    Handle::try_from(typed.as_str()).map_err(|_| Failed::Because(format!("\"{word}\" is not a handle")))
+}
+
+/// A moment as it is stored, for the one who gave the command; `never` without one.
+#[must_use]
+pub fn moment(at: Option<&str>) -> String {
+    let Some(at) = at else { return "never".to_owned() };
+    let seconds = at.split_once('.').map_or(at, |(seconds, _)| seconds);
+    format!("{}Z", seconds.trim_end_matches('Z').replace('T', " "))
 }
 
 #[cfg(test)]
@@ -325,6 +343,11 @@ mod tests {
         assert_eq!(run("server", &["who", " @Ann"]).await, (1, "say: Failed: there is no user \"ann\"".into()));
         assert_eq!(run("local", &["tiles"]).await, (1, "say: Failed: a hub without accounts (MODE=local) has nothing to administer".into()));
         assert_eq!(run("cloud", &["tiles"]).await, (1, "say: Configuration error: MODE must be \"local\" or \"server\", got \"cloud\"".into()));
+    }
+
+    #[test]
+    fn a_moment_is_easy_to_read() {
+        assert_eq!([moment(Some("2026-12-24T07:50:34.123Z")), moment(Some("2026-12-24T07:50:34Z")), moment(None)], ["2026-12-24 07:50:34Z", "2026-12-24 07:50:34Z", "never"]);
     }
 
     #[tokio::test]

@@ -8,6 +8,7 @@ use serde_json::json;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Commands, Kit, Refusal, Routes, Who};
 use tilee_net::Net;
+use tilee_workspaces::Workspaces;
 
 /// What the areas have for those outside.
 pub(crate) struct Areas {
@@ -19,14 +20,16 @@ pub(crate) struct Areas {
 
 impl Areas {
     /// Makes each area with those that it builds on, in the order in which they do.
-    pub fn make(_kit: &Arc<Kit>, env: &Env, _net: &Net) -> Result<Self, Wrong> {
-        Ok(Self { routes: health(env)?, tiles: Router::new() })
+    pub fn make(kit: &Arc<Kit>, env: &Env, _net: &Net) -> Result<Self, Wrong> {
+        let workspaces = Workspaces::new(kit);
+        let routes = health(env)?.and(workspaces.routes()).and(tilee_entry::routes(kit, env, None)?);
+        Ok(Self { routes, tiles: Router::new() })
     }
 }
 
 /// What an operator can have done on the server.
 pub(crate) fn commands() -> Commands {
-    Commands::new()
+    tilee_workspaces::commands()
 }
 
 /// Whoever starts a hub, or looks after it, asks whether it answers and which build it is.
