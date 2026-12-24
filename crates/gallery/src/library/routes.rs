@@ -13,6 +13,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tilee_boards::{Tile, View};
 use tilee_chat::OfferCard;
 use tilee_check::Left;
 use tilee_kit::{Answer, By, Caller, Refusal, Routes, RunKind, Sent, Who};
@@ -26,14 +27,17 @@ use super::Library;
 use super::copies::{Checked, ShownCopy};
 use super::entry::{Reader, Shown};
 use super::offers::Prepared;
+use super::search::What;
 use super::takes::{Agreed, unknown_entry};
 use super::updates::Update;
 use super::visitors;
 use crate::proposals;
 use crate::starters::IdeaWords;
 
-/// How long a request may be, in UTF-16 units.
+/// How long a request may be, in UTF-16 units, and how much is found for it: in the gallery, and for a builder.
 const REQUEST_MOST: usize = 500;
+const FOUND_MOST: usize = 24;
+const MATCHES_MOST: usize = 3;
 const SMALL: usize = 8 * 1024;
 const CARDS: usize = 16 * 1024;
 /// A builder offers so many things at once, each with a sentence of so many UTF-16 units.
@@ -58,6 +62,7 @@ pub fn routes(library: &Arc<Library>) -> Routes {
         .at("/api/library/updates/{tile}", Who::PERSON, get(update).post(renew).with_state(on()))
         .at("/api/library/{id}/take", Who::PERSON, post(take).with_state(on()))
         .at("/api/library/{id}", Who::PERSON, get(one).delete(withdraw).with_state(on()))
+        .at("/api/widgets/search", Who::PERSON, post(search).with_state(on()))
         .at("/api/gallery/ideas", Who::PERSON, get(ideas).with_state(on()))
         .at("/api/workspace/runs/{run}/offers", Who::PERSON, post(offer_cards).with_state(on()))
         .at("/api/workspace/offers", Who::WORKSPACE, get(copies).with_state(on()))
@@ -123,9 +128,57 @@ async fn list(State(library): On, caller: Caller, Query(asked): Query<Asked>) ->
         let mut found = |entry, score| Found { entry: library.show(entry, &reader, &mut theirs), score };
         let listed = match &asked.q {
             None => Listed { by: None, entries: shelf.entries().iter().map(|entry| found(entry, None)).collect() },
-            Some(request) => Listed { by: Some("words"), entries: shelf.by_words(request).into_iter().map(|entry| found(entry, Some(None))).collect() },
+            Some(request) => {
+                let matches = shelf.by_words(request, None, FOUND_MOST).into_iter();
+                let entries = matches.filter_map(|one| if let What::Entry(entry) = one.what { Some(found(entry, Some(None))) } else { None });
+                Listed { by: Some("words"), entries: entries.collect() }
+            }
         };
         Json(listed).into_response()
+    });
+    answer.await.map_err(Refusal::broken)
+}
+
+/// What a builder looks for before it builds.
+#[derive(Deserialize)]
+struct Searched {
+    q: String,
+}
+
+/// What there is already for a request.
+#[derive(Serialize)]
+struct Matches<'a> {
+    by: &'static str,
+    matches: Vec<Matched<'a>>,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+enum Matched<'a> {
+    Own { widget: &'a TileName, title: &'a str, description: &'a str, score: Option<f64> },
+    Entry { entry: Box<Found<'a>>, score: Option<f64> },
+}
+
+async fn search(State(library): On, caller: Caller, sent: Sent) -> Answer<Response> {
+    let Searched { q: request } = sent.json(SMALL).await?;
+    if request.trim().is_empty() || units(&request) > REQUEST_MOST {
+        return Err(Refusal::invalid("invalid_body", format!("q: what the person asked for, in 1 to {REQUEST_MOST} characters")));
+    }
+    library.may_search(&caller.account)?;
+    let reader = library.kit.look_at_all(move |everyone| Reader::of(everyone, &caller, None)).await?;
+    let (shelf, own) = (library.shelf().await?, library.boards.board(&reader.account, View::Published).await?);
+    let answer = spawn_blocking(move || {
+        let found = shelf.by_words(&request, Some(&own), MATCHES_MOST).into_iter();
+        let matches = found.map(|one| match one.what {
+            What::Own(widget, Tile { manifest, .. }) => {
+                Matched::Own { widget, title: manifest.title_in(reader.language), description: manifest.description.as_deref().unwrap_or_default(), score: None }
+            }
+            What::Entry(entry) => {
+                let entry = entry.shown(&reader, library.preview(&reader, entry), Vec::new(), None);
+                Matched::Entry { entry: Box::new(Found { entry, score: Some(None) }), score: None }
+            }
+        });
+        Json(Matches { by: "words", matches: matches.collect() }).into_response()
     });
     answer.await.map_err(Refusal::broken)
 }

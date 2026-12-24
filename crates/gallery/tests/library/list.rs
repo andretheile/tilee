@@ -102,32 +102,6 @@ async fn nobody_is_shown_what_was_taken_down_or_whose_owner_is_suspended() {
 }
 
 #[tokio::test]
-async fn a_search_finds_what_has_every_word_that_counts() {
-    let hub = Hub::new().await;
-    let named = hub.offers("anna", "runs", &Copy::of("Marathon")).await;
-    let told = json!({ "version": 1, "title": "Shoes", "description": "For the marathon", "size": { "w": 4, "h": 3 } });
-    let described = hub.offers("ben", "shoes", &Copy::of("Shoes").with("widget.json", &told.to_string())).await;
-    let found = async |request: &str| {
-        let answer = hub.gets("ben", &format!("/api/library?q={request}")).await;
-        assert_eq!(answer["by"], "words");
-        answer["entries"].as_array().unwrap().iter().map(|entry| (entry["id"].as_str().unwrap().to_owned(), entry["score"].clone())).collect::<Vec<_>>()
-    };
-    // What is called so comes first.
-    assert_eq!(found("build%20me%20a%20Marathon%20tile").await, [(named, Value::Null), (described.clone(), Value::Null)]);
-    assert_eq!(found("marathon%20shoes").await, [(described, Value::Null)]);
-    assert_eq!(found("Aufgaben").await[0].0, "st_todo");
-    assert_eq!(found("a%20tile").await, []);
-    for wrong in ["", "%20", &"a".repeat(501)] {
-        assert_eq!(hub.refuses("ben", "GET", &format!("/api/library?q={wrong}"), Value::Null).await, "400 invalid_query");
-    }
-    for _ in 0..26 {
-        found("x").await;
-    }
-    assert_eq!(hub.refuses("ben", "GET", "/api/library?q=runs", Value::Null).await, "429 rate_limited");
-    assert_eq!(hub.asks("anna", "GET", "/api/library?q=runs", Value::Null).await.0, 200);
-}
-
-#[tokio::test]
 async fn a_builder_reads_the_library_and_nothing_else_acts_in_it() {
     let hub = Hub::new().await;
     let id = hub.offers("ben", "notes", &Copy::of("Notes")).await;

@@ -7,6 +7,7 @@ mod list;
 mod on_board;
 mod previews;
 mod proposals;
+mod search;
 mod takes;
 mod updates;
 mod visitors;
