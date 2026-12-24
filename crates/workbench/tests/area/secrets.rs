@@ -1,4 +1,5 @@
 use serde_json::{Value, json};
+use tilee_workspaces::Trusted;
 
 use crate::world::{As, Said, World, key, ok, sealed};
 
@@ -117,6 +118,8 @@ async fn only_a_workspace_with_separate_users_keeps_any() {
     assert_eq!((world.told(&mut page).await, world.keeps().await), (vec!["secrets".to_owned(), "agents".to_owned()], (true, Value::Null)));
     world.does("DELETE FROM separate_users").await;
     assert_eq!(world.keeps().await, (false, json!("not_protected")));
+    world.kit.tell(&Trusted { account: "anna".into() });
+    assert_eq!(world.told(&mut page).await, ["secrets", "agents"]);
 }
 
 #[tokio::test]
