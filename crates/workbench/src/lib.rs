@@ -14,6 +14,7 @@ mod mailbox;
 mod notes;
 mod notices;
 mod projects;
+mod publish;
 mod push;
 mod queries;
 mod refresh;
@@ -32,6 +33,7 @@ use tilee_channels::Channels;
 use tilee_kit::limits::Wait;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::secrets::random_id;
+use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Everyone, Kit, Own, Refusal, Routes, Time, moment};
 use tilee_rules::names::TileName;
 use tilee_storage::{Record, WorkspaceMode};
@@ -50,6 +52,7 @@ use kept::Kept;
 use mailbox::Mailboxes;
 use notes::Notes;
 use projects::Projects;
+use publish::Publishing;
 use push::Pushes;
 use queries::Queries;
 use refresh::Refreshes;
@@ -67,6 +70,7 @@ pub struct Workbench {
     scripts: Arc<Scripts>,
     mailboxes: Arc<Mailboxes>,
     projects: Arc<Projects>,
+    publishing: Arc<Publishing>,
     pushes: Arc<Pushes>,
     tables: Arc<Tables>,
     kept: Arc<Kept>,
@@ -76,8 +80,7 @@ pub struct Workbench {
 }
 
 impl Workbench {
-    #[must_use]
-    pub fn new(kit: &Arc<Kit>, channels: &Channels, workspaces: &Workspaces, boards: &Boards) -> Self {
+    pub fn new(kit: &Arc<Kit>, env: &Env, channels: &Channels, workspaces: &Workspaces, boards: &Boards) -> Result<Self, Wrong> {
         let connectors = Connectors::new(kit, boards);
         let refreshes = Refreshes::new(kit, workspaces, boards, &connectors);
         let is_local = kit.settings.is_local();
@@ -94,10 +97,11 @@ impl Workbench {
         let mailboxes = Mailboxes::new(kit, workspaces, &secrets);
         let projects = Projects::new(kit, workspaces);
         let tables = Tables::new(kit, workspaces, &secrets);
+        let publishing = Publishing::new(kit, env, workspaces, boards)?;
         let pushes = Pushes::new(kit, boards);
         let kept = Kept::new(kit, workspaces, &secrets);
         let notes = Notes::new(kit, workspaces, boards);
-        Self { kit: Arc::clone(kit), secrets, connectors, refreshes, queries, jobs, connects, scripts, mailboxes, projects, pushes, tables, kept, notes, is_local }
+        Ok(Self { kit: Arc::clone(kit), secrets, connectors, refreshes, queries, jobs, connects, scripts, mailboxes, projects, publishing, pushes, tables, kept, notes, is_local })
     }
 
     /// Whether the account's workspace keeps things from its agents, because each script and agent there runs as a user of
@@ -110,6 +114,13 @@ impl Workbench {
     /// The tiles of the account that another system sends contents to, by their names.
     pub fn pushed(everyone: &Everyone<'_>, account: &str) -> Answer<Vec<String>> {
         push::pushed(everyone, account)
+    }
+
+    /// Whether a tile of this name, which a source published, is on its way to the account's workspace. Only once it is
+    /// there the hub knows whose page it is.
+    #[must_use]
+    pub fn is_arriving(&self, account: &str, tile: &str) -> bool {
+        self.publishing.is_arriving(account, tile)
     }
 
     /// Its routes, and the connectors' tokens.
@@ -128,6 +139,7 @@ impl Workbench {
             scripts::routes(&self.scripts),
             mailbox::routes(&self.mailboxes),
             projects::routes(&self.projects),
+            publish::routes(&self.publishing),
             push::routes(&self.pushes),
             tables::routes(&self.tables),
             kept::routes(&self.kept),

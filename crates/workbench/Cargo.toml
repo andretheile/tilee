@@ -7,26 +7,30 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+anyhow.workspace = true
 axum.workspace = true
 base64.workspace = true
 futures-util.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 tilee-boards.workspace = true
 tilee-channels.workspace = true
+tilee-check.workspace = true
 tilee-disk.workspace = true
 tilee-kit.workspace = true
 tilee-rules.workspace = true
+tilee-sites.workspace = true
 tilee-storage.workspace = true
+tilee-web.workspace = true
 tilee-workspaces.workspace = true
-tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
 url.workspace = true
 
 [dev-dependencies]
 http-body-util.workspace = true
-tempfile.workspace = true
 tilee-mail.workspace = true
 tilee-net.workspace = true
 tilee-views = { path = "../views" }

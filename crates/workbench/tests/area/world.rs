@@ -89,7 +89,7 @@ impl World {
         let channels = Channels::open(&kit, &env, &net, &post).unwrap();
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
-        let workbench = Workbench::new(&kit, &channels, &workspaces, &boards);
+        let workbench = Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap();
         let router = channels.routes().and(workspaces.routes()).and(boards.routes()).and(workbench.routes()).takes("br_", agents).serve(&kit);
         let world = Self { kit, workbench, boards, router, data };
         let [anna, ben, club, annas, bens, clubs] = ["anna", "ben", "club", "bw_anna", "bw_ben", "bw_club"].map(secrets::hash);

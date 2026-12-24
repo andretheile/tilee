@@ -2375,6 +2375,7 @@ dependencies = [
 name = "tilee-workbench"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "axum",
  "base64 0.22.1",
  "futures-util",
@@ -2386,13 +2387,16 @@ dependencies = [
  "thiserror",
  "tilee-boards",
  "tilee-channels",
+ "tilee-check",
  "tilee-disk",
  "tilee-kit",
  "tilee-mail",
  "tilee-net",
  "tilee-rules",
+ "tilee-sites",
  "tilee-storage",
  "tilee-views",
+ "tilee-web",
  "tilee-workspaces",
  "tokio",
  "tower-service",

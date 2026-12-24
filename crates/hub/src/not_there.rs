@@ -2,17 +2,18 @@
 //! when its area comes.
 
 use std::future::ready;
+use std::sync::Arc;
 
 use tilee_kit::{Answer, Everyone};
 use tilee_sharing::{Later, Line};
 use tilee_workbench::Workbench;
 
 /// `workbench`, `gallery`, `channels` and `day`, as sharing knows them.
-pub(crate) struct ForSharing;
+pub(crate) struct ForSharing(pub Arc<Workbench>);
 
 impl tilee_sharing::Needs for ForSharing {
-    fn is_arriving(&self, _: &Everyone<'_>, _: &str, _: &str) -> Answer<bool> {
-        Ok(false)
+    fn is_arriving(&self, _: &Everyone<'_>, owner: &str, name: &str) -> Answer<bool> {
+        Ok(self.0.is_arriving(owner, name))
     }
 
     fn pushed(&self, everyone: &Everyone<'_>, owner: &str) -> Answer<Vec<String>> {
