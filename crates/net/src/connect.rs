@@ -55,7 +55,8 @@ pub struct Parts {
     pub lookup: Lookup,
     /// Authorities to trust beside the public ones, each file with one certificate or several in PEM.
     pub authorities: Vec<Vec<u8>>,
-    /// How long a mail relay, a push service or Telegram may take for one answer.
+    /// How long a mail relay, a push service or Telegram may take for one answer. The other times that they
+    /// are given or waited for go by this one.
     pub patience: Duration,
 }
 
@@ -113,6 +114,11 @@ impl Net {
             .with_root_certificates(roots)
             .with_no_client_auth();
         Ok(Self { reach: parts.reach, lookup: parts.lookup, tls: Arc::new(config).into(), patience: parts.patience })
+    }
+
+    /// So many seconds, or less for a test that has less patience than a server.
+    pub(crate) fn seconds(&self, count: u32) -> Duration {
+        self.patience * count / 20
     }
 
     /// Connects to `host`; with `guarded`, only where all of its addresses may be reached.

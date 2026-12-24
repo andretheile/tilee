@@ -5,9 +5,11 @@
 mod certificate;
 mod push;
 mod relay;
+mod telegram;
 mod web;
 
 pub use certificate::Certificate;
 pub use push::{Device, PushStandIn};
 pub use relay::{Fault, RELAY_PASSWORD, RELAY_USER, Received, RelayStandIn};
+pub use telegram::{BOT_NAME, Given, Said, TelegramStandIn, Topic, Trouble};
 pub use web::{Asked, Reply, Web};

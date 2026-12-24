@@ -1694,6 +1694,8 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "tilee-log",
+ "tilee-rules",
  "tilee-stand-ins",
  "tokio",
  "tokio-rustls",
