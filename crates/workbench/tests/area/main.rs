@@ -5,6 +5,7 @@ mod connects;
 mod jobs;
 mod mailbox;
 mod notices;
+mod publish;
 mod queries;
 mod refresh;
 mod secrets;

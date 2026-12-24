@@ -74,7 +74,7 @@ impl World {
             .collect();
         let kit = Kit::open(
             &env,
-            Tuning::trial(HashMap::new(), HashMap::from([("trigger".to_owned(), Duration::from_millis(200))]), HashMap::new()),
+            Tuning::trial(HashMap::new(), ["trigger", "publish-answer"].map(|wait| (wait.to_owned(), Duration::from_millis(200))).into(), HashMap::new()),
             Clock::new(),
             Log::new(Box::new(|line| eprintln!("{line}"))),
         )

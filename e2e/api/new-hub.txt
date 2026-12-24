@@ -35,6 +35,9 @@ workbench/kept.test.ts
 workbench/mailbox.test.ts
 workbench/project-settings.test.ts
 workbench/projects.test.ts
+workbench/publish-asleep.test.ts
+workbench/publish-limits.test.ts
+workbench/publish-tiles.test.ts
 workbench/push.test.ts
 workbench/queries-page.test.ts
 workbench/queries-visitors.test.ts
@@ -44,6 +47,7 @@ workbench/refresh.test.ts
 workbench/run-tokens.test.ts
 workbench/scripts.test.ts
 workbench/secrets.test.ts
+workbench/sources.test.ts
 workbench/wishes.test.ts
 workbench/woken.test.ts
 workspaces/making.test.ts

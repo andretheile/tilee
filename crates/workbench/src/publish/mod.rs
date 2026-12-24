@@ -160,7 +160,7 @@ impl Publishing {
             return Ok(Went::Waking);
         }
         let closing = || Refusal::new(StatusCode::SERVICE_UNAVAILABLE, "hub_closing", "the hub is restarting; publish again in a minute");
-        timeout(WAITED_FOR, went).await.map_or(Ok(Went::Taking), |went| went.map_err(|_| closing())?.map_err(Why::refusal))
+        timeout(self.kit.tuning.wait("publish-answer", WAITED_FOR), went).await.map_or(Ok(Went::Taking), |went| went.map_err(|_| closing())?.map_err(Why::refusal))
     }
 
     /// Whether the source still works and its workspace is there: `false` for one that has to be woken first.
