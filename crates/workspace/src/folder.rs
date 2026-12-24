@@ -6,7 +6,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::io::{Read as _, Write as _};
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd, OwnedFd};
 use std::os::unix::ffi::OsStringExt as _;
 use std::path::Path;
 
@@ -109,6 +109,29 @@ impl OpenFile {
     }
 }
 
+/// An entry of a folder that is held and not open.
+pub struct Held(OwnedFd);
+
+impl Held {
+    pub fn entry(&self) -> Result<Entry, Errno> {
+        fs::fstat(&self.0).map(Entry)
+    }
+
+    /// None keeps an owner or a group.
+    pub fn set_owner(&self, uid: Option<u32>, gid: Option<u32>) -> Result<(), Errno> {
+        if uid.is_none() && gid.is_none() {
+            return Ok(());
+        }
+        fs::chownat(&self.0, "", uid.map(Uid::from_raw), gid.map(Gid::from_raw), AtFlags::EMPTY_PATH)
+    }
+
+    /// Not of a link, which has none.
+    pub fn set_mode(&self, mode: u32) -> Result<(), Errno> {
+        // There is no call for it that takes such a descriptor.
+        fs::chmod(format!("/proc/self/fd/{}", self.0.as_raw_fd()), Mode::from_raw_mode(mode))
+    }
+}
+
 /// How [`Folder::write`] puts a file in its place.
 #[derive(Clone, Copy)]
 pub struct Writing {
@@ -207,6 +230,11 @@ impl Folder {
         let fd = fs::openat(self, name.as_ref(), FILE, Mode::empty())?;
         let entry = Entry(fs::fstat(&fd)?);
         Ok(OpenFile { file: fd.into(), entry })
+    }
+
+    /// Holds `name` without opening it, whatever it is, a link too: what is asked of it is asked of that very entry.
+    pub fn hold(&self, name: impl AsRef<OsStr>) -> Result<Held, Errno> {
+        fs::openat(self, name.as_ref(), OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty()).map(Held)
     }
 
     pub fn link_target(&self, name: impl AsRef<OsStr>) -> Result<String, Errno> {
