@@ -5,6 +5,7 @@ use std::pin::Pin;
 
 use serde::Serialize;
 use tilee_boards::TileId;
+use tilee_kit::live::Stream;
 use tilee_kit::{Answer, Everyone};
 use tilee_rules::names::TileName;
 
@@ -22,6 +23,12 @@ pub trait Needs: Send + Sync {
     /// Adds to what others are shown of these tiles what is not in their files: a revision in which the pictures count that
     /// were given to a tile, and where its site is. The answer has the same tiles in the same order.
     fn complete(&self, looks: Vec<Look>) -> Later<Vec<Look>>;
+
+    /// The picture that an account put behind its board.
+    fn picture(&self, account: &str) -> Later<Option<Picture>>;
+
+    /// Has a live connection of the page say what every one of them says first.
+    fn greets(&self, stream: Stream) -> Stream;
 
     /// Has a question go to a person's phone, where they have one: [`crate::Sharing::in_telegram`] says what it says then.
     fn asks_on_phone(&self, person: &str, question: &str);
@@ -49,6 +56,14 @@ pub struct Site {
     /// Where everybody finds it, once it is published.
     #[serde(rename = "public")]
     pub address: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Picture {
+    /// Another one for each picture.
+    pub version: String,
+    /// Where a page finds it.
+    pub address: String,
 }
 
 /// Something that a person is told about a tile.

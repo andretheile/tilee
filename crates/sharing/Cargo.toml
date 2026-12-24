@@ -17,6 +17,7 @@ tilee-boards.workspace = true
 tilee-kit.workspace = true
 tilee-rules.workspace = true
 tilee-storage.workspace = true
+tokio = { workspace = true, features = ["sync"] }
 
 [dev-dependencies]
 http-body-util.workspace = true

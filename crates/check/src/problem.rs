@@ -1,37 +1,22 @@
-//! What a person learns about a tile before it is handed on to others: what is wrong with its files, and what
-//! would be better.
-//!
-//! Every text here is hostile: somebody's agent wrote it, and everybody on the server would get it. So nothing
-//! here fails on a text, and each check takes time that grows with the length of what it reads and with nothing
-//! else. A check is the first line of defence and never the only one: a tile runs in its frame under its
-//! policy, whatever its text says.
-
-mod cover;
-mod html;
-mod page;
-mod private;
-mod reading;
+//! One thing that is wrong with a file, or that would be better.
 
 use serde::{Deserialize, Serialize};
 use tilee_rules::said::{Said, Sentence};
-
-pub use cover::cover_warnings;
-pub use page::page_faults;
-pub use private::private_lines;
+use tilee_rules::text;
 
 /// At most this many places of one kind are looked for in one text: enough to mend it by.
-const MOST: usize = 100;
+pub(crate) const MOST: usize = 100;
 
 /// Where the lines of a text end.
-struct Lines(Vec<usize>);
+pub(crate) struct Lines(Vec<usize>);
 
 impl Lines {
-    fn of(text: &str) -> Self {
+    pub fn of(text: &str) -> Self {
         Self(text.match_indices('\n').map(|(at, _)| at).collect())
     }
 
     /// The line, from 1, of a place of the text.
-    fn line(&self, at: usize) -> usize {
+    pub fn line(&self, at: usize) -> usize {
         self.0.partition_point(|end| *end < at) + 1
     }
 }
@@ -52,16 +37,55 @@ pub struct Problem {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Reason {
+    // Its files.
+    Missing,
+    NotAllowed,
+    TooLarge,
+    TooLargeTotal,
+    NotText,
+    Link,
+    InvalidJson,
+    // What is in widget.json.
+    WidgetJson,
+    ControlCharacters,
+    ScriptMissing,
+    Embed,
+    Site,
+    Memory,
+    ScriptTile,
+    Script,
+    Queries,
+    Jobs,
+    Project,
+    From,
+    // What a gallery says of an idea or a project, and what stands beside the tile there.
+    Name,
+    Index,
+    Hash,
+    IdeaJson,
+    Licence,
+    ProjectJson,
+    Lock,
+    // What stands in a text.
     Email,
     LooksLikeKey,
     OwnerData,
+    SecretValue,
+    Playbook,
     Page,
+    // What would be better.
     CoverField,
     CoverSize,
 }
 
 impl Problem {
-    fn new(file: &str, line: impl Into<Option<usize>>, reason: Reason, sentence: Sentence) -> Self {
+    pub(crate) fn new(file: &str, line: impl Into<Option<usize>>, reason: Reason, sentence: Sentence) -> Self {
         Self { file: file.to_owned(), line: line.into(), reason, message: sentence.text, said: sentence.said }
     }
+}
+
+/// A name that somebody else gave to a file, as a problem names it: in one line, of 200 characters at most.
+pub(crate) fn shown_name(name: &str) -> String {
+    let line = text::spaced(name, |c| c.is_ascii_control());
+    text::first_units(text::trim(&line), 200).to_owned()
 }

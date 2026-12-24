@@ -17,12 +17,11 @@ use std::path::Path;
 
 use serde_json::Value;
 use tilee_rules::clock::Zone;
+use tilee_rules::taken::File;
 use tilee_rules::{Language, json};
 
 pub use ideas::{Idea, IdeaWords};
 use manifest::Manifest;
-
-use crate::File;
 
 /// What an entry's id begins with when it is a starter.
 const ID_PREFIX: &str = "st_";

@@ -7,7 +7,10 @@
 //! weeks, months and years. A month or a year that has no such day (31 February) gives the last day of the
 //! month. Nothing else in an example changes, and keys never do.
 
+use std::sync::LazyLock;
+
 use jiff::{Span, Timestamp};
+use regex::Regex;
 use serde_json::Value;
 use tilee_rules::clock::{Date, Zone};
 
@@ -35,7 +38,7 @@ fn replaced(value: &Value, today: Date, now: i64) -> Result<Value, Fault> {
 
 /// What a text of an example says on this day, and none for one that begins as a date and does not go on as one.
 fn real(text: &str, today: Date, now: i64) -> Option<String> {
-    regex!(TOKEN, r"^@(today|week|month|year|hour)(?-u:\b)(.*)$");
+    static TOKEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^@(today|week|month|year|hour)(?-u:\b)(.*)$").expect("the expression is one"));
     let Some((_, [from, steps])) = TOKEN.captures(text).map(|token| token.extract()) else { return Some(text.to_owned()) };
     let steps = steps.split_inclusive(|c: char| c.is_ascii_alphabetic()).map(|step| {
         let (amount, unit) = step.split_at_checked(step.len() - 1)?;

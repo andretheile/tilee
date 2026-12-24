@@ -16,7 +16,7 @@ use tilee_rules::say;
 use tilee_storage::Visitor;
 use tilee_storage::sharing::Ended;
 
-use super::Theirs;
+use super::{Theirs, frame};
 use crate::news::{self, Seen, Watched, is_their_own};
 use crate::people::{self, Knows};
 use crate::{Sharing, tile_at};
@@ -208,14 +208,13 @@ impl Sharing {
         let mut fields = Fields::default();
         fields.set("manifest", &tile.manifest);
         fields.set("revision", &tile.look.revision);
-        fields.set("url", self.shows(viewer, tile));
+        fields.set("url", self.shows_to(viewer, tile));
         fields.set("shared", json!({ "owner": tile.owner, "via": tile.via, "access": tile.access }));
         if let Some(people) = &tile.people {
             fields.set("people", people);
         }
         if let Some(embed) = &tile.manifest.embed {
-            // Others are not shown one whose site is not allowed.
-            fields.set("embed", json!({ "url": embed.url, "host": embed.host(), "allowed": true }));
+            fields.set("embed", frame(embed));
         }
         if let Some(site) = &tile.look.site {
             fields.set("site", site);
