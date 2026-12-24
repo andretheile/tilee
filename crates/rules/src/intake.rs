@@ -18,7 +18,7 @@ use serde_json::Value;
 
 use crate::checked::words;
 use crate::json;
-use crate::text::{code_points, first, first_units, is_control_or_invisible, is_space, trim, units};
+use crate::text::{cut, first_units, is_control_or_invisible, is_space, trim, units};
 
 /// How long a reader may run, and how much it may print.
 pub const SECONDS: u64 = 60;
@@ -154,7 +154,7 @@ fn line(text: &str, max: usize) -> String {
     let gone = |c: char| is_control_or_invisible(c) || is_space(c) || matches!(c, '\u{61c}' | '\u{2066}'..='\u{2069}');
     // What a script prints may be long, so it is cut roughly first.
     let line = first_units(text, max * 8).split(gone).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ");
-    if code_points(&line) <= max { line } else { format!("{}…", trim(first(&line, max - 1))) }
+    cut(&line, max).into_owned()
 }
 
 #[cfg(test)]
@@ -204,7 +204,7 @@ mod tests {
         let long = Unsure::read(Some(&json!(["🙂".repeat(41)]))).unwrap().unwrap();
         assert_eq!(long.names, ["🙂".repeat(39) + "…"]);
         assert_eq!(refusal(&json!("a\u{202e}b\u{200b}\tc")).as_deref(), Some("a b c"));
-        assert_eq!(refusal(&json!("x".repeat(9999))).map(|line| code_points(&line)), Some(240));
+        assert_eq!(refusal(&json!("x".repeat(9999))).map(|line| line.chars().count()), Some(240));
     }
 
     #[test]
