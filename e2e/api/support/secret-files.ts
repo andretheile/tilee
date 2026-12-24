@@ -17,13 +17,13 @@ export const SECRET_FILES = boardFiles({
   }),
 });
 
-/** Every file under `dir`. */
+/** Every file under `dir`, and none of its sockets. */
 export function allFiles(dir: string): string[] {
   const out: string[] = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) out.push(...allFiles(full));
-    else out.push(full);
+    else if (entry.isFile()) out.push(full);
   }
   return out;
 }
