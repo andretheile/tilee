@@ -1,7 +1,7 @@
 use std::sync::mpsc;
 
 use serde_json::{Value, json};
-use tilee_storage::{Acts, Directory, Error, Kind, Profile, Time, TokenOf, WorkspaceMode};
+use tilee_storage::{Acts, Clock, Directory, Error, Kind, Profile, Time, TokenOf, WorkspaceMode};
 
 use super::{DAY, HOUR, NOW, Server, later, settings};
 
@@ -169,7 +169,7 @@ fn the_workspace_of_an_account_that_begins_to_be_deleted_may_only_answer() {
 #[test]
 fn processes_share_the_file_and_a_closed_directory_says_so() {
     let server = Server::with_people();
-    let other = Directory::open(server.dir.path(), settings()).unwrap();
+    let other = Directory::open(server.dir.path(), settings(), Clock::new()).unwrap();
     server.start("1", "s");
     let (done, answer) = mpsc::channel();
     let to = done.clone();

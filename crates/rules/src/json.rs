@@ -1,0 +1,215 @@
+//! JSON as JavaScript reads and writes it. What older versions of Tilee wrote was made by `JSON.stringify`,
+//! and hashes of such texts are kept (`from.hash` of a taken tile), so the same value has to give the same
+//! text here: numbers are all of one kind (`1.0` is written `1`), and an object's keys that are whole numbers
+//! come first, in their order.
+//!
+//! Two things JavaScript keeps are not kept: half of a character of two UTF-16 units, which a text cut in its
+//! middle has and Rust's text may not, becomes U+FFFD; and what is nested deeper than 128 is an error.
+
+use std::borrow::Cow;
+use std::fmt::Write;
+
+use serde_json::{Map, Number, Value};
+
+/// A JSON text read as `JSON.parse` does.
+pub fn parse(text: &str) -> serde_json::Result<Value> {
+    serde_json::from_str(&with_whole_characters(text))
+}
+
+/// A value as `JSON.stringify(value)` writes it.
+pub fn stringify(value: &Value) -> String {
+    let mut out = String::new();
+    write(&mut out, value, None);
+    out
+}
+
+/// A value as `JSON.stringify(value, null, 2)` writes it.
+pub fn stringify_indented(value: &Value) -> String {
+    let mut out = String::new();
+    write(&mut out, value, Some(0));
+    out
+}
+
+/// A number as JavaScript writes it, in JSON and in a text.
+pub fn number(number: f64) -> String {
+    ryu_js::Buffer::new().format(number).to_owned()
+}
+
+/// The number of a value, when it is a whole one, however it is written (`1.0`, `1e3`). One beyond the range
+/// of the type is the largest or the smallest there is, so that a comparison with a limit is right.
+pub fn whole(value: &Value) -> Option<i64> {
+    let number = value.as_number()?;
+    number.as_i64().or_else(|| number.as_f64().filter(|n| n.fract() == 0.0).map(|n| n as i64))
+}
+
+/// What an object has, in the order in which JavaScript lists it: the keys that are whole numbers first and in
+/// their order, then the others as they are written.
+pub fn entries(object: &Map<String, Value>) -> impl Iterator<Item = (&String, &Value)> {
+    let mut indexed: Vec<_> = object.iter().filter_map(|entry| Some((index(entry.0)?, entry))).collect();
+    indexed.sort_unstable_by_key(|(index, _)| *index);
+    indexed.into_iter().map(|(_, entry)| entry).chain(object.iter().filter(|(key, _)| index(key).is_none()))
+}
+
+/// Whether every object of JavaScript has something by this name (`constructor`): a page that looks one up in a
+/// table would find that, so nobody gives such a name to anything.
+pub(crate) fn is_inherited(name: &str) -> bool {
+    matches!(
+        name,
+        "constructor"
+            | "hasOwnProperty"
+            | "isPrototypeOf"
+            | "propertyIsEnumerable"
+            | "toLocaleString"
+            | "toString"
+            | "valueOf"
+            | "__defineGetter__"
+            | "__defineSetter__"
+            | "__lookupGetter__"
+            | "__lookupSetter__"
+            | "__proto__"
+    )
+}
+
+/// The number that a key is, when JavaScript takes it for one: below 2^32 - 1, and written as it writes it.
+fn index(key: &str) -> Option<u32> {
+    let plain = key == "0" || (key.bytes().all(|b| b.is_ascii_digit()) && !key.starts_with('0'));
+    key.parse().ok().filter(|index| plain && *index != u32::MAX)
+}
+
+fn write(out: &mut String, value: &Value, indent: Option<usize>) {
+    match value {
+        Value::Null | Value::Bool(_) | Value::String(_) => _ = write!(out, "{value}"),
+        Value::Number(n) => out.push_str(&number(float(n))),
+        Value::Array(list) => between(out, ['[', ']'], indent, list.iter(), write),
+        Value::Object(object) => between(out, ['{', '}'], indent, entries(object), |out, (key, value), indent| {
+            _ = write!(out, "{}:{}", Value::from(key.as_str()), if indent.is_some() { " " } else { "" });
+            write(out, value, indent);
+        }),
+    }
+}
+
+/// The parts of a list or an object with commas between them, each on a line of its own where there is an indent.
+fn between<T>(out: &mut String, [open, close]: [char; 2], indent: Option<usize>, parts: impl Iterator<Item = T>, part: impl Fn(&mut String, T, Option<usize>)) {
+    let line = |out: &mut String, indent: Option<usize>| {
+        if let Some(indent) = indent {
+            out.push('\n');
+            out.extend(std::iter::repeat_n(' ', indent));
+        }
+    };
+    let inner = indent.map(|indent| indent + 2);
+    out.push(open);
+    let mut empty = true;
+    for each in parts {
+        if !empty {
+            out.push(',');
+        }
+        empty = false;
+        line(out, inner);
+        part(out, each, inner);
+    }
+    if !empty {
+        line(out, indent);
+    }
+    out.push(close);
+}
+
+/// A number as JavaScript has it, which has one kind for all.
+fn float(number: &Number) -> f64 {
+    number.as_f64().unwrap_or_default()
+}
+
+/// A JSON text in which half of a character (`\ud83d` without its other half) is a replacement character.
+fn with_whole_characters(json: &str) -> Cow<'_, str> {
+    if !json.contains("\\ud") && !json.contains("\\uD") {
+        return json.into();
+    }
+    let unit = |at: usize| json.get(at..at + 6)?.strip_prefix("\\u").and_then(|hex| u16::from_str_radix(hex, 16).ok());
+    let mut whole = String::with_capacity(json.len());
+    let mut rest = 0;
+    while let Some(found) = json[rest..].find('\\') {
+        let at = rest + found;
+        whole.push_str(&json[rest..at]);
+        let (text, length) = match (unit(at), unit(at + 6)) {
+            (Some(0xd800..=0xdbff), Some(0xdc00..=0xdfff)) => (&json[at..at + 12], 12),
+            (Some(0xd800..=0xdfff), _) => ("\\ufffd", 6),
+            // The backslash with what it escapes, which may be another one.
+            _ => {
+                let escaped = json[at + 1..].chars().next().map_or(0, char::len_utf8);
+                (&json[at..at + 1 + escaped], 1 + escaped)
+            }
+        };
+        whole.push_str(text);
+        rest = at + length;
+    }
+    whole.push_str(&json[rest..]);
+    whole.into()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn rewritten(text: &str) -> String {
+        stringify(&parse(text).unwrap())
+    }
+
+    #[test]
+    fn writes_numbers_as_javascript_does() {
+        for (written, is) in [
+            ("1.0", "1"),
+            ("-0", "0"),
+            ("0.10", "0.1"),
+            ("1e3", "1000"),
+            ("100000000000000000000", "100000000000000000000"),
+            ("1e21", "1e+21"),
+            ("0.000001", "0.000001"),
+            ("1e-7", "1e-7"),
+            ("9007199254740993", "9007199254740992"),
+            ("18446744073709551615", "18446744073709552000"),
+            ("5e-324", "5e-324"),
+            ("2.2250738585072011e-308", "2.225073858507201e-308"),
+            ("123456789012345678901234567890", "1.2345678901234568e+29"),
+        ] {
+            assert_eq!(rewritten(written), is, "{written}");
+        }
+    }
+
+    #[test]
+    fn writes_text_as_javascript_does() {
+        assert_eq!(rewritten(r#""\u0041\/\b\u001F\u007f\u2028 \ud83e\udd5b""#), "\"A/\\b\\u001f\u{7f}\u{2028} 🥛\"");
+    }
+
+    #[test]
+    fn lists_keys_as_javascript_does() {
+        let text = r#"{"b":1,"10":2,"a":3,"9":4,"01":5,"4294967295":6,"4294967294":7,"b":8,"-1":9,"":0}"#;
+        assert_eq!(rewritten(text), r#"{"9":4,"10":2,"4294967294":7,"b":8,"a":3,"01":5,"4294967295":6,"-1":9,"":0}"#);
+    }
+
+    #[test]
+    fn indents_as_javascript_does() {
+        let value = json!({ "a": [], "b": {}, "c": [1, { "d": null }], "e": "x" });
+        assert_eq!(stringify_indented(&value), "{\n  \"a\": [],\n  \"b\": {},\n  \"c\": [\n    1,\n    {\n      \"d\": null\n    }\n  ],\n  \"e\": \"x\"\n}");
+    }
+
+    #[test]
+    fn half_a_character_is_replaced() {
+        assert_eq!(parse(r#"["\ud83d", "\ud83e\udd5b", "\udd5b\ud83e", "\\ud83d", "\ud83dx"]"#).unwrap(), json!(["\u{fffd}", "🥛", "\u{fffd}\u{fffd}", "\\ud83d", "\u{fffd}x"]));
+        for broken in [r#""\ud83"#, r#""\ud83d"#, r#""\ud8é""#, "\"\\"] {
+            assert!(parse(broken).is_err(), "{broken}");
+        }
+    }
+
+    #[test]
+    fn what_is_nested_too_deep_is_an_error() {
+        assert!(parse(&"[".repeat(100_000)).is_err());
+    }
+
+    #[test]
+    fn knows_a_whole_number_however_it_is_written() {
+        let whole = |text: &str| whole(&parse(text).unwrap());
+        assert_eq!([whole("1"), whole("1.0"), whole("-2e2"), whole("1.5"), whole("\"1\""), whole("null")], [Some(1), Some(1), Some(-200), None, None, None]);
+        assert_eq!([whole("1e300"), whole("-1e300"), whole("18446744073709551615")], [Some(i64::MAX), Some(i64::MIN), Some(i64::MAX)]);
+    }
+}

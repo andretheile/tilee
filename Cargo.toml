@@ -28,6 +28,7 @@ thiserror = "2"
 tilee-disk = { path = "crates/disk" }
 tilee-events = { path = "crates/events" }
 tilee-log = { path = "crates/log" }
+tilee-rules = { path = "crates/rules" }
 tilee-servers = { path = "crates/servers" }
 tilee-sqlite = { path = "crates/sqlite" }
 tilee-storage = { path = "crates/storage" }

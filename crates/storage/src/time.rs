@@ -1,5 +1,7 @@
 use std::fmt;
+use std::ops::{Add, Sub};
 use std::str::FromStr;
+use std::time::Duration;
 
 use rusqlite::ToSql;
 use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ValueRef};
@@ -24,6 +26,26 @@ impl fmt::Display for Time {
         let (year, month, day) = date(days);
         write!(f, "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
     }
+}
+
+impl Add<Duration> for Time {
+    type Output = Self;
+
+    fn add(self, further: Duration) -> Self {
+        Self(self.0.saturating_add(milliseconds(further)))
+    }
+}
+
+impl Sub<Duration> for Time {
+    type Output = Self;
+
+    fn sub(self, back: Duration) -> Self {
+        Self(self.0.saturating_sub(milliseconds(back)))
+    }
+}
+
+fn milliseconds(of: Duration) -> i64 {
+    i64::try_from(of.as_millis()).unwrap_or(i64::MAX)
 }
 
 /// A text that is no moment in the form this type writes; a second's fraction may have fewer or more digits, or none.
