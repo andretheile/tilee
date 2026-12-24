@@ -1,6 +1,6 @@
 // A stand-in for the docker command-line program, for the provisioner's tests and the tests of the
 // scripts' flags for the provisioner. It knows exactly the calls scripts/lib.sh,
-// scripts/add-workspace, scripts/remove-workspace and provisioner/src/docker.ts make, keeps its
+// scripts/add-workspace, scripts/remove-workspace and crates/provisioner/src/machine.rs make, keeps its
 // containers, networks, volumes and images in state.json next to itself, and records every call in
 // calls.jsonl: the arguments, the whole environment and, for `docker run --interactive`, what came
 // on standard input. Anything it does not know fails loudly (exit 2), so that a new call shows up.

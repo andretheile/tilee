@@ -246,7 +246,7 @@ flowchart LR
 
 **Workspace. Begun:** the helpers are there, for the image to use once the runner does; the start program and the services are not built yet. `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; and the helpers that act as one user each. Its library is the way to a service, which the runner uses. No `unsafe` in it, and no program that is root once the container has started.
 
-**Provisioner. Not built yet.** `crates/provisioner` takes jobs from the hub and makes them so with Docker, whatever state it finds. From the hub it takes a job's kind, a handle and a token and nothing else: the image, limits, mounts and commands are its own settings, so that a hub in the wrong hands cannot start what it likes.
+**Provisioner. There.** `crates/provisioner` takes jobs from the hub and makes them so with Docker, whatever state it finds. From the hub it takes a job's kind, a handle and a token and nothing else: the image, limits, mounts and commands are its own settings, so that a hub in the wrong hands cannot start what it likes.
 
 **Link. There.** `crates/link` is one program for both ends. `machine` stands in for the hub on another computer: the provisioner finds its socket and the workspaces find `hub:4400` there. `gate` beside the hub lets in the machines the operator added and nobody else. What it carries it does not read.
 
@@ -295,7 +295,7 @@ As of 24 December 2026, on the branch where the server is moved.
 
 | Part | State | Until then |
 |---|---|---|
-| storage, views, sites, history, search, servers, events, zip, pictures, clock, disk, sqlite, log, link | **There**, and in use by the old hub | |
+| storage, views, sites, history, search, servers, events, zip, pictures, clock, disk, sqlite, log, link, provisioner | **There**, and in use by the old hub | |
 | kit, net, web, document, trial | **There**, for the areas to come | `hub/src/`, `hub/trial/`, `crates/front` |
 | rules | **Begun** | `rules/`, `hub/src/` |
 | gallery | **Begun** | `hub/src/` |
@@ -309,7 +309,6 @@ As of 24 December 2026, on the branch where the server is moved.
 | day | **Not built yet** | `hub/src/` |
 | channels | **Not built yet** | `hub/src/` |
 | hub | **Begun** | `hub/src/` |
-| provisioner | **Not built yet** | `provisioner/` |
 | workspace | **Begun** | `runner/exec/` |
 | runner | **Not built yet** | `runner/src/` |
 | Page, tile SDK, embedding service | **There**, and stay as they are | |

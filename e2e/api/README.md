@@ -13,7 +13,7 @@ pnpm api:new                           # those that the hub in Rust passes alrea
 
 `support/world.ts` is what a test has of a server: people with sessions and workspace tokens, requests, event streams, the admin CLI, the log. `createWorld({ env })` starts one with the settings that an operator writes into `.env`, and `closeWorlds` ends those of a test.
 
-Around it stand those a server has to do with, each in a file of its own: people with a mail address and a browser that keeps its cookies (`mail-world.ts`), a chat in Telegram (`telegram-world.ts`), the machine on which workspaces sleep and wake (`machine.ts`). What takes several steps to set up belongs there, not into the tests.
+Around it stand those a server has to do with, each in a file of its own: people with a mail address and a browser that keeps its cookies (`mail-world.ts`), a chat in Telegram (`telegram-world.ts`), the machine on which workspaces sleep and wake (`machine.ts`), and the provisioner itself with a stand-in for Docker (`provisioner.ts`). What takes several steps to set up belongs there, not into the tests.
 
 ## What a test may use
 
