@@ -3,7 +3,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { AccountFiles } from '../src/account-files.ts';
 import { DataStore } from '../src/store.ts';
-import { removeTempDirs, tempDir } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir } from './helpers.ts';
 
 afterAll(removeTempDirs);
 
@@ -11,7 +11,7 @@ describe('the store of the accounts', () => {
   it('answers one account in the order it was asked, whatever others ask at once', async () => {
     const files = new AccountFiles(await tempDir('files-'));
     const store = new DataStore(files);
-    const accounts = ['anna', 'ben', 'cleo', 'dora', 'emil'];
+    const accounts = ['anna', 'ben', 'cleo', 'dora', 'emil'].map((name) => idFor(name));
     const answered = new Map(accounts.map((account) => [account, [] as number[]]));
     const asked = Array.from({ length: 400 }, (_, n) => n);
     // By turns a write, a read of what it wrote, a short question and one that fails, so that some
@@ -37,9 +37,9 @@ describe('the store of the accounts', () => {
   it('answers what was asked before it is closed, and nothing after', async () => {
     const files = new AccountFiles(await tempDir('files-'));
     const store = new DataStore(files);
-    const written = store.write('anna', 'notes', '{"n":1}');
+    const written = store.write(idFor('anna'), 'notes', '{"n":1}');
     const closed = files.close();
-    await expect(store.get('anna', 'notes')).rejects.toThrow('closed');
+    await expect(store.get(idFor('anna'), 'notes')).rejects.toThrow('closed');
     expect((await written).ok).toBe(true);
     await closed;
     await expect(files.sweep()).rejects.toThrow('closed');

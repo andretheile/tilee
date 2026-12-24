@@ -674,12 +674,16 @@ describe('what a script learns from asking', () => {
 });
 
 describe('a routine that waits for its turn', () => {
-  /** Waits for what the hub does by itself: every step of it asks the account's file, which answers in the order it is asked. */
+  /**
+   * Waits for what the hub does by itself: every step of it asks the account's file, which answers in the
+   * order it is asked. Then for the runner to know of every run that goes.
+   */
   const flush = async () => {
     for (let step = 0; step < 20; step++) {
       await world.hub.context.store.get(idFor('alice'), 'todo');
       await new Promise((r) => setImmediate(r));
     }
+    for (const run of server().chat.runningRuns(idFor('alice'))) await runner.waitFor((e) => e.event === 'trigger' && (e.data as { run?: string }).run === run.id);
   };
   const triggersOf = (id: string) => runner.events.filter((e) => e.event === 'trigger' && (e.data as Record<string, any>).routine?.id === id).map((e) => e.data as Record<string, any>);
 

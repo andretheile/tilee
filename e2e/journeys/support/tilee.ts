@@ -21,6 +21,9 @@ export interface Setup {
   env?: Record<string, string>;
 }
 
+/** Everybody whom the tests of one worker bring gets a workspace, however many tests that worker has. */
+const ROOM = { MAX_WORKSPACES: '60', PROVISION_MAX_WORKSPACES: '60', PROVISION_MEMORY_BUDGET: '100g', PROVISION_CREATES_PER_DAY: '60' };
+
 /** For the archives of the journeys, which hold made-up things only. */
 const PASSPHRASE = 'four words nobody guesses';
 
@@ -60,6 +63,7 @@ export class Tilee {
         WIDGET_HOST: tilesHost,
         ACME_EMAIL: `operator@${host}`,
         PROVISIONER_SOCKET: '/run/board-provision/hub.sock',
+        ...ROOM,
         ...env,
       };
       await machine.write('/srv/tilee/.env', Object.entries(lines).map(([key, value]) => `${key}=${value}\n`).join(''));
