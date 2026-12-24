@@ -1,7 +1,7 @@
 // A script of the person's own, without an AI (a widget.json of kind "script"): what its tile shows,
 // which is the end of what the last run printed; the form it is written and changed in; and the card in
 // the gallery that opens the form. The script itself is in the workspace only: the form asks for it when
-// it opens and sends it when it is saved (hub/src/scripts-api.ts).
+// it opens and sends it when it is saved (crates/workbench).
 
 import { useEffect, useId, useState } from 'react';
 import {

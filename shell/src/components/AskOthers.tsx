@@ -1,4 +1,4 @@
-// "Ask the others": questions to the people who have a tile (hub/src/asks.ts).
+// "Ask the others": questions to the people who have a tile (crates/sharing/src/asks).
 //
 // - The window that asks. It shows the question as the others will see it, whom it goes to and who will
 //   see the answers. Nobody is asked before its own button is pressed: also when a tile filled it in, whose

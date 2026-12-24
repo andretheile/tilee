@@ -243,6 +243,11 @@ export class TrialHub {
     await this.#ask('workspace', { handle, to });
   }
 
+  /** Every statement that was asked of `hub.sqlite` since the last time, by any hub of this trial, with the steps in which SQLite answers it. */
+  plans(): Promise<Record<string, string[]>> {
+    return this.#ask('plans', {});
+  }
+
   /** Stops the hub as SIGTERM does. */
   async close(): Promise<void> {
     await this.#ask('close', {});

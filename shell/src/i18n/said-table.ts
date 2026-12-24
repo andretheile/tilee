@@ -2,7 +2,7 @@
 // English page shows such a sentence as it came, so only a page in German needs this table: it is a file
 // of its own that comes with the German catalog (loadGerman in index.ts). Never import it as a value.
 //
-// The English here is exactly the hub's or the runner's (hub/src/said.ts, runner/src/said.ts);
+// The English here is exactly the hub's or the runner's (crates/rules/src/said/hub.rs, runner/src/said.ts);
 // shell/test/said.test.ts checks every code of both against this table. A part of the hub or the
 // runner has a heading of its own here, as there; the German is in de.ts under the same heading.
 

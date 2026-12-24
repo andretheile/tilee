@@ -4,7 +4,7 @@
 // paths; the person's list of tables reaches board-db (here a stand-in) at its arrival, when the
 // database becomes ready and after a script, and what holds goes back to the hub with the list's
 // version. Without users: the real users are in containers.test.ts, the real database in
-// hub/test/assistant-tables-pg.test.ts.
+// e2e/api/workbench.
 
 import fs from 'node:fs';
 import path from 'node:path';

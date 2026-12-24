@@ -71,7 +71,7 @@ $$;
 
 -- The functions that run a query given to them as text, or read a table given
 -- to them by name (ts_stat, ts_rewrite, query_to_xml and its kin), are refused by the hub's shape
--- check of a widget's query (hub/src/sql-shape.ts, QUERY_RUNNING_FUNCTIONS: the pattern below is
+-- check of a widget's query (crates/rules/src/manifest/sql.rs, QUERY_RUNNING_FUNCTIONS: the pattern below is
 -- the same, and a test keeps it so). So that a query the check reads otherwise than PostgreSQL still
 -- runs none of them, the role that runs widgets' queries for viewers cannot execute them: EXECUTE
 -- goes from PUBLIC (which every role has, board_ro too) and from board_ro, and back to board_rw,

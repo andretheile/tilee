@@ -247,6 +247,11 @@ export class World {
     await this.caughtUp();
   }
 
+  /** What the server asked of its database since the last time, and how SQLite answers each statement. */
+  plans(): Promise<Record<string, string[]>> {
+    return this.#hub.plans();
+  }
+
   /** Moves the clock on. */
   async pass(ms: number): Promise<number> {
     return (await (await theTrial()).clock({ by: ms })).now;

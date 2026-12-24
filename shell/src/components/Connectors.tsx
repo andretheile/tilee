@@ -1,5 +1,5 @@
 // Server mode: "Connectors" in the settings. A connector is a small program on a computer of the
-// person's at home that runs the scripts of the tiles they allow there (hub/src/connectors-api.ts).
+// person's at home that runs the scripts of the tiles they allow there (crates/workbench/src/connectors).
 // Here the person makes one (a name and their password), sees its token once, sees whether it is
 // connected and which tiles run there with where each stands (each leading to its yes), makes a new
 // token, and removes it with their password.

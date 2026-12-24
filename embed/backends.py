@@ -64,7 +64,7 @@ class HashBackend:
             truncated = len(words) > self.max_tokens
             vector = [0.0] * DIM
             for word in words[: self.max_tokens]:
-                # The first 8 bytes of SHA-256, little-endian: the hub's tests make the same (hub/test/embed-stand-in.ts).
+                # The first 8 bytes of SHA-256, little-endian: the hub's tests make the same (e2e/api/support/embed-stand-in.ts).
                 h = int.from_bytes(hashlib.sha256(word.encode("utf-8")).digest()[:8], "little")
                 vector[h % DIM] += 1.0 if (h >> 63) & 1 else -1.0
             out.append((unit(vector), truncated, min(len(words), self.max_tokens)))

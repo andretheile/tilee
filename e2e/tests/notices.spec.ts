@@ -3,7 +3,7 @@
 // entries seen after a moment in view (in another tab too, and across a reload), a dismissed entry,
 // a problem put away until it happens again (the page's own too, on every device), Clear all, a button of each sort (one that leads elsewhere and closes the panel, one that acts in place, one
 // that opens a dialog), the keyboard, the whole screen on a phone, and German. The hub's side is
-// hub/test/notices.test.ts.
+// e2e/api/day.
 
 import fs from 'node:fs';
 import os from 'node:os';

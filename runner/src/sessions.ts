@@ -12,7 +12,7 @@ const KEEP = 100;
  * back to it as an argument, so only one of this form is kept or given back: it starts with a letter
  * or a digit (never an option), then letters, digits, "_", ".", ":" and "-", at most 128. A workspace
  * archive's import holds the same rule: the file is in the home volume, which an imported archive
- * brings, and the hub keeps the ids of its chat sessions to it too (hub/src/workspace-archive.ts,
+ * brings, and the hub keeps the ids of its chat sessions to it too (crates/kit/src/archive.rs,
  * scripts/archive-tool.py).
  */
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;

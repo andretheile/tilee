@@ -1,6 +1,6 @@
 // What must fit, said by a person in one sentence ("Every match has four cars") and kept as data, not as
 // code: which entries of which tile it is about, and one thing each of them must have. The check runs in
-// the hub (hub/src/fits.ts) without an agent and without the network: a pure function of the rule, the
+// the hub (crates/day/src/fits) without an agent and without the network: a pure function of the rule, the
 // tiles' contents, the time and the person's time zone.
 //
 //   { "say": "Every match has four cars",

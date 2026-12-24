@@ -1,5 +1,5 @@
 // The methods and paths a run token may use, by the kind of run. The hub refuses every other request
-// with a run's token with 403 `token_not_allowed` (hub/src/auth.ts), the runner's socket answers
+// with a run's token with 403 `token_not_allowed` (crates/kit/src/access.rs), the runner's socket answers
 // everything else itself with the same, so that nothing else, least of all a path that needs no
 // sign-in (pages, public links and their data and queries, push addresses, explore, the probe), ever
 // reaches the hub with a run's token (runner/src/board-socket.ts), and the runner's stand-in hub

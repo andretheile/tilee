@@ -77,7 +77,7 @@ export function widgetRef(owner: string, name: string): string {
  * The operator's texts: the privacy notice, the imprint and the
  * terms of use. Each is a file the operator names, read at start and shown as written at its addresses,
  * and served by the hub at `GET /api/<text>`. A further text is one more entry here and in the lists
- * that follow from it (hub/src/operator-texts.ts, shell/src/components/Foot.tsx and Notices.tsx).
+ * that follow from it (crates/hub, shell/src/components/Foot.tsx and Notices.tsx).
  */
 export const OPERATOR_TEXTS = ['imprint', 'privacy', 'terms'] as const;
 export type OperatorText = (typeof OPERATOR_TEXTS)[number];
@@ -1628,7 +1628,7 @@ export interface WidgetInfo {
 }
 
 /**
- * What other people changed in a tile since the person last looked at it (hub/src/tile-news.ts): who and
+ * What other people changed in a tile since the person last looked at it (crates/sharing): who and
  * how many things, never which. With nobody in `by` and `others` false the hub does not have it all any
  * more: something changed, and that is all there is to say.
  */
@@ -2184,7 +2184,7 @@ export interface OnboardingResponse {
 
 /**
  * The agents /welcome offers: those with a guided sign-in, in the page's
- * order. hub/test/onboarding.test.ts checks them against the vendors' sign-in hosts (logins.ts).
+ * order. e2e/api/chat checks them against the vendors' sign-in hosts (logins.ts).
  */
 export const ONBOARDING_AGENTS: readonly AgentName[] = ['claude', 'codex', 'copilot', 'antigravity', 'grok'];
 
@@ -2206,7 +2206,7 @@ export const SUGGESTIONS_MAX = 3;
 export const SUGGESTION_TEXT_MAX = 60;
 
 // The greeting of the first visit with its three suggestions, and what a person reads about a workspace
-// that could not be made, are hub/src/said.ts's (`welcome.*`, `workspace.failed`).
+// that could not be made, are crates/rules/src/said/hub.rs's (`welcome.*`, `workspace.failed`).
 
 /**
  * `GET /api/me/storage`: how many bytes the account's widget data takes, and how many it may take
@@ -3065,7 +3065,7 @@ export type ProposedState = 'open' | 'changed' | 'taken' | 'back' | 'no' | 'agai
 
 /**
  * New contents for a tile that the assistant made from a file, a picture, a mail or a page, and that only
- * the person puts into it (hub/src/proposed-api.ts). `changes` is what the hub found when it compared
+ * the person puts into it (crates/boards/src/proposed.rs). `changes` is what the hub found when it compared
  * them with what the tile holds, never what the assistant says of them.
  */
 export interface ProposedContents {
@@ -3158,7 +3158,7 @@ export interface CheckResponse {
  * its own sentence for the code in its language (shell/src/i18n/said.ts), and the English text for
  * a code it does not know. A value is a name, a number, free text that no code covers (a vendor's
  * error, a script's output), or a sentence of this kind itself; never a piece of an English
- * sentence. The English templates are hub/src/said.ts's and runner/src/said.ts's.
+ * sentence. The English templates are crates/rules/src/said/hub.rs's and runner/src/said.ts's.
  */
 export interface Said {
   code: string;
@@ -3890,7 +3890,7 @@ type SeparationList = Readonly<Record<AgentName, Readonly<Record<number, readonl
 /**
  * The hub's copy of what each CLI cannot do at all: the points the runner's
  * adapters (runner/src/agents/*.ts, `separation`) call `not_possible`, by the way the runner runs the
- * CLI. The page shows them without a check; hub/test/checks.test.ts checks that the two agree.
+ * CLI. The page shows them without a check; e2e/api/chat checks that the two agree.
  */
 export const SEPARATION_NOT_POSSIBLE: SeparationList = {
   claude: { 1: [] },
@@ -3913,7 +3913,7 @@ export const SEPARATION_NOT_POSSIBLE: SeparationList = {
 /**
  * The hub's copy of what the runner has not built for a CLI yet: the
  * points its adapters call `not_built`, by the way the runner runs the CLI. Such a point is
- * `not_built` in `GET /api/agents`, whatever a stored result says; hub/test/checks.test.ts checks
+ * `not_built` in `GET /api/agents`, whatever a stored result says; e2e/api/chat checks
  * that the list agrees with the adapters.
  */
 export const SEPARATION_NOT_BUILT: SeparationList = {
@@ -5815,7 +5815,7 @@ export interface ProposalRequest extends ContributionRequest {
  */
 export type ProposalState = 'waiting' | 'sending' | 'sent' | 'merged' | 'closed' | 'declined' | 'refused';
 
-/** Why a request to the gallery's host failed, as the page says it (hub/src/gallery-host.ts), and the hub's own reasons not to send. */
+/** Why a request to the gallery's host failed, as the page says it (crates/gallery), and the hub's own reasons not to send. */
 export interface ProposalFailure {
   /**
    * The host's: `token`, `repository`, `redirect`, `timeout`, `too_large`, `network`, `status`,

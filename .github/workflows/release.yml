@@ -138,7 +138,7 @@ jobs:
         include:
           - part: hub
             description: Tilee's hub
-            # What the hub says of its own build (hub/src/own-build.ts): a fork's names the fork.
+            # What the hub says of its own build (crates/sharing): a fork's names the fork.
             build-args: |
               REVISION=${{ github.sha }}
               BUILD_RELEASE=${{ needs.names.outputs.release }}

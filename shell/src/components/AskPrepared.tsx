@@ -1,4 +1,4 @@
-// A question to other people that an assistant or a routine prepared (hub/src/asks.ts). Nobody has been
+// A question to other people that an assistant or a routine prepared (crates/sharing/src/asks). Nobody has been
 // asked: the card under the answer shows the whole question and everyone it would go to by name, and only
 // its button sends it. "Change" opens the window that asks, filled in with it.
 //

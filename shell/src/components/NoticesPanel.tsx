@@ -817,7 +817,7 @@ const SEEN_AFTER_MS = 1000;
 /**
  * The bell, the bar's second button, and the panel it opens. Without accounts it lists only what the
  * page knows: the hub keeps no notices there. A tile's mark opens it too (`noticesAsked`), and so does
- * the address `/?notices`, which a notification on a device leads to (hub/src/device-waits.ts). The
+ * the address `/?notices`, which a notification on a device leads to (crates/channels/src/waiting.rs). The
  * dialogs its buttons open stay when it closes.
  */
 export function NoticesBell({ board, state, client }: { board: BoardResponse; state: ClientState; client: BoardClient }) {

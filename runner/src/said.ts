@@ -3,7 +3,7 @@
 // a code here with its English, and goes to the hub as both: the English text, unchanged, for older
 // hubs and pages, for the agents and for logs, and beside it `xSaid`, the code with its values, from
 // which the page makes its own sentence in its language (shell/src/i18n/said.ts). The hub's own
-// sentences are hub/src/said.ts's; shell/test/said.test.ts checks that the page knows every code of
+// sentences are crates/rules/src/said/hub.rs's; shell/test/said.test.ts checks that the page knows every code of
 // both, with the same English. Both make a sentence with rules/said-engine.ts.
 //
 // How to add a sentence: give it a code under the heading of its part (a new part gets a heading of

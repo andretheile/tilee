@@ -4,7 +4,7 @@
 // (the fake runner gives the workspace's files, a script with its mode, a secret's file left out),
 // a workspace that is not connected, and one that cannot give its files, where the page offers
 // what the server holds; in both languages, light and dark, at a phone's width. What the archive may
-// hold, the bounds and the refusals are hub/test/export.test.ts's.
+// hold, the bounds and the refusals are e2e/api/workbench's.
 //
 // With SHOTS_DIR set, the tests also leave screenshots there.
 

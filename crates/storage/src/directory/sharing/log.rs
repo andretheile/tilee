@@ -9,7 +9,7 @@ use crate::time::Text;
 /// How many lines are kept of an account.
 const LINES: i64 = 200;
 
-/// A sentence for a person: a code of the hub's sentences (`hub/src/said.ts`), with its values.
+/// A sentence for a person: a code of the hub's sentences (`crates/rules/src/said/hub.rs`), with its values.
 #[derive(Debug, Serialize)]
 pub struct Said {
     code: String,

@@ -4,6 +4,8 @@
 mod accounts;
 mod deleting;
 mod handles;
+#[cfg(feature = "heard")]
+mod heard;
 mod joining;
 mod managers;
 mod overview;
@@ -129,6 +131,8 @@ fn open_file(file: &Path) -> Result<Connection> {
     handles::reserve(&db)?;
     db.execute_batch(VIEWS)?;
     db.set_prepared_statement_cache_capacity(256);
+    #[cfg(feature = "heard")]
+    let db = heard::listen(db)?;
     Ok(db)
 }
 

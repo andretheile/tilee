@@ -191,7 +191,7 @@ describe('the release workflow, the script and the hub name the same things', ()
     expect(workflow).toMatch(/^ {8}part: \[hub, workspace\]$/m);
     expect(workflow).toContain('/tilee-${{ matrix.part }}');
     expect(read('scripts/official-build')).toContain('hub | workspace) parts+=');
-    expect(read('hub/src/own-build.ts')).toContain(`'${HUB_NAME}'`);
+    expect(read('crates/sharing')).toContain(`'${HUB_NAME}'`);
   });
 
   it('one BuildKit, whichever workflow builds an image', () => {

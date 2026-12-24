@@ -7,7 +7,7 @@
 // The browser's push is stood in by an init script: Notification.requestPermission, the worker's
 // registration and pushManager.subscribe give made-up answers, with a key pair made here and the
 // address of a known push service, so that the hub takes it. Nothing here makes the hub send, and no
-// real push service is ever contacted. The hub's side is hub/test/devices.test.ts.
+// real push service is ever contacted. The hub's side is e2e/api/day.
 
 import { createECDH, randomBytes } from 'node:crypto';
 import type { BrowserContext, Page } from '@playwright/test';

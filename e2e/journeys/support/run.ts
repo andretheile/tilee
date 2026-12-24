@@ -90,7 +90,7 @@ export default async function setUp(): Promise<() => Promise<void>> {
 
 /**
  * The network between the servers, with addresses that count as public (the hub fetches from no private
- * one: hub/src/net-guard.ts) and that no server of anybody has: 192.31.196.0/24 is set aside for the
+ * one: crates/net/src/guard.rs) and that no server of anybody has: 192.31.196.0/24 is set aside for the
  * AS112 project's own use. A run takes 32 of them, the first that no other run on this computer has.
  */
 async function connect(id: string, network: string): Promise<void> {

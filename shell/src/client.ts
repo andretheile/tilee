@@ -4028,7 +4028,7 @@ export class BoardClient implements DataSource {
     }
   }
 
-  // --- what others changed in a tile (hub/src/tile-news.ts) --------------------------------
+  // --- what others changed in a tile (crates/sharing) --------------------------------
 
   /** Whether this page tells the person what others changed in a tile, and so tells the hub when they looked. */
   #tellsNews(key: string): boolean {

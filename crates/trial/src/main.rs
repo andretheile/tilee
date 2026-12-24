@@ -243,6 +243,12 @@ async fn settled(State(trial): State<Arc<Trial>>, Path(id): Path<u64>) -> Told {
     Ok(Json(json!({})))
 }
 
+/// Every statement that was asked of the hubs' `hub.sqlite` since the last time, and how SQLite answers it.
+async fn plans(State(trial): State<Arc<Trial>>, Path(id): Path<u64>) -> Told {
+    let (hub, _) = trial.hub(id)?;
+    Ok(Json(json!(hub.kit().look_at_all(|everyone| Ok(everyone.plans()?)).await?)))
+}
+
 async fn close(State(trial): State<Arc<Trial>>, Path(id): Path<u64>) -> Told {
     let (hub, _) = trial.hub(id)?;
     trial.hubs().remove(&id);
@@ -264,6 +270,7 @@ async fn main() -> io::Result<()> {
         .route("/hubs/{id}/told", post(told))
         .route("/hubs/{id}/round", post(round))
         .route("/hubs/{id}/settled", post(settled))
+        .route("/hubs/{id}/plans", post(plans))
         .route("/hubs/{id}/person", post(people::person))
         .route("/hubs/{id}/session", post(people::session))
         .route("/hubs/{id}/workspace", post(people::workspace))

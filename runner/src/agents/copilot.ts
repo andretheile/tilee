@@ -349,7 +349,7 @@ export function copilotAdapter(options: CopilotOptions = {}): Adapter {
       args: ['login', '--device-code'],
       hosts: ['github.com'],
       // GitHub's device page, not even with an empty query or fragment: github.com serves all of
-      // GitHub (the hub checks the same, hub/src/logins.ts). The address as written keeps a `?` or
+      // GitHub (the hub checks the same, crates/chat/src/agents). The address as written keeps a `?` or
       // `#` that `search` and `hash` do not show. The host, scheme, port and user part are the
       // sign-in's own check (login.ts), which ends a sign-in whose link has another host.
       isLink: (url) => url.pathname === '/login/device' && !/[?#]/.test(url.href),

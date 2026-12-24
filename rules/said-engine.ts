@@ -1,7 +1,7 @@
 // How a sentence for a person is made from its code: the English text with its values in their
 // places, and beside it the code with its values (a `said`), from which the page makes its own
 // sentence in its language (shell/src/i18n/said.ts). The hub and the runner both make their sentences
-// so; each keeps its own codes and their English (hub/src/said.ts HUB_SAID, runner/src/said.ts
+// so; each keeps its own codes and their English (crates/rules/src/said/hub.rs HUB_SAID, runner/src/said.ts
 // RUNNER_SAID).
 
 /** A sentence as a code and its named values. */
@@ -60,7 +60,7 @@ const JOIN_NAMES = ['a', 'b', 'c', 'd', 'e', 'f'] as const;
 
 /**
  * Sentences one after another, joined by a space, each keeping its own code: the code `sentences`
- * of the hub's table (hub/src/said.ts), which the page knows; at most six.
+ * of the hub's table (crates/rules/src/said/hub.rs), which the page knows; at most six.
  */
 export function sentences(...parts: Sentence[]): Sentence {
   const list = parts.filter((p) => p.text);

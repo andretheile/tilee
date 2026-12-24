@@ -199,7 +199,7 @@ async function apiJson<T = any>(page: Page, route: string): Promise<T> {
 
 /**
  * GET /api/db, no sooner than DB_PACE_MS after the last time this file asked it. The hub answers it
- * INFO_PER_MINUTE (20) times a minute for one owner (hub/src/queries.ts, `info`), and the page's own
+ * INFO_PER_MINUTE (20) times a minute for one owner (crates/workbench/src/queries, `info`), and the page's own
  * database dialog asks it too; a wait that asked every 250 ms tripped that limit on a run where the
  * database took a while. A 429 (the limit, or the workspace busy with other queries) is "not yet":
  * null, for `until` and `expect.poll` to ask again.

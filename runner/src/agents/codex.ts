@@ -51,7 +51,7 @@
 //   environment (seen in the test container).
 // - The hub's own MCP endpoint (`denyMcpUrls`) is not passed: the account's connectors stay
 //   (docker/codex/requirements.toml) and no setting that turns one off by its URL is documented
-//   here, so only the hub's rule for apps while runs are going (hub/src/mcp-rights.ts) holds.
+//   here, so only the hub's rule for apps while runs are going (crates/apps) holds.
 //
 // - Model and thinking level, confirmed against `codex exec --help` and `codex exec
 //   resume --help` of 0.172.0 in the board-workspace image: both list "-m, --model <MODEL> Model the

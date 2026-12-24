@@ -1,7 +1,7 @@
 // A tile shared between two whole Tilee servers, by two people who each see only their own: offered
 // after a second look, taken, followed live, given back or taken back, with a server that is away for a
 // while. What a server that misbehaves gets is in other-servers-rogue.spec.ts, and every rule between
-// servers in crates/servers and hub/test/other-servers*.test.ts.
+// servers in crates/servers and e2e/api/sharing.
 
 import type { Locator, Page } from '@playwright/test';
 import { renderStarter } from '../../gallery/render.mjs';

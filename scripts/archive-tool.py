@@ -241,7 +241,7 @@ def link_problem(part, name, target):
 
 # What of the runner's own state in its home becomes an argument of a program. The agents'
 # session ids (runner/src/sessions.ts) go to the agent's CLI (--resume <id>, exec resume <id>): each
-# must be one, as the hub's own are (hub/src/workspace-archive.ts), never anything an option could be:
+# must be one, as the hub's own are (crates/kit/src/archive.rs), never anything an option could be:
 # the runner's own rule (runner/src/sessions.ts, SESSION_ID), at most 128.
 # Its jobs (jobs.json) are taken only with ids of their pattern by the runner itself, and nothing else
 # there is an argument or a path.

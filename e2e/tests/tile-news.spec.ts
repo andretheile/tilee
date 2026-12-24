@@ -3,7 +3,7 @@
 // (ten seconds in view, on a page that is visible and with nothing over the tile; a change made in it); a
 // page that comes back after ten minutes; a second browser; a folder's one line for its tiles; the switch
 // in the tile's menu; a wall, which says nothing and counts for nothing; and a phone. What counts as
-// changed, and who is named, is in hub/test/tile-news.test.ts.
+// changed, and who is named, is in e2e/api/boards.
 
 import type { Page } from '@playwright/test';
 import { accountMenu, tileMenuEntry } from '../support/menu.ts';
