@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use tilee_kit::Time;
 use tilee_kit::secrets::random;
+use tilee_rules::names::TileName;
 use tilee_rules::said::{Said, Sentence};
 
 use crate::conversation::Conversation;
@@ -24,13 +25,45 @@ pub(crate) struct Message {
     pub run: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     routine: Option<RoutineRef>,
+    /// What a person's message came by, when it was not typed on the board.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<String>,
+    /// The model that answered, where the agent says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
+    #[serde(flatten)]
+    under: Under,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Role {
     User,
+    Agent,
     Notice,
+}
+
+/// What stands under an agent's answer besides its text.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Under {
+    /// What the assistant proposes for the builder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggestion: Option<Suggestion>,
+    /// The tiles whose copy for others the builder made or changed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prepared: Vec<TileName>,
+    /// The tiles whose instructions for the assistant the builder changed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub playbooks: Vec<TileName>,
+    /// What the person would likely say next, each a message as it stands.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub next: Vec<String>,
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Suggestion {
+    pub request: String,
 }
 
 /// What a notice of the hub's in a conversation is about.
@@ -41,22 +74,55 @@ pub enum Notice {
     Conversation,
     /// The run ended before its answer, because somebody wanted it so.
     Cancelled,
+    Failed,
+    /// It did not begin, as its agent may not now.
+    Unavailable,
+    /// Its agent is signed out.
+    Auth,
+    /// It had another level of internet than was chosen.
+    Internet,
+    /// Its agent did not take the model or the thinking level that was chosen.
+    Model,
+    /// The assistant changed what it may not, which was put back.
+    Reverted,
     Welcome,
     Workspace,
 }
 
 impl Message {
     pub fn by_person(conversation: Conversation, text: String, run: String, now: Time) -> Self {
-        Self { id: new_id(), conversation, role: Role::User, notice: None, text, text_said: None, at: now, run: Some(run), routine: None }
+        Self { run: Some(run), ..Self::of(Role::User, conversation, Sentence::plain(text), now) }
     }
 
     pub fn notice(conversation: Conversation, about: Notice, sentence: Sentence, now: Time) -> Self {
-        Self { id: new_id(), conversation, role: Role::Notice, notice: Some(about), text: sentence.text, text_said: sentence.said, at: now, run: None, routine: None }
+        Self { notice: Some(about), ..Self::of(Role::Notice, conversation, sentence, now) }
     }
 
     /// The same, about a run, in its conversation.
     pub fn about(run: &Run, about: Notice, sentence: Sentence, now: Time) -> Self {
         Self { run: Some(run.id.clone()), routine: run.routine.clone(), ..Self::notice(run.conversation.clone(), about, sentence, now) }
+    }
+
+    /// What the run's agent answers, or the hub in its place.
+    pub fn answer(run: &Run, words: Sentence, under: Under, model: Option<String>, now: Time) -> Self {
+        Self { run: Some(run.id.clone()), routine: run.routine.clone(), under, model, ..Self::of(Role::Agent, run.conversation.clone(), words, now) }
+    }
+
+    fn of(role: Role, conversation: Conversation, words: Sentence, now: Time) -> Self {
+        Self {
+            id: new_id(),
+            conversation,
+            role,
+            notice: None,
+            text: words.text,
+            text_said: words.said,
+            at: now,
+            run: None,
+            routine: None,
+            channel: None,
+            model: None,
+            under: Under::default(),
+        }
     }
 }
 

@@ -54,8 +54,10 @@ impl Work {
         let mut ends = self.0.ends.subscribe();
         self.0.runtime.spawn(async move {
             tokio::select! {
-                () = what => {}
+                // The end is looked at first, so that nothing is taken for an answer that comes only of the end.
+                biased;
                 _ = ends.wait_for(|ended| *ended) => {}
+                () = what => {}
             }
         });
     }

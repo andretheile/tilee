@@ -1,0 +1,246 @@
+//! A hub that has the chat and the workspaces, and Anna, who uses it.
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{self, Request, header};
+use axum::response::IntoResponse as _;
+use http_body_util::BodyExt as _;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use tilee_chat::{Chat, Ended, Routine};
+use tilee_kit::live::Topic;
+use tilee_kit::settings::Env;
+use tilee_kit::{Answer, Clock, Kit, Log, Own, Record, Tuning, secrets};
+use tilee_workspaces::Workspaces;
+use tokio::time::timeout;
+use tower_service::Service as _;
+
+const PAGE: &str = "https://tilee.example";
+pub const NOW: &str = "2026-12-24T08:00:00.000Z";
+
+pub struct Hub {
+    pub kit: Arc<Kit>,
+    pub chat: Chat,
+    router: Router,
+    ended: Arc<Mutex<Vec<Ended>>>,
+    log: Arc<Mutex<Vec<String>>>,
+    data: Arc<TempDir>,
+}
+
+/// A record as an account keeps it, which belongs to a part that is not asked here.
+macro_rules! given {
+    ($name:ident, $kind:literal, $id:literal) => {
+        #[derive(Serialize, Deserialize)]
+        pub struct $name(pub Value);
+
+        impl Record for $name {
+            const KIND: &'static str = $kind;
+
+            fn id(&self) -> &str {
+                self.0[$id].as_str().unwrap_or_default()
+            }
+        }
+    };
+}
+
+given!(Agents, "agents-report", "");
+given!(Chosen, "agent-chosen", "");
+given!(Access, "agent-access", "agent");
+given!(TileChat, "tile-chat", "widget");
+given!(Settings, "agent-settings", "agent");
+given!(Internet, "internet", "");
+
+pub fn routine() -> Routine {
+    Routine { id: "r1".into(), title: "Plants".into(), prompt: "Which plants need water?".into(), quiet: false, tile: None }
+}
+
+/// What each message says, with who says it or what it is about.
+pub fn said(state: &Value) -> Vec<(&str, &str)> {
+    let messages = state["messages"].as_array().unwrap();
+    messages.iter().map(|message| (message["notice"].as_str().or(message["role"].as_str()).unwrap(), message["text"].as_str().unwrap())).collect()
+}
+
+impl Hub {
+    /// Claude answers Anna. She manages the page account `club`.
+    pub async fn new() -> Self {
+        let hub = Self::on(Arc::new(tempfile::tempdir().unwrap()));
+        let session = secrets::hash("annas");
+        let [annas, clubs] = ["bw_anna", "bw_club"].map(secrets::hash);
+        let made = hub.kit.change_all(move |everyone| {
+            everyone.db().execute_batch(&format!(
+                "INSERT INTO users (id, handle, name, password, created_at, kind) VALUES
+                   ('anna', 'anna', 'Anna', '', '{NOW}', 'person'), ('club', 'club', 'Club', '', '{NOW}', 'page');
+                 INSERT INTO page_managers (account_id, manager_id, added_at) VALUES ('club', 'anna', '{NOW}');
+                 INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES ('{session}', 'anna', '{NOW}', '{NOW}');
+                 INSERT INTO workspace_tokens (user_id, hash, created_at, own) VALUES ('anna', '{annas}', '{NOW}', 0), ('club', '{clubs}', '{NOW}', 0);"
+            ))?;
+            Ok(())
+        });
+        made.await.unwrap();
+        for account in ["anna", "club"] {
+            hub.has(account, Agents(json!({ "agents": { "claude": { "installed": true, "signedIn": true } }, "at": NOW }))).await;
+            hub.has(account, Chosen(json!({ "agent": "claude", "by": "user" }))).await;
+        }
+        hub
+    }
+
+    /// A hub whose assistant answers something in the chat about the tile `busy`, so that all else waits for its turn.
+    /// Beside it are the workspaces, which are there for as long as they are kept.
+    pub async fn busy() -> (Self, [Page; 2]) {
+        let hub = Self::new().await;
+        let workspaces = [hub.runner().await, hub.runner_of("club").await];
+        hub.has("anna", TileChat(json!({ "widget": "busy" }))).await;
+        hub.writes("assistant:busy", "Count to a million").await;
+        (hub, workspaces)
+    }
+
+    /// Another hub on what is stored, as after a new start. This one ends.
+    pub async fn again(self) -> Self {
+        self.kit.close().await;
+        Self::on(self.data)
+    }
+
+    fn on(data: Arc<TempDir>) -> Self {
+        let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE)].into_iter().collect();
+        let clock = Clock::new();
+        clock.set(Some(NOW.parse().unwrap()));
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let writes = Arc::clone(&log);
+        let waits = [("trigger".to_owned(), Duration::from_millis(400))].into();
+        let kit = Kit::open(&env, Tuning::trial([].into(), waits, [].into()), clock, Log::new(Box::new(move |line| writes.lock().unwrap().push(line)))).unwrap();
+        let workspaces = Workspaces::new(&kit);
+        let chat = Chat::new(&kit, &workspaces);
+        let ended = Arc::new(Mutex::new(Vec::new()));
+        let hears = Arc::clone(&ended);
+        kit.on(move |news: &Ended| hears.lock().unwrap().push(news.clone()));
+        Self { router: chat.routes().and(workspaces.routes()).serve(&kit), kit, chat, ended, log, data }
+    }
+
+    pub async fn has<R: Record + Send + 'static>(&self, account: &str, record: R) {
+        self.kit.change(account, move |own| Ok(own.put(&record)?)).await.unwrap();
+    }
+
+    /// Changes something of Anna's through the chat's own functions.
+    pub async fn change<T: Send + 'static>(&self, work: impl FnOnce(&Chat, &Own<'_>) -> Answer<T> + Send + 'static) -> T {
+        let chat = self.chat.clone();
+        self.kit.change("anna", move |own| work(&chat, own)).await.unwrap()
+    }
+
+    /// What Anna's browser asks: the status, and the body.
+    pub async fn asks(&self, method: &str, path: &str, body: Value) -> (u16, Value) {
+        self.sends(Request::builder().method(method).uri(path).header(header::COOKIE, "__Host-board_session=annas").header(header::ORIGIN, PAGE), body).await
+    }
+
+    /// What somebody posts who comes with a token.
+    pub async fn posts(&self, token: &str, path: &str, body: Value) -> (u16, Value) {
+        self.sends(Request::post(path).header(header::AUTHORIZATION, format!("Bearer {token}")), body).await
+    }
+
+    async fn sends(&self, request: http::request::Builder, body: Value) -> (u16, Value) {
+        let body = if body.is_null() { Body::empty() } else { Body::from(body.to_string()) };
+        let response = self.router.clone().call(request.body(body).unwrap()).await.unwrap();
+        let status = response.status().as_u16();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        (status, serde_json::from_slice(&body).unwrap())
+    }
+
+    /// Anna's workspace connects.
+    pub async fn runner(&self) -> Page {
+        self.runner_of("anna").await
+    }
+
+    pub async fn runner_of(&self, account: &str) -> Page {
+        let request = Request::get("/api/workspace/triggers").header(header::AUTHORIZATION, format!("Bearer bw_{account}")).body(Body::empty());
+        let response = self.router.clone().call(request.unwrap()).await.unwrap();
+        assert_eq!(response.status(), 200);
+        let runner = Page(response.into_body(), "trigger");
+        // Everybody has heard of it, and what waited goes.
+        self.kit.look_at_all(|_| Ok(())).await.unwrap();
+        self.kit.work.settled().await;
+        runner
+    }
+
+    /// Anna's workspace says something of a run.
+    pub async fn says(&self, run: &str, events: Value) -> (u16, Value) {
+        self.posts("bw_anna", &format!("/api/workspace/runs/{run}/events"), json!({ "events": events })).await
+    }
+
+    /// A run of Anna's ends well with this answer, and what waited goes.
+    pub async fn ends(&self, run: &str, answer: &str) {
+        assert_eq!(self.says(run, json!([{ "type": "end", "ok": true, "text": answer }])).await.0, 200);
+        self.kit.work.settled().await;
+    }
+
+    /// Anna's workspace says how something went that it was asked.
+    pub async fn answers(&self, trigger: &Value, ok: bool, message: &str) {
+        let path = format!("/api/workspace/triggers/{}/result", trigger["id"].as_str().unwrap());
+        assert_eq!(self.posts("bw_anna", &path, json!({ "ok": ok, "message": message })).await.0, 200);
+    }
+
+    /// The code of a refusal.
+    pub async fn refused(&self, method: &str, path: &str, body: Value) -> (u16, String) {
+        let (status, body) = self.asks(method, path, body).await;
+        (status, body["error"]["code"].as_str().unwrap_or_else(|| panic!("this was not refused: {body}")).to_owned())
+    }
+
+    /// Anna writes something, which is taken; the id of its run.
+    pub async fn run(&self, conversation: &str, text: &str) -> String {
+        self.writes(conversation, text).await["run"]["id"].as_str().unwrap().to_owned()
+    }
+
+    /// Anna writes something, which is taken; the answer has the message and its run.
+    pub async fn writes(&self, conversation: &str, text: &str) -> Value {
+        let (status, answer) = self.asks("POST", "/api/chat/messages", json!({ "text": text, "conversation": conversation })).await;
+        assert_eq!(status, 202, "{answer}");
+        answer
+    }
+
+    pub async fn reads(&self, conversation: &str) -> Value {
+        self.asks("GET", &format!("/api/chat?conversation={conversation}"), Value::Null).await.1
+    }
+
+    pub fn ended(&self) -> Vec<Ended> {
+        self.ended.lock().unwrap().clone()
+    }
+
+    pub fn log(&self) -> Vec<String> {
+        self.log.lock().unwrap().clone()
+    }
+
+    /// A page of Anna's that is open from now on.
+    pub fn page(&self) -> Page {
+        Page(self.kit.live.open().hearing(Topic::Account("anna".into())).into_response().into_body(), "chat")
+    }
+}
+
+/// A line on which somebody hears what happens, and which of it is looked at here.
+pub struct Page(Body, &'static str);
+
+impl Page {
+    /// The next thing that it hears.
+    pub async fn hears(&mut self) -> Value {
+        loop {
+            let frame = timeout(Duration::from_secs(5), self.0.frame()).await.expect("something is said").unwrap().unwrap();
+            let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
+            if let Some(data) = text.strip_prefix(&format!("event: {}\ndata: ", self.1)) {
+                return serde_json::from_str(data).unwrap();
+            }
+        }
+    }
+
+    /// All that it heard so far.
+    pub async fn heard(&mut self) -> Vec<Value> {
+        let mut heard = Vec::new();
+        while let Ok(Some(Ok(frame))) = timeout(Duration::from_millis(20), self.0.frame()).await {
+            let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
+            for event in text.split("\n\n") {
+                heard.extend(event.strip_prefix(&format!("event: {}\ndata: ", self.1)).map(|data| serde_json::from_str::<Value>(data).unwrap()));
+            }
+        }
+        heard
+    }
+}

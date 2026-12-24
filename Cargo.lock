@@ -1730,6 +1730,7 @@ dependencies = [
  "tilee-kit",
  "tilee-rules",
  "tilee-storage",
+ "tilee-workspaces",
  "tokio",
  "tower-service",
 ]
