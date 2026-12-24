@@ -42,6 +42,32 @@ async fn a_board_is_what_its_files_say() {
 }
 
 #[tokio::test]
+async fn a_board_has_what_the_assistant_knows_once_and_only_so_many_hours_of_windows() {
+    let hub = Hub::with_people().await;
+    let knows = r#"{ "version": 1, "title": "K", "kind": "memory" }"#;
+    let refresh = |from: &str, until: &str| {
+        let refresh = json!({ "command": "./refresh.mjs", "every": "1h", "window": { "from": from, "until": until, "every": "5m" } });
+        json!({ "version": 1, "title": "R", "refresh": refresh }).to_string()
+    };
+    let (morning, evening) = (refresh("06:00", "12:00"), refresh("16:00", "20:00"));
+    let files = [
+        ("widgets/knows/widget.json", knows),
+        ("widgets/knows-too/widget.json", knows),
+        ("widgets/a/widget.json", &morning),
+        ("widgets/a/index.html", "<p>"),
+        ("widgets/b/widget.json", &evening),
+        ("widgets/b/index.html", "<p>"),
+    ];
+    hub.has("anna", View::Draft, &files);
+    let board = hub.boards.board("anna", View::Draft).await.unwrap();
+    let windows: Vec<_> = board.tiles.iter().map(|(name, tile)| (&**name, tile.manifest.refresh.as_ref().map(|refresh| refresh.window.is_some()))).collect();
+    assert_eq!(windows, [("a", Some(true)), ("b", Some(false)), ("knows", None)]);
+    let problems: Vec<_> = board.problems.iter().filter(|problem| problem.file.starts_with("widgets/")).map(|problem| (problem.file.as_str(), problem.message.as_str())).collect();
+    assert_eq!(problems.iter().map(|(file, _)| *file).collect::<Vec<_>>(), ["widgets/knows-too/widget.json", "widgets/b/widget.json"]);
+    assert!(problems[1].1.starts_with("its \"refresh.window\" is not used"), "{problems:?}");
+}
+
+#[tokio::test]
 async fn a_file_that_the_disk_damaged_is_left_out_and_said() {
     let hub = Hub::with_people().await;
     hub.has("anna", View::Draft, BOARD);

@@ -74,7 +74,8 @@ impl Hub {
 
     /// Tiles with a page, of these names, in both views.
     pub fn has_tiles(&self, account: &str, tiles: &[&str]) {
-        let files: Vec<_> = tiles.iter().flat_map(|tile| [(format!("widgets/{tile}/widget.json"), r#"{ "version": 1, "title": "T" }"#), (format!("widgets/{tile}/index.html"), "<p>")]).collect();
+        let files: Vec<_> =
+            tiles.iter().flat_map(|tile| [(format!("widgets/{tile}/widget.json"), r#"{ "version": 1, "title": "T" }"#), (format!("widgets/{tile}/index.html"), "<p>")]).collect();
         let files: Vec<_> = files.iter().map(|(path, text)| (path.as_str(), *text)).collect();
         self.has(account, View::Draft, &files);
         self.has(account, View::Published, &files);
