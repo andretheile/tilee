@@ -88,8 +88,9 @@ impl Parts {
     /// The next part; `None` after the last.
     pub async fn next(&mut self) -> Answer<Option<Bytes>> {
         loop {
-            let frame =
-                timeout_at(self.until, self.body.frame()).await.map_err(|_| Refusal::new(StatusCode::REQUEST_TIMEOUT, "too_slow", "the request took too long to arrive"))?;
+            let frame = timeout_at(self.until, self.body.frame())
+                .await
+                .map_err(|_| Refusal::new(StatusCode::REQUEST_TIMEOUT, "too_slow", "the request took too long to arrive; try again, on a better connection if you can"))?;
             let Some(frame) = frame else { return Ok(None) };
             // The connection broke off: nobody hears the answer.
             let frame = frame.map_err(|_| Refusal::invalid("invalid_body", "the body did not arrive whole"))?;

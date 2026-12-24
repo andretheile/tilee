@@ -44,7 +44,7 @@ async fn the_topics_that_it_replaces_are_called_removed() {
     hub.sql(waits("'ferns'", "Water us.") + &waits("NULL", "Good morning.")).await;
     let archive = tilee_channels::archive().and(Archive::new().with::<Chats>());
     let said = world.telegram.said_to(BO).len();
-    archive.read(serde_json::Map::new()).unwrap().put(&hub.kit, How::new(&hub.kit, "bo".into(), true, With::default(), None)).await.unwrap();
+    archive.read(serde_json::Map::new(), With::default()).unwrap().put(&hub.kit, How::new(&hub.kit, "bo".into(), true, With::default(), None)).await.unwrap();
     hub.later(1000).await;
     assert_eq!(world.telegram.said_to(BO)[said..].iter().map(|said| (said.text.as_str(), said.topic)).collect::<Vec<_>>(), [("Good morning.", None)]);
     assert_eq!(world.telegram.topic(before).unwrap().name, "Ferns (removed)");

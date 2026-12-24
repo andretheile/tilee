@@ -43,7 +43,6 @@ sharing/pages.test.ts
 sharing/people.test.ts
 sharing/shown.test.ts
 sharing/told.test.ts
-web/client-address.test.ts
 web/page.test.ts
 workbench/assistant-tables-asked.test.ts
 workbench/assistant-tables.test.ts
