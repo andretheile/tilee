@@ -1,12 +1,14 @@
 //! Whoever looks at Today: the tiles that they see, and what those say to them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use futures_util::future::try_join_all;
+use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use tilee_boards::{TileId, View};
+use tilee_boards::{Board, TileId, View};
 use tilee_kit::{Answer, Everyone, Refusal, Time};
+use tilee_rules::Language;
 use tilee_rules::addresses::Handle;
 use tilee_rules::board::TileRef;
 use tilee_rules::clock::{Zone, days_after};
@@ -15,14 +17,53 @@ use tilee_rules::names::TileName;
 use tilee_storage::{Access, Visitor};
 
 use crate::Day;
+use crate::fits::{self, Kept};
 use crate::lines::{Eyes, Lines, Says, Shown};
 
 pub(crate) struct Viewer {
     pub person: Arc<str>,
     /// Their days begin and end in it.
     pub zone: Zone,
+    pub language: Language,
     /// Those that they see now, of the ones they were asked for.
     pub tiles: Vec<Tile>,
+}
+
+impl Viewer {
+    pub fn today(&self, now: Time) -> Date {
+        self.zone.day(now.0)
+    }
+
+    /// Their next one.
+    pub fn midnight(&self, now: Time) -> Time {
+        midnight(&self.zone, now)
+    }
+
+    /// The tile that their board names so, if they see it.
+    pub fn tile(&self, name: &str) -> Option<&Tile> {
+        self.tiles.iter().find(|tile| *tile.name == *name)
+    }
+
+    /// The name of whoever shares a tile with them.
+    pub fn owner(&self, tile: &TileRef) -> Option<&str> {
+        self.tile(tile)?.shared.as_ref().map(|shared| &*shared.owner)
+    }
+
+    /// What a tile is called in their language, of their own board or somebody else's.
+    pub fn title<'a>(&'a self, own: &'a Board, tile: &TileRef) -> Option<&'a str> {
+        match own.tiles.get(&**tile) {
+            Some(tile) => Some(tile.manifest.title_in(self.language)),
+            None => self.tile(tile)?.shared.as_ref().map(|shared| &*shared.title),
+        }
+    }
+
+    /// The form of what a tile holds, of their own board or somebody else's.
+    pub fn version(&self, own: &Board, tile: &TileRef) -> Option<u32> {
+        match own.tiles.get(&**tile) {
+            Some(tile) => Some(tile.manifest.data_version),
+            None => self.tile(tile)?.shared.as_ref().map(|shared| shared.version),
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -30,10 +71,20 @@ pub(crate) struct Tile {
     /// As their board names it.
     pub name: TileRef,
     pub id: TileId,
-    /// The owner's name, for one of somebody else's.
-    pub owner: Option<String>,
     /// Whether they may change what it holds.
     pub edits: bool,
+    /// For one of somebody else's.
+    shared: Option<Theirs>,
+}
+
+#[derive(Clone)]
+struct Theirs {
+    /// The name of its owner.
+    owner: String,
+    /// What it is called in the language of whoever looks.
+    title: String,
+    /// The form of what it holds.
+    version: u32,
 }
 
 /// Somebody else's tile, as a board names it.
@@ -71,19 +122,19 @@ impl Day {
                     known.insert(handle, (Arc::from(owner.id), owner.name));
                 }
             }
-            Ok((zone(everyone, &asks, is_local)?, known))
+            Ok((zone(everyone, &asks, is_local)?, everyone.language(&asks)?, known))
         });
-        let (zone, owners) = look.await?;
-        let mut seen = if owners.is_empty() { BTreeMap::new() } else { self.seen(person, shared, owners).await? };
+        let (zone, language, owners) = look.await?;
+        let mut seen = if owners.is_empty() { BTreeMap::new() } else { self.seen(person, language, shared, owners).await? };
         let tiles = names.into_iter().filter_map(|name| match TileName::try_from(&*name) {
-            Ok(tile) => Some(Tile { name, id: TileId { owner: Arc::clone(person), name: tile }, owner: None, edits: true }),
+            Ok(tile) => Some(Tile { name, id: TileId { owner: Arc::clone(person), name: tile }, edits: true, shared: None }),
             Err(_) => seen.remove(&name),
         });
-        Ok(Viewer { person: Arc::clone(person), zone, tiles: tiles.collect() })
+        Ok(Viewer { person: Arc::clone(person), zone, language, tiles: tiles.collect() })
     }
 
     /// Those of others' tiles that somebody sees now. `owners` has the account and the name behind each handle.
-    async fn seen(&self, person: &str, shared: Vec<Shared>, owners: BTreeMap<Handle, (Arc<str>, String)>) -> Answer<BTreeMap<TileRef, Tile>> {
+    async fn seen(&self, person: &str, language: Language, shared: Vec<Shared>, owners: BTreeMap<Handle, (Arc<str>, String)>) -> Answer<BTreeMap<TileRef, Tile>> {
         let boards = self.0.boards.clone();
         // They are brought into memory before anything is asked where everybody's rights are.
         let read = owners.values().map(async |(owner, _)| Ok::<_, Refusal>((Arc::clone(owner), boards.board(owner, View::Published).await?)));
@@ -95,7 +146,9 @@ impl Day {
                 let Some((owner, called)) = owners.get(&owner) else { continue };
                 let Some(board) = boards.here(owner, View::Published).or_else(|| read.get(owner).cloned()) else { continue };
                 if let Some(seen) = board.seen(everyone, &visitor, owner, &tile)? {
-                    let tile = Tile { name: name.clone(), id: TileId { owner: Arc::clone(owner), name: tile }, owner: Some(called.clone()), edits: seen.access == Access::Edit };
+                    let manifest = &seen.tile().manifest;
+                    let shared = Theirs { owner: called.clone(), title: manifest.title_in(language).to_owned(), version: manifest.data_version };
+                    let tile = Tile { name: name.clone(), id: TileId { owner: Arc::clone(owner), name: tile }, edits: seen.access == Access::Edit, shared: Some(shared) };
                     tiles.insert(name, tile);
                 }
             }
@@ -104,19 +157,23 @@ impl Day {
         look.await
     }
 
-    /// What the tiles say to whoever looks, tile by tile.
-    pub(crate) async fn lines(&self, Viewer { person, zone, tiles }: &Viewer) -> Answer<Vec<Shown>> {
+    /// What the tiles say to whoever looks, tile by tile, and after that what does not fit there by a rule of theirs.
+    pub(crate) async fn lines(&self, viewer: &Viewer) -> Answer<Vec<Shown>> {
+        let Viewer { person, zone, tiles, .. } = viewer;
         let kit = &self.0.kit;
         let now = kit.clock.now();
-        let midnight = Time(zone.midnight(days_after(zone.day(now.0), 1)));
-        let (viewer, names) = (Arc::clone(person), tiles.iter().map(|tile| tile.name.clone()).collect::<Vec<_>>());
-        let pages = kit.look(person, move |own| {
+        let midnight = midnight(zone, now);
+        let (who, names) = (Arc::clone(person), tiles.iter().map(|tile| tile.name.clone()).collect::<Vec<_>>());
+        let look = kit.look(person, move |own| {
             let today = own.today()?;
-            Ok(names.iter().map(|tile| Lines::of(&today, Says::Page { tile, person: &viewer }, now)).collect::<Vec<_>>())
+            let pages: Vec<_> = names.iter().map(|tile| Lines::of(&today, Says::Page { tile, person: &who }, now)).collect();
+            Ok((pages, own.all::<Kept>()?))
         });
+        let (pages, rules) = look.await?;
+        let mut of_rules = fits::lines(&rules, viewer, now);
         // What a script says, and what the tile holds, is with its owner.
         let mut by_owner: BTreeMap<_, Vec<_>> = BTreeMap::new();
-        for (at, (tile, page)) in tiles.iter().zip(pages.await?).enumerate() {
+        for (at, (tile, page)) in tiles.iter().zip(pages).enumerate() {
             by_owner.entry(Arc::clone(&tile.id.owner)).or_default().push((at, tile.clone(), page));
         }
         let looks = by_owner.into_iter().map(|(owner, tiles)| {
@@ -135,13 +192,35 @@ impl Day {
         });
         let mut shown = try_join_all(looks).await?.concat();
         shown.sort_by_key(|(at, _)| *at);
-        Ok(shown.into_iter().flat_map(|(_, lines)| lines).collect())
+        let and_rules = |(at, mut lines): (usize, Vec<Shown>)| {
+            lines.extend(of_rules.extract_if(.., |line| line.widget == tiles[at].name));
+            lines
+        };
+        Ok(shown.into_iter().flat_map(and_rules).collect())
     }
+}
+
+/// The next one in a time zone.
+pub(crate) fn midnight(zone: &Zone, now: Time) -> Time {
+    Time(zone.midnight(days_after(zone.day(now.0), 1)))
+}
+
+/// The tiles that somebody's board names so, whether they see them or not, without those of accounts that are not here.
+pub(crate) fn ids_of<'a>(everyone: &Everyone<'_>, person: &Arc<str>, names: impl IntoIterator<Item = &'a TileRef>) -> Answer<HashSet<TileId>> {
+    let mut ids = HashSet::new();
+    for name in names {
+        if let Some(Shared { owner, tile, .. }) = Shared::of(name) {
+            ids.extend(everyone.called(&owner)?.map(|owner| TileId { owner: owner.id.into(), name: tile }));
+        } else {
+            ids.extend(TileName::try_from(&**name).ok().map(|tile| TileId { owner: Arc::clone(person), name: tile }));
+        }
+    }
+    Ok(ids)
 }
 
 /// The time zone in which an account's days are counted: the one that the person's browser told, and in a hub without
 /// accounts that of the computer.
-fn zone(everyone: &Everyone<'_>, account: &str, is_local: bool) -> Answer<Zone> {
+pub(crate) fn zone(everyone: &Everyone<'_>, account: &str, is_local: bool) -> Answer<Zone> {
     let named = if is_local { TimeZone::system().iana_name().map(str::to_owned) } else { everyone.choices(account)?.and_then(|choices| choices.timezone) };
     Ok(named.and_then(|name| Zone::named(&name)).unwrap_or_else(Zone::utc))
 }

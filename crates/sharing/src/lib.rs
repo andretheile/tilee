@@ -10,9 +10,10 @@
 //! (`follow`), and tells pages once all of it is kept.
 
 mod asks;
-mod looks;
 mod naming;
 mod needs;
+mod news;
+mod others;
 mod own;
 mod people;
 mod tells;
@@ -21,7 +22,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use futures_util::future::try_join_all;
-use tilee_boards::{Board, Boards, Stored, View};
+use tilee_boards::{Board, Boards, Reshared, TileId, View};
 use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes};
 use tilee_storage::Admission;
 
@@ -30,7 +31,7 @@ use people::Marking;
 use tells::Tells;
 
 pub use asks::{Ask, Button, Came, Message, Outcome, Prepared, Pressed, Waits};
-pub use needs::{Later, Line, Needs};
+pub use needs::{Later, Line, Look, Needs, Site};
 
 /// This area. The hub has it once.
 pub struct Sharing {
@@ -40,6 +41,7 @@ pub struct Sharing {
     naming: Naming,
     marking: Marking,
     asking: asks::Asking,
+    looking: news::Looking,
 }
 
 /// Fails once somebody may no longer do what they do.
@@ -74,18 +76,21 @@ impl From<&Caller> for Actor {
 impl Sharing {
     #[must_use]
     pub fn new(kit: &Arc<Kit>, boards: &Boards, needs: Arc<dyn Needs>) -> Arc<Self> {
-        let asking = asks::Asking::default();
-        let this = Arc::new(Self { kit: Arc::clone(kit), boards: boards.clone(), needs, naming: Naming::new(&kit.settings.origin), marking: Marking::default(), asking });
+        let this = Arc::new(Self {
+            kit: Arc::clone(kit),
+            boards: boards.clone(),
+            needs,
+            naming: Naming::new(&kit.settings.origin),
+            marking: Marking::default(),
+            asking: asks::Asking::default(),
+            looking: news::Looking::default(),
+        });
+        // Also where nobody shares anything: a board says of others' tiles that they are not.
+        boards.adds(others::OnBoard::of(&this));
         if kit.settings.is_local() {
             return this;
         }
-        let weak = Arc::downgrade(&this);
-        kit.on(move |stored: &Stored| {
-            if let Some(this) = weak.upgrade().filter(|_| stored.view == View::Published) {
-                let account = Arc::clone(&stored.account);
-                this.clone().aside("shares.settle-failed", async move { this.settle(&account).await });
-            }
-        });
+        others::begin(&this);
         asks::begin(&this);
         this
     }
@@ -96,7 +101,7 @@ impl Sharing {
         if self.kit.settings.is_local() {
             return Routes::new();
         }
-        own::routes(self).and(people::routes(self)).and(asks::routes(self))
+        own::routes(self).and(others::routes(self)).and(news::routes(self)).and(people::routes(self)).and(asks::routes(self))
     }
 
     /// Does something that nobody waits for. When it fails, the log says so.
@@ -148,22 +153,19 @@ impl Sharing {
         made.await
     }
 
-    /// Does what follows from the board that `owner` has published now.
-    async fn settle(self: &Arc<Self>, owner: &str) -> Answer<()> {
-        let (this, account) = (Arc::clone(self), owner.to_owned());
-        self.write(Actor::Hub, owner, move |everyone, board, tells| this.follow(everyone, &account, board, tells)).await
-    }
-
     /// What follows from the shares and the published board of `owner` as they are now, whatever changed them. It may be
     /// done again at any time.
     fn follow(&self, everyone: &Everyone<'_>, owner: &str, board: &Arc<Board>, tells: &mut Tells) -> Answer<()> {
+        // Whoever goes by what others share, such as a rule of what must fit, looks anew what they may see.
+        let (kit, reshared) = (Arc::clone(&self.kit), Reshared { owner: owner.into() });
+        everyone.after(move || kit.tell(&reshared));
         if !board.is_sent() {
             return Ok(());
         }
         own::follow(self, everyone, owner, board, tells)?;
         people::follow(everyone, owner, board, tells)?;
         asks::follow(everyone, owner, board, tells)?;
-        looks::follow(everyone, owner)
+        news::follow(everyone, owner)
     }
 
     /// Those who see a tile of the owner's now and could hear of it: whom it is shared with by name and, where everybody
@@ -205,7 +207,25 @@ impl Sharing {
 
 /// The address of a tile as the pages of `viewer` have it: its name for its owner, `@anna/todo` for everybody else.
 fn address(viewer: &str, owner: &str, handle: &str, tile: &str) -> String {
-    if viewer == owner { tile.to_owned() } else { format!("@{handle}/{tile}") }
+    if viewer == owner { tile.to_owned() } else { reference(handle, tile) }
+}
+
+/// The tile that an address on somebody's board names; `None` where nobody here has that handle. A bare name is one of their
+/// own.
+fn tile_at(everyone: &Everyone<'_>, me: &Arc<str>, address: &str) -> Answer<Option<TileId>> {
+    let (owner, name) = match address.strip_prefix('@') {
+        None => (Some(Arc::clone(me)), address),
+        Some(address) => {
+            let Some((handle, name)) = address.split_once('/') else { return Ok(None) };
+            (everyone.called(handle)?.map(|owner| owner.id.into()), name)
+        }
+    };
+    Ok(owner.zip(name.try_into().ok()).map(|(owner, name)| TileId { owner, name }))
+}
+
+/// The address of a tile for everybody but its owner.
+fn reference(handle: &str, tile: &str) -> String {
+    format!("@{handle}/{tile}")
 }
 
 /// The handle of an account that is there.

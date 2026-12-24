@@ -20,7 +20,7 @@ use tilee_rules::names::TileName;
 use tilee_rules::problems::{Level, Problem};
 use tilee_rules::theme::Theme;
 use tilee_storage::sharing::Told;
-use tilee_workspaces::Status;
+use tilee_workspaces::{Pairing, Status};
 
 use crate::commits::{self, Commits};
 use crate::contents::{Attempt, Base, Held, Writer, unknown_tile};
@@ -56,6 +56,7 @@ pub(crate) fn routes(boards: &Boards) -> Routes {
         .at("/api/theme", Who::PERSON, put(put_theme).with_state(on()))
         .at("/api/widgets/{tile}", Who::PERSON, delete(remove).with_state(on()))
         .at("/api/history", Who::PERSON, get(history).with_state(on()))
+        .at("/api/me/workspace", Who::PERSON, get(pairing).with_state(on()))
         .at("/api/history/restore", Who::PERSON, post(restore).with_state(on()))
         .at("/api/widgets/{tile}/history", Who::PERSON, get(tile_history).with_state(on()))
         .at("/api/widgets/{tile}/history/restore", Who::PERSON, post(restore_tile).with_state(on()))
@@ -145,6 +146,12 @@ async fn put_data(State(boards): State<Boards>, caller: Caller, Path(name): Path
     let writer = if asked.get("looked").is_some_and(|looked| looked == "1") { writer.looking() } else { writer };
     let written = boards.write(&writer, &tile, base, data).await?;
     Ok(Json(Stored { updated_at: written.updated_at, by: written.writer.told.clone() }))
+}
+
+/// Where the board of a person lives, and what else they may choose.
+async fn pairing(State(boards): State<Boards>, caller: Caller) -> Answer<Json<Pairing>> {
+    let workspaces = boards.0.workspaces.clone();
+    Ok(Json(boards.0.kit.look_at_all(move |everyone| workspaces.pairing(everyone, &caller)).await?))
 }
 
 async fn events(State(boards): State<Boards>, caller: Caller) -> Stream {

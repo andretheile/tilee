@@ -60,6 +60,7 @@ pub mod secrets;
 mod sent;
 pub mod settings;
 mod tuning;
+mod turns;
 mod work;
 
 use std::any::Any;
@@ -90,7 +91,8 @@ pub use sent::{Parts, Sent, read_json};
 pub use tilee_log::Log;
 pub use tilee_storage::{Account, Clock, DueRecord, Everyone, Own, Record, Time};
 pub use tuning::Tuning;
-pub use work::{Going, Round, Work};
+pub use turns::{Turn, Turns};
+pub use work::{Going, Round, Work, aside};
 
 /// What there is once in a hub.
 pub struct Kit {
@@ -249,6 +251,11 @@ impl Kit {
         self.store.underway_now()
     }
 
+    /// Those that are due ever, of every account.
+    pub fn ever_due<R: Record>(&self) -> Pending<Vec<DueRecord>> {
+        self.store.ever_due::<R>()
+    }
+
     /// Ends the live connections whose session or token holds no longer: of this account or person, or all.
     pub async fn end_those_who_may_not(&self, only: Option<&str>) {
         self.live.recheck(&self.directory, only).await;
@@ -272,7 +279,7 @@ impl Kit {
 
     /// Ends all work and closes what is stored, after what was asked before.
     pub async fn close(&self) {
-        self.work.end();
+        self.work.end().await;
         let (done, closed) = tokio::sync::oneshot::channel();
         self.store.close(move |end| _ = done.send(end));
         if let Ok(Err(error)) = closed.await {

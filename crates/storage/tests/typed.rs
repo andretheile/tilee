@@ -116,12 +116,30 @@ fn a_record_is_due_when_the_clock_says_so() {
     hub.put("berta", wish("soon", "", Some(hour)));
     hub.put("berta", wish("some day", "", None));
     assert_eq!(due(), []);
+    assert_eq!(hub.store.ever_due::<Wish>().wait().unwrap().iter().map(|due| due.id.as_str()).collect::<Vec<_>>(), ["soon", "tomorrow"]);
     hub.clock.move_by(3_600_000);
     assert_eq!(due(), [DueRecord { account: "berta".into(), id: "soon".into(), at: hour }]);
     hub.clock.move_by(86_400_000);
     assert_eq!(due().iter().map(|due| due.id.as_str()).collect::<Vec<_>>(), ["soon", "tomorrow"]);
     hub.put("berta", wish("soon", "", None));
     assert_eq!(due().iter().map(|due| due.id.as_str()).collect::<Vec<_>>(), ["tomorrow"]);
+}
+
+#[test]
+fn a_record_that_another_process_brought_is_due_once_the_account_is_asked_for_anything() {
+    let hub = hub();
+    let due = || hub.store.due_now::<Wish>().wait().unwrap().into_iter().map(|due| due.id).collect::<Vec<_>>();
+    hub.put("anna", wish("a", "", Some(Time(0))));
+    assert_eq!(due(), ["a"]);
+    let options: Options = serde_json::from_str(r#"{"dataLimit":1000,"earlierPerTile":1,"earlierDays":1,"proposedDays":1,"messagesPerConversation":1}"#).unwrap();
+    let other = Store::new(hub.folder.path(), &options, hub.clock.clone());
+    let replaces = other.change("anna", |own| {
+        own.delete::<Wish>("a")?;
+        own.put(&wish("b", "", Some(Time(0))))
+    });
+    replaces.wait().unwrap();
+    hub.store.look("anna", |_| Ok::<_, Error>(())).wait().unwrap();
+    assert_eq!(due(), ["b"]);
 }
 
 #[test]
