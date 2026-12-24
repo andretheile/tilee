@@ -1,13 +1,11 @@
 //! What other areas ask about a run.
 
 use std::collections::BTreeSet;
-use std::time::Duration;
 
 use serde_json::{Value, json};
 use tilee_chat::{Coming, Report, Status, Through, Took, Writer};
 use tilee_kit::{RunKind, Time};
 use tilee_storage::Json;
-use tokio::time::timeout;
 
 use crate::hub::{Hub, NOW, routine, tile_chat};
 
@@ -144,8 +142,12 @@ async fn an_app_writes_to_the_assistant_once_with_a_key() {
 #[tokio::test]
 async fn a_message_goes_also_when_its_sender_is_gone() {
     let hub = Hub::new().await;
-    let mut runner = hub.runner().await;
+    let (mut runner, mut page) = (hub.runner().await, hub.page());
     // The hub has it, and nobody waits for the answer any longer.
-    assert!(timeout(Duration::ZERO, hub.writes("assistant", "Hi")).await.is_err());
+    tokio::select! {
+        biased;
+        kept = page.hears() => assert_eq!(kept["message"]["text"], "Hi"),
+        _ = hub.writes("assistant", "Hi") => {}
+    }
     assert_eq!(runner.hears().await["prompt"], "Hi");
 }
