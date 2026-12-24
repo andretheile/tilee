@@ -10,7 +10,7 @@ mod kept;
 mod routes;
 mod times;
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -23,8 +23,8 @@ use tilee_rules::board::TileRef;
 use tilee_rules::fits::{Rule, listed};
 
 use crate::lines::Shown;
-use crate::viewer::{Viewer, id_of, midnight, zone};
-use crate::{Day, tiles_on};
+use crate::viewer::{Viewer, ids_of, midnight, zone};
+use crate::{Day, phone, tiles_on};
 use kept::{Reads, Sees};
 use times::{Times, What};
 
@@ -201,13 +201,7 @@ impl Rules<'_> {
         }
         let names: BTreeSet<TileRef> = rules.iter().filter(|rule| rule.on).flat_map(Kept::tiles).cloned().collect();
         let person = Arc::clone(&self.person);
-        let look = kit.look_at_all(move |everyone| {
-            let mut tiles = HashSet::new();
-            for name in &names {
-                tiles.extend(id_of(everyone, &person, name)?);
-            }
-            Ok((tiles, midnight(&zone(everyone, &person, false)?, everyone.now())))
-        });
+        let look = kit.look_at_all(move |everyone| Ok((ids_of(everyone, &person, &names)?, midnight(&zone(everyone, &person, false)?, everyone.now()))));
         let (tiles, midnight) = look.await?;
         self.day.0.fits.times().reads(&self.person, tiles, midnight);
         Ok(())
@@ -252,6 +246,9 @@ impl Rules<'_> {
                     own.put(&rule)?;
                 }
                 if rule.looks_other_than(&before) {
+                    if let Some(tile) = rule.tiles().next().filter(|_| rule.watched) {
+                        phone::says(own, tile)?;
+                    }
                     changed.insert("rules");
                     changed.extend(rule.watched.then_some("now"));
                     changed.extend((rule.watched && rule.cannot().is_some() != before.cannot().is_some()).then_some("notices"));
