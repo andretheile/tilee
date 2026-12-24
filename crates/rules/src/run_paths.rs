@@ -1,0 +1,156 @@
+//! What a run of an agent may ask the hub for, by the kind of run. The hub refuses every other request that comes with a
+//! run's token, and the socket in the workspace answers it itself, so that nothing else ever reaches the hub that way,
+//! least of all a path that needs no sign-in, by which a run could hand something to somebody else.
+//!
+//! No run may use the runner's own paths, nor any that is a person's: it sets no secret, starts no connect script,
+//! switches or deletes no rule, and makes no push address.
+//!
+//! At the workspace's socket a routine's run is the assistant's, as the two cannot be told apart there: a routine's
+//! request for what only a chat may use is passed on, and the hub refuses it.
+
+use Kinds::{Assistant, Builder, Chat, Every};
+
+/// What an agent runs for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RunKind {
+    Builder,
+    /// The assistant, in a chat with its person.
+    Assistant,
+    /// The assistant, for a routine.
+    Routine,
+}
+
+/// Which runs a path is for.
+#[derive(Clone, Copy)]
+enum Kinds {
+    Every,
+    /// The assistant's, for a routine too.
+    Assistant,
+    /// The assistant's in a chat alone.
+    Chat,
+    Builder,
+}
+
+/// A path has `*` for one part of it. Reading is `GET` and `HEAD`. A path may still need more where it is answered:
+/// whose run it is, which tile, what a share allows.
+const TABLE: &[(Kinds, &str, &str)] = &[
+    // The tiles of the run's own account.
+    (Every, "GET PUT", "/api/data/*"),
+    (Every, "GET", "/api/check"),
+    (Every, "GET", "/api/workspace/shares"),
+    (Every, "GET", "/api/workspace/shared-with-me"),
+    (Every, "GET", "/api/db/assistant-grants"),
+    (Every, "GET PUT", "/api/now"),
+    // A tile's name, or `@owner/name`.
+    (Every, "DELETE", "/api/now/**"),
+    // What a run makes is a proposal.
+    (Every, "GET POST", "/api/routines"),
+    (Every, "PATCH DELETE", "/api/routines/*"),
+    // The next steps that it suggests.
+    (Every, "POST", "/api/workspace/runs/*/next"),
+    (Every, "POST", "/api/workspace/projects/*/settings/proposals"),
+    // What was given to the person. Giving is the runner's own.
+    (Every, "GET", "/api/workspace/files"),
+    (Every, "DELETE", "/api/workspace/files/*"),
+    (Assistant, "PUT DELETE", "/api/now-note"),
+    (Assistant, "GET", "/api/rules"),
+    (Assistant, "POST", "/api/workspace/runs/*/suggestion"),
+    (Assistant, "POST", "/api/workspace/runs/*/tell"),
+    // A question it prepares, which its person sends or not.
+    (Assistant, "GET", "/api/workspace/asks"),
+    (Assistant, "GET", "/api/workspace/asks/people/*"),
+    (Assistant, "GET", "/api/workspace/asks/people/*/*"),
+    (Assistant, "POST", "/api/workspace/runs/*/asks"),
+    // New contents for a tile, which wait for the person's yes.
+    (Assistant, "POST", "/api/workspace/runs/*/propose"),
+    (Assistant, "GET", "/api/workspace/arrange"),
+    (Assistant, "PUT", "/api/workspace/runs/*/arrange"),
+    // What others share with its person.
+    (Chat, "GET PUT", "/api/shared/*/*/data"),
+    (Chat, "GET", "/api/workspace/shown-notes"),
+    (Chat, "POST", "/api/workspace/runs/*/undo"),
+    (Chat, "POST", "/api/rules"),
+    (Builder, "POST", "/api/db/assistant-grants"),
+    (Builder, "POST", "/api/workspace/refresh/*"),
+    // The names, never the values.
+    (Builder, "GET", "/api/workspace/secrets"),
+    (Builder, "POST", "/api/library/check"),
+    (Builder, "GET", "/api/library"),
+    (Builder, "GET", "/api/library/*"),
+    (Builder, "POST", "/api/workspace/runs/*/offers"),
+    // Asks the person to start a job, and starts none.
+    (Builder, "POST", "/api/workspace/jobs/requests"),
+    (Builder, "POST", "/api/widgets/search"),
+];
+
+/// Whether a run of this kind may use `method` on `path`, which is without its query.
+pub fn may(kind: RunKind, method: &str, path: &str) -> bool {
+    let method = if method == "HEAD" { "GET" } else { method };
+    TABLE.iter().any(|(kinds, methods, pattern)| kinds.have(kind) && methods.split(' ').any(|one| one == method) && fits(pattern, path))
+}
+
+impl Kinds {
+    fn have(self, kind: RunKind) -> bool {
+        match self {
+            Every => true,
+            Assistant => kind != RunKind::Builder,
+            Chat => kind == RunKind::Assistant,
+            Builder => kind == RunKind::Builder,
+        }
+    }
+}
+
+/// `*` is one part of a path that is not empty, `**` at its end is anything.
+fn fits(pattern: &str, path: &str) -> bool {
+    if let Some(before) = pattern.strip_suffix("**") {
+        return path.starts_with(before);
+    }
+    let (mut pattern, mut path) = (pattern.split('/'), path.split('/'));
+    loop {
+        match (pattern.next(), path.next()) {
+            (None, None) => return true,
+            (Some("*"), Some(part)) if !part.is_empty() => {}
+            (Some(one), Some(part)) if one == part => {}
+            _ => return false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RunKind::{Assistant, Builder, Routine};
+    use super::*;
+
+    #[test]
+    fn each_kind_of_run_has_its_own() {
+        for (method, path, kinds) in [
+            ("GET", "/api/data/todo", &[Builder, Assistant, Routine][..]),
+            ("HEAD", "/api/data/todo", &[Builder, Assistant, Routine]),
+            ("DELETE", "/api/data/todo", &[]),
+            ("GET", "/api/data/", &[]),
+            ("GET", "/api/data/todo/history", &[]),
+            ("DELETE", "/api/now/@anna/todo", &[Builder, Assistant, Routine]),
+            ("PUT", "/api/now-note", &[Assistant, Routine]),
+            ("GET", "/api/rules", &[Assistant, Routine]),
+            ("POST", "/api/rules", &[Assistant]),
+            ("PATCH", "/api/rules/1", &[]),
+            ("GET", "/api/db/assistant-grants", &[Builder, Assistant, Routine]),
+            ("POST", "/api/db/assistant-grants", &[Builder]),
+            ("PUT", "/api/shared/anna/todo/data", &[Assistant]),
+            ("GET", "/api/workspace/asks/people/anna/todo", &[Assistant, Routine]),
+            ("GET", "/api/workspace/asks/people", &[]),
+            ("POST", "/api/library/check", &[Builder]),
+            ("GET", "/api/library/7", &[Builder]),
+            ("POST", "/api/library/7", &[]),
+            ("PUT", "/api/workspace/files", &[]),
+            ("GET", "/api/workspace/triggers", &[]),
+            ("GET", "/api/pages/anna", &[]),
+            ("GET", "/api/public/x", &[]),
+            ("GET", "/", &[]),
+        ] {
+            for kind in [Builder, Assistant, Routine] {
+                assert_eq!(may(kind, method, path), kinds.contains(&kind), "{kind:?} {method} {path}");
+            }
+        }
+    }
+}
