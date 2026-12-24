@@ -43,7 +43,7 @@ use std::time::Duration;
 use tilee_history::History;
 use tilee_kit::limits::Rate;
 use tilee_kit::settings::{Env, HubKind, Wrong};
-use tilee_kit::{Answer, Deleted, Everyone, Kit, Refusal, Routes};
+use tilee_kit::{Answer, Caller, Deleted, Everyone, Kit, Own, Refusal, Routes};
 use tilee_rules::names::TileName;
 use tilee_workspaces::{MovedToHub, Workspaces};
 
@@ -201,6 +201,22 @@ impl Boards {
             }
         }
         Err(contents::unknown_tile(&name))
+    }
+
+    /// Changes something of the caller's account that belongs to one of its tiles, such as the lines that the tile's script
+    /// says, for whoever may write into the tile as the judges find.
+    pub async fn change_for<T: Send + 'static>(&self, caller: &Caller, tile: &str, work: impl FnOnce(&Own<'_>, &TileId) -> Answer<T> + Send + 'static) -> Answer<T> {
+        let (tile, attempt, _) = self.own_tile(caller.clone(), tile, true).await?;
+        let boards = self.clone();
+        let may = move |everyone: &Everyone<'_>| {
+            attempt.caller.still(everyone)?;
+            boards.judge(&attempt, everyone)
+        };
+        let change = self.0.kit.change_if(&caller.account, may, move |own, rest| {
+            rest.into_iter().flatten().try_for_each(|rest| rest(own))?;
+            work(own, &tile)
+        });
+        change.await
     }
 
     /// What workspaces send, and how much of it may stay.

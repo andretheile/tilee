@@ -1,0 +1,32 @@
+[package]
+name = "tilee-day"
+description = "What a person's day brings: Today above their board, and what the tiles say for it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+futures-util.workspace = true
+jiff = { workspace = true, features = ["tz-system"] }
+serde.workspace = true
+serde_json.workspace = true
+tilee-boards.workspace = true
+tilee-chat.workspace = true
+tilee-kit.workspace = true
+tilee-rules.workspace = true
+tilee-storage.workspace = true
+tilee-workbench.workspace = true
+
+[dev-dependencies]
+http-body-util.workspace = true
+tempfile.workspace = true
+tilee-mail.workspace = true
+tilee-net.workspace = true
+tilee-workspaces.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "time"] }
+tower-service = "0.3"
+
+[lints]
+workspace = true

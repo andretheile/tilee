@@ -426,6 +426,7 @@ async fn remove(State(boards): State<Boards>, caller: Caller, Path(tile): Path<S
     Ok(boards.change(&caller, Edit::Remove(tile_name(&tile)?)).await?.answer())
 }
 
+/// The name of a tile as a request has it.
 pub(crate) fn tile_name(name: &str) -> Answer<TileName> {
     name.try_into().map_err(|_| Refusal::invalid("invalid_widget_name", "widget names are lowercase letters, digits and hyphens, at most 40 characters"))
 }
