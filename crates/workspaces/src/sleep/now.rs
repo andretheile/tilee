@@ -4,7 +4,6 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, MutexGuard};
 use std::time::Duration;
 
-use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Answer, Everyone, Time};
 use tilee_rules::mails::Report;
 
@@ -13,7 +12,7 @@ use super::{Says, Sleep, SleepState, Sleeping, Trouble, Why};
 use crate::jobs::{Job, Kind, State};
 use crate::needs::{Needed, SOON};
 use crate::stand::Status;
-use crate::{Outcome, holds};
+use crate::{Outcome, bell, holds};
 
 /// A machine says now and then what runs on it. What it said while a job went on may come after that ended, so it is only
 /// believed of a workspace that has been what it is for this long.
@@ -761,7 +760,7 @@ impl Sleep {
             self.0.kit.log.info(&format!("sleep.{}", state.word()), &[("account", &format_args!("@{account}"))]);
         }
         if was != shown {
-            self.0.kit.live.tell(&Topic::Account(account), &Event::new("workspace", status));
+            bell::show(&self.0.kit, &account, status);
         }
     }
 }

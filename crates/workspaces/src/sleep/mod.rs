@@ -211,6 +211,11 @@ impl Sleep {
         self.0.known.states().get(account).is_some_and(|is| matches!(is.state, SleepState::Waking | SleepState::FallingAsleep))
     }
 
+    /// Whether it sleeps or is on its way there or back, on a machine that starts it.
+    pub fn can_wake(&self, account: &str) -> bool {
+        self.0.known.states().get(account).is_some_and(|is| is.state != SleepState::Awake) && self.0.known.machines().contains_key(account)
+    }
+
     /// Whether this workspace sleeps at times, so that what it found out is worth keeping for when it does.
     pub fn is_possible(&self, account: &str) -> bool {
         !self.0.times.after.is_zero() && self.0.known.machines().contains_key(account)

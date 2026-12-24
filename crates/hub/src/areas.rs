@@ -46,6 +46,8 @@ impl Areas {
         let post = Post::open(kit, env, net)?;
         let channels = Channels::open(kit, env, net, &post)?;
         let workspaces = Workspaces::new(kit, env, &post)?;
+        let of_workspaces = workspaces.clone();
+        channels.lists(move |asker| of_workspaces.clone().notices(asker));
         let boards = Boards::new(kit, env, &workspaces)?;
         boards.adds(SaysBuild::new(page, kit));
         let scripts = Scripts::new(kit, env, net.clone())?;
@@ -57,9 +59,9 @@ impl Areas {
         let chat = Chat::new(kit, &workspaces, &boards, &channels, &workbench);
         let tiles = Tiles::new(kit, &boards, &scripts);
         // Before the sharing, which looks up on a board what an entry of Today names of others.
-        let day = Day::new(kit, &channels, &boards, &chat);
+        let day = Day::new(kit, &channels, &boards, &workspaces, &chat);
         let for_sharing = ForSharing { build: SaysBuild::new(page, kit), workbench: Arc::clone(&workbench) };
-        let sharing = Sharing::new(kit, env, &boards, Arc::new(for_sharing))?;
+        let sharing = Sharing::new(kit, env, &workspaces, &boards, Arc::new(for_sharing))?;
         let areas = [
             channels.routes(),
             workspaces.routes(),

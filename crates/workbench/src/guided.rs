@@ -24,7 +24,7 @@ use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Answer, Caller, Deleting, Kit, Own, Refusal, Routes, Sent, Time, Who, moment, secrets};
 use tilee_rules::said::{Said, Sentence};
 use tilee_rules::text::one_line;
-use tilee_workspaces::{Asked, Left, Need, Trigger, When, Why, Workspaces};
+use tilee_workspaces::{Left, Need, Outcome, Trigger, When, Why, Workspaces};
 use tokio::sync::oneshot;
 use tokio::time::sleep;
 
@@ -259,7 +259,9 @@ impl<G: Guide> Guided<G> {
                 Ok(asked) => {
                     this.kit.log.info(G::CALLED, &[("id", &its), ("account", &format_args!("@{account}")), (G::OF, &of), ("how", &"started")]);
                     let _ = says.send(Ok(()));
-                    this.sees_to(&account, &its, asked).await;
+                    let (hears, whose, id) = (Arc::clone(&this), Arc::clone(&account), its.clone());
+                    asked.then(async move |outcome| hears.hears_whether_it_began(&whose, &id, outcome));
+                    this.ends_in_time(&account, &its).await;
                 }
                 Err(refusal) => {
                     this.table().going.retain(|_, going| going.id != its);
@@ -283,20 +285,18 @@ impl<G: Guide> Guided<G> {
         needs.collect()
     }
 
-    async fn sees_to(&self, account: &Arc<str>, id: &str, asked: Asked) {
+    /// Ends it if nobody did for so long.
+    async fn ends_in_time(&self, account: &Arc<str>, id: &str) {
         let (limit, grace) = (self.kit.tuning.wait(G::NAME, LIMIT), self.kit.tuning.wait(&format!("{}-grace", G::NAME), GRACE));
-        tokio::join!(self.hears_whether_it_began(account, id, asked), async {
-            sleep(limit + grace).await;
-            let minutes = (limit.as_secs() + 30) / 60;
-            if self.stops(&mut self.table(), account, id, Stopped::TooLong(minutes.max(1)), "timed out") {
-                self.runner_stops(account, id).await;
-            }
-        });
+        sleep(limit + grace).await;
+        let minutes = (limit.as_secs() + 30) / 60;
+        if self.stops(&mut self.table(), account, id, Stopped::TooLong(minutes.max(1)), "timed out") {
+            self.runner_stops(account, id).await;
+        }
     }
 
     /// The runner says at once whether it began. That it said nothing means nothing once a step came.
-    async fn hears_whether_it_began(&self, account: &Arc<str>, id: &str, asked: Asked) {
-        let outcome = asked.outcome().await;
+    fn hears_whether_it_began(&self, account: &Arc<str>, id: &str, outcome: Outcome) {
         let mut table = self.table();
         let went_on = table.get(account, id, self.kit.clock.now()).is_ok_and(|going| going.step.is_some());
         if outcome.ok || outcome.timed_out && went_on {

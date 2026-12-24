@@ -15,7 +15,7 @@ fn claude() -> Value {
 
 /// Anna's workspace keeps things from its agents and is there; Claude is signed in.
 async fn world() -> (Hub, Page) {
-    world_with(&[("trigger", 400)]).await
+    world_with(&[]).await
 }
 
 async fn world_with(waits: &[(&str, u64)]) -> (Hub, Page) {
@@ -197,17 +197,14 @@ async fn one_that_finds_nothing_says_why_until_the_next() {
         assert_eq!(reports(&hub, &check, found("confirmed")).await, (409, json!("check_ended")));
     }
     // The runner says nothing, or takes it and never reports.
-    let mut page = hub.page_of("agents");
-    begins(&hub, &mut runner).await;
-    page.hears().await;
-    page.hears().await;
-    assert_eq!(separation(&hub).await["problemSaid"], json!({ "code": "checks.no_answer" }));
-    let (hub, mut runner) = world_with(&[("trigger", 400), ("check", 30)]).await;
-    let mut page = hub.page_of("agents");
-    begins(&hub, &mut runner).await;
-    page.hears().await;
-    page.hears().await;
-    assert_eq!(separation(&hub).await["problemSaid"], json!({ "code": "checks.timeout", "values": { "n": 1 } }));
+    for (what, said) in [("trigger", json!({ "code": "checks.no_answer" })), ("check", json!({ "code": "checks.timeout", "values": { "n": 1 } }))] {
+        let (hub, mut runner) = world_with(&[(what, 30)]).await;
+        let mut page = hub.page_of("agents");
+        begins(&hub, &mut runner).await;
+        page.hears().await;
+        page.hears().await;
+        assert_eq!(separation(&hub).await["problemSaid"], said);
+    }
 }
 
 #[tokio::test]

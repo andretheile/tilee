@@ -1,6 +1,7 @@
 //! A small hub: two people with a board each, and what they are asked.
 
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
@@ -19,6 +20,7 @@ use tilee_mail::Post;
 use tilee_net::{Net, Parts};
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
+use tokio::time::timeout;
 use tower_service::Service as _;
 
 const PAGE: &str = "https://tilee.example";
@@ -27,6 +29,7 @@ pub const NOON: &str = "2026-12-24T12:00:00.000Z";
 pub struct Hub {
     pub kit: Arc<Kit>,
     pub clock: Clock,
+    pub day: Day,
     log: Arc<Mutex<Vec<String>>>,
     router: Router,
     _data: TempDir,
@@ -37,12 +40,39 @@ impl Hub {
     /// on their board; Anna shares `todo` with Ben to change and `plan` to look at, and Ben has both on his. Anna's
     /// connector runs her `plan`.
     pub async fn new() -> Self {
-        let hub = Self::with(&[("MODE", "server"), ("DATA_LIMIT_MB", "1")]);
+        Self::with_people(|_, _| tokens().and(runs())).await
+    }
+
+    /// The same with Anna's workspace, which is there and whose Claude is signed in: what it is told to do.
+    pub async fn with_workspace() -> (Self, Workspace) {
+        let hub = Self::with_people(|chat, workspaces| tokens().and(chat.routes()).and(workspaces.routes())).await;
+        hub.does(
+            "bw_anna",
+            "PUT",
+            "/api/workspace/agents",
+            json!({ "agents": { "claude": { "installed": true, "signedIn": true, "internetLevels": ["off", "search", "sites", "open"], "separationRev": 1, "models": [] } } }),
+        )
+        .await;
+        hub.does("anna", "PUT", "/api/agents/active", json!({ "agent": "claude" })).await;
+        let workspace = hub.workspace_comes().await;
+        (hub, workspace)
+    }
+
+    pub async fn workspace_comes(&self) -> Workspace {
+        let workspace = Workspace(self.answers("bw_anna", "GET", "/api/workspace/triggers", Body::empty()).await);
+        self.settles().await;
+        workspace
+    }
+
+    async fn with_people(acts: impl FnOnce(&Chat, &Workspaces) -> Routes) -> Self {
+        let hub = Self::on(&[("MODE", "server"), ("DATA_LIMIT_MB", "1")], acts);
         let sessions = ["anna", "ben"].map(|who| format!("('{}', '{who}', '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z')", secrets::hash(who))).join(",");
+        let workspaces = ["anna", "ben"].map(|who| format!("('{who}', '{}', '2026-01-01T00:00:00.000Z', 0)", secrets::hash(&format!("bw_{who}")))).join(",");
         hub.sql(&format!(
             "INSERT INTO users (id, handle, name, password, created_at) VALUES
                ('anna', 'anna', 'Anna', '', '2026-01-01T00:00:00.000Z'), ('ben', 'ben', 'Ben', '', '2026-01-01T00:00:00.000Z');
              INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES {sessions};
+             INSERT INTO workspace_tokens (user_id, hash, created_at, own) VALUES {workspaces};
              INSERT INTO person_shares (owner_id, widget, person_id, access, shared_at) VALUES
                ('anna', 'todo', 'ben', 'edit', '2026-01-01T00:00:00.000Z'), ('anna', 'plan', 'ben', 'view', '2026-01-01T00:00:00.000Z');
              INSERT INTO connectors (id, user_id, name, hash, created_at) VALUES ('c', 'anna', 'home', 't', '2026-01-01T00:00:00.000Z');
@@ -57,6 +87,10 @@ impl Hub {
     }
 
     pub fn with(env: &[(&str, &str)]) -> Self {
+        Self::on(env, |_, _| tokens())
+    }
+
+    fn on(env: &[(&str, &str)], acts: impl FnOnce(&Chat, &Workspaces) -> Routes) -> Self {
         let data = tempfile::tempdir().unwrap();
         let mut env: std::collections::HashMap<&str, &str> = env.iter().copied().collect();
         env.extend([("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE)]);
@@ -75,9 +109,10 @@ impl Hub {
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let workbench = Arc::new(Workbench::new(&kit, &env, &channels, &workspaces, &boards).unwrap());
-        let day = Day::new(&kit, &channels, &boards, &Chat::new(&kit, &workspaces, &boards, &channels, &workbench));
-        let router = boards.routes().and(channels.routes()).and(day.routes()).and(tokens()).serve(&kit);
-        Self { kit, clock, log, router, _data: data }
+        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
+        let day = Day::new(&kit, &channels, &boards, &workspaces, &chat);
+        let router = boards.routes().and(channels.routes()).and(day.routes()).and(acts(&chat, &workspaces)).serve(&kit);
+        Self { kit, clock, day, log, router, _data: data }
     }
 
     /// Everyone's sessions and shares may be changed behind the hub's back.
@@ -162,17 +197,39 @@ impl Hub {
         self.clock.move_by(minutes * 60_000);
     }
 
-    /// So much time passes, and the hub looks whose rules are due.
+    /// So much time passes, and the hub looks which routines are due, and whose rules.
     pub async fn passes_with_a_look(&self, minutes: i64) {
         self.passes(minutes);
-        assert!(self.kit.work.round("fits").await);
+        for what in ["routines", "fits"] {
+            assert!(self.kit.work.round(what).await);
+        }
         self.settles().await;
     }
 
     /// All that anybody was told of is done.
-    async fn settles(&self) {
+    pub async fn settles(&self) {
         self.kit.look_at_all(|_| Ok(())).await.unwrap();
         self.kit.work.settled().await;
+    }
+
+    /// Somebody makes a routine; its path.
+    pub async fn has(&self, who: &str, routine: Value) -> String {
+        let (status, made) = self.asks(who, "POST", "/api/routines", routine).await;
+        assert_eq!(status, 201, "{made}");
+        format!("/api/routines/{}", made["id"].as_str().unwrap())
+    }
+
+    /// Anna's routines, by their titles.
+    pub async fn routine(&self, title: &str) -> Value {
+        let all = self.does("anna", "GET", "/api/routines", Value::Null).await;
+        all["routines"].as_array().unwrap().iter().find(|routine| routine["title"] == title).unwrap().clone()
+    }
+
+    /// A run of Anna's ends well.
+    pub async fn ends(&self, run: &Value) {
+        let path = format!("/api/workspace/runs/{}/events", run["run"].as_str().unwrap());
+        self.does("bw_anna", "POST", &path, json!({ "events": [{ "type": "end", "ok": true, "text": "Done." }] })).await;
+        self.settles().await;
     }
 }
 
@@ -180,7 +237,8 @@ impl Hub {
 impl Drop for Hub {
     fn drop(&mut self) {
         if !std::thread::panicking() {
-            assert_eq!(*self.log.lock().unwrap(), Vec::<String>::new());
+            let log = self.log.lock().unwrap();
+            assert_eq!(log.iter().filter(|line| !line.contains(" info ")).collect::<Vec<_>>(), Vec::<&String>::new());
         }
     }
 }
@@ -197,21 +255,54 @@ pub async fn hears(hub: &Hub, who: &str, stream: &mut Response, what: &str) -> u
     heard.matches(&format!("event: {what}\n")).count()
 }
 
-/// What acts for Anna besides herself; and the workspace of whoever is named, `bw_ben`.
+/// A routine for each day, at this time.
+pub fn daily(title: &str, time: &str) -> Value {
+    json!({ "title": title, "prompt": format!("Do {title}."), "schedule": { "kind": "daily", "times": [time] }, "quiet": false })
+}
+
+pub fn with(mut routine: Value, more: Value) -> Value {
+    routine.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    routine
+}
+
+/// What acts for Anna besides herself, and is let in by areas that are not here.
 fn tokens() -> Routes {
-    let for_account = |account: &str, by| Ok(Caller::new(account, by, |_| Ok(true)));
-    let of = move |by| for_account("anna", by);
-    let run = move |id: &'static str, kind| of(By::Run(Run { id: id.into(), kind }));
+    let of = move |by| Ok(Caller::new("anna", by, |_| Ok(true)));
     Routes::new()
-        .takes("bw_", move |Token { secret, .. }| async move { for_account(&secret["bw_".len()..], By::Workspace { token: "w".into() }) })
         .takes("bc_", move |_| async move { of(By::Connector { id: "c".into(), name: "Home".into(), token: "t".into() }) })
-        .takes("br_", move |Token { secret, .. }| async move {
+        .takes("ba_", move |_| async move { of(By::App { scopes: Arc::new(["board:read".into(), "board:write".into()]) }) })
+}
+
+/// Runs of hers, and the workspace of whoever is named, `bw_ben`, in a hub where neither is there.
+fn runs() -> Routes {
+    let for_account = |account: &str, by| Ok(Caller::new(account, by, |_| Ok(true)));
+    let run = move |id: &'static str, kind| for_account("anna", By::Run(Run { id: id.into(), kind }));
+    Routes::new().takes("bw_", move |Token { secret, .. }| async move { for_account(&secret["bw_".len()..], By::Workspace { token: "w".into() }) }).takes(
+        "br_",
+        move |Token { secret, .. }| async move {
             match secret.as_str() {
                 "br_chat" => run("r1", RunKind::Assistant),
                 "br_routine" => run("r2", RunKind::Routine("water".into())),
                 "br_builder" => run("r3", RunKind::Builder),
                 _ => Err(Refusal::unknown("invalid_token", "no")),
             }
-        })
-        .takes("ba_", move |_| async move { of(By::App { scopes: Arc::new(["board:read".into(), "board:write".into()]) }) })
+        },
+    )
+}
+
+/// A workspace that is there, for as long as this is kept.
+pub struct Workspace(Response);
+
+impl Workspace {
+    /// The next run that it is told to do.
+    pub async fn run(&mut self) -> Value {
+        loop {
+            let frame = timeout(Duration::from_secs(5), self.0.body_mut().frame()).await.expect("it is told of a run").unwrap().unwrap();
+            let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
+            let told = text.strip_prefix("event: trigger\ndata: ").map(|data| serde_json::from_str::<Value>(data).unwrap());
+            if let Some(run) = told.filter(|told| told["type"] == "agent-run") {
+                return run;
+            }
+        }
+    }
 }

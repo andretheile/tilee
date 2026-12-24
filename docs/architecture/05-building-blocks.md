@@ -149,10 +149,12 @@ A tool asks the board's own routes, inside the program. So whatever holds there 
 
 | Offers | Hides |
 |---|---|
-| `routes`: Today for the page, an assistant's run, a workspace's scripts and an app; and the rules of what must fit | What is over by the person's own clock, what of several lines is one, and that nobody reads a line of a tile that they see no longer. Which lines go to a phone, when, that each goes once, and how many go in a day |
+| `routes`: Today for the page, an assistant's run, a workspace's scripts and an app; routines; and the rules of what must fit | What is over by the person's own clock, what of several lines is one, and that nobody reads a line of a tile that they see no longer. Which lines go to a phone, when, that each goes once, and how many go in a day. When a routine is due and whose turn it is, why one is skipped, and how often a tile may ask for its own |
 | `zone_changed`: a person's days begin at another time | What goes by their days |
 
 A rule of what must fit ("Every match has four cars") is data that an assistant writes once and the hub checks alone, with neither an agent nor the person's workspace. It is looked at a few seconds after something that it reads was changed, and when a day begins. Which tiles whose rules read is in memory, by tile, so a write to a tile that no rule reads costs one look into a table. The rules read each tile with the right that their person has at that moment. When one can no longer be checked, the person is told, as its silence would read as if all fitted.
+
+A routine is something that the person has their assistant do by itself, at its times or when its tile asks for it. What one does and may do is the person's to say: what an agent makes or changes of it waits for their yes, and anybody may take something away. One run of a routine goes at a time. One that comes due meanwhile waits for its turn, and the chat then has its run as it has any other. The day says to the workspaces when the next one is due, so that one that sleeps is awake by then.
 
 ### Workspaces
 
@@ -162,7 +164,7 @@ A rule of what must fit ("Every match has four cars") is data that an assistant 
 |---|---|
 | `ask`: has a workspace do something, and hears how it went; `ask_for`: a question with an answer of its own form | Which connection it is, that a runner connects anew in the middle of it, how long an answer may take, and what a runner may say |
 | `Trigger`: what is asked, of a kind that the asking area knows | That nothing a trigger carries is kept |
-| `is_there`, `can`, `status` | What is remembered of a workspace, and since when |
+| `is_there`, `can`, `status`; `takes_what_waits`: whether what waits for a workspace is done some time | What is remembered of a workspace, and since when |
 | `keeps_awake`: an area says what an account needs its workspace for, now or soon | Whether a workspace sleeps, and when it is stopped or started for that. No area is asked by its name |
 | `Trigger::wakes`, `wake`, `page`: something needs a workspace that may sleep | That it wakes, who else waits for it, a stop that is taken back, another one that makes room for it on a full machine, and who hears that it did not wake |
 | `Arrived`, `Left`: news that a workspace came or went | That these come in their order, whatever two connections do at the same moment |
@@ -172,6 +174,7 @@ A rule of what must fit ("Every match has four cars") is data that an assistant 
 | `MovedToHub`, `RequestEnded`: news that an account has no workspace any more, or gets none after all | Which of the many ways it came to that |
 | `leave`, `left`: removes the workspace of an account that is being deleted, and says in how many days nothing is left of it | What is still done to it, which machine has it, how long that keeps the files, and that an administrator is asked where no machine does it |
 | `removals`, `removed_by_hand`, `RemovalsChanged`: what waits for an administrator, who says when it is done | That nobody can say so while a machine still lists it, and that a machine may have done it after all |
+| `notices`: what there is to say of workspaces in the list behind the bell | That one that sleeps is no trouble, and which try to make one still counts |
 | `believed_since`, `Trusted`: whether a workspace is believed when it says that it runs with separate users | Who says so, and that this begins anew with each token |
 | `listen`: lets the provisioners of the server's machines in | The socket, what a provisioner may say, and which of an operator's commands a machine's scripts may use |
 | `commands`: what an operator does about workspaces on the server itself | That the running hub is another process, and notices it |
@@ -209,7 +212,9 @@ A playbook is what the builder wrote for the assistant about a tile. One that is
 
 A check finds out whether an agent can get at the login of its own program. The workspace tries it with two short runs, one like the builder's and one like the assistant's, and reports what came of them. Whether the assistant's got out to the internet the hub sees for itself, by an address that only this check knows. What was found counts for as long as the agent is run in the same way.
 
-What happens to a person's workspace, their connectors and their board stands in the conversation with their assistant, although nobody asked. Behind their bell the chat has the sign-ins that ended or will within three days, and the playbooks that went off because their idea is gone.
+What happens to a person's workspace, their connectors and their board stands in the conversation with their assistant, although nobody asked. Behind their bell the chat has the sign-ins that ended or will within three days, new contents of tiles that wait for their yes, and the playbooks that went off because their idea is gone.
+
+What a run changed in tiles, and what it proposed for them, stands under its answer. The boards tell both as news on the thread of the change, and there the chat asks at once for its own change of the run. So it is kept before anything that the run does next, and an answer never lacks what came just before it. Whether a change can still be undone is asked when a page reads the answer, and is kept nowhere.
 
 | Offers | Hides |
 |---|---|
@@ -355,7 +360,16 @@ flowchart LR
     Script -->|"bin/board"| Runner
 ```
 
-**Runner. Not built yet.** `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in that agent's adapter alone. It has the workspace's token and passes it to nobody.
+**Runner. Begun:** its way to the hub, the repository and the secrets are there; the board, agents, scripts and jobs come next. `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in that agent's adapter alone. It has the workspace's token and passes it to nobody.
+
+| Part of the runner | What it is for | What it hides |
+|---|---|---|
+| **hub** | Asking the hub for something, and the line on which the hub asks | The token, a hub that is away or busy, a line that ended without a word |
+| **triggers** | What the hub asks for. Each part of the runner says which kinds it answers | That each is done once, however often it arrives, and that the answer gets there |
+| **reports** | What the hub keeps a copy of. A part of the runner says that its own has changed | When it goes up and in which order, what the hub has already, what is sent again |
+| **repo** | The repository: what is in it, commits, the agents' tools, a board that comes from the hub | That everything there is done as the user whose it is, and that nothing in it can have git start a program |
+| **secrets** | The keys and tokens of tiles' scripts | How the page seals a value, and where it is kept |
+| **users** | Starting a program as another user | The services |
 
 **Workspace. Begun:** the start program, the services, the agents' shell, the preparation of the volumes, the database's supervisor and the helpers are there, for the image to use once the runner does. `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; the supervisor, which makes the database at its first need and holds every session to its limits; and the helpers that act as one user each: for the files of the repository and of the file space, a project's programs, its repository and its packages, a tile's reader of a file, and the person's mailbox. What a stranger wrote is taken apart by them, never by the runner. Before a container is made, the same program prepares its volumes in a container of its own. Its library is the way to a service, which the runner uses. No `unsafe` in it, and no program that is root once the container has started.
 
@@ -424,7 +438,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | hub | **Begun** | `hub/src/` |
 | provisioner | **There**, and in use | |
 | workspace | **Begun** | `runner/exec/` |
-| runner | **Not built yet** | `runner/src/` |
+| runner | **Begun** | `runner/src/` |
 | Page, tile SDK, embedding service | **There**, and stay as they are | |
 
 The new hub grows beside the old one and takes its place in one step ([decision 3](09-decisions.md#3-a-new-hub-beside-the-old-one-and-one-change-over)). With the old hub go `hub/`, `crates/front`, which answers on its ports, and `crates/node`, through which it loads what is written in Rust. Until then the old hub never opens a database by Node's own SQLite: two copies of SQLite in one process undo each other's file locks.

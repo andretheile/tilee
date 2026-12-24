@@ -246,19 +246,22 @@ impl Kit {
         self.store.due_now::<R>()
     }
 
-    /// The records of this kind that are due by then, of every account.
+    /// Those that are due by `until`, which may be later than now.
     pub fn due_by<R: Record>(&self, until: Time) -> Pending<Vec<DueRecord>> {
         self.store.due_by::<R>(until)
+    }
+
+    /// Goes over the files of all accounts and deletes what was kept there for long enough, such as earlier contents of
+    /// tiles. The answer is who has copies of notes there, for others to see.
+    pub async fn sweep_files(&self) -> Answer<Vec<String>> {
+        let now = self.clock.now();
+        let swept = Pending::<_, Refusal>::of(|done| self.store.sweep(now, move |swept| done(swept.map_err(Refusal::from))));
+        Ok(swept.await?.showing)
     }
 
     /// The runs of agents that wait or go now, of every account that has any.
     pub fn runs_underway(&self) -> Pending<Vec<AccountRuns>> {
         self.store.underway_now()
-    }
-
-    /// Those that are due ever, of every account.
-    pub fn ever_due<R: Record>(&self) -> Pending<Vec<DueRecord>> {
-        self.store.ever_due::<R>()
     }
 
     /// Ends the live connections whose session or token holds no longer: of this account or person, or all.

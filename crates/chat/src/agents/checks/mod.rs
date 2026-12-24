@@ -24,7 +24,7 @@ use tilee_rules::agents::{Agent, RunToken};
 use tilee_rules::internet::Level;
 use tilee_rules::said::{Said, Sentence};
 use tilee_rules::say;
-use tilee_workspaces::{Asked, Trigger, Why};
+use tilee_workspaces::{Outcome, Trigger, Why};
 use tokio::time::sleep;
 
 use super::held_back;
@@ -249,7 +249,7 @@ impl Chat {
         self.kit.live.tell(&Topic::Account(Arc::clone(account)), &Event::changed("agents"));
 
         let (chat, of, its) = (self.clone(), Arc::clone(account), id.clone());
-        self.kit.work.stay(async move { chat.hears_whether_check_began(&of, &its, asked).await });
+        asked.then(async move |outcome| chat.hears_whether_check_began(&of, &its, outcome));
         let (chat, of, its) = (self.clone(), Arc::clone(account), id.clone());
         let limit = self.kit.tuning.wait("check", LIMIT);
         self.kit.work.stay(async move {
@@ -305,8 +305,7 @@ impl Chat {
         Ok((id, trigger))
     }
 
-    async fn hears_whether_check_began(&self, account: &Arc<str>, id: &str, asked: Asked) {
-        let outcome = asked.outcome().await;
+    fn hears_whether_check_began(&self, account: &Arc<str>, id: &str, outcome: Outcome) {
         if outcome.ok {
             return;
         }

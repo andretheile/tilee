@@ -379,11 +379,7 @@ impl Chat {
         };
         let id = asked.id.clone();
         let (chat, of, tile) = (self.clone(), Arc::clone(account), tile.to_owned());
-        self.kit.work.stay(async move {
-            let outcome = asked.outcome().await;
-            let _going = chat.kit.work.going();
-            chat.is_switched(&of, tile, on, outcome.ok && !outcome.timed_out).await;
-        });
+        asked.then(async move |outcome| chat.is_switched(&of, tile, on, outcome.ok && !outcome.timed_out).await);
         Some(id)
     }
 

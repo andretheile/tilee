@@ -9,7 +9,8 @@ use axum::response::Json;
 use axum::routing::{get, post};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tilee_kit::{Account, Answer, By, Caller, Everyone, Refusal, Routes, Sent, Token, Who, secrets};
+use tilee_boards::{Data, Proposal, Proposer};
+use tilee_kit::{Account, Answer, By, Caller, Everyone, Refusal, Routes, Sent, Time, Token, Who, secrets};
 use tilee_rules::agents::RunToken;
 use tilee_rules::passed_files::ATTACHED_PER_MESSAGE;
 use tilee_rules::text::{code_points, trim};
@@ -41,6 +42,7 @@ pub(crate) fn of(chat: &Chat) -> Routes {
         .at("/api/chat/runs/{run}/cancel", Who::PERSON, post(cancel).with_state(chat.clone()))
         .at("/api/workspace/runs/{run}/events", Who::WORKSPACE, post(events).with_state(chat.clone()))
         .at("/api/workspace/runs/{run}/next", Who::WORKSPACE, post(next).with_state(chat.clone()))
+        .at("/api/workspace/runs/{run}/propose", Who::WORKSPACE, post(propose).with_state(chat.clone()))
         .at("/api/workspace/runs/{run}/suggestion", Who::WORKSPACE, post(suggestion).with_state(chat.clone()))
         .takes(RunToken::PREFIX, {
             let chat = chat.clone();
@@ -82,8 +84,8 @@ async fn read(State(chat): State<Chat>, caller: Caller, Query(Which { conversati
         "" => Conversation::default(),
         _ => conversation.try_into().map_err(|no: NoConversation| Refusal::invalid("invalid_conversation", no.to_string()))?,
     };
-    let kit = chat.kit.clone();
-    let look = kit.look(&caller.account, move |own| {
+    let shows = chat.clone();
+    let look = shows.kit.look(&caller.account, move |own| {
         chat.is_there(own, &conversation)?;
         let underway = Underway::of(own)?;
         let mut state = json!(underway.shown(&conversation));
@@ -94,9 +96,13 @@ async fn read(State(chat): State<Chat>, caller: Caller, Query(Which { conversati
             json!(run).as_object_mut().into_iter().zip(shown.as_object_mut()).for_each(|(run, so_far)| so_far.append(run));
             shown
         });
-        Ok(Json(state))
+        Ok(state)
     });
-    look.await
+    let mut state = look.await?;
+    if let Some(messages) = state["messages"].as_array_mut() {
+        shows.says_what_stands(&caller.account, messages).await?;
+    }
+    Ok(Json(state))
 }
 
 #[derive(Deserialize)]
@@ -297,6 +303,32 @@ async fn suggestion(State(chat): State<Chat>, caller: Caller, Path(run): Path<St
         Ok(Json(json!({ "ok": true })))
     });
     change.await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Proposes {
+    widget: String,
+    /// The version of the tile's contents that the new ones were made from; `null` for a tile without any.
+    #[serde(deserialize_with = "Option::deserialize")]
+    base: Option<Time>,
+    from: String,
+    data: Value,
+}
+
+/// New contents for a tile, for the person to take over.
+async fn propose(State(chat): State<Chat>, caller: Caller, Path(run): Path<String>, sent: Sent) -> Answer<(StatusCode, Json<Value>)> {
+    is_its_own(&caller, &run, "contents are proposed by the run of an assistant, with its run token")?;
+    let of = run.clone();
+    let found = chat.kit.look(&caller.account, move |own| Ok(Underway::of(own)?.take_going(&of))).await?;
+    let (kept, message) = found.ok_or_else(|| Refusal::missing("unknown_run", "there is no such run"))?;
+    chat.boards.count(&caller)?;
+    let Proposes { widget, base, from, data } = sent.json(Data::MOST + 16 * 1024).await?;
+    let tile = widget.as_str().try_into().map_err(|_| Refusal::invalid("invalid_widget_name", "widget is the name of a tile, or @owner/name"))?;
+    let by = Proposer { run: run.into(), routine: kept.run.routine.map(|routine| routine.id.into()), conversation: kept.run.conversation.to_string() };
+    let made = chat.boards.propose(&caller, by, Proposal { tile, base, from, data: Data::of(data)?, read: None }).await?;
+    let channel = message.and_then(|message| message.channel);
+    Ok((StatusCode::CREATED, Json(json!({ "id": made.id, "changes": made.changes, "replaced": made.replaced, "channel": channel }))))
 }
 
 /// A run says something of itself alone, and nobody else does.

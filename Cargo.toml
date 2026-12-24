@@ -61,6 +61,7 @@ tilee-tiles = { path = "crates/tiles" }
 tilee-views = { path = "crates/views" }
 tilee-web = { path = "crates/web" }
 tilee-workbench = { path = "crates/workbench" }
+tilee-workspace = { path = "crates/workspace" }
 tilee-workspaces = { path = "crates/workspaces" }
 tilee-zip = { path = "crates/zip" }
 tokio = "1"

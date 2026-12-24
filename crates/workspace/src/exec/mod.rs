@@ -26,6 +26,7 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::value::RawValue;
 
+pub use client::ask;
 pub(crate) use client::pipe;
 pub(crate) use end::EndUser;
 pub(crate) use fresh::remove_own;
@@ -35,7 +36,7 @@ pub(crate) use shell::{bridge, shell};
 
 use crate::ids::Ids;
 use crate::refusal::Result;
-use crate::wire::Bytes;
+pub use crate::wire::Bytes;
 
 /// Every service has its folder here.
 pub(crate) const DIR: &str = "/run/board";
@@ -47,7 +48,7 @@ const MAX_NUMBER: i32 = 1023;
 
 /// A program to start, with everything it gets.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub(crate) struct Program {
+pub struct Program {
     pub argv: Vec<Bytes>,
     #[serde(default)]
     pub env: BTreeMap<String, Bytes>,
@@ -89,7 +90,7 @@ impl<'de> Deserialize<'de> for Request {
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
-pub(crate) enum Answer {
+pub enum Answer {
     Started {
         pid: i32,
     },
@@ -122,7 +123,7 @@ pub(crate) enum Answer {
 /// A refusal that whoever asked can do something about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub(crate) enum Reason {
+pub enum Reason {
     /// The runner has not named the run's processes yet, or the asking one is not of them.
     NotInRun,
 }

@@ -11,6 +11,7 @@ use crate::conversation::Conversation;
 use crate::files::Preview;
 use crate::going::ANSWER;
 use crate::run::{RoutineRef, Run};
+use crate::tiles::{Changed, ProposedFor};
 
 /// How many of each stand under an answer at most: tiles, ideas, or what the person would likely say next.
 pub(crate) const UNDER: usize = 3;
@@ -106,6 +107,12 @@ pub(crate) struct Under {
     /// The tiles whose instructions for the assistant the builder changed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub playbooks: Vec<TileName>,
+    /// The tiles whose contents it changed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub contents: Vec<Changed>,
+    /// The new contents that it proposed, one for each tile.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub proposed: Vec<ProposedFor>,
     /// What the person would likely say next, each a message as it stands.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub next: Vec<String>,
@@ -210,7 +217,7 @@ impl Message {
     /// here, or that a page could not show safely.
     pub fn is_right(&self) -> Result<(), &'static str> {
         let Self { text, text_said, routine, app, channel, attachments, model, suggestions, suggestions_said, under, .. } = self;
-        let Under { suggestion, offers, prepared, changed_offered, playbooks, next } = under;
+        let Under { suggestion, offers, prepared, changed_offered, playbooks, contents: _, proposed: _, next } = under;
         let is_short = |text: &Option<String>| text.as_deref().is_none_or(|text| units(text) <= NAME);
         let is_said = |said: &Said| Said::from_outside(&json!(said)).is_some();
         let is_file = |file: &Attachment| {
