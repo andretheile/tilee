@@ -96,11 +96,11 @@ flowchart TB
 |---|---|
 | **apps** | The AI apps of other makers that a person let use their board: how one is let in, and the tools it then calls |
 | **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators. **There so far:** signing in by password or passkey, a new password with a code by mail or a link, a person's e-mail address |
-| **day** | Today, routines, and the rules of what must fit. **There so far:** Today with its entries, the assistant's note and the lines that tiles say, which a person finishes or puts off there |
+| **day** | Today, routines, and the rules of what must fit. **There so far:** Today with its entries, the assistant's note and the lines that tiles say, which a person finishes or puts off there, and the rules of what must fit |
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, and questions |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, and the program that checks a gallery's folder (`pnpm gallery:check`) |
-| **chat** | Agents, conversations, runs, their sign-ins and models, playbooks |
+| **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, chats about a tile, what a run is told, which agent answers and for how long it may, signing in to one, models and internet, and the hub's own commands in the chat |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** refreshing tiles, secrets and connectors, the queries of tiles, and jobs |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
 | **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine. **There so far:** whether one is there, what is asked of its runner and what comes back, and making one on the server's machines |
@@ -131,6 +131,17 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | `Assistant`: what the apps need of the chat, which answers for an app as for its person | Which app may read which answer, and how long a call is held |
 
 A tool asks the board's own routes, inside the program. So whatever holds there holds for an app, and an area says with each route whether apps may use it (`Who::READING_APP`, `Who::WRITING_APP`). What an app may do besides is never more than what goes on: while a run of an agent works for the person, their apps do only what that run may do, because an app may be the very one that the agent uses.
+
+### Day
+
+**Begun.** `crates/day` has what a person's day brings. All of it is on the board that a page gets, or at routes of its own, so that other areas ask it for next to nothing.
+
+| Offers | Hides |
+|---|---|
+| `routes`: Today for the page, an assistant's run, a workspace's scripts and an app; and the rules of what must fit | What is over by the person's own clock, what of several lines is one, and that nobody reads a line of a tile that they see no longer |
+| `zone_changed`: a person's days begin at another time | What goes by their days |
+
+A rule of what must fit ("Every match has four cars") is data that an assistant writes once and the hub checks alone, with neither an agent nor the person's workspace. It is looked at a few seconds after something that it reads was changed, and when a day begins. Which tiles whose rules read is in memory, by tile, so a write to a tile that no rule reads costs one look into a table. The rules read each tile with the right that their person has at that moment. When one can no longer be checked, the person is told, as its silence would read as if all fitted.
 
 ### Workspaces
 
@@ -172,6 +183,22 @@ The commands `sleep`, `wake` and `busy` need what only the running hub knows. Th
 | `TileChat`, `tile_chat_removed`, `address_of_topic`: a chat about a tile, and its topic in Telegram | When a topic is made, renamed or made anew, and what becomes of it when an archive replaces the chats (`archive`) |
 | `Remark`: news that there is something to read on the board, such as why a message did not arrive | |
 | The routes of Settings, Notifications, and of the bell | Whose browser a device was before, how a code pairs a chat, and what strangers are told |
+
+### Chat
+
+**Begun.** `crates/chat` has an account's agents do what a person writes or a routine wants, and keeps what comes of it. An account has one run of the assistant and one of the builder at a time; what comes meanwhile waits. Everything that a run is stands in the account's own database, so a hub that starts anew goes on with the runs that went. A sign-in is the one thing known in memory alone: it lives for minutes, and the code that a person hands back is encrypted for their workspace and kept nowhere.
+
+An agent remembers its conversation, and nothing that happened beside it. So a run is told with its prompt what routines wrote there since its agent last answered, what other people decided meanwhile, and, once in an agent session, which tile the conversation is about; a routine is told what was said to its last report. All of that is looked up when the run goes, not when it is asked for.
+
+| Offers | Hides |
+|---|---|
+| `start`: has the assistant do a routine, or says why no agent can now | Whose turn it is, which agent and with which model and how much internet, in which chat it answers, a run's token, a workspace that is away |
+| `takes`: what a person says to their assistant from elsewhere than their page, such as through an app | That it is taken once, that a workspace sleeps, what is a command of the hub's own |
+| `underway`, `at_work`, `stop`, `withdraw`: what waits and goes, and its end | That a workspace may not answer, and that a run of which nothing is heard is given up |
+| `stands`, `report`, `writers`, `is_for_the_board`: what is known of a run by its id | How runs, messages and answers are kept |
+| `notice`, `notice_of`: a line of the hub's own in a conversation | |
+| `asks_routines`, `asks_settled`: where a later area says how a routine stands, and what came of questions to others | What an agent was told already, how much of it there is room for, and that nobody hears what another tile's routine wrote |
+| `Ended`: news that a run is over, with its answer or why there is none | What its agent said on the way, and what is told a person of a run that was not started as they chose |
 
 ### Kit
 

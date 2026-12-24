@@ -225,6 +225,12 @@ impl Workspaces {
         }
     }
 
+    /// Whether the account's workspace is on its way: it wakes, or falls asleep first.
+    #[must_use]
+    pub fn is_waking(&self, account: &str) -> bool {
+        self.machines.as_ref().is_some_and(|machines| machines.sleep.is_waking(account))
+    }
+
     /// Whether the account's workspace sleeps at times. What it finds out for a tile is then worth keeping for when it does.
     #[must_use]
     pub fn may_sleep(&self, account: &str) -> bool {
@@ -280,7 +286,7 @@ impl Workspaces {
     }
 
     /// Tells the workspace something, and waits for nothing. `false` when it is not there.
-    pub fn tell(&self, account: &str, trigger: &Trigger) -> bool {
+    pub fn tell(&self, account: &str, trigger: Trigger) -> bool {
         self.lines.tell(account, trigger)
     }
 

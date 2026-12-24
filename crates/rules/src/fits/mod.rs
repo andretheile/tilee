@@ -58,6 +58,8 @@ use crate::Language;
 use crate::checked::words;
 use crate::clock::Zone;
 
+pub use said::listed;
+
 /// What must fit, in its one form: what is read from the JSON of somebody else ([`TryFrom`], whose error is a sentence
 /// for the agent that wrote it) is written back in this form.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

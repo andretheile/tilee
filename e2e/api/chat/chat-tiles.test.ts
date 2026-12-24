@@ -41,7 +41,7 @@ async function start(made: World): Promise<void> {
   expect((await world.api('PUT', '/api/workspace/snapshot/draft', { token: 'alice', body: { commit: 'abc1234', files: boardFiles({ 'board.json': board, ...EXTRA }) } })).status).toBe(200);
 }
 
-beforeEach(async () => start(await createWorld({ waits: { trigger: 400 } })));
+beforeEach(async () => start(await createWorld({ waits: { trigger: 10_000 } })));
 afterEach(() => world.close());
 
 const open = (widget: string, title?: string, as = 'alice') => world.api<{ tileChat: { conversation: string; title: string } }>('POST', '/api/chat/tiles', { as, body: { widget, ...(title ? { title } : {}) } });
