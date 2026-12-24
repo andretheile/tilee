@@ -12,7 +12,7 @@ import { createWorld, type World } from '../../hub/test/world.ts';
 import { plainSpawn } from '../src/exec.ts';
 import { HubError } from '../src/hub.ts';
 import { ProjectManager, type ApplyTrigger, type ProjectRecord } from '../src/projects.ts';
-import { PROJECT_REQUEST_MAX_BYTES, cleanCardText, fitProjectRequest, hiddenCharacterIn, projectRequestBytes, projectRequestProblem, type RepositoryRequestBody } from '@tilee/rules/project-request';
+import { PROJECT_REQUEST_MAX_BYTES, fitProjectRequest, hiddenCharacterIn, projectRequestBytes, projectRequestProblem, type RepositoryRequestBody } from '@tilee/rules/project-request';
 import { bareRepo, makeWheel, standInHost, type StandInHost } from './project-host.ts';
 import { RUNNER_DIR, cleanupTmp, memoryLogger, tmpDir, write } from './helpers.ts';
 
@@ -52,7 +52,6 @@ describe('the request, one description on both sides', () => {
     }
     for (const c of [0x061c, 0x009b, 0x2028, 0x2029, 0xe0041, 0x202e]) expect(hiddenCharacterIn(String.fromCodePoint(c), true), c.toString(16)).toBe(true);
     expect(hiddenCharacterIn('a\tb\nc', true)).toBe(false);
-    expect(cleanCardText('x\u061cy\u{E0041}\n')).toBe('x<U+061C>y<U+E0041>\n');
   });
 
   it('the description counts as the helper does, and a request is cut to the hub\'s 256 KB where the card says so', () => {

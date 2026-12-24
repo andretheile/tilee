@@ -8,7 +8,7 @@ use napi_derive::napi;
 use serde_json::Value;
 use tilee_events as events;
 
-use crate::call::{Call, call, failed, from_js, now};
+use crate::work::{Told, failed, from_js, now, told};
 
 #[napi]
 pub struct Events(Arc<events::Events>);
@@ -35,15 +35,15 @@ impl Events {
     }
 
     #[napi]
-    pub fn keep(&self, all: bool) -> AsyncTask<Call> {
+    pub fn keep(&self, all: bool) -> AsyncTask<Told> {
         let events = Arc::clone(&self.0);
-        call(move || events.keep(all))
+        told(move || events.keep(all))
     }
 
     #[napi]
-    pub fn after(&self, last: Option<String>) -> Result<AsyncTask<Call>> {
+    pub fn after(&self, last: Option<String>) -> Result<AsyncTask<Told>> {
         let last = last.map(|last| last.parse()).transpose().map_err(failed)?;
         let events = Arc::clone(&self.0);
-        Ok(call(move || events.after(last)))
+        Ok(told(move || events.after(last)))
     }
 }

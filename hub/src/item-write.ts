@@ -31,7 +31,7 @@ export interface ItemTile {
 }
 
 /** Why a person may not change a tile: signed out or suspended, no longer shared with them (or gone), shared only to look at. */
-export type NoRight = 'ended' | 'not_shared' | 'read_only';
+type NoRight = 'ended' | 'not_shared' | 'read_only';
 
 /**
  * Why nothing was written: no right to; the item is `gone` or of another form; the change was `made`
@@ -44,7 +44,7 @@ export type NotChanged = NoRight | 'gone' | 'made' | 'changed' | 'full' | 'too_l
 const TRIES = 8;
 
 /** The person's right to change the tile as it is now: null while they have it. For a shared one the owner's published snapshot must be held. */
-export function noRight(ctx: HubContext, person: string, { owner, widget }: ItemTile): NoRight | null {
+function noRight(ctx: HubContext, person: string, { owner, widget }: ItemTile): NoRight | null {
   if (!ctx.server) return person === owner ? null : 'not_shared';
   if (!ctx.server.accounts.servable(person)) return 'ended';
   if (person === owner) return null;

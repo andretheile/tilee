@@ -13,7 +13,7 @@ const NAME_MAX = 60;
 const NOT_IN_A_LINE = new RegExp(`(?:${CONTROL_OR_BIDI.source}|[\\s\\p{Cf}\\p{Cs}])+`, 'gu');
 
 /** A text as one line: without what draws nothing or turns the direction, each run of space one space. */
-export function askLine(text: string): string {
+function askLine(text: string): string {
   return text.normalize('NFC').replace(NOT_IN_A_LINE, ' ').trim();
 }
 

@@ -18,7 +18,7 @@ An entry of `pinned` is a tile or a folder: tiles that belong together, such as 
 - A tile in a folder has the folder's chat.
 - A folder is never shared, only tiles are, each with its own audience, and sharing is the user's, on the board page: the folder's "Share" there shares each of their own tiles in it with the same people in one go. A tile you put into a folder is not shared by that; the page asks the user when they put one in.
 - Only what is shown runs: while the user has a folder open, the rest of the board is not loaded. A widget must not count on running while it is not shown: keep its state in its data.
-- `bin/board check` reports what the hub would refuse or ignore in a folder, and explains the shape from before folders (a tile with `subTiles`); `bin/board widgets` names each tile's folder.
+- `bin/board check` reports what the hub would refuse or ignore in a folder; `bin/board widgets` names each tile's folder.
 
 # On a phone
 

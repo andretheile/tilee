@@ -315,7 +315,7 @@ const CONNECTOR_TOKEN_SCOPE =
   "a connector's token reads its trigger stream and answers it, reads the tiles it runs and their files, reports its secrets' names and its scripts' runs, reads and writes the data of the tiles it runs and says their lines in Today; nothing else";
 
 /** A run's kind for runTokenMay: its conversation, or `routine` for a routine's run. */
-export type RunKind = ChatMode | 'routine';
+type RunKind = ChatMode | 'routine';
 
 /** The kind of `run` for runTokenMay. */
 function runKind(run: RunInfo): RunKind {

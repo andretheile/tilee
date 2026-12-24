@@ -47,12 +47,12 @@ import { apiError, bodyMax, readBody, workspaceOffline } from './http.ts';
 import { RateLimiter } from './limiter.ts';
 import {
   folderByKey, hasPinnedWidget, WIDGET_NAME_PATTERN, WISH_MAX,
-  type AssistantWish, type AssistantWishesResponse, type MemoryTileResponse, type NotePageResponse, type NotePageShown, type NoteReader, type NoteReadersResponse, type NoteRun, type NotesListResponse, type NotesOutline, type ShownNotesResponse,
+  type AssistantWish, type AssistantWishesResponse, type MemoryTileResponse, type NotePageResponse, type NotePageShown, type NoteReader, type NoteReadersResponse, type NoteRun, type NotesListResponse, type ShownNotesResponse,
 } from './shared/types.ts';
 import { RunnerAnswers } from './runner-answers.ts';
 import type { DirectTrigger } from './triggers.ts';
 import { tileIn } from '@tilee/rules/note-tiles';
-import { CHECK_REASONS, FACT_ID, farIn, isNotePath, NOTE_LEFT, NOTE_LIMITS, NOTE_PATH_MAX, NOTE_REFUSALS, PAGE_ID, PAGE_KINDS, type PageEntries } from '@tilee/rules/note-pages';
+import { CHECK_REASONS, EMPTY_OUTLINE, FACT_ID, farIn, isNotePath, NOTE_LEFT, NOTE_LIMITS, NOTE_PATH_MAX, NOTE_REFUSALS, PAGE_ID, PAGE_KINDS, type PageEntries } from '@tilee/rules/note-pages';
 import { codePoints, CONTROL_OR_BIDI } from '@tilee/rules/text';
 
 const ANSWER_ID = /^[0-9a-f-]{36}$/;
@@ -102,11 +102,11 @@ const checksSchema = z.strictObject({
   noOffer: z.boolean(),
 });
 const outlineSchema = z.strictObject({
-  entries: z.array(z.strictObject({ ...entrySchema, facts: count, links: z.array(z.strictObject({ fact: line(40).nullable(), ...linkSchema })).max(100), tiles: z.array(z.strictObject({ tile: line(TILE_ADDRESS_MAX), facts: count })).max(100).optional() })).max(NOTE_LIMITS.files),
+  entries: z.array(z.strictObject({ ...entrySchema, facts: count, links: z.array(z.strictObject({ fact: line(40).nullable(), ...linkSchema })).max(100), tiles: z.array(z.strictObject({ tile: line(TILE_ADDRESS_MAX), facts: count })).max(100) })).max(NOTE_LIMITS.files),
   left: z.array(z.strictObject({ path: line(2000), why: z.enum(NOTE_LEFT) })).max(1000),
   more: count,
   sets: z.array(z.strictObject({ key: z.string().regex(WIDGET_NAME_PATTERN), files: count })).max(1000).nullable(),
-  check: checksSchema.optional(),
+  check: checksSchema,
 });
 const factSchema = z.strictObject({
   id: line(40).nullable(),
@@ -261,13 +261,13 @@ async function writers(server: ServerParts, user: string, marks: readonly string
   return Object.fromEntries([...found].filter((entry): entry is [string, NoteRun] => entry[1] !== null));
 }
 
-/** Why the runner said nothing: it is not connected, it is from before these questions, or it took too long. */
-type Unanswered = 'offline' | 'before' | 'timeout';
-const isUnanswered = (answer: unknown): answer is Unanswered => answer === 'offline' || answer === 'before' || answer === 'timeout';
+/** Why the runner said nothing: it is not connected, or it took too long. */
+type Unanswered = 'offline' | 'timeout';
+const isUnanswered = (answer: unknown): answer is Unanswered => answer === 'offline' || answer === 'timeout';
 
 /** Those entries of a set as the workspace has them now, where it is awake and says it; null for no proper answer. */
 async function entriesNow(server: ServerParts, owner: string, set: SetKey, entries: string[]): Promise<PageEntries[] | null> {
-  if (!server.triggers.knows(owner, 'notes-entries')) return null;
+  if (!server.triggers.isOnline(owner)) return null;
   const answer = entriesAnswer.safeParse(await server.notes.answers.ask(owner, (id) => server.triggers.push(owner, { type: 'notes-entries', id, set, entries }), WAIT_MS));
   return answer.success ? answer.data.pages : null;
 }
@@ -299,17 +299,15 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     return apiError(c, 429, 'too_many_requests', 'asked often just now; try again in a minute');
   };
 
-  /** Asks the runner of `owner`, whose workspace is woken for it; one from before these questions is not asked. */
+  /** Asks the runner of `owner`, whose workspace is woken for it. */
   const ask = async (owner: string, trigger: (id: string) => DirectTrigger): Promise<unknown | Unanswered> => {
     await server.sleep.awake(owner, 'notes');
     if (!workspaceStatus(server, owner).online) return 'offline';
-    if (!server.triggers.knows(owner, 'notes')) return 'before';
     return server.notes.answers.ask(owner, (id) => server.triggers.push(owner, trigger(id)), WAIT_MS);
   };
 
   const unanswered = (c: Context<Env>, answer: Unanswered) => {
     if (answer === 'offline') return workspaceOffline(c, 'your workspace is offline; start it to see what your assistant knows');
-    if (answer === 'before') return apiError(c, 409, 'runner_before_notes', 'your workspace runs a version from before its notes could be shown; it needs an update');
     return apiError(c, 504, 'no_answer', 'the workspace did not answer in time');
   };
 
@@ -345,12 +343,11 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await readBody(c, listBody);
     if (body instanceof Response) return body;
     const entry = { owner: c.get('user'), set: body.set };
-    const answer = await ask(entry.owner, (id) => ({ type: 'notes-list', id, set: body.set, check: true, tiles: true, theirs: [...server.sharing.editedByOthers(entry.owner)] }));
+    const answer = await ask(entry.owner, (id) => ({ type: 'notes-list', id, set: body.set, theirs: [...server.sharing.editedByOthers(entry.owner)] }));
     if (isUnanswered(answer)) return unanswered(c, answer);
     const outline = outlineAnswer.safeParse(answer);
     if (!outline.success) return refusal(c, entry, answer);
-    const nothing: NotesOutline = { entries: [], left: [], more: 0, sets: null };
-    if (!mayRead({ user: c.get('user') }, entry)) return c.json({ outline: nothing } satisfies NotesListResponse);
+    if (!mayRead({ user: c.get('user') }, entry)) return c.json({ outline: EMPTY_OUTLINE } satisfies NotesListResponse);
     const shown = await server.entryShares.entriesOf(entry.owner, entry.set);
     const pages = shown.length > 0 ? await entriesNow(server, entry.owner, entry.set, shown) : null;
     if (pages) await server.entryShares.check(entry.owner, entry.set, shown, pages);
@@ -378,7 +375,6 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (body instanceof Response) return body;
     const entry = { owner: c.get('user'), set: body.set };
     const { change } = body;
-    if ((change.do === 'ids' || change.do === 'link') && workspaceStatus(server, entry.owner).online && !server.triggers.knows(entry.owner, 'notes-entries')) return beforeShown(c);
     if (change.do === 'link') {
       // Only a page or a note that the person sees; every other one is answered alike.
       const far = farIn(change.to)!;
@@ -395,14 +391,11 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
       return refusal(c, entry, answer);
     }
     const { page, was = [], now = [] } = changed.data;
-    // Without the two (a workspace that went back to an older version) nothing is known to be there any more.
     if (shown.length > 0) await server.entryShares.follow(entry.owner, entry.set, shown, was, now);
     return c.json(await pageFor({ user: c.get('user') }, entry, page, page ? await readersOf(entry, page.path, now) : []));
   });
 
   // --- what others see of them ----------------------------------------------------------------------
-
-  const beforeShown = (c: Context<Env>) => apiError(c, 409, 'runner_before_shown', 'your workspace runs a version from before notes could be shown to others; it needs an update');
 
   app.get('/api/notes/shown', async (c) => {
     if (c.get('auth') !== 'session') return apiError(c, 403, 'token_not_allowed', 'only the person, on the page, sees whom they show notes to');
@@ -427,7 +420,6 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     // A page account is nobody here, as everywhere a person is named.
     if (!server.accounts.person(person.id)) return server.handleMisses.unknown(c, person.handle);
     await server.sleep.awake(owner, 'notes');
-    if (workspaceStatus(server, owner).online && !server.triggers.knows(owner, 'notes-entries')) return beforeShown(c);
     const answer = await ask(owner, (id) => ({ type: 'notes-entries', id, set, path }));
     if (isUnanswered(answer)) return unanswered(c, answer);
     const found = entriesAnswer.safeParse(answer);
@@ -471,7 +463,6 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     const user = c.get('user');
     await server.sleep.awake(user, 'notes');
     if (!workspaceStatus(server, user).online) return workspaceOffline(c, 'your workspace is offline; start it to put this tile on your board');
-    if (!server.triggers.knows(user, 'memory')) return apiError(c, 409, 'runner_before_memory', 'your workspace runs a version from before this tile; it needs an update');
     const { widgets } = await ctx.boards.load(user, 'draft');
     const there = Object.keys(widgets).find((name) => widgets[name]!.manifest.kind === 'memory');
     if (there !== undefined) return apiError(c, 409, 'memory_there', `your board has this tile already: "${there}"`);

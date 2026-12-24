@@ -4,7 +4,7 @@
 // changes its form leaves a notice and never a silence.
 
 import type { FakeRunner, Files, Trigger } from '../support/fake-runner.ts';
-import { apiCall, boardFiles, claudeReady, expect, pinned, test } from '../support/server.ts';
+import { apiCall, boardFiles, claudeReady, expect, test } from '../support/server.ts';
 import { noticeOf, openNotices, openSetting } from '../support/menu.ts';
 
 /** The day `days` from today, as a tile stores it. */

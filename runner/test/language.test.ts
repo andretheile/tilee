@@ -62,7 +62,7 @@ async function run(s: Setup, kind: 'builder' | 'assistant' | 'routine', prompt: 
     runToken: `br_${String(n).padStart(43, 'c')}`,
     ...(kind === 'routine' ? { routine: { id: `rt_${n}`, title: 'Morning', quiet: false } } : {}),
     // Every CLI can start a run at `open`.
-    ...(kind === 'builder' ? {} : { internet: 'open' }),
+    ...(kind === 'builder' ? {} : { internet: 'open', notes: BOARD_NOTES }),
     ...(language ? { language } : {}),
   };
   await until(async () => (await s.hub.sendTrigger('ann', trigger as never).outcome).ok, 10_000, `${id} taken`);

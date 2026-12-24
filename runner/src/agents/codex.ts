@@ -71,7 +71,7 @@
 // stand-in model, without account or network, are in runner/test/containers.test.ts.
 
 import { IMAGE_CODEX_HOME } from '../exec.ts';
-import { classifyText, failureFromExit, truncate, activityEvent, describeToolSaid, type Json, obj, str } from './common.ts';
+import { classifyText, failureFromExit, truncate, activityEvent, describeTool, type Json, obj, str } from './common.ts';
 import { detailOf, RUNNER_SAID, say, type Sentence } from '../said.ts';
 import type { Adapter, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunParser, ToolUse } from './types.ts';
 
@@ -166,12 +166,12 @@ class CodexParser implements RunParser {
     }
     this.record(kind, id, item);
     let label: Sentence | null = null;
-    if (item.type === 'command_execution') label = describeToolSaid('shell', { command: unwrapShell(str(item.command)) }, this.cwd);
+    if (item.type === 'command_execution') label = describeTool('shell', { command: unwrapShell(str(item.command)) }, this.cwd);
     else if (item.type === 'file_change') {
       const paths = (Array.isArray(item.changes) ? item.changes : []).map((c) => str(obj(c).path)).filter(Boolean);
-      label = paths.length === 1 ? describeToolSaid('edit', { file_path: paths[0] }, this.cwd) : paths.length > 1 ? say('activity.editing_n', { n: paths.length }) : say('activity.editing_files');
-    } else if (item.type === 'mcp_tool_call') label = describeToolSaid(`mcp__${str(item.server) || 'mcp'}__${str(item.tool) || 'tool'}`, {}, this.cwd);
-    else if (item.type === 'web_search') label = describeToolSaid('web_search', { query: str(item.query) }, this.cwd);
+      label = paths.length === 1 ? describeTool('edit', { file_path: paths[0] }, this.cwd) : paths.length > 1 ? say('activity.editing_n', { n: paths.length }) : say('activity.editing_files');
+    } else if (item.type === 'mcp_tool_call') label = describeTool(`mcp__${str(item.server) || 'mcp'}__${str(item.tool) || 'tool'}`, {}, this.cwd);
+    else if (item.type === 'web_search') label = describeTool('web_search', { query: str(item.query) }, this.cwd);
     else if (item.type === 'collab_tool_call') label = say('activity.delegating_helper');
     if (!label || kind === 'item.updated' || (id && this.announced.has(id))) return [];
     if (id) this.announced.add(id);

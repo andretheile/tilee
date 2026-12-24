@@ -7,12 +7,12 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { hasOwnPage, memoryManifest, tileReach } from '@tilee/rules/tile-kinds';
-import { boardCameToHub, bringBackBoards, seedHubBoard } from '../src/hub-board.ts';
+import { seedHubBoard } from '../src/hub-board.ts';
 import { judgeCopy } from '../src/library-check.ts';
 import { MODERN_VERSION } from '../src/mcp-api.ts';
 import { checkPublishedWidget } from '../src/publish-check.ts';
 import type { BoardResponse, MemoryTileResponse } from '../src/shared/types.ts';
-import { boardFiles, idFor, removeTempDirs, waitFor } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs } from './helpers.ts';
 import { accessFor, createMcpWorld } from './mcp-world.ts';
 import { BASE, REPORT, type World } from './world.ts';
 
@@ -210,7 +210,7 @@ describe('putting it on the board', () => {
   it('asks the workspace, once, and says in the event which tile it became', async () => {
     const page = await world.shell('alice');
     expect(code(await add())).toEqual([409, 'workspace_offline']);
-    const runner = await world.runner('alice', 'folders, notes, memory');
+    const runner = await world.runner('alice');
     await world.hub.context.store.write(idFor('alice'), 'memory', JSON.stringify({ text: 'kept from an old tile' }));
     const sent = await add();
     expect(sent.status, sent.text).toBe(202);
@@ -224,19 +224,15 @@ describe('putting it on the board', () => {
     expect(told.data).toMatchObject({ id: sent.body.trigger, ok: true, widget: 'memory-2' });
   });
 
-  it('is refused where there is one, on or off the grid, and where the workspace is older', async () => {
-    const old = await world.runner('alice', 'folders, notes');
-    expect(code(await add())).toEqual([409, 'runner_before_memory']);
-    old.close();
-    await waitFor(() => !server().triggers.isOnline(idFor('alice')));
-    const runner = await world.runner('alice', 'folders, notes, memory');
+  it('is refused where there is one, on or off the grid', async () => {
+    const runner = await world.runner('alice');
     await upload('alice', boardFiles({ 'widgets/what-i-know/widget.json': TILE }));
     expect(code(await add())).toEqual([409, 'memory_there']);
     expect(runner.events.filter((e) => e.event === 'trigger')).toEqual([]);
   });
 
   it('only the person asks for it: no workspace token, no app, no board without a workspace', async () => {
-    const runner = await world.runner('alice', 'folders, notes, memory');
+    const runner = await world.runner('alice');
     expect((await add({})).status).toBe(401);
     expect((await add({ token: 'alice' })).status).toBe(403);
     const app = accessFor(world, 'alice', ['board:read', 'board:write', 'board:assistant']).accessToken;

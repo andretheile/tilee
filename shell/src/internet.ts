@@ -5,9 +5,9 @@
 import { internetFit, isInternetLevel, type InternetLevel } from '@tilee/hub/shared';
 import { language, t } from './i18n/index.ts';
 
-// The levels of internet in the page's words. The hub's shared INTERNET_LEVEL_TEXT and
-// internetCannotText say what each level lets a run do and what an agent does with a level it
-// cannot give, in English; these say it in the page's language. Functions, so that each is read at
+// The levels of internet in the page's words. The hub's INTERNET_LEVEL_TEXT and
+// cannotSentence say what each level lets a run do and what an agent does with a level it cannot
+// give, in English; these say it in the page's language. Functions, so that each is read at
 // render.
 
 const LEVEL_NAMES: Record<InternetLevel, () => string> = {
@@ -85,7 +85,7 @@ function quotedLevels(levels: readonly InternetLevel[]): string {
   return t('{list} or {last}', { list: quoted.slice(0, -1).join(', '), last: quoted.at(-1)! });
 }
 
-/** internetCannotText, in the page's language: what an agent does with a level it cannot give. */
+/** What an agent does with a level it cannot give. */
 export function cannotText(agentLabel: string, level: InternetLevel, levels: readonly InternetLevel[] | null | undefined): string | null {
   const fit = internetFit(level, levels);
   if (!fit || fit.kind === 'gives') return null;

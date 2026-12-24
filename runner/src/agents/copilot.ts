@@ -100,7 +100,7 @@ import { detailOf, RUNNER_SAID, say, type RunnerCode } from '../said.ts';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { IMAGE_COPILOT_HOME, IMAGE_COPILOT_LOGIN } from '../exec.ts';
-import { classifyText, failureFromExit, reportedModel, truncate, activityEvent, describeToolSaid, type Json, obj, str, readLoginAnswer, type LoginAnswer } from './common.ts';
+import { classifyText, failureFromExit, reportedModel, truncate, activityEvent, describeTool, type Json, obj, str, readLoginAnswer, type LoginAnswer } from './common.ts';
 import type { Adapter, ErrorKind, LoginState, ParsedEvent, ParsedResult, ProcessEnd, RunCommand, RunParser, ToolUse } from './types.ts';
 
 const LABEL = 'GitHub Copilot CLI'; // said-ignore: a product's name
@@ -246,7 +246,7 @@ export class CopilotParser implements RunParser {
         const id = str(data.toolCallId);
         if (id && this.calls.size < 500) this.calls.set(id, { name, input, error: null });
         this.producedOutput = true;
-        return [activityEvent(describeToolSaid(name, input, this.cwd))];
+        return [activityEvent(describeTool(name, input, this.cwd))];
       }
       case 'tool.execution_complete': {
         const call = this.calls.get(str(data.toolCallId));

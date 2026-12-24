@@ -55,7 +55,6 @@ const theirs = (ref: string) => ({
 });
 
 type Size = { viewport?: { width: number; height: number }; touch?: boolean };
-const PHONE: Size = { viewport: { width: 390, height: 844 }, touch: true };
 
 /** Mira's rides, shared with Theo (who may change them) and Ivy (who may look). */
 async function team(world: World, prefix: string, options: Size = {}) {

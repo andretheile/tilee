@@ -767,7 +767,7 @@ A person with an account on a hub whose `WORKSPACE_MODE` is `byo` or `hybrid` ca
 4. **Stop** with `docker compose -f compose.workspace.yaml stop`, start again with `… up -d`. `down` removes the containers and keeps the four volumes (the repository, the agents' homes and sign-ins, the database, the file space); `down -v` deletes them.
 5. **Sign in an agent** in the page, or in a terminal, always in that CLI's home: `docker compose -f compose.workspace.yaml exec --user <the CLI's user> --workdir /home/<the CLI's user> workspace <its command>` (the users and commands are in [Signing in to an agent](#signing-in-to-an-agent)), for OpenCode `docker compose -f compose.workspace.yaml exec --user opencode --workdir /home/opencode workspace opencode auth login`. Never in `/workspace`: a CLI started there may take files of the repository for its own settings, and any builder's run can write them. A terminal without `--workdir` starts in `/`.
 6. **A new token** (Settings, Workspace): write it into `workspace-token` and run `up -d` again; the preparing container puts it in place before the workspace starts.
-7. **Updating**: `git pull`, then `up -d --build`. Compose makes the workspace's container again when the image or its part of `compose.workspace.yaml` changed (as when the assistant's notes, `memory/`, got a mount of their own; until then the runner logs `workspace.memory-not-a-mount` at every start), after the preparing container has run again. The runner and the hub need not be of one release: a newer runner's agent that the hub does not know is left out, and a request an older runner does not know is refused with a sentence in the page.
+7. **Updating**: `git pull`, then `up -d --build`. Compose makes the workspace's container again when the image or its part of `compose.workspace.yaml` changed, after the preparing container has run again. The runner and the hub need not be of one release: a newer runner's agent that the hub does not know is left out, and a request an older runner does not know is refused with a sentence in the page.
 
 How it compares with a workspace on the server (`runner/test/own-machine.test.ts` compares the two):
 
@@ -1076,8 +1076,6 @@ Both are the same deletion, and refuse the same, in the same words: an unknown h
 
 Back up first ([Backups](#backups)): a hub migrates its database at its first start, and an older hub refuses a database a newer one has migrated, so the way back to an older hub is that backup.
 
-A takedown lifted while an earlier version runs (with its admin CLI, or straight in the database) is not noted in `/data/takedowns`, which only this version's admin CLI writes, so this version takes it down again when it starts again and says so only in its log ([Restoring](#restoring)). After coming back to this version, look for `takedown.restored` in `docker logs board-hub` and lift again with this version's CLI what you meant to lift.
-
 ```sh
 git pull
 scripts/up                                                        # the hub (and Caddy, and the provisioner)
@@ -1092,15 +1090,11 @@ To have the hub's health address name the commit it runs (`/api/health` answers 
 
 Whoever has the page open while the hub is replaced is told, once their page connects again, that the server was updated and to reload the page; a tab that comes back into view with nothing unsent reloads by itself.
 
-The hub runs without Redis and the repository has no `compose.redis.yaml`: take it out of `COMPOSE_FILE` if it is there (Compose stops with "no such file" while it is named), then remove its container, network and volume with `docker rm -f board-redis && docker network rm board-redis && docker volume rm board-redis-secret`; a `REDIS_URL` left in `.env` is ignored.
-
 `scripts/update-workspaces` goes through the workspaces in the order of their names and skips one that runs the image already. It wakes sleeping workspaces through the hub first, and leaves one stopped for another reason alone. For each, it asks the hub whether it is busy (a busy one goes to the end), notes which agents are signed in, makes it again with `scripts/add-workspace <handle> --recreate` with the limits and allowance its container has now (and `--managed <machine>` for the provisioner's), waits until its runner is connected and has reported, and compares the sign-ins. It pauses the provisioner while it works and resumes it at the end, however it ends. It neither builds nor moves a tag: it takes `board-workspace:latest`, or `--image <image>`.
 
 - **It stops** (exit code 5) at the first workspace that does not come back within 3 minutes, or that lost a sign-in it had, and touches no further one. Look at that workspace (`docker logs board-ws-<handle>`), then either let its person sign in again, or put it back: `scripts/update-workspaces --image board-workspace:before --only <handle>`. Then run `scripts/update-workspaces` again for the rest. An agent whose time ran out meanwhile is not a lost sign-in.
 - **Busy workspaces** are tried again when the others are done, every 30 seconds for 10 minutes (`--wait <minutes>`); those still busy are named (exit code 4). Run it again later, or with `--only <handle>`.
 - A workspace you adopted for the provisioner is a new container afterwards: adopt it again.
-- **A container made without the mount of `memory/`** of its own (the assistant's notes; its runner logs `workspace.memory-not-a-mount` at every start) gets it when the update makes it again, as every `--recreate` does, after preparing has made the folder; one that runs the image already is skipped, so make it again with `scripts/add-workspace <handle> --recreate`. Until then the runner puts `memory/` right before each assistant or routine run ([What stays open](../docs/operator-guide.md#what-stays-open)).
-- **A home the image does not have**: preparing the volumes for this image (`board-prep`, at every `--recreate`) removes `/home/cursor` from the home volume, with its sign-in, and touches nothing else there; the log of `board-prep-<handle>` names it. A person whose chat Cursor answered finds a notice in the assistant's chat and chooses another agent.
 
 A workspace brings its tooling (`bin/board`, `AGENTS.md` with `manual/`, `ASSISTANT.md`, `CLAUDE.md`, `examples/connect/`, `examples/package-tile/`) up to date at its start: a file that is missing or still the version the runner wrote (recorded in `.board/tooling.json`) is replaced and committed as "Update the board tooling"; a file someone changed is left alone and named in the log (`tooling.kept`; delete it and restart to get the current one). `docker logs board-ws-ann | grep tooling` shows what happened. Tiles, `board.json` and `theme.json` are never touched.
 

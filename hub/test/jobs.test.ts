@@ -8,7 +8,7 @@
 // its own jobs, at most once a second, and nothing after the end.
 
 import { createHash } from 'node:crypto';
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { JOB_GRACE_MS } from '../src/jobs.ts';
 import type { JobsResponse } from '../src/shared/types.ts';
 import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';

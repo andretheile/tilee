@@ -104,8 +104,8 @@ import {
   type AuthorizationView,
 } from './shared/types.ts';
 
-export const SERVER_METADATA_PATH = '/.well-known/oauth-authorization-server';
-export const RESOURCE_METADATA_PATH = '/.well-known/oauth-protected-resource';
+const SERVER_METADATA_PATH = '/.well-known/oauth-authorization-server';
+const RESOURCE_METADATA_PATH = '/.well-known/oauth-protected-resource';
 
 /** A form of the token or revocation endpoint, a registration, a decision: at most this many bytes. */
 const BODY_MAX_BYTES = 16 * 1024;
@@ -123,7 +123,7 @@ const CHALLENGE = /^[A-Za-z0-9_-]{43,128}$/;
 const OFFLINE_ACCESS = 'offline_access';
 
 /** The authorization server's metadata (RFC 8414), exactly. */
-export function serverMetadata(settings: McpSettings): Record<string, unknown> {
+function serverMetadata(settings: McpSettings): Record<string, unknown> {
   const issuer = settings.issuer;
   return {
     issuer,
@@ -144,7 +144,7 @@ export function serverMetadata(settings: McpSettings): Record<string, unknown> {
 }
 
 /** The MCP endpoint's metadata (RFC 9728), exactly. */
-export function resourceMetadata(settings: McpSettings, appName: string): Record<string, unknown> {
+function resourceMetadata(settings: McpSettings, appName: string): Record<string, unknown> {
   return {
     resource: settings.resource,
     authorization_servers: [settings.issuer],
@@ -155,7 +155,7 @@ export function resourceMetadata(settings: McpSettings, appName: string): Record
 }
 
 /** Whether `value` names the MCP endpoint: scheme and host in any case, one trailing slash. */
-export function resourceFits(settings: McpSettings, value: string): boolean {
+function resourceFits(settings: McpSettings, value: string): boolean {
   let url: URL;
   try {
     url = new URL(value);

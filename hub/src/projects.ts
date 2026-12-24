@@ -59,7 +59,7 @@ interface ContractReport {
 }
 
 /** What the hub keeps of a package's contract, as the runner read it from the version the lock names. */
-export interface ProjectContract {
+interface ProjectContract {
   found: boolean;
   problem: string | null;
   settingsProblem: string | null;

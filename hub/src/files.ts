@@ -10,7 +10,7 @@ export type ReadResult =
   | { ok: true; text: string }
   | { ok: false; reason: 'missing' | 'outside' | 'not-a-file' | 'error'; message: string };
 
-export function isInside(root: string, candidate: string): boolean {
+function isInside(root: string, candidate: string): boolean {
   const rel = path.relative(root, candidate);
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }

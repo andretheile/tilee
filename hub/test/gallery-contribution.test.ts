@@ -20,7 +20,7 @@ import type { GallerySetting } from '../src/gallery-settings.ts';
 import { GALLERY_PROPOSAL_CONSENT_TEXT, GALLERY_PROPOSAL_CONSENT_VERSION, GALLERY_REPOSITORY_URL, LIBRARY_CONSENT_VERSION, type ContributionResponse, type LibraryEntry, type LibraryEntryFull, type PreparedOffer } from '../src/shared/types.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
 import { standInAccount, type GitHubStandIn } from './github-stand-in.ts';
-import { idFor, removeTempDirs, tempDir } from './helpers.ts';
+import { removeTempDirs, tempDir } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 let world: World | null = null;

@@ -298,11 +298,6 @@ export function chatAboutRun(client: BoardClient, key: string, title: string): (
   return () => void client.chatAbout(key, title);
 }
 
-/** The entry "Chat about {title}" of a folder page's menu, or null where the folder cannot have a chat. */
-export function chatAboutEntry(client: BoardClient, key: string, title: string): { key: string; label: string; icon: React.ReactNode; onSelect: () => void } | null {
-  const run = chatAboutRun(client, key, title);
-  return run ? { key: 'chat-about', label: t('Chat about {title}', { title }), icon: <ChatIcon size={14} />, onSelect: run } : null;
-}
 
 /** The marker of the history entry pushed while the chat is the whole screen (a phone). */
 const CHAT_ENTRY = 'chat';

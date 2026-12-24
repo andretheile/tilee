@@ -127,7 +127,7 @@ export class Notes {
     try {
       const set = trigger.set;
       if (set !== null && (typeof set !== 'string' || !WIDGET_NAME_PATTERN.test(set))) throw new Refusal('invalid', 'not the notes of a tile, a folder or the board');
-      if (trigger.type === 'notes-list') answer = { outline: await this.outline(set, trigger.check === true ? new Set(Array.isArray(trigger.theirs) ? (trigger.theirs as unknown[]).map(String) : []) : null, trigger.tiles === true) };
+      if (trigger.type === 'notes-list') answer = { outline: await this.outline(set, new Set(Array.isArray(trigger.theirs) ? (trigger.theirs as unknown[]).map(String) : [])) };
       else if (trigger.type === 'notes-page') answer = { page: this.shown(await this.read(set), trigger.path) };
       else if (trigger.type === 'notes-entries') answer = { pages: this.entries(set, await this.read(set), trigger.path, Array.isArray(trigger.entries) ? new Set((trigger.entries as unknown[]).map(String)) : null) };
       else answer = await this.change(set, trigger.change as NoteChange, Array.isArray(trigger.shown) ? new Set((trigger.shown as unknown[]).map(String)) : null);
@@ -165,16 +165,16 @@ export class Notes {
     };
   }
 
-  private async outline(set: SetKey, theirs: ReadonlySet<string> | null, tiles: boolean): Promise<NotesOutline> {
+  private async outline(set: SetKey, theirs: ReadonlySet<string>): Promise<NotesOutline> {
     const notes = await this.read(set);
     const files = notes.files.filter((file) => mayRead({ set }, file));
     const linked = pageFinder(files);
     return {
-      entries: files.map((file) => (tiles ? { ...entryOf(linked, file), tiles: tilesOf(file.facts) } : entryOf(linked, file))),
+      entries: files.map((file) => ({ ...entryOf(linked, file), tiles: tilesOf(file.facts) })),
       left: notes.left,
       more: notes.more,
       sets: set === null ? await this.others() : null,
-      ...(theirs ? { check: this.checks(files, notes.marks, theirs) } : {}),
+      check: this.checks(files, notes.marks, theirs),
     };
   }
 

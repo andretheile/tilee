@@ -86,11 +86,9 @@ const NOTES_KEYS_MAX = 2 * MAX_WIDGETS;
 
 /**
  * Whose notes a trigger gives the run: `notes`, {own, read, make, look}, each key checked before it is ever part
- * of a path. Null when it carries none (a hub from before the notes were separate), an error's text
- * when it is anything else.
+ * of a path. An error's text when it is anything else.
  */
-export function notesOfTrigger(value: unknown): RunNotes | string | null {
-  if (value === undefined) return null;
+export function notesOfTrigger(value: unknown): RunNotes | string {
   const { own, read, make, look } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
   const key = (v: unknown): v is string => typeof v === 'string' && WIDGET_NAME.test(v);
   if (own !== null && !key(own)) return `"notes" names no tile or folder: ${JSON.stringify(own)?.slice(0, 80)}`;
@@ -426,8 +424,6 @@ export class Chat {
   private stopped = false;
   /** The change to the notes that their owner is making, once it is done. */
   private notesChanged: Promise<void> = Promise.resolve();
-  /** The log was told that this hub names no notes. */
-  private notesUnnamed = false;
   /** Builder runs and restores going on now. */
   private writers = 0;
   /** Changes with every start and end of a builder run or restore. */
@@ -575,15 +571,11 @@ export class Chat {
     if ('error' in attachments) return { ok: false, message: `agent-run: ${attachments.error}` };
     const notes = mode === 'assistant' ? notesOfTrigger(trigger.notes) : null;
     if (typeof notes === 'string') return { ok: false, message: `agent-run: ${notes}` };
-    if (mode === 'assistant' && !notes && !this.notesUnnamed) {
-      this.notesUnnamed = true;
-      this.opts.log.warn('run.notes-unnamed', { run, effect: 'the hub does not say whose notes a run uses: every chat uses the board\'s until the hub is updated' });
-    }
     const current: Current = {
       run, agent, mode, origin, runToken, cliPids: [], routine,
       model: model as string | null, effort: effort as string | null, raw, userPrompt: prompt, check: null, process: null, cancelled: false, stopError: null, dropSession: false, attachments,
       language: languageLine(trigger.language),
-      notes: mode === 'assistant' ? (notes ?? BOARD_NOTES) : null,
+      notes,
       ownMcp: ownMcpOf(trigger.ownMcp),
       // No level, or one the runner does not know, is off; a builder run has none.
       internet: mode === 'assistant' ? internetOfTrigger(trigger) : null,

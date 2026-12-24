@@ -49,7 +49,7 @@ impl Sites {
 
     #[napi]
     pub fn file(&self, account: String, view: String, name: String, version: String, path: String) -> Result<String> {
-        let file = self.0.file(&Site { account: &account, view: &view, name: &name }, &version, &path).map_err(|error| failed(&error))?;
+        let file = self.0.file(&Site { account: &account, view: &view, name: &name }, &version, &path).map_err(failed)?;
         Ok(file.to_string_lossy().into_owned())
     }
 
@@ -88,7 +88,7 @@ impl NewSite {
     /// The swap itself is done when this returns; the promise ends once the replaced site is removed.
     #[napi]
     pub fn put_in_place(&mut self) -> Result<AsyncTask<Work<()>>> {
-        let site = self.0.take().ok_or_else(|| failed(&anyhow!("this site is in its place already")))?;
+        let site = self.0.take().ok_or_else(|| failed(anyhow!("this site is in its place already")))?;
         let replaced = site.put_in_place()?;
         Ok(off_the_loop(move || Ok(replaced.remove()?)))
     }

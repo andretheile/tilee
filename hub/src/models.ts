@@ -3,14 +3,13 @@
 // (runner/src/agents/), which confirmed each CLI's flags against its `--help`; correct them here.
 
 import type { Kind, Records } from './account-records.ts';
-import { isModelName, modelNameProblem, modelNameText } from '@tilee/rules/model-names';
+import { modelNameProblem, modelNameText } from '@tilee/rules/model-names';
 import {
   AGENT_LABELS,
   AGENT_NAMES,
   INTERNET_SITES_MAX,
   isAgentName,
   isInternetLevel,
-  RUN_KINDS,
   type AgentName,
   type AgentRunSettings,
   type InternetKind,

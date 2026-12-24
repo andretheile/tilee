@@ -62,7 +62,6 @@ beforeEach(async () => {
 });
 afterEach(() => world.close());
 
-const server = () => world.hub.context.server!;
 const create = (body: Record<string, unknown>, init: { as?: string; token?: string } = { as: 'alice' }) => world.api<Routine>('POST', '/api/routines', { ...init, body });
 const morning = { title: 'Morning', prompt: 'Tell me what is on today.', schedule: { kind: 'daily', times: ['07:00'] }, quiet: false };
 const list = async () => (await world.api<RoutinesResponse>('GET', '/api/routines', { as: 'alice' })).body.routines;

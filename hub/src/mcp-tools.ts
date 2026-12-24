@@ -166,7 +166,7 @@ function plain(payload: Record<string, unknown>): ToolResult {
 }
 
 /** A refusal. */
-export function refused(code: string, message: string): ToolResult {
+function refused(code: string, message: string): ToolResult {
   return { isError: true, content: [{ type: 'text', text: `${message} [${code}]` }], structuredContent: { error: { code, message } } };
 }
 
@@ -770,7 +770,7 @@ export function listing(tool: Tool): Record<string, unknown> {
 }
 
 /** Whether `value` is nested more than `max` deep (an object or a list is one level), looked at without recursion. */
-export function nestedDeeper(value: unknown, max: number): boolean {
+function nestedDeeper(value: unknown, max: number): boolean {
   const stack: [unknown, number][] = [[value, 1]];
   while (stack.length > 0) {
     const [at, depth] = stack.pop()!;

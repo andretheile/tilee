@@ -46,7 +46,7 @@ import { fromProxyOnly } from './codes-api.ts';
 import { accountLimits } from './config.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { apiError, bodyMax } from './http.ts';
-import { IDENTITY_ID, INVITE_CODE, OIDC_FLOW_MS, pendingIdentity, setConfirmCookie, setPendingCookie, type FlowPurpose, type Identities } from './identities.ts';
+import { INVITE_CODE, OIDC_FLOW_MS, pendingIdentity, setConfirmCookie, setPendingCookie, type FlowPurpose, type Identities } from './identities.ts';
 import { CLOCK_LEEWAY_S, OidcError, type OidcSignedIn } from './oidc.ts';
 import type { OidcProvider } from './oidc-settings.ts';
 import { safeEqual } from './secrets.ts';

@@ -6,7 +6,7 @@
 /** The longest model name, in characters. */
 export const MODEL_NAME_MAX = 128;
 /** At most this many parts between slashes (`openrouter/anthropic/claude-sonnet-4` has three). */
-export const MODEL_NAME_PARTS = 4;
+const MODEL_NAME_PARTS = 4;
 
 /**
  * One part of a name: it starts with a letter or a digit, so that it is never read as an option;
@@ -25,7 +25,7 @@ const WITH_PROVIDER: Readonly<Record<string, RegExp>> = {
 };
 
 /** Why a name is refused: its form, its length, a "/" where the agent takes none, or no provider where it needs one. */
-export type ModelNameProblem = 'form' | 'length' | 'slash' | 'provider';
+type ModelNameProblem = 'form' | 'length' | 'slash' | 'provider';
 
 /** Null when `name` is a model name for `agent`; else what is wrong with it. */
 export function modelNameProblem(agent: string, name: string): ModelNameProblem | null {

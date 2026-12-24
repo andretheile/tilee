@@ -4,17 +4,18 @@
 // somebody's health nor what somebody else wrote.
 
 import { describe, expect, it } from 'vitest';
-import type { NoteEntry, NotesFromOthersResponse, NotesOutline } from '../src/shared/types.ts';
+import { EMPTY_OUTLINE, type NoteListed } from '@tilee/rules/note-types';
+import type { NotesFromOthersResponse, NotesOutline } from '../src/shared/types.ts';
 import { aboutHealth } from '../../shell/src/health-words.ts';
 import { around, atRest, knownPages, lineOf, linksByGraph, newestPage, othersKey, pageKey, ring, showsAtRest, skies, sky, SKY_FEW, SKY_MOST, SKY_NAMED, smallAround, tileKey, withOthers, withTiles } from '../../shell/src/memory-map.ts';
 
 type Link = [to: string, why?: string, needs?: boolean];
-const entry = (path: string, links: Link[] = [], more: Partial<NoteEntry> = {}): NoteEntry => ({
-  path, page: true, id: null, title: path, kind: 'topic', about: '', facts: 1, others: 0, newest: '2026-12-01', ...more,
+const entry = (path: string, links: Link[] = [], more: Partial<NoteListed> = {}): NoteListed => ({
+  path, page: true, id: null, title: path, kind: 'topic', about: '', facts: 1, others: 0, newest: '2026-12-01', tiles: [], ...more,
   links: links.map(([to, why = '', needs = false]) => ({ fact: null, to, page: to === 'nowhere' || /^(tile:|@)/.test(to) ? null : to, why, needs })),
 });
-const outline = (...entries: NoteEntry[]): NotesOutline => ({ entries, left: [], more: 0, sets: null });
-const board = (...entries: NoteEntry[]) => knownPages(new Map([[null, outline(...entries)]]));
+const outline = (...entries: NoteListed[]): NotesOutline => ({ ...EMPTY_OUTLINE, entries });
+const board = (...entries: NoteListed[]) => knownPages(new Map([[null, outline(...entries)]]));
 const key = (path: string) => pageKey(null, path);
 /** `count` pages, each linked with a few before it, as a set of notes grows. */
 const many = (count: number) => board(...Array.from({ length: count }, (_, i) => entry(`p${String(i).padStart(3, '0')}`, i === 0 ? [] : [[`p${String(Math.floor(i / 7)).padStart(3, '0')}`], [`p${String(Math.floor(i / 3)).padStart(3, '0')}`]])));

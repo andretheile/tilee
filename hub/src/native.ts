@@ -117,7 +117,7 @@ export interface ViewHead {
 }
 
 /** A view that is written whole. */
-export interface NewView extends Written {
+interface NewView extends Written {
   files(): { path: string; sha256: string; bytes: number }[];
 }
 
@@ -149,7 +149,7 @@ export interface NativeSites {
 }
 
 /** What is recorded with a site's files. */
-export interface SiteHead {
+interface SiteHead {
   commit: string | undefined;
   hash: string;
   /** As JSON. */
@@ -158,7 +158,7 @@ export interface SiteHead {
 }
 
 /** A site that is written whole. */
-export interface NewSite extends Written {
+interface NewSite extends Written {
   index(): string;
 }
 
@@ -183,7 +183,7 @@ export interface NativeHistory {
 }
 
 /** A zip archive that is made in parts and sent while it is made (crates/zip). */
-export interface NativeArchive {
+interface NativeArchive {
   /** The next bytes of the archive, with these files. The files' bytes may not change meanwhile. */
   part(files: readonly ArchiveFile[]): Promise<Uint8Array>;
   /** The last bytes. */
@@ -313,7 +313,7 @@ export type ServerPerson = { id: string; handle: string; name: string };
 export type Decided<T> = { done: T } | { refused: ShareRefusal };
 export type ShareRefusal = 'own_build' | { server: 'unknown' | 'doubted' | 'changed' | 'blocked' } | 'already' | 'full' | 'code' | 'different' | 'gone';
 
-export type ServerStep = { step: 'answer'; answer: ServerAnswer; news: ServerNews[] } | { step: 'ask'; question: string; about: ServerAbout };
+type ServerStep = { step: 'answer'; answer: ServerAnswer; news: ServerNews[] } | { step: 'ask'; question: string; about: ServerAbout };
 /** What only the hub knows. */
 export type ServerAbout =
   | { about: 'card'; sending: ServerSending }

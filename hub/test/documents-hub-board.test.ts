@@ -10,7 +10,6 @@
 //   same as it was, and the new document otherwise.
 
 import { createHash } from 'node:crypto';
-import path from 'node:path';
 import * as zlib from 'node:zlib';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { boardCameToHub, seedHubBoard } from '../src/hub-board.ts';

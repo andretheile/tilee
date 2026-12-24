@@ -244,8 +244,8 @@ def settle_notes(memory, owner, group, run=None):
       - memory/board/ holds the notes of the board's chat, memory/tiles/<key>/ those of the chat of
         that tile or folder. Each is a folder of `owner` and `group`: 2770 while a run may use it,
         2700 otherwise, when the kernel lets nobody but `owner` into it, whatever path they know.
-      - Everything else in memory/, and in memory/tiles/, moves whole into memory/board/: the notes
-        from before there were sets, whichever chat wrote them. Nothing is entered, overwritten or
+      - Everything else in memory/, and in memory/tiles/, moves whole into memory/board/: files
+        of no set, whoever put them there. Nothing is entered, overwritten or
         removed; a name that is taken gets a number. One rename per entry: stopped half-way, the rest
         moves the next time. A folder of another user that its group may not write can be moved only
         with root's rights (board-prep has them): it stays, and is named in `stuck`.

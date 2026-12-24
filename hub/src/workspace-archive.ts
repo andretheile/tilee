@@ -69,9 +69,7 @@ import {
   TILE_CHATS_MAX,
   tileOfConversation,
   INTERNET_LEVELS,
-  isAgentName,
   isConversation,
-  isInternetLevel,
   isLanguage,
   isLibraryId,
   LIBRARY_LIMITS,
@@ -85,7 +83,6 @@ import {
   SUGGESTIONS_MAX,
   WIDGET_NAME_PATTERN,
   WISH_MAX,
-  type AgentChosenBy,
   type ChatMessage,
   type Said,
 } from './shared/types.ts';

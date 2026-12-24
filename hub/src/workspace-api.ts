@@ -73,7 +73,7 @@ export const refreshStatusSchema = z.object({
           .optional(),
         // When the script last ended its refresh window for the day.
         windowEnded: isoTime.optional(),
-        // How many runs in a row failed, and since when; an older runner does not say it.
+        // How many runs in a row failed, and since when; left out while none did.
         failing: z.object({ times: z.number().int().min(1).max(1_000_000_000), since: isoTime }).optional(),
         // The script runs again because the person entered a secret it declares.
         retrying: z.boolean().optional(),

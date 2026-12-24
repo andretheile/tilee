@@ -94,7 +94,7 @@ export function travels(manifest: WidgetManifest | undefined): manifest is Widge
 }
 
 /** The owner of a received tile as the page names them. */
-export const farOwner = (share: ReceivedShare): AccountUser => ({ handle: personAddress(share.owner.handle, share.server), name: share.owner.name });
+const farOwner = (share: ReceivedShare): AccountUser => ({ handle: personAddress(share.owner.handle, share.server), name: share.owner.name });
 
 const iso = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());
 

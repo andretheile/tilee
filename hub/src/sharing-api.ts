@@ -91,7 +91,7 @@ const manySchema = z.object({
     .min(1, { error: 'name at least one widget' })
     .max(SHARE_MANY_MAX, { error: `at most ${SHARE_MANY_MAX} widgets at once` }),
   lists: audienceSchema.shape.lists,
-  // People one by one, by their exact handle; a page from before there were such shares names none.
+  // People one by one, by their exact handle.
   persons: z
     .array(z.strictObject({ handle: z.string().max(PERSON_ADDRESS_MAX), access }, { error: 'persons holds { "handle", "access" }' }), { error: 'persons must be an array of { "handle", "access" }' })
     .max(PERSONS_PER_TILE, { error: `at most ${PERSONS_PER_TILE} people` })

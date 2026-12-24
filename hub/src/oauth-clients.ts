@@ -58,9 +58,9 @@ export interface ClientFetchOptions {
 /** A metadata document is kept this long, then fetched again at its next use. */
 export const METADATA_KEEP_MS = 3_600_000;
 /** A metadata document's address has at most this many characters. */
-export const METADATA_URL_MAX = 300;
+const METADATA_URL_MAX = 300;
 /** A metadata document has at most this many bytes. */
-export const METADATA_MAX_BYTES = 16 * 1024;
+const METADATA_MAX_BYTES = 16 * 1024;
 /** At most this many documents are fetched at once, in the whole hub. */
 const FETCHES_AT_ONCE = 4;
 /** At most this many looks wait for one of the fetches; each is another account's. */
@@ -78,7 +78,7 @@ type Resolved = { ok: true; client: OauthClient } | { ok: false; problem: 'unkno
 const BUSY: Resolved = { ok: false, problem: 'app_unreadable', detail: 'other apps are being looked up right now; try again in a moment' };
 
 /** The host names of this machine, as URL.hostname writes them. */
-export function isLoopbackHost(hostname: string): boolean {
+function isLoopbackHost(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
 }
 

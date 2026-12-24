@@ -55,7 +55,6 @@ const nextRun = async (count: number) => {
   await waitFor(() => (runTriggers().length >= count ? true : undefined));
   return runTriggers()[count - 1]!;
 };
-const db = () => server().db;
 /** How many messages, runs and sessions of a tile's chat the account's file has. */
 const left = (conversation = 'assistant:todo') =>
   ['messages', 'runs', 'sessions'].map((table) => rowsIn<{ n: number }>(world.dataDir, idFor('alice'), `SELECT COUNT(*) AS n FROM ${table} WHERE conversation = '${conversation}'`)[0]!.n);

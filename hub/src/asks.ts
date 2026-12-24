@@ -89,7 +89,7 @@ const TICK_MS = 30_000;
 /** At most this many questions in one answer, the open ones and the newest first. */
 const LISTED_MAX = 300;
 /** What a question's change may leave to the hub: who said yes first, by name or by the tile's own id, and the day. */
-export const ASK_WORDS = ['$name', '$person', '$today'] as const;
+const ASK_WORDS = ['$name', '$person', '$today'] as const;
 
 interface AskRow {
   id: string;

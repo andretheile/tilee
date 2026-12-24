@@ -75,7 +75,7 @@ const COME_BACK_BROKEN_MS = 10_000;
  * How long one of `open` pages waits before it connects again, so that they do not all come in the
  * same second: its own random time, over a span that grows with their number up to `latestMs`.
  */
-export function comeBackMs(open: number, latestMs: number): number {
+function comeBackMs(open: number, latestMs: number): number {
   return COME_BACK_MS + Math.random() * Math.max(0, Math.min(open * COME_BACK_EACH_MS, latestMs) - COME_BACK_MS);
 }
 

@@ -17,15 +17,15 @@
 import { codePoints, CONTROL_OR_INVISIBLE } from './text.ts';
 
 /** At most this many kinds of file per tile. */
-export const INTAKE_FILES_MAX = 10;
+const INTAKE_FILES_MAX = 10;
 /** The end of a file's name, without the dot, in small letters. */
-export const INTAKE_ENDING = /^[a-z0-9]{1,8}$/;
+const INTAKE_ENDING = /^[a-z0-9]{1,8}$/;
 const COMMAND_MAX = 500;
 /** How long the script may run, and how much it may print. */
 export const INTAKE_SECONDS = 60;
 export const INTAKE_OUT_BYTES = 1024 * 1024;
 /** At most this many things it was not sure of are told of one by one, each cut to a length; the rest are counted. */
-export const UNSURE_NAMED_MAX = 50;
+const UNSURE_NAMED_MAX = 50;
 const UNSURE_CHARS = 40;
 /** The sentence of a script that does not know the file, at most. */
 const REFUSE_CHARS = 240;
@@ -51,7 +51,7 @@ export interface Unsure {
 export const INTAKE_FAILURES = ['fence', 'file', 'time', 'size', 'script', 'busy', 'changed', 'away'] as const;
 export type IntakeFailure = (typeof INTAKE_FAILURES)[number];
 
-export type IntakeAnswer = { data: unknown; unsure: Unsure | null } | { refuse: string } | { problem: string };
+type IntakeAnswer = { data: unknown; unsure: Unsure | null } | { refuse: string } | { problem: string };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 

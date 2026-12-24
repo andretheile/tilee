@@ -45,7 +45,7 @@ function cut(text: string): string {
 const dayOf = (at: string) => new Date(at).toDateString();
 
 /** The marks of a conversation, oldest first. */
-export function topicsOf(messages: readonly ChatMessage[]): Topic[] {
+function topicsOf(messages: readonly ChatMessage[]): Topic[] {
   const asked = new Set(messages.filter((m) => m.role === 'user' && m.run).map((m) => m.run));
   const reported = new Set<string>();
   const topics: Topic[] = [];

@@ -101,7 +101,7 @@ export function PlaceButton({ widgetRef, title, ownerName, size, state, client }
  * title, the sentence, Cancel and the button that puts it there. Escape, a press beside it and
  * Cancel take nothing.
  */
-export function PlaceDialog({ title, ownerName, label, onPut, onCancel }: { title: string; ownerName: string; label: string; onPut: () => void; onCancel: () => void }) {
+function PlaceDialog({ title, ownerName, label, onPut, onCancel }: { title: string; ownerName: string; label: string; onPut: () => void; onCancel: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const put = useRef(false);

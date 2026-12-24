@@ -107,9 +107,6 @@ PART_OF = {'repo.tar.gz': 'repo', 'home.tar.gz': 'home', 'files.tar.gz': 'files'
 # Where each part is mounted in a workspace: a symbolic link may name its part absolutely.
 MOUNTS = {'repo': '/workspace', 'home': '/home', 'files': '/files'}
 HOME_USERS = ('runner', 'claude', 'codex', 'grok', 'agy', 'copilot', 'opencode', 'work', 'quiet', 'script', 'job')
-# Homes of users that earlier images had (`cursor`, the Cursor CLI's): an archive made then may hold
-# one; it is taken as checked and left out of the volume.
-GONE_HOME_USERS = ('cursor',)
 FORBIDDEN_HOME = ('runner/.board/workspace-token', 'runner/.board/mail.json')
 
 
@@ -155,7 +152,7 @@ def check_name(raw, part):
         if len(seg.encode('utf-8', 'surrogateescape')) > SEGMENT_BYTES_MAX:
             raise Refused(f'{part}: a name with a part longer than {SEGMENT_BYTES_MAX} bytes: {shown(name)}')
     if part == 'home':
-        if segments[0] not in HOME_USERS and segments[0] not in GONE_HOME_USERS:
+        if segments[0] not in HOME_USERS:
             raise Refused(f'home: {shown(segments[0])} is not the home of a user of the workspace')
         if name in FORBIDDEN_HOME or any(name.startswith(f + '/') for f in FORBIDDEN_HOME):
             raise Refused(f'home: {shown(name)} is never in an archive')
@@ -1193,10 +1190,7 @@ def cmd_extract(args):
             if not args.with_chown:
                 return None, None, m & 0o777
             if top == 'memory':
-                # A folder an agent made in memory/ before there were sets, by the name of one of
-                # theirs, is no set: not the runner's, it moves into memory/board/ with the rest.
-                notes = old_notes and rel.split('/')[1:2] in (['board'], ['tiles'])
-                return ids['quiet' if notes else 'runner'][0], ids['memory_gid'], 0o2770 if notes and kind == 'dir' else m
+                return ids['runner'][0], ids['memory_gid'], m
             return ids['work'][0], ids['repo_gid'], m
         if part == 'files':
             if not args.with_chown:
@@ -1226,8 +1220,6 @@ def cmd_extract(args):
         if args.with_chown:
             os.fchown(root, 0, 0)
 
-    # memory/ as it was before there were sets of notes: its group could write in it (2770).
-    old_notes = False
     rules = PartRules(part, args.allowance)
     # The folders of the current path, open: names come in name order, so a folder's entries follow it.
     stack = []  # (segment, fd)
@@ -1260,9 +1252,7 @@ def cmd_extract(args):
             if rel is None:
                 continue
             segments = rel.split('/')
-            if part == 'repo' and rel == 'memory' and m.kind == 'dir':
-                old_notes = bool(m.mode & 0o020)
-            if part == 'home' and (segments[0] in skip or segments[0] in GONE_HOME_USERS):
+            if part == 'home' and segments[0] in skip:
                 continue
             at = parent_fd(segments[:-1])
             leaf = segments[-1]

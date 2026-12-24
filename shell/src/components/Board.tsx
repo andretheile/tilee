@@ -103,7 +103,7 @@ const FOLDER_LINE = 56;
 const FOLDER_LINES_MOST = 4;
 
 /** How many of its tiles a cover of the page's making shows as lines at a height of `h` rows, `gap` pixels between two (looks.ts): four at 3, two at 2. */
-export function folderLines(h: number, gap: number = GRID_GAP): number {
+function folderLines(h: number, gap: number = GRID_GAP): number {
   const height = h * GRID_ROW_HEIGHT + (h - 1) * gap;
   return Math.max(0, Math.min(FOLDER_LINES_MOST, Math.floor((height - FOLDER_COVER_ROOM) / FOLDER_LINE)));
 }

@@ -347,7 +347,7 @@ const HIDDEN_IN_PATH = /[\u0000-\u001f\u007f\ud800-\udfff]/u;
 
 /** The file beside the pages that holds what an assistant suggests about them. */
 export const MARKS_FILE = '.check.json';
-export const MARK_REASONS = ['clash', 'over', 'same'] as const;
+const MARK_REASONS = ['clash', 'over', 'same'] as const;
 
 /** A fact as it was when it was marked, or a page by its file's name; `sha` of a page that is over: it is another one once something was added. */
 export type NoteRef = { fact: string; sha: string } | { page: string; sha: string | null };
@@ -368,8 +368,6 @@ export interface NoteMarks {
 
 const MARK_ID = /^c-[a-z0-9]{4,32}$/;
 const SHA = /^[0-9a-f]{64}$/;
-
-export const newMarkId = (): string => newNoteId('f').replace('f-', 'c-');
 
 function refOf(value: unknown): NoteRef | null {
   const { fact, page, sha } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;

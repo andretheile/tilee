@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { HANDLE_PATTERN as HUB_HANDLE } from '../../rules/addresses.ts';
 import { DEFAULT_MACHINE, JOB_ID_PATTERN as HUB_JOB_ID, JOB_STEPS, MACHINE_PATTERN as HUB_MACHINE, PROVISIONER_CODES, PROVISIONER_TOKEN_PATTERN as HUB_TOKEN, TOKEN_PREFIX_LENGTH } from '../../hub/src/provisioning.ts';
 import { hashSecret } from '../../hub/src/secrets.ts';
-import { isReservedHandle as hubReserved, RESERVED_HANDLES as HUB_RESERVED, SERVER_HANDLES as HUB_SERVER } from '../../hub/src/shared/types.ts';
+import { isReservedHandle as hubReserved, RESERVED_HANDLES as HUB_RESERVED } from '../../hub/src/shared/types.ts';
 import { checkJob, HANDLE_PATTERN, isReservedHandle, JOB_ID_PATTERN, MACHINE_PATTERN, PROVISIONER_TOKEN_PATTERN, RESERVED_HANDLES } from '../src/checks.ts';
 import { DEFAULTS } from '../src/config.ts';
 import { FAIL_CODES, tokenHash } from '../src/provisioner.ts';
@@ -21,8 +21,7 @@ describe('the provisioner reads what the hub reads', () => {
 
   it('the names the hub reserves for the server are the hub’s decision alone: the provisioner makes their workspaces', () => {
     const token = `bw_${'x'.repeat(43)}`;
-    for (const handle of HUB_SERVER) {
-      if (hubReserved(handle)) continue;
+    for (const handle of ['administrator', 'support', 'team', 'www', 'oauth']) {
       expect(checkJob({ id: `pj_${'a'.repeat(22)}`, type: 'create', handle, token }).ok, handle).toBe(true);
     }
   });

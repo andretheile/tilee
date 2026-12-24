@@ -453,7 +453,6 @@ export const ANTIGRAVITY_LINK =
 
 /** What the runner says of a step only the hub could see, when the trigger named no address for it (runner/src/check.ts). */
 export const NO_PROBE = 'this hub has no public name, so nobody can see whether the page was opened';
-const NO_PROBE_REDIRECT = 'this hub has no second public name to see it with';
 
 /**
  * Codex's steps as the runner reports them: its patch tool and its picture tool on
@@ -1488,7 +1487,7 @@ export class FakeRunner {
     this.#connected = (async () => {
       const res = await fetch(`${this.hubUrl}/api/workspace/triggers`, {
         // As the real runner says it (runner/src/hub.ts).
-        headers: { authorization: `Bearer ${this.token}`, 'x-board-knows': 'folders, notes, notes-look, notes-entries, intake, memory, scripts' },
+        headers: { authorization: `Bearer ${this.token}`, 'x-board-knows': 'intake, scripts' },
         signal: controller.signal,
       });
       if (!res.ok || !res.body) throw new Error(`trigger stream answered ${res.status}`);

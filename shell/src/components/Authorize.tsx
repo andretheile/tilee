@@ -71,7 +71,7 @@ function writePending(pending: Pending): void {
 }
 
 /** The request is answered or put aside: nothing waits any more. */
-export function forgetAuthorization(): void {
+function forgetAuthorization(): void {
   try {
     window.sessionStorage.removeItem(PENDING_KEY);
   } catch {

@@ -53,7 +53,7 @@ export const HIDDEN_RANGES: ReadonlyArray<readonly [number, number]> = [
 ];
 
 /** A class of the hidden characters, without those of `keep` (a line feed and a tab, where a text may have lines). */
-function hiddenClass(keep: readonly number[], flags: string): RegExp {
+function hiddenClass(keep: readonly number[]): RegExp {
   const hex = (n: number) => `\\u{${n.toString(16)}}`;
   const parts: string[] = [];
   for (const [a, b] of HIDDEN_RANGES) {
@@ -65,12 +65,11 @@ function hiddenClass(keep: readonly number[], flags: string): RegExp {
       }
     }
   }
-  return new RegExp(`[${parts.join('')}]`, flags);
+  return new RegExp(`[${parts.join('')}]`, 'u');
 }
 
-const CONTROL = hiddenClass([0x09, 0x0a], 'u');
-const CONTROL_LINE = hiddenClass([], 'u');
-const HIDDEN_IN_TEXT = hiddenClass([0x09, 0x0a], 'gu');
+const CONTROL = hiddenClass([0x09, 0x0a]);
+const CONTROL_LINE = hiddenClass([]);
 
 /** Whether a text holds a hidden character (with `lines`, a line feed and a tab are allowed). */
 export function hiddenCharacterIn(text: string, lines = false): boolean {
@@ -145,7 +144,6 @@ export type ProjectRequestBody = RepositoryRequestBody | PackagesRequestBody;
 export const PACKAGE_LOCK_MAX_BYTES = 192 * 1024;
 export const PACKAGE_LOCK_MAX_LINES = 300;
 const PACKAGE_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?$/;
-const PACKAGE_VERSION = /^[A-Za-z0-9](?:[A-Za-z0-9._+!-]{0,62}[A-Za-z0-9])?$/;
 /** One line of a lock: a package, its exact version, and the sha256 of each file that may be installed for it. */
 const PACKAGE_LOCK_LINE = /^([A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?)==([A-Za-z0-9](?:[A-Za-z0-9._+!-]{0,62}[A-Za-z0-9])?)((?: --hash=sha256:[0-9a-f]{64})+)$/;
 export const LOCK_SHA256 = /^[0-9a-f]{64}$/;
@@ -318,15 +316,6 @@ export function projectRequestProblem(raw: unknown): string | null {
   if (body.kind === 'add' && body.fromCommit !== undefined) return 'an add starts from no commit';
   if (body.kind === 'update' && body.fetchSecret) return 'an update keeps the secret the person agreed to';
   return null;
-}
-
-/**
- * A text of the repository's own (the lock files'
- * change) as the page may show it: every hidden character (HIDDEN_RANGES) but a line feed and a tab
- * written out as its code (`<U+202E>`), so that nothing of it is hidden and nothing reorders.
- */
-export function cleanCardText(text: string): string {
-  return text.replace(HIDDEN_IN_TEXT, (c) => `<U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}>`);
 }
 
 /**

@@ -30,10 +30,10 @@ export interface RefreshWindow {
   every: string;
 }
 
-export const WINDOW_EVERY_MIN_MINUTES = 5;
-export const WINDOW_EVERY_MAX_MINUTES = 15;
-export const WINDOW_LONGEST_HOURS = 6;
-export const WINDOW_WORKSPACE_HOURS = 8;
+const WINDOW_EVERY_MIN_MINUTES = 5;
+const WINDOW_EVERY_MAX_MINUTES = 15;
+const WINDOW_LONGEST_HOURS = 6;
+const WINDOW_WORKSPACE_HOURS = 8;
 
 const MINUTE_MS = 60_000;
 const DAY_MINUTES = 24 * 60;
@@ -78,7 +78,7 @@ export function readWindow(raw: unknown, everyMs: number | null): { window: Refr
 }
 
 /** The window's own interval, in milliseconds. */
-export function windowEveryMs(window: RefreshWindow): number {
+function windowEveryMs(window: RefreshWindow): number {
   return Number(EVERY_PATTERN.exec(window.every)![1]) * MINUTE_MS;
 }
 

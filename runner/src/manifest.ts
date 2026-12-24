@@ -14,7 +14,7 @@ import type { ExecUser } from './exec.ts';
 import { readIntake } from '@tilee/rules/intake';
 import { readAsk, type JobAsk } from '@tilee/rules/job-ask';
 import { readWindow, windowsOverLimit, type RefreshWindow } from '@tilee/rules/refresh-window';
-import { hasOwnPage, refreshes, tileKind } from '@tilee/rules/tile-kinds';
+import { refreshes, tileKind } from '@tilee/rules/tile-kinds';
 
 /** A script inside a widget's folder, started without a shell. */
 export interface ScriptSpec {

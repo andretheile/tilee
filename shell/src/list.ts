@@ -11,7 +11,7 @@ const OPEN_MOST = 4;
 const OPEN_LEAST = 2;
 
 /** A line of the list, and one row beside it, in pixels at the normal text size. */
-export const LIST_ROW = 54;
+const LIST_ROW = 54;
 /** An open tile has more height than on the grid: its text is larger. */
 const TALLER = 1.2;
 

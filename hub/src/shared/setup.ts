@@ -31,7 +31,7 @@ export interface WidgetSetupStep {
 }
 
 /** What a step starts: the tile's connect script, one of its jobs, the field of one of its secrets, or its project's settings. */
-export type SetupAction = { kind: 'connect' } | { kind: 'job'; job: string } | { kind: 'secret'; name: string } | { kind: 'settings' };
+type SetupAction = { kind: 'connect' } | { kind: 'job'; job: string } | { kind: 'secret'; name: string } | { kind: 'settings' };
 
 /** What `does` names, or null when it names none of the four. Whether the tile declares it is checked where widget.json is. */
 export function setupAction(does: unknown): SetupAction | null {

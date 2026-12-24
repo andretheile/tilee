@@ -4,7 +4,6 @@
 // project).
 
 import { createHash } from 'node:crypto';
-import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { readCopy } from '../src/library-check.ts';
 import { PROJECT, PROJECT_REQUEST, type PackagesProject } from '../src/projects.ts';

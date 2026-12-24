@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { askDigestPart, type JobAsk } from './job-ask.ts';
 
 /** What of a job the person was shown: whatever is here cannot change between their start and the run. */
-export interface DigestedJob {
+interface DigestedJob {
   /** As the manifest has it, without the white space around it. */
   command: string;
   limitMs: number;

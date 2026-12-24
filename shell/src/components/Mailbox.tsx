@@ -78,7 +78,7 @@ function answerText(answer: MailboxAnswer, fallback: () => string): () => string
 }
 
 /** What is the case with the workspace, and what to do; null when a mailbox can be connected now. */
-export function mailboxNotice(mailbox: MailboxResponse, wakes: boolean): string | null {
+function mailboxNotice(mailbox: MailboxResponse, wakes: boolean): string | null {
   const online = mailbox.workspace.online;
   if (!mailbox.available) {
     if (mailbox.reason === 'not_protected') return t('Your workspace needs an update before it can keep a mailbox: it does not yet keep it out of your agent’s reach. Ask your administrator to update it.');

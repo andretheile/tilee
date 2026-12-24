@@ -25,7 +25,7 @@ pub struct ArchiveFile {
 impl Archive {
     #[napi(constructor)]
     pub fn new(day: String) -> Result<Self> {
-        let archive = tilee_zip::Archive::new(&day).map_err(|error| failed(&error))?;
+        let archive = tilee_zip::Archive::new(&day).map_err(failed)?;
         Ok(Self(Arc::new(Mutex::new(Some(archive)))))
     }
 
@@ -43,6 +43,6 @@ impl Archive {
     pub fn end(&self) -> Result<Buffer> {
         let archive = self.0.lock().unwrap_or_else(PoisonError::into_inner).take();
         let end = archive.context("the archive has ended").and_then(|archive| Ok(archive.end()?));
-        end.map(Buffer::from).map_err(|error| failed(&error))
+        end.map(Buffer::from).map_err(failed)
     }
 }

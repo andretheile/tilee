@@ -9,9 +9,7 @@
 # says that the volumes are prepared: {"layout": "users", "phase": "done", "manifest": {}}.
 #
 #   - With that marker the volumes are prepared again: a home that is missing (a user the image has
-#     and the volume does not) is made, and every home is given back to its user and closed. The
-#     home of a user the image does not have any more (GONE_HOMES) is removed with what it holds,
-#     a login among it; that folder only, and nothing it links to.
+#     and the volume does not) is made, and every home is given back to its user and closed.
 #   - Without a marker the home volume is a new workspace's: it may hold this image's homes and
 #     lost+found, nothing else. It gets the homes and then the marker. A home volume without a
 #     marker that holds anything else is refused, and nothing is changed. (Docker gives a new named
@@ -22,9 +20,7 @@
 # The repo, the database's volume (/var/lib/board/db: db's, mode 700, and everything in it db's
 # again, through no link) and the file space (/files: root's and the group files', mode 2775; what
 # is in it is the workspace's and is neither walked nor changed, but for the folder of kept
-# originals, kept/, which is made the runner's, and the files attached to chat messages, uploads/,
-# where what is work's is closed to the group files again, through descriptors and with the walk's
-# limits) are prepared on every run, the latter two when they are mounted. What they hold keeps
+# originals, kept/, which is made the runner's) are prepared on every run, the latter two when they are mounted. What they hold keeps
 # its content; only owners and modes are put right. Running this again is always safe, also while
 # the workspace runs (compose.workspace.yaml's `up -d` again, for a new token or an update, starts
 # it beside the running container): what the workspace's users may rename is walked and changed
@@ -50,7 +46,6 @@ import json
 import os
 import pwd
 import re
-import shutil
 import stat
 import sys
 import time
@@ -63,16 +58,11 @@ REPO = '/workspace'
 MARKER = os.path.join(HOME, '.board-homes')
 PREPARED = {'layout': 'users', 'phase': 'done', 'manifest': {}}
 USERS = ('runner', 'claude', 'codex', 'grok', 'agy', 'copilot', 'opencode', 'work', 'quiet', 'script', 'job')
-# Homes of users that images before this one had: `cursor`, the user of the Cursor CLI, whose home
-# held its login. Removed from a prepared home volume.
-GONE_HOMES = ('cursor',)
 # The database's volume and the file space.
 DB_VOLUME = '/var/lib/board/db'
 FILES = '/files'
 # The folder of kept originals, a sub-folder of the file space's volume mounted on its own.
 KEPT = 'kept'
-# The folder of the files attached to chat messages, runner/exec/board-upload's.
-UPLOADS = 'uploads'
 TOKEN = re.compile(r'^bw_[A-Za-z0-9_-]{43}$')
 CONNECTOR_TOKEN = re.compile(r'^bc_[A-Za-z0-9_-]{43}$')
 # What the token is and where it goes: a workspace's, or with --connector a connector's.
@@ -466,9 +456,7 @@ def prepare_files():
     """
     The file space belongs to root and the group files (work, script, job write it; the
     runner looks at what it takes), mode 2775, so that quiet and the CLI users read it and nobody can
-    close it. What is in it is the workspace's own, never walked here but for uploads/
-    (close_uploads, through descriptors and within the walk's limits): nothing of ours follows a link
-    in it, and a tree of any depth there cannot keep the workspace from starting.
+    close it. What is in it is the workspace's own, never walked here: nothing of ours follows a link in it, and a tree of any depth there cannot keep the workspace from starting.
     """
     if not mounted(FILES):
         say(f'note: no file space is mounted at {FILES}; scripts/add-workspace makes the volume')
@@ -480,45 +468,6 @@ def prepare_files():
         prepare_kept(fd)
     finally:
         os.close(fd)
-    close_uploads()
-
-
-def close_uploads():
-    """
-    The files attached to chat messages, /files/uploads and all below it, are work's and closed to
-    the group files, as runner/exec/board-upload makes them (folders 2755, files 644): script and job
-    only read them. An import before this image gave them folders 2775 and files 664, so that a
-    tile's script or a job could change in place a file a person attached; such a tree is closed
-    again here, walked through descriptors as /workspace is. Only what is work's is changed, and
-    only narrowed: the group's and others' write and a file's execute are taken away, nothing is
-    added and no owner changes, so nothing is ever opened by this. A file with a second name is left
-    as it is, as that name may be elsewhere in /files, where script and job write. An uploads/ that
-    is no folder of work's is left as it is too: board-upload refuses it and makes no file in it.
-    """
-    top = os.path.join(FILES, UPLOADS)
-    work = uid('work')
-    try:
-        st = os.lstat(top)
-    except FileNotFoundError:
-        return
-    if not stat.S_ISDIR(st.st_mode) or st.st_uid != work:
-        return
-    closed = 0
-    for folder, name, st, path in walk(top):
-        if st.st_uid != work:
-            continue
-        mode = stat.S_IMODE(st.st_mode)
-        if stat.S_ISDIR(st.st_mode):
-            wanted = mode & ~0o022
-        elif stat.S_ISREG(st.st_mode) and st.st_nlink == 1:
-            wanted = mode & 0o644
-        else:
-            continue
-        if wanted != mode:
-            change(folder, name, st, path, mode=wanted)
-            closed += 1
-    if closed:
-        say(f'note: {closed} folders and files in {top} were open to more than board-upload makes them (an import before this image does so); closed again')
 
 
 def prepare_kept(files_fd):
@@ -584,26 +533,6 @@ def prepare_database():
         say(f'note: gave {given} entries of the database volume back to db')
 
 
-def remove_gone_homes():
-    """
-    The homes of GONE_HOMES in /home, each removed with everything in it, following no link (a link
-    in its place is removed itself, and nothing it leads to).
-    """
-    for name in GONE_HOMES:
-        path = os.path.join(HOME, name)
-        try:
-            st = os.lstat(path)
-        except FileNotFoundError:
-            continue
-        if stat.S_ISDIR(st.st_mode):
-            if not shutil.rmtree.avoids_symlink_attacks:
-                fail(f'{path} can not be removed here without following links; nothing of it was removed.')
-            shutil.rmtree(path)
-        else:
-            os.unlink(path)
-        say(f'removed {path}, the home of a user this image does not have')
-
-
 def forward(token):
     marker = read_marker()
     homes = {u: pwd.getpwnam(u).pw_dir for u in USERS}
@@ -616,8 +545,6 @@ def forward(token):
         say(f'no marker in {HOME}: preparing the volumes as a new workspace\'s')
 
     repo_groups()
-    if marker is not None:
-        remove_gone_homes()
     # A home that is missing: a new workspace's, or a user the image has and the volume does not.
     for user in USERS:
         if not lexists(homes[user]):

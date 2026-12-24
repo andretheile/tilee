@@ -55,7 +55,6 @@ import { readConnect, readJob, readRefreshEntries } from './manifest.ts';
 import { withoutRunnerKeys, type Launch, type ScriptSlot } from './process.ts';
 import { offerInFolder, prepareCopy } from './offers.ts';
 import { restore, restoreWidget } from './restore.ts';
-import { foldersInBoard } from './folders.ts';
 import { parseScriptWrite, readScriptTile, writeScriptTile } from './script-tile.ts';
 import { checkTile, parseTake, parseUpdate, parseUpdateCheck, takeEntry, takeMemoryTile, updateEntry } from './take.ts';
 import { parsePlaybookSet, setPlaybook } from './playbooks.ts';
@@ -774,7 +773,7 @@ export class Runner {
       }
     }
     // No run is going: every set of notes is closed, also one that a run had open when the container
-    // was stopped, and what lies in memory/ from before there were sets moves into the board's.
+    // was stopped, and what lies in memory/ outside every set moves into the board's.
     await this.chat?.closeNotes();
     await this.socket.start();
     this.allowance?.start();
@@ -1511,12 +1510,7 @@ export class Runner {
     if (widget !== undefined && (typeof widget !== 'string' || !WIDGET_NAME.test(widget))) return { ok: false, message: 'restore needs "widget" to be a widget name' };
     // Edits from the page get their own commit first, so the history says what they were.
     await this.editor.flush();
-    // A board of the shape from before folders that the restore brought back gets folders at once.
-    const run = async () => {
-      const result = await (widget === undefined ? restore(this.git, sha) : restoreWidget(this.git, widget, sha));
-      if (result.ok) await foldersInBoard(this.git, this.log);
-      return result;
-    };
+    const run = () => (widget === undefined ? restore(this.git, sha) : restoreWidget(this.git, widget, sha));
     return this.withGitLock(async () => {
       // An assistant run going on meanwhile must not take the restored files for its own changes.
       const result = this.chat ? await this.chat.asRepoWriter(run) : await run();

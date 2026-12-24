@@ -11,7 +11,7 @@ import { readCopy } from '../src/library-check.ts';
 import { GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION, PROJECT_SLOTS, type LibraryEntryFull, type PreparedOffer } from '../src/shared/types.ts';
 import { PROJECT } from '../src/projects.ts';
 import { Database } from '../src/sqlite-db.ts';
-import { type EventStream, idFor, removeTempDirs, waitFor } from './helpers.ts';
+import { type EventStream, idFor, removeTempDirs } from './helpers.ts';
 import { standInAccount, type GitHubStandIn } from './github-stand-in.ts';
 import { runnerKey } from './runner-key.ts';
 import { createWorld, REPORT, type World } from './world.ts';

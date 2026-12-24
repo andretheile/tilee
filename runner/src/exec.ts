@@ -414,7 +414,7 @@ const ANSWER_WAIT_MS = 30_000;
  * script and job also run with a keeper's id, which their own processes cannot stop, but nothing
  * starts them again: one of them gone restarts the container.)
  */
-export function keptSlot(user: string): number | null {
+function keptSlot(user: string): number | null {
   const slot = /^(?:project|projcmd)(\d+)$/.exec(user)?.[1];
   return slot === undefined ? null : Number(slot);
 }

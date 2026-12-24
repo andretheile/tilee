@@ -30,7 +30,7 @@ export const PUBLIC_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
  * owner's that they are on (`list`, never which), with everyone on this server (`instance`), or it is on
  * the owner's page (`page`).
  */
-export type Way = 'person' | 'list' | 'instance' | 'page';
+type Way = 'person' | 'list' | 'instance' | 'page';
 
 /** Whether somebody admitted by `via` may be told who changed a tile: not by its owner's page alone. */
 export const namesTold = (via: readonly string[]): boolean => via.some((way) => way !== 'page');

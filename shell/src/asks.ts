@@ -17,7 +17,7 @@ const NONE_PREPARED: readonly PreparedAsk[] = [];
 const byTile = new WeakMap<AsksResponse, Map<string, readonly Ask[]>>();
 
 /** The questions about one tile, the open ones first; the same list until something of them changes. */
-export function asksOf(asks: AsksResponse | null, key: string): readonly Ask[] {
+function asksOf(asks: AsksResponse | null, key: string): readonly Ask[] {
   if (!asks) return NONE;
   let tiles = byTile.get(asks);
   if (!tiles) {
@@ -67,7 +67,7 @@ export const waitsForMe = (ask: Ask): boolean => ask.ending === null && ask.mine
  * their name in this tile, also where the person looking sees every name on the board's own strip. That
  * this person was asked is left out.
  */
-export function tileAsksOf(asks: readonly Ask[]): TileAsk[] {
+function tileAsksOf(asks: readonly Ask[]): TileAsk[] {
   return asks
     .filter((ask) => ask.ending === null)
     .map((ask) => ({

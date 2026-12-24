@@ -47,11 +47,11 @@ afterEach(async () => {
 });
 afterAll(removeTempDirs);
 
-async function workspace(handle: string, files: Record<string, string> | Map<string, string>, knows?: string): Promise<NotesWorkspace> {
+async function workspace(handle: string, files: Record<string, string> | Map<string, string>): Promise<NotesWorkspace> {
   expect((await world.api('PUT', '/api/workspace/agents', { token: handle, body: REPORT })).status).toBe(200);
   expect((await world.api('PUT', '/api/agents/active', { as: handle, body: { agent: 'claude' } })).status).toBe(200);
   expect((await world.api('PUT', '/api/workspace/snapshot/draft', { token: handle, body: { commit: 'abc1000', files: boardFiles() } })).status).toBe(200);
-  const made = await notesWorkspace(world, handle, files, knows);
+  const made = await notesWorkspace(world, handle, files);
   workspaces.push(made);
   return made;
 }
@@ -433,15 +433,6 @@ describe('what the person does with what they show', () => {
     workspaces.push((ann = await notesWorkspace(world, 'ann', ann.files)));
     await waitFor(async () => (await world.hub.context.store.shownCopies(idFor('ann'))).length === 2 || undefined);
     expect(await sees('nora')).toEqual({ 'Christmas in Lindau': ['The train leaves at nine.'] });
-  });
-
-  it('an older workspace is not asked: showing says that it needs an update, and everything else works', async () => {
-    ann.close();
-    await waitFor(() => !server().triggers.isOnline(idFor('ann')) || undefined);
-    workspaces.push((ann = await notesWorkspace(world, 'ann', ann.files, 'folders, notes, notes-look')));
-    expect((await show('ben', ['f-train001'])).body).toMatchObject({ error: { code: 'runner_before_shown' } });
-    expect(ann.asked('notes-entries')).toEqual([]);
-    expect((await sees('nora'))['Christmas in Lindau']).toHaveLength(2);
   });
 
   it('two people who show each other the same page each see the other\'s, and nothing is merged', async () => {

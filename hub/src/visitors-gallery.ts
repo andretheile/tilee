@@ -29,7 +29,7 @@ import { GALLERY_IDEA_ID_PATTERN, WIDGET_NAME_PATTERN, type LibraryEntry, type V
 import type { Language } from '../../gallery/render.mjs';
 
 /** How long the hub keeps a made list, and anyone else may keep its answer. */
-export const VISITOR_LIST_KEEP_MS = 60_000;
+const VISITOR_LIST_KEEP_MS = 60_000;
 /** How long a preview's document may be kept: its address names its version, but the hub's own part of it (the SDK) changes with the hub. */
 export const VISITOR_PREVIEW_MAX_AGE_S = 86_400;
 
@@ -39,10 +39,10 @@ export function visitorsWelcome(config: Pick<HubConfig, 'registration'>): boolea
 }
 
 /** The kinds of a visitor's preview: a starter by its name, an idea of a followed gallery by its id. */
-export type VisitorPreviewKind = 's' | 'g';
+type VisitorPreviewKind = 's' | 'g';
 
 /** The address of a visitor's preview: kind, id and version, and nothing else (the frame adds its `locale=`). */
-export function visitorPreviewUrl(widgetOrigin: string, kind: VisitorPreviewKind, id: string, version: number): string {
+function visitorPreviewUrl(widgetOrigin: string, kind: VisitorPreviewKind, id: string, version: number): string {
   return `${widgetOrigin}/gallery/${kind}/${id}/${version}/`;
 }
 

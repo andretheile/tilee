@@ -35,7 +35,6 @@ import { refreshProblem } from './notice-events.ts';
 import { PENDING_DAYS, PROJECT_REQUEST } from './projects.ts';
 import { refreshStatus } from './refresh-status.ts';
 import { ROUTINE } from './routines.ts';
-import { storedSaid } from './said.ts';
 import type { SharedTarget } from './shares.ts';
 import { type Database, transaction } from './sqlite-db.ts';
 import { newerVersions, recordOf } from './tile-updates.ts';

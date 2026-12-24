@@ -325,7 +325,7 @@ export interface ChatView {
 }
 
 /** A run of the person's that ended while the chat was closed: in which conversation, and whether it left an answer. */
-export interface ChatEnded {
+interface ChatEnded {
   conversation: Conversation;
   ok: boolean;
 }

@@ -32,7 +32,6 @@ import {
   type AdminAccountsResponse,
   type AdminDeletionPreview,
   type AdminProposalFull,
-  type Invitation,
   type NewAccountsResponse,
   type NewInvitationResponse,
   type ProposalsResponse,

@@ -10,7 +10,7 @@
 // The hook the tile uses is in memory-notes.ts; this knows nothing of the page, so that the hub's tests
 // can ask it.
 
-import type { NotePageResponse, NotePageShown, NotesOutline } from '@tilee/hub/shared';
+import { EMPTY_OUTLINE, type NotePageResponse, type NotePageShown, type NotesOutline } from '@tilee/hub/shared';
 import { atRest, byWeight, knownPages, lineOf, pageKey, type Pages, type SetKey } from './memory-map.ts';
 
 /** What may have changed the assistants' notes. */
@@ -38,7 +38,6 @@ export interface Known {
 }
 
 const NOTHING: Known = { outlines: null, pages: new Map(), line: null, error: null };
-const EMPTY: NotesOutline = { entries: [], left: [], more: 0, sets: null };
 /** Assistants asked at the same time, and at most how many. */
 const AT_ONCE = 3;
 const SETS_MOST = 40;
@@ -162,7 +161,7 @@ export class MemoryNotes {
       if (stay !== this.#stay) return;
       const own = this.#outlines.get(null)!;
       const sets = (own.sets ?? []).filter((set) => set.files > 0).map((set) => set.key).slice(0, SETS_MOST);
-      this.#outlines = new Map<SetKey, NotesOutline>([[null, own], ...sets.map((key): [SetKey, NotesOutline] => [key, this.#outlines.get(key) ?? EMPTY])]);
+      this.#outlines = new Map<SetKey, NotesOutline>([[null, own], ...sets.map((key): [SetKey, NotesOutline] => [key, this.#outlines.get(key) ?? EMPTY_OUTLINE])]);
       for (const key of sets) this.#stale.add(key);
     }
     const next = [...this.#stale].filter((set) => set !== undefined).values();

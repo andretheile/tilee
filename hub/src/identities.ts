@@ -32,8 +32,6 @@ import { hashSecret } from './secrets.ts';
 import { CONFIRM_RETURNS, type ConfirmReturn, type IdentityInfo, type OidcProviderOption } from './shared/types.ts';
 import type { Database } from './sqlite-db.ts';
 
-export { IDENTITY_ID, type StoredIdentity } from './identity-store.ts';
-
 /** A flow lives ten minutes. */
 export const OIDC_FLOW_MS = 10 * 60_000;
 

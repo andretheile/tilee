@@ -30,7 +30,7 @@ export { hasOwnPage, refreshes, tileKind, tileReach, type TileKind, type TileRea
 export { SCRIPT_CODE_MAX, SCRIPT_LANGUAGES, SCRIPT_TIMES, SCRIPT_TITLE_MAX, type ScriptLanguage, type ShownScript, type TileScript } from '@tilee/rules/tile-script';
 
 export type { CheckedNote, NoteChange, NoteCheck as NoteQuestion, NoteChecks, NoteEntry, NoteFactShown, NoteLeft, NoteLinkShown, NotePageShown, NoteRefusal, NotesOutline, PageKind, ShownHead } from '@tilee/rules/note-types';
-export { farIn } from '@tilee/rules/note-types';
+export { EMPTY_OUTLINE, farIn } from '@tilee/rules/note-types';
 export { stampOf, thingIn, tileIn, type Thing, type TileAddress } from '@tilee/rules/note-tiles';
 
 // The board's model has its home in rules/board-rules.ts, which the runner applies too.
@@ -128,25 +128,6 @@ export function isReservedHandle(handle: string): boolean {
   return handle.length < 3 || RESERVED_HANDLES.includes(handle);
 }
 
-/**
- * Names that pass for the
- * server, its operator or the product, which no new account may take, by any way (an open sign-up, an
- * invitation, a page account). An account that already has one keeps it. Who may have such a name is
- * the hub's decision alone: the provisioner keeps no copy, and makes a workspace for whatever account
- * the hub names.
- */
-export const SERVER_HANDLES: readonly string[] = [
-  'administrator', 'root', 'support', 'security', 'abuse', 'info', 'postmaster', 'hostmaster', 'webmaster',
-  'tilee', 'www', 'app', 'status', 'team', 'staff', 'official', 'register', 'join', 'mail',
-  'noreply', 'no-reply', 'contact', 'legal', 'imprint', 'impressum', 'terms', 'system', 'operator', 'moderator',
-  // The paths of apps with access (/oauth/authorize, /api/mcp), so that no page reads as one of them.
-  'oauth', 'mcp',
-];
-
-export function isServerHandle(handle: string): boolean {
-  return SERVER_HANDLES.includes(handle);
-}
-
 /** An allowed embed host: `host` or `host:port`, lowercase, as a policy's host-source names it. */
 export const EMBED_HOST_PATTERN = /^(?=[^:]{1,253}(?::\d{1,5})?$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?::\d{1,5})?$/;
 export const EMBED_HOSTS_MAX = 20;
@@ -223,7 +204,7 @@ export interface NowResponse {
  */
 export const NOW_LINES_MAX = 3;
 export const NOW_LINE_TEXT_MAX = 80;
-export const NOW_LINE_AHEAD_DAYS = 30;
+const NOW_LINE_AHEAD_DAYS = 30;
 const NOW_LINE_AHEAD_MS = NOW_LINE_AHEAD_DAYS * 86_400_000;
 
 /**
@@ -242,7 +223,7 @@ export interface NowLineInput {
 }
 
 /** What the hub fills in for a line's `done`: the day of whoever presses. */
-export const NOW_LINE_WORDS = ['$today'] as const;
+const NOW_LINE_WORDS = ['$today'] as const;
 
 /** A line's `done` checked and in one form; or why it is refused. */
 export function lineDoneOf(value: unknown): { change: ItemChange } | { error: string } {
@@ -3556,7 +3537,7 @@ export interface AskChange {
 }
 
 /** Somebody a question went to, as the one who asked it and the tile's owner see them. */
-export interface AskedPerson {
+interface AskedPerson {
   /** The handle; for an asker who only edits the tile, the tile's own id of the person. */
   id: string;
   name: string;
@@ -3776,11 +3757,11 @@ export const AGENT_LABELS: Record<AgentName, string> = {
  * API, the page and every text that names a run's agent), and nothing offers one for choosing.
  */
 export const GONE_AGENT_LABELS = { cursor: 'Cursor' } as const satisfies Record<string, string>;
-export type GoneAgentName = keyof typeof GONE_AGENT_LABELS;
+type GoneAgentName = keyof typeof GONE_AGENT_LABELS;
 /** The agent a run was done by: one of the agents, or one that left. */
 export type RunAgentName = AgentName | GoneAgentName;
 
-export function isGoneAgentName(value: unknown): value is GoneAgentName {
+function isGoneAgentName(value: unknown): value is GoneAgentName {
   return typeof value === 'string' && Object.hasOwn(GONE_AGENT_LABELS, value);
 }
 
@@ -3898,7 +3879,7 @@ export function checkable(state: SeparationState): boolean {
  * the entry of the highest number listed that is not above it, so an entry holds from its number on;
  * every agent has an entry for 1, which a workspace that reports no number counts as.
  */
-export type SeparationList = Readonly<Record<AgentName, Readonly<Record<number, readonly SeparationPoint[]>>>>;
+type SeparationList = Readonly<Record<AgentName, Readonly<Record<number, readonly SeparationPoint[]>>>>;
 
 /**
  * The hub's copy of what each CLI cannot do at all: the points the runner's
@@ -4116,37 +4097,6 @@ export function internetFit(level: InternetLevel, levels: readonly InternetLevel
   return { kind: 'refuses', can: INTERNET_LEVELS.filter((l) => levels.includes(l)) };
 }
 
-const CANNOT_TEXT: Record<InternetLevel, string> = {
-  off: 'cannot switch its web search off',
-  search: 'cannot be kept to searching',
-  sites: 'cannot limit pages to your sites',
-  open: 'cannot open any page',
-};
-
-const WILL_TEXT: Record<InternetLevel, string> = {
-  off: 'it will have no web tools',
-  search: 'it will search only',
-  sites: 'it will search and open pages on your sites only',
-  open: 'it will open any page',
-};
-
-const quoteList = (levels: readonly InternetLevel[]) =>
-  levels.length === 1 ? `“${levels[0]}”` : `${levels.slice(0, -1).map((l) => `“${l}”`).join(', ')} or “${levels.at(-1)}”`;
-
-/**
- * What the page and `/web` say of a level the agent cannot give: "Codex cannot limit pages to your
- * sites; it will have no web tools." or "OpenCode cannot be kept to searching, so its runs will not
- * start at “search”: choose another agent, or the level “open”." Null when it gives the level or does
- * not say which it can give.
- */
-export function internetCannotText(agentLabel: string, level: InternetLevel, levels: readonly InternetLevel[] | null | undefined): string | null {
-  const fit = internetFit(level, levels);
-  if (!fit || fit.kind === 'gives') return null;
-  if (fit.kind === 'stricter') return `${agentLabel} ${CANNOT_TEXT[level]}; ${WILL_TEXT[fit.given]}.`;
-  const what = fit.can.length === 0 ? 'another agent' : `another agent, or ${fit.can.length === 1 ? 'the level' : 'one of the levels'} ${quoteList(fit.can)}`;
-  return `${agentLabel} ${CANNOT_TEXT[level]}, so its runs will not start at “${level}”: choose ${what}.`;
-}
-
 /** `internet` in GET and PUT /api/agents/models: per kind of run, and one list of sites for both. */
 export interface InternetSettings {
   assistant: InternetLevel;
@@ -4200,7 +4150,7 @@ type ChatRole = 'user' | 'agent' | 'notice';
 export const CONVERSATIONS = ['assistant', 'builder'] as const;
 export type ChatMode = (typeof CONVERSATIONS)[number];
 /** A tile's own chat with the assistant: `assistant:<key>`, the tile's widget, or a folder's key for the folder's chat. */
-export type TileConversation = `assistant:${string}`;
+type TileConversation = `assistant:${string}`;
 /**
  * A conversation of the chat: the board's assistant, the builder, or a tile chat. A tile chat is a
  * conversation of the assistant's mode with its own messages and agent session.
@@ -4984,7 +4934,7 @@ export type NoticeKind = NoticeFacts['kind'];
 
 /** The kinds of the group Waiting (notices.ts lists each only there) that a person's devices are told of (device-waits.ts): all but `shown-notes` and `tile-offer`, which can wait until they look. */
 export const NOTICE_WAITING_KINDS = ['routine-proposed', 'routine-wants', 'job-request', 'project-request', 'setting-proposal', 'table-grant', 'tile-run', 'proposed-data', 'signin', 'terms', 'address', 'ask', 'ask-prepared'] as const satisfies readonly NoticeKind[];
-export type WaitingNoticeKind = (typeof NOTICE_WAITING_KINDS)[number];
+type WaitingNoticeKind = (typeof NOTICE_WAITING_KINDS)[number];
 /** An entry of the group Waiting. */
 export type WaitingNotice = Notice & { kind: WaitingNoticeKind };
 export const isWaitingNotice = (notice: Notice): notice is WaitingNotice => notice.group === 'waiting' && (NOTICE_WAITING_KINDS as readonly string[]).includes(notice.kind);
@@ -6118,7 +6068,6 @@ export function publishedFromOf(raw: unknown): PublishedFrom | null {
  */
 export const CHANNEL_NAMES = ['telegram', 'mail', 'device'] as const;
 export type ChannelName = (typeof CHANNEL_NAMES)[number];
-export const isChannelName = (value: unknown): value is ChannelName => value === 'telegram' || value === 'mail' || value === 'device';
 
 /** At most this many devices an account allows notifications on. */
 export const DEVICES_MAX = 10;

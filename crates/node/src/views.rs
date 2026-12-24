@@ -135,7 +135,7 @@ pub fn view_size(head: ViewHead, files: Vec<ViewFileSize>) -> Result<i64> {
         let files = files.into_iter().map(|file| Ok((file.path, file.bytes.try_into()?))).collect::<anyhow::Result<Vec<_>>>()?;
         Ok(tilee_views::size_on_disk(&head.into(), &files)?.try_into()?)
     };
-    size().map_err(|error: anyhow::Error| failed(&error))
+    size().map_err(|error: anyhow::Error| failed(error))
 }
 
 /// A view that is written and that nobody sees yet; what is let go of without being put in place is removed.
@@ -153,7 +153,7 @@ impl NewView {
     /// The swap itself is done when this returns; the promise ends once the replaced view is removed.
     #[napi]
     pub fn put_in_place(&mut self) -> Result<AsyncTask<Work<()>>> {
-        let view = self.0.take().ok_or_else(|| failed(&anyhow!("this view is in its place already")))?;
+        let view = self.0.take().ok_or_else(|| failed(anyhow!("this view is in its place already")))?;
         let replaced = view.put_in_place()?;
         Ok(off_the_loop(move || Ok(replaced.remove()?)))
     }

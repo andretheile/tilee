@@ -5,8 +5,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { isHandoverPath } from '@tilee/rules/board-rules';
 import { Git } from '../src/git.ts';
-import { isSeedSnapshotPath, prepareWorkspace } from '../src/init.ts';
+import { prepareWorkspace } from '../src/init.ts';
 import { cleanupTmp, memoryLogger, RUNNER_DIR, tmpDir } from './helpers.ts';
 
 const REPO_ROOT = path.resolve(RUNNER_DIR, '..');
@@ -22,14 +23,14 @@ function tmp(prefix: string): string {
 
 describe('Hub-native snapshot seeding on first workspace start', () => {
   it('validates allowed snapshot paths strictly and rejects traversal or scripts', () => {
-    expect(isSeedSnapshotPath('board.json')).toBe(true);
-    expect(isSeedSnapshotPath('theme.json')).toBe(true);
-    expect(isSeedSnapshotPath('widgets/todo/index.html')).toBe(true);
-    expect(isSeedSnapshotPath('widgets/todo/widget.json')).toBe(true);
-    expect(isSeedSnapshotPath('../escape.txt')).toBe(false);
-    expect(isSeedSnapshotPath('widgets/../board.json')).toBe(false);
-    expect(isSeedSnapshotPath('widgets/todo/refresh.sh')).toBe(false);
-    expect(isSeedSnapshotPath('bin/board')).toBe(false);
+    expect(isHandoverPath('board.json')).toBe(true);
+    expect(isHandoverPath('theme.json')).toBe(true);
+    expect(isHandoverPath('widgets/todo/index.html')).toBe(true);
+    expect(isHandoverPath('widgets/todo/widget.json')).toBe(true);
+    expect(isHandoverPath('../escape.txt')).toBe(false);
+    expect(isHandoverPath('widgets/../board.json')).toBe(false);
+    expect(isHandoverPath('widgets/todo/refresh.sh')).toBe(false);
+    expect(isHandoverPath('bin/board')).toBe(false);
   });
 
   it('seeds an empty workspace with the Hub snapshot while still installing template tooling', async () => {

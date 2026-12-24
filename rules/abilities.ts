@@ -1,23 +1,11 @@
 // What a workspace's runner can do beyond what every runner does, said when it connects
 // (`X-Board-Knows`, on GET /api/workspace/triggers). A server's hub and its workspaces are updated
 // separately, so a hub asks for one of these only where the connected runner said it, and tells the
-// person that their workspace needs an update otherwise.
+// person that their workspace needs an update otherwise. What every runner of the last release can do
+// is no ability any more: with a release its word goes, and the question for it.
 
-/**
- * The abilities, oldest first. A new one goes to the end: a hub from before reads only the first
- * eight words of the header, and finds the ones it knows there.
- */
+/** The abilities, oldest first. */
 export const ABILITIES = [
-  /** Tiles that stand in a folder of the board. */
-  'folders',
-  /** The tile Memory. */
-  'memory',
-  /** The assistant's notes, read and changed from the page. */
-  'notes',
-  /** Entries of notes that are linked and shared. */
-  'notes-entries',
-  /** The look over the notes that a routine does. */
-  'notes-look',
   /** A tile's own reader of a file. */
   'intake',
   /** Tiles of a person's own scripts. */

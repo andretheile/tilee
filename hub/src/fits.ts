@@ -143,7 +143,7 @@ function daysText(days: readonly string[], language: Language): string {
 }
 
 /** The line in Today for what does not fit: "2 matches: too few cars · 9 Jan, 16 Jan". */
-export function fitLine(rule: FitRule, result: FitResult & { can: true }, language: Language): string {
+function fitLine(rule: FitRule, result: FitResult & { can: true }, language: Language): string {
   const { gaps, count } = result;
   const hasPlace = /\{[^{}]*\}/.test(rule.gap);
   let what: string;

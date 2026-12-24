@@ -37,8 +37,8 @@ const SUBJECT_MAX = 4096;
  * block`), an entry of the library removed or a starter, idea or project hidden (`library remove`),
  * a whole gallery hidden (`galleries hide`).
  */
-export const TAKEDOWN_KINDS = ['account', 'mirror', 'library', 'gallery'] as const;
-export type TakedownKind = (typeof TAKEDOWN_KINDS)[number];
+const TAKEDOWN_KINDS = ['account', 'mirror', 'library', 'gallery'] as const;
+type TakedownKind = (typeof TAKEDOWN_KINDS)[number];
 
 export interface Takedown {
   kind: TakedownKind;

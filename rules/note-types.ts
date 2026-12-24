@@ -98,8 +98,12 @@ export interface NoteEntry {
   /** The day of its newest fact. */
   newest: string | null;
   links: { fact: string | null; to: string; page: string | null; why: string; needs: boolean }[];
-  /** The tiles its facts come from, with how many of them. Answered only when it was asked for (`tiles` in the question): a hub from before does not know it. */
-  tiles?: { tile: string; facts: number }[];
+}
+
+/** The same as the outline has it. */
+export interface NoteListed extends NoteEntry {
+  /** The tiles its facts come from, with how many of them. */
+  tiles: { tile: string; facts: number }[];
 }
 
 /** Why a file of the notes is not shown: a link, a folder too deep, no `.md` or `.txt`, too large, past the limits, no text, not to be opened. */
@@ -115,7 +119,7 @@ export interface NoteLeft {
  * and `same`), and one that somebody else wrote and the person has not confirmed.
  */
 export const CHECK_REASONS = ['clash', 'over', 'same', 'other'] as const;
-export type CheckReason = (typeof CHECK_REASONS)[number];
+type CheckReason = (typeof CHECK_REASONS)[number];
 
 /** A fact, or a page as a whole, that a question is about. */
 export interface CheckedNote {
@@ -136,7 +140,6 @@ export interface NoteCheck {
   says: string;
 }
 
-/** Answered only when it was asked for (`check` in the question): a hub from before does not know it. */
 export interface NoteChecks {
   items: NoteCheck[];
   /** How many more there are. */
@@ -147,16 +150,18 @@ export interface NoteChecks {
 
 /** One set of notes: every entry, and what cannot be shown; for the board's set the other sets there are, with how many files each has. */
 export interface NotesOutline {
-  entries: NoteEntry[];
+  entries: NoteListed[];
   left: NoteLeft[];
   /** How many more cannot be shown. */
   more: number;
   sets: { key: string; files: number }[] | null;
-  /** Left out by a workspace from before there were suggestions. */
-  check?: NoteChecks;
+  check: NoteChecks;
   /** The pages of which somebody still sees older words, by their files: the hub adds it, where the person shows notes to others. */
   older?: string[];
 }
+
+/** The outline of a set that holds nothing. */
+export const EMPTY_OUTLINE: NotesOutline = { entries: [], left: [], more: 0, sets: null, check: { items: [], more: 0, noOffer: false } };
 
 export interface NoteFactShown extends Omit<NoteFact, 'raw' | 'links'> {
   /** The hash of its line: a change names it. */

@@ -3,13 +3,14 @@
 // the page is dropped.
 
 import { describe, expect, it } from 'vitest';
+import { EMPTY_OUTLINE } from '@tilee/rules/note-types';
 import type { NotePageResponse, NotesOutline } from '../src/shared/types.ts';
 import { MemoryNotes, type NotesClient, type NotesNews } from '../../shell/src/notes-reader.ts';
 
 /** A page with these notes; the first is the newest. */
-const entry = (path: string, facts: number) => ({ path, page: true, id: null, title: path, kind: 'topic' as const, about: '', facts, others: 0, newest: '2026-12-22', links: [] });
+const entry = (path: string, facts: number) => ({ path, page: true, id: null, title: path, kind: 'topic' as const, about: '', facts, others: 0, newest: '2026-12-22', links: [], tiles: [] });
 const pageOf = (path: string, ...texts: string[]): NotePageResponse => ({
-  page: { ...entry(path, texts.length), sha: 'a', text: '', from: [], parts: texts.map((text, n) => ({ fact: { id: null, date: `2026-12-${22 - n}`, text, links: [], source: 'you', run: null, other: false, sha: `${n}` } })) },
+  page: { ...entry(path, texts.length), sha: 'a', text: '', from: [], parts: texts.map((text, n) => ({ fact: { id: null, date: `2026-12-${22 - n}`, text, links: [], tiles: [], source: 'you', run: null, other: false, sha: `${n}` } })) },
   runs: {},
 });
 
@@ -42,7 +43,7 @@ function fakeClient() {
   };
 }
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
-const list = (sets: string[] | null, ...entries: NotesOutline['entries']): NotesOutline => ({ entries, left: [], more: 0, sets: sets?.map((key) => ({ key, files: 1 })) ?? null });
+const list = (sets: string[] | null, ...entries: NotesOutline['entries']): NotesOutline => ({ ...EMPTY_OUTLINE, entries, sets: sets?.map((key) => ({ key, files: 1 })) ?? null });
 
 describe('what the tile has read', () => {
   it('drops an answer that comes after the last tile has left, and reads all of it anew for the next one', async () => {

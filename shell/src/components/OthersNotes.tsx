@@ -20,7 +20,7 @@ import { initials } from './people.ts';
 import { LinkWords, LookedAt } from './ShowNotes.tsx';
 
 /** One page of somebody's notes: its notes, each with what it is linked with among the pages they show. */
-export function TheirPage({ page, pages, onOpen, links = true }: { page: ShownNotePage; pages: readonly ShownNotePage[]; onOpen: (page: string) => void; links?: boolean }) {
+function TheirPage({ page, pages, onOpen, links = true }: { page: ShownNotePage; pages: readonly ShownNotePage[]; onOpen: (page: string) => void; links?: boolean }) {
   const linked = (fact: ShownNotePage['facts'][number]): ReactNode => {
     const to = fact.links.flatMap((link) => {
       const other = pages.find((one) => one.id === link.to);
