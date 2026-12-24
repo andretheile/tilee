@@ -15,6 +15,8 @@ use tilee_chat::{Chat, Ended, Routine};
 use tilee_kit::live::Topic;
 use tilee_kit::settings::Env;
 use tilee_kit::{Answer, Clock, Kit, Log, Own, Record, Tuning, secrets};
+use tilee_mail::Post;
+use tilee_net::{Net, Parts};
 use tilee_workspaces::Workspaces;
 use tokio::time::timeout;
 use tower_service::Service as _;
@@ -117,7 +119,8 @@ impl Hub {
         let writes = Arc::clone(&log);
         let waits = [("trigger".to_owned(), Duration::from_millis(400))].into();
         let kit = Kit::open(&env, Tuning::trial([].into(), waits, [].into()), clock, Log::new(Box::new(move |line| writes.lock().unwrap().push(line)))).unwrap();
-        let workspaces = Workspaces::new(&kit);
+        let post = Post::open(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
+        let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let chat = Chat::new(&kit, &workspaces);
         let ended = Arc::new(Mutex::new(Vec::new()));
         let hears = Arc::clone(&ended);
