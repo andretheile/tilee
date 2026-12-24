@@ -24,7 +24,7 @@ const DATA_SHARE = 0.75;
 /** The history the hub keeps, of a board and of a tile (crates/boards/src/commits.rs). */
 const MAX_HISTORY_COMMITS = 200;
 const MAX_WIDGET_COMMITS = 50;
-/** The messages the hub keeps of a conversation (MESSAGES_KEPT in hub/src/chat.ts): half the person's, half the answers. */
+/** The messages the hub keeps of a conversation (messages_per_conversation in crates/storage/src/store.rs): half the person's, half the answers. */
 const MESSAGES_KEPT = 500;
 /** The big account's runs are short: the chat is filled, not measured. */
 const FILL_RUN_MS = 200;

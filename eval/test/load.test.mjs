@@ -14,6 +14,7 @@ import { promisify } from 'node:util';
 import { SERVERS, missing } from '../load/hub-process.mjs';
 import { answerIn } from '../load/most.mjs';
 import { timesBetween } from '../load/stats.mjs';
+import { renderComparisons } from '../load/table.mjs';
 import { readNumbers } from '../load/watch.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -127,6 +128,26 @@ describe('the load benchmark', () => {
     assert.deepEqual(timesBetween(before, after, 'waits_ms'), { count: 200, median: 1, p99: 5 });
     assert.equal(timesBetween(before, before, 'waits_ms'), null, 'nothing was counted');
     assert.equal(timesBetween(before, after, 'others_ms'), null, 'the hub has no such number');
+  });
+
+  it('puts the old and the new server side by side, when both ran alike', () => {
+    const ran = (server, ms, rss, options = {}) => ({
+      server,
+      label: `${server} server`,
+      machine: { cpu: 'a processor', cores: 4 },
+      options: { accounts: 1000, stages: ['start', 'idle'], ...options },
+      start: { accounts: { ms: [ms, ms, ms] } },
+      stages: [
+        { name: 'idle', cpu: 0.01, seconds: 60, memory: { rssEnd: rss, rssMax: rss }, totals: { count: 0, failed: 0 }, requests: {} },
+        ...(server === 'new' ? [{ name: 'active', cpu: 0.02, seconds: 60, memory: null, totals: { count: 0, failed: 0 }, requests: {} }] : []),
+      ],
+    });
+    const table = renderComparisons([ran('old', 2600, 211e6), ran('new', 12, 19e6)]);
+    assert.match(table, /^### old server, new server$/m);
+    assert.match(table, /^\| Start with all accounts, to the first answer \| 2,600 ms \| 12 ms \|$/m);
+    assert.match(table, /^\| Memory with nobody there \| 211 MB \| 19 MB \|$/m);
+    assert.equal(table.includes('Processor'), false, 'what only one of them has is left out');
+    assert.equal(renderComparisons([ran('old', 2600, 211e6), ran('new', 12, 19e6, { accounts: 5000 })]), '', 'with other accounts there is nothing to compare');
   });
 
   it('knows where an answer ends', () => {
