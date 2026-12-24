@@ -11,6 +11,8 @@ pub enum Error {
     OtherForm { file: String, found: String },
     #[error("the stored widget data ({total} bytes) exceeds this server's data limit ({limit} bytes)")]
     OverLimit { total: i64, limit: i64 },
+    #[error("the account's records were changed by another process since they were read")]
+    Outdated,
     #[error("the question ended before it was answered")]
     Panicked,
     #[error(transparent)]

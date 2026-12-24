@@ -19,6 +19,7 @@
 // pages are no link of it: its link has the path /api/auth/login and returns to Cursor's page that
 // hands the login to the program.
 
+import type { Records } from './account-records.ts';
 import { reported, say, wire, type Sentence } from './said.ts';
 import { randomBytes } from 'node:crypto';
 import { RateLimiter } from './limiter.ts';
@@ -110,7 +111,7 @@ interface LoginHubOptions {
   triggers: TriggerHub;
   publish(user: string, event: LoginEvent): void;
   /** A sign-in finished well. */
-  onSignedIn?(user: string, agent: AgentName): void;
+  onSignedIn?(own: Records, agent: AgentName): void;
   limitMs?: number;
   /** How long after the limit the hub waits for the runner to report the end itself. */
   graceMs?: number;
@@ -202,11 +203,13 @@ export class LoginHub {
    * A step from the runner: `unknown` when the sign-in is not the user's, `ended` when it is over
    * (cancelled on the page, for example, while the runner was still stopping the CLI).
    */
-  step(user: string, id: string, step: LoginStep): StepResult {
+  step(own: Records, id: string, step: LoginStep): StepResult {
+    const user = own.account;
     const login = this.#get(user, id);
     if (!login) return this.#endedFor(user, id) ? 'ended' : 'unknown';
     if (step.step === 'done') {
       this.#end(user, id, step.ok, reported(step.message, step.messageSaid), step.ok ? 'signed in' : 'not signed in');
+      if (step.ok) this.#options.onSignedIn?.(own, login.agent);
       return 'ok';
     }
     if (step.step === 'link' && !allowedSignInLink(login.agent, step.url)) {
@@ -285,7 +288,6 @@ export class LoginHub {
     this.#drop(id, event);
     this.#log(`sign-in ${id}: ended, ${how}`);
     this.#options.publish(user, event);
-    if (ok) this.#options.onSignedIn?.(user, login.agent);
   }
 
   #drop(id: string, event?: LoginEvent): void {

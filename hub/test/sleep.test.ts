@@ -20,6 +20,7 @@ import { runAdmin, runSleepCommand } from '../src/admin-commands.ts';
 import { submitMessage } from '../src/chat-api.ts';
 import type { HubConfig } from '../src/config.ts';
 import type { HubOptions } from '../src/hub.ts';
+import { refreshStatus } from '../src/refresh-status.ts';
 import type { SleepState } from '../src/sleep.ts';
 import type { AccountSettingsResponse, BoardResponse, PostMessageResponse, WorkspaceStatus } from '../src/shared/types.ts';
 import { BusyError } from '../src/workers.ts';
@@ -27,6 +28,8 @@ import { allMessages } from './chat-records.ts';
 import { boardFiles, freePort, idFor, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 import { StandInProvisioner, type StandInJob } from './stand-in-provisioner.ts';
+import { ROUTINE } from '../src/routines.ts';
+import { patchRecord } from './records.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 const MIN = 60_000;
@@ -251,7 +254,7 @@ describe('falling asleep', () => {
     const made = await world.api<{ id: string }>('POST', '/api/routines', { as: 'alice', body: { title: 'Later', prompt: 'Look', schedule: { kind: 'every', minutes: 600 }, quiet: false } });
     expect(made.status, made.text).toBe(201);
     // As after a restart of the hub: it came due behind another routine's run, which is gone now.
-    rows("UPDATE routines SET waiting_since = ? WHERE id = ? RETURNING id", new Date(now()).toISOString(), made.body.id);
+    await patchRecord(await world.records('alice'), ROUTINE, made.body.id, { waitingSince: new Date(now()).toISOString() });
     await idle();
     expect(triggers('alice', 'sleep')).toHaveLength(0);
     expect(triggers('bob', 'sleep')).toHaveLength(1);
@@ -460,8 +463,10 @@ describe('waking', () => {
   it('a wake that fails is told, the request answers workspace_offline, and "Try again" wakes again', async () => {
     const page = await world.shell('alice');
     const start = await nextJob('start');
-    // With the hub before the start fails.
+    // It waits for the wake before the start fails: one that comes later wakes the workspace again.
+    const waits = vi.spyOn(sleep(), 'awake');
     const asked = world.api('POST', '/api/agents/codex/login', { as: 'alice', inProcess: true });
+    await waitFor(() => (waits.mock.calls.length > 0 ? true : undefined));
     handled.add(start.id);
     expect((await provisioner.done(start.id, false, 'start_failed', 'docker start failed')).status).toBe(200);
     const answer = await asked;
@@ -504,7 +509,7 @@ describe('waking', () => {
     expect(rows('SELECT reason FROM workspace_wakes WHERE user_id = ?', idFor('alice')).at(-1)).toEqual({ reason: 'routine' });
     await wakeUp();
     advance(MIN);
-    server().routines.tick();
+    await server().routines.tick();
     const run = await nextTrigger('alice', 'agent-run');
     expect(run.origin).toBe('routine');
   });
@@ -512,10 +517,10 @@ describe('waking', () => {
   it('a routine that waits for its turn wakes it when its turn comes, and runs', async () => {
     const made = await world.api<{ id: string }>('POST', '/api/routines', { as: 'alice', body: { title: 'Later', prompt: 'Look', schedule: { kind: 'every', minutes: 600 }, quiet: false } });
     expect(made.status).toBe(201);
-    rows("UPDATE routines SET waiting_since = ? WHERE id = ? RETURNING id", new Date(now()).toISOString(), made.body.id);
+    await patchRecord(await world.records('alice'), ROUTINE, made.body.id, { waitingSince: new Date(now()).toISOString() });
     expect(jobsOf('start')).toHaveLength(0);
     // Nothing is in its way any more: its turn has come, the workspace is woken for it.
-    server().routines.tick();
+    await server().routines.tick();
     await nextJob('start');
     expect(rows('SELECT reason FROM workspace_wakes WHERE user_id = ?', idFor('alice')).at(-1)).toEqual({ reason: 'routine' });
     expect((await world.api('GET', '/api/routines', { as: 'alice' })).body.routines[0]).toMatchObject({ waitingSince: null, lastRun: { ok: null } });
@@ -527,7 +532,7 @@ describe('waking', () => {
     const made = await world.api<{ id: string }>('POST', '/api/routines', { as: 'alice', body: { title: 'Later', prompt: 'Look', schedule: { kind: 'every', minutes: 90 }, quiet: false } });
     expect(made.status).toBe(201);
     advance(90 * MIN + 1000);
-    server().routines.tick();
+    await server().routines.tick();
     const routine = (await world.api('GET', '/api/routines', { as: 'alice' })).body.routines[0];
     expect(routine.lastRun).toMatchObject({ ok: null });
     await wakeUp();
@@ -592,7 +597,7 @@ describe('races', () => {
     const stop = await nextJob('stop');
     expect((await provisioner.step(stop.id, 'accepted')).status).toBe(200);
     advance(10 * MIN);
-    server().routines.tick();
+    await server().routines.tick();
     expect(triggers('alice', 'agent-run')).toHaveLength(0);
     runnerDown('alice');
     expect((await provisioner.done(stop.id, true)).status).toBe(200);
@@ -1120,7 +1125,7 @@ describe('a refresh window', () => {
     // The moment is read once: the test's clock runs on, and a millisecond may pass between two reads.
     const ended = new Date(now()).toISOString();
     await report({ windowEnded: ended });
-    expect(server().records.refreshStatus(idFor('alice')).night?.windowEnded).toBe(ended);
+    expect(refreshStatus(await world.records('alice')).night?.windowEnded).toBe(ended);
     await tick();
     await nextTrigger('alice', 'sleep', asked + 1);
   });
@@ -1364,7 +1369,7 @@ describe('a yes does not wait for ever', () => {
     const stop = await nextJob('stop');
     expect((await provisioner.held(stop.id, null)).status).toBe(200);
     advance(10 * MIN);
-    server().routines.tick();
+    await server().routines.tick();
     expect(state()).toBe('awake');
     expect(rows('SELECT state, code FROM workspace_jobs WHERE id = ?', stop.id)).toEqual([{ state: 'failed', code: 'not_needed' }]);
     expect((await nextTrigger('alice', 'agent-run')).origin).toBe('routine');
@@ -1626,7 +1631,7 @@ describe('a quiet failure holds back only its own kind', () => {
     expect(triggers('bob', 'sleep')).toHaveLength(1);
     // The routine comes due three minutes later, within the 5 minutes of the viewer's try: its wake goes at once.
     advance(3 * MIN + 1000);
-    server().routines.tick();
+    await server().routines.tick();
     const second = await nextJob('start', 'alice', 2);
     handled.add(second.id);
     // The server is still full: the account's wake makes room.

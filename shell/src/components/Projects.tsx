@@ -19,6 +19,14 @@ import { ProjectSettingsForm, SettingProposals } from './ProjectSettings.tsx';
 /** A project or a request about one as a person reads it: by its main package, a repository by its name. */
 const titleOf = (p: ProjectView | ProjectRequestView) => projectTitle(p.name, p.source === 'packages' ? p.package : null);
 
+/** What a project is for, and in whose words: those of whoever offers the tile whose take set it up, else the builder's. */
+const purposeWords = (offered: { by: string | null } | null | undefined, purpose: string): string =>
+  !offered
+    ? t('What the builder says it is for: {purpose}', { purpose })
+    : offered.by === null
+      ? t('What it is for, as its tile was offered: {purpose}', { purpose })
+      : t('What {name} says it is for: {purpose}', { name: offered.by, purpose });
+
 const mb = (bytes: number) => (bytes / 1048576).toFixed(bytes < 10 * 1048576 ? 1 : 0);
 
 function Licence({ licence }: { licence: ProjectLicence | null | undefined }) {
@@ -170,7 +178,7 @@ function RequestCard({ r, busy, onApprove, onDecline }: { r: ProjectRequestView;
       {r.source === 'packages' && r.take && <p className="field-hint">{t('You said yes to it when you took “{title}” from the gallery.', { title: r.take.title })}</p>}
       {r.purpose && (
         <p className="field-hint">
-          {r.source === 'packages' && r.take ? t('What {name} says it is for: {purpose}', { name: r.take.by, purpose: r.purpose }) : t('What the builder says it is for: {purpose}', { purpose: r.purpose })}
+          {purposeWords(r.source === 'packages' ? r.take : undefined, r.purpose)}
         </p>
       )}
       {r.status === 'pending' && (
@@ -286,7 +294,7 @@ export function ProjectsSettings({ state, client, project = null }: { state: Cli
                 {p.source === 'repository' && p.fetchSecret && <p className="field-hint">{t('Read with your secret {name}, which goes to {host} only.', { name: p.fetchSecret.name, host: p.fetchSecret.host })}</p>}
                 {p.purpose && (
                   <p className="field-hint">
-                    {p.source === 'packages' && p.offeredBy !== null ? t('What {name} says it is for: {purpose}', { name: p.offeredBy, purpose: p.purpose }) : t('What the builder says it is for: {purpose}', { purpose: p.purpose })}
+                    {purposeWords(p.source === 'packages' ? p.offered : null, p.purpose)}
                   </p>
                 )}
                 <section className="project-settings" aria-label={t('Settings of {name}', { name: titleOf(p) })} data-testid="project-settings">

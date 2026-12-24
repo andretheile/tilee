@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { PUBLISHED_ERROR_TEXT } from '../src/api.ts';
-import { busyReasons } from '../src/busy.ts';
+import { busyNow } from '../src/busy.ts';
 import { PUBLISH_SITE_BODY_MAX_BYTES } from '../src/publish-api.ts';
 import type { HubConfig } from '../src/config.ts';
 import type { HubOptions } from '../src/hub.ts';
@@ -82,7 +82,8 @@ describe('what is on its way is bounded', () => {
     await waitFor(() => (leftovers('alice').some((f) => f.endsWith('.part') && fs.statSync(path.join(world.dataDir, 'publish', idFor('alice'), f)).size === 40) ? true : undefined));
     // While it arrives it is nothing the workspace is busy with.
     expect(server().publishes.inProgress()).toEqual([]);
-    expect(busyReasons(server().db, world.dataDir, idFor('alice'), Date.now(), server().publishes.inProgress().map((p) => ({ user: p.user, kind: 'publish' as const, what: p.name, since: p.since })))).toEqual([]);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect((await busyNow(server().accountRecords, world.dataDir, Date.now(), idFor('alice')))(idFor('alice'))).toEqual([]);
     body.more(new TextEncoder().encode(widgetBody().slice(40)));
     body.close();
     await waitFor(() => (server().publishes.inProgress().length === 1 ? true : undefined));

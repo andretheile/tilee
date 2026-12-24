@@ -141,6 +141,7 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
   const body = await readBody(c, takeSchema);
   if (body instanceof Response) return body;
   const lang = langOf(c, server);
+  const own = await server.accountRecords.of(user);
   // The version the person saw, or nothing is taken; the current one comes with the answer.
   const current = found.entry ? found.entry.version : found.idea ? found.idea.version : found.starter.version;
   if (body.version !== current) {
@@ -181,7 +182,7 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
     }
     if (project && body.project !== projectYes(project)) return projectChanged();
     // A project and its jobs run as a user of their own, which only a workspace with separate users has.
-    if (project && !isProtected(server, user)) {
+    if (project && !isProtected(server, own)) {
       return apiError(c, 409, 'not_protected', 'this tile runs a project, which needs a workspace with separate users; it needs an update by your administrator first');
     }
     const recorded = withRecord(entry.files, { entry: entry.id, version: entry.version, by: entry.ownerName });
@@ -203,7 +204,7 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
       return apiError(c, 409, 'project_not_seen', 'this idea goes with a project of packages of its gallery; show what will be installed and reached, and take it with "project": the digest of the project shown');
     }
     if (project && body.project !== projectYes(project)) return projectChanged();
-    if (project && !isProtected(server, user)) {
+    if (project && !isProtected(server, own)) {
       return apiError(c, 409, 'not_protected', 'this tile runs a project, which needs a workspace with separate users; it needs an update by your administrator first');
     }
     // Its instructions for the assistant, of the product's gallery only, into a workspace only: the
@@ -314,10 +315,8 @@ export async function takeFromLibrary(parts: TakeParts, c: Context<Env, '/api/li
   if (project && (found.entry || found.idea)) {
     // The project first: the person's own yes to a request of theirs, carried out at once; for an
     // idea, the gallery's project as the hub lists it, never anything of the tile's files.
-    const origin = found.entry
-      ? { entry: id, version, title, by: found.entry.ownerName.slice(0, 120), user: found.entry.user }
-      : { entry: id, version, title, by: galleryName(galleries.store.setting(found.idea!.gallery), ctx.config.appName), user: null };
-    const asked = server.projects.takeRequest(user, project, origin);
+    const gallery = found.idea ? galleryName(galleries.store.setting(found.idea.gallery), ctx.config.appName) : null;
+    const asked = server.projects.takeRequest(own, project, { entry: id, version, title, gallery });
     if (!asked.ok) return apiError(c, asked.status, asked.code, asked.message);
     if (asked.kind === 'requested') {
       const take = randomUUID();
@@ -387,7 +386,7 @@ export function failTake(ctx: HubContext, waiting: ProjectTake, sentence: Return
 /** When a take's or an update's project is done, the tile follows, naming it; or the page hears why not. */
 export function finishProjectTakes(parts: TakeParts): void {
   const { ctx, server, projectTakes } = parts;
-  server.projects.onDone(async (user, request, ok, message) => {
+  server.projects.onDone(async ({ account: user }, request, ok, message) => {
     const waiting = projectTakes.get(request);
     if (!waiting || waiting.user !== user) return { waited: false };
     projectTakes.delete(request);

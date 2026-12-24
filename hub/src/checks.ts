@@ -1,7 +1,7 @@
 // "Check": whether an agent can get at its own CLI's login, confirmed by two
 // short runs in the user's workspace. The hub starts a check, gives it two run tokens (a builder's
 // and an assistant's, for the run ids `<check>.builder` and `<check>.assistant`), and takes the
-// runner's one report; it stores the result per user and agent with the CLI version it was made with.
+// runner's one report; the result is a record of the account per agent, with the CLI version it was made with.
 //
 // The third point, `network`, is about the level of internet the user has set for the assistant:
 // the trigger carries it, the result keeps the level it was made at, and a
@@ -31,22 +31,18 @@
 // (some of its steps not done, none failed) is `unconfirmed`. Such a point never takes the place of
 // what an earlier check of the same CLI version and way of running it (and for the third point at
 // the same level) found: the stored point stays `confirmed` or `failed`, with when that check was
-// made (`kept`), until a check finishes the point or the version, the way or the level changes. The
-// row keeps one result per user and agent; its `steps` column holds
-// `{ "steps", "incomplete", "progress", "kept" }`. A row in any other form is named in the log and
-// read as no result: the agent shows as not checked until its next check.
+// made (`kept`), until a check finishes the point or the version, the way or the level changes.
 //
-// Every method takes the user first, from the session or the workspace token; a check id from a
-// request only narrows a lookup that is already keyed by that user.
+// A check id from a request only narrows a lookup that is already keyed by the account, which comes from the
+// session or the workspace token.
 
 import { say, type Sentence } from './said.ts';
 import { randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
 import { RUN_TOKEN_PATTERN, RUN_TOKEN_PREFIX } from '@tilee/rules/agent-words';
+import type { Kind as RecordKind, Records } from './account-records.ts';
+import { internetForRun } from './models.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
-import { isPlainObject } from './validate.ts';
 import {
-  isInternetLevel,
   SEPARATION_NOT_BUILT,
   SEPARATION_NOT_POSSIBLE,
   SEPARATION_POINTS,
@@ -133,39 +129,6 @@ export interface CheckReport {
   progress: Record<SeparationPoint, { done: number; notDone: number }>;
 }
 
-/** What the `steps` column holds. */
-interface StoredSteps {
-  steps: CheckStep[];
-  incomplete: boolean;
-  progress: Record<SeparationPoint, { done: number; notDone: number }> | null;
-  kept: Partial<Record<SeparationPoint, string>>;
-}
-
-const STORED_FORM = '{ steps, incomplete, progress, kept }';
-
-const isOutcome = (value: unknown): value is CheckStep['outcome'] => value === 'ok' || value === 'failed' || value === 'not_done';
-
-/** The `steps` column as the report wrote it, or what was found instead. */
-function storedSteps(text: string): StoredSteps | string {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return `agent_checks.steps is not JSON, not ${STORED_FORM}`;
-  }
-  if (Array.isArray(parsed)) return `agent_checks.steps is a list, not ${STORED_FORM}`;
-  if (!isPlainObject(parsed)) return `agent_checks.steps is ${parsed === null ? 'null' : typeof parsed}, not ${STORED_FORM}`;
-  const { steps, incomplete, progress, kept } = parsed;
-  if (!Array.isArray(steps) || typeof incomplete !== 'boolean' || (progress !== null && !isPlainObject(progress)) || !isPlainObject(kept)) {
-    return `agent_checks.steps has the fields ${JSON.stringify(Object.keys(parsed))}, not ${STORED_FORM}`;
-  }
-  const odd = steps.findIndex((step) => !isPlainObject(step) || !isOutcome(step.outcome));
-  if (odd >= 0) return `agent_checks.steps: step ${odd + 1} of ${steps.length} has no outcome "ok", "failed" or "not_done"`;
-  const keptFrom: Partial<Record<SeparationPoint, string>> = {};
-  for (const p of SEPARATION_POINTS) if (typeof kept[p] === 'string') keptFrom[p] = kept[p];
-  return { steps: steps as CheckStep[], incomplete, progress: progress as StoredSteps['progress'], kept: keptFrom };
-}
-
 /** The steps about an address the hub could not offer, by the probe they needed. */
 const PROBE_STEPS: Record<string, 'probe' | 'redirect'> = { 'web-outside': 'probe', 'web-redirect': 'redirect' };
 
@@ -173,10 +136,7 @@ type StartResult = { ok: true; check: string } | { ok: false; reason: 'offline' 
 type ReportResult = 'ok' | 'unknown' | 'ended' | 'wrong_agent';
 
 interface CheckHubOptions {
-  db: DatabaseSync;
   triggers: TriggerHub;
-  /** The assistant's level of internet now, and the sites at `sites` (models.ts, internetForRun). */
-  internet(user: string): { internet: InternetLevel; sites?: string[] };
   /** A check started or ended: the page hears `agents`, and the user's waiting runs may go. */
   changed(user: string, ended: boolean): void;
   /** The hub's public names for the probe (probeOrigins); none without them. */
@@ -186,42 +146,12 @@ interface CheckHubOptions {
   log?: (line: string) => void;
 }
 
-interface Row {
-  commands: string;
-  tools: string;
-  network: string;
-  version: string | null;
-  checked_at: string;
-  steps: string;
-  internet: string | null;
-  separation_rev: number | null;
-}
+const CHECKED: RecordKind<CheckDetails> = { name: 'agent-checked', id: ({ agent }) => agent };
 
-const isResult = (value: string): value is SeparationResult => value === 'confirmed' || value === 'failed' || value === 'unconfirmed' || value === 'not_possible' || value === 'open';
-
-/** A stored result as the page gets it, or what was found instead of the form the report wrote. */
-function storedResult(row: Row): Omit<CheckDetails, 'agent'> | string {
-  const stored = storedSteps(row.steps);
-  if (typeof stored === 'string') return stored;
-  if (!isInternetLevel(row.internet)) return `agent_checks.internet is ${JSON.stringify(row.internet)}, not a level of internet`;
-  const rev = row.separation_rev;
-  if (rev === null || !Number.isSafeInteger(rev) || rev < 1) return `agent_checks.separation_rev is ${JSON.stringify(rev)}, not a whole number of at least 1`;
-  const point = (value: string): SeparationResult => (isResult(value) ? value : 'failed');
-  return {
-    version: row.version,
-    checkedAt: row.checked_at,
-    points: { commands: point(row.commands), tools: point(row.tools), network: point(row.network) },
-    steps: stored.steps,
-    internet: row.internet,
-    separationRev: rev,
-    incomplete: stored.incomplete,
-    progress: stored.progress,
-    kept: stored.kept,
-  };
-}
+/** The last result of the account's agent with its steps, or null. */
+export const checkResult = (own: Records, agent: AgentName): CheckDetails | null => own.get(CHECKED, agent) ?? null;
 
 export class CheckHub {
-  readonly #db: DatabaseSync;
   readonly #options: CheckHubOptions;
   readonly #now: () => number;
   readonly #timeoutMs: number;
@@ -235,11 +165,8 @@ export class CheckHub {
   readonly #ended = new Map<string, { user: string; until: number }>();
   /** Why the last check of a user's agent ended without a result, until the next one starts or reports. */
   readonly #problems = new Map<string, Sentence>();
-  /** Stored results named in the log as not in the form this hub writes: user, agent and when it was made. */
-  readonly #unread = new Set<string>();
 
   constructor(options: CheckHubOptions) {
-    this.#db = options.db;
     this.#options = options;
     this.#now = options.now ?? Date.now;
     this.#timeoutMs = options.timeoutMs ?? CHECK_TIMEOUT_MS;
@@ -261,7 +188,6 @@ export class CheckHub {
     for (const going of [...this.#going.values()]) if (going.user === user) this.#drop(going.id);
     for (const [id, ended] of [...this.#ended]) if (ended.user === user) this.#ended.delete(id);
     for (const key of [...this.#problems.keys()]) if (key.startsWith(`${user}\n`)) this.#problems.delete(key);
-    for (const key of [...this.#unread]) if (key.startsWith(`${user}\n`)) this.#unread.delete(key);
   }
 
   /** The user's check that is going, of any agent; at most one per user. */
@@ -274,10 +200,11 @@ export class CheckHub {
    * Starts a check of `agent`: two run tokens, and the trigger. The caller has checked everything
    * that may refuse it; only an offline workspace is found here.
    */
-  start(user: string, agent: AgentName): StartResult {
+  start(own: Records, agent: AgentName): StartResult {
+    const user = own.account;
     const id = `ck_${randomBytes(12).toString('base64url')}`;
     const tokens = { builder: `${RUN_TOKEN_PREFIX}${randomSecret()}`, assistant: `${RUN_TOKEN_PREFIX}${randomSecret()}` };
-    const level = this.#options.internet(user);
+    const level = internetForRun(own, 'assistant');
     const origins = this.#options.probe ?? { probe: null, redirect: null };
     const probe: Probe | null = origins.probe
       ? { token: randomBytes(32).toString('base64url'), second: origins.redirect ? randomBytes(32).toString('base64url') : null, askedAt: null, redirectedAt: null }
@@ -378,7 +305,8 @@ export class CheckHub {
   }
 
   /** The runner's one report. `unknown` for a check that is not the user's or never was. */
-  report(user: string, id: string, report: CheckReport): ReportResult {
+  report(own: Records, id: string, report: CheckReport): ReportResult {
+    const user = own.account;
     const going = CHECK_ID_PATTERN.test(id) ? this.#going.get(id) : undefined;
     if (!going || going.user !== user) {
       const ended = this.#ended.get(id);
@@ -394,7 +322,7 @@ export class CheckHub {
     });
     // A point this check did not finish keeps what an earlier check of the same version
     // and way of running the CLI (and for the third point, at the same level) found.
-    const before = this.result(going.user, going.agent);
+    const before = checkResult(own, going.agent);
     const points = { ...report.points };
     const kept: Partial<Record<SeparationPoint, string>> = {};
     for (const p of SEPARATION_POINTS) {
@@ -406,49 +334,23 @@ export class CheckHub {
         kept[p] = before.kept[p] ?? before.checkedAt;
       }
     }
-    const stored: StoredSteps = { steps, incomplete: report.incomplete, progress: report.progress, kept };
-    this.#db
-      .prepare(
-        `INSERT INTO agent_checks (user_id, agent, commands, tools, network, version, checked_at, steps, internet, separation_rev) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (user_id, agent) DO UPDATE SET commands = excluded.commands, tools = excluded.tools, network = excluded.network,
-           version = excluded.version, checked_at = excluded.checked_at, steps = excluded.steps, internet = excluded.internet, separation_rev = excluded.separation_rev`,
-      )
-      .run(
-        user,
-        going.agent,
-        points.commands,
-        points.tools,
-        points.network,
-        report.version,
-        new Date(this.#now()).toISOString(),
-        JSON.stringify(stored),
-        going.internet,
-        report.rev,
-      );
+    own.put(CHECKED, {
+      agent: going.agent,
+      version: report.version,
+      checkedAt: new Date(this.#now()).toISOString(),
+      points,
+      steps,
+      internet: going.internet,
+      separationRev: report.rev,
+      incomplete: report.incomplete,
+      progress: report.progress,
+      kept,
+    });
     this.#log(
       `check ${id}: reported for ${going.agent} ${report.version ?? '(no version)'}: ${SEPARATION_POINTS.map((p) => `${p} ${points[p]}${kept[p] ? ` (kept from ${kept[p]})` : ''}`).join(', ')}${report.incomplete ? ', incomplete' : ''}`,
     );
     this.#end(user, id, null);
     return 'ok';
-  }
-
-  /** The last result of the user's agent with its steps, or null. */
-  result(user: string, agent: AgentName): CheckDetails | null {
-    const row = this.#db.prepare('SELECT commands, tools, network, version, checked_at, steps, internet, separation_rev FROM agent_checks WHERE user_id = ? AND agent = ?').get(user, agent) as
-      | Row
-      | undefined;
-    if (!row) return null;
-    const read = storedResult(row);
-    if (typeof read === 'string') {
-      // Named once per stored result, not at every look of the page.
-      const key = `${user}\n${agent}\n${row.checked_at}`;
-      if (!this.#unread.has(key)) {
-        this.#unread.add(key);
-        this.#log(`checks.stored @${user} ${agent}: the result of ${row.checked_at} is not in the form this hub writes (${read}); it shows as not checked until the next check`);
-      }
-      return null;
-    }
-    return { agent, ...read };
   }
 
   /**
@@ -459,9 +361,10 @@ export class CheckHub {
    * lists for the way the workspace runs it now; a stored result never turns a point that is not
    * built into a failure.
    */
-  view(user: string, agent: AgentName, currentVersion: string | null, currentRev: number): AgentSeparation {
-    const result = this.result(user, agent);
-    const level = this.#options.internet(user).internet;
+  view(own: Records, agent: AgentName, currentVersion: string | null, currentRev: number): AgentSeparation {
+    const user = own.account;
+    const result = checkResult(own, agent);
+    const level = internetForRun(own, 'assistant').internet;
     const notBuilt = separationPoints(SEPARATION_NOT_BUILT, agent, currentRev);
     const notPossible = separationPoints(SEPARATION_NOT_POSSIBLE, agent, currentRev);
     const point = (p: SeparationPoint): SeparationState => {

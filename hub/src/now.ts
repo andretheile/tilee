@@ -397,7 +397,7 @@ export async function boardNowLines(ctx: HubContext, user: string, today: TodayT
   const now = ctx.nowLines.time();
   const midnight = nextDaily(now, '00:00', undefined, timeZoneOf(ctx, user));
   // What does not fit by the person's own rules, at the tile each rule is about.
-  const ruled = ctx.server?.fits.lines(user, access, midnight) ?? [];
+  const ruled = ctx.server ? ctx.server.fits.lines(await ctx.server.accountRecords.of(user), access, midnight) : [];
   const out: NowLine[] = [];
   for (const widget of widgets) {
     const ref = tileIn(ctx.server?.db, widget);

@@ -198,7 +198,7 @@ describe('Rule R, while a run of the account\'s own agents is going', () => {
   it('a routine\'s run keeps an app from its person\'s shared tile and from a tile others share', async () => {
     const made = await world.api<Routine>('POST', '/api/routines', { as: 'alice', body: { title: 'Morning', prompt: 'Look.', schedule: { kind: 'daily', times: ['07:00'] } } });
     expect(made.status).toBe(201);
-    const run = server().chat.startRoutine(idFor('alice'), { id: made.body.id, title: 'Morning', prompt: 'Look.', quiet: true }, 'claude');
+    const run = server().chat.startRoutine(await world.records('alice'), { id: made.body.id, title: 'Morning', prompt: 'Look.', quiet: true }, 'claude');
     await waitFor(() => (server().chat.runningRuns(idFor('alice')).some((r) => r.id === run.id) ? true : undefined));
     expect(server().chat.runningRuns(idFor('alice'))).toEqual([{ id: run.id, mode: 'assistant', origin: 'routine', routine: made.body.id }]);
 
@@ -233,7 +233,7 @@ describe('Rule R, while a run of the account\'s own agents is going', () => {
   });
 
   it('a "Check" holds as a builder\'s run and an assistant\'s at once: the note and a tile others share', async () => {
-    const started = server().checks.start(idFor('alice'), 'claude');
+    const started = server().checks.start(await world.records('alice'), 'claude');
     expect(started.ok).toBe(true);
     expect(server().checks.going(idFor('alice'))).not.toBeNull();
     expect(server().chat.runningRuns(idFor('alice'))).toEqual([]);
@@ -294,7 +294,7 @@ describe('Rule R, while a run of a page account the person manages is going', ()
     await ended('run_clubRoutine01');
     expect((await call(act(), 'GET', '/api/data/todo')).status).toBe(200);
     await world.runner('club');
-    expect(server().checks.start(idFor('club'), 'claude').ok).toBe(true);
+    expect(server().checks.start(await world.records('club'), 'claude').ok).toBe(true);
     await held('a "Check"');
   });
 

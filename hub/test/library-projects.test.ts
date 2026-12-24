@@ -10,7 +10,8 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { seedHubBoard } from '../src/hub-board.ts';
 import { readCopy } from '../src/library-check.ts';
 import { GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION, PROJECT_SLOTS, type LibraryEntryFull, type PreparedOffer } from '../src/shared/types.ts';
-import { idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { PROJECT } from '../src/projects.ts';
+import { type EventStream, idFor, removeTempDirs, waitFor } from './helpers.ts';
 import { standInAccount, type GitHubStandIn } from './github-stand-in.ts';
 import { runnerKey } from './runner-key.ts';
 import { createWorld, REPORT, type World } from './world.ts';
@@ -247,7 +248,7 @@ describe('taking a tile that runs a project', () => {
   }
   const take = (made: LibraryEntryFull, over: Record<string, unknown> = {}) =>
     world.api('POST', `/api/library/${made.id}/take`, { as: 'bob', body: { version: made.version, script: 'seen', project: made.project!.digest, ...over } });
-  const records = (handle: string) => rows('SELECT name, source, lock_sha256, offered_by FROM workspace_projects WHERE user_id = ?', idFor(handle));
+  const projects = async (handle: string) => (await world.records(handle)).all(PROJECT);
   const outcomeOf = (page: EventStream, id: string) => page.waitFor((e) => e.event === 'trigger' && (e.data as { id?: string }).id === id);
 
   it('needs the part seen, with the lock shown, and a workspace with separate users', async () => {
@@ -261,7 +262,7 @@ describe('taking a tile that runs a project', () => {
     const unprotected = await take(made);
     expect(unprotected.status).toBe(409);
     expect(unprotected.body.error.code).toBe('not_protected');
-    expect(records('bob')).toEqual([]);
+    expect(await projects('bob')).toEqual([]);
   });
 
   it('the project first, as the person\'s own request answered at once; the tile only after the runner\'s word, naming the project; the outcome under the id the page waits for', async () => {
@@ -275,12 +276,14 @@ describe('taking a tile that runs a project', () => {
     expect(bobRunner.events.some(isTrigger('library-take'))).toBe(false);
     const page = (await world.api('GET', '/api/projects', { as: 'bob' })).body;
     expect(page.requests[0]).toMatchObject({ kind: 'add', source: 'packages', status: 'applying', take: { entry: made.id, title: 'Runs', by: 'Alice Example' } });
-    expect(records('bob')).toEqual([]);
+    expect(await projects('bob')).toEqual([]);
     // One take at a time, also while the packages are installed.
     expect((await world.api('POST', '/api/library/st_todo/take', { as: 'bob', body: { version: 1 } })).body.error.code).toBe('take_pending');
     const applyId = (apply.data as { id: string }).id;
     expect((await world.api('POST', `/api/workspace/projects/requests/${applyId}/done`, { token: 'bob', body: { ok: true } })).status).toBe(200);
-    expect(records('bob')).toEqual([{ name: 'garmin_sync', source: 'packages', lock_sha256: sha(LOCK1), offered_by: 'Alice Example' }]);
+    // Which entry it came with, and nothing of who offers it.
+    expect(await projects('bob')).toMatchObject([{ name: 'garmin_sync', source: 'packages', lockSha256: sha(LOCK1), offered: { entry: made.id, gallery: null } }]);
+    expect(JSON.stringify(await projects('bob'))).not.toMatch(/alice/i);
     const tile = await bobRunner.waitFor(isTrigger('library-take'));
     expect(tile.data).toMatchObject({ entry: made.id, name: 'runs', project: { name: 'garmin_sync', lockSha256: sha(LOCK1) } });
     expect((tile.data as { files: { path: string }[] }).files.map((f) => f.path)).toEqual(['index.html', 'widget.json', 'job.py', 'refresh.py']);
@@ -289,10 +292,15 @@ describe('taking a tile that runs a project', () => {
     const outcome = await outcomeOf(bobPage, taken.body.trigger);
     expect(outcome.data).toMatchObject({ type: 'library-take', ok: true, entry: made.id, widget: 'runs' });
     expect(await world.hub.context.store.get(idFor('bob'), 'runs')).toBeNull();
-    expect(records('bob')).toHaveLength(1);
+    expect(await projects('bob')).toHaveLength(1);
     // The project is one of the person's projects, with who offered it.
     const listed = (await world.api('GET', '/api/projects', { as: 'bob' })).body.projects[0];
-    expect(listed).toMatchObject({ name: 'garmin_sync', source: 'packages', offeredBy: 'Alice Example', purpose: 'Syncs the watch' });
+    expect(listed).toMatchObject({ name: 'garmin_sync', source: 'packages', offered: { by: 'Alice Example' }, purpose: 'Syncs the watch' });
+    // Once the entry is withdrawn, nobody is named as who offers it.
+    expect((await world.api('DELETE', `/api/library/${made.id}`, { as: 'alice' })).status).toBeLessThan(300);
+    const after = (await world.api('GET', '/api/projects', { as: 'bob' })).body;
+    expect(after.projects[0]).toMatchObject({ name: 'garmin_sync', offered: { by: null } });
+    expect(after.requests[0]).toMatchObject({ take: { entry: made.id, title: 'Runs', by: null } });
   });
 
   it('a runner that refuses, or packages that cannot be installed: the take is refused with what it said, and nothing is left', async () => {
@@ -304,7 +312,7 @@ describe('taking a tile that runs a project', () => {
     const outcome = await outcomeOf(bobPage, taken.body.trigger);
     expect(outcome.data).toMatchObject({ ok: false, message: 'The packages of the project garmin_sync could not be installed, so nothing was taken: the request is not one this runner can carry out' });
     expect((outcome.data as { messageSaid: { code: string } }).messageSaid.code).toBe('library.take.project_failed');
-    expect(records('bob')).toEqual([]);
+    expect(await projects('bob')).toEqual([]);
     expect(bobRunner.events.some(isTrigger('library-take'))).toBe(false);
     // The take may be tried again at once.
     expect((await take(made)).status).toBe(202);
@@ -316,22 +324,22 @@ describe('taking a tile that runs a project', () => {
     const apply = await bobRunner.waitFor(isTrigger('project-apply'));
     expect((await world.api('POST', `/api/workspace/projects/requests/${(apply.data as { id: string }).id}/done`, { token: 'bob', body: { ok: true } })).status).toBe(200);
     const tile = await bobRunner.waitFor(isTrigger('library-take'));
-    expect(records('bob')).toHaveLength(1);
+    expect(await projects('bob')).toHaveLength(1);
     expect((await world.api('POST', `/api/workspace/triggers/${(tile.data as { id: string }).id}/result`, { token: 'bob', body: { ok: false, message: 'library-take: the project is not this runner\'s' } })).status).toBe(200);
     const outcome = await outcomeOf(bobPage, taken.body.trigger);
     expect(outcome.data).toMatchObject({ ok: false });
-    expect(records('bob')).toEqual([]);
+    expect(await projects('bob')).toEqual([]);
     await bobRunner.waitFor(isTrigger('project-remove'));
     expect(await world.hub.context.store.get(idFor('bob'), 'runs')).toBeNull();
   });
 
   it('a project made for a take that no longer waits is taken away when the runner is done', async () => {
     const { made } = await offered();
-    const asked = world.hub.context.server!.projects.takeRequest(idFor('bob'), { name: 'garmin_sync', package: 'garmin-sync', lock: LOCK1, lockSha256: sha(LOCK1), hosts: ['connect.garmin.com'], purpose: 'Syncs the watch' }, { entry: made.id, version: 1, title: 'Runs', by: 'Alice Example', user: idFor('alice') });
+    const asked = world.hub.context.server!.projects.takeRequest(await world.records('bob'), { name: 'garmin_sync', package: 'garmin-sync', lock: LOCK1, lockSha256: sha(LOCK1), hosts: ['connect.garmin.com'], purpose: 'Syncs the watch' }, { entry: made.id, version: 1, title: 'Runs', gallery: null });
     expect(asked).toMatchObject({ ok: true, kind: 'requested' });
     const id = (asked as { id: string }).id;
     expect((await world.api('POST', `/api/workspace/projects/requests/${id}/done`, { token: 'bob', body: { ok: true } })).status).toBe(200);
-    expect(records('bob')).toEqual([]);
+    expect(await projects('bob')).toEqual([]);
   });
 
   it('the same project there already is used as it is; another one of that name, or no free place, refuses the take with a sentence', async () => {
@@ -345,7 +353,7 @@ describe('taking a tile that runs a project', () => {
     // A failed tile leaves the project that was there before.
     expect((await world.api('POST', `/api/workspace/triggers/${there.body.trigger}/result`, { token: 'bob', body: { ok: false, message: 'no' } })).status).toBe(200);
     await outcomeOf(bobPage, there.body.trigger);
-    expect(records('bob')).toHaveLength(1);
+    expect(await projects('bob')).toHaveLength(1);
     // Other hosts: in the way, never replaced.
     expect((await world.api('DELETE', '/api/projects/garmin_sync', { as: 'bob' })).status).toBe(200);
     await project('bob', bobRunner, { hosts: ['connect.garmin.com', 'other.example.org'] });
@@ -363,7 +371,7 @@ describe('taking a tile that runs a project', () => {
     const full = await take(made);
     expect(full.status).toBe(409);
     expect(full.body.error.code).toBe('too_many_projects');
-    expect(records('bob').map((r) => r.name).sort()).toEqual(['p0', 'p1', 'p2', 'p3']);
+    expect((await projects('bob')).map((p) => p.name).sort()).toEqual(['p0', 'p1', 'p2', 'p3']);
   });
 
   it('a board on the hub is told it needs a workspace', async () => {

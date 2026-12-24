@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import type { OwnBuild } from './own-build.ts';
 import type { FarShare, ServerStanding, SharedTitle } from './shared/types.ts';
 
-/** Questions, options and what is said are JSON; store.ts and chat-store.ts have their types. */
+/** What every account has (crates/storage). Questions, options and what is said are JSON; store.ts, chat-store.ts and account-records.ts have their types. */
 export interface NativeStore {
   /**
    * Each question has a number, with which its answer comes. A closed store throws. `now` in
@@ -15,6 +15,7 @@ export interface NativeStore {
   ask(number: number, account: string, stands: boolean, now: number, question: string, contents?: string): void;
   sweep(number: number, now: number): void;
   underway(number: number, now: number): void;
+  due(number: number, kind: string, until: number, now: number): void;
   forgetPerson(number: number, person: { id: string; handle: string }, accounts: string[], everywhere: boolean, now: number): void;
   close(number: number): void;
 }

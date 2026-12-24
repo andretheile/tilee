@@ -4,8 +4,11 @@
 // be checked any more says so and never looks as if all were well.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FitRule } from '@tilee/rules/fits';
+import { FIT_RULE, newFitRule } from '../src/fits.ts';
 import type { BoardResponse, FitRuleInfo, FitRulesResponse, NoticesResponse, NowRead } from '../src/shared/types.ts';
-import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, type EventStream, idFor, removeTempDirs, waitFor } from './helpers.ts';
+import { patchRecord, putRecords } from './records.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -229,7 +232,8 @@ describe('when it is checked', () => {
 
   it('after a start, for what changed while the hub was down', async () => {
     const id = await watched();
-    world.hub.context.server!.db.prepare("UPDATE fit_rules SET result = json_set(result, '$.count', 0, '$.gaps', json('[]')) WHERE id = ?").run(id);
+    const own = await world.records('alice');
+    await patchRecord(own, FIT_RULE, id, { result: { can: true, looked: 3, count: 0, gaps: [], unread: 0 } });
     const { dataDir } = world;
     await world.hub.close();
     world = await createWorld({ dataDir, now: () => clock, routineTickMs: 0, fits: { timer: false } });
@@ -240,8 +244,7 @@ describe('when it is checked', () => {
   });
 
   it('for rules another process brought back (hub admin import-account), without a start', async () => {
-    const { db } = world.hub.context.server!;
-    db.prepare('INSERT INTO fit_rules (id, user_id, rule, tiles, watched, created_at) VALUES (?, ?, ?, ?, 1, ?)').run('f_back', idFor('alice'), JSON.stringify(CARS), JSON.stringify([{ tile: 'football', title: 'Football', version: 1 }]), new Date(clock).toISOString());
+    await putRecords(await world.records('alice'), FIT_RULE, newFitRule(CARS as FitRule, [{ tile: 'football', title: 'Football', version: 1 }], new Date(clock).toISOString(), { watched: true }));
     await settle();
     expect(await lines()).toEqual([]);
     await settle(10 * 60_000);
@@ -253,13 +256,14 @@ describe('when it is checked', () => {
     const old = await watched();
     await store('away', { times: [{ who: 'kim', from: '2027-01-06' }] });
     await settle();
-    const { db } = world.hub.context.server!;
+    const own = await world.records('alice');
     const rule = { say: 'Somebody stands in', each: { tile: 'away', list: 'times', day: 'from', within: 14 }, must: { filled: ['by'] }, gap: '{who} has nobody' };
-    db.prepare('DELETE FROM fit_rules WHERE id = ?').run(old);
-    db.prepare('INSERT INTO fit_rules (id, user_id, rule, tiles, watched, created_at) VALUES (?, ?, ?, ?, 1, ?)').run('f_new1', idFor('alice'), JSON.stringify({ ...rule, must: { filled: ['who'] } }), JSON.stringify([{ tile: 'away', title: 'Who is away', version: 1 }]), new Date(clock).toISOString());
+    own.delete(FIT_RULE, old);
+    const put = newFitRule({ ...rule, must: { filled: ['who'] } } as FitRule, [{ tile: 'away', title: 'Who is away', version: 1 }], new Date(clock).toISOString(), { watched: true });
+    await putRecords(own, FIT_RULE, put);
     await settle(10 * 60_000);
     await settle();
-    expect(db.prepare('SELECT result FROM fit_rules WHERE id = ?').get('f_new1')).toMatchObject({ result: expect.stringContaining('"looked":1') as string });
+    expect(own.get(FIT_RULE, put.id)?.result).toMatchObject({ looked: 1 });
     expect(await lines()).toEqual([]);
     // A tile only the new rule reads is heard, and the old rule's is not looked at any more.
     await store('away', { times: [{ who: 'kim', from: '2027-01-06' }, { who: '', from: '2027-01-07' }] });
@@ -272,7 +276,7 @@ describe('when it is checked', () => {
     await settle(10 * 60_000);
     await settle();
     expect(fits().checks).toBe(before);
-    db.prepare('DELETE FROM fit_rules').run();
+    own.delete(FIT_RULE, put.id);
     await settle(10 * 60_000);
     await store('away', { times: [] });
     await settle();
@@ -328,12 +332,7 @@ describe('when it is checked', () => {
 
   it('again at its time after a round that met a fault, which does not end the hub', async () => {
     await watched();
-    const { db } = world.hub.context.server!;
-    const prepare = db.prepare.bind(db);
-    const spy = vi.spyOn(db, 'prepare').mockImplementation((sql) => {
-      if (sql.includes('FROM fit_rules GROUP BY user_id')) throw Object.assign(new Error('locked'), { code: 'ERR_SQLITE_ERROR' });
-      return prepare(sql);
-    });
+    const spy = vi.spyOn(world.hub.context.server!.accountRecords, 'due').mockRejectedValue(Object.assign(new Error('locked'), { code: 'ERR_SQLITE_ERROR' }));
     await store('football', { matches: MATCHES.slice(0, 2) });
     await settle(10 * 60_000);
     expect(world.log).toContain('rules.round-failed: ERR_SQLITE_ERROR');
@@ -429,7 +428,7 @@ describe('the line in Today', () => {
 describe('a rule that asks for an entry on each day', () => {
   const DAILY = { say: 'Every weekday somebody collects', each: { tile: 'football', list: 'days', day: 'date', within: 3, every: ['mon', 'tue', 'wed', 'thu', 'fri'], except: { tile: 'away', list: 'closed', day: 'from', until: 'to' } }, must: { filled: ['collect'] }, gap: 'Nobody collects' };
   const on = (...days: number[]) => ({ days: days.map((day) => ({ date: `2027-01-${String(day).padStart(2, '0')}`, collect: 'kim' })) });
-  const news = () => fits().lines(idFor('alice'), () => true, clock)[0]?.news;
+  const news = async () => fits().lines(await world.records('alice'), () => true, clock)[0]?.news;
   beforeEach(async () => {
     await store('away', { times: [], closed: [] });
   });
@@ -475,32 +474,32 @@ describe('a rule that asks for an entry on each day', () => {
   it('tells the phone when a day comes into view without one, but not each morning again while days are open', async () => {
     await store('football', on(4, 5, 6, 7));
     await watched(DAILY);
-    expect(news()).toBeUndefined();
+    expect(await news()).toBeUndefined();
     const midnight = async (day: number) => {
       clock = Date.parse(`2027-01-${String(day - 1).padStart(2, '0')}T23:00:00Z`);
       await fits().tick();
     };
     // On the 5th the 8th comes into view: told at eight.
     await midnight(5);
-    expect([await shown(), news()]).toEqual([['Nobody collects · 8 Jan'], '2027-01-05T07:00:00.000Z']);
+    expect([await shown(), await news()]).toEqual([['Nobody collects · 8 Jan'], '2027-01-05T07:00:00.000Z']);
     // On the 8th the 11th does as well: Today names both, the phone has nothing new.
     await midnight(8);
-    expect([await shown(), news()]).toEqual([['Nobody collects · 8 Jan, 11 Jan'], '2027-01-05T07:00:00.000Z']);
+    expect([await shown(), await news()]).toEqual([['Nobody collects · 8 Jan, 11 Jan'], '2027-01-05T07:00:00.000Z']);
     // An entry without somebody is the same day still open.
     await store('football', { days: [...on(4, 5, 6, 7).days, { date: '2027-01-08', collect: '' }] });
     await settle();
-    expect(news()).toBe('2027-01-05T07:00:00.000Z');
+    expect(await news()).toBe('2027-01-05T07:00:00.000Z');
     // Everything is entered; what comes into view after that is news again.
     await store('football', on(8, 11));
     await settle();
     expect(await lines()).toEqual([]);
     await midnight(9);
-    expect(news()).toBe('2027-01-09T07:00:00.000Z');
+    expect(await news()).toBe('2027-01-09T07:00:00.000Z');
     // Somebody takes an entry back, nearer than that: told at once.
     clock += 12 * 3_600_000;
     await store('football', on(8));
     await settle();
-    expect([await shown(), news()]).toEqual([['Nobody collects · 11 Jan, 12 Jan'], new Date(clock).toISOString()]);
+    expect([await shown(), await news()]).toEqual([['Nobody collects · 11 Jan, 12 Jan'], new Date(clock).toISOString()]);
   });
 });
 
@@ -560,7 +559,7 @@ describe('a rule that cannot be checked any more', () => {
     await watched();
     world.hub.context.boards.load = async () => ({ board: { version: 1, title: 'x', pinned: [] }, theme: { version: 1 }, widgets: {}, widgetDirs: [], problems: [{ level: 'warning', file: '.', message: (await import('../src/boards.ts')).NO_SNAPSHOT_MESSAGE }] }) as never;
     await fits().check(idFor('alice'));
-    expect(world.hub.context.server!.db.prepare('SELECT json_extract(result, \'$.can\') AS can FROM fit_rules').all()).toEqual([{ can: 1 }]);
+    expect((await world.records('alice')).all(FIT_RULE).map(({ result }) => result?.can)).toEqual([true]);
   });
 });
 
@@ -614,7 +613,7 @@ describe('with a tile somebody shares', () => {
     await watched(AWAY);
     world.hub.context.server!.db.prepare(`DELETE FROM users WHERE id = '${idFor('alice')}'`).run();
     fits().forget(idFor('alice'));
-    expect(world.hub.context.server!.db.prepare('SELECT COUNT(*) AS n FROM fit_rules').get()).toEqual({ n: 0 });
+    expect((await world.records('alice')).all(FIT_RULE)).toEqual([]);
     await store('away', { times: [] }, 'bob');
     await settle();
   });

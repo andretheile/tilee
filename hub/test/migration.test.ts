@@ -174,36 +174,6 @@ describe('the schema version', () => {
   });
 });
 
-describe('a project is a repository or packages from PyPI', () => {
-  it('a project or a request is one kind or the other, never with the other\'s columns or without its own', async () => {
-    const dataDir = await tempDir('hub-step-42-check-');
-    const db = openHubDb(dataDir);
-    try {
-      db.prepare(`INSERT INTO users (id, handle, name, password, created_at) VALUES ('${idFor('alice')}', 'alice', 'Alice Example', 'x', '2026-12-01T00:00:00Z')`).run();
-      const project = (source: string, url: string | null, commit: string | null, lock: string | null) =>
-        db
-          .prepare(`INSERT INTO workspace_projects (user_id, name, source, url, commit_id, package, lock, lock_sha256, hosts, purpose, agreed_at) VALUES ('${idFor('alice')}', ?, ?, ?, ?, ?, ?, ?, '[]', 'x', 1)`)
-          .run(`p${Math.random().toString(36).slice(2, 8)}`, source, url, commit, lock ? 'tool' : null, lock, lock ? 'a'.repeat(64) : null);
-      expect(() => project('repository', 'https://githost.test/a/b', '1'.repeat(40), null)).not.toThrow();
-      expect(() => project('packages', null, null, 'tool==1.0 --hash=sha256:' + 'a'.repeat(64))).not.toThrow();
-      expect(() => project('packages', 'https://githost.test/a/b', null, 'tool==1.0')).toThrow(/CHECK/);
-      expect(() => project('repository', 'https://githost.test/a/b', '1'.repeat(40), 'tool==1.0')).toThrow(/CHECK/);
-      expect(() => project('repository', null, '1'.repeat(40), null)).toThrow(/CHECK/);
-      expect(() => project('other', null, null, null)).toThrow(/CHECK/);
-      const request = (source: string, commit: string | null, lock: string | null) =>
-        db
-          .prepare(`INSERT INTO project_requests (id, user_id, kind, name, source, commit_id, lock_sha256, body, status, requested_at) VALUES (?, '${idFor('alice')}', 'add', 'x', ?, ?, ?, '{}', 'pending', 1)`)
-          .run(Math.random().toString(36), source, commit, lock);
-      expect(() => request('repository', '1'.repeat(40), null)).not.toThrow();
-      expect(() => request('packages', null, 'a'.repeat(64))).not.toThrow();
-      expect(() => request('packages', '1'.repeat(40), 'a'.repeat(64))).toThrow(/CHECK/);
-      expect(() => request('repository', null, null)).toThrow(/CHECK/);
-    } finally {
-      db.close();
-    }
-  });
-});
-
 describe('a run going and one waiting when the hub stops', () => {
   it('go on when it starts again: the runner ends the first with its token, and the waiting one starts next in the same agent session', async () => {
     const first = await createWorld({ triggerTimeoutMs: 60_000, routineTickMs: 0 });

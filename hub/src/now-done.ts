@@ -134,6 +134,10 @@ export async function putLineOff(ctx: HubContext, user: string, widget: string, 
   // The page's line and the script's with that text alike, as when the person hides one.
   await ctx.nowLines.putOff(user, widget, text, until);
   if (!isFarOwner(tile.owner)) await ctx.tileLines.putOff(tile.owner, tile.widget, user, text, until);
-  ctx.server?.fits.putOff(user, widget, text, until);
+  if (ctx.server) {
+    const own = await ctx.server.accountRecords.of(user);
+    ctx.server.fits.putOff(own, widget, text, until);
+    await own.saved();
+  }
   return { until };
 }

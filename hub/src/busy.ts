@@ -3,25 +3,27 @@
 // recreates a workspace.
 //
 // The admin CLI runs as a process of its own beside the running hub and reads what is on disk.
-// Jobs and routines are in hub.sqlite. The agents' runs that wait or go, sign-ins and connections in
+// The jobs, the routines and the changes of projects are records of the accounts (account-records.ts). The agents' runs that wait or go, sign-ins and connections in
 // progress and takes that wait are in the running hub's memory (chat-runs.ts, logins.ts, connects.ts,
 // library-api.ts): the hub writes them to {DATA_DIR}/busy-now.json whenever one starts or ends
-// (BusyNowFile), as it writes
-// mail-status.json, and the admin CLI reads that file. The file names the hub's process; when that
+// (BusyNowFile), as it writes mail-status.json, and the admin CLI reads that file. The file names the hub's process; when that
 // process is gone (the hub stopped, or was killed and left the file behind), nothing it held is in
 // progress any more, and the file is not believed.
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
-import { AgentAccessStore } from './agent-access.ts';
-import { AgentStore } from './agents.ts';
+import { AgentAccessHub } from './agent-access.ts';
+import { agentReport, agentsReportedAt } from './agents.ts';
 import type { StoredRun } from './chat-store.ts';
 import { AGENT_NAMES, tileOfConversation } from './shared/types.ts';
 import { writeFileAtomic } from './files.ts';
+import type { AccountRecords, DueRecord, Records } from './account-records.ts';
+import { JOB } from './jobs.ts';
+import { PROJECT_REQUEST } from './projects.ts';
+import { ROUTINE } from './routines.ts';
 
 export const BUSY_FILE = 'busy-now.json';
-/** A routine due within this time makes its workspace busy. */
+/** A routine due within this time makes its workspace busy for the admin CLI. */
 const ROUTINE_SOON_MS = 2 * 60_000;
 
 /** What the running hub's memory knows of an account: an agent's run that goes or waits, a sign-in, a connection or a take, since when. */
@@ -126,32 +128,40 @@ function at(iso: string | null): string {
   return iso ? iso.replace('T', ' ').replace(/\.\d+Z$/, 'Z') : 'a moment unknown';
 }
 
+/** What the accounts' records say of their workspaces' use (AccountRecords.due). */
+export interface RecordsInUse {
+  /** The routines (switched on and allowed) that are due soon or wait for their turn, the earliest first. */
+  routines: readonly DueRecord[];
+  /** The jobs that run, each with when it counts as failed at the latest. */
+  jobs: readonly DueRecord[];
+  /** The changes of projects that are being carried out, each with when it counts as failed at the latest. */
+  projects: readonly DueRecord[];
+}
+
+/** The routines are those due by `until`; of all accounts or of `only` one. */
+export async function recordsInUse(records: AccountRecords, until: number, only?: string): Promise<RecordsInUse> {
+  const ever = Date.UTC(9999, 0);
+  const [routines, jobs, projects] = await Promise.all([records.due(ROUTINE, until, only), records.due(JOB, ever, only), records.due(PROJECT_REQUEST, ever, only)]);
+  return { routines, jobs, projects };
+}
+
 /**
- * Why workspaces are in use now, read once for a round over the accounts: what is returned says it of one
- * account, one sentence each, and nothing of one that is not in use. From the database: a job that runs, a
- * routine due within the next 2 minutes (switched on and allowed, so that it will run); from the running
- * hub: an agent run that waits or runs, a sign-in or a connection in progress, a take that waits. Ids and
- * names of the hub's own, never what a person wrote.
- *
- * One statement for each of them however many accounts there are, `only` narrows them to one account. None
- * of them reads what has ended, which outnumbers what is in progress by far: each finds its rows by an index
- * of the live ones (schema.ts), and says what that index says in its WHERE.
+ * Why workspaces are in use now, for a round over the accounts: what is returned says it of one
+ * account, one sentence each, and nothing of one that is not in use. From the accounts' records: a job that
+ * runs, a project that is being changed and a routine that is due soon or waits for its turn; from the
+ * running hub: an agent run that waits or runs, a sign-in or a connection in progress, a take that waits.
+ * Ids and names of the hub's own, never what a person wrote.
  */
-export function busyRound(db: DatabaseSync, now: number, inProgress: readonly InProgress[], only?: string): (user: string) => readonly string[] {
+export function busyRound(now: number, inProgress: readonly InProgress[], { routines, jobs, projects }: RecordsInUse): (user: string) => readonly string[] {
   const found = new Map<string, string[]>();
   const say = (user: string, reason: string): void => {
     const reasons = found.get(user);
     if (reasons) reasons.push(reason);
     else found.set(user, [reason]);
   };
-  const rows = <T>(from: string, order: string, ...params: string[]): Array<T & { user_id: string }> =>
-    db.prepare(`${from}${only === undefined ? '' : ' AND user_id = ?'} ORDER BY ${order}`).all(...params, ...(only === undefined ? [] : [only])) as Array<T & { user_id: string }>;
-
-  for (const job of rows<{ id: string; started_at: string }>("SELECT id, user_id, started_at FROM jobs WHERE state = 'running'", 'started_at')) say(job.user_id, `a job runs (${job.id}, since ${at(job.started_at)})`);
+  for (const job of jobs) say(job.account, `a job runs (${job.id}, until ${at(job.at)} at the latest)`);
   // A change of a project the person agreed to, being carried out.
-  for (const p of rows<{ name: string; answered_at: number | null }>("SELECT user_id, name, answered_at FROM project_requests WHERE status = 'applying'", 'answered_at')) {
-    say(p.user_id, `a project is being changed (${p.name}, since ${p.answered_at ? new Date(p.answered_at).toISOString() : 'just now'})`);
-  }
+  for (const change of projects) say(change.account, `a project is being changed (${change.id}, until ${at(change.at)} at the latest)`);
   for (const entry of inProgress) {
     if (entry.kind === 'run') say(entry.user, `an agent run runs (${entry.what}, since ${at(entry.since)})`);
     else if (entry.kind === 'waiting-run') say(entry.user, `an agent run waits (${entry.what}, since ${at(entry.since)})`);
@@ -160,20 +170,15 @@ export function busyRound(db: DatabaseSync, now: number, inProgress: readonly In
     else if (entry.kind === 'take') say(entry.user, `a take waits for the workspace's answer (${entry.what}, since ${at(entry.since)})`);
     else if (entry.kind === 'publish') say(entry.user, `a publish waits for the workspace (${entry.what}, since ${at(entry.since)})`);
   }
-  const soon = new Date(now + ROUTINE_SOON_MS).toISOString();
-  for (const routine of rows<{ id: string; next_run: string }>('SELECT id, user_id, next_run FROM routines WHERE enabled = 1 AND approved = 1 AND next_run IS NOT NULL AND next_run <= ?', 'next_run', soon)) {
-    say(routine.user_id, `a routine is due at ${at(routine.next_run)} (${routine.id})`);
-  }
-  // A routine that came due and waits for its turn is due now.
-  for (const routine of rows<{ id: string; waiting_since: string }>('SELECT id, user_id, waiting_since FROM routines WHERE enabled = 1 AND approved = 1 AND waiting_since IS NOT NULL', 'waiting_since')) {
-    say(routine.user_id, `a routine waits for its turn since ${at(routine.waiting_since)} (${routine.id})`);
+  for (const routine of routines) {
+    say(routine.account, Date.parse(routine.at) > now ? `a routine is due at ${at(routine.at)} (${routine.id})` : `a routine waits for its turn since ${at(routine.at)} (${routine.id})`);
   }
   return (user) => found.get(user) ?? [];
 }
 
-/** Why the workspace of `user` is in use now (busyRound); empty when it is not. */
-export function busyReasons(db: DatabaseSync, dataDir: string, user: string, now: number, inProgress: readonly InProgress[] = readInProgress(dataDir)): readonly string[] {
-  return busyRound(db, now, inProgress, user)(user);
+/** Why workspaces are in use now as `hub admin busy` says it, from a process of its own (busyRound). */
+export async function busyNow(records: AccountRecords, dataDir: string, now: number, only?: string): Promise<(user: string) => readonly string[]> {
+  return busyRound(now, readInProgress(dataDir), await recordsInUse(records, now + ROUTINE_SOON_MS, only));
 }
 
 /**
@@ -183,16 +188,15 @@ export function busyReasons(db: DatabaseSync, dataDir: string, user: string, now
  * `not-installed`, followed by `time-up` when the time the person chose for its sign-in is up and
  * `paused` while it is paused.
  */
-export function agentLines(db: DatabaseSync, user: string, now: () => number = Date.now): string[] {
-  const row = db.prepare('SELECT reported_at FROM agent_state WHERE user_id = ?').get(user) as { reported_at: string | null } | undefined;
-  const lines = [`reported ${row?.reported_at ?? 'never'}`];
-  const report = new AgentStore(db, now).report(user);
-  const access = new AgentAccessStore(db, now);
+export function agentLines(own: Records, now: () => number = Date.now): string[] {
+  const lines = [`reported ${agentsReportedAt(own) ?? 'never'}`];
+  const report = agentReport(own);
+  const access = new AgentAccessHub(now);
   for (const agent of AGENT_NAMES) {
     const state = report[agent];
     if (!state) continue;
     const words = [agent, !state.installed ? 'not-installed' : state.signedIn === true ? 'signed-in' : state.signedIn === false ? 'signed-out' : 'unknown'];
-    const unavailable = access.unavailable(user, agent);
+    const unavailable = access.unavailable(own, agent);
     if (unavailable?.reason === 'time_up') words.push('time-up');
     if (unavailable?.reason === 'paused') words.push('paused');
     lines.push(words.join(' '));

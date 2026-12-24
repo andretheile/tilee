@@ -2,7 +2,6 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { RUNNER_ARRIVING_PER_ACCOUNT, RunnerUploads } from '../src/runner-uploads.ts';
 import { idFor, tempDir } from './helpers.ts';
@@ -12,15 +11,12 @@ afterEach(() => {
   for (const done of cleanup.splice(0)) done();
 });
 
-async function uploads(limitBytes = 1024, arrivingBytes = 100): Promise<{ uploads: RunnerUploads; dir: string; db: DatabaseSync }> {
+async function uploads(limitBytes = 1024, arrivingBytes = 100): Promise<{ uploads: RunnerUploads; dir: string }> {
   const dir = await tempDir('runner-uploads-');
-  const db = new DatabaseSync(':memory:');
-  db.exec('CREATE TABLE workspace_state (user_id TEXT PRIMARY KEY, history TEXT)');
   cleanup.push(() => {
-    db.close();
     fs.rmSync(dir, { recursive: true, force: true });
   });
-  return { uploads: new RunnerUploads({ dataDir: dir, db, limitBytes, arrivingBytes }), dir, db };
+  return { uploads: new RunnerUploads({ dataDir: dir, limitBytes, arrivingBytes }), dir };
 }
 
 describe('runner uploads', () => {
@@ -38,7 +34,7 @@ describe('runner uploads', () => {
   });
 
   it('counts the snapshots, sites and history an account keeps, and what an upload replaces does not count', async () => {
-    const { uploads: gate, dir, db } = await uploads(1000);
+    const { uploads: gate, dir } = await uploads(1000);
     const write = (rel: string, bytes: number) => {
       const file = path.join(dir, 'users', idFor('alice'), rel);
       fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -47,7 +43,7 @@ describe('runner uploads', () => {
     write('snapshots/draft/board.json', 300);
     write('snapshots/published/board.json', 200);
     write('sites/draft/sim/files/index.html', 100);
-    db.prepare(`INSERT INTO workspace_state (user_id, history) VALUES ('${idFor('alice')}', ?)`).run('h'.repeat(50));
+    write('history.json', 50);
     const usage = await gate.usage(idFor('alice'));
     expect(usage.total).toBe(650);
     expect(usage.of({ kind: 'site', view: 'draft', name: 'sim' })).toBe(100);

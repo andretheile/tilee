@@ -10,6 +10,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
 import { runAdmin } from '../src/admin-commands.ts';
 import { loadConfig } from '../src/config.ts';
+import { refreshStatus } from '../src/refresh-status.ts';
+import { secretNames } from '../src/secret-reports.ts';
 import { boardFiles, idFor, readEvents, tempDir } from './helpers.ts';
 import { Browser, codeIn, createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
 import { BASE } from './world.ts';
@@ -170,12 +172,13 @@ describe('a token made here clears the administrator’s mark and the report of 
     const server = world.hub.context.server!;
     server.secretReports.setMarked(idFor('alice'), true);
     const key = { kty: 'EC', crv: 'P-256', x: 'A'.repeat(43), y: 'B'.repeat(43) } as const;
-    server.secretReports.report(idFor('alice'), [{ name: 'API_KEY', updatedAt: '2026-12-01T00:00:00.000Z' }], key, true);
-    expect(server.secretReports.state(idFor('alice')).available).toBe(true);
+    const own = await world.records('alice');
+    server.secretReports.report(own, [{ name: 'API_KEY', updatedAt: '2026-12-01T00:00:00.000Z' }], key, true);
+    expect(server.secretReports.state(own).available).toBe(true);
     await ownToken(alice);
     expect(server.secretReports.marked(idFor('alice'))).toBe(false);
-    expect(server.secretReports.names(idFor('alice'))).toBeNull();
-    expect(server.secretReports.state(idFor('alice')).available).toBe(false);
+    expect(secretNames(own)).toBeNull();
+    expect(server.secretReports.state(own).available).toBe(false);
   });
 });
 
@@ -358,16 +361,14 @@ describe('a runner’s refresh status is bounded', () => {
     const widgets: Record<string, unknown> = { todo: ran, notes: ran };
     for (let i = 0; i < 198; i++) widgets[`w${i}`] = ran;
     expect((await world.request('PUT', '/api/workspace/refresh-status', { headers: json(token), body: JSON.stringify({ widgets }) })).status).toBe(200);
-    const db = new DatabaseSync(path.join(world.dataDir, 'hub.sqlite'), { readOnly: true });
-    const count = () => (db.prepare(`SELECT COUNT(*) AS n FROM refresh_status WHERE user_id = '${idFor('alice')}'`).get() as { n: number }).n;
-    expect(count()).toBe(2);
+    const reported = async () => Object.keys(refreshStatus(await world!.records('alice')));
+    expect(await reported()).toEqual(['notes', 'todo']);
     // The draft without notes: its row goes.
     const files = boardFiles();
     delete files['widgets/notes/index.html'];
     delete files['widgets/notes/widget.json'];
     expect((await world.request('PUT', '/api/workspace/snapshot/draft', { headers: json(token), body: JSON.stringify({ commit: 'abc1235', files }) })).status).toBe(200);
-    expect(count()).toBe(1);
-    db.close();
+    expect(await reported()).toEqual(['todo']);
     for (let i = 1; i < 30; i++) expect((await world.request('PUT', '/api/workspace/refresh-status', { headers: json(token), body: JSON.stringify({ widgets: { todo: ran } }) })).status, `report ${i + 1}`).toBe(200);
     const refused = await world.request('PUT', '/api/workspace/refresh-status', { headers: json(token), body: JSON.stringify({ widgets: { todo: ran } }) });
     expect(refused.status).toBe(429);

@@ -22,7 +22,7 @@ interface WakingTile {
 interface RefreshWakesOptions {
   draft(user: string): Promise<Pick<LoadedSnapshot, 'snapshot' | 'damaged'> | null>;
   /** What the runner last reported of the refresh scripts, by tile. */
-  status(user: string): Record<string, RefreshStatus>;
+  status(user: string): Promise<Record<string, RefreshStatus>>;
   /** The account's time zone, in which its windows are. */
   timeZone(user: string): string;
   now: () => number;
@@ -57,7 +57,7 @@ export class RefreshWakes {
     const tiles = await this.#waking(user);
     if (tiles.length === 0) return null;
     const at = this.#options.now();
-    const status = this.#options.status(user);
+    const status = await this.#options.status(user);
     const wakes: number[] = [];
     const asleep = tiles.filter((t) => t.whileAsleep);
     if (asleep.length > 0) {
@@ -75,11 +75,12 @@ export class RefreshWakes {
   /** The tile whose refresh window is open now and keeps the workspace awake, with when it closes; null when none. */
   async openWindow(user: string): Promise<{ widget: string; until: number } | null> {
     const tiles = await this.#waking(user);
+    const status = await this.#options.status(user);
     const at = this.#options.now();
     for (const { widget, window } of tiles) {
       if (!window) continue;
       const timeZone = this.#options.timeZone(user);
-      if (windowOpen(at, window, timeZone, time(this.#options.status(user)[widget]?.windowEnded))) return { widget, until: windowOn(at, window, timeZone).end };
+      if (windowOpen(at, window, timeZone, time(status[widget]?.windowEnded))) return { widget, until: windowOn(at, window, timeZone).end };
     }
     return null;
   }

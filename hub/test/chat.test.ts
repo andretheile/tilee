@@ -392,7 +392,8 @@ describe('storage', () => {
     runner.close();
     await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
     const chatHub = world.hub.context.server!.chat;
-    await Promise.all(Array.from({ length: MESSAGES_KEPT + 20 }, (_, i) => chatHub.post(idFor('alice'), 'builder', `message ${i}`, 'claude')));
+    const own = await world.records('alice');
+    await Promise.all(Array.from({ length: MESSAGES_KEPT + 20 }, (_, i) => chatHub.post(own, 'builder', `message ${i}`, 'claude')));
     expect(await keptIn(world).count(idFor('alice'))).toBe(MESSAGES_KEPT);
     const state = await chat();
     expect(state.messages).toHaveLength(100);

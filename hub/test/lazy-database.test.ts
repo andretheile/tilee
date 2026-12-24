@@ -10,6 +10,7 @@ import { USAGE_REPORTS_PER_MINUTE } from '../src/db-api.ts';
 import type { Hub } from '../src/hub.ts';
 import { createHub } from './test-hub.ts';
 import type { DbResponse, Problem, StorageResponse } from '../src/shared/types.ts';
+import { usageOf } from '../src/usage.ts';
 import { validateManifest } from '../src/validate.ts';
 import { boardFiles, freePort, idFor, readEvents, removeTempDirs, serverConfig, tempDir, type EventStream } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
@@ -168,7 +169,7 @@ describe('hub lazy database support', () => {
     const res = await hub.shellApp.request(`${cfg.publicOrigin}/api/db`, { headers: { cookie } });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ available: false, present: false, reason: 'no_workspace', tables: null, bytes: null, usage: null });
-    expect(server.queries.available(idFor('hana'))).toEqual({ ok: false, reason: 'no_workspace' });
+    expect(await server.queries.available(idFor('hana'))).toEqual({ ok: false, reason: 'no_workspace' });
   });
 
   it('a runner\'s usage reports, databasePresent with them, are at most USAGE_REPORTS_PER_MINUTE a minute', async () => {
@@ -193,7 +194,7 @@ describe('hub lazy database support', () => {
     const refused = await put(true);
     expect(refused.status).toBe(429);
     expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
-    expect(server.usage.get(idFor('rita'))?.databasePresent).toBe(false);
+    expect(usageOf(await server.accountRecords.of(idFor('rita')))?.databasePresent).toBe(false);
   });
 
   it('accepts database: true on refresh, jobs, and connect in validateManifest without warnings', () => {

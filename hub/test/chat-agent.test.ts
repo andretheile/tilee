@@ -10,7 +10,9 @@ import type { Hub } from '../src/hub.ts';
 import { createHub } from './test-hub.ts';
 import { runAgentLabel, type AgentsResponse, type ChatResponse } from '../src/shared/types.ts';
 import { aMessage, aRun, keptIn } from './chat-records.ts';
-import { boardFiles, idFor, readEvents, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, type EventStream, idFor, readEvents, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
+import { ROUTINE } from '../src/routines.ts';
+import { patchRecord } from './records.ts';
 import { BASE, createWorld, REPORT, RUNS_WITH, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -216,8 +218,8 @@ describe('how the agent was chosen', () => {
     const now = await world.api('POST', `/api/routines/${routine.id}/run`, { as: 'alice' });
     expect(now.status).toBe(409);
     expect(now.body.error.code).toBe('agent_took_over');
-    world.hub.context.server!.db.prepare('UPDATE routines SET next_run = ? WHERE id = ?').run(new Date(Date.now() - 1000).toISOString(), routine.id);
-    world.hub.context.server!.routines.tick();
+    await patchRecord(await world.records('alice'), ROUTINE, routine.id, { nextRun: new Date(Date.now() - 1000).toISOString() });
+    await world.hub.context.server!.routines.tick();
     const listed = (await world.api('GET', '/api/routines', { as: 'alice' })).body.routines.find((r: { id: string }) => r.id === routine.id);
     expect(listed.lastRun).toMatchObject({ ok: false, run: null, skipped: 'took_over', message: expect.stringMatching(/^Skipped: Codex took over the chat by itself/) });
     expect(triggers('agent-run').filter((t) => t.origin === 'routine')).toEqual([]);

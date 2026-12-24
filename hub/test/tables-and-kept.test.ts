@@ -226,7 +226,8 @@ describe('the yes covers exactly what was shown', () => {
     expect((await pending).body.synced).toBe(false);
     const tablesAndKept = world.hub.context.server!.tablesAndKept;
     expect(tablesAndKept.waiting(idFor('alice'))).toBe(0);
-    const waits = Array.from({ length: 12 }, () => tablesAndKept.confirmed(idFor('alice'), 200));
+    const own = await world.records('alice');
+    const waits = Array.from({ length: 12 }, () => tablesAndKept.confirmed(own, 200));
     expect(tablesAndKept.waiting(idFor('alice'))).toBe(8);
     expect(await Promise.all(waits)).toEqual(Array(12).fill(false));
     expect(tablesAndKept.waiting(idFor('alice'))).toBe(0);

@@ -7,6 +7,7 @@ import { shownRevision } from './given-files.ts';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { registerAccountRoutes } from './account-api.ts';
+import type { Records } from './account-records.ts';
 import { registerAdminRoutes } from './admin-api.ts';
 import { ADMIN_STREAM } from './invitations.ts';
 import { registerOnboardingRoutes } from './onboarding-api.ts';
@@ -90,6 +91,7 @@ import { isHubNativeBoard } from './hub-board.ts';
 import { newerVersions } from './tile-updates.ts';
 import { registerOauthIntake, registerOauthRoutes } from './oauth-api.ts';
 import { registerMcpIntake } from './mcp-api.ts';
+import { refreshStatus } from './refresh-status.ts';
 
 const MAX_ERROR_REPORT_BYTES = 64 * 1024;
 /** What `GET /api/check` says of an error a published widget's page reported. */
@@ -262,8 +264,9 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     // The Now zone is data, shown as board.now.
     const today = await ctx.store.today(user);
     const board = { ...snapshot.board, now: boardNow(ctx, today) };
-    const statuses = ctx.server ? ctx.server.records.refreshStatus(user) : {};
-    const kept = ctx.server ? ctx.server.routines.byWidget(user) : new Map();
+    const own = await ctx.server?.accountRecords.of(user);
+    const statuses = own ? refreshStatus(own) : {};
+    const kept = ctx.server && own ? ctx.server.routines.byWidget(own) : new Map();
     // The user's own tiles that know their people, and those the share dialog
     // offers the switch for, decided on the published board in either view.
     const switched = ctx.server ? ctx.server.people.switches(user) : new Map();
@@ -343,11 +346,11 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       body.pages = config.pages;
       if (ctx.server.proposals) body.galleryProposals = true;
       // A tile's lines can go to the phone while Telegram is paired or a device has notifications.
-      if (ctx.server.channels.phoneReachable(user)) {
+      if (own && ctx.server.channels.phoneReachable(user)) {
         // The working board says which tiles are on it: a switch of a tile that left it, or whose share ended, goes.
         const known = !snapshot.problems.some((p) => p.message === NO_SNAPSHOT_MESSAGE);
-        if (view === 'draft' && known) ctx.server.lineTells.keepOnly(user, allPinnedWidgets(board.pinned).filter((w) => Object.hasOwn(widgets, w)));
-        body.phone = ctx.server.lineTells.state(user);
+        if (view === 'draft' && known) ctx.server.lineTells.keepOnly(own, allPinnedWidgets(board.pinned).filter((w) => Object.hasOwn(widgets, w)));
+        body.phone = ctx.server.lineTells.state(own);
       }
       // Today's order of the board, on the owner's own working board alone.
       const arranged = view === 'draft' && c.get('auth') === 'session' ? ctx.server.arranged.shown(user, today) : null;
@@ -399,21 +402,23 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
    * auth.ts decides: a builder's and an assistant's in a chat may, a routine's only where the user
    * let it. An app the person let in writes a shared one only while every run of the account that
    * is going may (Rule R, mcp-rights.ts): it could be that run, through the same vendor account.
-   * Asked before the body is read and again at the moment of the write.
+   * Asked before the body is read and again at the moment of the write. `own`: the user's records, for a
+   * run and an app, whose right a routine may decide.
    */
-  const ownRight = (c: Context<Env>, name: string): Response | null => {
+  const ownRight = (c: Context<Env>, own: Records | null, name: string): Response | null => {
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
     const user = c.get('user');
+    const routineOf = (id: string | null | undefined) => (own && id ? ctx.server!.routines.get(own, id) : null);
     if (c.get('auth') === 'mcp' && ctx.server && !isEmptyAudience(ctx.server.sharing.audience(user, name))) {
       const server = ctx.server;
-      const held = server.chat.runningRuns(user).find((run) => !runTokenMayWriteShared(run, run.routine ? server.routines.get(user, run.routine) : null, name));
+      const held = server.chat.runningRuns(user).find((run) => !runTokenMayWriteShared(run, routineOf(run.routine), name));
       if (held) {
         return apiError(c, 409, 'held_by_run', `"${name}" is shared, and a routine's run of this board is going that may not change it; while it runs an app may only do what that run may, so nothing was done: try again when it has ended`);
       }
     }
     if (c.get('auth') === 'run' && ctx.server && !isEmptyAudience(ctx.server.sharing.audience(user, name))) {
       const run = c.get('run');
-      const routine = run?.routine ? ctx.server.routines.get(user, run.routine) : null;
+      const routine = routineOf(run?.routine);
       if (!run || !runTokenMayWriteShared(run, routine, name)) {
         return apiError(
           c,
@@ -442,7 +447,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     // A person in a browser is recorded as who changed it; a script or an agent is not. Local mode
     // cannot tell the two apart, so it records nobody.
     const by = c.get('auth') === 'session' ? user : null;
-    const written = await writeData(ctx, c, { owner: user, widget: name, by, writer: writerOfRequest(c), base, named: true, right: () => ownRight(c, name), full: ownerFull });
+    const own = ctx.server && ['run', 'mcp'].includes(c.get('auth')) ? await ctx.server.accountRecords.of(user) : null;
+    const written = await writeData(ctx, c, { owner: user, widget: name, by, writer: writerOfRequest(c), base, named: true, right: () => ownRight(c, own, name), full: ownerFull });
     if (written instanceof Response) return written;
     lookedToo(ctx, c, name, written.answer.updatedAt);
     // A script that changed rows says so by writing the widget's data, and the
@@ -514,7 +520,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
       ...(await libraryProblems(ctx, user, 'draft', snapshot)),
       ...(ctx.server ? await connectorProblems(ctx.server, user) : []),
       // A refresh script that failed at its last run, wherever it runs: the end of what it said.
-      ...(ctx.server ? refreshProblems(ctx.server.records.refreshStatus(user), snapshot) : []),
+      ...(ctx.server ? refreshProblems(refreshStatus(await ctx.server.accountRecords.of(user)), snapshot) : []),
     ];
     const body: CheckResponse = {
       ok: !problems.some((p) => p.level === 'error') && runtimeErrors.length === 0,

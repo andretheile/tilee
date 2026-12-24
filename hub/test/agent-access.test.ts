@@ -328,7 +328,7 @@ describe('nothing that needs the model runs while paused or after the time', () 
       // The sentence's code beside it, for the page to say it in its language.
       messageSaid: { code: 'access.time_up', values: { agent: 'Claude Code' } },
     });
-    world.hub.context.server!.routines.tick();
+    await world.hub.context.server!.routines.tick();
     const listed = (await world.api<RoutinesResponse>('GET', '/api/routines', { as: 'alice' })).body.routines.find((r) => r.id === routine.id)!;
     expect(listed.lastRun).toMatchObject({ skipped: 'unavailable', message: 'Skipped: the time you chose for Claude Code was up.' });
     // Signed in again: available; signed out by the user before the time: not signed in, and nothing else.
@@ -383,7 +383,7 @@ describe('nothing that needs the model runs while paused or after the time', () 
     const routine = (await world.api('POST', '/api/routines', { as: 'alice', body: { title: 'Morning', prompt: 'Look', schedule: { kind: 'every', minutes: 15 } } })).body;
     await world.api('POST', '/api/agents/claude/pause', { as: 'alice', body: { hours: 1 } });
     clock += 16 * 60_000;
-    world.hub.context.server!.routines.tick();
+    await world.hub.context.server!.routines.tick();
     const listed = (await world.api<RoutinesResponse>('GET', '/api/routines', { as: 'alice' })).body.routines.find((r) => r.id === routine.id)!;
     expect(listed.lastRun).toMatchObject({ ok: false, run: null, skipped: 'unavailable', message: expect.stringMatching(/paused/i) });
     const run = await world.api('POST', `/api/routines/${routine.id}/run`, { as: 'alice' });
@@ -393,7 +393,7 @@ describe('nothing that needs the model runs while paused or after the time', () 
     expect(triggers('agent-run')).toEqual([]);
     // Once the pause is over, it runs on its schedule again.
     clock += 60 * 60_000;
-    world.hub.context.server!.routines.tick();
+    await world.hub.context.server!.routines.tick();
     await waitFor(() => triggers('agent-run')[0]);
   });
 

@@ -78,7 +78,7 @@ export function writeFileAtomic(file: string, text: string, options: { mode: num
  * made only where no such file is; `beforeRename` runs between the write and the rename, and may
  * throw to stop it. No fsync either.
  */
-export async function writeFileAtomicAsync(file: string, text: string, options: { mode: number; beforeRename?: () => Promise<void> }): Promise<void> {
+export async function writeFileAtomicAsync(file: string, text: string | Uint8Array, options: { mode: number; beforeRename?: () => Promise<void> }): Promise<void> {
   const temp = path.join(path.dirname(file), `.incoming-${randomBytes(8).toString('hex')}`);
   await fs.writeFile(temp, text, { flag: 'wx', mode: options.mode });
   await options.beforeRename?.();

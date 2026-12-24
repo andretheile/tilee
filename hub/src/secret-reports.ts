@@ -3,7 +3,7 @@
 // for. Never a value: the report is names and times only, and its shape is checked strictly before
 // anything of it is kept (secrets-api.ts).
 //
-// The names are kept in hub.sqlite, so that the page can list them while the workspace is stopped.
+// The names are among the account's records, so that the page can list them while the workspace is stopped.
 // The runner's key is kept in memory only: the runner makes a new one whenever it starts, and sends
 // its report again whenever it connects, so a key the hub remembered from before could only be a
 // stale one. It is dropped when the runner goes offline.
@@ -31,6 +31,7 @@
 // token that got out) leaves nothing a runner of an older one claimed.
 
 import type { DatabaseSync } from 'node:sqlite';
+import type { Kind, Records } from './account-records.ts';
 import type { PublicJwk, SecretsUnavailable } from './shared/types.ts';
 
 interface SecretEntry {
@@ -41,6 +42,11 @@ interface SecretEntry {
 type SecretsState =
   | { available: true; secrets: SecretEntry[]; publicKey: PublicJwk | null }
   | { available: false; reason: SecretsUnavailable };
+
+const REPORT: Kind<{ secrets: SecretEntry[]; at: string }> = { name: 'secrets-report', id: () => '' };
+
+/** The names and times of the runner's last protected report, or null without one. */
+export const secretNames = (own: Records): SecretEntry[] | null => own.get(REPORT, '')?.secrets ?? null;
 
 export class SecretReports {
   readonly #db: DatabaseSync;
@@ -58,41 +64,37 @@ export class SecretReports {
    * The runner's report, checked already. Returns whether anything the page shows changed: a name,
    * a time, the key, or whether secrets can be kept at all.
    */
-  report(user: string, secrets: readonly SecretEntry[], publicKey: PublicJwk, isProtected: boolean): boolean {
-    const before = this.#signature(user);
+  report(own: Records, secrets: readonly SecretEntry[], publicKey: PublicJwk, isProtected: boolean): boolean {
+    const user = own.account;
+    const before = this.#signature(own);
     if (!isProtected) {
-      this.#db.prepare('DELETE FROM secret_reports WHERE user_id = ?').run(user);
+      own.delete(REPORT, '');
       this.#keys.delete(user);
       this.#unprotected.add(user);
     } else {
-      const names = [...secrets].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)).map(({ name, updatedAt }) => ({ name, updatedAt }));
-      this.#db
-        .prepare(
-          `INSERT INTO secret_reports (user_id, names, reported_at) VALUES (?, ?, ?)
-           ON CONFLICT (user_id) DO UPDATE SET names = excluded.names, reported_at = excluded.reported_at`,
-        )
-        .run(user, JSON.stringify(names), new Date().toISOString());
+      const sorted = [...secrets].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)).map(({ name, updatedAt }) => ({ name, updatedAt }));
+      own.put(REPORT, { secrets: sorted, at: new Date().toISOString() });
       this.#keys.set(user, { kty: 'EC', crv: 'P-256', x: publicKey.x, y: publicKey.y });
       this.#unprotected.delete(user);
     }
-    return this.#signature(user) !== before;
+    return this.#signature(own) !== before;
   }
 
   /**
    * A token the person made replaces whatever ran before; the
-   * administrator's mark and the last report were about that, and both go. Returns whether either was there.
+   * administrator's mark and the last report were about that, and both go.
    */
-  forget(user: string): boolean {
-    const report = this.#db.prepare('DELETE FROM secret_reports WHERE user_id = ?').run(user).changes > 0;
-    const key = this.#keys.delete(user);
-    this.#unprotected.delete(user);
-    const mark = this.setMarked(user, false);
-    return report || key || mark;
+  replaced(own: Records): void {
+    own.delete(REPORT, '');
+    this.#keys.delete(own.account);
+    this.#unprotected.delete(own.account);
+    this.setMarked(own.account, false);
   }
 
-  /** forget(), and whether its board was told anything, for a deleted account. */
-  forgetAll(user: string): void {
-    this.forget(user);
+  /** What is in memory of a deleted account. */
+  forget(user: string): void {
+    this.#keys.delete(user);
+    this.#unprotected.delete(user);
     this.#told.delete(user);
   }
 
@@ -105,26 +107,13 @@ export class SecretReports {
    * Whether the user's workspace may be given secrets, a connect script and a check: marked by the
    * administrator and reported protected by its runner. The one function that decides it.
    */
-  state(user: string): SecretsState {
-    const marked = this.marked(user);
-    const own = !marked && this.ownMachine(user);
-    if (!(marked || own) || this.#unprotected.has(user)) return { available: false, reason: 'not_protected' };
-    const secrets = this.names(user);
-    if (secrets === null || (own && !this.#reportedSinceToken(user))) return { available: false, reason: 'not_reported' };
-    return { available: true, secrets, publicKey: this.#keys.get(user) ?? null };
-  }
-
-  /** The names and times of the last protected report, or null without one. */
-  names(user: string): SecretEntry[] | null {
-    const row = this.#db.prepare('SELECT names FROM secret_reports WHERE user_id = ?').get(user) as { names: string } | undefined;
-    if (!row) return null;
-    try {
-      const parsed = JSON.parse(row.names) as unknown;
-      if (!Array.isArray(parsed)) return [];
-      return parsed.filter((e): e is SecretEntry => typeof e?.name === 'string' && typeof e?.updatedAt === 'string');
-    } catch {
-      return [];
-    }
+  state(own: Records): SecretsState {
+    const user = own.account;
+    const byo = !this.marked(user);
+    if ((byo && !this.ownMachine(user)) || this.#unprotected.has(user)) return { available: false, reason: 'not_protected' };
+    const report = own.get(REPORT, '');
+    if (!report || (byo && !this.#madeSinceToken(user, report.at))) return { available: false, reason: 'not_reported' };
+    return { available: true, secrets: report.secrets, publicKey: this.#keys.get(user) ?? null };
   }
 
   /**
@@ -136,12 +125,10 @@ export class SecretReports {
     return row?.workspace_mode === 'byo';
   }
 
-  /** Whether the last report was made since the account's newest workspace token. */
-  #reportedSinceToken(user: string): boolean {
-    const row = this.#db
-      .prepare('SELECT r.reported_at AS reported, t.created_at AS made FROM secret_reports r JOIN workspace_tokens t ON t.user_id = r.user_id WHERE r.user_id = ?')
-      .get(user) as { reported: string; made: string } | undefined;
-    return row !== undefined && Date.parse(row.reported) >= Date.parse(row.made);
+  /** Whether a report was made since the account's newest workspace token. */
+  #madeSinceToken(user: string, reportedAt: string): boolean {
+    const token = this.#db.prepare('SELECT created_at FROM workspace_tokens WHERE user_id = ?').get(user) as { created_at: string } | undefined;
+    return token !== undefined && Date.parse(reportedAt) >= Date.parse(token.created_at);
   }
 
   // --- the administrator's mark ---------------------------------------------------------------
@@ -167,8 +154,9 @@ export class SecretReports {
    * hide from another a change that came after. `before` stands for what they were told while this
    * hub has told them nothing yet.
    */
-  untold(user: string, before: boolean): boolean {
-    const now = this.state(user).available;
+  untold(own: Records, before: boolean): boolean {
+    const user = own.account;
+    const now = this.state(own).available;
     const told = this.#told.get(user) ?? before;
     this.#told.set(user, now);
     return now !== told;
@@ -182,7 +170,7 @@ export class SecretReports {
     }));
   }
 
-  #signature(user: string): string {
-    return JSON.stringify(this.state(user));
+  #signature(own: Records): string {
+    return JSON.stringify(this.state(own));
   }
 }

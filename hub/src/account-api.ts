@@ -49,6 +49,7 @@ import {
   type WorkspaceTokenCreatedResponse,
 } from './shared/types.ts';
 import { canonicalTimeZone } from './timezones.ts';
+import { usageOf } from './usage.ts';
 
 const MAX_ACCOUNT_BODY_BYTES = 16 * 1024;
 /** Workspace tokens one account may make in 24 hours. */
@@ -223,7 +224,8 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
   // runner's last report of the workspace's file space and database.
   app.get('/api/me/storage', async (c) => {
     const user = c.get('user');
-    return c.json({ ...(await ctx.store.usage(user)), workspace: ctx.server?.usage.get(user) ?? null } satisfies StorageResponse);
+    const own = await ctx.server?.accountRecords.of(user);
+    return c.json({ ...(await ctx.store.usage(user)), workspace: own ? usageOf(own) : null } satisfies StorageResponse);
   });
 
   if (!ctx.server) return;
@@ -247,8 +249,10 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     const user = server.accounts.user(id);
     if (!user) return apiError(c, 401, 'not_signed_in', 'sign in first');
     if (timezone && server.accounts.setTimezone(id, timezone)) {
-      server.routines.timezoneChanged(id);
+      const own = await server.accountRecords.of(id);
+      server.routines.timezoneChanged(own);
       server.fits.changed(id);
+      await own.saved();
     }
     if (language) server.accounts.setLanguage(c.get('actor') || id, language, body.ifNone === true);
     return c.json(me(user, c.get('actor')));
@@ -625,10 +629,11 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
       retryAfter(c, tokensMade.retryAfterMs(user.id));
       return apiError(c, 429, 'too_many_tokens', `at most ${OWN_TOKENS_PER_DAY} workspace tokens a day are made for one account; try again tomorrow`);
     }
+    const own = await server.accountRecords.of(user.id);
     const token = server.accounts.createWorkspaceToken(user.id, { own: true });
     // The runner connected with the earlier token goes at once; whatever it reported goes with it.
     server.triggers.disconnect(user.id);
-    server.secretReports.forget(user.id);
+    server.secretReports.replaced(own);
     // From the hub, the board is marked for the workspace to take over.
     if (user.workspaceMode === 'hub') server.accounts.moveWorkspace(user.id, 'byo');
     const info = server.accounts.workspaceTokenInfo(user.id);
@@ -649,9 +654,10 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await optionalJson(c);
     const refused = await verifyActorPassword(c, body.password, 'workspace');
     if (refused) return refused;
+    const own = await server.accountRecords.of(user.id);
     server.accounts.revokeWorkspaceToken(user.id);
     server.triggers.disconnect(user.id);
-    server.secretReports.forget(user.id);
+    server.secretReports.replaced(own);
     // The hub goes on from the published view, never the draft.
     const move = user.workspaceMode === 'byo' ? server.accounts.moveWorkspace(user.id, 'hub') : null;
     if (move) await boardCameToHub(ctx, user.id, move);

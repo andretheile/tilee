@@ -177,15 +177,7 @@ export const SCHEMA = `
 
   CREATE TABLE workspace_state (
     user_id      TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
-    last_seen_at TEXT,
-    history      TEXT
-  ) STRICT;
-
-  CREATE TABLE refresh_status (
-    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    widget  TEXT NOT NULL,
-    status  TEXT NOT NULL,
-    PRIMARY KEY (user_id, widget)
+    last_seen_at TEXT
   ) STRICT;
 
   -- Sharing. See sharing.ts. A list's or everyone's access to a widget is 'view' or 'edit'; shared_at is
@@ -417,64 +409,8 @@ export const SCHEMA = `
   ) STRICT;
   CREATE INDEX tile_looks_by_tile ON tile_looks (owner_id, widget);
 
-  -- What must fit, a person's rules (fits.ts). rule: the rule as JSON (rules/fits.ts). tiles: for each tile it
-  -- reads, its title, its owner's name and the dataVersion it had when the rule was made (JSON). watched 0: an
-  -- assistant's proposal, which the person has not allowed. result: what its last check found (JSON, null
-  -- before the first and while it is off). known: the day of the last check that could be made, and the hashes
-  -- of the entries that did not fit then (JSON). hidden: the hashes of those the person hid (JSON). later: until
-  -- when they put its line off. news: since when its line has something new to tell.
-  CREATE TABLE fit_rules (
-    id           TEXT PRIMARY KEY,
-    user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    rule         TEXT NOT NULL,
-    tiles        TEXT NOT NULL,
-    watched      INTEGER NOT NULL CHECK (watched IN (0, 1)),
-    enabled      INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
-    proposed_run TEXT,
-    replaces     TEXT,
-    created_at   TEXT NOT NULL,
-    result       TEXT,
-    known        TEXT,
-    hidden       TEXT NOT NULL DEFAULT '[]',
-    later        TEXT,
-    news         TEXT
-  ) STRICT;
-  CREATE INDEX fit_rules_by_user ON fit_rules (user_id);
-
-  -- Agents: the runner's last report, the agent that answers the chat and who chose it (chosen_by;
-  -- null while no agent is chosen), the model and thinking level per agent and kind of run (models, JSON
-  -- { "<agent>": { "builder": { "model", "effort" }, ... } }; null is the default), and the user's
-  -- levels of internet and sites (internet, JSON; null is the defaults). A guided sign-in is kept in
-  -- memory only, and nothing of its content anywhere.
-  CREATE TABLE agent_state (
-    user_id     TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
-    report      TEXT,
-    reported_at TEXT,
-    active      TEXT,
-    models      TEXT,
-    internet    TEXT,
-    chosen_by   TEXT
-  ) STRICT;
-
-  -- Tile chats. A tile chat is a conversation of the assistant's mode for one tile (or a main tile and its
-  -- topic), assistant:<widget>, whose messages are in the account's own file (chat-store.ts); its row here holds its title,
-  -- a fresh id per opening, the agent session that was told which tile it is about (introduced_session),
-  -- and, when the server's bot has topics on, the topic of the paired Telegram chat it has (topic_after: no
-  -- try to make one before then). telegram_topic_ends: topics that wait to be marked as removed (renamed to
-  -- name), or, without a name, deleted because they were made for a tile chat that was gone by then and hold
-  -- nothing.
-  CREATE TABLE tile_chats (
-    user_id            TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    widget             TEXT NOT NULL,
-    id                 TEXT NOT NULL UNIQUE,
-    title              TEXT NOT NULL,
-    created_at         TEXT NOT NULL,
-    telegram_thread_id INTEGER,
-    topic_after        INTEGER NOT NULL DEFAULT 0,
-    introduced_session TEXT,
-    PRIMARY KEY (user_id, widget)
-  ) STRICT;
-  CREATE UNIQUE INDEX tile_chats_by_thread ON tile_chats (user_id, telegram_thread_id) WHERE telegram_thread_id IS NOT NULL;
+  -- Topics of tile chats in Telegram (tile-chats.ts) that wait to be marked as removed (renamed to name), or,
+  -- without a name, deleted because they were made for a tile chat that was gone by then and hold nothing.
   CREATE TABLE telegram_topic_ends (
     id        INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
@@ -483,17 +419,6 @@ export const SCHEMA = `
     name      TEXT,
     queued_at INTEGER NOT NULL,
     due_at    INTEGER NOT NULL
-  ) STRICT;
-
-  -- How each of a person's assistants should be, in the person's own words (notes-api.ts). notes_set is the key
-  -- of the tile or folder whose chat it is, as that chat's notes have it, and '' the board's. The assistants'
-  -- notes themselves are files of the workspace and never here.
-  CREATE TABLE assistant_wishes (
-    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    notes_set  TEXT NOT NULL,
-    text       TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    PRIMARY KEY (user_id, notes_set)
   ) STRICT;
 
   -- Instructions for the assistant that came with a tile (playbooks.ts). playbook_consents: those the person
@@ -531,75 +456,6 @@ export const SCHEMA = `
   ) STRICT;
   CREATE INDEX taken_playbooks_by_entry ON taken_playbooks (entry);
 
-  -- Routines. See routines.ts. A routine may belong to a widget (at most one per widget) and write
-  -- the widgets in writes (JSON list) once its user consented to wants_writes. It runs only when
-  -- approved; proposed_run is the run during which a token made it or last changed what it does,
-  -- and allowed what its user allowed last (JSON of its title, prompt, schedule, quiet flag,
-  -- widget and internet). internet is its own level, null for the user's level for routines. A
-  -- widget's refresh script or job may ask for a run when on_event (the user's; wants_on_event is
-  -- a builder's question), at most max_event_runs a day; recent_runs holds its last five runs with
-  -- what asked for each (JSON); waiting_since is when it came due and found another routine's run
-  -- going or waiting. tell and wants_tell are JSON lists of channels. Two marks, which only a session
-  -- sets, each on at most one routine of a person: arranges, the one that arranges the board each morning
-  -- (arranged.ts), and tidies, the one that goes through the assistants' notes and suggests what to tidy
-  -- (chat.ts, TIDY_PARAGRAPH).
-  CREATE TABLE routines (
-    id             TEXT PRIMARY KEY,
-    user_id        TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    title          TEXT NOT NULL,
-    prompt         TEXT NOT NULL,
-    schedule       TEXT NOT NULL,
-    enabled        INTEGER NOT NULL,
-    quiet          INTEGER NOT NULL,
-    next_run       TEXT,
-    last_run       TEXT,
-    created_at     TEXT NOT NULL,
-    widget         TEXT,
-    writes         TEXT NOT NULL DEFAULT '[]',
-    wants_writes   TEXT NOT NULL DEFAULT '[]',
-    orphaned       INTEGER NOT NULL DEFAULT 0,
-    approved       INTEGER NOT NULL DEFAULT 0,
-    proposed_run   TEXT,
-    allowed        TEXT,
-    internet       TEXT,
-    on_event       INTEGER NOT NULL DEFAULT 0,
-    wants_on_event INTEGER NOT NULL DEFAULT 0,
-    max_event_runs INTEGER NOT NULL DEFAULT 6,
-    recent_runs    TEXT NOT NULL DEFAULT '[]',
-    waiting_since  TEXT,
-    tell           TEXT NOT NULL DEFAULT '[]',
-    wants_tell     TEXT NOT NULL DEFAULT '[]',
-    arranges       INTEGER NOT NULL DEFAULT 0 CHECK (arranges IN (0, 1)),
-    tidies         INTEGER NOT NULL DEFAULT 0 CHECK (tidies IN (0, 1))
-  ) STRICT;
-  CREATE INDEX routines_by_user ON routines (user_id, created_at);
-  CREATE INDEX routines_due ON routines (next_run) WHERE enabled = 1 AND approved = 1 AND next_run IS NOT NULL;
-  CREATE INDEX routines_waiting ON routines (user_id) WHERE waiting_since IS NOT NULL;
-  CREATE UNIQUE INDEX routines_by_widget ON routines (user_id, widget) WHERE widget IS NOT NULL;
-
-  -- Routine runs started on the user's current day, for the daily limit.
-  CREATE TABLE routine_days (
-    user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
-    day     TEXT NOT NULL,
-    runs    INTEGER NOT NULL
-  ) STRICT;
-
-  -- Every run a widget asked for, with its key, its day in the user's time zone and its time, kept
-  -- 30 days: a key starts nothing twice, and the day's count and the time between two are counted
-  -- from here. ended_at is when such a run ended.
-  CREATE TABLE routine_events (
-    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    routine_id TEXT NOT NULL REFERENCES routines (id) ON DELETE CASCADE,
-    at         TEXT NOT NULL,
-    day        TEXT NOT NULL,
-    asked_by   TEXT NOT NULL,
-    event_key  TEXT,
-    run_id     TEXT NOT NULL,
-    ended_at   TEXT
-  ) STRICT;
-  CREATE INDEX routine_events_by_routine ON routine_events (user_id, routine_id, at);
-  CREATE UNIQUE INDEX routine_events_by_key ON routine_events (user_id, routine_id, event_key) WHERE event_key IS NOT NULL;
-
   -- Pages. "On my page" is a part of an audience (page_shares). A page's settings are one row per
   -- account in pages; an account without a row has no page. A page account's managers are in
   -- page_managers, and the hosts an account allows embeds from in embed_hosts.
@@ -634,30 +490,8 @@ export const SCHEMA = `
     PRIMARY KEY (user_id, host)
   ) STRICT;
 
-  -- How long an agent is available, per user and agent: the user's "Stay signed in" choice
-  -- ('always' or a number of hours), when the runner signs the agent out (null for always), whether
-  -- that time is counting, and a pause with its end (null: until resumed). An agent without a row
-  -- is available always and not paused.
-  CREATE TABLE agent_access (
-    user_id         TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    agent           TEXT NOT NULL,
-    stay            TEXT NOT NULL DEFAULT 'always',
-    signed_in_until TEXT,
-    counting        INTEGER NOT NULL DEFAULT 0,
-    paused          INTEGER NOT NULL DEFAULT 0,
-    paused_until    TEXT,
-    PRIMARY KEY (user_id, agent)
-  ) STRICT;
-
-  -- What the runner reported about its secrets: names and times only, never a value, one row per
-  -- user, the list as JSON. A push address keeps its token readable, as a public link does, so that
-  -- the owner can copy it again, and is looked up by its hash.
-  CREATE TABLE secret_reports (
-    user_id     TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
-    names       TEXT NOT NULL,
-    reported_at TEXT NOT NULL
-  ) STRICT;
-
+  -- A push address keeps its token readable, as a public link does, so that the owner can copy it again,
+  -- and is looked up by its hash.
   CREATE TABLE push_addresses (
     owner_id   TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     widget     TEXT NOT NULL,
@@ -668,94 +502,11 @@ export const SCHEMA = `
     PRIMARY KEY (owner_id, widget)
   ) STRICT;
 
-  -- The last result of "Check" per user and agent: the CLI version it was made with, its steps
-  -- (JSON) for the page's details, the level of internet it was made at, and the way of running the
-  -- CLI it was made with (separation_rev). A check that is going is kept in memory (checks.ts).
-  CREATE TABLE agent_checks (
-    user_id        TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    agent          TEXT NOT NULL,
-    commands       TEXT NOT NULL,
-    tools          TEXT NOT NULL,
-    network        TEXT NOT NULL,
-    version        TEXT,
-    checked_at     TEXT NOT NULL,
-    steps          TEXT NOT NULL,
-    internet       TEXT,
-    separation_rev INTEGER,
-    PRIMARY KEY (user_id, agent)
-  ) STRICT;
-
   -- The administrator's mark that a workspace runs with separate users (admin CLI separate-users).
   CREATE TABLE separate_users (
     user_id   TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
     marked_at TEXT NOT NULL
   ) STRICT;
-
-  -- The runner's last report of the file space and the database (and whether the workspace has its
-  -- database, database_present), the jobs with their last runs, and a builder's requests to start
-  -- one: what the request showed the user (the digest of the job's definition, and the definition),
-  -- and why the workspace did not start a job (code). A job may ask the person one thing at its
-  -- start: jobs.input is the answer the run was started with, job_requests.input the one a builder
-  -- proposed; NULL for a job that asks nothing. put_away_at: when its owner put the job's result away on
-  -- the tile, so that it stays away on every page of the account.
-  CREATE TABLE workspace_usage (
-    user_id     TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
-    files       INTEGER NOT NULL,
-    database    INTEGER NOT NULL,
-    limit_bytes INTEGER NOT NULL,
-    over        INTEGER NOT NULL,
-    reported_at TEXT NOT NULL,
-    database_present INTEGER NOT NULL DEFAULT 1
-  ) STRICT;
-
-  CREATE TABLE jobs (
-    id             TEXT PRIMARY KEY,
-    user_id        TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    widget         TEXT NOT NULL,
-    job            TEXT NOT NULL,
-    state          TEXT NOT NULL,
-    progress       REAL,
-    note           TEXT,
-    message        TEXT,
-    started_at     TEXT NOT NULL,
-    ended_at       TEXT,
-    last_event_at  TEXT,
-    stop_requested INTEGER NOT NULL DEFAULT 0,
-    limit_ms       INTEGER NOT NULL,
-    code           TEXT,
-    message_said   TEXT,
-    input          TEXT,
-    put_away_at    TEXT
-  ) STRICT;
-  CREATE INDEX jobs_by_user ON jobs (user_id, widget, job, started_at);
-  CREATE INDEX jobs_running ON jobs (state) WHERE state = 'running';
-
-  CREATE TABLE job_requests (
-    id         TEXT PRIMARY KEY,
-    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    run_id     TEXT NOT NULL,
-    widget     TEXT NOT NULL,
-    job        TEXT NOT NULL,
-    state      TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    digest     TEXT,
-    definition TEXT,
-    input      TEXT
-  ) STRICT;
-  CREATE INDEX job_requests_by_user ON job_requests (user_id, created_at);
-
-  -- Files attached to a chat message. The hub keeps each file outside its database (uploads.ts)
-  -- and here only its name, size and type, and which message named it.
-  CREATE TABLE chat_uploads (
-    id         TEXT PRIMARY KEY,
-    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    name       TEXT NOT NULL,
-    size       INTEGER NOT NULL,
-    type       TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    message_id TEXT
-  ) STRICT;
-  CREATE INDEX chat_uploads_by_user ON chat_uploads (user_id, created_at);
 
   -- The first visit of an account; connected_at is when a guided sign-in first ended well or its
   -- runner first reported an agent as signed in. An account without a row counts as done.
@@ -1116,25 +867,6 @@ export const SCHEMA = `
     PRIMARY KEY (user_id, key)
   ) STRICT;
 
-  -- A tile's lines on the phone (line-tells.ts): one row per person and tile they switched on (widget is a
-  -- name of their own or @owner/name), since when; when the hub looks at the tile's lines next (next_at, ms,
-  -- null while nothing is ahead), the lines it handled while they live (seen, a JSON list of { text, from,
-  -- until }, sent or not), how many it sent on the person's day (day), and the day a cap held a line back
-  -- (held). The hub keeps no line here: it reads them when they are due.
-  CREATE TABLE tile_phone (
-    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    widget  TEXT NOT NULL,
-    since   TEXT NOT NULL,
-    next_at INTEGER,
-    seen    TEXT NOT NULL DEFAULT '[]',
-    day     TEXT NOT NULL DEFAULT '',
-    sent    INTEGER NOT NULL DEFAULT 0,
-    held    TEXT,
-    PRIMARY KEY (user_id, widget)
-  ) STRICT;
-  CREATE INDEX tile_phone_due ON tile_phone (next_at) WHERE next_at IS NOT NULL;
-  CREATE INDEX tile_phone_by_widget ON tile_phone (widget);
-
   -- Open sign-ups: every open sign-up's code request of the last day, by when, the HMAC of the client
   -- address and the HMAC of the address (never either in clear), for the limits on open sign-up
   -- codes, so that they hold across a restart and across the hub's processes. managed_requests: a
@@ -1286,16 +1018,6 @@ export const SCHEMA = `
   ) STRICT;
   CREATE INDEX oauth_tokens_by_grant ON oauth_tokens (grant_id);
 
-  -- The mailbox a person connected for their assistant (mailboxes.ts): the server's name, when the runner
-  -- took it, and when the server last refused its user name or password. Never the user name or the password,
-  -- which only the runner holds.
-  CREATE TABLE mailboxes (
-    user_id    TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
-    server     TEXT NOT NULL,
-    set_at     TEXT NOT NULL,
-    refused_at TEXT
-  ) STRICT;
-
   -- Connectors (connectors.ts). A connector is a box of the person's own that runs the refresh scripts of
   -- the tiles whose widget.json names it; its token is kept as a hash (null once a new password ended it).
   -- tile_runs: what the workspace last sent of such a tile's files, by digest. tile_run_approvals: the
@@ -1402,151 +1124,6 @@ export const SCHEMA = `
     bytes   INTEGER NOT NULL
   ) STRICT;
   CREATE INDEX given_log_by_user ON given_log (user_id, at);
-
-  -- The tables an assistant's run may write. Per table what the person allowed (privileges on the
-  -- table of identity table_oid with the columns of table_shape, and what was shown then,
-  -- allowed_facts), what the builder asks (wants on wants_oid, with what the workspace said of that
-  -- table, wants_facts, and what had been allowed before when the table changed since,
-  -- previous_facts), and what the workspace last reported holds for the current list (held, with a
-  -- reason when not). Per account the list's version and the last one the workspace confirmed.
-  CREATE TABLE assistant_db_grants (
-    user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    table_name   TEXT NOT NULL,
-    table_oid    INTEGER,
-    privileges   TEXT NOT NULL DEFAULT '[]',
-    wants        TEXT,
-    wants_oid    INTEGER,
-    wants_facts  TEXT,
-    table_shape  TEXT,
-    allowed_facts TEXT,
-    previous_facts TEXT,
-    requested_at TEXT,
-    decided_at   TEXT,
-    held         INTEGER,
-    held_reason  TEXT,
-    held_detail  TEXT,
-    PRIMARY KEY (user_id, table_name)
-  ) STRICT;
-  CREATE TABLE assistant_db_versions (
-    user_id      TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
-    version      INTEGER NOT NULL,
-    confirmed    INTEGER NOT NULL DEFAULT -1,
-    confirmed_at TEXT
-  ) STRICT;
-
-  -- Projects: a repository at a commit, or packages from PyPI named by a lock (source), each with its
-  -- own columns and none of the other's. workspace_projects is the record of what the person agreed
-  -- to (the runner follows it and nothing else): a repository's url, commit_id, the one secret that
-  -- may read it and for which host (fetch_secret, fetch_host), licence and committed_at; packages'
-  -- package (the main one, as the lock names it), lock (its text) and lock_sha256; the hosts and the
-  -- purpose; with the runner's last word on its state (state_commit, a repository's checkout;
-  -- state_lock, the lock a project of packages has its environment built from). offered_by and
-  -- offered_by_id are the display name and the account of who offered the tile whose take made the
-  -- project, NULL for every other. project_requests are what a runner asked, with what it fetched
-  -- and checked (body, as the page shows it, with a lock's text; body.take.user is the account that
-  -- offered the take that asked for it), and the person's answer: a repository's commit_id and
-  -- from_commit, packages' lock_sha256 and from_lock_sha256. Both go with their account.
-  -- What the contract of a project of packages declares, as the runner read it from the installed
-  -- package and the hub checked it again with the same rules (rules/project-settings.ts,
-  -- rules/project-commands.ts), is null until a runner reports a reading, for a repository, and again
-  -- when the record moves to another lock. contract_json: the reading itself, for the lock it was read
-  -- from ({ lock, found, problem, settingsProblem, commandsProblem }); settings_json: the declared
-  -- [settings] in the rules' form, null when none are declared or they were refused;
-  -- commands_offered_json: the [assistant] commands the package offers, each with its digest, and what
-  -- its exit codes mean, null when none. settings_saved_at: when the person first saved the settings.
-  CREATE TABLE workspace_projects (
-    user_id       TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    name          TEXT NOT NULL,
-    source        TEXT NOT NULL CHECK (source IN ('repository', 'packages')),
-    url           TEXT,
-    commit_id     TEXT,
-    fetch_secret  TEXT,
-    fetch_host    TEXT,
-    licence       TEXT,
-    committed_at  TEXT,
-    package       TEXT,
-    lock          TEXT,
-    lock_sha256   TEXT,
-    hosts         TEXT NOT NULL,
-    purpose       TEXT NOT NULL,
-    agreed_at     INTEGER NOT NULL,
-    state         TEXT NOT NULL DEFAULT 'missing',
-    state_commit  TEXT,
-    state_lock    TEXT,
-    state_env     TEXT,
-    state_message TEXT,
-    state_at      INTEGER,
-    offered_by    TEXT,
-    offered_by_id TEXT,
-    contract_json         TEXT,
-    settings_json         TEXT,
-    commands_offered_json TEXT,
-    settings_saved_at     TEXT,
-    PRIMARY KEY (user_id, name),
-    CHECK (CASE source
-      WHEN 'repository' THEN url IS NOT NULL AND commit_id IS NOT NULL AND package IS NULL AND lock IS NULL AND lock_sha256 IS NULL AND state_lock IS NULL
-      ELSE package IS NOT NULL AND lock IS NOT NULL AND lock_sha256 IS NOT NULL AND url IS NULL AND commit_id IS NULL AND fetch_secret IS NULL
-        AND fetch_host IS NULL AND licence IS NULL AND committed_at IS NULL AND state_commit IS NULL END)
-  ) STRICT;
-  CREATE TABLE project_requests (
-    id               TEXT PRIMARY KEY,
-    user_id          TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    kind             TEXT NOT NULL CHECK (kind IN ('add', 'update')),
-    name             TEXT NOT NULL,
-    source           TEXT NOT NULL CHECK (source IN ('repository', 'packages')),
-    commit_id        TEXT,
-    from_commit      TEXT,
-    lock_sha256      TEXT,
-    from_lock_sha256 TEXT,
-    body             TEXT NOT NULL,
-    status           TEXT NOT NULL CHECK (status IN ('pending', 'applying', 'applied', 'declined', 'failed', 'expired')),
-    message          TEXT,
-    requested_at     INTEGER NOT NULL,
-    answered_at      INTEGER,
-    CHECK (CASE source
-      WHEN 'repository' THEN commit_id IS NOT NULL AND lock_sha256 IS NULL AND from_lock_sha256 IS NULL
-      ELSE lock_sha256 IS NOT NULL AND commit_id IS NULL AND from_commit IS NULL END)
-  ) STRICT;
-  CREATE INDEX project_requests_user ON project_requests (user_id, status, requested_at);
-  CREATE INDEX project_requests_applying ON project_requests (user_id) WHERE status = 'applying';
-
-  -- The values of a project's settings (project-settings.ts). project_settings: what the person set for
-  -- each setting its package's contract declares (value, as the environment gets it), the entry as it was
-  -- declared then (declared, JSON: a consent switch whose entry changed starts off again), how and when
-  -- (how: 'person', a proposal the person set, or 'reset' with value null when an update of the package
-  -- sent it back to its default, reset_for naming that package and version). A setting without a row has
-  -- its default. project_setting_proposals: what a builder's or an assistant's run suggests for one
-  -- setting, at most one waiting per setting. Both go with their project, and with it with the account.
-  -- project_settings_versions: the version of the list the runner is sent, up with every change.
-  CREATE TABLE project_settings (
-    user_id   TEXT NOT NULL,
-    project   TEXT NOT NULL,
-    name      TEXT NOT NULL,
-    value     TEXT,
-    declared  TEXT NOT NULL,
-    how       TEXT NOT NULL CHECK (how IN ('person', 'proposal:builder', 'proposal:assistant', 'reset')),
-    set_at    TEXT NOT NULL,
-    reset_for TEXT,
-    PRIMARY KEY (user_id, project, name),
-    FOREIGN KEY (user_id, project) REFERENCES workspace_projects (user_id, name) ON DELETE CASCADE,
-    CHECK ((how = 'reset') = (value IS NULL))
-  ) STRICT;
-  CREATE TABLE project_setting_proposals (
-    id          TEXT PRIMARY KEY,
-    user_id     TEXT NOT NULL,
-    project     TEXT NOT NULL,
-    name        TEXT NOT NULL,
-    value       TEXT NOT NULL,
-    by_whom     TEXT NOT NULL CHECK (by_whom IN ('builder', 'assistant')),
-    run         TEXT,
-    proposed_at TEXT NOT NULL,
-    UNIQUE (user_id, project, name),
-    FOREIGN KEY (user_id, project) REFERENCES workspace_projects (user_id, name) ON DELETE CASCADE
-  ) STRICT;
-  CREATE TABLE project_settings_versions (
-    user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
-    version INTEGER NOT NULL
-  ) STRICT;
 
   -- Ideas shared through galleries. gallery_ideas holds every idea the hub lists of a gallery it
   -- follows, from its build's copy (build) and from a fetch (fetch), each judged, with its files.

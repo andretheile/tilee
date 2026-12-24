@@ -23,6 +23,8 @@
 // agent's commands in place of the workspace token; auth.ts decides what it may do by
 // the kind of run. Only its SHA-256 is kept, with the run, and it works only while its run is running.
 
+import type { AccountRecords, Records } from './account-records.ts';
+import { reportedAgent } from './agents.ts';
 import { RUN_TOKEN_PATTERN, RUN_TOKEN_PREFIX } from '@tilee/rules/agent-words';
 import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { oneLine } from '@tilee/rules/text';
@@ -31,7 +33,7 @@ import { randomBytes } from 'node:crypto';
 import { chatContext, chatHistory, CONTEXT_LIMITS, routineContext, routineHistory, saysNothing, settledAsks, type ChatHistory, type PhoneChat, type RoutineHistory, type SettledAsk } from './chat-context.ts';
 import { RunsUnderway, type Underway } from './chat-runs.ts';
 import type { AnswerParts, ChatStore, StoredRun, TakenBefore } from './chat-store.ts';
-import { choicesFor, INTERNET_DEFAULTS, isModelName, MODEL_DEFAULTS, type ModelSettings } from './models.ts';
+import { choicesFor, INTERNET_DEFAULTS, internetForRun, internetSettings, isModelName, MODEL_DEFAULTS, runSettings, setInternet, setRunSettings, settingForRun } from './models.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import { cannotSentence, plain, reported, say, sentences, type HubCode, type Sentence } from './said.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
@@ -222,12 +224,12 @@ export interface EndedRun {
 
 interface ChatHubOptions {
   store: ChatStore;
+  /** What the account has besides its chat: its routines, tile chats, wishes and files. */
+  records: AccountRecords;
   triggers: TriggerHub;
-  /** The model and thinking level per kind of run. */
-  models: ModelSettings;
   publish(user: string, event: ChatEvent): void;
   /** A run ended (routines record how theirs went). */
-  onRunEnded?(user: string, run: EndedRun): void;
+  onRunEnded?(own: Records, run: EndedRun): void;
   /** A run began to wait or to go, or ended. */
   onUnderway?(): void;
   /** A command changed the model settings: the `models` event. */
@@ -235,49 +237,45 @@ interface ChatHubOptions {
   /** Whether the user's widget is in this server's gallery now (an entry of theirs that no administrator removed). */
   offered?(user: string, widget: string): boolean;
   /** How many routines the run proposed or changed that still wait for the user. */
-  proposals?(user: string, run: string): number;
+  proposals?(own: Records, run: string): number;
   /** Whether the user allowed this routine: a routine's run starts only then. */
-  routineAllowed?(user: string, routine: string, run: string): boolean;
+  routineAllowed?(own: Records, routine: string, run: string): boolean;
   /** Why the connected workspace cannot run this routine as it is meant, and it does not start; null when it can. */
-  routineBeyond?(user: string, routine: string): Sentence | null;
+  routineBeyond?(own: Records, routine: string): Sentence | null;
   /** A routine's own level of internet, which its user allowed; null for the user's level for routines. */
-  routineInternet?(user: string, routine: string): InternetLevel | null;
-  /** The levels the agent can give in the user's workspace, or null when its runner does not say. */
-  internetLevels?(user: string, agent: AgentName): InternetLevel[] | null;
-  /** The models the agent's CLI listed for the account in the user's workspace (its agents report). */
-  listedModels?(user: string, agent: AgentName): readonly string[];
+  routineInternet?(own: Records, routine: string): InternetLevel | null;
   /** Why the agent may not run now (paused, or its time is up), or null. */
-  unavailable?(user: string, agent: AgentName): Sentence | null;
+  unavailable?(own: Records, agent: AgentName): Sentence | null;
   /** The person's language, told to every run; null while they never chose one. */
   language?(user: string): 'en' | 'de' | null;
   /** Whether an administrator switched this person's builder off: no builder run of theirs starts, and their assistant is told. */
   builderOff?(person: string): boolean;
   /** Those of a message's files that are still at the hub for the runner to fetch. */
-  uploads?(user: string, attachments: readonly ChatAttachment[]): { id: string; name: string; size: number; type: string }[];
+  uploads?(own: Records, attachments: readonly ChatAttachment[]): { id: string; name: string; size: number; type: string }[];
   /** The user wrote a message to the chat, a command of the hub's included (onboarding.ts notes the first one). */
   onUserMessage?(user: string): void;
   /** The conversations of the user's tile chats. */
-  tileConversations?(user: string): Conversation[];
+  tileConversations?(own: Records): Conversation[];
   /** The tile chat a routine of `widget` runs in: its folder's, else the tile's own; the key of that chat, or null. */
-  tileChatFor?(user: string, widget: string): string | null;
+  tileChatFor?(own: Records, widget: string): string | null;
   /**
    * For a tile chat's first prompt: its title, whether it is a folder's, the widgets it is about (a
    * tile, or a folder's tiles; null while the tile is not on the board), and the agent session told
    * so already. Null when there is no such tile chat.
    */
-  tileChatContext?(user: string, key: string): { title: string; folder: boolean; widgets: string[] | null; playbooks: string[]; introduced: string | null } | null;
+  tileChatContext?(own: Records, key: string): { title: string; folder: boolean; widgets: string[] | null; playbooks: string[]; introduced: string | null } | null;
   /** Whose notes a run of `mode` assistant uses: by its tile chat's key (null: the board's chat), and by its routine's id. */
-  notesFor?(user: string, key: string | null, routine: string | null): RunNotes;
+  notesFor?(own: Records, key: string | null, routine: string | null): RunNotes;
   /** How the person wishes the assistant with these notes to be (null: the board's), in their words; null when they said nothing. */
-  wishFor?(user: string, set: string | null): string | null;
+  wishFor?(own: Records, set: string | null): string | null;
   /** The user's tile chats whose reports arrive on their phone in the same chat as the board's assistant: those without a topic of their own there. */
-  phoneChats?(user: string): PhoneChat[];
+  phoneChats?(own: Records): PhoneChat[];
   /** What came of the user's questions to other people since `since`, about `tiles` of theirs (null: about any), the newest `most`. */
   settledAsks?(user: string, since: string, tiles: readonly string[] | null, most: number): SettledAsk[];
   /** The run that started in `session` was told which tile its chat is about. */
-  tileChatIntroduced?(user: string, widget: string, session: string): void;
+  tileChatIntroduced?(own: Records, widget: string, session: string): void;
   /** A tile chat's run was found waiting after its tile chat had gone; the files its messages carried, to delete. */
-  tileChatGone?(user: string, files: string[]): void;
+  tileChatGone?(own: Records, files: string[]): void;
   /**
    * Whether the user's runs of `mode` wait in their queues for now (a check of an agent is going, and
    * a run would interrupt the check's run of its kind). They go once `dispatch` is called again.
@@ -507,7 +505,8 @@ export class ChatHub {
   /** Takes up the runs that waited or went when the hub stopped: their agents go on, and so do their tokens. Before anything asks of a run. */
   async load(): Promise<void> {
     for (const { account, runs } of await this.#store.underway()) {
-      for (const one of runs) this.#runs.add(account, one, { kept: true, sent: one.run.status === 'running', heard: true, lastHeard: this.#now() });
+      const own = await this.#options.records.of(account);
+      for (const one of runs) this.#runs.add(own, one, { kept: true, sent: one.run.status === 'running', heard: true, lastHeard: this.#now() });
     }
   }
 
@@ -662,8 +661,8 @@ export class ChatHub {
   }
 
   /** The board's assistant, the builder, and the user's tile chats. */
-  conversations(user: string): Conversation[] {
-    return [...CONVERSATIONS, ...(this.#options.tileConversations?.(user) ?? [])];
+  conversations(own: Records): Conversation[] {
+    return [...CONVERSATIONS, ...(this.#options.tileConversations?.(own) ?? [])];
   }
 
   /** The user and the run a run token belongs to, while that run is running, with the kind of run. */
@@ -756,17 +755,18 @@ export class ChatHub {
   /**
    * Keeps the user's message and a queued run for it, then starts it when nothing else runs in
    * its mode. The run has its place in the queue at once; the caller has checked the workspace, the
-   * agent and the queue in the same step. `sentBy`: the person who sent it while acting for the page
-   * account `user`. `app`: the name of the app it came through (apps with access), told to the run before
+   * agent and the queue in the same step. `sentBy`: the person who sent it, where they act for a page
+   * account. `app`: the name of the app it came through (apps with access), told to the run before
    * the message. A message whose `key` was used before is not kept: the answer is the first one's.
    */
   async post(
-    user: string,
+    own: Records,
     conversation: Conversation,
     text: string,
     agent: AgentName,
-    { key = null, attachments = [], channel = null, sentBy = user, app = null }: { key?: string | null; attachments?: ChatAttachment[]; channel?: ChannelName | null; sentBy?: string; app?: string | null } = {},
+    { key = null, attachments = [], channel = null, sentBy, app = null }: { key?: string | null; attachments?: ChatAttachment[]; channel?: ChannelName | null; sentBy?: string; app?: string | null } = {},
   ): Promise<PostMessageResponse | ChatCommandResponse> {
+    const user = own.account;
     const id = newId('run');
     const message = this.#message({ conversation, role: 'user', text, run: id, ...(attachments.length > 0 ? { attachments } : {}), ...(channel ? { channel } : {}), ...(app ? { app } : {}) });
     const run: StoredRun = {
@@ -775,9 +775,9 @@ export class ChatHub {
       // Not one of the hub's own commands, but it starts with "/": the CLI's own command or the user's
       // skill, sent as it is.
       raw: text.startsWith('/'),
-      ...(sentBy !== user ? { sentBy } : {}),
+      ...(sentBy && sentBy !== user ? { sentBy } : {}),
     };
-    const one = this.#runs.add(user, { run, message }, { kept: false, sent: false, heard: false, lastHeard: this.#now() });
+    const one = this.#runs.add(own, { run, message }, { kept: false, sent: false, heard: false, lastHeard: this.#now() });
     const giveUp = () => {
       this.#runs.remove(user, one);
       void this.#dispatch(user, conversationMode(conversation));
@@ -831,9 +831,10 @@ export class ChatHub {
    * behind an assistant run that is going; the caller has checked that no other routine run is. It waits
    * at once, under the id given back; `started` is the run once it went or was found to wait.
    */
-  startRoutine(user: string, routine: RoutineStart, agent: AgentName): { id: string; started: Promise<ChatRun> } {
+  startRoutine(own: Records, routine: RoutineStart, agent: AgentName): { id: string; started: Promise<ChatRun> } {
+    const user = own.account;
     const widget = routine.widget ?? routine.asked?.widget ?? null;
-    const tile = widget ? (this.#options.tileChatFor?.(user, widget) ?? null) : null;
+    const tile = widget ? (this.#options.tileChatFor?.(own, widget) ?? null) : null;
     const id = newId('run');
     const run: StoredRun = {
       ...this.#newRun(id, tile ? tileConversation(tile) : 'assistant', agent),
@@ -846,7 +847,7 @@ export class ChatHub {
       session: `routine:${routine.id}`,
       startsSession: true,
     };
-    const one = this.#runs.add(user, { run, message: null }, { kept: true, sent: false, heard: false, lastHeard: this.#now() });
+    const one = this.#runs.add(own, { run, message: null }, { kept: true, sent: false, heard: false, lastHeard: this.#now() });
     return { id, started: this.#keep(user, run).then(() => this.#queued(user, one)) };
   }
 
@@ -856,7 +857,8 @@ export class ChatHub {
    * One of the five commands the hub answers itself, or null when `text` is not one of them. The
    * user's message and the answer are kept as messages; no run starts.
    */
-  async command(user: string, conversation: Conversation, text: string, agent: AgentName | null, key: string | null = null, channel: ChannelName | null = null): Promise<PostMessageResponse | ChatCommandResponse | null> {
+  async command(own: Records, conversation: Conversation, text: string, agent: AgentName | null, key: string | null = null, channel: ChannelName | null = null): Promise<PostMessageResponse | ChatCommandResponse | null> {
+    const user = own.account;
     const match = /^\/([a-z]+)(?:\s+([\s\S]*))?$/i.exec(text.trim());
     const name = match ? `/${(match[1] ?? '').toLowerCase()}` : '';
     if (!match || !this.isCommand(text)) return null;
@@ -865,7 +867,7 @@ export class ChatHub {
     const posted = await this.#store.post(user, message, key, null, '');
     if ('taken' in posted) return answeredBefore(posted.taken);
     this.#publishMessage(user, message);
-    const answer = this.#answer(user, conversation, name, argument, agent);
+    const answer = this.#answer(own, conversation, name, argument, agent);
     if (answer === null) return { message, notice: await this.newConversation(user, conversation), run: null };
     const notice = this.#sentence({ conversation, role: 'notice', notice: 'command', run: null }, answer);
     await this.#say(user, notice);
@@ -879,11 +881,12 @@ export class ChatHub {
   }
 
   /** The answer to a command, or null for /new, whose answer is the divider of a new conversation. */
-  #answer(user: string, conversation: Conversation, name: string, argument: string, agent: AgentName | null): Sentence | null {
+  #answer(own: Records, conversation: Conversation, name: string, argument: string, agent: AgentName | null): Sentence | null {
+    const user = own.account;
     // Notices are shown formatted, so the list is Markdown.
     if (name === '/help') return say('chat.help');
     if (name === '/new') return null;
-    if (name === '/web') return this.#web(user, conversation, argument, agent);
+    if (name === '/web') return this.#web(own, conversation, argument, agent);
     if (name === '/stop') {
       const running = this.#runs.running(user, conversation);
       if (!running) return say('chat.stop.nothing');
@@ -894,12 +897,12 @@ export class ChatHub {
     const label = AGENT_LABELS[agent];
     // The model and the thinking level are the mode's: a tile chat has the assistant's.
     const kind: ChatMode = conversationMode(conversation);
-    const choices = choicesFor(agent, this.#options.listedModels?.(user, agent) ?? []);
-    const current = this.#options.models.all(user)[agent][kind];
+    const choices = choicesFor(agent, reportedAgent(own, agent)?.models ?? []);
+    const current = runSettings(own)[agent][kind];
     const fallback = MODEL_DEFAULTS[agent][kind];
-    const effective = this.#options.models.forRun(user, agent, kind);
+    const effective = settingForRun(own, agent, kind);
     const set = (patch: Partial<{ model: string | null; effort: string | null }>) =>
-      this.#options.models.set(user, agent, { [kind]: { ...current, ...patch } });
+      setRunSettings(own, agent, { [kind]: { ...current, ...patch } });
     const isDefault = /^(default|reset)$/i.test(argument);
 
     if (name === '/model') {
@@ -947,13 +950,13 @@ export class ChatHub {
    * or shows it; the answer says what the level means, in the settings' own sentence. The builder
    * always has the internet, and routines have their level in the settings and their own.
    */
-  #web(user: string, conversation: Conversation, argument: string, agent: AgentName | null): Sentence {
+  #web(own: Records, conversation: Conversation, argument: string, agent: AgentName | null): Sentence {
     const levels = say('chat.web.levels');
     if (conversation === 'builder') return say('chat.web.builder');
-    const settings = this.#options.models.internet(user);
+    const settings = internetSettings(own);
     // What the workspace really does with a level: the agent may not give this one. The setting
     // promises nothing more.
-    const given = agent && this.#options.internetLevels ? this.#options.internetLevels(user, agent) : null;
+    const given = agent && (reportedAgent(own, agent)?.internetLevels ?? null);
     const notes = (level: InternetLevel): Sentence[] =>
       [
         level === 'sites' && settings.sites.length === 0 ? say('chat.web.no_sites') : null,
@@ -965,8 +968,8 @@ export class ChatHub {
     }
     const level = /^(default|reset)$/i.test(argument) ? INTERNET_DEFAULTS.assistant : argument.toLowerCase();
     if (!isInternetLevel(level)) return sentences(say('chat.web.invalid', { name: argument.slice(0, 40) }), levels);
-    this.#options.models.setInternet(user, { assistant: level });
-    this.#options.onSettings?.(user);
+    setInternet(own, { assistant: level });
+    this.#options.onSettings?.(own.account);
     return sentences(say('chat.web.set', { level }), say(`internet.level.${level}`), ...notes(level));
   }
 
@@ -1000,16 +1003,18 @@ export class ChatHub {
   }
 
   async #startNext(user: string, mode: ChatMode): Promise<void> {
+    if (!this.#next(user, mode)) return;
+    const own = await this.#options.records.of(user);
     for (let one = this.#next(user, mode); one; one = this.#next(user, mode)) {
-      const refused = this.#refusal(user, one);
+      const refused = this.#refusal(own, one);
       if (refused === 'no_chat') {
-        this.#options.tileChatGone?.(user, await this.endTileChat(user, tileOfConversation(one.run.conversation)!));
+        this.#options.tileChatGone?.(own, await this.endTileChat(user, tileOfConversation(one.run.conversation)!));
       } else if (refused) {
-        await this.#end(user, one, refused.status, refused.error);
+        await this.#end(one, refused.status, refused.error);
       } else {
-        const history = await this.#history(user, one);
+        const history = await this.#history(own, one);
         // As it is now: what was read may have taken a while.
-        if (this.#next(user, mode) === one && this.#refusal(user, one) === null) return this.#start(user, one, history);
+        if (this.#next(user, mode) === one && this.#refusal(own, one) === null) return this.#start(own, one, history);
       }
     }
   }
@@ -1027,16 +1032,17 @@ export class ChatHub {
    * tile chat was removed while it was on its way (a message that waited for the workspace's wake):
    * nothing of it starts, and what was left of it goes, so that a chat opened for the tile later starts fresh.
    */
-  #refusal(user: string, { run, message }: Underway): 'no_chat' | { status: 'failed' | 'cancelled'; error: RunError } | null {
+  #refusal(own: Records, { run, message }: Underway): 'no_chat' | { status: 'failed' | 'cancelled'; error: RunError } | null {
+    const user = own.account;
     const { conversation, routine, agent } = run;
-    if (tileOfConversation(conversation) && this.#options.tileConversations && !this.#options.tileConversations(user).includes(conversation)) return 'no_chat';
+    if (tileOfConversation(conversation) && this.#options.tileConversations && !this.#options.tileConversations(own).includes(conversation)) return 'no_chat';
     if (!routine && !message) return { status: 'failed', error: runError('crash', say('chat.message_gone')) };
     // A routine's run that waited in the queue starts only if its routine is still allowed: an agent
     // may have changed it meanwhile.
-    if (routine && this.#options.routineAllowed && !this.#options.routineAllowed(user, routine.id, run.id)) {
+    if (routine && this.#options.routineAllowed && !this.#options.routineAllowed(own, routine.id, run.id)) {
       return { status: 'cancelled', error: runError('cancelled', say('chat.routine_not_allowed')) };
     }
-    const beyond = routine ? (this.#options.routineBeyond?.(user, routine.id) ?? null) : null;
+    const beyond = routine ? (this.#options.routineBeyond?.(own, routine.id) ?? null) : null;
     if (beyond) return { status: 'failed', error: runError('unavailable', beyond) };
     // The hub's own check before it starts a run: nothing that needs the model
     // starts while its agent is paused or its time is up, also a run that waited in the queue.
@@ -1044,7 +1050,7 @@ export class ChatHub {
     if (!isAgentName(agent)) return { status: 'failed', error: runError('unavailable', say('chat.agent_not_offered', { agent: GONE_AGENT_LABELS[agent] })) };
     // A builder message of a person whose builder was switched off since it was sent never starts.
     if (conversation === 'builder' && !routine && this.#builderOff(user, run)) return { status: 'cancelled', error: runError('cancelled', say('chat.cancelled_before')) };
-    const unavailable = this.#options.unavailable?.(user, agent) ?? null;
+    const unavailable = this.#options.unavailable?.(own, agent) ?? null;
     return unavailable && { status: 'failed', error: runError('unavailable', say('chat.not_started', { reason: unavailable })) };
   }
 
@@ -1054,30 +1060,32 @@ export class ChatHub {
   }
 
   /** What was said that the run may be told of (chat-context.ts); nothing for the builder's, nor for a message sent as it is. */
-  async #history(user: string, { run, message }: Underway): Promise<{ chat?: ChatHistory; routine?: RoutineHistory }> {
+  async #history(own: Records, { run, message }: Underway): Promise<{ chat?: ChatHistory; routine?: RoutineHistory }> {
+    const user = own.account;
     const { routine } = run;
     if (routine) return { routine: await routineHistory(this.#store, user, run, routine.id, this.#now()) };
     if (run.conversation === 'builder' || run.raw) return {};
-    const phone = run.conversation === 'assistant' && message?.channel === 'telegram' ? (this.#options.phoneChats?.(user) ?? []) : [];
+    const phone = run.conversation === 'assistant' && message?.channel === 'telegram' ? (this.#options.phoneChats?.(own) ?? []) : [];
     return { chat: await chatHistory(this.#store, user, run, phone, this.#now()) };
   }
 
   /** Sends a run to the runner, as everything is now. */
-  async #start(user: string, one: Underway, history: { chat?: ChatHistory; routine?: RoutineHistory }): Promise<void> {
-    const { triggers, models } = this.#options;
+  async #start(own: Records, one: Underway, history: { chat?: ChatHistory; routine?: RoutineHistory }): Promise<void> {
+    const user = own.account;
+    const { triggers } = this.#options;
     const { run, message } = one;
     const { id, conversation, origin, routine, raw, session } = run;
     const agent = run.agent as AgentName;
     const mode = conversationMode(conversation);
     const tile = tileOfConversation(conversation);
     // The model and thinking level as they are now, kept with the run.
-    const setting = models.forRun(user, agent, origin === 'routine' ? 'routine' : mode);
+    const setting = settingForRun(own, agent, origin === 'routine' ? 'routine' : mode);
     // How much internet it has: an assistant or routine run only, the routine's
     // own level else the user's for its kind, decided in one place (models.ts) and kept with the run.
     // A builder run carries none: it always has the internet.
-    const internet = routine ? models.internetForRun(user, 'routine', this.#options.routineInternet?.(user, routine.id) ?? null) : mode === 'builder' ? null : models.internetForRun(user, 'assistant');
+    const internet = routine ? internetForRun(own, 'routine', this.#options.routineInternet?.(own, routine.id) ?? null) : mode === 'builder' ? null : internetForRun(own, 'assistant');
     // Whose notes it uses, by the board as it is now: a folder may have got or lost a tile.
-    const notes = mode === 'assistant' ? this.#options.notesFor?.(user, tile, routine?.id ?? null) : undefined;
+    const notes = mode === 'assistant' ? this.#options.notesFor?.(own, tile, routine?.id ?? null) : undefined;
     // What came of questions to other people since: the board's chat hears of all, any other of those about its own tiles.
     const settled = (since: string) =>
       this.#options.settledAsks?.(user, since, notes?.own ? [notes.own, ...(notes.read === 'all' ? [] : notes.read)] : tile ? [tile] : null, CONTEXT_LIMITS.asks) ?? [];
@@ -1091,18 +1099,18 @@ export class ChatHub {
     } else if (history.routine && routine) {
       // A tile's routine that answers in the board's chat, since its tile has none, reads no notes of
       // another tile, and so not what another tile's routine wrote there either.
-      const own = tile ? null : (notes?.own ?? null);
-      const closed = (other: string) => own !== null && this.#options.notesFor?.(user, null, other).own !== own;
+      const set = tile ? null : (notes?.own ?? null);
+      const closed = (other: string) => set !== null && this.#options.notesFor?.(own, null, other).own !== set;
       for (const context of [routineContext(history.routine, routine.id, closed), settledAsks(settled(history.routine.since))]) if (context) prompt = `${prompt}\n\n${context}`;
     }
     // The first run of a tile chat's agent session that really starts says which tile it is about:
     // not a message sent to the agent as it is (it goes as typed), and not while the tile is off the
     // board (the first run after it is back says it then).
-    const about = tile && !routine && !raw ? this.#options.tileChatContext?.(user, tile) : null;
+    const about = tile && !routine && !raw ? this.#options.tileChatContext?.(own, tile) : null;
     const introduces = Boolean(about?.widgets && about.introduced !== session);
     if (introduces && about?.widgets) prompt = `${tileChatPreamble(about.title, about.folder, about.widgets, about.playbooks)}\n\n${prompt}`;
     // How the person wishes the assistant whose notes the run uses to be.
-    const wish = notes && !raw ? (this.#options.wishFor?.(user, notes.own) ?? null) : null;
+    const wish = notes && !raw ? (this.#options.wishFor?.(own, notes.own) ?? null) : null;
     if (wish) prompt = `${wishLine(wish)}\n\n${prompt}`;
     // A message that came through an app the person let in says so before it (apps with access).
     if (message?.app && !raw) prompt = `${appLine(message.app)}\n\n${prompt}`;
@@ -1110,7 +1118,7 @@ export class ChatHub {
     if (!raw && this.#builderOff(user, run)) prompt = `${NO_BUILDER_LINE}\n\n${prompt}`;
     // The files the message carried: those still at the hub go with the run.
     const carried = message?.attachments ?? [];
-    const attachments = carried.length > 0 ? (this.#options.uploads?.(user, carried) ?? []) : [];
+    const attachments = carried.length > 0 ? (this.#options.uploads?.(own, carried) ?? []) : [];
     const language = this.#options.language?.(user) ?? null;
 
     // Every run's agent gets a token of its own, which works only
@@ -1155,7 +1163,7 @@ export class ChatHub {
     one.sent = true;
     // How long the message or routine waited for its run to go to the runner, a queue included.
     this.#log(`chat.dispatched run=${id} agent=${agent} mode=${mode} origin=${origin} ms=${this.#now() - Date.parse(run.takenAt)}`);
-    if (introduces && tile) this.#options.tileChatIntroduced?.(user, tile, session);
+    if (introduces && tile) this.#options.tileChatIntroduced?.(own, tile, session);
     this.#publishRun(user, shownRun(run));
     // A file that is no longer here (it waited more than a day for the workspace) is said, once.
     const missing = carried.filter((a) => !attachments.some((p) => p.id === a.id));
@@ -1220,7 +1228,7 @@ export class ChatHub {
         // #end leaves the warning, for a routine too. Nothing it reported after that counts.
         if (moreThanAsked(asked, given)) {
           this.#options.triggers.send(user, { type: 'run-cancel', run: id });
-          await this.#end(user, one, 'cancelled', runError('cancelled', say('chat.internet_stopped')));
+          await this.#end(one, 'cancelled', runError('cancelled', say('chat.internet_stopped')));
           return 'ok';
         }
         const shown = shownRun(run);
@@ -1246,7 +1254,7 @@ export class ChatHub {
       } else {
         // `text` events include what the agent wrote on the way; `end.text` is the answer.
         const error = event.ok ? null : (event.error ?? runError('crash', say('chat.run_failed')));
-        await this.#end(user, one, error === null ? 'done' : error.kind === 'cancelled' ? 'cancelled' : 'failed', error, event.text.trim(), event);
+        await this.#end(one, error === null ? 'done' : error.kind === 'cancelled' ? 'cancelled' : 'failed', error, event.text.trim(), event);
         return 'ok';
       }
     }
@@ -1355,7 +1363,7 @@ export class ChatHub {
   async #stop(user: string, one: Underway): Promise<boolean> {
     if (one.sent && this.#options.triggers.send(user, { type: 'run-cancel', run: one.run.id })) return true;
     // Nothing can reach the workspace now; the user wants the run gone from the chat.
-    await this.#end(user, one, 'cancelled', runError('cancelled', say(one.sent ? 'chat.stopped_offline' : 'chat.cancelled_before')));
+    await this.#end(one, 'cancelled', runError('cancelled', say(one.sent ? 'chat.stopped_offline' : 'chat.cancelled_before')));
     return false;
   }
 
@@ -1365,14 +1373,14 @@ export class ChatHub {
     if (!one) return;
     if (record.type === 'agent-run') {
       // The runner answers at once whether it took the run. No answer and no event: it never started.
-      if (!timedOut && !ok) this.#unwaited(this.#end(user, one, 'failed', runError('crash', message.text ? message : say('chat.not_started_by_workspace'))));
+      if (!timedOut && !ok) this.#unwaited(this.#end(one, 'failed', runError('crash', message.text ? message : say('chat.not_started_by_workspace'))));
       // Events of the run that are still being checked (turn()) are an answer too.
-      else if (timedOut && !one.heard && !this.#batches.has(`${user}\n${one.run.id}`)) this.#unwaited(this.#end(user, one, 'failed', runError('crash', say('chat.no_answer'))));
+      else if (timedOut && !one.heard && !this.#batches.has(`${user}\n${one.run.id}`)) this.#unwaited(this.#end(one, 'failed', runError('crash', say('chat.no_answer'))));
     } else if (record.type === 'run-cancel' && (!ok || timedOut)) {
       // The runner could not stop it, perhaps because it has just ended: wait for its `end`.
       const timer = setTimeout(() => {
         this.#timers.delete(timer);
-        this.#unwaited(this.#end(user, one, 'cancelled', runError('cancelled', say('chat.stopped'))));
+        this.#unwaited(this.#end(one, 'cancelled', runError('cancelled', say('chat.stopped'))));
       }, CANCEL_FALLBACK_MS);
       timer.unref();
       this.#timers.add(timer);
@@ -1387,7 +1395,7 @@ export class ChatHub {
       stale.map(({ user, one }) => {
         // Whatever the agent is still doing there is no longer waited for.
         this.#options.triggers.send(user, { type: 'run-cancel', run: one.run.id });
-        return this.#end(user, one, 'failed', runError('timeout', say('chat.stale', { n: Math.round(this.#staleMs / 60_000) })));
+        return this.#end(one, 'failed', runError('timeout', say('chat.stale', { n: Math.round(this.#staleMs / 60_000) })));
       }),
     );
   }
@@ -1396,15 +1404,17 @@ export class ChatHub {
    * Another agent answers the chat now, because the chosen one was signed out.
    * Said once, calmly, in every conversation, the tile chats included.
    */
-  agentTookOver(user: string, from: AgentName, to: AgentName): void {
+  async agentTookOver(user: string, from: AgentName, to: AgentName): Promise<void> {
+    const own = await this.#options.records.of(user);
     // Routines wait for the user's own choice; the page offers it here.
-    for (const conversation of this.conversations(user)) this.notice(user, conversation, say('chat.took_over', { agent: AGENT_LABELS[to], from: AGENT_LABELS[from] }), 'agent');
+    for (const conversation of this.conversations(own)) this.notice(user, conversation, say('chat.took_over', { agent: AGENT_LABELS[to], from: AGENT_LABELS[from] }), 'agent');
   }
 
   /** After a sign-in, in each conversation where the chat last said the login had ended: say that it works again. */
   async signedIn(user: string, agent: AgentName): Promise<void> {
+    const own = await this.#options.records.of(user);
     await Promise.all(
-      this.conversations(user).map(async (conversation) => {
+      this.conversations(own).map(async (conversation) => {
         if ((await this.#store.lastNotice(user, conversation, ['auth', 'signed-in'])) === 'auth') this.notice(user, conversation, say('chat.signed_in', { agent: AGENT_LABELS[agent] }), 'signed-in');
       }),
     );
@@ -1417,8 +1427,9 @@ export class ChatHub {
    * routine that has nothing to say leaves no message, and its failures show in the routines
    * panel rather than in the chat, except an expired login.
    */
-  async #end(user: string, one: Underway, status: EndedRun['status'], error: RunError | null, answer = '', extra: Partial<Extract<RunEvent, { type: 'end' }>> = {}): Promise<void> {
-    const { run } = one;
+  async #end(one: Underway, status: EndedRun['status'], error: RunError | null, answer = '', extra: Partial<Extract<RunEvent, { type: 'end' }>> = {}): Promise<void> {
+    const { run, own } = one;
+    const user = own.account;
     if (this.#runs.get(user, run.id) !== one) return;
     const wasRunning = run.status === 'running';
     this.#runs.remove(user, one);
@@ -1474,7 +1485,7 @@ export class ChatHub {
     if (words) {
       told = words.text;
       said.push(this.#sentence({ ...about, role: 'agent', ...parts, ...(extra.model ? { model: extra.model } : {}) }, words));
-    } else if ((this.#options.proposals?.(user, id) ?? 0) > 0) {
+    } else if ((this.#options.proposals?.(own, id) ?? 0) > 0) {
       // A run that left no answer still leaves the place where the chat asks about its routines.
       tell('routine', say('chat.routine_proposed'));
     }
@@ -1516,7 +1527,7 @@ export class ChatHub {
     await this.#keep(user, run, said);
     for (const one of said) this.#publishMessage(user, one);
     this.#publishRun(user, shownRun(run));
-    this.#options.onRunEnded?.(user, {
+    this.#options.onRunEnded?.(own, {
       id,
       conversation,
       routine: routine ?? null,
@@ -1544,7 +1555,7 @@ export class ChatHub {
       .filter(({ run }) => run.conversation === conversation)
       .map((one) => {
         if (one.sent) this.#options.triggers.send(user, { type: 'run-cancel', run: one.run.id });
-        return this.#end(user, one, 'cancelled', runError('cancelled', say(one.sent ? 'chat.stopped' : 'chat.cancelled_before')));
+        return this.#end(one, 'cancelled', runError('cancelled', say(one.sent ? 'chat.stopped' : 'chat.cancelled_before')));
       });
     const files = this.#store.end(user, conversation);
     await Promise.all(ends);

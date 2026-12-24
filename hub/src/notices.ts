@@ -27,17 +27,19 @@
 
 import type { DatabaseSync } from 'node:sqlite';
 import { tileIn } from './account-ids.ts';
+import { agentReport } from './agents.ts';
+import { askedTables } from './assistant-grants.ts';
 import type { HubContext, ServerParts } from './context.ts';
-import { REQUEST_TTL_MS } from './jobs.ts';
-import { own, type HistoryAnswer, type HistoryQuestion } from './history.ts';
+import { JOB, JOB_REQUEST, REQUEST_TTL_MS } from './jobs.ts';
+import { own, storedHistory, type HistoryAnswer, type HistoryQuestion } from './history.ts';
 import { refreshProblem } from './notice-events.ts';
-import { PENDING_DAYS } from './projects.ts';
-import { channelsOf } from './routines.ts';
+import { PENDING_DAYS, PROJECT_REQUEST } from './projects.ts';
+import { refreshStatus } from './refresh-status.ts';
+import { ROUTINE } from './routines.ts';
 import { storedSaid } from './said.ts';
 import type { SharedTarget } from './shares.ts';
 import { transaction } from './sqlite-db.ts';
 import { newerVersions, recordOf } from './tile-updates.ts';
-import { readSettings, type SettingWords } from '@tilee/rules/project-settings';
 import {
   AGENT_NAMES,
   type Ask,
@@ -57,13 +59,13 @@ import {
   type ProposedContents,
   type TileRunInfo,
   type RefreshStatus,
-  type RoutineLastRun,
   type Said,
   type WidgetManifest,
   type Language,
 } from './shared/types.ts';
 import { projectTitle } from './shared/names.ts';
 import { repairOffered } from './shared/refresh-trouble.ts';
+import { usageOf } from './usage.ts';
 import { transferOf } from './workers.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -118,45 +120,6 @@ interface SeenRow {
   key: string;
   seen_at: string | null;
   dismissed_at: string | null;
-}
-
-/** A JSON array of strings as stored; anything else is none. */
-function strings(raw: string | null): string[] {
-  try {
-    const value = JSON.parse(raw ?? '[]') as unknown;
-    return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
-/** The main package a request about packages names, as its body has it; null where it has none. */
-function requestPackage(body: string): string | null {
-  try {
-    const pkg = (JSON.parse(body) as { package?: unknown }).package;
-    return typeof pkg === 'string' ? pkg : null;
-  } catch {
-    return null;
-  }
-}
-
-/** The package's words for a setting's name, from the declared list the hub keeps; null without. */
-function settingLabel(json: string | null, name: string): SettingWords | null {
-  try {
-    const read = readSettings(JSON.parse(json ?? 'null'));
-    return 'problem' in read ? null : (read.settings.optional.find((s) => s.env === name)?.label ?? null);
-  } catch {
-    return null;
-  }
-}
-
-function lastRunOf(raw: string | null): RoutineLastRun | null {
-  try {
-    const value = JSON.parse(raw ?? 'null') as unknown;
-    return value !== null && typeof value === 'object' ? (value as RoutineLastRun) : null;
-  } catch {
-    return null;
-  }
 }
 
 /** The first line of an answer that says something, cut to EXCERPT_MAX characters; null for none. */
@@ -326,32 +289,28 @@ export class NoticeStore {
     const tile = (widget: string): NoticeTile => ({ widget, title: titleIn(draft[widget]?.manifest, lang) ?? null });
 
     // --- the routines: waiting for a yes or for more, a run that failed or was skipped, a result that tells.
-    const routines = this.#db
-      .prepare(
-        `SELECT r.id, r.title, r.widget, r.enabled, r.approved, r.orphaned, r.wants_writes, r.wants_on_event, r.on_event, r.tell, r.wants_tell, r.last_run, r.proposed_run
-         FROM routines r WHERE r.user_id = ? ORDER BY r.rowid`,
-      )
-      .all(account) as unknown as RoutineRow[];
-    const proposers = routines.flatMap((row) => (row.approved !== 1 && row.proposed_run !== null ? [row.proposed_run] : []));
+    const records = await server.accountRecords.of(account);
+    const routines = records.all(ROUTINE);
+    const proposers = routines.flatMap((row) => (!row.approved && row.proposedRun !== null ? [row.proposedRun] : []));
     const proposedIn = new Map(proposers.length > 0 ? (await server.chatStore.runs(account, proposers)).map((run) => [run.id, run.conversation]) : []);
     for (const row of routines) {
       const routine = { id: row.id, title: row.title };
       const routineTile = row.widget ? tile(row.widget) : null;
-      if (row.approved !== 1) {
+      if (!row.approved) {
         // Who proposed it: the builder's conversation, else the assistant's (a tile chat is the assistant's too).
-        const conversation = row.proposed_run === null ? undefined : proposedIn.get(row.proposed_run);
+        const conversation = row.proposedRun === null ? undefined : proposedIn.get(row.proposedRun);
         const by = conversation === undefined ? null : conversationMode(conversation);
         add('waiting', `routine:${row.id}`, null, { kind: 'routine-proposed', routine, tile: routineTile, by });
         continue;
       }
-      const tell = channelsOf(row.wants_tell).filter((name) => !channelsOf(row.tell).includes(name));
-      const writes = strings(row.wants_writes);
-      const onEvent = row.wants_on_event === 1 && row.on_event !== 1 && row.widget !== null;
+      const tell = row.wantsTell.filter((name) => !row.tell.includes(name));
+      const writes = row.wantsWrites;
+      const onEvent = row.wantsOnEvent && !row.onEvent && row.widget !== null;
       if (writes.length > 0 || onEvent || tell.length > 0) {
         add('waiting', `routine-wants:${row.id}`, null, { kind: 'routine-wants', routine, tile: routineTile, writes, onEvent, tell });
       }
-      const last = lastRunOf(row.last_run);
-      if (row.enabled === 1 && row.orphaned !== 1 && last && (last.ok === false || last.skipped)) {
+      const last = row.lastRun;
+      if (row.enabled && !row.orphaned && last && (last.ok === false || last.skipped)) {
         const message = last.message ?? null;
         add('problems', `routine-failed:${row.id}:${last.at}`, last.at, {
           kind: 'routine-failed',
@@ -364,70 +323,41 @@ export class NoticeStore {
       }
     }
     // The newest answer of each routine that tells its results, within the days New entries are listed.
-    const telling = new Map(routines.filter((row) => channelsOf(row.tell).length > 0).map((row) => [row.id, row.title]));
+    const telling = new Map(routines.filter((row) => row.tell.length > 0).map((row) => [row.id, row.title]));
     for (const { run, answer } of telling.size > 0 && !asker.waitingOnly ? await server.chatStore.reports(account, [...telling.keys()], newSince) : []) {
       const { id } = run.routine!;
       add('new', `told:${run.id}`, run.endedAt, { kind: 'routine-told', routine: { id, title: telling.get(id)! }, run: run.id, excerpt: excerptOf(answer.text) });
     }
 
     // --- jobs: the builder's requests, and the newest ended run of each job that was not put away.
-    const requests = this.#db
-      .prepare("SELECT id, widget, job, created_at FROM job_requests WHERE user_id = ? AND state = 'waiting' AND created_at > ? ORDER BY created_at DESC LIMIT ?")
-      .all(account, this.#iso(-REQUEST_TTL_MS), PER_KIND) as { id: string; widget: string; job: string; created_at: string }[];
-    for (const row of requests) add('waiting', `job-request:${row.id}`, row.created_at, { kind: 'job-request', request: row.id, tile: tile(row.widget), job: row.job });
-    const runs = this.#db
-      .prepare(
-        `SELECT j.id, j.widget, j.job, j.state, j.message, j.message_said, j.ended_at FROM jobs j
-         WHERE j.user_id = ? AND j.state IN ('done', 'failed') AND j.put_away_at IS NULL AND j.ended_at >= ?
-           AND NOT EXISTS (SELECT 1 FROM jobs k WHERE k.user_id = j.user_id AND k.widget = j.widget AND k.job = j.job
-             AND (k.started_at > j.started_at OR (k.started_at = j.started_at AND k.rowid > j.rowid)))
-         ORDER BY j.ended_at DESC LIMIT ?`,
-      )
-      .all(account, newSince, PER_KIND) as { id: string; widget: string; job: string; state: string; message: string | null; message_said: string | null; ended_at: string }[];
+    const requests = records.all(JOB_REQUEST).filter((r) => r.state === 'waiting' && r.createdAt > this.#iso(-REQUEST_TTL_MS));
+    for (const request of requests.slice(-PER_KIND)) add('waiting', `job-request:${request.id}`, request.createdAt, { kind: 'job-request', request: request.id, tile: tile(request.widget), job: request.job });
+    const newest = new Map(records.all(JOB).map((run) => [`${run.widget}\n${run.job}`, run]));
+    const ended = [...newest.values()].flatMap((run) => (run.endedAt !== null && run.endedAt >= newSince && !run.putAway ? [{ run, at: run.endedAt }] : []));
     const failedSince = this.#iso(-FAILED_JOB_MS);
-    for (const row of runs) {
-      if (row.state === 'done') {
-        add('new', `job:${row.id}`, row.ended_at, { kind: 'job-done', run: row.id, tile: tile(row.widget), job: row.job });
-      } else if (row.ended_at >= failedSince) {
-        add('problems', `job-failed:${row.id}`, row.ended_at, { kind: 'job-failed', run: row.id, tile: tile(row.widget), job: row.job, message: row.message, ...saidPart(row.message, storedSaid(row.message_said)) });
+    for (const { run, at } of ended.sort((a, b) => b.at.localeCompare(a.at)).slice(0, PER_KIND)) {
+      if (run.state === 'done') add('new', `job:${run.id}`, at, { kind: 'job-done', run: run.id, tile: tile(run.widget), job: run.job });
+      else if (run.state === 'failed' && at >= failedSince) {
+        add('problems', `job-failed:${run.id}`, at, { kind: 'job-failed', run: run.id, tile: tile(run.widget), job: run.job, message: run.message, ...saidPart(run.message, run.messageSaid) });
       }
     }
 
     // --- rules of what must fit that cannot be checked any more: silence would read as "all fits".
-    for (const { id, say, tile: about, why, since } of server.fits.unchecked(account)) {
+    for (const { id, say, tile: about, why, since } of server.fits.unchecked(records)) {
       add('problems', `rule-unchecked:${id}:${since}`, since, { kind: 'rule-unchecked', rule: { id, say }, tile: { widget: about.tile, title: about.title }, why });
     }
 
     // --- projects of packages and tables the assistant asks for.
-    const projects = this.#db
-      .prepare("SELECT id, kind, name, source, body, requested_at FROM project_requests WHERE user_id = ? AND status = 'pending' AND requested_at >= ? ORDER BY requested_at DESC LIMIT ?")
-      .all(account, now - PENDING_DAYS * DAY_MS, PER_KIND) as { id: string; kind: 'add' | 'update'; name: string; source: string; body: string; requested_at: number }[];
-    for (const row of projects) {
-      const title = row.source === 'packages' ? projectTitle(row.name, requestPackage(row.body)) : row.name;
-      add('waiting', `project-request:${row.id}`, new Date(row.requested_at).toISOString(), { kind: 'project-request', request: row.id, name: row.name, title, change: row.kind });
+    const forProjects = records.all(PROJECT_REQUEST).filter((r) => r.status === 'pending' && r.requestedAt >= this.#iso(-PENDING_DAYS * DAY_MS));
+    for (const request of forProjects.sort((a, b) => b.requestedAt.localeCompare(a.requestedAt)).slice(0, PER_KIND)) {
+      const title = request.source === 'packages' ? projectTitle(request.name, request.package) : request.name;
+      add('waiting', `project-request:${request.id}`, request.requestedAt, { kind: 'project-request', request: request.id, name: request.name, title, change: request.kind });
     }
     // A value a run proposes for a project's setting, while it waits (one per setting at most).
-    const proposals = this.#db
-      .prepare(
-        `SELECT q.id, q.project, q.name, q.by_whom, q.proposed_at, p.settings_json, p.package FROM project_setting_proposals q
-         JOIN workspace_projects p ON p.user_id = q.user_id AND p.name = q.project WHERE q.user_id = ? ORDER BY q.proposed_at DESC LIMIT ?`,
-      )
-      .all(account, PER_KIND) as { id: string; project: string; name: string; by_whom: 'builder' | 'assistant'; proposed_at: string; settings_json: string | null; package: string | null }[];
-    for (const row of proposals) {
-      add('waiting', `setting-proposal:${row.id}`, row.proposed_at, {
-        kind: 'setting-proposal',
-        proposal: row.id,
-        project: row.project,
-        projectTitle: projectTitle(row.project, row.package),
-        setting: row.name,
-        label: settingLabel(row.settings_json, row.name),
-        by: row.by_whom,
-      });
+    for (const { id, project, projectTitle: title, setting, by, at } of server.projectSettings.proposals(records).slice(0, PER_KIND)) {
+      add('waiting', `setting-proposal:${id}`, at, { kind: 'setting-proposal', proposal: id, project, projectTitle: title, setting: setting.env, label: setting.label ?? null, by });
     }
-    const grants = this.#db
-      .prepare("SELECT table_name, requested_at FROM assistant_db_grants WHERE user_id = ? AND wants IS NOT NULL AND wants <> '[]' ORDER BY table_name LIMIT ?")
-      .all(account, PER_KIND) as { table_name: string; requested_at: string | null }[];
-    for (const row of grants) add('waiting', `table:${row.table_name}:${row.requested_at ?? ''}`, row.requested_at, { kind: 'table-grant', table: row.table_name });
+    for (const { table, at } of askedTables(records).slice(0, PER_KIND)) add('waiting', `table:${table}:${at}`, at, { kind: 'table-grant', table });
 
     // --- contents the assistant proposes for a tile, the account's own or one shared with it.
     for (const proposed of await this.#sources.proposed(ctx, account)) {
@@ -441,7 +371,7 @@ export class NoticeStore {
     for (const [widget, info] of await this.#sources.tileRuns(server, account)) {
       if (info.state === 'waits' || info.state === 'changed') add('waiting', `tile-run:${widget}:${info.state}`, null, { kind: 'tile-run', tile: tile(widget), connector: info.connector, state: info.state });
     }
-    const failing = Object.entries(server.records.refreshStatus(account)).filter(([widget, status]) => draft[widget]?.manifest.refresh && refreshProblem(status));
+    const failing = Object.entries(refreshStatus(records)).filter(([widget, status]) => draft[widget]?.manifest.refresh && refreshProblem(status));
     const changed = asker.waitingOnly ? new Set<string>() : await this.#brokenByChange(ctx, account, failing.filter(([widget, status]) => repairOffered(status.failing, draft[widget]!.manifest.refresh!.every)));
     for (const [widget, status] of failing) {
       // What names the occurrence: the failing that began after the last run that succeeded (a script that fails
@@ -480,13 +410,13 @@ export class NoticeStore {
       const sleep = server.sleep.status(account);
       if (sleep?.failed) add('problems', `wake-failed:${sleep.since}`, sleep.since, { kind: 'wake-failed', reason: sleep.failed });
       const resting = sleep !== undefined && sleep.state !== 'awake';
-      const lastSeen = server.triggers.isOnline(account) ? null : server.records.lastSeen(account);
+      const lastSeen = server.triggers.isOnline(account) ? null : server.runnersSeen.lastSeen(account);
       if (lastSeen !== null && !resting) add('problems', `workspace-offline:${lastSeen}`, lastSeen, { kind: 'workspace-offline', lastSeen, mode: user.workspaceMode });
-      if (server.usage.get(account)?.over) add('problems', 'storage-over', null, { kind: 'storage-over' });
+      if (usageOf(records)?.over) add('problems', 'storage-over', null, { kind: 'storage-over' });
     }
 
     // --- the agents' sign-ins that end within NOTICE_SIGNIN_DAYS, or ended.
-    const report = server.agents.report(account);
+    const report = agentReport(records);
     for (const name of AGENT_NAMES) {
       const agent = report[name as AgentName];
       if (!agent?.installed || agent.signedIn === false || !agent.expiresAt) continue;
@@ -571,7 +501,7 @@ export class NoticeStore {
   async #brokenByChange(ctx: HubContext, account: string, tiles: readonly (readonly [string, RefreshStatus])[]): Promise<ReadonlySet<string>> {
     const server = ctx.server as ServerParts;
     const worked = tiles.filter(([, status]) => status.lastSuccess !== null);
-    const bytes = worked.length > 0 && !this.#sources.hubNative(server, account) ? server.records.historyBytes(account) : null;
+    const bytes = worked.length > 0 && !this.#sources.hubNative(server, account) ? await storedHistory(ctx.config.dataDir, account) : null;
     if (!bytes) return new Set();
     const question: HistoryQuestion = { part: 'times', widgets: worked.map(([widget]) => widget) };
     let times: Record<string, string[]>;
@@ -682,23 +612,6 @@ export class NoticeStore {
       if (count > 0) add('admin', `admin-terms:${terms.hash}`, null, { kind: 'admin-terms', count });
     }
   }
-}
-
-interface RoutineRow {
-  id: string;
-  title: string;
-  widget: string | null;
-  enabled: number;
-  approved: number;
-  orphaned: number;
-  wants_writes: string;
-  wants_on_event: number;
-  on_event: number;
-  tell: string;
-  wants_tell: string;
-  last_run: string | null;
-  /** The conversation of the run that proposed or changed it, while that run is kept. */
-  proposed_run: string | null;
 }
 
 /** New entries, problems and the mail-address nudge can be dismissed; what waits for an answer and the administrator's entries cannot. */

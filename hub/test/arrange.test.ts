@@ -6,7 +6,8 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ARRANGE_PARAGRAPH, routinePrompt } from '../src/chat.ts';
 import { ARRANGE_WRITES_PER_DAY, dayOrder, dayPlaces, stackedPlaces, type ArrangeResponse, type ArrangeSummary, type BoardResponse, type Routine, type RoutinesResponse } from '../src/shared/types.ts';
-import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, type EventStream, idFor, removeTempDirs, waitFor } from './helpers.ts';
+import { ROUTINE } from '../src/routines.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -103,7 +104,7 @@ describe('the mark', () => {
     const moved = await world.api<Routine>('PATCH', `/api/routines/${plain.id}`, { as: 'alice', body: { arranges: true } });
     expect(moved.body.arranges).toBe(true);
     expect((await list()).map((r) => [r.title, r.arranges])).toEqual([['Morning', false], ['Evening', true]]);
-    expect(server().db.prepare(`SELECT COUNT(*) AS n FROM routines WHERE user_id = '${idFor('alice')}' AND arranges = 1`).get()).toEqual({ n: 1 });
+    expect((await world.records('alice')).all(ROUTINE).filter((r) => r.arranges)).toHaveLength(1);
   });
 
   it('gives the marked routine\'s run the paragraph after its own prompt, and no other routine\'s', async () => {

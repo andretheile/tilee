@@ -14,6 +14,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { getRequestListener } from '@hono/node-server';
 import type { Hono } from 'hono';
 import { AccountFiles } from './account-files.ts';
+import { AccountRecords } from './account-records.ts';
 import { AccountStore, notSuspended, openHubDb, retiredHandleKey } from './accounts.ts';
 import { idOf, withHandles } from './account-ids.ts';
 import { registerAccountCheck } from './account-stands.ts';
@@ -22,10 +23,10 @@ import { Passkeys } from './passkeys.ts';
 import { Identities } from './identities.ts';
 import { strandedAccounts } from './identity-store.ts';
 import type { OidcRequestLimits } from './oidc.ts';
-import { AgentAccessStore } from './agent-access.ts';
+import { AgentAccessHub } from './agent-access.ts';
 import { CheckHub, probeOrigins } from './checks.ts';
 import { UploadStore } from './uploads.ts';
-import { AgentStore } from './agents.ts';
+import { chooseIfOnly } from './agents.ts';
 import { AssetStore } from './assets.ts';
 import { Front } from './front.ts';
 import { FitHub } from './fits.ts';
@@ -62,7 +63,6 @@ import { boardCameToHub, bringBackBoards, HubBoards, isHubNativeBoard } from './
 import { EventBus } from './events.ts';
 import { ConcurrencyLimit, FailureLimiter, OpenCounts, RateLimiter } from './limiter.ts';
 import { LoginHub } from './logins.ts';
-import { ModelSettings } from './models.ts';
 import { LineTells } from './line-tells.ts';
 import { NowLines, NowZone, TileLines } from './now.ts';
 import { FinishedLines } from './now-done.ts';
@@ -79,21 +79,20 @@ import { createProvisionerApp, listenOnSocket } from './provisioner-api.ts';
 import { ProvisionHub, type ProvisionTimes } from './provisioning.ts';
 import { PushStore } from './push.ts';
 import { JobHub } from './jobs.ts';
-import { AssistantGrantStore } from './assistant-grants.ts';
 import { checkShown, NotesHub } from './notes-api.ts';
 import { EntryShares } from './entry-shares.ts';
 import { HandleMisses } from './handle-misses.ts';
 import { OtherServers, type OtherServersOptions } from './other-servers.ts';
 import { TablesAndKeptHub } from './tables-and-kept.ts';
 import { QueryHub } from './queries.ts';
-import { UsageStore } from './usage.ts';
+import { usageOf } from './usage.ts';
 import { RoutineHub } from './routines.ts';
 import { ArrangedBoards } from './arranged.ts';
 import { AskHub } from './asks.ts';
 import { TileNewsHub } from './tile-news.ts';
 import { RuntimeErrorLog } from './runtime-errors.ts';
 import { SecretReports } from './secret-reports.ts';
-import { MailboxStore } from './mailboxes.ts';
+import { mailAnswered } from './mailboxes.ts';
 import { SessionStreams } from './session-streams.ts';
 import { sdkSource } from './sdk.ts';
 import { LiveStreams } from './sse.ts';
@@ -108,7 +107,7 @@ import { ConnectorStore } from './connectors.ts';
 import { WorkspaceWatcher } from './watcher.ts';
 import { createWidgetApp } from './widget-server.ts';
 import { createSiteParts } from './site-server.ts';
-import { WorkspaceRecords } from './workspace-records.ts';
+import { RunnersSeen } from './runners-seen.ts';
 import { SleepHub, type SleepTimes } from './sleep.ts';
 import { heldNow, holdReason } from './workspace-hold.ts';
 import { HubWorkers, type KindLimit, type TaskKind } from './workers.ts';
@@ -122,7 +121,7 @@ import { SourceStore } from './sources.ts';
 import { PublishHub } from './publish.ts';
 import { PUBLISH_SITE_BODY_MAX_BYTES } from './publish-api.ts';
 import { ProjectHub } from './projects.ts';
-import { ProjectSettingsStore } from './project-settings.ts';
+import { ProjectSettingsHub } from './project-settings.ts';
 import { proposedTo } from './proposed-api.ts';
 import { adminNoticesChanged, noticesChanged } from './notice-events.ts';
 import { libraryChanged } from './library-events.ts';
@@ -132,6 +131,7 @@ import { tileRunInfos } from './connectors-api.ts';
 import { OauthStore } from './oauth-store.ts';
 import { ClientDocuments, hostName, type ClientFetchOptions } from './oauth-clients.ts';
 import { RunWaits } from './mcp-waits.ts';
+import { refreshStatus } from './refresh-status.ts';
 
 export interface Hub {
   readonly config: HubConfig;
@@ -313,7 +313,7 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
     else if (!account) log(`ADMINS names "${handle}", which has no account yet`);
   }
   // The first time a runner is heard from, its workspace is there.
-  const records = new WorkspaceRecords(db, Date.now, (user) => parts.onboarding.workspaceChanged(user));
+  const runnersSeen = new RunnersSeen(db, Date.now, (user) => parts.onboarding.workspaceChanged(user));
   // Mail and codes, only while mail is set up; the privacy notice, read once.
   const mail = config.mail
     ? new MailHub({
@@ -367,7 +367,7 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
           return;
         // The runner is ready to sleep, or in the middle of something.
         case 'sleep':
-          parts.sleep.answered(user, outcome.ok, outcome.message, timedOut);
+          void parts.sleep.answered(user, outcome.ok, outcome.message, timedOut);
           return;
         // A take and an update tell the page (a take writes no data).
         case 'library-take':
@@ -388,7 +388,7 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
         case 'mail-set':
         case 'mail-test':
         case 'mail-delete':
-          if (parts.mailboxes?.answered(user, record, outcome, timedOut)) bus.publish(user, { event: 'mailbox', data: {} });
+          unasked('mailbox.answered', parts.accountRecords.of(user).then((own) => mailAnswered(own, record, outcome, timedOut, Date.now()) && bus.publish(user, { event: 'mailbox', data: {} })));
           return;
         // A check reports by itself; a refusal ends it.
         case 'agent-check':
@@ -443,9 +443,9 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
       if (row) bus.publish(row.user, { event: 'connectors', data: {} });
     },
   });
-  const models = new ModelSettings(db);
-  const access = new AgentAccessStore(db, options.now);
-  const tileChats = new TileChatStore({ db, now: options.now, changed: (user) => bus.publish(user, { event: 'tile-chats', data: {} }) });
+  const access = new AgentAccessHub(options.now);
+  const accountRecords = new AccountRecords(files, log);
+  const tileChats = new TileChatStore({ now: options.now, changed: (user) => bus.publish(user, { event: 'tile-chats', data: {} }) });
   /** The user's board, as far as this process holds it: where a tile's folder is. */
   const pinnedOf = (user: string) => parts.snapshots.current(user, 'draft')?.snapshot.board.pinned ?? [];
   /** The tiles' playbooks the working board holds, as far as this process holds it. */
@@ -453,8 +453,8 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
   const chatStore = new ChatStore(files);
   const chat = new ChatHub({
     store: chatStore,
+    records: accountRecords,
     triggers,
-    models,
     onSettings: (user) => {
       bus.publish(user, { event: 'models', data: {} });
       // `/web` may change the assistant's level, which "Check"'s third point is about.
@@ -462,10 +462,11 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
     },
     publish: (user, event) => bus.publish(user, { event: 'chat', data: event }),
     onUnderway: () => busyNow.changed(),
-    onRunEnded: (user, run) => {
-      parts.routines.runEnded(user, run);
+    onRunEnded: (own, run) => {
+      const user = own.account;
+      parts.routines.runEnded(own, run);
       // An answer to a channel's message goes back there, a routine's result where its `tell` says.
-      parts.channels.runEnded(user, run);
+      parts.channels.runEnded(own, run);
       // An app's tool call that waits for this run goes on.
       parts.mcpWaits?.ended(user, run.id);
       const ran = run.startedAt === null ? 0 : (options.now ?? Date.now)() - Date.parse(run.startedAt);
@@ -473,66 +474,64 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
       // It may have deleted a note that somebody else sees.
       lookAtShown(user);
     },
-    proposals: (user, run) => parts.routines.proposedBy(user, run).length,
+    proposals: (own, run) => parts.routines.proposedBy(own, run).length,
     // A builder's answer says when it changed a tile that is in this server's gallery.
     offered: (user, widget) => {
       const entry = parts.library.entryOf(user, widget);
       return entry !== null && entry.removedAt === null;
     },
     // A run its widget asked for also only while that is still allowed.
-    routineAllowed: (user, routine, run) => parts.routines.mayStart(user, routine, run),
+    routineAllowed: (own, routine, run) => parts.routines.mayStart(own, routine, run),
     // A runner from before such runs would let one change the notes, which the person was told it cannot.
-    routineBeyond: (user, routine) => (parts.routines.get(user, routine)?.tidies && !parts.triggers.knows(user, 'notes-look') ? say('chat.runner_before_look') : null),
+    routineBeyond: (own, routine) => (parts.routines.get(own, routine)?.tidies && !parts.triggers.knows(own.account, 'notes-look') ? say('chat.runner_before_look') : null),
     // A routine runs only once allowed, so its level is what the user allowed.
-    routineInternet: (user, routine) => parts.routines.get(user, routine)?.internet ?? null,
-    internetLevels: (user, agent) => parts.agents.agent(user, agent)?.internetLevels ?? null,
-    listedModels: (user, agent) => parts.agents.agent(user, agent)?.models ?? [],
+    routineInternet: (own, routine) => parts.routines.get(own, routine)?.internet ?? null,
     // While a check of an agent is going, the user's runs wait, and while the
     // workspace gets ready to sleep or its stop is under way.
     // And the assistant's runs while instructions for it that the person switched off are still in the workspace.
     held: (user, mode) => parts.checks.going(user) !== null || parts.sleep.holds(user) || (mode === 'assistant' && parts.playbooks.holds(user)),
     // The hub's own check before a run starts: paused, or its time is up.
-    unavailable: (user, agent) => access.unavailable(user, agent)?.message ?? null,
+    unavailable: (own, agent) => access.unavailable(own, agent)?.message ?? null,
     // Every run is told the person's language, when they chose one.
     language: (user) => accounts.language(user),
     // An administrator switched the person's builder off (builder-switch.ts).
     builderOff: (person) => !accounts.hasBuilder(person),
     // The files of a message that are still here for the runner to fetch.
-    uploads: (user, attachments) => parts.uploads.present(user, attachments),
+    uploads: (own, attachments) => parts.uploads.present(own, attachments),
     // `first` is true until the account's first chat message.
     onUserMessage: (user) => parts.onboarding.messageSent(user),
-    tileConversations: (user) => tileChats.list(user).map((t) => tileConversation(t.widget)),
+    tileConversations: (own) => tileChats.list(own).map((t) => tileConversation(t.widget)),
     // A routine of a tile in a folder runs in the folder's chat, one of a tile on its own in its tile chat.
-    tileChatFor: (user, widget) => {
-      const folder = folderOf(pinnedOf(user), widget)?.folder;
-      if (folder && tileChats.get(user, folder)) return folder;
-      return tileChats.get(user, widget) ? widget : null;
+    tileChatFor: (own, widget) => {
+      const folder = folderOf(pinnedOf(own.account), widget)?.folder;
+      if (folder && tileChats.get(own, folder)) return folder;
+      return tileChats.get(own, widget) ? widget : null;
     },
     // A tile's chat has its own notes, a folder's its own and those of the tiles in it now, the board's
     // every one, and it can pass something on to each that is or could be opened. A routine uses those of the chat it answers in; one of a tile that answers in the
     // board's chat, since the tile has none, the tile's or its folder's all the same.
     // The one that goes through the notes, to suggest what to tidy, looks at every one and changes none.
-    notesFor: (user, chat, routine) => {
-      const pinned = pinnedOf(user);
-      const its = !chat && routine ? parts.routines.get(user, routine) : null;
+    notesFor: (own, chat, routine) => {
+      const pinned = pinnedOf(own.account);
+      const its = !chat && routine ? parts.routines.get(own, routine) : null;
       if (its?.tidies) return { own: null, read: 'all', look: true };
       const widget = its?.widget ?? null;
       const key = chat ?? (widget && !parseWidgetRef(widget) ? (folderOf(pinned, widget)?.folder ?? widget) : null);
       if (!key) {
-        const chats = [...tileChats.list(user).map((t) => t.widget), ...pinned.map((entry) => (isFolder(entry) ? entry.folder : entry.widget))];
+        const chats = [...tileChats.list(own).map((t) => t.widget), ...pinned.map((entry) => (isFolder(entry) ? entry.folder : entry.widget))];
         return { own: null, read: 'all', make: [...new Set(chats)].filter((w) => !parseWidgetRef(w)) };
       }
       const tiles = folderByKey(pinned, key)?.subTiles.map((sub) => sub.widget) ?? [];
       return { own: key, read: tiles.filter((w) => w !== key && !parseWidgetRef(w)) };
     },
-    wishFor: (user, set) => parts.notes.wish(user, set),
+    wishFor: (own, set) => parts.notes.wish(own, set),
     // A tile chat's key is a tile's name or a folder's key: a folder's chat is about the folder's own tiles.
-    tileChatContext: (user, key) => {
-      const row = tileChats.get(user, key);
+    tileChatContext: (own, key) => {
+      const row = tileChats.get(own, key);
       if (!row) return null;
-      const pinned = pinnedOf(user);
+      const pinned = pinnedOf(own.account);
       // The playbooks the workspace has of the chat's widgets: the agent is told where they are.
-      const playbooks = (widgets: readonly string[]) => widgets.filter((w) => Object.hasOwn(playbooksOf(user), w));
+      const playbooks = (widgets: readonly string[]) => widgets.filter((w) => Object.hasOwn(playbooksOf(own.account), w));
       const folder = folderByKey(pinned, key);
       if (folder) {
         const widgets = folder.subTiles.map((sub) => sub.widget).filter((w) => !parseWidgetRef(w));
@@ -542,15 +541,15 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
       return { title: row.title, folder: false, widgets: hasPinnedWidget(pinned, key) ? [key] : null, playbooks: playbooks([key]), introduced: row.introducedSession };
     },
     // Without a topic of its own in Telegram, a tile chat's reports arrive where the board's assistant answers.
-    phoneChats: (user) =>
+    phoneChats: (own) =>
       tileChats
-        .list(user)
+        .list(own)
         .filter((chat) => chat.threadId === null || !parts.channels.topicsOn())
         .map((chat) => ({ conversation: tileConversation(chat.widget), key: chat.widget, title: chat.title })),
     settledAsks: (user, since, tiles, most) => parts.asks.settledSince(user, since, tiles, most),
-    tileChatIntroduced: (user, widget, session) => tileChats.introduced(user, widget, session),
-    tileChatGone: (user, files) => {
-      for (const id of files) parts.uploads.delete(user, id);
+    tileChatIntroduced: (own, widget, session) => tileChats.introduced(own, widget, session),
+    tileChatGone: (own, files) => {
+      for (const id of files) parts.uploads.delete(own, id);
     },
     log: options.log,
     staleMs: options.runStaleMs,
@@ -558,8 +557,6 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
     // With apps with access, every run is told the hub's own MCP endpoint, so that it does not load it.
     ownMcp: config.mcp?.resource ?? null,
   });
-  const agents = new AgentStore(db);
-  const usage = new UsageStore(db, options.now);
   const adminBus = new EventBus();
   /** What is in progress only in this process's memory, of every account: it keeps a workspace awake, and `hub admin busy` tells it. */
   const inProgress = (only?: string): InProgress[] => [
@@ -581,8 +578,7 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
   });
   // The values of the projects' settings; a `time_zone` and a `language` setting are the account's
   // (an account that never chose a language gets English, as its mails do).
-  const projectSettings = new ProjectSettingsStore({
-    db,
+  const projectSettings = new ProjectSettingsHub({
     triggers,
     account: (user) => ({ timeZone: parts.routines.timezone(user), language: accounts.language(user) ?? 'en' }),
     now: options.now,
@@ -593,6 +589,7 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
   const parts: ServerParts = {
     db,
     accounts,
+    accountRecords,
     // Only where the administrator switched passkeys on.
     passkeys: config.passkeys
       ? new Passkeys({ db, accounts, appName: config.appName, publicOrigin: config.publicOrigin, algorithms: config.passkeys.algorithms, now: options.now, log, secret })
@@ -601,7 +598,7 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
     identities: config.oidc
       ? new Identities({ db, providers: config.oidc.providers, publicOrigin: config.publicOrigin, secret, fetch: options.oidcFetch, now: options.now, requestLimits: options.oidcLimits, log })
       : null,
-    records,
+    runnersSeen,
     // A stored snapshot is read and validated in a worker.
     snapshots: new SnapshotStore(config.dataDir, {
       load: (target) => workers.run('snapshot-load', target),
@@ -649,16 +646,13 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
     triggers,
     connectors,
     connectorTriggers,
-    agents,
-    models,
     access,
     chat,
     chatStore,
     tileChats,
     routines: new RoutineHub({
-      db,
+      records: accountRecords,
       accounts,
-      agents,
       access,
       chat,
       triggers,
@@ -687,10 +681,7 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
     devices: null,
     deviceWaits: null,
     checks: new CheckHub({
-      db,
       triggers,
-      // "Check"'s third point follows the assistant's level of internet.
-      internet: (user) => models.internetForRun(user, 'assistant'),
       // The addresses that can be seen from outside, with a public name or two.
       probe: probeOrigins(config.publicOrigin, config.widgetOrigin),
       now: options.now,
@@ -705,16 +696,17 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
     logins: new LoginHub({
       triggers,
       publish: (user, event) => bus.publish(user, { event: 'login', data: event }),
-      onSignedIn: (user, agent) => {
+      onSignedIn: (own, agent) => {
+        const user = own.account;
         unasked('chat.signed-in', chat.signedIn(user, agent));
         // A sign-in that ends well ends the first visit, with a greeting.
         parts.onboarding.signedIn(user, agent);
         // The end of a guided sign-in is when the hub learns of it; the
         // runner's report follows. The only signed-in agent answers the chat at once.
-        parts.agents.chooseIfOnly(user, { alsoSignedIn: agent });
+        chooseIfOnly(own, { alsoSignedIn: agent });
         // The time of "Stay signed in" starts at the end of a guided sign-in.
         // Also for a sign-in made while the agent was already signed in: it is a new sign-in.
-        triggers.send(user, { type: 'access-set', agent, ...access.startCounting(user, agent) });
+        triggers.send(user, { type: 'access-set', agent, ...access.startCounting(own, agent) });
         bus.publish(user, { event: 'agents', data: {} });
       },
       limitMs: options.loginLimitMs,
@@ -723,8 +715,6 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
       changed: () => busyNow.changed(),
     }),
     secretReports: new SecretReports(db),
-    // Only where the administrator switched mailboxes on.
-    mailboxes: config.mailboxes ? new MailboxStore(db, options.now) : null,
     connects: new ConnectHub({
       triggers,
       publish: (user, event) => bus.publish(user, { event: 'connect', data: event }),
@@ -734,21 +724,18 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
       changed: () => busyNow.changed(),
     }),
     push: new PushStore(db),
-    usage,
     queries: new QueryHub({
       triggers,
       store,
       // A database for widgets needs separate users and a runner that has one, which it says by
       // reporting its usage.
-      available: (owner) =>
+      available: async (owner) => {
         // A board kept on the hub has no workspace, and so no database yet.
-        accounts.user(owner)?.workspaceMode === 'hub'
-          ? { ok: false, reason: 'no_workspace' }
-          : !isProtected(parts, owner)
-            ? { ok: false, reason: 'not_protected' }
-            : usage.get(owner)
-              ? { ok: true }
-              : { ok: false, reason: 'no_database' },
+        if (accounts.user(owner)?.workspaceMode === 'hub') return { ok: false, reason: 'no_workspace' };
+        const own = await accountRecords.of(owner);
+        if (!isProtected(parts, own)) return { ok: false, reason: 'not_protected' };
+        return usageOf(own) ? { ok: true } : { ok: false, reason: 'no_database' };
+      },
       now: options.now,
       waitMs: options.queryWaitMs,
       // A viewer's query without a stored answer may wake a sleeping workspace, for others than its account at most once in 10 minutes.
@@ -756,12 +743,12 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
       // What everyone but the owner can tell, where the workspace sleeps.
       sleeps: (owner) => parts.sleep.possible(owner),
     }),
-    tablesAndKept: new TablesAndKeptHub({ store: new AssistantGrantStore(db, options.now), triggers, publish: (user, event) => {
+    tablesAndKept: new TablesAndKeptHub({ triggers, publish: (user, event) => {
         bus.publish(user, { event, data: {} });
         // A table the assistant asks for is a notice.
         if (event === 'assistant-grants') noticesChanged(bus, user);
       }, now: options.now }),
-    notes: new NotesHub({ db, now: options.now }),
+    notes: new NotesHub({ now: options.now }),
     entryShares: new EntryShares({
       db,
       store,
@@ -775,7 +762,7 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
     }),
     handleMisses: new HandleMisses(serverName(config), (handle) => idOf(db, handle)),
     jobs: new JobHub({
-      db,
+      records: accountRecords,
       triggers,
       publish: (user) => bus.publish(user, { event: 'jobs', data: {} }),
       notices: (user) => noticesChanged(bus, user),
@@ -783,7 +770,7 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
       sweepMs: options.jobSweepMs,
     }),
     uploads: new UploadStore({
-      db,
+      records: accountRecords,
       dataDir: config.dataDir,
       now: options.now,
       sweepMs: options.uploadSweepMs,
@@ -795,10 +782,9 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
     onboarding: new OnboardingHub({
       db,
       accounts,
-      agents,
       chat,
       online: (user) => triggers.isOnline(user),
-      lastSeen: (user) => records.lastSeen(user),
+      lastSeen: (user) => runnersSeen.lastSeen(user),
       publish: (user, view) => bus.publish(user, { event: 'onboarding', data: view }),
       invitationsChanged: () => invitations.changed(),
       // The state of the account's latest create job, once there is one.
@@ -915,7 +901,6 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
     // Runner uploads on their way in, and what an account's uploads keep.
     runnerUploads: new RunnerUploads({
       dataDir: config.dataDir,
-      db,
       limitBytes: config.uploadsLimitBytes ?? DEFAULT_UPLOADS_LIMIT_MB * 1024 * 1024,
       onRefused: (user, holds, limit) => parts.pairing.uploadsRefused(user, holds, limit),
       givenBytes: (user) => parts.givenFiles.usedBytes(user),
@@ -939,8 +924,8 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
     }),
     // External repository projects and owner-approved update requests.
     projects: new ProjectHub({
-      db,
       triggers,
+      offererOf: (entry) => parts.library.entry(entry)?.ownerName ?? null,
       publish: (user) => {
         bus.publish(user, { event: 'projects', data: {} });
         noticesChanged(bus, user);
@@ -1029,7 +1014,7 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
   }
   const refreshWakes = new RefreshWakes({
     draft: (user) => parts.snapshots.get(user, 'draft'),
-    status: (user) => records.refreshStatus(user),
+    status: async (user) => refreshStatus(await accountRecords.of(user)),
     timeZone: (user) => parts.routines.timezone(user),
     now: options.now ?? Date.now,
   });
@@ -1040,6 +1025,7 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
   // behaves as without sleeping (status() is undefined, awake() answers whether the runner is connected).
   parts.sleep = new SleepHub({
     db,
+    records: accountRecords,
     dataDir: config.dataDir,
     triggers,
     provisioning: parts.provisioning,
@@ -1227,11 +1213,11 @@ export function createHub(config: HubConfig, given: HubOptions = {}): Hub {
       if (event.event === 'notices') waits.changed(user);
     });
   }
-  if (server) server.lineTells = new LineTells({ db: server.db, context, now: options.now, tickMs: options.lineTellTickMs, log: options.log ?? ((line) => console.error(line)) });
+  if (server) server.lineTells = new LineTells({ records: server.accountRecords, context, now: options.now, tickMs: options.lineTellTickMs, log: options.log ?? ((line) => console.error(line)) });
   if (server) server.asks = new AskHub({ db: server.db, context, now: options.now, tickMs: options.askTickMs, log: options.log ?? ((line) => console.error(line)) });
   // What must fit: every write of a tile's data is heard here, and what else decides which tiles a person has.
   if (server) {
-    const fits = new FitHub({ db: server.db, context: () => context, now: options.now, log: options.log ?? ((line) => console.error(line)), ...options.fits });
+    const fits = new FitHub({ records: server.accountRecords, context: () => context, now: options.now, log: options.log ?? ((line) => console.error(line)), ...options.fits });
     server.fits = fits;
     bus.watch((user, event) => {
       if (event.event === 'data') fits.dataChanged(user, event.data.name);
