@@ -87,6 +87,29 @@ async fn the_page_its_files_and_the_api_are_at_one_address() {
 }
 
 #[tokio::test]
+async fn a_board_says_which_scripts_its_tiles_miss_and_an_unread_one_is_read() {
+    let world = World::new().await;
+    let folder = world.folder.path().join("board");
+    fs::create_dir_all(folder.join("widgets/todo")).unwrap();
+    fs::write(folder.join("widgets/todo/widget.json"), r#"{"title":"To do"}"#).unwrap();
+    // Without a version it is another script tomorrow, so the hub asks nobody for it.
+    fs::write(folder.join("widgets/todo/index.html"), r#"<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>"#).unwrap();
+    let hub = world.start(&[("MODE", "local"), ("WORKSPACE_DIR", folder.to_str().unwrap())]).await.unwrap();
+
+    let kit = hub.kit();
+    let read = || kit.look_at_all(|all| Ok(all.db().query_row("SELECT COUNT(*) FROM tile_library_views", [], |row| row.get::<_, i64>(0))?));
+    assert_eq!(read().await.unwrap(), 0);
+    assert!(kit.work.round("libraries").await);
+    kit.work.settled().await;
+    assert_eq!(read().await.unwrap(), 2);
+
+    let check = world.asks(0, "/api/check").await;
+    assert!(check.starts_with("HTTP/1.1 200") && check.contains(r#""ok":false"#), "{check}");
+    assert!(check.contains(r#"{"level":"error","file":"widgets/todo/index.html","message":""#) && check.contains("https://cdn.jsdelivr.net/npm/chart.js"), "{check}");
+    hub.stop().await;
+}
+
+#[tokio::test]
 async fn it_does_not_start_with_a_wrong_setting_or_a_port_that_is_taken() {
     let world = World::new().await;
     let why = |started: Result<Hub, NotStarted>| started.err().unwrap().to_string();

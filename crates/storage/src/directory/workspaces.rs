@@ -126,18 +126,19 @@ impl Back {
     }
 }
 
+/// What is still to be done with the board of an account that moved.
 #[derive(Debug, Default, Serialize)]
-pub struct Board {
+pub struct Moving {
     /// The id of the hand-over that a workspace is still to take.
-    handover: Option<String>,
+    pub handover: Option<String>,
     /// It came back like this, and is still to be brought back.
-    back: Option<Back>,
+    pub back: Option<Back>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct BoardBack {
-    user: String,
-    back: Back,
+    pub user: String,
+    pub back: Back,
 }
 
 #[derive(Debug, Serialize)]
@@ -192,12 +193,10 @@ impl Everyone<'_> {
         use Question::*;
         let json = match question {
             Move { account, to } => serde_json::to_string(&self.change(|| self.move_workspace(&account, to))?),
-            Board { account } => serde_json::to_string(&self.board(&account)?),
+            Board { account } => serde_json::to_string(&self.moving(&account)?),
             BoardsBack => serde_json::to_string(&self.boards_back()?),
             BroughtBack { account, how } => serde_json::to_string(&self.brought_back(&account, how)?),
-            HandedOver { account, handover } => {
-                serde_json::to_string(&(self.db.execute("UPDATE users SET board_handover = NULL WHERE id = ? AND board_handover = ?", [account, handover])? > 0))
-            }
+            HandedOver { account, handover } => serde_json::to_string(&self.handed_over(&account, &handover)?),
             Token { account } => serde_json::to_string(&self.workspace_token(&account)?),
             SetToken { account, token, own } => serde_json::to_string(&self.set_workspace_token(&account, &token, own)?),
             EndToken { account, token } => serde_json::to_string(&self.end_workspace_token(&account, token.as_deref())?),
@@ -229,7 +228,7 @@ impl Everyone<'_> {
         let mut back = None;
         if from != to {
             if to == WorkspaceMode::Hub {
-                let Board { handover, back: before } = self.board(account)?;
+                let Moving { handover, back: before } = self.moving(account)?;
                 back = Some(if handover.is_some() || before == Some(Back::Waited) { Back::Waited } else { Back::Taken });
                 self.db.execute("UPDATE users SET board_handover = ? WHERE id = ?", params![back.map(Back::column), account])?;
             } else if from == WorkspaceMode::Hub {
@@ -245,26 +244,29 @@ impl Everyone<'_> {
         Ok(Some(Moved { from, to, back }))
     }
 
-    /// Whether the account's board is still to be taken over from the hub by its workspace.
-    pub fn is_handed_over(&self, account: &str) -> Result<bool> {
-        Ok(self.board(account)?.handover.is_some())
-    }
-
-    fn board(&self, account: &str) -> Result<Board> {
+    /// What is still to be done with an account's board.
+    pub fn moving(&self, account: &str) -> Result<Moving> {
         let mut column = self.db.prepare_cached("SELECT board_handover FROM users WHERE id = ?")?;
         let column: Option<String> = column.query_one([account], |row| row.get(0)).optional()?.flatten();
         let back = column.as_deref().and_then(Back::of);
-        Ok(Board { handover: column.filter(|_| back.is_none()), back })
+        Ok(Moving { handover: column.filter(|_| back.is_none()), back })
     }
 
-    fn boards_back(&self) -> Result<Vec<BoardBack>> {
+    /// A workspace has the board now. False where it is not this hand-over that waits.
+    pub fn handed_over(&self, account: &str, handover: &str) -> Result<bool> {
+        Ok(self.db.execute("UPDATE users SET board_handover = NULL WHERE id = ? AND board_handover = ?", [account, handover])? > 0)
+    }
+
+    /// Every board that came back and is not brought back yet.
+    pub fn boards_back(&self) -> Result<Vec<BoardBack>> {
         let mut boards = self.db.prepare("SELECT id, board_handover = ?1 FROM users WHERE board_handover IN (?1, ?2)")?;
         let boards = boards
             .query_map([Back::Taken.column(), Back::Waited.column()], |row| Ok(BoardBack { user: row.get(0)?, back: if row.get(1)? { Back::Taken } else { Back::Waited } }))?;
         Ok(boards.collect::<rusqlite::Result<_>>()?)
     }
 
-    fn brought_back(&self, account: &str, how: Back) -> Result<()> {
+    /// A board that came back is brought back, if that is still what it waits for.
+    pub fn brought_back(&self, account: &str, how: Back) -> Result<()> {
         self.db.execute("UPDATE users SET board_handover = NULL WHERE id = ? AND board_handover = ? AND workspace_mode = 'hub'", [account, how.column()])?;
         Ok(())
     }
