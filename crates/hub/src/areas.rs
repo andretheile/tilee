@@ -44,11 +44,11 @@ impl Areas {
         let workspaces = Workspaces::new(kit, env, &post)?;
         let boards = Boards::new(kit, env, &workspaces)?;
         boards.adds(SaysBuild::new(page, kit));
-        let of_boards = boards.clone();
-        channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
         let scripts = Scripts::new(kit, env, net.clone())?;
         boards.adds(SaysMissing(scripts.clone()));
         read_the_unread(kit, &boards, &scripts);
+        let of_boards = boards.clone();
+        channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
         let workbench = Workbench::new(kit, &workspaces, &boards);
         let tiles = Tiles::new(kit, &boards, &scripts);
         let sharing = Sharing::new(kit, &boards, Arc::new(ForSharing));
