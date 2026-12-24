@@ -30,7 +30,7 @@ pub(crate) struct Kept {
     pub id: String,
     pub rule: Rule,
     /// The tiles that it reads, the one it is about first.
-    tiles: Vec<Reads>,
+    pub(super) tiles: Vec<Reads>,
     /// The person allowed it. Until then it is what an assistant proposes.
     pub watched: bool,
     /// The person's switch.
@@ -38,7 +38,7 @@ pub(crate) struct Kept {
     pub proposed_run: Option<String>,
     /// The watched one in whose place this proposal comes.
     pub replaces: Option<String>,
-    created_at: Time,
+    pub(super) created_at: Time,
     /// What the last look came to. There is none before the first, and while it is off.
     result: Option<Outcome>,
     known: Option<Known>,
@@ -50,8 +50,9 @@ pub(crate) struct Kept {
     news: Option<Time>,
 }
 
-/// A tile that a rule reads.
+/// A tile that a rule reads. It stands so in an account's archive too, where nothing else may stand beside it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Reads {
     /// As the person's board names it.
     pub tile: TileRef,
@@ -170,23 +171,32 @@ impl Kept {
         let checked = rule.try_out(|tile| sees.holds(tile), sees.now.0, &sees.zone)?;
         let tiles: Vec<_> = rule.tiles().into_iter().filter_map(|tile| Some(sees.tiles.get(tile)?.0.clone())).collect();
         let look = Look { now: sees.now, zone: sees.zone, tiles: tiles.iter().cloned().map(Some).collect(), came_to: Ok(checked) };
-        let mut kept = Self {
+        let mut kept = Self { proposed_run: Some(run), replaces, ..Self::new(rule, tiles, sees.now) };
+        kept.learns(look);
+        Ok(kept)
+    }
+
+    /// One that the person watched where an archive was written. The hub looks at it as soon as it finds it.
+    pub fn archived(rule: Rule, tiles: Vec<Reads>, on: bool, created_at: Time) -> Self {
+        Self { watched: true, on, ..Self::new(rule, tiles, created_at) }
+    }
+
+    fn new(rule: Rule, tiles: Vec<Reads>, created_at: Time) -> Self {
+        Self {
             id: format!("f_{}", secrets::random::<9>()),
             rule,
             tiles,
             watched: false,
             on: true,
-            proposed_run: Some(run),
-            replaces,
-            created_at: sees.now,
+            proposed_run: None,
+            replaces: None,
+            created_at,
             result: None,
             known: None,
             hidden: Vec::new(),
             later: None,
             news: None,
-        };
-        kept.learns(look);
-        Ok(kept)
+        }
     }
 
     pub fn tiles(&self) -> impl Iterator<Item = &TileRef> {
