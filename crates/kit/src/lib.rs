@@ -107,7 +107,8 @@ pub struct Kit {
 const STRANGERS: usize = 120;
 
 impl Kit {
-    /// Opens what is stored. A data folder that has nothing yet gets what it needs.
+    /// Opens what is stored. A data folder that has nothing yet gets what it needs. This is done inside the async runtime,
+    /// where all [`Work`] goes on then.
     pub fn open(env: &Env, tuning: Tuning, clock: Clock, log: Log) -> Result<Arc<Self>, Wrong> {
         let settings = Settings::read(env)?;
         let data = settings.data_dir.as_path();

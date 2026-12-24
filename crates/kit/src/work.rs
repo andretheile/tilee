@@ -2,11 +2,12 @@
 
 use std::collections::HashMap;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use tilee_log::Log;
-use tokio::sync::{Notify, watch};
+use tokio::runtime::Handle;
+use tokio::sync::{Notify, Semaphore, watch};
 use tokio::time::{MissedTickBehavior, interval};
 
 use crate::Tuning;
@@ -19,6 +20,8 @@ type Rounds = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = Answer<()>> + Send>> +
 pub struct Work(Arc<Inner>);
 
 struct Inner {
+    /// Where all of it is done, also what is begun on another thread, such as that of a change.
+    runtime: Handle,
     tuning: Tuning,
     log: Log,
     /// How many tasks go on that wait for nobody and no time.
@@ -29,13 +32,14 @@ struct Inner {
 }
 
 impl Work {
+    /// Of the async runtime in which this is called. There has to be one.
     #[must_use]
     pub fn new(tuning: Tuning, log: Log) -> Self {
-        Self(Arc::new(Inner { tuning, log, going: watch::Sender::new(0), ends: watch::Sender::new(false), rounds: Mutex::default() }))
+        Self(Arc::new(Inner { runtime: Handle::current(), tuning, log, going: watch::Sender::new(0), ends: watch::Sender::new(false), rounds: Mutex::default() }))
     }
 
     /// Does something beside the request that wants it, whose answer does not wait for it. It counts as going on until it
-    /// is over ([`Self::settled`]). When the hub ends, so does it.
+    /// is over ([`Self::settled`]). When the hub ends, so does it. It can be begun from a step too, once that is kept.
     pub fn begin(&self, what: impl Future<Output = ()> + Send + 'static) {
         let going = self.going();
         self.stay(async move {
@@ -48,7 +52,7 @@ impl Work {
     /// only while it holds a [`Going`].
     pub fn stay(&self, what: impl Future<Output = ()> + Send + 'static) {
         let mut ends = self.0.ends.subscribe();
-        tokio::spawn(async move {
+        self.0.runtime.spawn(async move {
             tokio::select! {
                 // What the end of one thing causes in another is not done any more.
                 biased;
@@ -75,6 +79,48 @@ impl Work {
         self.0.rounds.lock().unwrap_or_else(PoisonError::into_inner).insert(name, round.clone());
         self.stay(round.clone().go(self.0.tuning.every(name, often)));
         round
+    }
+
+    /// Does things that wait in a table, `places` of them at once. A round has `next` take as many as there is room for,
+    /// those that are due and nobody does yet, and `each` does one. When one is over there is a round again, and so
+    /// whoever adds something only asks for a round [`Round::soon`].
+    pub fn queue<T, N, F>(
+        &self,
+        name: &'static str,
+        often: Duration,
+        places: usize,
+        next: impl Fn(usize) -> N + Send + Sync + 'static,
+        each: impl Fn(T) -> F + Send + Sync + 'static,
+    ) -> Round
+    where
+        T: Send + 'static,
+        N: Future<Output = Answer<Vec<T>>> + Send + 'static,
+        F: Future<Output = ()> + Send + 'static,
+    {
+        let (of, each, free, again) = (self.clone(), Arc::new(each), Arc::new(Semaphore::new(places)), Arc::new(OnceLock::<Round>::new()));
+        let rounds = Arc::clone(&again);
+        let round = self.every(name, often, move || {
+            let (of, each, free, again) = (of.clone(), Arc::clone(&each), Arc::clone(&free), Arc::clone(&rounds));
+            // Only a round fills places, and there is one at a time.
+            let places = free.available_permits();
+            let next = (places > 0).then(|| next(places));
+            async move {
+                let Some(next) = next else { return Ok(()) };
+                for one in next.await? {
+                    let place = Arc::clone(&free).try_acquire_owned();
+                    let (work, again) = (each(one), Arc::clone(&again));
+                    of.begin(async move {
+                        work.await;
+                        drop(place);
+                        if let Some(round) = again.get() {
+                            round.soon();
+                        }
+                    });
+                }
+                Ok(())
+            }
+        });
+        again.get_or_init(|| round).clone()
     }
 
     /// One round of the work with this name, which is over when this returns; `false` when there is none.
@@ -257,6 +303,42 @@ mod tests {
         assert_eq!(count.load(Ordering::SeqCst), 3);
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn a_queue_does_so_many_at_once() {
+        let (work, _) = work(Tuning::default());
+        let waiting = Arc::new(Mutex::new((1..=5).collect::<Vec<u64>>()));
+        let (takes, began, over) = (Arc::clone(&waiting), Instant::now(), Arc::new(Mutex::new(Vec::new())));
+        let done = Arc::clone(&over);
+        let next = move |places: usize| {
+            let mut waiting = takes.lock().unwrap();
+            let some = places.min(waiting.len());
+            std::future::ready(Ok(waiting.drain(..some).collect()))
+        };
+        let queue = work.queue("sends", Duration::from_secs(60), 2, next, move |seconds| {
+            let done = Arc::clone(&done);
+            async move {
+                sleep(Duration::from_secs(seconds)).await;
+                done.lock().unwrap().push((seconds, began.elapsed().as_secs()));
+            }
+        });
+        queue.soon();
+        work.settled().await;
+        assert_eq!(*over.lock().unwrap(), [(1, 1), (2, 2), (3, 4), (4, 6), (5, 9)]);
+        waiting.lock().unwrap().push(1);
+        sleep(Duration::from_secs(60)).await;
+        assert_eq!(over.lock().unwrap().len(), 6);
+    }
+
+    #[tokio::test]
+    async fn it_begins_from_any_thread() {
+        let (work, _) = work(Tuning::default());
+        let (tells, told) = tokio::sync::oneshot::channel();
+        let begins = work.clone();
+        std::thread::spawn(move || begins.begin(async move { tells.send(()).unwrap() }));
+        told.await.unwrap();
+        work.settled().await;
+    }
+
     trait ThenOk: Future<Output = ()> + Sized {
         async fn then_ok(self) -> Answer<()> {
             self.await;
@@ -274,9 +356,14 @@ mod tests {
         work.begin(sleep(Duration::from_secs(3)));
         work.settled().await;
         assert_eq!(began.elapsed().as_secs(), 3);
+        // As from the thread of a change.
+        let elsewhere = work.clone();
+        std::thread::spawn(move || elsewhere.begin(async { sleep(Duration::from_secs(2)).await })).join().unwrap();
+        work.settled().await;
+        assert_eq!(began.elapsed().as_secs(), 5);
         work.begin(std::future::pending());
         work.end();
         work.settled().await;
-        assert_eq!(began.elapsed().as_secs(), 3);
+        assert_eq!(began.elapsed().as_secs(), 5);
     }
 }

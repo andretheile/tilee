@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use tilee_kit::secrets::Key;
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Everyone, Kit};
+use tilee_kit::{Everyone, Kit, Round};
 use tilee_net::Net;
 use tilee_rules::Language;
 use tilee_rules::email::EmailAddress;
@@ -40,6 +40,8 @@ struct Inner {
 
 struct Way {
     sending: Arc<Sending>,
+    /// Looks at what waits.
+    round: Round,
     hour: Arc<Mutex<Hour>>,
     admin: Option<EmailAddress>,
 }
@@ -68,10 +70,9 @@ pub enum CodeFor {
 impl Post {
     /// As the operator set it up. A server without mail has a post too, whose log says what it would have sent.
     pub fn open(kit: &Arc<Kit>, env: &Env, net: &Net) -> std::result::Result<Self, Wrong> {
-        let way = Settings::read(kit, env, net)?.map(|Settings { relay, at, per_hour, admin }| Way {
-            sending: Sending::begin(kit, relay, at),
-            hour: Arc::new(Mutex::new(Hour::new(per_hour))),
-            admin,
+        let way = Settings::read(kit, env, net)?.map(|Settings { relay, at, per_hour, admin }| {
+            let (sending, round) = Sending::begin(kit, relay, at);
+            Way { sending, round, hour: Arc::new(Mutex::new(Hour::new(per_hour))), admin }
         });
         Ok(Self(Arc::new(Inner { references: kit.secret.key("mail address references v1"), kit: Arc::clone(kit), way })))
     }
@@ -89,14 +90,14 @@ impl Post {
         if (is_told || matches!(mail, Mail::WorkspaceReady { .. })) && everyone.state(person)? != State::Served {
             return Ok(Posted::NoAddress);
         }
-        let Some((address, language)) = everyone.mailbox(person)?.and_then(|(address, language)| Some((EmailAddress::read(&address)?, language))) else {
+        let Some(address) = everyone.address(person)?.and_then(|address| EmailAddress::read(&address.display)) else {
             self.log("mail.no-address", mail.kind());
             return Ok(Posted::NoAddress);
         };
         if is_told && !self.has_room(everyone, Share::Told) {
             return Ok(Posted::NotNow);
         }
-        let language = language.and_then(|language| language.parse().ok()).unwrap_or_default();
+        let language = everyone.choices(person)?.and_then(|choices| choices.language?.parse().ok()).unwrap_or_default();
         self.write(everyone, if is_told { Share::Told } else { Share::Rest }, &address, mail.kind(), Some(mail.letter(self.app(), language)))
     }
 
@@ -171,10 +172,10 @@ impl Post {
             None => (None, Letter { subject: String::new(), text: String::new() }),
         };
         Asked { kind, is_code: kind == CODE, to, reference: &reference, subject: &subject, text: &text }.wait(everyone)?;
-        let (sending, hour, now) = (Arc::clone(&way.sending), Arc::clone(&way.hour), everyone.now());
+        let (round, hour, now) = (way.round.clone(), Arc::clone(&way.hour), everyone.now());
         everyone.after(move || {
             hour.lock().unwrap_or_else(PoisonError::into_inner).count(now, share);
-            sending.look();
+            round.soon();
         });
         Ok(Posted::Yes)
     }
