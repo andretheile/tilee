@@ -93,6 +93,16 @@ impl Job {
         Self::found(everyone, "handle = ? AND type = 'create' AND created_at >= ? ORDER BY created_at, rowid", [&account.handle, &account.created_at])
     }
 
+    /// The last tries to make the workspaces of accounts that wait for them, where that failed; the `most` that did so last.
+    pub fn that_failed(everyone: &Everyone<'_>, most: usize) -> Answer<Vec<Self>> {
+        let which = "type = 'create' AND state = 'failed' AND ready_at IS NULL
+             AND EXISTS (SELECT 1 FROM users u WHERE u.handle = workspace_jobs.handle AND u.workspace_mode = 'provisioned' AND u.created_at <= workspace_jobs.created_at)
+             AND NOT EXISTS (SELECT 1 FROM workspace_jobs k WHERE k.handle = workspace_jobs.handle AND k.type = 'create'
+               AND (k.created_at, k.rowid) > (workspace_jobs.created_at, workspace_jobs.rowid))
+           ORDER BY updated_at DESC LIMIT ?";
+        Self::found(everyone, which, [most as i64])
+    }
+
     /// The one that goes on about the workspace of `handle`, of which there is one at a time.
     pub fn open(everyone: &Everyone<'_>, handle: &str) -> Answer<Option<Self>> {
         Ok(Self::found(everyone, "handle = ? AND state NOT IN ('done', 'failed')", [handle])?.pop())

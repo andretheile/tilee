@@ -2570,6 +2570,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "tilee-channels",
  "tilee-disk",
  "tilee-kit",
  "tilee-mail",
