@@ -55,7 +55,7 @@ Beside the programs:
 | `docs/test-vectors/` | Cases of the rules that exist in two languages, which both are held to |
 | `docker/`, `compose*.yaml`, `scripts/` | Images, how they are put together, an operator's commands |
 | `tools/` | Publishing from another repository, the deployer of a stage, checks by hand |
-| `e2e/` | Tests from outside: the browser, whole Tilees, and the [API](../../e2e/api/README.md) (**begun**) |
+| `e2e/` | Tests from outside: the API, the browser, whole Tilees, the operator's scripts |
 | `eval/` | The benchmark for agents, and the hub under load |
 
 The hub runs as a server with accounts, or on a developer's computer without any (`pnpm dev`). The second is a server with exactly one account ([decision 12](09-decisions.md#12-a-hub-without-accounts-is-a-server-with-one)), whose board is a folder on that computer.
@@ -65,7 +65,7 @@ The hub runs as a server with accounts, or on a developer's computer without any
 ```mermaid
 flowchart TB
     Hub["<b>hub</b><br/>the program and its admin commands"]
-    Areas["<b>Areas</b><br/>entry, boards, workspaces, chat, day, sharing, gallery, channels"]
+    Areas["<b>Areas</b><br/>entry, day, sharing, tiles, gallery,<br/>chat, workbench, boards, workspaces, channels"]
     Common["<b>What every area uses</b><br/>kit, web, net, storage"]
     Parts["<b>Parts that know one thing</b><br/>views, sites, history, search,<br/>servers, events, zip, pictures"]
     Ground["<b>Ground</b><br/>rules, clock, disk, sqlite, log"]
@@ -74,32 +74,36 @@ flowchart TB
     Areas --> Parts --> Ground
 ```
 
-**An area knows the ones below it directly, and tells those above it only that something happened** (`tell` in the [kit](#kit)). There are no cycles. How the areas depend on each other is settled as they are built.
+**An area knows the ones below it directly, and tells those above it only that something happened** (`tell` in the [kit](#kit)). There are no cycles, and no area has another one's tables.
 
 ### Hub
 
-**Not built yet.** `crates/hub` makes the parts, hands each area the few others it needs, and is the program. `tilee-hub admin` is the operator's command line, for the running server. It also holds what only an operator sees: numbers, load, export and import.
+**Not built yet.** `crates/hub` is the program: it puts the areas together and answers on the two ports, and it has what only an operator sees, such as numbers, load, export and import. `tilee-hub admin` is the operator's command line, for the running server.
 
-`crates/trial` is the same library as a program for tests: a clock that can be moved, and rounds of a timer that can be asked for. It holds many hubs in one process.
+`tilee-trial` is to be the same hub as a program for the [tests from outside](08-concepts.md#tests): it holds many hubs in one process, with a clock that can be set and rounds that can be asked for. For the old hub it is there (`hub/trial/`).
 
 ### Areas
 
-**Not built yet**, but for a first piece of the gallery, and they may still be cut differently. Each is one crate with a subject whole: its service, its SQL, its timers and its routes.
+**Begun.** Each is one crate with a subject whole: its service, its SQL, its timers and its routes. This is their order, from the top; one of them uses those further down. How they are cut may still change while they are built.
 
 | Area | What it is for |
 |---|---|
-| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts, invitations, page accounts, deletion; the apps a person let in, and the authorization server for them. Every way in ends in one function that makes the session |
-| **boards** | What a board looks like and holds: its two views, changing and arranging it, tiles' data, answering for tiles and sites on their own origin, uploads, backgrounds |
-| **workspaces** | What is asked of a runner and what comes back: requests, sleeping and waking, making one, on which machine, secrets, connectors, queries, jobs, mailbox |
-| **chat** | Conversations, the runs of agents, their sign-ins and models, playbooks |
+| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators; the apps a person let in, and the authorization server for them |
 | **day** | Today, routines, and the rules of what must fit |
-| **sharing** | Lists, links, pages, questions to the people a tile is shared with, tiles between servers |
-| **gallery** | What tiles are made from and handed on by. **There:** the document that shows a tile, with the SDK in it, and the starters and ideas. **Not yet:** offering, publishing, the libraries tiles load, search by meaning |
+| **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers |
+| **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites |
+| **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, and the document that shows a tile, with the SDK in it |
+| **chat** | Agents, conversations, runs, their sign-ins and models, playbooks |
+| **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing |
+| **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
+| **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine |
 | **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries |
+
+Who may see or change a tile is asked of [storage](#storage) and not of another area.
 
 ### Kit
 
-**There**, and used by nobody yet. `crates/kit` is what every area uses, so that none has an answer of its own to the same question. An area is made with the `Kit` and gives its `Routes`; the example at the top of `crates/kit/src/lib.rs` is a whole one.
+**There.** `crates/kit` is what every area uses, so that none has an answer of its own to the same question. An area is made with the `Kit` and gives its `Routes`; the example at the top of `crates/kit/src/lib.rs` is a whole one.
 
 | Offers | Hides |
 |---|---|
@@ -117,19 +121,24 @@ flowchart TB
 
 ### Web
 
-**Not built yet.** `crates/web` sends files and tiles' documents and keeps the documents compressed. It decides nothing about who may have what.
+**There**, and used by nobody yet. `crates/web` is how browsers reach the hub, and everything that is sent to them as files. It decides nothing about who may have what: the area does whose route it is.
+
+| Offers | Hides |
+|---|---|
+| `Ports`: the two ports, one for the page and one for the tiles | Under which names each answers, whom a request is counted as behind a proxy, connections that go nowhere, stopping without breaking off what is under way |
+| `Build`: the files of the page, and its document | Which of them a browser may keep and for how long, the compressed ones beside them, films in pieces |
+| `Compressed`: a tile's document on its way | That a version is compressed once, however many get it, and what of it is kept |
+| `send`, `ForAnybody`: a file from the disk | That one who loads slowly holds up nobody |
 
 ### Net
 
-**There**, and used by nobody yet. `crates/net` is the only place that opens a connection to another machine. The tests of all areas reach stand-ins on their own machine instead (`crates/stand-ins`), which no program has.
+**There**, but for mail, web push and Telegram, which come into the same crate. `crates/net` is the only place that opens a connection to another machine. The tests of all areas reach stand-ins on their own machine instead (`crates/stand-ins`), which no program has.
 
 | Offers | Hides |
 |---|---|
 | `ask`: a request to an address that somebody else chose | That the host is looked up once, that all its addresses must be public, and that the connection goes to one of these |
 | `ask_configured`: a request to an address the operator set, wherever it is | One time for the whole request, bytes counted as they arrive, no redirect |
 | `file`: one file of a gallery or a library | |
-
-Mail and Telegram, which speak in ways of their own, come into the same crate.
 
 ### Storage
 
@@ -254,13 +263,12 @@ As of 24 December 2026, on the branch where the server is moved.
 | Part | State | Until then |
 |---|---|---|
 | storage, views, sites, history, search, servers, events, zip, pictures, clock, disk, sqlite, log, link | **There**, and in use by the old hub | |
-| kit | **There**, for the areas to come | `hub/src/` |
+| kit, net, web | **There**, for the areas to come | `hub/src/`, `crates/front` |
 | rules | **Begun** | `rules/`, `hub/src/` |
-| net | **There**, for the areas to come | `hub/src/` |
-| web, hub, trial | **Not built yet** | `hub/src/`, `crates/front` |
 | gallery | **Begun** | `hub/src/` |
 | entry | **Begun** | `hub/src/` |
-| boards, workspaces, chat, day, sharing, channels | **Not built yet** | `hub/src/` |
+| day, sharing, tiles, chat, workbench, boards, workspaces, channels | **Not built yet** | `hub/src/` |
+| hub, and its trial | **Not built yet** | `hub/src/`, `hub/trial/` |
 | provisioner | **Not built yet** | `provisioner/` |
 | workspace | **Begun** | `runner/exec/` |
 | runner | **Not built yet** | `runner/src/` |

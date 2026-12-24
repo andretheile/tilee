@@ -281,7 +281,7 @@ export class World {
 
   /**
    * The server's own database, for what nobody can ask it: what is left of an account, or a row as an
-   * earlier version left it. Its form is kept on the disk (docs/architecture.md), so it is no inside.
+   * earlier version left it. Its form is kept on the disk (docs/architecture/08-concepts.md), so it is no inside.
    */
   get db(): DatabaseSync {
     if (!this.#db) {
