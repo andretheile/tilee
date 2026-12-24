@@ -1956,6 +1956,7 @@ name = "tilee-hub"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "futures-util",
  "rustix",
  "serde",
  "serde_json",
@@ -1971,6 +1972,7 @@ dependencies = [
  "tilee-mail",
  "tilee-net",
  "tilee-rules",
+ "tilee-scripts",
  "tilee-sharing",
  "tilee-storage",
  "tilee-web",
@@ -2126,6 +2128,24 @@ dependencies = [
  "serde_path_to_error",
  "thiserror",
  "url",
+]
+
+[[package]]
+name = "tilee-scripts"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "rusqlite",
+ "tempfile",
+ "tilee-disk",
+ "tilee-document",
+ "tilee-kit",
+ "tilee-net",
+ "tilee-rules",
+ "tilee-stand-ins",
+ "tilee-storage",
+ "tilee-views",
+ "tokio",
 ]
 
 [[package]]

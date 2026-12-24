@@ -8,6 +8,7 @@ mod monitoring;
 mod not_there;
 mod page;
 mod process;
+mod scripts;
 
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};

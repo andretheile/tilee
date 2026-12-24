@@ -8,12 +8,32 @@
 //! the host has it. They do not overlap, and nothing else of the tiles' origin lies under them. A site's own
 //! host name is answered with that site before anything of the tiles' origin, so there are no scripts at it.
 
-use std::ops::Range;
-
 use tilee_rules::text;
 
 /// The paths of the tiles' origin that are a host's.
 const PATHS: [&str; 3] = ["/npm/", "/gh/", "/ajax/libs/"];
+
+/// One of the two hosts of code that a tile may load scripts from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CodeHost {
+    Jsdelivr,
+    Cdnjs,
+}
+
+impl CodeHost {
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Jsdelivr => "cdn.jsdelivr.net",
+            Self::Cdnjs => "cdnjs.cloudflare.com",
+        }
+    }
+
+    /// The one that [`HOST`] found.
+    fn found(name: &str) -> Self {
+        if name.eq_ignore_ascii_case(Self::Jsdelivr.name()) { Self::Jsdelivr } else { Self::Cdnjs }
+    }
+}
 
 /// Where a tile's scripts come from (the setting `TILE_LIBRARIES`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -31,7 +51,7 @@ pub enum ScriptsFrom {
 pub(crate) fn sources(tiles_origin: &str, from: ScriptsFrom) -> String {
     match from {
         ScriptsFrom::Hub => PATHS.map(|path| format!("{tiles_origin}{path}")).join(" "),
-        ScriptsFrom::CodeHosts => "https://cdn.jsdelivr.net https://cdnjs.cloudflare.com".into(),
+        ScriptsFrom::CodeHosts => format!("https://{} https://{}", CodeHost::Jsdelivr.name(), CodeHost::Cdnjs.name()),
     }
 }
 
@@ -45,22 +65,30 @@ pub(crate) fn with_own_address(page: String, tiles_origin: &str, from: ScriptsFr
     }
     let mut out = String::with_capacity(page.len());
     let mut rest = 0;
-    for host in hosts(&page) {
-        out.push_str(&page[rest..host.start]);
+    for named in code_hosts(&page) {
+        out.push_str(&page[rest..named.start]);
         out.push_str(tiles_origin);
-        rest = host.end;
+        rest = named.end;
     }
     out.push_str(&page[rest..]);
     out
 }
 
-/// Where a page names a host, from the scheme to the end of the name: `https://`, `http://` or `//` and the name of one of the two, in any case of
-/// letters and standing whole. It is not part of a longer scheme or word, and what follows is its path or a
-/// character that cannot go on with a host's name: not a letter, a digit, a port's `:` or a name's `@`. `//`
+/// A place where a page names a code host, from the scheme to the end of the name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NamedHost {
+    pub host: CodeHost,
+    pub start: usize,
+    pub end: usize,
+}
+
+/// Where a page names a code host, whatever it stands in: `https://`, `http://` or `//` and the name of one of the
+/// two, in any case of letters and standing whole. It is not part of a longer scheme or word, and what follows is its
+/// path or a character that cannot go on with a host's name: not a letter, a digit, a port's `:` or a name's `@`. `//`
 /// counts only where an address begins with it: after a quote, `=`, `(` or a space. So
 /// `https://cdn.jsdelivr.net.example`, `https://cdn.jsdelivr.net:443/`, `https://cdn.jsdelivr.net@example.org/`
 /// and `xhttps://…` name no host, and the page's policy refuses whatever they would load.
-fn hosts(page: &str) -> impl Iterator<Item = Range<usize>> {
+pub fn code_hosts(page: &str) -> impl Iterator<Item = NamedHost> {
     HOST.find_iter(page).filter_map(|name| {
         let goes_on = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '~' | '%' | ':' | '@' | '-');
         if page[name.end()..].starts_with(goes_on) {
@@ -73,8 +101,18 @@ fn hosts(page: &str) -> impl Iterator<Item = Range<usize>> {
             None if before.is_empty() || before.ends_with(|c| matches!(c, '"' | '\'' | '`' | '=' | '(') || text::is_space(c)) => before.len(),
             None => return None,
         };
-        Some(start..name.end())
+        Some(NamedHost { host: CodeHost::found(name.as_str()), start, end: name.end() })
     })
+}
+
+/// A code host whose name stands in a page without `//` right before it. Most likely an address begins there that
+/// the page puts together while it runs (`"https://" + "cdn.jsdelivr.net/…"`), which the hub cannot replace and
+/// the page's policy refuses. A name in pieces (`"cdn.jsdelivr" + ".net"`) is not found, and refused as well.
+#[must_use]
+pub fn loose_code_host(page: &str) -> Option<CodeHost> {
+    let part_of_a_word = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '~' | '%' | '@' | '-');
+    let is_loose = |before: &str| !before.ends_with(part_of_a_word) && !before.ends_with("//");
+    HOST.find_iter(page).find(|name| is_loose(&page[..name.start()])).map(|name| CodeHost::found(name.as_str()))
 }
 
 /// A text without `suffix` at its end, which may be written in any case of letters.
@@ -106,6 +144,17 @@ mod tests {
         ] {
             assert_eq!(with_the_hubs(page), is);
             assert_eq!(with_own_address(page.to_owned(), "https://tiles.example", ScriptsFrom::CodeHosts), page);
+        }
+    }
+
+    #[test]
+    fn finds_a_host_in_an_address_that_the_page_puts_together() {
+        for (page, host) in [
+            (r#"const u = "https://" + "CDN.jsdelivr.net/npm/x@1.0.0/x.js";"#, Some(CodeHost::Jsdelivr)),
+            (r#"<script src="https://cdnjs.cloudflare.com/ajax/libs/x/1.0.0/x.js"></script>"#, None),
+            ("<p>no host here, and evil-cdn.jsdelivr.net is another one</p>", None),
+        ] {
+            assert_eq!(loose_code_host(page), host, "{page}");
         }
     }
 
