@@ -132,7 +132,15 @@ impl Shard {
         }
         let options = self.options.clone();
         let file = if self.has(id) { self.file(id)? } else { self.empty()? };
-        work(&Account { id, file, now, options: &options })
+        let account = Account { id, file, now, options: &options };
+        let found = work(&account)?;
+        // Another process may have brought records, or taken some away.
+        if account.file.was_changed_by_others()?
+            && let Ok(due) = account.due()
+        {
+            self.keep_due(id.to_owned(), due);
+        }
+        Ok(found)
     }
 
     /// Has `work` change what an account has, all of it or nothing. What is written of an account that is deleted goes

@@ -10,7 +10,7 @@ import { boardOf } from '../load/board.mjs';
 import { HubProcess } from '../load/hub-process.mjs';
 import { StageMeter } from '../load/meter.mjs';
 import { StandInPage } from '../load/page.mjs';
-import { StandInRunner, recordedRun } from '../load/runner.mjs';
+import { StandInRunner } from '../load/runner.mjs';
 import { addressOf, eachLimited } from '../load/seed.mjs';
 import { SleepDriver } from '../load/sleep.mjs';
 import { Recorder } from '../load/stats.mjs';
@@ -56,14 +56,12 @@ export class World {
     this.activities = new Set();
     this.drivers = new Set();
     this.closers = new Set();
-    this.run = null;
   }
 
   /** Copies the seeded data folder and starts the hub on it. */
-  async start({ exposeGc = false, gcSeconds = undefined, sleepAfterMinutes = 1 } = {}) {
+  async start() {
     fs.cpSync(this.seed.dataDir, this.dataDir, { recursive: true });
-    this.hub = new HubProcess({ dir: this.dir, dataDir: this.dataDir, accounts: this.accounts.length, sleepAfterMinutes, exposeGc, gcSeconds, log: this.log });
-    this.run = await recordedRun();
+    this.hub = new HubProcess({ server: this.options.server, dir: this.dir, dataDir: this.dataDir, accounts: this.accounts.length, log: this.log });
     return this.hub.start();
   }
 
@@ -77,7 +75,7 @@ export class World {
     const board = boardOf(i, this.options.tiles, { query: this.accounts[i].query });
     const files = { ...board.files, ...PROBE_FILES };
     const account = { ...this.accounts[i], files, commit: board.commit, history: board.history };
-    return new StandInRunner({ origin: this.hub.origin, account, address: addressOf(i, 'runner'), recorder, run: this.run, runMs });
+    return new StandInRunner({ origin: this.hub.origin, account, address: addressOf(i, 'runner'), recorder, runMs });
   }
 
   /** Starts the runners of the accounts numbered in `indices`, 20 at once; resolves when each is connected or refused. */
