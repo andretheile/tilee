@@ -51,8 +51,8 @@ pub struct Marked {
 /// A run with its answer.
 #[derive(Debug, Serialize)]
 pub struct Answered {
-    run: Json,
-    answer: Json,
+    pub run: Json,
+    pub answer: Json,
 }
 
 impl Account<'_> {
@@ -126,7 +126,7 @@ impl Account<'_> {
     }
 
     /// The last report of each routine since then, for those that have one.
-    pub(super) fn reports(&self, routines: &[String], since: Time) -> Result<Vec<Answered>> {
+    pub fn reports(&self, routines: &[String], since: Time) -> Result<Vec<Answered>> {
         let mut last = self.db().prepare_cached(
             "SELECT r.run, m.message FROM runs r JOIN messages m ON m.run = r.id AND m.role = 'agent'
               WHERE r.routine = ? AND r.status = 'done' AND r.ended_at >= ? ORDER BY m.seq DESC LIMIT 1",

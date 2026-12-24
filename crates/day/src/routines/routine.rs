@@ -92,9 +92,15 @@ pub(crate) struct Asks {
     #[serde(rename = "wantsWrites")]
     pub writes: Vec<TileName>,
     #[serde(rename = "wantsOnEvent")]
-    on_event: bool,
+    pub on_event: bool,
     #[serde(rename = "wantsTell")]
     pub tell: Vec<Channel>,
+}
+
+impl Asks {
+    pub fn is_nothing(&self) -> bool {
+        self.writes.is_empty() && !self.on_event && self.tell.is_empty()
+    }
 }
 
 /// A way to a person outside of their board.
@@ -109,18 +115,18 @@ pub(crate) enum Channel {
 /// What became of it the last time it was to run.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct LastRun {
-    at: Time,
+pub(crate) struct LastRun {
+    pub at: Time,
     /// Not known while it goes.
     ok: Option<bool>,
     run: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    skipped: Option<Skipped>,
+    pub skipped: Option<Skipped>,
     /// Why it did not go, or not well.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    message: Option<String>,
+    pub message: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    message_said: Option<Said>,
+    pub message_said: Option<Said>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     internet: Option<Internet>,
 }
@@ -318,6 +324,11 @@ impl Routine {
     /// Whether its tile may have it run.
     pub fn runs_for_its_tile(&self) -> bool {
         self.runs() && !self.orphaned && self.does.widget.is_some() && self.may.on_event
+    }
+
+    /// Its last time, if that did not go well and there is to be another.
+    pub fn failed(&self) -> Option<&LastRun> {
+        self.last_run.as_ref().filter(|last| (last.ok == Some(false) || last.skipped.is_some()) && self.enabled && !self.orphaned)
     }
 
     pub fn asked_most(&self) -> usize {

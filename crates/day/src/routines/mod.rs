@@ -5,6 +5,7 @@
 
 mod archived;
 mod asked;
+mod notices;
 mod prompt;
 mod routes;
 mod routine;
@@ -18,6 +19,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 use tilee_boards::{Attempt, Boards, Rest, Stored, View};
+use tilee_channels::Channels;
 use tilee_chat::{Chat, Ended, Standing, Status};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Account, Answer, By, Everyone, Kit, Own, Refusal, Routes, Run, RunKind};
@@ -45,7 +47,7 @@ pub(crate) struct Routines {
 
 impl Routines {
     /// They run from now on.
-    pub fn new(kit: &Arc<Kit>, boards: &Boards, workspaces: &Workspaces, chat: &Chat) -> Arc<Self> {
+    pub fn new(kit: &Arc<Kit>, channels: &Channels, boards: &Boards, workspaces: &Workspaces, chat: &Chat) -> Arc<Self> {
         let routines = Arc::new(Self { kit: Arc::clone(kit), boards: boards.clone(), workspaces: workspaces.clone(), chat: chat.clone() });
         // Without accounts there is nobody whose agents could do them.
         if kit.settings.is_local() {
@@ -55,6 +57,7 @@ impl Routines {
             let routine = own.get::<Routine>(id)?;
             Ok(routine.map(|Routine { does, tidies, .. }| Standing { tile: does.widget, tidies, internet: does.internet }))
         });
+        notices::begin(&routines, channels);
         let judges = chat.clone();
         boards.judges(move |attempt, everyone| may_write(&judges, attempt, everyone));
         // The kit has what follows, so none of it must have the kit.

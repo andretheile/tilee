@@ -69,7 +69,7 @@ impl Day {
             kit: Arc::clone(kit),
             boards: boards.clone(),
             chat: chat.clone(),
-            routines: Routines::new(kit, boards, workspaces, chat),
+            routines: Routines::new(kit, channels, boards, workspaces, chat),
             finished: Finished::default(),
             fits: Fits::new(kit),
             phones: Phones::new(channels),

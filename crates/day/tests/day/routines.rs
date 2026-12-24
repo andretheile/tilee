@@ -185,3 +185,42 @@ async fn keeps_a_routine_in_the_form_that_it_always_had() {
     assert_eq!((&shown["eventRunsToday"], &shown["lastRun"], shown.get("createdAt")), (&json!(0), &kept["lastRun"], None));
     assert_eq!(hub.kit.look("anna", |own| Ok(own.get::<Kept>("r_1")?.unwrap().0)).await.unwrap(), kept);
 }
+
+#[tokio::test]
+async fn what_a_person_has_to_know_of_their_routines_stands_behind_the_bell() {
+    let (hub, mut workspace) = Hub::with_workspace().await;
+    let listed = async || hub.does("anna", "GET", "/api/notices", Value::Null).await["notices"].as_array().unwrap().clone();
+    let one = async |kind: &str| listed().await.into_iter().find(|notice| notice["kind"] == kind);
+
+    // One of an agent waits for a yes, and says whose run made it while that is known.
+    let asks = json!({ "widget": "todo", "wantsTell": ["telegram"], "wantsOnEvent": true });
+    let path = hub.has("bw_anna", with(daily("Water", "13:00"), asks)).await;
+    let id = path.rsplit_once('/').unwrap().1;
+    let proposed = one("routine-proposed").await.unwrap();
+    let is = json!({ "id": id, "title": "Water" });
+    assert_eq!((&proposed["routine"], &proposed["tile"], &proposed["by"]), (&is, &json!({ "widget": "todo", "title": "todo" }), &Value::Null));
+    assert_eq!((&proposed["group"], &proposed["dismissable"]), (&json!("waiting"), &json!(false)));
+
+    // Allowed, it still asks for more, until that has an answer.
+    hub.does("anna", "PATCH", &path, json!({ "approved": true })).await;
+    let wants = one("routine-wants").await.unwrap();
+    assert_eq!((&wants["writes"], &wants["onEvent"], &wants["tell"]), (&json!([]), &json!(true), &json!(["telegram"])));
+    assert_eq!(one("routine-proposed").await, None);
+    hub.does("anna", "PATCH", &path, json!({ "tell": ["telegram"], "wantsOnEvent": false })).await;
+    assert_eq!(listed().await, Vec::<Value>::new());
+
+    // What it said is new, as it tells that elsewhere too. When it did not go well, that is a problem.
+    hub.passes_with_a_look(60).await;
+    let run = workspace.run().await;
+    hub.ends(&run).await;
+    let told = one("routine-told").await.unwrap();
+    assert_eq!((&told["routine"], &told["run"], &told["excerpt"], &told["group"]), (&is, &run["run"], &json!("Done."), &json!("new")));
+    drop(workspace);
+    hub.settles().await;
+    hub.passes_with_a_look(24 * 60).await;
+    let failed = one("routine-failed").await.unwrap();
+    assert_eq!((&failed["skipped"], &failed["messageSaid"]["code"], &failed["group"]), (&json!("offline"), &json!("routine.skipped.offline"), &json!("problems")));
+    // One that is switched off is nobody's worry.
+    hub.does("anna", "PATCH", &path, json!({ "enabled": false })).await;
+    assert_eq!(one("routine-failed").await, None);
+}
