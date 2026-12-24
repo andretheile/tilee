@@ -18,7 +18,7 @@
 import type { Context, Hono } from 'hono';
 import type { Env } from './auth.ts';
 import { isProtected, type HubContext, type ServerParts } from './context.ts';
-import { apiError, workspaceOffline } from './http.ts';
+import { apiError, handed, workspaceOffline } from './http.ts';
 import type { UploadResponse, UploadsResponse } from './shared/types.ts';
 import { cleanUploadName, cleanUploadType, UPLOAD_MAX_BYTES, UPLOADS_PER_MESSAGE, UPLOADS_WAITING_MAX_BYTES } from './uploads.ts';
 
@@ -102,22 +102,12 @@ export function registerUploadRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (refused) return refused;
     const opened = uploads.open(c.get('user'), c.req.param('id') ?? '');
     if (!opened) return unknown(c);
-    const { info, stream } = opened;
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        stream.on('data', (chunk) => controller.enqueue(typeof chunk === 'string' ? new TextEncoder().encode(chunk) : new Uint8Array(chunk)));
-        stream.on('end', () => controller.close());
-        stream.on('error', (error) => controller.error(error));
-      },
-      cancel() {
-        stream.destroy();
-      },
-    });
-    return new Response(body, {
+    const { info, file } = opened;
+    return new Response(null, {
       status: 200,
       headers: {
+        ...handed(file),
         'Content-Type': 'application/octet-stream',
-        'Content-Length': String(info.size),
         'Content-Disposition': 'attachment',
         'Cache-Control': 'no-store',
         'X-Content-Type-Options': 'nosniff',

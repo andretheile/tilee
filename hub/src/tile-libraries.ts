@@ -108,17 +108,6 @@ export interface LibraryBounds {
   retryLongMs: number;
   /** Paths one look at a page's problems walks below the kept files it names, all of them together. */
   lookRows: number;
-  /**
-   * The mirror's answers being sent (widget-server.ts): at once in one process, and at once for one
-   * client address; and the least rate a reader takes one at
-   * from `sendGraceMs` on (bytes a second, over the last `sendGraceMs`), looked at every `sendCheckMs`,
-   * or it is cut and its place freed: the same numbers as a download of one's tiles.
-   */
-  sendingAtOnce: number;
-  sendingPerClient: number;
-  sendGraceMs: number;
-  sendMinRate: number;
-  sendCheckMs: number;
   /** How often the collector's process looks whether an account was suspended or marked for deletion. */
   suspensionsMs: number;
 }
@@ -150,11 +139,6 @@ const LIBRARY_BOUNDS: Readonly<LibraryBounds> = Object.freeze({
   retryMissingMs: HOUR,
   retryLongMs: DAY,
   lookRows: 2_000,
-  sendingAtOnce: 128,
-  sendingPerClient: 8,
-  sendGraceMs: 30_000,
-  sendMinRate: 16 * 1024,
-  sendCheckMs: 5_000,
   suspensionsMs: 10_000,
 });
 
@@ -169,14 +153,6 @@ export const SMALL_ACCOUNT = 1 / 8;
 
 /** Requests of the mirror per client address in a minute (widget-server.ts): as many as a site's. */
 export const MIRROR_REQUESTS_PER_MINUTE = 1200;
-
-/**
- * Answers of the mirror being sent at once, in one process, and
- * for one client address; beyond, 503 with Retry-After. Each holds a
- * piece of its file at a time (64 KB), never the file (LIBRARY_BOUNDS, sendingAtOnce and sendingPerClient).
- */
-export const MIRROR_SENDING = LIBRARY_BOUNDS.sendingAtOnce;
-export const MIRROR_SENDING_PER_CLIENT = LIBRARY_BOUNDS.sendingPerClient;
 
 /** The client name the hub gives the code hosts: nothing of the hub, its address or its people. */
 const LIBRARY_CLIENT = 'Tilee-libraries/1';
