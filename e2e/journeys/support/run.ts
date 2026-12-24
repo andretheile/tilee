@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ROOT } from '../../support/hub.ts';
-import { docker } from './docker.ts';
+import { docker, removeContainers } from './docker.ts';
 
 const HERE = path.join(ROOT, 'e2e', 'journeys', 'support');
 const NO_AGENTS = ['CLAUDE', 'CODEX', 'GROK', 'ANTIGRAVITY', 'COPILOT', 'OPENCODE'].flatMap((cli) => ['--build-arg', `WITH_${cli}=0`]);
@@ -56,7 +56,7 @@ export default async function setUp(): Promise<() => Promise<void>> {
   const network = `tilee-journeys-${id}`;
   const tearDown = async () => {
     const left = (await docker(['ps', '--all', '--quiet', '--filter', `label=${label(id)}`])).split('\n').filter(Boolean);
-    if (left.length > 0) await docker(['rm', '--force', '--volumes', ...left]);
+    if (left.length > 0) await removeContainers(left);
     await docker(['network', 'rm', '--force', network]);
     fs.rmSync(folder, { recursive: true, force: true });
   };

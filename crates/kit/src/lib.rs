@@ -43,6 +43,7 @@
 //! ```
 
 mod access;
+pub mod archive;
 mod caller;
 pub mod clients;
 mod commands;
@@ -134,7 +135,7 @@ impl Kit {
         });
         let directory = Arc::new(directory.map_err(|error| cannot(&error))?);
         let log = names::known_to(&directory, &log);
-        let store = Store::new(data, &Options::with(env.megabytes("DATA_LIMIT_MB", 200)?), clock.clone());
+        let store = Store::new(data, &Options::with(settings.data_limit), clock.clone());
         let numbers = Numbers::default();
         directory.watched(waits(&numbers, "directory"));
         store.watched(&waits(&numbers, "accounts"));

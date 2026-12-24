@@ -10,7 +10,7 @@
 mod people;
 
 use std::collections::HashMap;
-use std::io;
+use std::io::{self, Read};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -168,10 +168,13 @@ async fn clock(State(trial): State<Arc<Trial>>, Json(change): Json<SetClock>) ->
 struct Given {
     env: HashMap<String, String>,
     args: Vec<String>,
+    /// What is on standard input.
+    input: String,
 }
 
 #[derive(Default)]
 struct Said {
+    input: Vec<u8>,
     out: Lines,
     err: Lines,
 }
@@ -185,14 +188,16 @@ impl Console for Said {
         self.err.add(line);
     }
 
-    fn read(&self, _: u64) -> io::Result<Vec<u8>> {
-        Ok(Vec::new())
+    fn read(&self, most: u64) -> io::Result<Vec<u8>> {
+        let mut read = Vec::new();
+        self.input.take(most.saturating_add(1)).read_to_end(&mut read)?;
+        Ok(read)
     }
 }
 
-async fn command(State(trial): State<Arc<Trial>>, Json(Given { env, args }): Json<Given>) -> Json<Value> {
+async fn command(State(trial): State<Arc<Trial>>, Json(Given { env, args, input }): Json<Given>) -> Json<Value> {
     let env: Env = env.into_iter().collect();
-    let said = Arc::new(Said::default());
+    let said = Arc::new(Said { input: input.into_bytes(), ..Said::default() });
     let console: Arc<dyn Console> = Arc::<Said>::clone(&said);
     let code = admin(&env, &args, trial.clock.clone(), console).await;
     Json(json!({ "code": code, "out": said.out.take(), "err": said.err.take() }))

@@ -1,9 +1,8 @@
 // Folders in the runner and in bin/board: what writes board.json besides the page's edits knows
 // folders, and bin/board check applies the hub's rules to folders. bin/board cannot import the hub's
 // code (it is one file without dependencies, copied into every workspace), so the last part of this
-// file holds the two together, as hub/test/sites.test.ts does for the rules of a site: for each board
-// below, bin/board reports an error exactly when the hub finds one, and a warning exactly when the
-// hub has one.
+// file holds the two together: for each board below, bin/board reports an error exactly when the hub
+// finds one, and a warning exactly when the hub has one.
 
 import fs from 'node:fs';
 import path from 'node:path';

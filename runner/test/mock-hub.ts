@@ -236,7 +236,7 @@
 //   - POST /api/workspace/routines/run (workspace token only) { "widget", "by", "key"?,
 //     "note"? }, which the runner sends for `bin/board routine run`. The mock keeps each body in
 //     `routineRunAsks` and answers what `routineRunAnswer` gives for it, else 202 { "started": true, "run",
-//     "eventRunsToday", "maxEventRuns" }; it starts no run (hub/test/routine-events.test.ts is the hub's).
+//     "eventRunsToday", "maxEventRuns" }; it starts no run (e2e/api/day/routine-events.test.ts is the hub's).
 
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 // A project's request is checked as the hub checks it.
