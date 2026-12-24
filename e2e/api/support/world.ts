@@ -13,7 +13,7 @@ import { readEvents, send, type EventStream, type Live } from './wire.ts';
 export interface RequestInit {
   /** Act with this person's session cookie. */
   as?: string;
-  /** Act with this account's workspace token. */
+  /** Act with this account's workspace token, or with this token of a workspace, a run or an app (`bw_…`, `br_…`, `bma_…`). */
   token?: string;
   /** Come from this address; else from this machine. */
   from?: string;
@@ -64,12 +64,12 @@ export class World {
   readonly widgetOrigin: string;
   /** Every line the server logged. */
   readonly log: string[] = [];
-  readonly env: Readonly<Record<string, string>>;
+  env: Readonly<Record<string, string>>;
   readonly #ports: { page: number; tiles: number };
   readonly #settings: TrialSettings;
   #hub: TrialHub;
   readonly #cookies = new Map<string, string>();
-  readonly #tokens = new Map<string, string>();
+  readonly #tokens = new Map<string, Promise<string>>();
   readonly #streams: EventStream[] = [];
   readonly #lives = new Set<Live>();
   #marks = 0;
@@ -116,12 +116,9 @@ export class World {
   }
 
   /** The account's workspace token, made when it is first asked for. */
-  async tokenFor(handle: string): Promise<string> {
+  tokenFor(handle: string): Promise<string> {
     let token = this.#tokens.get(handle);
-    if (!token) {
-      token = await this.newToken(handle);
-      this.#tokens.set(handle, token);
-    }
+    if (!token) this.#tokens.set(handle, (token = this.newToken(handle)));
     return token;
   }
 
@@ -129,11 +126,11 @@ export class World {
   async newToken(handle: string): Promise<string> {
     const token = /\bbw_[\w-]{43}\b/.exec(await this.admin('workspace-token', handle))?.[0];
     if (!token) throw new Error(`no workspace token for ${handle}`);
-    if (this.#tokens.has(handle)) this.#tokens.set(handle, token);
+    if (this.#tokens.has(handle)) this.#tokens.set(handle, Promise.resolve(token));
     return token;
   }
 
-  /** Moves an account's workspace: its board to the server (`hub`), to a machine of its own (`byo`), or to one the server makes. */
+  /** Moves an account's workspace: its board to the server (`hub`; the board of a new account, if it had none), to a machine of its own (`byo`), or to one the server makes. */
   workspace(handle: string, to: WorkspaceMode): Promise<void> {
     return this.#hub.workspace(handle, to);
   }
@@ -164,7 +161,7 @@ export class World {
     const headers = new Headers(init.headers);
     if (init.body !== undefined && init.raw === undefined && !headers.has('content-type')) headers.set('content-type', 'application/json');
     if (init.as) headers.set('cookie', this.cookieOf(init.as));
-    if (init.token) headers.set('authorization', `Bearer ${await this.tokenFor(init.token)}`);
+    if (init.token) headers.set('authorization', `Bearer ${/^b[a-z]+_/.test(init.token) ? init.token : await this.tokenFor(init.token)}`);
     if (init.from) headers.set('x-forwarded-for', init.from);
     // A browser sends the server's own origin, whatever address the test reaches it at.
     if (method !== 'GET' && !init.noOrigin && !headers.has('origin')) headers.set('origin', this.origin);
@@ -267,7 +264,12 @@ export class World {
 
   /** A command of the admin CLI, whatever it ends with. */
   async tryAdmin(...args: string[]): Promise<AdminRun> {
-    const run = await (await theTrial()).admin(this.env, args);
+    return this.adminReading('', ...args);
+  }
+
+  /** The same for a command that reads its standard input, such as the import of an account. */
+  async adminReading(input: string, ...args: string[]): Promise<AdminRun> {
+    const run = await (await theTrial()).admin(this.env, args, input);
     await this.caughtUp();
     return run;
   }
@@ -300,10 +302,11 @@ export class World {
     noNumberIn(() => this.db, text, where);
   }
 
-  /** The server stops and starts again with what it keeps, after `meanwhile`. Event streams end; people and runners have to come back. */
-  async restart(meanwhile: () => void | Promise<void> = () => {}): Promise<void> {
+  /** The server stops and starts again with what it keeps, after `meanwhile`, and with these settings changed. Event streams end; people and runners have to come back. */
+  async restart(meanwhile: () => void | Promise<void> = () => {}, env: Record<string, string> = {}): Promise<void> {
     await this.close();
     await meanwhile();
+    this.env = { ...this.env, ...env };
     this.#hub = await (await theTrial()).hub({ ...this.env }, this.#settings);
     this.#closed = false;
   }

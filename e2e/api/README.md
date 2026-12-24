@@ -6,11 +6,26 @@ The tests in this folder ask a whole server over HTTP, as the page, a runner, a 
 pnpm api:test                          # the hub in TypeScript; builds what it needs first
 pnpm api:test chat                     # one folder of them, or one file
 TILEE_TRIAL=new pnpm api:test chat     # the hub in Rust: target/release/tilee-trial
+pnpm api:new                           # those that the hub in Rust passes already
 ```
+
+`new-hub.txt` names the files that the hub in Rust passes, and every pull request to its branch runs them. Whoever makes another one pass adds it there; none is taken out.
 
 `support/world.ts` is what a test has of a server: people with sessions and workspace tokens, requests, event streams, the admin CLI, the log. `createWorld({ env })` starts one with the settings that an operator writes into `.env`, and `closeWorlds` ends those of a test.
 
-Around it stand those a server has to do with, each in a file of its own: people with a mail address and a browser that keeps its cookies (`mail-world.ts`), a chat in Telegram (`telegram-world.ts`), the machine on which workspaces sleep and wake (`machine.ts`). What takes several steps to set up belongs there, not into the tests.
+Around it stand those a server has to do with, each in a file of its own. What takes several steps to set up belongs there, not into the tests.
+
+| File | What it has |
+| --- | --- |
+| `board.ts` | what a runner uploads, the board that the page makes of it, and what the server says against a board.json |
+| `hub-board.ts` | a board that lives on the server, its way to a workspace and back, and its files on the disk |
+| `local-world.ts` | the server without accounts, whose board is a folder |
+| `mcp-world.ts` | an AI app of a person's own, which they let use their board |
+| `mail-world.ts` | people with a mail address, and a browser that keeps its cookies |
+| `telegram-world.ts` | a chat in Telegram |
+| `notes-workspace.ts` | a workspace that answers for its notes |
+| `servers-world.ts` | several servers that know each other |
+| `machine.ts` | the machine on which workspaces sleep and wake |
 
 ## What a test may use
 
@@ -18,7 +33,7 @@ Around it stand those a server has to do with, each in a file of its own: people
 2. **The trial** (`support/trial.ts`): the program that has the servers of a test file. It is the server itself with a clock that can be set, rounds that are made when they are asked for, shorter waits, smaller limits and a network of stand-ins. Everything it can do is declared in that file, for both servers. What a test could reach by a route does not belong there.
 3. **What is on the disk**, where a test is about it: `world.db` is the server's database, `world.file('alice')` what is kept of one account (`support/account-file.ts`), and `world.dataDir` the data folder. Their form is kept from version to version, so it is no inside. A test looks there for what is left of an account, or puts there what an earlier version left. What a route answers it asks the route.
 
-A test never imports from `hub/src` or from a crate. The types of answers come from `support/types.ts`, as the page has them.
+A test never imports from `hub/src` or from a crate. What the page works out by itself, without asking a server, is tested in `shell/test` (`pnpm shell:test`). The types of answers come from `support/types.ts`, as the page has them.
 
 ## Time
 

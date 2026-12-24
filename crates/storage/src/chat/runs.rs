@@ -26,8 +26,8 @@ struct Routine {
 /// A run that waits or goes, with the message it answers.
 #[derive(Debug, Serialize)]
 pub struct Underway {
-    run: Json,
-    message: Option<Json>,
+    pub run: Json,
+    pub message: Option<Json>,
 }
 
 #[derive(Debug, Serialize)]
@@ -79,7 +79,7 @@ impl Account<'_> {
         Ok(())
     }
 
-    pub(super) fn run(&self, id: &str) -> Result<Option<Json>> {
+    pub fn run(&self, id: &str) -> Result<Option<Json>> {
         Ok(self.db().prepare_cached("SELECT run FROM runs WHERE id = ?")?.query_one([id], |row| row.get(0)).optional()?)
     }
 
@@ -88,6 +88,7 @@ impl Account<'_> {
         Ok(rows.query_map([serde_json::to_string(ids)?], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The runs that wait or go, the first asked for first.
     pub fn underway(&self) -> Result<Vec<Underway>> {
         let mut rows =
             self.db().prepare_cached("SELECT r.run, m.message FROM runs r LEFT JOIN messages m ON m.id = r.run ->> '$.message' WHERE r.ended_at IS NULL ORDER BY r.seq")?;

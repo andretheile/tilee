@@ -11,13 +11,17 @@ use aws_lc_rs::{hmac, rand};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
-/// `N` random bytes in base64url.
-#[must_use]
-pub fn random<const N: usize>() -> String {
+pub(crate) fn random_bytes<const N: usize>() -> [u8; N] {
     let mut bytes = [0; N];
     // The system's own source, whose failure leaves nothing that could be done safely.
     rand::fill(&mut bytes).expect("the system gives random bytes");
-    URL_SAFE_NO_PAD.encode(bytes)
+    bytes
+}
+
+/// `N` random bytes in base64url.
+#[must_use]
+pub fn random<const N: usize>() -> String {
+    URL_SAFE_NO_PAD.encode(random_bytes::<N>())
 }
 
 /// What nobody can guess: a session, a token, the code in a link. 43 characters.
@@ -29,8 +33,7 @@ pub fn random_secret() -> String {
 /// An id that nothing else has, in the form of a UUID (version 4).
 #[must_use]
 pub fn random_id() -> String {
-    let mut bytes = [0; 16];
-    rand::fill(&mut bytes).expect("the system gives random bytes");
+    let mut bytes = random_bytes::<16>();
     bytes[6] = bytes[6] & 0x0f | 0x40;
     bytes[8] = bytes[8] & 0x3f | 0x80;
     let id = hex(&bytes);

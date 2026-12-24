@@ -168,11 +168,16 @@ impl Refusal {
     }
 }
 
-/// As the log has it.
+/// As the log has it; `{:#}` without the code.
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &*self.0 {
-            Why::Said(said) => write!(f, "{}: {}", self.code(), said.error.get("message").and_then(Value::as_str).unwrap_or_default()),
+            Why::Said(said) => {
+                if !f.alternate() {
+                    write!(f, "{}: ", self.code())?;
+                }
+                f.write_str(said.error.get("message").and_then(Value::as_str).unwrap_or_default())
+            }
             Why::Broke(Broke(why)) => why.fmt(f),
         }
     }

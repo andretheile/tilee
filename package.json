@@ -17,11 +17,13 @@
     "hub:admin": "node hub/src/admin.ts",
     "test": "pnpm --filter @tilee/hub test",
     "api:test": "pnpm native && vitest run -c e2e/api/vitest.config.ts",
+    "api:new": "TILEE_TRIAL=new pnpm api:test $(cat e2e/api/new-hub.txt)",
     "e2e": "pnpm build && playwright test -c e2e/playwright.config.ts",
     "journeys": "playwright test -c e2e/journeys/playwright.config.ts",
     "looks": "playwright test -c e2e/looks/playwright.config.ts",
     "films": "playwright test -c e2e/films/playwright.config.ts",
     "typecheck": "pnpm --filter @tilee/hub typecheck && pnpm --filter @tilee/shell typecheck && pnpm --filter @tilee/provisioner typecheck && tsc -p e2e/tsconfig.json",
+    "shell:test": "pnpm --filter @tilee/shell test",
     "runner:build": "pnpm --filter @tilee/runner build",
     "runner:test": "pnpm native && pnpm --filter @tilee/runner test",
     "runner:typecheck": "pnpm --filter @tilee/runner typecheck",
@@ -37,6 +39,7 @@
   "devDependencies": {
     "@playwright/test": "^1.65.1",
     "@types/node": "^25.9.12",
+    "sharp": "0.35.6",
     "typescript": "^7.0.2",
     "vitest": "^5.1.1"
   }

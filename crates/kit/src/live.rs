@@ -23,6 +23,7 @@ use tokio::sync::Notify;
 use tokio::time::{Instant, Interval, MissedTickBehavior, interval_at};
 
 use crate::caller::Caller;
+use crate::numbers::Numbers;
 use crate::refusal::Refusal;
 
 const ALIVE_EVERY: Duration = Duration::from_secs(25);
@@ -136,6 +137,22 @@ impl Live {
         Self(Arc::new(Inner { table: Mutex::default(), next: AtomicU64::new(0), watchers: Mutex::default() }))
     }
 
+    /// Has the open connections be among the hub's numbers, by what they hear.
+    pub(crate) fn counted(&self, numbers: &Numbers) {
+        let hears = |topic: &Topic| match topic {
+            Topic::Account(_) => "board",
+            Topic::Page(_) => "pages",
+            Topic::Link(_) => "public",
+            Topic::Operators => "admin",
+        };
+        for bus in ["board", "pages", "public", "admin"] {
+            numbers.of("bus", bus).level("tilee_sse_streams_open", "Open live connections, by what they hear.", &self.0, move |live| {
+                let table = live.table.lock().unwrap_or_else(PoisonError::into_inner);
+                table.hears.iter().filter(|(topic, _)| hears(topic) == bus).map(|(_, hears)| hears.len()).sum::<usize>() as f64
+            });
+        }
+    }
+
     /// Tells it to all who hear the topic.
     pub fn tell(&self, topic: &Topic, event: &Event) {
         for watcher in self.watchers().iter() {
@@ -151,10 +168,16 @@ impl Live {
 
     /// Tells it to everybody who has a page of their own account open.
     pub fn tell_everybody(&self, event: &Event) {
-        let accounts: Vec<Topic> = self.table().hears.keys().filter(|topic| matches!(topic, Topic::Account(_))).cloned().collect();
-        for topic in accounts {
-            self.tell(&topic, event);
+        for account in self.present() {
+            self.tell(&Topic::Account(account), event);
         }
+    }
+
+    /// The accounts that have a page of their own open. Nobody else hears what is told to an account now.
+    #[must_use]
+    pub fn present(&self) -> Vec<Arc<str>> {
+        let account = |topic: &Topic| if let Topic::Account(account) = topic { Some(Arc::clone(account)) } else { None };
+        self.table().hears.keys().filter_map(account).collect()
     }
 
     /// Has a part of the hub hear everything that is told, whether a page is open or not. It is told where the event

@@ -10,7 +10,9 @@
 
 use std::borrow::Cow;
 
-use icu_normalizer::ComposingNormalizerBorrowed;
+use icu_normalizer::{ComposingNormalizerBorrowed, DecomposingNormalizerBorrowed};
+use icu_properties::CodePointMapData;
+use icu_properties::props::GeneralCategory;
 
 /// A text's length as a person counts it: in code points.
 pub fn code_points(text: &str) -> usize {
@@ -35,6 +37,11 @@ pub fn first_units(text: &str, max: usize) -> &str {
 /// The beginning of a text, at most `max` code points of it.
 pub fn first(text: &str, max: usize) -> &str {
     text.char_indices().nth(max).map_or(text, |(at, _)| &text[..at])
+}
+
+/// A text of at most `max` code points: a longer one ends in `…`.
+pub fn cut(text: &str, max: usize) -> Cow<'_, str> {
+    if first(text, max) == text { text.into() } else { format!("{}…", first(text, max.saturating_sub(1).max(1)).trim_end_matches(is_space)).into() }
 }
 
 /// Whether each accented letter that there is as one character is written as one (NFC).
@@ -136,9 +143,23 @@ pub fn hides_in_lines(text: &str) -> bool {
     text.contains(|c| is_hidden(c) && !matches!(c, '\n' | '\t'))
 }
 
+/// What names are put in order by, so that `Änne` stands beside `Anna` and `ben` before `Carl`: a list that people read is
+/// never in the order of code points. Names that are alike in it are told apart by whoever sorts them.
+#[must_use]
+pub fn in_order(name: &str) -> String {
+    let letters = DecomposingNormalizerBorrowed::new_nfkd().normalize(name);
+    let is_mark = |c: char| CodePointMapData::<GeneralCategory>::new().get(c) == GeneralCategory::NonspacingMark;
+    letters.chars().filter(|c| !is_mark(*c)).flat_map(char::to_lowercase).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_text_is_cut_with_a_sign_that_it_goes_on() {
+        assert_eq!([cut("Anna", 4), cut("Annas", 4), cut("An  nas", 5), cut("Annas", 0)], ["Anna", "Ann…", "An…", "A…"]);
+    }
 
     /// The characters a class has, as ranges.
     fn ranges(class: impl Fn(char) -> bool) -> Vec<(u32, u32)> {
@@ -157,6 +178,13 @@ mod tests {
         assert_eq!((code_points("a🥛ü"), units("a🥛ü")), (3, 4));
         assert_eq!((first("a🥛ü", 2), first("a🥛ü", 9)), ("a🥛", "a🥛ü"));
         assert_eq!(["", "a", "a", "a🥛", "a🥛ü", "a🥛ü"], [0, 1, 2, 3, 4, 5].map(|max| first_units("a🥛ü", max)));
+    }
+
+    #[test]
+    fn puts_names_in_the_order_people_expect() {
+        let mut names = ["Zoë", "ben", "Änne", "Carl", "anna", "Özlem", "Åsa", "Otto"];
+        names.sort_by_key(|name| in_order(name));
+        assert_eq!(names, ["anna", "Änne", "Åsa", "ben", "Carl", "Otto", "Özlem", "Zoë"]);
     }
 
     #[test]
