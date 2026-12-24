@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const SHELL = path.resolve(import.meta.dirname, '..', '..', 'shell', 'src');
+const SHELL = path.resolve(import.meta.dirname, '..', 'src');
 
 /** A stand-in for an element of the page, and one for a frame's element. */
 class FakeElement {

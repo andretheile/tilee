@@ -2,7 +2,7 @@
 // goes through `t` or `tx`, and every text that looks like words and does not. Used by
 // i18n.test.ts; run it by hand to see what is left in some files:
 //
-//   node hub/test/i18n-scan.ts Chat.tsx Agents.tsx
+//   node shell/test/i18n-scan.ts Chat.tsx Agents.tsx
 //
 // A text that is rightly not translated (a product's name, an example of code, a value for a
 // machine) is marked with a comment `i18n-ignore` on its line or the line before it, in JSX as
@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseSync } from 'vite';
 
-export const SHELL_SRC = path.resolve(import.meta.dirname, '..', '..', 'shell', 'src');
+export const SHELL_SRC = path.resolve(import.meta.dirname, '..', 'src');
 
 /** Attributes whose text a person reads or hears. */
 const TEXT_ATTRIBUTES = new Set(['title', 'aria-label', 'aria-description', 'aria-roledescription', 'aria-valuetext', 'placeholder', 'alt', 'label']);
@@ -278,7 +278,7 @@ export function scanShell(only?: (file: string) => boolean): Scan {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const names = process.argv.slice(2);
   const scan = scanShell(names.length ? (file) => names.some((n) => file.endsWith(n)) : undefined);
-  const { de } = (await import('../../shell/src/i18n/de.ts')) as { de: Record<string, string> };
+  const { de } = (await import('../src/i18n/de.ts')) as { de: Record<string, string> };
   for (const f of scan.untranslated) console.log(`${f.file}:${f.line}  not in the catalog: ${JSON.stringify(f.text)}`);
   for (const f of scan.keys) if (!(f.text in de)) console.log(`${f.file}:${f.line}  no German: ${JSON.stringify(f.text)}`);
   for (const f of scan.dynamic) console.log(`${f.file}:${f.line}  key not a plain string: ${f.text}`);

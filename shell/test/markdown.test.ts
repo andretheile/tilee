@@ -4,8 +4,8 @@
 // addresses and name their host, images are never loaded, and hostile text cannot make it slow.
 
 import { describe, expect, it } from 'vitest';
-import { parseMarkdown, safeHref } from '../../shell/src/markdown.ts';
-import { renderMarkdown } from '../../shell/src/markdown-render.ts';
+import { parseMarkdown, safeHref } from '../src/markdown.ts';
+import { renderMarkdown } from '../src/markdown-render.ts';
 
 interface Found {
   /** Every element, with its type: a tag name, or a component's name. */

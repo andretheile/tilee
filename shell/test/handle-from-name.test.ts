@@ -2,7 +2,7 @@
 // (shell/src/handle-from-name.ts): the first name, then the whole name, in letters a handle may have.
 
 import { describe, expect, it } from 'vitest';
-import { handlesFromName } from '../../shell/src/handle-from-name.ts';
+import { handlesFromName } from '../src/handle-from-name.ts';
 
 describe('a handle suggested from a name', () => {
   it.each([

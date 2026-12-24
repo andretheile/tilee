@@ -4,13 +4,10 @@
 // (shell/src/today.ts).
 
 import { describe, expect, it } from 'vitest';
-import { besideDay, openPlaces, wholeRows, type Rect } from '../../shell/src/layout.ts';
-import { MOTIFS, ornament, patternOf, type OrnamentTile } from '../../shell/src/looks/ornament.ts';
-import { tilesDueToday } from '../../shell/src/today.ts';
-import { stackedPlaces, THEME_PATTERNS } from '../src/shared/types.ts';
-import { dueTokens, folderTokens, lookTones } from '../src/shared/looks/tones.ts';
-import { contrastRatio, resolveTheme, themeBase } from '../src/shared/theme.ts';
-import type { NowLine, PinnedEntry } from '../src/shared/types.ts';
+import { besideDay, openPlaces, wholeRows, type Rect } from '../src/layout.ts';
+import { MOTIFS, ornament, patternOf, type OrnamentTile } from '../src/looks/ornament.ts';
+import { tilesDueToday } from '../src/today.ts';
+import { stackedPlaces, THEME_PATTERNS, dueTokens, folderTokens, lookTones, contrastRatio, resolveTheme, themeBase, type NowLine, type PinnedEntry } from '@tilee/hub/shared';
 
 // The accents the settings offer, and three a person may type that are hard to read on.
 const ACCENTS = ['#c44628', '#b4532a', '#1d5a3b', '#2b59c3', '#4f7cff', '#d9468f', '#b7791f', '#0f766e', '#57534e', '#ffe600', '#000000', '#ffffff'];

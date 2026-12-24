@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { presses, type Pressed } from '../../shell/src/press.ts';
+import { presses, type Pressed } from '../src/press.ts';
 
 /** An action that ends when the test says so. */
 function open() {

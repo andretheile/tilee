@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { chunk, whenBuildServed } from '../../shell/src/chunks.ts';
+import { chunk, whenBuildServed } from '../src/chunks.ts';
 import { SHELL_SRC } from './i18n-scan.ts';
 
 /** Every file of the shell that `from` brings along: all it imports as a value, and what those import. */

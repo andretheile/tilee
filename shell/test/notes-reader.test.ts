@@ -3,9 +3,9 @@
 // the page is dropped.
 
 import { describe, expect, it } from 'vitest';
-import { EMPTY_OUTLINE } from '@tilee/rules/note-types';
-import type { NotePageResponse, NotesOutline } from '../src/shared/types.ts';
-import { MemoryNotes, type NotesClient, type NotesNews } from '../../shell/src/notes-reader.ts';
+import { EMPTY_OUTLINE } from '../../rules/note-types.ts';
+import type { NotePageResponse, NotesOutline } from '@tilee/hub/shared';
+import { MemoryNotes, type NotesClient, type NotesNews } from '../src/notes-reader.ts';
 
 /** A page with these notes; the first is the newest. */
 const entry = (path: string, facts: number) => ({ path, page: true, id: null, title: path, kind: 'topic' as const, about: '', facts, others: 0, newest: '2026-12-22', links: [], tiles: [] });

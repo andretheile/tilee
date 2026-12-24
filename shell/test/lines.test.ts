@@ -1,10 +1,8 @@
 // The board as a list (shell/src/list.ts): which tiles stand open, and what a line says.
 
 import { describe, expect, it } from 'vitest';
-import { openEntries, openRows, saidNow } from '../../shell/src/list.ts';
-import { lineTokens } from '../src/shared/looks/tones.ts';
-import { contrastRatio, resolveTheme, themeBase } from '../src/shared/theme.ts';
-import type { NowLine, PinnedEntry } from '../src/shared/types.ts';
+import { openEntries, openRows, saidNow } from '../src/list.ts';
+import { lineTokens, contrastRatio, resolveTheme, themeBase, type NowLine, type PinnedEntry } from '@tilee/hub/shared';
 
 const NOW = Date.parse('2026-12-22T09:00:00Z');
 const TODAY = '2026-12-22';

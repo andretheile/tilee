@@ -6,13 +6,11 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import * as theme from '../src/shared/theme.ts';
-import { contrastRatio, presetOf, resolveTheme, themeBase, variantsOf } from '../src/shared/theme.ts';
-import { THEME_STYLES, type ThemeFile } from '../src/shared/types.ts';
+import * as theme from '@tilee/hub/shared';
+import { contrastRatio, presetOf, resolveTheme, themeBase, variantsOf, THEME_STYLES, type ThemeFile } from '@tilee/hub/shared';
 
-const SHELL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../shell/src');
+const SHELL = path.resolve(import.meta.dirname, '..', 'src');
 const css = fs.readFileSync(path.join(SHELL, 'styles.css'), 'utf8');
 const settings = fs.readFileSync(path.join(SHELL, 'components/Settings.tsx'), 'utf8');
 

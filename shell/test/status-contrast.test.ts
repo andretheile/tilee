@@ -6,13 +6,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { COLOR_PLATES, contrastRatio, presetOf, resolveTheme, themeBase, variantsOf, worstTileColour } from '../src/shared/theme.ts';
-import { STYLE_LOOKS } from '../src/shared/looks.ts';
-import { THEME_PALETTES, THEME_STYLES, type ThemeFile, type ThemePalette } from '../src/shared/types.ts';
+import { COLOR_PLATES, contrastRatio, presetOf, resolveTheme, themeBase, variantsOf, worstTileColour, STYLE_LOOKS, THEME_PALETTES, THEME_STYLES, type ThemeFile, type ThemePalette } from '@tilee/hub/shared';
 
-const SHELL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../shell/src');
+const SHELL = path.resolve(import.meta.dirname, '..', 'src');
 const sheets = fs.readdirSync(SHELL).filter((f) => f.endsWith('.css'));
 
 /** Every rule of the page's stylesheets as [selector, declarations], at-rules' insides included. */

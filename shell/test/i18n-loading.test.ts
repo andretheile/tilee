@@ -9,7 +9,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHELL_SRC } from './i18n-scan.ts';
 
-type Index = typeof import('../../shell/src/i18n/index.ts');
+type Index = typeof import('../src/i18n/index.ts');
 
 const fakeDocument = { documentElement: { lang: 'en' } };
 
@@ -17,18 +17,18 @@ async function freshPage(): Promise<Index> {
   vi.resetModules();
   fakeDocument.documentElement.lang = 'en';
   (globalThis as { document?: unknown }).document = fakeDocument;
-  const page = await import('../../shell/src/i18n/index.ts');
+  const page = await import('../src/i18n/index.ts');
   await page.languageReady;
   return page;
 }
 
 beforeEach(() => {
-  vi.doUnmock('../../shell/src/i18n/de.ts');
+  vi.doUnmock('../src/i18n/de.ts');
 });
 
 afterEach(() => {
   delete (globalThis as { document?: unknown }).document;
-  vi.doUnmock('../../shell/src/i18n/de.ts');
+  vi.doUnmock('../src/i18n/de.ts');
 });
 
 describe('the German catalog loads on its own', () => {
@@ -68,10 +68,10 @@ describe('the German catalog loads on its own', () => {
 
   it('stays in its language when the file does not come, says so, and asks again at the next switch', async () => {
     let asked = 0;
-    vi.doMock('../../shell/src/i18n/de.ts', async () => {
+    vi.doMock('../src/i18n/de.ts', async () => {
       asked++;
       if (asked === 1) throw new Error('Failed to fetch dynamically imported module');
-      return await vi.importActual('../../shell/src/i18n/de.ts');
+      return await vi.importActual('../src/i18n/de.ts');
     });
     const page = await freshPage();
     const seen: string[] = [];
@@ -91,7 +91,7 @@ describe('the German catalog loads on its own', () => {
 
   it('brings the page\'s sentences for what the hub says with it, which an English page does without', async () => {
     const page = await freshPage();
-    const { saidText } = await import('../../shell/src/i18n/said.ts');
+    const { saidText } = await import('../src/i18n/said.ts');
     const stopped = () => saidText('The run was stopped.', { code: 'run.stopped' });
     expect(page.saidSentences()).toBeNull();
     expect(stopped()).toBe('The run was stopped.');
@@ -101,10 +101,10 @@ describe('the German catalog loads on its own', () => {
 
   it('loadGerman loads without switching, and again after a failure', async () => {
     let asked = 0;
-    vi.doMock('../../shell/src/i18n/de.ts', async () => {
+    vi.doMock('../src/i18n/de.ts', async () => {
       asked++;
       if (asked === 1) throw new Error('gone');
-      return await vi.importActual('../../shell/src/i18n/de.ts');
+      return await vi.importActual('../src/i18n/de.ts');
     });
     const page = await freshPage();
     await expect(page.loadGerman()).rejects.toThrow();

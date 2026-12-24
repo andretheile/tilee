@@ -8,12 +8,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import type { SigninOptions } from '../src/shared/types.ts';
-import { HELP_DEPENDS, HELP_GROUPS, HELP_PARTS, helpAddress, helpFacts, helpPlaces, searchHelp, sections, UNKNOWN_FACTS, type HelpFacts, type HelpText, type HelpWriter } from '../../shell/src/help.ts';
-import { de } from '../../shell/src/i18n/de.ts';
-import { helpDe } from '../../shell/src/i18n/help/de.ts';
-import { helpEn } from '../../shell/src/i18n/help/en.ts';
-import { loadGerman, setLanguage } from '../../shell/src/i18n/index.ts';
+import type { SigninOptions } from '@tilee/hub/shared';
+import { HELP_DEPENDS, HELP_GROUPS, HELP_PARTS, helpAddress, helpFacts, helpPlaces, searchHelp, sections, UNKNOWN_FACTS, type HelpFacts, type HelpText, type HelpWriter } from '../src/help.ts';
+import { de } from '../src/i18n/de.ts';
+import { helpDe } from '../src/i18n/help/de.ts';
+import { helpEn } from '../src/i18n/help/en.ts';
+import { loadGerman, setLanguage } from '../src/i18n/index.ts';
 import { scanFile, scanShell, SHELL_SRC, type Scan } from './i18n-scan.ts';
 
 // The German catalog is a file of its own in the page; here it is loaded once, before the first switch to German.
@@ -402,4 +402,24 @@ describe('the page’s own labels', () => {
     setLanguage('en');
     expect(whole(helpEn(UNKNOWN_FACTS))).toContain('**Arrange**');
   });
+});
+
+describe('the terms of use', () => {
+  afterEach(() => setLanguage('en'));
+
+  for (const [language, writer, words, unknown] of [
+    ['en', helpEn, /terms of use/i, /^If your server has terms of use/m],
+    ['de', helpDe, /Nutzungsbedingungen/, /^Wenn dein Server Nutzungsbedingungen hat/m],
+  ] as const) {
+    it(`${language}: in the part on the account where the server has them, nowhere where it has none, and "if your server" where the page could not ask`, () => {
+      setLanguage(language);
+      const facts = (terms: boolean) => helpFacts({ ...servers()[0]!, terms: terms || undefined } as SigninOptions);
+      const { body } = writer(facts(true)).parts.account;
+      expect(body).toMatch(words);
+      expect(body).not.toMatch(unknown);
+      const without = Object.values(writer(facts(false)).parts).map((part) => `${part.title}\n${part.body}`);
+      expect(without.join('\n')).not.toMatch(words);
+      expect(writer(UNKNOWN_FACTS).parts.account.body).toMatch(unknown);
+    });
+  }
 });

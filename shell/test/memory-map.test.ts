@@ -4,10 +4,10 @@
 // somebody's health nor what somebody else wrote.
 
 import { describe, expect, it } from 'vitest';
-import { EMPTY_OUTLINE, type NoteListed } from '@tilee/rules/note-types';
-import type { NotesFromOthersResponse, NotesOutline } from '../src/shared/types.ts';
-import { aboutHealth } from '../../shell/src/health-words.ts';
-import { around, atRest, knownPages, lineOf, linksByGraph, newestPage, othersKey, pageKey, ring, showsAtRest, skies, sky, SKY_FEW, SKY_MOST, SKY_NAMED, smallAround, tileKey, withOthers, withTiles } from '../../shell/src/memory-map.ts';
+import { EMPTY_OUTLINE, type NoteListed } from '../../rules/note-types.ts';
+import type { NotesFromOthersResponse, NotesOutline } from '@tilee/hub/shared';
+import { aboutHealth } from '../src/health-words.ts';
+import { around, atRest, knownPages, lineOf, linksByGraph, newestPage, othersKey, pageKey, ring, showsAtRest, skies, sky, SKY_FEW, SKY_MOST, SKY_NAMED, smallAround, tileKey, withOthers, withTiles } from '../src/memory-map.ts';
 
 type Link = [to: string, why?: string, needs?: boolean];
 const entry = (path: string, links: Link[] = [], more: Partial<NoteListed> = {}): NoteListed => ({
