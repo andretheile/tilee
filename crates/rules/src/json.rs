@@ -72,7 +72,7 @@ fn write_lines(out: &mut String, value: &Value, depth: usize) {
 }
 
 /// A text in quotation marks, as JSON writes it.
-pub(crate) fn quoted(text: &str) -> String {
+pub fn quoted(text: &str) -> String {
     stringify(&text.into())
 }
 

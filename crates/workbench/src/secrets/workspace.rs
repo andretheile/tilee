@@ -13,6 +13,7 @@ use axum::response::IntoResponse;
 use axum::routing::{get, put};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tilee_boards::{Boards, View};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Answer, Caller, Deleted, Kit, Refusal, Routes, Sent, Who};
 use tilee_rules::secrets::MAX;
@@ -21,13 +22,12 @@ use tilee_workspaces::{Left, Trigger, Workspaces};
 
 use super::{Held, Report};
 use crate::connectors;
-use crate::others::{Others, View};
 use crate::sealed::{PublicKey, Sealed};
 
 pub(crate) struct Secrets {
     kit: Arc<Kit>,
     workspaces: Workspaces,
-    others: Arc<dyn Others>,
+    boards: Boards,
     runners: Runners,
 }
 
@@ -87,7 +87,7 @@ impl State {
 }
 
 impl Secrets {
-    pub fn new(kit: &Arc<Kit>, workspaces: &Workspaces, others: &Arc<dyn Others>) -> Arc<Self> {
+    pub fn new(kit: &Arc<Kit>, workspaces: &Workspaces, boards: &Boards) -> Arc<Self> {
         let runners = Runners::default();
         let (left, deleted) = (runners.clone(), runners.clone());
         kit.on(move |Left { account }: &Left| {
@@ -96,7 +96,7 @@ impl Secrets {
             }
         });
         kit.on(move |Deleted { account }: &Deleted| _ = deleted.all().remove(account));
-        Arc::new(Self { kit: Arc::clone(kit), workspaces: workspaces.clone(), others: Arc::clone(others), runners })
+        Arc::new(Self { kit: Arc::clone(kit), workspaces: workspaces.clone(), boards: boards.clone(), runners })
     }
 
     async fn state(&self, account: &str) -> Answer<State> {
@@ -154,7 +154,7 @@ pub(crate) fn routes(this: &Arc<Secrets>) -> Routes {
 async fn list(Has(this): This, caller: Caller) -> Answer<impl IntoResponse> {
     let account = &caller.account;
     let state = this.state(account).await?;
-    let used = super::used(&*this.others.tiles(account, View::Draft).await?, None);
+    let used = super::used(&*this.boards.board(account, View::Draft).await?, None);
     let (workspaces, of) = (this.workspaces.clone(), Arc::clone(account));
     let workspace = this.kit.look_at_all(move |everyone| workspaces.status(everyone, &of)).await?;
     let reason = match state {
@@ -186,9 +186,9 @@ async fn delete(Has(this): This, caller: Caller, Path(name): Path<String>) -> An
 async fn names(Has(this): This, caller: Caller) -> Answer<impl IntoResponse> {
     let account = Arc::clone(&caller.account);
     let state = this.state(&account).await?;
-    let tiles = this.others.tiles(&account, View::Draft).await?;
+    let draft = this.boards.board(&account, View::Draft).await?;
     let connectors = this.kit.look_at_all(move |everyone| connectors::held(everyone, &account)).await?;
-    let of = |held: Vec<Held>, connector: Option<&str>| (super::names(&held), super::beside(held, super::used(&tiles, connector)).1);
+    let of = |held: Vec<Held>, connector: Option<&str>| (super::names(&held), super::beside(held, super::used(&draft, connector)).1);
     let connectors = connectors.into_iter().map(|(name, held)| {
         let (secrets, wanted) = of(held, Some(&name));
         json!({ "name": name, "secrets": secrets, "wanted": wanted })
