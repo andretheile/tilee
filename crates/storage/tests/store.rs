@@ -112,12 +112,13 @@ fn a_file_of_another_form_is_refused_and_stays_as_it_is() {
 }
 
 #[test]
-fn a_file_from_before_the_chat_was_kept_in_it_gets_what_it_lacks_and_keeps_what_it_has() {
+fn a_file_of_the_first_form_gets_what_it_lacks_and_keeps_what_it_has() {
     let hub = Hub::new();
     hub.write("anna", "todo", "[1]");
     hub.close();
     let before = Connection::open(hub.file("anna")).unwrap();
-    before.execute_batch("DROP TABLE messages; DROP TABLE runs; DROP TABLE sessions; PRAGMA user_version = 1").unwrap();
+    let later = ["messages", "runs", "sessions", "records", "records_version"].map(|table| format!("DROP TABLE {table};")).concat();
+    before.execute_batch(&format!("{later} PRAGMA user_version = 1")).unwrap();
     drop(before);
 
     let hub = Hub::of(hub.folder, json!({}));

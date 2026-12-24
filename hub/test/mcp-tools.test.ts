@@ -439,7 +439,7 @@ describe('Rule R, end to end', () => {
 
   it('a routine\'s run holds a shared own tile and a tile others share, not Today', async () => {
     const made = await world.api<Routine>('POST', '/api/routines', { as: 'alice', body: { title: 'Morning', prompt: 'Look.', schedule: { kind: 'daily', times: ['07:00'] } } });
-    server().chat.startRoutine(idFor('alice'), { id: made.body.id, title: 'Morning', prompt: 'Look.', quiet: true }, 'claude');
+    server().chat.startRoutine(await world.records('alice'), { id: made.body.id, title: 'Morning', prompt: 'Look.', quiet: true }, 'claude');
     await waitFor(() => (server().chat.runningRuns(idFor('alice')).length > 0 ? true : undefined));
     const shared = await tool('write_tile_data', { tile: 'notes', data: { text: 'hi' }, base: null });
     expect(errorOf(shared).code).toBe('held_by_run');
@@ -480,7 +480,7 @@ describe('Rule R, end to end', () => {
         expect(result.content[0]!.text).toBe(`${PAUSED_BY_MANAGED_RUN} [held_by_run]`);
       }
       expect(JSON.parse((await world.hub.context.store.get(idFor('alice'), 'todo'))!.json)).toEqual({ a: 1 });
-      expect(server().routines.list(idFor('alice')).routines).toEqual([]);
+      expect(server().routines.list(await world.records('alice')).routines).toEqual([]);
     };
     // A run of the club's that is running, as a hub that starts finds it.
     const clubs = aRun('run_clubChat00001', { status: 'running', endedAt: null });
@@ -502,7 +502,7 @@ describe('Rule R, end to end', () => {
     expect(await server().chat.cancel(idFor('club'), clubs.id)).toMatchObject({ ok: true, run: { status: 'cancelled' } });
     expect((await tool('read_tile_data', { tile: 'todo' })).isError).toBeUndefined();
     await world.runner('club');
-    expect(server().checks.start(idFor('club'), 'claude').ok).toBe(true);
+    expect(server().checks.start(await world.records('club'), 'claude').ok).toBe(true);
     await held('a "Check"');
   });
 

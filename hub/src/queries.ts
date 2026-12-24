@@ -87,7 +87,7 @@ type QueryAvailability = { ok: true } | { ok: false; reason: 'not_protected' | '
 interface QueryHubOptions {
   triggers: TriggerHub;
   store: DataStore;
-  available(owner: string): QueryAvailability;
+  available(owner: string): Promise<QueryAvailability>;
   now?: () => number;
   /** How long the hub waits for an answer from when a request came in (tests shorten it): the limit plus ANSWER_GRACE_MS. */
   waitMs?: number;
@@ -366,7 +366,7 @@ export class QueryHub {
   }
 
   /** Whether the owner's workspace has a database the board may ask. */
-  available(owner: string): QueryAvailability {
+  available(owner: string): Promise<QueryAvailability> {
     return this.#options.available(owner);
   }
 
@@ -387,7 +387,7 @@ export class QueryHub {
 
   /** Asks the owner's workspace one of a widget's queries, or answers from memory or the last answer kept. */
   async ask(request: QueryRequest): Promise<QueryOutcome> {
-    const available = this.#options.available(request.owner);
+    const available = await this.#options.available(request.owner);
     if (!available.ok) {
       return {
         ok: false,
@@ -495,7 +495,7 @@ export class QueryHub {
 
   /** What is in the owner's database: tables, columns, sizes (GET /api/db). */
   async info(owner: string): Promise<{ ok: true; tables: DbTable[]; bytes: number; present: boolean; asOf: string } | QueryFailure> {
-    const available = this.#options.available(owner);
+    const available = await this.#options.available(owner);
     if (!available.ok) return { ok: false, status: 409, code: 'no_database', message: available.reason };
     if (!this.#options.triggers.isOnline(owner)) return offline();
     if (!this.#infoRate.take(owner)) return { ok: false, status: 429, code: 'too_many_requests', message: 'try again in a minute' };

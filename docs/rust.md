@@ -19,7 +19,7 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 | `crates/search` | Finds what answers a request by meaning: it prepares the texts of the tiles for a model that makes vectors of them, and compares the vectors |
 | `crates/zip` | The archive of a download, made in parts and sent while it is made |
 | `crates/node` | What the hub's Node process loads: one addon, `hub/native/tilee.node`, for all of the hub's parts written in Rust |
-| `crates/storage` | What the hub keeps for each account in a file of its own: what the tiles hold (asked through `DataStore`, `hub/src/store.ts`) and the chat (`ChatStore`, `hub/src/chat-store.ts`) |
+| `crates/storage` | What the hub keeps for each account in a file of its own: what the tiles hold (asked through `DataStore`, `hub/src/store.ts`), the chat (`ChatStore`, `hub/src/chat-store.ts`) and its small things, such as its routines (`AccountRecords`, `hub/src/account-records.ts`) |
 
 `rustup` installs the toolchain that `rust-toolchain.toml` names by itself, with the first `cargo` command in the repository. The hub needs it, because parts of it are written in Rust: `pnpm dev`, `pnpm build` and `pnpm test` build them first. Nobody needs Rust to work on the page, the runner or the provisioner.
 

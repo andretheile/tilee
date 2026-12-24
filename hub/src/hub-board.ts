@@ -29,6 +29,7 @@ import { RateLimiter } from './limiter.ts';
 import { megabytes } from './runner-uploads.ts';
 import { say, sentences, type Sentence } from './said.ts';
 import { noteTake } from './people.ts';
+import { keepRefreshStatus } from './refresh-status.ts';
 import { afterPublishedUpload } from './shares.ts';
 import { SNAPSHOT_RECORD, storedBytes, type CheckedUpload, type LoadedSnapshot, type SnapshotStore, type UploadCheck } from './snapshots.ts';
 import {
@@ -303,9 +304,13 @@ async function afterViewPut(ctx: HubContext, user: string, kind: BoardView, prev
   // Its widgets are embedded in the background; vectors of widgets that left go now.
   if (kind === 'published') server.embed?.published(user, current);
   // A routine whose widget left the draft is switched off and waits for the user.
-  if (kind === 'draft') server.routines.orphan(user, new Set(current.snapshot.widgetDirs));
-  // The refresh status keeps the draft's widgets only.
-  if (kind === 'draft') server.records.keepRefreshStatus(user, current.snapshot.widgetDirs);
+  if (kind === 'draft') {
+    const own = await server.accountRecords.of(user);
+    server.routines.orphan(own, new Set(current.snapshot.widgetDirs));
+    // The refresh status keeps the draft's widgets only.
+    keepRefreshStatus(own, current.snapshot.widgetDirs);
+    await own.saved();
+  }
   // The data of a widget in neither snapshot is deleted 7 days after it left.
   const keepWidgets = [...current.snapshot.widgetDirs, ...(other?.snapshot.widgetDirs ?? [])];
   await ctx.store.keepOnly(user, keepWidgets);

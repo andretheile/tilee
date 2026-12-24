@@ -20,7 +20,7 @@
 
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
-import type { Env } from './auth.ts';
+import { authEnded, type Env } from './auth.ts';
 import { workspaceStatus, type HubContext } from './context.ts';
 import { apiError, readBody, bodyMax } from './http.ts';
 import { RUN_ID_PATTERN } from './chat.ts';
@@ -102,15 +102,17 @@ export function registerProjectRoutes(app: Hono<Env>, ctx: HubContext): void {
   const sessionOnly = (c: Context<Env>): Response | null =>
     c.get('auth') === 'session' ? null : apiError(c, 403, 'session_required', 'Only the person, signed in on the page, sees and answers this.');
 
-  app.get('/api/projects', (c) => {
+  const ownOf = (c: Context<Env>) => server.accountRecords.of(c.get('user'));
+
+  app.get('/api/projects', async (c) => {
     const refused = sessionOnly(c);
     if (refused) return refused;
-    const user = c.get('user');
+    const own = await ownOf(c);
     const body: ProjectsResponse = {
-      projects: server.projects.list(user),
-      requests: server.projects.requests(user),
+      projects: server.projects.list(own),
+      requests: server.projects.requests(own),
       slots: PROJECT_SLOTS,
-      workspace: workspaceStatus(server, user),
+      workspace: workspaceStatus(server, own.account),
     };
     return c.json(body);
   });
@@ -120,38 +122,42 @@ export function registerProjectRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (refused) return refused;
     const id = c.req.param('id') ?? '';
     if (!REQUEST_ID.test(id)) return apiError(c, 404, 'not_found', 'There is no such request.');
-    const user = c.get('user');
-    await server.sleep.awake(user, 'project');
-    const result = server.projects.approve(user, id);
+    await server.sleep.awake(c.get('user'), 'project');
+    const own = await ownOf(c);
+    const result = server.projects.approve(own, id);
+    await own.saved();
     if (!result.ok) return apiError(c, result.status, result.code, result.message);
     return c.json({ ok: true }, 202);
   });
 
-  app.post('/api/projects/requests/:id/decline', (c) => {
+  app.post('/api/projects/requests/:id/decline', async (c) => {
     const refused = sessionOnly(c);
     if (refused) return refused;
     const id = c.req.param('id') ?? '';
     if (!REQUEST_ID.test(id)) return apiError(c, 404, 'not_found', 'There is no such request.');
-    const result = server.projects.decline(c.get('user'), id);
+    const own = await ownOf(c);
+    const result = server.projects.decline(own, id);
     if (!result.ok) return apiError(c, result.status, result.code, result.message);
+    await own.saved();
     return c.json({ ok: true });
   });
 
-  app.delete('/api/projects/:name', (c) => {
+  app.delete('/api/projects/:name', async (c) => {
     const refused = sessionOnly(c);
     if (refused) return refused;
     const project = c.req.param('name') ?? '';
-    if (projectNameProblem(project) !== null || !server.projects.remove(c.get('user'), project)) return apiError(c, 404, 'not_found', 'There is no such project.');
+    const own = await ownOf(c);
+    if (!server.projects.remove(own, project)) return apiError(c, 404, 'not_found', 'There is no such project.');
+    await own.saved();
     return c.json({ ok: true });
   });
 
   // A project's settings: the person's alone, on the page. A run's token, the runner's and a
   // connector's are refused (as the playbook switch refuses them): no value changes without a click.
-  app.get('/api/projects/:name/settings', (c) => {
+  app.get('/api/projects/:name/settings', async (c) => {
     const refused = sessionOnly(c);
     if (refused) return refused;
-    const project = c.req.param('name') ?? '';
-    const view = projectNameProblem(project) === null ? server.projectSettings.view(c.get('user'), project) : null;
+    const view = server.projectSettings.view(await ownOf(c), c.req.param('name') ?? '');
     if (!view) return apiError(c, 404, 'not_found', 'There is no such project.');
     return c.json(view);
   });
@@ -162,42 +168,40 @@ export function registerProjectRoutes(app: Hono<Env>, ctx: HubContext): void {
     async (c) => {
       const refused = sessionOnly(c);
       if (refused) return refused;
-      const project = c.req.param('name') ?? '';
-      if (projectNameProblem(project) !== null) return apiError(c, 404, 'not_found', 'There is no such project.');
       const body = await readBody(c, settingsBody);
       if (body instanceof Response) return body;
-      const result = server.projectSettings.save(c.get('user'), project, body.values);
+      const own = await ownOf(c);
+      if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+      const result = server.projectSettings.save(own, c.req.param('name') ?? '', body.values);
       if (!result.ok) return c.json({ error: { code: result.code, message: result.message, ...(result.fields ? { fields: result.fields } : {}) } }, result.status);
-      server.projects.changed(c.get('user'));
+      await own.saved();
+      server.projects.changed(own.account);
       return c.json(result.view);
     },
   );
 
   // A waiting proposal: the person sets it (their own act, checked again now) or puts it away.
-  app.post('/api/projects/:name/settings/proposals/:id/set', (c) => {
+  app.post('/api/projects/:name/settings/proposals/:id/set', async (c) => {
     const refused = sessionOnly(c);
     if (refused) return refused;
-    const project = c.req.param('name') ?? '';
-    const id = c.req.param('id') ?? '';
-    if (projectNameProblem(project) !== null || !REQUEST_ID.test(id)) return apiError(c, 404, 'proposal_gone', 'This suggestion waits no longer: it was set, put away or replaced.');
-    const user = c.get('user');
-    const result = server.projectSettings.setProposal(user, project, id);
+    const own = await ownOf(c);
+    const result = server.projectSettings.setProposal(own, c.req.param('name') ?? '', c.req.param('id') ?? '');
     // A refusal may have taken the proposal away: the page hears of it either way.
-    server.projects.changed(user);
+    await own.saved();
+    server.projects.changed(own.account);
     if (!result.ok) return apiError(c, result.status, result.code, result.message);
     return c.json(result.view);
   });
 
-  app.delete('/api/projects/:name/settings/proposals/:id', (c) => {
+  app.delete('/api/projects/:name/settings/proposals/:id', async (c) => {
     const refused = sessionOnly(c);
     if (refused) return refused;
-    const project = c.req.param('name') ?? '';
-    const id = c.req.param('id') ?? '';
-    const user = c.get('user');
-    if (projectNameProblem(project) !== null || !REQUEST_ID.test(id) || !server.projectSettings.dropProposal(user, project, id)) {
+    const own = await ownOf(c);
+    if (!server.projectSettings.dropProposal(own, c.req.param('name') ?? '', c.req.param('id') ?? '')) {
       return apiError(c, 404, 'proposal_gone', 'This suggestion waits no longer: it was set, put away or replaced.');
     }
-    server.projects.changed(user);
+    await own.saved();
+    server.projects.changed(own.account);
     return c.json({ ok: true });
   });
 
@@ -217,11 +221,12 @@ export function registerProjectRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (projectNameProblem(project) !== null) return apiError(c, 404, 'not_found', `There is no project ${project.slice(0, 40)}: bin/board project list names them.`);
     const body = await readBody(c, proposalBody);
     if (body instanceof Response) return body;
-    if (!c.get('stillAuthorized')()) return apiError(c, 401, 'invalid_token', 'the run token is not valid: its run has ended');
-    const user = c.get('user');
-    const result = server.projectSettings.propose(user, project, body.name, body.value, run.mode === 'builder' ? 'builder' : 'assistant', run.id);
+    const own = await ownOf(c);
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    const result = server.projectSettings.propose(own, project, body.name, body.value, run.mode === 'builder' ? 'builder' : 'assistant', run.id);
     if (!result.ok) return apiError(c, result.status, result.code, result.message);
-    server.projects.changed(user);
+    await own.saved();
+    server.projects.changed(own.account);
     return c.json(
       {
         proposal: result.id,
@@ -232,10 +237,10 @@ export function registerProjectRoutes(app: Hono<Env>, ctx: HubContext): void {
     );
   });
 
-  app.get('/api/workspace/projects', (c) => {
+  app.get('/api/workspace/projects', async (c) => {
     const refused = runnerOnly(c);
     if (refused) return refused;
-    return c.json({ projects: server.projects.recordForRunner(c.get('user')) });
+    return c.json({ projects: server.projects.recordForRunner(await ownOf(c)) });
   });
 
   app.post(
@@ -253,8 +258,11 @@ export function registerProjectRoutes(app: Hono<Env>, ctx: HubContext): void {
       }
       const problem = projectRequestProblem(raw);
       if (problem) return apiError(c, 400, 'invalid_body', problem);
-      const result = server.projects.request(c.get('user'), raw as ProjectRequestBody);
+      const own = await ownOf(c);
+      if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+      const result = server.projects.request(own, raw as ProjectRequestBody);
       if (!result.ok) return apiError(c, result.status, result.code, result.message);
+      await own.saved();
       return c.json({ id: result.id }, 201);
     },
   );
@@ -269,7 +277,10 @@ export function registerProjectRoutes(app: Hono<Env>, ctx: HubContext): void {
       if (!REQUEST_ID.test(id)) return apiError(c, 404, 'not_found', 'There is no such request being carried out.');
       const body = await readBody(c, doneSchema);
       if (body instanceof Response) return body;
-      if (!(await server.projects.done(c.get('user'), id, body.ok, body.message))) return apiError(c, 404, 'not_found', 'There is no such request being carried out.');
+      const own = await ownOf(c);
+      if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+      if (!(await server.projects.done(own, id, body.ok, body.message))) return apiError(c, 404, 'not_found', 'There is no such request being carried out.');
+      await own.saved();
       return c.json({ ok: true });
     },
   );
@@ -284,7 +295,10 @@ export function registerProjectRoutes(app: Hono<Env>, ctx: HubContext): void {
       if (refused) return refused;
       const body = await readBody(c, stateSchema);
       if (body instanceof Response) return body;
-      server.projects.report(c.get('user'), body.projects);
+      const own = await ownOf(c);
+      if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+      server.projects.report(own, body.projects);
+      await own.saved();
       return c.json({ ok: true });
     },
   );

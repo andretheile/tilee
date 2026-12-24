@@ -16,16 +16,19 @@
 // Nothing of a file or its name goes into a log.
 
 import type { Context, Hono } from 'hono';
+import type { Records } from './account-records.ts';
 import type { Env } from './auth.ts';
 import { isProtected, type HubContext, type ServerParts } from './context.ts';
 import { apiError, handed, workspaceOffline } from './http.ts';
 import type { UploadResponse, UploadsResponse } from './shared/types.ts';
 import { cleanUploadName, cleanUploadType, UPLOAD_MAX_BYTES, UPLOADS_PER_MESSAGE, UPLOADS_WAITING_MAX_BYTES } from './uploads.ts';
+import { usageOf } from './usage.ts';
 
 /** Why files cannot be attached now, or null. */
-export function uploadRefusal(server: ServerParts, user: string): UploadsResponse['reason'] {
-  if (!isProtected(server, user)) return 'not_protected';
-  const usage = server.usage.get(user);
+export function uploadRefusal(server: ServerParts, own: Records): UploadsResponse['reason'] {
+  const user = own.account;
+  if (!isProtected(server, own)) return 'not_protected';
+  const usage = usageOf(own);
   if (!usage) return 'no_file_space';
   if (usage.over) return 'over_allowance';
   // A workspace that sleeps is woken for what is sent with the file; the file waits at the hub meanwhile.
@@ -54,15 +57,15 @@ export function registerUploadRoutes(app: Hono<Env>, ctx: HubContext): void {
   const server: ServerParts = ctx.server;
   const { uploads } = server;
 
-  app.get('/api/chat/uploads', (c) => {
-    const user = c.get('user');
-    const reason = uploadRefusal(server, user);
+  app.get('/api/chat/uploads', async (c) => {
+    const own = await server.accountRecords.of(c.get('user'));
+    const reason = uploadRefusal(server, own);
     const body: UploadsResponse = {
       available: reason === null,
       reason,
       maxFileBytes: UPLOAD_MAX_BYTES,
       maxFiles: UPLOADS_PER_MESSAGE,
-      waitingBytes: uploads.waitingBytes(user),
+      waitingBytes: uploads.waitingBytes(own),
       maxWaitingBytes: UPLOADS_WAITING_MAX_BYTES,
     };
     return c.json(body);
@@ -70,7 +73,8 @@ export function registerUploadRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.post('/api/chat/uploads', async (c) => {
     const user = c.get('user');
-    const reason = uploadRefusal(server, user);
+    const own = await server.accountRecords.of(user);
+    const reason = uploadRefusal(server, own);
     if (reason) return refuseUpload(c, reason);
     // An upload wakes a sleeping workspace; the message that carries it waits for the runner.
     server.sleep.wakeIfAsleep(user, 'upload');
@@ -79,7 +83,7 @@ export function registerUploadRoutes(app: Hono<Env>, ctx: HubContext): void {
     const type = cleanUploadType(c.req.header('content-type'));
     const length = c.req.header('content-length');
     const declared = length !== undefined && /^\d+$/.test(length) ? Number(length) : null;
-    const received = await uploads.receive(user, name, type, c.req.raw.body, declared);
+    const received = await uploads.receive(await server.accountRecords.of(user), name, type, c.req.raw.body, declared);
     if (received.ok) return c.json(received.upload satisfies UploadResponse, 201);
     switch (received.reason) {
       case 'too_large':
@@ -97,10 +101,10 @@ export function registerUploadRoutes(app: Hono<Env>, ctx: HubContext): void {
     c.get('auth') === 'token' ? null : apiError(c, 403, 'token_not_allowed', 'only the workspace runner fetches the files attached to a message');
   const unknown = (c: Context) => apiError(c, 404, 'unknown_upload', 'there is no such file waiting for this workspace');
 
-  app.get('/api/workspace/uploads/:id', (c) => {
+  app.get('/api/workspace/uploads/:id', async (c) => {
     const refused = runnerOnly(c);
     if (refused) return refused;
-    const opened = uploads.open(c.get('user'), c.req.param('id') ?? '');
+    const opened = uploads.open(await server.accountRecords.of(c.get('user')), c.req.param('id') ?? '');
     if (!opened) return unknown(c);
     const { info, file } = opened;
     return new Response(null, {
@@ -117,9 +121,12 @@ export function registerUploadRoutes(app: Hono<Env>, ctx: HubContext): void {
     });
   });
 
-  app.delete('/api/workspace/uploads/:id', (c) => {
+  app.delete('/api/workspace/uploads/:id', async (c) => {
     const refused = runnerOnly(c);
     if (refused) return refused;
-    return uploads.delete(c.get('user'), c.req.param('id') ?? '') ? c.json({ ok: true }) : unknown(c);
+    const own = await server.accountRecords.of(c.get('user'));
+    const deleted = uploads.delete(own, c.req.param('id') ?? '');
+    await own.saved();
+    return deleted ? c.json({ ok: true }) : unknown(c);
   });
 }

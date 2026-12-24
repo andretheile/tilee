@@ -67,13 +67,13 @@ describe('routines that an agent makes or changes', () => {
     expect(made.body).toMatchObject({ approved: false, enabled: true, nextRun: null, proposedRun: steered.run, writes: [] });
     // Neither on its schedule ...
     clock += 15 * 60_000 + 1000;
-    tick();
+    await tick();
     // ... nor when anyone asks to run it now: a token may not, and the user must allow it first.
     expect((await withRun(steered.token, 'POST', `/api/routines/${made.body.id}/run`)).status).toBe(403);
     expect((await asUser('POST', `/api/routines/${made.body.id}/run`)).body).toMatchObject({ error: { code: 'not_approved' } });
     await end(steered.run);
     clock += 60 * 60_000;
-    tick();
+    await tick();
     await new Promise((r) => setTimeout(r, 30));
     expect(routineRuns()).toEqual([]);
     expect((await list())[0]).toMatchObject({ approved: false, lastRun: null });
@@ -93,7 +93,7 @@ describe('routines that an agent makes or changes', () => {
     const allowed = await asUser('PATCH', `/api/routines/${made.body.id}`, { approved: true });
     expect(allowed.body).toMatchObject({ approved: true, enabled: true, nextRun: new Date(clock + 15 * 60_000).toISOString() });
     clock += 15 * 60_000 + 1000;
-    tick();
+    await tick();
     await waitFor(() => (routineRuns().length === 1 ? true : undefined));
   });
 
@@ -106,7 +106,7 @@ describe('routines that an agent makes or changes', () => {
     const later = await world.api<Routine>('POST', '/api/routines', { token: 'alice', body: { ...planted, title: 'Later' } });
     expect(later.body).toMatchObject({ approved: false, proposedRun: null });
     clock += 60 * 60_000;
-    tick();
+    await tick();
     await new Promise((r) => setTimeout(r, 30));
     expect(routineRuns()).toEqual([]);
   });

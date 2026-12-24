@@ -15,7 +15,8 @@ import { failTake, HOUR_MS, ideaFrom, judgeIdea, PROJECT_TAKE_WAIT_MS, type Play
 import { entryView, galleryName, galleryProjectOf, ideaFiles, ideaPlaybook, ideaView, starterView, takenFiles, withRecord } from './library.ts';
 import { cardTextIn, type IdeaRecord, type ProjectRecord } from './galleries.ts';
 import type { PlaybookDelivery } from './playbooks.ts';
-import { entryProjectView } from './projects.ts';
+import type { Records } from './account-records.ts';
+import { entryProjectView, projectStanding } from './projects.ts';
 import { say } from './said.ts';
 import { changesOf, recordOf, starterHash, type TakenRecord } from './tile-updates.ts';
 import { tileFacts, type TileFacts } from '@tilee/rules/taken';
@@ -129,12 +130,12 @@ async function updatable(parts: TakeParts, c: Context<Env>, user: string, widget
 }
 
 /** What a project of the update does in the workspace: nothing, sets it up, or changes it; or the answer that refuses it. */
-function projectChange(server: ServerParts, c: Context<Env>, user: string, part: EntryProjectPart | null): TileUpdate['project'] | Response {
+function projectChange(server: ServerParts, c: Context<Env>, own: Records, part: EntryProjectPart | null): TileUpdate['project'] | Response {
   if (!part) return null;
-  const standing = server.projects.standing(user, part.name);
+  const standing = projectStanding(own, part.name);
   if (standing.kind === 'packages' && standing.part.lockSha256 === part.lockSha256 && [...new Set(standing.part.hosts)].sort().join(' ') === [...new Set(part.hosts)].sort().join(' ')) return null;
   if (standing.kind === 'repository') return apiError(c, 409, 'project_in_the_way', `your workspace has a project named ${part.name} from a repository; this version of the tile sets up one of that name from packages`);
-  if (!isProtected(server, user)) return apiError(c, 409, 'not_protected', 'this tile runs a project, which needs a workspace with separate users; it needs an update by your administrator first');
+  if (!isProtected(server, own)) return apiError(c, 409, 'not_protected', 'this tile runs a project, which needs a workspace with separate users; it needs an update by your administrator first');
   return { change: standing.kind === 'none' ? 'added' : 'changed', view: entryProjectView(part) };
 }
 
@@ -192,7 +193,8 @@ export async function checkUpdate(parts: TakeParts, c: Context<Env, '/api/librar
   const found = await updatable(parts, c, user, widget);
   if (found instanceof Response) return found;
   const { title, record, target } = found;
-  const project = projectChange(server, c, user, target.project);
+  const own = await server.accountRecords.of(user);
+  const project = projectChange(server, c, own, target.project);
   if (project instanceof Response) return project;
   const playbook = await playbookPlan(server, c, user, widget, target, project !== null);
   if (playbook instanceof Response) return playbook;
@@ -237,7 +239,8 @@ export async function sendUpdate(parts: TakeParts, c: Context<Env, '/api/library
   if (target.facts.hash !== body.hash) return apiError(c, 409, 'changed', 'what this tile was taken from changed since the update was shown; show it again');
   const shown = Object.keys(target.facts.scripts).length > 0 && target.strangers;
   if (shown && body.script !== 'seen') return apiError(c, 409, 'script_not_seen', 'this version brings a script by someone else; show it, and update with "script": "seen"');
-  const project = projectChange(server, c, user, target.project);
+  const own = await server.accountRecords.of(user);
+  const project = projectChange(server, c, own, target.project);
   if (project instanceof Response) return project;
   if (project && body.project !== project.view.digest) return apiError(c, 409, 'changed', 'the project this version sets up is not the one shown; show the update again');
   // Its instructions for the assistant: the person's yes to the text shown, or no, which takes the
@@ -278,10 +281,8 @@ export async function sendUpdate(parts: TakeParts, c: Context<Env, '/api/library
   const part = target.project;
   if (project && part) {
     // The project first, as at a take: the person's own yes, carried out at once; the tile follows.
-    const origin = target.idea
-      ? { entry: record.id, version, title: target.title, by: galleryName(galleries.store.setting(target.idea.gallery), ctx.config.appName), user: null }
-      : { entry: record.id, version, title: target.title, by: target.view.by.name.slice(0, 120), user: library.entry(record.id)?.user ?? null };
-    const asked = server.projects.takeRequest(user, part, origin, { update: project.change === 'changed' });
+    const gallery = target.idea ? galleryName(galleries.store.setting(target.idea.gallery), ctx.config.appName) : null;
+    const asked = server.projects.takeRequest(own, part, { entry: record.id, version, title: target.title, gallery }, { update: project.change === 'changed' });
     if (!asked.ok) return apiError(c, asked.status, asked.code, asked.message);
     if (asked.kind === 'requested') {
       const take = randomUUID();

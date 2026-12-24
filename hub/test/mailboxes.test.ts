@@ -11,9 +11,11 @@ import fs from 'node:fs';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { encryptMailbox } from '../../shell/src/login-crypto.ts';
 import { MAILBOX_CIPHERTEXT_MAX_BYTES } from '@tilee/rules/mail';
+import { MAILBOX } from '../src/mailboxes.ts';
 import { hashPassword } from '../src/secrets.ts';
 import type { MailboxAnswer, MailboxResponse, PostMessageResponse, SigninOptions } from '../src/shared/types.ts';
-import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, type EventStream, idFor, removeTempDirs, waitFor } from './helpers.ts';
+import { patchRecord } from './records.ts';
 import { fakeEncrypted, runnerKey, type RunnerKey } from './runner-key.ts';
 import { allFiles } from './secret-files.ts';
 import { createWorld, REPORT, type World } from './world.ts';
@@ -237,7 +239,7 @@ describe('the triggers and what the hub keeps', () => {
     page = await world.shell('alice');
   });
 
-  const kept = () => world.hub.context.server!.db.prepare('SELECT * FROM mailboxes').all().map((r) => ({ ...r }));
+  const kept = async () => (await world.records('alice')).all(MAILBOX);
   const mailboxEvents = () => page.events.filter((e) => e.event === 'mailbox').length;
 
   it('connecting relays the sealed sign-in, which the runner opens with its key; the hub keeps the server and the time once it took it', async () => {
@@ -253,16 +255,16 @@ describe('the triggers and what the hub keeps', () => {
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ ok: true, message: '', mailbox: { server: SERVER, refused: false } });
     expect(Date.parse(res.body.mailbox!.setAt)).toBeGreaterThan(Date.now() - 60_000);
-    expect(kept()).toEqual([{ user_id: idFor('alice'), server: SERVER, set_at: res.body.mailbox!.setAt, refused_at: null }]);
+    expect(await kept()).toEqual([{ server: SERVER, setAt: res.body.mailbox!.setAt, refusedAt: null }]);
     await waitFor(() => (mailboxEvents() > 0 ? true : undefined));
     expect((await world.api<MailboxResponse>('GET', '/api/mailbox', { as: 'alice' })).body.mailbox).toEqual(res.body.mailbox);
     // bob sees nothing of it.
     expect((await world.api<MailboxResponse>('GET', '/api/mailbox', { as: 'bob' })).body.mailbox).toBeNull();
     // Connecting again replaces it, and clears a refusal with it.
-    world.hub.context.server!.db.prepare(`UPDATE mailboxes SET refused_at = ? WHERE user_id = '${idFor('alice')}'`).run(AT);
+    await patchRecord(await world.records('alice'), MAILBOX, '', { refusedAt: AT });
     const again = await played(world.api('PUT', '/api/mailbox', { as: 'alice', body: { server: 'imap.example.net', ...(await sealed('imap.example.net')) } }), 'mail-set', true);
     expect(again.res.body.mailbox).toMatchObject({ server: 'imap.example.net', refused: false });
-    expect(kept()).toHaveLength(1);
+    expect(await kept()).toHaveLength(1);
   });
 
   it('a sign-in the runner did not take is not kept, and its sentence comes back with its code', async () => {
@@ -270,7 +272,7 @@ describe('the triggers and what the hub keeps', () => {
     const { res } = await played(world.api('PUT', '/api/mailbox', { as: 'alice', body: { server: SERVER, ...(await sealed()) } }), 'mail-set', false, 'could not be decrypted', said);
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ ok: false, message: 'could not be decrypted', messageSaid: said, mailbox: null });
-    expect(kept()).toEqual([]);
+    expect(await kept()).toEqual([]);
   });
 
   it('Test: its answer comes back; a refused password is marked, a good one clears it, and a runner without one makes the hub forget', async () => {
@@ -284,29 +286,29 @@ describe('the triggers and what the hub keeps', () => {
     expect(good.res.body).toMatchObject({ ok: true, mailbox: { refused: false } });
     const gone = await played(world.api('POST', '/api/mailbox/test', { as: 'alice' }), 'mail-test', false, 'No mailbox is connected.', { code: 'mail.not_connected' });
     expect(gone.res.body).toMatchObject({ ok: false, mailbox: null });
-    expect(kept()).toEqual([]);
+    expect(await kept()).toEqual([]);
   });
 
   const held = (handle: string, mailbox: { server: string; setAt: string; refused: boolean } | null) => world.api('PUT', '/api/workspace/mailbox', { token: handle, body: { mailbox } });
 
-  it("the runner's report of what it holds is the row: a refusal at an agent's use, a mailbox the hub did not know, none; the page hears each", async () => {
+  it("the runner's report of what it holds is what the hub keeps: a refusal at an agent's use, a mailbox the hub did not know, none; the page hears each", async () => {
     await played(world.api('PUT', '/api/mailbox', { as: 'alice', body: { server: SERVER, ...(await sealed()) } }), 'mail-set', true);
     let before = mailboxEvents();
     expect((await held('alice', { server: SERVER, setAt: AT, refused: true })).status).toBe(200);
     expect((await world.api<MailboxResponse>('GET', '/api/mailbox', { as: 'alice' })).body.mailbox).toEqual({ server: SERVER, setAt: AT, refused: true });
     await waitFor(() => (mailboxEvents() > before ? true : undefined));
     // The same report again changes nothing, and the time of the refusal stays the first one.
-    const first = kept()[0]!.refused_at;
+    const first = (await kept())[0]!.refusedAt;
     before = mailboxEvents();
     expect((await held('alice', { server: SERVER, setAt: AT, refused: true })).status).toBe(200);
-    expect(kept()[0]!.refused_at).toBe(first);
+    expect((await kept())[0]!.refusedAt).toBe(first);
     // A runner that holds none: the hub forgets its row.
     expect((await held('alice', null)).status).toBe(200);
-    expect(kept()).toEqual([]);
+    expect(await kept()).toEqual([]);
     await waitFor(() => (mailboxEvents() > before ? true : undefined));
-    // One the hub did not know (a runner's file from before a new token): the row follows it.
+    // One the hub did not know (a runner's file from before a new token): the hub follows it.
     expect((await held('alice', { server: 'imap.example.net', setAt: AT, refused: false })).status).toBe(200);
-    expect(kept()).toEqual([{ user_id: idFor('alice'), server: 'imap.example.net', set_at: AT, refused_at: null }]);
+    expect(await kept()).toEqual([{ server: 'imap.example.net', setAt: AT, refusedAt: null }]);
     // bob's runner reports bob's only.
     expect((await held('bob', { server: SERVER, setAt: AT, refused: true })).status).toBe(200);
     expect((await world.api<MailboxResponse>('GET', '/api/mailbox', { as: 'alice' })).body.mailbox).toMatchObject({ server: 'imap.example.net', refused: false });
@@ -319,12 +321,12 @@ describe('the triggers and what the hub keeps', () => {
     const { trigger, res } = await played(world.api('DELETE', '/api/mailbox', { as: 'alice' }), 'mail-delete', true);
     expect(Object.keys(trigger).sort()).toEqual(['id', 'type']);
     expect(res.body).toEqual({ ok: true, message: '', mailbox: null });
-    expect(kept()).toEqual([]);
+    expect(await kept()).toEqual([]);
   });
 });
 
 describe('a new workspace token', () => {
-  it('the row is what the new runner reports, not a special forgetting', async () => {
+  it('what is kept is what the new runner reports, not a special forgetting', async () => {
     world = await createWorld({ triggerTimeoutMs: 60_000, routineTickMs: 0, config: { mailboxes: true, workspaceMode: 'byo' } });
     world.addUser('alice');
     world.separateUsers('alice');
@@ -332,12 +334,12 @@ describe('a new workspace token', () => {
     runner = await world.runner('alice');
     await report();
     await played(world.api('PUT', '/api/mailbox', { as: 'alice', body: { server: SERVER, ...(await sealed()) } }), 'mail-set', true);
-    const kept = () => world.hub.context.server!.db.prepare('SELECT * FROM mailboxes').all();
+    const kept = async () => (await world.records('alice')).all(MAILBOX);
     world.hub.context.server!.db.prepare(`UPDATE users SET password = ?, workspace_mode = 'byo' WHERE id = '${idFor('alice')}'`).run(await hashPassword('the account password of alice'));
     const made = await world.api('POST', '/api/me/workspace/token', { as: 'alice', body: { password: 'the account password of alice' } });
     expect(made.status, made.text).toBe(201);
     // The runner of the old token is gone; until the new one reports, the hub keeps what it had.
-    expect(kept()).toHaveLength(1);
+    expect(await kept()).toHaveLength(1);
     const token = (made.body as { token: string }).token;
     const held = (mailbox: unknown) => world.api('PUT', '/api/workspace/mailbox', { headers: { authorization: `Bearer ${token}` }, body: { mailbox } });
     // The new runner's file still holds it: the page shows it.
@@ -378,7 +380,7 @@ describe('the account goes, and what nobody may find', () => {
     answers.push(JSON.stringify((await played(world.api('POST', '/api/mailbox/test', { as: 'alice' }), 'mail-test', false, SERVER_WORDS)).res.body));
     expect((await world.api('PUT', '/api/workspace/mailbox', { token: 'alice', body: { mailbox: { server: SERVER, setAt: AT, refused: true } } })).status).toBe(200);
     const db = world.hub.context.server!.db;
-    expect(db.prepare('SELECT COUNT(*) AS n FROM mailboxes').get()).toEqual({ n: 1 });
+    expect((await world.records('alice')).all(MAILBOX)).toHaveLength(1);
     // The pending triggers keep the server's name only.
     for (const words of [USER, PASSWORD, body.ciphertext, SERVER_WORDS]) {
       for (const line of world.log) expect(line).not.toContain(words);
@@ -393,6 +395,6 @@ describe('the account goes, and what nobody may find', () => {
     const deleted = await world.api('DELETE', '/api/me', { as: 'alice', body: { password: 'the account password of alice', handle: 'alice' } });
     expect(deleted.status, deleted.text).toBe(202);
     await waitFor(() => ((db.prepare(`SELECT COUNT(*) AS n FROM users WHERE id = '${idFor('alice')}'`).get() as { n: number }).n === 0 ? true : undefined), 8000);
-    expect(db.prepare('SELECT COUNT(*) AS n FROM mailboxes').get()).toEqual({ n: 0 });
+    expect((await world.records('alice')).all(MAILBOX)).toEqual([]);
   });
 });

@@ -12,6 +12,7 @@ use rusqlite::ErrorCode;
 use crate::error::{Error, Result};
 use crate::file::File;
 use crate::question::{Account, Answer, Question, said};
+use crate::records::Due;
 use crate::store::{Asked, Options};
 use crate::time::Time;
 
@@ -30,7 +31,15 @@ pub struct Shards {
 
 impl Shards {
     pub fn start(threads: usize, users: &Path, options: &Options) -> Self {
-        let shard = || Shard { users: users.to_owned(), options: options.clone(), most: (options.budgets.open_files / threads).max(1), open: HashMap::new(), uses: 0, empty: None };
+        let shard = || Shard {
+            users: users.to_owned(),
+            options: options.clone(),
+            most: (options.budgets.open_files / threads).max(1),
+            open: HashMap::new(),
+            uses: 0,
+            empty: None,
+            due: HashMap::new(),
+        };
         let (jobs, threads) = (0..threads)
             .map(|_| {
                 let (jobs, next) = mpsc::channel();
@@ -53,6 +62,23 @@ impl Shards {
         let (reply, account) = (Reply::new(move |answer| _ = done.send(answer)), account.to_owned());
         self.of(&account.clone(), move |shard| reply.with(shard.passing(&account, now, work)));
         answer.recv().unwrap_or(Err(Error::Closed))
+    }
+
+    /// The records of this kind that are to be looked at by then, each with its account, of all accounts whose
+    /// file was read before.
+    pub fn due(&self, kind: &str, until: Time) -> Result<Vec<(String, Due)>> {
+        let answers = self.jobs.iter().map(|jobs| {
+            let (done, answer) = mpsc::channel();
+            let kind = kind.to_owned();
+            let _ = jobs.send(Job::Do(Box::new(move |shard| _ = done.send(shard.due(&kind, until)))));
+            answer
+        });
+        let answers: Vec<_> = answers.collect();
+        let mut found = Vec::new();
+        for answer in answers {
+            found.extend(answer.recv().map_err(|_| Error::Closed)?);
+        }
+        Ok(found)
     }
 
     /// Lets the threads end once they did all they were given.
@@ -104,6 +130,8 @@ pub struct Shard {
     uses: u64,
     /// What accounts without a file are read from.
     empty: Option<File>,
+    /// The records that are to be looked at, of each account that has some, as of the last look at its file.
+    due: HashMap<String, Vec<Due>>,
 }
 
 impl Shard {
@@ -125,6 +153,7 @@ impl Shard {
             self.forget(&id)?;
             return said(());
         }
+        let records = matches!(question, Question::Records(_));
         let options = self.options.clone();
         let nowhere;
         let file = if stands && (question.writes() || self.has(&id)) {
@@ -135,7 +164,26 @@ impl Shard {
         } else {
             self.empty()?
         };
-        Account { id: &id, file, now, options: &options }.answer(question, contents)
+        let account = Account { id: &id, file, now, options: &options };
+        let answer = account.answer(question, contents)?;
+        if records {
+            let due = if stands { account.due()? } else { Vec::new() };
+            self.keep_due(id, due);
+        }
+        Ok(answer)
+    }
+
+    fn keep_due(&mut self, id: String, due: Vec<Due>) {
+        if due.is_empty() {
+            self.due.remove(&id);
+        } else {
+            self.due.insert(id, due);
+        }
+    }
+
+    fn due(&self, kind: &str, until: Time) -> Vec<(String, Due)> {
+        let of = |(id, due): (&String, &Vec<Due>)| due.iter().filter(|due| due.kind == kind && due.at <= until).map(|due| (id.clone(), due.clone())).collect::<Vec<_>>();
+        self.due.iter().flat_map(of).collect()
     }
 
     fn passing<T>(&mut self, id: &str, now: Time, work: impl FnOnce(&Account<'_>) -> Result<T>) -> Result<Option<T>> {
@@ -152,7 +200,10 @@ impl Shard {
                 Err(error) => return Err(error),
             },
         };
-        work(&Account { id, file, now, options: &self.options }).map(Some)
+        let account = Account { id, file, now, options: &self.options };
+        let (done, due) = (work(&account)?, account.due()?);
+        self.keep_due(id.to_owned(), due);
+        Ok(Some(done))
     }
 
     /// An account's file, opened or made when it is not open.
@@ -188,6 +239,7 @@ impl Shard {
     /// Closes an account's file and deletes it with what SQLite keeps beside it.
     fn forget(&mut self, id: &str) -> Result<()> {
         self.open.remove(id);
+        self.due.remove(id);
         for beside in ["", "-wal", "-shm", "-journal"] {
             let path = self.path(id).with_file_name(format!("{FILE}{beside}"));
             match fs::remove_file(path) {

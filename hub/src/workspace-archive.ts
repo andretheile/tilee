@@ -38,14 +38,21 @@ import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { handleOf, idOf, isAccountId, NOBODY } from './account-ids.ts';
 import { MESSAGES_KEPT, type AccountFiles } from './account-files.ts';
+import { AccountRecords, type Kind, type Records } from './account-records.ts';
 import { ChatStore } from './chat-store.ts';
 import { ANSWER_MAX, ANSWER_TILES_MAX, NEXT_STEPS_MAX, nextStepProblem, SUGGESTION_MAX } from './chat.ts';
-import { cleanTileChatTitle, removedTopicName } from './tile-chats.ts';
-import { ModelSettings } from './models.ts';
+import { newTileChat, removedTopicName, TILE_CHAT } from './tile-chats.ts';
+import { AGENT_ACCESS } from './agent-access.ts';
+import { chooseAgent, chosenAgent } from './agents.ts';
+import { FIT_RULE, newFitRule } from './fits.ts';
+import { checkInternet, checkSetting, INTERNET, RUN_SETTINGS, setRunSettings } from './models.ts';
 import { EMBED_HOST_PATTERN, EMBED_HOSTS_MAX, PAGE_ABOUT_MAX } from './pages.ts';
 import { routineSchemas } from './routines-api.ts';
-import { normalizeSchedule, ROUTINES_MAX } from './routines.ts';
-import { WISHES_MAX, wishText } from './notes-api.ts';
+import { ASKED_RUN, normalizeSchedule, ROUTINE, ROUTINES_MAX, type RoutineRecord } from './routines.ts';
+import { WISH, WISHES_MAX, wishText } from './notes-api.ts';
+import { secretNames } from './secret-reports.ts';
+import { PROJECT, PROJECT_REQUEST } from './projects.ts';
+import { PROJECT_SETTINGS, setValues } from './project-settings.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import { LIST_MAX_MEMBERS, LIST_NAME_MAX, LISTS_PER_USER, PERSONS_PER_TILE, PUBLIC_TOKEN_PATTERN, SHARE_LOG_MAX } from './sharing.ts';
 import {
@@ -55,6 +62,7 @@ import {
   CHAT_NOTICES,
   GIVEN_FILE_ID_PATTERN,
   CONVERSATIONS,
+  EVENT_NOTE_MAX,
   FIT_RULES_MAX,
   TILE_CHAT_TITLE_MAX,
   TILE_CHATS_MAX,
@@ -66,6 +74,10 @@ import {
   isLanguage,
   isLibraryId,
   LIBRARY_LIMITS,
+  RECENT_RUNS_KEPT,
+  ROUTINE_ASKERS,
+  ROUTINE_SKIPS,
+  RUN_KINDS,
   saidOf,
   STAY_SIGNED_IN,
   SUGGESTION_TEXT_MAX,
@@ -74,7 +86,6 @@ import {
   WISH_MAX,
   type AgentChosenBy,
   type ChatMessage,
-  type RoutineSchedule,
   type Said,
 } from './shared/types.ts';
 import { MAX_DATA_BYTES } from './http.ts';
@@ -86,8 +97,6 @@ const HUB_ARCHIVE_VERSION = 2;
 
 /** The Now zone's entries, at most (the hub writes far less). */
 const NOW_ZONE_MAX_BYTES = 1024 * 1024;
-/** A stored JSON column the product writes itself and bounds by its shape (a routine's last run, its recent runs). */
-const JSON_COLUMN_MAX = 64 * 1024;
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
 
 function isValidTimeZone(tz: string): boolean {
@@ -105,6 +114,7 @@ const widgetName = z.string().regex(WIDGET_NAME_PATTERN, 'not a widget name');
 const handle = z.string().regex(HANDLE_PATTERN, 'not a handle');
 /** Somebody the account's shares name: the lasting number, which is who it is, and the handle they had. */
 const person = { id: z.string().refine(isAccountId, 'not the number of an account'), handle };
+const runSetting = z.strictObject({ model: z.string().max(200).nullable(), effort: z.string().max(200).nullable() });
 const bytesAtMost = (max: number) => z.string().refine((s) => Buffer.byteLength(s, 'utf8') <= max, `longer than ${max} bytes`);
 const jsonText = (max: number) =>
   bytesAtMost(max).refine((s) => {
@@ -115,19 +125,6 @@ const jsonText = (max: number) =>
       return false;
     }
   }, 'not JSON');
-/** A JSON column that must be what `schema` accepts; the parsed value comes out. */
-const jsonOf = <T extends z.ZodType>(schema: T, max: number) =>
-  bytesAtMost(max)
-    .transform((s, ctx) => {
-      try {
-        return JSON.parse(s) as unknown;
-      } catch {
-        ctx.addIssue({ code: 'custom', message: 'not JSON' });
-        return z.NEVER;
-      }
-    })
-    .pipe(schema);
-
 const widgetDataSchema = z.strictObject({
   widget: widgetName,
   json: jsonText(MAX_DATA_BYTES),
@@ -136,31 +133,61 @@ const widgetDataSchema = z.strictObject({
   goneSince: iso.nullable(),
 });
 
+const said = z.unknown().transform((value, issue): Said => {
+  const checked = saidOf(value);
+  if (checked) return checked;
+  issue.addIssue({ code: 'custom', message: 'not the code of a text' });
+  return z.NEVER;
+});
+
+const chatText = z.string().refine((s) => codePoints(s) <= ANSWER_MAX, `longer than ${ANSWER_MAX} characters`);
+const internetLevel = z.enum(INTERNET_LEVELS);
+const runId = z.string().max(64);
+
 const routineSchema = z.strictObject({
   id: z.string().min(1).max(64),
   title: routineSchemas.title,
   prompt: routineSchemas.prompt,
-  schedule: jsonOf(routineSchemas.schedule, 1024),
+  schedule: routineSchemas.schedule,
   enabled: z.boolean(),
   quiet: z.boolean(),
   nextRun: iso.nullable(),
-  lastRun: jsonText(JSON_COLUMN_MAX).nullable(),
+  lastRun: z
+    .strictObject({
+      at: iso,
+      ok: z.boolean().nullable(),
+      run: runId.nullable(),
+      skipped: z.enum(ROUTINE_SKIPS).optional(),
+      message: chatText.optional(),
+      messageSaid: said.optional(),
+      internet: z.strictObject({ asked: internetLevel, given: internetLevel.nullable() }).optional(),
+    })
+    .nullable(),
   createdAt: iso,
   widget: widgetName.nullable(),
-  writes: jsonOf(routineSchemas.widgetNames, 8192),
-  wantsWrites: jsonOf(routineSchemas.widgetNames, 8192),
+  writes: routineSchemas.widgetNames,
+  wantsWrites: routineSchemas.widgetNames,
   orphaned: z.boolean(),
   approved: z.boolean(),
-  allowed: jsonText(JSON_COLUMN_MAX).nullable(),
-  internet: z.enum(INTERNET_LEVELS).nullable(),
+  allowed: z
+    .strictObject({
+      title: routineSchemas.title,
+      prompt: routineSchemas.prompt,
+      schedule: routineSchemas.schedule,
+      quiet: z.boolean(),
+      widget: widgetName.nullable(),
+      internet: internetLevel.nullable(),
+    })
+    .nullable(),
+  internet: internetLevel.nullable(),
   onEvent: z.boolean(),
   wantsOnEvent: z.boolean(),
   maxEventRuns: routineSchemas.maxEventRuns,
-  recentRuns: jsonOf(z.array(z.unknown()).max(100), JSON_COLUMN_MAX),
-  tell: jsonOf(routineSchemas.channels, 1024),
-  wantsTell: jsonOf(routineSchemas.channels, 1024),
-  // Only the one that goes through the notes has it: without it, that routine's runs could change them.
-  tidies: z.literal(true).optional(),
+  recentRuns: z.array(z.strictObject({ at: iso, run: runId, by: z.enum(ROUTINE_ASKERS), ok: z.boolean().nullable(), note: z.string().max(EVENT_NOTE_MAX * 2).nullable() })).max(RECENT_RUNS_KEPT),
+  tell: routineSchemas.channels,
+  wantsTell: routineSchemas.channels,
+  // The one that goes through the notes: without this, that routine's runs could change them.
+  tidies: z.boolean(),
 });
 
 // A rule the account watches (fits.ts), held to the form the API takes; `tiles` names each tile it reads, once.
@@ -187,12 +214,6 @@ const fitRuleSchema = z
 
 const conversationSchema = z.string().refine(isConversation, 'not a conversation');
 
-const said = z.unknown().transform((value, issue): Said => {
-  const checked = saidOf(value);
-  if (checked) return checked;
-  issue.addIssue({ code: 'custom', message: 'not the code of a text' });
-  return z.NEVER;
-});
 const tileNames = z.array(widgetName).max(ANSWER_TILES_MAX);
 
 // A message as the page gets it. Its text is any text the chat took: an escape code pasted from a
@@ -201,7 +222,7 @@ const tileNames = z.array(widgetName).max(ANSWER_TILES_MAX);
 const chatMessageSchema = z.strictObject({
   conversation: conversationSchema,
   role: z.enum(['user', 'agent', 'notice']),
-  text: z.string().refine((s) => codePoints(s) <= ANSWER_MAX, `longer than ${ANSWER_MAX} characters`),
+  text: chatText,
   at: iso,
   notice: z.enum(CHAT_NOTICES).optional(),
   channel: z.enum(CHANNEL_NAMES).optional(),
@@ -285,7 +306,7 @@ const hubArchiveSchema = z.strictObject({
       .array(z.strictObject({ set: widgetName.nullable(), text: z.string().refine((s) => codePoints(s) <= WISH_MAX && wishText(s) === s && s !== '', 'not words on how an assistant should be'), at: iso }))
       .max(WISHES_MAX),
   }),
-  secrets: z.strictObject({ names: z.array(z.strictObject({ name: z.string().regex(/^[A-Z][A-Z0-9_]{1,63}$/), updatedAt: iso })).max(50) }),
+  secrets: z.strictObject({ names: z.array(z.strictObject({ name: z.string().regex(/^[A-Z][A-Z0-9_]{1,63}$/), updatedAt: z.iso.datetime({ offset: true }) })).max(50) }),
   shares: z.strictObject({
     lists: z.array(listSchema).max(LISTS_PER_USER),
     audienceLists: z.array(z.strictObject({ widget: widgetName, listId: z.string().min(1).max(64), access: accessLevel })).max(10_000),
@@ -308,20 +329,19 @@ const hubArchiveSchema = z.strictObject({
     .nullable(),
   embedHosts: z.array(z.strictObject({ host: z.string().regex(EMBED_HOST_PATTERN, 'not a host'), addedAt: iso })).max(EMBED_HOSTS_MAX),
   agents: z.strictObject({
-    state: z
-      .strictObject({
-        active: z.enum(AGENT_NAMES).nullable(),
-        models: jsonText(32 * 1024).nullable(),
-        internet: jsonText(32 * 1024).nullable(),
-        chosenBy: z.enum(AGENT_CHOSEN_BY).nullable(),
-      })
-      .refine((s) => s.active === null || s.chosenBy !== null, 'names the agent that answers the chat (active) without how it was chosen (chosenBy)')
+    chosen: z.strictObject({ agent: z.enum(AGENT_NAMES), by: z.enum(AGENT_CHOSEN_BY) }).nullable(),
+    settings: z
+      .array(z.strictObject({ agent: z.enum(AGENT_NAMES), settings: z.strictObject({ builder: runSetting, assistant: runSetting, routine: runSetting }) }))
+      .max(AGENT_NAMES.length),
+    internet: z
+      .strictObject({ assistant: z.enum(INTERNET_LEVELS), routine: z.enum(INTERNET_LEVELS), sites: z.array(z.string()) })
+      .refine((internet) => checkInternet(internet).ok, 'not levels of internet and sites')
       .nullable(),
     access: z
       .array(
         z.strictObject({
           agent: z.enum(AGENT_NAMES),
-          stay: z.enum(STAY_SIGNED_IN.map(String) as [string, ...string[]]),
+          stay: z.literal([...STAY_SIGNED_IN]),
           paused: z.boolean(),
           pausedUntil: iso.nullable(),
           signedInUntil: iso.nullable(),
@@ -418,6 +438,7 @@ export function validateAccountArchive(raw: unknown): HubAccountArchive {
     if (tile !== null && !tileChats.has(tile)) throw new Error(`hub.json: the chat names the tile chat of "${tile}", which is not in it`);
   }
   unique(a.agents.access, (r) => r.agent, 'the access of the agent');
+  unique(a.agents.settings, (r) => r.agent, 'the settings of the agent');
   unique(a.embedHosts, (r) => r.host, 'the embed host');
   const tokens = [...a.shares.publicLinks, ...a.pushAddresses].map((r) => r.token);
   if (!a.withTokens && tokens.some((t) => t !== null)) throw new Error('hub.json says it holds no tokens, and holds some');
@@ -451,38 +472,13 @@ export async function exportAccountArchive(
     chat.messages(account, null, MESSAGES_KEPT),
     options.withLogins ? chat.sessions(account) : [],
   ]);
-  const routines = db
-    .prepare(
-      `SELECT id, title, prompt, schedule, enabled, quiet, next_run, last_run, created_at, widget, writes, wants_writes, orphaned,
-              approved, allowed, internet, on_event, wants_on_event, max_event_runs, recent_runs, tell, wants_tell, tidies
-         FROM routines WHERE user_id = ? ORDER BY rowid`,
-    )
-    .all(account) as Record<string, string | number | null>[];
-  const wishes = db.prepare('SELECT notes_set, text, updated_at FROM assistant_wishes WHERE user_id = ? ORDER BY notes_set').all(account) as { notes_set: string; text: string; updated_at: string }[];
-  const rules = db.prepare('SELECT rule, tiles, enabled, created_at FROM fit_rules WHERE user_id = ? AND watched = 1 ORDER BY rowid').all(account) as { rule: string; tiles: string; enabled: number; created_at: string }[];
-  const tileChats = db.prepare('SELECT widget, title, created_at FROM tile_chats WHERE user_id = ? ORDER BY created_at, rowid').all(account) as {
-    widget: string;
-    title: string;
-    created_at: string;
-  }[];
+  const own = await new AccountRecords(files).of(account);
+  const tileChats = own.all(TILE_CHAT);
   // Only what belongs to a conversation the account has (a tile chat's goes with it when it is removed).
   const openConversation = (conversation: string) => {
     const tile = tileOfConversation(conversation);
     return tile === null || tileChats.some((t) => t.widget === tile);
   };
-  const secretRow = db.prepare('SELECT names FROM secret_reports WHERE user_id = ?').get(account) as { names: string } | undefined;
-  let secretNames: { name: string; updatedAt: string }[] = [];
-  try {
-    const parsed = secretRow ? (JSON.parse(secretRow.names) as unknown) : [];
-    if (Array.isArray(parsed)) {
-      secretNames = parsed
-        .filter((e): e is { name: string; updatedAt: string } => typeof e?.name === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(e.name) && typeof e?.updatedAt === 'string' && ISO_TIME.test(e.updatedAt))
-        .map((e) => ({ name: e.name, updatedAt: e.updatedAt }))
-        .slice(0, 50);
-    }
-  } catch {
-    secretNames = [];
-  }
   const lists = (db.prepare('SELECT id, name, created_at FROM lists WHERE owner_id = ? ORDER BY created_at, id').all(account) as { id: string; name: string; created_at: string }[]).map((l) => ({
     id: l.id,
     name: l.name,
@@ -499,12 +495,6 @@ export async function exportAccountArchive(
   const page = db.prepare('SELECT enabled, about, indexing, background, listed, updated_at FROM pages WHERE user_id = ?').get(account) as
     | { enabled: number; about: string; indexing: number; background: number; listed: number; updated_at: string }
     | undefined;
-  const agentState = db.prepare('SELECT active, models, internet, chosen_by FROM agent_state WHERE user_id = ?').get(account) as
-    | { active: string | null; models: string | null; internet: string | null; chosen_by: string | null }
-    | undefined;
-  const access = rows<{ agent: string; stay: string; paused: number; paused_until: string | null; signed_in_until: string | null; counting: number }>(
-    'SELECT agent, stay, paused, paused_until, signed_in_until, counting FROM agent_access WHERE user_id = ? ORDER BY agent',
-  );
   const token = (t: string) => (options.withTokens ? t : null);
 
   const archive: HubAccountArchiveInput = {
@@ -522,39 +512,15 @@ export async function exportAccountArchive(
     },
     widgetData: widgets.widgets,
     nowZone: widgets.nowZone,
-    routines: routines.map((r) => ({
-      id: String(r.id),
-      title: String(r.title),
-      prompt: String(r.prompt),
-      schedule: String(r.schedule),
-      enabled: r.enabled === 1,
-      quiet: r.quiet === 1,
-      nextRun: r.next_run as string | null,
-      lastRun: r.last_run as string | null,
-      createdAt: String(r.created_at),
-      widget: r.widget as string | null,
-      writes: String(r.writes),
-      wantsWrites: String(r.wants_writes),
-      orphaned: r.orphaned === 1,
-      approved: r.approved === 1,
-      allowed: r.allowed as string | null,
-      internet: isInternetLevel(r.internet) ? r.internet : null,
-      onEvent: r.on_event === 1,
-      wantsOnEvent: r.wants_on_event === 1,
-      maxEventRuns: Number(r.max_event_runs),
-      recentRuns: String(r.recent_runs ?? '[]'),
-      tell: String(r.tell ?? '[]'),
-      wantsTell: String(r.wants_tell ?? '[]'),
-      ...(r.tidies === 1 ? { tidies: true as const } : {}),
-    })),
-    rules: rules.map((r) => ({ rule: JSON.parse(r.rule) as unknown, tiles: JSON.parse(r.tiles) as { tile: string; title: string; owner?: string; version: number }[], enabled: r.enabled === 1, createdAt: r.created_at })),
+    routines: own.all(ROUTINE).map(({ proposedRun: _proposedRun, waitingSince: _waitingSince, arranges: _arranges, ...routine }) => routine),
+    rules: own.all(FIT_RULE).flatMap(({ rule, tiles, watched, on, createdAt }) => (watched ? [{ rule, tiles, enabled: on, createdAt }] : [])),
     chat: {
       messages: messages.filter((m) => openConversation(m.conversation)).map(({ id: _id, run: _run, contents: _contents, proposed: _proposed, ...message }) => message),
       sessions: sessions.filter((s) => openConversation(s.conversation)),
-      tileChats: tileChats.map((t) => ({ widget: t.widget, title: t.title, createdAt: t.created_at })),
-      wishes: wishes.map((w) => ({ set: w.notes_set || null, text: w.text, at: w.updated_at })),
+      tileChats: tileChats.map(({ widget, title, createdAt }) => ({ widget, title, createdAt })),
+      wishes: [...own.all(WISH)],
     },
-    secrets: { names: secretNames },
+    secrets: { names: secretNames(own) ?? [] },
     shares: {
       lists,
       audienceLists: rows<{ widget: string; list_id: string; access: string }>('SELECT widget, list_id, access FROM audience_lists WHERE owner_id = ? ORDER BY widget, list_id').map((r) => ({
@@ -589,23 +555,11 @@ export async function exportAccountArchive(
       : null,
     embedHosts: rows<{ host: string; added_at: string }>('SELECT host, added_at FROM embed_hosts WHERE user_id = ? ORDER BY added_at, host').map((r) => ({ host: r.host, addedAt: r.added_at })),
     agents: {
-      state: agentState
-        ? {
-            active: isAgentName(agentState.active) ? agentState.active : null,
-            models: agentState.models,
-            internet: agentState.internet,
-            chosenBy: (AGENT_CHOSEN_BY as readonly string[]).includes(agentState.chosen_by ?? '') ? (agentState.chosen_by as AgentChosenBy) : null,
-          }
-        : null,
-      access: access.filter((a) => isAgentName(a.agent)).map((a) => ({
-        agent: a.agent as never,
-        stay: (STAY_SIGNED_IN.map(String) as string[]).includes(a.stay) ? a.stay : 'always',
-        paused: a.paused === 1,
-        pausedUntil: a.paused_until,
-        // A sign-in's end travels with its login and never without it.
-        signedInUntil: options.withLogins ? a.signed_in_until : null,
-        counting: options.withLogins && a.counting === 1,
-      })),
+      chosen: chosenAgent(own),
+      settings: own.all(RUN_SETTINGS).slice(),
+      internet: own.get(INTERNET, '') ?? null,
+      // A sign-in's end travels with its login and never without it.
+      access: own.all(AGENT_ACCESS).map((access) => (options.withLogins ? access : { ...access, signedInUntil: null, counting: false })),
     },
     pushAddresses: rows<{ widget: string; token: string; created_at: string }>('SELECT widget, token, created_at FROM push_addresses WHERE owner_id = ? ORDER BY widget').map((r) => ({
       widget: r.widget,
@@ -666,7 +620,7 @@ export async function archiveTarget(db: DatabaseSync, files: AccountFiles, dataD
     kind: row ? (row.kind === 'page' ? 'page' : 'person') : null,
     workspaceMode: mode,
     handover: row !== undefined && HANDOVER_WAITS.test(row.board_handover ?? ''),
-    kept: row ? keptOnServer(db, account) : { givenFiles: 0, tilePeople: 0, projects: 0, projectSettings: 0 },
+    kept: row ? keptOnServer(db, await new AccountRecords(files).of(account)) : { givenFiles: 0, tilePeople: 0, projects: 0, projectSettings: 0 },
     hubContent: row !== undefined && (await accountHasHubContent(db, files, account)),
     server: serverId(dataDir),
     dataLimitBytes: files.limitBytes,
@@ -686,13 +640,13 @@ export async function archiveTarget(db: DatabaseSync, files: AccountFiles, dataD
  * for the projects' settings (projectSettings) stay with their projects in the same way: a restore here
  * keeps them, a move removes them with their projects.
  */
-export function keptOnServer(db: DatabaseSync, account: string): { givenFiles: number; tilePeople: number; projects: number; projectSettings: number } {
-  const count = (sql: string) => (db.prepare(sql).get(account) as { n: number }).n;
+export function keptOnServer(db: DatabaseSync, own: Records): { givenFiles: number; tilePeople: number; projects: number; projectSettings: number } {
+  const count = (sql: string) => (db.prepare(sql).get(own.account) as { n: number }).n;
   return {
     givenFiles: count('SELECT COUNT(*) AS n FROM given_files WHERE user_id = ? AND expired = 0'),
     tilePeople: count('SELECT COUNT(*) AS n FROM people_switches WHERE owner_id = ?'),
-    projects: count('SELECT COUNT(*) AS n FROM workspace_projects WHERE user_id = ?'),
-    projectSettings: count('SELECT COUNT(*) AS n FROM project_settings WHERE user_id = ? AND value IS NOT NULL'),
+    projects: own.all(PROJECT).length,
+    projectSettings: setValues(own),
   };
 }
 
@@ -700,16 +654,13 @@ export function keptOnServer(db: DatabaseSync, account: string): { givenFiles: n
 async function accountHasHubContent(db: DatabaseSync, files: AccountFiles, account: string): Promise<boolean> {
   if (await new DataStore(files).hasUserData(account)) return true;
   if ((await new ChatStore(files).count(account)) > 0) return true;
+  const own = await new AccountRecords(files).of(account);
+  if ([ROUTINE, FIT_RULE, TILE_CHAT, WISH, PROJECT].some((kind) => own.all(kind as Kind<unknown>).length > 0)) return true;
   const tables: [string, string][] = [
     // What a move with --replace removes (keptOnServer): given files and a tile's people and origins.
     ['given_files', 'user_id'],
     ['people_switches', 'owner_id'],
     ['widget_origins', 'owner_id'],
-    ['workspace_projects', 'user_id'],
-    ['routines', 'user_id'],
-    ['fit_rules', 'user_id'],
-    ['tile_chats', 'user_id'],
-    ['assistant_wishes', 'user_id'],
     ['lists', 'owner_id'],
     ['audience_lists', 'owner_id'],
     ['person_shares', 'owner_id'],
@@ -878,7 +829,7 @@ function signedBy(dataDir: string, archive: HubAccountArchive, e: ArchiveEvidenc
   return e.mac !== null && archiveMacValid(dataDir, e.manifest, e.mac);
 }
 
-const unique = (names: readonly string[]): string[] => [...new Set(names)];
+const unique = <T>(items: readonly T[]): T[] => [...new Set(items)];
 
 /**
  * In a restore, whether somebody the archive names is here: `same` for the account of that number;
@@ -931,7 +882,7 @@ function moveLeftOut(a: HubAccountArchive): Item[] {
     if (r.approved || r.onEvent || r.writes.length > 0 || r.tell.length > 0 || r.internet !== null) out.push({ widget: r.widget ?? '', text: `the routine "${r.title}" comes back as a proposal: allow it again` });
   }
   for (const { rule } of a.rules) if (readsOthers(rule)) out.push({ widget: '', text: `the rule "${rule.say}" is left out: it reads a tile somebody shared` });
-  if (a.agents.state?.internet) out.push({ widget: '', text: 'the internet levels of the agents come back to their defaults' });
+  if (a.agents.internet) out.push({ widget: '', text: 'the internet levels of the agents come back to their defaults' });
   return out;
 }
 
@@ -1006,6 +957,12 @@ async function wholeOrNothing<T>(db: DatabaseSync, fn: () => Promise<T>): Promis
   }
 }
 
+/** Puts `records` in the place of all of their kind that the account has. */
+function replaceAll<T>(own: Records, kind: Kind<T>, records: readonly T[]): void {
+  for (const record of own.all(kind)) own.delete(kind, kind.id(record));
+  for (const record of records) own.put(kind, record);
+}
+
 interface ImportAccountResult {
   plan: ImportPlan;
   /** Widgets whose data the imported workspace's runner wrote meanwhile, kept over the archive's. */
@@ -1032,6 +989,7 @@ export async function importAccountArchive(
   const withLogins = a.withLogins && plan.encrypted;
   const now = new Date((options.now ?? Date.now)()).toISOString();
   let givenGone: string[] = [];
+  const own = await new AccountRecords(files).of(account);
 
   const keptNewer = await wholeOrNothing(db, async () => {
     // What stays on this server with the account and is in no archive (keptOnServer): a restore finds
@@ -1044,9 +1002,6 @@ export async function importAccountArchive(
       givenGone = (db.prepare('SELECT id FROM given_files WHERE user_id = ? AND created_at < ?').all(account, since) as { id: string }[]).map((r) => r.id);
       db.prepare('DELETE FROM given_files WHERE user_id = ? AND created_at < ?').run(account, since);
       for (const table of ['people_marks', 'people_answers', 'people_switches', 'widget_origins']) db.prepare(`DELETE FROM ${table} WHERE owner_id = ?`).run(account);
-      // The projects the person agreed to for the replaced workspace, and what waited for an answer;
-      // their settings' values and proposals go with them (the tables refer to the record).
-      for (const table of ['workspace_projects', 'project_requests']) db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(account);
     }
     db.prepare('UPDATE users SET timezone = ?, language = ? WHERE id = ?').run(a.account.timezone, a.account.language, account);
     // The tile chats it replaces: what waits to go out for them goes, and their Telegram topics are
@@ -1056,17 +1011,12 @@ export async function importAccountArchive(
     if (link) {
       const markRemoved = db.prepare('INSERT INTO telegram_topic_ends (user_id, chat_id, thread_id, name, queued_at, due_at) VALUES (?, ?, ?, ?, ?, ?)');
       const now = Date.now();
-      for (const t of db.prepare('SELECT title, telegram_thread_id FROM tile_chats WHERE user_id = ? AND telegram_thread_id IS NOT NULL').all(account) as { title: string; telegram_thread_id: number }[]) {
-        markRemoved.run(account, link.chat_id, t.telegram_thread_id, removedTopicName(t.title, a.account.language), now, now);
+      for (const { title, threadId } of own.all(TILE_CHAT)) {
+        if (threadId !== null) markRemoved.run(account, link.chat_id, threadId, removedTopicName(title, a.account.language), now, now);
       }
     }
     db.prepare('DELETE FROM telegram_outbox WHERE user_id = ? AND (tile IS NOT NULL OR follows IN (SELECT id FROM telegram_outbox WHERE user_id = ? AND tile IS NOT NULL))').run(account, account);
     for (const [table, column] of [
-      ['routine_events', 'user_id'],
-      ['routines', 'user_id'],
-      ['fit_rules', 'user_id'],
-      ['tile_chats', 'user_id'],
-      ['assistant_wishes', 'user_id'],
       ['audience_lists', 'owner_id'],
       ['person_shares', 'owner_id'],
       ['lists', 'owner_id'],
@@ -1092,40 +1042,36 @@ export async function importAccountArchive(
     // Routines: fresh ids; held to the API's schemas. Anything but a restore brings each
     // back as a proposal that waits for the person: what it was allowed becomes what it asks for.
     const routineIds = new Map<string, string>();
-    const insertRoutine = db.prepare(
-      `INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, next_run, last_run, created_at, widget, writes, wants_writes, orphaned,
-         approved, proposed_run, allowed, internet, on_event, wants_on_event, max_event_runs, recent_runs, waiting_since, tell, wants_tell, tidies)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
-    );
     const tidying = a.routines.find((r) => r.tidies && r.widget === null);
-    for (const r of a.routines) {
+    const routines = a.routines.map((r): RoutineRecord => {
       const id = newId('r_', 9);
       routineIds.set(r.id, id);
-      const schedule = JSON.stringify(normalizeSchedule(r.schedule as RoutineSchedule));
-      const writes = unique(r.writes);
-      const tell = unique(r.tell);
-      if (restore) {
-        insertRoutine.run(id, account, r.title, r.prompt, schedule, Number(r.enabled), Number(r.quiet), r.nextRun, r.lastRun, r.createdAt, r.widget,
-          JSON.stringify(writes), JSON.stringify(unique(r.wantsWrites).filter((w) => !writes.includes(w))), Number(r.orphaned), Number(r.approved),
-          r.allowed, r.internet, Number(r.onEvent && r.widget !== null), Number(r.wantsOnEvent && !r.onEvent && r.widget !== null), r.maxEventRuns,
-          JSON.stringify(r.recentRuns), JSON.stringify(tell), JSON.stringify(unique(r.wantsTell).filter((c) => !tell.includes(c))), Number(r === tidying));
-      } else {
-        insertRoutine.run(id, account, r.title, r.prompt, schedule, Number(r.enabled), Number(r.quiet), r.nextRun, r.lastRun, r.createdAt, r.widget,
-          '[]', JSON.stringify(unique([...r.writes, ...r.wantsWrites])), Number(r.orphaned), 0,
-          null, null, 0, Number((r.onEvent || r.wantsOnEvent) && r.widget !== null), r.maxEventRuns,
-          JSON.stringify(r.recentRuns), '[]', JSON.stringify(unique([...r.tell, ...r.wantsTell])), Number(r === tidying));
+      const given = { ...r, id, schedule: normalizeSchedule(r.schedule), proposedRun: null, waitingSince: null, arranges: false, tidies: r === tidying };
+      if (!restore) {
+        return {
+          ...given,
+          approved: false,
+          allowed: null,
+          internet: null,
+          writes: [],
+          wantsWrites: unique([...r.writes, ...r.wantsWrites]),
+          onEvent: false,
+          wantsOnEvent: (r.onEvent || r.wantsOnEvent) && r.widget !== null,
+          tell: [],
+          wantsTell: unique([...r.tell, ...r.wantsTell]),
+        };
       }
-    }
+      return {
+        ...given,
+        writes: unique(r.writes),
+        wantsWrites: unique(r.wantsWrites).filter((w) => !r.writes.includes(w)),
+        onEvent: r.onEvent && r.widget !== null,
+        wantsOnEvent: r.wantsOnEvent && !r.onEvent && r.widget !== null,
+        tell: unique(r.tell),
+        wantsTell: unique(r.wantsTell).filter((c) => !r.tell.includes(c)),
+      };
+    });
 
-    // The rules it watched: fresh ids, and nothing of what was found; the hub checks them as it learns of them.
-    const insertRule = db.prepare('INSERT INTO fit_rules (id, user_id, rule, tiles, watched, enabled, created_at) VALUES (?, ?, ?, ?, 1, ?, ?)');
-    for (const r of a.rules) if (restore || !readsOthers(r.rule)) insertRule.run(newId('f_', 9), account, JSON.stringify(r.rule), JSON.stringify(r.tiles), Number(r.enabled), r.createdAt);
-
-    // The tile chats: fresh ids, and no Telegram topic (that belongs to the pairing, which stays where it was).
-    const insertTileChat = db.prepare('INSERT INTO tile_chats (user_id, widget, id, title, created_at, telegram_thread_id, topic_after) VALUES (?, ?, ?, ?, ?, NULL, 0)');
-    for (const t of a.chat.tileChats) insertTileChat.run(account, t.widget, newId('tc_', 9), cleanTileChatTitle(t.title, t.widget), t.createdAt);
-    const insertWish = db.prepare('INSERT INTO assistant_wishes (user_id, notes_set, text, updated_at) VALUES (?, ?, ?, ?)');
-    for (const w of a.chat.wishes) insertWish.run(account, w.set ?? '', w.text, w.at);
     // Lists: fresh ids; members only in a restore, and only accounts that are still the people who
     // were added (personHere).
     const listIds = new Map<string, string>();
@@ -1183,32 +1129,31 @@ export async function importAccountArchive(
     }
     if (restore) for (const h of a.embedHosts) db.prepare('INSERT OR IGNORE INTO embed_hosts (user_id, host, added_at) VALUES (?, ?, ?)').run(account, h.host, h.addedAt);
 
-    // The agents' settings: the runner's own report (which may have come already) is kept; models and
-    // levels go through the hub's own reader. The levels only in a restore.
-    if (a.agents.state) {
-      db.prepare(
-        `INSERT INTO agent_state (user_id, active, models, internet, chosen_by) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT (user_id) DO UPDATE SET active = excluded.active, models = excluded.models, internet = excluded.internet, chosen_by = excluded.chosen_by`,
-      ).run(account, a.agents.state.active, a.agents.state.models, restore ? a.agents.state.internet : null, a.agents.state.chosenBy);
-      const settings = new ModelSettings(db);
-      db.prepare('UPDATE agent_state SET models = ?, internet = ? WHERE user_id = ?').run(
-        JSON.stringify(settings.all(account)),
-        restore && a.agents.state.internet ? JSON.stringify(settings.internet(account)) : null,
-        account,
-      );
+    // What is in the account's own file last: its routines, rules, tile chats and wishes, what its tiles hold, within
+    // the data limit, then its chat. Should one fail, the transaction above is rolled back with it.
+    replaceAll(own, ROUTINE, routines);
+    replaceAll(own, ASKED_RUN, []);
+    // The rules it watched: fresh ids, and nothing of what was found; the hub checks them as it learns of them.
+    replaceAll(own, FIT_RULE, a.rules.filter(({ rule }) => restore || !readsOthers(rule)).map(({ rule, tiles, enabled, createdAt }) => newFitRule(rule, tiles, createdAt, { watched: true, on: enabled })));
+    // Fresh ids, and no Telegram topic (that belongs to the pairing, which stays where it was).
+    replaceAll(own, TILE_CHAT, a.chat.tileChats.map((t) => newTileChat(t.widget, t.title, t.createdAt)));
+    replaceAll(own, WISH, a.chat.wishes);
+    if (!restore) {
+      // The projects the person agreed to for the replaced workspace, with their settings, and what waited for an answer.
+      replaceAll(own, PROJECT, []);
+      replaceAll(own, PROJECT_SETTINGS, []);
+      replaceAll(own, PROJECT_REQUEST, []);
     }
+    // The agents' settings; the runner's own report (which may have come already) is kept. The levels of
+    // internet only in a restore.
+    if (a.agents.chosen) chooseAgent(own, a.agents.chosen.agent, a.agents.chosen.by);
+    replaceAll(own, RUN_SETTINGS, []);
+    // A model or a thinking level that this hub does not know falls to the default.
+    for (const { agent, settings } of a.agents.settings) setRunSettings(own, agent, Object.fromEntries(RUN_KINDS.filter((kind) => checkSetting(agent, kind, settings[kind]).ok).map((kind) => [kind, settings[kind]])));
+    replaceAll(own, INTERNET, restore && a.agents.internet ? [a.agents.internet] : []);
     // A sign-in's end comes along with its login, as it was; never a new period.
-    const insertAccess = db.prepare(
-      `INSERT INTO agent_access (user_id, agent, stay, signed_in_until, counting, paused, paused_until) VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (user_id, agent) DO UPDATE SET stay = excluded.stay, signed_in_until = excluded.signed_in_until, counting = excluded.counting,
-         paused = excluded.paused, paused_until = excluded.paused_until`,
-    );
-    for (const x of a.agents.access) {
-      insertAccess.run(account, x.agent, x.stay, withLogins ? x.signedInUntil : null, Number(withLogins && x.counting), Number(x.paused), x.pausedUntil);
-    }
-
-    // What is in the account's own file last: what its tiles hold, within the data limit, then its chat.
-    // Should one fail, the transaction above is rolled back with it.
+    for (const access of a.agents.access) own.put(AGENT_ACCESS, withLogins ? access : { ...access, signedInUntil: null, counting: false });
+    await own.saved();
     const { kept } = await new DataStore(files).importUserData(account, { widgets: a.widgetData, nowZone: a.nowZone }, options.keepSince ?? null);
     await new ChatStore(files).import(account, {
       // Fresh ids; a message of a routine that is in the archive names it by its new one.

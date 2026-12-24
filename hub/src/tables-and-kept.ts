@@ -22,8 +22,9 @@
 import { randomUUID } from 'node:crypto';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
-import { AssistantGrantStore, ASSISTANT_TABLE_PATTERN, type HeldReport } from './assistant-grants.ts';
-import type { Env } from './auth.ts';
+import type { Records } from './account-records.ts';
+import { allowedTables, allowTable, askForTable, ASSISTANT_TABLE_PATTERN, declineTable, hasList, keepHeld, listVersions, tableGrant, tableGrants, takeTableBack, type HeldReport } from './assistant-grants.ts';
+import { authEnded, type Env } from './auth.ts';
 import { isProtected, workspaceStatus, type HubContext, type ServerParts } from './context.ts';
 import { apiError, readBody, bodyMax, workspaceOffline } from './http.ts';
 import { RateLimiter } from './limiter.ts';
@@ -93,19 +94,19 @@ const keptRemovedSchema = z.strictObject({
   failed: z.array(z.strictObject({ ref: z.string().max(400), message: text(200) })).max(200),
 });
 
-/** The hub's state for the assistant's tables and the kept originals: the store, the questions on their way, the limits. */
+/** The hub's part in the assistant's tables and the kept originals: the lists and questions on their way, the limits. */
 export class TablesAndKeptHub {
-  readonly store: AssistantGrantStore;
   readonly answers = new RunnerAnswers();
   readonly #triggers: TriggerHub;
   readonly #publish: (user: string, event: 'assistant-grants' | 'kept') => void;
+  readonly now: () => number;
   readonly #confirmations = new Map<string, Array<() => void>>();
   readonly limits: { asks: RateLimiter; looks: RateLimiter; removals: RateLimiter; checks: RateLimiter };
 
-  constructor(opts: { store: AssistantGrantStore; triggers: TriggerHub; publish: (user: string, event: 'assistant-grants' | 'kept') => void; now?: () => number }) {
-    this.store = opts.store;
+  constructor(opts: { triggers: TriggerHub; publish: (user: string, event: 'assistant-grants' | 'kept') => void; now?: () => number }) {
     this.#triggers = opts.triggers;
     this.#publish = opts.publish;
+    this.now = opts.now ?? Date.now;
     this.limits = {
       asks: new RateLimiter(60, 3_600_000, opts.now),
       looks: new RateLimiter(60, 60_000, opts.now),
@@ -119,29 +120,34 @@ export class TablesAndKeptHub {
    * An account that never had a table allowed has nothing that could hold: a start of its database
    * holds nothing, and its runner has been sent nothing.
    */
-  connected(user: string): void {
-    if (this.store.hasList(user)) this.sendList(user);
+  connected(own: Records): void {
+    if (hasList(own)) this.#sendList(own);
   }
 
   /** The list goes to the runner: after every change, and at a connection (`connected`). */
-  sendList(user: string): boolean {
-    const { version, grants } = this.store.allowed(user);
-    return this.#triggers.push(user, { type: 'db-assistant-grants', id: randomUUID(), version, grants } satisfies DirectTrigger);
+  #sendList(own: Records): boolean {
+    const { version, grants } = allowedTables(own);
+    return this.#triggers.push(own.account, { type: 'db-assistant-grants', id: randomUUID(), version, grants } satisfies DirectTrigger);
+  }
+
+  /** Sends the list the person just changed, and waits a moment for the workspace to confirm it; whether it did. */
+  async sync(own: Records): Promise<boolean> {
+    return this.#sendList(own) && (await this.confirmed(own));
   }
 
   /** The runner's report; a change it brings (a table asked about again) goes out at once. */
-  report(user: string, version: number, results: readonly HeldReport[]): boolean {
-    const seen = (v: ReturnType<AssistantGrantStore['view']>) => JSON.stringify({ ...v, confirmedAt: null });
-    const before = seen(this.store.view(user));
-    const { taken, resend } = this.store.report(user, version, results);
+  async report(own: Records, version: number, results: readonly HeldReport[]): Promise<boolean> {
+    const seen = () => JSON.stringify({ ...tableGrants(own), confirmedAt: null });
+    const before = seen();
+    const { taken, resend } = keepHeld(own, version, results, this.now());
     if (!taken) return false;
-    if (resend) this.sendList(user);
     // A report after every script that changes nothing the page shows is not told to it.
-    if (seen(this.store.view(user)) !== before) this.#publish(user, 'assistant-grants');
-    const waiting = this.#confirmations.get(user);
-    if (waiting && this.store.versions(user).confirmed === this.store.versions(user).version) {
-      for (const done of [...waiting]) done();
-    }
+    const changed = seen() !== before;
+    await own.saved();
+    if (resend) this.#sendList(own);
+    if (changed) this.#publish(own.account, 'assistant-grants');
+    const { confirmed, version: current } = listVersions(own);
+    if (confirmed === current) for (const done of [...(this.#confirmations.get(own.account) ?? [])]) done();
     return true;
   }
 
@@ -149,9 +155,13 @@ export class TablesAndKeptHub {
    * Waits a moment for the workspace to confirm the current list; whether it did. At most a few
    * waits per account at once, each gone when its time is up.
    */
-  async confirmed(user: string, ms = CONFIRM_WAIT_MS): Promise<boolean> {
-    const v = this.store.versions(user);
-    if (v.confirmed === v.version) return true;
+  async confirmed(own: Records, ms = CONFIRM_WAIT_MS): Promise<boolean> {
+    const isConfirmed = () => {
+      const { confirmed, version } = listVersions(own);
+      return confirmed === version;
+    };
+    if (isConfirmed()) return true;
+    const user = own.account;
     const list = this.#confirmations.get(user) ?? [];
     if (list.length >= CONFIRM_WAITS) return false;
     await new Promise<void>((resolve) => {
@@ -168,8 +178,7 @@ export class TablesAndKeptHub {
       list.push(done);
       this.#confirmations.set(user, list);
     });
-    const after = this.store.versions(user);
-    return after.confirmed === after.version;
+    return isConfirmed();
   }
 
   /** Waits for a confirmation held now for `user` (tests). */
@@ -217,6 +226,7 @@ export function registerTablesAndKeptRoutes(app: Hono<Env>, ctx: HubContext): vo
     const table = c.req.param('table') ?? '';
     return ASSISTANT_TABLE_PATTERN.test(table) ? table : apiError(c, 400, 'invalid_table', 'not a table name');
   };
+  const ownOf = (c: Context<Env>) => server().accountRecords.of(c.get('user'));
   const tooOften = (c: Context<Env>, limiter: RateLimiter, key: string) => {
     if (limiter.take(key)) return null;
     c.header('Retry-After', String(Math.ceil(limiter.retryAfterMs(key) / 1000)));
@@ -225,9 +235,9 @@ export function registerTablesAndKeptRoutes(app: Hono<Env>, ctx: HubContext): vo
 
   // --- tables an assistant may write ------------------------------------------------
 
-  app.get('/api/db/assistant-grants', (c) => {
+  app.get('/api/db/assistant-grants', async (c) => {
     if (c.get('auth') === 'token') return apiError(c, 403, 'token_not_allowed', 'a run or the person reads this, not the workspace token');
-    return c.json(tablesAndKept().store.view(c.get('user')));
+    return c.json(tableGrants(await ownOf(c)));
   });
 
   app.post('/api/db/assistant-grants', small, async (c) => {
@@ -240,7 +250,8 @@ export function registerTablesAndKeptRoutes(app: Hono<Env>, ctx: HubContext): vo
     const user = c.get('user');
     const limited = tooOften(c, tablesAndKept().limits.asks, user);
     if (limited) return limited;
-    if (!isProtected(server(), user)) return apiError(c, 409, 'not_protected', 'this workspace does not run with separate users, so its assistant has no database role of its own');
+    const own = await ownOf(c);
+    if (!isProtected(server(), own)) return apiError(c, 409, 'not_protected', 'this workspace does not run with separate users, so its assistant has no database role of its own');
     const facts = await tablesAndKept().facts(user, body.table);
     if (facts === 'offline') return workspaceOffline(c, 'the workspace is not connected; it is asked what the table is before the person is');
     if (facts === 'timeout') return apiError(c, 504, 'no_answer', 'the workspace did not say what the table is; try again');
@@ -249,9 +260,11 @@ export function registerTablesAndKeptRoutes(app: Hono<Env>, ctx: HubContext): vo
       return apiError(c, 409, none ? 'no_database' : 'unavailable', none ? `there is no database yet in this workspace (${facts.error.message}); make the table first, then ask` : facts.error.message);
     }
     if (!facts.exists || facts.oid === undefined) return apiError(c, 409, 'no_such_table', `there is no table ${body.table} in the workspace's database; make it first, then ask`);
-    const res = tablesAndKept().store.request(user, body.table, body.privileges, { ...facts, oid: facts.oid });
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    const res = askForTable(own, body.table, body.privileges, { ...facts, oid: facts.oid }, tablesAndKept().now());
     // A runner whose image does not report the table's columns cannot be asked: 409, as the workspace's other refusals.
     if (!res.ok) return apiError(c, res.code === 'unavailable' ? 409 : 400, res.code, res.message);
+    await own.saved();
     tablesAndKept().publish(user, 'assistant-grants');
     return c.json({ grant: res.grant, alreadyAllowed: res.alreadyAllowed }, res.alreadyAllowed ? 200 : 202);
   });
@@ -264,26 +277,31 @@ export function registerTablesAndKeptRoutes(app: Hono<Env>, ctx: HubContext): vo
     const body = await readBody(c, approveSchema);
     if (body instanceof Response) return body;
     const user = c.get('user');
-    const res = tablesAndKept().store.approve(user, table, body);
+    const own = await ownOf(c);
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    const res = allowTable(own, table, body, tablesAndKept().now());
     if (!res.ok) {
       if (res.code === 'no_question') return apiError(c, 404, 'no_question', `nothing is asked for table "${table}"`);
       return c.json({ error: { code: 'question_changed', message: 'the question changed while it was shown; look at it again before you answer' }, grant: res.grant }, 409);
     }
+    await own.saved();
     tablesAndKept().publish(user, 'assistant-grants');
     await server().sleep.awake(user, 'database');
-    const sent = tablesAndKept().sendList(user);
-    const synced = sent && (await tablesAndKept().confirmed(user));
-    return c.json({ grant: tablesAndKept().store.get(user, table), synced, ...tablesAndKept().store.versions(user) });
+    const synced = await tablesAndKept().sync(own);
+    return c.json({ grant: tableGrant(own, table), synced, ...listVersions(own) });
   });
 
-  app.post('/api/db/assistant-grants/:table/decline', (c) => {
+  app.post('/api/db/assistant-grants/:table/decline', async (c) => {
     const refused = sessionOnly(c, 'answers a question about a table');
     if (refused) return refused;
     const table = tableParam(c);
     if (table instanceof Response) return table;
     const user = c.get('user');
-    const res = tablesAndKept().store.decline(user, table);
+    const own = await ownOf(c);
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    const res = declineTable(own, table);
     if (!res.changed) return apiError(c, 404, 'no_question', `nothing is asked for table "${table}"`);
+    await own.saved();
     tablesAndKept().publish(user, 'assistant-grants');
     return c.json({ ok: true, remaining: res.remaining });
   });
@@ -294,12 +312,14 @@ export function registerTablesAndKeptRoutes(app: Hono<Env>, ctx: HubContext): vo
     const table = tableParam(c);
     if (table instanceof Response) return table;
     const user = c.get('user');
-    if (!tablesAndKept().store.revoke(user, table)) return apiError(c, 404, 'not_found', `the assistant has nothing on table "${table}"`);
+    const own = await ownOf(c);
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    if (!takeTableBack(own, table)) return apiError(c, 404, 'not_found', `the assistant has nothing on table "${table}"`);
+    await own.saved();
     tablesAndKept().publish(user, 'assistant-grants');
     await server().sleep.awake(user, 'database');
-    const sent = tablesAndKept().sendList(user);
-    const synced = sent && (await tablesAndKept().confirmed(user));
-    return c.json({ ok: true, synced, ...tablesAndKept().store.versions(user) });
+    const synced = await tablesAndKept().sync(own);
+    return c.json({ ok: true, synced, ...listVersions(own) });
   });
 
   app.put('/api/workspace/assistant-grants', answerLimit, async (c) => {
@@ -307,7 +327,9 @@ export function registerTablesAndKeptRoutes(app: Hono<Env>, ctx: HubContext): vo
     if (refused) return refused;
     const body = await readBody(c, reportSchema);
     if (body instanceof Response) return body;
-    const taken = tablesAndKept().report(c.get('user'), body.version, body.results as HeldReport[]);
+    const own = await ownOf(c);
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    const taken = await tablesAndKept().report(own, body.version, body.results as HeldReport[]);
     return c.json({ ok: true, taken });
   });
 
@@ -344,7 +366,7 @@ export function registerTablesAndKeptRoutes(app: Hono<Env>, ctx: HubContext): vo
     if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 200) return apiError(c, 400, 'invalid_page', 'offset is a whole number, limit 1 to 200');
     const limited = tooOften(c, tablesAndKept().limits.looks, user);
     if (limited) return limited;
-    if (!isProtected(server(), user)) return c.json(keptEmpty('not_protected'));
+    if (!isProtected(server(), await ownOf(c))) return c.json(keptEmpty('not_protected'));
     const answer = await askKept(user, (id) => ({ type: 'kept-list', id, offset, limit }));
     if (answer === 'offline') return c.json(keptEmpty('workspace_offline'));
     if (answer === 'timeout') return c.json(keptEmpty('unavailable'));
@@ -365,7 +387,7 @@ export function registerTablesAndKeptRoutes(app: Hono<Env>, ctx: HubContext): vo
     const user = c.get('user');
     const limited = tooOften(c, tablesAndKept().limits.removals, user);
     if (limited) return limited;
-    if (!isProtected(server(), user)) return apiError(c, 409, 'not_protected', 'this workspace does not run with separate users');
+    if (!isProtected(server(), await ownOf(c))) return apiError(c, 409, 'not_protected', 'this workspace does not run with separate users');
     const answer = await askKept(user, (id) => ({ type: 'kept-remove', id, refs: body.refs }));
     if (answer === 'offline') return workspaceOffline(c, 'your workspace is offline; start it to remove kept originals');
     if (answer === 'timeout') return apiError(c, 504, 'no_answer', 'the workspace did not answer in time');

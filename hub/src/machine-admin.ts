@@ -6,7 +6,7 @@
 // goes by its own record of who made a workspace, never by the machine's inventory: that is the
 // machine's word, and with it a machine could ask for the token of anybody's workspace.
 
-import { runAdmin, runSleepCommand } from './admin-commands.ts';
+import { runCommand } from './admin-commands.ts';
 import type { HubConfig } from './config.ts';
 
 /** Each command that is about one workspace, whose handle comes right after it. */
@@ -26,7 +26,7 @@ export async function adminForMachine(args: readonly string[], config: HubConfig
   const io = { out: (line: string) => void answer.out.push(line), err: (line: string) => void answer.err.push(line) };
   const [command = '', handle] = args;
   if (handle === undefined && LISTS.has(command)) {
-    answer.code = runAdmin(args, config, io, now);
+    answer.code = await runCommand(args, config, io, now);
     answer.out = answer.out.filter((line) => madeThere(/^[a-z0-9_-]+/.exec(line)?.[0] ?? ''));
   } else if (handle === undefined || !OF_ONE.has(command)) {
     io.err(`"${command}" cannot be asked from another machine; run it on the hub's own`);
@@ -35,7 +35,7 @@ export async function adminForMachine(args: readonly string[], config: HubConfig
     io.err(`the hub had no workspace of "${handle}" made on this machine`);
     answer.code = 1;
   } else {
-    answer.code = command === 'wake' ? await runSleepCommand(args, config, io, { now }) : runAdmin(args, config, io, now);
+    answer.code = await runCommand(args, config, io, now);
   }
   return answer;
 }

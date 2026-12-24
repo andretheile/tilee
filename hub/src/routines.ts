@@ -1,5 +1,5 @@
-// Routines: prompts that the assistant runs on a schedule, kept in hub.sqlite
-// per user. The hub does the scheduling: every tick it starts the routines that are due, as
+// Routines: prompts that the assistant runs on a schedule, kept among the account's records
+// (account-records.ts). The hub does the scheduling: every tick it starts the routines that are due, as
 // assistant runs with origin `routine` (chat.ts). A routine that is due while the workspace is
 // offline, while another routine run of the user is still going, after the daily limit, or without
 // an agent that can answer, or while that agent is paused or its time is up,
@@ -17,9 +17,9 @@
 //
 // A routine of a widget may also be started by that widget's refresh script or job (askedByWidget),
 // when the user let it (`onEvent`), once per key in 30 days, at most
-// `maxEventRuns` a day and 10 minutes apart, within the account's daily limit; `routine_events`
-// keeps what that needs, so that it holds across restarts. Every run it starts is kept among the
-// routine's last five with what asked for it (`recent_runs`), for the routines panel.
+// `maxEventRuns` a day and 10 minutes apart, within the account's daily limit; a record of each such run
+// (AskedRun) keeps what that needs, so that it holds across restarts. Every run it starts is kept among the
+// routine's last five with what asked for it (`recentRuns`), for the routines panel.
 //
 // At most one routine of a person arranges the board (`arranges`, set only with a session in
 // routines-api.ts): marking one takes the mark off the others. Its runs are told how to arrange
@@ -30,16 +30,16 @@
 // how, and may change none of them (chat.ts; the runner's notes-look.ts). It belongs to the board's
 // chat, whose runs may read every set of notes: a routine that keeps a tile current is none.
 //
-// Every method takes the user first, and the caller has it from the session or a token; a routine
-// id from a request only narrows a lookup that is already keyed by that user. The clock is an
-// option, so tests move time instead of waiting.
+// Every method takes the account's own records first, and the caller has the account from the session or a
+// token; a routine id from a request is only looked for among those. The clock is an option, so tests move
+// time instead of waiting.
 
 import { reported, say, type Sentence } from './said.ts';
 import { randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { AccountRecords, Kind, Records } from './account-records.ts';
 import type { AccountStore } from './accounts.ts';
-import type { AgentAccessStore } from './agent-access.ts';
-import type { AgentStore } from './agents.ts';
+import type { AgentAccessHub } from './agent-access.ts';
+import { chosenAgent, readyAgent } from './agents.ts';
 import type { ChatHub, EndedRun } from './chat.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import {
@@ -116,35 +116,67 @@ function withMessage(lastRun: RoutineLastRun, message: Sentence): RoutineLastRun
   return { ...lastRun, message: message.text, ...(message.said ? { messageSaid: message.said } : {}) };
 }
 
-interface RoutineRow {
+/** A routine as it is kept. */
+export interface RoutineRecord {
   id: string;
-  user_id: string;
   title: string;
   prompt: string;
-  schedule: string;
-  enabled: number;
-  quiet: number;
-  next_run: string | null;
-  last_run: string | null;
-  created_at: string;
+  schedule: RoutineSchedule;
+  enabled: boolean;
+  quiet: boolean;
+  /** Its next time while it is switched on; a proposal has one too, which shows once the user allows it. */
+  nextRun: string | null;
+  lastRun: RoutineLastRun | null;
+  createdAt: string;
   widget: string | null;
-  writes: string;
-  wants_writes: string;
-  orphaned: number;
-  approved: number;
-  proposed_run: string | null;
-  allowed: string | null;
-  internet: string | null;
-  on_event: number;
-  wants_on_event: number;
-  max_event_runs: number;
-  recent_runs: string;
-  waiting_since: string | null;
-  tell: string;
-  wants_tell: string;
-  arranges: number;
-  tidies: number;
+  writes: string[];
+  wantsWrites: string[];
+  orphaned: boolean;
+  approved: boolean;
+  proposedRun: string | null;
+  /** What the user allowed last, kept while a change by a token waits. */
+  allowed: RoutineAllowed | null;
+  internet: InternetLevel | null;
+  onEvent: boolean;
+  wantsOnEvent: boolean;
+  maxEventRuns: number;
+  recentRuns: RoutineRunEntry[];
+  /** When it came due, while it waits for its turn; only one that is switched on and allowed waits. */
+  waitingSince: string | null;
+  tell: ChannelName[];
+  wantsTell: ChannelName[];
+  arranges: boolean;
+  tidies: boolean;
 }
+
+export const ROUTINE: Kind<RoutineRecord> = {
+  name: 'routine',
+  id: (routine) => routine.id,
+  // One that waits for its turn is due since it began to wait.
+  due: (routine) => (routine.enabled && routine.approved ? (routine.waitingSince ?? routine.nextRun) : null),
+};
+
+/** A run that a widget asked for, kept as long as its key counts. */
+export interface AskedRun {
+  run: string;
+  routine: string;
+  at: string;
+  /** The user's day it counts for. */
+  day: string;
+  by: 'refresh' | 'job';
+  key: string | null;
+  endedAt: string | null;
+}
+
+export const ASKED_RUN: Kind<AskedRun> = { name: 'asked-run', id: (asked) => asked.run };
+
+/** How many runs of routines the account had on the last day that had one. */
+interface RoutineDay {
+  day: string;
+  runs: number;
+}
+
+export const ROUTINE_DAY: Kind<RoutineDay> = { name: 'routine-day', id: () => '' };
 
 export interface RoutineFields {
   title: string;
@@ -175,17 +207,9 @@ export interface RoutineFields {
   tidies?: boolean;
 }
 
-/** A routine's list of channels as stored: known names, each once, in CHANNEL_NAMES' order. */
-export function channelsOf(raw: string | readonly string[] | null | undefined): ChannelName[] {
-  let list: unknown = raw;
-  if (typeof raw === 'string') {
-    try {
-      list = JSON.parse(raw);
-    } catch {
-      return [];
-    }
-  }
-  return Array.isArray(list) ? CHANNEL_NAMES.filter((name) => list.includes(name)) : [];
+/** Known names of channels, each once, in CHANNEL_NAMES' order. */
+export function channelsOf(names: readonly string[] | undefined): ChannelName[] {
+  return CHANNEL_NAMES.filter((name) => names?.includes(name));
 }
 
 /** What a widget's refresh script or job asks for, as the runner placed it. */
@@ -218,64 +242,9 @@ type EventResult =
 const BUSY_RETRY_MS = 60_000;
 const NOT_NOW_RETRY_MS = 5 * 60_000;
 
-/** The run that a widget asked for, as #start keeps it. */
-interface Asked {
-  by: 'refresh' | 'job';
-  widget: string;
-  key: string | null;
-  note: string | null;
-}
-
-/** A routine's last runs as stored (`recent_runs`), each checked when it is read; a damaged list is empty. */
-function recentOf(raw: string | null): RoutineRunEntry[] {
-  try {
-    const value = JSON.parse(raw ?? '[]') as unknown;
-    if (!Array.isArray(value)) return [];
-    const out: RoutineRunEntry[] = [];
-    for (const item of value as Partial<RoutineRunEntry>[]) {
-      if (!item || typeof item.at !== 'string' || typeof item.run !== 'string' || !ROUTINE_ASKERS.includes(item.by as RoutineAsker)) continue;
-      out.push({ at: item.at, run: item.run, by: item.by as RoutineAsker, ok: typeof item.ok === 'boolean' ? item.ok : null, note: typeof item.note === 'string' ? item.note : null });
-    }
-    return out.slice(0, RECENT_RUNS_KEPT);
-  } catch {
-    return [];
-  }
-}
-
-const ROUTINE_ASKERS: readonly RoutineAsker[] = ['schedule', 'user', 'refresh', 'job'];
-
-/** What the user allowed of a routine, kept while a change by a token waits. */
-function allowedOf(raw: string | null): RoutineAllowed | null {
-  if (!raw) return null;
-  try {
-    const value = JSON.parse(raw) as Partial<RoutineAllowed> | null;
-    if (!value || typeof value.title !== 'string' || typeof value.prompt !== 'string') return null;
-    return {
-      title: value.title,
-      prompt: value.prompt,
-      schedule: parseSchedule(JSON.stringify(value.schedule ?? null)) ?? null,
-      quiet: value.quiet === true,
-      widget: typeof value.widget === 'string' ? value.widget : null,
-      // Null: no level of its own, so the user's level for routines.
-      internet: isInternetLevel(value.internet) ? value.internet : null,
-    };
-  } catch {
-    return null;
-  }
-}
-
-/** The fields of a routine that the user allows, as stored in `allowed`. */
-function allowedJson(routine: { title: string; prompt: string; schedule: RoutineSchedule; quiet: boolean; widget: string | null; internet: InternetLevel | null }): string {
-  return JSON.stringify({ title: routine.title, prompt: routine.prompt, schedule: routine.schedule, quiet: routine.quiet, widget: routine.widget, internet: routine.internet });
-}
-
-function names(raw: string | null): string[] {
-  try {
-    const value = JSON.parse(raw ?? '[]') as unknown;
-    return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
-  } catch {
-    return [];
-  }
+/** What of a routine the user allows. */
+function allowedOf({ title, prompt, schedule, quiet, widget, internet }: RoutineAllowed): RoutineAllowed {
+  return { title, prompt, schedule, quiet, widget, internet };
 }
 
 const unique = (list: readonly string[]) => [...new Set(list)];
@@ -286,11 +255,10 @@ type StartProblem = 'offline' | 'busy' | 'limit' | 'no_active_agent' | 'not_sign
 type RunNowResult = { ok: true; run: ChatRun } | { ok: false; reason: 'not_found' | 'not_approved' | StartProblem; message?: string };
 
 interface RoutineHubOptions {
-  db: DatabaseSync;
+  records: AccountRecords;
   accounts: AccountStore;
-  agents: AgentStore;
   /** Paused, or its time is up. */
-  access?: AgentAccessStore;
+  access?: AgentAccessHub;
   chat: ChatHub;
   triggers: TriggerHub;
   /** A routine of the user changed or ran: the `routines` event. */
@@ -320,50 +288,12 @@ export function normalizeSchedule(schedule: RoutineSchedule): RoutineSchedule {
   return { kind: 'daily', times, days: WEEK_ORDER.filter((day) => schedule.days?.includes(day)) };
 }
 
-function parseSchedule(raw: string): RoutineSchedule | null {
-  try {
-    const value = JSON.parse(raw) as RoutineSchedule;
-    if (value.kind === 'every' && Number.isInteger(value.minutes)) return value;
-    if (value.kind === 'monthly') {
-      const { day, time } = value;
-      return Number.isInteger(day) && day >= 1 && day <= ROUTINE_DAY_MAX && typeof time === 'string' && TIME_PATTERN.test(time) ? { kind: 'monthly', day, time } : null;
-    }
-    if (value.kind === 'daily' && Array.isArray(value.times)) {
-      const times = value.times.filter((time) => typeof time === 'string' && TIME_PATTERN.test(time));
-      if (times.length === 0) return null;
-      const days = Array.isArray(value.days) ? value.days.filter((d): d is Weekday => (WEEKDAYS as readonly string[]).includes(d)) : undefined;
-      return days ? { kind: 'daily', times, days } : { kind: 'daily', times };
-    }
-  } catch {
-    // Damaged row; it shows as disabled until it is changed.
-  }
-  return null;
-}
-
-function parseLastRun(raw: string | null): RoutineLastRun | null {
-  if (!raw) return null;
-  try {
-    const last = JSON.parse(raw) as RoutineLastRun;
-    // Its code is checked again when it is read.
-    if (last.messageSaid !== undefined) {
-      const said = saidOf(last.messageSaid);
-      if (said) last.messageSaid = said;
-      else delete last.messageSaid;
-    }
-    return last;
-  } catch {
-    return null;
-  }
-}
-
 export class RoutineHub {
-  readonly #db: DatabaseSync;
   readonly #options: RoutineHubOptions;
   readonly #now: () => number;
   readonly #rounds: Repeated;
 
   constructor(options: RoutineHubOptions) {
-    this.#db = options.db;
     this.#options = options;
     this.#now = options.now ?? Date.now;
     this.#rounds = repeat({ name: 'routine.round', everyMs: options.tickMs ?? ROUTINE_TICK_MS, work: () => this.tick(), log: options.log });
@@ -382,77 +312,49 @@ export class RoutineHub {
     return this.#options.accounts.timezone(user) ?? DEFAULT_TIMEZONE;
   }
 
+  /** The user's day now. */
+  #today(own: Records): string {
+    return localDate(this.#now(), this.timezone(own.account));
+  }
+
   // --- reading -----------------------------------------------------------------------------
 
-  #rows(user: string): RoutineRow[] {
-    // In the order they were made.
-    return this.#db.prepare('SELECT * FROM routines WHERE user_id = ? ORDER BY rowid').all(user) as unknown as RoutineRow[];
-  }
-
-  #row(user: string, id: string): RoutineRow | null {
-    if (!ROUTINE_ID_PATTERN.test(id)) return null;
-    return (this.#db.prepare('SELECT * FROM routines WHERE id = ? AND user_id = ?').get(id, user) as RoutineRow | undefined) ?? null;
-  }
-
-  #toRoutine(row: RoutineRow): Routine {
-    const schedule = parseSchedule(row.schedule) ?? { kind: 'daily', times: ['07:00'] };
+  #shown(own: Records, { createdAt: _, allowed, ...routine }: RoutineRecord): Routine {
+    const runs = routine.enabled && routine.approved;
     return {
-      id: row.id,
-      title: row.title,
-      prompt: row.prompt,
-      schedule,
-      enabled: row.enabled === 1,
-      quiet: row.quiet === 1,
+      ...routine,
       // A proposal has no next run: it waits for the user.
-      nextRun: row.enabled === 1 && row.approved === 1 ? row.next_run : null,
-      lastRun: parseLastRun(row.last_run),
-      widget: row.widget,
-      writes: names(row.writes),
-      wantsWrites: names(row.wants_writes),
-      orphaned: row.orphaned === 1,
-      approved: row.approved === 1,
-      proposedRun: row.proposed_run,
+      nextRun: runs ? routine.nextRun : null,
       // While a change waits: what the user allowed before it, so that the page shows what changed.
-      lastAllowed: row.approved === 1 ? null : allowedOf(row.allowed),
-      internet: isInternetLevel(row.internet) ? row.internet : null,
-      // Only a routine of a widget is ever started by one.
-      onEvent: row.on_event === 1 && row.widget !== null,
-      wantsOnEvent: row.wants_on_event === 1 && row.on_event !== 1 && row.widget !== null,
-      maxEventRuns: Number.isInteger(row.max_event_runs) && row.max_event_runs >= 1 ? row.max_event_runs : EVENT_RUNS_DEFAULT,
-      eventRunsToday: this.#eventRunsToday(row.user_id, row.id),
-      recentRuns: recentOf(row.recent_runs),
-      waitingSince: row.enabled === 1 && row.approved === 1 ? row.waiting_since : null,
-      tell: channelsOf(row.tell),
-      wantsTell: channelsOf(row.wants_tell).filter((name) => !channelsOf(row.tell).includes(name)),
-      arranges: row.arranges === 1,
-      tidies: row.tidies === 1,
+      lastAllowed: routine.approved ? null : allowed,
+      eventRunsToday: this.#askedToday(own, routine.id),
     };
   }
 
-  /** The runs a routine's widget asked for on the user's day. */
-  #eventRunsToday(user: string, id: string): number {
-    const today = localDate(this.#now(), this.timezone(user));
-    return (this.#db.prepare('SELECT COUNT(*) AS n FROM routine_events WHERE user_id = ? AND routine_id = ? AND day = ?').get(user, id, today) as { n: number }).n;
+  /** How many runs widgets asked for on the user's day, of one routine or of all. */
+  #askedToday(own: Records, routine?: string): number {
+    const today = this.#today(own);
+    return own.all(ASKED_RUN).filter((asked) => asked.day === today && (routine === undefined || asked.routine === routine)).length;
   }
 
   /** The routines a run proposed or changed that still wait for the user. */
-  proposedBy(user: string, run: string): Routine[] {
-    return (this.#db.prepare('SELECT * FROM routines WHERE user_id = ? AND proposed_run = ? AND approved = 0 ORDER BY rowid').all(user, run) as unknown as RoutineRow[]).map(
-      (row) => this.#toRoutine(row),
-    );
+  proposedBy(own: Records, run: string): Routine[] {
+    return own.all(ROUTINE).flatMap((routine) => (routine.proposedRun === run && !routine.approved ? [this.#shown(own, routine)] : []));
+  }
+
+  #ofWidget(own: Records, widget: string): RoutineRecord | undefined {
+    return own.all(ROUTINE).find((routine) => routine.widget === widget);
   }
 
   /** The routine that keeps a widget current, if any. */
-  forWidget(user: string, widget: string): Routine | null {
-    const row = this.#db.prepare('SELECT * FROM routines WHERE user_id = ? AND widget = ?').get(user, widget) as RoutineRow | undefined;
-    return row ? this.#toRoutine(row) : null;
+  forWidget(own: Records, widget: string): Routine | null {
+    const routine = this.#ofWidget(own, widget);
+    return routine ? this.#shown(own, routine) : null;
   }
 
   /** Every widget of the user with a routine of its own. */
-  byWidget(user: string): Map<string, Routine> {
-    const out = new Map<string, Routine>();
-    for (const row of this.#rows(user)) if (row.widget) out.set(row.widget, this.#toRoutine(row));
-    return out;
+  byWidget(own: Records): Map<string, Routine> {
+    return new Map(own.all(ROUTINE).flatMap((routine) => (routine.widget ? [[routine.widget, this.#shown(own, routine)]] : [])));
   }
 
   /**
@@ -461,41 +363,38 @@ export class RoutineHub {
    * the widget, and so does a question for it: a new widget under the old name
    * is other code, which starts nothing until the user lets it. Returns whether anything changed.
    */
-  orphan(user: string, widgetsInDraft: ReadonlySet<string>): boolean {
+  orphan(own: Records, widgetsInDraft: ReadonlySet<string>): boolean {
     let changed = false;
-    for (const row of this.#rows(user)) {
-      if (!row.widget || widgetsInDraft.has(row.widget) || row.orphaned === 1) continue;
-      this.#db
-        .prepare('UPDATE routines SET enabled = 0, next_run = NULL, orphaned = 1, on_event = 0, wants_on_event = 0, waiting_since = NULL WHERE id = ? AND user_id = ?')
-        .run(row.id, user);
-      this.#options.log?.(`routine ${row.id} of @${user}: its widget ${row.widget} left the draft; switched off`);
-      if (row.arranges === 1) this.#options.arrangeEnded?.(user);
+    for (const routine of own.all(ROUTINE)) {
+      if (!routine.widget || widgetsInDraft.has(routine.widget) || routine.orphaned) continue;
+      own.put(ROUTINE, { ...routine, enabled: false, nextRun: null, orphaned: true, onEvent: false, wantsOnEvent: false, waitingSince: null });
+      this.#options.log?.(`routine ${routine.id} of @${own.account}: its widget ${routine.widget} left the draft; switched off`);
+      if (routine.arranges) this.#options.arrangeEnded?.(own.account);
       changed = true;
     }
-    if (changed) this.#options.publish(user);
+    if (changed) this.#options.publish(own.account);
     return changed;
   }
 
   /** `GET /api/routines` */
-  list(user: string): RoutinesResponse {
-    const timezone = this.timezone(user);
+  list(own: Records): RoutinesResponse {
     return {
-      routines: this.#rows(user).map((row) => this.#toRoutine(row)),
-      runsToday: this.runsToday(user),
+      routines: own.all(ROUTINE).map((routine) => this.#shown(own, routine)),
+      runsToday: this.runsToday(own),
       dailyLimit: DAILY_LIMIT,
-      timezone,
+      timezone: this.timezone(own.account),
     };
   }
 
-  get(user: string, id: string): Routine | null {
-    const row = this.#row(user, id);
-    return row ? this.#toRoutine(row) : null;
+  get(own: Records, id: string): Routine | null {
+    const routine = own.get(ROUTINE, id);
+    return routine ? this.#shown(own, routine) : null;
   }
 
   /** Routine runs the user started today, in their time zone. */
-  runsToday(user: string): number {
-    const row = this.#db.prepare('SELECT day, runs FROM routine_days WHERE user_id = ?').get(user) as { day: string; runs: number } | undefined;
-    return row && row.day === localDate(this.#now(), this.timezone(user)) ? row.runs : 0;
+  runsToday(own: Records): number {
+    const last = own.get(ROUTINE_DAY, '');
+    return last?.day === this.#today(own) ? last.runs : 0;
   }
 
   // --- writing -----------------------------------------------------------------------------
@@ -504,189 +403,143 @@ export class RoutineHub {
    * When a routine runs next, after `after`: a daily one at the earliest of its times still to come.
    * An `every` schedule keeps its rhythm from `from`.
    */
-  #next(schedule: RoutineSchedule, timezone: string, after: number, from = after): number {
-    if (schedule.kind === 'daily') return Math.min(...schedule.times.map((time) => nextDaily(after, time, schedule.days, timezone)));
-    if (schedule.kind === 'monthly') return nextMonthly(after, schedule.day, schedule.time, timezone);
-    const step = schedule.minutes * 60_000;
-    let next = from + step;
-    if (next <= after) next += Math.ceil((after - next + 1) / step) * step;
-    return next;
+  #next(schedule: RoutineSchedule, timezone: string, after: number, from = after): string {
+    const next = () => {
+      if (schedule.kind === 'daily') return Math.min(...schedule.times.map((time) => nextDaily(after, time, schedule.days, timezone)));
+      if (schedule.kind === 'monthly') return nextMonthly(after, schedule.day, schedule.time, timezone);
+      const step = schedule.minutes * 60_000;
+      const first = from + step;
+      return first > after ? first : first + Math.ceil((after - first + 1) / step) * step;
+    };
+    return this.#iso(next());
   }
 
   /** Creates a routine; null when the user has 20 already. */
-  create(user: string, fields: RoutineFields): Routine | null {
-    const count = (this.#db.prepare('SELECT COUNT(*) AS n FROM routines WHERE user_id = ?').get(user) as { n: number }).n;
-    if (count >= ROUTINES_MAX) return null;
-    const id = `r_${randomBytes(9).toString('base64url')}`;
+  create(own: Records, fields: RoutineFields): Routine | null {
+    if (own.all(ROUTINE).length >= ROUTINES_MAX) return null;
+    const { title, prompt, enabled, quiet, widget, approved, internet } = fields;
     const schedule = normalizeSchedule(fields.schedule);
     const now = this.#now();
-    const next = fields.enabled ? this.#iso(this.#next(schedule, this.timezone(user), now)) : null;
+    const writes = unique(fields.writes);
+    const tell = channelsOf(fields.tell);
     // Only a routine of a widget is started by one; a question it holds is no answer.
-    const onEvent = fields.onEvent === true && fields.widget !== null;
-    const wantsOnEvent = fields.wantsOnEvent === true && !onEvent && fields.widget !== null;
-    this.#db
-      .prepare(
-        `INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, next_run, last_run, created_at, widget, writes, wants_writes, orphaned,
-           approved, proposed_run, allowed, internet, on_event, wants_on_event, max_event_runs, tell, wants_tell, arranges, tidies)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        id,
-        user,
-        fields.title,
-        fields.prompt,
-        JSON.stringify(schedule),
-        fields.enabled ? 1 : 0,
-        fields.quiet ? 1 : 0,
-        next,
-        this.#iso(now),
-        fields.widget,
-        JSON.stringify(unique(fields.writes)),
-        JSON.stringify(unique(fields.wantsWrites).filter((name) => !fields.writes.includes(name))),
-        fields.approved ? 1 : 0,
-        fields.approved ? null : fields.proposedRun,
-        fields.approved ? allowedJson({ ...fields, schedule }) : null,
-        fields.internet,
-        onEvent ? 1 : 0,
-        wantsOnEvent ? 1 : 0,
-        fields.maxEventRuns ?? EVENT_RUNS_DEFAULT,
-        JSON.stringify(channelsOf(fields.tell)),
-        JSON.stringify(channelsOf(fields.wantsTell).filter((name) => !channelsOf(fields.tell).includes(name))),
-        fields.arranges === true ? 1 : 0,
-        fields.tidies === true && fields.widget === null ? 1 : 0,
-      );
-    if (fields.arranges === true) this.#onlyArranging(user, id);
-    if (fields.tidies === true && fields.widget === null) this.#onlyTidying(user, id);
-    this.#options.publish(user);
-    return this.get(user, id);
+    const onEvent = fields.onEvent === true && widget !== null;
+    const routine: RoutineRecord = {
+      id: `r_${randomBytes(9).toString('base64url')}`,
+      ...{ title, prompt, schedule, enabled, quiet, widget, writes, approved, internet, tell, onEvent },
+      nextRun: enabled ? this.#next(schedule, this.timezone(own.account), now) : null,
+      lastRun: null,
+      createdAt: this.#iso(now),
+      wantsWrites: unique(fields.wantsWrites).filter((name) => !writes.includes(name)),
+      orphaned: false,
+      proposedRun: approved ? null : fields.proposedRun,
+      allowed: approved ? allowedOf({ ...fields, schedule }) : null,
+      wantsOnEvent: fields.wantsOnEvent === true && !onEvent && widget !== null,
+      maxEventRuns: fields.maxEventRuns ?? EVENT_RUNS_DEFAULT,
+      recentRuns: [],
+      waitingSince: null,
+      wantsTell: channelsOf(fields.wantsTell).filter((name) => !tell.includes(name)),
+      arranges: fields.arranges === true,
+      tidies: fields.tidies === true && widget === null,
+    };
+    this.#keep(own, routine);
+    this.#options.publish(own.account);
+    return this.#shown(own, routine);
   }
 
-  /** `id` is the one routine of the user that arranges the board: the mark goes from every other, and with it the day's order of one that had it. */
-  #onlyArranging(user: string, id: string): void {
-    if (this.#db.prepare('UPDATE routines SET arranges = 0 WHERE user_id = ? AND id != ? AND arranges = 1').run(user, id).changes > 0) this.#options.arrangeEnded?.(user);
+  /** Keeps a new or a changed routine: a widget has one of its own, which two requests at once could both have found missing. */
+  #keep(own: Records, routine: RoutineRecord): void {
+    if (own.all(ROUTINE).some((other) => other.id !== routine.id && other.widget !== null && other.widget === routine.widget)) throw new Error('this widget has a routine of its own');
+    own.put(ROUTINE, routine);
+    this.#onlyOne(own, routine);
   }
 
-  /** `id` is the one routine of the user that goes through the notes: the mark goes from every other. */
-  #onlyTidying(user: string, id: string): void {
-    this.#db.prepare('UPDATE routines SET tidies = 0 WHERE user_id = ? AND id != ? AND tidies = 1').run(user, id);
+  /**
+   * One routine of the user arranges the board, and one goes through the notes: what `routine` does now, no
+   * other one does, and the day's order of the one that arranged the board until now goes.
+   */
+  #onlyOne(own: Records, routine: RoutineRecord): void {
+    for (const other of own.all(ROUTINE)) {
+      if (other.id === routine.id) continue;
+      const arranges = other.arranges && !routine.arranges;
+      const tidies = other.tidies && !routine.tidies;
+      if (arranges === other.arranges && tidies === other.tidies) continue;
+      own.put(ROUTINE, { ...other, arranges, tidies });
+      if (arranges !== other.arranges) this.#options.arrangeEnded?.(own.account);
+    }
   }
 
   /**
    * Changes a routine; null when the user has no such routine. A new schedule, switching it on, or
    * allowing it counts the next run from now.
    */
-  update(user: string, id: string, patch: Partial<RoutineFields>): Routine | null {
-    const row = this.#row(user, id);
-    if (!row) return null;
-    const current = this.#toRoutine(row);
+  update(own: Records, id: string, patch: Partial<RoutineFields>): Routine | null {
+    const current = own.get(ROUTINE, id);
+    if (!current) return null;
+    const { title, prompt, enabled, quiet, widget, approved, internet, maxEventRuns, arranges, proposedRun } = { ...current, ...patch };
     const schedule = patch.schedule ? normalizeSchedule(patch.schedule) : current.schedule;
-    const enabled = patch.enabled ?? current.enabled;
-    const approved = patch.approved ?? current.approved;
-    const rescheduled = patch.schedule !== undefined || (enabled && !current.enabled) || (approved && !current.approved) || row.next_run === null;
-    let next = row.next_run;
-    if (!enabled) next = null;
-    else if (rescheduled) next = this.#iso(this.#next(schedule, this.timezone(user), this.#now()));
+    const rescheduled = patch.schedule !== undefined || (enabled && !current.enabled) || (approved && !current.approved) || current.nextRun === null;
     const writes = unique(patch.writes ?? current.writes);
-    // A name the user lets it write is no longer a question.
-    const wantsWrites = unique(patch.wantsWrites ?? current.wantsWrites).filter((name) => !writes.includes(name));
-    const widget = patch.widget === undefined ? current.widget : patch.widget;
-    // A routine that got a widget again, or was switched on by its user, is no longer orphaned.
-    const orphaned = current.orphaned && patch.widget === undefined && !(patch.enabled === true);
-    const title = patch.title ?? current.title;
-    const prompt = patch.prompt ?? current.prompt;
-    const quiet = patch.quiet ?? current.quiet;
-    const internet = patch.internet === undefined ? current.internet : patch.internet;
-    // What is allowed now is what the user allowed last; a change that waits keeps the earlier one.
-    const allowed = approved ? allowedJson({ title, prompt, schedule, quiet, widget, internet }) : row.allowed;
-    // A routine without a widget is started by none, and asks for nothing of it;
-    // switching it on answers the question.
-    const onEvent = widget !== null && (patch.onEvent ?? current.onEvent);
-    const wantsOnEvent = widget !== null && !onEvent && (patch.wantsOnEvent ?? current.wantsOnEvent);
-    const maxEventRuns = patch.maxEventRuns ?? current.maxEventRuns;
-    // A routine that is switched off, or waits for the user again, no longer waits for its turn.
-    const waiting = enabled && approved ? row.waiting_since : null;
-    // A channel it tells on is no longer a question.
     const tell = channelsOf(patch.tell ?? current.tell);
-    const wantsTell = channelsOf(patch.wantsTell ?? current.wantsTell).filter((name) => !tell.includes(name));
-    const arranges = patch.arranges ?? current.arranges;
-    const tidies = (patch.tidies ?? current.tidies) && widget === null;
-    this.#db
-      .prepare(
-        `UPDATE routines SET title = ?, prompt = ?, schedule = ?, enabled = ?, quiet = ?, next_run = ?, widget = ?, writes = ?,
-           wants_writes = ?, orphaned = ?, approved = ?, proposed_run = ?, allowed = ?, internet = ?, on_event = ?, wants_on_event = ?,
-           max_event_runs = ?, waiting_since = ?, tell = ?, wants_tell = ?, arranges = ?, tidies = ? WHERE id = ? AND user_id = ?`,
-      )
-      .run(
-        title,
-        prompt,
-        JSON.stringify(schedule),
-        enabled ? 1 : 0,
-        quiet ? 1 : 0,
-        next,
-        widget,
-        JSON.stringify(writes),
-        JSON.stringify(wantsWrites),
-        orphaned ? 1 : 0,
-        approved ? 1 : 0,
-        patch.proposedRun === undefined ? row.proposed_run : patch.proposedRun,
-        allowed,
-        internet,
-        onEvent ? 1 : 0,
-        wantsOnEvent ? 1 : 0,
-        maxEventRuns,
-        waiting,
-        JSON.stringify(tell),
-        JSON.stringify(wantsTell),
-        arranges ? 1 : 0,
-        tidies ? 1 : 0,
-        id,
-        user,
-      );
-    if (arranges && !current.arranges) this.#onlyArranging(user, id);
-    if (tidies && !current.tidies) this.#onlyTidying(user, id);
+    const onEvent = widget !== null && (patch.onEvent ?? current.onEvent);
+    const routine: RoutineRecord = {
+      ...current,
+      ...{ title, prompt, schedule, enabled, quiet, widget, writes, approved, internet, tell, onEvent, maxEventRuns, arranges, proposedRun },
+      nextRun: !enabled ? null : rescheduled ? this.#next(schedule, this.timezone(own.account), this.#now()) : current.nextRun,
+      // A name the user lets it write is no longer a question, nor is a channel it tells on.
+      wantsWrites: unique(patch.wantsWrites ?? current.wantsWrites).filter((name) => !writes.includes(name)),
+      wantsTell: channelsOf(patch.wantsTell ?? current.wantsTell).filter((name) => !tell.includes(name)),
+      // A routine that got a widget again, or was switched on by its user, is no longer orphaned.
+      orphaned: current.orphaned && patch.widget === undefined && patch.enabled !== true,
+      // What is allowed now is what the user allowed last; a change that waits keeps the earlier one.
+      allowed: approved ? allowedOf({ title, prompt, schedule, quiet, widget, internet }) : current.allowed,
+      // A routine without a widget is started by none, and asks for nothing of it;
+      // switching it on answers the question.
+      wantsOnEvent: widget !== null && !onEvent && (patch.wantsOnEvent ?? current.wantsOnEvent),
+      // A routine that is switched off, or waits for the user again, no longer waits for its turn.
+      waitingSince: enabled && approved ? current.waitingSince : null,
+      tidies: (patch.tidies ?? current.tidies) && widget === null,
+    };
+    this.#keep(own, routine);
     // It no longer arranges the board, or no longer runs: today's order it sent goes.
-    if (current.arranges && !(arranges && enabled)) this.#options.arrangeEnded?.(user);
-    this.#options.publish(user);
-    return this.get(user, id);
+    if (current.arranges && !(arranges && enabled)) this.#options.arrangeEnded?.(own.account);
+    this.#options.publish(own.account);
+    return this.#shown(own, routine);
   }
 
-  delete(user: string, id: string): boolean {
-    if (!ROUTINE_ID_PATTERN.test(id)) return false;
-    const arranged = (this.#db.prepare('SELECT arranges FROM routines WHERE id = ? AND user_id = ?').get(id, user) as { arranges: number } | undefined)?.arranges === 1;
-    const deleted = this.#db.prepare('DELETE FROM routines WHERE id = ? AND user_id = ?').run(id, user).changes > 0;
-    if (deleted && arranged) this.#options.arrangeEnded?.(user);
-    if (deleted) this.#options.publish(user);
-    return deleted;
+  delete(own: Records, id: string): boolean {
+    const routine = own.get(ROUTINE, id);
+    if (!routine) return false;
+    own.delete(ROUTINE, id);
+    for (const { run, routine: its } of own.all(ASKED_RUN)) if (its === id) own.delete(ASKED_RUN, run);
+    if (routine.arranges) this.#options.arrangeEnded?.(own.account);
+    this.#options.publish(own.account);
+    return true;
   }
 
   /** The user's time zone changed: daily and monthly routines run at their time in the new one. */
-  timezoneChanged(user: string): void {
-    const timezone = this.timezone(user);
+  timezoneChanged(own: Records): void {
+    const timezone = this.timezone(own.account);
     const now = this.#now();
-    for (const row of this.#rows(user)) {
-      const schedule = parseSchedule(row.schedule);
-      if (row.enabled !== 1 || !schedule || schedule.kind === 'every') continue;
-      this.#db.prepare('UPDATE routines SET next_run = ? WHERE id = ? AND user_id = ?').run(this.#iso(this.#next(schedule, timezone, now)), row.id, user);
+    for (const routine of own.all(ROUTINE)) {
+      if (routine.enabled && routine.schedule.kind !== 'every') own.put(ROUTINE, { ...routine, nextRun: this.#next(routine.schedule, timezone, now) });
     }
-    this.#options.publish(user);
-  }
-
-  #setLastRun(user: string, id: string, lastRun: RoutineLastRun): void {
-    this.#db.prepare('UPDATE routines SET last_run = ? WHERE id = ? AND user_id = ?').run(JSON.stringify(lastRun), id, user);
+    this.#options.publish(own.account);
   }
 
   /** Why the user's routine cannot start now, or the agent that runs it. */
-  #check(user: string): { ok: true; agent: AgentName } | { ok: false; reason: StartProblem; message?: string; skipped?: Sentence } {
+  #check(own: Records): { ok: true; agent: AgentName } | { ok: false; reason: StartProblem; message?: string; skipped?: Sentence } {
+    const user = own.account;
     const woken = this.#options.sleeping?.(user) ?? false;
     if (!this.#options.triggers.isOnline(user) && !woken) return { ok: false, reason: 'offline' };
     if (this.#options.chat.routineActive(user)) return { ok: false, reason: 'busy' };
-    if (this.runsToday(user) >= DAILY_LIMIT) return { ok: false, reason: 'limit' };
-    const ready = this.#options.agents.ready(user);
+    if (this.runsToday(own) >= DAILY_LIMIT) return { ok: false, reason: 'limit' };
+    const ready = readyAgent(own);
     // Paused or out of time says why, also once the runner has signed it out for that.
-    const unavailable = ready.agent ? this.#options.access?.unavailable(user, ready.agent) : null;
+    const unavailable = ready.agent ? this.#options.access?.unavailable(own, ready.agent) : null;
     if (unavailable && (ready.ok || ready.reason === 'not_signed_in')) return { ok: false, reason: 'unavailable', message: unavailable.message.text, skipped: unavailable.skipped };
     if (!ready.ok) return { ok: false, reason: ready.reason };
-    if (this.#options.agents.chosenBy(user) === 'takeover') {
+    if (chosenAgent(own)?.by === 'takeover') {
       const message = tookOverText(ready.agent);
       return { ok: false, reason: 'took_over', message: message.text, skipped: message };
     }
@@ -695,34 +548,27 @@ export class RoutineHub {
 
   /**
    * Starts the routine's run and counts it for today; keeps it among its last runs with what asked
-   * for it, and a run its widget asked for also in `routine_events`. All of that at once; the answer is
+   * for it, and a run its widget asked for also as an AskedRun. All of that at once; the answer is
    * the run once it went or was found to wait.
    */
-  #start(user: string, row: RoutineRow, agent: AgentName, by: RoutineAsker, asked: Asked | null = null): Promise<ChatRun> {
-    const now = this.#now();
-    const at = this.#iso(now);
-    const today = localDate(now, this.timezone(user));
-    this.#db
-      .prepare(
-        `INSERT INTO routine_days (user_id, day, runs) VALUES (?, ?, 1)
-         ON CONFLICT (user_id) DO UPDATE SET runs = CASE WHEN day = excluded.day THEN runs + 1 ELSE 1 END, day = excluded.day`,
-      )
-      .run(user, today);
+  #start(own: Records, routine: RoutineRecord, agent: AgentName, by: RoutineAsker, asked: EventAsk | null = null): Promise<ChatRun> {
+    const at = this.#iso();
+    const { id, title, prompt, quiet, widget, arranges, tidies } = routine;
     const { id: run, started } = this.#options.chat.startRoutine(
-      user,
-      { id: row.id, title: row.title, prompt: row.prompt, quiet: row.quiet === 1, widget: row.widget, arranges: row.arranges === 1, tidies: row.tidies === 1, ...(asked ? { asked: { by: asked.by, widget: asked.widget, at, note: asked.note } } : {}) },
+      own,
+      { id, title, prompt, quiet, widget, arranges, tidies, ...(asked ? { asked: { by: asked.by, widget: asked.widget, at, note: asked.note } } : {}) },
       agent,
     );
-    this.#setLastRun(user, row.id, { at, ok: null, run });
-    const recent: RoutineRunEntry[] = [{ at, run, by, ok: null, note: asked?.note ?? null }, ...recentOf(row.recent_runs)].slice(0, RECENT_RUNS_KEPT);
-    // A start of any kind (its schedule, the person's run now, its widget's) is its turn: it
-    // no longer waits, and its own run's end does not start it again.
-    this.#db.prepare('UPDATE routines SET recent_runs = ?, waiting_since = NULL WHERE id = ? AND user_id = ?').run(JSON.stringify(recent), row.id, user);
-    if (asked) {
-      this.#db
-        .prepare('INSERT INTO routine_events (user_id, routine_id, at, day, asked_by, event_key, run_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .run(user, row.id, at, today, asked.by, asked.key, run);
-    }
+    own.put(ROUTINE_DAY, { day: this.#today(own), runs: this.runsToday(own) + 1 });
+    if (asked) own.put(ASKED_RUN, { run, routine: id, at, day: this.#today(own), by: asked.by, key: asked.key, endedAt: null });
+    own.put(ROUTINE, {
+      ...routine,
+      lastRun: { at, ok: null, run },
+      recentRuns: [{ at, run, by, ok: null, note: asked?.note ?? null }, ...routine.recentRuns].slice(0, RECENT_RUNS_KEPT),
+      // A start of any kind (its schedule, the person's run now, its widget's) is its turn: it
+      // no longer waits, and its own run's end does not start it again.
+      waitingSince: null,
+    });
     return started;
   }
 
@@ -730,14 +576,14 @@ export class RoutineHub {
    * `POST /api/routines/:id/run`: runs it now, whether it is enabled or not. Its schedule stays. A
    * routine the user has not allowed never runs.
    */
-  async runNow(user: string, id: string): Promise<RunNowResult> {
-    const row = this.#row(user, id);
-    if (!row) return { ok: false, reason: 'not_found' };
-    if (row.approved !== 1) return { ok: false, reason: 'not_approved' };
-    const check = this.#check(user);
+  async runNow(own: Records, id: string): Promise<RunNowResult> {
+    const routine = own.get(ROUTINE, id);
+    if (!routine) return { ok: false, reason: 'not_found' };
+    if (!routine.approved) return { ok: false, reason: 'not_approved' };
+    const check = this.#check(own);
     if (!check.ok) return check;
-    const started = this.#start(user, row, check.agent, 'user');
-    this.#options.publish(user);
+    const started = this.#start(own, routine, check.agent, 'user');
+    this.#options.publish(own.account);
     return { ok: true, run: await started };
   }
 
@@ -746,8 +592,8 @@ export class RoutineHub {
    * routine. The runner placed the asker (it names the widget whose script or job is running, never
    * one the script names), so this only decides whether the routine runs.
    *
-   * Whether its widget may start it at all is decided from the routine's row alone, with no
-   * other look at the database, and every case in which it may not (no routine, not allowed, waiting
+   * Whether its widget may start it at all is decided from the routine alone, and every case in which it
+   * may not (no routine, not allowed, waiting
    * for the user, off, without its widget) is the one answer `not_allowed`, so that a script learns
    * nothing of the routines it may not start, nor of the person's choices. Then a key it has seen in
    * 30 days starts nothing; it is busy while a routine run of the user is going or waits, or a
@@ -756,36 +602,28 @@ export class RoutineHub {
    * routine run, which answer `not_now` without saying what is wrong. Nothing is queued. Every step
    * up to the start is synchronous, so that two requests at once cannot both pass a limit.
    */
-  async askedByWidget(user: string, ask: EventAsk): Promise<EventResult> {
-    const row = this.#db.prepare('SELECT * FROM routines WHERE user_id = ? AND widget = ?').get(user, ask.widget) as RoutineRow | undefined;
-    if (!row || row.approved !== 1 || row.orphaned === 1 || row.enabled !== 1 || row.on_event !== 1) return { ok: false, reason: 'not_allowed' };
+  async askedByWidget(own: Records, ask: EventAsk): Promise<EventResult> {
+    const routine = this.#ofWidget(own, ask.widget);
+    if (!routine || !routine.approved || routine.orphaned || !routine.enabled || !routine.onEvent) return { ok: false, reason: 'not_allowed' };
     const now = this.#now();
     // A key is kept as long as it counts, and no longer.
-    this.#db.prepare('DELETE FROM routine_events WHERE user_id = ? AND at < ?').run(user, this.#iso(now - EVENT_KEY_DAYS * DAY_MS));
-    if (ask.key !== null) {
-      const seen = this.#db.prepare('SELECT at, run_id FROM routine_events WHERE user_id = ? AND routine_id = ? AND event_key = ?').get(user, row.id, ask.key) as
-        | { at: string; run_id: string }
-        | undefined;
-      if (seen) return { ok: false, reason: 'done', at: seen.at, run: seen.run_id };
-    }
-    if (this.#options.chat.routineActive(user) || this.#waitingFor(user)) return { ok: false, reason: 'busy', opensAt: this.#iso(now + BUSY_RETRY_MS) };
-    const routine = this.#toRoutine(row);
-    const limit = this.#eventLimit(user, row, routine, now);
+    const counts = this.#iso(now - EVENT_KEY_DAYS * DAY_MS);
+    for (const asked of own.all(ASKED_RUN)) if (asked.at < counts) own.delete(ASKED_RUN, asked.run);
+    const seen = ask.key === null ? undefined : own.all(ASKED_RUN).find((asked) => asked.routine === routine.id && asked.key === ask.key);
+    if (seen) return { ok: false, reason: 'done', at: seen.at, run: seen.run };
+    const busy = { ok: false, reason: 'busy', opensAt: this.#iso(now + BUSY_RETRY_MS) } as const;
+    if (this.#options.chat.routineActive(own.account) || own.all(ROUTINE).some((other) => other.waitingSince !== null)) return busy;
+    const limit = this.#eventLimit(own, routine, now);
     if (limit) return { ok: false, reason: 'limit', ...limit };
-    const check = this.#check(user);
+    const check = this.#check(own);
     if (!check.ok) {
-      if (check.reason === 'busy') return { ok: false, reason: 'busy', opensAt: this.#iso(now + BUSY_RETRY_MS) };
-      if (check.reason === 'limit') return { ok: false, reason: 'limit', limit: 'daily_limit', opensAt: this.#iso(this.#nextDay(user, now)) };
+      if (check.reason === 'busy') return busy;
+      if (check.reason === 'limit') return { ok: false, reason: 'limit', limit: 'daily_limit', opensAt: this.#iso(this.#nextDay(own, now)) };
       return { ok: false, reason: 'not_now', opensAt: this.#iso(now + NOT_NOW_RETRY_MS) };
     }
-    const started = this.#start(user, row, check.agent, ask.by, { by: ask.by, widget: ask.widget, key: ask.key, note: ask.note });
-    this.#options.publish(user);
-    return { ok: true, run: await started, routine: this.get(user, row.id) ?? routine };
-  }
-
-  /** Whether a routine of the user waits for its turn. */
-  #waitingFor(user: string): boolean {
-    return Boolean(this.#db.prepare('SELECT 1 FROM routines WHERE user_id = ? AND waiting_since IS NOT NULL AND enabled = 1 AND approved = 1').get(user));
+    const started = this.#start(own, routine, check.agent, ask.by, ask);
+    this.#options.publish(own.account);
+    return { ok: true, run: await started, routine: this.get(own, routine.id) ?? this.#shown(own, routine) };
   }
 
   /**
@@ -793,16 +631,15 @@ export class RoutineHub {
    * still allowed, and a run that its widget asked for also only while the routine is
    * on, still has its widget and still may be started by it.
    */
-  mayStart(user: string, routineId: string, run: string): boolean {
-    const row = this.#row(user, routineId);
-    if (!row || row.approved !== 1) return false;
-    const asked = this.#db.prepare('SELECT 1 FROM routine_events WHERE user_id = ? AND routine_id = ? AND run_id = ?').get(user, routineId, run);
-    return !asked || (row.enabled === 1 && row.orphaned !== 1 && row.widget !== null && row.on_event === 1);
+  mayStart(own: Records, id: string, run: string): boolean {
+    const routine = own.get(ROUTINE, id);
+    if (!routine?.approved) return false;
+    return !own.get(ASKED_RUN, run) || (routine.enabled && !routine.orphaned && routine.widget !== null && routine.onEvent);
   }
 
   /** The next midnight in the user's time zone: when a day's limit opens again. */
-  #nextDay(user: string, now: number): number {
-    return nextDaily(now, '00:00', undefined, this.timezone(user));
+  #nextDay(own: Records, now: number): number {
+    return nextDaily(now, '00:00', undefined, this.timezone(own.account));
   }
 
   /**
@@ -812,18 +649,14 @@ export class RoutineHub {
    * has not ended, which a run in the way answers as busy before this). Of those that hold it back,
    * the one that opens last, since nothing starts before it; null when none does.
    */
-  #eventLimit(user: string, row: RoutineRow, routine: Routine, now: number): { limit: RoutineEventLimit; opensAt: string } | null {
+  #eventLimit(own: Records, routine: RoutineRecord, now: number): { limit: RoutineEventLimit; opensAt: string } | null {
     const held: { limit: RoutineEventLimit; opens: number }[] = [];
-    const today = localDate(now, this.timezone(user));
-    if (this.runsToday(user) >= DAILY_LIMIT) held.push({ limit: 'daily_limit', opens: this.#nextDay(user, now) });
-    const asked = (this.#db.prepare('SELECT COUNT(*) AS n FROM routine_events WHERE user_id = ? AND day = ?').get(user, today) as { n: number }).n;
-    if (asked >= EVENT_DAILY_SHARE) held.push({ limit: 'daily_event_limit', opens: this.#nextDay(user, now) });
-    if (routine.eventRunsToday >= routine.maxEventRuns) held.push({ limit: 'max_event_runs', opens: this.#nextDay(user, now) });
-    const last = this.#db.prepare('SELECT at, ended_at FROM routine_events WHERE user_id = ? AND routine_id = ? ORDER BY at DESC LIMIT 1').get(user, row.id) as
-      | { at: string; ended_at: string | null }
-      | undefined;
-    const lastAt = last ? Date.parse(last.ended_at ?? last.at) : NaN;
-    if (Number.isFinite(lastAt) && now < lastAt + EVENT_GAP_MINUTES * 60_000) held.push({ limit: 'event_gap', opens: lastAt + EVENT_GAP_MINUTES * 60_000 });
+    if (this.runsToday(own) >= DAILY_LIMIT) held.push({ limit: 'daily_limit', opens: this.#nextDay(own, now) });
+    if (this.#askedToday(own) >= EVENT_DAILY_SHARE) held.push({ limit: 'daily_event_limit', opens: this.#nextDay(own, now) });
+    if (this.#askedToday(own, routine.id) >= routine.maxEventRuns) held.push({ limit: 'max_event_runs', opens: this.#nextDay(own, now) });
+    const last = own.all(ASKED_RUN).findLast((asked) => asked.routine === routine.id);
+    const opens = last ? Date.parse(last.endedAt ?? last.at) + EVENT_GAP_MINUTES * 60_000 : 0;
+    if (now < opens) held.push({ limit: 'event_gap', opens });
     if (held.length === 0) return null;
     // The latest; at a tie the first named, in the order above.
     const latest = held.reduce((a, b) => (b.opens > a.opens ? b : a));
@@ -832,96 +665,69 @@ export class RoutineHub {
 
   /**
    * Starts, or skips, every routine that is due, and those that wait for their turn. A routine that
-   * comes due waits for its turn (`waiting_since`, the time the hub found it due) while another
+   * comes due waits for its turn (`waitingSince`, the time the hub found it due) while another
    * routine's run is going or waiting, at most ROUTINE_WAIT_MINUTES, and is skipped as busy only
    * then; for every other reason it is skipped at once. Its next time is counted on as always the
    * moment it comes due, so waiting moves nothing of its schedule; one that comes due again while
-   * it still waits waits on once, for one run. The waiting is kept in the database, so a restart of
+   * it still waits waits on once, for one run. The waiting is kept with the routine, so a restart of
    * the hub changes nothing of it.
    */
-  tick(): void {
+  async tick(): Promise<void> {
     const now = this.#now();
-    const due = this.#db
-      // Only routines the user allowed; a proposal waits, and keeps no turn.
-      .prepare('SELECT * FROM routines WHERE enabled = 1 AND approved = 1 AND next_run IS NOT NULL AND next_run <= ? ORDER BY next_run, rowid')
-      .all(this.#iso(now)) as unknown as RoutineRow[];
-    const changed = new Set<string>();
-    for (const row of due) {
-      const user = row.user_id;
+    const due = await this.#options.records.due(ROUTINE, now);
+    for (const account of new Set(due.map((routine) => routine.account))) {
       try {
-        const schedule = parseSchedule(row.schedule);
-        const wasDue = Date.parse(row.next_run ?? '');
-        // The next run first, so that nothing below can make the routine fire again and again.
-        const next = schedule ? this.#iso(this.#next(schedule, this.timezone(user), now, wasDue)) : null;
-        this.#db.prepare('UPDATE routines SET next_run = ?, waiting_since = COALESCE(waiting_since, ?) WHERE id = ? AND user_id = ?').run(next, schedule ? this.#iso(now) : null, row.id, user);
-        changed.add(user);
+        const own = await this.#options.records.of(account);
+        const came = this.#comeDue(own, now);
+        if (this.#serve(own, now) || came) this.#options.publish(account);
       } catch (error) {
-        this.#options.log?.(`routine ${row.id} of @${user}: ${(error as Error).message}`);
+        this.#options.log?.(`routines of @${account}: ${(error as Error).message}`);
       }
     }
-    for (const user of this.#serveAll(now)) changed.add(user);
-    for (const user of changed) this.#options.publish(user);
   }
 
-  /** Every user's routines that wait for their turn, oldest first; the users whose routines changed. */
-  #serveAll(now: number): Set<string> {
-    const users = this.#db.prepare('SELECT DISTINCT user_id FROM routines WHERE waiting_since IS NOT NULL').all() as { user_id: string }[];
-    const changed = new Set<string>();
-    for (const { user_id: user } of users) if (this.#serve(user, now)) changed.add(user);
-    return changed;
+  /** The user's routines whose time has come begin to wait for their turn. Returns whether there was one. */
+  #comeDue(own: Records, now: number): boolean {
+    const at = this.#iso(now);
+    // Only routines the user allowed; a proposal waits, and keeps no turn.
+    const due = own.all(ROUTINE).filter((routine) => routine.enabled && routine.approved && routine.nextRun !== null && routine.nextRun <= at);
+    for (const routine of due) {
+      own.put(ROUTINE, { ...routine, nextRun: this.#next(routine.schedule, this.timezone(own.account), now, Date.parse(routine.nextRun!)), waitingSince: routine.waitingSince ?? at });
+    }
+    return due.length > 0;
   }
 
   /**
-   * The user's routines that wait for their turn, in the order they came due. One that was
-   * switched off or is no longer allowed meanwhile only stops waiting. One whose 30 minutes are over
+   * The user's routines that wait for their turn, in the order they came due. One whose 30 minutes are over
    * is skipped as busy, whatever is in its way now; one whose own run is going is skipped as busy at
    * once (it waits for other routines' runs only). Otherwise one whose turn has come
    * starts; one that is still behind another routine's run waits on; one that cannot start for another
    * reason (the workspace, the day's limit, the agent) is skipped at once with that reason. Returns
    * whether anything changed.
    */
-  #serve(user: string, now: number): boolean {
-    const rows = this.#db
-      .prepare('SELECT * FROM routines WHERE user_id = ? AND waiting_since IS NOT NULL ORDER BY waiting_since, rowid')
-      .all(user) as unknown as RoutineRow[];
+  #serve(own: Records, now: number): boolean {
+    const waiting = own.all(ROUTINE).filter((routine) => routine.waitingSince !== null);
+    waiting.sort((a, b) => a.waitingSince!.localeCompare(b.waitingSince!));
     let changed = false;
-    for (const row of rows) {
-      try {
-        const stop = () => {
-          this.#db.prepare('UPDATE routines SET waiting_since = NULL WHERE id = ? AND user_id = ?').run(row.id, user);
-          changed = true;
-        };
-        if (row.enabled !== 1 || row.approved !== 1 || !parseSchedule(row.schedule)) {
-          stop();
-          continue;
-        }
-        const skip = (reason: RoutineSkip, sentence?: Sentence) => {
-          stop();
-          this.#setLastRun(user, row.id, withMessage({ at: this.#iso(now), ok: false, run: null, skipped: reason }, sentence ?? SKIP_MESSAGES[reason]()));
-        };
-        // Its 30 minutes are over: skipped, whatever is or is not in its way, also after a restart of
-        // the hub that lasted longer.
-        const since = Date.parse(row.waiting_since ?? '');
-        if (!Number.isFinite(since) || now >= since + ROUTINE_WAIT_MINUTES * 60_000) {
-          skip('busy');
-          continue;
-        }
-        // It waits for other routines' runs only: one of its own that is going is skipped at once,
-        // so that a routine whose runs take longer than its interval does not run back to back.
-        if (this.#options.chat.routineActive(user, row.id)) {
-          skip('busy');
-          continue;
-        }
-        const check = this.#check(user);
-        if (check.ok) {
-          stop();
-          void this.#start(user, row, check.agent, 'schedule');
-          continue;
-        }
-        if (check.reason === 'busy') continue;
+    for (const routine of waiting) {
+      const skip = (reason: RoutineSkip, sentence = SKIP_MESSAGES[reason]()) => {
+        own.put(ROUTINE, { ...routine, waitingSince: null, lastRun: withMessage({ at: this.#iso(now), ok: false, run: null, skipped: reason }, sentence) });
+        changed = true;
+      };
+      // Its 30 minutes are over: skipped, whatever is or is not in its way, also after a restart of
+      // the hub that lasted longer. And it waits for other routines' runs only: one of its own that is
+      // going is skipped at once, so that a routine whose runs take longer than its interval does not
+      // run back to back.
+      if (now >= Date.parse(routine.waitingSince!) + ROUTINE_WAIT_MINUTES * 60_000 || this.#options.chat.routineActive(own.account, routine.id)) {
+        skip('busy');
+        continue;
+      }
+      const check = this.#check(own);
+      if (check.ok) {
+        void this.#start(own, routine, check.agent, 'schedule');
+        changed = true;
+      } else if (check.reason !== 'busy') {
         skip(check.reason === 'not_signed_in' || check.reason === 'no_active_agent' ? 'no_agent' : check.reason, check.skipped);
-      } catch (error) {
-        this.#options.log?.(`routine ${row.id} of @${user}: ${(error as Error).message}`);
       }
     }
     return changed;
@@ -933,54 +739,46 @@ export class RoutineHub {
    * it); one that never started (its routine was switched off, lost its widget or its widget's leave
    * while it waited) gives back its key and its count, and is not among the last runs.
    */
-  runEnded(user: string, run: EndedRun): void {
+  runEnded(own: Records, run: EndedRun): void {
     if (!run.routine) return;
-    const row = this.#row(user, run.routine.id);
-    if (row) {
-      this.#endAsked(user, row, run);
-      this.#recordEnd(user, this.#row(user, row.id) ?? row, run);
-    }
+    this.#endAsked(own, run);
+    const routine = own.get(ROUTINE, run.routine.id);
+    if (routine) this.#recordEnd(own, routine, run);
     // Also when its routine was deleted meanwhile: the run that was in another's way has ended.
-    if (this.#serve(user, this.#now())) this.#options.publish(user);
+    if (this.#serve(own, this.#now())) this.#options.publish(own.account);
   }
 
   /** For a run its widget asked for: its end, or, when it never started, its key and its count given back. */
-  #endAsked(user: string, row: RoutineRow, { id: run, startedAt }: EndedRun): void {
-    const asked = this.#db.prepare('SELECT day FROM routine_events WHERE user_id = ? AND routine_id = ? AND run_id = ?').get(user, row.id, run) as { day: string } | undefined;
+  #endAsked(own: Records, { id, startedAt }: EndedRun): void {
+    const asked = own.get(ASKED_RUN, id);
     if (!asked) return;
     if (startedAt !== null) {
-      this.#db.prepare('UPDATE routine_events SET ended_at = ? WHERE user_id = ? AND routine_id = ? AND run_id = ?').run(this.#iso(), user, row.id, run);
+      own.put(ASKED_RUN, { ...asked, endedAt: this.#iso() });
       return;
     }
-    this.#db.prepare('DELETE FROM routine_events WHERE user_id = ? AND routine_id = ? AND run_id = ?').run(user, row.id, run);
-    this.#db.prepare('UPDATE routine_days SET runs = MAX(runs - 1, 0) WHERE user_id = ? AND day = ?').run(user, asked.day);
-    const recent = recentOf(row.recent_runs).filter((entry) => entry.run !== run);
-    this.#db.prepare('UPDATE routines SET recent_runs = ? WHERE id = ? AND user_id = ?').run(JSON.stringify(recent), row.id, user);
+    own.delete(ASKED_RUN, id);
+    const last = own.get(ROUTINE_DAY, '');
+    if (last?.day === asked.day) own.put(ROUTINE_DAY, { ...last, runs: Math.max(last.runs - 1, 0) });
+    const routine = own.get(ROUTINE, asked.routine);
+    if (routine) own.put(ROUTINE, { ...routine, recentRuns: routine.recentRuns.filter((entry) => entry.run !== id) });
   }
 
-  /** The end of a routine's run, among its last runs and as its last run. */
-  #recordEnd(user: string, row: RoutineRow, run: EndedRun): void {
+  /** The end of a routine's run, among its last runs, also when a later one has started since, and as its last run. */
+  #recordEnd(own: Records, routine: RoutineRecord, run: EndedRun): void {
     const ok = run.status === 'done';
-    // Among its last runs, also when a later one has started since.
-    const recent = recentOf(row.recent_runs);
-    if (recent.some((entry) => entry.run === run.id)) {
-      const changed = recent.map((entry) => (entry.run === run.id ? { ...entry, ok } : entry));
-      this.#db.prepare('UPDATE routines SET recent_runs = ? WHERE id = ? AND user_id = ?').run(JSON.stringify(changed), row.id, user);
+    const recentRuns = routine.recentRuns.map((entry) => (entry.run === run.id ? { ...entry, ok } : entry));
+    let { lastRun } = routine;
+    if (lastRun?.run === run.id) {
+      lastRun = { at: lastRun.at, ok, run: run.id };
+      if (!ok) {
+        const why = run.error?.message ? reported(run.error.message, run.error.messageSaid) : say(run.status === 'cancelled' ? 'chat.stopped' : 'chat.run_failed');
+        lastRun = withMessage(lastRun, why);
+      }
+      // What it was given of the internet, for the panel, once the
+      // workspace said.
+      if (run.internet?.given) lastRun.internet = run.internet;
     }
-    const last = parseLastRun(row.last_run);
-    if (last?.run !== run.id) {
-      this.#options.publish(user);
-      return;
-    }
-    let lastRun: RoutineLastRun = { at: last.at, ok, run: run.id };
-    if (!ok) {
-      const why = run.error?.message ? reported(run.error.message, run.error.messageSaid) : say(run.status === 'cancelled' ? 'chat.stopped' : 'chat.run_failed');
-      lastRun = withMessage(lastRun, why);
-    }
-    // What it was given of the internet, for the panel, once the
-    // workspace said.
-    if (run.internet?.given) lastRun.internet = run.internet;
-    this.#setLastRun(user, row.id, lastRun);
-    this.#options.publish(user);
+    own.put(ROUTINE, { ...routine, recentRuns, lastRun });
+    this.#options.publish(own.account);
   }
 }

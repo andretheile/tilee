@@ -4687,6 +4687,8 @@ export const de = {
     'Beim Übernehmen wird zuerst dieses Projekt in deinem Arbeitsbereich eingerichtet, dann folgt die Kachel. Es erscheint unter {place}, wo du es entfernen kannst.',
   'What {name} says it is for: {purpose}':
     'Wofür es laut {name} ist: {purpose}',
+  'What it is for, as its tile was offered: {purpose}':
+    'Wofür es laut dem Angebot seiner Kachel ist: {purpose}',
   'Installing the packages of its project in your workspace. This can take some minutes; the tile follows.':
     'Die Pakete ihres Projekts werden in deinem Arbeitsbereich installiert. Das kann einige Minuten dauern; die Kachel folgt.',
   'It goes with your project {name}, as your workspace has it now: whoever takes the tile is shown this, and on their yes it is set up in their workspace.':

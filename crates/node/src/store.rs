@@ -55,6 +55,13 @@ impl Store {
     }
 
     #[napi]
+    pub fn due(&self, number: f64, kind: String, until: i64, now: i64) -> Result<()> {
+        let to = self.to(number)?;
+        self.store.due(kind, Time(until), Time(now), move |due| to.say(due));
+        Ok(())
+    }
+
+    #[napi]
     pub fn forget_person(&self, number: f64, person: Person, accounts: Vec<String>, everywhere: bool, now: i64) -> Result<()> {
         let to = self.to(number)?;
         let person = tilee_storage::Person { id: person.id, handle: person.handle };

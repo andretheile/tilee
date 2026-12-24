@@ -1,5 +1,5 @@
-// The files every account has its own of, one each: what its tiles hold (store.ts) and what was said in its
-// chat (chat-store.ts). The store of them is written in Rust (crates/storage), which says what is kept, for
+// The files every account has its own of, one each: what its tiles hold (store.ts), what was said in its
+// chat (chat-store.ts) and its other things (account-records.ts). The store of them is written in Rust (crates/storage), which says what is kept, for
 // how long and in what form; here is how it is asked, and what is done with a file as a whole.
 //
 // Every call answers with a promise. What is asked of one account takes effect in the order it was asked,
@@ -93,12 +93,11 @@ export class AccountFiles {
 
   /**
    * Asks the account's file. A tile's contents go beside the question, and come beside the answer, as the
-   * text they are.
+   * text they are. `stands` says whether it is a file of an account that stands (AccountRecords.last asks of one
+   * that is being deleted).
    */
-  async ask<T>(account: string, question: object | string, contents?: string): Promise<{ said: T; contents: string | null }> {
-    const answer = await this.#question((number) =>
-      this.#store.ask(number, known(account), accountStands(this.#dataDir, account), this.#now(), JSON.stringify(question), contents),
-    );
+  async ask<T>(account: string, question: object | string, contents?: string, stands = accountStands(this.#dataDir, account)): Promise<{ said: T; contents: string | null }> {
+    const answer = await this.#question((number) => this.#store.ask(number, known(account), stands, this.#now(), JSON.stringify(question), contents));
     return { said: JSON.parse(answer.said) as T, contents: answer.contents };
   }
 
@@ -117,6 +116,12 @@ export class AccountFiles {
   async underway<Run, Message>(): Promise<{ account: string; runs: { run: Run; message: Message }[] }[]> {
     const { said } = await this.#question((number) => this.#store.underway(number, this.#now()));
     return JSON.parse(said) as { account: string; runs: { run: Run; message: Message }[] }[];
+  }
+
+  /** The records of one kind, of every account, that are to be looked at by `until`; the one that waits longest first. */
+  async due(kind: string, until: number): Promise<{ account: string; id: string; at: string }[]> {
+    const { said } = await this.#question((number) => this.#store.due(number, kind, until, this.#now()));
+    return JSON.parse(said) as { account: string; id: string; at: string }[];
   }
 
   /**

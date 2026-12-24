@@ -27,6 +27,9 @@ import { tileRunInfos } from './connectors-api.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { apiError, readBody, bodyMax } from './http.ts';
 import { todayOf } from './now-api.ts';
+import { PROJECT } from './projects.ts';
+import { refreshStatus } from './refresh-status.ts';
+import { secretNames } from './secret-reports.ts';
 import { settingsStepDone, setupAction, setupDone } from './shared/setup.ts';
 import {
   manifestTitle,
@@ -59,10 +62,11 @@ async function arrangeEntries(ctx: HubContext, server: ServerParts, user: string
   const { board, widgets } = await ctx.boards.load(user, 'draft');
   const withData = new Set(await ctx.store.widgetsWithData(user));
   const setupMarks = await ctx.store.setupMarks(user, Object.keys(widgets).filter((name) => (widgets[name]!.manifest.setup ?? []).length > 0));
-  const statuses = server.records.refreshStatus(user);
+  const records = await server.accountRecords.of(user);
+  const statuses = refreshStatus(records);
   const atConnector = await tileRunInfos(server, user);
-  const workspaceSecrets = new Set((server.secretReports.names(user) ?? []).map((s) => s.name));
-  const projects = new Map(server.projects.list(user).map((p) => [p.name, p.settings]));
+  const workspaceSecrets = new Set((secretNames(records) ?? []).map((s) => s.name));
+  const projects = new Map(records.all(PROJECT).map((p) => [p.name, server.projects.settingsSummary(records, p)]));
   const today = await todayOf(ctx, user);
   const nowEntries = ctx.nowZone.list(today.texts);
 
@@ -211,7 +215,7 @@ export function registerArrangeRoutes(app: Hono<Env>, ctx: HubContext): void {
       if (run instanceof Response) return run;
       if (c.req.param('run') !== run.id) return apiError(c, 404, 'unknown_run', 'there is no such run');
       const user = c.get('user');
-      const routine = run.routine ? routines.get(user, run.routine) : null;
+      const routine = run.routine ? routines.get(await server.accountRecords.of(user), run.routine) : null;
       if (!routine || !routine.arranges || !routine.enabled || !routine.approved) {
         return apiError(
           c,

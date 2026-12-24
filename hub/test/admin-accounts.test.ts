@@ -87,7 +87,7 @@ describe('what the list holds', () => {
     expect((await w.api('PUT', '/api/page-accounts/hanaclub/managers/ivo', { as: 'hana' })).status).toBe(200);
     // ivo is suspended; jola's runner reported once.
     accounts.setSuspended(idFor('ivo'), true);
-    server.records.touch(idFor('jola'), true);
+    server.runnersSeen.touch(idFor('jola'), true);
 
     // Made a minute apart, in this order.
     const made = server.db.prepare('UPDATE users SET created_at = ? WHERE id = ?');

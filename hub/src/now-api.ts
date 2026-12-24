@@ -277,7 +277,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
     const result = await nowLines.set(user, widget, body.lines, LINES_CLOCK_GRACE_MS);
     if ('error' in result) return apiError(c, 400, 'invalid_lines', result.error);
     if (result.changed) {
-      ctx.server?.lineTells.said(user, widget);
+      if (ctx.server) ctx.server.lineTells.said(await ctx.server.accountRecords.of(user), widget);
       changed(user);
     }
     return c.json({ lines: result.lines });
@@ -299,7 +299,9 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
     const ref = tileIn(ctx.server?.db, body.widget);
     const owner = ref ? (ref.owner !== user && (await sharedWidget(ctx, user, ref.owner, ref.name)) !== null ? ref.owner : null) : user;
     const fromScript = owner !== null && (await ctx.tileLines.dismiss(owner, ref ? ref.name : body.widget, user, body.text));
-    const fromRule = ctx.server?.fits.hide(user, body.widget, body.text) ?? false;
+    const own = await ctx.server?.accountRecords.of(user);
+    const fromRule = own !== undefined && ctx.server!.fits.hide(own, body.widget, body.text);
+    await own?.saved();
     if (!fromPage && !fromScript && !fromRule) return apiError(c, 404, 'not_in_now', `"${body.widget}" has no such line in Now`);
     changed(user);
     return c.json({});
@@ -410,15 +412,21 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
   app.put('/api/tile-phone/*', async (c) => {
     const widget = phoneWidget(c);
     if (widget instanceof Response) return widget;
-    const outcome = await ctx.server!.lineTells.on(c.get('user'), widget);
+    const own = await ctx.server!.accountRecords.of(c.get('user'));
+    const outcome = await ctx.server!.lineTells.on(own, widget, c.get('stillAuthorized'));
+    if (outcome === 'ended') return authEnded(ctx, c);
     if (outcome === 'not_paired') return apiError(c, 409, 'not_paired', 'pair a chat with the bot or allow notifications on a device first, in Settings, Notifications');
     if (outcome === 'not_on_board') return apiError(c, 404, 'unknown_widget', `"${widget}" is not on your board`);
+    await own.saved();
     return c.json({ on: true });
   });
-  app.delete('/api/tile-phone/*', (c) => {
+  app.delete('/api/tile-phone/*', async (c) => {
     const widget = phoneWidget(c);
     if (widget instanceof Response) return widget;
-    ctx.server!.lineTells.off(c.get('user'), widget);
+    const own = await ctx.server!.accountRecords.of(c.get('user'));
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    ctx.server!.lineTells.off(own, widget);
+    await own.saved();
     return c.json({ on: false });
   });
 

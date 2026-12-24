@@ -1,16 +1,14 @@
 // Agents in server mode: what the runner reports about each agent CLI, and
-// the agent that answers the chat. Kept in hub.sqlite next to the accounts.
+// the agent that answers the chat. Both are among the account's records.
 //
-// Every method takes the user as its first argument, and the caller has it from the session or the
-// workspace token. A report never carries an account name, an email address or a token; the hub
-// also drops a `detail` that looks as if it did, so a careless adapter cannot put one on the page.
+// A report never carries an account name, an email address or a token; the hub also drops a `detail`
+// that looks as if it did, so a careless adapter cannot put one on the page.
 
 import { oneLine } from '@tilee/rules/text';
-import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { cleanModelList, looksPrivate, MODEL_LIST_MAX } from '@tilee/rules/model-names';
-import { handleOf } from './account-ids.ts';
-import { AGENT_CHOSEN_BY, AGENT_NAMES, AGENT_NAMES_TEXT, INTERNET_LEVELS, isAgentName, saidOf, type AgentChosenBy, type AgentName, type AgentState, type Said } from './shared/types.ts';
+import type { Kind, Records } from './account-records.ts';
+import { AGENT_NAMES, AGENT_NAMES_TEXT, INTERNET_LEVELS, isAgentName, saidOf, type AgentChosenBy, type AgentName, type AgentState, type Said } from './shared/types.ts';
 
 const DETAIL_MAX = 200;
 const VERSION_MAX = 64;
@@ -92,142 +90,77 @@ export function cleanAgentState(state: z.infer<typeof stateSchema>, agent: Agent
 
 export type AgentReport = Partial<Record<AgentName, AgentState>>;
 
-export class AgentStore {
-  readonly #db: DatabaseSync;
-  readonly #now: () => number;
-  /** Users whose stored report was named in the log as not one the route takes, until their next report. */
-  readonly #unread = new Set<string>();
-  /** Users whose chosen agent was named in the log without how it was chosen, until their next choice. */
-  readonly #unknownChoice = new Set<string>();
+const REPORT: Kind<{ agents: AgentReport; at: string }> = { name: 'agents-report', id: () => '' };
+const CHOSEN: Kind<{ agent: AgentName; by: AgentChosenBy }> = { name: 'agent-chosen', id: () => '' };
 
-  constructor(db: DatabaseSync, now: () => number = Date.now) {
-    this.#db = db;
-    this.#now = now;
-  }
+/** The runner's last report, of the agents this hub offers; empty before the first one. */
+export function agentReport(own: Records): AgentReport {
+  return Object.fromEntries(Object.entries(own.get(REPORT, '')?.agents ?? {}).filter(([name]) => isAgentName(name)));
+}
 
-  #row(user: string): { report: string | null; active: string | null; chosen_by: string | null } | undefined {
-    return this.#db.prepare('SELECT report, active, chosen_by FROM agent_state WHERE user_id = ?').get(user) as
-      | { report: string | null; active: string | null; chosen_by: string | null }
-      | undefined;
-  }
+/** When it came, or null before the first one. */
+export const agentsReportedAt = (own: Records): string | null => own.get(REPORT, '')?.at ?? null;
 
-  /**
-   * The runner's last report; empty before the first one. It is read with the schema of the route
-   * that took it: a stored report that does not pass it is named in the log and reads as none, until
-   * the runner's next report replaces it.
-   */
-  report(user: string): AgentReport {
-    const raw = this.#row(user)?.report;
-    if (!raw) return {};
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      parsed = undefined;
-    }
-    const checked = agentReportSchema.safeParse({ agents: parsed });
-    if (!checked.success) {
-      if (!this.#unread.has(user)) {
-        this.#unread.add(user);
-        const issue = checked.error.issues[0];
-        const found = parsed === undefined ? 'it is not JSON' : `${issue?.path.slice(1).map(String).join('.') || 'the report'}: ${issue?.message ?? 'not a report'}`;
-        console.error(`agents.stored @${handleOf(this.#db, user)}: the stored report is not one the runner's report takes (${found}); it reads as no report until the runner's next one`);
-      }
-      return {};
-    }
-    // As stored: the route cleaned each entry (cleanAgentState) and kept only the agents this hub knows.
-    return Object.fromEntries(Object.entries(parsed as Record<string, AgentState>).filter(([name]) => isAgentName(name))) as AgentReport;
-  }
+/** One agent of the report, or null when the runner did not report it. */
+export const reportedAgent = (own: Records, name: AgentName): AgentState | null => agentReport(own)[name] ?? null;
 
-  /** One agent of the report, or null when the runner did not report it. */
-  agent(user: string, name: AgentName): AgentState | null {
-    return this.report(user)[name] ?? null;
-  }
+/** Keeps a report. Returns false when nothing changed, so that no event needs to be sent. */
+export function keepAgentReport(own: Records, report: AgentReport, now: number): boolean {
+  const agents = Object.fromEntries(Object.entries(report).sort(([a], [b]) => a.localeCompare(b)));
+  const changed = JSON.stringify(own.get(REPORT, '')?.agents) !== JSON.stringify(agents);
+  own.put(REPORT, { agents, at: new Date(now).toISOString() });
+  return changed;
+}
 
-  /** Stores a report. Returns false when nothing changed, so that no event needs to be sent. */
-  setReport(user: string, agents: AgentReport): boolean {
-    const ordered = Object.fromEntries(Object.entries(agents).sort(([a], [b]) => a.localeCompare(b)));
-    const json = JSON.stringify(ordered);
-    const changed = this.#row(user)?.report !== json;
-    this.#unread.delete(user);
-    this.#db
-      .prepare(
-        `INSERT INTO agent_state (user_id, report, reported_at) VALUES (?, ?, ?)
-         ON CONFLICT (user_id) DO UPDATE SET report = excluded.report, reported_at = excluded.reported_at`,
-      )
-      .run(user, json, new Date(this.#now()).toISOString());
-    return changed;
-  }
+/**
+ * The agent that answers the chat, and how it came to be chosen: by the user, as the only signed-in agent when
+ * none was chosen before, or by taking over from a chosen agent that was signed out. Null while none is chosen.
+ */
+export function chosenAgent(own: Records): { agent: AgentName; by: AgentChosenBy } | null {
+  const chosen = own.get(CHOSEN, '');
+  return chosen && isAgentName(chosen.agent) ? chosen : null;
+}
 
-  /** The agent that answers the chat. */
-  active(user: string): AgentName | null {
-    const active = this.#row(user)?.active;
-    return isAgentName(active) ? active : null;
-  }
+/** The agent that answers the chat. */
+export const activeAgent = (own: Records): AgentName | null => chosenAgent(own)?.agent ?? null;
 
-  /**
-   * How the chat's agent came to be chosen: by the user, as the only signed-in agent when none was
-   * chosen before, or by taking over from a chosen agent that was signed out. Null while none is
-   * chosen; a choice stored without one of these is named in the log and says null too.
-   */
-  chosenBy(user: string): AgentChosenBy | null {
-    const row = this.#row(user);
-    if (!row || !isAgentName(row.active)) return null;
-    if ((AGENT_CHOSEN_BY as readonly string[]).includes(row.chosen_by ?? '')) return row.chosen_by as AgentChosenBy;
-    if (!this.#unknownChoice.has(user)) {
-      this.#unknownChoice.add(user);
-      console.error(`agents.chosen-by @${handleOf(this.#db, user)}: ${row.active} is chosen, with chosen_by ${JSON.stringify(row.chosen_by)}, not one of ${AGENT_CHOSEN_BY.join(', ')}; how it was chosen reads as unknown until the next choice`);
-    }
-    return null;
-  }
+export const chooseAgent = (own: Records, agent: AgentName, by: AgentChosenBy): void => own.put(CHOSEN, { agent, by });
 
-  /**
-   * The agent that can answer the chat or run a routine: the active one, installed, and not known
-   * to be signed out.
-   */
-  ready(user: string): { ok: true; agent: AgentName } | { ok: false; reason: 'no_active_agent' | 'not_signed_in'; agent: AgentName | null } {
-    const agent = this.active(user);
-    const state = agent ? this.agent(user, agent) : null;
-    if (!agent || !state?.installed) return { ok: false, reason: 'no_active_agent', agent };
-    if (state.signedIn === false) return { ok: false, reason: 'not_signed_in', agent };
-    return { ok: true, agent };
-  }
+/**
+ * The agent that can answer the chat or run a routine: the active one, installed, and not known
+ * to be signed out.
+ */
+export function readyAgent(own: Records): { ok: true; agent: AgentName } | { ok: false; reason: 'no_active_agent' | 'not_signed_in'; agent: AgentName | null } {
+  const agent = activeAgent(own);
+  const state = agent ? reportedAgent(own, agent) : null;
+  if (!agent || !state?.installed) return { ok: false, reason: 'no_active_agent', agent };
+  if (state.signedIn === false) return { ok: false, reason: 'not_signed_in', agent };
+  return { ok: true, agent };
+}
 
-  /**
-   * The agent that answers the chat when there is nothing to choose. When exactly one agent is signed in
-   * (its report says so; an agent whose CLI cannot say never counts), and the choice is none or an agent
-   * known not to be signed in, that one becomes the choice. With more than one signed in, the choice
-   * stays; an agent the user chose that cannot say whether it is signed in stays chosen too.
-   * `alsoSignedIn` is an agent the hub knows to be signed in before its runner reports it (the end of a
-   * guided sign-in), unless its CLI cannot say whether it is signed in (such an agent is never chosen by
-   * rule); `before` is the report before this one, to tell a takeover (the chosen agent was signed in,
-   * and is not now) from a first choice, which is kept as how the agent was chosen. Returns what
-   * changed, or null; it signs nobody in or out.
-   */
-  chooseIfOnly(user: string, options: { before?: AgentReport; alsoSignedIn?: AgentName } = {}): { from: AgentName | null; to: AgentName; takeover: boolean } | null {
-    const report = this.report(user);
-    const signedIn = AGENT_NAMES.filter(
-      (name) => (name === options.alsoSignedIn && report[name]?.signedIn !== null) || (report[name]?.installed === true && report[name]?.signedIn === true),
-    );
-    if (signedIn.length !== 1) return null;
-    const only = signedIn[0]!;
-    const current = this.active(user);
-    if (current === only) return null;
-    // A chosen agent that cannot say whether it is signed in was chosen by hand, and stays.
-    if (current !== null && report[current]?.installed === true && report[current]?.signedIn === null) return null;
-    const takeover = current !== null && options.before?.[current]?.signedIn === true;
-    this.setActive(user, only, takeover ? 'takeover' : 'only');
-    return { from: current, to: only, takeover };
-  }
-
-  /** Sets the chat's agent; `by` says how it was chosen (the user's own choice unless said). */
-  setActive(user: string, agent: AgentName, by: AgentChosenBy = 'user'): void {
-    this.#unknownChoice.delete(user);
-    this.#db
-      .prepare(
-        `INSERT INTO agent_state (user_id, active, chosen_by) VALUES (?, ?, ?)
-         ON CONFLICT (user_id) DO UPDATE SET active = excluded.active, chosen_by = excluded.chosen_by`,
-      )
-      .run(user, agent, by);
-  }
+/**
+ * The agent that answers the chat when there is nothing to choose. When exactly one agent is signed in
+ * (its report says so; an agent whose CLI cannot say never counts), and the choice is none or an agent
+ * known not to be signed in, that one becomes the choice. With more than one signed in, the choice
+ * stays; an agent the user chose that cannot say whether it is signed in stays chosen too.
+ * `alsoSignedIn` is an agent the hub knows to be signed in before its runner reports it (the end of a
+ * guided sign-in), unless its CLI cannot say whether it is signed in (such an agent is never chosen by
+ * rule); `before` is the report before this one, to tell a takeover (the chosen agent was signed in,
+ * and is not now) from a first choice, which is kept as how the agent was chosen. Returns what
+ * changed, or null; it signs nobody in or out.
+ */
+export function chooseIfOnly(own: Records, options: { before?: AgentReport; alsoSignedIn?: AgentName } = {}): { from: AgentName | null; to: AgentName; takeover: boolean } | null {
+  const report = agentReport(own);
+  const signedIn = AGENT_NAMES.filter(
+    (name) => (name === options.alsoSignedIn && report[name]?.signedIn !== null) || (report[name]?.installed === true && report[name]?.signedIn === true),
+  );
+  if (signedIn.length !== 1) return null;
+  const only = signedIn[0]!;
+  const current = activeAgent(own);
+  if (current === only) return null;
+  // A chosen agent that cannot say whether it is signed in was chosen by hand, and stays.
+  if (current !== null && report[current]?.installed === true && report[current]?.signedIn === null) return null;
+  const takeover = current !== null && options.before?.[current]?.signedIn === true;
+  chooseAgent(own, only, takeover ? 'takeover' : 'only');
+  return { from: current, to: only, takeover };
 }

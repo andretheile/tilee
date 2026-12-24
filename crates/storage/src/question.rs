@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::chat;
 use crate::error::Result;
 use crate::file::File;
+use crate::records;
 use crate::store::Options;
 use crate::tiles;
 use crate::time::Time;
@@ -14,6 +15,7 @@ use crate::time::Time;
 pub enum Question {
     Tiles(tiles::Question),
     Chat(chat::Question),
+    Records(records::Question),
     /// Writes the account's file anew without what it freed.
     Scrub,
     /// Deletes the account's file.
@@ -26,6 +28,7 @@ impl Question {
         match self {
             Self::Tiles(question) => question.writes(),
             Self::Chat(question) => question.writes(),
+            Self::Records(question) => question.writes(),
             Self::Scrub => false,
             Self::Forget => true,
         }
@@ -67,6 +70,7 @@ impl Account<'_> {
         match question {
             Question::Tiles(question) => self.answer_tiles(question, contents),
             Question::Chat(question) => self.answer_chat(question),
+            Question::Records(question) => self.answer_records(&question),
             Question::Scrub => said(self.file.scrub()?),
             // There is no file any longer (shards.rs).
             Question::Forget => said(()),

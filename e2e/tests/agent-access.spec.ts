@@ -6,6 +6,10 @@
 
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
+import { AccountFiles } from '../../hub/src/account-files.ts';
+import { AccountRecords } from '../../hub/src/account-records.ts';
+import { AGENT_ACCESS } from '../../hub/src/agent-access.ts';
+import type { AgentName } from '../../hub/src/shared/types.ts';
 import type { AgentState, FakeRunner } from '../support/fake-runner.ts';
 import type { ServerHub } from '../support/hub.ts';
 import { apiCall, expect, test, type World } from '../support/server.ts';
@@ -48,13 +52,17 @@ async function connected(world: World, prefix: string) {
 }
 
 /** Moves the end of an agent's time into the past, as if the hours had gone by. */
-function timeIsUp(server: ServerHub, handle: string, agentName: string, at: number): void {
-  const db = new DatabaseSync(path.join(server.dataDir, 'hub.sqlite'));
+async function timeIsUp(server: ServerHub, handle: string, agent: AgentName, at: number): Promise<void> {
+  const db = new DatabaseSync(path.join(server.dataDir, 'hub.sqlite'), { readOnly: true });
+  const { id } = db.prepare('SELECT id FROM users WHERE handle = ?').get(handle) as { id: string };
+  db.close();
+  const files = new AccountFiles(server.dataDir);
   try {
-    db.exec('PRAGMA busy_timeout = 5000');
-    db.prepare('UPDATE agent_access SET signed_in_until = ? WHERE user_id = (SELECT id FROM users WHERE handle = ?) AND agent = ?').run(new Date(at).toISOString(), handle, agentName);
+    const own = await new AccountRecords(files).of(id);
+    own.put(AGENT_ACCESS, { ...own.get(AGENT_ACCESS, agent)!, signedInUntil: new Date(at).toISOString() });
+    await own.saved();
   } finally {
-    db.close();
+    await files.close();
   }
 }
 
@@ -133,7 +141,7 @@ test('signed in for 4 hours: the dialog asks first, the panel counts down, Exten
   await expect(page.getByLabel('Message to the assistant')).toBeEnabled();
 
   // The time is up while the runner has not signed it out yet: the chat says so and leads to the sign-in.
-  timeIsUp(server, handle, 'claude', Date.now() - 60_000);
+  await timeIsUp(server, handle, 'claude', Date.now() - 60_000);
   await runner.setAgent('claude', { detail: 'checked again' });
   const timeUp = panel.getByTestId('chat-time-up');
   await expect(timeUp).toHaveAttribute('data-tone', 'calm');

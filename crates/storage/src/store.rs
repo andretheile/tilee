@@ -10,6 +10,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use serde::{Deserialize, Serialize};
@@ -98,6 +99,14 @@ pub struct AccountRuns {
     pub runs: Vec<Underway>,
 }
 
+/// A record that is to be looked at: whose it is, its id, and since when or from when on.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct DueRecord {
+    pub account: String,
+    pub id: String,
+    pub at: Time,
+}
+
 /// A person whose account is deleted: rows name them by their id, and the address of a tile of theirs has
 /// their handle.
 #[derive(Clone, Debug)]
@@ -127,6 +136,8 @@ pub struct LargeFile {
 pub struct Store {
     users: PathBuf,
     shards: Arc<Shards>,
+    /// Every file was read once, so that the shards know what is due in each.
+    all_read: Arc<AtomicBool>,
 }
 
 impl Store {
@@ -134,7 +145,7 @@ impl Store {
     pub fn new(data_dir: impl Into<PathBuf>, options: &Options) -> Self {
         let users = data_dir.into().join("users");
         let threads = thread::available_parallelism().map_or(1, usize::from).min(THREADS);
-        Self { shards: Arc::new(Shards::start(threads, &users, options)), users }
+        Self { shards: Arc::new(Shards::start(threads, &users, options)), users, all_read: Arc::default() }
     }
 
     /// Asks one account; `done` gets the answer, on a thread of the store.
@@ -170,6 +181,28 @@ impl Store {
         });
     }
 
+    /// The records of one kind, of all accounts, that are to be looked at by `until`; the one that waits longest is
+    /// the first. The first time this goes over all files, unless another pass did.
+    pub fn due(&self, kind: String, until: Time, now: Time, done: impl FnOnce(Result<Vec<DueRecord>>) + Send + 'static) {
+        let shards = Arc::clone(&self.shards);
+        let find = move |()| {
+            let mut due: Vec<_> = shards.due(&kind, until)?.into_iter().map(|(account, due)| DueRecord { account, id: due.id, at: due.at }).collect();
+            due.sort_by(|a, b| (a.at, &a.account, &a.id).cmp(&(b.at, &b.account, &b.id)));
+            Ok(due)
+        };
+        let everywhere = !self.all_read.load(Ordering::Relaxed);
+        self.walk(
+            BTreeSet::new(),
+            everywhere,
+            move |read: Result<()>| done(read.and_then(find)),
+            move |shards, account, ()| match shards.passing(account, now, |_| Ok(())) {
+                Err(Error::Closed) => Err(Error::Closed),
+                // A file that cannot be read holds up no other.
+                _ => Ok(()),
+            },
+        );
+    }
+
     /// Takes the name of `person` out of the files of `accounts`, and with
     /// `everywhere` of all others, and scrubs those it stood in. Ends with the first error, so that the
     /// deletion is tried again.
@@ -203,7 +236,7 @@ impl Store {
         done: impl FnOnce(Result<T>) + Send + 'static,
         mut step: impl FnMut(&Shards, &str, &mut T) -> Result<()> + Send + 'static,
     ) {
-        let (users, shards, reply) = (self.users.clone(), Arc::clone(&self.shards), Reply::new(done));
+        let (users, shards, all_read, reply) = (self.users.clone(), Arc::clone(&self.shards), Arc::clone(&self.all_read), Reply::new(done));
         thread::spawn(move || {
             let walk = || {
                 let mut found = T::default();
@@ -211,6 +244,7 @@ impl Store {
                 for account in accounts {
                     step(&shards, &account, &mut found)?;
                 }
+                all_read.fetch_or(everywhere, Ordering::Relaxed);
                 Ok(found)
             };
             reply.with(walk());

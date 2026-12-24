@@ -35,6 +35,7 @@ import type { JobRow } from './provisioning.ts';
 import { accountDeletedMail, ADMIN_MAILS, adminMail } from './mail-texts.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import type { LargeFile } from './account-files.ts';
+import { agentReport } from './agents.ts';
 import { AGENT_NAMES } from './shared/types.ts';
 import { removeSiteHostsOf } from './site-hosts.ts';
 import { applyTakedowns, forgetTakedowns, TAKEDOWNS_FILE, TAKEDOWNS_REMEDY } from './takedowns.ts';
@@ -604,9 +605,9 @@ export class AccountDeletions {
    */
   async #logout(mark: DeletionRecord, signal: AbortSignal): Promise<void> {
     const user = mark.user;
-    const { triggers, agents } = this.#server;
+    const { triggers, accountRecords } = this.#server;
     if (mark.workspace !== 'provisioned' || !triggers.isOnline(user)) return;
-    const report = agents.report(user);
+    const report = agentReport(await accountRecords.last(user));
     const waits: Promise<unknown>[] = [];
     for (const agent of AGENT_NAMES) {
       if (report[agent]?.signedIn !== true) continue;
@@ -690,7 +691,7 @@ export class AccountDeletions {
   #workspaceMade(mark: DeletionRecord): boolean {
     const db = this.#server.db;
     const accepted = db.prepare("SELECT 1 FROM workspace_jobs WHERE handle = ? AND type = 'create' AND (step IS NOT NULL OR ready_at IS NOT NULL OR state = 'done')").get(mark.handle);
-    return Boolean(accepted) || this.#server.records.lastSeen(mark.user) !== null;
+    return Boolean(accepted) || this.#server.runnersSeen.lastSeen(mark.user) !== null;
   }
 
   /**
@@ -739,15 +740,8 @@ export class AccountDeletions {
       db.prepare(
         "UPDATE gallery_proposals SET user_id = NULL, handle = '', entry_id = NULL, made_by = '', files = '[]', project = CASE WHEN project IS NULL THEN NULL ELSE json_set(project, '$.files', json('[]')) END WHERE user_id = ?",
       ).run(user);
-      // Where another account's things name it as who offered a tile they took (the tile's origin, the
-      // project its take made, the request of that take), by its id: the server's name stands there instead.
-      const appName = this.#ctx.config.appName;
-      db.prepare('UPDATE widget_origins SET author_name = ?, author_id = NULL WHERE author_id = ?').run(appName, user);
-      db.prepare('UPDATE workspace_projects SET offered_by = ?, offered_by_id = NULL WHERE offered_by_id = ?').run(appName, user);
-      db.prepare(
-        `UPDATE project_requests SET body = json_set(json_remove(body, '$.take.user'), '$.take.by', ?)
-         WHERE CASE WHEN json_valid(body) THEN json_extract(body, '$.take.user') END = ?`,
-      ).run(appName, user);
+      // Where another account's tile names it as who offered it: the server's name stands there instead.
+      db.prepare('UPDATE widget_origins SET author_name = ?, author_id = NULL WHERE author_id = ?').run(this.#ctx.config.appName, user);
       // The workspace's other jobs (the remove step ended every one); the `remove` stays until it ends.
       db.prepare('DELETE FROM workspace_jobs WHERE handle = ? AND id != ?').run(mark.handle, job);
       db.prepare('DELETE FROM mail_waiting WHERE lower(recipient) = lower(?) AND kind NOT IN (SELECT value FROM json_each(?))').run(mark.mailTo ?? '', JSON.stringify(ADMIN_MAIL_KINDS));
@@ -844,8 +838,9 @@ export class AccountDeletions {
     server.publishes.forgetUser(user);
     server.projects.forget(user);
     server.sleep.forget(user);
-    server.secretReports.forgetAll(user);
-    server.records.forget(user);
+    server.secretReports.forget(user);
+    server.runnersSeen.forget(user);
+    server.accountRecords.forget(user);
     for (const forget of this.#alsoForget) forget(user);
     server.busyNow.changed();
     // What a late request of this process wrote after the disk's step (a file arriving when its token

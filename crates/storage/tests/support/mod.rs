@@ -4,12 +4,12 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use tilee_storage::{Asked, Forgotten, Options, Person, Result, Store, Swept, Time};
+use tilee_storage::{Asked, DueRecord, Forgotten, Options, Person, Result, Store, Swept, Time};
 
 /// The time of every question that names no other.
 pub const NOW: Time = Time(1_797_000_000_000);
@@ -17,7 +17,7 @@ pub const DAY: i64 = 24 * 60 * 60 * 1000;
 
 pub struct Hub {
     pub store: Store,
-    pub folder: TempDir,
+    pub folder: Arc<TempDir>,
 }
 
 impl Hub {
@@ -27,10 +27,11 @@ impl Hub {
 
     /// `budgets` may also have an option of the store's.
     pub fn with(budgets: Value) -> Self {
-        Self::of(tempfile::tempdir().unwrap(), budgets)
+        Self::of(Arc::new(tempfile::tempdir().unwrap()), budgets)
     }
 
-    pub fn of(folder: TempDir, mut budgets: Value) -> Self {
+    /// A second store of the same folder is as one of another process.
+    pub fn of(folder: Arc<TempDir>, mut budgets: Value) -> Self {
         let messages = budgets.as_object_mut().unwrap().remove("messagesPerConversation").unwrap_or(json!(500));
         let options = json!({ "dataLimit": 20_000_000, "earlierPerTile": 20, "earlierDays": 30, "proposedDays": 7, "messagesPerConversation": messages, "budgets": budgets });
         let options: Options = serde_json::from_value(options).unwrap();
@@ -90,6 +91,10 @@ impl Hub {
 
     pub fn sweep(&self, now: Time) -> Result<Swept> {
         wait(|done| self.store.sweep(now, done))
+    }
+
+    pub fn due(&self, kind: &str, until: Time) -> Vec<DueRecord> {
+        wait(|done| self.store.due(kind.into(), until, NOW, done)).unwrap()
     }
 
     pub fn forget(&self, person: &str, accounts: &[&str], everywhere: bool) -> Result<Forgotten> {

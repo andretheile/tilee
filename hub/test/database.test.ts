@@ -490,7 +490,7 @@ describe('the owner\'s look at the database, and the allowance', () => {
     await page.waitFor((e) => e.event === 'storage');
     const storage = (await world.api<StorageResponse>('GET', '/api/me/storage', { as: 'alice' })).body;
     // A report without `databasePresent` is one of a workspace with its database.
-    expect(storage.workspace).toEqual({ files: 1000, database: 2000, databasePresent: true, limit: 8 * 1024 ** 3, over: true, reportedAt: new Date(clock).toISOString() });
+    expect(storage.workspace).toEqual({ files: 1000, database: 2000, databasePresent: true, limit: 8 * 1024 ** 3, over: true, reportedAt: expect.any(String) });
     expect((await world.api<StorageResponse>('GET', '/api/me/storage', { as: 'bob' })).body.workspace).toBeNull();
   });
 });

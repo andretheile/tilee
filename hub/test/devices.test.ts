@@ -257,10 +257,10 @@ describe('what reaches a device', () => {
     expect(telegram.to(91001).some((m) => m.text.includes('example.org'))).toBe(false);
     // Telegram unpaired: the device keeps the switch.
     expect((await world.api('DELETE', '/api/channels/telegram', { as: 'alice' })).status).toBe(200);
-    expect(server().lineTells.state(idFor('alice')).on).toEqual(['todo']);
+    expect(server().lineTells.state(await world.records('alice')).on).toEqual(['todo']);
     // The last phone channel gone: the switch goes.
     await world.api('DELETE', `/api/channels/device/${phone.id}`, { as: 'alice' });
-    expect(server().lineTells.state(idFor('alice')).on).toEqual([]);
+    expect(server().lineTells.state(await world.records('alice')).on).toEqual([]);
   });
 
   it('counts toward the day’s 40 for the account, however many devices; past them the board says so, and a removed device gets nothing', async () => {

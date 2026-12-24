@@ -308,7 +308,7 @@ describe('a shared tile', () => {
     await world.api('PUT', '/api/tile-lines/todo', { token: 'alice', body: { lines: [{ text: 'Bake at 17:00', until: iso(now() + 60 * MINUTE) }] } });
     await tick();
     expect(await toPhone(81031)).toHaveLength(1);
-    expect(server().lineTells.state(idFor('bob')).on).toEqual([]);
+    expect(server().lineTells.state(await world.records('bob')).on).toEqual([]);
   });
 });
 
@@ -332,9 +332,9 @@ describe('the line of a person’s rule about the tile', () => {
     await phone('plan');
     await store([entry('A', day(1)), entry('B', day(2))]);
     const rule = { say: 'Every day has somebody', each: { tile: 'plan', list: 'days', day: 'date', within: 5 }, must: { filled: ['who'] }, gap: '{title}: nobody yet', gaps: '{n} days: nobody yet' };
-    const made = await server().fits.propose(idFor('alice'), rule, 'run_1', null);
+    const made = await server().fits.propose(await world.records('alice'), rule, 'run_1', null);
     if ('refused' in made) throw new Error(made.refused.detail);
-    await server().fits.watch(idFor('alice'), made.info.id);
+    await server().fits.watch(await world.records('alice'), made.info.id);
     await tick();
     expect((await board()).nowLines).toHaveLength(1);
     // What the person has just read is no news.

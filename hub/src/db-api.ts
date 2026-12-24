@@ -43,6 +43,7 @@ import {
   type WidgetQuery,
 } from './shared/types.ts';
 import type { PresentQuery } from './store.ts';
+import { keepUsage, usageOf } from './usage.ts';
 import type { WorkspaceSnapshot } from './workspace.ts';
 
 /** A widget's query body: its parameters, nothing else. */
@@ -273,9 +274,9 @@ export function registerQueryRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.get('/api/db', async (c) => {
     const user = c.get('user');
-    const usage = server.usage.get(user);
+    const usage = usageOf(await server.accountRecords.of(user));
     const body: DbResponse = { available: false, reason: null, tables: null, bytes: null, usage, asOf: null };
-    const available = server.queries.available(user);
+    const available = await server.queries.available(user);
     // A board kept on the hub has no database yet (`present: false`).
     if (!available.ok) return c.json({ ...body, reason: available.reason, ...(available.reason === 'no_workspace' ? { present: false } : {}) } satisfies DbResponse);
     // A sleeping workspace is woken, and the look waits for it.
@@ -342,20 +343,23 @@ export function registerQueryRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await readBody(c, usageSchema);
     if (body instanceof Response) return body;
     const user = c.get('user');
-    const before = server.usage.get(user);
-    const beforePresent = before?.databasePresent;
-    if (server.usage.set(user, body)) {
+    const own = await server.accountRecords.of(user);
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    const before = usageOf(own);
+    const report = { ...body, databasePresent: body.databasePresent !== false, reportedAt: new Date().toISOString() };
+    if (keepUsage(own, report)) {
       // Over the allowance is a notice while it lasts; one put away shows again when it is over again.
       if ((before?.over ?? false) !== body.over) {
         if (!body.over) server.notices.forget(user, 'storage-over');
         noticesChanged(ctx.bus, user);
       }
       // Once the database appears (or is dropped), drop any cached empty query answers.
-      if (beforePresent !== (body.databasePresent !== false)) server.queries.forget(user);
+      if (before?.databasePresent !== report.databasePresent) server.queries.forget(user);
       ctx.bus.publish(user, { event: 'storage', data: {} });
       // Whether a job may start depends on it.
       ctx.bus.publish(user, { event: 'jobs', data: {} });
     }
-    return c.json({ ok: true, protected: isProtected(server, user) });
+    await own.saved();
+    return c.json({ ok: true, protected: isProtected(server, own) });
   });
 }

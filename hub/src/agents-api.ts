@@ -17,15 +17,16 @@
 // guided sign-in (hub.ts) or with the runner's report below.
 
 import { oneLine } from '@tilee/rules/text';
+import type { Records } from './account-records.ts';
 import { noticesChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
-import { agentReportSchema, cleanAgentState, type AgentReport } from './agents.ts';
-import type { Env } from './auth.ts';
-import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
+import { activeAgent, agentReport, agentReportSchema, chooseAgent, chooseIfOnly, chosenAgent, cleanAgentState, keepAgentReport, reportedAgent, type AgentReport } from './agents.ts';
+import { authEnded, type Env } from './auth.ts';
+import { isProtected, workspaceStatus, type HubContext, type ServerParts } from './context.ts';
 import { apiError, readBody, bodyMax, workspaceOffline } from './http.ts';
 import { LOGIN_ID_PATTERN } from './logins.ts';
-import { allChoices, checkInternet, checkSetting, INTERNET_DEFAULTS, MODEL_DEFAULTS } from './models.ts';
+import { allChoices, checkInternet, checkSetting, INTERNET_DEFAULTS, internetSettings, MODEL_DEFAULTS, runSettings, setInternet, setRunSettings } from './models.ts';
 import {
   AGENT_NAMES,
   AGENT_NAMES_TEXT,
@@ -214,31 +215,33 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
     for (const [name, state] of Object.entries(body.agents)) {
       if (isAgentName(name)) agents[name] = cleanAgentState(state, name);
     }
-    const before = server.agents.report(user);
+    const own = await server.accountRecords.of(user);
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    const before = agentReport(own);
     // The choices of model follow the lists in the report.
     const listsChanged = AGENT_NAMES.some((name) => JSON.stringify(before[name]?.models ?? []) !== JSON.stringify(agents[name]?.models ?? []));
-    let changed = server.agents.setReport(user, agents);
+    let changed = keepAgentReport(own, agents, Date.now());
     // A report that says an agent is signed in, while nothing counts for it, is a sign-in over the
     // server's shell, or one the runner saw and started the time for itself: the hub's time starts now
     // and replaces the runner's. While a time counts, it is not restarted. A report that says signed
     // out, after one that said signed in or while a time counted, ends the time, and the runner hears
     // the choice with no end, so that none of this sign-in is left anywhere.
     for (const [name, state] of Object.entries(agents) as [AgentName, NonNullable<AgentReport[AgentName]>][]) {
-      if (state.signedIn === true && !server.access.isCounting(user, name)) {
-        server.triggers.send(user, { type: 'access-set', agent: name, ...server.access.startCounting(user, name) });
+      if (state.signedIn === true && !server.access.isCounting(own, name)) {
+        server.triggers.send(user, { type: 'access-set', agent: name, ...server.access.startCounting(own, name) });
         changed = true;
-      } else if (state.signedIn === false && (server.access.stopCounting(user, name) || before[name]?.signedIn === true)) {
-        server.triggers.send(user, { type: 'access-set', agent: name, ...server.access.runnerView(user, name) });
+      } else if (state.signedIn === false && (server.access.stopCounting(own, name) || before[name]?.signedIn === true)) {
+        server.triggers.send(user, { type: 'access-set', agent: name, ...server.access.runnerView(own, name) });
         // A sign-out ends the agent's sessions for the chat: the next sign-in starts fresh conversations.
-        if (server.agents.active(user) === name) await Promise.all(server.chat.conversations(user).map((conversation) => server.chat.newConversation(user, conversation)));
+        if (activeAgent(own) === name) await Promise.all(server.chat.conversations(own).map((conversation) => server.chat.newConversation(user, conversation)));
         changed = true;
       }
     }
     // The only signed-in agent answers the chat, set as soon as the hub knows.
-    const chosen = server.agents.chooseIfOnly(user, { before });
+    const chosen = chooseIfOnly(own, { before });
     if (chosen) {
       changed = true;
-      if (chosen.takeover && chosen.from) server.chat.agentTookOver(user, chosen.from, chosen.to);
+      if (chosen.takeover && chosen.from) await server.chat.agentTookOver(user, chosen.from, chosen.to);
     }
     if (changed) {
       bus.publish(user, { event: 'agents', data: {} });
@@ -248,6 +251,7 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (listsChanged) bus.publish(user, { event: 'models', data: {} });
     // Whether an account's AI was ever connected, for the administrators' list.
     if (Object.values(agents).some((state) => state?.installed && state.signedIn === true)) server.onboarding.agentReported(user);
+    await own.saved();
     return c.json({ ok: true });
   });
 
@@ -255,7 +259,10 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await readBody(c, loginStepSchema);
     if (body instanceof Response) return body;
     const id = loginParam(c);
-    const result = id ? server.logins.step(c.get('user'), id, body as LoginStep) : 'unknown';
+    const own = await server.accountRecords.of(c.get('user'));
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    const result = id ? server.logins.step(own, id, body as LoginStep) : 'unknown';
+    await own.saved();
     if (result === 'unknown') return unknownLogin(c);
     if (result === 'ended') return loginEnded(c);
     if (result === 'host_not_allowed') {
@@ -267,24 +274,25 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
   // --- the user's side ---------------------------------------------------------------------
 
   /** What the runner acts on, for every agent. The workspace token only (auth.ts). */
-  app.get('/api/workspace/agent-access', (c) => c.json(server.access.forRunner(c.get('user'))));
+  app.get('/api/workspace/agent-access', async (c) => c.json(server.access.forRunner(await server.accountRecords.of(c.get('user')))));
 
-  app.get('/api/agents', (c) => {
+  app.get('/api/agents', async (c) => {
     const user = c.get('user');
+    const own = await server.accountRecords.of(user);
     const agents: Partial<Record<AgentName, AgentInfo>> = {};
-    for (const [name, state] of Object.entries(server.agents.report(user)) as [AgentName, AgentInfo][]) {
+    for (const [name, state] of Object.entries(agentReport(own)) as [AgentName, AgentInfo][]) {
       agents[name] = {
         ...state,
-        access: server.access.get(user, name),
-        separation: server.checks.view(user, name, state.version, state.separationRev),
+        access: server.access.get(own, name),
+        separation: server.checks.view(own, name, state.version, state.separationRev),
       };
     }
     const body: AgentsResponse = {
       // Only a workspace with separate users can be checked.
-      separateUsers: server.secretReports.state(user).available,
+      separateUsers: isProtected(server, own),
       agents,
-      active: server.agents.active(user),
-      activeChosenBy: server.agents.chosenBy(user),
+      active: chosenAgent(own)?.agent ?? null,
+      activeChosenBy: chosenAgent(own)?.by ?? null,
       workspace: workspaceStatus(server, user),
       login: server.logins.current(user),
       loginEnded: server.logins.ended(user),
@@ -297,7 +305,8 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (body instanceof Response) return body;
     if (!isAgentName(body.agent)) return apiError(c, 400, 'invalid_agent', AGENT_NAMES_TEXT);
     const user = c.get('user');
-    const state = server.agents.agent(user, body.agent);
+    const own = await server.accountRecords.of(user);
+    const state = reportedAgent(own, body.agent);
     if (!state?.installed) {
       return apiError(c, 404, 'unknown_agent', `${AGENT_LABELS[body.agent]} is not installed in your workspace`);
     }
@@ -305,22 +314,23 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
       return apiError(c, 409, 'not_signed_in', `sign in to ${AGENT_LABELS[body.agent]} first`);
     }
     // The user's own choice, also of the agent that took over: it clears a takeover.
-    server.agents.setActive(user, body.agent, 'user');
+    chooseAgent(own, body.agent, 'user');
+    await own.saved();
     bus.publish(user, { event: 'agents', data: {} });
     return c.json({ active: body.agent });
   });
 
   // --- the model and thinking level per kind of run -------------------
 
-  const modelsBody = (user: string): ModelsResponse => ({
-    settings: server.models.all(user),
+  const modelsBody = (own: Records): ModelsResponse => ({
+    settings: runSettings(own),
     defaults: MODEL_DEFAULTS,
-    choices: allChoices(server.agents.report(user)),
-    internet: server.models.internet(user),
+    choices: allChoices(agentReport(own)),
+    internet: internetSettings(own),
     internetDefaults: INTERNET_DEFAULTS,
   });
 
-  app.get('/api/agents/models', (c) => c.json(modelsBody(c.get('user'))));
+  app.get('/api/agents/models', async (c) => c.json(modelsBody(await server.accountRecords.of(c.get('user')))));
 
   // The model and thinking level of an agent's kinds of run, and how much internet assistant and routine
   // runs have, which belongs to no agent. Only a session gets here (auth.ts): no token changes how much
@@ -354,24 +364,26 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
       }
     }
     const user = c.get('user');
-    if (isAgentName(agent) && Object.keys(kinds).length > 0) server.models.set(user, agent, kinds);
+    const own = await server.accountRecords.of(user);
+    if (isAgentName(agent) && Object.keys(kinds).length > 0) setRunSettings(own, agent, kinds);
     if (internet) {
-      const before = server.models.internet(user).assistant;
-      server.models.setInternet(user, internet);
+      const before = internetSettings(own).assistant;
+      setInternet(own, internet);
       // "Check"'s third point is about the assistant's level: a new one counts as unchecked.
-      if (server.models.internet(user).assistant !== before) bus.publish(user, { event: 'agents', data: {} });
+      if (internetSettings(own).assistant !== before) bus.publish(user, { event: 'agents', data: {} });
     }
+    await own.saved();
     bus.publish(user, { event: 'models', data: {} });
-    return c.json({ settings: server.models.all(user), internet: server.models.internet(user) });
+    return c.json({ settings: runSettings(own), internet: internetSettings(own) });
   });
 
   // --- how long an agent is available --------------------------------
 
   /** The answer of the three paths: the agent's access as it is now; the page also hears `agents`. */
-  const accessAnswer = (c: Context<Env>, agent: AgentName) => {
-    const user = c.get('user');
-    bus.publish(user, { event: 'agents', data: {} });
-    return c.json({ access: server.access.get(user, agent) });
+  const accessAnswer = async (c: Context<Env>, own: Records, agent: AgentName) => {
+    await own.saved();
+    bus.publish(own.account, { event: 'agents', data: {} });
+    return c.json({ access: server.access.get(own, agent) });
   };
 
   app.put('/api/agents/:agent/access', bodyMax(1024), async (c) => {
@@ -382,9 +394,10 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
     const user = c.get('user');
     // From now while the agent is signed in, and for later sign-ins. The runner hears the choice in
     // either case, so that a sign-in it sees while the hub cannot be reached gets this limit too.
-    const state = server.agents.agent(user, agent);
-    server.triggers.send(user, { type: 'access-set', agent, ...server.access.setStay(user, agent, body.staySignedIn, state?.installed ? state.signedIn : false) });
-    return accessAnswer(c, agent);
+    const own = await server.accountRecords.of(user);
+    const state = reportedAgent(own, agent);
+    server.triggers.send(user, { type: 'access-set', agent, ...server.access.setStay(own, agent, body.staySignedIn, state?.installed ? state.signedIn : false) });
+    return accessAnswer(c, own, agent);
   });
 
   app.post('/api/agents/:agent/pause', bodyMax(1024), async (c) => {
@@ -393,19 +406,21 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await readBody(c, pauseSchema, 'invalid_pause');
     if (body instanceof Response) return body;
     const user = c.get('user');
+    const own = await server.accountRecords.of(user);
     // The runner stops a run of that agent itself; the hub sends no separate stop.
-    server.triggers.send(user, { type: 'pause', agent, until: server.access.pause(user, agent, body.hours) });
-    return accessAnswer(c, agent);
+    server.triggers.send(user, { type: 'pause', agent, until: server.access.pause(own, agent, body.hours) });
+    return accessAnswer(c, own, agent);
   });
 
-  app.post('/api/agents/:agent/resume', (c) => {
+  app.post('/api/agents/:agent/resume', async (c) => {
     const agent = agentParam(c);
     if (typeof agent !== 'string') return agent;
     const user = c.get('user');
-    server.access.resume(user, agent);
+    const own = await server.accountRecords.of(user);
+    server.access.resume(own, agent);
     server.triggers.send(user, { type: 'resume', agent });
     // Waiting messages could not have been sent meanwhile; nothing to start.
-    return accessAnswer(c, agent);
+    return accessAnswer(c, own, agent);
   });
 
   app.post('/api/agents/:agent/logout', async (c) => {
@@ -422,7 +437,7 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
     const agent = agentParam(c);
     if (typeof agent !== 'string') return agent;
     const user = c.get('user');
-    const state = server.agents.agent(user, agent);
+    const state = reportedAgent(await server.accountRecords.of(user), agent);
     if (state && !state.installed) {
       return apiError(c, 409, 'not_installed', `${AGENT_LABELS[agent]} is not installed in your workspace`);
     }

@@ -77,9 +77,9 @@ export function registerChannelRoutes(app: Hono<Env>, ctx: HubContext): void {
     return c.json(channels.state(c.get('user')) satisfies ChannelsResponse);
   });
 
-  app.delete('/api/channels/telegram', (c) => {
+  app.delete('/api/channels/telegram', async (c) => {
     if (!channels.telegramSetUp) return apiError(c, 404, 'channel_not_set_up', 'this server has no Telegram bot');
-    channels.unpair(c.get('user'));
+    await channels.unpair(c.get('user'));
     return c.json(channels.state(c.get('user')) satisfies ChannelsResponse);
   });
 
@@ -137,7 +137,7 @@ export function registerChannelRoutes(app: Hono<Env>, ctx: HubContext): void {
       }
       if (!fileIds.includes(stored.id)) fileIds.push(stored.id);
     }
-    const result = channels.tell(user, run.id, body.text, fileIds);
+    const result = channels.tell(await server.accountRecords.of(user), run.id, body.text, fileIds);
     if (result === 'no_channel') {
       return apiError(c, 409, 'no_channel', 'the user has switched on no channel for what the assistant tells; nothing was sent, so say it in your answer');
     }

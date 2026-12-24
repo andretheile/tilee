@@ -217,10 +217,10 @@ describe('the scheduler', () => {
     const stream = await online();
     const routine = (await create({ ...morning, schedule: { kind: 'daily', times: ['07:00'], days: ['mon', 'tue', 'wed', 'thu', 'fri'] } })).body;
     clock = Date.parse('2026-11-25T05:59:59Z');
-    tick();
+    await tick();
     expect(runs(stream)).toHaveLength(0);
     clock = Date.parse('2026-11-25T06:00:10Z');
-    tick();
+    await tick();
     await waitFor(() => (runs(stream).length === 1 ? true : undefined));
     const trigger = runs(stream)[0]!;
     expect(trigger).toMatchObject({
@@ -246,7 +246,7 @@ describe('the scheduler', () => {
     expect(live.messages).toEqual([]);
     expect(live.run).toMatchObject({ id: trigger.run, origin: 'routine', routine: { id: routine.id, title: 'Morning' } });
     // Ticking again does nothing.
-    tick();
+    await tick();
     expect(runs(stream)).toHaveLength(1);
 
     // The answer is stored in the assistant conversation, with the routine.
@@ -266,9 +266,9 @@ describe('the scheduler', () => {
     expect((await list()).routines[0]?.lastRun).toEqual({ at: state.lastRun!.at, ok: true, run: trigger.run });
 
     clock = Date.parse('2026-11-27T06:00:30Z'); // Friday
-    tick();
+    await tick();
     clock = Date.parse('2026-11-28T06:00:30Z'); // Saturday: Thursday was missed while the hub slept; no catching up.
-    tick();
+    await tick();
     await waitFor(() => (runs(stream).length === 2 ? true : undefined));
     expect((await list()).routines[0]?.nextRun).toBe('2026-11-30T06:00:00.000Z');
   });
@@ -292,11 +292,11 @@ describe('the scheduler', () => {
     const stream = runner!;
     const nightRuns = () => runs(stream).filter((r) => r.prompt.includes('"Night"'));
     clock = Date.parse('2027-10-31T00:30:05Z'); // 02:30 CEST, the first time
-    tick();
+    await tick();
     await waitFor(() => (nightRuns().length === 1 ? true : undefined));
     await end(nightRuns()[0]!.run, 'NOTHING');
     clock = Date.parse('2027-10-31T01:30:05Z'); // 02:30 CET, the second time
-    tick();
+    await tick();
     await new Promise((r) => setTimeout(r, 30));
     expect(nightRuns()).toHaveLength(1);
     expect(await next(night.id)).toBe('2027-11-01T01:30:00.000Z');
@@ -314,7 +314,7 @@ describe('the scheduler', () => {
     const expected = ['2026-11-25T10:00:00.000Z', '2026-11-25T14:00:00.000Z', '2026-11-25T18:00:00.000Z', '2026-11-26T06:00:00.000Z'];
     for (const [i, next] of expected.entries()) {
       clock = Date.parse((i === 0 ? routine.nextRun : expected[i - 1])!) + 5000;
-      tick();
+      await tick();
       await waitFor(() => (runs(stream).length === i + 1 ? true : undefined));
       expect((await list()).routines[0]?.nextRun).toBe(next);
       await end(runs(stream)[i]!.run, 'NOTHING');
@@ -336,7 +336,7 @@ describe('the scheduler', () => {
     // Its next run is counted from every run.
     for (const [now, next] of [['2027-01-22T09:00:05Z', '2027-02-22T09:00:00.000Z'], ['2027-02-22T09:00:05Z', '2027-03-22T09:00:00.000Z'], ['2027-03-22T09:00:05Z', '2027-04-22T08:00:00.000Z']] as const) {
       clock = Date.parse(now);
-      tick();
+      await tick();
       expect((await list()).routines[0]).toMatchObject({ nextRun: next, lastRun: { at: iso(clock) } });
     }
     // Another time zone moves it as it moves a daily one: there it is not ten yet.
@@ -348,11 +348,11 @@ describe('the scheduler', () => {
     const stream = await online();
     const routine = (await create({ ...morning, schedule: { kind: 'daily', times: ['07:00', '07:15'] } })).body;
     clock = Date.parse('2026-11-25T06:00:05Z');
-    tick();
+    await tick();
     await waitFor(() => (runs(stream).length === 1 ? true : undefined));
     // 07:15 comes while the 07:00 run is still going: skipped as busy at once, not queued.
     clock = Date.parse('2026-11-25T06:15:05Z');
-    tick();
+    await tick();
     const state = (await list()).routines[0]!;
     expect(state.lastRun).toMatchObject({ ok: false, run: null, skipped: 'busy' });
     expect(state.waitingSince).toBeNull();
@@ -368,13 +368,13 @@ describe('the scheduler', () => {
     const routine = (await create({ title: 'Often', prompt: 'Check.', schedule: { kind: 'every', minutes: 30 } })).body;
     const created = clock;
     clock = created + 30 * MINUTE + 5000;
-    tick();
+    await tick();
     await waitFor(() => (runs(stream).length === 1 ? true : undefined));
     expect((await list()).routines[0]?.nextRun).toBe(iso(created + 60 * MINUTE));
     await end(runs(stream)[0]!.run, 'NOTHING');
     // Two hours later (the hub was down): the next slot in the future, not four runs.
     clock = created + 3 * HOUR + 1000;
-    tick();
+    await tick();
     await waitFor(() => (runs(stream).length === 2 ? true : undefined));
     expect((await list()).routines.find((r) => r.id === routine.id)?.nextRun).toBe(iso(created + 3 * HOUR + 30 * MINUTE));
   });
@@ -384,7 +384,7 @@ describe('the scheduler', () => {
     const a = (await create({ ...morning, title: 'A' })).body;
     const b = (await create({ ...morning, title: 'B', schedule: { kind: 'daily', times: ['07:00'] } })).body;
     clock = Date.parse('2026-11-25T06:00:01Z');
-    tick();
+    await tick();
     let state = (await list()).routines;
     for (const r of state) {
       expect(r.lastRun).toEqual({ at: iso(clock), ok: false, run: null, skipped: 'offline', message: 'Skipped: the workspace was offline.', messageSaid: { code: 'routine.skipped.offline' } });
@@ -400,7 +400,7 @@ describe('the scheduler', () => {
     // Online: A runs; B, due at the same moment, finds A's run going and waits for its turn, its
     // next time counted on as always.
     clock = Date.parse('2026-11-26T06:00:01Z');
-    tick();
+    await tick();
     await waitFor(() => (runs(stream).length === 1 ? true : undefined));
     state = (await list()).routines;
     expect(state.find((r) => r.id === a.id)?.lastRun).toMatchObject({ ok: null, run: runs(stream)[0]!.run });
@@ -415,7 +415,7 @@ describe('the scheduler', () => {
     // The agent's login ended.
     await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: { agents: { ...REPORT.agents, claude: { ...REPORT.agents.claude, signedIn: false } } } });
     clock = Date.parse('2026-11-27T06:00:01Z');
-    tick();
+    await tick();
     expect((await list()).routines.find((r) => r.id === a.id)?.lastRun).toMatchObject({ skipped: 'no_agent' });
     expect(runs(stream)).toHaveLength(2);
   });
@@ -426,7 +426,7 @@ describe('the scheduler', () => {
     await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'A question' } });
     await waitFor(() => (runs(stream).length === 1 ? true : undefined));
     clock = Date.parse('2026-11-25T06:00:01Z');
-    tick();
+    await tick();
     const queued = (await list()).routines[0]!.lastRun!;
     expect(queued.ok).toBeNull();
     expect((await chat()).queued).toBe(1);
@@ -460,13 +460,13 @@ describe('the scheduler', () => {
     const limited = await world.api('POST', `/api/routines/${routine.id}/run`, { as: 'alice' });
     expect(limited).toMatchObject({ status: 429, body: { error: { code: 'daily_limit' } } });
     clock += 15 * MINUTE + 1000;
-    tick();
+    await tick();
     expect((await list()).routines[0]?.lastRun).toMatchObject({ ok: false, skipped: 'limit' });
     expect(runs(stream)).toHaveLength(DAILY_LIMIT);
     // Midnight in Berlin is 23:00 UTC.
     clock = Date.parse('2026-11-25T23:00:01Z');
     expect((await list()).runsToday).toBe(0);
-    tick();
+    await tick();
     await waitFor(() => (runs(stream).length === DAILY_LIMIT + 1 ? true : undefined));
     expect((await list()).runsToday).toBe(1);
   });

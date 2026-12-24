@@ -5,6 +5,7 @@
 import { runAdmin } from '../src/admin-commands.ts';
 import { sessionCookieName } from '../src/auth.ts';
 import type { HubConfig } from '../src/config.ts';
+import type { Records } from '../src/account-records.ts';
 import type { Hub, HubOptions } from '../src/hub.ts';
 import { createHub } from './test-hub.ts';
 import { idFor, readEvents, serverConfig, tempDir, type EventStream } from './helpers.ts';
@@ -42,6 +43,8 @@ export interface World {
   /** A new session for an account that exists already (made in an earlier world on the same data). */
   session(handle: string): void;
   tokenFor(handle: string): string;
+  /** The account's records, as the hub has them (account-records.ts). */
+  records(handle: string): Promise<Records>;
   request(method: string, path: string, init?: RequestInit): Promise<Response>;
   api<T = any>(method: string, path: string, init?: RequestInit): Promise<{ status: number; body: T; text: string }>;
   /** The runner's trigger stream, held open with the user's workspace token. */
@@ -85,6 +88,7 @@ export async function createWorld(options: HubOptions & { config?: Partial<HubCo
     session(handle) {
       cookies.set(handle, `${sessionCookieName(hub.config)}=${server().accounts.createSession(idFor(handle))}`);
     },
+    records: (handle) => server().accountRecords.of(idFor(handle)),
     tokenFor(handle) {
       let token = tokens.get(handle);
       if (!token) {

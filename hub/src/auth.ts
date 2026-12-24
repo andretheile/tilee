@@ -465,7 +465,7 @@ export function authMiddleware(ctx: HubContext, apiError: ErrorFn): MiddlewareHa
         user = tokenUser;
         auth = 'token';
         c.set('tokenHash', hashSecret(token));
-        server.records.touch(user);
+        server.runnersSeen.touch(user);
         // The first use of a token the person made is told to the person, once, by whichever request
         // noted it.
         if (found.firstUse && server.accounts.noteFirstUse(tokenUser, hashSecret(token))) server.pairing.firstUse(tokenUser);

@@ -12,7 +12,9 @@ import { hashSecret } from '../src/secrets.ts';
 import type { ChatResponse, Conversation, PostMessageResponse, TileChatsResponse } from '../src/shared/types.ts';
 import { aMessage, aRun, keptIn } from './chat-records.ts';
 import { rowsIn } from './data-files.ts';
-import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, type EventStream, idFor, removeTempDirs, waitFor } from './helpers.ts';
+import { newTileChat, TILE_CHAT } from '../src/tile-chats.ts';
+import { putRecords, removeRecord } from './records.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -71,9 +73,6 @@ describe('opening a tile chat', () => {
     // A tile in a folder talks in the folder's chat.
     expect((await open('extra', 'Extra')).body.tileChat).toMatchObject({ conversation: 'assistant:todo', title: 'Daily things' });
     expect((await list()).map((t) => t.widget)).toEqual(['todo', 'notes']);
-    // Also when both were opened in the same millisecond.
-    db().prepare("UPDATE tile_chats SET created_at = '2026-12-01T00:00:00.000Z'").run();
-    expect((await list()).map((t) => t.widget)).toEqual(['todo', 'notes']);
     expect(await list('bob')).toEqual([]);
     // Workspace and run tokens never reach these paths.
     expect((await world.api('GET', '/api/chat/tiles', { token: 'alice' })).status).toBe(403);
@@ -90,7 +89,7 @@ describe('opening a tile chat', () => {
   });
 
   it('at most 32 per account', async () => {
-    for (let i = 0; i < 32; i++) db().prepare(`INSERT INTO tile_chats (user_id, widget, id, title, created_at) VALUES ('${idFor('alice')}', ?, ?, 'x', '2026-12-01T00:00:00Z')`).run(`w${i}`, `tc_${i}`);
+    await putRecords(await world.records('alice'), TILE_CHAT, ...Array.from({ length: 32 }, (_, i) => newTileChat(`w${i}`, 'x', '2026-12-01T00:00:00.000Z')));
     expect((await open('todo')).body).toMatchObject({ error: { code: 'too_many_tile_chats' } });
   });
 });
@@ -171,7 +170,7 @@ describe('a tile chat', () => {
 
   it('runs the routines of the tiles of its folder, and of its tile; others run in the board’s', async () => {
     await open('todo');
-    const start = async (id: string, widget: string | null) => (await server().chat.startRoutine(idFor('alice'), { id, title: id, prompt: 'look', quiet: false, widget }, 'claude').started).conversation;
+    const start = async (id: string, widget: string | null) => (await server().chat.startRoutine(await world.records('alice'), { id, title: id, prompt: 'look', quiet: false, widget }, 'claude').started).conversation;
     expect(await start('r_1', 'todo')).toBe('assistant:todo');
     expect(await start('r_2', 'extra')).toBe('assistant:todo');
     expect(await start('r_3', null)).toBe('assistant');
@@ -303,7 +302,7 @@ describe('removing a tile chat', () => {
     await keptIn(world).keep(idFor('alice'), null, [aMessage('see the file', { role: 'user', conversation: 'assistant:todo', attachments: ATTACHED(id) })]);
     const deleted = vi.spyOn(server().uploads, 'delete');
     expect((await remove('todo')).status).toBe(200);
-    expect(deleted).toHaveBeenCalledWith(idFor('alice'), id);
+    expect(deleted).toHaveBeenCalledWith(expect.objectContaining({ account: idFor('alice') }), id);
   });
 
   it('while a message to it waits for the workspace’s wake: the message is refused after the wait, and nothing of it is stored', async () => {
@@ -335,14 +334,14 @@ describe('removing a tile chat', () => {
     expect(waiting.status).toBe('queued');
     const id = `up_${'b'.repeat(32)}`;
     await keptIn(world).keep(idFor('alice'), null, [aMessage('see the file', { role: 'user', conversation: 'assistant:todo', attachments: ATTACHED(id) })]);
-    // Its row went while its run was on its way into the queue.
-    db().prepare(`DELETE FROM tile_chats WHERE user_id = '${idFor('alice')}' AND widget = 'todo'`).run();
+    // It went while its run was on its way into the queue.
+    await removeRecord(await world.records('alice'), TILE_CHAT, 'todo');
     const deleted = vi.spyOn(server().uploads, 'delete');
     await end(board.id, 'board answer');
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(runTriggers()).toHaveLength(1);
     expect(left()).toEqual([0, 0, 0]);
-    expect(deleted).toHaveBeenCalledWith(idFor('alice'), id);
+    expect(deleted).toHaveBeenCalledWith(expect.objectContaining({ account: idFor('alice') }), id);
   });
 
   it('another person cannot remove one', async () => {

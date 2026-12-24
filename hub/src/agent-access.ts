@@ -1,4 +1,4 @@
-// How long an agent is available, kept per user and agent in hub.sqlite.
+// How long an agent is available: a record of the account per agent.
 //
 // Two controls. "Stay signed in" is the user's choice, `always` or a number of hours; the time
 // counts from the moment the hub learns that the agent is signed in (the end of a guided sign-in, or
@@ -10,14 +10,13 @@
 // own clock; the hub checks the same before it starts a run. Sending the triggers is the caller's
 // (agents-api.ts), because a change can be made while the workspace is offline: the runner then
 // reads `forRunner` when it is back. A pause with an end is over at that time without anything
-// being sent. Every method takes the user first, from the session or the workspace token.
+// being sent.
 
 import { say, type Sentence } from './said.ts';
-import type { DatabaseSync } from 'node:sqlite';
+import type { Kind, Records } from './account-records.ts';
 import {
   AGENT_LABELS,
   AGENT_NAMES,
-  STAY_SIGNED_IN,
   type AgentAccess,
   type AgentName,
   type RunnerAccess,
@@ -27,32 +26,26 @@ import {
 
 const HOUR_MS = 60 * 60 * 1000;
 
-interface Row {
-  stay: string;
-  signed_in_until: string | null;
-  counting: number;
-  paused: number;
-  paused_until: string | null;
+/** What the user chose for an agent, and where it stands. */
+export interface AgentAccessRecord {
+  agent: AgentName;
+  stay: StaySignedIn;
+  signedInUntil: string | null;
+  /** Whether the time counts: the agent is signed in, as far as the hub knows. */
+  counting: boolean;
+  paused: boolean;
+  pausedUntil: string | null;
 }
 
-function stayOf(raw: string | undefined): StaySignedIn {
-  const value = raw === 'always' ? 'always' : Number(raw);
-  return (STAY_SIGNED_IN as readonly (string | number)[]).includes(value) ? (value as StaySignedIn) : 'always';
-}
+export const AGENT_ACCESS: Kind<AgentAccessRecord> = { name: 'agent-access', id: ({ agent }) => agent };
 
-/**
- * Why an agent cannot run now: paused, or the time the user chose is up. `message` says so and what
- * to do, as one sentence; `skipped` is what a routine that came due records.
- */
 /** Why an agent may not run now: `message` for a run or a check, `skipped` for a routine, each with its code. */
 type Unavailable = { reason: 'paused' | 'time_up'; until: string | null; message: Sentence; skipped: Sentence };
 
-export class AgentAccessStore {
-  readonly #db: DatabaseSync;
+export class AgentAccessHub {
   readonly #now: () => number;
 
-  constructor(db: DatabaseSync, now: () => number = Date.now) {
-    this.#db = db;
+  constructor(now: () => number = Date.now) {
     this.#now = now;
   }
 
@@ -60,39 +53,24 @@ export class AgentAccessStore {
     return new Date(ms).toISOString();
   }
 
-  #row(user: string, agent: AgentName): Row | null {
-    return (
-      (this.#db.prepare('SELECT stay, signed_in_until, counting, paused, paused_until FROM agent_access WHERE user_id = ? AND agent = ?').get(user, agent) as
-        | Row
-        | undefined) ?? null
-    );
+  #current(own: Records, agent: AgentName): AgentAccessRecord {
+    return own.get(AGENT_ACCESS, agent) ?? { agent, stay: 'always', signedInUntil: null, counting: false, paused: false, pausedUntil: null };
   }
 
-  #save(user: string, agent: AgentName, row: Row): void {
-    this.#db
-      .prepare(
-        `INSERT INTO agent_access (user_id, agent, stay, signed_in_until, counting, paused, paused_until) VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (user_id, agent) DO UPDATE SET stay = excluded.stay, signed_in_until = excluded.signed_in_until,
-           counting = excluded.counting, paused = excluded.paused, paused_until = excluded.paused_until`,
-      )
-      .run(user, agent, row.stay, row.signed_in_until, row.counting, row.paused, row.paused_until);
-  }
-
-  #current(user: string, agent: AgentName): Row {
-    return this.#row(user, agent) ?? { stay: 'always', signed_in_until: null, counting: 0, paused: 0, paused_until: null };
+  #change(own: Records, agent: AgentName, change: Partial<AgentAccessRecord>): void {
+    own.put(AGENT_ACCESS, { ...this.#current(own, agent), ...change });
   }
 
   /** A pause whose end has passed is over, with no trigger. */
-  #paused(row: Row): boolean {
-    if (row.paused !== 1) return false;
-    return row.paused_until === null || Date.parse(row.paused_until) > this.#now();
+  #paused({ paused, pausedUntil }: AgentAccessRecord): boolean {
+    return paused && (pausedUntil === null || Date.parse(pausedUntil) > this.#now());
   }
 
   /** What the page shows: `GET /api/agents`. */
-  get(user: string, agent: AgentName): AgentAccess {
-    const row = this.#current(user, agent);
+  get(own: Records, agent: AgentName): AgentAccess {
+    const row = this.#current(own, agent);
     const paused = this.#paused(row);
-    return { staySignedIn: stayOf(row.stay), signedInUntil: row.signed_in_until, paused, pausedUntil: paused ? row.paused_until : null };
+    return { staySignedIn: row.stay, signedInUntil: row.signedInUntil, paused, pausedUntil: paused ? row.pausedUntil : null };
   }
 
   /**
@@ -100,18 +78,18 @@ export class AgentAccessStore {
    * the agent is signed out, the runner hears "the choice, and null", so that no end of an earlier
    * sign-in is left anywhere; the page keeps its own record (get).
    */
-  runnerView(user: string, agent: AgentName): RunnerAccess {
-    const row = this.#current(user, agent);
-    return { staySignedIn: stayOf(row.stay), signedInUntil: row.counting === 1 ? row.signed_in_until : null };
+  runnerView(own: Records, agent: AgentName): RunnerAccess {
+    const row = this.#current(own, agent);
+    return { staySignedIn: row.stay, signedInUntil: row.counting ? row.signedInUntil : null };
   }
 
   /** What the runner acts on, for every agent (`GET /api/workspace/agent-access`), from what is stored. */
-  forRunner(user: string): WorkspaceAgentAccess {
+  forRunner(own: Records): WorkspaceAgentAccess {
     const agents = {} as WorkspaceAgentAccess['agents'];
     for (const agent of AGENT_NAMES) {
-      const row = this.#current(user, agent);
+      const row = this.#current(own, agent);
       const paused = this.#paused(row);
-      agents[agent] = { ...this.runnerView(user, agent), paused, pausedUntil: paused ? row.paused_until : null };
+      agents[agent] = { ...this.runnerView(own, agent), paused, pausedUntil: paused ? row.pausedUntil : null };
     }
     return { agents };
   }
@@ -124,24 +102,23 @@ export class AgentAccessStore {
    * The user's choice, for now and later sign-ins. While the agent is signed in, the time counts from
    * now ("Extend" is the same choice again). Returns what the runner is to be told either way.
    */
-  setStay(user: string, agent: AgentName, stay: StaySignedIn, signedIn: boolean | null = false): RunnerAccess {
-    const row = this.#current(user, agent);
+  setStay(own: Records, agent: AgentName, stay: StaySignedIn, signedIn: boolean | null = false): RunnerAccess {
+    const row = this.#current(own, agent);
     // An agent whose CLI cannot say whether it is signed in (signedIn null) is taken as signed in
     // from the moment the user chooses: the hub never learns more about it.
-    const counting = row.counting === 1 || signedIn === null;
-    this.#save(user, agent, { ...row, stay: String(stay), signed_in_until: counting ? this.#until(stay) : row.signed_in_until, counting: counting ? 1 : 0 });
-    return this.runnerView(user, agent);
+    const counting = row.counting || signedIn === null;
+    this.#change(own, agent, { stay, signedInUntil: counting ? this.#until(stay) : row.signedInUntil, counting });
+    return this.runnerView(own, agent);
   }
 
   /** The hub learnt that the agent is signed in: the time starts now, from the user's choice. Returns what the runner is told. */
-  startCounting(user: string, agent: AgentName): RunnerAccess {
-    const row = this.#current(user, agent);
-    this.#save(user, agent, { ...row, signed_in_until: this.#until(stayOf(row.stay)), counting: 1 });
-    return this.runnerView(user, agent);
+  startCounting(own: Records, agent: AgentName): RunnerAccess {
+    this.#change(own, agent, { signedInUntil: this.#until(this.#current(own, agent).stay), counting: true });
+    return this.runnerView(own, agent);
   }
 
-  isCounting(user: string, agent: AgentName): boolean {
-    return this.#row(user, agent)?.counting === 1;
+  isCounting(own: Records, agent: AgentName): boolean {
+    return this.#current(own, agent).counting;
   }
 
   /**
@@ -149,23 +126,23 @@ export class AgentAccessStore {
    * stays for the page to say so; a sign-out before it takes the limit with the login. Returns
    * whether it was counting.
    */
-  stopCounting(user: string, agent: AgentName): boolean {
-    const row = this.#row(user, agent);
-    if (!row || row.counting !== 1) return false;
-    const passed = row.signed_in_until !== null && Date.parse(row.signed_in_until) <= this.#now();
-    this.#save(user, agent, { ...row, counting: 0, signed_in_until: passed ? row.signed_in_until : null });
+  stopCounting(own: Records, agent: AgentName): boolean {
+    const { counting, signedInUntil } = this.#current(own, agent);
+    if (!counting) return false;
+    const passed = signedInUntil !== null && Date.parse(signedInUntil) <= this.#now();
+    this.#change(own, agent, { counting: false, signedInUntil: passed ? signedInUntil : null });
     return true;
   }
 
   /** Pauses the agent for `hours`, or until resumed. Returns the end. */
-  pause(user: string, agent: AgentName, hours: number | null): string | null {
+  pause(own: Records, agent: AgentName, hours: number | null): string | null {
     const until = hours === null ? null : this.#iso(this.#now() + Math.round(hours * HOUR_MS));
-    this.#save(user, agent, { ...this.#current(user, agent), paused: 1, paused_until: until });
+    this.#change(own, agent, { paused: true, pausedUntil: until });
     return until;
   }
 
-  resume(user: string, agent: AgentName): void {
-    this.#save(user, agent, { ...this.#current(user, agent), paused: 0, paused_until: null });
+  resume(own: Records, agent: AgentName): void {
+    this.#change(own, agent, { paused: false, pausedUntil: null });
   }
 
   /**
@@ -173,15 +150,14 @@ export class AgentAccessStore {
    * out yet or not; a sign-out before the time took the end with it, see stopCounting), or it is
    * paused. A plain sign-out is not this store's: the agents report says it (not_signed_in).
    */
-  unavailable(user: string, agent: AgentName): Unavailable | null {
-    const row = this.#row(user, agent);
-    if (!row) return null;
+  unavailable(own: Records, agent: AgentName): Unavailable | null {
+    const row = this.#current(own, agent);
     const label = AGENT_LABELS[agent];
-    if (row.signed_in_until !== null && Date.parse(row.signed_in_until) <= this.#now()) {
-      return { reason: 'time_up', until: row.signed_in_until, message: say('access.time_up', { agent: label }), skipped: say('access.skipped_time_up', { agent: label }) };
+    if (row.signedInUntil !== null && Date.parse(row.signedInUntil) <= this.#now()) {
+      return { reason: 'time_up', until: row.signedInUntil, message: say('access.time_up', { agent: label }), skipped: say('access.skipped_time_up', { agent: label }) };
     }
     if (this.#paused(row)) {
-      return { reason: 'paused', until: row.paused_until, message: say('access.paused', { agent: label }), skipped: say('access.skipped_paused', { agent: label }) };
+      return { reason: 'paused', until: row.pausedUntil, message: say('access.paused', { agent: label }), skipped: say('access.skipped_paused', { agent: label }) };
     }
     return null;
   }

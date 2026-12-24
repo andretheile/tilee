@@ -214,7 +214,7 @@ test('a gallery’s tile with a project: the card names its package and hosts; t
   await expect(tile.getByTestId('tile-setup')).toContainText('Import your runs');
   await shot(tile, 'set-up-card');
   const projects = await call(page, taker.origin, 'GET', '/api/projects');
-  expect(projects.body.projects).toEqual([expect.objectContaining({ name: 'example_sync', offeredBy: 'Tilee' })]);
+  expect(projects.body.projects).toEqual([expect.objectContaining({ name: 'example_sync', offered: { by: 'Tilee' } })]);
 });
 
 test('in German, at a phone’s width: the card and the take’s yes', async ({ world, server }) => {

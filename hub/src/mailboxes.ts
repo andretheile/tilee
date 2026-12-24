@@ -3,96 +3,67 @@
 // password. Never the user name or the password: the page seals them for the runner, the hub relays
 // the bytes (mailboxes-api.ts), and only the runner holds them (runner/src/mail.ts).
 //
-// The row follows the runner: its report of what it holds, at every connection and after every
-// change (PUT /api/workspace/mailbox), replaces the row, so a runner of a new workspace token shows
-// its own file, or none. Its answers to the mail triggers set the row at once for the page that
+// The record follows the runner: its report of what it holds, at every connection and after every
+// change (PUT /api/workspace/mailbox), replaces it, so a runner of a new workspace token shows
+// its own file, or none. Its answers to the mail triggers set it at once for the page that
 // waits: `mail-set` answered ok keeps the server and the time, `mail-delete` answered ok forgets it,
 // `mail-test` marks or clears the refusal, and a runner that says no mailbox is connected makes the
 // hub forget its own.
 
-import type { DatabaseSync } from 'node:sqlite';
+import type { Kind, Records } from './account-records.ts';
 import type { MailboxInfo, TriggerOutcome } from './shared/types.ts';
 import type { TriggerRecord } from './triggers.ts';
 
-interface Row {
-  server: string;
-  set_at: string;
-  refused_at: string | null;
+export const MAILBOX: Kind<{ server: string; setAt: string; refusedAt: string | null }> = { name: 'mailbox', id: () => '' };
+
+export function mailboxOf(own: Records): MailboxInfo | null {
+  const kept = own.get(MAILBOX, '');
+  return kept ? { server: kept.server, setAt: kept.setAt, refused: kept.refusedAt !== null } : null;
 }
 
-export class MailboxStore {
-  readonly #db: DatabaseSync;
-  readonly #now: () => number;
+const forget = (own: Records) => own.delete(MAILBOX, '');
 
-  constructor(db: DatabaseSync, now: () => number = Date.now) {
-    this.#db = db;
-    this.#now = now;
-  }
+/** The server refused the user name or the password, or took them. Returns whether anything changed. */
+function setRefused(own: Records, refused: boolean, now: number): boolean {
+  const kept = own.get(MAILBOX, '');
+  if (!kept || (kept.refusedAt !== null) === refused) return false;
+  own.put(MAILBOX, { ...kept, refusedAt: refused ? new Date(now).toISOString() : null });
+  return true;
+}
 
-  get(user: string): MailboxInfo | null {
-    const row = this.#db.prepare('SELECT server, set_at, refused_at FROM mailboxes WHERE user_id = ?').get(user) as Row | undefined;
-    return row ? { server: row.server, setAt: row.set_at, refused: row.refused_at !== null } : null;
-  }
+/**
+ * The runner's report of what it holds, or null for none: that is what the hub keeps. A refusal keeps
+ * the time the hub first heard of it. Returns whether what the page shows changed.
+ */
+export function keepMailbox(own: Records, held: { server: string; setAt: string; refused: boolean } | null, now: number): boolean {
+  if (held === null) return forget(own);
+  const { server, setAt, refused } = held;
+  const kept = own.get(MAILBOX, '');
+  const isAnother = kept?.server !== server || kept.setAt !== setAt;
+  if (isAnother) own.put(MAILBOX, { server, setAt, refusedAt: kept?.refusedAt ?? null });
+  return setRefused(own, refused, now) || isAnother;
+}
 
-  /** Forgets the account's mailbox. Returns whether there was one. */
-  forget(user: string): boolean {
-    return this.#db.prepare('DELETE FROM mailboxes WHERE user_id = ?').run(user).changes > 0;
-  }
-
-  /** The server refused the user name or password. Returns whether anything changed. */
-  refused(user: string): boolean {
-    return this.#db.prepare('UPDATE mailboxes SET refused_at = ? WHERE user_id = ? AND refused_at IS NULL').run(this.#iso(), user).changes > 0;
-  }
-
-  /**
-   * The runner's report of what it holds, or null for none: the row becomes that. A refusal keeps
-   * the time the hub first heard of it. Returns whether what the page shows changed.
-   */
-  report(user: string, held: { server: string; setAt: string; refused: boolean } | null): boolean {
-    if (held === null) return this.forget(user);
-    const before = this.get(user);
-    if (before && before.server === held.server && before.setAt === held.setAt && before.refused === held.refused) return false;
-    this.#db
-      .prepare(
-        `INSERT INTO mailboxes (user_id, server, set_at, refused_at) VALUES (?, ?, ?, ?)
-         ON CONFLICT (user_id) DO UPDATE SET server = excluded.server, set_at = excluded.set_at,
-           refused_at = CASE WHEN excluded.refused_at IS NULL THEN NULL ELSE COALESCE(mailboxes.refused_at, excluded.refused_at) END`,
-      )
-      .run(user, held.server, held.setAt, held.refused ? this.#iso() : null);
-    return true;
-  }
-
-  /**
-   * The runner's answer to a mail trigger, or none in time. Returns whether what the page shows
-   * changed.
-   */
-  answered(user: string, record: TriggerRecord, outcome: TriggerOutcome, timedOut: boolean): boolean {
-    if (timedOut) return false;
-    const code = outcome.messageSaid?.code;
-    switch (record.type) {
-      case 'mail-set':
-        if (!outcome.ok || record.server === undefined) return false;
-        this.#db
-          .prepare(
-            `INSERT INTO mailboxes (user_id, server, set_at, refused_at) VALUES (?, ?, ?, NULL)
-             ON CONFLICT (user_id) DO UPDATE SET server = excluded.server, set_at = excluded.set_at, refused_at = NULL`,
-          )
-          .run(user, record.server, this.#iso());
-        return true;
-      case 'mail-delete':
-        return outcome.ok ? this.forget(user) : false;
-      case 'mail-test':
-        if (outcome.ok) return this.#db.prepare('UPDATE mailboxes SET refused_at = NULL WHERE user_id = ? AND refused_at IS NOT NULL').run(user).changes > 0;
-        if (code === 'mail.failed.auth') return this.refused(user);
-        // The runner has none: what the hub kept is not so.
-        if (code === 'mail.not_connected') return this.forget(user);
-        return false;
-      default:
-        return false;
-    }
-  }
-
-  #iso(): string {
-    return new Date(this.#now()).toISOString();
+/**
+ * The runner's answer to a mail trigger, or none in time. Returns whether what the page shows
+ * changed.
+ */
+export function mailAnswered(own: Records, record: TriggerRecord, outcome: TriggerOutcome, timedOut: boolean, now: number): boolean {
+  if (timedOut) return false;
+  const code = outcome.messageSaid?.code;
+  switch (record.type) {
+    case 'mail-set':
+      if (!outcome.ok || record.server === undefined) return false;
+      own.put(MAILBOX, { server: record.server, setAt: new Date(now).toISOString(), refusedAt: null });
+      return true;
+    case 'mail-delete':
+      return outcome.ok && forget(own);
+    case 'mail-test':
+      if (outcome.ok) return setRefused(own, false, now);
+      if (code === 'mail.failed.auth') return setRefused(own, true, now);
+      // The runner has none: what the hub kept is not so.
+      return code === 'mail.not_connected' && forget(own);
+    default:
+      return false;
   }
 }

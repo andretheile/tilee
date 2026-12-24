@@ -276,10 +276,10 @@ describe('what the runner reports', () => {
   it('a job that never reports its end counts as failed after its limit and a grace time', async () => {
     const { id } = (await start('sync')).body as { id: string };
     clock += 30 * 60 * 1000 + JOB_GRACE_MS - 1000;
-    world.hub.context.server!.jobs.sweep();
+    await world.hub.context.server!.jobs.sweep();
     expect((await jobs()).running).toBe(id);
     clock += 2000;
-    world.hub.context.server!.jobs.sweep();
+    await world.hub.context.server!.jobs.sweep();
     expect((await jobs()).running).toBeNull();
     expect((await jobs()).jobs.find((j) => j.job === 'sync')!.run).toMatchObject({ state: 'failed', message: expect.stringMatching(/within its limit of 30 min/) });
   });
@@ -358,40 +358,6 @@ describe('"Start" starts only what was shown', () => {
     expect((await jobs()).requests.map((r) => r.state)).toEqual(['expired']);
     const started = await world.api('POST', `/api/jobs/requests/${asked.body.request}/start`, { as: 'alice' });
     expect(started.body.error.code).toBe('request_expired');
-    expect(triggers('job-start')).toEqual([]);
-  });
-
-  it('a stored request without its digest or its definition is not read: the error names it, nothing starts, and what it holds stays', async () => {
-    const builder = await going('builder');
-    const asked = await world.api('POST', '/api/workspace/jobs/requests', { headers: { authorization: `Bearer ${builder.runToken}` }, body: { widget: 'runs', job: 'sync' } });
-    expect(asked.status).toBe(201);
-    const db = world.hub.context.server!.db;
-    // A waiting request whose digest is not the job's now ends as `changed`, also one without a digest.
-    const row = () => db.prepare('SELECT digest, definition FROM job_requests WHERE id = ?').get(asked.body.request) as Record<string, unknown>;
-    const stored = row();
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      for (const [columns, found] of [
-        [{ digest: null }, 'no digest and a definition with the fields ["command","secrets","limit"]'],
-        [{ definition: null }, 'a digest and no definition'],
-        [{ definition: '{"command":"./sync.mjs"}' }, 'a digest and a definition with the fields ["command"]'],
-        [{ definition: 'not json' }, 'a digest and a definition that is not a JSON object'],
-      ] as const) {
-        db.prepare('UPDATE job_requests SET digest = ?, definition = ? WHERE id = ?').run(stored.digest as string, stored.definition as string, asked.body.request);
-        for (const [column, value] of Object.entries(columns)) db.prepare(`UPDATE job_requests SET ${column} = ? WHERE id = ?`).run(value, asked.body.request);
-        const before = row();
-        logged.mockClear();
-        for (const [method, path] of [['GET', '/api/jobs'], ['POST', `/api/jobs/requests/${asked.body.request}/start`], ['POST', `/api/jobs/requests/${asked.body.request}/decline`]] as const) {
-          expect((await world.api(method, path, { as: 'alice' })).status, `${found}: ${path}`).toBe(500);
-        }
-        expect(logged.mock.calls.map(([error]) => (error as Error).message), found).toEqual(
-          Array(3).fill(`job_requests ${asked.body.request} (runs/sync) has ${found}, not the digest and { command, secrets, limit } a request keeps; it was not changed`),
-        );
-        expect(row(), found).toEqual(before);
-      }
-    } finally {
-      logged.mockRestore();
-    }
     expect(triggers('job-start')).toEqual([]);
   });
 

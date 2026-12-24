@@ -2,6 +2,7 @@
 // whether a run goes, whose it is and what waits before it asks here. The store has each of them too, and
 // has them alone once they ended (chat-store.ts); a hub that starts takes them from there.
 
+import type { Records } from './account-records.ts';
 import type { RunAndMessage } from './chat-store.ts';
 import { conversationMode, type ChatMode, type Conversation, type Said } from './shared/types.ts';
 
@@ -18,6 +19,8 @@ interface Progress {
 
 /** A run that waits or goes. */
 export interface Underway extends RunAndMessage, Progress {
+  /** The records of its account, which its end looks at in the same step. */
+  own: Records;
   /** What it said and did so far, for a page that opens in the middle of it. */
   text: string;
   activity: string[];
@@ -69,8 +72,9 @@ export class RunsUnderway {
     return this.of(user).filter(({ run }) => run.status === 'queued' && conversationMode(run.conversation) === mode);
   }
 
-  add(user: string, { run, message }: RunAndMessage, progress: Progress): Underway {
-    const one: Underway = { run, message, ...progress, text: '', activity: [], activitySaid: [] };
+  add(own: Records, { run, message }: RunAndMessage, progress: Progress): Underway {
+    const user = own.account;
+    const one: Underway = { own, run, message, ...progress, text: '', activity: [], activitySaid: [] };
     const runs = this.#runs.get(user);
     if (runs) runs.push(one);
     else this.#runs.set(user, [one]);
