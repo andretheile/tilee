@@ -20,6 +20,7 @@ tilee-kit.workspace = true
 tilee-mail.workspace = true
 tilee-net.workspace = true
 tilee-rules.workspace = true
+tilee-sharing.workspace = true
 tilee-storage.workspace = true
 tilee-web.workspace = true
 tilee-workspaces.workspace = true
