@@ -17,7 +17,7 @@ use rusqlite::types::FromSql;
 use rusqlite::{Connection, params};
 use serde_json::Value;
 use tempfile::TempDir;
-use tilee_storage::{Directory, Everyone, Result, RetiredKey, Settings, Time};
+use tilee_storage::{Clock, Directory, Everyone, Result, RetiredKey, Settings, Time};
 
 const NOW: Time = Time(1_798_099_200_000);
 const MINUTE: i64 = 60_000;
@@ -44,7 +44,7 @@ impl Server {
     /// With the persons Anna (1) and Berta (2), and Anna's page account, the choir (3).
     pub fn with_people() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let directory = Directory::open(dir.path(), settings()).unwrap();
+        let directory = Directory::open(dir.path(), settings(), Clock::new()).unwrap();
         let db = Connection::open(dir.path().join("hub.sqlite")).unwrap();
         let server = Self { dir, directory, db };
         for (id, handle, name, kind) in [("1", "anna", "Anna", "person"), ("2", "berta", "Berta", "person"), ("3", "choir", "The choir", "page")] {

@@ -1231,6 +1231,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tilee-rules",
+ "tokio",
 ]
 
 [[package]]
