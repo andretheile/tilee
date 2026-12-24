@@ -7,6 +7,7 @@ use std::time::SystemTime;
 
 use anyhow::{Context, Result, anyhow, bail};
 use aws_lc_rs::digest::{SHA256, digest};
+use tempfile::NamedTempFile;
 
 /// The hex of a SHA-256.
 pub fn sha256(bytes: &[u8]) -> String {
@@ -70,11 +71,30 @@ pub fn write_new(file: &Path, bytes: &[u8], synced: bool) -> io::Result<()> {
 /// Puts a file with these bytes in the place of `file`: a reader finds the old one or the new, never a
 /// part. It is not waited for until it is on the disk.
 pub fn replace(file: &Path, bytes: &[u8]) -> io::Result<()> {
-    let folder = file.parent().unwrap_or(file);
-    let mut new = tempfile::Builder::new().prefix(".incoming-").tempfile_in(folder)?;
-    new.write_all(bytes)?;
-    new.persist(file)?;
-    Ok(())
+    NewFile::beside(file, bytes)?.put_in_place()
+}
+
+/// A file that nobody sees yet.
+pub struct NewFile {
+    new: NamedTempFile,
+    place: PathBuf,
+}
+
+impl NewFile {
+    /// Writes these bytes for the place of `file`. Dropped without being put there, they are gone.
+    pub fn beside(file: &Path, bytes: &[u8]) -> io::Result<Self> {
+        let folder = file.parent().unwrap_or(file);
+        let mut new = tempfile::Builder::new().prefix(".incoming-").tempfile_in(folder)?;
+        new.write_all(bytes)?;
+        Ok(Self { new, place: file.to_owned() })
+    }
+
+    /// Puts it in its place: one rename and nothing else, so that a caller can do it in the same step as its last look at
+    /// whether it still should.
+    pub fn put_in_place(self) -> io::Result<()> {
+        self.new.persist(self.place)?;
+        Ok(())
+    }
 }
 
 /// What the files in a folder and below take together; 0 when it is not there. A link counts as nothing.

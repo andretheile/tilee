@@ -34,6 +34,7 @@ tempfile = "3"
 thiserror = "2"
 tilee-boards = { path = "crates/boards" }
 tilee-channels = { path = "crates/channels" }
+tilee-chat = { path = "crates/chat" }
 tilee-clock = { path = "crates/clock" }
 tilee-disk = { path = "crates/disk" }
 tilee-document = { path = "crates/document" }

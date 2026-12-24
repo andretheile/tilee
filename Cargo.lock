@@ -1725,18 +1725,23 @@ dependencies = [
  "axum",
  "futures-util",
  "http-body-util",
+ "indexmap",
+ "jiff",
+ "rusqlite",
  "serde",
  "serde_json",
+ "serde_path_to_error",
  "tempfile",
  "thiserror",
  "tilee-disk",
+ "tilee-document",
  "tilee-kit",
  "tilee-rules",
  "tilee-storage",
  "tilee-views",
+ "tilee-workspaces",
  "tokio",
  "tower-service",
- "url",
 ]
 
 [[package]]
@@ -1754,6 +1759,23 @@ dependencies = [
  "tilee-net",
  "tilee-rules",
  "tilee-stand-ins",
+ "tilee-storage",
+ "tokio",
+ "tower-service",
+]
+
+[[package]]
+name = "tilee-chat"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "http-body-util",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tilee-kit",
+ "tilee-rules",
  "tilee-storage",
  "tokio",
  "tower-service",

@@ -15,7 +15,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::json::{parse, same};
-use crate::text::{first, first_units, is_control_or_bidi, is_space, spaced, trim};
+use crate::text::{cut, first_units, is_control_or_bidi, is_space, spaced, trim};
 
 /// This many names of one kind of change are told; the count says how many there are.
 const NAMES: usize = 5;
@@ -211,7 +211,7 @@ pub(crate) fn short_name(text: &str) -> String {
     // White space, control and direction characters, and what stands for a broken character.
     let line = spaced(first_units(text, NAME_READ), |c| is_space(c) || is_control_or_bidi(c) || c == '\u{fffd}');
     let line = trim(&line);
-    if first(line, NAME_LENGTH) == line { line.to_owned() } else { format!("{}…", first(line, NAME_LENGTH - 1).trim_end()) }
+    cut(line, NAME_LENGTH).into_owned()
 }
 
 fn same_things(a: &Thing, b: &Thing) -> bool {

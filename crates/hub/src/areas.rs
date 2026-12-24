@@ -32,7 +32,7 @@ impl Areas {
         let post = Post::open(kit, env, net)?;
         let channels = Channels::open(kit, env, net, &post)?;
         let workspaces = Workspaces::new(kit);
-        let boards = Boards::new(kit, env)?;
+        let boards = Boards::new(kit, env, &workspaces)?;
         boards.adds(SaysBuild::new(page, kit));
         let of_boards = boards.clone();
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));

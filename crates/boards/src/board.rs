@@ -4,15 +4,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use tilee_disk::sha256;
+use tilee_document::page_problems;
 use tilee_rules::manifest::{Kind, Manifest, windows_over_limit};
 use tilee_rules::names::TileName;
+use tilee_rules::playbook;
 use tilee_rules::problems::{Problem, Problems};
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
 use tilee_rules::snapshot::{Path, TileFile};
 use tilee_rules::theme::Theme;
 
-use crate::shelf::{Page, Weight};
+use crate::memory::{Page, Weight};
 
 /// A board as it was sent last, or as the folder of a hub without accounts has it. It never changes: a board that is
 /// sent takes the place of the one before.
@@ -23,8 +25,11 @@ pub struct Board {
     /// The tiles that can be shown.
     pub tiles: BTreeMap<TileName, Tile>,
     pub problems: Vec<Problem>,
+    /// The SHA-256 of each file, where there are any to be read.
+    files: Option<BTreeMap<Path, String>>,
     /// The tiles that have a folder, whether they can be shown or not.
     folders: BTreeSet<TileName>,
+    playbooks: BTreeMap<TileName, Arc<Page>>,
     /// It counts toward what the boards in memory may take, for as long as somebody has it.
     _weight: Weight,
 }
@@ -34,6 +39,13 @@ pub struct Tile {
     /// Another one whenever the page shows something else.
     pub revision: String,
     page: Option<Arc<Page>>,
+}
+
+/// What the assistant follows for a tile (`playbooks/<tile>.md`), as the workspace has it. Nobody has checked it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Playbook<'a> {
+    pub text: &'a str,
+    pub sha256: &'a str,
 }
 
 impl Tile {
@@ -69,7 +81,7 @@ impl Files {
 impl Board {
     /// The board when there are no files that could be read.
     pub(crate) fn without_files(problems: Vec<Problem>, weigh: impl FnOnce(usize) -> Weight) -> Self {
-        Self { theme: Theme::default(), tiles: BTreeMap::new(), problems, folders: BTreeSet::new(), _weight: weigh(0) }
+        Self { theme: Theme::default(), tiles: BTreeMap::new(), problems, files: None, folders: BTreeSet::new(), playbooks: BTreeMap::new(), _weight: weigh(0) }
     }
 
     pub(crate) fn of(files: Files, weigh: impl FnOnce(usize) -> Weight) -> Self {
@@ -85,10 +97,15 @@ impl Board {
             }
         };
         let tiles = tiles(&files, &mut problems);
-        // Its pages count by themselves, once for all boards that have them.
-        let described = files.texts.iter().filter(|(path, _)| !matches!(path, Path::Tile(_, TileFile::Page))).map(|(_, file)| file.text().len()).sum::<usize>();
+        // Pages and playbooks count by themselves, once for all boards that have them.
+        let described = files.texts.iter().filter(|(path, _)| !matches!(path, Path::Tile(_, TileFile::Page) | Path::Playbook(_))).map(|(_, file)| file.text().len()).sum::<usize>();
         let problems = problems.list().into_iter().chain(files.problems).collect();
-        Self { theme, tiles, problems, folders: files.folders, _weight: weigh(described) }
+        let hashes = files.texts.iter().map(|(path, file)| (path.clone(), file.sha256().to_owned())).collect();
+        let playbooks = files.texts.into_iter().filter_map(|(path, text)| match path {
+            Path::Playbook(tile) if text.text().len() <= playbook::MAX_BYTES && files.folders.contains(&tile) => Some((tile, text)),
+            _ => None,
+        });
+        Self { theme, tiles, problems, files: Some(hashes), playbooks: playbooks.collect(), folders: files.folders, _weight: weigh(described) }
     }
 
     /// Whether the tile has a folder on the board. What it holds is kept for as long as that is so.
@@ -96,6 +113,55 @@ impl Board {
     pub fn has(&self, tile: &str) -> bool {
         self.folders.contains(tile)
     }
+
+    /// What the assistant follows for a tile. Only a draft has any.
+    #[must_use]
+    pub fn playbook(&self, tile: &str) -> Option<Playbook<'_>> {
+        self.playbooks.get(tile).map(|page| Playbook { text: page.text(), sha256: page.sha256() })
+    }
+
+    /// Every tile that has a folder.
+    pub(crate) fn folders(&self) -> impl Iterator<Item = &TileName> {
+        self.folders.iter()
+    }
+
+    /// Whether it is what was sent last. One that was never sent, or that the disk lost, says nothing about its tiles.
+    #[must_use]
+    pub fn is_sent(&self) -> bool {
+        self.files.is_some()
+    }
+
+    /// Whether the other view has the same. That a draft has playbooks is no difference: what is published never has any.
+    #[must_use]
+    pub fn is_same_as(&self, other: &Self) -> bool {
+        self.is_sent() == other.is_sent() && self.without(|path| matches!(path, Path::Playbook(_))).eq(other.without(|path| matches!(path, Path::Playbook(_))))
+    }
+
+    /// What a page that has shown `before` has to learn of this one.
+    pub(crate) fn since(&self, before: &Self) -> Changes<'_> {
+        let revised = |name: &TileName, tile: &Tile| before.tiles.get(name).is_some_and(|before| before.revision != tile.revision);
+        // Of a page that is another one its tile tells.
+        let elsewhere = |path: &Path| matches!(path, Path::Tile(_, TileFile::Page) | Path::Playbook(_));
+        Changes {
+            tiles: self.tiles.iter().filter(|(name, tile)| revised(name, tile)).map(|(name, tile)| (name, tile.revision.as_str())).collect(),
+            board: self.folders != before.folders
+                || self.problems != before.problems
+                || !self.tiles.keys().eq(before.tiles.keys())
+                || !self.without(elsewhere).eq(before.without(elsewhere)),
+        }
+    }
+
+    fn without(&self, those: impl Fn(&Path) -> bool) -> impl Iterator<Item = (&Path, &String)> {
+        self.files.iter().flatten().filter(move |(path, _)| !those(path))
+    }
+}
+
+/// What differs between a board and the one before it.
+pub(crate) struct Changes<'a> {
+    /// The tiles that were there and look different now, with their revisions.
+    pub tiles: Vec<(&'a TileName, &'a str)>,
+    /// Anything else.
+    pub board: bool,
 }
 
 impl Tile {
@@ -105,12 +171,12 @@ impl Tile {
         let manifest = files.get(&described, problems).and_then(|text| Manifest::read(text.text(), &described.to_string(), problems));
         let Some(manifest) = manifest else {
             // Whoever mends the one file learns of the other at once.
-            files.get(&page, problems);
+            own_page(files, &page, problems);
             return None;
         };
         let (shows, page_ignored) = match manifest.kind {
             Kind::Widget => {
-                let page = files.get(&page, problems)?;
+                let page = own_page(files, &page, problems)?;
                 return Some(Self { manifest, revision: revision(page.sha256()), page: Some(Arc::clone(page)) });
             }
             Kind::Embed => (format!("embed\n{}", manifest.embed.as_ref()?.url), say!("problem.embed_html")),
@@ -126,6 +192,15 @@ impl Tile {
         }
         Some(Self { manifest, revision: revision(&sha256(shows.as_bytes())), page: None })
     }
+}
+
+/// A tile's page. What of its words cannot be shown in one of the languages is said.
+fn own_page<'a>(files: &'a Files, page: &Path, problems: &mut Problems) -> Option<&'a Arc<Page>> {
+    let text = files.get(page, problems)?;
+    for problem in page_problems(text.text()) {
+        problems.warning(&page.to_string(), Sentence::plain(problem), "");
+    }
+    Some(text)
 }
 
 /// The tiles of a board, by what each of them says and by what a board has only so much of.
