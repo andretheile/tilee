@@ -75,10 +75,14 @@ async fn the_page_its_files_and_the_api_are_at_one_address() {
     let file = world.asks(0, "/assets/a-1.js").await;
     assert!(file.ends_with("tilee()") && file.contains("x-content-type-options: nosniff"), "{file}");
     assert!(world.asks(0, "/manifest.webmanifest").await.contains(r#""short_name":"Tilee""#));
-    assert!(world.asks(0, "/assets/a-2.js").await.starts_with("HTTP/1.1 404"));
+    for none in ["/assets/a-2.js", "/assets/a-1.js/"] {
+        assert!(world.asks(0, none).await.starts_with("HTTP/1.1 404"), "{none}");
+    }
 
     assert!(world.asks(0, "/api/provisioner/jobs").await.contains("no endpoint GET /api/provisioner/jobs"));
-    assert!(world.asks(0, "/api/nothing").await.starts_with("HTTP/1.1 401"));
+    for nothing in ["/api", "/api/", "/api/nothing"] {
+        assert!(world.asks(0, nothing).await.starts_with("HTTP/1.1 401"), "{nothing}");
+    }
     assert!(world.asks(1, "/").await.starts_with("HTTP/1.1 404"));
     let about = hub.about().await.unwrap();
     assert!(about.starts_with("Tilee hub, server mode\n  Board      http://localhost:") && about.contains("\n  Accounts   none yet"), "{about}");

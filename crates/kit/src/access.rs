@@ -157,6 +157,8 @@ impl Routes {
         }
         router
             .method_not_allowed_fallback(async |method: Method, uri: Uri| nothing_here(&method, &uri))
+            .route("/api", nothing("/api", Who::PERSON))
+            .route("/api/", nothing("/api/", Who::PERSON))
             .route("/api/{*rest}", nothing("/api/{*rest}", Who::PERSON))
             .route("/api/workspace/{*rest}", nothing("/api/workspace/{*rest}", Who::WORKSPACE))
     }
