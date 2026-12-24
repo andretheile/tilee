@@ -3,6 +3,7 @@
 
 import { haveClaude } from './board.ts';
 import type { Conversation } from './types.ts';
+import { waitFor } from './wait.ts';
 import type { EventStream } from './wire.ts';
 import type { World } from './world.ts';
 
@@ -58,9 +59,20 @@ export class Agents {
     return this.#taken(handle, (run) => run === body.run.id);
   }
 
+  /** What the person's workspace is told. */
+  runner(handle: string): EventStream {
+    return this.#runners.get(handle)!;
+  }
+
+  /** The person's workspace is away from now on. */
+  async leaves(handle: string): Promise<void> {
+    this.runner(handle).close();
+    await waitFor(async () => !(await this.#world.online(handle)));
+  }
+
   /** How many runs the person's workspace was asked for so far. */
   asked(handle: string): number {
-    return this.#runners.get(handle)!.events.filter(({ event, data }) => event === 'trigger' && (data as { type: string }).type === 'agent-run').length;
+    return this.runner(handle).events.filter(({ event, data }) => event === 'trigger' && (data as { type: string }).type === 'agent-run').length;
   }
 
   /** The run that something else began for the person, such as their message in Telegram. */
@@ -69,7 +81,7 @@ export class Agents {
   }
 
   async #taken(handle: string, which: (run: string) => boolean): Promise<AgentRun> {
-    const { data } = await this.#runners.get(handle)!.waitFor(({ event, data }) => event === 'trigger' && (data as { type: string }).type === 'agent-run' && which((data as { run: string }).run));
+    const { data } = await this.runner(handle).waitFor(({ event, data }) => event === 'trigger' && (data as { type: string }).type === 'agent-run' && which((data as { run: string }).run));
     const { id, run, runToken, prompt } = data as { id: string; run: string; runToken: string; prompt: string };
     this.#seen.add(run);
     await this.#world.answer(handle, id, true);
