@@ -37,6 +37,17 @@ pub struct Hub {
     env: HashMap<String, String>,
 }
 
+/// The folder of a board, for a hub without accounts.
+pub struct Folder(pub TempDir);
+
+impl Folder {
+    pub fn has(&self, path: &str, text: &str) {
+        let path = self.0.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+}
+
 impl Hub {
     /// Anna, Ben and Cara, signed in with sessions of their names. Anna shares `todo` with Ben to change and `plan` to look
     /// at, and has a workspace with the token `bw_1`. Cara's board is on the hub.
@@ -59,6 +70,13 @@ impl Hub {
                ('anna', 'todo', 'ben', 'edit', '2026-01-01T00:00:00.000Z'), ('anna', 'plan', 'ben', 'view', '2026-01-01T00:00:00.000Z');"
         ))
         .await;
+    }
+
+    /// One without accounts, whose board is this folder.
+    pub fn of_folder(files: &[(&str, &str)]) -> (Self, Folder) {
+        let folder = Folder(tempfile::tempdir().unwrap());
+        files.iter().for_each(|(path, text)| folder.has(path, text));
+        (Self::new(&[("MODE", "local"), ("WORKSPACE_DIR", folder.0.path().to_str().unwrap())]), folder)
     }
 
     pub fn new(env: &[(&str, &str)]) -> Self {

@@ -199,12 +199,7 @@ async fn of_another_form_is_put_back_only_with_a_second_yes() {
 
 #[tokio::test]
 async fn is_there_on_a_hub_without_accounts() {
-    let folder = tempfile::tempdir().unwrap();
-    std::fs::create_dir_all(folder.path().join("widgets/todo")).unwrap();
-    for (file, text) in [("index.html", "<p>"), ("widget.json", r#"{ "version": 1, "title": "T" }"#)] {
-        std::fs::write(folder.path().join("widgets/todo").join(file), text).unwrap();
-    }
-    let hub = Hub::new(&[("MODE", "local"), ("WORKSPACE_DIR", folder.path().to_str().unwrap())]);
+    let (hub, _folder) = Hub::of_folder(&[("widgets/todo/index.html", "<p>"), ("widgets/todo/widget.json", r#"{ "version": 1, "title": "T" }"#)]);
     for data in ["1", "2"] {
         assert_eq!(hub.asks("", "PUT", TODO, data).await.0, 200);
     }

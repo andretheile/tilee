@@ -71,7 +71,7 @@ pub(crate) fn commands(net: &Net) -> Commands {
 
 /// What the areas have in an account's archive.
 pub(crate) fn archive() -> Archive {
-    tilee_channels::archive()
+    tilee_channels::archive().and(tilee_boards::archive())
 }
 
 /// What a tile of an account is called on its board, or the board itself when somebody gave it a title.
