@@ -3246,7 +3246,7 @@ export const de = {
   'This tile is on your board already, or it waits under + among the tiles taken off the board.': 'Diese Kachel ist schon auf deinem Board, oder sie wartet unter + bei den Kacheln, die du vom Board genommen hast.',
   'This tile can be added once your workspace runs the current version; a workspace on your own computer takes it once you update it there.':
     'Diese Kachel lässt sich hinzufügen, sobald dein Arbeitsbereich die aktuelle Version hat; ein Arbeitsbereich auf deinem eigenen Computer bekommt sie, sobald du ihn dort aktualisierst.',
-  'This tile shows what your assistant knows. It is for you alone and cannot be shared.': 'Diese Kachel zeigt, was dein Assistent weiß. Sie ist nur für dich und lässt sich nicht teilen.',
+  'This tile is for you alone and cannot be shared.': 'Diese Kachel ist nur für dich und lässt sich nicht teilen.',
   'A site is shown to others only on your page, at its own address. Put it on your page instead.':
     'Eine Website sehen andere nur auf deiner Seite, unter ihrer eigenen Adresse. Stell sie stattdessen auf deine Seite.',
   'That is not a host name such as example.org or example.org:8443.': 'Das ist kein Hostname wie example.org oder example.org:8443.',
@@ -5768,7 +5768,7 @@ export const de = {
   'Each depends on the other': 'Beide hängen voneinander ab',
   '{n} more page is not in the picture. Find it by its name.|{n} more pages are not in the picture. Find them by their names.':
     '{n} weitere Seite steht nicht im Bild. Finde sie über ihren Namen.|{n} weitere Seiten stehen nicht im Bild. Finde sie über ihre Namen.',
-  'It shows what your assistant knows, for you alone.': 'Sie zeigt, was dein Assistent weiß, nur für dich.',
+  'It is for you alone.': 'Sie ist nur für dich.',
   'The workspace did not answer. Look at the board: the tile may be there in a moment.': 'Der Arbeitsbereich hat nicht geantwortet. Sieh auf dem Board nach: Die Kachel ist vielleicht gleich da.',
   'The tile could not be added.': 'Die Kachel konnte nicht hinzugefügt werden.',
   'On your board.': 'Auf deinem Board.',
@@ -5876,4 +5876,53 @@ export const de = {
   'You can show notes to at most {n} people.': 'Du kannst höchstens {n} Personen Notizen zeigen.',
   'You can show one person at most {n} notes.': 'Du kannst einer Person höchstens {n} Notizen zeigen.',
   'Only a person shows their notes to somebody, not a page account.': 'Nur eine Person zeigt jemandem ihre Notizen, kein Seitenkonto.',
+  // A script of the person's own: its tile, its form, its card in the gallery, and what can go wrong.
+  'A script of your own': 'Ein eigenes Skript',
+  'Write a few lines in Python, JavaScript or for the shell. They run as often as you say, without an AI, and the tile shows what they print. Only you see it.':
+    'Schreib ein paar Zeilen in Python, JavaScript oder für die Shell. Sie laufen so oft, wie du willst, ganz ohne KI, und die Kachel zeigt, was sie ausgeben. Nur du siehst sie.',
+  'Write a script': 'Skript schreiben',
+  'Backup: done, 03:12\nDisk: 61 % used\nWebsite: up for 41 days': 'Backup: fertig, 03:12\nPlatte: 61 % belegt\nWebsite: seit 41 Tagen da',
+  'Change the script…': 'Skript ändern …',
+  'Script of “{title}”': 'Skript von „{title}“',
+  'It runs in your workspace, and its tile shows what it prints.': 'Es läuft in deinem Arbeitsbereich, und seine Kachel zeigt, was es ausgibt.',
+  'What you wrote is not saved.': 'Was du geschrieben hast, ist nicht gespeichert.',
+  'Go on writing': 'Weiterschreiben',
+  'Written in': 'Geschrieben in',
+  'Shell (bash)': 'Shell (Bash)',
+  Runs: 'Läuft',
+  Script: 'Skript',
+  'Every day': 'Jeden Tag',
+  'Every {days} days': 'Alle {days} Tage',
+  'One run takes a minute at most. The tile shows the end of what it prints.': 'Ein Lauf dauert höchstens eine Minute. Die Kachel zeigt das Ende von dem, was es ausgibt.',
+  'Also while nobody looks at the board': 'Auch wenn niemand auf das Board schaut',
+  'Otherwise it rests while your workspace sleeps, and runs when you open the board. A sleeping workspace wakes for it only as often as this server allows.':
+    'Sonst ruht es, solange dein Arbeitsbereich schläft, und läuft, wenn du das Board öffnest. Ein schlafender Arbeitsbereich wacht dafür nur so oft auf, wie dieser Server es erlaubt.',
+  'Secrets it gets': 'Schlüssel und Passwörter dafür',
+  'Only their names, with a space between them. The script reads each from its environment; you enter the values in {place}.':
+    'Nur die Namen, mit einem Leerzeichen dazwischen. Das Skript liest jeden aus seiner Umgebung; die Werte gibst du unter {place} ein.',
+  'What the script printed': 'Was das Skript ausgegeben hat',
+  'It has not run yet. What it prints shows here.': 'Es ist noch nicht gelaufen. Was es ausgibt, steht dann hier.',
+  'It ran and printed nothing.': 'Es ist gelaufen und hat nichts ausgegeben.',
+  'The workspace did not answer. Copy what you wrote, and look at the board: the script may be there in a moment.':
+    'Der Arbeitsbereich hat nicht geantwortet. Kopiere, was du geschrieben hast, und schau auf das Board: Vielleicht ist das Skript gleich da.',
+  'The script could not be saved.': 'Das Skript konnte nicht gespeichert werden.',
+  'The script could not be saved: {error}': 'Das Skript konnte nicht gespeichert werden: {error}',
+  'The script changed since you opened it, so yours was not saved. Copy what you wrote, open it again and put it in there.':
+    'Das Skript wurde geändert, seit du es geöffnet hast, darum wurde deins nicht gespeichert. Kopiere, was du geschrieben hast, öffne es noch einmal und füge es dort ein.',
+  'The script of widgets/{name}/ was changed in the workspace into a form that this page cannot show. It keeps running; change it there.':
+    'Das Skript von widgets/{name}/ wurde im Arbeitsbereich so geändert, dass diese Seite es nicht zeigen kann. Es läuft weiter; ändere es dort.',
+  'There is no tile widgets/{name}/ in the workspace now.': 'Im Arbeitsbereich gibt es die Kachel widgets/{name}/ jetzt nicht.',
+  'A script has a name of 1 to {max} characters.': 'Ein Skript hat einen Namen mit 1 bis {max} Zeichen.',
+  'This page is out of date. Copy what you wrote, then load it again.': 'Diese Seite ist veraltet. Kopiere, was du geschrieben hast, und lade sie dann neu.',
+  'Write the script first.': 'Schreib zuerst das Skript.',
+  'The script is too long: it can have at most {max} characters.': 'Das Skript ist zu lang: Es darf höchstens {max} Zeichen haben.',
+  'A script gets at most {max} secrets, each by its name.': 'Ein Skript bekommt höchstens {max} Schlüssel und Passwörter, jeden mit seinem Namen.',
+  'Your own scripts run once your workspace has the current version; a workspace on your own computer takes it once you update it there.':
+    'Eigene Skripte laufen, sobald dein Arbeitsbereich die aktuelle Version hat; ein Arbeitsbereich auf deinem eigenen Computer bekommt sie, sobald du ihn dort aktualisierst.',
+  '"kind": "script" needs "refresh", which names the script and says how often it runs': '"kind": "script" braucht "refresh": Es nennt das Skript und sagt, wie oft es läuft',
+  'the tile of a script shows what it prints; all it has beside "kind" is its title, size and "refresh", and the rest is ignored':
+    'die Kachel eines Skripts zeigt, was es ausgibt; neben "kind" hat sie nur Titel, Größe und "refresh", alles andere wird übergangen',
+  'this tile shows what its script printed, not a document; this file is ignored': 'diese Kachel zeigt, was ihr Skript ausgegeben hat, kein Dokument; diese Datei wird übergangen',
+  'A tile of your own script shows what the script printed and has no page of its own, so it cannot be offered.':
+    'Eine Kachel mit deinem eigenen Skript zeigt, was das Skript ausgegeben hat, und hat keine eigene Seite, darum kann sie nicht angeboten werden.',
 } as const satisfies Record<string, string>;

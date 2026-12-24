@@ -5,6 +5,7 @@
 import type { Page } from '@playwright/test';
 import { ANTIGRAVITY_LINK, type AgentState, type FakeRunner, type Trigger } from '../support/fake-runner.ts';
 import { boardFiles, expect, test, type World } from '../support/server.ts';
+import { breakableStreams } from '../support/stream.ts';
 import { noticeOf, openAgents, openNotices, openSetting } from '../support/menu.ts';
 
 const agent = (change: Partial<AgentState> = {}): AgentState => ({
@@ -215,6 +216,33 @@ test('a sign-in whose steps came while the page had no stream yet shows the link
   cut = false;
   await expect(dialog.getByTestId('signin-host')).toHaveText('claude.ai', { timeout: 15_000 });
   await expect(dialog.getByLabel('Code from claude.ai')).toBeEnabled();
+});
+
+// The same cut at the other end: a phone that changes its network just then.
+test('a sign-in that ended while the page had no stream shows its end once it has one', async ({ world, server }) => {
+  const before = server.output().length;
+  let streams!: Awaited<ReturnType<typeof breakableStreams>>;
+  const { page } = await connected(world, 'end', {
+    async onLogin(login, r) {
+      await r.loginStep(login.id, { step: 'link', url: 'https://claude.ai/oauth/authorize?code=true&state=made-up', userCode: null });
+      await r.askForCode(login.id);
+    },
+    async onCode() {
+      await streams.cut();
+      return true;
+    },
+  });
+  streams = await breakableStreams(page.context());
+  await page.goto('/');
+  const agents = await openAgents(page);
+  await agents.locator('[data-agent="claude"]').getByRole('button', { name: 'Connect' }).click();
+  const dialog = await startSignIn(page, 'Claude Code');
+  await dialog.getByLabel('Code from claude.ai').fill('made-up-code#state');
+  await dialog.getByRole('button', { name: 'Continue' }).click();
+  await expect.poll(() => server.output().slice(before)).toMatch(/sign-in lg_[A-Za-z0-9_-]+: ended, signed in/);
+  await expect(dialog.getByText('Signed in to Claude Code', { exact: true })).toHaveCount(0);
+  await streams.mend();
+  await expect(dialog.getByText('Signed in to Claude Code', { exact: true })).toBeVisible({ timeout: 15_000 });
 });
 
 // The only signed-in agent answers the chat without being chosen. A new user's

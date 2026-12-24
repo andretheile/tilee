@@ -32,6 +32,7 @@ import { createHash, createPublicKey, generateKeyPairSync, type KeyObject } from
 import { FakeNotes } from './fake-notes.ts';
 import { openSealed, readTriggers } from './triggers.ts';
 import { takenHash, tileFacts, type TileFacts } from '../../rules/taken.ts';
+import { scriptFiles, scriptOf, type ShownScript, type TileScript } from '../../rules/tile-script.ts';
 import { TAKE_FILE, WIDGET_NAME_PATTERN, type PinnedTile } from '../../rules/board-rules.ts';
 import { MEMORY_TILE, memoryManifest, tileKind } from '../../rules/tile-kinds.ts';
 import { isSnapshotPath, playbookOf } from '../../rules/snapshot.ts';
@@ -81,6 +82,9 @@ export interface Trigger {
     | 'job-stop'
     | 'library-take'
     | 'memory-tile'
+    // A script of the person's own, written or read.
+    | 'script-write'
+    | 'script-read'
     | 'library-update-check'
     | 'library-update'
     | 'sleep'
@@ -110,6 +114,8 @@ export interface Trigger {
   playbookBase?: string | null;
   text?: string;
   sha256?: string;
+  /** `script-write`: the person's own script; with `widget` and `base` in place of the one of that tile. */
+  script?: TileScript;
   /**
    * `library-take`: the entry or starter, its version and title, the
    * name the copy should get (the runner takes the first free one, skipping `avoid`), its files
@@ -118,7 +124,7 @@ export interface Trigger {
   entry?: string;
   /** `library-take`, `library-update`: the entry's version; `publish`: the source's word. */
   version?: number | string;
-  /** `library-update`: the hash of the tile's taken files the dialog showed. */
+  /** `library-update`, `script-write`: the hash of the tile's taken files the dialog showed. */
   base?: string;
   /** `publish`: a widget or a site, and the source that published it. */
   kind?: 'widget' | 'site';
@@ -255,6 +261,8 @@ interface RefreshStatus {
   message: string;
   /** Declared secrets that were not set for the last run. */
   missingSecrets?: string[];
+  /** The end of what the last run of a script of the person's own printed. */
+  output?: string;
   /** How many runs in a row failed, and since when; an older runner does not say it. */
   failing?: { times: number; since: string };
   retrying?: boolean;
@@ -1196,6 +1204,28 @@ export class FakeRunner {
     return { ok: true, message: '', widget: name };
   }
 
+  /** As the real runner does it (runner/src/script-tile.ts): a script of the person's own, a new one or in place of the one they saw. */
+  async writeScript(trigger: Trigger): Promise<{ ok: boolean; message?: string; messageSaid?: Said; widget?: string }> {
+    const script = trigger.script!;
+    const name = trigger.widget ?? this.#freeName(script.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'script', this.#takenNames(trigger))!;
+    const { files } = this.#takenOf(name);
+    if (trigger.widget && takenHash(files) !== trigger.base) return { ok: false, message: 'The script changed since you opened it, so yours was not saved. Copy what you wrote, open it again and put it in there.', messageSaid: { code: 'script.changed' } };
+    const next: Files = Object.fromEntries(Object.entries(this.draft).filter(([p]) => !files.some((f) => p === `widgets/${name}/${f.path}`)));
+    const before = files.find((f) => f.path === 'widget.json');
+    for (const f of before ? scriptFiles(script, JSON.parse(before.content)) : scriptFiles(script)) next[`widgets/${name}/${f.path}`] = f.content;
+    if (!trigger.widget) this.#place(next, name);
+    await this.commit(`Write the script widgets/${name}/`, next, new Date().toISOString(), 'script');
+    return { ok: true, message: '', widget: name };
+  }
+
+  /** As the real runner does it: what is in the tile of a script, for the form that changes it. */
+  readScript(widget: string): { ok: boolean; message?: string; messageSaid?: Said; script?: ShownScript } {
+    const { files } = this.#takenOf(widget);
+    const script = scriptOf(new Map(files.map((f) => [f.path, f.content])));
+    if (!script) return { ok: false, message: `The script of widgets/${widget}/ was changed in the workspace into a form that this page cannot show. It keeps running; change it there.`, messageSaid: { code: 'script.other_form', values: { name: widget } } };
+    return { ok: true, message: '', script: { script, base: takenHash(files) } };
+  }
+
   /** The taken files of `widgets/<widget>/` in the working folder, and its record's source. */
   #takenOf(widget: string): { files: { path: string; content: string }[]; entry: string | null } {
     const prefix = `widgets/${widget}/`;
@@ -1458,7 +1488,7 @@ export class FakeRunner {
     this.#connected = (async () => {
       const res = await fetch(`${this.hubUrl}/api/workspace/triggers`, {
         // As the real runner says it (runner/src/hub.ts).
-        headers: { authorization: `Bearer ${this.token}`, 'x-board-knows': 'folders, notes, notes-look, notes-entries, intake, memory' },
+        headers: { authorization: `Bearer ${this.token}`, 'x-board-knows': 'folders, notes, notes-look, notes-entries, intake, memory, scripts' },
         signal: controller.signal,
       });
       if (!res.ok || !res.body) throw new Error(`trigger stream answered ${res.status}`);
@@ -1552,7 +1582,7 @@ export class FakeRunner {
       await this.#handleAgentTrigger(trigger);
       return;
     }
-    let result: { ok: boolean; message?: string; messageSaid?: Said; widget?: string; tile?: TileFacts };
+    let result: { ok: boolean; message?: string; messageSaid?: Said; widget?: string; tile?: TileFacts; script?: ShownScript };
     try {
       if (this.#options.answerDelayMs) await new Promise((r) => setTimeout(r, this.#options.answerDelayMs));
       // The board's restore can be answered by a test; a widget's has its own option.
@@ -1572,6 +1602,10 @@ export class FakeRunner {
         result = (this.#options.onTake ? await this.#options.onTake(trigger, this) : undefined) ?? (await this.takeEntry(trigger));
       } else if (trigger.type === 'memory-tile') {
         result = await this.takeMemoryTile(trigger);
+      } else if (trigger.type === 'script-write') {
+        result = await this.writeScript(trigger);
+      } else if (trigger.type === 'script-read' && trigger.widget) {
+        result = this.readScript(trigger.widget);
       } else if (trigger.type === 'library-update-check') {
         result = this.checkUpdate(trigger);
       } else if (trigger.type === 'library-update') {
@@ -1590,7 +1624,7 @@ export class FakeRunner {
     }
     const message = result.message ?? '';
     this.answered.push({ id: trigger.id, ok: result.ok, message });
-    await this.#call('POST', `/api/workspace/triggers/${trigger.id}/result`, { ok: result.ok, message, ...(result.messageSaid ? { messageSaid: result.messageSaid } : {}), ...(result.widget ? { widget: result.widget } : {}), ...(result.tile ? { tile: result.tile } : {}) }).catch(() => {});
+    await this.#call('POST', `/api/workspace/triggers/${trigger.id}/result`, { ok: result.ok, message, ...(result.messageSaid ? { messageSaid: result.messageSaid } : {}), ...(result.widget ? { widget: result.widget } : {}), ...(result.tile ? { tile: result.tile } : {}), ...(result.script ? { script: result.script } : {}) }).catch(() => {});
   }
 
   /** Answered at once, as the real runner does; the rest follows on its own. */
