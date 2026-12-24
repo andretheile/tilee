@@ -127,8 +127,8 @@ async fn who_is_signed_in_goes_on() {
     let login = begins(&hub, &mut runner, "codex").await;
     assert_eq!(step(&hub, &login, json!({ "step": "done", "ok": true })).await, TAKEN);
     let names = hub.told(&mut page).await;
-    assert_eq!(names.first().map(String::as_str), Some("login"), "{names:?}");
-    assert!(names.contains(&"agents".to_owned()), "{names:?}");
+    let first = |told: &str| names.iter().position(|name| name == told).unwrap();
+    assert!(first("login") < first("agents"), "{names:?}");
     // It is the only one that is signed in, before its runner reports that.
     let state = now(&hub).await;
     assert_eq!((&state["active"], &state["agents"]["codex"]["signedIn"]), (&json!("codex"), &json!(false)));

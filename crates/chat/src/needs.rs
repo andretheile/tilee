@@ -1,4 +1,4 @@
-//! What the chat needs workspaces for: runs, sign-ins, and checks of agents.
+//! What the chat needs workspaces for: runs, and checks of agents.
 
 use std::sync::Arc;
 
@@ -21,10 +21,12 @@ impl Chat {
             }
             needs
         };
-        for (what, going) in [("a sign-in is in progress", self.signing.all_going()), ("a check of an agent is going", self.checks.all_going())] {
-            let going = going.into_iter().filter(|(account, ..)| only.as_ref().is_none_or(|only| only == account));
-            needs.extend(going.map(|(account, agent, since)| Need { account, when: When::Now, what: format!("{what} ({agent}, since {})", moment(Some(&since.to_string()))) }));
-        }
+        let checked = self.checks.all_going().into_iter().filter(|(account, ..)| only.as_ref().is_none_or(|only| only == account));
+        needs.extend(checked.map(|(account, agent, since)| Need {
+            account,
+            when: When::Now,
+            what: format!("a check of an agent is going ({agent}, since {})", moment(Some(&since.to_string()))),
+        }));
         Ok(needs)
     }
 }

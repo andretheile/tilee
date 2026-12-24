@@ -3,7 +3,9 @@
 mod address;
 mod codes;
 mod device;
+mod invitations;
 mod new_password;
 mod passkeys;
 mod passwords;
+mod sign_up;
 mod world;

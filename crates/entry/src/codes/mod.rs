@@ -4,7 +4,8 @@
 //! restart ends it. A claim belongs to the browser that made it, or to the session: a code is of no use anywhere else.
 //!
 //! **Nobody learns here whether an address has an account.** Every claim is checked, counted, answered and queued as a
-//! mail in the same way, and where an address gets no code, whatever is typed is wrong.
+//! mail in the same way, and where an address gets no code, whatever is typed is wrong. Somebody who signs up with an address
+//! that has an account already is told so by the mail alone.
 
 mod challenge;
 mod limits;
@@ -22,18 +23,19 @@ use axum::routing::{get, post};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tilee_kit::clients::Client;
+use tilee_kit::limits::Asker;
 use tilee_kit::secrets::{hash, random_secret};
 use tilee_kit::{Answer, Cookie, Deleting, Everyone, Refusal, Routes, Sent, Time, Who};
 use tilee_mail::{CodeFor, Posted};
 use tilee_rules::email::EmailAddress;
-use tilee_rules::mails::Purpose;
 use tilee_storage::State as Standing;
 
 use crate::entry::{Entry, FromOutside, address_of, language_of};
-use challenge::{Challenge, LIFE, name};
+use crate::joining::Joining;
+use challenge::{Challenge, Gets, LIFE, name};
 use limits::Limits;
 
-pub(crate) use challenge::{Claim, Shown, Whose};
+pub(crate) use challenge::{Claim, Shown, Wants, Whose};
 
 const BODY: usize = 16 * 1024;
 /// How many claims there are at once.
@@ -43,6 +45,7 @@ const LONGEST: usize = 64;
 
 pub(crate) struct Codes {
     entry: Arc<Entry>,
+    joining: Arc<Joining>,
     cookie: Cookie,
     claimed: Mutex<Claimed>,
     limits: Limits,
@@ -57,11 +60,13 @@ pub(crate) enum Holder {
     Session(Arc<str>),
 }
 
+impl Asker for Holder {}
+
 /// An address that was proven, and until when that holds.
 #[derive(Clone, Debug)]
 pub(crate) struct Proven {
     pub claim: Claim,
-    holder: Holder,
+    pub holder: Holder,
     ends: Time,
 }
 
@@ -71,6 +76,8 @@ struct Asked {
     purpose: Value,
     address: Value,
     language: Value,
+    /// The code of an invitation, for an account.
+    invite: Value,
 }
 
 /// What is sent with a code: `{"code":"1234 5678"}`.
@@ -80,14 +87,14 @@ pub(crate) struct Typed {
 }
 
 impl Codes {
-    pub fn new(entry: &Arc<Entry>) -> Arc<Self> {
+    pub fn new(entry: &Arc<Entry>, joining: &Arc<Joining>) -> Arc<Self> {
         let kit = &entry.kit;
         let cookie = Cookie::new("board_code", &kit.settings).strict();
-        let codes = Arc::new(Self { entry: Arc::clone(entry), cookie, claimed: Mutex::default(), limits: Limits::new() });
+        let codes = Arc::new(Self { entry: Arc::clone(entry), joining: Arc::clone(joining), cookie, claimed: Mutex::default(), limits: Limits::new() });
         let hears = Arc::downgrade(&codes);
         kit.on(move |Deleting { account }: &Deleting| {
             let Some(codes) = hears.upgrade() else { return };
-            codes.claimed().retain(|_, challenge| challenge.claim.whose.as_ref().is_none_or(|whose| whose.person != *account));
+            codes.claimed().retain(|_, challenge| challenge.claim.whose().is_none_or(|whose| whose.person != *account));
             codes.limits.forget(account);
         });
         codes
@@ -105,15 +112,26 @@ impl Codes {
 
     async fn ask(State(this): State<Arc<Self>>, _: FromOutside, from: Client, headers: HeaderMap, sent: Sent) -> Answer<impl IntoResponse> {
         this.can_be_sent()?;
-        let Asked { purpose, address, language } = sent.json(BODY).await?;
-        if purpose != "reset" {
-            return Err(Refusal::invalid("invalid_purpose", "purpose is \"signup\" or \"reset\""));
-        }
+        let Asked { purpose, address, language, invite } = sent.json(BODY).await?;
+        let signs_up = match purpose.as_str() {
+            Some("signup") => true,
+            Some("reset") => false,
+            _ => return Err(Refusal::invalid("invalid_purpose", "purpose is \"signup\" or \"reset\"")),
+        };
         let (address, language) = (address_of(&address)?, language_of(&language)?.unwrap_or_default());
-        let secret = random_secret();
+        let invite = invite.as_str().filter(|code| !code.is_empty()).map(hash);
+        let (secret, joining) = (random_secret(), Arc::clone(&this.joining));
         let claim = move |everyone: &Everyone<'_>| {
-            let whose = whose(everyone, &address)?;
-            Ok(Claim { purpose: Purpose::NewPassword, address, language, whose })
+            let wants = if signs_up {
+                let invite = joining.admits(everyone, invite.as_deref())?;
+                if invite.is_none() {
+                    joining.count(everyone, &address, from)?;
+                }
+                Wants::Account { invite, gets: gets(everyone, &address)? }
+            } else {
+                Wants::NewPassword(whose(everyone, &address)?)
+            };
+            Ok(Claim { wants, address, language })
         };
         let shown = this.send(Holder::Browser(hash(&secret)), from, claim).await?;
         // A browser has one at a time.
@@ -148,7 +166,7 @@ impl Codes {
         // It holds for a while from now on, and so does the cookie.
         let left = Duration::from_millis((ends.0 - this.entry.kit.clock.now().0).max(0).unsigned_abs());
         let cookie = this.cookie.keep(this.cookie.of(&headers).unwrap_or_default(), left);
-        let proven = json!({ "purpose": name(claim.purpose), "address": claim.address.to_string(), "handle": claim.whose.map(|whose| whose.handle) });
+        let proven = json!({ "purpose": name(claim.purpose()), "address": claim.address.to_string(), "handle": claim.handle() });
         Ok(([(SET_COOKIE, cookie)], Json(proven)))
     }
 
@@ -192,6 +210,9 @@ impl Codes {
             let mut claimed = this.claimed();
             let challenge = live(&mut claimed, &holder, now)?;
             challenge.may_be_sent(now)?;
+            if let Some(invite) = challenge.claim.invite() {
+                this.joining.admits(everyone, Some(&invite.code))?;
+            }
             this.limits.check(&challenge.claim, None, now)?;
             this.post(everyone, challenge)?;
             challenge.was_sent(now);
@@ -225,17 +246,23 @@ impl Codes {
         Ok(Proven { claim: challenge.claim.clone(), holder, ends: challenge.ends() })
     }
 
-    /// What the browser that asks has proven for this purpose.
-    pub fn proven(&self, headers: &HeaderMap, purpose: Purpose) -> Answer<Proven> {
+    /// What the browser that asks has proven.
+    pub fn proven(&self, headers: &HeaderMap) -> Answer<Proven> {
         let holder = self.of_browser(headers)?;
         let claimed = self.claimed();
-        let challenge = claimed.get(&holder).filter(|challenge| challenge.is_proven() && challenge.claim.purpose == purpose).ok_or_else(no_challenge)?;
+        let challenge = claimed.get(&holder).filter(|challenge| challenge.is_proven()).ok_or_else(no_challenge)?;
         Ok(Proven { claim: challenge.claim.clone(), ends: challenge.ends(), holder })
     }
 
     /// Ends what was proven, for the one thing that it was proven for. False when something else was done with it already.
     pub fn use_up(&self, proven: &Proven) -> bool {
         self.claimed().remove(&proven.holder).is_some()
+    }
+
+    /// Ends whatever was asked for with an invitation, which was withdrawn.
+    pub fn end_invitation(&self, id: &str) {
+        self.claimed().retain(|_, challenge| challenge.claim.invite().is_none_or(|invite| *invite.id != *id));
+        self.limits.forget(&id.into());
     }
 
     /// Has the browser forget what it proved, with the answer to what it did with it.
@@ -252,8 +279,12 @@ impl Codes {
 
     /// Hands over the mail, or that there is none.
     fn post(&self, everyone: &Everyone<'_>, challenge: &Challenge) -> Answer<()> {
-        let Claim { purpose, address, language, .. } = &challenge.claim;
-        let what = if *purpose == Purpose::NewPassword { CodeFor::NewPassword } else { CodeFor::Known };
+        let Claim { wants, address, language } = &challenge.claim;
+        let what = match wants {
+            Wants::NewPassword(_) => CodeFor::NewPassword,
+            Wants::Account { invite: None, .. } => CodeFor::OpenSignUp,
+            Wants::Account { .. } | Wants::Address(_) => CodeFor::Known,
+        };
         match self.entry.post.answer(everyone, address, *language, what, challenge.mail().as_ref())? {
             Posted::Yes => Ok(()),
             _ => Err(Refusal::new(StatusCode::SERVICE_UNAVAILABLE, "mail_unavailable", "no e-mail can be sent right now; try again in a few minutes")),
@@ -261,7 +292,7 @@ impl Codes {
     }
 
     fn say(&self, event: &str, claim: &Claim, more: &[(&str, &dyn Display)]) {
-        let (purpose, reference) = (name(claim.purpose), self.entry.post.reference(&claim.address));
+        let (purpose, reference) = (name(claim.purpose()), self.entry.post.reference(&claim.address));
         let fields: [(&str, &dyn Display); 2] = [("purpose", &purpose), ("ref", &reference)];
         self.entry.kit.log.info(event, &[&fields, more].concat());
     }
@@ -282,6 +313,17 @@ fn whose(everyone: &Everyone<'_>, address: &EmailAddress) -> Answer<Option<Whose
     let person = everyone.person_at(&address.lookup())?.unwrap_or_default();
     let (state, account) = (everyone.state(&person)?, everyone.account(&person)?);
     Ok(account.filter(|_| state == Standing::Served).map(|account| Whose { person: person.into(), handle: account.handle }))
+}
+
+/// What an address gets for somebody who wants an account with it. Whoever is suspended learns nothing.
+fn gets(everyone: &Everyone<'_>, address: &EmailAddress) -> Answer<Gets> {
+    let person = everyone.person_at(&address.lookup())?;
+    let state = everyone.state(person.as_deref().unwrap_or_default())?;
+    Ok(match (person, state) {
+        (None, _) => Gets::Code,
+        (Some(_), Standing::Suspended) => Gets::Nothing,
+        (Some(_), _) => Gets::Word,
+    })
 }
 
 pub(crate) fn no_challenge() -> Refusal {

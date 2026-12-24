@@ -48,7 +48,7 @@ export class Database {
   readonly handle: string;
   readonly runner: EventStream;
 
-  private constructor(world: World, handle: string, runner: EventStream) {
+  constructor(world: World, handle: string, runner: EventStream) {
     this.#world = world;
     this.handle = handle;
     this.runner = runner;

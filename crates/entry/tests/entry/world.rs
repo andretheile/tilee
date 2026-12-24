@@ -1,8 +1,10 @@
 //! A server with some people, their browsers, and what it wrote to them and to its log.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::io;
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -14,12 +16,15 @@ use rusqlite::Connection;
 use rusqlite::types::FromSql;
 use serde_json::{Value, json};
 use tempfile::TempDir;
+use tilee_boards::Boards;
 use tilee_kit::clients::Client;
 use tilee_kit::secrets::hash;
-use tilee_kit::{Clock, Kit, Log, Time, Tuning};
+use tilee_kit::settings::Env;
+use tilee_kit::{Clock, Console, Kit, Log, Time, Tuning};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
 use tilee_stand_ins::{Certificate, RELAY_PASSWORD, RELAY_USER, Received, RelayStandIn};
+use tilee_workspaces::Workspaces;
 use tower_service::Service as _;
 
 use crate::device::ORIGIN;
@@ -32,11 +37,15 @@ pub const PASSWORD: &str = "correct horse battery";
 /// What is kept of it, at a cost that lets a test ask for it often.
 const KEPT: &str = "scrypt$16$8$1$BwcHBwcHBwcHBwcHBwcHBw$cEV-K__OeYWY_GTFKER-4xhs1WWKV3aYDDWox2i5QfK0VBuNLqu7CiC87jMollpLm6a9Rf1BaWQ0YMYkk3Zw9w";
 
+/// The settings of a server that sends no mail.
+pub const NO_MAIL: [(&str, &str); 6] = [("MAIL_FROM", ""), ("ADMIN_MAIL", ""), ("SMTP_HOST", ""), ("SMTP_PORT", ""), ("SMTP_USER", ""), ("SMTP_PASSWORD_FILE", "")];
+
 pub struct World {
     pub kit: Arc<Kit>,
     router: Router,
     /// What another process does with the file.
     pub db: Connection,
+    env: Env,
     log: Lines,
     /// How many mails were looked at.
     seen: Mutex<usize>,
@@ -67,7 +76,7 @@ impl World {
         std::fs::write(folder.path().join("relay"), RELAY_PASSWORD).unwrap();
         let (relay, clock) = (RelayStandIn::start(&certificate).await, Clock::new());
         clock.set(Some(NOW));
-        let world = Self::open(Arc::new(Stays { folder, relay, certificate }), clock, settings).await;
+        let world = Self::open(Arc::new(Stays { folder, relay, certificate }), clock, settings).await.unwrap();
         world.does(&format!(
             "INSERT INTO users (id, handle, name, password, created_at, kind, workspace_mode) VALUES
                ('1', 'anna', 'Anna A.', '{KEPT}', '2026-12-01T00:00:00.000Z', 'person', 'hub'), ('2', 'berta', 'Berta', '{KEPT}', '2026-12-01T00:00:00.000Z', 'person', 'hub'),
@@ -85,25 +94,32 @@ impl World {
     /// The server as it starts again, with these settings and what it had stored.
     pub async fn again(&self, settings: &[(&str, &str)]) -> Self {
         self.kit.work.settled().await;
-        Self::open(Arc::clone(&self.stays), self.kit.clock.clone(), settings).await
+        Self::open(Arc::clone(&self.stays), self.kit.clock.clone(), settings).await.unwrap()
     }
 
-    async fn open(stays: Arc<Stays>, clock: Clock, settings: &[(&str, &str)]) -> Self {
+    /// Why the server does not start with these settings.
+    pub async fn refuses(&self, settings: &[(&str, &str)]) -> String {
+        Self::open(Arc::clone(&self.stays), self.kit.clock.clone(), settings).await.err().unwrap()
+    }
+
+    async fn open(stays: Arc<Stays>, clock: Clock, settings: &[(&str, &str)]) -> Result<Self, String> {
         let data = stays.folder.path().to_str().unwrap().to_owned();
         let (port, password) = (stays.relay.address.port().to_string(), format!("{data}/relay"));
         let server = [("MODE", "server"), ("DATA_DIR", &*data), ("PUBLIC_ORIGIN", ORIGIN), ("PAGES", "on"), ("PASSKEYS", "on"), ("EVENTS_TOKEN_FILE", "x"), ("ADMINS", "berta")];
         let relay = [("SMTP_HOST", "127.0.0.1"), ("SMTP_PORT", &*port), ("SMTP_USER", RELAY_USER), ("SMTP_PASSWORD_FILE", &*password)];
         let mail = [("MAIL_FROM", "Tilee <no-reply@example.org>"), ("ADMIN_MAIL", "operator@example.org")];
-        let env = server.into_iter().chain(relay).chain(mail).chain(settings.iter().copied()).collect();
+        let env: Env = server.into_iter().chain(relay).chain(mail).chain(settings.iter().copied()).collect();
         let (log, seen) = (Lines::default(), Mutex::new(stays.relay.mails().len()));
         let lines = Arc::clone(&log);
-        let kit = Kit::open(&env, Tuning::default(), clock, Log::new(Box::new(move |line| lines.lock().unwrap().push(line)))).unwrap();
+        let kit = Kit::open(&env, still(), clock, Log::new(Box::new(move |line| lines.lock().unwrap().push(line)))).unwrap();
         let net = Net::new(Parts { authorities: vec![stays.certificate.pem()], ..Parts::default() }).unwrap();
         let post = Post::open(&kit, &env, &net).unwrap();
-        let router = tilee_entry::routes(&kit, &env, &post).unwrap().serve(&kit);
+        let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
+        let boards = Boards::new(&kit, &env, &workspaces).unwrap();
+        let router = tilee_entry::routes(&kit, &env, &post, &workspaces, &boards).map_err(|wrong| wrong.0)?.and(boards.routes()).serve(&kit);
         kit.work.settled().await;
         let file = PathBuf::from(data).join("hub.sqlite");
-        Self { kit, router, db: Connection::open(file).unwrap(), log, seen, stays }
+        Ok(Self { kit, router, db: Connection::open(file).unwrap(), env, log, seen, stays })
     }
 
     /// Somebody's who is not signed in.
@@ -137,6 +153,13 @@ impl World {
         self.kit.clock.move_by(i64::try_from(how_long.as_millis()).unwrap());
     }
 
+    /// Nobody looks anything up on the server until what this gives is dropped, and so whoever has to waits.
+    pub fn stops(&self) -> Sender<()> {
+        let (goes_on, stopped) = channel();
+        drop(self.kit.look_at_all(move |_| Ok(stopped.recv().is_err())));
+        goes_on
+    }
+
     /// The mails that arrived since this was asked last.
     pub async fn letters(&self) -> Vec<Received> {
         self.kit.work.settled().await;
@@ -164,17 +187,57 @@ impl World {
         lines.into_iter().map(|line| line.split_whitespace().skip(2).collect::<Vec<_>>().join(" ")).filter(|line| !line.starts_with("mail.")).collect()
     }
 
-    /// All that the monitoring was told of signing in: what, of whom, and how.
+    /// Gives an operator's command on the server itself: how it ends, what it prints and what it says besides.
+    pub async fn admin(&self, words: &[&str]) -> (u8, Vec<String>, String) {
+        let words: Vec<_> = words.iter().map(|word| (*word).to_owned()).collect();
+        let (clock, console) = (self.kit.clock.clone(), Arc::new(Terminal::default()));
+        let open = || Kit::open(&self.env, still(), clock, Log::new(Box::new(|line| panic!("{line}"))));
+        let shown: Arc<dyn Console> = Arc::<Terminal>::clone(&console);
+        let code = tilee_entry::commands().run(&words, &self.env, shown, open).await;
+        let [out, err] = [&console.out, &console.err].map(|lines| std::mem::take(&mut *lines.lock().unwrap()));
+        (code, out, err.join("\n"))
+    }
+
+    /// All that the monitoring was told of new accounts and of signing in: what, of whom, and how.
     pub fn events(&self) -> Vec<String> {
         let events = self.kit.events().unwrap();
         events.keep(true).unwrap();
-        let account = |name: &Value| ["1", "2", "3", "4"].into_iter().find(|id| *name == events.account(id)).unwrap_or("nobody");
-        let all = events.after(None).unwrap().events.into_iter().filter(|event| event.kind.starts_with("signin."));
+        let mut find = self.db.prepare("SELECT id, handle FROM users").unwrap();
+        let accounts = find.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))).unwrap().map(Result::unwrap);
+        let accounts: Vec<_> = accounts.map(|(id, handle)| (json!(events.account(&id)), handle)).collect();
+        let account = |name: &Value| accounts.iter().find(|(account, _)| account == name).map_or("nobody", |(_, handle)| handle);
+        let all = events.after(None).unwrap().events.into_iter().filter(|event| event.kind.starts_with("signin.") || event.kind == "account.made");
         let line = all.map(|event| {
             let times = event.fields.get("count").map(|count| format!(", {count} times")).unwrap_or_default();
             format!("{} {} {}{times}", event.kind, account(&event.fields["account"]), event.fields["how"].as_str().unwrap())
         });
         line.collect()
+    }
+}
+
+/// No round comes by itself.
+fn still() -> Tuning {
+    Tuning::trial(HashMap::new(), HashMap::new(), HashMap::new())
+}
+
+/// Where an operator gives a command.
+#[derive(Default)]
+struct Terminal {
+    out: Mutex<Vec<String>>,
+    err: Mutex<Vec<String>>,
+}
+
+impl Console for Terminal {
+    fn out(&self, line: String) {
+        self.out.lock().unwrap().push(line);
+    }
+
+    fn say(&self, line: String) {
+        self.err.lock().unwrap().push(line);
+    }
+
+    fn read(&self, _: u64) -> io::Result<Vec<u8>> {
+        unreachable!()
     }
 }
 

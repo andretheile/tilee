@@ -53,7 +53,7 @@ fn hub(mode: &str) -> Hub {
     let data = tempfile::tempdir().unwrap();
     let log = Arc::new(Mutex::new(Vec::new()));
     let lines = Arc::clone(&log);
-    let env: Env = [("MODE", mode), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("EVENTS_TOKEN_FILE", "x")].into_iter().collect();
+    let env: Env = [("MODE", mode), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("EVENTS_TOKEN_FILE", "x"), ("ADMINS", "anna")].into_iter().collect();
     let kit = Kit::open(&env, Tuning::default(), Clock::new(), Log::new(Box::new(move |line| lines.lock().unwrap().push(line)))).unwrap();
     let all = || get(who).put(who);
     let routes = Routes::new()
@@ -61,6 +61,7 @@ fn hub(mode: &str) -> Hub {
         .at("/api/now-note", Who::PERSON | Who::READING_APP, all())
         .at("/api/mine", Who::PERSON, all())
         .at("/api/mine", Who::ANYBODY, delete(who))
+        .at("/api/admin/people", Who::OPERATOR, all())
         .at("/api/workspace/refresh", Who::WORKSPACE, all())
         .at("/api/connector/tiles", Who::CONNECTOR, all())
         .at("/api/pages/{page}", Who::STRANGERS, all())
@@ -165,6 +166,22 @@ async fn a_session_is_a_person_and_whom_they_act_for() {
     hub.kit.change_all(|everyone| Ok(everyone.db().execute("UPDATE sessions SET last_used_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-2 hours')", [])?)).await.unwrap();
     assert!(cookie().await.unwrap().to_str().unwrap().starts_with("__Host-board_session=annas; Max-Age=2592000;"));
     assert_eq!(cookie().await, None);
+}
+
+#[tokio::test]
+async fn whoever_runs_the_server_is_that_in_a_browser() {
+    let hub = hub("server").with_anna().await;
+    let people = "/api/admin/people";
+    assert_eq!(hub.asks(request("GET", people)).await, is(401, "not_signed_in"));
+    assert_eq!(hub.asks(with_token("GET", people, "bw_anna")).await, is(403, "token_not_allowed"));
+    assert_eq!(hub.asks(as_anna("GET", people)).await, is(200, "anna"));
+    assert_eq!(hub.asks(as_anna("PUT", people)).await, is(403, "forbidden_origin"));
+    // Also while they act for a page account. That itself is none, whatever its handle.
+    let change = async |sql: &'static str| hub.kit.change_all(move |everyone| Ok(everyone.db().execute_batch(sql)?)).await.unwrap();
+    change("UPDATE sessions SET acting_as = 'club'").await;
+    assert_eq!(hub.asks(as_anna("GET", people)).await, is(200, "anna as club"));
+    change("UPDATE users SET handle = 'bella' WHERE id = 'anna'; UPDATE users SET handle = 'anna' WHERE id = 'club'").await;
+    assert_eq!(hub.asks(as_anna("GET", people)).await, is(403, "not_admin"));
 }
 
 #[tokio::test]

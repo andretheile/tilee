@@ -62,6 +62,16 @@ struct Credentials {
     password: String,
 }
 
+/// A new password, which somebody may have for theirs.
+pub(crate) struct Chosen(String);
+
+impl Chosen {
+    pub fn read(typed: &Password) -> Answer<Self> {
+        let long_enough = typed.as_str().filter(|password| LENGTHS.contains(&text::units(password)));
+        long_enough.map(|password| Self(password.to_owned())).ok_or_else(|| Refusal::invalid("invalid_password", "the password must have 10 to 1024 characters"))
+    }
+}
+
 /// One of the few that may hash a password now.
 struct Turn {
     _place: OwnedSemaphorePermit,
@@ -196,10 +206,8 @@ impl Passwords {
         right.map(|_| Confirmed::default()).ok_or_else(|| Refusal::unknown("bad_credentials", "the password is wrong"))
     }
 
-    /// What is kept of a new password, if somebody may have it for theirs.
-    pub async fn hash(&self, password: &Password) -> Answer<String> {
-        let long_enough = password.as_str().filter(|password| LENGTHS.contains(&text::units(password)));
-        let password = long_enough.ok_or_else(|| Refusal::invalid("invalid_password", "the password must have 10 to 1024 characters"))?.to_owned();
+    /// What is kept of a new password.
+    pub async fn hash(&self, Chosen(password): Chosen) -> Answer<String> {
         self.turn()?.used_to(move || hash_of(&password)).await
     }
 
