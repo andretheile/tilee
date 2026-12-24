@@ -96,7 +96,7 @@ flowchart TB
 |---|---|
 | **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators; the apps a person let in, and the authorization server for them. **There so far:** signing in by password or passkey, a new password with a code by mail or a link, a person's e-mail address |
 | **day** | Today, routines, and the rules of what must fit |
-| **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, and tiles that know their people |
+| **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, and questions |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, and the program that checks a gallery's folder (`pnpm gallery:check`) |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks |
@@ -266,7 +266,7 @@ flowchart LR
 
 **Runner. Not built yet.** `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in that agent's adapter alone. It has the workspace's token and passes it to nobody.
 
-**Workspace. Begun:** the helpers are there, for the image to use once the runner does; the start program and the services are not built yet. `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; and the helpers that act as one user each. Its library is the way to a service, which the runner uses. No `unsafe` in it, and no program that is root once the container has started.
+**Workspace. Begun:** the start program, the services, the agents' shell and the first helpers are there, for the image to use once the runner does. Preparing the volumes and the database's supervisor are not built yet. `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; and the helpers that act as one user each. Its library is the way to a service, which the runner uses. No `unsafe` in it, and no program that is root once the container has started.
 
 **Provisioner. Not built yet.** `crates/provisioner` takes jobs from the hub and makes them so with Docker, whatever state it finds. From the hub it takes a job's kind, a handle and a token and nothing else: the image, limits, mounts and commands are its own settings, so that a hub in the wrong hands cannot start what it likes.
 

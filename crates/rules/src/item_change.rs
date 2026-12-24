@@ -252,6 +252,11 @@ impl ItemChange {
         &self.id
     }
 
+    /// The thing, as a tile's contents have it.
+    pub fn item<'a>(&self, data: &'a Value) -> Option<&'a Map<String, Value>> {
+        find(data, &self.list, &self.id).map(|(_, item)| item)
+    }
+
     /// The values it gives, each with its key; one of an entry inside the thing has both keys (`done.by`).
     pub fn values(&self) -> impl Iterator<Item = (String, &Value)> {
         let (values, list) = match &self.what {
