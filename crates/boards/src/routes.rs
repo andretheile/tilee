@@ -5,12 +5,16 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::{Path, Query, State};
+use axum::http::{HeaderMap, header};
 use axum::response::{IntoResponse as _, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Stream, Topic};
 use tilee_kit::{Answer, By, Caller, Refusal, Routes, Sent, Time, Who};
+use tilee_rules::board::{Entry, layout_from_page, order_from_page};
+use tilee_rules::json;
 use tilee_rules::manifest::Reach;
 use tilee_rules::names::TileName;
 use tilee_rules::problems::{Level, Problem};
@@ -20,26 +24,43 @@ use tilee_workspaces::Status;
 
 use crate::commits::{self, Commits};
 use crate::contents::{Attempt, Base, Held, Writer, unknown_tile};
+use crate::edit::Edit;
 use crate::faults::Fault;
+use crate::past::{Past, TilePast};
 use crate::shown::{Fields, To};
-use crate::upload::{self, Upload};
+use crate::upload::{self, Upload, is_commit};
 use crate::{Boards, TileId, View};
 
 /// At most this many pages of a person hear what happens. One more ends the oldest's connection.
 const STREAMS: usize = 12;
 const FAULT_MOST: usize = 64 * 1024;
+const EDIT_MOST: usize = 64 * 1024;
+const RESTORE_MOST: usize = 16 * 1024;
 
 type Asked = Query<HashMap<String, String>>;
 
 pub(crate) fn routes(boards: &Boards) -> Routes {
     let on = || boards.clone();
-    Routes::new()
+    let routes = Routes::new()
         .at("/api/board", Who::PERSON, get(board).with_state(on()))
         .at("/api/data/{tile}", Who::PERSON | Who::WORKSPACE | Who::CONNECTOR | Who::READING_APP | Who::WRITING_APP, get(data).put(put_data).with_state(on()))
         .at("/api/check", Who::PERSON | Who::WORKSPACE, get(check).with_state(on()))
         .at("/api/events", Who::PERSON, get(events).with_state(on()))
-        .at("/api/widget-errors", Who::PERSON, post(fault).with_state(on()))
+        .at("/api/widget-errors", Who::PERSON, post(fault).with_state(on()));
+    if boards.0.kit.settings.is_local() {
+        // Its board is a folder, which is changed there.
+        return routes;
+    }
+    routes
+        .at("/api/layout", Who::PERSON, put(put_layout).with_state(on()))
+        .at("/api/theme", Who::PERSON, put(put_theme).with_state(on()))
+        .at("/api/widgets/{tile}", Who::PERSON, delete(remove).with_state(on()))
         .at("/api/history", Who::PERSON, get(history).with_state(on()))
+        .at("/api/history/restore", Who::PERSON, post(restore).with_state(on()))
+        .at("/api/widgets/{tile}/history", Who::PERSON, get(tile_history).with_state(on()))
+        .at("/api/widgets/{tile}/history/restore", Who::PERSON, post(restore_tile).with_state(on()))
+        .at("/api/me/workspace/left", Who::PERSON, get(left).with_state(on()))
+        .at("/api/workspace/handover", Who::WORKSPACE, get(handover).with_state(on()))
         .at("/api/workspace/snapshot/{view}", Who::WORKSPACE, put(snapshot).with_state(on()))
         .at("/api/workspace/history", Who::WORKSPACE, put(put_history).with_state(on()))
 }
@@ -173,36 +194,112 @@ async fn fault(State(boards): State<Boards>, caller: Caller, sent: Sent) -> Answ
     let Failed { widget, message, stack, view } = sent.json(FAULT_MOST).await?;
     let tile = TileId { owner: caller.account, name: widget };
     boards.fails(&tile, view, &message, &stack).await?;
-    Ok(Json(serde_json::json!({ "ok": true })))
+    Ok(Json(json!({ "ok": true })))
 }
 
-async fn snapshot(State(boards): State<Boards>, caller: Caller, Path(view): Path<String>, sent: Sent) -> Answer<Json<serde_json::Value>> {
+/// By this an upload says which hand-over it is made from.
+const HANDOVER: &str = "x-board-handover";
+
+async fn handover(State(boards): State<Boards>, caller: Caller) -> Answer<Json<serde_json::Value>> {
+    boards.counts(&boards.0.takings_over, &caller, "hand-over")?;
+    Ok(Json(json!({ "handover": boards.hands_over(&caller).await? })))
+}
+
+async fn snapshot(State(boards): State<Boards>, caller: Caller, Path(view): Path<String>, headers: HeaderMap, sent: Sent) -> Answer<Json<serde_json::Value>> {
     let view = View::named(&view).ok_or_else(|| Refusal::missing("unknown_snapshot", "the snapshot kind is \"draft\" or \"published\""))?;
     boards.counts(&boards.0.uploads, &caller, "snapshot")?;
+    let takes = headers.get(HANDOVER).and_then(|id| id.to_str().ok()).map(str::to_owned);
+    boards.is_awaited(&caller, takes.clone()).await?;
     let upload = boards.0.space.take_in(&caller.account, sent, upload::MOST, move |body| Upload::read(body, view)).await?;
-    let account = Arc::clone(&caller.account);
-    boards.take(&account, view, upload, move |everyone| caller.still(everyone)).await?;
-    Ok(Json(serde_json::json!({ "ok": true })))
+    boards.take(&caller, view, upload, takes).await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// What a workspace did not take of the board that the hub handed over, as a file.
+async fn left(State(boards): State<Boards>, caller: Caller) -> Answer<Response> {
+    let left = boards.left(&caller.account).await?.ok_or_else(|| Refusal::missing("not_found", "nothing of a hand-over is kept for this account"))?;
+    let name = format!("attachment; filename=\"board-not-taken-{}.json\"", &left.at.to_string()[..10]);
+    let body = json!({ "handover": left.id, "at": left.at, "until": left.until, "by": left.by, "files": left.files });
+    Ok(([(header::CONTENT_DISPOSITION, name.as_str()), (header::CACHE_CONTROL, "no-store")], Json(body)).into_response())
 }
 
 async fn put_history(State(boards): State<Boards>, caller: Caller, sent: Sent) -> Answer<Json<serde_json::Value>> {
     boards.counts(&boards.0.commits, &caller, "history")?;
     let commits = boards.0.space.take_in(&caller.account, sent, commits::MOST, Commits::read).await?;
     boards.keep_commits(&caller, commits).await?;
-    Ok(Json(serde_json::json!({ "ok": true })))
+    Ok(Json(json!({ "ok": true })))
 }
 
-#[derive(Serialize)]
-struct History {
-    #[serde(flatten)]
-    commits: commits::Shown,
-    workspace: Status,
+async fn history(State(boards): State<Boards>, caller: Caller) -> Answer<Json<Past>> {
+    Ok(Json(boards.past(&caller.account).await?))
 }
 
-async fn history(State(boards): State<Boards>, caller: Caller) -> Answer<Json<History>> {
-    let (account, workspaces) = (Arc::clone(&caller.account), boards.0.workspaces.clone());
-    let workspace = boards.0.kit.look_at_all(move |everyone| workspaces.status(everyone, &account)).await?;
-    Ok(Json(History { commits: boards.commits(&caller.account).await?, workspace }))
+async fn tile_history(State(boards): State<Boards>, caller: Caller, Path(tile): Path<String>) -> Answer<Json<TilePast>> {
+    Ok(Json(boards.past_of(&caller.account, tile_name(&tile)?).await?))
+}
+
+async fn restore(State(boards): State<Boards>, caller: Caller, sent: Sent) -> Answer<Response> {
+    let state = state(sent).await?;
+    Ok(boards.change(&caller, Edit::Restore { state, tile: None }).await?.answer())
+}
+
+async fn restore_tile(State(boards): State<Boards>, caller: Caller, Path(tile): Path<String>, sent: Sent) -> Answer<Response> {
+    let tile = tile_name(&tile)?;
+    let state = state(sent).await?;
+    Ok(boards.change(&caller, Edit::Restore { state, tile: Some(tile) }).await?.answer())
+}
+
+/// The state that somebody goes back to, as `{ "sha" }`.
+async fn state(sent: Sent) -> Answer<String> {
+    #[derive(Deserialize)]
+    struct Asked {
+        sha: String,
+    }
+    let Asked { sha } = sent.json(RESTORE_MOST).await?;
+    if is_commit(&sha) { Ok(sha) } else { Err(Refusal::invalid("invalid_body", "sha: sha must be a commit sha")) }
+}
+
+/// What is sent of an arrangement or a look. `None` when it is no JSON.
+async fn sent_edit(sent: Sent) -> Answer<Option<Value>> {
+    Ok(json::parse(&String::from_utf8_lossy(&sent.bytes(EDIT_MOST).await?)).ok())
+}
+
+/// `{ "pinned" }` arranges the board, and `{ "page" }` the person's public page.
+async fn put_layout(State(boards): State<Boards>, caller: Caller, sent: Sent) -> Answer<Response> {
+    let body = sent_edit(sent).await?.unwrap_or_default();
+    let is_page = body.get("page").is_some();
+    if is_page && !boards.0.kit.settings.pages {
+        return Err(Refusal::conflict("pages_off", "this server has no pages (PAGES is off)"));
+    }
+    let draft = boards.board(&caller.account, View::Draft).await?;
+    let has = |tile: &str| draft.has(tile);
+    let wrong = |why| Refusal::invalid("invalid_layout", why);
+    let edit = if is_page {
+        Edit::Page(order_from_page(&body, has).map_err(wrong)?)
+    } else {
+        let layout = layout_from_page(&body, has).map_err(wrong)?;
+        for tile in layout.iter().flat_map(Entry::tiles).filter(|tile| !tile.name.is_own() && !draft.layout.has(&tile.name.to_string())) {
+            if !boards.is_shared_with(&caller, &tile.name).await? {
+                return Err(wrong(format!("{} is not shared with you", tile.name)));
+            }
+        }
+        Edit::Layout(layout)
+    };
+    Ok(boards.change(&caller, edit).await?.answer())
+}
+
+async fn put_theme(State(boards): State<Boards>, caller: Caller, sent: Sent) -> Answer<Response> {
+    let theme = Theme::from_page(&sent_edit(sent).await?.unwrap_or_default()).map_err(|why| Refusal::invalid("invalid_theme", why))?;
+    Ok(boards.change(&caller, Edit::Theme(theme)).await?.answer())
+}
+
+async fn remove(State(boards): State<Boards>, caller: Caller, Path(tile): Path<String>) -> Answer<Response> {
+    Ok(boards.change(&caller, Edit::Remove(tile_name(&tile)?)).await?.answer())
+}
+
+/// The name of a tile as a request has it.
+pub(crate) fn tile_name(name: &str) -> Answer<TileName> {
+    name.try_into().map_err(|_| Refusal::invalid("invalid_widget_name", "widget names are lowercase letters, digits and hyphens, at most 40 characters"))
 }
 
 impl Base {

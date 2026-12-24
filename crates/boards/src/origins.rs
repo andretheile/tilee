@@ -11,24 +11,34 @@ use tilee_rules::names::TileName;
 use tilee_storage::Text;
 
 /// Where a page came from, as the hub saw it.
-#[derive(Clone, Copy, Debug)]
-pub enum Origin<'a> {
+#[derive(Clone, Debug)]
+pub enum Origin {
     /// One of the server's own, which name nobody.
     Starter {
-        entry: &'a str,
+        entry: String,
     },
     /// An entry that somebody offered, or an idea of a gallery.
     Entry {
-        entry: &'a str,
+        entry: String,
         /// The name it is credited by.
-        by: Option<&'a str>,
+        by: Option<String>,
         /// Whose entry it is, for one of an account.
-        account: Option<&'a str>,
+        account: Option<String>,
     },
     Source {
-        id: &'a str,
-        name: &'a str,
+        id: String,
+        name: String,
     },
+}
+
+impl Origin {
+    /// The id of the entry or the source.
+    pub(crate) fn reference(&self) -> &str {
+        match self {
+            Self::Starter { entry } | Self::Entry { entry, .. } => entry,
+            Self::Source { id, .. } => id,
+        }
+    }
 }
 
 /// Whose page a tile is.
@@ -55,17 +65,17 @@ pub enum Author {
 }
 
 /// Records where the page of a tile comes from from now on. This has to be there before a board with that page is.
-pub fn note(everyone: &Everyone<'_>, owner: &str, tile: &TileName, origin: Origin<'_>) -> Answer<()> {
-    let (kind, reference, by, account) = match origin {
-        Origin::Starter { entry } => ("starter", entry, None, None),
-        Origin::Entry { entry, by, account } => ("entry", entry, by, account),
-        Origin::Source { id, name } => ("source", id, Some(name), None),
+pub fn note(everyone: &Everyone<'_>, owner: &str, tile: &TileName, origin: &Origin) -> Answer<()> {
+    let (kind, by, account) = match origin {
+        Origin::Starter { .. } => ("starter", None, None),
+        Origin::Entry { by, account, .. } => ("entry", by.as_ref(), account.as_ref()),
+        Origin::Source { name, .. } => ("source", Some(name), None),
     };
     let mut note = everyone.db().prepare_cached(
         "INSERT INTO widget_origins (owner_id, widget, kind, ref, author_name, author_id, at) VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (owner_id, widget) DO UPDATE SET kind = excluded.kind, ref = excluded.ref, author_name = excluded.author_name, author_id = excluded.author_id, at = excluded.at",
     )?;
-    note.execute(params![owner, &**tile, kind, reference, by, account, Text(everyone.now())])?;
+    note.execute(params![owner, &**tile, kind, origin.reference(), by, account, Text(everyone.now())])?;
     Ok(())
 }
 

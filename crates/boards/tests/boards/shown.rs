@@ -77,7 +77,7 @@ async fn a_file_that_the_disk_damaged_is_left_out_and_said() {
     std::fs::write(page, "other").unwrap();
     let board = hub.boards.board("anna", View::Draft).await.unwrap();
     assert!(board.has("todo") && !board.tiles.contains_key("todo"));
-    assert_eq!(hub.log(), [r#"warn  snapshots.damaged account=anna view=draft what=widgets/todo/index.html so="it is served without them until the next upload""#]);
+    assert_eq!(hub.log(), [r#"warn  snapshots.damaged account=@anna view=draft what=widgets/todo/index.html so="it is served without them until the next upload""#]);
     let last = board.problems.last().unwrap();
     assert_eq!((last.file.as_str(), last.message_said.as_ref().unwrap().code.as_str()), ("widgets/todo/index.html", "problem.damaged"));
 }

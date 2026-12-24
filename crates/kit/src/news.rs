@@ -17,6 +17,12 @@ pub struct Deleted {
     pub account: Arc<str>,
 }
 
+/// An account was suspended: until that is taken back it is for everybody as if it were not there.
+#[derive(Clone, Debug)]
+pub struct Suspended {
+    pub account: Arc<str>,
+}
+
 type Hears = Arc<dyn Fn(&(dyn Any + Send + Sync)) + Send + Sync>;
 
 /// Each piece of news is a type of the area that tells it, such as `NewPassword { account }`. Whoever has to do something
