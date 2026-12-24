@@ -29,11 +29,11 @@ use tilee_kit::limits::{Failures, Rate};
 use tilee_kit::secrets::hash;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, Cookie, Everyone, Refusal, Routes, Sent, Time, Who};
+use tilee_rules::mails::{Mail, Report};
 use tilee_rules::own_words;
 use tokio::sync::Semaphore;
 
 use crate::entry::{Entry, FromPage, Person, SignedIn, Way, busy, too_many};
-use crate::mail::{Notice, Report};
 use crate::passwords::Passwords;
 use ceremony::{Assertion, Claim, Made, Refused};
 use challenges::{Challenges, LIFE};
@@ -157,14 +157,14 @@ impl Passkeys {
     /// Notes the address of this server, once at its start. The first time it has another one than before, whoever runs
     /// it is told that the passkeys made for the old one sign nobody in any more; the log says so each time.
     async fn note_address(&self) {
-        let (kit, host, mail) = (&self.entry.kit, self.settings.site.host.clone(), self.entry.mail.clone());
+        let (kit, host, post) = (&self.entry.kit, self.settings.site.host.clone(), self.entry.post.clone());
         let look = kit.change_all(move |everyone| {
             let (last, others) = (store::note_host(everyone, &host)?, store::of_other_hosts(everyone, &host)?);
             let old = last.filter(|last| *last != host);
-            if let (Some(old), Some(mail)) = (old.clone().filter(|_| !others.is_empty()), mail) {
-                let passkeys = others.iter().map(|(_, passkeys, _)| passkeys).sum();
-                let accounts = store::accounts_of_other_hosts(everyone, &host)?;
-                mail.report(everyone, Report::PasskeysOfOtherAddress { old, new: host, passkeys, accounts })?;
+            if let (Some(from), Some(post), false) = (&old, post, others.is_empty()) {
+                let passkeys = others.iter().map(|(_, passkeys, _)| u64::from(*passkeys)).sum();
+                let accounts = store::accounts_of_other_hosts(everyone, &host)?.into();
+                post.report(everyone, &Report::PasskeysMoved { from, to: &host, passkeys, accounts })?;
             }
             Ok((old, others))
         });
@@ -233,7 +233,7 @@ impl Passkeys {
             has_room(everyone, &person.id)?;
             // That somebody has it already is said to nobody.
             let added = store::add(everyone, &person.id, name, made, (&site.origin, &site.host))?.ok_or(Refused::Invalid)?;
-            entry.notify(everyone, &person.id, Notice::PasskeyAdded)?;
+            entry.tell(everyone, &person.id, |handle| Mail::PasskeyAdded { handle })?;
             Ok(added)
         });
         Ok((StatusCode::CREATED, Json(json!({ "passkey": this.info(add.await?) }))))
@@ -257,7 +257,7 @@ impl Passkeys {
             if !store::remove(everyone, &person.id, &id)? {
                 return Err(no_such());
             }
-            entry.notify(everyone, &person.id, Notice::PasskeyRemoved)
+            entry.tell(everyone, &person.id, |handle| Mail::PasskeyRemoved { handle })
         });
         remove.await.map(|()| Json(json!({ "ok": true })))
     }

@@ -17,15 +17,15 @@ use tilee_kit::{Kit, Routes, Who};
 use entry::Entry;
 use passwords::Passwords;
 
-pub use mail::{Mail, Notice, Report};
+pub use mail::Post;
 
 /// Everything that a hub has for who is signed in, and for getting in. A hub without accounts has the first alone.
 ///
-/// `mail` is what writes to people, on a server that sends mail. This is called in the hub's runtime, as some of its work
+/// `post` is what writes to people, on a server that sends mail. This is called in the hub's runtime, as some of its work
 /// begins at once.
-pub fn routes(kit: &Arc<Kit>, env: &Env, mail: Option<Arc<dyn Mail>>) -> Result<Routes, Wrong> {
+pub fn routes(kit: &Arc<Kit>, env: &Env, post: Option<Arc<dyn Post>>) -> Result<Routes, Wrong> {
     let (texts, terms) = if kit.settings.is_local() { (Routes::new(), None) } else { texts::read(env)? };
-    let entry = Arc::new(Entry::new(Arc::clone(kit), mail, terms)?);
+    let entry = Arc::new(Entry::new(Arc::clone(kit), post, terms)?);
     let me = Routes::new().at("/api/me", Who::PERSON, get(Entry::show_me).with_state(Arc::clone(&entry)));
     if kit.settings.is_local() {
         return Ok(me);

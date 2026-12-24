@@ -11,14 +11,15 @@ use tilee_kit::secrets::{hash, random_secret};
 use tilee_kit::settings::Wrong;
 use tilee_kit::{Answer, By, Caller, Everyone, Kit, Refusal};
 use tilee_rules::addresses::Server;
+use tilee_rules::mails::Mail;
 
-use crate::mail::{Mail, Notice};
+use crate::mail::Post;
 use crate::me::Me;
 
 pub(crate) struct Entry {
     pub kit: Arc<Kit>,
     /// `None` on a server that sends no mail.
-    pub mail: Option<Arc<dyn Mail>>,
+    pub post: Option<Arc<dyn Post>>,
     /// This server, as an address names it.
     pub here: Server,
     /// The hash of the terms of use that it has now, if it has any.
@@ -56,9 +57,9 @@ impl IntoResponse for SignedIn {
 }
 
 impl Entry {
-    pub fn new(kit: Arc<Kit>, mail: Option<Arc<dyn Mail>>, terms: Option<String>) -> Result<Self, Wrong> {
+    pub fn new(kit: Arc<Kit>, post: Option<Arc<dyn Post>>, terms: Option<String>) -> Result<Self, Wrong> {
         let here = Server::at(kit.settings.origin.as_str()).map_err(|_| Wrong(format!("PUBLIC_ORIGIN has no name that a server can have: {}", kit.settings.origin)))?;
-        Ok(Self { kit, mail, here, terms })
+        Ok(Self { kit, post, here, terms })
     }
 
     /// Begins the session of a person who proved who they are. `None` for an account that nobody may sign in to now, such
@@ -78,9 +79,10 @@ impl Entry {
         self.kit.happened("signin.refused", [("account", person.into()), ("how", way.name().into())]);
     }
 
-    /// Tells a person by mail that something about how they get in is new.
-    pub fn notify(&self, everyone: &Everyone<'_>, person: &str, notice: Notice) -> Answer<()> {
-        self.mail.as_ref().map_or(Ok(()), |mail| mail.notify(everyone, person, notice))
+    /// Tells a person by mail that something about how they get in is new. `mail` is made for their handle.
+    pub fn tell(&self, everyone: &Everyone<'_>, person: &str, mail: impl FnOnce(&str) -> Mail<'_>) -> Answer<()> {
+        let (Some(post), Some(account)) = (&self.post, everyone.account(person)?) else { return Ok(()) };
+        post.tell(everyone, person, &mail(&account.handle))
     }
 }
 
