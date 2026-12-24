@@ -66,6 +66,7 @@ impl Way {
 /// hash alone, and who is signed in.
 #[derive(Debug)]
 pub(crate) struct SignedIn {
+    pub person: Arc<str>,
     cookie: HeaderValue,
     me: Me,
 }
@@ -91,7 +92,7 @@ impl Entry {
         }
         let (kit, account) = (Arc::clone(&self.kit), person.to_owned());
         everyone.after(move || kit.happened(way.event(), [("account", account.into()), ("how", way.name().into())]));
-        Ok(Some(SignedIn { cookie: self.kit.session.keep(&secret), me: self.me(everyone, person, person)? }))
+        Ok(Some(SignedIn { person: person.into(), cookie: self.kit.session.keep(&secret), me: self.me(everyone, person, person)? }))
     }
 
     /// Tells the monitoring that somebody was not who they said. `person` is the account they meant, where that is known.

@@ -16,6 +16,7 @@ mod texts;
 use std::sync::Arc;
 
 use axum::routing::get;
+use tilee_boards::Boards;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Commands, Kit, Routes, Who};
 use tilee_mail::Post;
@@ -31,7 +32,7 @@ pub use new_password::NewPassword;
 /// Everything that a hub has for who is signed in, and for getting in. A hub without accounts has the first alone.
 ///
 /// This is called in the hub's runtime, as some of its work begins at once.
-pub fn routes(kit: &Arc<Kit>, env: &Env, post: &Post, workspaces: &Workspaces) -> Result<Routes, Wrong> {
+pub fn routes(kit: &Arc<Kit>, env: &Env, post: &Post, workspaces: &Workspaces, boards: &Boards) -> Result<Routes, Wrong> {
     let (texts, terms) = if kit.settings.is_local() { (Routes::new(), None) } else { texts::read(env)? };
     let entry = Arc::new(Entry::new(Arc::clone(kit), post.clone(), terms)?);
     let me = Routes::new().at("/api/me", Who::PERSON, get(Entry::show_me).with_state(Arc::clone(&entry)));
@@ -47,7 +48,7 @@ pub fn routes(kit: &Arc<Kit>, env: &Env, post: &Post, workspaces: &Workspaces) -
         .and(codes.routes())
         .and(new_password::routes(&entry, &passwords, &codes))
         .and(address::routes(&entry, &codes))
-        .and(sign_up::routes(&entry, &passwords, &codes, &joining))
+        .and(sign_up::routes(&entry, &passwords, &codes, &joining, boards))
         .and(invitations::routes(&entry, &codes, &joining, workspaces));
     kit.confirms_with(move |asks, password, place| Arc::clone(&passwords).confirm(asks, password, place));
     Ok(routes)

@@ -16,6 +16,7 @@ use rusqlite::Connection;
 use rusqlite::types::FromSql;
 use serde_json::{Value, json};
 use tempfile::TempDir;
+use tilee_boards::Boards;
 use tilee_kit::clients::Client;
 use tilee_kit::secrets::hash;
 use tilee_kit::settings::Env;
@@ -114,7 +115,8 @@ impl World {
         let net = Net::new(Parts { authorities: vec![stays.certificate.pem()], ..Parts::default() }).unwrap();
         let post = Post::open(&kit, &env, &net).unwrap();
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
-        let router = tilee_entry::routes(&kit, &env, &post, &workspaces).map_err(|wrong| wrong.0)?.serve(&kit);
+        let boards = Boards::new(&kit, &env, &workspaces).unwrap();
+        let router = tilee_entry::routes(&kit, &env, &post, &workspaces, &boards).map_err(|wrong| wrong.0)?.and(boards.routes()).serve(&kit);
         kit.work.settled().await;
         let file = PathBuf::from(data).join("hub.sqlite");
         Ok(Self { kit, router, db: Connection::open(file).unwrap(), env, log, seen, stays })

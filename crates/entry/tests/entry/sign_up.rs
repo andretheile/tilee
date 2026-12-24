@@ -225,6 +225,8 @@ async fn a_server_without_workspaces_gives_who_is_invited_a_board_on_the_hub() {
     let browser = world.proven_for(Some(&world.invites(&[]).await), "nora@example.org").await;
     let made = browser.signs_up(json!({})).await.body;
     assert_eq!((&made["workspaceMode"], &made["onboarding"]), (&json!("hub"), &json!("done")));
+    let history = browser.asks("GET", "/api/history", json!(null)).await.body;
+    assert_eq!(history["commits"].as_array().map(Vec::len), Some(1), "{history}");
 }
 
 #[tokio::test]

@@ -14,12 +14,14 @@ use tilee_mail::Post;
 use tilee_net::Net;
 use tilee_rules::Language;
 use tilee_rules::board::Board as Layout;
+use tilee_scripts::Scripts;
 use tilee_sharing::Sharing;
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 
 use crate::not_there::{ForApps, ForSharing};
 use crate::page::{Page, SaysBuild};
+use crate::scripts::{SaysMissing, read_the_unread};
 use crate::{archive, monitoring};
 
 /// What the areas have for those outside.
@@ -41,11 +43,14 @@ impl Areas {
         let workspaces = Workspaces::new(kit, env, &post)?;
         let boards = Boards::new(kit, env, &workspaces)?;
         boards.adds(SaysBuild::new(page, kit));
+        let scripts = Scripts::new(kit, env, net.clone())?;
+        boards.adds(SaysMissing(scripts.clone()));
+        read_the_unread(kit, &boards, &scripts);
         let of_boards = boards.clone();
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
         let workbench = Workbench::new(kit, &workspaces, &boards);
         let sharing = Sharing::new(kit, &boards, Arc::new(ForSharing));
-        let areas = [channels.routes(), workspaces.routes(), boards.routes(), workbench.routes(), sharing.routes(), tilee_entry::routes(kit, env, &post, &workspaces)?];
+        let areas = [channels.routes(), workspaces.routes(), boards.routes(), workbench.routes(), sharing.routes(), tilee_entry::routes(kit, env, &post, &workspaces, &boards)?];
         let board = areas.into_iter().fold(health(env)?, Routes::and);
         // The names of sites come with the area of the tiles.
         let on = tilee_apps::On { kit, net, boards: &boards, assistant: Arc::new(ForApps), is_site: Box::new(|_| false), board: &board };
@@ -56,7 +61,7 @@ impl Areas {
 
 /// What an operator can have done on the server. `net` is the way out to other machines.
 pub(crate) fn commands(net: &Net) -> Commands {
-    monitoring::commands().and(archive::commands()).and(tilee_entry::commands()).and(tilee_workspaces::commands()).and(tilee_mail::commands(net))
+    monitoring::commands().and(archive::commands()).and(tilee_entry::commands()).and(tilee_workspaces::commands()).and(tilee_boards::commands()).and(tilee_mail::commands(net))
 }
 
 /// What the areas have in an account's archive.

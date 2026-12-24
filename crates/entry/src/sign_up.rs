@@ -10,6 +10,7 @@ use axum::response::{AppendHeaders, IntoResponse, Json};
 use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tilee_boards::Boards;
 use tilee_kit::limits::{Rate, Wait};
 use tilee_kit::secrets::hash;
 use tilee_kit::{Answer, Password, Refusal, Routes, Sent, Who};
@@ -32,6 +33,7 @@ struct SignUp {
     passwords: Arc<Passwords>,
     codes: Arc<Codes>,
     joining: Arc<Joining>,
+    boards: Boards,
     /// The handles that somebody asks about while they type.
     asked: Rate<Holder>,
 }
@@ -64,9 +66,10 @@ struct Checked {
 }
 
 /// `/api/signup` for somebody who proved an address, and `/api/invites/{code}` for whoever has an invitation.
-pub(crate) fn routes(entry: &Arc<Entry>, passwords: &Arc<Passwords>, codes: &Arc<Codes>, joining: &Arc<Joining>) -> Routes {
+pub(crate) fn routes(entry: &Arc<Entry>, passwords: &Arc<Passwords>, codes: &Arc<Codes>, joining: &Arc<Joining>, boards: &Boards) -> Routes {
     let asked = Rate::new(60, Duration::from_secs(60));
-    let all = Arc::new(SignUp { entry: Arc::clone(entry), passwords: Arc::clone(passwords), codes: Arc::clone(codes), joining: Arc::clone(joining), asked });
+    let all =
+        Arc::new(SignUp { entry: Arc::clone(entry), passwords: Arc::clone(passwords), codes: Arc::clone(codes), joining: Arc::clone(joining), boards: boards.clone(), asked });
     let state = || Arc::clone(&all);
     Routes::new()
         .at("/api/signup", Who::ANYBODY, post(SignUp::with_code).with_state(state()))
@@ -170,8 +173,10 @@ impl SignUp {
             // Somebody may have sent it twice.
             if proven.is_some_and(|proven| !codes.use_up(&proven)) { Err(no_challenge()) } else { Ok(signed_in) }
         });
-        // An account whose board is on the hub gets its first board here, before anybody looks at it.
-        Ok((StatusCode::CREATED, join.await?))
+        let signed_in = join.await?;
+        // Before anybody looks at it.
+        self.boards.begin(&signed_in.person).await;
+        Ok((StatusCode::CREATED, signed_in))
     }
 }
 
