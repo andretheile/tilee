@@ -6,7 +6,7 @@ use axum::response::Json;
 use axum::routing::{get, post};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who};
+use tilee_kit::{Answer, Caller, Everyone, Refusal, Routes, Sent, Who};
 use tilee_rules::text::{code_points, trim};
 use tilee_storage::Taken;
 
@@ -90,7 +90,7 @@ async fn send(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<(S
         &caller.account,
         move |everyone| {
             asks.still(everyone)?;
-            Ok(everyone.has_builder(&person)?)
+            has_builder(everyone, &person)
         },
         move |own, has_builder| {
             // Sent again, as the page did not hear what came of it.
@@ -135,7 +135,7 @@ async fn anew(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<Js
         &caller.account,
         move |everyone| {
             asks.still(everyone)?;
-            may_write(&conversation, everyone.has_builder(&person)?)?;
+            may_write(&conversation, has_builder(everyone, &person)?)?;
             Ok(conversation)
         },
         move |own, conversation| Ok(Json(json!({ "message": chat.start_anew(own, conversation)? }))),
@@ -156,6 +156,11 @@ async fn cancel(State(chat): State<Chat>, caller: Caller, Path(run): Path<String
 /// The person who asks, whose own a page account's is not.
 fn person_of(caller: &Caller) -> String {
     caller.person().unwrap_or(&caller.account).to_string()
+}
+
+/// An administrator may have switched the builder off for the person.
+fn has_builder(everyone: &Everyone<'_>, person: &str) -> Answer<bool> {
+    Ok(everyone.choices(person)?.is_some_and(|choices| choices.builder))
 }
 
 fn may_write(conversation: &Conversation, has_builder: bool) -> Answer<()> {

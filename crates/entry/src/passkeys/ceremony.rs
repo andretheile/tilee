@@ -45,7 +45,7 @@ impl<'de, const MOST: usize> Deserialize<'de> for Sent<MOST> {
 /// What the browser gives after it made a passkey. Fields that are not named here do not matter.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Made {
+pub(super) struct Made {
     id: Sent<1400>,
     raw_id: Sent<1400>,
     #[serde(rename = "type")]
@@ -86,7 +86,7 @@ struct MadeResponse {
 /// What the browser gives when a passkey signs in.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Assertion {
+pub(super) struct Assertion {
     id: Sent<1400>,
     raw_id: Sent<1400>,
     #[serde(rename = "type")]
@@ -107,7 +107,7 @@ struct AssertionResponse {
 /// Why a new passkey is not taken, as the page says it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Refused {
+pub(super) enum Refused {
     /// The device did not check that it is the person.
     NotVerified,
     NotDiscoverable,

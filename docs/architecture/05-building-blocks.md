@@ -129,6 +129,7 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | `confirm`: a person shows again that it is them, before something that adds a way in or cannot be undone | Password or a sign-in at a service of theirs, which only the area knows that signs people in |
 | `limits`: how often something may be tried, and `Wait` for "not now, but after this long" | What a full table does, and that no network may fill it alone |
 | `secrets`: random secrets, their hashes, keys drawn from the server's one secret for each purpose | The secret's file, comparing in constant time |
+| `Cookie`: a value that a browser keeps for the server alone | Its name on `https` and without, its attributes, how it is forgotten |
 | `Settings` | Reading them, and that a wrong one stops the start and is named |
 
 ### Web

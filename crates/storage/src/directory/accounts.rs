@@ -98,18 +98,18 @@ pub struct Count {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Choices {
-    language: Option<String>,
-    timezone: Option<String>,
+    pub language: Option<String>,
+    pub timezone: Option<String>,
     /// The terms of use that the person accepted last.
-    terms: Option<Terms>,
-    has_password: bool,
+    pub terms: Option<Terms>,
+    pub has_password: bool,
     /// The person may use the builder. For a page account that depends on who acts for it.
-    builder: bool,
+    pub builder: bool,
 }
 
 #[derive(Debug, Serialize)]
 pub struct Terms {
-    hash: String,
+    pub hash: String,
     at: String,
 }
 
@@ -187,14 +187,8 @@ impl Everyone<'_> {
         Ok(())
     }
 
-    /// Whether the person may use the builder. An administrator switches it off for one. A page account has it, and who
-    /// acts for that is asked for instead.
-    pub fn has_builder(&self, person: &str) -> Result<bool> {
-        let mut has = self.db.prepare_cached("SELECT kind = 'page' OR builder_off_at IS NULL FROM users WHERE id = ?")?;
-        Ok(has.query_one([person], |row| row.get(0)).optional()?.unwrap_or(true))
-    }
-
-    fn choices(&self, account: &str) -> Result<Option<Choices>> {
+    /// What an account has set, or is allowed.
+    pub fn choices(&self, account: &str) -> Result<Option<Choices>> {
         let mut choices =
             self.db.prepare_cached("SELECT language, timezone, terms_hash, terms_accepted_at, password <> '', kind = 'page' OR builder_off_at IS NULL FROM users WHERE id = ?")?;
         let choices = choices.query_one([account], |row| {
