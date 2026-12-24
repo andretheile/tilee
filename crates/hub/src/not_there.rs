@@ -3,7 +3,7 @@
 
 use std::future::ready;
 
-use tilee_kit::{Answer, Everyone};
+use tilee_kit::{Answer, Everyone, Refusal, RunKind};
 use tilee_sharing::{Later, Line};
 
 /// `workbench`, `gallery`, `channels` and `day`, as sharing knows them.
@@ -24,5 +24,26 @@ impl tilee_sharing::Needs for ForSharing {
 
     fn routine(&self, _: &str, _: &str) -> Later<Option<String>> {
         Box::pin(ready(Ok(None)))
+    }
+}
+
+/// `chat`, as the apps know it.
+pub(crate) struct ForApps;
+
+impl tilee_apps::Assistant for ForApps {
+    fn at_work(&self, _: &str) -> Later<Vec<RunKind>> {
+        Box::pin(ready(Ok(Vec::new())))
+    }
+
+    fn takes(&self, _: &str, _: tilee_apps::Asked) -> Later<Option<String>> {
+        Box::pin(ready(Err(Refusal::workspace_offline())))
+    }
+
+    fn report(&self, _: &str, _: &str) -> Later<Option<tilee_apps::Report>> {
+        Box::pin(ready(Ok(None)))
+    }
+
+    fn over(&self, _: &str, _: &str) -> Later<()> {
+        Box::pin(ready(Ok(())))
     }
 }

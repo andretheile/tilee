@@ -1738,6 +1738,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-apps"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "axum",
+ "base64 0.22.1",
+ "futures-util",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tilee-boards",
+ "tilee-kit",
+ "tilee-net",
+ "tilee-rules",
+ "tilee-storage",
+ "tokio",
+ "tower-service",
+ "url",
+]
+
+[[package]]
 name = "tilee-boards"
 version = "0.1.0"
 dependencies = [
@@ -1939,6 +1962,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "tilee-apps",
  "tilee-boards",
  "tilee-channels",
  "tilee-disk",
@@ -2356,6 +2380,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "tilee-disk",
  "tilee-kit",
  "tilee-mail",
  "tilee-net",

@@ -32,6 +32,13 @@ pub struct Usage {
     reported_at: Time,
 }
 
+impl Usage {
+    /// The workspace takes more than it may. It starts no job until it does not.
+    pub fn is_over(&self) -> bool {
+        self.over
+    }
+}
+
 /// What a runner says.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

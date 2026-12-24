@@ -35,7 +35,7 @@ pub(super) fn routes(sharing: &Arc<Sharing>) -> Routes {
         .at("/api/shares/{tile}", Who::PERSON, put(share).with_state(this()))
         .at("/api/shares/{tile}/people/{handle}", Who::PERSON, put(share_person).delete(stop_person).with_state(this()))
         .at("/api/shares/{tile}/public-link", Who::PERSON, post(create_link).delete(revoke_link).with_state(this()))
-        .at("/api/workspace/shares", Who::WORKSPACE, get(for_workspace).with_state(this()))
+        .at("/api/workspace/shares", Who::WORKSPACE | Who::READING_APP, get(for_workspace).with_state(this()))
 }
 
 /// Whom a tile is shared with, as its owner sees it.
