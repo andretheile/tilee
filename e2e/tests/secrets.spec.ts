@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { apiCall, boardFiles, expect, frame, pinned, test, type UserOptions, type World } from '../support/server.ts';
+import { breakableStreams } from '../support/stream.ts';
 import { openSetting, tileMenuEntry } from '../support/menu.ts';
 import { openChat } from '../support/page.ts';
 
@@ -314,6 +315,30 @@ test.describe('connecting a service', () => {
     // What the script stored is listed.
     const secrets = await openSecrets(page);
     await expect(secrets.locator('[data-state="set"][data-name="STRAVA_REFRESH_TOKEN"]')).toContainText('used by Strava');
+  });
+
+  test('a connection that ended while the page had no stream shows its end once it has one', async ({ world, server }) => {
+    const before = server.output().length;
+    let streams!: Awaited<ReturnType<typeof breakableStreams>>;
+    const { page } = await ready(world, 'cend', {
+      async onConnect(connect, r) {
+        await r.askForConnectCode(connect.id, 'The address you landed on');
+      },
+      async onConnectCode() {
+        await streams.cut();
+        return true;
+      },
+    });
+    streams = await breakableStreams(page.context());
+    await page.goto('/');
+    await (await tileMenuEntry(page.locator(pinned('strava')), 'Connect Strava')).click();
+    const dialog = page.getByRole('dialog', { name: 'Connect Strava' });
+    await dialog.getByLabel('The address you landed on').fill('http://localhost/exchange_token?code=TEST-ONLY');
+    await dialog.getByRole('button', { name: 'Continue' }).click();
+    await expect.poll(() => server.output().slice(before)).toMatch(/connect cn_[A-Za-z0-9_-]+: ended, connected/);
+    await expect(dialog.getByText('“Strava” is connected')).toHaveCount(0);
+    await streams.mend();
+    await expect(dialog.getByText('“Strava” is connected')).toBeVisible({ timeout: 15_000 });
   });
 
   test('a link that is not https is never shown: the connection ends and says why', async ({ world }) => {

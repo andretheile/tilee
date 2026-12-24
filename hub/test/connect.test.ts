@@ -147,7 +147,9 @@ describe('the flow', () => {
     expect((await step(id, { step: 'done', ok: true, message: 'Connected to Strava.' })).status).toBe(200);
     const done = (await shell.waitFor((e) => e.event === 'connect' && (e.data as ConnectEvent).step === 'done')).data;
     expect(done).toEqual({ connect: id, widget: 'strava', step: 'done', ok: true, message: 'Connected to Strava.' });
-    expect((await world.api<ConnectsResponse>('GET', '/api/connects', { as: 'alice' })).body.connect).toBeNull();
+    // A page that did not hear it learns it here; nobody else does.
+    expect((await world.api<ConnectsResponse>('GET', '/api/connects', { as: 'alice' })).body).toEqual({ connect: null, ended: done });
+    expect((await world.api<ConnectsResponse>('GET', '/api/connects', { as: 'bob' })).body).toEqual({ connect: null });
     expect((await step(id, { step: 'done', ok: true, message: 'again' })).body.error.code).toBe('connect_ended');
     expect(world.log.filter((line) => line.includes(id))).toEqual([`connect ${id}: started by alice for strava`, `connect ${id}: ended, connected`]);
     expect(world.log.join('\n')).not.toContain('made-up-code');
