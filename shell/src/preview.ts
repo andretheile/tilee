@@ -34,7 +34,7 @@ interface PreviewOptions {
 
 /**
  * What the page answers a preview, without a DOM: `receive` takes one message as it came (anything
- * at all) and gives the messages to post back, none for one it ignores. Tested in hub/test/preview.test.ts.
+ * at all) and gives the messages to post back, none for one it ignores. Tested in shell/test/preview.test.ts.
  */
 export interface PreviewAnswerer {
   receive(raw: unknown): ShellToWidgetMessage[];

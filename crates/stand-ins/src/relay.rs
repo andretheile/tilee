@@ -346,7 +346,8 @@ fn received(raw: String, from: &str, to: &str, method: &'static str, client_name
     let head = head.replace("\r\n ", "");
     let headers: HashMap<_, _> = head.split("\r\n").filter_map(|line| line.split_once(": ")).map(|(name, value)| (name.to_ascii_lowercase(), value.to_owned())).collect();
     let subject = decoded_words(headers.get("subject")?)?;
-    let text = decoded_text(body)?;
+    // The break before the dot that ends the mail is not the text's.
+    let text = decoded_text(body.strip_suffix("\r\n")?)?;
     Some(Received { from: from.to_owned(), to: to.to_owned(), method, client_name: client_name.to_owned(), subject, text, headers, raw: raw.clone() })
 }
 
