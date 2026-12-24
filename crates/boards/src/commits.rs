@@ -1,22 +1,18 @@
 //! What a workspace says of its commits: those of the whole board, and those of each tile. The page shows them, and goes
 //! back to one of them by its name.
 
-use std::fs;
-use std::path::PathBuf;
-use std::sync::Arc;
-
 use indexmap::IndexMap;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
-use tilee_disk::{NewFile, account_folder, make_real_dirs, regular_file};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Answer, Caller, Refusal};
 use tilee_rules::json;
 use tilee_rules::names::TileName;
 use tilee_rules::text::first_units;
 
+use crate::Boards;
+use crate::files::File;
 use crate::upload::is_commit;
-use crate::{Boards, aside};
 
 /// What is sent of them may be so many bytes.
 pub(crate) const MOST: usize = 8 * 1024 * 1024;
@@ -37,38 +33,38 @@ pub(crate) struct Commits {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Commit {
-    sha: Sha,
-    message: Cut<4000>,
-    at: When,
-    author: Cut<200>,
+    pub sha: Sha,
+    pub message: Cut<4000>,
+    pub at: When,
+    pub author: Cut<200>,
     /// The tiles whose folder it changed, as far as the workspace could say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    widgets: Option<Few<200, TileName>>,
+    pub widgets: Option<Few<200, TileName>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TileCommit {
-    sha: Sha,
-    message: Cut<500>,
-    at: When,
-    author: Cut<200>,
+    pub sha: Sha,
+    pub message: Cut<500>,
+    pub at: When,
+    pub author: Cut<200>,
     /// The form of the contents that the tile read then.
     #[serde(default, deserialize_with = "version")]
-    data_version: Option<u32>,
+    pub data_version: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Removed {
     /// The commit that removed it.
-    removed: Sha,
+    pub removed: Sha,
     /// What it was called last.
-    title: Cut<200>,
+    pub title: Cut<200>,
 }
 
 /// The name of a commit.
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub(crate) struct Sha(String);
+pub(crate) struct Sha(pub String);
 
 impl<'de> Deserialize<'de> for Sha {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -79,7 +75,7 @@ impl<'de> Deserialize<'de> for Sha {
 
 /// A date and time as git gives it, with its time zone.
 #[derive(Clone, Debug, PartialEq, Serialize)]
-struct When(String);
+pub(crate) struct When(pub String);
 
 impl<'de> Deserialize<'de> for When {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -93,7 +89,7 @@ impl<'de> Deserialize<'de> for When {
 
 /// A text of which no more than its beginning is kept.
 #[derive(Clone, Debug, PartialEq, Serialize)]
-struct Cut<const MOST: usize>(String);
+pub(crate) struct Cut<const MOST: usize>(pub String);
 
 impl<'de, const MOST: usize> Deserialize<'de> for Cut<MOST> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -102,7 +98,7 @@ impl<'de, const MOST: usize> Deserialize<'de> for Cut<MOST> {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub(crate) struct Few<const MOST: usize, T>(Vec<T>);
+pub(crate) struct Few<const MOST: usize, T>(pub Vec<T>);
 
 impl<'de, const MOST: usize, T: Deserialize<'de>> Deserialize<'de> for Few<MOST, T> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -112,7 +108,7 @@ impl<'de, const MOST: usize, T: Deserialize<'de>> Deserialize<'de> for Few<MOST,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub(crate) struct ByTile<const MOST: usize, T>(IndexMap<TileName, T>);
+pub(crate) struct ByTile<const MOST: usize, T>(pub IndexMap<TileName, T>);
 
 impl<'de, const MOST: usize, T: Deserialize<'de>> Deserialize<'de> for ByTile<MOST, T> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -140,68 +136,32 @@ impl Commits {
     }
 }
 
-/// What the page is shown of them.
-#[derive(Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Shown {
-    head: Option<Sha>,
-    commits: Vec<Commit>,
-    removed_widgets: IndexMap<TileName, Removed>,
+impl Commits {
+    /// What a workspace said last of the commits of an account's board.
+    pub async fn of(boards: &Boards, account: &str) -> Answer<Option<Self>> {
+        File::of(&boards.0.kit, account, FILE)?.read().await
+    }
+
+    /// Those of one tile, and what is known of it when it was removed.
+    pub fn of_tile(self, tile: &TileName) -> (Vec<TileCommit>, Option<Removed>) {
+        let commits = self.widgets.and_then(|ByTile(mut tiles)| tiles.swap_remove(tile));
+        let removed = self.removed_widgets.and_then(|ByTile(mut tiles)| tiles.swap_remove(tile));
+        (commits.map(|Few(commits)| commits).unwrap_or_default(), removed)
+    }
 }
 
 impl Boards {
     /// Keeps what a workspace says of its commits in the place of what it said before.
     pub(crate) async fn keep_commits(&self, caller: &Caller, commits: Commits) -> Answer<()> {
         let kit = &self.0.kit;
-        let folder = self.folder(&caller.account)?;
-        let text = serde_json::to_vec(&commits)?;
-        let replaced = regular_file(&folder, FILE).map_or(0, |(_, meta)| meta.len());
-        self.0.space.fits(&caller.account, replaced, text.len() as u64).await?;
-        let (data, home) = (kit.settings.data_dir.clone(), folder.clone());
-        let new = aside(move || {
-            let file = folder.join(FILE);
-            if fs::read(&file).is_ok_and(|before| before == text) {
-                return Ok(None);
-            }
-            make_real_dirs(&data, &folder).map_err(|error| Refusal::broken(NotKept(error)))?;
-            Ok(Some(NewFile::beside(&file, &text).map_err(Refusal::broken)?))
-        });
-        let Some(new) = new.await? else { return Ok(()) };
+        let file = File::of(kit, &caller.account, FILE)?;
+        self.0.space.fits(&caller.account, file.size(), serde_json::to_vec(&commits)?.len() as u64).await?;
         let (caller, live) = (caller.clone(), kit.live.clone());
-        let kept = kit.change_all(move |everyone| {
+        let keep = file.keep(kit, commits, move |everyone| {
             caller.still(everyone)?;
-            new.put_in_place().map_err(Refusal::broken)?;
             everyone.after(move || live.tell(&Topic::Account(caller.account), &Event::changed("history")));
             Ok(())
         });
-        let kept = kept.await;
-        if kept.is_err() {
-            // Of an account that was deleted meanwhile nothing stays. A folder with something in it does.
-            aside(move || Ok(_ = fs::remove_dir(home))).await?;
-        }
-        kept
-    }
-
-    pub(crate) async fn commits(&self, account: &Arc<str>) -> Answer<Shown> {
-        let folder = self.folder(account)?;
-        aside(move || {
-            let Some((file, _)) = regular_file(&folder, FILE) else { return Ok(Shown::default()) };
-            let kept: Option<Commits> = serde_json::from_slice(&fs::read(file).map_err(Refusal::broken)?).ok();
-            let shown = |Commits { head, commits, removed_widgets, .. }| Shown {
-                head: Some(head),
-                commits: commits.0,
-                removed_widgets: removed_widgets.map(|tiles| tiles.0).unwrap_or_default(),
-            };
-            Ok(kept.map(shown).unwrap_or_default())
-        })
-        .await
-    }
-
-    fn folder(&self, account: &str) -> Answer<PathBuf> {
-        account_folder(&self.0.kit.settings.data_dir, account).map_err(|_| Refusal::impossible("the id of an account names a folder"))
+        keep.await.map(drop)
     }
 }
-
-#[derive(Debug, thiserror::Error)]
-#[error("the folder of an account cannot be made: {0:#}")]
-struct NotKept(anyhow::Error);

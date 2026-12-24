@@ -13,8 +13,8 @@ async fn todo(hub: &Hub, says: &str) {
     hub.has("anna", View::Published, &[("widgets/todo/widget.json", &manifest), ("widgets/todo/index.html", "")]);
 }
 
-async fn notes(hub: &Hub, origin: Origin<'static>) {
-    hub.kit.change_all(move |everyone| origins::note(everyone, "anna", &tile("anna", "todo").name, origin)).await.unwrap();
+async fn notes(hub: &Hub, origin: Origin) {
+    hub.kit.change_all(move |everyone| origins::note(everyone, "anna", &tile("anna", "todo").name, &origin)).await.unwrap();
 }
 
 async fn whose(hub: &Hub) -> Whose {
@@ -30,7 +30,7 @@ fn is(key: &str, author: Option<Author>) -> Whose {
 #[tokio::test]
 async fn a_page_that_says_nothing_is_its_owners_whatever_was_noted() {
     let hub = Hub::with_people().await;
-    notes(&hub, Origin::Entry { entry: "le_abcdefghijkl", by: Some("Ben"), account: Some("ben") }).await;
+    notes(&hub, Origin::Entry { entry: "le_abcdefghijkl".into(), by: Some("Ben".into()), account: Some("ben".into()) }).await;
     todo(&hub, "").await;
     assert_eq!(whose(&hub).await, is("", None));
 }
@@ -42,10 +42,10 @@ async fn a_taken_page_is_by_whom_the_hub_noted_and_not_by_whom_it_says() {
     let unknown = is("unknown:entry:le_abcdefghijkl", Some(Author::Unknown));
     assert_eq!(whose(&hub).await, unknown);
 
-    notes(&hub, Origin::Entry { entry: "le_another00000", by: Some("Ben"), account: Some("ben") }).await;
+    notes(&hub, Origin::Entry { entry: "le_another00000".into(), by: Some("Ben".into()), account: Some("ben".into()) }).await;
     assert_eq!(whose(&hub).await, unknown);
 
-    notes(&hub, Origin::Entry { entry: "le_abcdefghijkl", by: Some("Ben"), account: Some("ben") }).await;
+    notes(&hub, Origin::Entry { entry: "le_abcdefghijkl".into(), by: Some("Ben".into()), account: Some("ben".into()) }).await;
     assert_eq!(whose(&hub).await, is("entry:le_abcdefghijkl", Some(Author::Gallery { name: "Ben".into() })));
 
     // Ben's account ends, and Ben's name with it.
@@ -57,7 +57,7 @@ async fn a_taken_page_is_by_whom_the_hub_noted_and_not_by_whom_it_says() {
 async fn a_starter_names_nobody() {
     let hub = Hub::with_people().await;
     todo(&hub, r#""from": {"entry": "st_todo", "version": 1, "by": "Tilee"}"#).await;
-    notes(&hub, Origin::Starter { entry: "st_todo" }).await;
+    notes(&hub, Origin::Starter { entry: "st_todo".into() }).await;
     assert_eq!(whose(&hub).await, is("starter:st_todo", None));
 }
 
@@ -65,13 +65,13 @@ async fn a_starter_names_nobody() {
 async fn a_source_is_known_by_its_id_and_its_name() {
     let hub = Hub::with_people().await;
     todo(&hub, r#""from": {"source": "builds", "version": "1"}"#).await;
-    notes(&hub, Origin::Source { id: "ps_1", name: "other" }).await;
+    notes(&hub, Origin::Source { id: "ps_1".into(), name: "other".into() }).await;
     assert_eq!(whose(&hub).await, is("unknown:source:builds", Some(Author::Unknown)));
-    notes(&hub, Origin::Source { id: "ps_2", name: "builds" }).await;
+    notes(&hub, Origin::Source { id: "ps_2".into(), name: "builds".into() }).await;
     assert_eq!(whose(&hub).await, is("source:ps_2", Some(Author::Source { name: "builds".into() })));
 
     // A take into the same name is what counts from then on.
-    notes(&hub, Origin::Entry { entry: "ps_2", by: None, account: None }).await;
+    notes(&hub, Origin::Entry { entry: "ps_2".into(), by: None, account: None }).await;
     assert_eq!(whose(&hub).await.author, Some(Author::Unknown));
 }
 
