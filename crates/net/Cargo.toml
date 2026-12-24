@@ -1,0 +1,26 @@
+[package]
+name = "tilee-net"
+description = "How Tilee reaches others: guarded requests, mail, Telegram and web push"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytes.workspace = true
+http-body-util.workspace = true
+hyper = { workspace = true, features = ["client", "http1"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+if-addrs = "0.16"
+thiserror.workspace = true
+tokio = { workspace = true, features = ["net", "rt", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws-lc-rs", "tls12"] }
+url.workspace = true
+webpki-roots = "1"
+
+[dev-dependencies]
+tilee-stand-ins.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

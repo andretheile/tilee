@@ -18,6 +18,8 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 | `crates/gallery` | What tiles are made from and handed on by: the document that shows a tile, with the SDK in it, and the gallery's starters and ideas |
 | `crates/history` | The last states of a board that lives on the hub |
 | `crates/disk` | What the three before it keep files with: nothing is reached through a link, and a folder is the old one or the new one, never half of each |
+| `crates/net` | How Tilee reaches others: requests, for an address that a stranger chose only to public ones |
+| `crates/stand-ins` | What the tests reach in place of the servers outside, each on this machine. No program has it |
 | `crates/pictures` | Draws a picture that somebody gave anew, from its pixels alone. A program that the hub starts for each one |
 | `crates/search` | Finds what answers a request by meaning: it prepares the texts of the tiles for a model that makes vectors of them, and compares the vectors |
 | `crates/rules` | What Tilee decides by rule alone, for every program of it: no file, no clock and no network |
