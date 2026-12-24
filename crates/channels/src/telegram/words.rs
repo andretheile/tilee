@@ -147,3 +147,11 @@ pub fn too_large(app: &str) -> String {
          {app}: Diese Nachricht war zu groß, um sie anzunehmen, deshalb wurde sie übergangen. Schick sie in kleineren Teilen noch einmal."
     )
 }
+
+/// On the screen of somebody who presses buttons too often.
+pub fn too_many(language: Language) -> &'static str {
+    match language {
+        En => "Too many at once. Try again in a moment.",
+        De => "Zu viele auf einmal. Versuch es gleich noch einmal.",
+    }
+}

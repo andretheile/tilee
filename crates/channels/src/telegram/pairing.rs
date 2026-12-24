@@ -13,7 +13,7 @@ use tilee_rules::said::Sentence;
 use tilee_rules::say;
 use tilee_storage::{Result, Text};
 
-use super::outbox::Goes;
+use super::outbox::{Goes, What};
 use super::words::Says;
 use super::{Telegram, topics};
 use crate::Remark;
@@ -194,7 +194,7 @@ impl Telegram {
     /// Says something of the hub's own in a chat, where it is not told on the board when it does not go.
     pub(super) fn reply(&self, everyone: &Everyone<'_>, account: &str, chat: i64, topic: Option<i64>, says: Says) -> Result<()> {
         let text = says.text(everyone, account, &self.shared.kit.settings.name)?;
-        self.queue(everyone, account, chat, &Goes { topic, ..Goes::of_hub(&text) })?;
+        self.queue(everyone, account, chat, &Goes { topic, ..What::OfHub(&text).into() })?;
         Ok(())
     }
 }

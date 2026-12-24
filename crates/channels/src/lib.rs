@@ -16,7 +16,8 @@
 //! }
 //! ```
 //!
-//! What they write to their assistant in Telegram comes to whoever takes it ([`Channels::hears`]).
+//! What they write to their assistant in Telegram comes to whoever takes it ([`Channels::hears`]). A question can be put to
+//! them there, with a button for each answer ([`Channels::ask`]).
 //!
 //! What waits for a person, what is broken and what is new is said by every area of its own, whenever somebody looks
 //! ([`Channels::lists`]). Its devices are told of what starts to wait from the same.
@@ -40,12 +41,14 @@
 
 mod again;
 mod devices;
+mod files;
 mod links;
 mod notices;
 mod routes;
 mod telegram;
 mod tile_chats;
 mod tile_line;
+mod turns;
 mod waiting;
 mod words;
 
@@ -64,16 +67,19 @@ use tilee_rules::{Language, markdown, say, text};
 use tilee_storage::{Result, State};
 
 use devices::Devices;
+use files::{Along, Files, Named};
 use links::Link;
 use notices::Notices;
-use telegram::{Goes, Telegram};
+use telegram::{Goes, Telegram, What};
 use waiting::Waiting;
 
+pub use files::{FILES_MOST, FileNotSent, FileRef, GivenFile, KnownFile};
 pub use links::Channel;
 pub use notices::{Asker, Notice};
-pub use telegram::{Fetched, Said, SentFile};
+pub use telegram::{Answered, Fetched, Pressed, Question, Said, SentFile};
 pub use tile_chats::TileChat;
 pub use tile_line::TileLine;
+pub use tilee_net::Button;
 
 /// What is said on a channel has at most so many characters, counted as Telegram does.
 const MOST: usize = 4000;
@@ -98,8 +104,8 @@ struct OnDevices {
     waiting: Arc<Waiting>,
 }
 
-type Titled = Pin<Box<dyn Future<Output = Answer<Option<String>>> + Send>>;
-type Titles = Box<dyn Fn(Arc<str>, Option<String>, Language) -> Titled + Send + Sync>;
+type Later<T> = Pin<Box<dyn Future<Output = Answer<T>> + Send>>;
+type Titles = Box<dyn Fn(Arc<str>, Option<String>, Language) -> Later<Option<String>> + Send + Sync>;
 
 /// What each way needs besides itself.
 struct Shared {
@@ -108,6 +114,7 @@ struct Shared {
     ways: Vec<Channel>,
     notices: Notices,
     titles: OnceLock<Titles>,
+    files: OnceLock<Files>,
 }
 
 /// Something that a person is to be told.
@@ -118,10 +125,11 @@ pub struct Message {
     tile: Option<String>,
     said_in: Option<(String, String)>,
     run: Option<Arc<str>>,
+    along: Along,
 }
 
 impl Message {
-    /// `text` is Markdown.
+    /// `text` is Markdown. Where it names one of the person's files, they read what that is called.
     pub fn new(text: impl Into<String>) -> Self {
         Self { text: text.into(), ..Self::default() }
     }
@@ -150,6 +158,18 @@ impl Message {
         Self { run: Some(run.into()), ..self }
     }
 
+    /// These files go along: [`FILES_MOST`] at most, which the assistant gave in a chat.
+    #[must_use]
+    pub fn with_files(self, files: Vec<FileRef>) -> Self {
+        Self { along: Along::These(files), ..self }
+    }
+
+    /// The files that the text names go along, as far as they are there still.
+    #[must_use]
+    pub fn with_named_files(self) -> Self {
+        Self { along: Along::TheNamed, ..self }
+    }
+
     fn title(&self) -> Option<&str> {
         self.about.as_deref().or(self.said_in.as_ref().map(|(_, title)| &title[..]))
     }
@@ -170,13 +190,17 @@ pub enum To<'a> {
 
 /// What became of a message on one way. It is a part of the answer to `bin/board tell` as it is (`TellResponse`).
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Went {
     pub channel: Channel,
     pub sent: bool,
     /// `None` when it goes, which it does as soon as the step is kept.
     #[serde(rename = "reason", skip_serializing_if = "Option::is_none")]
     pub why_not: Option<WhyNot>,
-    /// What is read there, as Markdown.
+    /// The files that did not go along. The board says so too.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files_not_sent: Vec<FileNotSent>,
+    /// What is read there, as Markdown that names the files.
     #[serde(skip)]
     pub text: String,
 }
@@ -190,6 +214,18 @@ pub enum WhyNot {
     NotAvailable,
     /// The person has no confirmed e-mail address.
     NoAddress,
+}
+
+/// The files that did not go along with a message that went, or why it did not go.
+type Gone = std::result::Result<Vec<FileRef>, WhyNot>;
+
+/// Who asks a person something.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AskedBy {
+    /// Somebody who shares a tile with them. They can switch such questions off.
+    Others,
+    /// Their own assistant, which has prepared something for them to send.
+    TheirAssistant,
 }
 
 /// News: there is something for the person to read on their board, in the chat that it concerns, such as that a message did
@@ -225,7 +261,7 @@ impl Channels {
             Channel::Device => pushes.is_some(),
         };
         let ways = Channel::ALL.into_iter().filter(has).collect();
-        let shared = Arc::new(Shared { kit: Arc::clone(kit), ways, notices: Notices::default(), titles: OnceLock::new() });
+        let shared = Arc::new(Shared { kit: Arc::clone(kit), ways, notices: Notices::default(), titles: OnceLock::new(), files: OnceLock::new() });
         let telegram = bot.map(|bot| Telegram::begin(&shared, bot));
         let on_devices = pushes.map(|pushes| {
             let (devices, round) = Devices::begin(&shared, pushes);
@@ -242,18 +278,28 @@ impl Channels {
     }
 
     /// Tells a person something, in the step in which it happened, on each way that is meant. Where it does not go although
-    /// the person has it, their board says why. 409 `no_channel` when an assistant may write to them nowhere.
+    /// the person has it, their board says why. 409 `no_channel` when an assistant may write to them nowhere, and 404
+    /// `unknown_file` for a file that is not there.
     pub fn tell(&self, everyone: &Everyone<'_>, person: &str, to: To<'_>, message: &Message) -> Answer<Vec<Went>> {
+        let files = self.0.shared.files_along(everyone, person, message)?;
         let to = match to {
             To::These(channels) => channels.to_vec(),
             To::WhereverAssistantMay => self.where_assistant_may(everyone, person)?,
         };
         let is_served = everyone.state(person)? == State::Served;
-        let text = cut(&message.text, everyone.language(person)?);
+        let mut text = cut(&message.text, everyone.language(person)?);
+        if let Along::These(_) = message.along
+            && !files.is_empty()
+        {
+            text = format!("{text}\n\n{}", files.iter().map(|(file, _)| file.to_string()).collect::<Vec<_>>().join(" "));
+        }
+        let message = &Message { text: self.0.shared.with_names(everyone, person, &message.text)?, ..message.clone() };
         let mut went = Vec::new();
         for channel in to {
-            let why_not = if is_served && self.0.shared.has(everyone, person, channel)? { self.go(everyone, person, channel, message)? } else { Some(WhyNot::NotAvailable) };
-            went.push(Went { channel, sent: why_not.is_none(), why_not, text: text.clone() });
+            let is_there = is_served && self.0.shared.has(everyone, person, channel)?;
+            let gone = if is_there { self.go(everyone, person, channel, message, &files)? } else { Err(WhyNot::NotAvailable) };
+            let files_not_sent = gone.iter().flatten().map(|file| FileNotSent { file: file.clone(), reason: WhyNot::DailyLimit }).collect();
+            went.push(Went { channel, sent: gone.is_ok(), why_not: gone.err(), files_not_sent, text: text.clone() });
         }
         Ok(went)
     }
@@ -271,58 +317,81 @@ impl Channels {
         Ok(channels)
     }
 
-    fn go(&self, everyone: &Everyone<'_>, person: &str, channel: Channel, message: &Message) -> Result<Option<WhyNot>> {
-        let why_not = match channel {
-            Channel::Mail => self.write(everyone, person, message)?,
+    fn go(&self, everyone: &Everyone<'_>, person: &str, channel: Channel, message: &Message, files: &[Named]) -> Result<Gone> {
+        let gone = match channel {
+            Channel::Mail => self.write(everyone, person, message, files)?,
             Channel::Device => self.notify(everyone, person, message)?,
-            Channel::Telegram => self.write_in_chat(everyone, person, message)?,
+            Channel::Telegram => self.write_in_chat(everyone, person, message, files)?,
+        };
+        let remark = |sentence| Remark { account: person.into(), channel, sentence, run: message.run.clone(), tile_chat: message.tile_chat() };
+        let why_not = match &gone {
+            Ok(without) => {
+                for (_, name) in files.iter().filter(|(file, _)| without.contains(file)) {
+                    self.0.shared.remark(everyone, remark(say!("channel.telegram.file_daily_limit", name = &name[..], n = links::A_DAY)));
+                }
+                return Ok(gone);
+            }
+            Err(why_not) => *why_not,
         };
         let sentence = match (channel, why_not) {
-            (_, None) => return Ok(None),
-            (Channel::Telegram, Some(_)) => say!("channel.telegram.daily_limit", n = links::A_DAY),
-            (Channel::Mail, Some(WhyNot::DailyLimit)) => say!("channel.mail.daily_limit", n = links::A_DAY),
-            (Channel::Mail, Some(WhyNot::NotAvailable)) => say!("channel.mail.not_available"),
-            (Channel::Mail, Some(WhyNot::NoAddress)) => say!("channel.mail.no_address"),
-            (Channel::Device, Some(WhyNot::DailyLimit)) => say!("channel.device.daily_limit", n = links::A_DAY),
-            (Channel::Device, Some(_)) => say!("channel.device.not_available"),
+            (Channel::Telegram, _) => say!("channel.telegram.daily_limit", n = links::A_DAY),
+            (Channel::Mail, WhyNot::DailyLimit) => say!("channel.mail.daily_limit", n = links::A_DAY),
+            (Channel::Mail, WhyNot::NotAvailable) => say!("channel.mail.not_available"),
+            (Channel::Mail, WhyNot::NoAddress) => say!("channel.mail.no_address"),
+            (Channel::Device, WhyNot::DailyLimit) => say!("channel.device.daily_limit", n = links::A_DAY),
+            (Channel::Device, _) => say!("channel.device.not_available"),
         };
-        self.0.shared.remark(everyone, Remark { account: person.into(), channel, sentence, run: message.run.clone(), tile_chat: message.tile_chat() });
-        Ok(why_not)
+        self.0.shared.remark(everyone, remark(sentence));
+        Ok(gone)
     }
 
-    fn write(&self, everyone: &Everyone<'_>, person: &str, message: &Message) -> Result<Option<WhyNot>> {
+    fn write(&self, everyone: &Everyone<'_>, person: &str, message: &Message, files: &[Named]) -> Result<Gone> {
         if everyone.address(person)?.is_none() {
-            return Ok(Some(WhyNot::NoAddress));
+            return Ok(Err(WhyNot::NoAddress));
         }
         if links::sent_today(everyone, person, Channel::Mail)? >= links::A_DAY {
-            return Ok(Some(WhyNot::DailyLimit));
+            return Ok(Err(WhyNot::DailyLimit));
         }
-        let text = cut(&markdown::plain(&message.text), everyone.language(person)?);
+        let language = everyone.language(person)?;
+        let text = cut(&files::below_mail(markdown::plain(&message.text), files, language), language);
         Ok(match self.0.post.tell(everyone, person, &Mail::Told { about: message.title(), text: &text })? {
             Posted::Yes => {
                 links::count(everyone, person, Channel::Mail)?;
-                None
+                Ok(Vec::new())
             }
-            Posted::NoAddress => Some(WhyNot::NoAddress),
-            Posted::NotNow => Some(WhyNot::NotAvailable),
+            Posted::NoAddress => Err(WhyNot::NoAddress),
+            Posted::NotNow => Err(WhyNot::NotAvailable),
         })
     }
 
-    fn write_in_chat(&self, everyone: &Everyone<'_>, person: &str, message: &Message) -> Result<Option<WhyNot>> {
+    fn write_in_chat(&self, everyone: &Everyone<'_>, person: &str, message: &Message, files: &[Named]) -> Result<Gone> {
         let text = match &message.about {
             Some(title) => &format!("{title}\n\n{}", message.text),
             None => &message.text,
         };
-        let tile = message.tile_chat();
-        self.say_in_chat(everyone, person, &Goes { text: &cut(text, everyone.language(person)?), is_told: true, tile: tile.as_deref(), topic: None })
+        let (text, tile) = (cut(text, everyone.language(person)?), message.tile_chat());
+        let in_chat = |what| self.say_in_chat(everyone, person, &Goes { what, tile: tile.as_deref(), topic: None });
+        let follows = match in_chat(What::Told(&text))? {
+            Ok(text) => text,
+            Err(why_not) => return Ok(Err(why_not)),
+        };
+        // Each is a message of its own.
+        let mut without = Vec::new();
+        for (file, _) in files {
+            if in_chat(What::File { file, follows })?.is_err() {
+                without.push(file.clone());
+            }
+        }
+        Ok(Ok(without))
     }
 
-    fn say_in_chat(&self, everyone: &Everyone<'_>, person: &str, goes: &Goes<'_>) -> Result<Option<WhyNot>> {
-        let (Some(telegram), Some(chat)) = (&self.0.telegram, telegram::chat_of(everyone, person)?) else { return Ok(Some(WhyNot::NotAvailable)) };
-        Ok((!telegram.queue(everyone, person, chat, goes)?).then_some(WhyNot::DailyLimit))
+    /// Has something go into a person's chat with the bot. Gives its number.
+    fn say_in_chat(&self, everyone: &Everyone<'_>, person: &str, goes: &Goes<'_>) -> Result<std::result::Result<i64, WhyNot>> {
+        let (Some(telegram), Some(chat)) = (&self.0.telegram, telegram::chat_of(everyone, person)?) else { return Ok(Err(WhyNot::NotAvailable)) };
+        Ok(telegram.queue(everyone, person, chat, goes)?.ok_or(WhyNot::DailyLimit))
     }
 
-    fn notify(&self, everyone: &Everyone<'_>, person: &str, message: &Message) -> Result<Option<WhyNot>> {
+    fn notify(&self, everyone: &Everyone<'_>, person: &str, message: &Message) -> Result<Gone> {
         let tile = message.tile.clone().or_else(|| message.tile_chat().map(|tile| tile.to_string()));
         let said = devices::Said {
             kind: if message.about.is_some() { devices::Kind::Routine } else { devices::Kind::Tell },
@@ -332,7 +401,7 @@ impl Channels {
             body: markdown::plain(&message.text),
             said_in: message.tile_chat().map_or_else(|| "assistant".to_owned(), |tile| format!("assistant:{tile}")),
         };
-        self.say_on_devices(everyone, person, said, true)
+        Ok(self.say_on_devices(everyone, person, said, true)?.map_or(Ok(Vec::new()), Err))
     }
 
     /// Says something on a person's devices. When it cannot go in the end, their board says so if they were told it there.
@@ -362,13 +431,52 @@ impl Channels {
         let framed = line.framed(language);
         // Nobody else puts a link into what the hub says there.
         let in_chat = self.0.shared.has(everyone, person, Channel::Telegram)? && !telegram::makes_link(&framed);
-        let is_in_chat = in_chat && self.say_in_chat(everyone, person, &Goes::of_hub(&framed))?.is_none();
+        let is_in_chat = in_chat && self.say_in_chat(everyone, person, &What::OfHub(&framed).into())?.is_ok();
         if !self.0.shared.has(everyone, person, Channel::Device)? {
             return Ok(is_in_chat);
         }
         let (title, body, opens) = (Some(line.above(language)), line.text.to_owned(), words::place_of(line.tile));
         let said = devices::Said { kind: devices::Kind::Line, title, widget: None, body, opens, said_in: "assistant".into() };
         Ok(self.say_on_devices(everyone, person, said, false)?.is_none() || is_in_chat)
+    }
+
+    /// Puts a question to a person in their chat with the bot, by its id. What it says is asked when it goes
+    /// ([`Self::asks`]). `false` when it does not go there: such a question waits on their board as well, which says nothing
+    /// of it.
+    pub fn ask(&self, everyone: &Everyone<'_>, person: &str, question: &str, by: AskedBy) -> Result<bool> {
+        if everyone.state(person)? != State::Served {
+            return Ok(false);
+        }
+        let is_wanted = by == AskedBy::TheirAssistant || Link::of(everyone, person, Channel::Telegram)?.is_some_and(|link| link.asks.is_on());
+        Ok(is_wanted && self.say_in_chat(everyone, person, &What::Question(question).into())?.is_ok())
+    }
+
+    /// Has an area have the questions that are put to people. `says` is what one says to a person now, or `None` when there
+    /// is nothing to answer any more. `pressed` does what a press is for, and is `None` for what is no button of a question.
+    /// Until this is said, no question goes.
+    pub fn asks<S, P>(&self, says: impl Fn(Arc<str>, String) -> S + Send + Sync + 'static, pressed: impl Fn(Pressed) -> P + Send + Sync + 'static)
+    where
+        S: Future<Output = Answer<Option<Question>>> + Send + 'static,
+        P: Future<Output = Answer<Option<Answered>>> + Send + 'static,
+    {
+        if let Some(telegram) = &self.0.telegram {
+            telegram.asks(Box::new(move |person, question| Box::pin(says(person, question))), pressed);
+        }
+    }
+
+    /// Has an area have the files that assistants give. `find` says what a file of an account is called, and `read` brings
+    /// it. Until this is said, no file goes along with a message.
+    pub fn files<F: Future<Output = Answer<Option<GivenFile>>> + Send + 'static>(
+        &self,
+        find: impl Fn(&Everyone<'_>, &str, &FileRef) -> Result<Option<KnownFile>> + Send + Sync + 'static,
+        read: impl Fn(Arc<str>, FileRef) -> F + Send + Sync + 'static,
+    ) {
+        let files = Files { find: Box::new(find), read: Box::new(move |account, file| Box::pin(read(account, file))) };
+        if self.0.shared.files.set(files).is_ok()
+            && let Some(telegram) = &self.0.telegram
+        {
+            telegram.begin_files();
+        }
     }
 
     /// Has the chat take what people say to their assistants away from the board, and answer what the person is told at once,

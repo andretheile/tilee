@@ -52,7 +52,7 @@ impl IntoResponse for Refused {
 }
 
 /// The rounds that go by themselves in a trial too, as no test can ask for them: Telegram's, which answers when it likes.
-const BY_THEMSELVES: [&str; 3] = ["telegram", "telegram-inbox", "telegram-topics"];
+const BY_THEMSELVES: [&str; 4] = ["telegram", "telegram-files", "telegram-inbox", "telegram-topics"];
 
 type Told = Result<Json<Value>, Refused>;
 

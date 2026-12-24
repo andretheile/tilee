@@ -3,7 +3,7 @@
 
 use std::fmt;
 use std::str::Utf8Error;
-use std::sync::{Arc, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -20,6 +20,7 @@ use super::pairing::chat_of;
 use super::words::{MESSAGE, Says};
 use super::{INBOX, Telegram};
 use crate::links::Channel;
+use crate::turns::Turn;
 use crate::{TileChat, cut};
 
 /// Of how many accounts a message is passed on at once.
@@ -134,7 +135,7 @@ impl Telegram {
             let this = Arc::clone(&finds);
             finds.shared.kit.look_at_all(move |everyone| Ok(this.next(everyone, places)?))
         };
-        let each = move |passing| Arc::clone(&passes).pass(passing, Arc::clone(&hears));
+        let each = move |(passing, turn)| Arc::clone(&passes).pass(passing, turn, Arc::clone(&hears));
         self.shared.kit.work.queue(INBOX, Duration::from_secs(5), PLACES, next, each).soon();
     }
 
@@ -160,31 +161,33 @@ impl Telegram {
     }
 
     /// The first message of each account, unless one of it is being passed on.
-    fn next(&self, everyone: &Everyone<'_>, places: usize) -> Result<Vec<Passing>> {
-        let mut busy = self.busy.lock().unwrap_or_else(PoisonError::into_inner);
+    fn next(&self, everyone: &Everyone<'_>, places: usize) -> Result<Vec<(Passing, Turn)>> {
         let mut first =
             everyone.db().prepare_cached("SELECT * FROM telegram_inbox WHERE update_id IN (SELECT MIN(update_id) FROM telegram_inbox GROUP BY user_id) ORDER BY update_id")?;
         let mut passing = Vec::new();
         for one in first.query_map([], Passing::read)? {
             let one = one?;
-            if passing.len() < places && busy.insert(Arc::clone(&one.account)) {
-                passing.push(one);
+            if passing.len() == places {
+                break;
+            }
+            if let Some(turn) = self.turns.take(&one.account) {
+                passing.push((one, turn));
             }
         }
         Ok(passing)
     }
 
-    async fn pass<F: Future<Output = Answer<Option<String>>> + Send>(self: Arc<Self>, passing: Passing, hears: Arc<impl Fn(Said) -> F + Send + Sync>) {
+    async fn pass<F: Future<Output = Answer<Option<String>>> + Send>(self: Arc<Self>, passing: Passing, turn: Turn, hears: Arc<impl Fn(Said) -> F + Send + Sync>) {
         let account = Arc::clone(&passing.account);
         let failed = |what: &'static str, why: &dyn fmt::Display| self.shared.kit.log.warn(what, &[("account", &format_args!("@{account}")), ("error", why)]);
         let says = match self.pass_on(&passing, &*hears).await {
             Ok(Then::Over(says)) => says,
             Ok(Then::Waits) => {
-                let this = Arc::clone(&self);
+                let (again, work) = (self.again, self.shared.kit.work.clone());
                 return self.shared.kit.work.stay(async move {
-                    sleep(this.again).await;
-                    this.is_free(&account);
-                    this.shared.kit.work.soon(INBOX);
+                    sleep(again).await;
+                    drop(turn);
+                    work.soon(INBOX);
                 });
             }
             Err(refusal) => {
@@ -204,11 +207,7 @@ impl Telegram {
         if let Err(refusal) = over.await {
             failed("telegram.message-failed", &refusal);
         }
-        self.is_free(&account);
-    }
-
-    fn is_free(&self, account: &str) {
-        self.busy.lock().unwrap_or_else(PoisonError::into_inner).remove(account);
+        drop(turn);
     }
 
     async fn pass_on<F: Future<Output = Answer<Option<String>>>>(&self, passing: &Passing, hears: impl Fn(Said) -> F) -> Answer<Then> {

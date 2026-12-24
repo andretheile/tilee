@@ -1,5 +1,5 @@
 //! What people do in their chats with the bot, as it comes, and what each of it is: a pairing, the end of one, a message for
-//! an assistant, or a stranger's.
+//! an assistant, a press on a button, or a stranger's.
 
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
@@ -83,8 +83,8 @@ impl Telegram {
                 self.say_straight(everyone, *chat, words::too_large(&self.shared.kit.settings.name));
                 Ok(())
             }
-            // There are no buttons yet.
-            Came::Press(_) | Came::TooLarge { .. } => Ok(()),
+            Came::TooLarge { .. } => Ok(()),
+            Came::Press(press) => self.press(everyone, press),
         }
     }
 

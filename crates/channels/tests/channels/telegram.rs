@@ -12,10 +12,10 @@ use crate::chat_of;
 use crate::hub::{Hub, MINUTE, NOW, World};
 
 /// The chats of Anna, of Bo, and of somebody whom nobody knows.
-const ANNA: i64 = 4001;
-const BO: i64 = 4002;
+pub const ANNA: i64 = 4001;
+pub const BO: i64 = 4002;
 const NOBODY: i64 = 4003;
-const CHAT: To<'static> = To::These(&[Channel::Telegram]);
+pub const CHAT: To<'static> = To::These(&[Channel::Telegram]);
 
 /// Somebody who takes what people say to their assistants.
 #[derive(Default)]
@@ -80,12 +80,12 @@ impl World {
     }
 
     /// Waits until the hub took an update.
-    async fn taken(&self, hub: &Hub, update: i64) {
+    pub async fn taken(&self, hub: &Hub, update: i64) {
         self.telegram.once(|telegram| telegram.asked("getUpdates").last().filter(|asked| asked["offset"].as_i64() > Some(update)).map(|_| ())).await;
         hub.kit.work.settled().await;
     }
 
-    async fn pair(&self, hub: &Hub, who: &str, chat: i64) -> String {
+    pub async fn pair(&self, hub: &Hub, who: &str, chat: i64) -> String {
         let code = hub.code(who).await;
         self.write(hub, chat, &code).await
     }
@@ -102,13 +102,13 @@ impl Hub {
         self.asks(who, "GET", "/api/channels", Value::Null).await.1["telegram"].take()
     }
 
-    async fn has(&self, who: &str, chat: TileChat) {
+    pub async fn has(&self, who: &str, chat: TileChat) {
         self.kit.change(who, move |own| Ok(own.put(&chat)?)).await.unwrap();
         self.kit.work.round("telegram-topics").await;
         self.kit.work.settled().await;
     }
 
-    async fn chat_about(&self, who: &str, tile: &'static str) -> TileChat {
+    pub async fn chat_about(&self, who: &str, tile: &'static str) -> TileChat {
         self.kit.look(who, move |own| Ok(own.get(tile)?)).await.unwrap().unwrap()
     }
 }

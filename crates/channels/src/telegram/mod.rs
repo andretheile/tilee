@@ -4,18 +4,19 @@
 //! What comes is taken in one step with the number from which the bot listens on, and what goes waits in a table, so a hub
 //! that ends in between neither loses a message nor passes one on twice.
 
+mod files;
 mod inbox;
 mod links;
 mod listening;
 mod outbox;
 mod pairing;
+mod questions;
 mod topics;
 mod words;
 
-use std::collections::HashSet;
 use std::net::Ipv6Addr;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use tilee_kit::limits::Rate;
@@ -26,14 +27,20 @@ use tilee_rules::passed_files::ATTACHED_MAX_BYTES;
 use tilee_storage::Result;
 
 use crate::Shared;
+use crate::turns::Turns;
+use files::Served;
 pub use inbox::{Fetched, Said, SentFile};
 pub use links::makes_link;
-pub use outbox::Goes;
+pub use outbox::{Goes, What};
 use pairing::Codes;
 pub use pairing::{chat_of, open_until};
+pub use questions::{Answered, Pressed, Question};
+use questions::{Presses, Says};
 
 /// The rounds.
 const OUTBOX: &str = "telegram";
+const FILES: &str = "telegram-files";
+const PRESSES: &str = "telegram-presses";
 const INBOX: &str = "telegram-inbox";
 const TOPICS: &str = "telegram-topics";
 
@@ -55,8 +62,11 @@ pub struct Telegram {
     offline: Duration,
     /// After which time one for a workspace that is not there is tried again.
     again: Duration,
-    /// The accounts of which a message is passed on. Each has one at a time, so that they stay in their order.
-    busy: Mutex<HashSet<Arc<str>>>,
+    /// The messages of an account are passed on in their order.
+    turns: Turns,
+    served: Mutex<Served>,
+    questions: OnceLock<Says>,
+    presses: Arc<Presses>,
 }
 
 /// What Telegram says of the bot.
@@ -107,24 +117,31 @@ impl Telegram {
             strangers: Rate::new(STRANGERS_A_MINUTE, Duration::from_secs(60)).room_for(1),
             offline: kit.tuning.wait("telegram-offline", OFFLINE),
             again: kit.tuning.wait("telegram-offline-again", AGAIN),
-            busy: Mutex::default(),
+            turns: Turns::default(),
+            served: Mutex::default(),
+            questions: OnceLock::new(),
+            presses: Arc::default(),
         });
-        // This is asked before any round, and so is done before.
         let begins = Arc::clone(&this);
-        let begun = kit.change_all(move |everyone| {
+        this.at_first(move |everyone| {
             begins.itself_mut().topics = listening::had_topics(everyone)?;
-            Ok(begins.drop_unknown(everyone)?)
-        });
-        let log = kit.log.clone();
-        kit.work.begin(async move {
-            if let Err(error) = begun.await {
-                log.warn("telegram.outbox-failed", &[("error", &error)]);
-            }
+            begins.drop_unknown(everyone, false)
         });
         this.begin_outbox();
         this.begin_topics();
         kit.work.stay(Arc::clone(&this).listen());
         this
+    }
+
+    /// Does something before the rounds that are begun after this.
+    fn at_first(&self, first: impl FnOnce(&Everyone<'_>) -> Result<()> + Send + 'static) {
+        let done = self.shared.kit.change_all(move |everyone| Ok(first(everyone)?));
+        let log = self.shared.kit.log.clone();
+        self.shared.kit.work.begin(async move {
+            if let Err(error) = done.await {
+                log.warn("telegram.outbox-failed", &[("error", &error)]);
+            }
+        });
     }
 
     pub fn itself(&self) -> Itself {

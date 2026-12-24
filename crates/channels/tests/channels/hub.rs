@@ -178,7 +178,7 @@ impl Hub {
     /// Lets time go by, and what is due then happen.
     pub async fn later(&self, ms: i64) {
         self.kit.clock.move_by(ms);
-        for round in ["mail", "device-waits", "devices", "telegram", "telegram-inbox", "telegram-topics"] {
+        for round in ["mail", "device-waits", "devices", "telegram", "telegram-files", "telegram-inbox", "telegram-topics"] {
             self.kit.work.round(round).await;
             self.kit.work.settled().await;
         }

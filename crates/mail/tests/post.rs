@@ -12,7 +12,7 @@ use std::time::Duration;
 use serde_json::Value;
 use tempfile::TempDir;
 use tilee_kit::settings::Env;
-use tilee_kit::{Answer, Clock, Console, Everyone, Kit, Log, Refusal, Time, Tuning};
+use tilee_kit::{Answer, Clock, Console, Everyone, Kit, Log, Refusal, Time, Tuning, numbers};
 use tilee_mail::{CodeFor, Post, Posted};
 use tilee_net::{Net, Parts};
 use tilee_rules::Language;
@@ -158,8 +158,12 @@ impl Hub {
         self.step(move |_, everyone| Ok(everyone.db().execute_batch(&sql)?)).await.unwrap();
     }
 
+    /// How many mails wait. Whoever runs the server can read that too, if it sends mail at all.
     async fn waiting(&self) -> i64 {
-        self.step(|_, everyone| Ok(everyone.db().query_one("SELECT COUNT(*) FROM mail_waiting", [], |row| row.get(0))?)).await.unwrap()
+        let waiting = self.step(|_, everyone| Ok(everyone.db().query_one("SELECT COUNT(*) FROM mail_waiting", [], |row| row.get(0))?)).await.unwrap();
+        let shown: Vec<_> = self.kit.numbers.read().into_iter().filter(|number| number.name == "tilee_mail_waiting").flat_map(|number| number.values).collect();
+        assert_eq!(shown, if self.post.is_set_up() { vec![(Vec::new(), numbers::Value::Level(waiting as f64))] } else { Vec::new() });
+        waiting
     }
 
     /// Lets time go by, and what is due then happen.
@@ -254,7 +258,7 @@ async fn a_mail_is_tried_three_times_within_a_minute() {
     hub.later(1).await;
     world.relay.fail(None);
     hub.later(49_999).await;
-    assert_eq!(world.relay.mails().len(), 0);
+    assert_eq!((world.relay.mails().len(), hub.waiting().await), (0, 1));
     hub.later(1).await;
     // When it was asked for, not when it went.
     assert_eq!(world.relay.mails()[0].headers["date"], "Thu, 24 Dec 2026 08:00:00 +0000");
