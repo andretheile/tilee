@@ -169,7 +169,7 @@ A task is a JSON file in `tasks/` named `<id>.json`:
 
 ## Its own tests
 
-`pnpm eval:test` runs the checks against made-up outcomes, a builder that offers the library first and a task of several messages against a stand-in of the hub object, and the table against a result recorded with the stand-in agent of the runner's tests (`test/examples/`); these need no hub. It also runs the load benchmark small (`test/load.test.mjs`: 20 accounts, 3 runners, 3 pages, two seconds a stage, every stage but `sleep`), which needs the built hub (`pnpm build`) and takes about 20 seconds.
+`pnpm eval:test` runs the checks against made-up outcomes, a builder that offers the library first and a task of several messages against a stand-in of the hub object, and the table against a result recorded with the stand-in agent of the runner's tests (`test/examples/`); these need no hub. It also runs the load benchmark small (`test/load.test.mjs`: 20 accounts, 3 runners, 3 pages, two seconds a stage, every stage but `first` and `sleep`), once with each server that is built, and takes about 20 seconds for each.
 
 ## The hub under load
 
@@ -188,16 +188,17 @@ Nothing in the hub is changed or switched for it. The stand-ins come in through 
 
 ### The stages
 
-Each runs for `--seconds` (60 by default) in one hub, in this order, each adding to the one before:
+Each but `first` and `most` runs for `--seconds` (60 by default) in one hub, in this order, each adding to the one before:
 
 | Stage | What happens |
 | --- | --- |
 | `start` | The hub is started three times with the N accounts, and three times with 10 accounts seeded alike: the time from its start to its first answer |
+| `first` | 75 seconds with nobody connected. A minute after its start, and then every hour, the hub tidies what boards share and what tiles load, over all accounts; no later stage is to measure that |
 | `idle` | Nobody connected: what the hub costs doing nothing |
 | `connected` | The runners connect, then the pages sign in and load (half of them of accounts whose runner is connected), then nothing but what they do by themselves |
 | `active` | Each page does `--rate` actions a second (0.1 by default: 40 % reads, 25 % writes, 15 % visits to a shared tile, 10 % queries, 10 % searches), and one page in ten starts a chat a minute |
 | `ramp` | The reads, writes and visits are doubled every `--seconds`, until 1 of 100 questions that need nothing waits over 100 ms, more than 1 % of requests fail or are refused, the benchmark itself cannot keep the pace, or `--ramp-ceiling` (512) is reached. Queries and searches stay as they were: the hub limits them per account and minute |
-| `most` | For ten seconds each, 64 connections of as many people read a board, read a tile and write a tile without a pause (`load/most.mjs`): the most the hub and this machine manage of it |
+| `most` | For ten seconds each at most, 64 connections of as many people read a board, read a tile and write a tile without a pause (`load/most.mjs`): the most the hub and this machine manage of it |
 | `sleep` | The stand-in provisioner of the tests (`e2e/api/support/stand-in-provisioner.ts`) says it starts and stops the runners' workspaces; their pages close; once they fell asleep (a minute after the last page, as `SLEEP_AFTER=1` says; the hub asks only runners connected for two minutes), a quarter of them is visited, which wakes them, and each sends a chat message |
 
 ### Running it

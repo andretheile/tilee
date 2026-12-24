@@ -1,7 +1,7 @@
 // The load benchmark, small, with each server that is built: 20 accounts, 3 runners, 3 pages, two seconds a
-// stage, through every stage but `sleep` (which waits for the hub's own minutes: a runner connected for two, a
-// page closed for one). The command ends with 0, its result has every field, its table is written, nothing of
-// it is left in the temporary folder, and every hub it started has ended.
+// stage, through every stage but `first` and `sleep` (which wait for the hub's own minutes: one since its start,
+// a runner connected for two, a page closed for one). The command ends with 0, its result has every field, its
+// table is written, nothing of it is left in the temporary folder, and every hub it started has ended.
 
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';

@@ -85,12 +85,14 @@ function watch({ pid, port, metricsPort }) {
     // A hub that is not there, as while it starts again, is no hub that lets one wait.
     ask(port, '/api/health').then(() => waits.push(Math.round((performance.now() - asked) * 100) / 100), () => {});
   }, ASK_EVERY_MS);
-  setInterval(async () => {
+  const say = async () => {
     const line = { at: Date.now(), waits, ...processNow(pid), own: null };
     waits = [];
     line.own = await ask(metricsPort, '/metrics').then(readNumbers, () => null);
     parentPort.postMessage(line);
-  }, 1000);
+  };
+  void say();
+  setInterval(say, 1000);
 }
 
 if (!isMainThread && workerData?.metricsPort) watch(workerData);

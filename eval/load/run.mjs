@@ -2,7 +2,8 @@
 // made-up accounts, through the stages in order, each adding to the one before:
 //
 //   start      the hub's time from its start to its first answer, with N accounts and with 10
-//   idle       N accounts, nobody connected
+//   first      N accounts, nobody connected: the hub's first minute and what it tidies after it
+//   idle       the same, once that is over
 //   connected  the stand-in runners and pages connect, and then do only what they do by themselves
 //   active     the pages read, write, visit shared tiles, ask queries, search; chats run
 //   ramp       the pages' reads, writes and visits doubled step by step, until 1 of 100 questions that need
@@ -29,9 +30,14 @@ import { SleepDriver } from './sleep.mjs';
 import { Recorder } from './stats.mjs';
 
 export const RESULT_FORMAT = 2;
-export const STAGES = ['start', 'idle', 'connected', 'active', 'ramp', 'most', 'sleep'];
+export const STAGES = ['start', 'first', 'idle', 'connected', 'active', 'ramp', 'most', 'sleep'];
 
-/** How long each kind of the stage `most` goes on, in seconds. */
+/**
+ * How long the stage `first` goes on: both hubs tidy what boards share and what tiles load a minute after
+ * their start, over all accounts, and then every hour. The stages after it are to measure none of that.
+ */
+const FIRST_S = 75;
+/** How long each kind of the stage `most` goes on, in seconds, unless the stages are shorter. */
 const MOST_S = 10;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -154,6 +160,14 @@ export async function runLoad(options, log) {
       await hub.start();
     }
 
+    // --- first --------------------------------------------------------------------------------
+    if (want('first')) {
+      log(`Stage first: ${FIRST_S} s, nobody connected, what the hub tidies a minute after its start …`);
+      const meter = new StageMeter(hub, dataDir, 'first', recorder);
+      await sleep(FIRST_S * 1000);
+      result.stages.push(meter.finish());
+    }
+
     // --- idle ---------------------------------------------------------------------------------
     if (want('idle')) {
       log(`Stage idle: ${options.seconds} s, nobody connected …`);
@@ -241,7 +255,7 @@ export async function runLoad(options, log) {
       const people = accounts.map((account, i) => ({ ...account, address: addressOf(i, 'page') }));
       for (const kind of Object.keys(KINDS)) {
         const meter = new StageMeter(hub, dataDir, `most ${kind}s`, recorder);
-        const { times, refused } = await most({ port: hub.port, accounts: people, kind, seconds: MOST_S });
+        const { times, refused } = await most({ port: hub.port, accounts: people, kind, seconds: Math.min(MOST_S, options.seconds) });
         for (const ms of times) recorder.record(`page.${kind}`, ms);
         for (const [why, count] of Object.entries(refused)) for (let n = 0; n < count; n++) recorder.record(`page.${kind}`, 0, why);
         const step = meter.finish();
