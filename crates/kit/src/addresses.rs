@@ -35,8 +35,8 @@ struct Until<T> {
 }
 
 impl Kit {
-    /// Shows for twelve hours that this hub made an address for `what`, which can be read in it. It stays the same for up to
-    /// an hour, so that a browser can keep what it got there.
+    /// Shows that this hub made an address for `what`, which can be read in it, for twelve hours at most and eleven at least:
+    /// it is the same within an hour, so that a browser can keep what it got there.
     #[must_use]
     pub fn ticket(&self, what: &str) -> String {
         self.addresses.ticket(what, self.clock.now())
@@ -71,7 +71,7 @@ impl Keys {
 
     fn ticket(&self, what: &str, now: Time) -> String {
         let hour = 3600;
-        let until = (seconds(now + HOLDS) / hour + 1) * hour;
+        let until = seconds(now + HOLDS) / hour * hour;
         format!("{until}.{}", self.tickets.sign_text(&format!("{what}\n{until}")))
     }
 
@@ -126,17 +126,17 @@ mod tests {
         Shared { o: "100000000000001".into(), w: "todo".into() }
     }
 
-    /// Both were made by the hub before this one, at eight.
+    /// Both were made by the hub before this one, at eight; its tickets held for up to an hour more.
     const TICKET: &str = "1798146000.L62SP2IBtA7LJk6qDgNvDs0_St3y1N85y3RRFjDVo4g";
     const SEALED: &str = "ZUoEEgD330oKB2Dg2ABDR3GuAQ2OmJnS5oDvD9YGdZkMM2vKAT-On5l-GatmaUrJQZdFneq6WnaYhodEP2gN4C1YPYjGEiYEIW-6ZfWvNCytqbfove0zQQ6RB4wH-c-kO6x4R6WqXhDTBnThdc5SIztZgpGBM-WAFK2e999ysxD690xhYgsN50ee124-LcWBfS2GzgHybgvLr-wlvBcV-9DAAib-lFaiZGcrHRrKMwovo7lzcWtcdK7tZ6IPK807ea7-gUUqmk2dcOZgBq7_uW5wHIrfRHKDn8aF1w";
 
     #[test]
-    fn a_ticket_is_the_same_for_an_hour_and_holds_for_twelve() {
+    fn a_ticket_is_the_same_within_an_hour_and_holds_for_twelve() {
         let (keys, what) = (keys(), "asset\n100000000000001\nbackground\nv1");
-        for time in ["2026-12-24T08:00:00.000Z", "2026-12-24T08:59:59.999Z"] {
+        for time in ["2026-12-24T09:00:00.000Z", "2026-12-24T09:59:59.999Z"] {
             assert_eq!(keys.ticket(what, at(time)), TICKET);
         }
-        assert_ne!(keys.ticket(what, at("2026-12-24T09:00:00.000Z")), TICKET);
+        assert_ne!(keys.ticket(what, at("2026-12-24T10:00:00.000Z")), TICKET);
         let admits = |ticket: &str, what, time| keys.admits(ticket, what, at(time));
         assert!(admits(TICKET, what, "2026-12-24T20:59:59.999Z"));
         assert!(!admits(TICKET, what, "2026-12-24T21:00:00.000Z"));

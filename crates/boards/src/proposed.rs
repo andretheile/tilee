@@ -213,7 +213,7 @@ impl Boards {
         let (made, _) = self.0.kit.look(&caller.account, move |own| Ok(own.proposal(id)?)).await?.ok_or_else(not_kept)?;
         let Some(Taken { at, earlier: Some(earlier) }) = made.taken.filter(|_| made.state == TAKEN) else { return Err(not_kept()) };
         let tile = self.meant(&caller.account, &tile_ref(&made.tile)?).await?.ok_or_else(not_shared)?;
-        self.put_back(&Writer::of(caller), &tile, earlier, at, other_form).await?;
+        self.put_back(&Writer::of(caller), &tile, earlier, Base::From(at), other_form).await?;
         self.answer(caller, id, ProposalAnswer::Back).await.map(drop)
     }
 
