@@ -3,7 +3,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 
-use crate::error::{Error, Result};
+use crate::error::Error;
 
 type Work<S> = Box<dyn FnOnce(&mut S) + Send>;
 
@@ -51,25 +51,28 @@ impl<S: Send + 'static> Worker<S> {
     }
 }
 
-/// Where an answer goes, exactly once: what is dropped unanswered has an error for an answer.
-pub struct Reply<T>(Option<Box<dyn FnOnce(Result<T>) + Send>>);
+/// What takes an answer.
+pub type Done<T, E> = Box<dyn FnOnce(Result<T, E>) + Send>;
 
-impl<T> Reply<T> {
-    pub fn new(done: impl FnOnce(Result<T>) + Send + 'static) -> Self {
+/// Where an answer goes, exactly once: what is dropped unanswered has an error for an answer.
+pub struct Reply<T, E: From<Error> = Error>(Option<Done<T, E>>);
+
+impl<T, E: From<Error>> Reply<T, E> {
+    pub fn new(done: impl FnOnce(Result<T, E>) + Send + 'static) -> Self {
         Self(Some(Box::new(done)))
     }
 
-    pub fn with(mut self, answer: Result<T>) {
+    pub fn with(mut self, answer: Result<T, E>) {
         if let Some(done) = self.0.take() {
             done(answer);
         }
     }
 }
 
-impl<T> Drop for Reply<T> {
+impl<T, E: From<Error>> Drop for Reply<T, E> {
     fn drop(&mut self) {
         if let Some(done) = self.0.take() {
-            done(Err(if thread::panicking() { Error::Panicked } else { Error::Closed }));
+            done(Err(if thread::panicking() { Error::Panicked } else { Error::Closed }.into()));
         }
     }
 }

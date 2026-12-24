@@ -7,6 +7,8 @@ pub enum Error {
     Account(String),
     #[error("not a question of the store: {0}")]
     Question(#[from] serde_json::Error),
+    #[error("a record of the kind {kind} is not what this hub writes: {error}")]
+    Record { kind: &'static str, error: serde_json::Error },
     #[error("{file} has another form than this hub writes ({found}); it was not opened, and nothing in it was changed")]
     OtherForm { file: String, found: String },
     #[error("{file} has schema version {found}, newer than this hub ({newest}); update the hub")]

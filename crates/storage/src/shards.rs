@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::path::{Path, PathBuf};
@@ -8,7 +8,7 @@ use rusqlite::ErrorCode;
 
 use crate::error::{Error, Result};
 use crate::file::File;
-use crate::question::{Account, Answer, Question, said};
+use crate::question::{Account, Answer, Own, Question, said};
 use crate::records::Due;
 use crate::store::{Asked, Options};
 use crate::time::Time;
@@ -27,6 +27,7 @@ impl Shards {
             uses: 0,
             empty: None,
             due: HashMap::new(),
+            gone: HashSet::new(),
         };
         Self((0..threads).map(|_| Worker::start(shard(), |shard| shard.open.clear())).collect())
     }
@@ -86,6 +87,8 @@ pub struct Shard {
     empty: Option<File>,
     /// The records that are to be looked at, of each account that has some, as of the last look at its file.
     due: HashMap<String, Vec<Due>>,
+    /// The accounts that were deleted. Their ids are never given again.
+    gone: HashSet<String>,
 }
 
 impl Shard {
@@ -116,6 +119,42 @@ impl Shard {
             self.keep_due(id, due);
         }
         Ok(answer)
+    }
+
+    /// Has `work` look at what an account has: nothing, where it has no file.
+    pub fn look<T, E: From<Error>>(&mut self, id: &str, now: Time, work: impl FnOnce(&Account<'_>) -> std::result::Result<T, E>) -> std::result::Result<T, E> {
+        if !is_account(id) {
+            return Err(Error::Account(id.to_owned()).into());
+        }
+        let options = self.options.clone();
+        let file = if self.has(id) { self.file(id)? } else { self.empty()? };
+        work(&Account { id, file, now, options: &options })
+    }
+
+    /// Has `work` change what an account has, all of it or nothing. What is written of an account that is deleted goes
+    /// nowhere.
+    pub fn change<T, E: From<Error>>(&mut self, id: &str, now: Time, work: impl FnOnce(&Own<'_>) -> std::result::Result<T, E>) -> std::result::Result<T, E> {
+        if !is_account(id) {
+            return Err(Error::Account(id.to_owned()).into());
+        }
+        let options = self.options.clone();
+        let gone = self.gone.contains(id);
+        let nowhere;
+        let file = if gone {
+            nowhere = File::nowhere()?;
+            &nowhere
+        } else {
+            self.file(id)?
+        };
+        let own = Own::of(Account { id, file, now, options: &options });
+        let made = file.whole(|| work(&own))?;
+        // The change is kept, whatever comes of this.
+        let due = (own.records_changed.get() && !gone).then(|| own.due().ok()).flatten();
+        own.after.happen();
+        if let Some(due) = due {
+            self.keep_due(id.to_owned(), due);
+        }
+        Ok(made)
     }
 
     fn keep_due(&mut self, id: String, due: Vec<Due>) {
@@ -179,6 +218,15 @@ impl Shard {
 
     fn has(&self, id: &str) -> bool {
         self.open.contains_key(id) || self.path(id).exists()
+    }
+
+    /// The account is deleted: its file goes, and nothing is written of it any more.
+    pub fn delete(&mut self, id: &str) -> Result<()> {
+        if !is_account(id) {
+            return Err(Error::Account(id.to_owned()));
+        }
+        self.gone.insert(id.to_owned());
+        self.forget(id)
     }
 
     /// Closes an account's file and deletes it with what SQLite keeps beside it.
