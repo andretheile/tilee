@@ -96,7 +96,10 @@ export function registerConnectRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
   });
 
-  app.get('/api/connects', (c) => c.json({ connect: server.connects.current(c.get('user')) } satisfies ConnectsResponse));
+  app.get('/api/connects', (c) => {
+    const user = c.get('user');
+    return c.json({ connect: server.connects.current(user), ended: server.connects.ended(user) } satisfies ConnectsResponse);
+  });
 
   app.post(
     '/api/connects/:connect/code',

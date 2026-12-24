@@ -1473,6 +1473,8 @@ export interface ConnectInfo {
 /** `GET /api/connects` */
 export interface ConnectsResponse {
   connect: ConnectInfo | null;
+  /** How the user's last connection ended, for ten minutes: for a page whose stream was down at that moment. */
+  ended?: ConnectEvent;
 }
 
 // --- push addresses (server mode) -------------------------------------------------------------
@@ -4049,6 +4051,8 @@ export interface AgentsResponse {
   activeChosenBy: AgentChosenBy | null;
   workspace: WorkspaceStatus;
   login: LoginInfo | null;
+  /** How the user's last sign-in ended, for ten minutes: for a page whose stream was down at that moment. */
+  loginEnded?: LoginEvent;
 }
 
 /** How the chat's agent was chosen. */
