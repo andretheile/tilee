@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tilee_kit::live::Topic;
-use tilee_workspaces::{Arrived, SetupChanged};
+use tilee_workspaces::SetupChanged;
 
 use crate::device::ORIGIN;
 use crate::world::{Answered, Browser, NO_MAIL, World};
@@ -250,10 +250,6 @@ async fn the_pages_of_the_administrators_hear_of_every_change() {
     news("used");
     world.kit.tell(&SetupChanged { account: "1".into() });
     news("a workspace is another");
-    world.kit.tell(&Arrived { account: "1".into(), first: true });
-    news("a workspace is there");
-    world.kit.tell(&Arrived { account: "1".into(), first: false });
-    assert_eq!(*heard.lock().unwrap(), 0);
 
     berta.invites(json!(null)).await;
     news("one that will run out");

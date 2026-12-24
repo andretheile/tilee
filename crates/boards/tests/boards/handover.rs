@@ -17,11 +17,12 @@ const DRAFT: &str = "/api/workspace/snapshot/draft";
 const MANIFEST: &str = r#"{ "version": 1, "title": "Notes" }"#;
 const PAGE: &str = "<p>one\r\n<p>two\r\n";
 
-/// Cara pairs a workspace of her own, which has the token `bw_cara`.
+/// Cara pairs a workspace of her own, which has the token `bw_cara` and has used it.
 async fn pairs(hub: &Hub) {
     let token = secrets::hash("bw_cara");
     let moved = hub.kit.change_all(move |everyone| {
         everyone.set_workspace_token("cara", &token, true)?;
+        everyone.db().execute("UPDATE workspace_tokens SET first_used_at = created_at", [])?;
         Ok(everyone.move_workspace("cara", WorkspaceMode::Byo)?)
     });
     moved.await.unwrap();

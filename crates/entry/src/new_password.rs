@@ -1,5 +1,6 @@
 //! A new password for somebody who cannot sign in: with the code that their e-mail address was sent, or with a link from
-//! the administrator. Either way it ends every other way into the account, and signs the person in.
+//! the administrator. Either way it ends every other way into the account, and signs the person in: no session, app or
+//! connector gets in any more, and no workspace of their own, whose board comes back to the hub.
 
 use std::sync::Arc;
 
@@ -12,22 +13,14 @@ use serde_json::{Value, json};
 use tilee_kit::secrets::hash;
 use tilee_kit::{Answer, Everyone, Password, Refusal, Routes, Sent, Who};
 use tilee_rules::mails::{Ended, Mail, SetWith};
-use tilee_storage::{Moved, PasswordSet, State as Standing};
+use tilee_storage::{PasswordSet, State as Standing};
+use tilee_workspaces::MovedToHub;
 
 use crate::codes::{Claim, Codes, Wants, Whose, no_challenge};
 use crate::entry::{Entry, FromOutside, SignedIn, Way, suspended};
 use crate::passwords::{Chosen, Passwords};
 
 const BODY: usize = 16 * 1024;
-
-/// News: a person has a new password, and nothing that got into their account before does so any more. No session, app
-/// or connector does, and no workspace of their own.
-#[derive(Debug)]
-pub struct NewPassword {
-    pub account: Arc<str>,
-    /// The board came back to the hub, as it was in the person's own workspace.
-    pub moved: Option<Moved>,
-}
 
 struct NewPasswords {
     entry: Arc<Entry>,
@@ -110,8 +103,10 @@ impl NewPasswords {
         let set = self.entry.kit.change_all(move |everyone| {
             let (account, PasswordSet { moved, .. }) = set(everyone)?;
             let signed_in = entry.begin_session(everyone, &account, Way::Code)?.ok_or_else(suspended)?;
-            let (kit, news) = (Arc::clone(&entry.kit), NewPassword { account: Arc::clone(&account), moved });
-            everyone.after(move || kit.tell(&news));
+            if let Some(back) = moved.and_then(|moved| moved.back) {
+                let (kit, news) = (Arc::clone(&entry.kit), MovedToHub { account: Arc::clone(&account), back });
+                everyone.after(move || kit.tell(&news));
+            }
             Ok((account, signed_in))
         });
         let (person, signed_in) = set.await?;

@@ -8,7 +8,7 @@ import { runnerKey } from '../support/runner-key.ts';
 import { invite, proven, signUp } from '../support/sign-up.ts';
 import type { AgentsResponse, SecretsResponse } from '../support/types.ts';
 import { waitFor } from '../support/wait.ts';
-import { closeWorlds } from '../support/world.ts';
+import { closeWorlds, DAY_MS } from '../support/world.ts';
 
 let world: MailWorld;
 const start = async (env: Record<string, string> = {}, ...people: string[]) => {
@@ -43,6 +43,8 @@ describe('the token', () => {
     };
     expect([await without('POST', {}), await without('DELETE', {})]).toEqual(['400 password_required', '400 password_required']);
     expect((await workspace()).hasToken).toBe(false);
+    // There is no other to ask for.
+    expect((await world.api('POST', '/api/me/workspace/request-managed', { as: 'alice' })).body.error.code).toBe('managed_unavailable');
 
     const made = await asks('POST', TOKEN, { as: 'alice' });
     expect([made.status, made.body]).toEqual([201, expect.objectContaining({ token: expect.stringMatching(/^bw_[\w-]{43}$/), mode: 'byo' })]);
@@ -58,6 +60,29 @@ describe('the token', () => {
     expect([await without('DELETE', {}), await without('DELETE', { password: 'wrong password here' })]).toEqual(['400 password_required', '401 bad_credentials']);
     expect((await asks('DELETE', TOKEN, { as: 'alice' })).body).toEqual({ ok: true, mode: 'hub' });
     expect([await holds(second), (await workspace()).hasToken]).toEqual([false, false]);
+  });
+
+  it('is shown on their page at once, wherever that is open: whose computer it is on, and that it ended', async () => {
+    await start({}, 'alice');
+    const page = await world.shell('alice');
+    const { body: made } = await asks('POST', TOKEN, { as: 'alice' });
+    expect(made).toEqual({ token: expect.any(String), hubUrl: world.origin, createdAt: expect.any(String), mode: 'byo' });
+    expect(await workspace()).toMatchObject({ tokenCreatedAt: made.createdAt });
+    await Promise.all(['workspace', 'secrets', 'agents'].map((name) => page.waitFor(({ event }) => event === name)));
+    const told = () => page.events.filter(({ event }) => event === 'workspace').map(({ data }) => data);
+    expect(told()).toEqual([expect.objectContaining({ online: false, ownMachine: true })]);
+    await unpair(world, 'alice');
+    await page.waitFor(({ event, data }) => event === 'workspace' && !(data as { ownMachine?: true }).ownMachine);
+    expect(told().at(-1)).toMatchObject({ online: false });
+  });
+
+  it('is made ten times a day at most, so that nobody fills a mailbox with what is said of it', async () => {
+    await start({}, 'alice');
+    for (let made = 0; made < 10; made++) await pair(world, 'alice');
+    const refused = await asks('POST', TOKEN, { as: 'alice' });
+    expect([refused.status, refused.body.error.code, Number(refused.headers.get('retry-after')) > 23 * 3600]).toEqual([429, 'too_many_tokens', true]);
+    await world.pass(DAY_MS);
+    await pair(world, 'alice');
   });
 
   it('is the business of the person on their page: not of a workspace, of another site, or of whoever acts for a page account', async () => {

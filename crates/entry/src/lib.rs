@@ -27,8 +27,6 @@ use entry::Entry;
 use joining::Joining;
 use passwords::Passwords;
 
-pub use new_password::NewPassword;
-
 /// Everything that a hub has for who is signed in, and for getting in. A hub without accounts has the first alone.
 ///
 /// This is called in the hub's runtime, as some of its work begins at once.

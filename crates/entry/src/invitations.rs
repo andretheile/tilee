@@ -20,7 +20,7 @@ use tilee_rules::addresses::Handle;
 use tilee_rules::own_words;
 use tilee_storage::joining::{Invitation, NewInvitation};
 use tilee_storage::{Places, Refusal as Refused};
-use tilee_workspaces::{Arrived, Making, SetupChanged, Workspaces};
+use tilee_workspaces::{Making, SetupChanged, Workspaces};
 
 use crate::codes::Codes;
 use crate::entry::{Entry, Person};
@@ -154,15 +154,10 @@ pub(crate) fn tell_operators(live: &Live) {
     live.tell(&Topic::Operators, &Event::changed("invitations"));
 }
 
-/// Tells them what changes by itself: an invitation runs out, or the workspace of whoever used one is another.
+/// Tells them what changes by itself: an invitation runs out, or the workspace of whoever used one gets on.
 fn tell_what_changes(kit: &Arc<Kit>) {
-    let (workspaces, arrivals) = (kit.live.clone(), kit.live.clone());
+    let workspaces = kit.live.clone();
     kit.on(move |_: &SetupChanged| tell_operators(&workspaces));
-    kit.on(move |arrived: &Arrived| {
-        if arrived.first {
-            tell_operators(&arrivals);
-        }
-    });
     let (looks, looked) = (Arc::clone(kit), Arc::new(AtomicI64::new(kit.clock.now().0)));
     kit.work.every("invitations", LOOKS, move || {
         let (kit, looked) = (Arc::clone(&looks), Arc::clone(&looked));
