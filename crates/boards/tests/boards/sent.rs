@@ -1,6 +1,7 @@
 //! What a workspace sends: its board, and what it says of its commits.
 
 use std::sync::Arc;
+use std::task::Poll;
 
 use axum::body::Body;
 use futures_util::stream;
@@ -91,7 +92,8 @@ async fn what_is_refused_changes_nothing() {
     assert_eq!(code(&full), (413, "workspace_uploads_full"));
     assert!(full.1["error"]["message"].as_str().unwrap().contains("may take at most 1 MB on the hub, and this one would make it 2 MB"), "{full:?}");
     put(PUBLISHED, board(&[("todo", &large)])).await;
-    assert_eq!(hub.news(), ["anna is full: true of 1048576"]);
+    let news = hub.news();
+    assert!(news.len() == 1 && news[0].starts_with("anna is told: Your workspace's last upload was not taken") && news[0].contains("would keep 2 MB"), "{news:?}");
     assert_eq!(hub.boards.board("anna", View::Published).await.unwrap().tiles["todo"].page(), Some("<p>"));
 
     // What another area keeps counts too. An account that has too much may still send what is smaller.
@@ -105,19 +107,22 @@ async fn so_much_comes_in_at_once_and_so_often() {
     let hub = Hub::with_people().await;
     hub.clock.set(Some(hub.clock.now()));
     let hub = Arc::new(hub);
-    let waits = || {
-        let hub = Arc::clone(&hub);
-        tokio::spawn(async move { hub.asks("bw_1", "PUT", DRAFT, Body::from_stream(stream::pending::<Result<&[u8], std::io::Error>>())).await })
+    let (arrives, mut arrived) = tokio::sync::mpsc::unbounded_channel();
+    let waits = |n: u32| {
+        let (hub, arrives) = (Arc::clone(&hub), arrives.clone());
+        // It is read only once it has its place.
+        let body = stream::poll_fn(move |_| {
+            _ = arrives.send(n);
+            Poll::<Option<Result<&[u8], std::io::Error>>>::Pending
+        });
+        tokio::spawn(async move { hub.asks("bw_1", "PUT", DRAFT, Body::from_stream(body)).await })
     };
-    let waiting = [waits(), waits()];
-    // The third comes when the two are there.
-    let refused = loop {
-        tokio::task::yield_now().await;
-        let answer = hub.answers("bw_1", "PUT", DRAFT, "{").await;
-        if answer.status() != 400 {
-            break answer;
-        }
-    };
+    let waiting = [waits(1), waits(2)];
+    let mut there = std::collections::BTreeSet::new();
+    while there.len() < 2 {
+        there.insert(arrived.recv().await.unwrap());
+    }
+    let refused = hub.answers("bw_1", "PUT", DRAFT, "{").await;
     assert_eq!((refused.status().as_u16(), refused.headers()["retry-after"].to_str().unwrap()), (503, "10"));
     for waiting in waiting {
         waiting.abort();
@@ -146,7 +151,7 @@ async fn nothing_stays_of_an_account_that_was_deleted_meanwhile() {
     assert!(hub.news().is_empty());
 }
 
-fn commits() -> String {
+pub fn commits() -> String {
     let commit = |sha: &str, more: Value| {
         let mut commit = json!({ "sha": sha, "message": "Add a tile", "at": "2026-12-24T08:00:00+01:00", "author": "Anna" });
         commit.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());

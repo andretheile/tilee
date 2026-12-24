@@ -2,7 +2,10 @@ apps/endpoint.test.ts
 apps/known.test.ts
 apps/tokens.test.ts
 apps/vendors.test.ts
+boards/edits.test.ts
 boards/first.test.ts
+boards/phone-order.test.ts
+boards/tile-collapse.test.ts
 chat/chat.test.ts
 chat/opencode.test.ts
 entry/first.test.ts

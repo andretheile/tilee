@@ -114,6 +114,11 @@ impl Document {
         true
     }
 
+    /// Whether it has as many tiles as a board may have.
+    pub fn is_full(&self) -> bool {
+        self.tiles_in("pinned").is_some_and(|list| count(list) >= TILES_MAX)
+    }
+
     /// Takes a tile off the board and off the page. A folder without a tile goes with its last one.
     pub fn remove(&mut self, tile: &TileName) {
         if self.tiles_in("pinned").is_some_and(|list| count(list) > TILES_MAX) {
