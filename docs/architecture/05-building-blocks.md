@@ -353,7 +353,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | workbench | **Begun** | `hub/src/` |
 | sharing | **Begun** | `hub/src/` |
 | chat | **Begun** | `hub/src/` |
-| tiles | **Not built yet** | `hub/src/` |
+| tiles | **Begun** | `hub/src/` |
 | day | **Not built yet** | `hub/src/` |
 | channels | **Begun** | `hub/src/` |
 | hub | **Begun** | `hub/src/` |
