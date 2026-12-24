@@ -1,7 +1,11 @@
 //! Whom a request is counted under when nobody is signed in: the address it comes from.
 
+use std::convert::Infallible;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+use axum::extract::FromRequestParts;
+use axum::http::request::Parts;
 
 /// A client as limits count it: an IPv4 address, or all of an IPv6 address's /64, as one client usually has the whole
 /// of it and could take another address for every try.
@@ -45,6 +49,15 @@ impl From<Ipv4Addr> for Client {
 impl From<Ipv6Addr> for Client {
     fn from(address: Ipv6Addr) -> Self {
         IpAddr::V6(address).into()
+    }
+}
+
+/// The one that the web's part found the request to come from.
+impl<S: Sync> FromRequestParts<S> for Client {
+    type Rejection = Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Infallible> {
+        Ok(parts.extensions.get().copied().unwrap_or(Self::Unknown))
     }
 }
 

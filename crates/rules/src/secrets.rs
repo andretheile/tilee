@@ -6,9 +6,7 @@
 //! `workspace-template/bin/board` has the same names once more. A project's settings are variables too, and
 //! refuse these names and more.
 
-use std::fmt;
-
-use serde::{Deserialize, Serialize};
+use crate::checked::checked_text;
 
 /// Names a secret may not start with, so that it can never replace a login or change how a tool runs.
 pub(crate) const RESERVED_PREFIXES: [&str; 16] =
@@ -20,11 +18,11 @@ pub const MAX: usize = 50;
 /// A value has at most so many bytes of UTF-8; encrypted, with its 16-byte tag, at most 16 more.
 pub const VALUE_MAX_BYTES: usize = 8 * 1024;
 
-/// The name of a secret: 2 to 64 capital letters, digits and underscores, starting with a letter, and none of
-/// the reserved ones. There is no other `SecretName`, so whoever has one need not check it.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
-pub struct SecretName(String);
+checked_text! {
+    /// The name of a secret: 2 to 64 capital letters, digits and underscores, starting with a letter, and none of
+    /// the reserved ones.
+    SecretName, check, NoSecretName
+}
 
 /// Why a name is no secret's, in the hub's words; the runner has its own for its readers.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -37,52 +35,16 @@ pub enum NoSecretName {
     Reserved(&'static str),
 }
 
-impl SecretName {
-    pub fn as_str(&self) -> &str {
-        &self.0
+fn check(name: &str) -> Result<(), NoSecretName> {
+    if !is_variable(name) {
+        return Err(NoSecretName::Form);
     }
-}
-
-impl TryFrom<String> for SecretName {
-    type Error = NoSecretName;
-
-    fn try_from(name: String) -> Result<Self, NoSecretName> {
-        if !is_variable(&name) {
-            return Err(NoSecretName::Form);
-        }
-        if let Some(prefix) = RESERVED_PREFIXES.iter().find(|prefix| name.starts_with(*prefix)) {
-            return Err(NoSecretName::Prefix(prefix));
-        }
-        match RESERVED_NAMES.iter().find(|reserved| **reserved == name) {
-            Some(reserved) => Err(NoSecretName::Reserved(reserved)),
-            None => Ok(Self(name)),
-        }
+    if let Some(prefix) = RESERVED_PREFIXES.iter().find(|prefix| name.starts_with(*prefix)) {
+        return Err(NoSecretName::Prefix(prefix));
     }
-}
-
-impl TryFrom<&str> for SecretName {
-    type Error = NoSecretName;
-
-    fn try_from(name: &str) -> Result<Self, NoSecretName> {
-        name.to_owned().try_into()
-    }
-}
-
-impl From<SecretName> for String {
-    fn from(name: SecretName) -> Self {
-        name.0
-    }
-}
-
-impl AsRef<str> for SecretName {
-    fn as_ref(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for SecretName {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
+    match RESERVED_NAMES.iter().find(|reserved| **reserved == name) {
+        Some(reserved) => Err(NoSecretName::Reserved(reserved)),
+        None => Ok(()),
     }
 }
 
