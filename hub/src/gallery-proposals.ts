@@ -14,9 +14,10 @@
 //   the folder again with the gallery's rules of now, reads what the gallery has of the name, and
 //   makes one branch, one commit and one pull request through the host's API (gallery-host.ts). The
 //   commit puts exactly the proposal's files at tiles/<name>/ (at games/<name>/ for one the gallery has
-//   there) and nothing else, and leaves nothing of an earlier version there. The person is named by their handle on this hub, as plain text. A tile
-//   with instructions for the assistant brings them as playbook.md in its folder, and the pull request
-//   says so, with their size, for the maintainers to read them as instructions.
+//   there) and nothing else, and leaves nothing of an earlier version there. The person is named by
+//   their handle on this hub, as plain text. A tile with instructions for the assistant brings them as
+//   playbook.md in its folder, and the pull request says so, with their size, for the maintainers to
+//   read them as instructions.
 // - A tile that names a project of packages goes with the folder projects/<name>/ the hub made from
 //   the person's record when the gallery did not have that project at that lock with those hosts
 //   (library-api.ts); the gallery's main branch decides at the send: a project it has so is not sent
