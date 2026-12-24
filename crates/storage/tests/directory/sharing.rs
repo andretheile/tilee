@@ -1,4 +1,5 @@
 use serde_json::{Value, json};
+use tilee_storage::sharing::Writer;
 use tilee_storage::{Access, Admission, Clock, Directory, Settings, Time, Visitor, Way};
 
 use super::{NOW, Server, settings};
@@ -346,4 +347,50 @@ fn a_board_keeps_what_a_tile_was_called() {
     assert_eq!((title("todo").is_null(), title("notes").is_null()), (false, true));
     server.shares(&json!({ "forgetTitles": { "viewer": "2", "owner": "1" } }));
     assert!(title("todo").is_null());
+}
+
+#[test]
+fn a_tile_that_knows_its_people_names_only_who_said_yes() {
+    let server = Server::with_people();
+    let by = |tile: &'static str, person: &'static str| {
+        let Writer { kept, told } = server.with(NOW, move |everyone| everyone.writer("1", tile, person)).unwrap();
+        (kept.is_some(), told.map(|told| format!("{} ({})", told.name, told.id)))
+    };
+    let named = |name: &str| (true, Some(name.to_owned()));
+    let answers = |person: &str, answer: &str, id: Option<&str>| {
+        server.does(
+            "INSERT OR REPLACE INTO people_answers (owner_id, widget, person_id, answer, at, tile_id) VALUES ('1', 'todo', ?, ?, '', NULLIF(?, ''))",
+            &[person, answer, id.unwrap_or_default()],
+        );
+    };
+    server.shares_with("todo", "2", "edit");
+    assert_eq!((by("todo", "2"), by("todo", "1"), by("todo", "gone")), (named("Berta (berta)"), named("Anna (anna)"), (true, None)));
+
+    server.does("INSERT INTO people_switches (owner_id, widget, author, switched_at) VALUES ('1', 'todo', '', '')", &[]);
+    assert_eq!((by("todo", "2"), by("todo", "1"), by("notes", "2")), ((false, None), (false, None), named("Berta (berta)")));
+    assert_eq!(by("todo", "3"), named("The choir (choir)"), "it is not one of the tile's people");
+    answers("1", "yes", Some("pp_a"));
+    answers("2", "yes", Some("pp_b"));
+    assert_eq!((by("todo", "1"), by("todo", "2")), (named("Anna (pp_a)"), named("Berta (pp_b)")));
+    server.suspend("2");
+    assert_eq!((by("todo", "1"), by("todo", "2")), (named("Anna (pp_a)"), (true, None)));
+    server.suspend("1");
+    assert_eq!(by("todo", "1"), (true, None));
+    answers("2", "no", None);
+    assert_eq!(by("todo", "2"), (false, None));
+}
+
+#[test]
+fn a_change_says_which_lines_it_wrote() {
+    let server = Server::with_people();
+    let logged = server.with(NOW, |everyone| {
+        everyone.share_person("1", "todo", "2", Access::View)?;
+        everyone.log_share("1", "todo", "share.people_on")?;
+        let first = everyone.logged();
+        everyone.end_audience("1", "todo", "share.unpublished")?;
+        Ok((first, everyone.logged(), everyone.logged()))
+    });
+    let codes = |codes: &[&str]| codes.iter().map(|&code| code.to_owned()).collect::<Vec<_>>();
+    assert_eq!(logged.unwrap(), (codes(&["share.person_shared", "share.people_on"]), codes(&["share.unpublished"]), vec![]));
+    assert_eq!(server.told().len(), 3);
 }
