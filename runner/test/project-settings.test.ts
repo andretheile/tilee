@@ -186,6 +186,13 @@ describe('text from the contract: a stranger\'s', () => {
     expect(checkValue({ env: 'X_A', type: 'text', max_length: 5, default: 'a' }, '')).toEqual({ value: '' });
     expect(checkValue({ env: 'X_N', type: 'number', min: 0 }, '-1')).toEqual({ problem: 'must be at least 0' });
   });
+
+  it('the page\'s check of a value is held to the cases of the server in Rust', () => {
+    const file = path.join(RUNNER_DIR, '..', 'docs', 'test-vectors', 'project-settings.json');
+    const { settings, values } = JSON.parse(fs.readFileSync(file, 'utf8')) as { settings: Record<string, DeclaredSetting>; values: { setting: string; given: unknown; value?: string; problem?: string }[] };
+    expect(readSettings({ optional: Object.values(settings) })).toEqual({ settings: { optional: Object.values(settings) }, notes: [] });
+    for (const { setting, given, ...answer } of values) expect(checkValue(settings[setting]!, given), `${setting}: ${JSON.stringify(given)}`).toEqual(answer);
+  });
 });
 
 describe('the commands a package offers the assistant', () => {

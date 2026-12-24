@@ -26,7 +26,7 @@ pub const FILE_MAX_BYTES: usize = 256 * 1024;
 pub const MAX_BYTES: usize = 512 * 1024;
 
 const PAGE: &str = "index.html";
-const MANIFEST: &str = "widget.json";
+pub(crate) const MANIFEST: &str = "widget.json";
 
 /// A file of a tile: its name in the tile's folder, and its text.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

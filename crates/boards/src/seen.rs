@@ -35,32 +35,32 @@ impl Boards {
     pub async fn seen(&self, visitor: Visitor, tile: &TileId) -> Answer<Option<Seen>> {
         let board = self.board(&tile.owner, View::Published).await?;
         let (boards, tile) = (self.clone(), tile.clone());
-        let look = self.0.kit.look_at_all(move |everyone| {
-            let board = boards.0.shelf.here(&tile.owner, View::Published).unwrap_or(board);
-            seen_now(everyone, &visitor, &tile.owner, &board, &tile.name)
-        });
+        let look = self.0.kit.look_at_all(move |everyone| boards.here(&tile.owner, View::Published).unwrap_or(board).seen(everyone, &visitor, &tile.owner, &tile.name));
         look.await
     }
 }
 
-/// The same, asked in the step that decides something by it. `board` is what the owner published.
-pub(crate) fn seen_now(everyone: &Everyone<'_>, visitor: &Visitor, owner: &str, board: &Arc<Board>, name: &TileName) -> Answer<Option<Seen>> {
-    let Some(tile) = board.tiles.get(name) else { return Ok(None) };
-    let Some(Admission { via, access, named }) = everyone.admission(visitor, owner, name)? else { return Ok(None) };
-    let reaches = match tile.manifest.kind.reach() {
-        Reach::Anyone => true,
-        Reach::Page => via.contains(&Way::Page),
-        Reach::Owner => false,
-    };
-    // Another site is shown to nobody but the owner until they allowed its host.
-    let is_allowed = match &tile.manifest.embed {
-        Some(embed) => everyone.allows_host(owner, &embed.host())?,
-        None => true,
-    };
-    if !reaches || !is_allowed {
-        return Ok(None);
+impl Board {
+    /// The same for a step that decides something by it, on the thread of all accounts. This is what `owner` published
+    /// ([`Boards::here`]).
+    pub fn seen(self: &Arc<Self>, everyone: &Everyone<'_>, visitor: &Visitor, owner: &str, name: &TileName) -> Answer<Option<Seen>> {
+        let Some(tile) = self.tiles.get(name) else { return Ok(None) };
+        let Some(Admission { via, access, named }) = everyone.admission(visitor, owner, name)? else { return Ok(None) };
+        let reaches = match tile.manifest.kind.reach() {
+            Reach::Anyone => true,
+            Reach::Page => via.contains(&Way::Page),
+            Reach::Owner => false,
+        };
+        // Another site is shown to nobody but the owner until they allowed its host.
+        let is_allowed = match &tile.manifest.embed {
+            Some(embed) => everyone.allows_host(owner, &embed.host())?,
+            None => true,
+        };
+        if !reaches || !is_allowed {
+            return Ok(None);
+        }
+        // Without a page of its own it has no contents that could be changed.
+        let access = if tile.manifest.kind.has_own_page() { access } else { Access::View };
+        Ok(Some(Seen { board: Arc::clone(self), name: name.clone(), via, access, named }))
     }
-    // Without a page of its own it has no contents that could be changed.
-    let access = if tile.manifest.kind.has_own_page() { access } else { Access::View };
-    Ok(Some(Seen { board: Arc::clone(board), name: name.clone(), via, access, named }))
 }

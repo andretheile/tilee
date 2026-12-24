@@ -20,6 +20,7 @@ use serde_json::{Map, Value};
 use url::Url;
 
 use crate::fields::{self, Version, keep, one_of};
+use crate::intake::Intake;
 use crate::names::{PublishedFrom, TileName};
 use crate::problems::Problems;
 use crate::said::Sentence;
@@ -28,7 +29,7 @@ use crate::{Language, json, say};
 
 pub use kind::{Kind, Reach};
 pub use queries::{Parameter, Query};
-pub use scripts::{Connect, Every, Intake, Job, Place, Refresh, RunsAt};
+pub use scripts::{Connect, Every, Job, Place, Refresh, RunsAt};
 pub use setup::{Does, Step};
 pub use window::{Window, windows_over_limit};
 

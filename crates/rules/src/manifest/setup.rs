@@ -9,6 +9,8 @@ use crate::text::{code_points, first_units, is_hidden, trim};
 
 const STEPS_MAX: usize = 6;
 const TITLE_MAX: usize = 80;
+/// So many steps are read of a tile's contents.
+const DONE_MAX: usize = 50;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Step {
@@ -75,6 +77,16 @@ impl Serialize for Does {
     }
 }
 
+impl Manifest {
+    /// The steps that the tile's contents do not say are done. Its scripts say it there with `"setup": { "<id>": true }`,
+    /// and any other form of that says nothing. Whether settings are done is never the tile's to say.
+    pub fn open_steps(&self, contents: &Value) -> Vec<&Step> {
+        let done = contents.get("setup").and_then(Value::as_object);
+        let done = done.filter(|done| done.len() <= DONE_MAX && done.iter().all(|(id, is)| is_id(id) && *is == Value::Bool(true)));
+        self.setup.iter().filter(|step| step.does == Does::Settings || !done.is_some_and(|done| done.contains_key(&step.id))).collect()
+    }
+}
+
 /// A step's id.
 pub(super) fn is_id(id: &str) -> bool {
     is_name(id, 24, b'-')
@@ -121,7 +133,7 @@ impl Reading<'_> {
 mod tests {
     use super::super::tests::{read, right};
     use super::*;
-    use serde_json::json;
+    use serde_json::{Map, json};
 
     fn tile(setup: Value) -> Value {
         json!({
@@ -165,6 +177,25 @@ mod tests {
         for does in ["connect", "settings"] {
             let (_, said) = read(json!({ "setup": [{ "id": "a", "title": "x", "does": does }] }));
             assert!(said[0].starts_with(&format!("setup[0].does is \"{does}\", but widget.json ")), "{said:?}");
+        }
+    }
+
+    #[test]
+    fn a_step_is_open_until_the_contents_say_that_it_is_done() {
+        let setup = [("signin", "connect"), ("import", "job:import"), ("set", "settings")].map(|(id, does)| json!({ "id": id, "title": "Do it", "does": does }));
+        let tile = right(tile(json!(setup)));
+        let open = |contents: Value| tile.open_steps(&contents).into_iter().map(|step| step.id.clone()).collect::<Vec<_>>();
+        assert_eq!(open(json!({ "setup": { "signin": true, "set": true, "old-step": true }, "days": [] })), ["import", "set"]);
+        let many: Map<_, _> = (0..51).map(|at| (format!("s{at}"), json!(true))).chain([("signin".into(), json!(true))]).collect();
+        for nothing in [
+            json!(null),
+            json!([]),
+            json!({ "setup": ["signin"] }),
+            json!({ "setup": { "signin": true, "import": 1 } }),
+            json!({ "setup": { "signin": true, "Bad": true } }),
+            json!({ "setup": many }),
+        ] {
+            assert_eq!(open(nothing), ["signin", "import", "set"]);
         }
     }
 }

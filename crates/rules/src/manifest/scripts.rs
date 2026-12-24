@@ -6,10 +6,11 @@ use serde_json::{Map, Value};
 
 use super::{Reading, button, short, window::Window};
 use crate::clock::Zone;
+use crate::intake::Intake;
 use crate::jobs::Ask;
 use crate::names::ConnectorName;
 use crate::secrets::{self, SecretName};
-use crate::text::{code_points, first_units, is_control_or_invisible, is_space, trim, units};
+use crate::text::{code_points, first_units, trim};
 use crate::{json, say};
 
 const MINUTE: u64 = 60_000;
@@ -17,7 +18,6 @@ const HOUR: u64 = 60 * MINUTE;
 const JOBS_MAX: usize = 10;
 const JOB_LONGEST: u64 = 12 * HOUR;
 const PLACES_MAX: usize = 8;
-const KINDS_OF_FILES_MAX: usize = 10;
 
 /// The script that fetches the tile's contents again and again.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -63,14 +63,6 @@ pub struct Job {
     /// The one question that the person answers when they start it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ask: Option<Ask>,
-}
-
-/// The script that reads a file into the tile, without AI.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct Intake {
-    pub command: String,
-    /// The ends of the names of the files it reads, in small letters and without the dot.
-    files: Vec<String>,
 }
 
 /// The refresh script runs at a connector of the account and never in the workspace.
@@ -131,42 +123,6 @@ impl Serialize for Every {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(&self.text)
     }
-}
-
-impl Intake {
-    /// Whether it reads a file of this name.
-    pub fn takes(&self, name: &str) -> bool {
-        name.rsplit_once('.').is_some_and(|(before, end)| !before.is_empty() && self.files.contains(&end.to_lowercase()))
-    }
-
-    fn read(value: &Value) -> Result<Self, String> {
-        let shape = "\"intake\" must be { \"command\": \"./intake.py\", \"files\": [\"xlsx\"] }, the script that reads a file for this tile and the kinds of file it knows";
-        let object = value.as_object().ok_or(shape)?;
-        if let Some((key, _)) = json::entries(object).find(|(key, _)| !["command", "files"].contains(&key.as_str()) && !key.starts_with('$')) {
-            return Err(format!("{shape}; it has \"{}\", which it does not take", shown(key, 40)));
-        }
-        let command = object.get("command").and_then(Value::as_str).filter(|command| !trim(command).is_empty() && units(command) <= 500);
-        let command = command.ok_or("\"intake.command\" must be a script in the tile's folder, such as \"./intake.py\"")?;
-        let end = |file: &Value| file.as_str().filter(|end| (1..=8).contains(&end.len()) && end.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())).map(str::to_owned);
-        let ends = object.get("files").and_then(Value::as_array).filter(|files| (1..=KINDS_OF_FILES_MAX).contains(&files.len()));
-        let ends: Option<Vec<_>> = ends.and_then(|files| files.iter().map(end).collect());
-        let mut files = Vec::new();
-        for end in
-            ends.ok_or_else(|| format!("\"intake.files\" must be 1 to {KINDS_OF_FILES_MAX} ends of file names in small letters and without the dot, such as [\"xls\", \"xlsx\"]"))?
-        {
-            if !files.contains(&end) {
-                files.push(end);
-            }
-        }
-        Ok(Self { command: trim(command).to_owned(), files })
-    }
-}
-
-/// A text on one line without what does not show, cut to `max` characters.
-fn shown(text: &str, max: usize) -> String {
-    let gone = |c: char| is_control_or_invisible(c) || is_space(c) || matches!(c, '\u{61c}' | '\u{2066}'..='\u{2069}');
-    let line = first_units(text, max * 8).split(gone).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ");
-    if code_points(&line) <= max { line } else { format!("{}…", trim(crate::text::first(&line, max - 1))) }
 }
 
 impl Reading<'_> {
