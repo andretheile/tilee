@@ -135,7 +135,8 @@ impl Hub {
         clock.set(Some(NOW.parse().unwrap()));
         let log = Arc::new(Mutex::new(Vec::new()));
         let writes = Arc::clone(&log);
-        let waits = waits.iter().map(|&(name, wait)| (name.to_owned(), Duration::from_millis(wait))).collect();
+        // Whatever goes on is over soon, also the look at what there is to tell somebody's devices.
+        let waits = waits.iter().chain(&[("device-waits-gather", 5)]).map(|&(name, wait)| (name.to_owned(), Duration::from_millis(wait))).collect();
         let kit = Kit::open(&env, Tuning::trial([].into(), waits, [].into()), clock, Log::new(Box::new(move |line| writes.lock().unwrap().push(line)))).unwrap();
         let net = Net::new(Parts::default()).unwrap();
         let post = Post::open(&kit, &env, &net).unwrap();
