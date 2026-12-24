@@ -81,7 +81,7 @@ Both files are searched, as written and with HTML entities and JavaScript and CS
 
 ### Examples
 
-The 18 starters of the gallery are good widgets to read: `gallery/starters/<name>/index.html` in this repository (`todo`, `weather`, `budget`, `countdown`, `habits`, `shopping`, `who-does-what` for a widget that knows its people, …). Their `{{t.…}}` places are filled in from `strings.json` when the hub renders them; a widget of your own writes its words directly, and its `widget.json` is as above.
+The 19 starters of the gallery are good widgets to read: `gallery/starters/<name>/index.html` in this repository (`todo`, `weather`, `budget`, `countdown`, `habits`, `shopping`, `who-does-what` for a widget that knows its people, …). Their `{{t.…}}` places are filled in from `strings.json` when the hub renders them; a widget of your own writes its words directly, and its `widget.json` is as above.
 
 ### Publishing it
 
