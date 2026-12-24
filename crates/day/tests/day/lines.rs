@@ -87,7 +87,7 @@ async fn a_line_that_was_hidden_stays_so_while_it_reads_the_same() {
 async fn what_a_script_says_is_for_everybody_who_sees_the_tile() {
     let hub = Hub::new().await;
     let mut bens = hub.answers("ben", "GET", "/api/events", Body::empty()).await;
-    for (who, tile, text) in [("bw_anna", "todo", "Rain"), ("bc_1", "plan", "Trip"), ("bw_anna", "notes", "Own")] {
+    for (who, tile, text) in [("bw_anna", "todo", "Rain"), ("bw_anna", "plan", "Trip"), ("bw_anna", "notes", "Own")] {
         assert_eq!(hub.does(who, "PUT", &format!("/api/tile-lines/{tile}"), json!({ "lines": [line(text)] })).await, json!({ "lines": [line(text)] }));
     }
     // Not for `notes`, which Ben does not see.

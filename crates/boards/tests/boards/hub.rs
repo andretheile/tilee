@@ -11,9 +11,9 @@ use axum::response::Response;
 use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use tilee_boards::{Board, Boards, Notice, Stored, TileId, View, Written};
+use tilee_boards::{Board, Boards, Notice, Stored, TileId, View, Written, commands};
 use tilee_kit::settings::Env;
-use tilee_kit::{By, Caller, Clock, Kit, Log, Refusal, Routes, Run, RunKind, Token, Tuning, secrets};
+use tilee_kit::{By, Caller, Clock, Console, Kit, Log, Refusal, Routes, Run, RunKind, Token, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
 use tilee_views::{File, Head, Views};
@@ -164,6 +164,15 @@ impl Hub {
         env_of(&self.data, &self.env)
     }
 
+    /// An operator gives a command beside the hub: its exit code, and all that it says.
+    pub async fn admin(&self, words: &[&str]) -> (u8, String) {
+        let terminal = Arc::new(Terminal::default());
+        let words: Vec<_> = words.iter().map(|word| (*word).to_owned()).collect();
+        let code = commands().run(&words, &self.env(), Arc::<Terminal>::clone(&terminal), || Ok(self.open())).await;
+        let said = terminal.0.lock().unwrap().join("\n");
+        (code, said)
+    }
+
     /// The same data for another process.
     pub fn open(&self) -> Arc<Kit> {
         Kit::open(&self.env(), Tuning::default(), self.clock.clone(), Log::new(Box::new(|line| panic!("{line}")))).unwrap()
@@ -202,6 +211,11 @@ impl Hub {
         self.router.clone().call(request.body(body.into()).unwrap()).await.unwrap()
     }
 
+    /// Anna's runner comes, and says what it can do.
+    pub async fn connects(&self, knows: &str) -> Response {
+        self.sends("bw_1", "GET", "/api/workspace/triggers", &[("x-board-knows", knows)], "").await
+    }
+
     pub fn news(&self) -> Vec<String> {
         std::mem::take(&mut self.news.lock().unwrap())
     }
@@ -209,6 +223,22 @@ impl Hub {
     /// What the log says since it was asked last, without the times.
     pub fn log(&self) -> Vec<String> {
         std::mem::take(&mut self.log.lock().unwrap())
+    }
+}
+
+/// Where a command is given.
+#[derive(Default)]
+struct Terminal(Mutex<Vec<String>>);
+
+impl Console for Terminal {
+    fn out(&self, line: String) {
+        self.0.lock().unwrap().push(line);
+    }
+    fn say(&self, line: String) {
+        self.0.lock().unwrap().push(line);
+    }
+    fn read(&self, _: u64) -> std::io::Result<Vec<u8>> {
+        Ok(Vec::new())
     }
 }
 

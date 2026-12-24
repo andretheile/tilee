@@ -51,6 +51,11 @@ impl Account<'_> {
         Ok(self.db().prepare_cached("SELECT 1 FROM tiles UNION ALL SELECT 1 FROM today WHERE kind = 'entries'")?.exists([])?)
     }
 
+    /// How many bytes all that the tiles hold takes, of the most that an account may keep.
+    pub fn contents_size(&self) -> Result<i64> {
+        self.file.used()
+    }
+
     pub fn export(&self) -> Result<Data> {
         Ok(Data { widgets: self.export_contents()?, now_zone: self.export_entries()? })
     }
