@@ -12,7 +12,7 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 | `crates/link` | The link between the hub and the other machines that workspaces run on. A program, both ends of it in one image (`docker/link.Dockerfile`) |
 | `crates/log` | The log of every Rust program: one line per event, in the form the provisioner and the runner write |
 | `crates/node` | What the hub's Node process loads: one addon, `hub/native/tilee.node`, for all of the hub's parts written in Rust |
-| `crates/storage` | Where the hub keeps what the tiles hold: one SQLite file per account, asked through `DataStore` (`hub/src/store.ts`) |
+| `crates/storage` | What the hub keeps for each account in a file of its own: what the tiles hold (asked through `DataStore`, `hub/src/store.ts`) and the chat (`ChatStore`, `hub/src/chat-store.ts`) |
 
 `rustup` installs the toolchain that `rust-toolchain.toml` names by itself, with the first `cargo` command in the repository. The hub needs it, because parts of it are written in Rust: `pnpm dev`, `pnpm build` and `pnpm test` build them first. Nobody needs Rust to work on the page, the runner or the provisioner.
 
@@ -26,7 +26,7 @@ The hub is a Node process. In front of it stands a program of its own, the web f
 
 `pnpm native` builds the web front, at `target/release/tilee-front`, and the addon, which it puts at `hub/native/tilee.node`; when nothing changed, that takes a moment. The hub's image builds the same two in a stage of its own.
 
-A call that only computes may answer at once. Whatever opens a file or may take longer than about a millisecond answers with a promise, and works on a thread of Rust's: the hub's main thread serves every person on the server.
+A call that only computes may answer at once. Whatever opens a file or may take longer than about a millisecond answers later, and works on a thread of Rust's: the hub's main thread serves every person on the server. A binding whose answers must come in an order gives them all through one function of its caller's (`Store` in `crates/node/src/store.rs`, `AccountFiles` in `hub/src/account-files.ts`): Node settles promises of different calls in any order.
 
 **A database file is opened by one side only.** Node and Rust each carry a SQLite of their own, and two of them in one process undo each other's file locks. A file that Rust opens is not opened with `node:sqlite` in the same process, in tests neither.
 
