@@ -66,7 +66,7 @@ use tilee_rules::said::Sentence;
 use tilee_rules::say;
 use tilee_storage::{Json, Outcome};
 use tilee_workbench::Workbench;
-use tilee_workspaces::{Arrived, Left, Workspaces};
+use tilee_workspaces::{Arrived, Workspaces};
 use tokio::sync::OnceCell;
 use tokio::sync::oneshot::{self, Receiver};
 use tokio::time::sleep;
@@ -197,7 +197,7 @@ impl Chat {
             asks: Arc::default(),
             going: Arc::default(),
             taken_up: Arc::default(),
-            signing: Arc::default(),
+            signing: SignIns::new(kit, workspaces),
             checks: Arc::default(),
             switches: Arc::default(),
         };
@@ -217,12 +217,9 @@ impl Chat {
             let chat = has.clone();
             async move { Ok([chat.ending_sign_ins(&asker).await?, chat.waiting_proposals(&asker).await?, chat.stopped_playbooks(&asker).await?].concat()) }
         });
-        let loses = chat.clone();
-        kit.on(move |Left { account }: &Left| loses.loses_sign_in(account));
-        let (going, signing, checks, switches) = (Arc::clone(&chat.going), Arc::clone(&chat.signing), Arc::clone(&chat.checks), Arc::clone(&chat.switches));
+        let (going, checks, switches) = (Arc::clone(&chat.going), Arc::clone(&chat.checks), Arc::clone(&chat.switches));
         kit.on(move |Deleting { account }: &Deleting| {
             going.forget(account);
-            signing.forget(account);
             checks.forget(account);
             switches.forget(account);
         });

@@ -6,6 +6,7 @@ use std::future::ready;
 use tilee_day::Day;
 use tilee_kit::live::Stream;
 use tilee_kit::{Answer, Everyone};
+use tilee_meaning::{Text, Thing};
 use tilee_sharing::{Later, Look, Picture};
 
 use crate::page::SaysBuild;
@@ -37,5 +38,18 @@ impl tilee_sharing::Needs for ForSharing {
     fn routine(&self, person: &str, routine: &str) -> Later<Option<String>> {
         let (day, person, routine) = (self.1.clone(), person.to_owned(), routine.to_owned());
         Box::pin(async move { day.routine_title(&person, &routine).await })
+    }
+}
+
+/// `gallery`, as the search by meaning knows it.
+pub(crate) struct NoLibrary;
+
+impl tilee_meaning::Library for NoLibrary {
+    fn all(&self) -> Later<Vec<Thing>> {
+        Box::pin(ready(Ok(Vec::new())))
+    }
+
+    fn read<'a>(&'a self, _: &'a Thing) -> Later<Option<Text>> {
+        Box::pin(ready(Ok(None)))
     }
 }

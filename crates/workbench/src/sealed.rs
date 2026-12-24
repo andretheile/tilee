@@ -70,16 +70,22 @@ impl Sealed {
     }
 
     pub async fn read(sent: Sent, limit: &Limit) -> Answer<Self> {
+        Ok(Self::read_beside(sent, None, limit).await?.0)
+    }
+
+    /// The same with what stands beside it in the field of this name, which anybody can read.
+    pub async fn read_beside(sent: Sent, name: Option<&str>, limit: &Limit) -> Answer<(Self, Value)> {
         let too_large = || Refusal::new(StatusCode::PAYLOAD_TOO_LARGE, limit.too_large.0, limit.too_large.1);
         // As base64url in JSON, with the page's key beside it.
-        let body = sent.bytes(limit.most * 4 / 3 + 5 * 1024).await;
+        let body = sent.bytes(limit.most * 4 / 3 + 1024).await;
         let body = body.map_err(|refusal| if refusal.status() == StatusCode::PAYLOAD_TOO_LARGE { too_large() } else { refusal })?;
-        let body = serde_json::from_slice(&body).map_err(|_| Refusal::invalid("invalid_json", "the body must be JSON"))?;
+        let mut body: Value = serde_json::from_slice(&body).map_err(|_| Refusal::invalid("invalid_json", "the body must be JSON"))?;
+        let beside = name.and_then(|name| body.as_object_mut()?.remove(name)).unwrap_or_default();
         let sealed = Self::of(body).map_err(|message| Refusal::invalid(limit.invalid, message))?;
         if sealed.ciphertext.len() * 3 / 4 > limit.most {
             return Err(too_large());
         }
-        Ok(sealed)
+        Ok((sealed, beside))
     }
 
     fn of(body: Value) -> Result<Self, &'static str> {

@@ -4,7 +4,7 @@
 mod accounts;
 mod deleting;
 mod handles;
-mod joining;
+pub mod joining;
 mod managers;
 mod overview;
 pub mod pages;

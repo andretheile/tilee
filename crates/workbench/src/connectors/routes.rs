@@ -20,7 +20,7 @@ use tilee_rules::manifest::{Manifest, Place as Reached};
 use tilee_rules::names::{ConnectorName, TileName};
 use tilee_rules::problems::Problems;
 use tilee_rules::secrets::{MAX, SecretName};
-use tilee_storage::{Everyone, Time, WorkspaceMode};
+use tilee_storage::{Everyone, Time};
 use tilee_workspaces::Trigger;
 
 use super::files::{BODY_MAX, File, Lot};
@@ -29,6 +29,7 @@ use super::runs::{Files, Yes};
 use super::stands::{self, Stand, State as Standing, TILES};
 use super::store::{self, Connector, MOST, Made};
 use super::{Connectors, Now, TOKENS_A_DAY, runs};
+use crate::is_on_hub;
 use crate::sealed::{PublicKey, Sealed};
 use crate::secrets::{self, Report};
 
@@ -155,10 +156,6 @@ async fn list(State(this): This, caller: Caller) -> Answer<impl IntoResponse> {
 
 fn title(board: &Board, name: &TileName, language: Language) -> String {
     board.tiles.get(name).map(|tile| tile.manifest.title_in(language).to_owned()).unwrap_or_default()
-}
-
-fn is_on_hub(everyone: &Everyone<'_>, account: &str) -> Answer<bool> {
-    Ok(everyone.account(account)?.is_some_and(|profile| profile.workspace_mode == WorkspaceMode::Hub))
 }
 
 #[derive(Default, Deserialize)]

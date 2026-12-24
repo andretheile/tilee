@@ -7,9 +7,12 @@ use std::io::Read as _;
 use axum::response::Json;
 use axum::routing::get;
 use serde::Serialize;
+use serde_json::Value;
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Refusal, Routes, Who};
+use tilee_kit::{Answer, Refusal, Routes, Who};
 use tilee_rules::hash::sha256;
+
+use crate::entry::Entry;
 
 /// A file may have at most so many bytes.
 const MOST: u64 = 256 * 1024;
@@ -37,6 +40,22 @@ pub(crate) fn read(env: &Env) -> Result<(Routes, Option<String>), Wrong> {
         routes = routes.at(&format!("/api/{id}"), Who::ANYBODY, get(answer));
     }
     Ok((routes, terms))
+}
+
+impl Entry {
+    /// What is kept of the terms of use that somebody accepts, who sends the hash of the text that their page showed: nothing
+    /// on a server that has none.
+    pub fn accepts(&self, sent: &Value) -> Answer<Option<String>> {
+        let Some(terms) = &self.terms else { return Ok(None) };
+        let is_hash = |sent: &&str| sent.len() == 64 && sent.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+        match sent.as_str().filter(is_hash) {
+            Some(sent) if sent == terms => Ok(Some(terms.clone())),
+            Some(_) => {
+                Err(Refusal::conflict("terms_changed", "the terms of use changed after the page loaded them: nothing was kept; load them again (GET /api/terms) and accept those"))
+            }
+            None => Err(Refusal::invalid("terms_required", "this server has terms of use: they are accepted with \"terms\", the hash GET /api/terms gives with their text")),
+        }
+    }
 }
 
 fn read_file(setting: &str, file: &str) -> Result<Text, Wrong> {

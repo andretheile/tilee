@@ -1,19 +1,21 @@
 //! How many codes may be asked for and typed. An address counts the same whether it has an account or not: otherwise the
 //! limit would say which it is.
 
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use tilee_kit::clients::Client;
 use tilee_kit::limits::{Failures, Rate};
 use tilee_kit::{Answer, Time};
-use tilee_rules::mails::Purpose;
 
-use super::challenge::{Claim, Whose, too_many_codes};
-use crate::entry::too_many;
+use super::challenge::{Claim, Wants};
+use crate::entry::{too_many, too_many_codes};
 
 const HOUR: Duration = Duration::from_secs(60 * 60);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+/// How many addresses an invitation can be tried with.
+const ADDRESSES: usize = 5;
 
 /// The tables of these refuse when they are full, and forget nothing: somebody with many addresses of the internet could
 /// otherwise have the count of an e-mail address forgotten, and it would be sent more than the limit.
@@ -23,8 +25,10 @@ pub(super) struct Limits {
     /// By mailbox, as `anna+1@` and `anna+2@` reach the same person.
     of_hour: Failures<String>,
     of_day: Failures<String>,
-    /// For the address of an account.
-    of_account: Failures<Arc<str>>,
+    /// By whoever asks for them ([`asker`]).
+    of_asker: Failures<Arc<str>>,
+    /// The mailboxes that each invitation was tried with.
+    tried_with: Mutex<HashMap<Arc<str>, HashSet<String>>>,
 }
 
 impl Limits {
@@ -34,7 +38,8 @@ impl Limits {
             typed: Rate::new(30, Duration::from_secs(15 * 60)),
             of_hour: Failures::new(5, HOUR).room_for(50_000),
             of_day: Failures::new(10, DAY).room_for(50_000),
-            of_account: Failures::new(10, DAY),
+            of_asker: Failures::new(10, DAY),
+            tried_with: Mutex::default(),
         }
     }
 
@@ -45,10 +50,11 @@ impl Limits {
         }
         let mailbox = claim.address.mailbox();
         self.of_hour.check(&mailbox, from, now).and_then(|()| self.of_day.check(&mailbox, from, now)).map_err(|_| too_many_codes("address"))?;
-        match asker(claim) {
-            Some(person) => self.of_account.check(person, from, now).map_err(|_| too_many_codes("account")),
-            None => Ok(()),
-        }
+        let Some((asker, what)) = asker(claim) else { return Ok(()) };
+        self.of_asker.check(asker, from, now).map_err(|_| too_many_codes(what))?;
+        let tried_with = self.tried_with.lock().unwrap_or_else(PoisonError::into_inner);
+        let is_one_more = tried_with.get(asker).is_some_and(|tried| tried.len() >= ADDRESSES && !tried.contains(&mailbox));
+        if is_one_more { Err(too_many_codes(what)) } else { Ok(()) }
     }
 
     /// Counts a mail, also one that goes to nobody.
@@ -58,9 +64,12 @@ impl Limits {
         }
         let mailbox = claim.address.mailbox();
         self.of_hour.fail(mailbox.clone(), from, now);
-        self.of_day.fail(mailbox, from, now);
-        if let Some(person) = asker(claim) {
-            self.of_account.fail(Arc::clone(person), from, now);
+        self.of_day.fail(mailbox.clone(), from, now);
+        if let Some((asker, _)) = asker(claim) {
+            self.of_asker.fail(Arc::clone(asker), from, now);
+        }
+        if let Some(invite) = claim.invite() {
+            self.tried_with.lock().unwrap_or_else(PoisonError::into_inner).entry(Arc::clone(&invite.id)).or_default().insert(mailbox);
         }
     }
 
@@ -69,13 +78,19 @@ impl Limits {
         self.typed.take(from, now).map_err(|wait| too_many(wait, "too many codes were typed from your address; try again in 15 minutes"))
     }
 
-    pub fn forget(&self, person: &Arc<str>) {
-        self.of_account.clear(person);
+    /// An account or an invitation is no more.
+    pub fn forget(&self, asker: &Arc<str>) {
+        self.of_asker.clear(asker);
+        self.tried_with.lock().unwrap_or_else(PoisonError::into_inner).remove(asker);
     }
 }
 
-/// Who is signed in and asks for their own account. That an address has one must not show, and so it is never looked at
-/// for a new password.
-fn asker(claim: &Claim) -> Option<&Arc<str>> {
-    claim.whose.as_ref().filter(|_| claim.purpose == Purpose::Address).map(|Whose { person, .. }| person)
+/// Who asks, as far as that is known, and what the page calls it: an invitation, or whoever is signed in and asks for their
+/// own account. That an address has an account must not show, and so nobody is one who asks for a new password.
+fn asker(claim: &Claim) -> Option<(&Arc<str>, &'static str)> {
+    match &claim.wants {
+        Wants::Account { invite, .. } => invite.as_ref().map(|invite| (&invite.id, "invitation")),
+        Wants::NewPassword(_) => None,
+        Wants::Address(whose) => Some((&whose.person, "account")),
+    }
 }
