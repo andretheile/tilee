@@ -69,6 +69,9 @@ async fn put_data(State(boards): State<Boards>, caller: Caller, Path(name): Path
 async fn events(State(boards): State<Boards>, caller: Caller) -> Stream {
     let person = caller.person().unwrap_or(&caller.account);
     let stream = boards.0.kit.live.open().of(&caller).at_most(STREAMS, person).hearing(Topic::Account(Arc::clone(&caller.account)));
+    // The workspace wakes for a page of its account, and does not sleep while one is open. What a token listens to is none.
+    let is_page = matches!(caller.by, By::Session { .. });
+    let stream = if is_page { stream.keeping(boards.0.workspaces.page(&caller.account)) } else { stream };
     boards.parts().iter().fold(stream, |stream, part| part.opens(&caller, stream))
 }
 
