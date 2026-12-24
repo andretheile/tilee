@@ -7,6 +7,7 @@ use tilee_disk::sha256;
 use tilee_document::page_problems;
 use tilee_rules::manifest::{Kind, Manifest, windows_over_limit};
 use tilee_rules::names::TileName;
+use tilee_rules::playbook;
 use tilee_rules::problems::{Problem, Problems};
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
@@ -28,6 +29,7 @@ pub struct Board {
     files: Option<BTreeMap<Path, String>>,
     /// The tiles that have a folder, whether they can be shown or not.
     folders: BTreeSet<TileName>,
+    playbooks: BTreeMap<TileName, Arc<Page>>,
     /// It counts toward what the boards in memory may take, for as long as somebody has it.
     _weight: Weight,
 }
@@ -37,6 +39,13 @@ pub struct Tile {
     /// Another one whenever the page shows something else.
     pub revision: String,
     page: Option<Arc<Page>>,
+}
+
+/// What the assistant follows for a tile (`playbooks/<tile>.md`), as the workspace has it. Nobody has checked it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Playbook<'a> {
+    pub text: &'a str,
+    pub sha256: &'a str,
 }
 
 impl Tile {
@@ -72,7 +81,7 @@ impl Files {
 impl Board {
     /// The board when there are no files that could be read.
     pub(crate) fn without_files(problems: Vec<Problem>, weigh: impl FnOnce(usize) -> Weight) -> Self {
-        Self { theme: Theme::default(), tiles: BTreeMap::new(), problems, files: None, folders: BTreeSet::new(), _weight: weigh(0) }
+        Self { theme: Theme::default(), tiles: BTreeMap::new(), problems, files: None, folders: BTreeSet::new(), playbooks: BTreeMap::new(), _weight: weigh(0) }
     }
 
     pub(crate) fn of(files: Files, weigh: impl FnOnce(usize) -> Weight) -> Self {
@@ -88,17 +97,27 @@ impl Board {
             }
         };
         let tiles = tiles(&files, &mut problems);
-        // Its pages count by themselves, once for all boards that have them.
-        let described = files.texts.iter().filter(|(path, _)| !matches!(path, Path::Tile(_, TileFile::Page))).map(|(_, file)| file.text().len()).sum::<usize>();
+        // Pages and playbooks count by themselves, once for all boards that have them.
+        let described = files.texts.iter().filter(|(path, _)| !matches!(path, Path::Tile(_, TileFile::Page) | Path::Playbook(_))).map(|(_, file)| file.text().len()).sum::<usize>();
         let problems = problems.list().into_iter().chain(files.problems).collect();
         let hashes = files.texts.iter().map(|(path, file)| (path.clone(), file.sha256().to_owned())).collect();
-        Self { theme, tiles, problems, files: Some(hashes), folders: files.folders, _weight: weigh(described) }
+        let playbooks = files.texts.into_iter().filter_map(|(path, text)| match path {
+            Path::Playbook(tile) if text.text().len() <= playbook::MAX_BYTES && files.folders.contains(&tile) => Some((tile, text)),
+            _ => None,
+        });
+        Self { theme, tiles, problems, files: Some(hashes), playbooks: playbooks.collect(), folders: files.folders, _weight: weigh(described) }
     }
 
     /// Whether the tile has a folder on the board. What it holds is kept for as long as that is so.
     #[must_use]
     pub fn has(&self, tile: &str) -> bool {
         self.folders.contains(tile)
+    }
+
+    /// What the assistant follows for a tile. Only a draft has any.
+    #[must_use]
+    pub fn playbook(&self, tile: &str) -> Option<Playbook<'_>> {
+        self.playbooks.get(tile).map(|page| Playbook { text: page.text(), sha256: page.sha256() })
     }
 
     /// Every tile that has a folder.

@@ -34,7 +34,7 @@ use tilee_kit::{Answer, Deleted, Everyone, Kit, Refusal, Routes};
 use tilee_rules::names::TileName;
 use tilee_workspaces::Workspaces;
 
-pub use board::{Board, Tile};
+pub use board::{Board, Playbook, Tile};
 pub use contents::{Attempt, Base, Data, Held, NotChanged, Rest, Writer, WritingRun, Written};
 pub use seen::Seen;
 pub use shown::{Fields, Part, Shown, To};

@@ -15,6 +15,7 @@ const BOARD: &[(&str, &str)] = &[
     ("theme.json", "{}"),
     ("widgets/todo/widget.json", r#"{ "version": 1, "title": "T", "dataVersion": 2 }"#),
     ("widgets/todo/index.html", "<p>"),
+    ("playbooks/todo.md", "Water it.\n"),
     ("widgets/pageless/widget.json", r#"{ "version": 1, "title": "T" }"#),
     ("widgets/radio/widget.json", r#"{ "version": 1, "title": "R", "kind": "embed", "embed": { "url": "https://radio.example/live" } }"#),
 ];
@@ -28,6 +29,7 @@ async fn a_board_is_what_its_files_say() {
     // The same revisions as ever: a page that is open knows its tiles by them.
     assert_eq!(tiles, [("radio", 1, "b92d303e1b85", None), ("todo", 2, "33f279946717", Some("<p>"))]);
     assert!(board.has("pageless") && !board.has("other"));
+    assert_eq!((board.playbook("todo").unwrap().text, board.playbook("pageless")), ("Water it.\n", None));
     let problems: Vec<_> = board.problems.iter().map(|problem| (problem.file.as_str(), problem.message.as_str())).collect();
     assert_eq!(problems, [("widgets/pageless/index.html", "file not found"), ("widgets/big/index.html", "left out")]);
     // It is read once.
