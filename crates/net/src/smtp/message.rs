@@ -7,8 +7,9 @@ use aws_lc_rs::rand;
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use jiff::Timestamp;
+use tilee_rules::email::EmailAddress;
 
-use super::address::{MailAddress, Sender};
+use super::sender::Sender;
 
 /// One encoded word may have 75 characters, and 45 bytes make 60 of them in base64.
 const WORD_BYTES: usize = 45;
@@ -18,7 +19,7 @@ const LINE_MOST: usize = 76;
 /// A mail to one person.
 #[derive(Clone, Copy, Debug)]
 pub struct Mail<'a> {
-    pub to: &'a MailAddress,
+    pub to: &'a EmailAddress,
     pub subject: &'a str,
     pub text: &'a str,
     pub date: SystemTime,
@@ -42,7 +43,7 @@ fn written(from: &Sender, mail: &Mail<'_>) -> String {
         ("To", format!("<{}>", mail.to)),
         ("Subject", words(mail.subject)),
         ("Date", date),
-        ("Message-ID", format!("<{}@{}>", URL_SAFE_NO_PAD.encode(id), from.domain())),
+        ("Message-ID", format!("<{}@{}>", URL_SAFE_NO_PAD.encode(id), from.host())),
         ("MIME-Version", "1.0".into()),
         ("Content-Type", "text/plain; charset=utf-8".into()),
         ("Content-Transfer-Encoding", "quoted-printable".into()),

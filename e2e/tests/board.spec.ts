@@ -287,7 +287,7 @@ test('the tiles say what is current in Today: one line per tile at rest, soonest
 
 test("the assistant's note stands first in Today, across the row, with nothing to open; it hides, and alone it is no low bar", async ({ page, request }) => {
   // A local board has no assistant's run to write one: the page gets it from GET /api/board, as the
-  // hub gives it in server mode (hub/test/now.test.ts), and its hiding is answered here.
+  // hub gives it in server mode (e2e/api/day/now.test.ts), and its hiding is answered here.
   const text = 'A calm day: one birthday, rain from 15:00';
   let note: object | null = { text, until: fromNow(3_600_000), by: 'routine', at: new Date().toISOString() };
   let removed = 0;

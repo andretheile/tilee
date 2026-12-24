@@ -4,6 +4,7 @@
 //! Whoever fails learns nothing of why. A login that nobody has, an account that is being deleted and one without a
 //! password cost the same time as a wrong password and get the same answer.
 
+use std::ops::RangeInclusive;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
@@ -27,12 +28,14 @@ use tilee_rules::addresses::{Handle, Person as Named, Server};
 use tilee_rules::email::EmailAddress;
 use tilee_rules::text;
 use tilee_storage::State as Standing;
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::task::spawn_blocking;
 
-use crate::entry::{Entry, SignedIn, Way, busy, too_many};
+use crate::entry::{Entry, SignedIn, Way, busy, suspended, too_many};
 
-/// The longest password, as JavaScript counts it.
+/// How long a new password is, as JavaScript counts it.
+const LENGTHS: RangeInclusive<usize> = 10..=LONGEST;
+/// No password is longer.
 const LONGEST: usize = 1024;
 const LONGEST_LOGIN: usize = 300;
 const BODY: usize = 16 * 1024;
@@ -57,6 +60,22 @@ struct Credentials {
     /// A handle, a person's address on this server or, with an `@`, an e-mail address.
     login: String,
     password: String,
+}
+
+/// One of the few that may hash a password now.
+struct Turn {
+    _place: OwnedSemaphorePermit,
+}
+
+impl Turn {
+    /// `work` goes on when nobody waits for it any more, and the turn lasts until it is done.
+    async fn used_to<T: Send + 'static>(self, work: impl FnOnce() -> T + Send + 'static) -> Answer<T> {
+        let done = spawn_blocking(move || {
+            let _turn = self;
+            work()
+        });
+        done.await.map_err(|_| Refusal::impossible("hashing a password panicked"))
+    }
 }
 
 /// Whose password it could be, and what is kept of it.
@@ -140,7 +159,6 @@ impl Passwords {
             if everyone.password(&kept.person)?.is_none_or(|hash| hash != kept.hash) {
                 return Err(wrong());
             }
-            let suspended = || Refusal::forbidden("account_suspended", "this account is suspended by the administrator of this server");
             entry.begin_session(everyone, &kept.person, Way::Password)?.ok_or_else(suspended)
         });
         begin.await
@@ -178,6 +196,18 @@ impl Passwords {
         right.map(|_| Confirmed::default()).ok_or_else(|| Refusal::unknown("bad_credentials", "the password is wrong"))
     }
 
+    /// What is kept of a new password, if somebody may have it for theirs.
+    pub async fn hash(&self, password: &Password) -> Answer<String> {
+        let long_enough = password.as_str().filter(|password| LENGTHS.contains(&text::units(password)));
+        let password = long_enough.ok_or_else(|| Refusal::invalid("invalid_password", "the password must have 10 to 1024 characters"))?.to_owned();
+        self.turn()?.used_to(move || hash_of(&password)).await
+    }
+
+    fn turn(&self) -> Answer<Turn> {
+        let place = Arc::clone(&self.hashing).try_acquire_owned();
+        place.map(|place| Turn { _place: place }).map_err(|_| busy("other passwords are being checked right now; try again in a moment"))
+    }
+
     /// Whose password it is, if it is the one of whom `find` finds. The limits come first, before anybody is looked up.
     async fn check(&self, login: String, password: String, from: Client, find: impl FnOnce(&Everyone<'_>) -> Answer<Option<Kept>> + Send + 'static) -> Answer<Option<Kept>> {
         let kit = &self.entry.kit;
@@ -185,16 +215,11 @@ impl Passwords {
         self.tries.take(from, now).map_err(|wait| too_many(wait, "too many sign-in attempts from your address; try again in 15 minutes"))?;
         let tried = (login, from);
         self.failures.check(&tried, Some(from), now).map_err(|wait| too_many(wait, "too many failed sign-ins; try again in 15 minutes"))?;
-        let hashing = Arc::clone(&self.hashing).try_acquire_owned().map_err(|_| busy("other passwords are being checked right now; try again in a moment"))?;
+        let turn = self.turn()?;
 
         let kept = kit.look_at_all(find).await?;
         let against = kept.as_ref().map(|kept| kept.hash.clone());
-        let is_right = spawn_blocking(move || {
-            // It goes on when nobody waits for it any more, and counts until it is done.
-            let _hashing = hashing;
-            is_of(&password, against.as_deref().unwrap_or(&NOBODYS))
-        });
-        let is_right = is_right.await.map_err(|_| Refusal::impossible("checking a password panicked"))?;
+        let is_right = turn.used_to(move || is_of(&password, against.as_deref().unwrap_or(&NOBODYS))).await?;
         if is_right {
             self.failures.clear(&tried);
         } else {

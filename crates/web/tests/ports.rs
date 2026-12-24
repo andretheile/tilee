@@ -3,12 +3,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::Router;
 use axum::extract::Path;
 use axum::http::HeaderMap;
 use axum::routing::{get, put};
+use axum::{Extension, Router};
 use tempfile::TempDir;
-use tilee_kit::clients::Client;
+use tilee_kit::clients::{Client, PastProxies};
 use tilee_kit::settings::Env;
 use tilee_kit::{Answer, Clock, Kit, Log, Sent, Tuning};
 use tilee_web::{ForAnybody, Loads, Ports, Serving};
@@ -28,7 +28,7 @@ async fn free_port() -> u16 {
     TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port()
 }
 
-async fn read(page: u16, tiles: u16, data: &TempDir) -> (Arc<Kit>, Ports) {
+async fn read(page: u16, tiles: u16, proxy: &str, data: &TempDir) -> (Arc<Kit>, Ports) {
     let (page, tiles) = (page.to_string(), tiles.to_string());
     let env: Env = [
         ("DATA_DIR", data.path().to_str().unwrap()),
@@ -37,7 +37,7 @@ async fn read(page: u16, tiles: u16, data: &TempDir) -> (Arc<Kit>, Ports) {
         ("PUBLIC_ORIGIN", "https://tilee.example"),
         ("WIDGET_ORIGIN", "https://tiles.example"),
         ("ALLOWED_HOSTS", "hub:4400"),
-        ("TRUSTED_PROXIES", "127.0.0.1"),
+        ("TRUSTED_PROXIES", proxy),
     ]
     .into_iter()
     .collect();
@@ -47,14 +47,20 @@ async fn read(page: u16, tiles: u16, data: &TempDir) -> (Arc<Kit>, Ports) {
 }
 
 async fn hub() -> Hub {
+    hub_behind("127.0.0.1").await
+}
+
+/// One whose operator named this proxy.
+async fn hub_behind(proxy: &str) -> Hub {
     let data = tempfile::tempdir().unwrap();
     let (page, tiles) = (free_port().await, free_port().await);
-    let (kit, ports) = read(page, tiles, &data).await;
+    let (kit, ports) = read(page, tiles, proxy, &data).await;
     let large = data.path().join("large");
     std::fs::write(&large, vec![b'x'; 40 << 20]).unwrap();
     let loads = ForAnybody::default();
     let the_page = Router::new()
         .route("/api/client", get(async |client: Client| format!("{client:?}")))
+        .route("/api/past", get(async |past: Option<Extension<PastProxies>>| past.is_some().to_string()))
         .route("/api/small", put(async |sent: Sent| -> Answer<String> { Ok(format!("{} bytes", sent.bytes(10).await?.len())) }))
         .route("/api/refuses", put(async || "no"))
         .route("/api/slow", get(async || sleep(Duration::from_secs(20)).await))
@@ -142,6 +148,17 @@ async fn a_request_has_the_client_that_the_proxy_names() {
 }
 
 #[tokio::test]
+async fn a_request_that_came_past_the_proxies_says_so_whatever_its_headers_say() {
+    for (proxy, is_past) in [("127.0.0.1", "false"), ("192.0.2.1", "true"), ("", "false")] {
+        let hub = hub_behind(proxy).await;
+        let mut page = Connection::to(hub.page).await;
+        for header in ["", "X-Forwarded-For: 192.0.2.1\r\n"] {
+            assert_eq!(page.asks(&format!("GET /api/past HTTP/1.1\r\nHost: hub:4400\r\n{header}\r\n")).await.1, is_past, "{proxy}");
+        }
+    }
+}
+
+#[tokio::test]
 async fn whoever_is_refused_hears_it_also_while_they_still_send() {
     let hub = hub().await;
     let mut page = Connection::to(hub.page).await;
@@ -200,7 +217,7 @@ async fn says_which_port_is_taken() {
     let data = tempfile::tempdir().unwrap();
     let other = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let taken = other.local_addr().unwrap().port();
-    let (_kit, ports) = read(free_port().await, taken, &data).await;
+    let (_kit, ports) = read(free_port().await, taken, "127.0.0.1", &data).await;
     let Err(error) = ports.listen().await else { panic!("it is taken") };
     assert_eq!(error.kind(), std::io::ErrorKind::AddrInUse);
     assert!(error.to_string().starts_with(&format!("cannot listen on 127.0.0.1 port {taken}: ")), "{error}");

@@ -4,6 +4,7 @@
 use rusqlite::{OptionalExtension, Row, ToSql, params};
 use serde::{Deserialize, Serialize};
 use tilee_clock::Time;
+use tilee_rules::email::EmailAddress;
 
 use super::Everyone;
 use super::accounts::Count;
@@ -111,6 +112,12 @@ pub struct NewAddress {
     pub lookup: String,
     /// As it was typed, which mails go to.
     pub display: String,
+}
+
+impl From<&EmailAddress> for NewAddress {
+    fn from(address: &EmailAddress) -> Self {
+        Self { lookup: address.lookup(), display: address.to_string() }
+    }
 }
 
 /// Who somebody is at a provider that signs them in.
