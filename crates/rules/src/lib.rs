@@ -10,6 +10,7 @@ pub mod agents;
 mod checked;
 pub mod clock;
 pub mod data_changes;
+mod fields;
 pub mod hash;
 pub mod internet;
 pub mod item_change;
