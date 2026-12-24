@@ -9,7 +9,9 @@ publish.workspace = true
 [dependencies]
 axum.workspace = true
 base64.workspace = true
+futures-util.workspace = true
 percent-encoding.workspace = true
+rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -26,7 +28,6 @@ tokio = { workspace = true, features = ["fs", "io-util", "rt", "sync", "time"] }
 url.workspace = true
 
 [dev-dependencies]
-futures-util.workspace = true
 http-body-util.workspace = true
 tempfile.workspace = true
 tilee-mail.workspace = true

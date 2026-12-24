@@ -38,6 +38,7 @@ pub(crate) fn of(chat: &Chat) -> Routes {
         .and(crate::settings::routes(chat))
         .and(crate::tile_chats::routes(chat))
         .and(crate::files::routes(chat))
+        .and(crate::playbooks::routes(chat))
         .at("/api/chat", Who::PERSON, get(read).with_state(chat.clone()))
         .at("/api/chat/messages", Who::PERSON, post(send).with_state(chat.clone()))
         .at("/api/chat/new", Who::PERSON, post(anew).with_state(chat.clone()))

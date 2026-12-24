@@ -37,6 +37,7 @@ mod going;
 mod heard;
 mod message;
 mod needs;
+mod playbooks;
 mod routes;
 mod run;
 mod settings;
@@ -50,7 +51,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tilee_boards::{Board, Boards};
+use tilee_boards::{Board, Boards, Stored};
 use tilee_channels::Channels;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Account, Answer, Deleting, Everyone, Kit, Own, Routes, RunKind, Time};
@@ -71,6 +72,7 @@ use ending::End;
 use files::Files;
 use going::{Going, Its};
 use message::Message;
+use playbooks::{OnBoard, Switches};
 use run::{Kept, Underway};
 
 pub use agents::NoAgent;
@@ -78,6 +80,7 @@ pub use asked::{Report, Writer};
 pub use coming::{Coming, Through, Took};
 pub use conversation::{Conversation, NoConversation};
 pub use message::Notice;
+pub use playbooks::{Came, FromIdea, Idea, Playbook};
 pub use run::{ErrorKind, Internet, Origin, RoutineRef, Run, RunError, Status};
 pub use told::Settled;
 
@@ -96,6 +99,7 @@ pub struct Chat {
     taken_up: Arc<OnceCell<()>>,
     signing: Arc<SignIns>,
     checks: Arc<Checks>,
+    switches: Arc<Switches>,
 }
 
 /// What the chat asks the areas that build on it.
@@ -103,9 +107,11 @@ pub struct Chat {
 struct Asks {
     routines: OnceLock<Box<AsksRoutines>>,
     settled: OnceLock<Box<AsksSettled>>,
+    ideas: OnceLock<Box<AsksIdeas>>,
 }
 
 type AsksRoutines = dyn Fn(&Account<'_>, &str) -> Answer<Option<Standing>> + Send + Sync;
+type AsksIdeas = dyn Fn(&Everyone<'_>, &str) -> Answer<Idea> + Send + Sync;
 type AsksSettled = dyn Fn(&Everyone<'_>, &str, &SettledSince) -> Answer<Vec<Settled>> + Send + Sync;
 
 /// How a routine stands.
@@ -186,19 +192,27 @@ impl Chat {
             taken_up: Arc::default(),
             signing: Arc::default(),
             checks: Arc::default(),
+            switches: Arc::default(),
         };
         let goes_on = chat.clone();
         kit.on(move |Arrived { account, .. }: &Arrived| {
             let (chat, account) = (goes_on.clone(), Arc::clone(account));
-            goes_on.kit.work.begin(async move { chat.go_on(&account).await });
+            goes_on.kit.work.begin(async move {
+                chat.tells_what_is_off(&account).await;
+                chat.go_on(&account).await;
+            });
         });
+        let settles = chat.clone();
+        kit.on(move |stored: &Stored| settles.hears_of_draft(stored));
+        boards.adds(OnBoard(chat.clone()));
         let loses = chat.clone();
         kit.on(move |Left { account }: &Left| loses.loses_sign_in(account));
-        let (going, signing, checks) = (Arc::clone(&chat.going), Arc::clone(&chat.signing), Arc::clone(&chat.checks));
+        let (going, signing, checks, switches) = (Arc::clone(&chat.going), Arc::clone(&chat.signing), Arc::clone(&chat.checks), Arc::clone(&chat.switches));
         kit.on(move |Deleting { account }: &Deleting| {
             going.forget(account);
             signing.forget(account);
             checks.forget(account);
+            switches.forget(account);
         });
         let needs = chat.clone();
         workspaces.keeps_awake(move |only, _| {
@@ -209,6 +223,11 @@ impl Chat {
         kit.work.every("runs", Duration::from_secs(15), move || {
             let chat = looks.clone();
             async move { chat.give_up_the_silent().await }
+        });
+        let looks = chat.clone();
+        kit.work.every("playbooks", playbooks::LOOKS, move || {
+            let chat = looks.clone();
+            async move { chat.switches_off_what_is_gone().await }
         });
         chat
     }

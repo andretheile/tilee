@@ -266,13 +266,18 @@ impl Hub {
 
     /// Anna's workspace sends her board: what stands on it, and which of its tiles have a playbook.
     pub async fn has_board(&self, pinned: Value, playbooks: &[&str]) {
+        self.has_board_with(pinned, playbooks.iter().map(|&tile| (tile, "Look twice.\n"))).await;
+    }
+
+    /// The same, with what the playbooks say.
+    pub async fn has_board_with(&self, pinned: Value, playbooks: impl IntoIterator<Item = (&str, &str)>) {
         let mut files = json!({ "board.json": json!({ "version": 1, "title": "Annas", "pinned": pinned }).to_string() });
         for (name, title) in [("todo", "To do"), ("notes", "Notes"), ("extra", "Extra")] {
             files[format!("widgets/{name}/widget.json")] = json!({ "version": 1, "title": title }).to_string().into();
             files[format!("widgets/{name}/index.html")] = "<!doctype html><p>".into();
         }
-        for tile in playbooks {
-            files[format!("playbooks/{tile}.md")] = "Look twice.".into();
+        for (tile, text) in playbooks {
+            files[format!("playbooks/{tile}.md")] = text.into();
         }
         self.puts("/api/workspace/snapshot/draft", json!({ "commit": "abc1234", "files": files })).await;
     }

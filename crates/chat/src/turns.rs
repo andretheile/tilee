@@ -93,10 +93,13 @@ impl Chat {
         let board = self.boards.board(account, View::Draft).await?;
         let (chat, of) = (self.clone(), Arc::clone(&board));
         let Some(ahead) = self.kit.look(account, move |own| chat.ahead(own, mode, &of)).await? else { return Ok(false) };
-        let (of, asks, chat) = (Arc::clone(account), Arc::clone(&self.asks), self.clone());
+        let (of, asks, chat) = (Arc::clone(account), self.clone(), self.clone());
         let begins = self.kit.change_if(
             account,
-            move |everyone| Between::of(everyone, &of, ahead, &asks),
+            move |everyone| {
+                let may = mode == Mode::Builder || asks.follows_what_it_may(everyone, &of)?;
+                if may { Between::of(everyone, &of, ahead, &asks.asks) } else { Ok(None) }
+            },
             move |own, between| match between {
                 Some(between) => chat.begin(own, mode, &board, &between),
                 None => Ok(Begun::None),
