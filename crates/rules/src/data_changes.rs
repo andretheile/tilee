@@ -11,7 +11,7 @@
 //! characters.
 
 use indexmap::IndexMap;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::json::{parse, same};
@@ -25,6 +25,8 @@ const NAME_LENGTH: usize = 40;
 const NAME_READ: usize = 1000;
 /// This many lists are told of; a change in a further one is `other`.
 const LISTS: usize = 5;
+/// Under an answer there is room for less of both.
+const SHORT: usize = 3;
 /// Objects inside objects are looked into for lists this deep.
 const DEPTH: usize = 3;
 const NAME_KEYS: [&str; 4] = ["text", "title", "name", "label"];
@@ -43,13 +45,13 @@ enum Id<'a> {
 }
 
 /// Things of one list that had the same done to them: how many, and the names of the first that have one.
-#[derive(Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Told {
     count: usize,
     names: Vec<String>,
 }
 
-#[derive(Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct List {
     /// The list's key in the contents; empty when the contents are the list.
     list: String,
@@ -65,7 +67,7 @@ pub struct List {
     changed: Option<Told>,
 }
 
-#[derive(Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Changes {
     lists: Vec<List>,
     /// Something changed that `lists` does not say.
@@ -97,6 +99,19 @@ pub fn changes(before: &str, after: &str, detail: Detail) -> serde_json::Result<
 }
 
 impl Changes {
+    /// The same with fewer lists and names, for a line under an answer.
+    #[must_use]
+    pub fn in_short(mut self) -> Self {
+        self.other |= self.lists.len() > SHORT;
+        self.lists.truncate(SHORT);
+        for List { added, removed, ticked, unticked, changed, .. } in &mut self.lists {
+            for told in [added, removed, ticked, unticked, changed].into_iter().flatten() {
+                told.names.truncate(SHORT);
+            }
+        }
+        self
+    }
+
     fn look(&mut self, key: &str, was: Option<&Value>, is: Option<&Value>, depth: usize, detail: Detail) {
         if let (Some(was), Some(is)) = (was, is)
             && same(was, is)
@@ -275,6 +290,16 @@ mod tests {
                 "changed": { "count": 2, "names": ["Six eggs", "Green tea"] },
             }], "other": false })
         );
+    }
+
+    #[test]
+    fn in_short_there_are_three_lists_and_three_names() {
+        let things = |names: &[&str]| names.iter().map(|name| json!({ "id": name, "text": name })).collect::<Vec<_>>();
+        let four = things(&["Milk", "Flour", "Eggs", "Rice"]);
+        let short = |after: Value| json!(changes("{}", &after.to_string(), Detail::Brief).unwrap().unwrap().in_short());
+        let added = |list: &str| json!({ "list": list, "added": { "count": 4, "names": ["Milk", "Flour", "Eggs"] } });
+        assert_eq!(short(json!({ "a": four, "b": four, "c": four })), json!({ "lists": [added("a"), added("b"), added("c")], "other": false }));
+        assert_eq!(short(json!({ "a": four, "b": four, "c": four, "d": four })), json!({ "lists": [added("a"), added("b"), added("c")], "other": true }));
     }
 
     #[test]

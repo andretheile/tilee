@@ -5,4 +5,5 @@ mod finish;
 mod fits;
 mod hub;
 mod lines;
+mod routines;
 mod today;

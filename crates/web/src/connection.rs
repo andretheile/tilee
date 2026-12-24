@@ -18,7 +18,7 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpStream, UnixStream};
 use tokio::sync::Notify;
-use tokio::time::{Instant, Sleep, sleep_until, timeout};
+use tokio::time::{Instant, Sleep, sleep, sleep_until, timeout};
 use tokio_util::either::Either;
 use tokio_util::sync::CancellationToken;
 
@@ -26,8 +26,10 @@ use tokio_util::sync::CancellationToken;
 const STUCK: Duration = Duration::from_secs(120);
 /// The most that is kept of a request's headers, and of an answer on its way out.
 const BUFFER: usize = 128 * 1024;
-/// How long the rest of a body is taken that nobody wants.
-const UNWANTED: Duration = Duration::from_secs(30);
+/// How long the rest of a body is taken that nobody wants, and how much of it.
+const UNWANTED: (Duration, usize) = (Duration::from_secs(30), 8 << 20);
+/// How long whoever sends more than that has for reading the answer, before the connection ends.
+const READS: Duration = Duration::from_secs(2);
 
 /// Ends the connection that a request came over, whatever is still on its way. A request has it as an extension.
 #[derive(Clone, Default)]
@@ -117,7 +119,17 @@ impl Drop for Wanted {
     fn drop(&mut self) {
         let Some(mut rest) = self.body.take().filter(|body| !self.waits && !body.is_end_stream()) else { return };
         if let Ok(here) = tokio::runtime::Handle::try_current() {
-            here.spawn(timeout(UNWANTED, async move { while let Some(Ok(_)) = rest.frame().await {} }));
+            let (long, much) = UNWANTED;
+            here.spawn(timeout(long, async move {
+                let mut taken = 0;
+                while let Some(Ok(frame)) = rest.frame().await {
+                    taken += frame.data_ref().map_or(0, Bytes::len);
+                    if taken > much {
+                        // Nothing more is taken, which holds the sender up.
+                        return sleep(READS).await;
+                    }
+                }
+            }));
         }
     }
 }
