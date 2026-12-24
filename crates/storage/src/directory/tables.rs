@@ -42,7 +42,7 @@ impl Tables {
         if self.lacking(&db, file)? == Lacking::Nothing {
             return Ok(());
         }
-        db.pragma_update(None, "journal_mode", "WAL")?;
+        tilee_sqlite::write_ahead(&db)?;
         let further = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
         let lacking = self.lacking(&further, file)?;
         if lacking == Lacking::Everything {

@@ -7,10 +7,16 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+aws-lc-rs.workspace = true
+indexmap = { workspace = true, features = ["serde"] }
+jiff = { version = "1", default-features = false, features = ["serde", "std", "tzdb-bundle-always"] }
 ryu-js = "1"
+serde.workspace = true
 # What a text holds is compared with what JavaScript makes of the same text: in the order it is written,
 # and with every number read to the nearest one there is.
 serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
+thiserror.workspace = true
+url = "2"
 
 [lints]
 workspace = true
