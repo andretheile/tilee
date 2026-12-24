@@ -14,6 +14,7 @@ use std::io;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use tilee_boards::Boards;
 use tilee_kit::settings::{Env, HubKind, Wrong};
 use tilee_kit::{Answer, Clock, Console, Kit, Log, Tuning};
 use tilee_net::Net;
@@ -53,6 +54,7 @@ pub enum NotStarted {
 /// A hub at work.
 pub struct Hub {
     kit: Arc<Kit>,
+    boards: Boards,
     serving: Serving,
     /// What the operator set for its ports.
     ports: Vec<(&'static str, String)>,
@@ -81,13 +83,19 @@ impl Hub {
         };
         workspaces.listen(commands).await?;
         look_who_may(&kit);
-        Ok(Self { kit, serving, ports: of_ports })
+        Ok(Self { kit, boards, serving, ports: of_ports })
     }
 
     /// What all of its areas have.
     #[must_use]
     pub fn kit(&self) -> &Arc<Kit> {
         &self.kit
+    }
+
+    /// The boards of its accounts, for a trial, which makes accounts without the pages that people make them on.
+    #[must_use]
+    pub fn boards(&self) -> &Boards {
+        &self.boards
     }
 
     /// What it is and where it is found, for whoever started it.

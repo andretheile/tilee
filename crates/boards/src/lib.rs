@@ -17,6 +17,7 @@ mod addresses;
 mod board;
 mod commits;
 mod contents;
+mod earlier;
 mod edit;
 mod faults;
 mod files;
@@ -25,6 +26,7 @@ mod memory;
 pub mod origins;
 mod own;
 mod past;
+mod proposed;
 mod read;
 mod routes;
 mod seen;
@@ -48,9 +50,11 @@ use tilee_workspaces::{MovedToHub, Workspaces};
 pub use addresses::Address;
 pub use board::{Board, Playbook, Tile};
 pub use contents::{Attempt, Base, Data, Held, NotChanged, Rest, Writer, WritingRun, Written};
+pub use earlier::Standing;
 pub use edit::{Edit, Take};
 pub use handover::commands;
 pub use own::Changed;
+pub use proposed::{Proposal, Proposed, Proposer, Read, Waiting};
 pub use seen::Seen;
 pub use shown::{Fields, Part, Shown, To};
 pub use space::{Notice, Space};
@@ -186,6 +190,17 @@ impl Boards {
     #[must_use]
     pub fn here(&self, account: &str, view: View) -> Option<Arc<Board>> {
         self.0.shelf.here(account, view)
+    }
+
+    /// The tile of this name that is an account's own, in either view of its board; refused when there is none.
+    pub async fn own(&self, account: &Arc<str>, name: &str) -> Answer<TileId> {
+        let name = routes::tile_name(name)?;
+        for view in [View::Draft, View::Published] {
+            if self.board(account, view).await?.has(&name) {
+                return Ok(TileId { owner: Arc::clone(account), name });
+            }
+        }
+        Err(contents::unknown_tile(&name))
     }
 
     /// What workspaces send, and how much of it may stay.

@@ -43,18 +43,47 @@ impl Boards {
 
     /// Whether an account may put this tile of somebody else on its board.
     pub(crate) async fn is_shared_with(&self, caller: &Caller, tile: &TileRef) -> Answer<bool> {
-        let Some(tile) = Server::at(self.0.kit.settings.origin.as_str()).ok().and_then(|here| addresses::Tile::read(tile, &here)) else { return Ok(false) };
-        if tile.owner.server.is_some() {
-            for part in self.parts() {
-                if part.is_shared(caller, &tile).await? {
-                    return Ok(true);
+        match self.read(tile) {
+            Some(far) if far.owner.server.is_some() => {
+                for part in self.parts() {
+                    if part.is_shared(caller, &far).await? {
+                        return Ok(true);
+                    }
                 }
+                Ok(false)
             }
-            return Ok(false);
+            _ => {
+                let Some(tile) = self.meant(&caller.account, tile).await? else { return Ok(false) };
+                Ok(self.seen(Visitor::User { id: caller.account.to_string() }, &tile).await?.is_some())
+            }
         }
-        let Some(owner) = self.0.kit.look_at_all(move |everyone| Ok(everyone.called(&tile.owner.handle)?)).await? else { return Ok(false) };
-        let visitor = Visitor::User { id: caller.account.to_string() };
-        Ok(self.seen(visitor, &TileId { owner: owner.id.into(), name: tile.name }).await?.is_some())
+    }
+
+    /// The tile that an account names as on its board: `todo`, or `@anna/todo` for one of somebody else's. `None` for an
+    /// account that is not here. Whether the tile is there is not said.
+    pub(crate) async fn meant(&self, account: &Arc<str>, name: &TileRef) -> Answer<Option<TileId>> {
+        if let Ok(name) = TileName::try_from(&**name) {
+            return Ok(Some(TileId { owner: Arc::clone(account), name }));
+        }
+        let Some(tile) = self.read(name).filter(|tile| tile.owner.server.is_none()) else { return Ok(None) };
+        let owner = self.0.kit.look_at_all(move |everyone| Ok(everyone.called(&tile.owner.handle)?)).await?;
+        Ok(owner.map(|owner| TileId { owner: owner.id.into(), name: tile.name }))
+    }
+
+    /// The same, when the account may change what the tile holds now.
+    pub(crate) async fn changeable(&self, account: &Arc<str>, name: &TileRef) -> Answer<Option<TileId>> {
+        let Some(tile) = self.meant(account, name).await? else { return Ok(None) };
+        let may = if tile.owner == *account {
+            self.board(account, View::Draft).await?.has(&tile.name) || self.board(account, View::Published).await?.has(&tile.name)
+        } else {
+            self.seen(Visitor::User { id: account.to_string() }, &tile).await?.is_some_and(|seen| seen.access == Access::Edit)
+        };
+        Ok(may.then_some(tile))
+    }
+
+    /// An address as it is read here: a server is named in it only when it is another one.
+    fn read(&self, tile: &TileRef) -> Option<addresses::Tile> {
+        addresses::Tile::read(tile, &Server::at(self.0.kit.settings.origin.as_str()).ok()?)
     }
 }
 
