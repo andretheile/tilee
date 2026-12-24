@@ -100,7 +100,7 @@ flowchart TB
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, questions, what others share with somebody, and what they changed since somebody looked |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, and the check of a tile before others get it |
-| **chat** | Agents, conversations, runs, their sign-ins and models, playbooks |
+| **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, chats about a tile, what a run is told, which agent answers and for how long it may, signing in to one, models and internet, and the hub's own commands in the chat |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** refreshing tiles, secrets and connectors, the queries of tiles, and jobs |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
 | **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine. **There so far:** whether one is there, what is asked of its runner and what comes back, and making one on the server's machines |
@@ -172,6 +172,22 @@ The commands `sleep`, `wake` and `busy` need what only the running hub knows. Th
 | `TileChat`, `tile_chat_removed`, `address_of_topic`: a chat about a tile, and its topic in Telegram | When a topic is made, renamed or made anew, and what becomes of it when an archive replaces the chats (`archive`) |
 | `Remark`: news that there is something to read on the board, such as why a message did not arrive | |
 | The routes of Settings, Notifications, and of the bell | Whose browser a device was before, how a code pairs a chat, and what strangers are told |
+
+### Chat
+
+**Begun.** `crates/chat` has an account's agents do what a person writes or a routine wants, and keeps what comes of it. An account has one run of the assistant and one of the builder at a time; what comes meanwhile waits. Everything that a run is stands in the account's own database, so a hub that starts anew goes on with the runs that went. A sign-in is the one thing known in memory alone: it lives for minutes, and the code that a person hands back is encrypted for their workspace and kept nowhere.
+
+An agent remembers its conversation, and nothing that happened beside it. So a run is told with its prompt what routines wrote there since its agent last answered, what other people decided meanwhile, and, once in an agent session, which tile the conversation is about; a routine is told what was said to its last report. All of that is looked up when the run goes, not when it is asked for.
+
+| Offers | Hides |
+|---|---|
+| `start`: has the assistant do a routine, or says why no agent can now | Whose turn it is, which agent and with which model and how much internet, in which chat it answers, a run's token, a workspace that is away |
+| `takes`: what a person says to their assistant from elsewhere than their page, such as through an app | That it is taken once, that a workspace sleeps, what is a command of the hub's own |
+| `underway`, `at_work`, `stop`, `withdraw`: what waits and goes, and its end | That a workspace may not answer, and that a run of which nothing is heard is given up |
+| `stands`, `report`, `writers`, `is_for_the_board`: what is known of a run by its id | How runs, messages and answers are kept |
+| `notice`, `notice_of`: a line of the hub's own in a conversation | |
+| `asks_routines`, `asks_settled`: where a later area says how a routine stands, and what came of questions to others | What an agent was told already, how much of it there is room for, and that nobody hears what another tile's routine wrote |
+| `Ended`: news that a run is over, with its answer or why there is none | What its agent said on the way, and what is told a person of a run that was not started as they chose |
 
 ### Kit
 

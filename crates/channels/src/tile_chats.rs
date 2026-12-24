@@ -38,6 +38,12 @@ impl TileChat {
         let title = if title.is_empty() { tile.to_string() } else { title };
         Self { tile, id: format!("tc_{}", secrets::random::<9>()), title, created_at: now, thread_id: None, topic_from: Some(now), introduced_session: None }
     }
+
+    /// Whether what is said in it arrives in a place of its own on the phone.
+    #[must_use]
+    pub fn has_topic(&self) -> bool {
+        self.thread_id.is_some()
+    }
 }
 
 impl Record for TileChat {

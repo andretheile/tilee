@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 use tilee_kit::Time;
 use tilee_kit::secrets::random;
-use tilee_rules::said::{Said, Sentence};
+use tilee_rules::names::TileName;
+use tilee_rules::said::{HUB, Part, Said, Sentence};
 
 use crate::conversation::Conversation;
 use crate::run::{RoutineRef, Run};
@@ -12,7 +13,7 @@ use crate::run::{RoutineRef, Run};
 pub(crate) struct Message {
     pub id: String,
     pub conversation: Conversation,
-    role: Role,
+    pub role: Role,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     notice: Option<Notice>,
     pub text: String,
@@ -23,14 +24,66 @@ pub(crate) struct Message {
     /// The run it started, or that it is about.
     pub run: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    routine: Option<RoutineRef>,
+    pub routine: Option<RoutineRef>,
+    /// What a person's message came by, when it was not typed on the board.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<String>,
+    /// The name of the app that a person's message came through.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    /// The files that a person sent with it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<Attachment>,
+    /// The model that answered, where the agent says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
+    #[serde(flatten)]
+    pub under: Under,
+}
+
+/// A file that goes with a message. What it holds is with the hub until the workspace has it.
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct Attachment {
+    pub id: String,
+    pub name: String,
+    pub size: u64,
+    /// As the browser named it.
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// A small picture of it, which the page made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Role {
+pub(crate) enum Role {
     User,
+    Agent,
     Notice,
+}
+
+/// What stands under an agent's answer besides its text.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Under {
+    /// What the assistant proposes for the builder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suggestion: Option<Suggestion>,
+    /// The tiles whose copy for others the builder made or changed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prepared: Vec<TileName>,
+    /// The tiles whose instructions for the assistant the builder changed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub playbooks: Vec<TileName>,
+    /// What the person would likely say next, each a message as it stands.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub next: Vec<String>,
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Suggestion {
+    pub request: String,
 }
 
 /// What a notice of the hub's in a conversation is about.
@@ -39,25 +92,74 @@ enum Role {
 pub enum Notice {
     /// A new conversation begins here.
     Conversation,
+    /// What came of a command that the hub answers itself.
+    Command,
     /// The run ended before its answer, because somebody wanted it so.
     Cancelled,
+    Failed,
+    /// It did not begin, as its agent may not now.
+    Unavailable,
+    /// Its agent is signed out.
+    Auth,
+    /// The agent is signed in again.
+    SignedIn,
+    /// Another agent answers now, as the one before was signed out.
+    Agent,
+    /// It had another level of internet than was chosen.
+    Internet,
+    /// Its agent did not take the model or the thinking level that was chosen.
+    Model,
+    /// The assistant changed what it may not, which was put back.
+    Reverted,
+    /// It proposes a routine, or a change of one.
+    Routine,
     Welcome,
     Workspace,
 }
 
 impl Message {
-    pub fn by_person(conversation: Conversation, text: String, run: String, now: Time) -> Self {
-        Self { id: new_id(), conversation, role: Role::User, notice: None, text, text_said: None, at: now, run: Some(run), routine: None }
+    /// `run` answers it, or the hub itself does.
+    pub fn by_person(conversation: Conversation, text: String, run: Option<String>, now: Time) -> Self {
+        Self { run, ..Self::of(Role::User, conversation, Sentence::plain(text), now) }
     }
 
     pub fn notice(conversation: Conversation, about: Notice, sentence: Sentence, now: Time) -> Self {
-        Self { id: new_id(), conversation, role: Role::Notice, notice: Some(about), text: sentence.text, text_said: sentence.said, at: now, run: None, routine: None }
+        Self { notice: Some(about), ..Self::of(Role::Notice, conversation, sentence, now) }
     }
 
     /// The same, about a run, in its conversation.
     pub fn about(run: &Run, about: Notice, sentence: Sentence, now: Time) -> Self {
         Self { run: Some(run.id.clone()), routine: run.routine.clone(), ..Self::notice(run.conversation.clone(), about, sentence, now) }
     }
+
+    /// What the run's agent answers, or the hub in its place.
+    pub fn answer(run: &Run, words: Sentence, under: Under, model: Option<String>, now: Time) -> Self {
+        Self { run: Some(run.id.clone()), routine: run.routine.clone(), under, model, ..Self::of(Role::Agent, run.conversation.clone(), words, now) }
+    }
+
+    fn of(role: Role, conversation: Conversation, words: Sentence, now: Time) -> Self {
+        Self {
+            id: new_id(),
+            conversation,
+            role,
+            notice: None,
+            text: words.text,
+            text_said: words.said,
+            at: now,
+            run: None,
+            routine: None,
+            channel: None,
+            app: None,
+            attachments: Vec::new(),
+            model: None,
+            under: Under::default(),
+        }
+    }
+}
+
+/// Of several sentences that are alike, the one whose code ends in `which`.
+pub(crate) fn one_of<const N: usize>(code: &str, which: &str, values: [(&str, Part); N]) -> Sentence {
+    HUB.code(&format!("{code}.{which}")).expect("there is one for each").say(values)
 }
 
 fn new_id() -> String {

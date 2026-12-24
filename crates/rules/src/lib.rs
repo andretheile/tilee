@@ -37,6 +37,7 @@ pub mod provisioning;
 pub mod run_paths;
 pub mod said;
 pub mod secrets;
+mod sign_in;
 pub mod site;
 pub mod snapshot;
 pub mod taken;
