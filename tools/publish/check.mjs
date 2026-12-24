@@ -10,9 +10,8 @@
 //
 // Exit code 0: the hub takes it; 1: it refuses it, for the reasons printed; 2: the command was wrong.
 //
-// It is the hub's own check written again (crates/check/src/published.rs with the library's scan of
-// crates/check/src/copy.rs, and crates/rules/src/site.rs), and hub/test/publish-check.test.ts holds the
-// two to the same answers on a set of good and bad folders. A reason is the hub's name for it.
+// It is the hub's own check written again (crates/check/src/published.rs), and the cases of
+// docs/test-vectors/publish.json hold the two to the same answers. A reason is the hub's name for it.
 
 import fs from 'node:fs';
 import path from 'node:path';

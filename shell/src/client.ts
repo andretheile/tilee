@@ -4014,6 +4014,11 @@ export class BoardClient implements DataSource {
     }, Math.max(0, one.at + NOW_LINES_GAP_MS - Date.now()));
   }
 
+  /** A tile's lines show in this page's Today, which a wall does not have, or go to the person's phone. */
+  heardUnseen(key: string): boolean {
+    return !wall || this.#state.board?.phone?.on.includes(key) === true;
+  }
+
   /** A tile's lines in Today also to the person's phone (Telegram), or not; the board shows the switch at once. */
   async setPhone(widget: string, on: boolean): Promise<void> {
     const board = this.#state.board;

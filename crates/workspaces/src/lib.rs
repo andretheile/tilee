@@ -282,10 +282,23 @@ impl Workspaces {
         }
     }
 
+    /// Whether the account's workspace is stopped, or on its way to that or back. What is for it may wait: it can be woken.
+    #[must_use]
+    pub fn sleeps(&self, account: &str) -> bool {
+        self.machines.as_ref().is_some_and(|machines| machines.sleep.is_asleep(account))
+    }
+
     /// Whether the account's workspace is on its way: it wakes, or falls asleep first.
     #[must_use]
     pub fn is_waking(&self, account: &str) -> bool {
         self.machines.as_ref().is_some_and(|machines| machines.sleep.is_waking(account))
+    }
+
+    /// Whether what waits for the account's workspace is done there without anybody seeing to it: it is there, or sleeps and
+    /// is woken for what waits ([`When::Waits`]).
+    #[must_use]
+    pub fn takes_what_waits(&self, account: &str) -> bool {
+        self.is_there(account) || self.machines.as_ref().is_some_and(|machines| machines.sleep.can_wake(account))
     }
 
     /// Whether the account's workspace sleeps at times. What it finds out for a tile is then worth keeping for when it does.

@@ -168,6 +168,22 @@ async fn whoever_is_refused_hears_it_also_while_they_still_send() {
         assert_eq!(page.asks(&format!("PUT {path} HTTP/1.1\r\nHost: hub:4400\r\nContent-Length: {}\r\n\r\n{body}", body.len())).await.0, status);
         assert_eq!(page.asks("PUT /api/small HTTP/1.1\r\nHost: hub:4400\r\nContent-Length: 3\r\n\r\nabc").await, is("200 OK", "3 bytes"));
     }
+    // Whoever sends on without an end is held up. They can read the answer, and then the connection ends.
+    let mut endless = Connection::to(hub.page).await;
+    endless.sends("PUT /api/refuses HTTP/1.1\r\nHost: hub:4400\r\nContent-Length: 1000000000\r\n\r\n").await;
+    let mut taken = 0;
+    let mut sends = async |endless: &mut Connection, long| {
+        let sends = async {
+            while endless.0.write_all(body.as_bytes()).await.is_ok() {
+                taken += 1;
+            }
+        };
+        timeout(long, sends).await.is_ok()
+    };
+    assert!(!sends(&mut endless, Duration::from_millis(300)).await);
+    assert_eq!(endless.answer().await.0, "200 OK");
+    assert!(sends(&mut endless, Duration::from_secs(10)).await, "it goes on after the answer");
+    assert!(taken < 100, "it took all of it");
     // Nobody is told to go on whose body is not wanted.
     page.sends("PUT /api/refuses HTTP/1.1\r\nHost: hub:4400\r\nContent-Length: 3\r\nExpect: 100-continue\r\n\r\n").await;
     assert_eq!(page.answer().await.0, "200 OK");

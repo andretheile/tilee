@@ -71,7 +71,7 @@ $$;
 
 -- The functions that run a query given to them as text, or read a table given
 -- to them by name (ts_stat, ts_rewrite, query_to_xml and its kin), are refused by the hub's shape
--- check of a widget's query (crates/rules/src/manifest/sql.rs, QUERY_RUNNING_FUNCTIONS: the pattern below is
+-- check of a widget's query (crates/rules/src/manifest/sql.rs, RUNS: the pattern below is
 -- the same, and a test keeps it so). So that a query the check reads otherwise than PostgreSQL still
 -- runs none of them, the role that runs widgets' queries for viewers cannot execute them: EXECUTE
 -- goes from PUBLIC (which every role has, board_ro too) and from board_ro, and back to board_rw,
@@ -101,7 +101,7 @@ BEGIN
 END
 $$;
 
--- The same for the check's other list (SIDE_EFFECT_FUNCTION, the same pattern below): the built-in
+-- The same for the check's other list (ACTS, the same pattern below): the built-in
 -- functions, and those of an extension db made (dblink's), that act on the server, its files,
 -- replication or other sessions are not board_ro's either, those that PostgreSQL leaves to everyone (the replication slots' and logical messages'
 -- among them) as well. board_ro keeps only what acts on its own session, which its read-only

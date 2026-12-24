@@ -145,12 +145,16 @@ async fn is_put_back_only_over_what_the_person_looks_at_and_while_it_is_kept() {
     let id = &hub.earlier().await["earlier"][1]["id"];
     let late = hub.restores(id, &json!({ "base": old })).await;
     assert_eq!((code(&late), &late.1["data"], &late.1["updatedAt"]), ((409, "changed"), &json!(3), &json!(now)));
-    for body in [json!({}), json!({ "base": "" }), json!({ "base": now, "other": 1 })] {
+    // Somebody who sees nothing in the tile does not see what is there.
+    assert_eq!(code(&hub.restores(id, &json!({ "base": "" })).await), (409, "changed"));
+    for body in [json!({}), json!({ "base": now, "other": 1 })] {
         assert_eq!(code(&hub.restores(id, &body).await), (400, "invalid_body"), "{body}");
     }
     let base = json!({ "base": now });
     for none in ["0", "-1", "1e3", "x", "99999999999999999999"] {
-        assert_eq!(code(&hub.asks("anna", "POST", &format!("{EARLIER}/{none}/restore"), base.to_string()).await), (404, "not_kept"), "{none}");
+        for base in [&base, &json!({ "base": "" })] {
+            assert_eq!(code(&hub.asks("anna", "POST", &format!("{EARLIER}/{none}/restore"), base.to_string()).await), (404, "not_kept"), "{none}");
+        }
     }
     assert_eq!(code(&hub.asks("anna", "GET", "/api/widgets/ghost/contents", "").await), (404, "unknown_widget"));
     assert_eq!(code(&hub.asks("anna", "GET", "/api/widgets/No!/contents", "").await), (400, "invalid_widget_name"));
@@ -274,7 +278,11 @@ async fn the_owner_undoes_what_the_assistant_of_an_editor_did() {
 #[tokio::test]
 async fn an_answer_can_say_how_its_change_stands() {
     let hub = with_todo().await;
-    let stands = async |account: &str, name: &str, run: &str| hub.boards.standing(&account.into(), &name.try_into().unwrap(), run).await.unwrap();
+    let stand = async |account: &str, name: &str, runs: &[&str]| {
+        let runs = runs.iter().map(|run| (*run).to_owned()).collect();
+        hub.boards.standing(&account.into(), &name.try_into().unwrap(), runs).await.unwrap()
+    };
+    let stands = async |account: &str, name: &str, run: &str| stand(account, name, &[run]).await[0];
     hub.puts("anna", &json!(0)).await;
     hub.puts("br_chat", &json!(1)).await;
     assert_eq!(stands("anna", "todo", "r1").await, Standing::Stands);
@@ -283,10 +291,9 @@ async fn an_answer_can_say_how_its_change_stands() {
     hub.puts("anna", &json!(2)).await;
     assert_eq!(stands("anna", "todo", "r1").await, Standing::Stands);
     hub.puts_in_annas(&run("br_bens"), &json!(3)).await;
-    assert_eq!(stands("ben", "@anna/todo", "r5").await, Standing::Stands);
-    assert_eq!(stands("ben", "@anna/todo", "r1").await, Standing::Gone);
+    assert_eq!(stand("ben", "@anna/todo", &["r5", "r1"]).await, [Standing::Stands, Standing::Gone]);
     hub.shares(Some("view")).await;
-    assert_eq!(stands("ben", "@anna/todo", "r5").await, Standing::Gone);
+    assert_eq!(stand("ben", "@anna/todo", &["r5", "r1"]).await, [Standing::Gone, Standing::Gone]);
     hub.shares(Some("edit")).await;
     assert_eq!(stands("ben", "@anna/todo", "r5").await, Standing::Stands);
     hub.asks("anna", "DELETE", EARLIER, "").await;

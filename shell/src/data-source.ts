@@ -83,6 +83,11 @@ export interface DataSource {
    * the lines of the tiles on the person's board alone, their own and those shared with them.
    */
   setNowLines?(key: string, lines: readonly NowLineInput[]): void;
+  /**
+   * Whether anybody hears what the tile says for Now while nobody looks at it here: then its page takes
+   * turns out of view (frames-in-view.ts). Asked anew before each turn; only the board client has it.
+   */
+  heardUnseen?(key: string): boolean;
   /** A write of a frame that is gone by now was refused: the person is told outside the tile. */
   changeLost?(key: string, error: unknown): void;
 }
