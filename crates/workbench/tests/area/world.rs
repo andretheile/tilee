@@ -11,6 +11,7 @@ use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tilee_boards::Boards;
+use tilee_channels::Channels;
 use tilee_kit::settings::Env;
 use tilee_kit::{Answer, By, Caller, Clock, Confirmed, Kit, Log, Refusal, Run, RunKind, Token, Tuning, secrets};
 use tilee_mail::Post;
@@ -83,11 +84,13 @@ impl World {
             Some(_) => Err(Refusal::unknown("bad_credentials", "the password is wrong")),
             None => Err(Refusal::invalid("password_required", "enter your current password to continue")),
         });
-        let post = Post::open(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
+        let net = Net::new(Parts::default()).unwrap();
+        let post = Post::open(&kit, &env, &net).unwrap();
+        let channels = Channels::open(&kit, &env, &net, &post).unwrap();
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
-        let workbench = Workbench::new(&kit, &workspaces, &boards);
-        let router = workspaces.routes().and(boards.routes()).and(workbench.routes()).takes("br_", agents).serve(&kit);
+        let workbench = Workbench::new(&kit, &channels, &workspaces, &boards);
+        let router = channels.routes().and(workspaces.routes()).and(boards.routes()).and(workbench.routes()).takes("br_", agents).serve(&kit);
         let world = Self { kit, workbench, boards, router, data };
         let [anna, ben, club, annas, bens, clubs] = ["anna", "ben", "club", "bw_anna", "bw_ben", "bw_club"].map(secrets::hash);
         world

@@ -7,7 +7,8 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
+use tilee_channels::Notice;
 use tilee_kit::{Account, Answer, Own, Refusal, Time, secrets};
 use tilee_rules::Language;
 use tilee_rules::projects::Name;
@@ -278,6 +279,16 @@ pub(super) fn put_away(own: &Own<'_>, project: &str, id: &str) -> Answer<()> {
     Ok(own.put(&kept)?)
 }
 
+/// The values that wait for a yes, as entries of the list behind the bell, each with when it was proposed.
+pub(super) fn proposals(own: &Account<'_>, project: &Project) -> Answer<Vec<(Time, Notice)>> {
+    let notice = |ShownProposal { proposal: Proposal { id, by, at, .. }, project, project_title, setting, .. }: ShownProposal| {
+        let of_project =
+            json!({ "kind": "setting-proposal", "proposal": id, "project": project, "projectTitle": project_title, "setting": setting.name, "label": setting.label, "by": by });
+        (at, Notice::waiting(format!("setting-proposal:{id}"), &of_project).at(at))
+    };
+    Ok(Shown::of(own, project, Theirs::unasked())?.proposals.into_iter().map(notice).collect())
+}
+
 /// The settings that a proposal waits in, and the one it is for.
 fn proposal(own: &Account<'_>, project: &str, id: &str) -> Answer<(Kept, String)> {
     let kept: Kept = own.get(project)?.ok_or_else(gone)?;
@@ -357,6 +368,13 @@ fn package(Packages { packages, .. }: &Packages) -> String {
 pub(super) struct Theirs {
     pub time_zone: String,
     pub language: Language,
+}
+
+impl Theirs {
+    /// For whoever asks nothing that depends on the account: what it gives a project is never missing.
+    pub fn unasked() -> Self {
+        Self { time_zone: String::new(), language: Language::default() }
+    }
 }
 
 /// A project's settings as the page shows them.

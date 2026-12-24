@@ -12,6 +12,7 @@ mod jobs;
 mod kept;
 mod mailbox;
 mod notes;
+mod notices;
 mod projects;
 mod queries;
 mod refresh;
@@ -26,6 +27,7 @@ mod usage;
 use std::sync::Arc;
 
 use tilee_boards::Boards;
+use tilee_channels::Channels;
 use tilee_kit::limits::Wait;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::secrets::random_id;
@@ -71,13 +73,14 @@ pub struct Workbench {
 
 impl Workbench {
     #[must_use]
-    pub fn new(kit: &Arc<Kit>, workspaces: &Workspaces, boards: &Boards) -> Self {
+    pub fn new(kit: &Arc<Kit>, channels: &Channels, workspaces: &Workspaces, boards: &Boards) -> Self {
         let connectors = Connectors::new(kit, boards);
         let refreshes = Refreshes::new(kit, workspaces, boards, &connectors);
         let is_local = kit.settings.is_local();
         if !is_local {
             boards.judges(connectors::may);
             boards.adds(refresh::OnBoard(Arc::downgrade(&refreshes)));
+            notices::begin(kit, channels, boards, &connectors, &refreshes);
         }
         let secrets = Secrets::new(kit, workspaces, boards);
         let queries = Queries::new(kit, workspaces, boards, &secrets);

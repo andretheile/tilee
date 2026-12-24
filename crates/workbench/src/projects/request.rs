@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tilee_channels::Notice;
 use tilee_kit::{Account, Answer, Own, Refusal, Time, secrets};
 use tilee_rules::hash::Sha256;
 use tilee_rules::projects::{self, Changes, Hosts, Locked, Name, Repository};
@@ -41,9 +42,9 @@ pub(super) struct Card {
     pub name: Name,
     pub hosts: Hosts,
     pub purpose: String,
-    status: Status,
+    pub status: Status,
     message: Option<String>,
-    requested_at: Time,
+    pub requested_at: Time,
     /// It took the place of one that waited, so that its person reads it again instead of answering what they read before.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     replaced: bool,
@@ -164,6 +165,15 @@ impl Request {
     pub fn carried_out(own: &Account<'_>, id: &str) -> Answer<Self> {
         let request = own.get::<Self>(id)?.filter(|request| request.card.status == Status::Applying);
         request.ok_or_else(|| Refusal::missing("not_found", "There is no such request being carried out."))
+    }
+
+    /// As an entry of the list behind the bell.
+    pub fn notice(&self) -> Notice {
+        let Card { id, kind, name, requested_at, .. } = &self.card;
+        // A person knows a package by its own name, and not by the one that the workspace gave the project.
+        let title = if let Of::Packages(packages) = &self.of { &*packages.packages.main().name } else { &**name };
+        let facts = json!({ "kind": "project-request", "request": id, "name": name, "title": title, "change": kind });
+        Notice::waiting(format!("project-request:{id}"), &facts).at(*requested_at)
     }
 
     fn is_open(&self) -> bool {
