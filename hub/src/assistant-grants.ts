@@ -38,9 +38,9 @@ export interface TableRecord {
   held: { held: boolean; reason: string | null; detail: string | null } | null;
 }
 
-export const TABLE: Kind<TableRecord> = { name: 'assistant-table', id: (table) => table.table };
+const TABLE: Kind<TableRecord> = { name: 'assistant-table', id: (table) => table.table };
 /** The list's version, and the last one the workspace confirmed; no record before anything was allowed. */
-export const TABLES_LIST: Kind<{ version: number; confirmed: number; confirmedAt: string | null }> = { name: 'assistant-tables', id: () => '' };
+const TABLES_LIST: Kind<{ version: number; confirmed: number; confirmedAt: string | null }> = { name: 'assistant-tables', id: () => '' };
 
 /** One table as the runner reports it after applying the list. */
 export interface HeldReport {

@@ -16,7 +16,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { AccountGone, accountStands, assertAccountStands } from './account-stands.ts';
-import { transaction } from './accounts.ts';
 import { isAccountId } from './account-ids.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import type { Sealer } from './secrets.ts';
@@ -34,6 +33,7 @@ import {
   type GivenFileRef,
   type GivenFilesResponse,
 } from './shared/types.ts';
+import { transaction } from './sqlite-db.ts';
 
 /** Sealer purpose for `/f/<sealed>` addresses on WIDGET_ORIGIN. */
 export const GIVEN_FILE_PURPOSE = 'given';

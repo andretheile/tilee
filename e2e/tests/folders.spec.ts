@@ -1,7 +1,7 @@
 // Folders on the board against the server-mode hub: the cover of both kinds, the folder's page at its
 // own address with each tile in its sheet, Back, Escape and reload through both, the old address of a
-// tile in a folder, a phone, a shared tile in a folder, the folder's chat, and a board of the shape
-// from before folders under Problems. Then the commands of a tile's menu and of the folder's own,
+// tile in a folder, a phone, a shared tile in a folder, the folder's chat, and a tile with the fields
+// of a folder under Problems. Then the commands of a tile's menu and of the folder's own,
 // by mouse and by keyboard (a new folder, into one, out of one, the cover tile, rename, dissolve),
 // what bin/board check reads of a folder the page made, the problem mark on a cover, and a tile's name
 // with its folder's in the notices and in Today. And a folder's Share: the owner's own tiles shared in
@@ -247,8 +247,8 @@ test("a tile in a folder has the folder's chat: asked for from the tile, it is t
   await expect(add.locator('option')).toHaveText(['+ Tile chat…', 'Misc']);
 });
 
-test('a board of the shape from before folders: the tile shows alone, and the problem stands under Problems', async ({ world }) => {
-  const { page, runner } = await world.user('oldshape', {
+test('a tile with the fields of a folder: it shows alone, and the problem stands under Problems', async ({ world }) => {
+  const { page, runner } = await world.user('mixedup', {
     files: () => {
       const files = boardFiles(1);
       const board = JSON.parse(files['board.json']!) as { pinned: object[] };
@@ -263,7 +263,7 @@ test('a board of the shape from before folders: the tile shows alone, and the pr
   await expect(page.locator('.cell[data-folder]')).toHaveCount(0);
   await expect(page.getByTestId('notices-button')).toHaveAttribute('data-dot', 'problem', { timeout: 10_000 });
   const panel = await openNotices(page);
-  const problem = noticeOf(panel, 'problem').filter({ hasText: 'the shape from before folders' });
+  const problem = noticeOf(panel, 'problem').filter({ hasText: 'pinned[0].subTiles is not a known field' });
   await expect(problem).toHaveCount(1);
   await expect(problem).toContainText('board.json');
 });

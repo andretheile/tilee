@@ -1,8 +1,5 @@
 // Folders: a named set of tiles that is one cover on the board. The check of board.json and its
-// sentences, the arrangement through PUT /api/layout (to a runner that knows folders, refused to one
-// that does not, and refused while the hub holds a board of the shape from before folders), the
-// one-time rewrite of that shape (rules/board-rules.ts) and where the hub runs it, the public page's
-// order, a folder's chat, and the shared rules on a board that lives on the hub.
+// sentences, the arrangement through PUT /api/layout, the public page's order, a folder's chat, and the shared rules on a board that lives on the hub.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { addToFolder, dissolved, folderKeyFor, moveIntoFolder, newFolderWith, putBackAt, renamed, takeOutOfFolder, withCover, withFolderTiles, withNames, withoutTile } from '../../shell/src/folders.ts';

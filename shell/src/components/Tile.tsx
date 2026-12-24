@@ -131,7 +131,7 @@ export function LineWords({ line }: { line: string | undefined }) {
  * says), whether the control is greyed (the workspace is offline: the choice is kept with the board),
  * and the press on it.
  */
-export interface TileCollapse {
+interface TileCollapse {
   collapsed: boolean;
   disabled: boolean;
   onToggle: () => void;
@@ -186,7 +186,7 @@ function TileMore({ title, onOpen }: { title: string; onOpen: () => void }) {
 }
 
 /** An opened tile's size: as large as the window or not, and the change of it. */
-export interface SheetFull {
+interface SheetFull {
   on: boolean;
   toggle: () => void;
 }
@@ -195,7 +195,7 @@ export interface SheetFull {
  * A folder whose cover is one of its tiles: its name, how it opens, the line that names its tiles,
  * and its one mark when another of its tiles has something wrong.
  */
-export interface FolderCoverOf {
+interface FolderCoverOf {
   name: string;
   open: () => void;
   foot: React.ReactNode;
@@ -232,7 +232,7 @@ type WidgetInfo = NonNullable<BoardResponse['widgets'][string]>;
  * run that failed (not while another runs). The script's own words are not on the tile: the notices
  * and the tile's menu have them.
  */
-export type RefreshStrip =
+type RefreshStrip =
   | { kind: 'secrets'; names: readonly string[] }
   | { kind: 'retrying' }
   | { kind: 'not-run'; trigger: TriggerState }
@@ -257,7 +257,7 @@ function refreshStrip(info: WidgetInfo, trigger: TriggerState | undefined, reach
  * its script runs, that it needs a workspace, a job of it that runs, a routine's error. OwnTile draws
  * them from this, and stripShown says from it whether any shows.
  */
-export interface TileStrips {
+interface TileStrips {
   refresh: RefreshStrip | null;
   runLine: string | null;
   needsWorkspace: boolean;
@@ -276,7 +276,7 @@ function runsNow(info: WidgetInfo, board: BoardResponse): boolean {
   return info.runsAt ? info.runsAt.online === true : canReach(board.workspace);
 }
 
-export function tileStrips({ info, board, onHub, runsAt, jobRunning, routineError, trigger }: {
+function tileStrips({ info, board, onHub, runsAt, jobRunning, routineError, trigger }: {
   info: WidgetInfo;
   board: BoardResponse;
   onHub: boolean;
@@ -302,7 +302,7 @@ export function tileStrips({ info, board, onHub, runsAt, jobRunning, routineErro
 }
 
 /** Whether a strip shows under the bar: then the tile has something to tell, and never collapses by itself. */
-export function stripShown(strips: TileStrips): boolean {
+function stripShown(strips: TileStrips): boolean {
   return strips.refresh !== null || strips.runLine !== null || strips.needsWorkspace || strips.job || strips.routineError !== null;
 }
 

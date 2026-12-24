@@ -34,13 +34,14 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { handleOf, idOf } from './account-ids.ts';
-import { transaction, type AccountStore, type WorkspaceMove } from './accounts.ts';
+import type { AccountStore, WorkspaceMove } from './accounts.ts';
 import { Machines, type ProvisionerInventory } from './machines.ts';
 import { workspaceFailedNotice, workspaceReadyNotice, type Notice } from './mail.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import { say, wire } from './said.ts';
 import type { WorkspaceSetup } from './shared/types.ts';
+import { transaction } from './sqlite-db.ts';
 
 /**
  * After this long the first visit's strip says "This is taking longer than usual … we'll e-mail you

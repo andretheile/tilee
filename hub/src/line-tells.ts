@@ -114,7 +114,7 @@ interface PhoneTile {
 /** When a tile with nothing ahead is due: after all the others, so that all of them can be asked for. */
 const NOT_AHEAD = '9999-12-31T23:59:59.999Z';
 
-export const PHONE_TILE: Kind<PhoneTile> = { name: 'phone-tile', id: (tile) => tile.widget, due: (tile) => tile.nextAt ?? NOT_AHEAD };
+const PHONE_TILE: Kind<PhoneTile> = { name: 'phone-tile', id: (tile) => tile.widget, due: (tile) => tile.nextAt ?? NOT_AHEAD };
 
 /** When a line opens for the phone: its `from`, or for a rule's line when it has something new to tell. */
 const opens = (line: NowLine): string | undefined => line.from ?? line.news;

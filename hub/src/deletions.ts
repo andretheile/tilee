@@ -27,7 +27,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { secureDelete, transaction, type AccountStore, type DeletionRecord, type UserRecord } from './accounts.ts';
+import type { AccountStore, DeletionRecord, UserRecord } from './accounts.ts';
 import { parseAddress } from './addresses.ts';
 import { isAccountId } from './account-ids.ts';
 import type { HubContext, ServerParts } from './context.ts';
@@ -41,6 +41,7 @@ import { removeSiteHostsOf } from './site-hosts.ts';
 import { applyTakedowns, forgetTakedowns, TAKEDOWNS_FILE, TAKEDOWNS_REMEDY } from './takedowns.ts';
 import { releaseWorkspace } from './workspace-hold.ts';
 import { writeFileAtomic } from './files.ts';
+import { secureDelete, transaction } from './sqlite-db.ts';
 
 export const DELETION_STEPS = ['marked', 'logout', 'tokens', 'remove', 'database', 'disk', 'memory', 'workspace', 'mailed'] as const;
 export type DeletionStep = (typeof DELETION_STEPS)[number];

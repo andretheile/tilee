@@ -30,7 +30,7 @@ import { resolveChecked, type AddressPolicy, type Lookup } from './net-guard.ts'
 export const VAPID_KEY_FILE = 'vapid-key.pem';
 
 /** A push service need not take more than 4096 octets (RFC 8291, section 4): 86 of header, 16 of tag, 1 of padding. */
-export const PUSH_BODY_MAX = 4096;
+const PUSH_BODY_MAX = 4096;
 export const PUSH_PLAINTEXT_MAX = PUSH_BODY_MAX - 86 - 16 - 1;
 
 /** The longest address of a device the hub keeps. */
@@ -48,7 +48,7 @@ export const ENDPOINT_MAX = 2048;
  * - Microsoft (Edge on Windows): the cloud services' name "*.notify.windows.com" (WNS,
  *   https://learn.microsoft.com/en-us/windows/apps/develop/notifications/push-notifications/firewall-allowlist-config).
  */
-export const PUSH_SERVICES: readonly { name: string; host: RegExp }[] = [
+const PUSH_SERVICES: readonly { name: string; host: RegExp }[] = [
   { name: 'Apple', host: /^(?:[a-z0-9-]+\.)+push\.apple\.com$/ },
   { name: 'Google', host: /^fcm\.googleapis\.com$/ },
   { name: 'Mozilla', host: /^(?:[a-z0-9-]+\.)+push\.services\.mozilla\.com$/ },

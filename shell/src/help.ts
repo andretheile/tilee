@@ -17,13 +17,13 @@ export const HELP_GROUPS = [
   { id: 'account', parts: ['account', 'keyboard', 'more-help'] },
 ] as const;
 
-export type HelpGroupId = (typeof HELP_GROUPS)[number]['id'];
+type HelpGroupId = (typeof HELP_GROUPS)[number]['id'];
 export type HelpPartId = (typeof HELP_GROUPS)[number]['parts'][number];
 
 /** Every part, in the page's order. */
 export const HELP_PARTS: readonly HelpPartId[] = HELP_GROUPS.flatMap((group): readonly HelpPartId[] => group.parts);
 
-export const isHelpPart = (id: string): id is HelpPartId => (HELP_PARTS as readonly string[]).includes(id);
+const isHelpPart = (id: string): id is HelpPartId => (HELP_PARTS as readonly string[]).includes(id);
 
 const HELP_ADDRESS = /^(\/(?:help|hilfe))(?:\/([^/]+))?\/?$/;
 

@@ -86,7 +86,7 @@ export interface ViewHead {
 }
 
 /** A view that is written whole. */
-export interface NewView extends Written {
+interface NewView extends Written {
   files(): { path: string; sha256: string; bytes: number }[];
 }
 
@@ -118,7 +118,7 @@ export interface NativeSites {
 }
 
 /** What is recorded with a site's files. */
-export interface SiteHead {
+interface SiteHead {
   commit: string | undefined;
   hash: string;
   /** As JSON. */
@@ -127,7 +127,7 @@ export interface SiteHead {
 }
 
 /** A site that is written whole. */
-export interface NewSite extends Written {
+interface NewSite extends Written {
   index(): string;
 }
 
@@ -152,7 +152,7 @@ export interface NativeHistory {
 }
 
 /** A zip archive that is made in parts and sent while it is made (crates/zip). */
-export interface NativeArchive {
+interface NativeArchive {
   /** The next bytes of the archive, with these files. The files' bytes may not change meanwhile. */
   part(files: readonly ArchiveFile[]): Promise<Uint8Array>;
   /** The last bytes. */

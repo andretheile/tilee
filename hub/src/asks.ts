@@ -42,7 +42,6 @@ import type { DatabaseSync } from 'node:sqlite';
 import { askText, changedItemName, changedValues } from '@tilee/rules/ask';
 import { itemChangeOf, itemPlace, itemState, type ItemChange, type ItemWords, type PlainValues } from '@tilee/rules/item-change';
 import { handleOf, refOf, tileIn } from './account-ids.ts';
-import { transaction } from './accounts.ts';
 import { askMessage, goneMessage, preparedMessage, pressSaid, sentMessage, type AskMessage } from './ask-telegram.ts';
 import { inDaytime, remindAt, untilOf } from './ask-times.ts';
 import { askOutcome } from './ask-words.ts';
@@ -82,6 +81,7 @@ import {
   type PreparedAsk,
   type TilePerson,
 } from './shared/types.ts';
+import { transaction } from './sqlite-db.ts';
 import { localDate } from '@tilee/rules/wall-clock';
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -89,7 +89,7 @@ const TICK_MS = 30_000;
 /** At most this many questions in one answer, the open ones and the newest first. */
 const LISTED_MAX = 300;
 /** What a question's change may leave to the hub: who said yes first, by name or by the tile's own id, and the day. */
-export const ASK_WORDS = ['$name', '$person', '$today'] as const;
+const ASK_WORDS = ['$name', '$person', '$today'] as const;
 
 interface AskRow {
   id: string;

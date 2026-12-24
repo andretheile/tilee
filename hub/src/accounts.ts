@@ -45,9 +45,6 @@ const SESSION_TOUCH_MS = 60 * 60 * 1000;
 export const TOKEN_PREFIX = 'bw_';
 const TOKEN_PATTERN = /^bw_[A-Za-z0-9_-]{43}$/;
 
-// Some modules take these from here still; they are the connection's (sqlite-db.ts).
-export { secureDelete, transaction };
-
 // The deployer reads these two of an image's hub/dist/accounts.js (tools/deploy/deploy, image_schema).
 export { LOWEST_SCHEMA_VERSION, SCHEMA_VERSION };
 

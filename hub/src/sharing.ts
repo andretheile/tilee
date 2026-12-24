@@ -25,7 +25,6 @@
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { toldOf, type KnownAccount } from './account-ids.ts';
-import { transaction } from './accounts.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import { say, storedSaid, type Sentence } from './said.ts';
 import {
@@ -38,6 +37,7 @@ import {
   type SharedTitle,
   type ShareLogEntry,
 } from './shared/types.ts';
+import { transaction } from './sqlite-db.ts';
 
 export const LIST_NAME_MAX = 40;
 export const LIST_MAX_MEMBERS = 50;

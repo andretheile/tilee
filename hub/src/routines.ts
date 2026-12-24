@@ -203,7 +203,7 @@ export interface RoutineFields {
 }
 
 /** Known names of channels, each once, in CHANNEL_NAMES' order. */
-export function channelsOf(names: readonly string[] | undefined): ChannelName[] {
+function channelsOf(names: readonly string[] | undefined): ChannelName[] {
   return CHANNEL_NAMES.filter((name) => names?.includes(name));
 }
 

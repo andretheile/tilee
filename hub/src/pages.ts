@@ -3,8 +3,9 @@
 // session (or from the page's own handle, for what visitors may read), never from a request body.
 
 import type { DatabaseSync } from 'node:sqlite';
-import { notSuspended, transaction } from './accounts.ts';
+import { notSuspended } from './accounts.ts';
 import { isReservedHandle, type PageSettings } from './shared/types.ts';
+import { transaction } from './sqlite-db.ts';
 
 export const PAGE_ABOUT_MAX = 160;
 
