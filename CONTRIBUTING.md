@@ -34,6 +34,7 @@ Run the checks and the suites your change can reach. None of these talks to a re
 | `pnpm typecheck` | Types of the page and of the tests | Node |
 | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked` | Everything written in Rust, each crate by itself, and the provisioner with the real scripts against a stand-in for Docker ([the rules they follow](docs/architecture/08-concepts.md#rules-for-what-is-written-in-rust)); `cargo test -p tilee-<crate>` is one of them | Rust, through `rustup`; Node |
 | `pnpm api:test` | The hub from outside, over HTTP, as the page, a workspace, a stranger and an operator meet it ([e2e/api](e2e/api/README.md)); `pnpm api:test <file>` is one file | Node, Rust |
+| `pnpm workspace:test` | A workspace on a real hub ([e2e/workspace](e2e/workspace/README.md)): today's runner. `pnpm workspace:new` has the one in Rust in its container instead | Node, git, Rust; for the container root on Linux, `tini` and `nftables` |
 | `pnpm shell:test` | What the page works out by itself, without a browser and without a server (`shell/test/`) | Node |
 | `pnpm runner:test` | The runner, with stand-in CLIs | Node, git, Python 3, Rust |
 | `pnpm scripts:test` | The operator's scripts (`scripts/`), run for real against a stand-in for Docker (`e2e/scripts/`) | Node, Python 3, Rust |

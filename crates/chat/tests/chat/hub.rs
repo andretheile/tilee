@@ -7,7 +7,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{self, Request, header};
-use axum::response::IntoResponse as _;
+use axum::response::{IntoResponse as _, Response};
 use http_body_util::BodyExt as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -20,17 +20,20 @@ use tilee_kit::settings::Env;
 use tilee_kit::{Answer, Clock, Kit, Log, Own, Record, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
+use tilee_storage::Outcome;
+use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 use tokio::time::timeout;
 use tower_service::Service as _;
 
-const PAGE: &str = "https://tilee.example";
+pub const PAGE: &str = "https://tilee.example";
+pub const TILES: &str = "https://tiles.example";
 pub const NOW: &str = "2026-12-24T08:00:00.000Z";
 
 pub struct Hub {
     pub kit: Arc<Kit>,
     pub chat: Chat,
-    boards: Boards,
+    pub boards: Boards,
     router: Router,
     ended: Arc<Mutex<Vec<Ended>>>,
     /// How Anna's routines stand, by their ids.
@@ -38,7 +41,7 @@ pub struct Hub {
     /// What came of her questions to other people, the newest first, and what was asked for of that.
     pub settled: Arc<Mutex<(Vec<Settled>, Vec<SettledSince>)>>,
     log: Arc<Mutex<Vec<String>>>,
-    data: Arc<TempDir>,
+    pub data: Arc<TempDir>,
 }
 
 /// A record as an account keeps it, which belongs to a part that is not asked here.
@@ -63,6 +66,7 @@ given!(Access, "agent-access", "agent");
 given!(TileChat, "tile-chat", "widget");
 given!(Settings, "agent-settings", "agent");
 given!(Internet, "internet", "");
+given!(Wish, "wish", "set");
 
 /// What Anna allows Claude.
 pub fn access(until: Value, paused: bool, paused_until: Value) -> Access {
@@ -85,9 +89,9 @@ pub fn said(state: &Value) -> Vec<(&str, &str)> {
 }
 
 impl Hub {
-    /// Claude answers Anna. She manages the page account `club`.
+    /// Claude answers Anna. She manages the page account `club`, as Ben does.
     pub async fn new() -> Self {
-        Self::with_waits(&[("trigger", 400)]).await
+        Self::with_waits(&[]).await
     }
 
     /// The same with its own waits, in milliseconds.
@@ -98,8 +102,9 @@ impl Hub {
         let made = hub.kit.change_all(move |everyone| {
             everyone.db().execute_batch(&format!(
                 "INSERT INTO users (id, handle, name, password, created_at, kind) VALUES
-                   ('anna', 'anna', 'Anna', '', '{NOW}', 'person'), ('club', 'club', 'Club', '', '{NOW}', 'page');
-                 INSERT INTO page_managers (account_id, manager_id, added_at) VALUES ('club', 'anna', '{NOW}');
+                   ('anna', 'anna', 'Anna', '', '{NOW}', 'person'), ('ben', 'ben', 'Ben', '', '{NOW}', 'person'),
+                   ('club', 'club', 'Club', '', '{NOW}', 'page');
+                 INSERT INTO page_managers (account_id, manager_id, added_at) VALUES ('club', 'anna', '{NOW}'), ('club', 'ben', '{NOW}');
                  INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES ('{session}', 'anna', '{NOW}', '{NOW}');
                  INSERT INTO workspace_tokens (user_id, hash, created_at, own) VALUES ('anna', '{annas}', '{NOW}', 0), ('club', '{clubs}', '{NOW}', 0);"
             ))?;
@@ -126,23 +131,27 @@ impl Hub {
     /// Another hub on what is stored, as after a new start. This one ends.
     pub async fn again(self) -> Self {
         self.kit.close().await;
-        Self::on(self.data, &[("trigger", 400)])
+        Self::on(self.data, &[])
     }
 
     fn on(data: Arc<TempDir>, waits: &[(&str, u64)]) -> Self {
-        let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE)].into_iter().collect();
+        let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("WIDGET_ORIGIN", TILES)].into_iter().collect();
         let clock = Clock::new();
         clock.set(Some(NOW.parse().unwrap()));
         let log = Arc::new(Mutex::new(Vec::new()));
         let writes = Arc::clone(&log);
-        let waits = waits.iter().map(|&(name, wait)| (name.to_owned(), Duration::from_millis(wait))).collect();
-        let kit = Kit::open(&env, Tuning::trial([].into(), waits, [].into()), clock, Log::new(Box::new(move |line| writes.lock().unwrap().push(line)))).unwrap();
+        // Whatever goes on is over soon, also the look at what there is to tell somebody's devices.
+        let waits = waits.iter().chain(&[("device-waits-gather", 5)]).map(|&(name, wait)| (name.to_owned(), Duration::from_millis(wait))).collect();
+        // A file has 1 MB at the most, and three wait.
+        let most = [("upload-bytes", 1 << 20), ("uploads-waiting-bytes", 3 << 20)].map(|(name, most)| (name.to_owned(), most)).into();
+        let kit = Kit::open(&env, Tuning::trial([].into(), waits, most), clock, Log::new(Box::new(move |line| writes.lock().unwrap().push(line)))).unwrap();
         let net = Net::new(Parts::default()).unwrap();
         let post = Post::open(&kit, &env, &net).unwrap();
         let channels = Channels::open(&kit, &env, &net, &post).unwrap();
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
-        let chat = Chat::new(&kit, &workspaces, &boards, &channels);
+        let workbench = Arc::new(Workbench::new(&kit, &workspaces, &boards));
+        let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
         let routines = Arc::<Mutex<HashMap<&'static str, Standing>>>::default();
         let stand = Arc::clone(&routines);
         chat.asks_routines(move |_, id| Ok(Some(stand.lock().unwrap().get(id).cloned().unwrap_or_default())));
@@ -156,7 +165,17 @@ impl Hub {
         let ended = Arc::new(Mutex::new(Vec::new()));
         let hears = Arc::clone(&ended);
         kit.on(move |news: &Ended| hears.lock().unwrap().push(news.clone()));
-        Self { router: chat.routes().and(workspaces.routes()).and(boards.routes()).serve(&kit), kit, chat, boards, ended, routines, settled, log, data }
+        Self {
+            router: chat.routes().and(channels.routes()).and(workspaces.routes()).and(boards.routes()).and(workbench.routes()).serve(&kit),
+            kit,
+            chat,
+            boards,
+            ended,
+            routines,
+            settled,
+            log,
+            data,
+        }
     }
 
     pub async fn has<R: Record + Send + 'static>(&self, account: &str, record: R) {
@@ -190,9 +209,52 @@ impl Hub {
         self.sends(Request::post(path).header(header::AUTHORIZATION, format!("Bearer {token}")), body).await
     }
 
+    /// Anna's browser acts for a page account from now on.
+    pub async fn acts_for(&self, account: &'static str) {
+        self.kit.change_all(move |everyone| Ok(everyone.db().execute("UPDATE sessions SET acting_as = ?", [account])?)).await.unwrap();
+    }
+
+    /// Somebody's builder is switched on or off, and what follows from that is done.
+    pub async fn lets_build(&self, person: &'static str, on: bool) -> Outcome<bool> {
+        let chat = self.chat.clone();
+        let set = self.kit.change_all(move |everyone| chat.lets_build(everyone, person, on)).await.unwrap();
+        self.kit.work.settled().await;
+        set
+    }
+
+    /// Anna's workspace keeps things from its agents.
+    pub async fn is_protected(&self) {
+        let marks = "INSERT INTO separate_users (user_id, marked_at) VALUES ('anna', '2026-01-01T00:00:00.000Z')";
+        self.kit.change_all(|everyone| Ok(everyone.db().execute(marks, [])?)).await.unwrap();
+        let key = json!({ "kty": "EC", "crv": "P-256", "x": "x".repeat(43), "y": "y".repeat(43) });
+        self.puts("/api/workspace/secrets", json!({ "secrets": [], "publicKey": key, "protected": true })).await;
+    }
+
+    /// The same, and it has a file space.
+    pub async fn has_file_space(&self) {
+        self.is_protected().await;
+        self.puts("/api/workspace/usage", json!({ "files": 1, "database": 1, "limit": 9, "over": false })).await;
+    }
+
+    /// Anna's workspace says something of itself, which is taken.
+    pub async fn puts(&self, path: &str, body: Value) {
+        let (status, body) = self.sends(Request::put(path).header(header::AUTHORIZATION, "Bearer bw_anna"), body).await;
+        assert_eq!(status, 200, "{body}");
+    }
+
     async fn sends(&self, request: http::request::Builder, body: Value) -> (u16, Value) {
         let body = if body.is_null() { Body::empty() } else { Body::from(body.to_string()) };
-        let response = self.router.clone().call(request.body(body).unwrap()).await.unwrap();
+        self.call(request.body(body).unwrap()).await
+    }
+
+    /// The answer to any request.
+    pub async fn answer(&self, request: Request<Body>) -> Response {
+        self.router.clone().call(request).await.unwrap()
+    }
+
+    /// The status and the JSON of the answer to any request.
+    pub async fn call(&self, request: Request<Body>) -> (u16, Value) {
+        let response = self.answer(request).await;
         let status = response.status().as_u16();
         let body = response.into_body().collect().await.unwrap().to_bytes();
         (status, serde_json::from_slice(&body).unwrap())
@@ -204,8 +266,10 @@ impl Hub {
     }
 
     pub async fn runner_of(&self, account: &str) -> Page {
+        // What was for one that is not there is not for this one.
+        self.kit.work.settled().await;
         let request = Request::get("/api/workspace/triggers").header(header::AUTHORIZATION, format!("Bearer bw_{account}")).body(Body::empty());
-        let response = self.router.clone().call(request.unwrap()).await.unwrap();
+        let response = self.answer(request.unwrap()).await;
         assert_eq!(response.status(), 200);
         let runner = Page(response.into_body(), "trigger");
         // Everybody has heard of it, and what waited goes.
@@ -216,17 +280,20 @@ impl Hub {
 
     /// Anna's workspace sends her board: what stands on it, and which of its tiles have a playbook.
     pub async fn has_board(&self, pinned: Value, playbooks: &[&str]) {
+        self.has_board_with(pinned, playbooks.iter().map(|&tile| (tile, "Look twice.\n"))).await;
+    }
+
+    /// The same, with what the playbooks say.
+    pub async fn has_board_with(&self, pinned: Value, playbooks: impl IntoIterator<Item = (&str, &str)>) {
         let mut files = json!({ "board.json": json!({ "version": 1, "title": "Annas", "pinned": pinned }).to_string() });
         for (name, title) in [("todo", "To do"), ("notes", "Notes"), ("extra", "Extra")] {
             files[format!("widgets/{name}/widget.json")] = json!({ "version": 1, "title": title }).to_string().into();
             files[format!("widgets/{name}/index.html")] = "<!doctype html><p>".into();
         }
-        for tile in playbooks {
-            files[format!("playbooks/{tile}.md")] = "Look twice.".into();
+        for (tile, text) in playbooks {
+            files[format!("playbooks/{tile}.md")] = text.into();
         }
-        let request = Request::put("/api/workspace/snapshot/draft").header(header::AUTHORIZATION, "Bearer bw_anna");
-        let (status, body) = self.sends(request, json!({ "commit": "abc1234", "files": files })).await;
-        assert_eq!(status, 200, "{body}");
+        self.puts("/api/workspace/snapshot/draft", json!({ "commit": "abc1234", "files": files })).await;
     }
 
     /// Anna's workspace says how its agents stand.
@@ -236,7 +303,12 @@ impl Hub {
 
     /// Anna's workspace says something of a run.
     pub async fn says(&self, run: &str, events: Value) -> (u16, Value) {
-        self.posts("bw_anna", &format!("/api/workspace/runs/{run}/events"), json!({ "events": events })).await
+        self.says_for("anna", run, events).await
+    }
+
+    /// Somebody's workspace says something of a run.
+    pub async fn says_for(&self, account: &str, run: &str, events: Value) -> (u16, Value) {
+        self.posts(&format!("bw_{account}"), &format!("/api/workspace/runs/{run}/events"), json!({ "events": events })).await
     }
 
     /// A run of Anna's ends well with this answer, and what waited goes.
