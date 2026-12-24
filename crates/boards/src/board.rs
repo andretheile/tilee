@@ -134,6 +134,11 @@ impl Board {
         self.playbooks.get(tile).map(|page| Playbook { text: page.text(), sha256: page.sha256() })
     }
 
+    /// All of them, by their tiles.
+    pub fn playbooks(&self) -> impl Iterator<Item = (&TileName, Playbook<'_>)> {
+        self.playbooks.iter().map(|(tile, page)| (tile, Playbook { text: page.text(), sha256: page.sha256() }))
+    }
+
     /// Every tile that has a folder.
     pub(crate) fn folders(&self) -> impl Iterator<Item = &TileName> {
         self.folders.iter()

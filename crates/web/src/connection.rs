@@ -1,6 +1,7 @@
 //! One connection of a browser, a workspace or a proxy, from the first byte to the last.
 
 use std::convert::Infallible;
+use std::future::pending;
 use std::io;
 use std::pin::{Pin, pin};
 use std::sync::Arc;
@@ -26,8 +27,8 @@ use tokio_util::sync::CancellationToken;
 const STUCK: Duration = Duration::from_secs(120);
 /// The most that is kept of a request's headers, and of an answer on its way out.
 const BUFFER: usize = 128 * 1024;
-/// How long the rest of a body is taken that nobody wants.
-const UNWANTED: Duration = Duration::from_secs(30);
+/// How long the rest of a body is taken that nobody wants, and how much of it.
+const UNWANTED: (Duration, usize) = (Duration::from_secs(30), 8 << 20);
 
 /// Ends the connection that a request came over, whatever is still on its way. A request has it as an extension.
 #[derive(Clone, Default)]
@@ -117,7 +118,17 @@ impl Drop for Wanted {
     fn drop(&mut self) {
         let Some(mut rest) = self.body.take().filter(|body| !self.waits && !body.is_end_stream()) else { return };
         if let Ok(here) = tokio::runtime::Handle::try_current() {
-            here.spawn(timeout(UNWANTED, async move { while let Some(Ok(_)) = rest.frame().await {} }));
+            let (long, much) = UNWANTED;
+            here.spawn(timeout(long, async move {
+                let mut taken = 0;
+                while let Some(Ok(frame)) = rest.frame().await {
+                    taken += frame.data_ref().map_or(0, Bytes::len);
+                    if taken > much {
+                        // Whoever sends without an end is held up instead, and reads the answer meanwhile.
+                        pending().await
+                    }
+                }
+            }));
         }
     }
 }

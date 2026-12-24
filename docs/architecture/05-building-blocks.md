@@ -100,7 +100,7 @@ flowchart TB
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, and questions |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the library with its starters, its ideas and what people offer, what the galleries elsewhere have, what administrators took down, and the program that checks a gallery's folder (`pnpm gallery:check`) |
-| **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, chats about a tile, what a run is told, which agent answers and for how long it may, signing in to one, models and internet, and the hub's own commands in the chat |
+| **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, chats about a tile, what a run is told, which agent answers and for how long it may, signing in to one, whether it is kept from its own login, models and internet, files, playbooks, and the hub's own commands in the chat |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** refreshing tiles, secrets and connectors, the queries of tiles, and jobs |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
 | **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine. **There so far:** whether one is there, what is asked of its runner and what comes back, and making one on the server's machines |
@@ -200,9 +200,13 @@ The commands `sleep`, `wake` and `busy` need what only the running hub knows. Th
 
 ### Chat
 
-**Begun.** `crates/chat` has an account's agents do what a person writes or a routine wants, and keeps what comes of it. An account has one run of the assistant and one of the builder at a time; what comes meanwhile waits. Everything that a run is stands in the account's own database, so a hub that starts anew goes on with the runs that went. A sign-in is the one thing known in memory alone: it lives for minutes, and the code that a person hands back is encrypted for their workspace and kept nowhere.
+**Begun.** `crates/chat` has an account's agents do what a person writes or a routine wants, and keeps what comes of it. An account has one run of the assistant and one of the builder at a time; what comes meanwhile waits. Everything that a run is stands in the account's own database, so a hub that starts anew goes on with the runs that went. Two things are known in memory alone, as they live for minutes: a sign-in, whose code is encrypted for the person's workspace and kept nowhere, and a check of an agent.
 
 An agent remembers its conversation, and nothing that happened beside it. So a run is told with its prompt what routines wrote there since its agent last answered, what other people decided meanwhile, and, once in an agent session, which tile the conversation is about; a routine is told what was said to its last report. All of that is looked up when the run goes, not when it is asked for.
+
+A playbook is what the builder wrote for the assistant about a tile. One that is on is only in the workspace. One that its person switched off is kept by the hub as they read it, and the workspace deletes it. Until it did, the assistant begins nothing, so that no run follows what is off.
+
+A check finds out whether an agent can get at the login of its own program. The workspace tries it with two short runs, one like the builder's and one like the assistant's, and reports what came of them. Whether the assistant's got out to the internet the hub sees for itself, by an address that only this check knows. What was found counts for as long as the agent is run in the same way.
 
 | Offers | Hides |
 |---|---|
@@ -210,9 +214,15 @@ An agent remembers its conversation, and nothing that happened beside it. So a r
 | `takes`: what a person says to their assistant from elsewhere than their page, such as through an app | That it is taken once, that a workspace sleeps, what is a command of the hub's own |
 | `underway`, `at_work`, `stop`, `withdraw`: what waits and goes, and its end | That a workspace may not answer, and that a run of which nothing is heard is given up |
 | `stands`, `report`, `writers`, `is_for_the_board`: what is known of a run by its id | How runs, messages and answers are kept |
-| `notice`, `notice_of`: a line of the hub's own in a conversation | |
+| `notice`, `notice_of`, `welcomes`: a line of the hub's own in a conversation | |
+| `offers`: ideas of the gallery under an answer of the builder | |
+| `signs_out`: has an account's workspace sign all agents out, if it is there | Which are signed in, and waiting until it did |
+| `lets_build`: lets a person's agent build for them, or no longer | In which accounts it does, and that what it still builds ends |
+| `playbook_came`, `playbook_of`, `asks_ideas`, `ideas_changed`: the playbooks that come with an idea of the gallery | What their person said to one, which are off, and that one goes off when its idea is gone or hidden |
+| `was_led_here`: whether somebody who came to the tiles' origin was sent there by a check | Which checks go, and what each found |
 | `asks_routines`, `asks_settled`: where a later area says how a routine stands, and what came of questions to others | What an agent was told already, how much of it there is room for, and that nobody hears what another tile's routine wrote |
 | `Ended`: news that a run is over, with its answer or why there is none | What its agent said on the way, and what is told a person of a run that was not started as they chose |
+| `SignedIn`, `Wrote`: news that an agent is signed in, and that a person wrote to one | |
 
 ### Kit
 

@@ -37,6 +37,12 @@ pub(crate) struct Message {
     /// The model that answered, where the agent says it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     model: Option<String>,
+    /// What the person could write now, on the hub's own greeting.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    suggestions: Vec<String>,
+    /// Their codes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    suggestions_said: Vec<Said>,
     #[serde(flatten)]
     pub under: Under,
 }
@@ -70,6 +76,9 @@ pub(crate) struct Under {
     /// What the assistant proposes for the builder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suggestion: Option<Suggestion>,
+    /// The ideas of the gallery that the builder offers instead of building.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub offers: Vec<OfferCard>,
     /// The tiles whose copy for others the builder made or changed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub prepared: Vec<TileName>,
@@ -84,6 +93,13 @@ pub(crate) struct Under {
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Suggestion {
     pub request: String,
+}
+
+/// An idea of the gallery with a sentence of the builder's on how well it fits.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OfferCard {
+    pub entry: String,
+    pub sentence: String,
 }
 
 /// What a notice of the hub's in a conversation is about.
@@ -109,6 +125,8 @@ pub enum Notice {
     Internet,
     /// Its agent did not take the model or the thinking level that was chosen.
     Model,
+    /// Files that came with a message did not go with it, as they had waited too long.
+    Attachment,
     /// The assistant changed what it may not, which was put back.
     Reverted,
     /// It proposes a routine, or a change of one.
@@ -152,8 +170,15 @@ impl Message {
             app: None,
             attachments: Vec::new(),
             model: None,
+            suggestions: Vec::new(),
+            suggestions_said: Vec::new(),
             under: Under::default(),
         }
+    }
+
+    pub fn suggests<const N: usize>(&mut self, what: [Sentence; N]) {
+        let (texts, codes): (Vec<_>, Vec<_>) = what.into_iter().map(|sentence| (sentence.text, sentence.said)).unzip();
+        (self.suggestions, self.suggestions_said) = (texts, codes.into_iter().flatten().collect());
     }
 }
 

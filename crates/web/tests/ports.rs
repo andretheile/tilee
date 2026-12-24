@@ -168,6 +168,16 @@ async fn whoever_is_refused_hears_it_also_while_they_still_send() {
         assert_eq!(page.asks(&format!("PUT {path} HTTP/1.1\r\nHost: hub:4400\r\nContent-Length: {}\r\n\r\n{body}", body.len())).await.0, status);
         assert_eq!(page.asks("PUT /api/small HTTP/1.1\r\nHost: hub:4400\r\nContent-Length: 3\r\n\r\nabc").await, is("200 OK", "3 bytes"));
     }
+    // But one without an end is not taken without an end.
+    let mut endless = Connection::to(hub.page).await;
+    endless.sends("PUT /api/refuses HTTP/1.1\r\nHost: hub:4400\r\nContent-Length: 1000000000\r\n\r\n").await;
+    let sends = async {
+        for _ in 0..100 {
+            endless.sends(&body).await;
+        }
+    };
+    assert!(timeout(Duration::from_secs(2), sends).await.is_err(), "it took 800 MB");
+    assert_eq!(endless.answer().await.0, "200 OK");
     // Nobody is told to go on whose body is not wanted.
     page.sends("PUT /api/refuses HTTP/1.1\r\nHost: hub:4400\r\nContent-Length: 3\r\nExpect: 100-continue\r\n\r\n").await;
     assert_eq!(page.answer().await.0, "200 OK");

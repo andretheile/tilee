@@ -1,5 +1,6 @@
 //! What a page asks of the chat.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
@@ -10,12 +11,14 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tilee_kit::{Account, Answer, By, Caller, Everyone, Refusal, Routes, Sent, Token, Who, secrets};
 use tilee_rules::agents::RunToken;
+use tilee_rules::passed_files::ATTACHED_PER_MESSAGE;
 use tilee_rules::text::{code_points, is_control_or_bidi, trim};
 use tilee_storage::{Json as Stored, State as Stands};
 
 use crate::Chat;
-use crate::coming::{Post, Received};
+use crate::coming::{Brought, Post, Received};
 use crate::conversation::{Conversation, NoConversation};
+use crate::files::Preview;
 use crate::going::Its;
 use crate::message::Suggestion;
 use crate::run::{Status, Underway};
@@ -34,6 +37,8 @@ pub(crate) fn of(chat: &Chat) -> Routes {
     crate::agents::routes(chat)
         .and(crate::settings::routes(chat))
         .and(crate::tile_chats::routes(chat))
+        .and(crate::files::routes(chat))
+        .and(crate::playbooks::routes(chat))
         .at("/api/chat", Who::PERSON, get(read).with_state(chat.clone()))
         .at("/api/chat/messages", Who::PERSON, post(send).with_state(chat.clone()))
         .at("/api/chat/new", Who::PERSON, post(anew).with_state(chat.clone()))
@@ -47,16 +52,23 @@ pub(crate) fn of(chat: &Chat) -> Routes {
         })
 }
 
+impl Chat {
+    /// The run that goes with the token that has this hash, be it one of a check.
+    fn with_token(&self, hash: &str) -> Option<Its> {
+        self.going.with_token(hash).or_else(|| self.checks.with_token(hash))
+    }
+}
+
 /// Whoever comes with the token of a run that goes acts for that.
 async fn signed_in(chat: Chat, Token { secret, .. }: Token) -> Answer<Caller> {
     chat.take_up().await?;
     let over = || Refusal::unknown("invalid_token", "the run token is not valid: its run has ended");
     let token = secrets::hash(&secret);
-    let Its { account, run: id, kind } = chat.going.with_token(&token).ok_or_else(over)?;
-    let (going, of) = (Arc::clone(&chat.going), Arc::clone(&account));
+    let Its { account, run: id, kind } = chat.with_token(&token).ok_or_else(over)?;
+    let (acts, of) = (chat.clone(), Arc::clone(&account));
     let caller = Caller::new(account, By::Run(tilee_kit::Run { id, kind }), move |everyone| {
         // Nothing acts for an account that is suspended.
-        Ok(going.with_token(&token).is_some() && everyone.state(&of)? == Stands::Served)
+        Ok(acts.with_token(&token).is_some() && everyone.state(&of)? == Stands::Served)
     });
     let asks = caller.clone();
     chat.kit.look_at_all(move |everyone| asks.still(everyone)).await?;
@@ -94,6 +106,12 @@ async fn read(State(chat): State<Chat>, caller: Caller, Query(Which { conversati
 #[derive(Deserialize)]
 struct Written {
     text: String,
+    /// The ids of files that were uploaded for it.
+    #[serde(default)]
+    attachments: Vec<String>,
+    /// What the page made of those that are pictures, by their ids.
+    #[serde(default)]
+    previews: HashMap<String, Value>,
     #[serde(default)]
     conversation: Conversation,
     key: Option<Key>,
@@ -114,17 +132,18 @@ impl TryFrom<String> for Key {
 }
 
 async fn send(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<(StatusCode, Json<Value>)> {
-    let Written { text, conversation, key } = sent.json(512 * 1024).await?;
+    let Written { text, attachments, previews, conversation, key } = sent.json(512 * 1024).await?;
     let text = trim(&text).to_owned();
-    if text.is_empty() {
+    if text.is_empty() && attachments.is_empty() {
         return Err(Refusal::invalid("empty_message", "write something first"));
     }
     if code_points(&text) > TEXT {
         return Err(Refusal::invalid("message_too_long", "a message may have at most 8,000 characters"));
     }
+    let files = brought(&chat, &caller.account, attachments, previews).await?;
     let key = key.map(|Key(key)| key);
     let sent_by = caller.person().filter(|person| **person != caller.account).map(|person| person.to_string());
-    let post = Post { conversation, text, key, sent_by, through: None };
+    let post = Post { conversation, text, files, key, sent_by, through: None };
     let receives = || {
         let (asks, person, takes, post) = (caller.clone(), person_of(&caller), chat.clone(), post.clone());
         chat.kit.change_if(
@@ -143,6 +162,26 @@ async fn send(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<(S
     };
     // What the hub answered itself has no run.
     Ok((if answer["run"].is_null() { StatusCode::OK } else { StatusCode::ACCEPTED }, Json(answer)))
+}
+
+/// The files with these ids, each with its preview.
+async fn brought(chat: &Chat, account: &str, ids: Vec<String>, mut previews: HashMap<String, Value>) -> Answer<Brought> {
+    if ids.len() > ATTACHED_PER_MESSAGE {
+        return Err(Refusal::invalid("too_many_attachments", format!("a message may carry at most {ATTACHED_PER_MESSAGE} files")));
+    }
+    if ids.iter().enumerate().any(|(at, id)| ids[..at].contains(id)) {
+        return Err(Refusal::invalid("invalid_body", "a file is attached to a message once"));
+    }
+    let refused = if ids.is_empty() { None } else { chat.files.refusal(account).await? };
+    let with_preview = |id: String| {
+        let preview = previews.remove(&id).map(Preview::try_from).transpose()?;
+        Ok((id, preview))
+    };
+    let files = ids.into_iter().map(with_preview).collect::<Answer<_>>()?;
+    if !previews.is_empty() {
+        return Err(Refusal::invalid("invalid_preview", "a preview is for a file of this message"));
+    }
+    Ok(Brought { files, refused })
 }
 
 #[derive(Default, Deserialize)]

@@ -225,6 +225,12 @@ impl Workspaces {
         }
     }
 
+    /// Whether the account's workspace is stopped, or on its way to that or back. What is for it may wait: it can be woken.
+    #[must_use]
+    pub fn sleeps(&self, account: &str) -> bool {
+        self.machines.as_ref().is_some_and(|machines| machines.sleep.is_asleep(account))
+    }
+
     /// Whether the account's workspace is on its way: it wakes, or falls asleep first.
     #[must_use]
     pub fn is_waking(&self, account: &str) -> bool {

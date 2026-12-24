@@ -52,8 +52,8 @@ impl Areas {
         read_the_unread(kit, &boards, &scripts);
         let of_boards = boards.clone();
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
-        let workbench = Workbench::new(kit, &workspaces, &boards);
-        let chat = Chat::new(kit, &workspaces, &boards, &channels);
+        let workbench = Arc::new(Workbench::new(kit, &workspaces, &boards));
+        let chat = Chat::new(kit, &workspaces, &boards, &channels, &workbench);
         let gallery = Gallery::new(kit, env, net, &channels, &boards)?;
         // Before the sharing, which looks up on a board what an entry of Today names of others.
         let day = Day::new(kit, &channels, &boards, &chat);

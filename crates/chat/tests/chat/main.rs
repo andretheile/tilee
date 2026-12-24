@@ -2,7 +2,10 @@
 
 mod agents;
 mod asked;
+mod checks;
+mod files;
 mod hub;
+mod playbooks;
 mod runs;
 mod settings;
 mod signing;

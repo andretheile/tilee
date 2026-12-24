@@ -1,6 +1,7 @@
 //! Which agents there are in the workspace, which of them answers, and for how long each may.
 
 mod access;
+mod checks;
 mod report;
 mod routes;
 mod signing;
@@ -16,11 +17,12 @@ use tilee_rules::said::Sentence;
 use tilee_rules::say;
 use tilee_workspaces::{Outcome, Trigger};
 
-use crate::Chat;
 use crate::conversation::Conversation;
 use crate::message::Notice;
+use crate::{Chat, SignedIn};
 
 use access::Access;
+pub(crate) use checks::Checks;
 pub(crate) use report::Report;
 
 pub(crate) use routes::of as routes;
@@ -75,6 +77,23 @@ impl Chosen {
 }
 
 impl Chat {
+    /// Has the account's workspace sign out all agents that are signed in, and returns once it did or went away. One that
+    /// is not there, or sleeps, is not asked.
+    pub async fn signs_out(&self, account: &str) -> Answer<()> {
+        let signed_in = self.kit.look(account, |own| Ok(Report::of(own)?.agents().filter(|(_, state)| state.is_signed_in()).map(|(agent, _)| agent).collect::<Vec<_>>()));
+        let mut asked = Vec::new();
+        for agent in signed_in.await? {
+            // It went away.
+            let Ok(one) = self.workspaces.ask(account, Trigger::new("logout").with("agent", agent)).await else { break };
+            self.kit.log.info("account.logout", &[("account", &format_args!("@{account}")), ("agent", &agent)]);
+            asked.push(one);
+        }
+        for one in asked {
+            one.outcome().await;
+        }
+        Ok(())
+    }
+
     /// Keeps what the runner says of its agents, and does what follows from it: the time of one that signed in begins, one
     /// that signed out is forgotten by the chat, and the only one that is signed in answers.
     pub(crate) fn hears_of_agents(&self, own: &Own<'_>, report: &Report) -> Answer<()> {
@@ -86,6 +105,9 @@ impl Chat {
         for (agent, state) in report.agents() {
             let mut access = Access::of(own, agent)?;
             let was_signed_in = before.get(agent).is_some_and(|state| state.signed_in == Some(true));
+            if state.is_signed_in() && !was_signed_in {
+                self.is_news(own, SignedIn { account: own.id().into(), agent, on_page: false });
+            }
             match state.signed_in {
                 // It signed in without the hub, which may have been away: its time runs from now, and not from when the
                 // runner saw it.
