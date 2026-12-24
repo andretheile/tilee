@@ -141,3 +141,18 @@ export async function readEvents(res: Response, controller: AbortController): Pr
     waitFor: (predicate, timeoutMs = 4000) => waitFor(() => events.find(predicate), timeoutMs),
   };
 }
+
+/** A body of which the server has the first part, and gets the rest at `end`. */
+export function heldBody(text: string): { body: ReadableStream<Uint8Array>; end(): void } {
+  const bytes = Buffer.from(text);
+  let held!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({ start: (controller) => void (held = controller) });
+  held.enqueue(bytes.subarray(0, 20));
+  return {
+    body,
+    end() {
+      held.enqueue(bytes.subarray(20));
+      held.close();
+    },
+  };
+}
