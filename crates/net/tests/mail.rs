@@ -65,7 +65,7 @@ async fn a_mail_arrives_as_it_was_written() {
     let [mail] = &world.stand_in.mails_once(1).await[..] else { panic!("one mail") };
     assert_eq!((&mail.from[..], &mail.to[..], mail.method, &mail.client_name[..]), (FROM, "Anna@example.org", "PLAIN", "board.example.org"));
     assert_eq!(mail.subject, "1234 5678 ist dein Code für Tilee");
-    assert_eq!(mail.text.trim_end(), TEXT.trim_end());
+    assert_eq!(mail.text, TEXT);
     assert!(mail.raw.lines().all(|line| line.len() <= 76));
     for (name, value) in [
         ("from", "Tilee <no-reply@example.org>"),
