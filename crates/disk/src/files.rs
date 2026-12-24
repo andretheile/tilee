@@ -2,6 +2,7 @@
 
 use std::fs::{self, Metadata};
 use std::io::{self, ErrorKind, Write as _};
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
 
@@ -94,6 +95,24 @@ impl NewFile {
     pub fn put_in_place(self) -> io::Result<()> {
         self.new.persist(self.place)?;
         Ok(())
+    }
+}
+
+/// As [`replace`], for a file that one program alone writes: it has these permissions, and once this returns it is on the
+/// disk, also after the power was cut. Until then the old one is.
+pub fn replace_synced(file: &Path, bytes: &[u8], mode: u32) -> io::Result<()> {
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let new = file.with_file_name(format!(".{name}.new"));
+    // What a program that was killed right here left behind.
+    unless_gone(fs::remove_file(&new), ())?;
+    let mut open = fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(&new)?;
+    open.write_all(bytes)?;
+    open.sync_all()?;
+    fs::rename(&new, file)?;
+    match fs::File::open(file.parent().unwrap_or(file))?.sync_all() {
+        // Some file systems have no such thing for a folder.
+        Err(error) if error.kind() == ErrorKind::InvalidInput => Ok(()),
+        synced => synced,
     }
 }
 

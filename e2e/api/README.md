@@ -32,6 +32,7 @@ Around it stand those a server has to do with, each in a file of its own. What t
 | `notes-workspace.ts` | a workspace that answers for its notes |
 | `servers-world.ts` | several servers that know each other |
 | `machine.ts` | the machine on which workspaces sleep and wake |
+| `provisioner.ts` | the provisioner itself, with the real scripts and a stand-in for Docker |
 
 ## What a test may use
 

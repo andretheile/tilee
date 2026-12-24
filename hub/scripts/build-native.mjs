@@ -1,11 +1,12 @@
 // Builds the hub's parts written in Rust: the web front (crates/front) and the program that draws a
 // picture (crates/pictures), which the hub starts from where Cargo puts them, and the addon (crates/node),
-// which goes where src/native.ts loads it from, native/tilee.node. Cargo builds only what changed, so this
-// takes a moment when nothing did. With NATIVE_BUILT=1 it builds nothing: on GitHub one job builds them
+// which goes where src/native.ts loads it from, native/tilee.node. With them it builds the provisioner
+// (crates/provisioner), which the tests from outside start beside a hub. Cargo builds only what changed, so
+// this takes a moment when nothing did. With NATIVE_BUILT=1 it builds nothing: on GitHub one job builds them
 // for all (.github/actions/native), and the others need no Rust.
 //
-// With TILEE_TRIAL=new it is the hub in Rust that the tests from outside want (e2e/api/README.md), and its
-// program is all that is built: without link-time optimization, which more than halves the wait.
+// With TILEE_TRIAL=new it is the hub in Rust that the tests from outside want (e2e/api/README.md), and of the
+// hub only its program is built: without link-time optimization, which more than halves the wait.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,7 +25,7 @@ if (process.env.NATIVE_BUILT === '1') {
   process.exit(1);
 }
 
-const packages = isNew ? ['tilee-trial'] : ['tilee-front', 'tilee-pictures', 'tilee-node'];
+const packages = ['tilee-provisioner', ...(isNew ? ['tilee-trial'] : ['tilee-front', 'tilee-pictures', 'tilee-node'])];
 const env = isNew ? { CARGO_PROFILE_RELEASE_LTO: 'off', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16', ...process.env } : process.env;
 const { status, error } = spawnSync('cargo', ['build', '--release', '--locked', ...packages.flatMap((name) => ['--package', name])], { cwd: root, stdio: 'inherit', env });
 if (error?.code === 'ENOENT') {
