@@ -48,6 +48,8 @@ services:
       CLIENT_ADDRESS_HEADER: ${CLIENT_ADDRESS_HEADER:-}
       PAGES: ${PAGES:-}
       EXPLORE: ${EXPLORE:-}
+      # Whether search engines may show the sign-in page, the gallery and the help of an open server.
+      SEARCH_ENGINES: ${SEARCH_ENGINES:-}
       MAX_PAGE_ACCOUNTS: ${MAX_PAGE_ACCOUNTS:-}
       DATA_LIMIT_MB: ${DATA_LIMIT_MB:-}
       GIVEN_FILES_ARRIVING_MB: ${GIVEN_FILES_ARRIVING_MB:-}

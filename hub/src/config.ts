@@ -70,6 +70,12 @@ export interface HubConfig {
    * "on my page" cannot be set, and flags stored earlier have no effect anywhere.
    */
   pages: boolean;
+  /**
+   * SEARCH_ENGINES=on: search engines may show the hub's own pages for visitors (search-engines.ts), where
+   * REGISTRATION=open. Off (or left out, as in a config made by hand) unless the administrator switches it
+   * on. Server mode only.
+   */
+  searchEngines?: boolean;
   /** MAX_PAGE_ACCOUNTS: how many page accounts a user may manage. */
   maxPageAccounts: number;
   /**
@@ -359,6 +365,7 @@ export function loadConfig(
     dev: argv.includes('--dev'),
     explore: parseSwitch('EXPLORE', env.EXPLORE),
     pages: parseSwitch('PAGES', env.PAGES),
+    searchEngines: mode === 'server' && parseSwitch('SEARCH_ENGINES', env.SEARCH_ENGINES),
     maxPageAccounts: parseCount('MAX_PAGE_ACCOUNTS', env.MAX_PAGE_ACCOUNTS, 5),
     dataLimitBytes: parseMegabytes('DATA_LIMIT_MB', env.DATA_LIMIT_MB, 200),
     givenArrivingBytes: parseMegabytes('GIVEN_FILES_ARRIVING_MB', env.GIVEN_FILES_ARRIVING_MB, 64),

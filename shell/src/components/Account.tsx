@@ -119,8 +119,11 @@ export function SignInPage({ client, tiles }: { client: BoardClient; tiles?: Rea
   const [failure] = useSigninFailure();
   // Changes of a tile that still waited for the hub when the session ended.
   const [unsaved] = useState(() => client.getState().editNotice);
+  const more = options?.registration === 'open' ? tiles : undefined;
+  // For someone who came to look the browser's title says what this is, as a search engine shows it too.
+  const what = t('Small apps for you and the people around you, built by your own AI.').replace(/\.$/, '');
   return (
-    <AuthLayout title={t('Sign in')} lead={t('to your board')} sample more={options?.registration === 'open' ? tiles : undefined}>
+    <AuthLayout title={t('Sign in')} tab={more ? `${options?.appName} · ${what}` : undefined} lead={t('to your board')} sample more={more}>
       {deleted && (
         <p className="dialog-notice" role="status" data-testid="account-deleted">
           {t('Your account @{handle} was deleted.', { handle: deleted })}

@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { HELP_PAGES } from '../src/search-engines.ts';
 import type { SigninOptions } from '../src/shared/types.ts';
 import { HELP_DEPENDS, HELP_GROUPS, HELP_PARTS, helpAddress, helpFacts, helpPlaces, searchHelp, sections, UNKNOWN_FACTS, type HelpFacts, type HelpText, type HelpWriter } from '../../shell/src/help.ts';
 import { de } from '../../shell/src/i18n/de.ts';
@@ -89,6 +90,10 @@ describe('the parts', () => {
     expect(write('de', helpDe, without).parts.gallery.body).toMatch(/nicht weiter als bis in die Galerie dieses Servers/);
     // Nothing names the tile menu's entry that went.
     expect(write('en', helpEn, withApp).parts.tiles.body).not.toMatch(/Offer to the gallery/);
+  });
+
+  it('are the pages the hub lets search engines find', () => {
+    expect(HELP_PAGES).toEqual(HELP_PARTS);
   });
 
   it('are the same in both languages, on every kind of server and on one the page could not ask', () => {
