@@ -11,7 +11,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tilee_disk::sha256;
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Answer, Caller, Commands, Everyone, Failed, Kit, Order, Refusal, Time, moment};
+use tilee_kit::{Answer, Caller, Everyone, Failed, Kit, Order, Refusal, Time, moment};
 use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
@@ -378,17 +378,8 @@ fn some<'a>(paths: impl ExactSizeIterator<Item = &'a str>) -> String {
     if more > 0 { format!("{shown} (and {more} more)") } else { shown }
 }
 
-/// What an operator does about boards on the server itself.
-pub fn commands() -> Commands {
-    Commands::new().at(
-        "end-handover <handle>",
-        "End the wait for a workspace to take over the board the hub held, when its uploads cannot: its next upload is taken as it is, and the board the hub held is \
-         kept for the person for 30 days.",
-        end_handover,
-    )
-}
-
-async fn end_handover(order: Order) -> Result<(), Failed> {
+/// The wait of this account is over, although its workspace did not take what the hub handed over.
+pub(crate) async fn end_handover(order: Order) -> Result<(), Failed> {
     let account = order.account().await?;
     let (handle, id) = (&account.handle, account.id.clone());
     let of = id.clone();

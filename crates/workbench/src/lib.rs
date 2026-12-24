@@ -72,7 +72,7 @@ impl Workbench {
     pub fn routes(&self) -> Routes {
         // A hub without accounts has nobody to give a token to: it is on its person's computer itself.
         if self.is_local {
-            return Routes::new();
+            return usage::of_page(&self.kit);
         }
         let connectors = Arc::clone(&self.connectors);
         let routes = [
@@ -81,6 +81,7 @@ impl Workbench {
             queries::routes(&self.queries),
             jobs::routes(&self.jobs),
             usage::routes(&self.kit, &self.secrets),
+            usage::of_page(&self.kit),
         ];
         let routes = routes.into_iter().fold(secrets::routes(&self.secrets), Routes::and);
         routes.takes(connectors::TOKEN, move |token| {
