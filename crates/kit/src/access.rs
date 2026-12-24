@@ -161,7 +161,10 @@ impl Routes {
         if let Some(others) = self.others {
             router = router.fallback_service(guard(others).1);
         }
-        router.method_not_allowed_fallback(async |method: Method, uri: Uri| nothing_here(&method, &uri))
+        router.method_not_allowed_fallback(async |method: Method, uri: Uri, headers: HeaderMap| {
+            let sent = headers.get(header::AUTHORIZATION).and_then(|sent| sent.to_str().ok());
+            if sent.is_some_and(is_source_token) { Refusal::forbidden("token_not_allowed", FOR_SOURCES) } else { nothing_here(&method, &uri) }
+        })
     }
 }
 
@@ -341,8 +344,9 @@ impl Gate {
     }
 }
 
-/// The token of `Authorization: Bearer …`, if it is one word.
-fn bearer(sent: &str) -> Option<&str> {
+/// The token that a header `Authorization` with this in it sends: `Bearer …`, of one word.
+#[must_use]
+pub fn bearer(sent: &str) -> Option<&str> {
     let (scheme, token) = sent.split_once(|c: char| c.is_ascii_whitespace())?;
     let token = token.trim();
     (scheme.eq_ignore_ascii_case("bearer") && !token.contains(|c: char| c.is_ascii_whitespace())).then_some(token)

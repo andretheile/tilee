@@ -216,6 +216,10 @@ async fn a_sources_token_opens_its_own_routes_alone() {
     for path in ["/api/pages/x", "/api/data/todo", "/api/push/x", "/api/nothing", "/"] {
         assert_eq!(hub.asks(with_token("PUT", path, &token)).await, is(403, "token_not_allowed"), "{path}");
     }
+    // Nor does it find out which methods they have.
+    for path in ["/api/publish/todo", "/api/data/todo"] {
+        assert_eq!(hub.asks(with_token("DELETE", path, &token)).await, is(403, "token_not_allowed"), "{path}");
+    }
     // Something else that merely begins like one is a service's own.
     assert_eq!(hub.asks(with_token("PUT", "/api/push/x", "bs_ours")).await, is(200, "nobody"));
 }

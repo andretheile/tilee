@@ -10,7 +10,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use serde::Deserialize;
 use serde_json::json;
-use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who};
+use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who, bearer};
 use tilee_rules::names::TileName;
 use tilee_rules::text;
 
@@ -26,16 +26,12 @@ const BODY: usize = 16 * 1024;
 
 pub(crate) fn routes(this: &Arc<Publishing>) -> Routes {
     let state = || Arc::clone(this);
-    let only_put = async |headers: HeaderMap| match token(&headers) {
-        Some(_) => Refusal::forbidden("token_not_allowed", "a source publishes with PUT, and does nothing else"),
-        None => Refusal::missing("not_found", "a source publishes with PUT"),
-    };
     Routes::new()
         .at("/api/sources", Who::PERSON, get(all).post(make).with_state(state()))
         .at("/api/sources/{id}", Who::PERSON, delete(end).with_state(state()))
-        .at("/api/publish/widgets/{name}", Who::SOURCE, put(tile).fallback(only_put).with_state(state()))
-        .at("/api/publish/widgets/{name}/data", Who::SOURCE, put(data).fallback(only_put).with_state(state()))
-        .at("/api/publish/sites/{name}", Who::SOURCE, put(site).fallback(only_put).with_state(state()))
+        .at("/api/publish/widgets/{name}", Who::SOURCE, put(tile).with_state(state()))
+        .at("/api/publish/widgets/{name}/data", Who::SOURCE, put(data).with_state(state()))
+        .at("/api/publish/sites/{name}", Who::SOURCE, put(site).with_state(state()))
         .at("/api/workspace/publish/{id}", Who::WORKSPACE, get(fetch).with_state(state()))
         .at("/api/workspace/publish/{id}/take", Who::WORKSPACE, post(take).with_state(state()))
         .at("/api/workspace/publish/{id}/done", Who::WORKSPACE, post(done).with_state(state()))
@@ -125,17 +121,11 @@ async fn end(State(this): This, caller: Caller, Path(id): Path<String>) -> Answe
 
 // --- a source -----------------------------------------------------------------------------------------------------------
 
-/// The token that somebody sends, if they send one.
-fn token(headers: &HeaderMap) -> Option<&str> {
-    let mut words = headers.get(header::AUTHORIZATION)?.to_str().ok()?.split_ascii_whitespace();
-    let token = words.next().filter(|scheme| scheme.eq_ignore_ascii_case("bearer")).and(words.next())?;
-    words.next().is_none().then_some(token)
-}
-
 impl Publishing {
     /// The source that sends this, and the name under which it publishes. It learns nothing of a name that it was not given.
     async fn who(&self, headers: &HeaderMap, kind: Kind, name: &str) -> Answer<(Source, TileName)> {
-        let token = token(headers).filter(|token| token.starts_with(source::TOKEN)).ok_or_else(invalid_token)?.to_owned();
+        let token = headers.get(header::AUTHORIZATION).and_then(|sent| bearer(sent.to_str().ok()?));
+        let token = token.filter(|token| token.starts_with(source::TOKEN)).ok_or_else(invalid_token)?.to_owned();
         let source = self.kit.look_at_all(move |everyone| Source::with(everyone, &token)).await?.ok_or_else(invalid_token)?;
         let name = TileName::try_from(name.to_owned()).ok().filter(|name| source.may_publish(kind, name)).ok_or_else(|| {
             let message = format!("this source may not publish a {} of that name; the account's person names what it may publish in Settings, Publishing", kind.name());
