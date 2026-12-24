@@ -1,6 +1,6 @@
 //! What a workspace does at its person's wish.
 //!
-//! So far: refreshing tiles, the secrets that their scripts get, connecting a service, connectors, which run some of these
+//! So far: refreshing tiles, the addresses at which others send them contents, the secrets that their scripts get, connecting a service, connectors, which run some of these
 //! scripts at the person's home, a person's own scripts, what tiles ask the workspace's database and which of its tables the
 //! assistant may write, the originals that tiles keep, jobs, the mailbox that the assistant reads, how a person wishes their
 //! assistants to be, and projects of others.
@@ -14,6 +14,7 @@ mod mailbox;
 mod notes;
 mod notices;
 mod projects;
+mod push;
 mod queries;
 mod refresh;
 mod reply;
@@ -48,6 +49,7 @@ use kept::Kept;
 use mailbox::Mailboxes;
 use notes::Notes;
 use projects::Projects;
+use push::Pushes;
 use queries::Queries;
 use refresh::Refreshes;
 use scripts::Scripts;
@@ -64,6 +66,7 @@ pub struct Workbench {
     scripts: Arc<Scripts>,
     mailboxes: Arc<Mailboxes>,
     projects: Arc<Projects>,
+    pushes: Arc<Pushes>,
     tables: Arc<Tables>,
     kept: Arc<Kept>,
     notes: Arc<Notes>,
@@ -90,9 +93,10 @@ impl Workbench {
         let mailboxes = Mailboxes::new(kit, workspaces, &secrets);
         let projects = Projects::new(kit, workspaces);
         let tables = Tables::new(kit, workspaces, &secrets);
+        let pushes = Pushes::new(kit, boards);
         let kept = Kept::new(kit, workspaces, &secrets);
         let notes = Notes::new(kit, workspaces, boards);
-        Self { kit: Arc::clone(kit), secrets, connectors, refreshes, queries, jobs, connects, scripts, mailboxes, projects, tables, kept, notes, is_local }
+        Self { kit: Arc::clone(kit), secrets, connectors, refreshes, queries, jobs, connects, scripts, mailboxes, projects, pushes, tables, kept, notes, is_local }
     }
 
     /// Whether the account's workspace keeps things from its agents, because each script and agent there runs as a user of
@@ -100,6 +104,11 @@ impl Workbench {
     /// workspace says it, and is believed when an administrator marked it or it runs on its person's own computer.
     pub async fn is_protected(&self, account: &str) -> Answer<bool> {
         self.secrets.is_protected(account).await
+    }
+
+    /// The tiles of the account that another system sends contents to, by their names.
+    pub fn pushed(everyone: &Everyone<'_>, account: &str) -> Answer<Vec<String>> {
+        push::pushed(everyone, account)
     }
 
     /// Its routes, and the connectors' tokens.
@@ -118,6 +127,7 @@ impl Workbench {
             scripts::routes(&self.scripts),
             mailbox::routes(&self.mailboxes),
             projects::routes(&self.projects),
+            push::routes(&self.pushes),
             tables::routes(&self.tables),
             kept::routes(&self.kept),
             notes::routes(&self.notes),

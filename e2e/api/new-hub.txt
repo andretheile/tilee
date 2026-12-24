@@ -29,6 +29,7 @@ workbench/kept.test.ts
 workbench/mailbox.test.ts
 workbench/project-settings.test.ts
 workbench/projects.test.ts
+workbench/push.test.ts
 workbench/queries-visitors.test.ts
 workbench/queries.test.ts
 workbench/refresh-asleep.test.ts
