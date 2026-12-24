@@ -20,6 +20,8 @@ pub(crate) struct Areas {
     pub routes: Routes,
     /// At the address of the tiles.
     pub tiles: Router,
+    /// What the page's document needs to know of whoever opens it.
+    pub boards: Boards,
 }
 
 impl Areas {
@@ -29,7 +31,7 @@ impl Areas {
         let boards = Boards::new(kit, env, &workspaces)?;
         boards.adds(SaysBuild::new(page, kit));
         let routes = health(env)?.and(workspaces.routes()).and(boards.routes()).and(tilee_entry::routes(kit, env, None)?);
-        Ok(Self { routes, tiles: Router::new() })
+        Ok(Self { routes, tiles: Router::new(), boards })
     }
 }
 
