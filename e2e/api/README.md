@@ -33,6 +33,7 @@ Around it stand those a server has to do with, each in a file of its own. What t
 | `proposals.ts` | contents that an agent proposed and that wait for the person's yes |
 | `notes-workspace.ts` | a workspace that answers for its notes |
 | `servers-world.ts` | several servers that know each other |
+| `two-servers.ts` | Andi, who shares tiles with Mira on another server; `server-by-hand.ts` is one that is no Tilee |
 | `making-world.ts` | the machines on which workspaces are made, and what each side is told of it |
 | `machine.ts` | the machine on which workspaces sleep and wake |
 | `provisioner.ts` | the provisioner itself, with the real scripts and a stand-in for Docker |
