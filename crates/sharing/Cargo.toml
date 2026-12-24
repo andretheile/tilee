@@ -9,9 +9,11 @@ publish.workspace = true
 [dependencies]
 axum.workspace = true
 futures-util.workspace = true
+regex.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tilee-boards.workspace = true
 tilee-kit.workspace = true
 tilee-rules.workspace = true
 tilee-storage.workspace = true
@@ -19,6 +21,9 @@ tilee-storage.workspace = true
 [dev-dependencies]
 http-body-util.workspace = true
 tempfile.workspace = true
+tilee-mail.workspace = true
+tilee-net.workspace = true
+tilee-workspaces.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tower-service = "0.3"
 

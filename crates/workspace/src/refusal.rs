@@ -5,10 +5,11 @@ use std::io;
 
 use nix::errno::Errno as Name;
 use rustix::io::Errno;
+use serde::{Deserialize, Serialize};
 
 /// What a program did not do, with a text for a person and a code its caller can read: the name of an
 /// error of the kernel (`ELOOP`: there was a link on the way).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Refusal {
     pub code: String,
     pub message: String,

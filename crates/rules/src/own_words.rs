@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-use crate::text;
+use crate::text::{self, INVISIBLE};
 
 /// Why a text is no such name, for whoever typed it.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -14,8 +14,6 @@ pub struct Unfit(String);
 
 /// Runs of spaces of every kind.
 static SPACES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\p{Zs}+").unwrap());
-/// What draws nothing, changes the direction of text or cannot be shown. The braille blank is a letter for Unicode.
-static INVISIBLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u{2800}]").unwrap());
 /// Those of every script, and the angle ones and quotation marks that look like them.
 static BRACKETS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{Ps}\p{Pe}<>＜＞﹤﹥‹›«»]").unwrap());
 

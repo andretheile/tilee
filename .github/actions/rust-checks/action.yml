@@ -34,6 +34,13 @@ runs:
       shell: bash
     - run: cargo test --workspace --locked
       shell: bash
+    # Those of a workspace's container become the image's users, so they are root's (crates/workspace/tests/machine).
+    - run: |
+        sudo apt-get install -y --no-install-recommends nftables tini
+        cargo test -p tilee-workspace --locked -- --ignored
+      shell: bash
+      env:
+        CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo -E
     - if: github.event_name == 'push' && steps.crates.outputs.cache-hit != 'true'
       run: cargo clean --workspace
       shell: bash

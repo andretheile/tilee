@@ -102,7 +102,9 @@ describe('what is on its way is bounded before it is read', () => {
     await Promise.all(handles.map((handle) => world.tokenFor(handle)));
     // Four accounts hold the whole room with bodies of which nothing comes.
     const stalled = handles.map((handle) => giving(slow(16 * MB, 0).body, { name: 'slow.bin' }, 16 * MB, handle));
-    await waitFor(async () => refused(await give(world, 'alice', file(1000), { name: 'a.txt' }))[1] === 'busy');
+    // Seen on the disk: a file of alice's, given to find out, would take the room of the last of them.
+    await waitFor(() => arriving().length === handles.length);
+    expect(refused(await give(world, 'alice', file(1000), { name: 'a.txt' }))).toEqual([503, 'busy']);
     for (const answer of stalled) expect(refused(await answer)).toEqual([408, 'too_slow']);
     expect(arriving()).toEqual([]);
     for (const handle of handles) {
