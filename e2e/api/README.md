@@ -36,6 +36,7 @@ Around it stand those a server has to do with, each in a file of its own. What t
 | `provisioner.ts` | the provisioner itself, with the real scripts and a stand-in for Docker |
 | `shares.ts` | what people share with each other, and what the page of whoever may see it is told |
 | `page-world.ts` | a page of a handle, with a tile shared in each way beside the one on it |
+| `shown-notes.ts` | Ann's notes, with Nora and Ben to whom she shows some of them |
 | `archives.ts` | archives of an account, as the scripts for them write, send and read them |
 
 ## What a test may use

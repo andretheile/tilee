@@ -192,4 +192,21 @@ export class AccountFile {
       db.exec('COMMIT');
     }, false);
   }
+
+  // --- copies of the notes that the account shows to others --------------------------------------
+
+  /** Each with the entry it is of, the hash of its words, and the words. */
+  shownNotes(): { entry: string; sha: string; words: string }[] {
+    return this.rows('SELECT entry, sha, words FROM shown ORDER BY entry, sha');
+  }
+
+  /** Takes every copy of an entry away. */
+  removeShownNote(entry: string): void {
+    this.#open((db) => db.prepare('DELETE FROM shown WHERE entry = ?').run(entry), false);
+  }
+
+  /** Puts a copy of an entry of the assistant's notes there, whether or not the hash is that of the words. */
+  putShownNote(page: string, entry: string, sha: string, words: string): void {
+    this.#open((db) => db.prepare('INSERT INTO shown (entry, sha, notes_set, page, words) VALUES (?, ?, NULL, ?, ?)').run(entry, sha, page, words), false);
+  }
 }
