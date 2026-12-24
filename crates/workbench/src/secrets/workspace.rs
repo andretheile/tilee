@@ -18,7 +18,7 @@ use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Answer, Caller, Deleted, Kit, Refusal, Routes, Sent, Who};
 use tilee_rules::secrets::MAX;
 use tilee_storage::{Record, Time};
-use tilee_workspaces::{Left, Trigger, Workspaces};
+use tilee_workspaces::{Left, Trigger, Trusted, Workspaces};
 
 use super::{Held, Report};
 use crate::connectors;
@@ -96,6 +96,12 @@ impl Secrets {
             }
         });
         kit.on(move |Deleted { account }: &Deleted| _ = deleted.all().remove(account));
+        let live = kit.live.clone();
+        kit.on(move |Trusted { account }: &Trusted| {
+            for what in ["secrets", "agents"] {
+                live.tell(&Topic::Account(Arc::clone(account)), &Event::changed(what));
+            }
+        });
         Arc::new(Self { kit: Arc::clone(kit), workspaces: workspaces.clone(), boards: boards.clone(), runners })
     }
 

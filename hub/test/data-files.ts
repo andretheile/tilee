@@ -27,11 +27,6 @@ export function everyRow(file: string): Record<string, unknown[]> {
   });
 }
 
-/** How many last answers of queries are kept for an account, how many of them for its own questions, and their bytes. */
-export function keptAnswers(dataDir: string, account: string): { count: number; owner: number; bytes: number } {
-  return rowsIn<{ count: number; owner: number; bytes: number }>(dataDir, account, "SELECT COUNT(*) AS count, COALESCE(SUM(asker = 'owner'), 0) AS owner, COALESCE(SUM(size), 0) AS bytes FROM answers")[0]!;
-}
-
 /** Reads the file, and keeps what it saw of it until the function it gives is called. */
 export function readerOf(dataDir: string, account: string): () => void {
   const db = new Database(dataFile(dataDir, account), { readOnly: true });
