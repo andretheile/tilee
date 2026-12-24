@@ -14,7 +14,7 @@ import { StandInProvisioner } from '../../hub/test/stand-in-provisioner.ts';
 import { runAdmin } from '../../hub/src/admin-commands.ts';
 import { AGENT_ACCESS } from '../../hub/src/agent-access.ts';
 import type { Database } from '../../hub/src/sqlite-db.ts';
-import { cleanupTmp, FakeDocker, IMAGE, IMAGE_ID, ROOT, runScript, runScriptAsync, SCRIPTS, sleep, until, type FakeCall } from './helpers.ts';
+import { cleanupTmp, FakeDocker, IMAGE, IMAGE_ID, ROOT, runScript, runScriptAsync, SCRIPTS, sleep, until, type FakeCall } from './support/docker.ts';
 
 const NEXT = 'board-workspace:next';
 const NEXT_ID = `sha256:${'b'.repeat(64)}`;

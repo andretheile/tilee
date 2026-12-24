@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanupTmp, FakeDocker, HUB, runScript, SCRIPTS, tmpDir } from './helpers.ts';
+import { cleanupTmp, FakeDocker, HUB, runScript, SCRIPTS, tmpDir } from './support/docker.ts';
 
 afterEach(() => cleanupTmp());
 

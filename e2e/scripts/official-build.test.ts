@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanupTmp, FakeDocker, HUB, ROOT, runScript, tmpDir, type FakeState } from './helpers.ts';
+import { cleanupTmp, FakeDocker, HUB, ROOT, runScript, tmpDir, type FakeState } from './support/docker.ts';
 
 afterEach(() => cleanupTmp());
 

@@ -2,7 +2,7 @@
 // program: what they ask Docker, with which arguments, and where the token goes.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanupTmp, FakeDocker, HUB, IMAGE, runScript, SCRIPTS, type FakeCall, type FakeState } from './helpers.ts';
+import { cleanupTmp, FakeDocker, HUB, IMAGE, runScript, SCRIPTS, type FakeCall, type FakeState } from './support/docker.ts';
 
 const TOKEN = `bw_${'t'.repeat(20)}${'T'.repeat(20)}-_9`;
 const FLAGS = ['--token-stdin', '--managed', 'main', '--no-mark', '--no-wait', '--progress'];

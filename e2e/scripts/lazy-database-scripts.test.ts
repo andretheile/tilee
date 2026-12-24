@@ -5,7 +5,7 @@
 // state in a folder; nothing real is touched. A dump holds the schema public and every project's
 // schema, and restore-database puts back both (against a stand-in server).
 //
-//   pnpm --filter @tilee/provisioner exec vitest run test/lazy-database-scripts.test.ts
+//   pnpm scripts:test lazy-database-scripts
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -222,10 +222,10 @@ describe('scripts/backup when the look at the database fails', () => {
   });
 });
 
-// scripts/restore-database against a stand-in server (fixtures/restore-server.py): docker exec runs
+// scripts/restore-database against a stand-in server (support/restore-server.py): docker exec runs
 // here, with stand-ins for psql, pg_restore and pg_dump; board-db's own commands are played.
 describe('scripts/restore-database and the projects\' schemas', () => {
-  const STAND_IN = path.join(import.meta.dirname, 'fixtures', 'restore-server.py');
+  const STAND_IN = path.join(import.meta.dirname, 'support', 'restore-server.py');
   const TOC_HEAD = [';', '; Archive created at 2026-12-01 10:00:00 UTC', ';'];
   const PUBLIC = ['215; 1259 16400 TABLE public runs board_rw', '3400; 0 16400 TABLE DATA public runs board_rw', '3501; 0 0 ACL public FUNCTION km(numeric) board_rw'];
   const COACH = [

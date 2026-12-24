@@ -25,6 +25,7 @@
     "runner:build": "pnpm --filter @tilee/runner build",
     "runner:test": "pnpm native && pnpm --filter @tilee/runner test",
     "runner:typecheck": "pnpm --filter @tilee/runner typecheck",
+    "scripts:test": "pnpm native && vitest run -c e2e/scripts/vitest.config.ts",
     "provisioner:test": "pnpm native && pnpm --filter @tilee/provisioner test",
     "gallery:check": "node gallery/render.mjs --check && node gallery/shared.mjs check",
     "gallery:index": "node gallery/shared.mjs index",
