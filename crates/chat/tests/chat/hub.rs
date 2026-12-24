@@ -268,7 +268,7 @@ impl Hub {
     pub async fn runner_of(&self, account: &str) -> Page {
         // What was for one that is not there is not for this one.
         self.kit.work.settled().await;
-        let request = Request::get("/api/workspace/triggers").header(header::AUTHORIZATION, format!("Bearer bw_{account}")).body(Body::empty());
+        let request = Request::get("/api/workspace/triggers").header(header::AUTHORIZATION, format!("Bearer bw_{account}")).header("x-board-knows", "intake").body(Body::empty());
         let response = self.answer(request.unwrap()).await;
         assert_eq!(response.status(), 200);
         let runner = Page(response.into_body(), "trigger");
