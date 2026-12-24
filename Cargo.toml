@@ -22,6 +22,7 @@ http-body-util = "0.1"
 hyper = "1"
 hyper-util = "0.1"
 indexmap = "2"
+jiff = { version = "1", default-features = false, features = ["std"] }
 regex = "1"
 rusqlite = { version = "0.44", default-features = false, features = ["bundled", "cache"] }
 rustix = "1"

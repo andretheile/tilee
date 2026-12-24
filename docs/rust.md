@@ -15,6 +15,7 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 | `crates/log` | The log of every Rust program: one line per event, in the form the provisioner and the runner write |
 | `crates/views` | The files of every board on the hub's disk: an account's two views, each replaced whole and read back checked, and one copy of what boards have in common |
 | `crates/sites` | The files of the sites that workspaces publish, each site replaced whole |
+| `crates/gallery` | What tiles are made from and handed on by: the document that shows a tile, with the SDK in it, and the gallery's starters and ideas |
 | `crates/history` | The last states of a board that lives on the hub |
 | `crates/disk` | What the three before it keep files with: nothing is reached through a link, and a folder is the old one or the new one, never half of each |
 | `crates/pictures` | Draws a picture that somebody gave anew, from its pixels alone. A program that the hub starts for each one |
