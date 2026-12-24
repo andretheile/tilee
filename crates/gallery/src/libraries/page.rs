@@ -1,0 +1,99 @@
+//! A page with the hub's address in the place of the hosts'.
+
+use std::ops::Range;
+
+use tilee_rules::text;
+
+use super::ScriptsFrom;
+
+regex!(HOST, r"(?i-u)cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com");
+
+/// The page as a tile's frame gets it: where the hub serves the scripts, the tiles' origin stands in the place
+/// of a host's wherever the page names one, and every other byte is as it was.
+pub(crate) fn with_own_address(page: String, tiles_origin: &str, from: ScriptsFrom) -> String {
+    if from == ScriptsFrom::CodeHosts || !HOST.is_match(&page) {
+        return page;
+    }
+    let mut out = String::with_capacity(page.len());
+    let mut rest = 0;
+    for host in hosts(&page) {
+        out.push_str(&page[rest..host.start]);
+        out.push_str(tiles_origin);
+        rest = host.end;
+    }
+    out.push_str(&page[rest..]);
+    out
+}
+
+/// Where a page names a host, from the scheme to the end of the name: `https://`, `http://` or `//` and the name of one of the two, in any case of
+/// letters and standing whole. It is not part of a longer scheme or word, and what follows is its path or a
+/// character that cannot go on with a host's name: not a letter, a digit, a port's `:` or a name's `@`. `//`
+/// counts only where an address begins with it: after a quote, `=`, `(` or a space. So
+/// `https://cdn.jsdelivr.net.example`, `https://cdn.jsdelivr.net:443/`, `https://cdn.jsdelivr.net@example.org/`
+/// and `xhttps://…` name no host, and the page's policy refuses whatever they would load.
+fn hosts(page: &str) -> impl Iterator<Item = Range<usize>> {
+    HOST.find_iter(page).filter_map(|name| {
+        let goes_on = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '~' | '%' | ':' | '@' | '-');
+        if page[name.end()..].starts_with(goes_on) {
+            return None;
+        }
+        let before = page[..name.start()].strip_suffix("//")?;
+        let start = match ["https:", "http:"].iter().find_map(|scheme| without_suffix(before, scheme)) {
+            Some(before) if !before.ends_with(|c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-')) => before.len(),
+            Some(_) => return None,
+            None if before.is_empty() || before.ends_with(|c| matches!(c, '"' | '\'' | '`' | '=' | '(') || text::is_space(c)) => before.len(),
+            None => return None,
+        };
+        Some(start..name.end())
+    })
+}
+
+/// A text without `suffix` at its end, which may be written in any case of letters.
+fn without_suffix<'a>(text: &'a str, suffix: &str) -> Option<&'a str> {
+    let at = text.len().checked_sub(suffix.len())?;
+    text.get(at..)?.eq_ignore_ascii_case(suffix).then(|| &text[..at])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn with_the_hubs(page: &str) -> String {
+        with_own_address(page.to_owned(), "https://tiles.example", ScriptsFrom::Hub)
+    }
+
+    #[test]
+    fn puts_its_own_address_in_the_place_of_the_hosts_and_changes_nothing_else() {
+        for (page, is) in [
+            (r#"<link rel="preconnect" href="https://cdn.jsdelivr.net">"#, r#"<link rel="preconnect" href="https://tiles.example">"#),
+            (
+                r#"<script src="https://cdn.jsdelivr.net/npm/a@1.0.0/a.js" integrity="sha384-abc">"#,
+                r#"<script src="https://tiles.example/npm/a@1.0.0/a.js" integrity="sha384-abc">"#,
+            ),
+            ("<script src=//cdnjs.cloudflare.com/ajax/libs/x/1.0.0/x.js>", "<script src=https://tiles.example/ajax/libs/x/1.0.0/x.js>"),
+            ("import * as d3 from 'HTTPS://CDN.JSDELIVR.NET/npm/d3@7.9.0/+esm';", "import * as d3 from 'https://tiles.example/npm/d3@7.9.0/+esm';"),
+            ("é http://cdn.jsdelivr.net/npm/a@1.0.0/a.js\n//cdn.jsdelivr.net/b.js", "é https://tiles.example/npm/a@1.0.0/a.js\nhttps://tiles.example/b.js"),
+            ("//cdn.jsdelivr.net", "https://tiles.example"),
+        ] {
+            assert_eq!(with_the_hubs(page), is);
+            assert_eq!(with_own_address(page.to_owned(), "https://tiles.example", ScriptsFrom::CodeHosts), page);
+        }
+    }
+
+    #[test]
+    fn a_name_that_only_looks_like_a_host_is_none() {
+        for page in [
+            "https://cdn.jsdelivr.net.example/npm/x@1.0.0/x.js",
+            "https://cdn.jsdelivr.net:443/npm/x@1.0.0/x.js",
+            "https://cdn.jsdelivr.net@evil.example/npm/x@1.0.0/x.js",
+            "xhttps://cdn.jsdelivr.net/npm/x@1.0.0/x.js",
+            "https://evil-cdn.jsdelivr.net/npm/x@1.0.0/x.js",
+            "a//cdn.jsdelivr.net/npm/x@1.0.0/x.js",
+            "ftp://cdn.jsdelivr.net/npm/x@1.0.0/x.js",
+            "\"https://\" + \"cdn.jsdelivr.net/npm/x@1.0.0/x.js\"",
+            "<p>nothing of a host</p>",
+        ] {
+            assert_eq!(with_the_hubs(page), page);
+        }
+    }
+}
