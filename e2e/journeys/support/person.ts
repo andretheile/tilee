@@ -137,14 +137,20 @@ export class Person extends Visitor {
     return this.tile(name, owner).frameLocator('iframe');
   }
 
+  /** The chat with the builder or the assistant, opened. */
+  async chat(whom: 'builder' | 'assistant'): Promise<Locator> {
+    const chat = this.page.getByRole('complementary', { name: 'Chat' });
+    if (!(await chat.isVisible())) await this.page.getByRole('button', { name: 'Chat', exact: true }).click();
+    await chat.getByRole('tab', { name: whom === 'builder' ? 'Builder' : 'Assistant' }).click();
+    return chat;
+  }
+
   /**
    * Writes to the builder or the assistant and waits for the answer. `doing` names a script of
    * e2e/journeys/agent/ that the stand-in agent then runs as its own command.
    */
   async ask(whom: 'builder' | 'assistant', text: string, doing?: string): Promise<Locator> {
-    const chat = this.page.getByRole('complementary', { name: 'Chat' });
-    if (!(await chat.isVisible())) await this.page.getByRole('button', { name: 'Chat', exact: true }).click();
-    await chat.getByRole('tab', { name: whom === 'builder' ? 'Builder' : 'Assistant' }).click();
+    const chat = await this.chat(whom);
     const answers = chat.locator('.chat-msg[data-role="agent"]');
     const before = await answers.count();
     const field = chat.getByRole('textbox', { name: `Message to the ${whom}` });
