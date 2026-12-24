@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::Serialize;
 use tilee_kit::{Log, Time};
@@ -15,7 +15,7 @@ const KEPT: usize = 20;
 pub struct Status(Arc<Kept>);
 
 struct Kept {
-    file: PathBuf,
+    file: Mutex<PathBuf>,
     shown: Mutex<Shown>,
     log: Log,
 }
@@ -51,12 +51,12 @@ pub struct Tried {
 
 impl Status {
     pub fn new(data_dir: &Path, log: Log) -> Self {
-        Self(Arc::new(Kept { file: data_dir.join(FILE), shown: Mutex::default(), log }))
+        Self(Arc::new(Kept { file: Mutex::new(data_dir.join(FILE)), shown: Mutex::default(), log }))
     }
 
     /// The relay is away until it is looked for again.
     pub fn is_down(&self) -> bool {
-        self.0.shown.lock().unwrap_or_else(PoisonError::into_inner).down_until.is_some()
+        self.0.shown().down_until.is_some()
     }
 
     pub async fn checked(&self, at: Time, result: Result<(), String>, down_until: Option<Time>) {
@@ -79,18 +79,24 @@ impl Status {
         .await;
     }
 
-    async fn change(&self, change: impl FnOnce(&mut Shown) + Send + 'static) {
+    async fn change(&self, change: impl FnOnce(&mut Shown)) {
+        change(&mut self.0.shown());
         let kept = Arc::clone(&self.0);
         let written = spawn_blocking(move || {
-            let mut shown = kept.shown.lock().unwrap_or_else(PoisonError::into_inner);
-            change(&mut shown);
-            // Written while nobody else changes it, so that the last one written is the last one made.
-            let json = serde_json::to_string_pretty(&*shown).unwrap_or_default() + "\n";
-            if let Err(error) = tilee_disk::replace(&kept.file, json.as_bytes()) {
+            let file = kept.file.lock().unwrap_or_else(PoisonError::into_inner);
+            // Read while nobody else writes, so that the last one written is the last one made.
+            let json = serde_json::to_string_pretty(&*kept.shown()).unwrap_or_default() + "\n";
+            if let Err(error) = tilee_disk::replace(&file, json.as_bytes()) {
                 kept.log.warn("mail.status-not-written", &[("error", &error)]);
             }
         });
         // It ends early only with the hub.
         let _ = written.await;
+    }
+}
+
+impl Kept {
+    fn shown(&self) -> MutexGuard<'_, Shown> {
+        self.shown.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
