@@ -313,7 +313,7 @@ fn block(lines: &[Line], in_quote: bool, out: &mut Out) -> Result<usize, Full> {
 // --- in a line ---------------------------------------------------------------------------------
 
 /// The marks that come in runs: a run is closed by one of the same mark and length.
-const RUNS: [u8; 4] = [b'`', b'*', b'_', b'~'];
+const RUNS: [u8; 4] = *b"`*_~";
 
 /// One line, and where in it the marks are that may close something.
 struct Inline<'a> {
