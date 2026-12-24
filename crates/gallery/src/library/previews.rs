@@ -9,8 +9,8 @@ use tilee_rules::Language;
 use tilee_rules::names::TileName;
 use tilee_rules::taken::PAGE;
 
-use super::{Library, SHORT};
 use super::entry::{Entry, Reader};
+use super::{Library, SHORT};
 use crate::ids::Id;
 
 const PURPOSE: &str = "library-preview";

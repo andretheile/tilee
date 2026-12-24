@@ -261,9 +261,8 @@ impl<'a> Offers<'a> {
 
     /// The starters that somebody took or an administrator hid, by name.
     pub fn starters(&self) -> Result<HashMap<String, AboutStarter>> {
-        let starters = self.all("SELECT name, taken, hidden_at IS NOT NULL FROM library_starters", [], |row| {
-            Ok((row.get(0)?, AboutStarter { taken: row.get(1)?, hidden: row.get(2)? }))
-        })?;
+        let starters =
+            self.all("SELECT name, taken, hidden_at IS NOT NULL FROM library_starters", [], |row| Ok((row.get(0)?, AboutStarter { taken: row.get(1)?, hidden: row.get(2)? })))?;
         Ok(starters.into_iter().collect())
     }
 

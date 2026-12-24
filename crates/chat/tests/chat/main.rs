@@ -1,0 +1,11 @@
+//! The chat as a person's pages, their workspace and the agents in it see it.
+
+mod agents;
+mod asked;
+mod hub;
+mod runs;
+mod settings;
+mod signing;
+mod tile_chats;
+mod told;
+mod waiting;

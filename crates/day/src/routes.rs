@@ -53,7 +53,7 @@ async fn today(State(day): State<Day>, caller: Caller) -> Answer<Json<Today>> {
     let viewer = day.viewer(person, tiles_on(&board)).await?;
     let mut lines = Vec::new();
     for line in day.lines(&viewer).await? {
-        let owner = viewer.tiles.iter().find(|tile| tile.name == line.widget).and_then(|tile| tile.owner.as_deref());
+        let owner = viewer.owner(&line.widget);
         lines.extend(line.for_reader(owner));
     }
     let now = kit.clock.now();
@@ -198,7 +198,7 @@ struct Pressed {
 async fn hide(State(day): State<Day>, caller: Caller, headers: HeaderMap, sent: Sent) -> Answer<Json<Value>> {
     on_the_page(&day, &caller, &headers)?;
     let Pressed { widget, text } = sent.json(SMALL).await?;
-    day.hide(&caller, named(&widget)?, text).await?;
+    day.hide(&caller, named(&widget)?, &text).await?;
     Ok(Json(json!({})))
 }
 

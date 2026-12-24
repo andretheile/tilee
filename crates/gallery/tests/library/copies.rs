@@ -54,13 +54,18 @@ async fn a_new_version_says_what_it_changes_and_keeps_the_entry() {
     // The builder is told the same before anything is prepared.
     let check = json!({ "widget": "runs", "files": next.0 });
     let checked = hub.does("br_builder", "POST", "/api/library/check", check).await;
-    assert_eq!((&checked["offered"]["version"], &checked["offered"]["changes"]["page"], &checked["problems"], &checked["project"]), (&json!(1), &json!(false), &json!([]), &Value::Null));
+    assert_eq!(
+        (&checked["offered"]["version"], &checked["offered"]["changes"]["page"], &checked["problems"], &checked["project"]),
+        (&json!(1), &json!(false), &json!([]), &Value::Null)
+    );
 
     assert_eq!(hub.offers("anna", "runs", &next).await, id);
     let entry = hub.gets("ben", &format!("/api/library/{id}")).await;
     assert_eq!((&entry["version"], &entry["description"]), (&json!(2), &json!("Fetches the runs")));
     // Of the version before only the record stays.
-    let versions = hub.kit.look_at_all(|all| Ok(all.db().query_row("SELECT json_group_array(json_array(version, files, consent, offered_by)) FROM library_versions", [], |row| row.get::<_, String>(0))?));
+    let versions = hub.kit.look_at_all(|all| {
+        Ok(all.db().query_row("SELECT json_group_array(json_array(version, files, consent, offered_by)) FROM library_versions", [], |row| row.get::<_, String>(0))?)
+    });
     let versions: Value = serde_json::from_str(&versions.await.unwrap()).unwrap();
     assert_eq!((&versions[0], &versions[1][3]), (&json!([1, "[]", CONSENT, "anna"]), &json!("anna")));
 }
@@ -73,7 +78,9 @@ async fn nobody_waves_a_fault_through() {
     let copy = Copy::of("Runs").with("index.html", "<p>The Harbour Runners</p>\n<p>mail anna@example.org</p>").with("notes.txt", "x");
     // The builder may send any file, and is told which does not belong there.
     let checked = hub.does("br_builder", "POST", "/api/library/check", json!({ "widget": "runs", "files": copy.0 })).await;
-    let reasons = |problems: &Value| problems.as_array().unwrap().iter().map(|problem| (problem["file"].as_str().unwrap().to_owned(), problem["line"].clone(), problem["reason"].clone())).collect::<Vec<_>>();
+    let reasons = |problems: &Value| {
+        problems.as_array().unwrap().iter().map(|problem| (problem["file"].as_str().unwrap().to_owned(), problem["line"].clone(), problem["reason"].clone())).collect::<Vec<_>>()
+    };
     let private = [("index.html".to_owned(), json!(1), json!("owner_data")), ("index.html".to_owned(), json!(2), json!("email"))];
     assert_eq!(reasons(&checked["problems"])[..2], private);
     assert_eq!(reasons(&checked["problems"])[2].2, "not_allowed");

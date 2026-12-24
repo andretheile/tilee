@@ -22,7 +22,8 @@ use tilee_sharing::Sharing;
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 
-use crate::not_there::{ForApps, ForSharing};
+use crate::for_apps::ForApps;
+use crate::not_there::ForSharing;
 use crate::page::{Page, SaysBuild};
 use crate::scripts::{SaysMissing, read_the_unread};
 use crate::{archive, monitoring};
@@ -52,15 +53,25 @@ impl Areas {
         let of_boards = boards.clone();
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
         let workbench = Workbench::new(kit, &workspaces, &boards);
-        let chat = Chat::new(kit);
+        let chat = Chat::new(kit, &workspaces, &boards, &channels);
         let gallery = Gallery::new(kit, env, net, &channels, &boards)?;
         // Before the sharing, which looks up on a board what an entry of Today names of others.
-        let day = Day::new(kit, &boards, &chat);
+        let day = Day::new(kit, &channels, &boards, &chat);
         let sharing = Sharing::new(kit, &boards, Arc::new(ForSharing));
-        let areas = [channels.routes(), workspaces.routes(), boards.routes(), workbench.routes(), day.routes(), gallery.routes(), sharing.routes(), tilee_entry::routes(kit, env, &post)?];
+        let areas = [
+            channels.routes(),
+            workspaces.routes(),
+            boards.routes(),
+            workbench.routes(),
+            chat.routes(),
+            day.routes(),
+            gallery.routes(),
+            sharing.routes(),
+            tilee_entry::routes(kit, env, &post)?,
+        ];
         let board = areas.into_iter().fold(health(env)?, Routes::and);
         // The names of sites come with the area of the tiles.
-        let on = tilee_apps::On { kit, net, boards: &boards, assistant: Arc::new(ForApps), is_site: Box::new(|_| false), board: &board };
+        let on = tilee_apps::On { kit, net, boards: &boards, assistant: Arc::new(ForApps::new(kit, chat)), is_site: Box::new(|_| false), board: &board };
         let apps = tilee_apps::routes(env, on)?;
         Ok(Self { routes: board.and(apps), tiles: Router::new(), boards, workspaces })
     }

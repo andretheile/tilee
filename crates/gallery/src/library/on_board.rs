@@ -16,9 +16,9 @@ use tilee_rules::Language;
 use tilee_rules::manifest::TakenFrom;
 use tilee_rules::names::TileName;
 
-use super::{Library, SHORT};
 use super::offers::Offers;
 use super::shelf::Shelf;
+use super::{Library, SHORT};
 use crate::ids::Id;
 
 /// At most so many copies are told at once.

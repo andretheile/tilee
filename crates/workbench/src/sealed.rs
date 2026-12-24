@@ -10,7 +10,7 @@ use tilee_workspaces::Trigger;
 /// The key for which a page encrypts, of an exchange over the curve P-256.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "Jwk", into = "Jwk")]
-pub(crate) struct PublicKey {
+pub struct PublicKey {
     x: String,
     y: String,
 }
@@ -45,14 +45,14 @@ fn is_base64url(text: &str) -> bool {
 }
 
 /// What a page encrypted.
-pub(crate) struct Sealed {
+pub struct Sealed {
     ephemeral_key: PublicKey,
     iv: String,
     ciphertext: String,
 }
 
 /// What is said of one that is too large, or none. None of it repeats what was sent.
-pub(crate) struct Limit {
+pub struct Limit {
     /// Of the bytes that are encrypted, with their tag of 16 bytes.
     pub most: usize,
     /// The code of one that is larger, and what is said of it.

@@ -10,9 +10,9 @@ use tilee_rules::json;
 use tilee_rules::names::TileName;
 use tilee_rules::text::first_units;
 
-use crate::{Boards, TileId};
 use crate::files::File;
 use crate::upload::is_commit;
+use crate::{Boards, TileId};
 
 /// What is sent of them may be so many bytes.
 pub(crate) const MOST: usize = 8 * 1024 * 1024;

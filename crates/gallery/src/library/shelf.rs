@@ -164,12 +164,7 @@ impl Shelf {
 impl Now {
     fn of(everyone: &Everyone<'_>, followed: &[Followed]) -> Answer<Self> {
         let (offers, kept) = (Offers::of(everyone), Kept::of(everyone));
-        Ok(Self {
-            offers: offers.listed()?,
-            starters: offers.starters()?,
-            ideas: kept.shown(Kind::Idea, followed, None)?,
-            projects: kept.shown(Kind::Project, followed, None)?,
-        })
+        Ok(Self { offers: offers.listed()?, starters: offers.starters()?, ideas: kept.shown(Kind::Idea, followed, None)?, projects: kept.shown(Kind::Project, followed, None)? })
     }
 
     fn all(&self) -> impl Iterator<Item = Unread> {
@@ -198,9 +193,9 @@ impl Unread {
     fn read(&self, everyone: &Everyone<'_>) -> Answer<Option<(Id, Read)>> {
         let kept = Kept::of(everyone);
         let what = match self {
-            Self::Offer(Id::Offer(id), version) => {
-                Offers::of(everyone).facts(id, *version)?.map(|(facts, project)| What::Offer(Arc::new(facts), project.map(|project| Arc::new(Worded { en: project.shown(), de: None }))))
-            }
+            Self::Offer(Id::Offer(id), version) => Offers::of(everyone)
+                .facts(id, *version)?
+                .map(|(facts, project)| What::Offer(Arc::new(facts), project.map(|project| Arc::new(Worded { en: project.shown(), de: None })))),
             Self::Idea(_, shown) => kept.idea(shown)?.map(|idea| {
                 let project = idea.project.as_deref().and_then(|name| project_id(&shown.gallery, name));
                 What::Idea(Arc::new(Facts::of_idea(idea)), project)

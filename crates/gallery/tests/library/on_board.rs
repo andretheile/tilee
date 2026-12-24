@@ -29,7 +29,11 @@ async fn a_newer_version_is_told_on_the_board_on_the_card_and_in_the_list() {
     assert_eq!((update("runs", "draft").await, update("runs", "published").await, update("own", "draft").await), (json!({ "to": 2 }), Value::Null, Value::Null));
     assert_eq!(card(&id).await[0]["newer"], true);
     let news = hub.news("ben").await;
-    assert_eq!((&news[0]["key"], &news[0]["tile"], &news[0]["to"]), (&json!(format!("update:runs:{id}:v2")), &json!({ "widget": "runs", "title": "My runs" }), &json!(2)), "{news:?}");
+    assert_eq!(
+        (&news[0]["key"], &news[0]["tile"], &news[0]["to"]),
+        (&json!(format!("update:runs:{id}:v2")), &json!({ "widget": "runs", "title": "My runs" }), &json!(2)),
+        "{news:?}"
+    );
     // Whoever took nothing of it hears only that the library is another one.
     let mut page = hub.page("anna").await;
     page.heard().await;
@@ -58,7 +62,11 @@ async fn a_copy_that_is_ready_waits_in_its_owners_list_until_it_is_offered() {
     hub.brings("anna", "runs", &Copy::of("Runs")).await;
     assert_eq!(page.heard().await, ["offers", "notices"]);
     let news = hub.news("anna").await;
-    assert_eq!((news.len(), &news[0]["kind"], &news[0]["tile"]["widget"], &news[0]["at"]), (1, &json!("copy-ready"), &json!("runs"), &json!("2026-12-24T12:00:00.000Z")), "{news:?}");
+    assert_eq!(
+        (news.len(), &news[0]["kind"], &news[0]["tile"]["widget"], &news[0]["at"]),
+        (1, &json!("copy-ready"), &json!("runs"), &json!("2026-12-24T12:00:00.000Z")),
+        "{news:?}"
+    );
     // The same again is nothing new.
     hub.brings("anna", "runs", &Copy::of("Runs")).await;
     assert_eq!(page.heard().await, Vec::<String>::new());
