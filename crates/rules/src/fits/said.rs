@@ -69,7 +69,7 @@ pub(super) fn instead<'c>(rule: &Rule, Cannot { why, tile, name }: &Cannot, cont
     match why {
         Why::List => {
             let lists = contents(tile).and_then(Value::as_object).into_iter().flat_map(json::entries).filter(|(_, value)| value.is_array());
-            format!("the data of \"{tile}\" has no list \"{name}\" of entries; its lists are {}", listed(lists.map(|(key, _)| key)))
+            format!("the data of \"{tile}\" has no list \"{name}\" of entries; its lists are {}", listed(lists.map(|(key, _)| &**key)))
         }
         Why::Long => format!("the list \"{name}\" of \"{tile}\" is too long to be checked"),
         Why::Field => format!("no entry there has the field \"{name}\" (\"{tile}\"); the entries have {}", fields(entries())),
@@ -102,11 +102,11 @@ fn fields<'c>(entries: impl Iterator<Item = &'c Map<String, Value>>) -> String {
             names.push(name);
         }
     }
-    listed(names.into_iter())
+    listed(names.into_iter().map(String::as_str))
 }
 
-/// Names from a tile as data in a message: quoted, a few of them.
-fn listed<'c>(mut names: impl Iterator<Item = &'c String>) -> String {
+/// Names from a board or a tile as data in a message: quoted, a few of them.
+pub fn listed<'c>(mut names: impl Iterator<Item = &'c str>) -> String {
     let named: Vec<_> = names.by_ref().take(NAMES).map(|name| json::quoted(&cut(name, NAME_MAX))).collect();
     if named.is_empty() { "none".into() } else { format!("{}{}", named.join(", "), if names.next().is_some() { ", …" } else { "" }) }
 }
