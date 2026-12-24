@@ -36,6 +36,8 @@ tilee-document = { path = "crates/document" }
 tilee-events = { path = "crates/events" }
 tilee-kit = { path = "crates/kit" }
 tilee-log = { path = "crates/log" }
+tilee-mail = { path = "crates/mail" }
+tilee-net = { path = "crates/net" }
 tilee-rules = { path = "crates/rules" }
 tilee-servers = { path = "crates/servers" }
 tilee-sqlite = { path = "crates/sqlite" }

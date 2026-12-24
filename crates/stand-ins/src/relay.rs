@@ -67,10 +67,14 @@ pub struct Received {
 #[derive(Default)]
 struct State {
     fault: Option<Fault>,
+    /// For the next one alone.
+    next_fault: Option<Fault>,
     /// How long it thinks about a mail.
     pause: Duration,
     mails: Vec<Received>,
     connections: usize,
+    /// Those there are now, and the most there were.
+    open: (usize, usize),
     logins: usize,
     logins_in_plain: usize,
 }
@@ -127,7 +131,9 @@ impl RelayStandIn {
                     let fault = {
                         let mut state = locked(&shared.state);
                         state.connections += 1;
-                        state.fault
+                        state.open.0 += 1;
+                        state.open.1 = state.open.1.max(state.open.0);
+                        state.next_fault.take().or(state.fault)
                     };
                     let talk = async {
                         let mut plain = BufReader::new(stream);
@@ -142,6 +148,7 @@ impl RelayStandIn {
                         converse(&mut secure, &shared, fault, true).await
                     };
                     talk.await;
+                    locked(&shared.state).open.0 -= 1;
                 });
             }
         });
@@ -151,6 +158,11 @@ impl RelayStandIn {
     /// From now on every connection fails like this, or none.
     pub fn fail(&self, fault: impl Into<Option<Fault>>) {
         locked(&self.state).fault = fault.into();
+    }
+
+    /// Only the next connection fails like this.
+    pub fn fail_once(&self, fault: Fault) {
+        locked(&self.state).next_fault = Some(fault);
     }
 
     /// From now on it takes this long for every mail.
@@ -171,6 +183,11 @@ impl RelayStandIn {
 
     pub fn connections(&self) -> usize {
         locked(&self.state).connections
+    }
+
+    /// How many there were at the same time, at most.
+    pub fn most_at_once(&self) -> usize {
+        locked(&self.state).open.1
     }
 
     pub fn logins(&self) -> usize {
