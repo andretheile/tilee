@@ -103,6 +103,8 @@ async function lookedAt(work: () => Promise<unknown>): Promise<string[]> {
   const file = world.file('alice');
   for (const { id } of file.records('fit-rule')) file.patchRecord('fit-rule', id, { result: { can: true, looked: -1, count: 0, unread: 0, gaps: [] } });
   await work();
+  // The server writes what it found by the way; once it answers what it keeps of alice, that is done.
+  expect((await world.api('GET', '/api/routines', { as: 'alice' })).status).toBe(200);
   return file.records('fit-rule').flatMap(({ rule, result }) => (result?.looked === -1 ? [] : [rule.say]));
 }
 

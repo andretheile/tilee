@@ -905,6 +905,7 @@ dependencies = [
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -1822,11 +1823,18 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "tilee-boards",
+ "tilee-channels",
  "tilee-kit",
+ "tilee-mail",
+ "tilee-net",
  "tilee-rules",
  "tilee-storage",
+ "tilee-workbench",
+ "tilee-workspaces",
  "tokio",
  "tower-service",
+ "url",
 ]
 
 [[package]]
@@ -1837,6 +1845,31 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+]
+
+[[package]]
+name = "tilee-day"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "http-body-util",
+ "jiff",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tilee-boards",
+ "tilee-channels",
+ "tilee-chat",
+ "tilee-kit",
+ "tilee-mail",
+ "tilee-net",
+ "tilee-rules",
+ "tilee-storage",
+ "tilee-workbench",
+ "tilee-workspaces",
+ "tokio",
+ "tower-service",
 ]
 
 [[package]]
@@ -1966,6 +1999,8 @@ dependencies = [
  "tilee-apps",
  "tilee-boards",
  "tilee-channels",
+ "tilee-chat",
+ "tilee-day",
  "tilee-disk",
  "tilee-entry",
  "tilee-events",
@@ -2018,6 +2053,7 @@ dependencies = [
  "socket2",
  "tempfile",
  "tilee-clock",
+ "tilee-disk",
  "tilee-log",
  "tokio",
  "tokio-rustls",
@@ -2113,6 +2149,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-provisioner"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aws-lc-rs",
+ "axum",
+ "bytes",
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "indexmap",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tilee-clock",
+ "tilee-disk",
+ "tilee-log",
+ "tilee-rules",
+ "tokio",
+]
+
+[[package]]
 name = "tilee-rules"
 version = "0.1.0"
 dependencies = [
@@ -2128,6 +2188,7 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "thiserror",
+ "tilee-clock",
  "url",
 ]
 

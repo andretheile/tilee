@@ -19,7 +19,7 @@ async fn a_workspace_is_there_while_its_runner_holds_its_line() {
     let hub = hub().await.again_with(&[("PROVISIONER_SOCKET", "")]).await;
     let mut page = hub.page("anna").await;
     assert_eq!(hub.status("anna").await, json!({ "online": false, "lastSeen": null }));
-    assert!(!hub.workspaces.is_there("anna") && !hub.workspaces.tell("anna", &Trigger::new("sync")));
+    assert!(!hub.workspaces.is_there("anna") && !hub.workspaces.tell("anna", Trigger::new("sync")));
     assert_eq!(hub.workspaces.ask("anna", Trigger::new("sync")).await.unwrap_err().code(), "workspace_offline");
 
     let runner = hub.connects("bw_anna", "scripts, something-newer").await.unwrap();
@@ -70,13 +70,18 @@ async fn it_is_asked_and_says_how_it_went() {
     let outcome = asked.outcome().await;
     assert!(outcome.ok && !outcome.timed_out && outcome.said::<String>("widget").unwrap() == "mail-2");
 
-    // Of what is not for the pages they hear nothing, and what is only told has no id.
+    // Of what is not for the pages they hear nothing.
     let asked = hub.workspaces.ask("anna", Trigger::new("sleep")).await.unwrap();
     runner.hears("trigger").await;
     hub.posts("bw_anna", &format!("triggers/{}/result", asked.id), r#"{"ok":false,"message":"In the middle of something."}"#).await;
     assert!(!asked.outcome().await.ok && page.is_quiet().await);
-    assert!(hub.workspaces.tell("anna", &Trigger::new("job-stop").with("id", "j1")));
+    assert!(hub.workspaces.tell("anna", Trigger::new("job-stop").with("id", "j1")));
     assert_eq!(runner.hears("trigger").await, json!({ "type": "job-stop", "id": "j1" }));
+    // A runner takes nothing without an id, and says of all that it takes how it went.
+    assert!(hub.workspaces.tell("anna", Trigger::new("run-cancel").with("run", "r1")));
+    let told = runner.hears("trigger").await;
+    assert_eq!(told, json!({ "id": told["id"], "type": "run-cancel", "run": "r1" }));
+    assert_eq!(hub.posts("bw_anna", &format!("triggers/{}/result", told["id"].as_str().unwrap()), r#"{"ok":true}"#).await, ok());
 }
 
 #[tokio::test]

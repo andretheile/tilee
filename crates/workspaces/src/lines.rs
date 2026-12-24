@@ -163,9 +163,13 @@ impl Lines {
         }
     }
 
-    /// Tells the runner something that it says nothing about here. `false` when it is not connected.
-    pub fn tell(&self, id: &str, trigger: &Trigger) -> bool {
-        self.line(id).map(|line| line.tell(&trigger.event(None))).is_some()
+    /// Tells the runner something, and waits for nothing. `false` when it is not connected.
+    pub fn tell(&self, id: &str, trigger: Trigger) -> bool {
+        if trigger.names_itself() {
+            return self.line(id).map(|line| line.tell(&trigger.event(None))).is_some();
+        }
+        // A runner takes nothing without an id, and says how it went.
+        self.ask(id, trigger).is_some()
     }
 
     /// Asks the runner to do something, of which it says how it went; `None` when it is not connected. A runner that leaves
