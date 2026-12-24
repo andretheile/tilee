@@ -2,19 +2,21 @@
 // what a take may bring, bounds, history, one set of rules with the runner, and a new account's board.
 
 import fs from 'node:fs';
-import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { sessionCookieName } from '../src/auth.ts';
 import { HUB_EDITS_PER_MINUTE, boardCameToHub, removeFromHubBoard, seedHubBoard } from '../src/hub-board.ts';
-import { HUB_HISTORY_MAX } from '../src/hub-history.ts';
 import type { JudgedCopy } from '../src/library-check.ts';
 import { formatJson } from '@tilee/rules/board-rules';
+import { native } from '../src/native.ts';
 import { DEFAULT_THEME } from '../src/shared/theme.ts';
 import { idFor, removeTempDirs } from './helpers.ts';
 import { createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
 import { createWorld, type World } from './world.ts';
+
+/** How many states the history of a board on the hub keeps. */
+const HUB_HISTORY_MAX = 20;
 
 let world: World | null = null;
 let mailWorld: MailWorld | null = null;
@@ -513,14 +515,9 @@ describe('starters, late edits, a first board that fails, and scripts', () => {
   it('a first board that cannot be made leaves the new account its session, and its first edit makes an empty board', async () => {
     mailWorld = await createMailWorld({ config: { registration: 'open', workspaceMode: 'byo' } });
     const w = mailWorld;
-    // The account's folder cannot be made: every folder under it is refused while the account is made.
-    // (A file in its place does not stop it, as what stands there is moved aside first. The
-    // refusal is injected, as a read-only folder does not hold for a suite that runs as root.)
-    const carol = path.join(w.dataDir, 'users', idFor('carol'));
-    const refused = Object.assign(new Error('EACCES: permission denied (injected)'), { code: 'EACCES' });
-    const realMkdir = fsp.mkdir;
-    const mkdir = vi.spyOn(fsp, 'mkdir').mockImplementation(((dir: fs.PathLike, options?: fs.MakeDirectoryOptions) =>
-      String(dir).startsWith(carol) ? Promise.reject(refused) : realMkdir(dir, options)) as typeof fsp.mkdir);
+    // The first board cannot be written. (The refusal is injected, as a read-only folder does not hold for a
+    // suite that runs as root.)
+    const write = vi.spyOn(native.Views.prototype, 'write').mockRejectedValue(new Error('Permission denied (injected)'));
     const browser = w.browser();
     try {
       expect((await browser.api('POST', '/api/codes', { purpose: 'signup', address: 'carol@example.org', language: 'en' })).status).toBe(202);
@@ -530,9 +527,9 @@ describe('starters, late edits, a first board that fails, and scripts', () => {
       const created = await browser.api('POST', '/api/signup', { handle: 'carol', name: 'Carol', password: PASSWORD, language: 'en' });
       expect(created.status, JSON.stringify(created.body)).toBe(201);
       expect((await browser.api('GET', '/api/me')).status).toBe(200);
-      expect(mkdir.mock.calls.some(([dir]) => String(dir).startsWith(carol))).toBe(true);
+      expect(write.mock.calls.some(([account]) => account === idFor('carol'))).toBe(true);
     } finally {
-      mkdir.mockRestore();
+      write.mockRestore();
     }
     expect((await browser.api('PUT', '/api/theme', THEME)).status).toBe(202);
     expect((await browser.api('GET', '/api/board')).body.board.pinned).toEqual([]);

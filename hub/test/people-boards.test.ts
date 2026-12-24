@@ -51,9 +51,9 @@ describe('the record of whose page it is comes before the switch can be turned o
     // (a view's new folder is written whole, then swapped in; `beforeSwap` is that moment).
     const seen: (string | null)[] = [];
     const snapshots = server(world).snapshots;
-    const patch = snapshots.patch.bind(snapshots);
-    vi.spyOn(snapshots, 'patch').mockImplementation((user, view, upload, changes, options = {}) =>
-      patch(user, view, upload, changes, {
+    const put = snapshots.put.bind(snapshots);
+    vi.spyOn(snapshots, 'put').mockImplementation((user, view, upload, options = {}) =>
+      put(user, view, upload, {
         ...options,
         beforeSwap: () => {
           options.beforeSwap?.();

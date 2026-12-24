@@ -79,13 +79,25 @@ export function ScriptDialog({ client, widget, title, onClose, onAdded }: { clie
 
   useEffect(() => {
     if (widget === undefined) return;
-    let current = true;
-    client.readScript(widget).then(
-      (script) => current && setShown(script),
-      (failure: unknown) => current && setUnread(failure),
-    );
+    let wanted = true;
+    const read = () =>
+      client.readScript(widget).then(
+        (script) => {
+          if (!wanted) return;
+          wanted = false;
+          setShown(script);
+          setUnread(null);
+        },
+        (failure: unknown) => wanted && setUnread(failure),
+      );
+    void read();
+    // Opened in a moment in which the workspace was not reached: read once it is back.
+    const stop = client.whenWorkspaceBack(widget, (there) => {
+      if (there && wanted) void read();
+    });
     return () => {
-      current = false;
+      wanted = false;
+      stop?.();
     };
   }, [client, widget]);
 

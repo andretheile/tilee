@@ -25,8 +25,8 @@ import { createHub } from './test-hub.ts';
 import { uploadTimeout } from '../src/http.ts';
 import { runTokenMay } from '@tilee/rules/run-paths';
 import { boardCameToHub } from '../src/hub-board.ts';
-import { readZip } from '../src/zip.ts';
 import { freePort, idFor, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
+import { readZip } from './read-zip.ts';
 import { createWorld, type World } from './world.ts';
 
 let world: World | null = null;

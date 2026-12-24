@@ -14,7 +14,7 @@ import path from 'node:path';
 import * as zlib from 'node:zlib';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { boardCameToHub, seedHubBoard } from '../src/hub-board.ts';
-import { loadSnapshotDir } from '../src/snapshots.ts';
+import { loadSnapshot } from '../src/snapshots.ts';
 import { idFor, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
@@ -69,10 +69,9 @@ async function setUp(): Promise<{ widget: string; addresses: () => Promise<Recor
  * plain and compressed; a 304 only for the same document. Returns what the browser holds now.
  */
 async function check(step: string, urls: Record<string, string>, held: Record<string, Held | null>): Promise<Record<string, Held | null>> {
-  // The digest the versions are remembered by is the digest of the files as they are stored, in both
-  // views: an edit that writes only what it changed (SnapshotStore.patch) moves it as a whole upload does.
+  // The digest the versions are remembered by is the digest of the files as they are stored, in both views.
   for (const view of ['published', 'draft'] as const) {
-    const stored = await loadSnapshotDir(path.join(world.dataDir, 'users', idFor('alice'), 'snapshots', view));
+    const stored = await loadSnapshot({ dataDir: world.dataDir, user: idFor('alice'), view });
     expect(world.hub.context.server!.snapshots.current(idFor('alice'), view)?.digest, `${step}: the ${view} view's digest`).toBe(stored?.digest);
   }
   const now: Record<string, Held | null> = {};

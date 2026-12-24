@@ -1486,10 +1486,9 @@ export async function runGcSnapshotsCommand(args: readonly string[], config: Hub
     const store = new SnapshotStore(config.dataDir, { log: (line) => io.err(line) });
     const result = await store.collect();
     io.out(
-      `store: ${result.files - result.removed} files kept; removed ${result.removed} that no board uses (${result.removedBytes} bytes) and ${result.leftovers} leftovers of interrupted uploads`,
+      `store: ${result.kept} files kept; removed ${result.removed} that no board uses (${result.removedBytes} bytes) and ${result.leftovers} leftovers of interrupted uploads`,
     );
-    // On a file system without hard links between the boards' folders and the store, nothing is shared.
-    io.out(result.noLinks ? `sharing: off (${result.noLinks}): this file system makes no hard link between the boards' folders and the store, so every board keeps its own copies` : 'sharing: on');
+    io.out(result.cannotShare === null ? 'sharing: on' : `sharing: off (${result.cannotShare}): every board keeps its own copies on this disk`);
     return 0;
   } catch (error) {
     io.err(`gc-snapshots failed: ${(error as Error).message}`);

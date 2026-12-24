@@ -250,10 +250,7 @@ export function printLoad(dataDir: string, out: (line: string) => void, now: num
     out(`    ${kind.padEnd(14)} ${t.waiting} / ${t.running}   ${t.done} done, ${t.refused} refused, ${t.timedOut} ended, ${t.failed} failed`);
   }
   const p = report.pictures;
-  if (p) {
-    const decoder = p.available === null ? 'not asked yet' : p.available ? `ready (${p.decoder})` : 'cannot be started: pictures are kept as downloads, and refused for widgets';
-    out(`  Pictures       ${p.waiting} waiting / ${p.drawing} drawn; since the start: ${p.done} done, ${p.refused} refused, ${p.timedOut} ended (time), ${p.memory} ended (memory), ${p.failed} failed; decoder ${decoder}`);
-  }
+  if (p) out(`  Pictures       ${p.waiting} waiting / ${p.drawing} drawn; since the start: ${p.done} done, ${p.refused} refused, ${p.timedOut} ended (time), ${p.memory} ended (memory), ${p.failed} failed`);
   const f = report.files;
   if (f) out(`  Given files    since the start: ${f.served} served, ${f.notValid} refused (not valid), ${f.notFound} refused (not there), ${f.tooMany} refused (too many)`);
   return stale ? 1 : 0;

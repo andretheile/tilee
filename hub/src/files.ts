@@ -1,5 +1,5 @@
-// Reading files from a workspace without following links out of it; and the hub's writes of a
-// file, or a folder, that a reader sees whole or not at all.
+// Reading files from a workspace without following links out of it; and the hub's writes of a file
+// that a reader sees whole or not at all.
 
 import { randomBytes } from 'node:crypto';
 import fsSync from 'node:fs';
@@ -83,27 +83,4 @@ export async function writeFileAtomicAsync(file: string, text: string | Uint8Arr
   await fs.writeFile(temp, text, { flag: 'wx', mode: options.mode });
   await options.beforeRename?.();
   await fs.rename(temp, file);
-}
-
-/**
- * Puts the folder `incoming` in the place of `target`: the one there is renamed to `old` and
- * `incoming` to `target` in the same synchronous step, so the gap is never visible; when the second
- * rename fails, the old one is put back. The old one is removed afterwards. `incoming` stays where
- * it is on a failure: the caller removes it.
- */
-export async function swapDir(incoming: string, target: string, old: string): Promise<void> {
-  let moved = false;
-  try {
-    fsSync.renameSync(target, old);
-    moved = true;
-  } catch (error) {
-    if (!isNotFound(error)) throw error;
-  }
-  try {
-    fsSync.renameSync(incoming, target);
-  } catch (error) {
-    if (moved) fsSync.renameSync(old, target);
-    throw error;
-  }
-  if (moved) await fs.rm(old, { recursive: true, force: true });
 }

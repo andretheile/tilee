@@ -18,6 +18,7 @@ const NO_AGENTS = ['CLAUDE', 'CODEX', 'GROK', 'ANTIGRAVITY', 'COPILOT', 'OPENCOD
  */
 const IMAGES = [
   { name: 'hub', as: 'board-hub:latest', file: 'docker/hub.Dockerfile' },
+  { name: 'link', as: 'board-link:latest', file: 'docker/link.Dockerfile' },
   { name: 'provisioner', as: 'board-provisioner:latest', file: 'docker/provisioner.Dockerfile' },
   { name: 'workspace', as: 'board-workspace:latest', file: 'docker/workspace.Dockerfile', args: NO_AGENTS },
 ] as const;

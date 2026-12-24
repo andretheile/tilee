@@ -43,13 +43,13 @@ describe('the pool', () => {
   it('starts a worker when a task needs one, at most HUB_WORKERS, and all of them with the hub', async () => {
     const workers = pool({ size: 2 });
     expect(workers.workers).toBe(0);
-    const answers = await Promise.all([1, 2, 3, 4].map((value) => workers.run('search', { do: 'wait', ms: 50, value })));
+    const answers = await Promise.all([1, 2, 3, 4].map((value) => workers.run('events', { do: 'wait', ms: 50, value })));
     expect(answers.map((a) => (a as { value: number }).value)).toEqual([1, 2, 3, 4]);
     expect(workers.workers).toBeLessThanOrEqual(2);
     const started = pool({ size: 3 });
     started.start();
     expect(started.workers).toBe(3);
-    expect(started.stats().search).toMatchObject({ waiting: 0, running: 0, done: 0 });
+    expect(started.stats().events).toMatchObject({ waiting: 0, running: 0, done: 0 });
   });
 
   it('refuses a task beyond its kind\'s limit of waiting tasks, at once, with BusyError "waiting"', async () => {
@@ -62,22 +62,22 @@ describe('the pool', () => {
     expect(refused).toBeInstanceOf(BusyError);
     expect((refused as BusyError).reason).toBe('waiting');
     // Another kind has its own limit.
-    const other = workers.run('search', { do: 'echo', value: 'other' });
+    const other = workers.run('events', { do: 'echo', value: 'other' });
     await Promise.all([running, ...waiting, other]);
     expect(workers.stats().judge).toMatchObject({ refused: 1, done: 3, waiting: 0, running: 0 });
   });
 
   it('ends a task beyond its time by ending its worker, which is replaced; the next task runs', async () => {
-    const workers = pool({ size: 1, limits: { prepare: { timeoutMs: 200 } } });
+    const workers = pool({ size: 1, limits: { library: { timeoutMs: 200 } } });
     workers.start();
     const started = Date.now();
-    const refused = await refusal(workers.run('prepare', { do: 'spin', ms: 20_000 }));
+    const refused = await refusal(workers.run('library', { do: 'spin', ms: 20_000 }));
     expect(refused).toBeInstanceOf(BusyError);
     expect((refused as BusyError).reason).toBe('time');
     expect(Date.now() - started).toBeLessThan(5000);
-    expect(await workers.run('prepare', { do: 'echo', value: 'after' })).toMatchObject({ value: 'after' });
+    expect(await workers.run('library', { do: 'echo', value: 'after' })).toMatchObject({ value: 'after' });
     expect(workers.workers).toBe(1);
-    expect(workers.stats().prepare).toMatchObject({ timedOut: 1, done: 1 });
+    expect(workers.stats().library).toMatchObject({ timedOut: 1, done: 1 });
   });
 
   it('a worker that ends during its task fails that task alone; the others go on', async () => {
@@ -103,17 +103,17 @@ describe('the pool', () => {
     expect(workers.workers).toBe(1);
   });
 
-  it('gives a free worker to what a person waits for first: a search before the index\'s preparation', async () => {
+  it('gives a free worker to what a person waits for first: a run\'s events before a file of a tile\'s library is read', async () => {
     const workers = pool({ size: 1 });
     const order: string[] = [];
     const busy = workers.run('judge', { do: 'wait', ms: 200 });
     await waitFor(() => (workers.stats().judge.running === 1 ? true : undefined));
     const later = [
-      workers.run('prepare', { do: 'echo' }).then(() => order.push('prepare')),
-      workers.run('search', { do: 'echo' }).then(() => order.push('search')),
+      workers.run('library', { do: 'echo' }).then(() => order.push('library')),
+      workers.run('events', { do: 'echo' }).then(() => order.push('events')),
     ];
     await Promise.all([busy, ...later]);
-    expect(order).toEqual(['search', 'prepare']);
+    expect(order).toEqual(['events', 'library']);
   });
 
   it('refuses what waits and runs when the hub closes', async () => {
@@ -167,7 +167,7 @@ describe('starting workers', () => {
     const lines: string[] = [];
     try {
       const workers = pool({ size: 2, log: (line) => lines.push(line) });
-      const answers = await Promise.all([1, 2, 3, 4].map(() => workers.run('search', { do: 'flags' })));
+      const answers = await Promise.all([1, 2, 3, 4].map(() => workers.run('events', { do: 'flags' })));
       const flags = answers.map((answer) => (answer as { value: string[] }).value);
       expect(flags).toEqual(Array(4).fill(['--disable-warning=ExperimentalWarning', '--conditions', 'development']));
       const started = pool({ size: 3, log: (line) => lines.push(line) });
@@ -199,13 +199,13 @@ describe('starting workers', () => {
     // Ten minutes with a task every second, as a hub's people ask: each is refused, "ended".
     const answers: Promise<unknown>[] = [];
     for (let second = 0; second < 600; second++) {
-      answers.push(workers.run('search', { do: 'echo' }).catch((error: unknown) => error));
+      answers.push(workers.run('events', { do: 'echo' }).catch((error: unknown) => error));
       vi.advanceTimersByTime(1000);
     }
     vi.advanceTimersByTime(60_000);
     const refusals = await Promise.all(answers);
     expect(refusals.every((error) => error instanceof BusyError && error.reason === 'ended')).toBe(true);
-    expect(workers.stats().search).toMatchObject({ failed: 600, done: 0, waiting: 0 });
+    expect(workers.stats().events).toMatchObject({ failed: 600, done: 0, waiting: 0 });
     expect(lines).toEqual(['workers.cannot-start ERR_INVALID_URL_SCHEME']);
     // An hour after its line, the cause is logged once more, with the tries since: two more at once,
     // then after 5, 10, 20 and 40 seconds, then once a minute from 2:15 to 60:15.
@@ -218,7 +218,7 @@ describe('starting workers', () => {
     vi.useRealTimers();
     await waitFor(() => (workers.workers === 2 && lines.length === 3 ? true : undefined));
     expect(lines[2]).toMatch(/^workers\.started again after \d+ failed starts$/);
-    expect(await workers.run('search', { do: 'echo', value: 'healed' })).toMatchObject({ value: 'healed' });
+    expect(await workers.run('events', { do: 'echo', value: 'healed' })).toMatchObject({ value: 'healed' });
   });
 
   it('a worker whose code fails as it loads: tried at waits that grow to a minute, logged once an hour, healed by itself', { timeout: 60_000 }, async () => {
@@ -236,7 +236,7 @@ describe('starting workers', () => {
     // Ten minutes with a task every second: each is refused, "ended".
     const answers: Promise<unknown>[] = [];
     for (let second = 0; second < 600; second++) {
-      answers.push(workers.run('search', { do: 'echo' }).catch((error: unknown) => error));
+      answers.push(workers.run('events', { do: 'echo' }).catch((error: unknown) => error));
       await settled(workers);
       vi.advanceTimersByTime(1000);
     }
@@ -260,7 +260,7 @@ describe('starting workers', () => {
     vi.useRealTimers();
     await waitFor(() => (workers.workers === 2 && lines.length === 3 ? true : undefined));
     expect(lines[2]).toBe('workers.started again after 66 failed starts');
-    expect(await workers.run('search', { do: 'echo', value: 'healed' })).toMatchObject({ value: 'healed' });
+    expect(await workers.run('events', { do: 'echo', value: 'healed' })).toMatchObject({ value: 'healed' });
     expect(tries()).toBe(66);
   });
 });

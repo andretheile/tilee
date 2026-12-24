@@ -7,4 +7,13 @@
 //! A call that only computes answers at once. One that reads or writes a file, or takes long, answers
 //! with a promise, and its work never runs on the hub's main loop.
 
+// A test build leaves out what registers the functions with Node, and nothing else calls them.
+#![cfg_attr(test, allow(dead_code))]
+
+mod history;
+mod search;
+mod sites;
 mod store;
+mod views;
+mod work;
+mod zip;

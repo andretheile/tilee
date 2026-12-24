@@ -1,0 +1,14 @@
+[package]
+name = "tilee-zip"
+description = "Zip archives made in parts, for files of up to 4 GB in all"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+thiserror.workspace = true
+
+[lints]
+workspace = true

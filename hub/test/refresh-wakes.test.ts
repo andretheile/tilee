@@ -14,15 +14,15 @@ const HOUR = 60 * MIN;
 const WINDOW = { from: '05:00', until: '10:00', every: '5m' };
 const at = (utc: string) => Date.parse(utc);
 
-function draftOf(manifests: Record<string, Record<string, unknown>>): { snapshot: WorkspaceSnapshot } {
+function draftOf(manifests: Record<string, Record<string, unknown>>): { snapshot: WorkspaceSnapshot; damaged: string[] } {
   const widgets = Object.fromEntries(Object.entries(manifests).map(([name, manifest]) => [name, { manifest: { version: 1, title: name, ...manifest } }]));
-  return { snapshot: { ...emptySnapshot([]), widgets } as unknown as WorkspaceSnapshot };
+  return { snapshot: { ...emptySnapshot([]), widgets } as unknown as WorkspaceSnapshot, damaged: [] };
 }
 const refresh = (fields: Record<string, unknown>) => ({ refresh: { command: './refresh.mjs', every: '6h', ...fields } });
 const status = (fields: Partial<RefreshStatus>): RefreshStatus => ({ ok: true, lastRun: null, lastSuccess: null, nextRun: null, message: '', ...fields });
 
 /** The accounts' drafts, statuses and zones as the test sets them, and how often a draft was read. */
-function setUp(draft: (user: string) => Promise<{ snapshot: WorkspaceSnapshot; damaged?: string[] } | null>) {
+function setUp(draft: (user: string) => Promise<{ snapshot: WorkspaceSnapshot; damaged: string[] } | null>) {
   const world = { now: at('2026-12-14T00:00:00Z'), status: {} as Record<string, RefreshStatus>, timeZone: 'UTC', reads: 0 };
   const wakes = new RefreshWakes({ draft: (user) => (world.reads++, draft(user)), status: async () => world.status, timeZone: () => world.timeZone, now: () => world.now });
   return { world, wakes, next: (asleepSince = world.now) => wakes.next(idFor('alice'), asleepSince, HOUR) };

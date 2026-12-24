@@ -210,6 +210,37 @@ export class Person extends Visitor {
     await field.press('Enter');
   }
 
+  /** Writes a script of their own, from its card in the gallery, and goes back to the board. */
+  async writeScript(title: string, language: 'Python' | 'JavaScript' | 'Shell (bash)', code: string): Promise<void> {
+    await this.page.goto(`${this.tilee.url}/gallery`);
+    const card = this.page.getByTestId('script-card');
+    await expect(card.getByRole('button', { name: 'Write a script' })).toBeEnabled({ timeout: SLOW });
+    await card.getByRole('button', { name: 'Write a script' }).click();
+    const form = this.page.getByTestId('script-dialog');
+    await form.getByLabel('Title').fill(title);
+    await form.getByLabel('Written in').selectOption({ label: language });
+    await form.locator('[name="code"]').fill(code);
+    await form.getByRole('button', { name: 'Add to my board' }).click();
+    await expect(form).toHaveCount(0, { timeout: SLOW });
+    await card.getByRole('link', { name: 'Open my board' }).click();
+  }
+
+  /** Opens the script of a tile, finds there what they wrote last, and writes another in its place. */
+  async changeScript(name: string, last: string, code: string): Promise<void> {
+    await (await tileMenuEntry(this.tile(name), 'Change the script…')).click();
+    const form = this.page.getByTestId('script-dialog');
+    // It comes from the workspace, which may have to wake up first.
+    await expect(form.locator('[name="code"]')).toHaveValue(`${last}\n`, { timeout: SLOW });
+    await form.locator('[name="code"]').fill(code);
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expect(form).toHaveCount(0, { timeout: SLOW });
+  }
+
+  /** What the tile of a script shows. */
+  printed(name: string): Locator {
+    return this.tile(name).getByTestId('script-output');
+  }
+
   async close(title: string): Promise<void> {
     await this.page.locator('dialog.tile-sheet').getByRole('button', { name: `Close ${title}` }).click();
   }
