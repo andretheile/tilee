@@ -12,6 +12,7 @@ export const FIXTURE = fileURLToPath(new URL('./fixtures/workspace', import.meta
 
 /** The web front as `pnpm native` builds it. */
 export const FRONT_PROGRAM = fileURLToPath(new URL('../../target/release/tilee-front', import.meta.url));
+export const PICTURE_PROGRAM = fileURLToPath(new URL('../../target/release/tilee-picture', import.meta.url));
 
 const created: string[] = [];
 
@@ -117,6 +118,7 @@ export function testConfig(workspaceDir: string, dataDir: string, ports = { port
     privacyFile: null,
     workers: 2,
     frontProgram: FRONT_PROGRAM,
+    pictureProgram: PICTURE_PROGRAM,
   };
 }
 
