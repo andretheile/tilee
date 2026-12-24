@@ -226,6 +226,8 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 
 -- index sqlite_autoindex_account_deletions_1 on account_deletions
 
+-- index sqlite_autoindex_account_deletions_2 on account_deletions
+
 -- index sqlite_autoindex_account_identities_1 on account_identities
 
 -- index sqlite_autoindex_account_identities_2 on account_identities
@@ -548,6 +550,7 @@ CREATE TABLE account_addresses (
 -- table account_deletions on account_deletions
 CREATE TABLE account_deletions (
     user_id     TEXT PRIMARY KEY,
+    handle      TEXT NOT NULL UNIQUE,
     kind        TEXT NOT NULL CHECK (kind IN ('person', 'page')),
     workspace   TEXT NOT NULL CHECK (workspace IN ('hub', 'byo', 'provisioned')),
     by_whom     TEXT NOT NULL CHECK (by_whom IN ('person', 'admin')),

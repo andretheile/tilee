@@ -16,6 +16,7 @@
 //   commits are.
 
 import { randomBytes, randomUUID } from 'node:crypto';
+import { withHandles } from './account-ids.ts';
 import type { WorkspaceMove } from './accounts.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { errorScope, workspaceStatus } from './context.ts';
@@ -242,7 +243,7 @@ async function readBoardFiles(server: ServerParts, user: string, view: BoardView
     else setFile(files, rel, text);
   }
   if (damaged.length > 0) {
-    console.error(`hubboard.damaged @${user} ${view}: ${damaged.length - lost.length} file(s) brought back from a copy that checks out, ${lost.length} not (${lost.slice(0, 5).join(', ')})`);
+    console.error(withHandles(server.db, `hubboard.damaged @${user} ${view}: ${damaged.length - lost.length} file(s) brought back from a copy that checks out, ${lost.length} not (${lost.slice(0, 5).join(', ')})`));
   }
   return { files, lost };
 }
@@ -543,7 +544,7 @@ async function runEdit(ctx: HubContext, user: string, plan: (views: Views, lang:
       ctx.bus.publish(user, { event: 'history', data: {} });
     } catch (error) {
       // The board is written; only its state in the history is missing, which the log says.
-      console.error(`hubboard.history ${user}: ${(error as Error).message.slice(0, 200)}`);
+      console.error(withHandles(server.db, `hubboard.history @${user}: ${(error as Error).message.slice(0, 200)}`));
     }
     return finish(ctx, user, outcome, id);
   });
@@ -646,7 +647,7 @@ export function applyHubTheme(ctx: HubContext, userId: string, theme: ThemeFile,
 export async function seedHubBoard(ctx: HubContext, userId: string, lang: Language): Promise<void> {
   // Whoever made the account goes on; the failure is logged.
   await makeFirstBoard(ctx, userId, lang).catch((error: Error) => {
-    console.error(`hubboard.seed-failed ${userId}: ${error.name} ${String(error.message).slice(0, 200)}`);
+    console.error(withHandles(ctx.server!.db, `hubboard.seed-failed @${userId}: ${error.name} ${String(error.message).slice(0, 200)}`));
   });
 }
 
@@ -1077,7 +1078,7 @@ export function storeUpload(
       await boards.handover.clearTries(user).catch(() => {});
       if (ending && ending.files.length > 0) {
         const left = await boards.handover.keepLeft(user, { id: mark, by: ending.by, files: ending.files }).catch((error: Error) => {
-          console.error(`hubboard.handover-left ${user}: ${error.message.slice(0, 200)}`);
+          console.error(withHandles(server.db, `hubboard.handover-left @${user}: ${error.message.slice(0, 200)}`));
           return null;
         });
         server.pairing.handoverLeft(user, ending.files.map((f) => f.path), left?.until ?? null);
@@ -1125,7 +1126,7 @@ export function boardCameToHub(ctx: HubContext, user: string, move: WorkspaceMov
   // The token is gone and the mode is `hub` already: what fails here is logged, and the board stays
   // safe anyway, since every hub edit changes the two views apart.
   return server.hubBoards.serial(user, () => cameToHub(ctx, user, handedOver)).catch((error: Error) => {
-    console.error(`hubboard.came-to-hub ${user}: ${error.name} ${String(error.message).slice(0, 200)}`);
+    console.error(withHandles(server.db, `hubboard.came-to-hub @${user}: ${error.name} ${String(error.message).slice(0, 200)}`));
   });
 }
 
@@ -1163,7 +1164,7 @@ async function cameToHub(ctx: HubContext, user: string, handedOver: boolean): Pr
   const checked = await ctx.workers.run<UploadCheck>('snapshot', { body, view: 'published' }, transferOf(body));
   if (!checked.ok) {
     // What the view holds is no board the hub can write: logged, and tried again at the next edit or start.
-    console.error(`hubboard.came-to-hub ${user}: ${checked.code}`);
+    console.error(withHandles(server.db, `hubboard.came-to-hub @${user}: ${checked.code}`));
     return;
   }
   const draftBefore = await server.snapshots.get(user, 'draft');
@@ -1178,7 +1179,7 @@ async function cameToHub(ctx: HubContext, user: string, handedOver: boolean): Pr
   }
   await server.hubBoards.history.clear(user).catch(() => {});
   await server.hubBoards.history.record(user, files, published ? 'The board as it was published by the workspace' : 'Initial board', ctx.config.appName, id).catch((error: Error) => {
-    console.error(`hubboard.history ${user}: ${error.message.slice(0, 200)}`);
+    console.error(withHandles(server.db, `hubboard.history @${user}: ${error.message.slice(0, 200)}`));
   });
   server.accounts.boardBrought(user, 'taken');
   ctx.bus.publish(user, { event: 'history', data: {} });

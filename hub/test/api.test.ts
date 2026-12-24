@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.ts';
-import { createHub, type Hub } from '../src/hub.ts';
+import type { Hub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import type { BoardResponse, CheckResponse } from '../src/shared/types.ts';
 import { copyFixture, removeTempDirs, tempDir, testConfig } from './helpers.ts';
 

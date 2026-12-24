@@ -53,7 +53,7 @@ function setAddress(hub: ServerHub, handle: string, address: string): void {
   const db = new DatabaseSync(path.join(hub.dataDir, 'hub.sqlite'));
   try {
     db.exec('PRAGMA busy_timeout = 5000');
-    db.prepare('INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES (?, ?, ?, ?)').run(handle, address, address, new Date().toISOString());
+    db.prepare('INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES ((SELECT id FROM users WHERE handle = ?), ?, ?, ?)').run(handle, address, address, new Date().toISOString());
   } finally {
     db.close();
   }
@@ -64,7 +64,7 @@ function builderOff(hub: ServerHub, handle: string): boolean {
   const db = new DatabaseSync(path.join(hub.dataDir, 'hub.sqlite'));
   try {
     db.exec('PRAGMA busy_timeout = 5000');
-    return (db.prepare('SELECT builder_off_at FROM users WHERE id = ?').get(handle) as { builder_off_at: string | null }).builder_off_at !== null;
+    return (db.prepare('SELECT builder_off_at FROM users WHERE handle = ?').get(handle) as { builder_off_at: string | null }).builder_off_at !== null;
   } finally {
     db.close();
   }

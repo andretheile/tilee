@@ -20,7 +20,7 @@ import { confirmationFor, usePasswordAgain } from './SignIns.tsx';
 
 /** The page accounts whose only manager `person` is: they go with the person. */
 function lastManaged(accounts: readonly PageAccount[], person: string): PageAccount[] {
-  return accounts.filter((account) => account.managers.length === 1 && account.managers[0]!.id === person);
+  return accounts.filter((account) => account.managers.length === 1 && account.managers[0]!.handle === person);
 }
 
 /** The form's sentence for what the hub refused. */
@@ -155,13 +155,13 @@ export function AccountSettings({ state, client }: { state: ClientState; client:
   }, [client]);
 
   if (!me || !offersAccountSettings(state)) return null;
-  const handle = me.id;
+  const handle = me.handle;
   const accounts = state.pageAccounts?.accounts ?? [];
   const last = lastManaged(accounts, handle);
-  const goingHandles = named ?? last.map((account) => account.id);
-  const shared = accounts.filter((account) => !goingHandles.includes(account.id));
+  const goingHandles = named ?? last.map((account) => account.handle);
+  const shared = accounts.filter((account) => !goingHandles.includes(account.handle));
   const shown = (id: string) => {
-    const account = accounts.find((a) => a.id === id);
+    const account = accounts.find((a) => a.handle === id);
     return account ? `${account.name} (@${id})` : `@${id}`;
   };
   const mode = state.workspaceMode;
@@ -272,7 +272,7 @@ export function AccountSettings({ state, client }: { state: ClientState; client:
  */
 export function DeletePageAccount({ account, client, busy: other }: { account: PageAccount; client: BoardClient; busy: boolean }) {
   // Back from confirming through a sign-in for this page account: the form is open again.
-  const [asking, setAsking] = useState(() => confirmationFor<DeletionKept>('page-accounts')?.remember.account === account.id);
+  const [asking, setAsking] = useState(() => confirmationFor<DeletionKept>('page-accounts')?.remember.account === account.handle);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!asking) {
@@ -289,14 +289,14 @@ export function DeletePageAccount({ account, client, busy: other }: { account: P
       <p className="field-hint">
         {t('Deleting {name} cannot be undone: its board, its tiles and their data, its page, sites and shares go, and its workspace with them. Nobody can take the handle {handle} for 12 months.', {
           name: account.name,
-          handle: `@${account.id}`,
+          handle: `@${account.handle}`,
         })}
       </p>
       <Confirm
         client={client}
         back="page-accounts"
-        keep={{ account: account.id }}
-        handle={account.id}
+        keep={{ account: account.handle }}
+        handle={account.handle}
         button={t('Delete {name} for good', { name: account.name })}
         busy={busy}
         error={error}
@@ -304,9 +304,9 @@ export function DeletePageAccount({ account, client, busy: other }: { account: P
           setBusy(true);
           setError(null);
           try {
-            await client.deletePageAccount(account.id, password, typed);
+            await client.deletePageAccount(account.handle, password, typed);
           } catch (failure) {
-            setError(refusalText(failure, account.id));
+            setError(refusalText(failure, account.handle));
             setBusy(false);
             return { failure };
           }

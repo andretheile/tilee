@@ -2169,7 +2169,7 @@ export class BoardClient implements DataSource {
   /** This browser's device of the signed-in account, removed at the hub and in the browser; the icon's number cleared. Never throws. */
   async #forgetThisDevice(): Promise<void> {
     try {
-      for (const account of new Set([this.#state.board?.user, this.#state.me?.id].filter((a): a is string => Boolean(a)))) {
+      for (const account of new Set([this.#state.board?.user, this.#state.me?.handle].filter((a): a is string => Boolean(a)))) {
         const id = thisDevice(account);
         if (id === null) continue;
         try {
@@ -2906,7 +2906,7 @@ export class BoardClient implements DataSource {
   }
 
   /** Shares several of one's own tiles with the same people, lists (and everyone on the server) in one go, each besides what it has; a folder's Share. */
-  async shareTiles(names: string[], to: { lists: { id: string; access: ShareAccess }[]; persons: { id: string; access: ShareAccess }[]; instance: false | ShareAccess }): Promise<void> {
+  async shareTiles(names: string[], to: { lists: { id: string; access: ShareAccess }[]; persons: { handle: string; access: ShareAccess }[]; instance: false | ShareAccess }): Promise<void> {
     const { widgets } = await this.#call<SharesResponse>('POST', '/api/shares', { widgets: names, ...to });
     for (const [name, audience] of Object.entries(widgets)) this.#setAudience(name, audience);
   }
@@ -5315,7 +5315,7 @@ export class BoardClient implements DataSource {
     if (account === null) return true;
     try {
       const res = await hubFetch('/api/me', { headers: { Accept: 'application/json' } });
-      if (res.ok) return ((await res.json()) as MeResponse).user.id === account;
+      if (res.ok) return ((await res.json()) as MeResponse).user.handle === account;
       if (res.status === 401) return false;
     } catch {
       // As after any other answer that says nothing about the account.

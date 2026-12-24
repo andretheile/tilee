@@ -180,7 +180,7 @@ export function AccountsSettings({ state, client }: { state: ClientState; client
   const words = plain(query).split(/\s+/).filter(Boolean);
   const found = data.accounts.filter((account) => matches(account, words));
   const visible = found.slice(0, shown);
-  const me = state.me?.id ?? '';
+  const me = state.me?.handle ?? '';
 
   return (
     <div className="settings-body accounts">

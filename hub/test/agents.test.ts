@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { checkEncryptedCode } from '../src/agents-api.ts';
 import { LOGIN_LIMIT_MS } from '../src/logins.ts';
 import type { AgentsResponse, LoginEvent, PublicJwk } from '../src/shared/types.ts';
-import { removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, RUNS_WITH, type World } from './world.ts';
 
 let world: World;
@@ -107,12 +107,12 @@ describe('the agents report', () => {
     ] as const) {
       expect((await report('alice')).status).toBe(200);
       expect(Object.keys((await agents('alice')).agents).sort()).toEqual(['claude', 'codex', 'grok']);
-      server().db.prepare("UPDATE agent_state SET report = ? WHERE user_id = 'alice'").run(stored);
+      server().db.prepare(`UPDATE agent_state SET report = ? WHERE user_id = '${idFor('alice')}'`).run(stored);
       logged.mockClear();
       expect((await agents('alice')).agents, found).toEqual({});
       expect((await agents('alice')).active, found).toBe('claude');
       expect(logged.mock.calls.map(([line]) => line), found).toEqual([`agents.stored @alice: the stored report is not one the runner's report takes (${found}); it reads as no report until the runner's next one`]);
-      expect((server().db.prepare("SELECT report FROM agent_state WHERE user_id = 'alice'").get() as { report: string }).report, found).toBe(stored);
+      expect((server().db.prepare(`SELECT report FROM agent_state WHERE user_id = '${idFor('alice')}'`).get() as { report: string }).report, found).toBe(stored);
     }
     expect((await report('alice')).status).toBe(200);
     expect((await agents('alice')).agents.claude).toMatchObject({ internetLevels: REPORT.agents.claude.internetLevels, separationRev: 1 });
@@ -123,12 +123,12 @@ describe('the agents report', () => {
     expect((await report('alice')).status).toBe(200);
     expect(await agents('alice')).toMatchObject({ active: 'claude', activeChosenBy: 'only' });
     for (const value of [null, 'auto']) {
-      server().db.prepare("UPDATE agent_state SET chosen_by = ? WHERE user_id = 'alice'").run(value);
+      server().db.prepare(`UPDATE agent_state SET chosen_by = ? WHERE user_id = '${idFor('alice')}'`).run(value);
       logged.mockClear();
       expect(await agents('alice')).toMatchObject({ active: 'claude', activeChosenBy: null });
       expect(await agents('alice')).toMatchObject({ active: 'claude', activeChosenBy: null });
       expect(logged.mock.calls.map(([line]) => line)).toEqual([`agents.chosen-by @alice: claude is chosen, with chosen_by ${JSON.stringify(value)}, not one of user, only, takeover; how it was chosen reads as unknown until the next choice`]);
-      expect((server().db.prepare("SELECT chosen_by FROM agent_state WHERE user_id = 'alice'").get() as { chosen_by: string | null }).chosen_by).toBe(value);
+      expect((server().db.prepare(`SELECT chosen_by FROM agent_state WHERE user_id = '${idFor('alice')}'`).get() as { chosen_by: string | null }).chosen_by).toBe(value);
       expect((await world.api('PUT', '/api/agents/active', { as: 'alice', body: { agent: 'claude' } })).status).toBe(200);
       expect(await agents('alice')).toMatchObject({ active: 'claude', activeChosenBy: 'user' });
     }
@@ -157,7 +157,7 @@ describe('the agents report', () => {
     const grok = { installed: true, version: '2.0.15', signedIn: false, method: null, expiresAt: null, detail: '', internetLevels: ['off', 'search', 'open'], separationRev: 1, models: [] };
     expect((await report('alice', { agents: { claude: REPORT.agents.claude, cursor: { ...REPORT.agents.claude, version: '2026.11.22' } } })).status).toBe(200);
     expect(Object.keys((await agents('alice')).agents)).toEqual(['claude']);
-    expect(Object.keys(JSON.parse((server().db.prepare("SELECT report FROM agent_state WHERE user_id = 'alice'").get() as { report: string }).report))).toEqual(['claude']);
+    expect(Object.keys(JSON.parse((server().db.prepare(`SELECT report FROM agent_state WHERE user_id = '${idFor('alice')}'`).get() as { report: string }).report))).toEqual(['claude']);
     expect((await report('alice', { agents: { claude: REPORT.agents.claude, cursor: REPORT.agents.claude, grok } })).status).toBe(200);
     const listed = (await agents('alice')).agents;
     expect(Object.keys(listed).sort()).toEqual(['claude', 'grok']);
@@ -225,7 +225,7 @@ describe('starting a guided sign-in', () => {
     expect((await world.api('POST', '/api/agents/claude/login', { as: 'bob' })).body).toMatchObject({ error: { code: 'workspace_offline' } });
     await new Promise((r) => setTimeout(r, 50));
     expect(triggers(runner)).toEqual([]);
-    expect(server().logins.current('alice')).toBeNull();
+    expect(server().logins.current(idFor('alice'))).toBeNull();
 
     const login = await startLogin(runner);
     expect(triggers(runner)).toEqual([{ id: expect.any(String), type: 'login-start', login, agent: 'claude' }]);
@@ -240,12 +240,12 @@ describe('starting a guided sign-in', () => {
     expect(again.status).toBe(409);
     expect(again.body).toMatchObject({ error: { code: 'login_in_progress' } });
     for (let i = 0; i < 4; i++) {
-      const current = server().logins.current('alice')!.id;
+      const current = server().logins.current(idFor('alice'))!.id;
       expect((await world.api('POST', `/api/agents/logins/${current}/cancel`, { as: 'alice' })).status).toBe(202);
       await startLogin(runner);
     }
-    expect(server().logins.current('alice')?.id).not.toBe(first);
-    await world.api('POST', `/api/agents/logins/${server().logins.current('alice')!.id}/cancel`, { as: 'alice' });
+    expect(server().logins.current(idFor('alice'))?.id).not.toBe(first);
+    await world.api('POST', `/api/agents/logins/${server().logins.current(idFor('alice'))!.id}/cancel`, { as: 'alice' });
     const limited = await world.api('POST', '/api/agents/claude/login', { as: 'alice' });
     expect(limited.status).toBe(429);
     expect(limited.body).toMatchObject({ error: { code: 'too_many_logins' } });
@@ -260,7 +260,7 @@ describe('starting a guided sign-in', () => {
     await report('alice');
     expect((await world.api('POST', '/api/agents/gemini/login', { as: 'alice' })).status).toBe(400);
     expect((await world.api('POST', '/api/agents/grok/login', { as: 'alice' })).body).toMatchObject({ error: { code: 'not_installed' } });
-    expect(server().logins.current('alice')).toBeNull();
+    expect(server().logins.current(idFor('alice'))).toBeNull();
   });
 
   it('ends at once when the runner refuses to start it', async () => {
@@ -271,7 +271,7 @@ describe('starting a guided sign-in', () => {
     await world.answer('alice', trigger.id, false, 'unknown trigger type "login-start"');
     const done = await events.waitFor((e) => e.event === 'login');
     expect(done.data).toEqual({ step: 'done', ok: false, message: 'unknown trigger type "login-start"', login, agent: 'claude' });
-    expect(server().logins.current('alice')).toBeNull();
+    expect(server().logins.current(idFor('alice'))).toBeNull();
   });
 });
 
@@ -287,7 +287,7 @@ describe('the steps of a sign-in', () => {
     expect((await agents('alice')).login?.step).toEqual(link);
     // Bob's token cannot report steps for Alice's sign-in.
     expect((await step(login, { step: 'done', ok: true }, 'bob')).status).toBe(404);
-    expect(server().logins.current('alice')).not.toBeNull();
+    expect(server().logins.current(idFor('alice'))).not.toBeNull();
 
     expect((await step(login, { step: 'done', ok: true, message: 'Signed in to Codex.' })).status).toBe(200);
     await waitFor(() => (loginEvents(events).length === 2 ? true : undefined));
@@ -367,7 +367,7 @@ describe('the code of a sign-in', () => {
     expect(relayed).toEqual({ id: res.body.trigger, type: 'login-code', login, ephemeralKey: key, iv: code.iv, ciphertext: code.ciphertext });
 
     // While the hub waits for the answer, its record of the trigger names the sign-in and nothing else.
-    const pending = server().triggers.pending('alice');
+    const pending = server().triggers.pending(idFor('alice'));
     expect(pending.find((p) => p.type === 'login-code')).toEqual({ id: res.body.trigger, type: 'login-code', login });
     for (const record of pending) expect(Object.keys(record).sort()).toEqual(expect.arrayContaining(['id', 'type']));
     for (const secret of secrets) expect(JSON.stringify(pending)).not.toContain(secret);
@@ -394,7 +394,7 @@ describe('the code of a sign-in', () => {
     const everything = [
       JSON.stringify(events.events),
       JSON.stringify(bobsRunner.events),
-      JSON.stringify(server().triggers.pending('alice')),
+      JSON.stringify(server().triggers.pending(idFor('alice'))),
       JSON.stringify(await agents('alice')),
       world.log.join('\n'),
       consoleLines.join('\n'),
@@ -474,7 +474,7 @@ describe('ending a sign-in', () => {
     const login = await startLogin(runner);
     expect((await world.api('POST', `/api/agents/logins/${login}/cancel`, { as: 'bob' })).status).toBe(404);
     expect((await world.api('POST', `/api/agents/logins/${login}/cancel`, { token: 'alice' })).status).toBe(403);
-    expect(server().logins.current('alice')?.id).toBe(login);
+    expect(server().logins.current(idFor('alice'))?.id).toBe(login);
     const cancelled = await world.api<{ trigger: string }>('POST', `/api/agents/logins/${login}/cancel`, { as: 'alice' });
     expect(cancelled.status).toBe(202);
     expect(await nextTrigger(runner, 'login-cancel')).toEqual({ id: cancelled.body.trigger, type: 'login-cancel', login });
@@ -496,7 +496,7 @@ describe('ending a sign-in', () => {
     runner.close();
     const done = await events.waitFor((e) => e.event === 'login');
     expect(done.data).toMatchObject({ step: 'done', ok: false, login, message: expect.stringMatching(/went offline/) });
-    expect(server().logins.current('alice')).toBeNull();
+    expect(server().logins.current(idFor('alice'))).toBeNull();
   });
 
   it('ends after the time limit when the runner never reports the end', async () => {
@@ -519,7 +519,7 @@ describe('ending a sign-in', () => {
     const key = publicJwk();
     await step(login, { step: 'need-code', publicKey: key });
     await step(login, { step: 'done', ok: false, message: 'The CLI said: PRIVATE OUTPUT' });
-    expect(world.log).toEqual([`sign-in ${login}: started by alice for claude`, `sign-in ${login}: ended, not signed in`]);
+    expect(world.log).toEqual([`sign-in ${login}: started by @alice for claude`, `sign-in ${login}: ended, not signed in`]);
     expect(world.log.join('\n')).not.toMatch(/SECRETSTATE|USERCODE42|PRIVATE OUTPUT|claude\.ai/);
     expect(world.log.join('\n')).not.toContain(key.x);
   });

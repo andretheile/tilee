@@ -10,7 +10,7 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { seedHubBoard } from '../src/hub-board.ts';
 import { readCopy } from '../src/library-check.ts';
 import { GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION, PROJECT_SLOTS, type LibraryEntryFull, type PreparedOffer } from '../src/shared/types.ts';
-import { removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { standInAccount, type GitHubStandIn } from './github-stand-in.ts';
 import { runnerKey } from './runner-key.ts';
 import { createWorld, REPORT, type World } from './world.ts';
@@ -247,7 +247,7 @@ describe('taking a tile that runs a project', () => {
   }
   const take = (made: LibraryEntryFull, over: Record<string, unknown> = {}) =>
     world.api('POST', `/api/library/${made.id}/take`, { as: 'bob', body: { version: made.version, script: 'seen', project: made.project!.digest, ...over } });
-  const records = (handle: string) => rows('SELECT name, source, lock_sha256, offered_by FROM workspace_projects WHERE user_id = ?', handle);
+  const records = (handle: string) => rows('SELECT name, source, lock_sha256, offered_by FROM workspace_projects WHERE user_id = ?', idFor(handle));
   const outcomeOf = (page: EventStream, id: string) => page.waitFor((e) => e.event === 'trigger' && (e.data as { id?: string }).id === id);
 
   it('needs the part seen, with the lock shown, and a workspace with separate users', async () => {
@@ -288,7 +288,7 @@ describe('taking a tile that runs a project', () => {
     expect((await world.api('POST', `/api/workspace/triggers/${tileId}/result`, { token: 'bob', body: { ok: true, message: '', widget: 'runs' } })).status).toBe(200);
     const outcome = await outcomeOf(bobPage, taken.body.trigger);
     expect(outcome.data).toMatchObject({ type: 'library-take', ok: true, entry: made.id, widget: 'runs' });
-    expect(await world.hub.context.store.get('bob', 'runs')).toBeNull();
+    expect(await world.hub.context.store.get(idFor('bob'), 'runs')).toBeNull();
     expect(records('bob')).toHaveLength(1);
     // The project is one of the person's projects, with who offered it.
     const listed = (await world.api('GET', '/api/projects', { as: 'bob' })).body.projects[0];
@@ -322,12 +322,12 @@ describe('taking a tile that runs a project', () => {
     expect(outcome.data).toMatchObject({ ok: false });
     expect(records('bob')).toEqual([]);
     await bobRunner.waitFor(isTrigger('project-remove'));
-    expect(await world.hub.context.store.get('bob', 'runs')).toBeNull();
+    expect(await world.hub.context.store.get(idFor('bob'), 'runs')).toBeNull();
   });
 
   it('a project made for a take that no longer waits is taken away when the runner is done', async () => {
     const { made } = await offered();
-    const asked = world.hub.context.server!.projects.takeRequest('bob', { name: 'garmin_sync', package: 'garmin-sync', lock: LOCK1, lockSha256: sha(LOCK1), hosts: ['connect.garmin.com'], purpose: 'Syncs the watch' }, { entry: made.id, version: 1, title: 'Runs', by: 'Alice Example', user: 'alice' });
+    const asked = world.hub.context.server!.projects.takeRequest(idFor('bob'), { name: 'garmin_sync', package: 'garmin-sync', lock: LOCK1, lockSha256: sha(LOCK1), hosts: ['connect.garmin.com'], purpose: 'Syncs the watch' }, { entry: made.id, version: 1, title: 'Runs', by: 'Alice Example', user: idFor('alice') });
     expect(asked).toMatchObject({ ok: true, kind: 'requested' });
     const id = (asked as { id: string }).id;
     expect((await world.api('POST', `/api/workspace/projects/requests/${id}/done`, { token: 'bob', body: { ok: true } })).status).toBe(200);
@@ -369,8 +369,8 @@ describe('taking a tile that runs a project', () => {
   it('a board on the hub is told it needs a workspace', async () => {
     const { made } = await offered();
     world.addUser('carol');
-    world.hub.context.server!.accounts.setWorkspaceMode('carol', 'hub');
-    await seedHubBoard(world.hub.context, 'carol', 'en');
+    world.hub.context.server!.accounts.setWorkspaceMode(idFor('carol'), 'hub');
+    await seedHubBoard(world.hub.context, idFor('carol'), 'en');
     const res = await world.api('POST', `/api/library/${made.id}/take`, { as: 'carol', body: { version: made.version, script: 'seen', project: made.project!.digest } });
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe('needs_workspace');

@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createHub, type Hub } from '../src/hub.ts';
+import type { Hub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { pageBuildOf } from '../src/page-build.ts';
 import { copyFixture, freePort, removeTempDirs, tempDir, testConfig } from './helpers.ts';
 

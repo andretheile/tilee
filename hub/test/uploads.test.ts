@@ -12,10 +12,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createHub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import type { ChatResponse, UploadsResponse } from '../src/shared/types.ts';
 import { UNFETCHED_KEEP_MS, UNNAMED_KEEP_MS, UPLOAD_MAX_BYTES, UPLOADS_PER_MESSAGE, UPLOADS_WAITING_MAX_BYTES } from '../src/uploads.ts';
-import { boardFiles, removeTempDirs, serverConfig, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, serverConfig, waitFor, type EventStream } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -56,7 +56,7 @@ const send = (text: string, attachments: string[] = [], extra: Record<string, un
   world.api('POST', '/api/chat/messages', { as: 'alice', body: { text, conversation, attachments, ...extra } });
 const triggers = () => runner.events.filter((e) => e.event === 'trigger' && (e.data as Trigger).type === 'agent-run').map((e) => e.data as Trigger);
 const fetchAs = (id: string, token = 'alice') => world.request('GET', `/api/workspace/uploads/${id}`, { token });
-const fileOf = (user: string, id: string) => path.join(world.dataDir, 'uploads', user, id);
+const fileOf = (user: string, id: string) => path.join(world.dataDir, 'uploads', idFor(user), id);
 
 /** A stream of `size` bytes in chunks, which counts how much of it was read. */
 function source(size: number, chunk = 256 * 1024): { stream: ReadableStream<Uint8Array>; pulled: () => number; cancelled: () => boolean } {
@@ -87,7 +87,7 @@ describe('who may upload, fetch and delete (refusals first)', () => {
     expect((await world.api('POST', '/api/chat/uploads', { as: 'alice', raw: Buffer.from('x'), headers: { 'x-upload-name': 'x.txt', origin: 'https://evil.example' } })).status).toBe(403);
     expect((await world.api('POST', '/api/chat/uploads', { raw: Buffer.from('x'), headers: { 'x-upload-name': 'x.txt' } })).status).toBe(401);
     expect(sent.status).toBe(202);
-    expect(fs.readdirSync(path.join(world.dataDir, 'uploads')).flatMap((u) => fs.readdirSync(path.join(world.dataDir, 'uploads', u)))).toEqual([]);
+    expect(fs.readdirSync(path.join(world.dataDir, 'uploads')).flatMap((u) => fs.readdirSync(path.join(world.dataDir, 'uploads', idFor(u))))).toEqual([]);
   });
 
   it('only the owner\'s own runner fetches and deletes, its own user\'s files only', async () => {
@@ -210,7 +210,7 @@ describe('the limits', () => {
     // It stopped reading right after the limit and let the sender go.
     expect(big.pulled()).toBeLessThanOrEqual(UPLOAD_MAX_BYTES + 512 * 1024);
     expect(big.cancelled()).toBe(true);
-    expect(fs.readdirSync(path.join(world.dataDir, 'uploads', 'alice'))).toEqual([]);
+    expect(fs.readdirSync(path.join(world.dataDir, 'uploads', idFor('alice')))).toEqual([]);
     expect((await world.api<UploadsResponse>('GET', '/api/chat/uploads', { as: 'alice' })).body.waitingBytes).toBe(0);
     // A Content-Length that says too much is refused before anything is read.
     const declared = await upload(source(10).stream, 'export.zip', 'application/zip', { as: 'alice', headers: { 'content-length': String(UPLOAD_MAX_BYTES + 1) } });
@@ -252,7 +252,7 @@ describe('the limits', () => {
     expect(await code()).toBe('over_allowance');
     await usage('alice', false);
     runner.close();
-    await waitFor(() => (world.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
+    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
     expect(await code()).toBe('workspace_offline');
     // Carol's runner has not reported a file space.
     world.addUser('carol');
@@ -341,7 +341,7 @@ describe('the clean-up', () => {
     await setUp();
     const old = (await upload(Buffer.from('old'))).body.id as string;
     const fresh = (await upload(Buffer.from('fresh'))).body.id as string;
-    const dir = path.join(world.dataDir, 'uploads', 'alice');
+    const dir = path.join(world.dataDir, 'uploads', idFor('alice'));
     // As a stop of the hub leaves them: a half of a file, a file whose row is gone.
     fs.writeFileSync(path.join(dir, `up_${'h'.repeat(32)}.part`), 'half');
     fs.writeFileSync(path.join(dir, `up_${'o'.repeat(32)}`), 'orphan');
@@ -355,12 +355,12 @@ describe('the clean-up', () => {
     const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
     db.prepare('UPDATE chat_uploads SET created_at = ? WHERE id = ?').run(new Date(later - 60_000).toISOString(), fresh);
     db.exec('PRAGMA foreign_keys = ON');
-    db.prepare("DELETE FROM users WHERE id = 'bob'").run();
+    db.prepare(`DELETE FROM users WHERE id = '${idFor('bob')}'`).run();
     db.close();
     const hub = createHub(serverConfig(dataDir), { now: () => later, routineTickMs: 0, uploadSweepMs: 0, log: () => {} });
     try {
       expect(fs.readdirSync(dir).sort()).toEqual([fresh]);
-      expect(fs.existsSync(path.join(dataDir, 'uploads', 'bob', bobs))).toBe(false);
+      expect(fs.existsSync(path.join(dataDir, 'uploads', idFor('bob'), bobs))).toBe(false);
       expect(old).not.toBe(fresh);
     } finally {
       await hub.close();

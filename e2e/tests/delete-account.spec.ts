@@ -72,7 +72,7 @@ test('a person deletes their account in the settings, cannot sign in afterwards,
   await expect(createAccount(server, club)).rejects.toThrow(/could not create .*: 409/);
   // The book club is Rosa's, without him.
   const hers = await rosa.page.request.get('/api/page-accounts');
-  expect(((await hers.json()) as { accounts: { id: string; managers: { id: string }[] }[] }).accounts.map((a) => [a.id, a.managers.map((m) => m.id)])).toEqual([[books, [rosa.handle]]]);
+  expect(((await hers.json()) as { accounts: { handle: string; managers: { handle: string }[] }[] }).accounts.map((a) => [a.handle, a.managers.map((m) => m.handle)])).toEqual([[books, [rosa.handle]]]);
 });
 
 test('its only manager deletes a page account where page accounts are made, at a phone\'s width', async ({ world, server }) => {

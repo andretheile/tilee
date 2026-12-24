@@ -9,7 +9,7 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { askMessage, askPress, preparedMessage } from '../src/ask-telegram.ts';
 import type { Ask, AsksResponse, ChannelsResponse, PreparedAsk, TelegramPairingResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, tempDir, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, tempDir, type EventStream } from './helpers.ts';
 import { STAND_IN_TOKEN, TelegramStandIn, type SentMessage } from './telegram-stand-in.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -33,7 +33,7 @@ beforeEach(async () => {
   server().channels.start();
   for (const [handle, name] of [['alice', 'Alice'], ['bob', 'Bob'], ['carol', 'Carol']] as const) {
     world.addUser(handle, name);
-    server().accounts.setTimezone(handle, 'Europe/Berlin');
+    server().accounts.setTimezone(idFor(handle), 'Europe/Berlin');
   }
   const files = boardFiles({
     'board.json': JSON.stringify({ version: 1, title: 'Board', pinned: [{ widget: 'rides', x: 0, y: 0, w: 4, h: 3 }] }),
@@ -159,7 +159,7 @@ describe('whose press it is', () => {
     const got = await message(CHAT.bob, 'Alice asks');
     const hold = server().snapshots.hold.bind(server().snapshots);
     vi.spyOn(server().snapshots, 'hold').mockImplementationOnce(async (...args) => {
-      server().channels.unpair('bob');
+      server().channels.unpair(idFor('bob'));
       return hold(...args);
     });
     await telegram.saidAfter(telegram.press(CHAT.bob, got, 'Yes'));
@@ -177,7 +177,7 @@ describe('whose press it is', () => {
     await give('bob');
     await ask(['bob'], { text: 'And on Friday?' });
     const other = await message(CHAT.bob, 'And on Friday?');
-    server().accounts.setSuspended('bob', true);
+    server().accounts.setSuspended(idFor('bob'), true);
     const press = telegram.press(CHAT.bob, other, 'Yes');
     await quiet();
     expect(telegram.seen.some((s) => s.body.callback_query_id === press)).toBe(false);
@@ -263,7 +263,7 @@ describe('the reminder, the switch and the day', () => {
 
   it('counts toward the 40 a day of the channel, and past them it stays in the bell without a word', async () => {
     await pair('bob');
-    server().db.prepare("UPDATE channel_days SET sent = 39 WHERE user_id = 'bob' AND channel = 'telegram'").run();
+    server().db.prepare(`UPDATE channel_days SET sent = 39 WHERE user_id = '${idFor('bob')}' AND channel = 'telegram'`).run();
     await ask(['bob']);
     await message(CHAT.bob, 'Alice asks');
     await ask(['bob'], { text: 'And on Friday?' });

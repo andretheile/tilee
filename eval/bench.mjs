@@ -108,9 +108,9 @@ async function signInTestAccount(values, whatItChanges) {
   log(whatItChanges(handle, hub.origin));
   log('');
   const me = await hub.signIn(process.env.TILEE_EVAL_LOGIN, process.env.TILEE_EVAL_PASSWORD);
-  if (me.user?.id !== handle) {
+  if (me.user?.handle !== handle) {
     await hub.signOut();
-    throw new Error(`signed in as "${me.user?.id}", not as the test account "${handle}" that --test-account names; nothing was changed`);
+    throw new Error(`signed in as "${me.user?.handle}", not as the test account "${handle}" that --test-account names; nothing was changed`);
   }
   if (me.admin || me.kind === 'page') {
     await hub.signOut();

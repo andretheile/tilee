@@ -16,7 +16,6 @@
 
 import type { Hono } from 'hono';
 import { z } from 'zod';
-import { normalizeHandle } from './accounts.ts';
 import type { Env } from './auth.ts';
 import type { HubContext } from './context.ts';
 import { apiError, bodyMax, readBody } from './http.ts';
@@ -38,7 +37,7 @@ export function registerShownRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (c.get('auth') !== 'session') return apiError(c, 403, 'token_not_allowed', 'only the person, on the page, answers this');
     const body = await readBody(c, answerBody);
     if (body instanceof Response) return body;
-    await entryShares.answer(c.get('user'), normalizeHandle(c.req.param('owner') ?? ''), body.answer);
+    await entryShares.answer(c.get('user'), server.handleMisses.named(c.req.param('owner') ?? '').id, body.answer);
     return c.json(await all(c.get('user')));
   });
 

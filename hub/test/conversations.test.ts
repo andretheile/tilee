@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SUGGESTION_ONLY_TEXT } from '../src/chat.ts';
 import { hashSecret } from '../src/secrets.ts';
 import type { ChatEvent, ChatResponse, PostMessageResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -203,7 +203,7 @@ describe('run tokens', () => {
     const one = await assistantRun();
     const db = world.hub.context.server!.db;
     const stored = db.prepare('SELECT * FROM run_tokens').all() as { hash: string; run_id: string; user_id: string }[];
-    expect(stored).toEqual([{ hash: hashSecret(one.token), user_id: 'alice', run_id: one.run, created_at: expect.any(String) }]);
+    expect(stored).toEqual([{ hash: hashSecret(one.token), user_id: idFor('alice'), run_id: one.run, created_at: expect.any(String) }]);
     expect(JSON.stringify(db.prepare('SELECT * FROM chat_runs').all())).not.toContain(one.token.slice(3));
     await send('build something', 'builder');
     const builder = await nextRun(2);
@@ -315,7 +315,7 @@ describe('run tokens', () => {
     // Stopped while the workspace is away, which the hub does at once.
     const three = await assistantRun(undefined, undefined, 3);
     runner.close();
-    await waitFor(() => (world.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
+    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
     expect((await withRun('GET', '/api/now', three.token)).status).toBe(200);
     expect((await world.api('POST', `/api/chat/runs/${three.run}/cancel`, { as: 'alice' })).body).toMatchObject({ run: { status: 'cancelled' } });
     expect((await withRun('GET', '/api/now', three.token)).status).toBe(401);
@@ -448,7 +448,7 @@ describe('next steps under an answer (bin/board suggest)', () => {
     expect(await lastAnswer()).toMatchObject({ text: 'The day ahead.', next: ['Show me more'] });
 
     const count = runTriggers().length + 1;
-    const posted = world.hub.context.server!.chat.post('alice', 'assistant', 'What is on today?', 'claude', null, [], 'telegram');
+    const posted = world.hub.context.server!.chat.post(idFor('alice'), 'assistant', 'What is on today?', 'claude', null, [], 'telegram');
     const trigger = await nextRun(count);
     expect(trigger.run).toBe(posted.run.id);
     expect((await suggest(posted.run.id, trigger.runToken, ['Show me tomorrow'])).body).toEqual({ shown: false, reason: 'channel', channel: 'telegram' });

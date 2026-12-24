@@ -8,7 +8,7 @@ import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { RESEND_AFTER_MS } from '../src/codes.ts';
 import type { HandleCheck, MeResponse } from '../src/shared/types.ts';
-import { removeTempDirs } from './helpers.ts';
+import { idFor, removeTempDirs } from './helpers.ts';
 import { codeIn, createMailWorld, PASSWORD, type Browser, type MailWorld, type MailWorldOptions } from './mail-world.ts';
 import { createWorld } from './world.ts';
 
@@ -52,7 +52,7 @@ describe('the invitation while mail is set up', () => {
     expect(old.body.error.code).toBe('address_required');
     // An invitation that does not work is still 404 first.
     expect((await world.browser().api('POST', `/api/invites/${'x'.repeat(43)}/accept`, {})).body.error.code).toBe('invalid_invite');
-    expect(rows('SELECT id FROM users WHERE id = ?', 'anna')).toEqual([]);
+    expect(rows('SELECT id FROM users WHERE id = ?', idFor('anna'))).toEqual([]);
   });
 
   it('without mail it asks for none: address false, and accepting makes the account', async () => {
@@ -74,14 +74,14 @@ describe('POST /api/signup', () => {
     const { browser } = await proven('Anna.Berg@Example.ORG');
     const res = await signUp(browser, { timezone: 'Europe/Berlin' });
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ user: { id: 'anna', name: 'Anna Berg' }, onboarding: 'agent', address: 'Anna.Berg@example.org', language: 'de', timezone: 'Europe/Berlin', admin: false });
+    expect(res.body).toMatchObject({ user: { handle: 'anna', name: 'Anna Berg' }, onboarding: 'agent', address: 'Anna.Berg@example.org', language: 'de', timezone: 'Europe/Berlin', admin: false });
     // The code's cookie is gone, the session's is there.
     expect(res.headers.getSetCookie().some((c) => /^board_code=; Max-Age=0/.test(c))).toBe(true);
     expect([...browser.cookies.keys()]).toEqual(['board_session']);
-    expect((await browser.api('GET', '/api/me')).body).toMatchObject({ user: { id: 'anna' }, address: 'Anna.Berg@example.org' });
-    expect(rows('SELECT user_id, address, display FROM account_addresses')).toEqual([{ user_id: 'anna', address: 'anna.berg@example.org', display: 'Anna.Berg@example.org' }]);
-    expect(rows("SELECT state FROM onboarding WHERE user_id = 'anna'")).toEqual([{ state: 'agent' }]);
-    expect(rows("SELECT used_by FROM invites WHERE used_by = 'anna'")).toHaveLength(1);
+    expect((await browser.api('GET', '/api/me')).body).toMatchObject({ user: { handle: 'anna' }, address: 'Anna.Berg@example.org' });
+    expect(rows('SELECT user_id, address, display FROM account_addresses')).toEqual([{ user_id: idFor('anna'), address: 'anna.berg@example.org', display: 'Anna.Berg@example.org' }]);
+    expect(rows(`SELECT state FROM onboarding WHERE user_id = '${idFor('anna')}'`)).toEqual([{ state: 'agent' }]);
+    expect(rows(`SELECT used_by FROM invites WHERE used_by = '${idFor('anna')}'`)).toHaveLength(1);
     // The challenge ended: the browser has no code any more.
     expect((await browser.api('GET', '/api/codes/current')).status).toBe(404);
     // And signing in works with the address or the handle.
@@ -187,7 +187,7 @@ describe('POST /api/signup', () => {
     const id = (rows('SELECT id FROM invites WHERE used_at IS NULL ORDER BY created_at DESC LIMIT 1')[0] as { id: string }).id;
     server().accounts.withdrawInvitation(id);
     expect((await signUp(c.browser, { handle: 'withdrawn' })).body.error?.code).toBe('invalid_invite');
-    expect(rows("SELECT id FROM users WHERE id IN ('withdrawn', 'tab-two')")).toEqual([]);
+    expect(rows(`SELECT id FROM users WHERE id IN ('${idFor('withdrawn')}', '${idFor('tab-two')}')`)).toEqual([]);
   });
 
   it('registration closed or no place left are refused, and the account is not made', async () => {

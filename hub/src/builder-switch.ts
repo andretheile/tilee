@@ -11,17 +11,17 @@ import type { EventBus } from './events.ts';
 export const BUILDER_OFF_MESSAGE = 'the builder is switched off for this account by an administrator of this server; write to the assistant instead';
 
 /**
- * Switches `handle`'s builder on or off. Off stops the person's running builder runs and cancels
+ * Switches the person `user`'s builder on or off. Off stops the person's running builder runs and cancels
  * their waiting builder messages, in their own account and in the page accounts they manage. The
  * person's open pages, theirs and those acting for a page account of theirs, hear `builder` and load
  * `/api/me` again.
  */
-export function setBuilder(server: ServerParts, bus: EventBus, handle: string, on: boolean): { ok: true; changed: boolean } | { ok: false; reason: 'not_found' | 'not_a_person' } {
-  const result = server.accounts.setBuilderOff(handle, !on);
+export function setBuilder(server: ServerParts, bus: EventBus, user: string, on: boolean): { ok: true; changed: boolean } | { ok: false; reason: 'not_found' | 'not_a_person' } {
+  const result = server.accounts.setBuilderOff(user, !on);
   if (result === 'not_found' || result === 'not_a_person') return { ok: false, reason: result };
-  const pageAccounts = server.accounts.managedBy(handle).map((a) => a.id);
+  const pageAccounts = server.accounts.managedBy(user).map((a) => a.id);
   // Also when it was off already: whatever got past it meanwhile goes.
-  if (!on) server.chat.builderSwitchedOff(handle, pageAccounts);
-  if (result === 'changed') for (const account of [handle, ...pageAccounts]) bus.publish(account, { event: 'builder', data: {} });
+  if (!on) server.chat.builderSwitchedOff(user, pageAccounts);
+  if (result === 'changed') for (const account of [user, ...pageAccounts]) bus.publish(account, { event: 'builder', data: {} });
   return { ok: true, changed: result === 'changed' };
 }

@@ -5,10 +5,10 @@
 // view the widget is in, the boards it is shared with, its public link and the owner's page. A frame
 // whose revision changes is made anew, and its document carries the new addresses.
 
+import { refOf } from './account-ids.ts';
 import type { HubContext } from './context.ts';
 import { shownRevision } from './given-files.ts';
 import { audienceOf } from './shares.ts';
-import { widgetRef } from './shared/types.ts';
 
 export async function picturesChanged(ctx: HubContext, owner: string, widget: string): Promise<void> {
   const server = ctx.server;
@@ -20,7 +20,7 @@ export async function picturesChanged(ctx: HubContext, owner: string, widget: st
   const published = server.snapshots.current(owner, 'published')?.snapshot.widgets[widget];
   if (!published) return;
   const revision = shownRevision(server.givenFiles, owner, widget, published.revision);
-  const ref = widgetRef(owner, widget);
+  const ref = refOf(server.db, owner, widget);
   for (const viewer of audienceOf(ctx, owner, widget)) ctx.bus.publish(viewer.user, { event: 'shared-widget', data: { ref, revision } });
   const link = server.sharing.audience(owner, widget).public;
   if (link) server.publicBus.publish(link.hash, { event: 'widget', data: { revision } });

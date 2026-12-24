@@ -6,7 +6,7 @@
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
 import type { AdminAccount, AdminAccountsResponse, AdminDeletionPreview } from '../src/shared/types.ts';
-import { removeTempDirs } from './helpers.ts';
+import { idFor, removeTempDirs } from './helpers.ts';
 import { createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
 
 let world: MailWorld | null = null;
@@ -71,13 +71,13 @@ describe('what the list holds', () => {
     const invited = await w.api('POST', '/api/admin/invitations', { as: 'root', body: { note: 'for Hana' } });
     expect(invited.status).toBe(201);
     const code = (invited.body.link as string).split('/').at(-1)!;
-    expect(accounts.acceptInvite(code, { id: 'hana', name: 'Hana Example', password: 'x' }, { onboarding: true }).ok).toBe(true);
-    accounts.setAddress('hana', parseAddress('hana@example.org')!);
+    expect(accounts.acceptInvite(code, { handle: 'hana', name: 'Hana Example', password: 'x' }, { onboarding: true }).ok).toBe(true);
+    accounts.setAddress(idFor('hana'), parseAddress('hana@example.org')!);
     // One of the admin command's (an invitation without a maker), without an address.
     await w.person('ivo');
     // One that registered by itself.
     const open = accounts.createOpenAccount(
-      { id: 'jola', name: 'Jola', password: 'x' },
+      { handle: 'jola', name: 'Jola', password: 'x' },
       { registration: 'open', maxAccounts: 1000, address: { lookup: 'jola@example.org', display: 'Jola@example.org' } },
     );
     expect(open.ok).toBe(true);
@@ -86,12 +86,12 @@ describe('what the list holds', () => {
     expect((await w.api('POST', '/api/page-accounts', { as: 'hana', body: { handle: 'hanaclub', name: 'Hana club' } })).status).toBe(201);
     expect((await w.api('PUT', '/api/page-accounts/hanaclub/managers/ivo', { as: 'hana' })).status).toBe(200);
     // ivo is suspended; jola's runner reported once.
-    accounts.setSuspended('ivo', true);
-    server.records.touch('jola', true);
+    accounts.setSuspended(idFor('ivo'), true);
+    server.records.touch(idFor('jola'), true);
 
     // Made a minute apart, in this order.
     const made = server.db.prepare('UPDATE users SET created_at = ? WHERE id = ?');
-    ['root', 'hana', 'ivo', 'jola', 'hanaclub'].forEach((id, i) => made.run(new Date(Date.UTC(2026, 11, 1, 10, i)).toISOString(), id));
+    ['root', 'hana', 'ivo', 'jola', 'hanaclub'].forEach((id, i) => made.run(new Date(Date.UTC(2026, 11, 1, 10, i)).toISOString(), idFor(id)));
 
     const res = await list(w);
     expect(res.status).toBe(200);
@@ -123,11 +123,11 @@ describe('what the list holds', () => {
     expect(byHandle(res.body.accounts, 'root')).toMatchObject({ admin: true, lastSeen: expect.any(String) });
 
     // An invitation's record goes 90 days after it was used; the onboarding still says one made it.
-    server.db.prepare("DELETE FROM invites WHERE used_by = 'hana'").run();
+    server.db.prepare(`DELETE FROM invites WHERE used_by = '${idFor('hana')}'`).run();
     expect(byHandle((await list(w)).body.accounts, 'hana').came).toEqual({ how: 'invitation', by: null, recorded: false });
 
     // Being deleted: listed, marked so, until its row goes.
-    expect(accounts.beginDeletion('jola', { by: 'admin', pageAccounts: [] }).ok).toBe(true);
+    expect(accounts.beginDeletion(idFor('jola'), { by: 'admin', pageAccounts: [] }).ok).toBe(true);
     expect(byHandle((await list(w)).body.accounts, 'jola').state).toBe('deleting');
     // Asked to delete it again: the admin command's words.
     const again = await w.api('DELETE', '/api/admin/accounts/jola', { as: 'root', body: { handle: 'jola', password: PASSWORD } });
@@ -139,7 +139,7 @@ describe('what the list holds', () => {
     const accounts = w.hub.context.server!.accounts;
     for (let i = 1; i < 600; i++) {
       const made = accounts.createOpenAccount(
-        { id: `person${i}`, name: `Person ${i}`, password: 'x' },
+        { handle: `person${i}`, name: `Person ${i}`, password: 'x' },
         { registration: 'open', maxAccounts: 600, address: { lookup: `person${i}@example.org`, display: `person${i}@example.org` } },
       );
       expect(made.ok).toBe(true);
@@ -206,8 +206,8 @@ describe('the builder switch', () => {
     const acting = await w.api('PUT', '/api/admin/accounts/quentin/builder', { as: 'root', body: { on: false } });
     expect([acting.status, acting.body.error?.code]).toEqual([403, 'not_admin']);
     const server = w.hub.context.server!;
-    expect(server.accounts.hasBuilder('root')).toBe(true);
-    expect(server.accounts.hasBuilder('quentin')).toBe(true);
+    expect(server.accounts.hasBuilder(idFor('root'))).toBe(true);
+    expect(server.accounts.hasBuilder(idFor('quentin'))).toBe(true);
   });
 });
 
@@ -267,13 +267,13 @@ describe('deleting an account from the list', () => {
     expect((await w.api('POST', '/api/page-accounts', { as: 'quentin', body: { handle: 'quentinclub', name: 'Club' } })).status).toBe(201);
     expect((await w.api('POST', '/api/page-accounts', { as: 'rosa', body: { handle: 'sharedclub', name: 'Shared' } })).status).toBe(201);
     expect((await w.api('PUT', '/api/page-accounts/sharedclub/managers/quentin', { as: 'rosa' })).status).toBe(200);
-    server.accounts.moveWorkspace('quentin', 'byo');
+    server.accounts.moveWorkspace(idFor('quentin'), 'byo');
     // Shares: one tile of his with everyone and on his page (one tile), one of the club's, one of rosa's.
     const share = server.db.prepare('INSERT INTO instance_shares (owner_id, widget) VALUES (?, ?)');
-    share.run('quentin', 'todo');
-    server.db.prepare('INSERT INTO page_shares (owner_id, widget) VALUES (?, ?)').run('quentin', 'todo');
-    share.run('quentinclub', 'news');
-    share.run('rosa', 'todo');
+    share.run(idFor('quentin'), 'todo');
+    server.db.prepare('INSERT INTO page_shares (owner_id, widget) VALUES (?, ?)').run(idFor('quentin'), 'todo');
+    share.run(idFor('quentinclub'), 'news');
+    share.run(idFor('rosa'), 'todo');
 
     const preview = await w.api<AdminDeletionPreview>('GET', '/api/admin/accounts/quentin/deletion', { as: 'root' });
     expect(preview.body).toMatchObject({ handle: 'quentin', kind: 'person', pageAccounts: ['quentinclub'], sharedTiles: 2, refusal: null });
@@ -287,11 +287,11 @@ describe('deleting an account from the list', () => {
     expect(w.log).toContain('account.deleting @quentin by admin @root, with its page accounts @quentinclub');
     await server.deletions.settled();
     await w.settle();
-    expect(server.accounts.user('quentin')).toBeNull();
-    expect(server.accounts.user('quentinclub')).toBeNull();
+    expect(server.accounts.user(idFor('quentin'))).toBeNull();
+    expect(server.accounts.user(idFor('quentinclub'))).toBeNull();
     // rosa's page account stays, without him.
-    expect(server.accounts.user('sharedclub')).toBeTruthy();
-    expect(server.accounts.ownerOf('sharedclub')).toBe('rosa');
+    expect(server.accounts.user(idFor('sharedclub'))).toBeTruthy();
+    expect(server.accounts.ownerOf(idFor('sharedclub'))).toBe(idFor('rosa'));
     const mails = (await w.mailsTo('quentin@example.org')).filter((m) => /account was deleted/.test(m.subject));
     expect(mails).toHaveLength(1);
     expect(mails[0]!.text).toContain('was deleted by the person who runs Example.');
@@ -313,9 +313,9 @@ describe('deleting an account from the list', () => {
     expect([gone.status, gone.body]).toEqual([202, { deleted: ['rosaclub'] }]);
     expect(w.log).toContain('account.deleting @rosaclub by admin @root');
     await server.deletions.settled();
-    expect(server.accounts.user('rosaclub')).toBeNull();
-    expect(server.accounts.user('rosa')).toBeTruthy();
-    expect(server.accounts.user('sven')).toBeTruthy();
+    expect(server.accounts.user(idFor('rosaclub'))).toBeNull();
+    expect(server.accounts.user(idFor('rosa'))).toBeTruthy();
+    expect(server.accounts.user(idFor('sven'))).toBeTruthy();
     // A page account gets no mail, and its managers none either.
     await w.settle();
     expect((await w.mailsTo('rosa@example.org')).filter((m) => /deleted/.test(m.subject))).toEqual([]);

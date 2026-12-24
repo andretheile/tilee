@@ -34,7 +34,7 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { MAX_STREAMS_PER_USER } from '../src/session-streams.ts';
 import type { TaskKind } from '../src/workers.ts';
 import { standIn, type StandIn } from './embed-stand-in.ts';
-import { removeTempDirs, waitFor } from './helpers.ts';
+import { idFor, removeTempDirs, waitFor } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 const PAUSE_LIMIT_MS = 50;
@@ -295,7 +295,7 @@ describe('the main loop while the heavy work runs', () => {
     let version = 0;
     // Each judgment with another version of the data, so that none is answered from what was kept.
     const judge = async () => {
-      await w.hub.context.store.write('alice', 'slow', JSON.stringify({ list: data, version: ++version }));
+      await w.hub.context.store.write(idFor('alice'), 'slow', JSON.stringify({ list: data, version: ++version }));
       const res = await w.request('GET', '/api/library/prepared/slow', { as: 'alice' });
       expect(res.status).toBe(200);
       await res.text();
@@ -323,17 +323,17 @@ describe('the main loop while the heavy work runs', () => {
     const db = w.hub.context.server!.db;
     const now = new Date().toISOString();
     db.exec('BEGIN');
-    const user = db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES (?1, ?1, ?, '', ?)");
+    const user = db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES (?, ?, ?, '', ?)");
     const entry = db.prepare('INSERT INTO library_entries (id, user_id, widget, version, created_at, removed_at, taken) VALUES (?, ?, ?, 1, ?, NULL, 0)');
     const version = db.prepare(
       "INSERT INTO library_versions (entry_id, version, title, description, files, example, contacts, wants_secrets, has_script, size, shown, consent, offered_by, offered_at) VALUES (?, 1, ?, ?, '[]', 'null', '[]', '[]', 0, 1000, ?, '1', ?, ?)",
     );
     for (let a = 0; a < 48; a++) {
-      user.run(`lib${a}`, `Library ${a}`, now);
+      user.run(idFor(`lib${a}`), `lib${a}`, `Library ${a}`, now);
       for (let e = 0; e < 50; e++) {
         const id = `le_${a.toString(36).padStart(3, '0')}${e.toString(36).padStart(9, '0')}`;
-        entry.run(id, `lib${a}`, `w${e}`, now);
-        version.run(id, `Entry ${e} of ${a}`, `Tracks the ${e}th thing of the ${a}th account, garden and plants`, `${a}`.padStart(64, '0'), `lib${a}`, now);
+        entry.run(id, idFor(`lib${a}`), `w${e}`, now);
+        version.run(id, `Entry ${e} of ${a}`, `Tracks the ${e}th thing of the ${a}th account, garden and plants`, `${a}`.padStart(64, '0'), idFor(`lib${a}`), now);
       }
     }
     db.exec('COMMIT');
@@ -421,7 +421,7 @@ describe('the main loop while the heavy work runs', () => {
     const handles = Array.from({ length: 2 * TRIES }, (_, i) => `carol${i}`);
     for (const handle of handles) {
       w.addUser(handle);
-      const dir = path.join(w.dataDir, 'users', handle, 'snapshots', 'draft');
+      const dir = path.join(w.dataDir, 'users', idFor(handle), 'snapshots', 'draft');
       const stored: Record<string, string> = { 'board.json': '{ "version": 1, "title": "Stored" }', 'theme.json': '{ "version": 1 }' };
       for (let i = 0; i < 4; i++) Object.assign(stored, { [`widgets/w${i}/index.html`]: page, [`widgets/w${i}/widget.json`]: WIDE });
       const files: Record<string, { sha256: string; bytes: number }> = {};

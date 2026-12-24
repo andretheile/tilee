@@ -10,7 +10,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { removeTempDirs } from '../../hub/test/helpers.ts';
 import { createWorld, REPORT, type World as HubWorld } from '../../hub/test/world.ts';
-import { freePort, readEvents, tempDir, type EventStream } from '../../hub/test/helpers.ts';
+import { freePort, idFor, readEvents, tempDir, type EventStream } from '../../hub/test/helpers.ts';
 import { StandInProvisioner } from '../../hub/test/stand-in-provisioner.ts';
 import { runAdmin } from '../../hub/src/admin-commands.ts';
 import { cleanupTmp, FakeDocker, IMAGE, IMAGE_ID, ROOT, runScript, runScriptAsync, SCRIPTS, sleep, until, type FakeCall } from './helpers.ts';
@@ -182,14 +182,14 @@ function runAdminInProcess(hub: HubWorld, ...args: string[]): string {
 /** Asleep by the hub's word: the workspace sleeps, its container is stopped. */
 function asleep(m: Machine, handle: string): void {
   m.docker.update((s) => (s.containers[`board-ws-${handle}`]!.running = false));
-  m.db().prepare("INSERT INTO workspace_sleep (user_id, state, since) VALUES (?, 'asleep', ?) ON CONFLICT (user_id) DO UPDATE SET state = 'asleep'").run(handle, new Date().toISOString());
+  m.db().prepare("INSERT INTO workspace_sleep (user_id, state, since) VALUES (?, 'asleep', ?) ON CONFLICT (user_id) DO UPDATE SET state = 'asleep'").run(idFor(handle), new Date().toISOString());
 }
 const fields = { title: 'Morning', prompt: 'Say hello', quiet: false, widget: null, writes: [], wantsWrites: [], proposedRun: null, internet: null };
 /** A routine due within the next minute makes the workspace busy; returns how to end that. */
 function dueRoutine(m: Machine, handle: string): () => void {
   const routines = m.hub.hub.context.server!.routines;
-  const routine = routines.create(handle, { ...fields, schedule: { kind: 'every', minutes: 1 }, enabled: true, approved: true })!;
-  return () => void routines.update(handle, routine.id, { enabled: false });
+  const routine = routines.create(idFor(handle), { ...fields, schedule: { kind: 'every', minutes: 1 }, enabled: true, approved: true })!;
+  return () => void routines.update(idFor(handle), routine.id, { enabled: false });
 }
 
 describe('scripts/update-workspaces', () => {
@@ -310,10 +310,10 @@ describe('scripts/update-workspaces', () => {
     // Signed in, and its time is up: the runner signs it out.
     m.db()
       .prepare(
-        `INSERT INTO agent_access (user_id, agent, stay, signed_in_until, counting) VALUES ('ann', 'claude', '1', ?, 1)
+        `INSERT INTO agent_access (user_id, agent, stay, signed_in_until, counting) VALUES (?, 'claude', '1', ?, 1)
          ON CONFLICT (user_id, agent) DO UPDATE SET stay = excluded.stay, signed_in_until = excluded.signed_in_until, counting = 1`,
       )
-      .run(new Date(Date.now() - 1000).toISOString());
+      .run(idFor('ann'), new Date(Date.now() - 1000).toISOString());
     const r = await m.update(['--image', NEXT]);
     expect(r.code, r.stdout + r.stderr).toBe(0);
     expect(r.stdout).toMatch(/ann: updated in \d+ s, .*; signed in as before: claude; the time chosen for claude ran out meanwhile/);
@@ -490,7 +490,7 @@ describe('a workspace that sleeps', () => {
     expect(m.provisioner!.jobs.filter((j) => j.type === 'start').map((j) => j.handle)).toEqual(['ann']);
     // Nothing here puts it to sleep again: that is the hub's, by itself.
     expect(m.provisioner!.jobs.filter((j) => j.type === 'stop')).toEqual([]);
-    expect(m.hub.hub.context.server!.sleep.state('ann')).toBe('awake');
+    expect(m.hub.hub.context.server!.sleep.state(idFor('ann'))).toBe('awake');
   }, 120_000);
 
   it('one that cannot be woken is named and left as it is; the others are updated', async () => {

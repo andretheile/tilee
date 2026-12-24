@@ -23,7 +23,7 @@ import { MODERN_VERSION } from '../src/mcp-api.ts';
 import { ACCESS_TTL_MS } from '../src/oauth-store.ts';
 import { hashPassword } from '../src/secrets.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
-import { boardFiles, removeTempDirs } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs } from './helpers.ts';
 import { createMcpWorld, oauthOf, pkce, WITH_GEMINI } from './mcp-world.ts';
 import { BASE, type World } from './world.ts';
 
@@ -50,7 +50,7 @@ beforeEach(async () => {
     clientMetadataFetch: { ca: standIn.ca, policy: allowOnly('127.0.0.1'), lookup: testLookup({ 'claude.ai': ['127.0.0.1'], 'chatgpt.com': ['127.0.0.1'] }) },
   }, WITH_GEMINI);
   world.addUser('ann');
-  world.hub.context.server!.db.prepare('UPDATE users SET password = ? WHERE id = ?').run(HASH, 'ann');
+  world.hub.context.server!.db.prepare('UPDATE users SET password = ? WHERE id = ?').run(HASH, idFor('ann'));
   for (const kind of ['published', 'draft']) {
     const res = await world.api('PUT', `/api/workspace/snapshot/${kind}`, { token: 'ann', body: { commit: 'abc1234', files: boardFiles() } });
     expect(res.status, res.text).toBe(200);
@@ -163,7 +163,7 @@ async function refused(token: string): Promise<void> {
   const after = await mcp(token, { jsonrpc: '2.0', id: 9, method: 'ping' }, { 'mcp-protocol-version': '2025-06-18' });
   expect(after.status).toBe(401);
   expect(after.headers.get('www-authenticate')).toMatch(/^Bearer error="invalid_token", resource_metadata="/);
-  expect(oauthOf(world).grants('ann')).toEqual([]);
+  expect(oauthOf(world).grants(idFor('ann'))).toEqual([]);
 }
 
 describe('Claude', () => {

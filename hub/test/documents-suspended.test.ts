@@ -4,7 +4,7 @@
 // (/w/), a shared one (/s/), a public link's (/p/) and a page's (/v/).
 
 import { afterAll, beforeEach, afterEach, describe, expect, it } from 'vitest';
-import { boardFiles, removeTempDirs } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -33,7 +33,7 @@ async function addresses(): Promise<Record<string, string>> {
   const widgets = world.hub.config.widgetOrigin;
   return {
     owner: board.widgets.todo.url,
-    shared: `${widgets}/s/${world.hub.context.server!.sealer.seal('shared', { o: 'alice', w: 'todo', u: 'bob' })}/`,
+    shared: `${widgets}/s/${world.hub.context.server!.sealer.seal('shared', { o: idFor('alice'), w: 'todo', u: idFor('bob') })}/`,
     publicLink: publicDoc,
     page: onPage.widgets.todo.url,
   };
@@ -50,7 +50,7 @@ describe('a suspended account\'s widget documents', () => {
       held[kind] = first.headers.get('etag')!;
       expect((await world.hub.widgetApp.request(url, { headers: { 'accept-encoding': 'br', 'if-none-match': held[kind]! } })).status, kind).toBe(304);
     }
-    expect(world.hub.context.server!.accounts.setSuspended('alice', true)).toBe(true);
+    expect(world.hub.context.server!.accounts.setSuspended(idFor('alice'), true)).toBe(true);
     for (const [kind, url] of Object.entries(urls)) {
       const revalidated = await world.hub.widgetApp.request(url, { headers: { 'accept-encoding': 'br', 'if-none-match': held[kind]! } });
       expect(revalidated.status, `${kind}, revalidated`).toBe(404);
@@ -61,7 +61,7 @@ describe('a suspended account\'s widget documents', () => {
       expect(await again.text(), kind).not.toContain('Something worth compressing');
     }
     // Lifted, everything is back as it was.
-    world.hub.context.server!.accounts.setSuspended('alice', false);
+    world.hub.context.server!.accounts.setSuspended(idFor('alice'), false);
     for (const [kind, url] of Object.entries(urls)) {
       expect((await world.hub.widgetApp.request(url, { headers: { 'accept-encoding': 'br', 'if-none-match': held[kind]! } })).status, `${kind}, lifted`).toBe(304);
     }

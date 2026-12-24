@@ -37,7 +37,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { PERSON_ADDRESS_MAX } from '@tilee/rules/addresses';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
-import { normalizeHandle } from './accounts.ts';
+import { idOf } from './account-ids.ts';
 import { authEnded, type Env } from './auth.ts';
 import { MESSAGES_SHOWN } from './chat.ts';
 import { workspaceStatus, type HubContext, type ServerParts } from './context.ts';
@@ -391,7 +391,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (change.do === 'link') {
       // Only a page or a note that the person sees; every other one is answered alike.
       const far = farIn(change.to)!;
-      if (!(await server.entryShares.sees(entry.owner, far.owner, far.entry))) return apiError(c, 404, 'notes_gone', 'nobody shows you this note');
+      if (!(await server.entryShares.sees(entry.owner, idOf(server.db, far.owner), far.entry))) return apiError(c, 404, 'notes_gone', 'nobody shows you this note');
     }
     // What of these notes others see: right before the change and right after it.
     const shown = await server.entryShares.entriesOf(entry.owner, entry.set);
@@ -417,8 +417,8 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (c.get('auth') !== 'session') return apiError(c, 403, 'token_not_allowed', 'only the person, on the page, sees whom they show notes to');
     const user = c.get('user');
     const shown = await server.entryShares.overview(user);
-    const listed = new Set(shown.map((person) => person.id));
-    return c.json({ shown, known: server.sharing.known(user).filter((person) => !listed.has(person.id)) } satisfies ShownNotesResponse);
+    const listed = new Set(shown.map((person) => person.handle));
+    return c.json({ shown, known: server.sharing.known(user).filter((person) => !listed.has(person.handle)) } satisfies ShownNotesResponse);
   });
 
   app.post('/api/notes/show', bodyMax(64 * 1024, 'the body is too large'), async (c) => {
@@ -429,12 +429,12 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     const { set, path } = body;
     const owner = c.get('user');
     if (!server.accounts.person(owner)) return apiError(c, 409, 'people_only', 'only a person shows their notes to somebody, not a page account');
-    const person = server.handleMisses.handleIn(body.person);
-    if (person === owner) return apiError(c, 400, 'own_notes', 'you always see your own notes');
-    const blocked = server.handleMisses.tooMany(c, [person], (handle) => server.sharing.knows(owner, handle) || server.entryShares.knows(owner, handle));
+    const person = server.handleMisses.named(body.person);
+    if (person.id === owner) return apiError(c, 400, 'own_notes', 'you always see your own notes');
+    const blocked = server.handleMisses.tooMany(c, [person], (id) => server.sharing.knows(owner, id) || server.entryShares.knows(owner, id));
     if (blocked) return blocked;
     // A page account is nobody here, as everywhere a person is named.
-    if (!server.accounts.person(person)) return server.handleMisses.unknown(c, person);
+    if (!server.accounts.person(person.id)) return server.handleMisses.unknown(c, person.handle);
     await server.sleep.awake(owner, 'notes');
     if (workspaceStatus(server, owner).online && !server.triggers.knows(owner, 'notes-entries')) return beforeShown(c);
     const answer = await ask(owner, (id) => ({ type: 'notes-entries', id, set, path }));
@@ -447,7 +447,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!page) return apiError(c, ...REFUSED.gone);
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
     if (page.sha !== body.sha) return changed();
-    switch (await server.entryShares.show(owner, person, set, page, body.facts, body.beside ?? null)) {
+    switch (await server.entryShares.show(owner, person.id, set, page, body.facts, body.beside ?? null)) {
       case 'changed':
         return changed();
       case 'never':
@@ -468,7 +468,7 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (c.get('auth') !== 'session') return apiError(c, 403, 'token_not_allowed', 'only the person, on the page, ends what they show');
     const body = await readBody(c, unshowBody);
     if (body instanceof Response) return body;
-    await server.entryShares.stop(c.get('user'), normalizeHandle(body.person), body.entry);
+    await server.entryShares.stop(c.get('user'), server.handleMisses.named(body.person).id, body.entry);
     return c.json({ ok: true });
   });
 

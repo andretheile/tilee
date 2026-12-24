@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CALLS_PER_MINUTE, decodeMcpName, INSTRUCTIONS, LEGACY_VERSIONS, MODERN_VERSION, SUPPORTED_VERSIONS } from '../src/mcp-api.ts';
 import { TOOLS } from '../src/mcp-tools.ts';
 import type { AppScope } from '../src/shared/types.ts';
-import { removeTempDirs } from './helpers.ts';
+import { idFor, removeTempDirs } from './helpers.ts';
 import { accessFor, createMcpWorld, oauthOf } from './mcp-world.ts';
 import { BASE, createWorld, type World } from './world.ts';
 
@@ -86,7 +86,7 @@ describe('who reaches the endpoint', () => {
     const other = accessFor(world, 'alice', ALL);
     expect(oauthOf(world).revokeToken(other.accessToken, null)).toBe(true);
     expect((await send({ token: other.accessToken })).status).toBe(401);
-    world.hub.context.server!.db.prepare('UPDATE users SET suspended_at = ? WHERE id = ?').run(new Date().toISOString(), 'alice');
+    world.hub.context.server!.db.prepare('UPDATE users SET suspended_at = ? WHERE id = ?').run(new Date().toISOString(), idFor('alice'));
     expect((await send()).status).toBe(401);
   });
 

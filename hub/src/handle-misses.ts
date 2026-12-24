@@ -6,6 +6,7 @@
 import { parsePersonAddress } from '@tilee/rules/addresses';
 import type { Context } from 'hono';
 import { normalizeHandle } from './accounts.ts';
+import { NOBODY } from './account-ids.ts';
 import type { Env } from './auth.ts';
 import { apiError } from './http.ts';
 import { FailureLimiter } from './limiter.ts';
@@ -16,19 +17,29 @@ import { FailureLimiter } from './limiter.ts';
  */
 const HANDLE_MISSES_PER_HOUR = 30;
 
+/** Somebody as they were named: the handle as it is told again, and whose it is (NOBODY where nobody has it). */
+export interface Named {
+  handle: string;
+  id: string;
+}
+
 export class HandleMisses {
   readonly #misses = new FailureLimiter(HANDLE_MISSES_PER_HOUR, 60 * 60_000, Date.now, 10_000, 'forget');
   /** This server's name in an address (serverName, config.ts). */
   readonly #server: string;
+  readonly #idOf: (handle: string) => string;
 
-  constructor(server: string) {
+  constructor(server: string, idOf: (handle: string) => string) {
     this.#server = server;
+    this.#idOf = idOf;
   }
 
-  /** The handle in what somebody typed to name a person of this server; what names nobody here stays as it is. */
-  handleIn(typed: string): string {
+  /** Whom somebody means who typed this to name a person of this server; what names nobody here stays as it is. */
+  named(typed: string): Named {
     const person = parsePersonAddress(typed, this.#server);
-    return person && person.server === null ? person.handle : normalizeHandle(typed);
+    if (person && person.server !== null) return { handle: normalizeHandle(typed), id: NOBODY };
+    const handle = person?.handle ?? normalizeHandle(typed);
+    return { handle, id: this.#idOf(handle) };
   }
 
   /**
@@ -52,9 +63,9 @@ export class HandleMisses {
    * After too many handles nobody has, no new one is looked up for a while, whether somebody has it or
    * not, so that the refusal tells nothing; the people the owner knows already are still taken.
    */
-  tooMany(c: Context<Env>, handles: readonly string[], knows: (handle: string) => boolean): Response | null {
+  tooMany(c: Context<Env>, named: readonly Named[], knows: (id: string) => boolean): Response | null {
     const owner = c.get('user');
-    if (!this.#misses.blocked(owner) || handles.every((handle) => handle === owner || knows(handle))) return null;
+    if (!this.#misses.blocked(owner) || named.every(({ id }) => id === owner || knows(id))) return null;
     c.header('Retry-After', String(Math.max(1, Math.ceil(this.#misses.retryAfterMs(owner) / 1000))));
     return apiError(c, 429, 'too_many_handles', 'you named many handles that nobody has here; try again later');
   }

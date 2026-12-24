@@ -13,7 +13,7 @@ import { encryptMailbox } from '../../shell/src/login-crypto.ts';
 import { MAILBOX_CIPHERTEXT_MAX_BYTES } from '@tilee/rules/mail';
 import { hashPassword } from '../src/secrets.ts';
 import type { MailboxAnswer, MailboxResponse, PostMessageResponse, SigninOptions } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { fakeEncrypted, runnerKey, type RunnerKey } from './runner-key.ts';
 import { allFiles } from './secret-files.ts';
 import { createWorld, REPORT, type World } from './world.ts';
@@ -129,7 +129,7 @@ describe('who may connect, try and remove a mailbox (refusals first)', () => {
   });
 
   it('an account whose board is kept on the hub has no workspace, and no mailbox', async () => {
-    world.hub.context.server!.db.prepare("UPDATE users SET workspace_mode = 'hub' WHERE id = 'bob'").run();
+    world.hub.context.server!.db.prepare(`UPDATE users SET workspace_mode = 'hub' WHERE id = '${idFor('bob')}'`).run();
     for (const [method, path, body] of [
       ['GET', '/api/mailbox', undefined],
       ['PUT', '/api/mailbox', { server: SERVER, ...(await sealed()) }],
@@ -144,12 +144,12 @@ describe('who may connect, try and remove a mailbox (refusals first)', () => {
 
   it('a page account gets none: acting for it, every path refuses and no trigger goes out', async () => {
     const accounts = world.hub.context.server!.accounts;
-    expect(accounts.createPageAccount('club', 'Club Example', 'alice', 5).ok).toBe(true);
+    expect(accounts.createPageAccount('club', 'Club Example', idFor('alice'), 5).ok).toBe(true);
     world.separateUsers('club');
     const clubs = await world.runner('club');
     expect((await report('club')).status).toBe(200);
-    const session = accounts.createSession('alice');
-    accounts.setActingAs(session, 'club');
+    const session = accounts.createSession(idFor('alice'));
+    accounts.setActingAs(session, idFor('club'));
     const cookie = { cookie: `${(await import('../src/auth.ts')).sessionCookieName(world.hub.config)}=${session}` };
     for (const [method, path, body] of [
       ['GET', '/api/mailbox', undefined],
@@ -180,7 +180,7 @@ describe('who may connect, try and remove a mailbox (refusals first)', () => {
     expect(triggers('mail-set', bobs)).toEqual([]);
     // alice's runner went away after it reported.
     runner.close();
-    await waitFor(() => (world.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
+    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
     for (const [method, path, body] of [
       ['PUT', '/api/mailbox', { server: SERVER, ...(await sealed()) }],
       ['POST', '/api/mailbox/test', undefined],
@@ -253,13 +253,13 @@ describe('the triggers and what the hub keeps', () => {
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ ok: true, message: '', mailbox: { server: SERVER, refused: false } });
     expect(Date.parse(res.body.mailbox!.setAt)).toBeGreaterThan(Date.now() - 60_000);
-    expect(kept()).toEqual([{ user_id: 'alice', server: SERVER, set_at: res.body.mailbox!.setAt, refused_at: null }]);
+    expect(kept()).toEqual([{ user_id: idFor('alice'), server: SERVER, set_at: res.body.mailbox!.setAt, refused_at: null }]);
     await waitFor(() => (mailboxEvents() > 0 ? true : undefined));
     expect((await world.api<MailboxResponse>('GET', '/api/mailbox', { as: 'alice' })).body.mailbox).toEqual(res.body.mailbox);
     // bob sees nothing of it.
     expect((await world.api<MailboxResponse>('GET', '/api/mailbox', { as: 'bob' })).body.mailbox).toBeNull();
     // Connecting again replaces it, and clears a refusal with it.
-    world.hub.context.server!.db.prepare("UPDATE mailboxes SET refused_at = ? WHERE user_id = 'alice'").run(AT);
+    world.hub.context.server!.db.prepare(`UPDATE mailboxes SET refused_at = ? WHERE user_id = '${idFor('alice')}'`).run(AT);
     const again = await played(world.api('PUT', '/api/mailbox', { as: 'alice', body: { server: 'imap.example.net', ...(await sealed('imap.example.net')) } }), 'mail-set', true);
     expect(again.res.body.mailbox).toMatchObject({ server: 'imap.example.net', refused: false });
     expect(kept()).toHaveLength(1);
@@ -306,7 +306,7 @@ describe('the triggers and what the hub keeps', () => {
     await waitFor(() => (mailboxEvents() > before ? true : undefined));
     // One the hub did not know (a runner's file from before a new token): the row follows it.
     expect((await held('alice', { server: 'imap.example.net', setAt: AT, refused: false })).status).toBe(200);
-    expect(kept()).toEqual([{ user_id: 'alice', server: 'imap.example.net', set_at: AT, refused_at: null }]);
+    expect(kept()).toEqual([{ user_id: idFor('alice'), server: 'imap.example.net', set_at: AT, refused_at: null }]);
     // bob's runner reports bob's only.
     expect((await held('bob', { server: SERVER, setAt: AT, refused: true })).status).toBe(200);
     expect((await world.api<MailboxResponse>('GET', '/api/mailbox', { as: 'alice' })).body.mailbox).toMatchObject({ server: 'imap.example.net', refused: false });
@@ -333,7 +333,7 @@ describe('a new workspace token', () => {
     await report();
     await played(world.api('PUT', '/api/mailbox', { as: 'alice', body: { server: SERVER, ...(await sealed()) } }), 'mail-set', true);
     const kept = () => world.hub.context.server!.db.prepare('SELECT * FROM mailboxes').all();
-    world.hub.context.server!.db.prepare("UPDATE users SET password = ?, workspace_mode = 'byo' WHERE id = 'alice'").run(await hashPassword('the account password of alice'));
+    world.hub.context.server!.db.prepare(`UPDATE users SET password = ?, workspace_mode = 'byo' WHERE id = '${idFor('alice')}'`).run(await hashPassword('the account password of alice'));
     const made = await world.api('POST', '/api/me/workspace/token', { as: 'alice', body: { password: 'the account password of alice' } });
     expect(made.status, made.text).toBe(201);
     // The runner of the old token is gone; until the new one reports, the hub keeps what it had.
@@ -389,10 +389,10 @@ describe('the account goes, and what nobody may find', () => {
       const bytes = fs.readFileSync(file);
       for (const words of [USER, PASSWORD, body.ciphertext, SERVER_WORDS]) expect(bytes.includes(Buffer.from(words)), `${file}: ${words.slice(0, 12)}`).toBe(false);
     }
-    db.prepare("UPDATE users SET password = ? WHERE id = 'alice'").run(await hashPassword('the account password of alice'));
+    db.prepare(`UPDATE users SET password = ? WHERE id = '${idFor('alice')}'`).run(await hashPassword('the account password of alice'));
     const deleted = await world.api('DELETE', '/api/me', { as: 'alice', body: { password: 'the account password of alice', handle: 'alice' } });
     expect(deleted.status, deleted.text).toBe(202);
-    await waitFor(() => ((db.prepare("SELECT COUNT(*) AS n FROM users WHERE id = 'alice'").get() as { n: number }).n === 0 ? true : undefined), 8000);
+    await waitFor(() => ((db.prepare(`SELECT COUNT(*) AS n FROM users WHERE id = '${idFor('alice')}'`).get() as { n: number }).n === 0 ? true : undefined), 8000);
     expect(db.prepare('SELECT COUNT(*) AS n FROM mailboxes').get()).toEqual({ n: 0 });
   });
 });

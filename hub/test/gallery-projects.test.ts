@@ -30,7 +30,7 @@ import {
 } from '../src/shared/types.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
 import { GitHubStandIn, STAND_IN_APP_ID, testAppKeys } from './github-stand-in.ts';
-import { removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 import { createWorld, type World } from './world.ts';
 
@@ -299,7 +299,7 @@ describe('taking a gallery\'s tile with a project', () => {
     const files = await s.w.api('GET', `/api/library/${s.id('example-sync')}`, { as });
     return s.w.api('POST', `/api/library/${s.id('example-sync')}/take`, { as, body: { version: 1, script: 'seen', project: shown?.project?.digest ?? H('1'), hash: files.body.hash ?? H('2'), ...over } });
   };
-  const records = (w: World, handle: string) => rows(w, 'SELECT name, source, lock_sha256, offered_by FROM workspace_projects WHERE user_id = ?', handle);
+  const records = (w: World, handle: string) => rows(w, 'SELECT name, source, lock_sha256, offered_by FROM workspace_projects WHERE user_id = ?', idFor(handle));
 
   it('needs the yes to the lock shown and a workspace with separate users; the project is the gallery\'s, then the tile, whose from names the gallery, the idea and both versions', async () => {
     const s = await fetched();
@@ -331,7 +331,7 @@ describe('taking a gallery\'s tile with a project', () => {
     expect((await s.w.api('POST', `/api/workspace/triggers/${data.id}/result`, { token: 'bob', body: { ok: true, message: '', widget: 'example-sync' } })).status).toBe(200);
     const outcome = await page.waitFor((e) => e.event === 'trigger' && (e.data as { id?: string }).id === taken.body.trigger);
     expect(outcome.data).toMatchObject({ ok: true, widget: 'example-sync' });
-    expect(await s.w.hub.context.store.get('bob', 'example-sync')).toBeNull();
+    expect(await s.w.hub.context.store.get(idFor('bob'), 'example-sync')).toBeNull();
   });
 
   it('the yes names the hosts shown: a project that gains a host under the same lock and idea version is not set up under the yes to what was shown, and the take answers with what is now so', async () => {
@@ -390,8 +390,8 @@ describe('taking a gallery\'s tile with a project', () => {
 
   it('a board on the hub is told it needs a workspace; a project that fails its check at the take takes nothing and is gone with its tiles', async () => {
     const s = await fetched();
-    s.w.hub.context.server!.accounts.moveWorkspace('alice', 'hub');
-    await seedHubBoard(s.w.hub.context, 'alice', 'en');
+    s.w.hub.context.server!.accounts.moveWorkspace(idFor('alice'), 'hub');
+    await seedHubBoard(s.w.hub.context, idFor('alice'), 'en');
     const onHub = await take(s, {}, 'alice');
     expect(onHub.status).toBe(409);
     expect(onHub.body.error.code).toBe('needs_workspace');

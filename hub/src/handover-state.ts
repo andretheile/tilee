@@ -6,7 +6,7 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { USER_ID_PATTERN } from './config.ts';
+import { isAccountId } from './account-ids.ts';
 import { isNotFound, writeFileAtomicAsync } from './files.ts';
 import { AccountGone, accountStands, assertAccountStands } from './account-stands.ts';
 
@@ -54,7 +54,7 @@ export class HandoverState {
   }
 
   #file(user: string, name: string): string {
-    if (!USER_ID_PATTERN.test(user)) throw new Error(`invalid user id: ${JSON.stringify(user)}`);
+    if (!isAccountId(user)) throw new Error(`invalid user id: ${JSON.stringify(user)}`);
     return path.join(this.#dataDir, 'users', user, name);
   }
 

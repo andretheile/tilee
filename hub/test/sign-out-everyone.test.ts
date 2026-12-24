@@ -5,7 +5,7 @@
 
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
-import { removeTempDirs } from './helpers.ts';
+import { idFor, removeTempDirs } from './helpers.ts';
 import { accessFor, createMcpWorld, oauthOf } from './mcp-world.ts';
 import type { World } from './world.ts';
 
@@ -30,12 +30,12 @@ describe('sign-out-everyone', () => {
     w.addUser('bob');
     const workspace = w.tokenFor('alice');
     const app = accessFor(w, 'alice', ['board:read']);
-    const connector = server.connectors.create('bob', 'home');
+    const connector = server.connectors.create(idFor('bob'), 'home');
     if (typeof connector === 'string') throw new Error(connector);
-    const reset = server.accounts.createPasswordReset('bob');
+    const reset = server.accounts.createPasswordReset(idFor('bob'));
     server.db
       .prepare('INSERT INTO devices (id, user_id, endpoint, p256dh, auth, label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run('dv_one', 'alice', 'https://push.example.org/one', 'key', 'auth', 'Phone', new Date().toISOString());
+      .run('dv_one', idFor('alice'), 'https://push.example.org/one', 'key', 'auth', 'Phone', new Date().toISOString());
     expect((await w.api('GET', '/api/me', { as: 'alice' })).status).toBe(200);
     expect((await w.api('GET', '/api/me', { as: 'bob' })).status).toBe(200);
 
@@ -48,13 +48,13 @@ describe('sign-out-everyone', () => {
     expect(server.accounts.passwordReset(reset)).toBeNull();
     expect(oauthOf(w).access(app.accessToken)).toBeNull();
     expect(oauthOf(w).refresh(app.refreshToken, app.client)).toMatchObject({ ok: false });
-    expect(oauthOf(w).grants('alice')).toEqual([]);
+    expect(oauthOf(w).grants(idFor('alice'))).toEqual([]);
     // The connector stays, with no token: its person makes a new one in its settings.
     expect(server.connectors.lookup(connector.token)).toBeNull();
-    expect(server.connectors.byName('bob', 'home')).not.toBeNull();
+    expect(server.connectors.byName(idFor('bob'), 'home')).not.toBeNull();
     // The runner's token stays, and so do the accounts.
-    expect(server.accounts.tokenLookup(workspace)).toMatchObject({ user: 'alice' });
-    expect(server.accounts.suspended('alice')).toBe(false);
+    expect(server.accounts.tokenLookup(workspace)).toMatchObject({ user: idFor('alice') });
+    expect(server.accounts.suspended(idFor('alice'))).toBe(false);
     // A new session works at once.
     w.session('alice');
     expect((await w.api('GET', '/api/me', { as: 'alice' })).status).toBe(200);

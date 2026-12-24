@@ -8,7 +8,7 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import type { MadeSourceResponse, SourcesResponse } from '../src/shared/types.ts';
-import { boardFiles, freePort, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, freePort, idFor, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { StandInProvisioner, type StandInJob } from './stand-in-provisioner.ts';
 import { BASE, createWorld, REPORT, type World } from './world.ts';
 
@@ -62,7 +62,7 @@ async function runnerUp(): Promise<EventStream> {
   runners.get('alice')?.close();
   const stream = await world.runner('alice');
   runners.set('alice', stream);
-  await waitFor(() => (server().triggers.isOnline('alice') ? true : undefined));
+  await waitFor(() => (server().triggers.isOnline(idFor('alice')) ? true : undefined));
   return stream;
 }
 
@@ -81,7 +81,7 @@ async function fallAsleep(): Promise<void> {
   runners.get('alice')?.close();
   runners.delete('alice');
   expect((await provisioner.done(stop.id, true, null, 'stopped')).status).toBe(200);
-  expect(server().sleep.state('alice')).toBe('asleep');
+  expect(server().sleep.state(idFor('alice'))).toBe('asleep');
 }
 
 describe('a workspace that sleeps', () => {
@@ -96,11 +96,11 @@ describe('a workspace that sleeps', () => {
     });
     expect(res.status).toBe(202);
     expect(await res.json()).toEqual({ widget: 'budget', status: 'waking' });
-    expect(fs.readdirSync(path.join(world.dataDir, 'publish', 'alice'))).toHaveLength(2);
+    expect(fs.readdirSync(path.join(world.dataDir, 'publish', idFor('alice')))).toHaveLength(2);
     expect((await world.api<SourcesResponse>('GET', '/api/sources', { as: 'alice' })).body.sources[0]!.last).toMatchObject({ outcome: 'waiting' });
     // It woke the workspace: the provisioner was asked to start it.
     const start = await waitFor(() => jobs('start')[0], 4000);
-    expect(server().db.prepare("SELECT reason FROM workspace_wakes WHERE user_id = 'alice' ORDER BY at DESC LIMIT 1").get()).toEqual({ reason: 'publish' });
+    expect(server().db.prepare(`SELECT reason FROM workspace_wakes WHERE user_id = '${idFor('alice')}' ORDER BY at DESC LIMIT 1`).get()).toEqual({ reason: 'publish' });
     expect((await provisioner.step(start.id, 'accepted')).status).toBe(200);
     expect((await provisioner.done(start.id, true, null, 'started')).status).toBe(200);
     await runnerUp();
@@ -114,7 +114,7 @@ describe('a workspace that sleeps', () => {
     expect((await world.request('POST', `/api/workspace/publish/${trigger.id}/done`, { token: 'alice', body: { ok: true, commit: 'd'.repeat(40) } })).status).toBe(200);
     expect((await world.api<SourcesResponse>('GET', '/api/sources', { as: 'alice' })).body.sources[0]!.last).toMatchObject({ outcome: 'taken', commit: 'd'.repeat(40) });
     expect((await world.api('GET', '/api/data/budget', { as: 'alice' })).body.data).toEqual({ balance: 1 });
-    expect(fs.readdirSync(path.join(world.dataDir, 'publish', 'alice'))).toEqual([]);
+    expect(fs.readdirSync(path.join(world.dataDir, 'publish', idFor('alice')))).toEqual([]);
   });
 
   it('a wake that fails fails the publish, and its files go', async () => {
@@ -130,7 +130,7 @@ describe('a workspace that sleeps', () => {
     expect((await provisioner.step(start.id, 'accepted')).status).toBe(200);
     expect((await provisioner.done(start.id, false, 'start_failed', 'docker start failed')).status).toBe(200);
     await waitFor(async () => ((await world.api<SourcesResponse>('GET', '/api/sources', { as: 'alice' })).body.sources[0]!.last?.outcome === 'not_woken' ? true : undefined), 6000);
-    expect(fs.readdirSync(path.join(world.dataDir, 'publish', 'alice'))).toEqual([]);
+    expect(fs.readdirSync(path.join(world.dataDir, 'publish', idFor('alice')))).toEqual([]);
   });
 });
 
@@ -147,15 +147,15 @@ describe('a publish wakes quietly', () => {
     // The wake fails (a stand-in's refusal), quietly: no failed wake of the account's.
     expect((await provisioner.step(start.id, 'accepted')).status).toBe(200);
     expect((await provisioner.done(start.id, false, 'start_failed', 'docker start failed')).status).toBe(200);
-    await waitFor(() => (server().sleep.state('alice') === 'asleep' ? true : undefined));
-    expect(server().sleep.status('alice')?.failed).toBeNull();
+    await waitFor(() => (server().sleep.state(idFor('alice')) === 'asleep' ? true : undefined));
+    expect(server().sleep.status(idFor('alice'))?.failed).toBeNull();
     // A second publish within the 10 minutes: refused before its body, and no wake.
     const again = await publish(made.body.token, 'other');
     expect(again.status).toBe(503);
     expect(((await again.json()) as { error: { code: string } }).error.code).toBe('busy');
     expect(Number(again.headers.get('retry-after'))).toBeGreaterThanOrEqual(60);
     expect(jobs('start')).toHaveLength(1);
-    expect(fs.readdirSync(path.join(world.dataDir, 'publish', 'alice'))).toEqual([]);
+    expect(fs.readdirSync(path.join(world.dataDir, 'publish', idFor('alice')))).toEqual([]);
     // After them, one may wake it again.
     offset += 10 * MIN + 1000;
     expect((await publish(made.body.token, 'other')).status).toBe(202);
@@ -188,7 +188,7 @@ describe('a publish wakes quietly', () => {
     expect((await provisioner.done(start.id, false, 'memory_budget', 'the budget is full')).status).toBe(200);
     await waitFor(async () => ((await world.api<SourcesResponse>('GET', '/api/sources', { as: 'alice' })).body.sources[0]!.last?.outcome === 'not_woken' ? true : undefined), 6000);
     expect(jobs('stop')).toHaveLength(1);
-    expect(server().sleep.status('alice')?.failed).toBeNull();
-    expect(fs.readdirSync(path.join(world.dataDir, 'publish', 'alice'))).toEqual([]);
+    expect(server().sleep.status(idFor('alice'))?.failed).toBeNull();
+    expect(fs.readdirSync(path.join(world.dataDir, 'publish', idFor('alice')))).toEqual([]);
   });
 });

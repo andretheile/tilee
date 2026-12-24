@@ -37,9 +37,9 @@ export function AccessSelect({ value, label, disabled, onChange }: { value: Shar
 /** The people the user shares a tile with by name or has on a list, each once, by name. */
 export function knownPeople(state: ClientState): AccountUser[] {
   const all = new Map<string, AccountUser>();
-  for (const list of state.lists?.owned ?? []) for (const member of list.members) all.set(member.id, { id: member.id, name: member.name });
-  for (const audience of Object.values(state.shares?.widgets ?? {})) for (const person of audience.persons ?? []) all.set(person.id, { id: person.id, name: person.name });
-  return [...all.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  for (const list of state.lists?.owned ?? []) for (const member of list.members) all.set(member.handle, { handle: member.handle, name: member.name });
+  for (const audience of Object.values(state.shares?.widgets ?? {})) for (const person of audience.persons ?? []) all.set(person.handle, { handle: person.handle, name: person.name });
+  return [...all.values()].sort((a, b) => a.name.localeCompare(b.name) || a.handle.localeCompare(b.handle));
 }
 
 /** The handle in what was typed; a full address with this server's name is that person's handle, and any other stays whole. */
@@ -60,17 +60,17 @@ function whoIsMeant(text: string, known: readonly AccountUser[], serverName: str
   const wanted = text.trim().toLowerCase();
   const handle = handleOf(text, serverName);
   if (!wanted.startsWith('@')) {
-    const named = known.filter((person) => person.id !== handle && person.name.trim().toLowerCase() === wanted);
+    const named = known.filter((person) => person.handle !== handle && person.name.trim().toLowerCase() === wanted);
     // Whoever has it as their handle stands first.
-    if (named.length > 0) return { pick: [...known.filter((person) => person.id === handle), ...named] };
+    if (named.length > 0) return { pick: [...known.filter((person) => person.handle === handle), ...named] };
   }
   return handle === '' || /\s/.test(handle) ? null : { handle };
 }
 
 function matching(text: string, known: readonly AccountUser[], serverName: string | null): AccountUser[] {
   const wanted = handleOf(text, serverName);
-  if (known.some((person) => person.id === wanted)) return [];
-  return known.filter((person) => wanted === '' || person.id.includes(wanted) || person.name.toLowerCase().includes(wanted)).slice(0, SUGGESTED);
+  if (known.some((person) => person.handle === wanted)) return [];
+  return known.filter((person) => wanted === '' || person.handle.includes(wanted) || person.name.toLowerCase().includes(wanted)).slice(0, SUGGESTED);
 }
 
 /** What the hub answered about a person, in the words of this field. */
@@ -173,14 +173,14 @@ export function PersonField({ suggest, known, serverName, disabled, onShare, act
         <div className="share-suggestions" role="group" aria-label={t('People you know here')}>
           {suggestions.map((person) => (
             <button
-              key={person.id}
+              key={person.handle}
               type="button"
               className="share-suggestion"
-              data-handle={person.id}
+              data-handle={person.handle}
               onClick={() => {
                 // Nothing is left to choose about somebody who can only look.
-                if (only) return void onShare(person.id, 'view');
-                type(`@${person.id}`);
+                if (only) return void onShare(person.handle, 'view');
+                type(`@${person.handle}`);
                 // The next thing to choose is what they may do.
                 document.getElementById(`${id}-view`)?.focus();
               }}
@@ -189,7 +189,7 @@ export function PersonField({ suggest, known, serverName, disabled, onShare, act
                 {initials(person.name)}
               </span>
               <span className="share-suggestion-name">{person.name}</span>
-              <span className="share-suggestion-handle">@{person.id}</span>
+              <span className="share-suggestion-handle">@{person.handle}</span>
             </button>
           ))}
         </div>
@@ -233,22 +233,22 @@ export function PersonRows({
   return (
     <ul className="share-options share-persons" aria-label={t('Shared with')}>
       {persons.map((person) => (
-        <li key={person.id} className="share-row share-person-row" data-handle={person.id}>
+        <li key={person.handle} className="share-row share-person-row" data-handle={person.handle}>
           <span className="avatar avatar-sm" aria-hidden="true">
             {initials(person.name)}
           </span>
           <span className="member-names">
             <span className="member-name">{person.name}</span>
-            <span className="member-handle">@{person.id}</span>
+            <span className="member-handle">@{person.handle}</span>
           </span>
-          <AccessSelect value={person.access} label={t('What {name} may do', { name: person.name })} disabled={disabled} onChange={(access) => onAccess(person.id, access)} />
+          <AccessSelect value={person.access} label={t('What {name} may do', { name: person.name })} disabled={disabled} onChange={(access) => onAccess(person.handle, access)} />
           <button
             type="button"
             className="icon-button"
             aria-label={t('Stop sharing with {name}', { name: person.name })}
             title={t('Stop sharing')}
             disabled={disabled}
-            onClick={() => onStop(person.id)}
+            onClick={() => onStop(person.handle)}
           >
             <CloseIcon size={13} />
           </button>

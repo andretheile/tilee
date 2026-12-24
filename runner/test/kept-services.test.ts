@@ -76,6 +76,18 @@ describe('board-start gives a keeper\'s id to every service but a CLI user\'s an
   });
 });
 
+// A connection to the service, once it takes any: its socket lies there a moment before that.
+const CONNECTED = [
+  'def connected():',
+  '    for _ in range(200):',
+  '        try:',
+  '            s = b.connect(base, "svc", expect_uid=os.getuid()); s.settimeout(10)',
+  '            return s',
+  '        except (FileNotFoundError, ConnectionRefusedError):',
+  '            time.sleep(0.02)',
+  "    raise TimeoutError('the service took no connection')",
+];
+
 describe('a handler started before an end of every process of its user', () => {
   it('starts no program after that end (ECANCELED), and a request after the end runs', () => {
     // One service, as on one machine (its own socket), asked by two stand-in users: one that may run
@@ -100,11 +112,7 @@ describe('a handler started before an end of every process of its user', () => {
       "        b.serve('svc', {'run': {RUN}, 'end-all': {END}}, base=base)",
       '    finally:',
       '        os._exit(1)',
-      "path = os.path.join(base, 'svc', 'exec.sock')",
-      'for _ in range(200):',
-      '    if os.path.exists(path):',
-      '        break',
-      '    time.sleep(0.02)',
+      ...CONNECTED,
       'def answers(s):',
       "    got = s.makefile('rb')",
       '    out = []',
@@ -115,16 +123,16 @@ describe('a handler started before an end of every process of its user', () => {
       '    return out',
       "request = json.dumps({'argv': [sys.executable, '-c', 'pass'], 'env': {}, 'cwd': '/'}).encode() + b'\\n'",
       'null = [os.open(os.devnull, os.O_RDWR) for _ in range(3)]',
-      'first = b.connect(base, "svc", expect_uid=os.getuid()); first.settimeout(10)',
+      'first = connected()',
       'first.sendall(request[:10])',
       // The listener has taken the first connection and started its handler before it takes the next.
       'time.sleep(0.5)',
-      'end = b.connect(base, "svc", expect_uid=os.getuid()); end.settimeout(10)',
+      'end = connected()',
       'end.sendall(b\'{"control": "end-all"}\\n\')',
       "ended = json.loads(end.makefile('rb').readline())",
       'socket.send_fds(first, [request[10:]], null)',
       'late = answers(first)',
-      'after = b.connect(base, "svc", expect_uid=os.getuid()); after.settimeout(10)',
+      'after = connected()',
       'socket.send_fds(after, [request], null)',
       'fine = answers(after)',
       'os.kill(pid, signal.SIGKILL); os.waitpid(pid, 0)',
@@ -167,17 +175,13 @@ describe('a handler started before an end of every process of its user', () => {
       "        b.serve('svc', {'run': {RUN}, 'end-all': {END}}, base=base)",
       '    finally:',
       '        os._exit(1)',
-      "path = os.path.join(base, 'svc', 'exec.sock')",
-      'for _ in range(200):',
-      '    if os.path.exists(path):',
-      '        break',
-      '    time.sleep(0.02)',
+      ...CONNECTED,
       'def end():',
-      '    s = b.connect(base, "svc", expect_uid=os.getuid()); s.settimeout(10)',
+      '    s = connected()',
       '    s.sendall(b\'{"control": "end-all"}\\n\')',
       "    return json.loads(s.makefile('rb').readline())",
       'def run():',
-      '    s = b.connect(base, "svc", expect_uid=os.getuid()); s.settimeout(10)',
+      '    s = connected()',
       "    request = json.dumps({'argv': [sys.executable, '-c', 'pass'], 'env': {}, 'cwd': '/'}).encode() + b'\\n'",
       '    null = [os.open(os.devnull, os.O_RDWR) for _ in range(3)]',
       '    import socket',

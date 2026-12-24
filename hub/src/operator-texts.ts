@@ -89,12 +89,12 @@ export const OPERATOR_TEXT_PATHS: ReadonlySet<string> = new Set(OPERATOR_TEXT_SP
  * to anyone has no imprint or no terms, and which account made before has a handle that is one of a
  * text's addresses (it keeps its handle and still signs in; the address is the text's).
  */
-export function logOperatorTexts(config: HubConfig, accounts: Pick<AccountStore, 'user'>, log: (line: string) => void): void {
+export function logOperatorTexts(config: HubConfig, accounts: Pick<AccountStore, 'byHandle'>, log: (line: string) => void): void {
   for (const spec of OPERATOR_TEXT_SPECS) {
     if (spec.noneWhileOpen && config.registration === 'open' && !spec.file(config)) log(spec.noneWhileOpen);
     if (!spec.namesAccounts) continue;
     for (const handle of OPERATOR_TEXT_ADDRESSES[spec.id]) {
-      if (accounts.user(handle)) log(`${spec.id}.handle: the account "${handle}" has a handle that is an address of the ${spec.name} (/${handle}); the address shows the ${spec.name}, and the account has no page there`);
+      if (accounts.byHandle(handle)) log(`${spec.id}.handle: the account "${handle}" has a handle that is an address of the ${spec.name} (/${handle}); the address shows the ${spec.name}, and the account has no page there`);
     }
   }
 }

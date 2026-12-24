@@ -15,6 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { handleOf } from './account-ids.ts';
 import type { AccountStore } from './accounts.ts';
 import { writeFileAtomic } from './files.ts';
 import type { GalleryStore } from './galleries.ts';
@@ -125,7 +126,7 @@ export function noteTakedowns(dataDir: string, changes: readonly Takedown[]): vo
 }
 
 /**
- * Takes subjects out of the record: a deleted account's handle is kept nowhere (an account a restored
+ * Takes subjects out of the record: a deleted account is kept nowhere (an account a restored
  * database brings back is deleted again, by its retired handle). Throws when the file cannot be read
  * or written.
  */
@@ -179,10 +180,10 @@ function takenDownNow(db: DatabaseSync): Map<string, Takedown> {
 }
 
 /** How the administrator lifts one, for the log. */
-function liftCommand(t: Takedown): string {
+function liftCommand(db: DatabaseSync, t: Takedown): string {
   switch (t.kind) {
     case 'account':
-      return `unsuspend ${t.subject}`;
+      return `unsuspend ${handleOf(db, t.subject)}`;
     case 'mirror':
       return `mirror unblock ${t.subject}`;
     case 'library':
@@ -203,16 +204,14 @@ export interface TakedownParts {
 }
 
 /**
- * Takes one down again; false when the database has no such subject. An account only when it was
- * made before it was suspended (one made after is a new account of the handle). A file of the mirror,
- * an idea, a project and a gallery are taken down also when the database does not have them, since
- * the hub would fetch them again: the mark is kept by its path or name.
+ * Takes one down again; false when the database has no such subject. A file of the mirror, an idea,
+ * a project and a gallery are taken down also when the database does not have them, since the hub
+ * would fetch them again: the mark is kept by its path or name.
  */
 function takeDownAgain(t: Takedown, parts: TakedownParts): boolean {
   switch (t.kind) {
     case 'account': {
-      const user = parts.accounts.user(t.subject);
-      if (!user || Date.parse(user.createdAt) > Date.parse(t.at)) return false;
+      if (!parts.accounts.user(t.subject)) return false;
       parts.accounts.setSuspended(t.subject, true);
       return true;
     }
@@ -262,17 +261,18 @@ export function applyTakedowns(parts: TakedownParts): void {
   if (skipped > 0) log(`takedown.file-lines-skipped: ${skipped} ${skipped === 1 ? 'line' : 'lines'} of ${TAKEDOWNS_FILE} did not read and ${skipped === 1 ? 'is' : 'are'} left out`);
   const down = takenDownNow(parts.db);
   let changed = skipped > 0;
+  const named = (t: Takedown): string => (t.kind === 'account' ? `@${t.subject}` : t.subject);
   for (const entry of entries.values()) {
     const key = keyOf(entry);
     if (!entry.down) {
-      if (down.has(key)) log(`takedown.lifted-but-down ${entry.kind} ${entry.subject}: the administrator lifted it on ${entry.at.slice(0, 10)}, and the restored database has it taken down; lift it again with ${liftCommand(entry)}`);
+      if (down.has(key)) log(`takedown.lifted-but-down ${entry.kind} ${named(entry)}: the administrator lifted it on ${entry.at.slice(0, 10)}, and the restored database has it taken down; lift it again with ${liftCommand(parts.db, entry)}`);
       continue;
     }
     if (down.has(key)) continue;
     try {
-      if (takeDownAgain(entry, parts)) log(`takedown.restored ${entry.kind} ${entry.subject}: the administrator took it down on ${entry.at.slice(0, 10)}, and the restored database had it back; it is taken down again`);
+      if (takeDownAgain(entry, parts)) log(`takedown.restored ${entry.kind} ${named(entry)}: the administrator took it down on ${entry.at.slice(0, 10)}, and the restored database had it back; it is taken down again`);
     } catch (error) {
-      log(`takedown.failed ${entry.kind} ${entry.subject}: ${(error as Error).message}`);
+      log(`takedown.failed ${entry.kind} ${named(entry)}: ${(error as Error).message}`);
     }
   }
   for (const [key, now] of down) {

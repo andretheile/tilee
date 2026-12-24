@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { loadConfig, type HubConfig } from '../src/config.ts';
 import { Browser, codeIn, createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
+import { idFor } from './helpers.ts';
 
 let world: MailWorld | null = null;
 
@@ -89,14 +90,15 @@ describe('the number', () => {
     expect(await left(world)).toBe(1);
     // A suspended account keeps its place, and so does its page account.
     expect(admin(world, 'suspend', 'alice')).toBe(0);
-    expect(world.hub.context.server!.accounts.suspended('alicepage')).toBe(true);
+    const { accounts } = world.hub.context.server!;
+    expect(accounts.suspended(accounts.byHandle('alicepage')!.id)).toBe(true);
     expect(await left(world)).toBe(1);
     // An account that is gone gives its place back. A deletion deletes the row last, here from
     // another connection.
     const db = new DatabaseSync(path.join(world.dataDir, 'hub.sqlite'));
     try {
       db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000');
-      db.prepare('DELETE FROM users WHERE id = ?').run('alicepage');
+      db.prepare('DELETE FROM users WHERE handle = ?').run('alicepage');
     } finally {
       db.close();
     }

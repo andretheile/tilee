@@ -1,6 +1,7 @@
 // The shell origin: hub API and, in production, the built shell.
 
 import { hasOwnPage, tileReach } from '@tilee/rules/tile-kinds';
+import { handleOf } from './account-ids.ts';
 import { registerChannelRoutes } from './channels-api.ts';
 import { shownRevision } from './given-files.ts';
 import { Hono, type Context } from 'hono';
@@ -38,7 +39,6 @@ import { registerPageRoutes } from './pages-api.ts';
 import { registerVisitorGallery } from './visitors-gallery.ts';
 import { pageRouteLimit, publicGuard, publicLimiter, registerPublicRoutes } from './public-api.ts';
 import { BusyError } from './workers.ts';
-import { LeftoverFolderError } from './account-stands.ts';
 import { RateLimiter } from './limiter.ts';
 
 /** Widget data a workspace writes, per account and minute. */
@@ -314,7 +314,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     const body: BoardResponse = {
       appName: config.appName,
       mode: config.mode,
-      user,
+      user: ctx.server ? handleOf(ctx.server.db, user) : user,
       widgetOrigin: config.widgetOrigin,
       board,
       theme: snapshot.theme,
@@ -560,9 +560,6 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   app.onError((error, c) => {
     // The workers had too much of this kind waiting, or the task ran past its time.
     if (error instanceof BusyError) return apiError(c, 503, 'busy', error.message);
-    // An account not made because a
-    // leftover folder could not be moved aside; its one line is in the log already.
-    if (error instanceof LeftoverFolderError) return apiError(c, 500, 'internal_error', 'internal error');
     console.error(error);
     return apiError(c, 500, 'internal_error', 'internal error');
   });

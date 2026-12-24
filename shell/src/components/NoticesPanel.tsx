@@ -467,7 +467,7 @@ function describe(notice: Notice, ctx: Context): Pick<Entry, 'title' | 'sentence
           label: t('Look#notes'),
           stays: true,
           run: async () => {
-            await client.answerShownNotes(owner.id, 'look');
+            await client.answerShownNotes(owner.handle, 'look');
             ctx.openDialog({ kind: 'notes-of', owner });
           },
         },
@@ -879,7 +879,7 @@ export function NoticesBell({ board, state, client }: { board: BoardResponse; st
       {dialog?.kind === 'asks' && <AsksDialog client={client} dataKey={dialog.widget} title={dialog.title} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'stop-asks' && <StopAsksDialog client={client} ask={dialog.ask} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'prepared-ask' && <PreparedAskWindow client={client} prepared={dialog.prepared} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'notes-of' && <NotesOfDialog client={client} owner={dialog.owner.id} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'notes-of' && <NotesOfDialog client={client} owner={dialog.owner.handle} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'no-notes' && <NoNotesDialog client={client} owner={dialog.owner} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'history' && (
         <WidgetHistoryDialog

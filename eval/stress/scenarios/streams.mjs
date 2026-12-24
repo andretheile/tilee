@@ -68,7 +68,7 @@ export default {
     const owner = world.accounts[0];
     const tile = owner.tiles[0];
     const existing = (await ownerCall(world, 'GET', '/api/lists'))?.owned ?? [];
-    const already = new Set(existing.flatMap((l) => l.members.map((m) => m.id)));
+    const already = new Set(existing.flatMap((l) => l.members.map((m) => m.handle)));
     const others = world.accounts.slice(1).map((a) => a.handle).filter((h) => !already.has(h));
     const room = LIST_MAX_MEMBERS * LISTS_PER_USER;
     if (others.length + already.size > room) notes.push(`lists reach at most ${room} people (${LISTS_PER_USER} lists of ${LIST_MAX_MEMBERS}): ${others.length + already.size - room} accounts are left out of the fan-out`);
@@ -90,7 +90,7 @@ export default {
       for (const handle of batch) audience.add(handle);
     }
     // The seeded neighbour is in the first list already.
-    for (const list of existing) for (const member of list.members) audience.add(member.id);
+    for (const list of existing) for (const member of list.members) audience.add(member.handle);
     await ownerCall(world, 'PUT', `/api/shares/${tile}`, { lists: lists.map((l) => ({ id: l.id, access: 'view' })), instance: false });
     world.log(`  the tile is shared with ${audience.size} accounts through ${lists.length} lists`);
 

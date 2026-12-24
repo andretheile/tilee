@@ -21,6 +21,7 @@
 import type { Context, Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
+import { handleOf } from './account-ids.ts';
 import { checkActorPassword } from './account-api.ts';
 import type { UserRecord } from './accounts.ts';
 import { authEnded, clientKey, setSessionCookie, type Env } from './auth.ts';
@@ -131,7 +132,7 @@ export function registerPasskeyRoutes(app: Hono<Env>, ctx: HubContext, options: 
   /** The person is told by mail whenever a passkey is added or removed, when they have an address. */
   const tell = (person: string, kind: 'passkey-added' | 'passkey-removed') => {
     const address = server.accounts.address(person);
-    if (address) server.mail?.queueNotice(kind, address, server.accounts.language(person) ?? 'en', { handle: person });
+    if (address) server.mail?.queueNotice(kind, address, server.accounts.language(person) ?? 'en', { handle: handleOf(server.db, person) });
   };
 
   app.post('/api/passkeys/registration', limit, async (c) => {

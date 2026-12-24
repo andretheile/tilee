@@ -40,7 +40,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { AccountGone, accountStands, assertAccountStands } from './account-stands.ts';
-import { USER_ID_PATTERN } from './config.ts';
+import { isAccountId, NOBODY } from './account-ids.ts';
 import { isInside, isNotFound, readInside, realRoot, swapDir } from './files.ts';
 import { problemOf, say } from './said.ts';
 import { randomSecret } from './secrets.ts';
@@ -563,7 +563,7 @@ export class SnapshotStore {
 
   /** `{DATA_DIR}/users/<user>/snapshots` */
   baseDir(user: string): string {
-    if (!USER_ID_PATTERN.test(user)) throw new Error(`invalid user id: ${JSON.stringify(user)}`);
+    if (!isAccountId(user)) throw new Error(`invalid user id: ${JSON.stringify(user)}`);
     return path.join(this.#dataDir, 'users', user, 'snapshots');
   }
 
@@ -780,7 +780,7 @@ export class SnapshotStore {
     const usersDir = path.join(this.#dataDir, 'users');
     for (const user of await readdirOrEmpty(usersDir)) {
       if (options.signal?.aborted) return result;
-      if (!USER_ID_PATTERN.test(user)) continue;
+      if (!isAccountId(user)) continue;
       for (const view of BOARD_VIEWS) result.leftovers += await this.#serial(user, () => this.#recover(user, view, false));
       // Shared before the store's names are looked at, so that a copy a view will take is still named.
       // Both views of a marked account: a view whose files were linked from the marked one has copies too.
@@ -842,6 +842,7 @@ export class SnapshotStore {
   }
 
   async #cachedOrLoaded(user: string, view: BoardView): Promise<LoadedSnapshot | null> {
+    if (user === NOBODY) return null;
     const key = keyOf(user, view);
     const hit = this.#cache.get(key);
     if (hit) {

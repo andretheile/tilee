@@ -1138,7 +1138,7 @@ export class TileLibraries {
     if ((this.#logged.get(key) ?? -Infinity) > now - HOUR) return;
     this.#logged.set(key, now);
     if (this.#logged.size > 10_000) this.#logged.delete(this.#logged.keys().next().value as string);
-    this.#log(`library.bound ${bound} account=${user}`);
+    this.#log(`library.bound ${bound} account=@${user}`);
   }
 
   #enqueue(user: string, claimed: readonly Claimed[]): void {

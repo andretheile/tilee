@@ -43,7 +43,7 @@ test('an invite leads to an account, its first visit and a board served from an 
   await expect(frame(page, 'version').locator('#version')).toHaveText('version 1');
   // Widget frames come from the widget origin, with a signed address for this user and view.
   const src = await page.locator(`${pinned('echo')} iframe`).getAttribute('src');
-  expect(src).toMatch(new RegExp(`^${server.widgetOrigin}/w/${handle}/echo/\\?v=draft&t=\\d+\\.[A-Za-z0-9_-]{43}&locale=en(-[A-Za-z0-9]+)*#view=cover$`));
+  expect(src).toMatch(new RegExp(`^${server.widgetOrigin}/w/\\d{15}/echo/\\?v=draft&t=\\d+\\.[A-Za-z0-9_-]{43}&locale=en(-[A-Za-z0-9]+)*#view=cover$`));
 
   // The invite worked once.
   const again = await page.context().browser()!.newPage();

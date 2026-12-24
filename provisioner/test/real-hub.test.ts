@@ -11,7 +11,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../../hub/src/admin-commands.ts';
-import { freePort, readEvents, removeTempDirs, tempDir, type EventStream } from '../../hub/test/helpers.ts';
+import { freePort, idFor, readEvents, removeTempDirs, tempDir, type EventStream } from '../../hub/test/helpers.ts';
 import { BASE, createWorld, type World as HubWorld } from '../../hub/test/world.ts';
 import { loadSettings } from '../src/config.ts';
 import { Provisioner } from '../src/provisioner.ts';
@@ -154,7 +154,7 @@ describe('with the real hub: waiting for a place is not being accepted', () => {
     expect(given).toHaveLength(1);
     expect(job(b, 'rosa')).toMatchObject({ attempts: 0, token_hash: sha(given[0]!) });
     await runner(b, given[0]!);
-    await until('ready', () => b.hub.hub.context.server!.provisioning!.setup('rosa')?.state === 'ready');
+    await until('ready', () => b.hub.hub.context.server!.provisioning!.setup(idFor('rosa'))?.state === 'ready');
     expect(job(b, 'pia').state).toBe('done');
   }, 120_000);
 
@@ -179,6 +179,6 @@ describe('with the real hub: waiting for a place is not being accepted', () => {
     expect(sha(given[0]!)).toBe(job(b, 'rosa').token_hash);
     expect(sha(given[0]!)).not.toBe(first);
     await runner(b, given[0]!);
-    await until('ready', () => b.hub.hub.context.server!.provisioning!.setup('rosa')?.state === 'ready');
+    await until('ready', () => b.hub.hub.context.server!.provisioning!.setup(idFor('rosa'))?.state === 'ready');
   }, 120_000);
 });

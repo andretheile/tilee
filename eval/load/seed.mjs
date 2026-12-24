@@ -54,13 +54,14 @@ export async function seedStore(dataDir, count) {
       const handle = handleOf(i);
       const code = accounts.createInvite(handle);
       const address = parseAddress(`${handle}@example.org`);
-      const accepted = accounts.acceptInvite(code, { id: handle, name: `Person ${i}`, password: hash, language: 'en', timezone: 'Europe/Berlin' }, { registration: 'invite', workspaceMode: 'provisioned', address });
+      const accepted = accounts.acceptInvite(code, { handle, name: `Person ${i}`, password: hash, language: 'en', timezone: 'Europe/Berlin' }, { registration: 'invite', workspaceMode: 'provisioned', address });
       if (!accepted.ok) throw new Error(`the account ${handle} was not made: ${accepted.reason}`);
-      const token = accounts.createWorkspaceToken(handle);
+      const { id } = accepted.user;
+      const token = accounts.createWorkspaceToken(id);
       // The administrator's word that the workspace runs with separate users, as on a server
       // (`hub admin separate-users <handle> on`): its secrets and its database for tiles open.
-      reports.setMarked(handle, true);
-      const session = accounts.createSession(handle);
+      reports.setMarked(id, true);
+      const session = accounts.createSession(id);
       out.push({ handle, token, session });
     }
     const provisionerToken = makeProvisionerToken(db, 'load', new Date().toISOString());

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ContentsWriterKind } from '../src/shared/types.ts';
 import { DataStore, type DataWriter } from '../src/store.ts';
-import { removeTempDirs, tempDir } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir } from './helpers.ts';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -27,22 +27,22 @@ afterEach(() => store.close());
 afterAll(removeTempDirs);
 
 type Who = Partial<DataWriter> & { by?: string | null };
-const person = (id: string, by: string | null = id): Who => ({ kind: 'person', person: id, by });
+const person = (handle: string, by: string | null = handle): Who => ({ kind: 'person', person: idFor(handle), by: by && idFor(by) });
 const machine = (kind: ContentsWriterKind): Who => ({ kind });
 const run = (id: string, kind: ContentsWriterKind = 'assistant'): Who => ({ kind, run: id });
 
 /** Writes `data` into Alice's tile, as the hub does for `who`. */
 async function write(who: Who, data: unknown, widget = 'list'): Promise<string> {
   const { by = null, ...writer } = who;
-  const result = await store.write('alice', widget, JSON.stringify(data), { by, writer: { kind: 'unknown', person: null, run: null, dataVersion: 1, ...writer } });
+  const result = await store.write(idFor('alice'), widget, JSON.stringify(data), { by, writer: { kind: 'unknown', person: null, run: null, dataVersion: 1, ...writer } });
   if (!result.ok) throw new Error(result.reason);
   return result.updatedAt;
 }
-const earlier = async (widget = 'list') => (await store.history('alice', widget)).earlier;
+const earlier = async (widget = 'list') => (await store.history(idFor('alice'), widget)).earlier;
 /** The contents that are kept, the newest first. */
-const kept = async (widget = 'list') => Promise.all((await earlier(widget)).map(async (e) => JSON.parse((await store.earlierContents('alice', widget, e.id))!.json) as unknown));
+const kept = async (widget = 'list') => Promise.all((await earlier(widget)).map(async (e) => JSON.parse((await store.earlierContents(idFor('alice'), widget, e.id))!.json) as unknown));
 const thing = (text: string) => ({ id: text, text });
-const file = () => path.join(dir, 'users', 'alice', 'data.sqlite');
+const file = () => path.join(dir, 'users', idFor('alice'), 'data.sqlite');
 /** Whether the bytes of the account's file, its log included, hold `text`. */
 const onDisk = (text: string) => [file(), `${file()}-wal`].some((name) => fs.existsSync(name) && fs.readFileSync(name).includes(text));
 
@@ -56,7 +56,7 @@ describe('what is kept', () => {
       {
         id: expect.any(Number),
         storedAt: first,
-        writer: { kind: 'person', by: 'alice', other: false },
+        writer: { kind: 'person', by: idFor('alice'), other: false },
         dataVersion: 1,
         change: {
           at: new Date(now).toISOString(),
@@ -151,7 +151,7 @@ describe('writes that are one change', () => {
     await write(person('alice'), { n: 0 });
     await write(person('bob'), { n: 3 });
     expect(await kept()).toEqual([{ n: 0 }]);
-    expect((await earlier())[0]!.change.writer.by).toBe('bob');
+    expect((await earlier())[0]!.change.writer.by).toBe(idFor('bob'));
   });
 
   it('people who may not be named are told apart, and neither their names nor their runs are stored', async () => {
@@ -159,8 +159,8 @@ describe('writes that are one change', () => {
     await write(person('quentin', null), { n: 1 });
     await write(person('quentin', null), { n: 2 });
     await write(person('rosamund', null), { n: 3 });
-    await write({ kind: 'assistant', person: 'rosamund', run: 'run_secret', by: null }, { n: 4 });
-    await write({ kind: 'assistant', person: 'rosamund', run: 'run_secret', by: null }, { n: 5 });
+    await write({ kind: 'assistant', person: idFor('rosamund'), run: 'run_secret', by: null }, { n: 4 });
+    await write({ kind: 'assistant', person: idFor('rosamund'), run: 'run_secret', by: null }, { n: 5 });
     expect(await kept()).toEqual([{ n: 3 }, { n: 2 }, { n: 0 }]);
     expect((await earlier())[0]!.change.writer).toEqual({ kind: 'assistant', by: null, other: true });
     for (const name of ['quentin', 'rosamund', 'run_secret']) expect(onDisk(name), name).toBe(false);
@@ -194,14 +194,14 @@ describe('limits', () => {
     expect((await store.sweep()).gone).toBe(0);
     later(1);
     expect(await earlier()).toEqual([]);
-    expect(await store.earlierContents('alice', 'list', id)).toBeNull();
+    expect(await store.earlierContents(idFor('alice'), 'list', id)).toBeNull();
     await store.close();
     store = open();
     expect((await store.sweep()).gone).toBe(1);
     await store.close();
     expect(onDisk('marmalade')).toBe(false);
     store = open();
-    expect((await store.get('alice', 'list'))?.json).toBe('{"n":2}');
+    expect((await store.get(idFor('alice'), 'list'))?.json).toBe('{"n":2}');
   });
 
   it('a budget per account, over all its tiles; what is kept does not count toward the data limit', async () => {
@@ -210,13 +210,13 @@ describe('limits', () => {
     const big = (n: number) => ({ n, text: 'x'.repeat(2000) });
     for (let n = 0; n < 8; n++) await write(run(`r${n}`), big(n), n % 2 ? 'one' : 'two');
     expect([...await kept('one'), ...await kept('two')].map((c) => (c as { n: number }).n).sort()).toEqual([2, 3, 4, 5]);
-    expect((await store.usage('alice')).used).toBeLessThan(5000);
+    expect((await store.usage(idFor('alice'))).used).toBeLessThan(5000);
   });
 
   it('contents nested too deep to compare are kept all the same', async () => {
     const deep = `${'['.repeat(100_000)}${']'.repeat(100_000)}`;
-    await store.write('alice', 'list', deep, { writer: { kind: 'person', person: 'alice', run: null, dataVersion: 1 }, by: 'alice' });
-    expect((await store.write('alice', 'list', `[${deep}]`, { writer: { kind: 'assistant', person: null, run: 'r', dataVersion: 1 } })).ok).toBe(true);
+    await store.write(idFor('alice'), 'list', deep, { writer: { kind: 'person', person: idFor('alice'), run: null, dataVersion: 1 }, by: idFor('alice') });
+    expect((await store.write(idFor('alice'), 'list', `[${deep}]`, { writer: { kind: 'assistant', person: null, run: 'r', dataVersion: 1 } })).ok).toBe(true);
     expect(await earlier()).toMatchObject([{ change: { changes: null } }]);
   });
 });
@@ -224,10 +224,10 @@ describe('limits', () => {
 describe('what goes with what', () => {
   it('a tile’s data that is deleted takes its earlier contents along', async () => {
     for (const widget of ['list', 'other']) (await write(run('r1'), { n: 1 }, widget), await write(run('r2'), { n: 2 }, widget));
-    await store.keepOnly('alice', ['other']);
+    await store.keepOnly(idFor('alice'), ['other']);
     expect(await earlier()).toHaveLength(1);
     later(7 * DAY);
-    expect(await store.keepOnly('alice', ['other'])).toEqual(['list']);
+    expect(await store.keepOnly(idFor('alice'), ['other'])).toEqual(['list']);
     expect(await earlier()).toEqual([]);
     expect(await earlier('other')).toHaveLength(1);
   });
@@ -235,9 +235,9 @@ describe('what goes with what', () => {
   it('an archive holds none, and one that is brought in deletes them', async () => {
     await write(run('r1'), { text: 'marmalade' });
     await write(run('r2'), { n: 2 });
-    const archive = await store.exportUserData('alice');
+    const archive = await store.exportUserData(idFor('alice'));
     expect(JSON.stringify(archive)).not.toContain('marmalade');
-    await store.importUserData('alice', archive);
+    await store.importUserData(idFor('alice'), archive);
     expect(await earlier()).toEqual([]);
     // Who wrote what came in is not known: it is kept, from nobody.
     await write(machine('script'), { n: 3 });
@@ -248,10 +248,10 @@ describe('what goes with what', () => {
     await write(run('r1'), { text: 'marmalade' });
     const at = await write(run('r2'), { n: 2 });
     expect(onDisk('marmalade')).toBe(true);
-    expect(await store.dropEarlier('alice', 'list')).toBe(1);
+    expect(await store.dropEarlier(idFor('alice'), 'list')).toBe(1);
     expect(await earlier()).toEqual([]);
     expect(onDisk('marmalade')).toBe(false);
-    expect(await store.get('alice', 'list')).toMatchObject({ json: '{"n":2}', updatedAt: at });
+    expect(await store.get(idFor('alice'), 'list')).toMatchObject({ json: '{"n":2}', updatedAt: at });
     // The run goes on: its change began before, and what it wrote in between is no contents to go back to.
     await write(run('r2'), { n: 3 });
     expect(await earlier()).toEqual([]);
@@ -261,7 +261,7 @@ describe('what goes with what', () => {
     await write(run('r1'), { n: 1 });
     await write(run('r2'), { n: 2 });
     const { id } = (await earlier())[0]!;
-    await store.dropEarlier('alice', 'list');
+    await store.dropEarlier(idFor('alice'), 'list');
     await write(run('r3'), { n: 3 });
     expect((await earlier())[0]!.id).toBeGreaterThan(id);
   });
@@ -271,17 +271,17 @@ describe('names', () => {
   const byQuentin = async () => {
     await write(person('alice'), { n: 1 });
     await write(person('quentin'), { n: 2 });
-    await write({ kind: 'assistant', person: 'quentin', run: 'run_of_q', by: 'quentin' }, { n: 3 });
+    await write({ kind: 'assistant', person: idFor('quentin'), run: 'run_of_q', by: idFor('quentin') }, { n: 3 });
   };
 
   it('a yes that ended takes the name, and the run beside it, out of the file’s bytes', async () => {
     await byQuentin();
-    expect(onDisk('quentin')).toBe(true);
-    expect(await store.forgetWriters('alice', 'list', ['quentin'])).toBe(true);
-    for (const text of ['quentin', 'run_of_q']) expect(onDisk(text), text).toBe(false);
+    expect(onDisk(idFor('quentin'))).toBe(true);
+    expect(await store.forgetWriters(idFor('alice'), 'list', [idFor('quentin')])).toBe(true);
+    for (const text of [idFor('quentin'), 'run_of_q']) expect(onDisk(text), text).toBe(false);
     expect((await earlier()).map((e) => [e.writer, e.change.writer])).toEqual([
       [{ kind: 'person', by: null, other: true }, { kind: 'assistant', by: null, other: true }],
-      [{ kind: 'person', by: 'alice', other: false }, { kind: 'person', by: null, other: true }],
+      [{ kind: 'person', by: idFor('alice'), other: false }, { kind: 'person', by: null, other: true }],
     ]);
     expect(await kept()).toEqual([{ n: 2 }, { n: 1 }]);
   });
@@ -290,9 +290,9 @@ describe('names', () => {
     await byQuentin();
     await write(person('alice'), { n: 4 });
     await write(person('quentin'), { n: 1 }, 'other');
-    expect(await store.forgetWriters('alice', 'list', ['quentin'])).toBe(false);
-    expect(JSON.stringify(await earlier())).not.toContain('quentin');
-    expect((await store.get('alice', 'other'))?.by).toBe('quentin');
+    expect(await store.forgetWriters(idFor('alice'), 'list', [idFor('quentin')])).toBe(false);
+    expect(JSON.stringify(await earlier())).not.toContain(idFor('quentin'));
+    expect((await store.get(idFor('alice'), 'other'))?.by).toBe(idFor('quentin'));
   });
 
   it.each([true, false])('a deleted account’s goes from every tile, with the file open (%s)', async (isOpen) => {
@@ -303,7 +303,7 @@ describe('names', () => {
       await store.close();
       store = open();
     }
-    expect((await store.forgetWriter({ id: 'quentin', handle: 'quentin' }, [], true)).changed).toBeGreaterThan(0);
+    expect((await store.forgetWriter({ id: idFor('quentin'), handle: 'quentin' }, [], true)).changed).toBeGreaterThan(0);
     for (const text of ['quentin', 'run_of_q']) expect(onDisk(text), text).toBe(false);
     expect(await kept('other')).toEqual([{ n: 1 }]);
   });

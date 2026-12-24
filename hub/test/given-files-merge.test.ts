@@ -18,7 +18,7 @@ import { boardCameToHub } from '../src/hub-board.ts';
 import { LABEL_VALUES } from '../src/metrics.ts';
 import { Sealer } from '../src/secrets.ts';
 import type { ChatResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -59,7 +59,7 @@ let messages = 0;
 async function chatAddress(ref: string): Promise<string> {
   server()
     .db.prepare('INSERT INTO chat_messages (id, user_id, conversation, role, text, at, run) VALUES (?, ?, ?, ?, ?, ?, NULL)')
-    .run(`msg-given-${++messages}`, 'alice', 'assistant', 'agent', `Here: ${ref}`, new Date().toISOString());
+    .run(`msg-given-${++messages}`, idFor('alice'), 'assistant', 'agent', `Here: ${ref}`, new Date().toISOString());
   const chat = await world!.api<ChatResponse>('GET', '/api/chat?conversation=assistant', { as: 'alice' });
   const file = chat.body.messages.flatMap((m) => m.files ?? []).find((f) => `file:${f.id}` === ref);
   expect(file?.url).toBeTruthy();
@@ -80,7 +80,7 @@ describe('a picture\'s address is part of the version of its document', () => {
     const publicToken = ((await world.api('POST', '/api/shares/todo/public-link', { as: 'alice' })).body.url as string).split('/p/')[1]!;
     const addresses = async (): Promise<Record<string, string>> => ({
       owner: (await world!.api('GET', '/api/board?view=published', { as: 'alice' })).body.widgets.todo.url,
-      shared: `${world!.hub.config.widgetOrigin}/s/${server().sealer.seal('shared', { o: 'alice', w: 'todo', u: 'bob' })}/`,
+      shared: `${world!.hub.config.widgetOrigin}/s/${server().sealer.seal('shared', { o: idFor('alice'), w: 'todo', u: idFor('bob') })}/`,
       page: (await world!.api('GET', '/api/pages/alice')).body.widgets.todo.url,
       publicLink: (await world!.api('GET', `/api/public/${publicToken}`)).body.url,
     });
@@ -174,9 +174,9 @@ describe('the one limit, a suspended account, and a board on the hub', () => {
     world = await createWorld({ routineTickMs: 0, givenSweepMs: 0, config: { uploadsLimitBytes: limit } });
     world.addUser('alice');
     await snapshot('alice');
-    const others = (await server().runnerUploads.usage('alice')).total;
+    const others = (await server().runnerUploads.usage(idFor('alice'))).total;
     expect((await give('alice', Buffer.alloc(limit - others - 2048, 65), { name: 'big.txt' })).status).toBe(201);
-    expect((await server().runnerUploads.usage('alice')).of({ kind: 'given' })).toBe(limit - others - 2048);
+    expect((await server().runnerUploads.usage(idFor('alice'))).of({ kind: 'given' })).toBe(limit - others - 2048);
     // A larger page on the board would take the account beyond the one limit: refused, files named.
     const bigger = await world.api('PUT', '/api/workspace/snapshot/draft', {
       token: 'alice',
@@ -203,12 +203,12 @@ describe('the one limit, a suspended account, and a board on the hub', () => {
     const pictureUrl = pictureIn(await doc.text(), 'chart')!;
     expect([(await fetchWidget(fileUrl)).status, (await fetchWidget(pictureUrl)).status]).toEqual([200, 200]);
 
-    expect(server().accounts.setSuspended('alice', true)).toBe(true);
+    expect(server().accounts.setSuspended(idFor('alice'), true)).toBe(true);
     expect((await give('alice', await png(), { name: 'more.png' })).status).toBe(401);
     // At the addresses made before: as if they did not exist, a picture and a download alike.
     expect([(await fetchWidget(fileUrl)).status, (await fetchWidget(pictureUrl)).status]).toEqual([404, 404]);
 
-    expect(server().accounts.setSuspended('alice', false)).toBe(true);
+    expect(server().accounts.setSuspended(idFor('alice'), false)).toBe(true);
     // The picture is back at its address; the chat's address was its session's, which suspending ended.
     expect((await fetchWidget(pictureUrl)).status).toBe(200);
     expect((await fetchWidget(fileUrl)).status).toBe(403);
@@ -222,16 +222,16 @@ describe('the one limit, a suspended account, and a board on the hub', () => {
     world.addUser('alice');
     const accounts = server().accounts;
     await snapshot('alice');
-    const others = (await server().runnerUploads.usage('alice')).total;
+    const others = (await server().runnerUploads.usage(idFor('alice'))).total;
     const chatFile = await give('alice', Buffer.alloc(limit - others - 1024, 66), { name: 'export.bin' });
     expect(chatFile.status).toBe(201);
     const picture = await give('alice', await png(), { name: 'chart.png', widget: 'todo', key: 'chart' });
     expect(picture.status).toBe(201);
 
     // The person removes the token: the board comes back to the hub.
-    accounts.revokeWorkspaceToken('alice');
-    await boardCameToHub(world.hub.context, 'alice', accounts.moveWorkspace('alice', 'hub'));
-    expect(accounts.user('alice')?.workspaceMode).toBe('hub');
+    accounts.revokeWorkspaceToken(idFor('alice'));
+    await boardCameToHub(world.hub.context, idFor('alice'), accounts.moveWorkspace(idFor('alice'), 'hub'));
+    expect(accounts.user(idFor('alice'))?.workspaceMode).toBe('hub');
     // Nothing can give now: the workspace's token is gone, and the hub's board has no runner.
     expect((await give('alice', await png(), { name: 'more.png' })).status).toBe(401);
     // What the workspace gave stays the person's: listed, and the tile shows its picture as it last had it.

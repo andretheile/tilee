@@ -3,7 +3,7 @@
 // a line whose matter is done is gone without the tile's page; "Undo" takes back only what it changed;
 // "Tomorrow" ends at the person's midnight and is not offered where the line would be missed.
 
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardResponse, NowDoneResponse, NowLine, NowRead } from '../src/shared/types.ts';
 import { boardFiles, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
@@ -215,7 +215,17 @@ describe('a tile of somebody else', () => {
     await say([RENT], 'carol', '@alice/todo');
     await say([RENT]);
     clock += 10 * 60_000;
-    // Without the wire, which would bring one of them so late that the line is gone for it already.
+    // Each has seen the line open before the first change is stored; for one that comes later it is gone already.
+    const { store: tiles } = world.hub.context;
+    const write = tiles.write.bind(tiles);
+    let writing = 0;
+    let start = () => {};
+    const allThere = new Promise<void>((resolve) => (start = resolve));
+    vi.spyOn(tiles, 'write').mockImplementation(async (...asked) => {
+      if (++writing === 3) start();
+      await allThere;
+      return write(...asked);
+    });
     const answers = await Promise.all([done('bob', '@alice/todo', RENT.text, {}, true), done('carol', '@alice/todo', RENT.text, {}, true), done('alice', 'todo', RENT.text, {}, true)]);
     expect(answers.map((res) => res.status)).toEqual([200, 200, 200]);
     const ids = answers.flatMap((res) => (res.body.undo ? [res.body.undo] : []));

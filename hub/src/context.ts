@@ -40,7 +40,8 @@ import type { UsageStore } from './usage.ts';
 import type { LineTells } from './line-tells.ts';
 import type { FitHub } from './fits.ts';
 import type { RoutineHub } from './routines.ts';
-import { USER_ID_PATTERN, type HubConfig } from './config.ts';
+import { isAccountId } from './account-ids.ts';
+import type { HubConfig } from './config.ts';
 import type { EmbedIndex } from './embed.ts';
 import type { LibraryStore } from './library.ts';
 import type { GalleryHub } from './galleries.ts';
@@ -307,7 +308,7 @@ export interface HubContext {
 
 /** The workspace repo of a user, or null for a user that does not exist. Local mode only. */
 export function workspaceFor(config: HubConfig, user: string): string | null {
-  if (!USER_ID_PATTERN.test(user)) return null;
+  if (!isAccountId(user)) return null;
   return Object.hasOwn(config.workspaces, user) ? (config.workspaces[user] ?? null) : null;
 }
 
@@ -344,7 +345,7 @@ export function visitorCode(visitor: Visitor): string {
 
 export function visitorFromCode(code: string | undefined): Visitor | null {
   if (code === 'a') return { kind: 'anonymous' };
-  if (code?.startsWith('u:') && USER_ID_PATTERN.test(code.slice(2))) return { kind: 'user', id: code.slice(2) };
+  if (code?.startsWith('u:') && isAccountId(code.slice(2))) return { kind: 'user', id: code.slice(2) };
   if (code?.startsWith('s:')) {
     const lists = code.slice(2) ? code.slice(2).split(',') : [];
     if (lists.every((id) => /^[A-Za-z0-9_-]{16}$/.test(id))) return { kind: 'stand-in', lists };

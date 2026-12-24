@@ -30,9 +30,9 @@
 
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
+import { idOf } from './account-ids.ts';
 import type { AskRefusal, PrepareRefusal } from './asks.ts';
 import { authEnded, type Env } from './auth.ts';
-import { USER_ID_PATTERN } from './config.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { apiError, bodyMax, readBody } from './http.ts';
 import { RateLimiter } from './limiter.ts';
@@ -143,13 +143,13 @@ export function registerAskRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   const all = async (c: Context<Env>) => c.json({ asks: await server.asks.list(c.get('user')), prepared: await server.asks.prepared(c.get('user')) } satisfies AsksResponse);
   const people = async (c: Context<Env>, owner: string, widget: string) => {
-    if (!USER_ID_PATTERN.test(owner) || !WIDGET_NAME_PATTERN.test(widget)) return notFound(c);
+    if (!WIDGET_NAME_PATTERN.test(widget)) return notFound(c);
     const whom = await server.asks.whom(c.get('user'), owner, widget);
     return whom ? c.json(whom satisfies AskPeopleResponse) : notFound(c);
   };
 
   app.get('/api/asks', all);
-  app.get('/api/asks/:owner/:widget/people', (c) => people(c, c.req.param('owner'), c.req.param('widget')));
+  app.get('/api/asks/:owner/:widget/people', (c) => people(c, idOf(server.db, c.req.param('owner')), c.req.param('widget')));
 
   // --- a run's: it reads, and prepares; the runTokenMay of an assistant's and a routine's alone holds these.
 
@@ -162,7 +162,7 @@ export function registerAskRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.get('/api/workspace/asks', (c) => noRun(c) ?? all(c));
   app.get('/api/workspace/asks/people/:widget', (c) => noRun(c) ?? people(c, c.get('user'), c.req.param('widget')));
-  app.get('/api/workspace/asks/people/:owner/:widget', (c) => noRun(c) ?? people(c, c.req.param('owner'), c.req.param('widget')));
+  app.get('/api/workspace/asks/people/:owner/:widget', (c) => noRun(c) ?? people(c, idOf(server.db, c.req.param('owner')), c.req.param('widget')));
 
   app.post('/api/workspace/runs/:run/asks', limit, async (c) => {
     const not = noRun(c);
@@ -178,10 +178,10 @@ export function registerAskRoutes(app: Hono<Env>, ctx: HubContext): void {
   app.post('/api/asks', limit, async (c) => {
     const body = await readBody(c, askSchema, 'invalid_ask');
     if (body instanceof Response) return body;
-    if (!USER_ID_PATTERN.test(body.owner) || !WIDGET_NAME_PATTERN.test(body.widget)) return notFound(c);
+    if (!WIDGET_NAME_PATTERN.test(body.widget)) return notFound(c);
     const fast = tooFast(c);
     if (fast) return fast;
-    const sent = await server.asks.send(c.get('user'), body, c.get('stillAuthorized'));
+    const sent = await server.asks.send(c.get('user'), { ...body, owner: idOf(server.db, body.owner) }, c.get('stillAuthorized'));
     return sent.ok ? told(c, sent.id, 201) : refused(c, sent.reason);
   });
 

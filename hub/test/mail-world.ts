@@ -9,8 +9,9 @@ import type { HubConfig } from '../src/config.ts';
 import type { HubOptions } from '../src/hub.ts';
 import type { MailSettings } from '../src/mail.ts';
 import { hashPassword } from '../src/secrets.ts';
-import { tempDir } from './helpers.ts';
+import { idFor, tempDir } from './helpers.ts';
 import { RELAY_PASSWORD, RELAY_USER, StandInRelay, type ReceivedMail, type StandInRelayOptions } from './smtp-stand-in.ts';
+import { noNumberIn } from './numbers.ts';
 import { BASE, createWorld, type World } from './world.ts';
 
 export const PASSWORD = 'correct horse battery staple';
@@ -60,6 +61,7 @@ export class Browser {
   async api<T = any>(method: string, url: string, body?: unknown, headers?: Record<string, string>): Promise<{ status: number; body: T; headers: Headers }> {
     const res = await this.request(method, url, body, headers);
     const text = await res.text();
+    noNumberIn(this.#world.hub, text, `the answer to ${method} ${url}`);
     let parsed: unknown = text;
     try {
       parsed = JSON.parse(text);
@@ -148,10 +150,10 @@ export async function createMailWorld(options: MailWorldOptions = {}): Promise<M
     },
     async person(handle: string, address?: string) {
       const accounts = server().accounts;
-      const made = accounts.acceptInvite(accounts.createInvite(null), { id: handle, name: `${handle[0]!.toUpperCase()}${handle.slice(1)}`, password: await hashPassword(PASSWORD) });
+      const made = accounts.acceptInvite(accounts.createInvite(null), { handle, name: `${handle[0]!.toUpperCase()}${handle.slice(1)}`, password: await hashPassword(PASSWORD) });
       if (!made.ok) throw new Error(`could not make ${handle}: ${made.reason}`);
       if (address) {
-        const stored = accounts.setAddress(handle, parseAddress(address)!);
+        const stored = accounts.setAddress(idFor(handle), parseAddress(address)!);
         if (!stored.ok) throw new Error(`could not give ${handle} ${address}: ${stored.reason}`);
       }
     },
@@ -167,8 +169,12 @@ export async function createMailWorld(options: MailWorldOptions = {}): Promise<M
     },
     settle,
     async close() {
-      await close();
-      await relay.close();
+      try {
+        for (const { subject, text } of relay.mails) noNumberIn(world.hub, `${subject}\n${text}`, 'a mail');
+      } finally {
+        await close();
+        await relay.close();
+      }
     },
   });
   return extended;
