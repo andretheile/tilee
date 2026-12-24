@@ -9,6 +9,7 @@ mod address;
 mod message;
 mod talk;
 
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
@@ -83,6 +84,18 @@ pub struct Relay {
     net: Net,
     /// How long a mail took lately, from the login to the end.
     lately: Mutex<Option<Duration>>,
+}
+
+/// As an operator knows it.
+impl fmt::Display for Relay {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let RelaySettings { host, port, tls, user, from, .. } = &self.settings;
+        let tls = match tls {
+            RelayTls::StartTls => "starttls",
+            RelayTls::FromTheStart => "tls",
+        };
+        write!(f, "{host}:{port} ({tls}) as {user}, from {}", from.address)
+    }
 }
 
 /// The file has no password that the hub can read: the system's name for why.

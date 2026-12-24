@@ -113,5 +113,6 @@ fn look_who_may(kit: &Arc<Kit>) {
 pub async fn admin(env: &Env, words: &[String], clock: Clock, console: Arc<dyn Console>) -> u8 {
     let says = Arc::clone(&console);
     let log = Log::new(Box::new(move |line| says.say(line)));
-    areas::commands().run(words, env, console, || Kit::open(env, Tuning::default(), clock, log)).await
+    let net = Net::new(tilee_net::Parts::default()).expect("the authorities that everybody trusts are there");
+    areas::commands(&net).run(words, env, console, || Kit::open(env, Tuning::default(), clock, log)).await
 }

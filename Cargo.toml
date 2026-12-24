@@ -33,6 +33,7 @@ serde_path_to_error = "0.1"
 tempfile = "3"
 thiserror = "2"
 tilee-boards = { path = "crates/boards" }
+tilee-channels = { path = "crates/channels" }
 tilee-clock = { path = "crates/clock" }
 tilee-disk = { path = "crates/disk" }
 tilee-document = { path = "crates/document" }

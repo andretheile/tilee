@@ -102,7 +102,7 @@ flowchart TB
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** secrets and connectors |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
 | **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine. **There so far:** whether one is there, what is asked of its runner and what comes back |
-| **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries |
+| **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries. **There so far:** mail, notifications on devices, and the list behind the bell |
 
 Who may see or change a tile is asked of [storage](#storage) and not of another area.
 
@@ -117,6 +117,18 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | `is_there`, `can`, `status` | What is remembered of a workspace, and since when |
 | `Arrived`, `Left`: news that a workspace came or went | That these come in their order, whatever two connections do at the same moment |
 | `Lines`: the same connections for another kind of runner, such as a connector | |
+
+### Channels
+
+**Begun.** `crates/channels` tells a person something outside the page. Whoever has something for them says it once, in the step in which it happened, and says what it is and not how it gets there.
+
+| Offers | Hides |
+|---|---|
+| `tell`: a message to a person, on the ways chosen for it or wherever they let their assistant write | What each way makes of Markdown and of a long text, the day's limit by the person's own clock, queues and second tries, a device that is gone |
+| `lists`: an area says what waits for a person, what is broken and what is new for them | What a person has read and put away, how long that is kept, the order. What waits longer than two minutes is told on their devices, several things as one |
+| `show_line`, `reaches_phone`: a tile's line for today on a phone | |
+| `Remark`: news that there is something to read on the board, such as why a message did not arrive | |
+| The routes of Settings, Notifications, and of the bell | Whose browser a device was before, and what is told of it to nobody |
 
 ### Kit
 
@@ -163,7 +175,7 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 
 ### Mail
 
-**There**, and used by nobody yet. `crates/mail` is the one that writes the hub's mails. Whoever has something to say hands it to the `Post` in the very step that it tells of, so it goes out exactly when that step is kept.
+**There.** `crates/mail` is the one that writes the hub's mails. Whoever has something to say hands it to the `Post` in the very step that it tells of, so it goes out exactly when that step is kept.
 
 | Offers | Hides |
 |---|---|
@@ -296,7 +308,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | Part | State | Until then |
 |---|---|---|
 | storage, views, sites, history, search, servers, events, zip, pictures, clock, disk, sqlite, log, link | **There**, and in use by the old hub | |
-| kit, net, web, document, trial | **There**, for the areas to come | `hub/src/`, `hub/trial/`, `crates/front` |
+| kit, net, mail, web, document, trial | **There**, for the areas to come | `hub/src/`, `hub/trial/`, `crates/front` |
 | rules | **Begun** | `rules/`, `hub/src/` |
 | gallery | **Begun** | `hub/src/` |
 | entry | **Begun** | `hub/src/` |
@@ -307,7 +319,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | chat | **Not built yet** | `hub/src/` |
 | tiles | **Not built yet** | `hub/src/` |
 | day | **Not built yet** | `hub/src/` |
-| channels | **Not built yet** | `hub/src/` |
+| channels | **Begun** | `hub/src/` |
 | hub | **Begun** | `hub/src/` |
 | provisioner | **Not built yet** | `provisioner/` |
 | workspace | **Begun** | `runner/exec/` |

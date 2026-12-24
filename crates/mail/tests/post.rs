@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::fs;
+use std::io;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -11,7 +12,7 @@ use std::time::Duration;
 use serde_json::Value;
 use tempfile::TempDir;
 use tilee_kit::settings::Env;
-use tilee_kit::{Answer, Clock, Everyone, Kit, Log, Refusal, Time, Tuning};
+use tilee_kit::{Answer, Clock, Console, Everyone, Kit, Log, Refusal, Time, Tuning};
 use tilee_mail::{CodeFor, Post, Posted};
 use tilee_net::{MailAddress, Net, Parts};
 use tilee_rules::Language;
@@ -23,6 +24,7 @@ const CODE: Mail<'_> = Mail::Code { purpose: Purpose::SignUp, code: "12345678" }
 const ADDED: Mail<'_> = Mail::PasskeyAdded { handle: "anna" };
 const TOLD: Mail<'_> = Mail::Told { about: None, text: "The bins go out today." };
 const MINUTE: i64 = 60_000;
+const NO_MAIL: [(&str, &str); 5] = [("MAIL_FROM", ""), ("SMTP_HOST", ""), ("SMTP_USER", ""), ("SMTP_PASSWORD_FILE", ""), ("SMTP_PORT", "")];
 
 /// A hub that has nothing but its mail.
 struct Hub {
@@ -84,6 +86,36 @@ impl World {
 
     fn status(&self) -> Value {
         serde_json::from_slice(&fs::read(self.data.path().join("mail-status.json")).unwrap()).unwrap()
+    }
+
+    /// Gives an operator's command, and has its exit code and what it says.
+    async fn commands(&self, words: &[&str], more: &[(&'static str, &str)]) -> (u8, String) {
+        let env = self.env();
+        let env: Env = env.iter().map(|(name, value)| (*name, &value[..])).chain(more.iter().copied()).collect();
+        let net = Net::new(Parts { authorities: vec![self.certificate.pem()], ..Parts::default() }).unwrap();
+        let (said, words): (_, Vec<_>) = (Arc::new(Said::default()), words.iter().map(|&word| word.to_owned()).collect());
+        let console: Arc<dyn Console> = Arc::<Said>::clone(&said);
+        let open = || Kit::open(&env, Tuning::default(), Clock::new(), Log::new(Box::new(|_| ())));
+        let code = tilee_mail::commands(&net).run(&words, &env, console, open).await;
+        let said = said.0.lock().unwrap().join("\n").replace(&self.relay.address.port().to_string(), "587");
+        (code, said)
+    }
+}
+
+#[derive(Default)]
+struct Said(Mutex<Vec<String>>);
+
+impl Console for Said {
+    fn out(&self, line: String) {
+        self.0.lock().unwrap().push(line);
+    }
+
+    fn say(&self, line: String) {
+        self.0.lock().unwrap().push(line);
+    }
+
+    fn read(&self, _: u64) -> io::Result<Vec<u8>> {
+        Ok(Vec::new())
     }
 }
 
@@ -438,8 +470,7 @@ async fn what_waits_when_the_hub_ends_goes_out_once() {
 #[tokio::test]
 async fn a_server_without_mail_says_what_it_would_have_sent() {
     let world = World::new().await;
-    let none: Vec<_> = ["MAIL_FROM", "SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD_FILE", "SMTP_PORT"].map(|name| (name, "")).into();
-    let hub = world.hub(&none).await.with("anna", Some("anna@example.org")).await;
+    let hub = world.hub(&NO_MAIL).await.with("anna", Some("anna@example.org")).await;
     assert!(!hub.post.is_set_up());
     assert_eq!(hub.tell("anna", ADDED).await, Posted::NotNow);
     assert_eq!(hub.step(|post, everyone| Ok(post.report(everyone, &Report::Test)?)).await.unwrap(), Posted::NotNow);
@@ -472,4 +503,45 @@ async fn a_server_does_not_start_with_half_of_its_mail() {
         let wrong = world.open(&[(name, value)]).err().unwrap_or_default();
         assert!(wrong.contains(why), "{name}={value}: {wrong}");
     }
+}
+
+#[tokio::test]
+async fn an_operator_sends_a_test_mail() {
+    let world = World::new().await;
+    let sending = format!("Sending a test mail through 127.0.0.1:587 (starttls) as {RELAY_USER}, from no-reply@example.org…");
+    let (code, said) = world.commands(&["mail-test", "Anna@example.org"], &[]).await;
+    assert_eq!((code, &said[..]), (0, &format!("{sending}\nSent. The relay answered: 250 2.0.0 Ok: queued as 4F1A")[..]));
+    let [mail] = &world.relay.mails()[..] else { panic!("one mail") };
+    assert_eq!((&mail.to[..], &mail.subject[..]), ("Anna@example.org", "Tilee: a test mail"));
+
+    world.relay.fail(Fault::Rcpt);
+    let (code, said) = world.commands(&["mail-test", "anna@example.org"], &[]).await;
+    assert!(code == 1 && said.starts_with(&format!("{sending}\nNot sent: the rcpt step failed. The relay answered: 550")), "{said}");
+    world.relay.fail(Fault::Close);
+    let (code, said) = world.commands(&["mail-test", "anna@example.org"], &[]).await;
+    assert!(code == 1 && said.contains("\nNot sent: the ") && said.contains(" step failed. Reason: "), "{said}");
+
+    assert_eq!(world.commands(&["mail-test", "anna"], &[]).await.0, 2);
+    let (code, said) = world.commands(&["mail-test", "anna@example.org"], &NO_MAIL).await;
+    assert!(code == 1 && said.starts_with("Failed: mail is not set up on this hub"), "{said}");
+}
+
+#[tokio::test]
+async fn an_operator_sees_how_mail_does() {
+    let world = World::new().await;
+    let relay = format!("Relay 127.0.0.1:587 (starttls) as {RELAY_USER}, from no-reply@example.org; at most 60 mails an hour.");
+    let nothing = "The hub has not checked the relay or sent a mail since it was started with mail set up.";
+    assert_eq!(world.commands(&["mail-status"], &[]).await, (0, format!("{relay}\n{nothing}")));
+    let hub = world.hub(&[]).await.with("anna", Some("anna@example.org")).await;
+    let ready = "Last check: 2026-12-24 08:00:00Z, ready";
+    assert_eq!(world.commands(&["mail-status"], &[]).await.1, format!("{relay}\n{ready}\nMail is up.\nNo mail sent yet."));
+    hub.tell("anna", ADDED).await;
+    let said = without_references(world.commands(&["mail-status"], &[]).await.1.lines().map(str::to_owned).collect());
+    assert_eq!(said[3..], ["The last 1 sends, newest first:", "  2026-12-24 08:00:00Z  passkey-added      ref=…  try 1  sent  250 2.0.0"]);
+
+    world.relay.fail(Fault::Auth);
+    hub.tell("anna", ADDED).await;
+    let said = world.commands(&["mail-status"], &[]).await.1;
+    assert!(said.contains("Last check: 2026-12-24 08:00:00Z, unreachable (") && said.contains("\nMail counts as down until 2026-12-24 08:"), "{said}");
+    assert!(world.commands(&["mail-status"], &NO_MAIL).await.1.starts_with("Mail is not set up on this hub (MAIL_FROM, "));
 }
