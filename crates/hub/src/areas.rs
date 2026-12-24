@@ -6,14 +6,15 @@ use axum::Router;
 use axum::routing::{any, get};
 use serde_json::json;
 use tilee_boards::Boards;
+use tilee_kit::archive::Archive;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Commands, Kit, Refusal, Routes, Who};
 use tilee_mail::Post;
 use tilee_net::Net;
 use tilee_workspaces::Workspaces;
 
-use crate::monitoring;
 use crate::page::{Page, SaysBuild};
+use crate::{archive, monitoring};
 
 /// What the areas have for those outside.
 pub(crate) struct Areas {
@@ -39,7 +40,12 @@ impl Areas {
 
 /// What an operator can have done on the server.
 pub(crate) fn commands() -> Commands {
-    monitoring::commands().and(tilee_workspaces::commands())
+    monitoring::commands().and(archive::commands()).and(tilee_workspaces::commands())
+}
+
+/// What the areas have in an account's archive.
+pub(crate) fn archive() -> Archive {
+    Archive::new()
 }
 
 /// Whoever starts a hub, or looks after it, asks whether it answers and which build it is.

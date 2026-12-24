@@ -78,12 +78,13 @@ flowchart TB
 
 ### Hub
 
-**Begun.** `crates/hub` is the program. `areas.rs` puts the areas together and is the one place that knows them all; `page.rs` fills the page's document for whoever opens it. `tilee-hub admin` is the operator's command line, a process of its own that works beside the running hub and also while that is stopped. What only an operator sees, such as numbers, load, export and import, is to come.
+**Begun.** `crates/hub` is the program. `areas.rs` puts the areas together and is the one place that knows them all; `page.rs` fills the page's document for whoever opens it. `tilee-hub admin` is the operator's command line, a process of its own that works beside the running hub and also while that is stopped. An account's archive is written and read here, but what of an account is in one, what is left out of it and what an import brings back says each area for its own part. The socket of the provisioner is to come.
 
 | Offers | Hides |
 |---|---|
 | `Hub::start`, `Hub::stop` | In which order the parts begin and end, and what is still said to who is connected |
 | `admin`: a command of an operator's | The commands, which each area gives as it gives its routes |
+| An account's archive, for the scripts that move or keep a workspace | How far an archive is believed: only what this server signed for the same account brings everything back as it was |
 
 **The trial** (`crates/trial`) is the same hub as a program for the [tests from outside](08-concepts.md#tests): it holds many hubs in one process, with a clock that can be set and rounds that can be asked for. No image has it.
 
@@ -304,7 +305,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | boards | **Begun** | `hub/src/` |
 | workbench | **Begun** | `hub/src/` |
 | sharing | **Begun** | `hub/src/` |
-| chat | **Not built yet** | `hub/src/` |
+| chat | **Begun** | `hub/src/` |
 | tiles | **Not built yet** | `hub/src/` |
 | day | **Not built yet** | `hub/src/` |
 | channels | **Not built yet** | `hub/src/` |
