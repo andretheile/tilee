@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The product's gallery of shared ideas, from the command line. A gallery's folder holds its ideas
 // in tiles/<name>/, the projects of packages they name in projects/<name>/ and, at its top, nothing
-// else but its own files (GALLERY_OWN). It judges ideas and projects with the hub's own code
+// else but its own files (GALLERY_OWN). The gallery's repository keeps its games apart, in
+// games/<name>/; index and pull put them in tiles/ with the others, which is all a hub reads. It judges ideas and projects with the hub's own code
 // (hub/src/gallery-idea.ts and gallery-project.ts, imported as they are), so that what it passes a
 // hub lists and what a hub would leave out it fails. It only reads and parses their files: nothing
 // of them is ever run. It has no network code: every path is a folder here.
@@ -37,7 +38,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkGalleryFolder, INDEX_JSON, SOURCE_JSON, TILES_DIR } from '../hub/src/gallery-idea.ts';
+import { checkGalleryFolder, GAMES_DIR, INDEX_JSON, SOURCE_JSON, TILES_DIR } from '../hub/src/gallery-idea.ts';
 import { PLAYBOOK_FILE } from '../hub/src/shared/types.ts';
 import { PROJECTS_DIR } from '../hub/src/gallery-project.ts';
 import { coverWarnings } from '../hub/src/cover-check.ts';
@@ -51,22 +52,23 @@ const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 /**
  * What a gallery's folder may hold at its top beside tiles/ and projects/: the repository's own files, and what
- * starts with a dot (.git, .github, .nojekyll). A published gallery has index.json there too, and the
- * product's copy index.json and source.json.
+ * starts with a dot (.git, .github, .nojekyll). The repository has games/ there too, a published gallery
+ * index.json, and the product's copy index.json and source.json.
  */
 export const GALLERY_OWN = ['README.md', 'LICENSE'];
-const BESIDE = { checkout: [INDEX_JSON], published: [INDEX_JSON], copy: [INDEX_JSON, SOURCE_JSON] };
+const BESIDE = { checkout: [GAMES_DIR, INDEX_JSON], published: [INDEX_JSON], copy: [INDEX_JSON, SOURCE_JSON], publish: [GAMES_DIR, INDEX_JSON, SOURCE_JSON] };
 
 /** What is at the top of a gallery's folder that is not its own: each a fault that says where an idea belongs. */
 export function topFaults(dir, mode) {
   const own = new Set([TILES_DIR, PROJECTS_DIR, ...GALLERY_OWN, ...BESIDE[mode]]);
+  const folders = [TILES_DIR, ...(own.has(GAMES_DIR) ? [GAMES_DIR] : []), PROJECTS_DIR].map((name) => `${name}/`);
   const faults = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
     if (entry.name.startsWith('.') || own.has(entry.name)) continue;
     faults.push(
       entry.isDirectory()
-        ? `${entry.name}/ is at the top of the gallery: an idea's folder belongs in ${TILES_DIR}/ (${TILES_DIR}/${entry.name}/), a project's in ${PROJECTS_DIR}/, and nothing else is at the top`
-        : `${entry.name} is at the top of the gallery, which holds only ${[TILES_DIR + '/', PROJECTS_DIR + '/', ...GALLERY_OWN].join(', ')} and what starts with a dot: an idea's files belong in ${TILES_DIR}/<name>/`,
+        ? `${entry.name}/ is at the top of the gallery: an idea's folder belongs in ${TILES_DIR}/ (${TILES_DIR}/${entry.name}/)${own.has(GAMES_DIR) ? `, a game's in ${GAMES_DIR}/` : ''}, a project's in ${PROJECTS_DIR}/, and nothing else is at the top`
+        : `${entry.name} is at the top of the gallery, which holds only ${[...folders, ...GALLERY_OWN].join(', ')} and what starts with a dot: an idea's files belong in ${TILES_DIR}/<name>/`,
     );
   }
   return faults;
@@ -128,7 +130,7 @@ export function playbookNotices(result) {
     const named = commands.length === 0
       ? 'It names nothing in backticks that looks like a command.'
       : `Names in backticks that look like commands, to be checked against the console scripts of the project the tile names (this check cannot open a package): ${commands.slice(0, COMMANDS_LISTED).join(', ')}${commands.length > COMMANDS_LISTED ? `, and ${commands.length - COMMANDS_LISTED} more` : ''}.`;
-    notices.push(`::notice file=${TILES_DIR}/${idea.name}/${PLAYBOOK_FILE}::${TILES_DIR}/${idea.name}/${PLAYBOOK_FILE} (${Buffer.byteLength(playbook.content, 'utf8')} bytes) is followed by the assistant of everyone who takes this tile, with the assistant's reach: read it as instructions. ${named}`);
+    notices.push(`::notice file=${idea.dir}/${idea.name}/${PLAYBOOK_FILE}::${idea.dir}/${idea.name}/${PLAYBOOK_FILE} (${Buffer.byteLength(playbook.content, 'utf8')} bytes) is followed by the assistant of everyone who takes this tile, with the assistant's reach: read it as instructions. ${named}`);
   }
   return notices;
 }
@@ -193,21 +195,23 @@ function clearIdeas(dir) {
   fs.rmSync(path.join(dir, INDEX_JSON), { force: true });
 }
 
-/** Copies the ideas and projects a check passed from one gallery's folder into another. */
+/** Copies the ideas and projects a check passed from one gallery's folder into another, the games into its tiles/. */
 function copyAll(checked, from, to) {
-  for (const idea of checked.ideas) copyFolder(path.join(from, TILES_DIR, idea.name), path.join(to, TILES_DIR, idea.name));
+  for (const idea of checked.ideas) copyFolder(path.join(from, idea.dir, idea.name), path.join(to, TILES_DIR, idea.name));
   for (const project of checked.projects) copyFolder(path.join(from, PROJECTS_DIR, project.name), path.join(to, PROJECTS_DIR, project.name));
 }
 
 /**
  * Checks the ideas and projects of `dir` (a checkout, or the copy) and writes index.json; with
- * `out`, a folder of tiles/, projects/ and index.json, ready to be served.
+ * `out`, a folder of tiles/, projects/ and index.json, ready to be served. The games of a checkout
+ * go into its tiles/, where the index names them: so a folder with games/ gets no index of its own.
  */
 export function writeIndex(dir, out = dir) {
   const checked = checkGalleryFolder(dir, { product: true });
-  const result = { ...checked, faults: [...topFaults(dir, 'copy'), ...checked.faults] };
+  const elsewhere = path.resolve(out) !== path.resolve(dir);
+  const result = { ...checked, faults: [...topFaults(dir, elsewhere ? 'publish' : 'copy'), ...checked.faults] };
   if (result.faults.length > 0) return { ...result, written: false };
-  if (path.resolve(out) !== path.resolve(dir)) {
+  if (elsewhere) {
     fs.mkdirSync(out, { recursive: true });
     if (fs.readdirSync(out).some((name) => !name.startsWith('.'))) throw new UsageError(`${out} is not empty: the ideas go into an empty folder`);
     copyAll(result, dir, out);

@@ -13,9 +13,9 @@
 // - An administrator sends it or declines it (with a sentence for the person, or none). A send judges
 //   the folder again with the gallery's rules of now, reads what the gallery has of the name, and
 //   makes one branch, one commit and one pull request through the host's API (gallery-host.ts). The
-//   commit puts exactly the proposal's files at tiles/<name>/ and nothing else, and leaves nothing of
-//   an earlier version there. The person is named by their handle on this hub, as plain text. A tile
-//   with instructions for the assistant brings them as tiles/<name>/playbook.md, and the pull request
+//   commit puts exactly the proposal's files at tiles/<name>/ (at games/<name>/ for one the gallery has
+//   there) and nothing else, and leaves nothing of an earlier version there. The person is named by their handle on this hub, as plain text. A tile
+//   with instructions for the assistant brings them as playbook.md in its folder, and the pull request
 //   says so, with their size, for the maintainers to read them as instructions.
 // - A tile that names a project of packages goes with the folder projects/<name>/ the hub made from
 //   the person's record when the gallery did not have that project at that lock with those hosts
@@ -37,7 +37,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { handleOf } from './account-ids.ts';
 import { GalleryHost, HostError, type GalleryAccountSettings, type HOST_LIMITS, type TreeChange } from './gallery-host.ts';
-import { GALLERY_LIMITS, ideaInputOf, ideaPath, IDEA_JSON, IDEA_NAME_PATTERN, TILES_DIR, type IdeaInput, type IdeaVerdict } from './gallery-idea.ts';
+import { GALLERY_LIMITS, IDEA_DIRS, ideaInputOf, IDEA_JSON, IDEA_NAME_PATTERN, TILES_DIR, type IdeaDir, type IdeaInput, type IdeaVerdict } from './gallery-idea.ts';
 import { LOCK_TXT, PROJECT_JSON, projectEntryOf, projectPath, readProjectJson, type ProjectInput, type ProjectVerdict } from './gallery-project.ts';
 import { say } from './said.ts';
 import {
@@ -532,7 +532,8 @@ export class GalleryProposals {
   }
 
   /**
-   * Whom a change of a project touches: the other tiles of the gallery's main branch that name it.
+   * Whom a change of a project touches: the other tiles of the gallery's main branch that name it, each
+   * by its folder (tiles/<name>, games/<name>).
    * The whole tree in one request; then only the widget.json of each tile with a script (a tile
    * without one runs nothing of a project), at most as many as a gallery has ideas, each read within
    * the send's time. Only names that are a tile's name: a path from the host that is not one is left
@@ -546,17 +547,30 @@ export class GalleryProposals {
     const withScript = new Set<string>();
     for (const item of listing.paths) {
       const parts = item.path.split('/');
-      if (item.folder || parts.length !== 3 || parts[0] !== TILES_DIR) continue;
+      if (item.folder || parts.length !== 3 || !IDEA_DIRS.some((dir) => dir === parts[0])) continue;
       const tile = parts[1]!;
-      if (tile !== name && IDEA_NAME_PATTERN.test(tile) && ENTRY_SCRIPT_PATTERN.test(parts[2]!)) withScript.add(tile);
+      if (tile !== name && IDEA_NAME_PATTERN.test(tile) && ENTRY_SCRIPT_PATTERN.test(parts[2]!)) withScript.add(`${parts[0]}/${tile}`);
     }
     const others: string[] = [];
     for (const tile of [...withScript].sort().slice(0, GALLERY_LIMITS.ideasPerGallery)) {
-      const manifest = parsed<{ project?: unknown } | null>(await this.host.file(ideaPath(tile, 'widget.json'), head), null);
+      const manifest = parsed<{ project?: unknown } | null>(await this.host.file(`${tile}/widget.json`, head), null);
       inTime();
       if (manifest && manifest.project === project) others.push(tile);
     }
     return others;
+  }
+
+  /**
+   * Where the gallery's main branch has the idea of this name: its folder there, and its idea.json; a
+   * game's folder is games/. One it does not have goes to tiles/: what is a game, a maintainer decides.
+   */
+  async #placeOf(name: string, head: string, inTime: () => void): Promise<{ folder: `${IdeaDir}/${string}`; ideaJson: string | null }> {
+    for (const dir of IDEA_DIRS) {
+      const ideaJson = await this.host.file(`${dir}/${name}/${IDEA_JSON}`, head);
+      inTime();
+      if (ideaJson !== null) return { folder: `${dir}/${name}`, ideaJson };
+    }
+    return { folder: `${TILES_DIR}/${name}`, ideaJson: null };
   }
 
   /** The requests of one send, in their order; a step a send before took is found and not taken again. */
@@ -571,19 +585,17 @@ export class GalleryProposals {
     inTime();
     const head = await host.branchHead(main);
     if (!head) throw new HostError('repository', 404, `the branch ${main} is not there`);
-    const folder = `tiles/${row.name}`;
-    const there = await host.file(`${folder}/${IDEA_JSON}`, head);
+    const { folder, ideaJson: there } = await this.#placeOf(row.name, head, inTime);
     let replaces: number | null = null;
     if (there !== null) {
       const version = (parsed<{ version?: unknown } | null>(there, null) ?? {}).version;
       if (Number.isInteger(version) && (version as number) >= row.idea_version) return { version: version as number };
       if (Number.isInteger(version)) replaces = version as number;
     }
-    inTime();
     const change = await this.#projectAt(head, row.name, project, inTime);
     if ('gone' in change || 'projectVersion' in change) return change;
     const branch = branchOf(row);
-    const message = commitMessage(row, change, this.#options.hubHost);
+    const message = commitMessage(row, folder, change, this.#options.hubHost);
     const ours = async (sha: string): Promise<boolean> => {
       const commit = await host.commit(sha);
       return commit.message.split('\n')[0] === message.split('\n')[0] && commit.message.includes(`Files: sha256 ${row.hash}`);
@@ -591,8 +603,8 @@ export class GalleryProposals {
     let at = await host.branchHead(branch);
     if (at === null) {
       const base = await host.commit(head);
-      const keep = new Set(files.map((f) => ideaPath(row.name, f.path)));
-      const changes: TreeChange[] = files.map((f) => ({ path: ideaPath(row.name, f.path), content: f.content }));
+      const keep = new Set(files.map((f) => `${folder}/${f.path}`));
+      const changes: TreeChange[] = files.map((f) => ({ path: `${folder}/${f.path}`, content: f.content }));
       inTime();
       for (const old of await host.folder(folder, head)) if (!keep.has(old.path)) changes.push({ path: old.path, content: null, folder: old.folder });
       if (change.kind === 'new' || change.kind === 'changed') {
@@ -608,7 +620,7 @@ export class GalleryProposals {
     }
     if (at === null || !(await ours(at))) throw new SendRefusal('branch', branch);
     const title = message.split('\n')[0]!;
-    const pull = (await host.openPull(branch)) ?? (await host.makePull(title, pullText(row, replaces, change, files, this.#options.hubHost), branch, main)) ?? (await host.openPull(branch));
+    const pull = (await host.openPull(branch)) ?? (await host.makePull(title, pullText(row, folder, replaces, change, files, this.#options.hubHost), branch, main)) ?? (await host.openPull(branch));
     if (pull === null) throw new HostError('status', 422, 'the pull request could not be made');
     return { replaces, branch, pull };
   }
@@ -809,10 +821,10 @@ type ProjectChange =
  * version, the licence, the consent's version, the files' hash, the handle and the hub's host; never
  * a text the person typed. The handle is plain text, never after an "@".
  */
-function commitMessage(row: ProposalRow, change: ProjectChange, hubHost: string): string {
+function commitMessage(row: ProposalRow, folder: string, change: ProjectChange, hubHost: string): string {
   const project = change.kind === 'new' || change.kind === 'changed' ? `, projects/${change.name}: version ${change.version}` : '';
   return [
-    `tiles/${row.name}: version ${row.idea_version}${project}`,
+    `${folder}: version ${row.idea_version}${project}`,
     '',
     `Proposed by ${row.handle} on ${hubHost}.`,
     `Licence: ${GALLERY_LICENCE}. Consent: version ${row.consent}.`,
@@ -825,7 +837,7 @@ function commitMessage(row: ProposalRow, change: ProjectChange, hubHost: string)
  * The pull request's text, of the same safe parts; each value in a code span, so that nothing in it is
  * read as Markdown or names anybody. A project's purpose is the person's text: it is in its files only.
  */
-function pullText(row: ProposalRow, replaces: number | null, change: ProjectChange, files: readonly LibraryFile[], hubHost: string): string {
+function pullText(row: ProposalRow, folder: string, replaces: number | null, change: ProjectChange, files: readonly LibraryFile[], hubHost: string): string {
   const playbook = files.find((f) => f.path === PLAYBOOK_FILE);
   const project: string[] = [];
   if (change.kind === 'there') {
@@ -835,7 +847,7 @@ function pullText(row: ProposalRow, replaces: number | null, change: ProjectChan
   if (change.kind === 'new') project.push(`- Project: \`projects/${change.name}/\`, new, version ${change.version}`);
   if (change.kind === 'changed') {
     project.push(`- Project: \`projects/${change.name}/\`, version ${change.version}, replacing version ${change.from}`);
-    project.push(change.others.length === 0 ? '- No other tile of the gallery names this project.' : `- Other tiles of the gallery that name this project and get its new version: ${change.others.map((t) => `\`tiles/${t}/\``).join(', ')}`);
+    project.push(change.others.length === 0 ? '- No other tile of the gallery names this project.' : `- Other tiles of the gallery that name this project and get its new version: ${change.others.map((t) => `\`${t}/\``).join(', ')}`);
   }
   const vouch =
     change.kind === 'new' || change.kind === 'changed'
@@ -844,9 +856,9 @@ function pullText(row: ProposalRow, replaces: number | null, change: ProjectChan
   return [
     'A tile proposed through a Tilee hub, sent by its administrator.',
     '',
-    `- Tile: \`tiles/${row.name}/\`, version ${row.idea_version}${replaces === null ? '' : `, replacing version ${replaces}`}`,
+    `- Tile: \`${folder}/\`, version ${row.idea_version}${replaces === null ? '' : `, replacing version ${replaces}`}`,
     ...(playbook
-      ? [`- It brings instructions for the assistant: \`tiles/${row.name}/playbook.md\`, ${Buffer.byteLength(playbook.content, 'utf8')} bytes. The assistant of everyone who takes the tile follows them: read them as instructions.`]
+      ? [`- It brings instructions for the assistant: \`${folder}/playbook.md\`, ${Buffer.byteLength(playbook.content, 'utf8')} bytes. The assistant of everyone who takes the tile follows them: read them as instructions.`]
       : []),
     ...project,
     `- Licence: ${GALLERY_LICENCE}`,
@@ -854,7 +866,7 @@ function pullText(row: ProposalRow, replaces: number | null, change: ProjectChan
     `- Files: SHA-256 \`${row.hash}\``,
     `- Proposed by \`${row.handle}\` on \`${hubHost}\``,
     '',
-    `The card's texts and the name to be credited by are in \`tiles/${row.name}/idea.json\`.`,
+    `The card's texts and the name to be credited by are in \`${folder}/idea.json\`.`,
     ...vouch,
     '',
   ].join('\n');

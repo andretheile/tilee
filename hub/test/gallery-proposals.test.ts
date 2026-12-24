@@ -219,6 +219,7 @@ describe('a person proposes, the administrator sends', () => {
         'POST /app/installations/77/access_tokens',
         `GET ${repo}/git/ref/heads/main`,
         `GET ${repo}/contents/tiles/tap-tally/idea.json?ref=${host.refs.get('main')}`,
+        `GET ${repo}/contents/games/tap-tally/idea.json?ref=${host.refs.get('main')}`,
         `GET ${repo}/git/ref/heads/${branch}`,
         `POST ${repo}/git/trees`,
         `POST ${repo}/git/commits`,
@@ -327,6 +328,21 @@ describe('a person proposes, the administrator sends', () => {
     expect(host.writes().length).toBe(before);
     expect((await adminOne(w, again.id)).failure).toMatchObject({ code: 'version', detail: '2' });
     expect((await mine(w, entry2.id)).proposalCard?.version).toBe(3);
+  });
+
+  it('a new version of a game goes where the gallery has it, in games/, and leaves nothing of the old one there and nothing in tiles/', async () => {
+    const { w, host } = await setUp();
+    host.seed({ 'README.md': '# Ideas\n', 'games/tap-tally/idea.json': '{ "version": 1 }\n', 'games/tap-tally/index.html': 'old', 'games/tap-tally/old.css': 'old', 'tiles/other/idea.json': '{ "version": 4 }\n' });
+    const entry = await offer(w, 'tally');
+    expect((await send(w, (await proposed(w, entry.id)).id)).body.failure).toMatchObject({ code: 'version', detail: '1' });
+    const sent = await send(w, (await proposed(w, entry.id, { version: 2 })).id);
+    expect(sent.status, sent.text).toBe(200);
+    expect(sent.body.proposal.replaces).toBe(1);
+    const theirs = host.files(host.pulls[0]!.head);
+    expect(Object.keys(theirs).filter((p) => p.includes('tap-tally')).sort()).toEqual(['example.json', 'idea.json', 'index.html', 'widget.json'].map((f) => `games/tap-tally/${f}`));
+    expect(host.pulls[0]!.title).toBe('games/tap-tally: version 2');
+    expect(host.pulls[0]!.body).toContain('- Tile: `games/tap-tally/`, version 2, replacing version 1');
+    expect(host.pulls[0]!.body).not.toContain('tiles/tap-tally');
   });
 
   it('a new version of an idea the gallery took: the card from last time, its name kept, its version one up; one proposed while the last is sent replaces it, which is closed at the gallery at the send, without a notice; a send that fails for its version is the person\'s problem', async () => {

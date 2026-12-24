@@ -216,8 +216,8 @@ describe('sharing one’s own entry with everyone', () => {
 const GOOD_PAGE = PAGE;
 /** Made-up instructions for the assistant, in the form of a playbook. */
 const PLAYBOOK = '# Tally\n\nThe tile counts taps. For the count of a day run `tally-count --day 2026-12-01`.\n\n```\ntally-week\n```\n';
-function folderIdea(dir: string, name: string, change: { page?: string; manifest?: Record<string, unknown>; licence?: string; extra?: Record<string, string>; ideaJson?: string } = {}): void {
-  const target = path.join(dir, 'tiles', name);
+function folderIdea(dir: string, name: string, change: { in?: 'tiles' | 'games'; page?: string; manifest?: Record<string, unknown>; licence?: string; extra?: Record<string, string>; ideaJson?: string } = {}): void {
+  const target = path.join(dir, change.in ?? 'tiles', name);
   fs.mkdirSync(target, { recursive: true });
   const manifest = change.manifest ?? { ...MANIFEST, title: name };
   fs.writeFileSync(path.join(target, 'idea.json'), change.ideaJson ?? `${JSON.stringify({ version: 1, size: manifest.size ?? { w: 4, h: 3 }, tags: [], licence: change.licence ?? 'Apache-2.0', en: { title: name, description: `The idea ${name}.` }, de: { title: name, description: `Die Idee ${name}.` } }, null, 2)}\n`);
@@ -358,8 +358,8 @@ describe('a gallery holds its ideas in tiles/', () => {
     fs.writeFileSync(path.join(dir, 'notes.txt'), 'x\n');
     fs.writeFileSync(path.join(dir, 'tiles', 'stray.json'), '{}\n');
     expect(checkFolder(dir, 'checkout').faults).toEqual([
-      "notes.txt is at the top of the gallery, which holds only tiles/, projects/, README.md, LICENSE and what starts with a dot: an idea's files belong in tiles/<name>/",
-      "packing-list/ is at the top of the gallery: an idea's folder belongs in tiles/ (tiles/packing-list/), a project's in projects/, and nothing else is at the top",
+      "notes.txt is at the top of the gallery, which holds only tiles/, games/, projects/, README.md, LICENSE and what starts with a dot: an idea's files belong in tiles/<name>/",
+      "packing-list/ is at the top of the gallery: an idea's folder belongs in tiles/ (tiles/packing-list/), a game's in games/, a project's in projects/, and nothing else is at the top",
       "tiles/stray.json: tiles/ holds only ideas' folders, tiles/<name>/",
     ]);
     // Nor is an index written of it, or a copy pulled from it.
@@ -383,6 +383,53 @@ describe('a gallery holds its ideas in tiles/', () => {
   });
 });
 
+describe('a gallery\'s repository keeps its games in games/', () => {
+  it('a game is judged as any idea and published among the tiles, where a hub that knows nothing of games/ takes it', async () => {
+    const dir = await tempDir('gallery-games-');
+    folderIdea(dir, 'good-one');
+    folderIdea(dir, 'a-riddle', { in: 'games', extra: { 'playbook.md': PLAYBOOK } });
+    const check = checkFolder(dir, 'checkout');
+    expect(check.faults).toEqual([]);
+    expect(check.ideas.map((i) => `${i.dir}/${i.name}`)).toEqual(['tiles/good-one', 'games/a-riddle']);
+    expect(playbookNotices(check)).toEqual([expect.stringMatching(/^::notice file=games\/a-riddle\/playbook\.md::games\/a-riddle\/playbook\.md /)]);
+
+    const site = path.join(await tempDir('gallery-games-out-'), 'site');
+    expect(writeIndex(dir, site).written).toBe(true);
+    expect(fs.readdirSync(site).sort()).toEqual(['index.json', 'tiles']);
+    expect(checkFolder(site, 'published').faults).toEqual([]);
+    const index = JSON.parse(fs.readFileSync(path.join(site, 'index.json'), 'utf8')) as { ideas: { name: string; files: { path: string }[] }[] };
+    expect(index.ideas.map((i) => i.name)).toEqual(['a-riddle', 'good-one']);
+    expect(index.ideas[0]!.files.map((f) => f.path)).toEqual(['idea.json', 'index.html', 'widget.json', 'example.json', 'playbook.md'].map((f) => `tiles/a-riddle/${f}`));
+
+    standIn = await galleryStandIn();
+    standIn.serveFolder(site, '/product');
+    world = await createWorld({ config: { galleries: [{ id: 'product', url: standIn.url('gallery.test', '/product'), host: null }] }, galleryShared: path.join(site, 'none'), galleryFetch: { policy: allowOnly('127.0.0.1'), lookup: testLookup({ 'gallery.test': ['127.0.0.1'] }), ca: standIn.ca } });
+    world.addUser('carol');
+    await world.hub.context.server!.galleries.round();
+    const listed = (await world.api<{ entries: LibraryEntry[] }>('GET', '/api/library', { as: 'carol' })).body.entries.filter((e) => e.gallery);
+    expect(listed.map((e) => e.widget).sort()).toEqual(['a-riddle', 'good-one']);
+  });
+
+  it('refuses a game that breaks a rule, a name in both folders, a loose file there, and games/ in a gallery that is published or a copy', async () => {
+    const dir = await tempDir('gallery-games-bad-');
+    folderIdea(dir, 'good-one');
+    folderIdea(dir, 'good-one', { in: 'games' });
+    folderIdea(dir, 'phones-home', { in: 'games', page: GOOD_PAGE.replace('<body>', "<body><script>fetch('https://example.org')</script>") });
+    fs.writeFileSync(path.join(dir, 'games', 'stray.json'), '{}\n');
+    expect(checkFolder(dir, 'checkout').faults).toEqual([
+      "games/stray.json: games/ holds only ideas' folders, games/<name>/",
+      'games/good-one: tiles/good-one/ is there too; an idea is in one of the two, since both are published as tiles/good-one/',
+      expect.stringMatching(/^games\/phones-home\/index\.html:\d+: /),
+    ]);
+    const good = await tempDir('gallery-games-good-');
+    folderIdea(good, 'a-riddle', { in: 'games' });
+    // Its index would name files in tiles/ that are not there: it is written only where the games go into tiles/.
+    expect(writeIndex(good).written).toBe(false);
+    expect(fs.existsSync(path.join(good, 'index.json'))).toBe(false);
+    for (const mode of ['published', 'copy'] as const) expect(checkFolder(good, mode).faults, mode).toContainEqual(expect.stringMatching(/^games\/ is at the top of the gallery: an idea's folder belongs in tiles\/ \(tiles\/games\/\), a project's in projects\//));
+  });
+});
+
 // --- renewing the copy from the gallery's repository --------------------------------------------
 
 describe('pnpm gallery:pull', () => {
@@ -396,6 +443,7 @@ describe('pnpm gallery:pull', () => {
     fs.writeFileSync(path.join(dir, 'README.md'), '# Ideas\n');
     for (const name of ['packing-list', 'reading-list']) fs.cpSync(path.resolve(import.meta.dirname, '../../gallery/shared/tiles', name), path.join(dir, 'tiles', name), { recursive: true });
     folderIdea(dir, 'tap-tally', { extra: { 'playbook.md': PLAYBOOK } });
+    folderIdea(dir, 'a-riddle', { in: 'games' });
     git(dir, 'add', '-A');
     git(dir, 'commit', '--quiet', '-m', 'Ideas');
     return dir;
@@ -416,14 +464,14 @@ describe('pnpm gallery:pull', () => {
     expect(checkFolder(into, 'copy').faults).toEqual([]);
     // The ideas of the checkout, and no other (family-board was in the copy before, not in the checkout).
     expect(fs.readdirSync(into).sort()).toEqual(['index.json', 'source.json', 'tiles']);
-    expect(fs.readdirSync(path.join(into, 'tiles')).sort()).toEqual(['packing-list', 'reading-list', 'tap-tally']);
+    expect(fs.readdirSync(path.join(into, 'tiles')).sort()).toEqual(['a-riddle', 'packing-list', 'reading-list', 'tap-tally']);
     for (const name of ['packing-list', 'tap-tally']) {
       for (const file of fs.readdirSync(path.join(from, 'tiles', name))) expect(fs.readFileSync(path.join(into, 'tiles', name, file)).equals(fs.readFileSync(path.join(from, 'tiles', name, file))), `${name}/${file}`).toBe(true);
     }
     const index = JSON.parse(fs.readFileSync(path.join(into, 'index.json'), 'utf8')) as { ideas: { name: string; files: { path: string }[] }[] };
-    expect(index.ideas.map((i) => i.name)).toEqual(['packing-list', 'reading-list', 'tap-tally']);
+    expect(index.ideas.map((i) => i.name)).toEqual(['a-riddle', 'packing-list', 'reading-list', 'tap-tally']);
     // An idea's instructions for the assistant come along, hashed in the index as every file.
-    expect(index.ideas[2]!.files.map((f) => f.path).at(-1)).toBe('tiles/tap-tally/playbook.md');
+    expect(index.ideas[3]!.files.map((f) => f.path).at(-1)).toBe('tiles/tap-tally/playbook.md');
   });
   }
 

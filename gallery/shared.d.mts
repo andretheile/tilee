@@ -12,7 +12,7 @@ export interface GallerySource {
 
 export declare function readSource(dir: string): { source: GallerySource | null; fault: string | null };
 export declare function sourceText(source: GallerySource): string;
-export declare function topFaults(dir: string, mode: 'copy' | 'checkout' | 'published'): string[];
+export declare function topFaults(dir: string, mode: 'copy' | 'checkout' | 'published' | 'publish'): string[];
 export declare function checkFolder(dir: string, mode: 'copy' | 'checkout' | 'published'): FolderCheck;
 export declare function playbookCommands(text: string): string[];
 export declare function playbookNotices(result: Pick<FolderCheck, 'ideas'>): string[];

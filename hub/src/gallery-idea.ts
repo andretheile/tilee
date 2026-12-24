@@ -19,7 +19,9 @@
 //   <gallery>/projects/<name>/project.json, lock.txt
 //
 // Inside the hub an idea's files are named by their path in the idea's folder (index.html); index.json
-// and a gallery's folder name them under tiles/<name>/ (ideaPath).
+// and a published gallery name them under tiles/<name>/ (ideaPath). A gallery's repository may keep its
+// games in games/<name>/ (IDEA_DIRS): publishing puts them under tiles/ with the others, so that a hub
+// needs to know nothing of it, and a name is one idea's in both folders together.
 //
 // An idea is what a library entry is: the same files under the same names, read by the
 // same code (library-check.ts, readCopy and scanCopy), within an entry's limits; idea.json beside
@@ -63,6 +65,11 @@ export const INDEX_JSON = 'index.json';
 export const SOURCE_JSON = 'source.json';
 /** The folder of a gallery that holds its ideas, one folder each. */
 export const TILES_DIR = 'tiles';
+/** The folder of a gallery's repository for the ideas that are games; a published gallery has them in tiles/. */
+export const GAMES_DIR = 'games';
+/** Where a gallery's repository keeps its ideas. */
+export const IDEA_DIRS = [TILES_DIR, GAMES_DIR] as const;
+export type IdeaDir = (typeof IDEA_DIRS)[number];
 /** The format of index.json this hub reads. */
 const GALLERY_INDEX_FORMAT = 1;
 /** An idea's name: its folder in the gallery, as a widget's name is. */
@@ -198,7 +205,7 @@ function isIdeaFilePath(file: string): boolean {
   return file === IDEA_JSON || ENTRY_FILE_PATTERN.test(file);
 }
 
-/** A file of an idea by its path in the gallery: tiles/<name>/<file>. */
+/** A file of an idea by its path in a published gallery, and in its index: tiles/<name>/<file>. */
 export const ideaPath = (name: string, file: string): string => `${TILES_DIR}/${name}/${file}`;
 
 /** The largest a file of an idea may be, as its index entry names it. */
@@ -696,23 +703,29 @@ function readIdeaFolder(dir: string): { files: IdeaFile[]; problems: LibraryProb
   return { files, problems };
 }
 
-/** The idea folders of a gallery's folder, in its tiles/: every folder and link there, by name; none when it has no tiles/. */
-function ideaFolders(dir: string): string[] {
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(path.join(dir, TILES_DIR), { withFileTypes: true });
-  } catch {
-    return [];
+/**
+ * What is in the folders of a gallery's ideas, tiles/ and games/, each by name: the ideas' folders (every
+ * folder and link there) and what else is there. A gallery without one of them, or without both, has none.
+ */
+function ideaFolders(dir: string): { ideas: { dir: IdeaDir; name: string }[]; loose: { dir: IdeaDir; name: string }[] } {
+  const ideas: { dir: IdeaDir; name: string }[] = [];
+  const loose: { dir: IdeaDir; name: string }[] = [];
+  for (const top of IDEA_DIRS) {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(path.join(dir, top), { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const e of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) (e.isDirectory() || e.isSymbolicLink() ? ideas : loose).push({ dir: top, name: e.name });
   }
-  return entries
-    .filter((e) => e.isDirectory() || e.isSymbolicLink())
-    .map((e) => e.name)
-    .sort();
+  return { ideas, loose };
 }
 
 /** What checking a gallery's folder gave: each idea's and project's verdict, every fault as a line, and the index of what passes. */
 export interface FolderCheck {
-  ideas: { name: string; verdict: IdeaVerdict | null; problems: string[] }[];
+  /** `dir`: the folder the idea is in, tiles/ or games/. */
+  ideas: { dir: IdeaDir; name: string; verdict: IdeaVerdict | null; problems: string[] }[];
   projects: { name: string; verdict: ProjectVerdict | null; problems: string[] }[];
   /** Every fault, as lines: what fails the check. */
   faults: string[];
@@ -735,14 +748,15 @@ function namedProject(files: readonly IdeaFile[]): string | null {
 }
 
 /**
- * Checks every project and idea of a gallery's folder, in its projects/ and tiles/, by the hub's own
+ * Checks every project and idea of a gallery's folder, in its projects/, tiles/ and games/, by the hub's own
  * judgments (judgeProject, judgeIdea), with each index entry made from its files as they are; for the
  * product's own gallery (`product`) as the hub judges that gallery's ideas (their licence
  * Apache-2.0), and a card without German is noted. An idea that names a project the folder does not
- * have, or one that failed, fails with it; a project no idea names is a fault. A folder in tiles/ or
- * projects/ that is not a name, a link, and anything there that is not a folder are faults. Each fault
- * line names the file by its path in the gallery. What else is at the top of the folder is its
- * owner's to check (gallery/shared.mjs). Only reads: nothing of an idea or a project is run.
+ * have, or one that failed, fails with it; a project no idea names is a fault. A folder in tiles/, games/ or
+ * projects/ that is not a name, a link, and anything there that is not a folder are faults, and so is a
+ * name that is in both tiles/ and games/. Each fault line names the file by its path in the folder. What
+ * else is at the top of the folder is its owner's to check (gallery/shared.mjs). Only reads: nothing of
+ * an idea or a project is run.
  */
 export function checkGalleryFolder(dir: string, options: { product?: boolean } = {}): FolderCheck {
   const ideas: FolderCheck['ideas'] = [];
@@ -782,24 +796,20 @@ export function checkGalleryFolder(dir: string, options: { product?: boolean } =
     standings[name] = 'failed';
   }
 
-  const tiles = path.join(dir, TILES_DIR);
-  let loose: string[] = [];
-  try {
-    loose = fs.readdirSync(tiles, { withFileTypes: true }).filter((e) => !e.isDirectory() && !e.isSymbolicLink()).map((e) => e.name).sort();
-  } catch {
-    // No tiles/: a gallery without ideas.
-  }
-  for (const name of loose) faults.push(`${TILES_DIR}/${name}: ${TILES_DIR}/ holds only ideas' folders, ${TILES_DIR}/<name>/`);
+  const folders = ideaFolders(dir);
+  for (const { dir: top, name } of folders.loose) faults.push(`${top}/${name}: ${top}/ holds only ideas' folders, ${top}/<name>/`);
   const named = new Set<string>();
-  for (const name of ideaFolders(dir)) {
+  const inTiles = new Set(folders.ideas.filter((idea) => idea.dir === TILES_DIR).map((idea) => idea.name));
+  for (const { dir: top, name } of folders.ideas) {
     const lines: string[] = [];
-    const where = `${TILES_DIR}/${name}`;
-    const full = path.join(tiles, name);
+    const where = `${top}/${name}`;
+    const full = path.join(dir, top, name);
+    if (top === GAMES_DIR && inTiles.has(name)) lines.push(`${where}: ${TILES_DIR}/${name}/ is there too; an idea is in one of the two, since both are published as ${TILES_DIR}/${name}/`);
     const nameFault = IDEA_NAME_PATTERN.test(name) ? null : problemLine(where, { file: '.', line: null, message: say('gallery.problem.name', { name: name.slice(0, 60) }).text });
     if (nameFault) lines.push(nameFault);
     if (fs.lstatSync(full).isSymbolicLink()) {
       lines.push(problemLine(where, { file: '.', line: null, message: say('gallery.problem.folder').text }));
-      ideas.push({ name, verdict: null, problems: lines });
+      ideas.push({ dir: top, name, verdict: null, problems: lines });
       faults.push(...lines);
       continue;
     }
@@ -810,7 +820,7 @@ export function checkGalleryFolder(dir: string, options: { product?: boolean } =
     const made = indexEntryOf(name, read.files);
     if ('problems' in made) {
       for (const p of made.problems) lines.push(problemLine(where, { file: IDEA_JSON, line: null, message: say('gallery.problem.idea_json', { problem: p }).text }));
-      ideas.push({ name, verdict: null, problems: lines });
+      ideas.push({ dir: top, name, verdict: null, problems: lines });
       faults.push(...lines);
       continue;
     }
@@ -820,7 +830,7 @@ export function checkGalleryFolder(dir: string, options: { product?: boolean } =
     for (const p of verdict.problems) lines.push(problemLine(where, p));
     if (options.product && verdict.card && !verdict.card.de) notes.push(`${where}: idea.json has no German title and description; the product's gallery wants both languages`);
     for (const w of ideaCoverWarnings(read.files)) notes.push(problemLine(where, w));
-    ideas.push({ name, verdict, problems: lines });
+    ideas.push({ dir: top, name, verdict, problems: lines });
     faults.push(...lines);
     if (lines.length === 0) passed.push(made.entry);
   }
