@@ -3,8 +3,12 @@ apps/known.test.ts
 apps/tokens.test.ts
 apps/vendors.test.ts
 boards/first.test.ts
+entry/codes-many.test.ts
 entry/first.test.ts
 entry/forgotten-password.test.ts
+entry/passkeys-challenges.test.ts
+entry/passkeys-refused.test.ts
+entry/workspace-tokens.test.ts
 operator/archive.test.ts
 operator/monitoring.test.ts
 workbench/connector-refresh.test.ts
@@ -18,3 +22,4 @@ workbench/queries.test.ts
 workbench/refresh.test.ts
 workbench/secrets.test.ts
 workspaces/making.test.ts
+workspaces/sleeping.test.ts
