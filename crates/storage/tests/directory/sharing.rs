@@ -138,10 +138,7 @@ fn a_list_is_its_owners_alone() {
     assert_eq!(server.shares(&json!({ "lists": { "account": "1" } })), json!({ "owned": [{ "id": "l", "name": "Family", "members": members }], "memberOf": [] }));
     assert_eq!(server.shares(&json!({ "lists": { "account": "2" } })), json!({ "owned": [], "memberOf": [{ "id": "l", "owner": anna }] }));
 
-    for question in [
-        json!({ "renameList": { "owner": "2", "list": "l", "name": "Mine" } }),
-        json!({ "addMember": { "owner": "2", "list": "l", "person": "3" } }),
-    ] {
+    for question in [json!({ "renameList": { "owner": "2", "list": "l", "name": "Mine" } }), json!({ "addMember": { "owner": "2", "list": "l", "person": "3" } })] {
         assert_eq!(server.shares(&question), "noList", "{question}");
     }
     let sets = json!({ "setAudience": { "owner": "2", "tile": "todo", "lists": [{ "id": "l", "access": "view" }], "everyone": null, "page": null } });
