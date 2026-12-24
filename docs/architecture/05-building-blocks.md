@@ -283,9 +283,13 @@ As of 24 December 2026, on the branch where the server is moved.
 | gallery | **Begun** | `hub/src/` |
 | entry | **Begun** | `hub/src/` |
 | workspaces | **Begun** | `hub/src/` |
+| boards | **Begun** | `hub/src/` |
 | workbench | **Begun** | `hub/src/` |
 | sharing | **Begun** | `hub/src/` |
-| day, tiles, chat, boards, channels | **Not built yet** | `hub/src/` |
+| chat | **Not built yet** | `hub/src/` |
+| tiles | **Not built yet** | `hub/src/` |
+| day | **Not built yet** | `hub/src/` |
+| channels | **Not built yet** | `hub/src/` |
 | hub, and its trial | **Not built yet** | `hub/src/`, `hub/trial/` |
 | provisioner | **Not built yet** | `provisioner/` |
 | workspace | **Begun** | `runner/exec/` |

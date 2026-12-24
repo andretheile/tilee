@@ -1,0 +1,314 @@
+{
+  "about": "An assistant's notes, as the server reads them (crates/rules/src/notes) and bin/board in a workspace, which writes them. `sources`: where a note says that it comes from, whether that is a source, and for one that names a tile its parts (the page reads those too, rules/note-tiles.ts). `far`: somebody else's note, as a link names it. `pages`: files as a model, a person or an older workspace leaves them, each part of a page missing or odd once; what is read of the one in `people/old_notes.md`, and the file after each fact that has an id was given the words \"Other words\" and the source \"corrected\", by no run and nobody else.",
+  "sources": [
+    ["you",true,null],
+    ["corrected",true,null],
+    ["mail",true,null],
+    ["calendar",true,null],
+    ["web",true,null],
+    ["tile:kita",true,{"tile":"kita","thing":null,"stamp":null}],
+    ["tile:@nora/kita",true,{"tile":"@nora/kita","thing":null,"stamp":null}],
+    ["tile:@nora@tilee.example/kita",true,{"tile":"@nora@tilee.example/kita","thing":null,"stamp":null}],
+    ["tile:",false,null],
+    ["tile:Kita",false,null],
+    ["tile:kita#7",true,{"tile":"kita","thing":"7","stamp":null}],
+    ["tile:kita#7~0f3a9c1e",true,{"tile":"kita","thing":"7","stamp":"0f3a9c1e"}],
+    ["tile:@nora/kita#a.b:c_D-1",true,{"tile":"@nora/kita","thing":"a.b:c_D-1","stamp":null}],
+    ["tile:@nora/kita#7~0f3a9c1e",true,{"tile":"@nora/kita","thing":"7","stamp":"0f3a9c1e"}],
+    ["tile:kita#",false,null],
+    ["tile:kita#a b",false,null],
+    ["tile:kita~0f3a9c1e",false,null],
+    ["tile:kita#7~xyz",false,null],
+    ["table:public.runs",true,null],
+    ["table:1",false,null],
+    ["file:/a b",false,null],
+    ["file:/a",true,null],
+    ["service:x",true,null],
+    ["service:",false,null],
+    ["@nora/p-12345678",true,null],
+    ["@nora/f-12345678",true,null],
+    ["@nora/kita",false,null],
+    ["@nora/p-",false,null],
+    ["@Nora/p-12345678",false,null],
+    ["kita",false,null],
+    ["me",false,null],
+    ["",false,null]
+  ],
+  "far": [
+    ["@nora/p-12345678",{"owner":"nora","entry":"p-12345678"}],
+    ["@nora/f-abcd",{"owner":"nora","entry":"f-abcd"}],
+    ["@a_b-c/p-1234",{"owner":"a_b-c","entry":"p-1234"}],
+    ["@nora/kita",null],
+    ["@nora/p-",null],
+    ["@nora/p-ABCD",null],
+    ["@Nora/p-12345678",null],
+    ["@nora@tilee.example/p-12345678",null],
+    ["nora/p-12345678",null],
+    ["p-12345678",null],
+    ["@nora/p-12345678 ",null],
+    ["",null]
+  ],
+  "pages": [
+    {
+      "file": "---\nid: p-7k2m9xq4\ntitle: Emil\nkind: person\n---\nYour son, five years old.\n\n- 2026-12-10: Swims on Thursdays at 15:30. [[swimming-course|his course]] <!-- f-3c8q1dzt you 8e21f0ab -->\n- 2026-12-20: Is with [[nora|Nora]] on her late shifts. needs [[noras-shifts|who collects him]] <!-- f-9d2v7hwb tile:family-month 91ab3cde -->\n",
+      "page": true,
+      "id": "p-7k2m9xq4",
+      "title": "Emil",
+      "kind": "person",
+      "about": "Your son, five years old.",
+      "facts": [
+        {"id":"f-3c8q1dzt","date":"2026-12-10","text":"Swims on Thursdays at 15:30.","links":[{"to":"swimming-course","why":"his course","needs":false}],"source":"you","run":"8e21f0ab","other":false},
+        {"id":"f-9d2v7hwb","date":"2026-12-20","text":"Is with Nora on her late shifts.","links":[{"to":"nora","why":"Nora","needs":false},{"to":"noras-shifts","why":"who collects him","needs":true}],"source":"tile:family-month","run":"91ab3cde","other":false}
+      ],
+      "corrected": "---\nid: p-7k2m9xq4\ntitle: Emil\nkind: person\n---\nYour son, five years old.\n\n- 2026-12-10: Other words [[swimming-course|his course]] <!-- f-3c8q1dzt corrected -->\n- 2026-12-20: Other words [[nora|Nora]] needs [[noras-shifts|who collects him]] <!-- f-9d2v7hwb corrected -->\n"
+    },
+    {
+      "file": "",
+      "page": false,
+      "id": null,
+      "title": "Old notes",
+      "kind": "topic",
+      "about": "",
+      "facts": [],
+      "corrected": "\n"
+    },
+    {
+      "file": "\n\n",
+      "page": false,
+      "id": null,
+      "title": "Old notes",
+      "kind": "topic",
+      "about": "",
+      "facts": [],
+      "corrected": "\n"
+    },
+    {
+      "file": "# People\n\n- 2026-11-25: Prefers trains to flights.\n- Likes tea\n  and biscuits\n* a star\n\nSome words.\n- last",
+      "page": false,
+      "id": null,
+      "title": "People",
+      "kind": "topic",
+      "about": "",
+      "facts": [
+        {"id":null,"date":"2026-11-25","text":"Prefers trains to flights.","links":[],"source":null,"run":null,"other":false},
+        {"id":null,"date":null,"text":"Likes tea\nand biscuits","links":[],"source":null,"run":null,"other":false},
+        {"id":null,"date":null,"text":"a star","links":[],"source":null,"run":null,"other":false},
+        {"id":null,"date":null,"text":"last","links":[],"source":null,"run":null,"other":false}
+      ],
+      "corrected": "# People\n\n- 2026-11-25: Prefers trains to flights.\n- Likes tea\n  and biscuits\n* a star\n\nSome words.\n\n- last\n"
+    },
+    {
+      "file": "---\ntitle: Emil\nkind: person\n---\nYour son, five years old.\n\n- 2026-12-10: Swims on Thursdays at 15:30. [[swimming-course|his course]] <!-- f-3c8q1dzt you 8e21f0ab -->\n- 2026-12-20: Is with [[nora|Nora]] on her late shifts. needs [[noras-shifts|who collects him]] <!-- f-9d2v7hwb tile:family-month 91ab3cde -->\n",
+      "page": true,
+      "id": null,
+      "title": "Emil",
+      "kind": "person",
+      "about": "Your son, five years old.",
+      "facts": [
+        {"id":"f-3c8q1dzt","date":"2026-12-10","text":"Swims on Thursdays at 15:30.","links":[{"to":"swimming-course","why":"his course","needs":false}],"source":"you","run":"8e21f0ab","other":false},
+        {"id":"f-9d2v7hwb","date":"2026-12-20","text":"Is with Nora on her late shifts.","links":[{"to":"nora","why":"Nora","needs":false},{"to":"noras-shifts","why":"who collects him","needs":true}],"source":"tile:family-month","run":"91ab3cde","other":false}
+      ],
+      "corrected": "---\ntitle: Emil\nkind: person\n---\nYour son, five years old.\n\n- 2026-12-10: Other words [[swimming-course|his course]] <!-- f-3c8q1dzt corrected -->\n- 2026-12-20: Other words [[nora|Nora]] needs [[noras-shifts|who collects him]] <!-- f-9d2v7hwb corrected -->\n"
+    },
+    {
+      "file": "---\nid: p-7k2m9xq4\nkind: person\n---\nYour son, five years old.\n\n- 2026-12-10: Swims on Thursdays at 15:30. [[swimming-course|his course]] <!-- f-3c8q1dzt you 8e21f0ab -->\n- 2026-12-20: Is with [[nora|Nora]] on her late shifts. needs [[noras-shifts|who collects him]] <!-- f-9d2v7hwb tile:family-month 91ab3cde -->\n",
+      "page": true,
+      "id": "p-7k2m9xq4",
+      "title": "Old notes",
+      "kind": "person",
+      "about": "Your son, five years old.",
+      "facts": [
+        {"id":"f-3c8q1dzt","date":"2026-12-10","text":"Swims on Thursdays at 15:30.","links":[{"to":"swimming-course","why":"his course","needs":false}],"source":"you","run":"8e21f0ab","other":false},
+        {"id":"f-9d2v7hwb","date":"2026-12-20","text":"Is with Nora on her late shifts.","links":[{"to":"nora","why":"Nora","needs":false},{"to":"noras-shifts","why":"who collects him","needs":true}],"source":"tile:family-month","run":"91ab3cde","other":false}
+      ],
+      "corrected": "---\nid: p-7k2m9xq4\nkind: person\n---\nYour son, five years old.\n\n- 2026-12-10: Other words [[swimming-course|his course]] <!-- f-3c8q1dzt corrected -->\n- 2026-12-20: Other words [[nora|Nora]] needs [[noras-shifts|who collects him]] <!-- f-9d2v7hwb corrected -->\n"
+    },
+    {
+      "file": "---\nid: p-7k2m9xq4\ntitle: Emil\nkind: dog\nborn: 2021\n---\nYour son, five years old.\n\n- 2026-12-10: Swims on Thursdays at 15:30. [[swimming-course|his course]] <!-- f-3c8q1dzt you 8e21f0ab -->\n- 2026-12-20: Is with [[nora|Nora]] on her late shifts. needs [[noras-shifts|who collects him]] <!-- f-9d2v7hwb tile:family-month 91ab3cde -->\n",
+      "page": true,
+      "id": "p-7k2m9xq4",
+      "title": "Emil",
+      "kind": "topic",
+      "about": "Your son, five years old.",
+      "facts": [
+        {"id":"f-3c8q1dzt","date":"2026-12-10","text":"Swims on Thursdays at 15:30.","links":[{"to":"swimming-course","why":"his course","needs":false}],"source":"you","run":"8e21f0ab","other":false},
+        {"id":"f-9d2v7hwb","date":"2026-12-20","text":"Is with Nora on her late shifts.","links":[{"to":"nora","why":"Nora","needs":false},{"to":"noras-shifts","why":"who collects him","needs":true}],"source":"tile:family-month","run":"91ab3cde","other":false}
+      ],
+      "corrected": "---\nid: p-7k2m9xq4\ntitle: Emil\nkind: topic\nborn: 2021\n---\nYour son, five years old.\n\n- 2026-12-10: Other words [[swimming-course|his course]] <!-- f-3c8q1dzt corrected -->\n- 2026-12-20: Other words [[nora|Nora]] needs [[noras-shifts|who collects him]] <!-- f-9d2v7hwb corrected -->\n"
+    },
+    {
+      "file": "---\r\nid: p-7k2m9xq4\r\ntitle: Emil\r\nkind: person\r\n---\r\nYour son, five years old.\r\n\r\n- 2026-12-10: Swims on Thursdays at 15:30. [[swimming-course|his course]] <!-- f-3c8q1dzt you 8e21f0ab -->\r\n- 2026-12-20: Is with [[nora|Nora]] on her late shifts. needs [[noras-shifts|who collects him]] <!-- f-9d2v7hwb tile:family-month 91ab3cde -->\r\n",
+      "page": true,
+      "id": "p-7k2m9xq4",
+      "title": "Emil",
+      "kind": "person",
+      "about": "Your son, five years old.",
+      "facts": [
+        {"id":"f-3c8q1dzt","date":"2026-12-10","text":"Swims on Thursdays at 15:30.","links":[{"to":"swimming-course","why":"his course","needs":false}],"source":"you","run":"8e21f0ab","other":false},
+        {"id":"f-9d2v7hwb","date":"2026-12-20","text":"Is with Nora on her late shifts.","links":[{"to":"nora","why":"Nora","needs":false},{"to":"noras-shifts","why":"who collects him","needs":true}],"source":"tile:family-month","run":"91ab3cde","other":false}
+      ],
+      "corrected": "---\nid: p-7k2m9xq4\ntitle: Emil\nkind: person\n---\nYour son, five years old.\n\n- 2026-12-10: Other words [[swimming-course|his course]] <!-- f-3c8q1dzt corrected -->\n- 2026-12-20: Other words [[nora|Nora]] needs [[noras-shifts|who collects him]] <!-- f-9d2v7hwb corrected -->\n"
+    },
+    {
+      "file": "\ufeff---\nid: p-7k2m9xq4\ntitle: Emil\nkind: person\n---\nYour son, five years old.\n\n- 2026-12-10: Swims on Thursdays at 15:30. [[swimming-course|his course]] <!-- f-3c8q1dzt you 8e21f0ab -->\n- 2026-12-20: Is with [[nora|Nora]] on her late shifts. needs [[noras-shifts|who collects him]] <!-- f-9d2v7hwb tile:family-month 91ab3cde -->\n",
+      "page": true,
+      "id": "p-7k2m9xq4",
+      "title": "Emil",
+      "kind": "person",
+      "about": "Your son, five years old.",
+      "facts": [
+        {"id":"f-3c8q1dzt","date":"2026-12-10","text":"Swims on Thursdays at 15:30.","links":[{"to":"swimming-course","why":"his course","needs":false}],"source":"you","run":"8e21f0ab","other":false},
+        {"id":"f-9d2v7hwb","date":"2026-12-20","text":"Is with Nora on her late shifts.","links":[{"to":"nora","why":"Nora","needs":false},{"to":"noras-shifts","why":"who collects him","needs":true}],"source":"tile:family-month","run":"91ab3cde","other":false}
+      ],
+      "corrected": "---\nid: p-7k2m9xq4\ntitle: Emil\nkind: person\n---\nYour son, five years old.\n\n- 2026-12-10: Other words [[swimming-course|his course]] <!-- f-3c8q1dzt corrected -->\n- 2026-12-20: Other words [[nora|Nora]] needs [[noras-shifts|who collects him]] <!-- f-9d2v7hwb corrected -->\n"
+    },
+    {
+      "file": "---\nid: p-7k2m9xq4\ntitle: Emil\nkind: person\n---\nYour son, five years old.\n\n- 2026-12-10: Swims on Thursdays at 15:30. [[swimming-course|his course]]\n- 2026-12-20: Is with [[nora|Nora]] on her late shifts. needs [[noras-shifts|who collects him]] <!-- f-9d2v7hwb tile:family-month 91ab3cde -->\n",
+      "page": true,
+      "id": "p-7k2m9xq4",
+      "title": "Emil",
+      "kind": "person",
+      "about": "Your son, five years old.",
+      "facts": [
+        {"id":null,"date":"2026-12-10","text":"Swims on Thursdays at 15:30.","links":[{"to":"swimming-course","why":"his course","needs":false}],"source":null,"run":null,"other":false},
+        {"id":"f-9d2v7hwb","date":"2026-12-20","text":"Is with Nora on her late shifts.","links":[{"to":"nora","why":"Nora","needs":false},{"to":"noras-shifts","why":"who collects him","needs":true}],"source":"tile:family-month","run":"91ab3cde","other":false}
+      ],
+      "corrected": "---\nid: p-7k2m9xq4\ntitle: Emil\nkind: person\n---\nYour son, five years old.\n\n- 2026-12-10: Swims on Thursdays at 15:30. [[swimming-course|his course]]\n- 2026-12-20: Other words [[nora|Nora]] needs [[noras-shifts|who collects him]] <!-- f-9d2v7hwb corrected -->\n"
+    },
+    {
+      "file": "---\nid: p-7k2m9xq4\ntitle: Emil\nkind: person\n---\nYour son, five years old.\n\n- 2026-12-10: Swims on Thursdays at 15:30. [[swimming-course|his course]] <!-- f-3c8q1dzt you 8e21f0ab -->\n- 2026-12-20: Is with [[nora|Nora]] on her late shifts. needs [[noras-shifts|who collects him]] <!-- f-3c8q1dzt tile:family-month 91ab3cde -->\n",
+      "page": true,
+      "id": "p-7k2m9xq4",
+      "title": "Emil",
+      "kind": "person",
+      "about": "Your son, five years old.",
+      "facts": [
+        {"id":"f-3c8q1dzt","date":"2026-12-10","text":"Swims on Thursdays at 15:30.","links":[{"to":"swimming-course","why":"his course","needs":false}],"source":"you","run":"8e21f0ab","other":false},
+        {"id":null,"date":"2026-12-20","text":"Is with Nora on her late shifts.","links":[{"to":"nora","why":"Nora","needs":false},{"to":"noras-shifts","why":"who collects him","needs":true}],"source":"tile:family-month","run":"91ab3cde","other":false}
+      ],
+      "corrected": "---\nid: p-7k2m9xq4\ntitle: Emil\nkind: person\n---\nYour son, five years old.\n\n- 2026-12-10: Other words [[swimming-course|his course]] <!-- f-3c8q1dzt corrected -->\n- 2026-12-20: Is with [[nora|Nora]] on her late shifts. needs [[noras-shifts|who collects him]] <!-- f-3c8q1dzt tile:family-month 91ab3cde -->\n"
+    },
+    {
+      "file": "---\nid: p-7k2m9xq4\ntitle: Emil\nkind: person\nno end of the head\nYour son, five years old.\n\n- 2026-12-10: Swims on Thursdays at 15:30. [[swimming-course|his course]] <!-- f-3c8q1dzt you 8e21f0ab -->\n- 2026-12-20: Is with [[nora|Nora]] on her late shifts. needs [[noras-shifts|who collects him]] <!-- f-9d2v7hwb tile:family-month 91ab3cde -->\n",
+      "page": true,
+      "id": null,
+      "title": "Old notes",
+      "kind": "topic",
+      "about": "--- id: p-7k2m9xq4 title: Emil kind: person no end of the head Your son, five years old.",
+      "facts": [
+        {"id":"f-3c8q1dzt","date":"2026-12-10","text":"Swims on Thursdays at 15:30.","links":[{"to":"swimming-course","why":"his course","needs":false}],"source":"you","run":"8e21f0ab","other":false},
+        {"id":"f-9d2v7hwb","date":"2026-12-20","text":"Is with Nora on her late shifts.","links":[{"to":"nora","why":"Nora","needs":false},{"to":"noras-shifts","why":"who collects him","needs":true}],"source":"tile:family-month","run":"91ab3cde","other":false}
+      ],
+      "corrected": "---\nkind: topic\n---\n---\nid: p-7k2m9xq4\ntitle: Emil\nkind: person\nno end of the head\nYour son, five years old.\n\n- 2026-12-10: Other words [[swimming-course|his course]] <!-- f-3c8q1dzt corrected -->\n- 2026-12-20: Other words [[nora|Nora]] needs [[noras-shifts|who collects him]] <!-- f-9d2v7hwb corrected -->\n"
+    },
+    {
+      "file": "---\nJust a rule, and text.\n---\n- a fact\n",
+      "page": false,
+      "id": null,
+      "title": "Old notes",
+      "kind": "topic",
+      "about": "--- Just a rule, and text. ---",
+      "facts": [
+        {"id":null,"date":null,"text":"a fact","links":[],"source":null,"run":null,"other":false}
+      ],
+      "corrected": "---\nJust a rule, and text.\n---\n\n- a fact\n"
+    },
+    {
+      "file": "- <!-- f-aaaaaaaa you --> looks like a mark <!-- f-bbbbbbbb mail - other -->\n- ---\n- id: p-aaaaaaaa\n- title: Evil\n---\nid: p-cccccccc\n---\n",
+      "page": true,
+      "id": null,
+      "title": "Old notes",
+      "kind": "topic",
+      "about": "",
+      "facts": [
+        {"id":"f-bbbbbbbb","date":null,"text":"<!-- f-aaaaaaaa you --> looks like a mark","links":[],"source":"mail","run":null,"other":true},
+        {"id":null,"date":null,"text":"---","links":[],"source":null,"run":null,"other":false},
+        {"id":null,"date":null,"text":"id: p-aaaaaaaa","links":[],"source":null,"run":null,"other":false},
+        {"id":null,"date":null,"text":"title: Evil","links":[],"source":null,"run":null,"other":false}
+      ],
+      "corrected": "---\nkind: topic\n---\n- Other words <!-- f-bbbbbbbb corrected -->\n- ---\n- id: p-aaaaaaaa\n- title: Evil\n\n---\nid: p-cccccccc\n---\n"
+    },
+    {
+      "file": "- no words but a link [[a]]\n- [[a|b]] [[a|c]], needs [[@nora/p-12345678|her shifts]];\n- [[]] [[|x]] [[a|b|c]] [[a\n- needs [[ spaced name | why ]] and more <!-- f-1234 file:/files/a%20b.pdf ab_-CD12 -->\n",
+      "page": true,
+      "id": null,
+      "title": "Old notes",
+      "kind": "topic",
+      "about": "",
+      "facts": [
+        {"id":null,"date":null,"text":"no words but a link","links":[{"to":"a","why":"","needs":false}],"source":null,"run":null,"other":false},
+        {"id":null,"date":null,"text":"","links":[{"to":"a","why":"b","needs":false},{"to":"@nora/p-12345678","why":"her shifts","needs":true}],"source":null,"run":null,"other":false},
+        {"id":null,"date":null,"text":"[[]] [[|x]] b|c [[a","links":[{"to":"a","why":"b|c","needs":false}],"source":null,"run":null,"other":false},
+        {"id":"f-1234","date":null,"text":"needs why and more","links":[{"to":"spaced name","why":"why","needs":true}],"source":"file:/files/a%20b.pdf","run":"ab_-CD12","other":false}
+      ],
+      "corrected": "---\nkind: topic\n---\n- no words but a link [[a]]\n- [[a|b]] [[a|c]], needs [[@nora/p-12345678|her shifts]];\n- [[]] [[|x]] [[a|b|c]] [[a\n- Other words needs [[spaced name|why]] <!-- f-1234 corrected -->\n"
+    },
+    {
+      "file": "- 2026-13-45: no day <!-- f-abcd1234 nonsense x -->\n- 2026-02-30 text\n- 2026-02-28 text\n- 2026-02-28\n",
+      "page": true,
+      "id": null,
+      "title": "Old notes",
+      "kind": "topic",
+      "about": "",
+      "facts": [
+        {"id":"f-abcd1234","date":null,"text":"2026-13-45: no day","links":[],"source":null,"run":null,"other":false},
+        {"id":null,"date":null,"text":"2026-02-30 text","links":[],"source":null,"run":null,"other":false},
+        {"id":null,"date":"2026-02-28","text":"text","links":[],"source":null,"run":null,"other":false},
+        {"id":null,"date":"2026-02-28","text":"","links":[],"source":null,"run":null,"other":false}
+      ],
+      "corrected": "---\nkind: topic\n---\n- Other words <!-- f-abcd1234 corrected -->\n- 2026-02-30 text\n- 2026-02-28 text\n- 2026-02-28\n"
+    },
+    {
+      "file": "- long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long <!-- f-abcd1234 service:notes - -->\n- turns \u202e text\u0007 around\n",
+      "page": true,
+      "id": null,
+      "title": "Old notes",
+      "kind": "topic",
+      "about": "",
+      "facts": [
+        {"id":"f-abcd1234","date":null,"text":"long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long","links":[],"source":"service:notes","run":null,"other":false},
+        {"id":null,"date":null,"text":"turns \u202e text\u0007 around","links":[],"source":null,"run":null,"other":false}
+      ],
+      "corrected": "---\nkind: topic\n---\n- Other words <!-- f-abcd1234 corrected -->\n- turns \u202e text\u0007 around\n"
+    },
+    {
+      "file": "- 2026-12-20: Late on Friday. needs [[tile:kita|when she can come]] [[tile:@nora/kita]] <!-- f-abcd1234 tile:shifts#w51~0f3a9c1e Ab3dEf90 -->\n- Early. <!-- f-abcd1235 tile:@nora/shifts#w52 -->\n",
+      "page": true,
+      "id": null,
+      "title": "Old notes",
+      "kind": "topic",
+      "about": "",
+      "facts": [
+        {"id":"f-abcd1234","date":"2026-12-20","text":"Late on Friday.","links":[{"to":"tile:kita","why":"when she can come","needs":true},{"to":"tile:@nora/kita","why":"","needs":false}],"source":"tile:shifts#w51~0f3a9c1e","run":"Ab3dEf90","other":false},
+        {"id":"f-abcd1235","date":null,"text":"Early.","links":[],"source":"tile:@nora/shifts#w52","run":null,"other":false}
+      ],
+      "corrected": "---\nkind: topic\n---\n- 2026-12-20: Other words needs [[tile:kita|when she can come]] [[tile:@nora/kita]] <!-- f-abcd1234 corrected -->\n- Other words <!-- f-abcd1235 corrected -->\n"
+    },
+    {
+      "file": "- 2026-12-20: Closed on the 24th. [[a]] <!-- f-abcd1234 mail Ab3dEf90 ok:aa32ecc0 -->\n- Closed on the 25th. <!-- f-abcd1235 mail - ok:aa32ecc0 -->\n- x <!-- f-abcd1236 ok:12 -->\n",
+      "page": true,
+      "id": null,
+      "title": "Old notes",
+      "kind": "topic",
+      "about": "",
+      "facts": [
+        {"id":"f-abcd1234","date":"2026-12-20","text":"Closed on the 24th.","links":[{"to":"a","why":"","needs":false}],"source":"mail","run":"Ab3dEf90","other":true,"confirmed":true},
+        {"id":"f-abcd1235","date":null,"text":"Closed on the 25th.","links":[],"source":"mail","run":null,"other":true},
+        {"id":"f-abcd1236","date":null,"text":"x","links":[],"source":null,"run":null,"other":false}
+      ],
+      "corrected": "---\nkind: topic\n---\n- 2026-12-20: Other words [[a]] <!-- f-abcd1234 corrected -->\n- Other words <!-- f-abcd1235 corrected -->\n- Other words <!-- f-abcd1236 corrected -->\n"
+    },
+    {
+      "file": "- many [[p0|w0]] [[p1|w1]] [[p2|w2]] [[p3|w3]] [[p4|w4]] [[p5|w5]] [[p6|w6]] [[p7|w7]] [[p8|w8]] [[p9|w9]] [[p10|w10]] [[p11|w11]] [[p12|w12]] [[p13|w13]] [[p14|w14]] [[p15|w15]] [[p16|w16]] [[p17|w17]] [[p18|w18]] [[p19|w19]]\n",
+      "page": false,
+      "id": null,
+      "title": "Old notes",
+      "kind": "topic",
+      "about": "",
+      "facts": [
+        {"id":null,"date":null,"text":"many","links":[{"to":"p0","why":"w0","needs":false},{"to":"p1","why":"w1","needs":false},{"to":"p2","why":"w2","needs":false},{"to":"p3","why":"w3","needs":false},{"to":"p4","why":"w4","needs":false},{"to":"p5","why":"w5","needs":false},{"to":"p6","why":"w6","needs":false},{"to":"p7","why":"w7","needs":false},{"to":"p8","why":"w8","needs":false},{"to":"p9","why":"w9","needs":false},{"to":"p10","why":"w10","needs":false},{"to":"p11","why":"w11","needs":false}],"source":null,"run":null,"other":false}
+      ],
+      "corrected": "- many [[p0|w0]] [[p1|w1]] [[p2|w2]] [[p3|w3]] [[p4|w4]] [[p5|w5]] [[p6|w6]] [[p7|w7]] [[p8|w8]] [[p9|w9]] [[p10|w10]] [[p11|w11]] [[p12|w12]] [[p13|w13]] [[p14|w14]] [[p15|w15]] [[p16|w16]] [[p17|w17]] [[p18|w18]] [[p19|w19]]\n"
+    }
+  ]
+}
