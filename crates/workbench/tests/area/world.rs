@@ -141,6 +141,16 @@ impl World {
         self.asks(As::Workspace(account), "PUT", &format!("/api/workspace/snapshot/{view}"), json!({ "files": files })).await.ok();
     }
 
+    /// The disk damages every copy of a file of Anna's board.
+    pub fn loses(&self, file: &str) {
+        for view in ["draft", "published"] {
+            let file = self.data.path().join("users/anna/snapshots").join(view).join(file);
+            std::fs::remove_file(&file).unwrap();
+            std::fs::write(file, "damaged").unwrap();
+        }
+        _ = std::fs::remove_dir_all(self.data.path().join("snapshots"));
+    }
+
     /// The account's workspace has so much on the hub already, of the one megabyte that it may have here.
     pub fn has_used(&self, account: &str, bytes: u64) {
         std::fs::File::create(self.data.path().join("users").join(account).join("history.json")).unwrap().set_len(bytes).unwrap();
@@ -157,7 +167,7 @@ impl World {
         self.asks(who, "GET", path, Value::Null).await
     }
 
-    async fn sends(&self, who: As<'_>, method: &str, path: &str, body: Vec<u8>) -> axum::response::Response {
+    pub async fn sends(&self, who: As<'_>, method: &str, path: &str, body: Vec<u8>) -> axum::response::Response {
         let request = Request::builder().method(method).uri(path);
         let request = match who {
             As::Person(name) => request.header(header::COOKIE, format!("__Host-board_session={name}")).header(header::ORIGIN, PAGE),

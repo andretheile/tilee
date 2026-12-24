@@ -143,7 +143,7 @@ impl Account<'_> {
     pub fn answer_tiles(&self, question: Question, contents: Option<String>) -> Result<Answer> {
         let contents = contents.unwrap_or_default();
         match question {
-            Question::Usage => said(self.file.used()?),
+            Question::Usage => said(self.size_of_contents()?),
             Question::Get { tile } => holding(self.contents(&tile)?.map(|contents| (contents.clone(), Some(contents.json)))),
             Question::TilesWithData => said(self.tiles_with_data()?),
             Question::Write(new) => self.answer_write(&new, &contents),

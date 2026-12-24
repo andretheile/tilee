@@ -39,6 +39,7 @@ mod texts;
 mod upload;
 mod watched;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
@@ -47,6 +48,7 @@ use tilee_kit::limits::Rate;
 use tilee_kit::settings::{Env, HubKind, Wrong};
 use tilee_kit::{Answer, Caller, Deleted, Everyone, Kit, Own, Refusal, Routes, aside};
 use tilee_rules::names::TileName;
+use tilee_rules::snapshot::Path;
 use tilee_workspaces::{MovedToHub, Workspaces};
 
 pub use addresses::Address;
@@ -63,6 +65,8 @@ pub use shown::{Fields, Part, Shown, To};
 pub use space::{Notice, Space};
 pub use stored::{Reshared, Stored};
 pub use tilee_views::View;
+
+use texts::Texts;
 
 /// What is not a person at the board writes at most this often into the tiles of an account.
 const WRITES_A_MINUTE: usize = 120;
@@ -96,6 +100,15 @@ struct Inner {
     writes: Rate<Arc<str>>,
     parts: RwLock<Vec<Arc<dyn Part>>>,
     judges: RwLock<Vec<contents::Judge>>,
+}
+
+/// The files of a board, for whoever takes them along: those of the board itself, and of each tile its page and its
+/// description. A workspace has more of a tile.
+#[derive(Debug, Default)]
+pub struct BoardFiles {
+    pub files: BTreeMap<Path, Arc<str>>,
+    /// Those that are damaged, and of which there is no other copy.
+    pub damaged: BTreeSet<String>,
 }
 
 /// Something of each of the two views of a board.
@@ -195,6 +208,13 @@ impl Boards {
     #[must_use]
     pub fn here(&self, account: &str, view: View) -> Option<Arc<Board>> {
         self.0.shelf.here(account, view)
+    }
+
+    /// The files that the hub has of an account's board, as it is published; those of the draft while nothing is. One that is
+    /// damaged on the disk is taken from wherever the hub has it too.
+    pub async fn files(&self, account: &Arc<str>) -> Answer<BoardFiles> {
+        let Both { draft, published } = self.0.shelf.turn(account).await?.texts(&self.0.history).await?;
+        Ok(published.filter(|texts| !texts.files().is_empty()).or(draft).map(Texts::into_files).unwrap_or_default())
     }
 
     /// The tile of this name that is an account's own, in either view of its board; refused when there is none.

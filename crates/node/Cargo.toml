@@ -27,7 +27,7 @@ tilee-servers.workspace = true
 tilee-sites = { path = "../sites" }
 tilee-storage.workspace = true
 tilee-views = { path = "../views" }
-tilee-zip = { path = "../zip" }
+tilee-zip.workspace = true
 
 [build-dependencies]
 napi-build = "2"

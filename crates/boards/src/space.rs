@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use futures_util::future::BoxFuture;
 use tilee_disk::{account_folder, folder_size, regular_file};
@@ -55,7 +56,7 @@ impl Space {
 
     /// Takes in what a workspace sends, at most `most` bytes, and has `read` make something of it beside the threads that
     /// answer. 503 `busy` before any of it is read while there is no room: two of an account at once, and so much of all.
-    pub async fn take_in<T: Send + 'static>(&self, account: &Arc<str>, sent: Sent, most: usize, read: impl FnOnce(&[u8]) -> Answer<T> + Send + 'static) -> Answer<T> {
+    pub async fn take_in<T: Send + 'static>(&self, account: &Arc<str>, sent: Sent, most: usize, read: impl FnOnce(Bytes) -> Answer<T> + Send + 'static) -> Answer<T> {
         let busy = || {
             Refusal::new(StatusCode::SERVICE_UNAVAILABLE, "busy", "the hub takes in as many uploads as it can at once; send it again in a moment")
                 .retry_after(Wait(Duration::from_secs(10)))
@@ -65,7 +66,7 @@ impl Space {
         let coming = Arc::clone(&self.coming).try_acquire_many_owned(coming).map_err(|_| busy())?;
         let bytes = sent.bytes(most).await?;
         aside(move || {
-            let read = read(&bytes);
+            let read = read(bytes);
             drop((open, coming));
             read
         })

@@ -26,6 +26,7 @@ tilee-sites.workspace = true
 tilee-storage.workspace = true
 tilee-web.workspace = true
 tilee-workspaces.workspace = true
+tilee-zip.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "rt", "sync", "time"] }
 url.workspace = true
 

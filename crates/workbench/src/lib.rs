@@ -1,12 +1,14 @@
 //! What a workspace does at its person's wish.
 //!
-//! So far: refreshing tiles, the addresses at which others send them contents, the secrets that their scripts get, connecting a service, connectors, which run some of these
-//! scripts at the person's home, a person's own scripts, what tiles ask the workspace's database and which of its tables the
-//! assistant may write, the originals that tiles keep, jobs, the mailbox that the assistant reads, how a person wishes their
-//! assistants to be, and projects of others.
+//! So far: refreshing tiles, the addresses at which others send them contents, and the sources that publish tiles and sites;
+//! the secrets that scripts get, connecting a service, connectors, which run some of these scripts at the person's home, and
+//! a person's own scripts; what tiles ask the workspace's database and which of its tables the assistant may write; the
+//! originals that tiles keep, jobs, the mailbox that the assistant reads, how a person wishes their assistants to be,
+//! projects of others, and an archive of all tiles.
 
 mod connectors;
 mod connects;
+mod export;
 mod guided;
 mod jobs;
 mod kept;
@@ -47,6 +49,7 @@ pub use stands::{Refreshed, Stand};
 
 use connectors::Connectors;
 use connects::Connects;
+use export::Exports;
 use jobs::Jobs;
 use kept::Kept;
 use mailbox::Mailboxes;
@@ -72,6 +75,7 @@ pub struct Workbench {
     projects: Arc<Projects>,
     publishing: Arc<Publishing>,
     pushes: Arc<Pushes>,
+    exports: Arc<Exports>,
     tables: Arc<Tables>,
     kept: Arc<Kept>,
     notes: Arc<Notes>,
@@ -99,9 +103,28 @@ impl Workbench {
         let tables = Tables::new(kit, workspaces, &secrets);
         let publishing = Publishing::new(kit, env, workspaces, boards)?;
         let pushes = Pushes::new(kit, boards);
+        let exports = Exports::new(kit, workspaces, boards);
         let kept = Kept::new(kit, workspaces, &secrets);
         let notes = Notes::new(kit, workspaces, boards);
-        Ok(Self { kit: Arc::clone(kit), secrets, connectors, refreshes, queries, jobs, connects, scripts, mailboxes, projects, publishing, pushes, tables, kept, notes, is_local })
+        Ok(Self {
+            kit: Arc::clone(kit),
+            secrets,
+            connectors,
+            refreshes,
+            queries,
+            jobs,
+            connects,
+            scripts,
+            mailboxes,
+            projects,
+            publishing,
+            pushes,
+            exports,
+            tables,
+            kept,
+            notes,
+            is_local,
+        })
     }
 
     /// Whether the account's workspace keeps things from its agents, because each script and agent there runs as a user of
@@ -141,6 +164,7 @@ impl Workbench {
             projects::routes(&self.projects),
             publish::routes(&self.publishing),
             push::routes(&self.pushes),
+            export::routes(&self.exports),
             tables::routes(&self.tables),
             kept::routes(&self.kept),
             notes::routes(&self.notes),

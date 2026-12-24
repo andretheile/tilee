@@ -2533,6 +2533,7 @@ dependencies = [
  "tilee-views",
  "tilee-web",
  "tilee-workspaces",
+ "tilee-zip",
  "tokio",
  "tower-service",
  "url",

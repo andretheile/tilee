@@ -33,6 +33,8 @@ workbench/connector-tiles.test.ts
 workbench/connectors.test.ts
 workbench/connects.test.ts
 workbench/database.test.ts
+workbench/export-limits.test.ts
+workbench/export.test.ts
 workbench/jobs.test.ts
 workbench/kept.test.ts
 workbench/mailbox.test.ts
