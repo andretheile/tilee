@@ -6,11 +6,11 @@ use std::collections::BTreeSet;
 
 use aho_corasick::{AhoCorasick, AhoCorasickKind};
 use serde_json::Value;
+use tilee_rules::taken::File;
 use tilee_rules::{private_text, say, text};
 
-use super::reading::{Reading, folded};
-use super::{MOST, Problem, Reason};
-use crate::File;
+use crate::problem::{MOST, Problem, Reason};
+use crate::reading::{Reading, folded};
 
 /// A text of the owner's data counts from this length on. A shorter one stands in any page.
 const DATA_LEAST: usize = 12;

@@ -25,8 +25,12 @@ pub const FILE_MAX_BYTES: usize = 256 * 1024;
 /// All files of a take together.
 pub const MAX_BYTES: usize = 512 * 1024;
 
-const PAGE: &str = "index.html";
-pub(crate) const MANIFEST: &str = "widget.json";
+pub const PAGE: &str = "index.html";
+pub const MANIFEST: &str = "widget.json";
+/// What an entry of the library has besides: contents that somebody made up, for its preview, and instructions for the
+/// assistant.
+pub const EXAMPLE: &str = "example.json";
+pub const PLAYBOOK: &str = "playbook.md";
 
 /// A file of a tile: its name in the tile's folder, and its text.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +61,13 @@ impl Script {
         }
     }
 
+    /// The script of this kind that a command of `widget.json` runs (`./refresh.mjs --all`).
+    pub fn in_command(self, command: &str) -> Option<&str> {
+        let first = trim(command).split(is_space).next()?;
+        let file = first.strip_prefix("./").unwrap_or(first);
+        (Self::named(file) == Some(self)).then_some(file)
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::Refresh => "refresh",
@@ -71,10 +82,9 @@ pub fn is_file(name: &str) -> bool {
     matches!(name, PAGE | MANIFEST) || Script::named(name).is_some()
 }
 
-/// Whether an entry of the library, or a copy prepared for it, may have a file of this name: those of a take, an
-/// example of the contents, and instructions for the assistant.
+/// Whether an entry of the library, or a copy prepared for it, may have a file of this name.
 pub fn is_entry_file(name: &str) -> bool {
-    is_file(name) || matches!(name, "example.json" | "playbook.md")
+    is_file(name) || matches!(name, EXAMPLE | PLAYBOOK)
 }
 
 /// The files of a tile that a take writes, by their names.
@@ -260,11 +270,9 @@ fn object(text: &str) -> Result<Map<String, Value>, &'static str> {
     }
 }
 
-/// The script that a part of a manifest names in its `command` (`./refresh.mjs --all`), when it is of this kind.
+/// The script that a part of a manifest names in its `command`, when it is of this kind.
 fn script_of(part: &Value, kind: Script) -> Option<String> {
-    let first = trim(part.get("command")?.as_str()?).split(is_space).next()?;
-    let file = first.strip_prefix("./").unwrap_or(first);
-    (Script::named(file) == Some(kind)).then(|| file.to_owned())
+    kind.in_command(part.get("command")?.as_str()?).map(str::to_owned)
 }
 
 /// The manifest without the record of where the tile came from, written as a take writes it.
