@@ -118,10 +118,11 @@ export function checkStrings(strings, file = 'strings.json') {
 /** Where scripts and styles are, as [start, end) offsets of their content. */
 function rawRanges(html) {
   const ranges = [];
-  const open = /<(script|style)\b[^>]*>/gi;
+  const open = /<(script|style)\b/gi;
   let match;
   while ((match = open.exec(html))) {
-    const start = match.index + match[0].length;
+    const start = html.indexOf('>', open.lastIndex) + 1;
+    if (start === 0) break;
     const close = new RegExp(`</${match[1]}`, 'i');
     const rest = html.slice(start).search(close);
     const end = rest === -1 ? html.length : start + rest;
@@ -131,7 +132,33 @@ function rawRanges(html) {
   return ranges;
 }
 
-const lineOf = (text, offset) => text.slice(0, offset).split('\n').length;
+/** How many of `sorted`, which ascend, are before `offset`. */
+function countBefore(sorted, offset) {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (sorted[middle] < offset) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/** The line each offset of a text is on, for many offsets of one text. */
+function linesOf(text) {
+  const ends = [];
+  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) ends.push(i);
+  return (offset) => countBefore(ends, offset) + 1;
+}
+
+/** The one of `ranges`, in their order and apart, that an offset is in; undefined for none. */
+function rangeAt(ranges) {
+  const starts = ranges.map((range) => range.start);
+  return (offset) => {
+    const range = ranges[countBefore(starts, offset + 1) - 1];
+    return range && offset < range.end ? range : undefined;
+  };
+}
 
 /**
  * The places of a page: every {{t.<key>}} with its key, and the one /*STRINGS*\/{}. Throws on a
@@ -141,18 +168,18 @@ const lineOf = (text, offset) => text.slice(0, offset).split('\n').length;
  * leaves the place out.
  */
 export function placesOf(html, file = 'index.html', faults = null) {
-  const ranges = rawRanges(html);
-  const inRaw = (offset) => ranges.find((r) => offset >= r.start && offset < r.end);
-  const where = (offset) => `${file}:${lineOf(html, offset)}`;
+  const inRaw = rangeAt(rawRanges(html));
+  const lineOf = linesOf(html);
   // With `faults`, a place that cannot be filled is told there and left as it is, instead of thrown.
   const fault = (code, offset, message) => {
-    if (!faults) fail(code, `${where(offset)}: ${message}`, file);
-    faults.push({ code, offset, line: lineOf(html, offset), message });
+    if (!faults) fail(code, `${file}:${lineOf(offset)}: ${message}`, file);
+    faults.push({ code, offset, line: lineOf(offset), message });
   };
   const keys = [];
   const marks = [];
+  let end = 0;
   for (let i = html.indexOf(OPEN); i !== -1; i = html.indexOf(OPEN, i + 1)) {
-    const end = html.indexOf('}}', i);
+    if (end !== -1 && end <= i) end = html.indexOf('}}', i);
     const nextOpen = html.indexOf('{{', i + 2);
     if (end === -1 || (nextOpen !== -1 && nextOpen < end)) {
       fault('unreplaced', i, `"${html.slice(i, i + 30)}…" is not closed with }}`);
@@ -199,7 +226,7 @@ export function renderPage(html, strings, lang, { file = 'index.html', stringsFi
   checkStrings(strings, stringsFile);
   const { keys, mark } = placesOf(html, file);
   for (const { key, offset } of keys) {
-    if (!(key in strings[lang])) fail('unknown_key', `${file}:${lineOf(html, offset)}: {{t.${key}}} has no string in ${stringsFile}`, file);
+    if (!(key in strings[lang])) fail('unknown_key', `${file}:${linesOf(html)(offset)}: {{t.${key}}} has no string in ${stringsFile}`, file);
   }
   const places = [...keys.map((k) => ({ ...k, text: escapeHtml(strings[lang][k.key]) }))];
   if (mark) places.push({ ...mark, text: scriptJson(strings[lang]) });
@@ -216,7 +243,29 @@ export function renderPage(html, strings, lang, { file = 'index.html', stringsFi
 // ---------------------------------------------------------------- a page that holds both languages
 
 /** A page's strings block: `<script type="application/json" data-board-strings>{"en":{…},"de":{…}}</script>`. */
-const STRINGS_BLOCK = /<script\b[^>]*\sdata-board-strings(?:[\s=/][^>]*)?>([\s\S]*?)<\/script\s*>/gi;
+const STRINGS_TAG = /^<script\b[^>]*\sdata-board-strings(?:[\s=/][^>]*)?>$/i;
+
+/** Every strings block of a page, as { start, end, text }: the text is what is inside. */
+function stringsBlocks(html) {
+  const blocks = [];
+  const open = /<script\b/gi;
+  const close = /<\/script\s*>/gi;
+  for (let tag = open.exec(html); tag; tag = open.exec(html)) {
+    const inside = html.indexOf('>', open.lastIndex) + 1;
+    if (inside === 0) break;
+    open.lastIndex = inside;
+    if (!STRINGS_TAG.test(html.slice(tag.index, inside))) continue;
+    close.lastIndex = inside;
+    const closing = close.exec(html);
+    if (!closing) break;
+    blocks.push({ start: tag.index, end: close.lastIndex, text: html.slice(inside, closing.index) });
+    open.lastIndex = close.lastIndex;
+  }
+  return blocks;
+}
+
+/** How many characters the strings put into a page may have together. */
+const FILLED_MAX = 4_000_000;
 
 /**
  * A page that holds both languages, for one of them, as the hub serves it: its strings block goes, and
@@ -227,10 +276,11 @@ const STRINGS_BLOCK = /<script\b[^>]*\sdata-board-strings(?:[\s=/][^>]*)?>([\s\S
  */
 export function renderTolerant(html, lang) {
   checkLanguage(lang);
-  const blocks = [...html.matchAll(STRINGS_BLOCK)].map((m) => ({ start: m.index, end: m.index + m[0].length, text: m[1] }));
+  const blocks = stringsBlocks(html);
   if (blocks.length === 0) return { html, problems: [] };
   const problems = [];
-  const tell = (code, offset, message) => problems.push({ code, line: lineOf(html, offset), message: `line ${lineOf(html, offset)}: ${message}` });
+  const lineOf = linesOf(html);
+  const tell = (code, offset, message) => problems.push({ code, line: lineOf(offset), message: `line ${lineOf(offset)}: ${message}` });
   if (blocks.length > 1) tell('strings_twice', blocks[1].start, 'a page holds one strings block (data-board-strings); only the first is read');
   let strings = null;
   try {
@@ -250,15 +300,26 @@ export function renderTolerant(html, lang) {
     const own = isObject(parsed) && isObject(parsed[lang]) ? parsed[lang] : {};
     strings = { [lang]: Object.fromEntries(Object.entries(own).filter(([key, value]) => KEY.test(key) && typeof value === 'string' && !value.includes(OPEN) && !value.includes(MARK))) };
   }
-  const inBlock = (offset) => blocks.some((b) => offset >= b.start && offset < b.end);
+  const inBlock = rangeAt(blocks);
   const faults = [];
   const { keys, mark } = placesOf(html, 'index.html', faults);
   for (const { code, offset, message } of faults) if (!inBlock(offset)) tell(code, offset, message);
   const edits = blocks.map((b) => ({ offset: b.start, length: b.end - b.start, text: '' }));
+  const words = new Map(Object.entries(strings[lang]).map(([key, value]) => [key, escapeHtml(value)]));
+  let room = FILLED_MAX;
   for (const { key, offset, length } of keys) {
     if (inBlock(offset)) continue;
-    if (Object.prototype.hasOwnProperty.call(strings[lang], key)) edits.push({ offset, length, text: escapeHtml(strings[lang][key]) });
-    else tell('unknown_key', offset, `{{t.${key}}} has no string in ${lang} in the strings block; it is shown as it is`);
+    const text = words.get(key);
+    if (text === undefined) {
+      tell('unknown_key', offset, `{{t.${key}}} has no string in ${lang} in the strings block; it is shown as it is`);
+      continue;
+    }
+    room -= text.length;
+    if (room < 0) {
+      tell('too_large', offset, `the strings of a page may be ${FILLED_MAX} characters long together, each counted at every place it stands; from here on they are not put in`);
+      break;
+    }
+    edits.push({ offset, length, text });
   }
   if (mark && !inBlock(mark.offset)) edits.push({ ...mark, text: scriptJson(strings[lang]) });
   edits.sort((x, y) => x.offset - y.offset);
