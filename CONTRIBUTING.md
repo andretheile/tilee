@@ -65,7 +65,7 @@ Dependabot (`.github/dependabot.yml`) opens pull requests to `dev`, not to `main
 
 ### A release
 
-Raise the version in `package.json` and in the README's status box, bring `dev` into `main`, and make a release on GitHub with the tag `v<version>` on that commit of `main`. `.github/workflows/release.yml` then builds, signs and publishes the images and puts the checksums on the release's page; its last job fetches them as a server does. A version that was published keeps its images: a mistake is corrected with a new version. The workflow can also be started by hand on a branch, to try a change to it: it then publishes only under the commit's name, which no server takes for a release.
+Raise the version in `package.json` and in the README's status box, bring `dev` into `main`, and make a release on GitHub with the tag `v<version>` on that commit of `main`. `.github/workflows/release.yml` then builds the images, runs the journeys with exactly these, and only then signs and publishes them and puts the checksums on the release's page; its last job fetches them as a server does, and brings a running Tilee over to them. A version that was published keeps its images: a mistake is corrected with a new version. The workflow can also be started by hand on a branch, to try a change to it: it then publishes only under the commit's name, which no server takes for a release.
 
 ## Proposing a change
 
