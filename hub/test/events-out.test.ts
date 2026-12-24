@@ -275,6 +275,8 @@ describe('what is told', () => {
     await mira.api('POST', `/api/other-servers/received/${of('tilee')}/${offer.share}/accept`, { as: 'mira' });
     const given = async () => (await tilee.api('GET', '/api/other-servers', { as: 'andi' })).body.given[0];
     await waitFor(async () => (await given()).state === 'accepted' || undefined);
+    // Mira's server fetches it meanwhile, and would be refused once it is taken back.
+    await waitFor(() => servers.requests.some((request) => request.body.includes('"read"') && request.status === 200) || undefined);
     await tilee.api('DELETE', `/api/other-servers/given/${offer.share}`, { as: 'andi' });
     await waitFor(async () => (await received()).state === 'ended' || undefined);
     expect(await there()).toEqual([
