@@ -373,6 +373,13 @@ async fn an_assistants_words_reach_the_chat() {
     let said: Vec<_> = world.telegram.said_to(ANNA)[1..].iter().map(|said| said.text.clone()).collect();
     assert_eq!(said, ["Two", "One"]);
 
+    // What it does not take as it looks goes as plain text.
+    hub.log();
+    world.telegram.fail("sendMessage", Trouble::Refuse { status: 400, words: "Bad Request: can't parse entities", retry_after: None });
+    tell("bo", Message::new("It is **ready**")).await.unwrap();
+    assert_eq!(world.telegram.said_to(BO).pop().unwrap().text, "It is ready");
+    assert_eq!(hub.log(), ["telegram.entities-refused account=@bo reason=\"refused 400 Bad Request: can't parse entities\""]);
+
     // It refuses one, and one it may have taken.
     world.telegram.fail("sendMessage", Trouble::Refuse { status: 403, words: "Forbidden: bot was blocked by the user", retry_after: None });
     hub.has("anna", chat_of("todo", "To do")).await;
