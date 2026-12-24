@@ -12,7 +12,7 @@ use tilee_kit::{Answer, Everyone, Kit};
 use tilee_rules::names::TileName;
 use tilee_rules::taken::Tile;
 
-use super::entry::{Entry, Facts, Of, shown_project};
+use super::entry::{Entry, Facts, Of, project_for_tile, shown_project};
 use super::offers::{AboutStarter, Listed, Offers};
 use crate::followed::{Followed, Kept, Kind, Shown};
 use crate::ids::{GalleryId, Id};
@@ -200,7 +200,7 @@ impl Unread {
                 let project = idea.project.as_deref().and_then(|name| project_id(&shown.gallery, name));
                 What::Idea(Arc::new(Facts::of_idea(idea)), project)
             }),
-            Self::Project(Id::Project(_, name), shown) => kept.project(shown)?.map(|project| What::Project(Arc::new(shown_project(name, &project)))),
+            Self::Project(Id::Project(_, name), shown) => kept.project(shown)?.map(|project| What::Project(Arc::new(shown_project(&project_for_tile(name, &project))))),
             Self::Offer(..) | Self::Project(..) => None,
         };
         Ok(what.map(|what| (self.id().clone(), Read { state: self.state(), what })))

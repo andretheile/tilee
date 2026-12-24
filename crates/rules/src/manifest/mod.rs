@@ -157,6 +157,13 @@ pub struct TakenFrom {
     pub hash: Option<String>,
 }
 
+impl TakenFrom {
+    /// A tile of this version of an entry, which is `by` somebody.
+    pub fn new(entry: impl Into<String>, version: u32, by: impl Into<String>) -> Self {
+        Self { entry: entry.into(), version, by: by.into(), project: None, lang: None, hash: None }
+    }
+}
+
 impl Manifest {
     /// The `widget.json` of a tile, or nothing when the tile cannot be shown; what is wrong is said under `file`.
     pub fn read(text: &str, file: &str, problems: &mut Problems) -> Option<Self> {

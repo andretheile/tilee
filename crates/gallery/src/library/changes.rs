@@ -30,6 +30,11 @@ struct FromTo {
 }
 
 impl Changes {
+    /// Whether this script comes, or becomes another one.
+    pub fn brings(&self, path: &str) -> bool {
+        self.scripts.iter().any(|script| script.path == path && script.change != "removed")
+    }
+
     pub fn between(now: &Facts, next: &Facts) -> Self {
         let mut scripts: Vec<_> = now.scripts.keys().chain(next.scripts.keys()).collect();
         scripts.sort();

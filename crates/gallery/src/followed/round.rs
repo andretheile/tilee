@@ -20,7 +20,7 @@ use tokio::task::spawn_blocking;
 use tokio::time::Instant;
 
 use super::Followed;
-use super::kept::{Before, Kept, Kind, Place, Refused, Sound, Source, Went};
+use super::kept::{Before, Kept, Kind, Place, Refused, Shown, Sound, Source, Went};
 
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 /// When the first round comes after the start of the hub.
@@ -257,12 +257,7 @@ impl Rounds {
                     Err(why) => return Ok(Became::Later(why)),
                 }
             }
-            let (listed, licence) = (listed.clone(), place.gallery.is_product().then_some(LICENCE));
-            let judge = move || match kind {
-                Kind::Idea => Idea::judge(&listed, files, licence).map(|idea| Sound::Idea(idea.into())),
-                Kind::Project => Project::judge(&listed, files).map(|project| Sound::Project(project.into())),
-            };
-            spawn_blocking(judge).await.map_err(std::io::Error::from)?
+            judged(kind, place, listed.clone(), files).await?
         };
         let at = Arc::clone(place);
         let keep = self.kit.change_all(move |all| {
@@ -291,7 +286,7 @@ impl Rounds {
         Ok(match keep.await? {
             None => Became::Listed,
             Some((name, problems, unlisted)) => {
-                self.say_refused(kind, place, &name, &problems);
+                say_refused(&self.kit, kind, place, &name, &problems);
                 Became::Refused { unlisted }
             }
         })
@@ -299,21 +294,48 @@ impl Rounds {
 
     /// Keeps that the index does not describe something as it should.
     async fn refuse_unlisted(&self, kind: Kind, place: &Arc<Place>, name: String, problems: Vec<Problem>) -> Answer<Became> {
-        self.say_refused(kind, place, &name, &problems);
+        say_refused(&self.kit, kind, place, &name, &problems);
         let at = Arc::clone(place);
         self.kit.change_all(move |all| Kept::of(all).refuse(kind, &at, &Refused { name: &name, version: 0, digest: "", title: &name, problems: &problems })).await?;
         Ok(Became::Refused { unlisted: false })
     }
+}
 
-    fn say_refused(&self, kind: Kind, place: &Place, name: &str, problems: &[Problem]) {
-        let event = match kind {
-            Kind::Idea => "gallery.idea-failed",
-            Kind::Project => "gallery.project-failed",
-        };
-        let reasons: BTreeSet<_> = problems.iter().map(|problem| problem.reason).collect();
-        let reasons = reasons.iter().map(Reason::to_string).collect::<Vec<_>>().join(",");
-        self.kit.log.info(event, &[("gallery", &place.gallery), ("from", &place.source), ("name", &name), ("reasons", &reasons)]);
-    }
+/// Judges something once more, by the files that are kept of it and by the rules of now, because somebody takes it: what is
+/// wrong with it. Nobody is shown it any more then.
+pub async fn judge_again(kit: &Kit, kind: Kind, shown: &Shown) -> Answer<Vec<Problem>> {
+    let (place, of) = (shown.place(), shown.clone());
+    let Some((listed, files)) = kit.look_at_all(move |all| Ok(Kept::of(all).judged(kind, &of)?)).await? else { return Ok(Vec::new()) };
+    let Err(problems) = judged(kind, &place, listed.clone(), files).await? else { return Ok(Vec::new()) };
+    say_refused(kit, kind, &place, &listed.name, &problems);
+    let problems = kit.change_all(move |all| {
+        let title = listed.words.as_ref().map_or("", |words| &words.en.title);
+        Kept::of(all).unlist(kind, &place, &listed.name)?;
+        Kept::of(all).refuse(kind, &place, &Refused { name: &listed.name, version: listed.version, digest: "", title, problems: &problems })?;
+        Ok(problems)
+    });
+    let problems = problems.await?;
+    kit.tell(&IdeasChanged);
+    Ok(problems)
+}
+
+async fn judged(kind: Kind, place: &Place, listed: Listed, files: Files) -> Answer<Result<Sound, Vec<Problem>>> {
+    let licence = place.gallery.is_product().then_some(LICENCE);
+    let judge = move || match kind {
+        Kind::Idea => Idea::judge(&listed, files, licence).map(|idea| Sound::Idea(idea.into())),
+        Kind::Project => Project::judge(&listed, files).map(|project| Sound::Project(project.into())),
+    };
+    Ok(spawn_blocking(judge).await.map_err(std::io::Error::from)?)
+}
+
+fn say_refused(kit: &Kit, kind: Kind, place: &Place, name: &str, problems: &[Problem]) {
+    let event = match kind {
+        Kind::Idea => "gallery.idea-failed",
+        Kind::Project => "gallery.project-failed",
+    };
+    let reasons: BTreeSet<_> = problems.iter().map(|problem| problem.reason).collect();
+    let reasons = reasons.iter().map(Reason::to_string).collect::<Vec<_>>().join(",");
+    kit.log.info(event, &[("gallery", &place.gallery), ("from", &place.source), ("name", &name), ("reasons", &reasons)]);
 }
 
 /// What a gallery says it has. The error is why that is not known.

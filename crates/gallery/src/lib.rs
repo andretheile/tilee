@@ -17,10 +17,12 @@ use rusqlite::types::Type;
 use serde::de::DeserializeOwned;
 use tilee_boards::Boards;
 use tilee_channels::Channels;
+use tilee_chat::Chat;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Account, Answer, Kit, Routes};
 use tilee_net::Net;
 use tilee_rules::projects;
+use tilee_workspaces::Workspaces;
 
 pub use commands::commands;
 pub use forget::forget;
@@ -39,6 +41,16 @@ pub struct Gallery {
     library: Option<Arc<Library>>,
 }
 
+/// What a gallery builds on: the areas that it uses, and the way out to other galleries.
+pub struct On<'a> {
+    pub kit: &'a Arc<Kit>,
+    pub net: &'a Net,
+    pub channels: &'a Channels,
+    pub workspaces: &'a Workspaces,
+    pub boards: &'a Boards,
+    pub chat: &'a Chat,
+}
+
 /// The projects of an account, until the workspaces' area says how they stand.
 struct NoProjects;
 
@@ -46,12 +58,17 @@ impl Projects for NoProjects {
     fn standing(&self, _: &Account<'_>, _: &projects::Name) -> Answer<Standing> {
         Ok(Standing::None)
     }
+
+    fn is_protected(&self, _: &Account<'_>) -> Answer<bool> {
+        Ok(false)
+    }
 }
 
 impl Gallery {
     /// Reads what comes with the product, takes down again whatever a database from before does not know to be down, and
     /// asks the galleries that `GALLERIES` names, from now on.
-    pub fn new(kit: &Arc<Kit>, env: &Env, net: &Net, channels: &Channels, boards: &Boards) -> Result<Self, Wrong> {
+    pub fn new(env: &Env, on: &On<'_>) -> Result<Self, Wrong> {
+        let On { kit, net, .. } = on;
         let (folder, followed) = (folder(env)?, Followed::read_all(env)?);
         let starters = Starters::read(&folder, &kit.settings.name);
         for fault in starters.faults() {
@@ -61,9 +78,9 @@ impl Gallery {
             return Ok(Self { library: None });
         }
         let sources = Sources { starters: Arc::new(starters), followed: followed.into(), product: kit.settings.name.as_str().into() };
-        let library = Library::new(kit, boards, channels, Arc::new(NoProjects), sources.clone());
+        let library = Library::new(on, Arc::new(NoProjects), sources.clone());
         takedowns::begin(kit);
-        followed::begin(kit, net.clone(), &sources.followed, folder.join("shared"));
+        followed::begin(kit, Net::clone(net), &sources.followed, folder.join("shared"));
         Ok(Self { library: Some(library) })
     }
 

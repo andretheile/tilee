@@ -18,6 +18,7 @@ use tilee_rules::names::TileName;
 use tilee_rules::taken::{EXAMPLE, File, PLAYBOOK};
 
 use super::entry::{Facts, Words};
+use crate::ids::Id;
 use crate::{json, unreadable};
 
 type Result<T> = rusqlite::Result<T>;
@@ -26,11 +27,14 @@ type Result<T> = rusqlite::Result<T>;
 const OFFERS: u32 = 50;
 /// It may do so this many times an hour.
 const OFFERS_AN_HOUR: u32 = 10;
+/// It may take something this many times an hour.
+const TAKES_AN_HOUR: u32 = 60;
 /// So many copies are kept for it.
 const PREPARED: u32 = 50;
 const HOUR: Duration = Duration::from_hours(1);
-/// How an offer is counted against the hour, whether it is still there or not.
+/// What is counted against the hour.
 const OFFER: &str = "offer";
+const TAKE: &str = "take";
 
 pub struct Offers<'a> {
     db: &'a Connection,
@@ -170,9 +174,40 @@ impl<'a> Offers<'a> {
             }
             None => {}
         }
-        let since = (self.now - HOUR).to_string();
-        let made = self.count("SELECT COUNT(*) FROM library_log WHERE user_id = ? AND kind = ? AND at > ?", [account, OFFER, &since])?;
-        if made < OFFERS_AN_HOUR { Ok(()) } else { Err(Refusal::new(StatusCode::TOO_MANY_REQUESTS, "too_many_offers", format!("at most {OFFERS_AN_HOUR} offers an hour"))) }
+        if self.in_an_hour(account, OFFER)? < OFFERS_AN_HOUR { Ok(()) } else { Err(too_many("too_many_offers", format!("at most {OFFERS_AN_HOUR} offers an hour"))) }
+    }
+
+    /// Whether the account may take something now; why not otherwise.
+    pub fn may_take(&self, account: &str) -> Answer<()> {
+        if self.in_an_hour(account, TAKE)? < TAKES_AN_HOUR { Ok(()) } else { Err(too_many("too_many_takes", format!("at most {TAKES_AN_HOUR} takes an hour"))) }
+    }
+
+    /// Counts that an account takes something.
+    pub fn takes(&self, account: &str) -> Answer<()> {
+        self.may_take(account)?;
+        Ok(self.log(account, TAKE)?)
+    }
+
+    /// How often an account did something in the last hour. What it withdrew since counts as well.
+    fn in_an_hour(&self, account: &str, kind: &str) -> Result<u32> {
+        self.count("SELECT COUNT(*) FROM library_log WHERE user_id = ? AND kind = ? AND at > ?", [account, kind, &(self.now - HOUR).to_string()])
+    }
+
+    fn log(&self, account: &str, kind: &str) -> Result<()> {
+        self.change("INSERT INTO library_log (user_id, kind, at) VALUES (?, ?, ?)", [account, kind, &self.now.to_string()])?;
+        self.change("DELETE FROM library_log WHERE at < ?", [self.now.days_before(1).to_string()]).map(drop)
+    }
+
+    /// A tile of an offer or a starter came on somebody's board. An offer counts who else takes it.
+    pub fn was_taken(&self, id: &Id, by: &str) -> Result<()> {
+        match id {
+            Id::Offer(id) => self.change("UPDATE library_entries SET taken = taken + 1 WHERE id = ? AND user_id <> ?", [&**id, by]),
+            Id::Starter(name) => {
+                self.change("INSERT INTO library_starters (name, hidden_at, taken) VALUES (?, NULL, 1) ON CONFLICT (name) DO UPDATE SET taken = taken + 1", [&**name])
+            }
+            Id::Idea(..) | Id::Project(..) => Ok(0),
+        }
+        .map(drop)
     }
 
     /// Offers a copy to everybody, as the first or the next version of what the account offers of this tile. `by` is the
@@ -216,8 +251,7 @@ impl<'a> Offers<'a> {
             ],
         )?;
         self.change("DELETE FROM library_vectors WHERE entry_id = ?", [&id])?;
-        self.change("INSERT INTO library_log (user_id, kind, at) VALUES (?, ?, ?)", [account, OFFER, &at])?;
-        self.change("DELETE FROM library_log WHERE at < ?", [self.now.days_before(1).to_string()])?;
+        self.log(account, OFFER)?;
         Ok(id)
     }
 
@@ -317,6 +351,10 @@ impl<'a> Offers<'a> {
     fn change(&self, sql: &str, values: impl Params) -> Result<usize> {
         self.db.prepare_cached(sql)?.execute(values)
     }
+}
+
+fn too_many(code: &str, why: String) -> Refusal {
+    Refusal::new(StatusCode::TOO_MANY_REQUESTS, code, why)
 }
 
 /// The columns of [`FACTS`].

@@ -98,10 +98,15 @@ impl Facts {
     }
 }
 
-/// A gallery's project as pages show it.
-pub fn shown_project(name: &projects::Name, project: &Project) -> Worded<ShownProject> {
-    let shown = |language| project.for_tile(name.clone(), language).shown();
-    Worded { en: shown(Language::En), de: project.about.purpose.de.is_some().then(|| shown(Language::De)) }
+/// A gallery's project as it goes with a tile, in the languages in which it says what it is for.
+pub fn project_for_tile(name: &projects::Name, project: &Project) -> Worded<tilee_check::Project> {
+    let german = project.about.purpose.de.is_some();
+    Worded { en: project.for_tile(name.clone(), Language::En), de: german.then(|| project.for_tile(name.clone(), Language::De)) }
+}
+
+/// The same as pages show it.
+pub fn shown_project(project: &Worded<tilee_check::Project>) -> Worded<ShownProject> {
+    Worded { en: project.en.shown(), de: project.de.as_ref().map(tilee_check::Project::shown) }
 }
 
 impl Entry {

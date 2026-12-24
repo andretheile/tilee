@@ -13,26 +13,36 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tilee_chat::OfferCard;
 use tilee_check::Left;
 use tilee_kit::{Answer, By, Caller, Refusal, Routes, RunKind, Sent, Who};
 use tilee_rules::hash::Sha256;
 use tilee_rules::names::TileName;
 use tilee_rules::taken::{self, FILE_MAX_BYTES, File, MAX_BYTES};
-use tilee_rules::text::{first_units, units};
+use tilee_rules::text::{first_units, is_space, units};
 use tokio::task::spawn_blocking;
 
 use super::Library;
 use super::copies::{Checked, ShownCopy};
 use super::entry::{Reader, Shown};
 use super::offers::Prepared;
+use super::takes::{Agreed, unknown_entry};
+use super::updates::Update;
 use crate::starters::IdeaWords;
 
 /// How long a request may be, in UTF-16 units.
 const REQUEST_MOST: usize = 500;
 const SMALL: usize = 8 * 1024;
+const CARDS: usize = 16 * 1024;
+/// A builder offers so many things at once, each with a sentence of so many UTF-16 units.
+const CARDS_MOST: usize = 3;
+const SENTENCE: usize = 300;
 const COPY: usize = 2 * 1024 * 1024;
 /// So many files are read of a copy, for whoever sends too many to be told which.
 const FILES_MOST: usize = 8;
+
+/// Why nobody but the person themself gets a newer version of a tile.
+const UPDATES: &str = "an update is the person's, on the page";
 
 type On = State<Arc<Library>>;
 
@@ -43,8 +53,11 @@ pub fn routes(library: &Arc<Library>) -> Routes {
         .at("/api/library/check", Who::PERSON, post(check).with_state(on()))
         .at("/api/library/prepared/{tile}", Who::PERSON, get(prepared).with_state(on()))
         .at("/api/library/standing/{tile}", Who::PERSON, get(standing).with_state(on()))
+        .at("/api/library/updates/{tile}", Who::PERSON, get(update).post(renew).with_state(on()))
+        .at("/api/library/{id}/take", Who::PERSON, post(take).with_state(on()))
         .at("/api/library/{id}", Who::PERSON, get(one).delete(withdraw).with_state(on()))
         .at("/api/gallery/ideas", Who::PERSON, get(ideas).with_state(on()))
+        .at("/api/workspace/runs/{run}/offers", Who::PERSON, post(offer_cards).with_state(on()))
         .at("/api/workspace/offers", Who::WORKSPACE, get(copies).with_state(on()))
         .at("/api/workspace/offers/{tile}", Who::WORKSPACE, put(keep).delete(drop_copy).with_state(on()))
 }
@@ -72,10 +85,6 @@ fn only_a_person(caller: &Caller, why: &'static str) -> Answer<()> {
 
 fn named(tile: &str) -> Answer<TileName> {
     tile.try_into().map_err(|_| Refusal::invalid("invalid_widget_name", "widget names are lowercase letters, digits and hyphens, at most 40 characters"))
-}
-
-fn unknown_entry() -> Refusal {
-    Refusal::missing("unknown_entry", "there is no such entry in the library")
 }
 
 #[derive(Serialize)]
@@ -124,9 +133,7 @@ async fn one(State(library): On, caller: Caller, Path(id): Path<String>, Query(a
 async fn show_one(library: &Library, caller: &Caller, id: crate::ids::Id, asked: &Asked) -> Answer<Response> {
     let reader = asked.reader(library, caller).await?;
     let whole = library.whole(id).await?.ok_or_else(unknown_entry)?;
-    let shelf = library.shelf().await?;
-    let mut own = library.own_tiles(&caller.account, &shelf).await?;
-    Ok(Json(library.show_whole(&whole, &reader, &mut own)).into_response())
+    Ok(Json(library.show_whole(&whole, &reader).await?).into_response())
 }
 
 /// One of the product's ideas in words for the assistant.
@@ -200,6 +207,80 @@ async fn withdraw(State(library): On, caller: Caller, Path(id): Path<String>) ->
     only_a_person(&caller, "withdrawing is the owner's, on the page")?;
     library.withdraw(&caller, &id).await?;
     Ok(done())
+}
+
+/// A take, by the version of the entry that the person was shown.
+#[derive(Deserialize)]
+struct Take {
+    version: u32,
+    /// What the tile is to be called.
+    #[serde(rename = "as")]
+    name: Option<TileName>,
+    /// Whether it is to stand on the board, and not only be there.
+    place: Option<bool>,
+    #[serde(flatten)]
+    agreed: Agreed,
+}
+
+async fn take(State(library): On, caller: Caller, Path(id): Path<String>, Query(asked): Query<Asked>, sent: Sent) -> Answer<Response> {
+    only_a_person(&caller, "taking is the person's, on the page")?;
+    let id = id.parse().map_err(|_| unknown_entry())?;
+    let Take { version, name, place, agreed } = sent.json(SMALL).await?;
+    let reader = asked.reader(&library, &caller).await?;
+    library.take(&caller, &reader, id, (version, &agreed), (name, place.unwrap_or(true))).await
+}
+
+async fn update(State(library): On, caller: Caller, Path(tile): Path<String>, Query(asked): Query<Asked>) -> Answer<Json<Update>> {
+    only_a_person(&caller, UPDATES)?;
+    let reader = asked.reader(&library, &caller).await?;
+    Ok(Json(library.update(&reader, &named(&tile)?).await?))
+}
+
+async fn renew(State(library): On, caller: Caller, Path(tile): Path<String>, Query(asked): Query<Asked>, sent: Sent) -> Answer<(StatusCode, Json<Value>)> {
+    only_a_person(&caller, UPDATES)?;
+    let tile = named(&tile)?;
+    let yes = sent.json(SMALL).await?;
+    let reader = asked.reader(&library, &caller).await?;
+    let trigger = library.renew(&caller, &reader, &tile, yes).await?;
+    Ok((StatusCode::ACCEPTED, Json(json!({ "trigger": trigger }))))
+}
+
+/// What a builder offers its person instead of building something.
+#[derive(Deserialize)]
+struct Cards {
+    offers: Vec<OfferCard>,
+}
+
+async fn offer_cards(State(library): On, caller: Caller, Path(run): Path<String>, sent: Sent) -> Answer<Json<Value>> {
+    if !matches!(&caller.by, By::Run(run) if run.kind == RunKind::Builder) {
+        return Err(Refusal::forbidden("token_not_allowed", "offer cards come from a builder run, with its run token"));
+    }
+    let Cards { mut offers } = sent.json(CARDS).await?;
+    if !(1..=CARDS_MOST).contains(&offers.len()) {
+        return Err(Refusal::invalid("invalid_body", format!("offers: offer 1 to {CARDS_MOST} entries")));
+    }
+    let shelf = library.shelf().await?;
+    let mut seen = BTreeSet::new();
+    for OfferCard { entry, sentence } in &mut offers {
+        if !entry.parse().is_ok_and(|id| shelf.get(&id).is_some()) {
+            return Err(Refusal::missing("unknown_entry", format!("there is no entry \"{}\" in the library", first_units(entry, 60))));
+        }
+        if !seen.insert(entry.clone()) {
+            return Err(Refusal::invalid("invalid_body", format!("offers: {entry} is offered twice")));
+        }
+        *sentence = one_line(sentence);
+        if sentence.is_empty() {
+            return Err(Refusal::invalid("invalid_body", "offers: each offer needs one sentence on how well it fits"));
+        }
+    }
+    library.chat.offers(&caller, &run, offers.clone()).await?;
+    Ok(Json(json!({ "ok": true, "offers": offers })))
+}
+
+/// The page shows it as text. All of it stands in one line, and it is cut where it is too long.
+fn one_line(sentence: &str) -> String {
+    let words: Vec<_> = sentence.split(|c: char| c.is_control() || is_space(c)).filter(|word| !word.is_empty()).collect();
+    first_units(&words.join(" "), SENTENCE).to_owned()
 }
 
 fn done() -> Json<Value> {

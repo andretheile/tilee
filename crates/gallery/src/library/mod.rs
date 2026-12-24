@@ -13,6 +13,8 @@ mod previews;
 mod routes;
 mod search;
 mod shelf;
+mod takes;
+mod updates;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -23,7 +25,7 @@ use axum::http::StatusCode;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tilee_boards::{Boards, View};
-use tilee_channels::Channels;
+use tilee_chat::{Chat, Idea};
 use tilee_check::gallery::Worded;
 use tilee_kit::limits::{Rate, Wait};
 use tilee_kit::live::{Event, Topic};
@@ -32,15 +34,18 @@ use tilee_rules::hash::sha256;
 use tilee_rules::names::TileName;
 use tilee_rules::projects;
 use tilee_rules::taken::{EXAMPLE, File, PLAYBOOK, Tile, is_file};
+use tilee_workspaces::Workspaces;
 use tokio::sync::Mutex;
 use tokio::time::Instant;
 
-use crate::followed::{IdeasChanged, Kept, Kind};
+use crate::On;
+use crate::followed::{self, IdeasChanged, Kept, Kind, Stands};
 use crate::ids::Id;
-use entry::{Entry, Facts, Of, Reader, Shown, shown_project};
+use entry::{Entry, Facts, Of, Reader, Shown, project_for_tile, shown_project};
 use judge::Judge;
 use on_board::{OnBoard, SaysNewer};
 use shelf::Shelf;
+use takes::Takes;
 
 pub use offers::Offers;
 pub use previews::{NotShown, Previewed};
@@ -58,7 +63,9 @@ const SHORT: usize = 16;
 
 pub struct Library {
     kit: Arc<Kit>,
+    workspaces: Workspaces,
     boards: Boards,
+    chat: Chat,
     projects: Arc<dyn Projects>,
     sources: Sources,
     /// The list that was made last.
@@ -67,6 +74,7 @@ pub struct Library {
     changes: AtomicU64,
     judge: Judge,
     searches: Rate<Arc<str>>,
+    takes: Takes,
 }
 
 #[derive(Default)]
@@ -79,6 +87,9 @@ struct Latest {
 /// What the workspaces' area knows of the projects of an account.
 pub trait Projects: Send + Sync + 'static {
     fn standing(&self, own: &Account<'_>, name: &projects::Name) -> Answer<Standing>;
+
+    /// Whether what a project runs is kept apart from the account's agents, which a tile from elsewhere needs.
+    fn is_protected(&self, own: &Account<'_>) -> Answer<bool>;
 }
 
 /// How a project of an account stands.
@@ -107,6 +118,10 @@ pub struct Whole {
     pub entry: Entry,
     /// Also what no take writes.
     files: Vec<File>,
+    /// The project of packages that a tile taken from it runs.
+    project: Option<Worded<tilee_check::Project>>,
+    /// What it is made of in a gallery: its project, and the idea.
+    of_gallery: Vec<(Kind, followed::Shown)>,
 }
 
 /// The same as a page gets it: `LibraryEntryFull` in its types.
@@ -124,7 +139,7 @@ pub struct ShownWhole<'a> {
     instructions: Option<Instructions<'a>>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 struct Instructions<'a> {
     text: &'a str,
     sha256: String,
@@ -141,6 +156,13 @@ impl Whole {
         self.files.iter().find(|file| file.path == name).map(|file| &*file.content)
     }
 
+    /// What it would have the assistant of whoever takes it do, if that has one. Only what the product's own gallery has was
+    /// looked at by its maintainers.
+    fn instructions(&self) -> Option<Instructions<'_>> {
+        let is_known = matches!(&self.entry.of, Of::Gallery(gallery, _) if gallery.is_product());
+        self.file(PLAYBOOK).filter(|_| is_known).map(|text| Instructions { text, sha256: sha256(text) })
+    }
+
     /// The files that a take writes.
     fn taken(&self) -> Vec<&File> {
         self.files.iter().filter(|file| is_file(&file.path)).collect()
@@ -148,16 +170,19 @@ impl Whole {
 }
 
 impl Library {
-    pub fn new(kit: &Arc<Kit>, boards: &Boards, channels: &Channels, projects: Arc<dyn Projects>, sources: Sources) -> Arc<Self> {
+    pub fn new(On { kit, channels, workspaces, boards, chat, .. }: &On<'_>, projects: Arc<dyn Projects>, sources: Sources) -> Arc<Self> {
         let library = Arc::new(Self {
             kit: Arc::clone(kit),
-            boards: boards.clone(),
+            workspaces: Workspaces::clone(workspaces),
+            boards: Boards::clone(boards),
+            chat: Chat::clone(chat),
             projects,
             sources,
             latest: Mutex::default(),
             changes: AtomicU64::default(),
             judge: Judge::new(),
             searches: Rate::new(SEARCHES_A_MINUTE, Duration::from_mins(1)).forgetting(),
+            takes: Takes::default(),
         });
         boards.adds(SaysNewer(Arc::downgrade(&library)));
         let on = Arc::downgrade(&library);
@@ -174,7 +199,20 @@ impl Library {
             }
         };
         let (ideas, suspended, deleted) = (changed(|| Change::Ideas), changed(|| Change::People), changed(|| Change::People));
-        kit.on(move |_: &IdeasChanged| ideas());
+        let followed = Arc::clone(&library.sources.followed);
+        chat.asks_ideas(move |everyone, idea| {
+            let Ok(Id::Idea(gallery, name)) = idea.parse() else { return Ok(Idea::Gone) };
+            Ok(match Kept::of(everyone).stands(&followed, &gallery, &name)? {
+                Stands::Listed => Idea::Listed,
+                Stands::Hidden => Idea::Hidden,
+                Stands::Gone => Idea::Gone,
+            })
+        });
+        let chat = Chat::clone(chat);
+        kit.on(move |_: &IdeasChanged| {
+            chat.ideas_changed();
+            ideas();
+        });
         kit.on(move |_: &Suspended| suspended());
         let on = Arc::downgrade(&library);
         kit.on(move |news: &Deleted| {
@@ -212,22 +250,21 @@ impl Library {
     }
 
     /// The same with its files.
-    fn show_whole<'a>(&self, whole: &'a Whole, reader: &Reader, own: &mut OwnTiles) -> ShownWhole<'a> {
-        let Whole { entry, files } = whole;
+    pub async fn show_whole<'a>(&self, whole: &'a Whole, reader: &Reader) -> Answer<ShownWhole<'a>> {
+        let mut own = self.own_tiles(&reader.account, &*self.shelf().await?).await?;
+        let Whole { entry, files, .. } = whole;
         let example = match &entry.id {
             Id::Starter(name) => self.sources.starters.get(name).map(|starter| starter.example(reader.language, self.kit.clock.now().0, &reader.zone)),
             _ => whole.file(EXAMPLE).and_then(|text| tilee_rules::json::parse(text).ok()),
         };
-        // Only what the product's own gallery has was looked at by its maintainers, and only a workspace has an assistant.
-        let may_instruct = reader.session.is_some() && !own.is_on_hub && matches!(&entry.of, Of::Gallery(gallery, _) if gallery.is_product());
-        let instructions = whole.file(PLAYBOOK).filter(|_| may_instruct).map(|text| Instructions { text, sha256: sha256(text) });
-        ShownWhole {
-            entry: self.show(entry, reader, own),
+        let is_read = reader.session.is_some() && !own.is_on_hub;
+        Ok(ShownWhole {
+            entry: self.show(entry, reader, &mut own),
             files: whole.taken(),
             example: example.unwrap_or_default(),
             hash: Tile::of_folder(files.iter().cloned()).hash(),
-            instructions,
-        }
+            instructions: whole.instructions().filter(|_| is_read),
+        })
     }
 
     /// The tiles of an account that were taken from the library.
@@ -294,34 +331,46 @@ impl Whole {
     fn of(everyone: &Everyone<'_>, sources: &Sources, id: &Id) -> Answer<Option<Self>> {
         let offers = Offers::of(everyone);
         let one = |id: &Id, name: TileName, of, facts: Facts| Entry { id: id.clone(), name, by: String::new(), taken: 0, of, facts: Arc::new(facts), project: None };
+        let shown = |project: &Option<_>| project.as_ref().map(|project| Arc::new(shown_project(project)));
         Ok(match id {
             Id::Offer(name) => offers.offer(name)?.filter(|offer| offer.is_shown).map(|offer| {
-                let project = offer.project.map(|project| Arc::new(Worded { en: project.shown(), de: None }));
-                Self { entry: Entry { by: offer.owner, taken: offer.taken, project, ..one(id, offer.tile, Of::Account(offer.account), offer.facts) }, files: offer.files }
+                let project = offer.project.map(|project| Worded { en: project, de: None });
+                Self {
+                    entry: Entry { by: offer.owner, taken: offer.taken, project: shown(&project), ..one(id, offer.tile, Of::Account(offer.account), offer.facts) },
+                    files: offer.files,
+                    project,
+                    of_gallery: Vec::new(),
+                }
             }),
             Id::Starter(name) => {
                 let about = offers.starters()?.get(&**name).copied().unwrap_or_default();
                 sources.starters.get(name).filter(|_| !about.hidden).map(|starter| Self {
                     entry: Entry { by: sources.product.to_string(), taken: about.taken, ..one(id, name.clone(), Of::Product, Facts::of_starter(starter)) },
                     files: starter.files().to_vec(),
+                    project: None,
+                    of_gallery: Vec::new(),
                 })
             }
             Id::Idea(gallery, name) => {
                 let kept = Kept::of(everyone);
-                let Some(shown) = kept.shown(Kind::Idea, &sources.followed, Some((gallery, name)))?.pop() else { return Ok(None) };
-                let Some(idea) = kept.idea(&shown)? else { return Ok(None) };
+                let Some(there) = kept.shown(Kind::Idea, &sources.followed, Some((gallery, name)))?.pop() else { return Ok(None) };
+                let Some(idea) = kept.idea(&there)? else { return Ok(None) };
+                let mut of_gallery = Vec::new();
                 let project = match &idea.project {
                     None => None,
                     Some(name) => {
-                        let Some(shown) = kept.shown(Kind::Project, &sources.followed, Some((gallery, name)))?.pop() else { return Ok(None) };
-                        let (Some(project), Ok(name)) = (kept.project(&shown)?, projects::Name::try_from(&**name)) else { return Ok(None) };
-                        Some(Arc::new(shown_project(&name, &project)))
+                        let Some(there) = kept.shown(Kind::Project, &sources.followed, Some((gallery, name)))?.pop() else { return Ok(None) };
+                        let (Some(project), Ok(name)) = (kept.project(&there)?, projects::Name::try_from(&**name)) else { return Ok(None) };
+                        of_gallery.push((Kind::Project, there));
+                        Some(project_for_tile(&name, &project))
                     }
                 };
                 let files = idea.files_to_take();
                 let facts = Facts::of_idea(idea);
                 let by = facts.credit.clone().unwrap_or_default();
-                Some(Self { entry: Entry { by, taken: shown.taken, project, ..one(id, name.clone(), Of::Gallery(gallery.clone(), sources.host(gallery)), facts) }, files })
+                let entry = Entry { by, taken: there.taken, project: shown(&project), ..one(id, name.clone(), Of::Gallery(gallery.clone(), sources.host(gallery)), facts) };
+                of_gallery.push((Kind::Idea, there));
+                Some(Self { entry, files, project, of_gallery })
             }
             Id::Project(..) => None,
         })

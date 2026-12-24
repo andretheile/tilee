@@ -11,7 +11,7 @@ use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
 use rusqlite::{Connection, OptionalExtension as _, Params, Row, ToSql, params};
 use serde_json::{Value, to_string};
 use tilee_check::Problem;
-use tilee_check::gallery::{About, Card, Idea, Listed, Project, RULES};
+use tilee_check::gallery::{About, Card, Files, Idea, Listed, Project, RULES};
 use tilee_kit::{Answer, Everyone, Time};
 use tilee_rules::json::{parse, stringify_indented};
 use tilee_rules::projects::{Lock, Packages};
@@ -80,8 +80,8 @@ pub struct Refused<'a> {
     pub problems: &'a [Problem],
 }
 
-#[derive(Clone)]
 /// Something that everybody is shown, without what it says of itself, which is the same for as long as `digest` is.
+#[derive(Clone)]
 pub struct Shown {
     pub gallery: GalleryId,
     pub name: String,
@@ -89,6 +89,17 @@ pub struct Shown {
     /// How often an idea was taken.
     pub taken: u32,
     source: Source,
+}
+
+/// How an idea stands for whoever took it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stands {
+    /// Everybody is shown it.
+    Listed,
+    /// An administrator hid it, its project or its gallery.
+    Hidden,
+    /// Its gallery has it no more, or not as it should be, or is followed no more.
+    Gone,
 }
 
 /// What an idea has.
@@ -248,6 +259,12 @@ impl Sound {
             Self::Idea(_) => Kind::Idea,
             Self::Project(_) => Kind::Project,
         }
+    }
+}
+
+impl Shown {
+    pub fn place(&self) -> Place {
+        Place { gallery: self.gallery.clone(), source: self.source }
     }
 }
 
@@ -484,6 +501,40 @@ impl<'a> Kept<'a> {
             let packages = Packages::new(about.package.clone(), lock).map_err(|error| unreadable(2, error))?;
             Ok(Project { about, about_text: row.get(1)?, packages })
         })
+    }
+
+    /// What it was judged by: how the index describes it, and its files. None when it is another one meanwhile.
+    pub fn judged(&self, kind: Kind, shown: &Shown) -> Result<Option<(Listed, Files)>> {
+        let files = match kind {
+            Kind::Idea => "files, NULL",
+            Kind::Project => "project_json, lock",
+        };
+        let sql = format!("SELECT entry, {files} FROM {} WHERE gallery = ? AND name = ? AND source = ? AND digest = ?", kind.listed());
+        self.one(&sql, shown, |row| {
+            let files = match kind {
+                Kind::Idea => json::<Vec<File>>(row, 1)?.into_iter().map(|file| (file.path, file.content.into_bytes())).collect(),
+                Kind::Project => [(Project::FILE.to_owned(), row.get::<_, String>(1)?.into_bytes()), (Project::LOCK.to_owned(), row.get::<_, String>(2)?.into_bytes())].into(),
+            };
+            Ok((json(row, 0)?, files))
+        })
+    }
+
+    pub fn stands(&self, followed: &[Followed], gallery: &GalleryId, name: &str) -> Answer<Stands> {
+        let is_hidden = "SELECT EXISTS (SELECT 1 FROM gallery_marks WHERE gallery = ?1 AND name IN (?2, '') AND hidden_at IS NOT NULL)
+                           OR EXISTS (SELECT 1 FROM gallery_ideas i JOIN gallery_project_marks p ON p.gallery = i.gallery AND p.name = i.project WHERE i.gallery = ?1 AND i.name = ?2)";
+        if self.db.prepare_cached(is_hidden)?.query_one([gallery.as_str(), name], |row| row.get(0))? {
+            return Ok(Stands::Hidden);
+        }
+        let Some(shown) = self.shown(Kind::Idea, followed, Some((gallery, name)))?.pop() else { return Ok(Stands::Gone) };
+        let project = self.idea(&shown)?.and_then(|idea| idea.project);
+        let is_whole = project.map_or(Ok(true), |project| self.shown(Kind::Project, followed, Some((gallery, &project))).map(|there| !there.is_empty()));
+        Ok(if is_whole? { Stands::Listed } else { Stands::Gone })
+    }
+
+    /// Somebody took an idea.
+    pub fn was_taken(&self, gallery: &GalleryId, name: &str) -> Result<()> {
+        let sql = "INSERT INTO gallery_marks (gallery, name, hidden_at, taken) VALUES (?, ?, NULL, 1) ON CONFLICT (gallery, name) DO UPDATE SET taken = taken + 1";
+        self.change(sql, [gallery.as_str(), name]).map(drop)
     }
 
     fn one<T>(&self, sql: &str, shown: &Shown, read: impl FnOnce(&Row<'_>) -> Result<T>) -> Result<Option<T>> {
