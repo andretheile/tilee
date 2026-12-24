@@ -20,6 +20,8 @@
 //!
 //! The page has the same rule (`rules/job-ask.ts`).
 
+use std::ops::Deref;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -306,8 +308,8 @@ pub struct Shown<'a, S> {
 /// minutes, the secrets' names sorted, each once. A project's job has `"project"` before `"secrets"`, and a
 /// job that asks has its question first. The text is fixed: a hub and a runner of different versions compare
 /// it, so a field may only be added for jobs that have not had it, and stands there only for those.
-pub fn digest<S: AsRef<str>>(job: Shown<'_, S>) -> String {
-    let mut secrets: Vec<&str> = job.secrets.iter().map(AsRef::as_ref).collect();
+pub fn digest<S: Deref<Target = str>>(job: Shown<'_, S>) -> String {
+    let mut secrets: Vec<&str> = job.secrets.iter().map(Deref::deref).collect();
     secrets.sort_unstable();
     secrets.dedup();
     let mut text = Map::new();
