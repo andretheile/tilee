@@ -1,5 +1,5 @@
 // Sign-in through another service in the browser, against the stand-in provider of the hub's own
-// tests (hub/test/oidc-stand-in.ts), started here on 127.0.0.1; no test reaches a real provider. A
+// tests (e2e/api/support/oidc-stand-in.ts), started here on 127.0.0.1; no test reaches a real provider. A
 // sign-in added in Settings with the password signs in from the sign-in page; a "no" at the provider
 // is said once and is gone after a reload; an open sign-up with a provider that proves the address
 // makes an account without a password and without a code, which confirms through the provider where
@@ -10,7 +10,7 @@
 
 import path from 'node:path';
 import type { Browser, Page } from '@playwright/test';
-import { OidcStandIn } from '../../hub/test/oidc-stand-in.ts';
+import { OidcStandIn } from '../api/support/oidc-stand-in.ts';
 import { codeOf, newBrowserContext, nthMail, startMailHub, type MailHub } from '../support/mail.ts';
 import { expect, PASSWORD, skipFirstVisit, test as base, uniqueHandle } from '../support/server.ts';
 
