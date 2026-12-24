@@ -65,9 +65,9 @@ impl World {
         let (folder, certificate) = (tempfile::tempdir().unwrap(), Certificate::of(&["127.0.0.1"]));
         std::fs::write(folder.path().join("secret"), "07".repeat(32)).unwrap();
         std::fs::write(folder.path().join("relay"), RELAY_PASSWORD).unwrap();
-        let relay = RelayStandIn::start(&certificate).await;
-        let world = Self::open(Arc::new(Stays { folder, relay, certificate }), Clock::new(), settings).await;
-        world.kit.clock.move_by(NOW.0 - world.kit.clock.now().0);
+        let (relay, clock) = (RelayStandIn::start(&certificate).await, Clock::new());
+        clock.set(Some(NOW));
+        let world = Self::open(Arc::new(Stays { folder, relay, certificate }), clock, settings).await;
         world.does(&format!(
             "INSERT INTO users (id, handle, name, password, created_at, kind, workspace_mode) VALUES
                ('1', 'anna', 'Anna A.', '{KEPT}', '2026-12-01T00:00:00.000Z', 'person', 'hub'), ('2', 'berta', 'Berta', '{KEPT}', '2026-12-01T00:00:00.000Z', 'person', 'hub'),
@@ -84,6 +84,7 @@ impl World {
 
     /// The server as it starts again, with these settings and what it had stored.
     pub async fn again(&self, settings: &[(&str, &str)]) -> Self {
+        self.kit.work.settled().await;
         Self::open(Arc::clone(&self.stays), self.kit.clock.clone(), settings).await
     }
 
@@ -94,7 +95,7 @@ impl World {
         let relay = [("SMTP_HOST", "127.0.0.1"), ("SMTP_PORT", &*port), ("SMTP_USER", RELAY_USER), ("SMTP_PASSWORD_FILE", &*password)];
         let mail = [("MAIL_FROM", "Tilee <no-reply@example.org>"), ("ADMIN_MAIL", "operator@example.org")];
         let env = server.into_iter().chain(relay).chain(mail).chain(settings.iter().copied()).collect();
-        let log = Lines::default();
+        let (log, seen) = (Lines::default(), Mutex::new(stays.relay.mails().len()));
         let lines = Arc::clone(&log);
         let kit = Kit::open(&env, Tuning::default(), clock, Log::new(Box::new(move |line| lines.lock().unwrap().push(line)))).unwrap();
         let net = Net::new(Parts { authorities: vec![stays.certificate.pem()], ..Parts::default() }).unwrap();
@@ -102,7 +103,6 @@ impl World {
         let router = tilee_entry::routes(&kit, &env, &post).unwrap().serve(&kit);
         kit.work.settled().await;
         let file = PathBuf::from(data).join("hub.sqlite");
-        let seen = Mutex::new(stays.relay.mails().len());
         Self { kit, router, db: Connection::open(file).unwrap(), log, seen, stays }
     }
 
@@ -158,10 +158,10 @@ impl World {
         letter.subject.chars().filter(char::is_ascii_digit).collect()
     }
 
-    /// The lines of the log since this was asked last, from the name of the event on.
+    /// The lines of the log since this was asked last, from the name of the event on, without those about the mail.
     pub fn log(&self) -> Vec<String> {
         let lines = std::mem::take(&mut *self.log.lock().unwrap());
-        lines.into_iter().map(|line| line.split_whitespace().skip(2).collect::<Vec<_>>().join(" ")).collect()
+        lines.into_iter().map(|line| line.split_whitespace().skip(2).collect::<Vec<_>>().join(" ")).filter(|line| !line.starts_with("mail.")).collect()
     }
 
     /// All that the monitoring was told of signing in: what, of whom, and how.

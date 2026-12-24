@@ -44,9 +44,11 @@ struct Chosen {
 /// `/api/password-reset` with a code, and `/api/password-resets/{code}` with a link.
 pub(crate) fn routes(entry: &Arc<Entry>, passwords: &Arc<Passwords>, codes: &Arc<Codes>) -> Routes {
     let all = Arc::new(NewPasswords { entry: Arc::clone(entry), passwords: Arc::clone(passwords), codes: Arc::clone(codes) });
-    Routes::new()
-        .at("/api/password-reset", Who::ANYBODY, post(NewPasswords::with_code).with_state(Arc::clone(&all)))
-        .at("/api/password-resets/{code}", Who::ANYBODY, get(NewPasswords::show_link).post(NewPasswords::with_link).with_state(all))
+    Routes::new().at("/api/password-reset", Who::ANYBODY, post(NewPasswords::with_code).with_state(Arc::clone(&all))).at(
+        "/api/password-resets/{code}",
+        Who::ANYBODY,
+        get(NewPasswords::show_link).post(NewPasswords::with_link).with_state(all),
+    )
 }
 
 impl NewPasswords {

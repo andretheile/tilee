@@ -5,8 +5,8 @@
 //!   something before TLS began, is left before the login: somebody in between could have written it.
 //! - Each step has a time, and a reply has bounds, so that a relay can neither hold up nor fill the hub.
 
-mod sender;
 mod message;
+mod sender;
 mod talk;
 
 use std::path::{Path, PathBuf};
@@ -18,8 +18,8 @@ use base64::engine::general_purpose::STANDARD;
 use tokio::time::{Instant, sleep_until, timeout};
 
 use crate::connect::{Net, Unconnected, code_of};
-pub use sender::Sender;
 pub use message::Mail;
+pub use sender::Sender;
 use talk::{Step, Talk};
 
 /// How long a relay that was told goodbye may take to say it too.

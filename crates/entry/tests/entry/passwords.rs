@@ -11,7 +11,7 @@ const WRONG: &str = "wrong horse battery";
 const MINUTE: Duration = Duration::from_secs(60);
 
 impl Browser {
-    async fn signs_in_as(&self, login: &str, password: &str) -> Answered {
+    pub async fn signs_in_as(&self, login: &str, password: &str) -> Answered {
         self.asks("POST", "/api/session", json!({ "login": login, "password": password })).await
     }
 
