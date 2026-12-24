@@ -65,7 +65,7 @@ The hub runs as a server with accounts, or on a developer's computer without any
 ```mermaid
 flowchart TB
     Hub["<b>hub</b><br/>the program and its admin commands"]
-    Areas["<b>Areas</b><br/>entry, day, sharing, tiles, gallery,<br/>chat, workbench, boards, workspaces, channels"]
+    Areas["<b>Areas</b><br/>entry, day, sharing, tiles, gallery,<br/>chat, workbench, boards, workspaces, channels,<br/>scripts"]
     Common["<b>What every area uses</b><br/>kit, web, mail, net, storage"]
     Parts["<b>Parts that know one thing</b><br/>views, sites, history, search,<br/>servers, events, document,<br/>zip, pictures"]
     Ground["<b>Ground</b><br/>rules, clock, disk, sqlite, log"]
@@ -105,8 +105,21 @@ flowchart TB
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
 | **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine. **There so far:** whether one is there, what is asked of its runner and what comes back, and making one on the server's machines |
 | **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries. What a person writes to their assistant in Telegram comes in here too. |
+| **scripts** | The scripts that tiles load from the two code hosts, which the hub fetches once, keeps and serves itself. **There** |
 
 Who may see or change a tile is asked of [storage](#storage) and not of another area.
+
+### Scripts
+
+**There**, for the areas to come. `crates/scripts` has the scripts that tiles load from jsDelivr and cdnjs. A tile names a script by its address there, and the hub gives it to the tile from its own origin, under the same path. So the code hosts never hear who looks at a tile, and a tile goes on working whatever becomes of them.
+
+| Offers | Hides |
+|---|---|
+| `board`: these are the pages of an account's board; what are they missing? | What pages name, which of it is there, the queue in which accounts take turns, what a script loads in turn, when something is tried again |
+| `shown`: somebody is shown this page of somebody else's | That it counts for bounds of its own, and never for the person's own tiles |
+| `find`: the script at a path | That one which is being fetched is waited for. Nothing is ever fetched because of a request, as anybody can make one |
+| `block`, `unblock`, `report`: for an administrator | That the same bytes are blocked under every path, also one that is fetched later |
+| `Unread`: news that nobody ever said what a board names | The round every hour, in which what nobody names any more goes |
 
 ### Apps
 
@@ -128,6 +141,8 @@ A tool asks the board's own routes, inside the program. So whatever holds there 
 | `ask`: has a workspace do something, and hears how it went; `ask_for`: a question with an answer of its own form | Which connection it is, that a runner connects anew in the middle of it, how long an answer may take, and what a runner may say |
 | `Trigger`: what is asked, of a kind that the asking area knows | That nothing a trigger carries is kept |
 | `is_there`, `can`, `status` | What is remembered of a workspace, and since when |
+| `keeps_awake`: an area says what an account needs its workspace for, now or soon | Whether a workspace sleeps, and when it is stopped or started for that. No area is asked by its name |
+| `Trigger::wakes`, `wake`, `page`: something needs a workspace that may sleep | That it wakes, who else waits for it, a stop that is taken back, another one that makes room for it on a full machine, and who hears that it did not wake |
 | `Arrived`, `Left`: news that a workspace came or went | That these come in their order, whatever two connections do at the same moment |
 | `make`, `setup`, `SetupChanged`: has the server make a workspace, and says where that is | Jobs, provisioners and machines: which machine has room, what is tried once more, what a restart left half done, and the token that each try brings |
 | `MovedToHub`: news that somebody who waited for a workspace gets none | How long they wait, and what is taken back |
@@ -137,6 +152,10 @@ A tool asks the board's own routes, inside the program. So whatever holds there 
 | `Lines`: the same connections for another kind of runner, such as a connector | |
 
 A job for a machine is a row in the database and nothing else: one function looks at all of them and does whatever is due, after everything that happens and every few seconds. So it makes no difference whether the hub was restarted meanwhile.
+
+What becomes of a workspace that sleeps or wakes is decided in one place too, on the directory's thread. A page that opens, a runner's yes, a machine's answer and a time that is over so come one after the other, and each finds what the one before left. A test throws dice over all of these, and looks whether anybody is left waiting.
+
+The commands `sleep`, `wake` and `busy` need what only the running hub knows. They ask it on a socket in its data folder, `running.sock`, which nobody can open but the user that the hub runs as.
 
 ### Channels
 
@@ -331,8 +350,8 @@ As of 24 December 2026, on the branch where the server is moved.
 
 | Part | State | Until then |
 |---|---|---|
-| storage, views, sites, history, search, servers, events, zip, pictures, clock, disk, sqlite, log, link, provisioner | **There**, and in use by the old hub | |
-| kit, net, mail, web, document, trial | **There**, for the areas to come | `hub/src/`, `hub/trial/`, `crates/front` |
+| storage, views, sites, history, search, servers, events, zip, pictures, clock, disk, sqlite, log, link | **There**, and in use by the old hub | |
+| kit, net, mail, web, document, scripts, trial | **There**, for the areas to come | `hub/src/`, `hub/trial/`, `crates/front` |
 | rules | **Begun** | `rules/`, `hub/src/` |
 | gallery | **Begun** | `hub/src/` |
 | entry | **Begun** | `hub/src/` |
@@ -345,6 +364,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | day | **Not built yet** | `hub/src/` |
 | channels | **Begun** | `hub/src/` |
 | hub | **Begun** | `hub/src/` |
+| provisioner | **There**, and in use | |
 | workspace | **Begun** | `runner/exec/` |
 | runner | **Not built yet** | `runner/src/` |
 | Page, tile SDK, embedding service | **There**, and stay as they are | |

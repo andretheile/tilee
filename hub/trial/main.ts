@@ -252,8 +252,15 @@ async function start(env: Record<string, string>, settings: TrialSettings): Prom
         };
       },
     });
+  // Nobody asks the server to read its copy of the gallery, and pages hear of it once that is done. So it is done
+  // before anybody connects, however busy the machine is.
+  const galleries = hub.context.server?.galleries;
+  const read = galleries?.loadBuild.bind(galleries);
+  let isRead: Promise<void> | undefined;
+  if (galleries && read) galleries.loadBuild = () => (isRead = read());
   try {
     await hub.start();
+    await isRead;
   } catch (error) {
     await hub.close().catch(() => {});
     throw new Refused(422, (error as Error).message);

@@ -33,7 +33,7 @@ pub(crate) struct Inventory {
 pub(crate) struct Workspace {
     pub handle: Handle,
     #[serde(rename = "running")]
-    _is_running: bool,
+    pub is_running: bool,
     #[serde(rename = "managed")]
     _is_managed: bool,
     memory: Option<Size>,
@@ -41,8 +41,8 @@ pub(crate) struct Workspace {
     #[serde(rename = "deleteAt")]
     _delete_at: Option<Time>,
     /// Whether the provisioner starts and stops it.
-    #[serde(rename = "sleep")]
-    _can_sleep: Option<bool>,
+    #[serde(default, rename = "sleep")]
+    pub can_sleep: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -134,6 +134,8 @@ struct Machine {
     inventory: Option<Inventory>,
     /// When it said that, as it is kept.
     said_at: Option<String>,
+    /// Its provisioner holds what it is given to start or to stop until somebody lets it go on.
+    is_paused: bool,
 }
 
 /// The machines by their names. All of it is only used on the directory's thread.
@@ -163,7 +165,9 @@ impl Machines {
 
     /// Its provisioner holds this line from now on; the line that is over by that.
     pub fn connected(&mut self, name: &str, open: Open) -> Option<Open> {
-        self.0.entry(name.to_owned()).or_default().open.replace(open)
+        let machine = self.0.entry(name.to_owned()).or_default();
+        machine.is_paused = false;
+        machine.open.replace(open)
     }
 
     /// That line is over. `false` when a newer one took its place before.
@@ -171,8 +175,29 @@ impl Machines {
         self.0.get_mut(name).is_some_and(|machine| machine.open.take_if(|open| open.place == place).is_some())
     }
 
-    pub fn line(&self, name: &str) -> Option<&Open> {
+    fn line(&self, name: &str) -> Option<&Open> {
         self.0.get(name)?.open.as_ref()
+    }
+
+    /// Its provisioner said by what it did with a start or a stop whether it holds those now.
+    pub fn pauses(&mut self, name: &str, is_paused: bool) {
+        if let Some(machine) = self.0.get_mut(name) {
+            machine.is_paused = is_paused;
+        }
+    }
+
+    /// Why nobody would stop this workspace now, if so.
+    pub fn no_stop(&self, everyone: &Everyone<'_>, handle: &str) -> Answer<Option<&'static str>> {
+        let Some((name, _)) = self.of(everyone, Placed { handle, machine: None, is_new: false }, &HashSet::new())? else {
+            let nobody = self.0.values().all(|machine| machine.open.is_none());
+            return Ok(Some(if nobody { "no provisioner is connected" } else { "its machine's provisioner is not connected" }));
+        };
+        Ok(self.0[&name].is_paused.then_some("the provisioner holds what it is given for its pause"))
+    }
+
+    /// What each machine said last that it has.
+    pub fn workspaces(&self) -> impl Iterator<Item = (&str, &Workspace)> {
+        self.0.iter().flat_map(|(name, machine)| machine.inventory.iter().flat_map(|inventory| &inventory.workspaces).map(|workspace| (name.as_str(), workspace)))
     }
 
     /// Takes what a machine says it has; `said` is that as it was sent.
