@@ -229,7 +229,7 @@ impl Rules<'_> {
         }
         let viewer = self.sees(&board, rules.iter().flat_map(Kept::tiles).cloned().collect()).await?;
         if let What::Reading(changed) = &what {
-            rules.retain(|rule| rule.tiles().filter_map(|tile| viewer.tile(tile)).any(|tile| changed.contains(&tile.id)));
+            rules.retain(|rule| rule.tiles().filter_map(|tile| viewer.tile(tile)).any(|tile| tile.id.as_ref().is_some_and(|tile| changed.contains(tile))));
         }
         let midnight = viewer.midnight(now);
         let sees = self.reads(&board, viewer, &rules.iter().flat_map(Kept::tiles).collect(), now).await?;
@@ -274,9 +274,10 @@ impl Rules<'_> {
     async fn reads(&self, board: &Board, viewer: Viewer, tiles: &BTreeSet<&TileRef>, now: Time) -> Answer<impl FnOnce() -> Answer<Sees> + Send + 'static> {
         let mut by_owner: BTreeMap<_, Vec<_>> = BTreeMap::new();
         for tile in viewer.tiles.iter().filter(|tile| tiles.contains(&tile.name)) {
-            if let (Some(title), Some(version)) = (viewer.title(board, &tile.name), viewer.version(board, &tile.name)) {
+            // What a tile on another server holds is a copy that comes when its person looks at it, and no rule is about that.
+            if let (Some(id), Some(title), Some(version)) = (&tile.id, viewer.title(board, &tile.name), viewer.version(board, &tile.name)) {
                 let reads = Reads { tile: tile.name.clone(), title: title.to_owned(), owner: viewer.owner(&tile.name).map(str::to_owned), version };
-                by_owner.entry(Arc::clone(&tile.id.owner)).or_default().push((reads, tile.id.name.clone()));
+                by_owner.entry(Arc::clone(&id.owner)).or_default().push((reads, id.name.clone()));
             }
         }
         let looks = by_owner.into_iter().map(|(owner, tiles)| {

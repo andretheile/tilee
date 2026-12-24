@@ -8,7 +8,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::get;
-use tilee_boards::{Address, Board, Boards, View};
+use tilee_boards::{Address, Board, Boards, FarPage, View};
 use tilee_document::Documents;
 use tilee_kit::clients::Client;
 use tilee_kit::limits::Rate;
@@ -47,11 +47,29 @@ pub(crate) struct Frames {
 
 /// A tile's page as somebody may see it at this moment.
 struct Page {
-    owner: Arc<str>,
+    /// The account with whose documents it is kept: the owner, or whoever looks at a tile of another server.
+    account: Arc<str>,
     name: TileName,
-    board: Arc<Board>,
+    from: Source,
     /// The look of where it is shown.
     theme: Theme,
+}
+
+/// Where the page of a tile is from.
+enum Source {
+    Board(Arc<Board>),
+    /// Another server, whose owner's scripts are nobody's here.
+    Elsewhere(FarPage),
+}
+
+impl Page {
+    /// Its text, with what tells this text from every other one.
+    fn text(&self) -> Option<(&str, String)> {
+        match &self.from {
+            Source::Board(board) => board.page(&self.name).map(|(html, revision)| (html, format!("{}\n{revision}", self.account))),
+            Source::Elsewhere(FarPage { html, version }) => Some((html, format!("elsewhere\n{version}"))),
+        }
+    }
 }
 
 impl Frames {
@@ -112,25 +130,25 @@ impl Frames {
         let address = self.boards.addressed(path, uri.query().unwrap_or_default()).ok_or(if is_local { Instead::Nothing } else { Instead::NotValid })?;
         if let Address::Own { tile: of, .. } = &address {
             self.count(&of.owner)?;
-        } else if let Address::Shared { viewer, .. } = &address {
+        } else if let Address::Shared { viewer, .. } | Address::Elsewhere { viewer, .. } = &address {
             self.count(viewer)?;
         }
         let page = self.page(&address).await?.ok_or(Instead::Nothing)?;
-        let (html, revision) = page.board.page(&page.name).ok_or(Instead::Nothing)?;
-        if is_local {
-            // The folder is edited while its board is open: what its pages name now is fetched.
-            self.scripts.shown(&page.owner, html).await?;
-        }
+        let (html, source) = page.text().ok_or(Instead::Nothing)?;
+        // The folder is edited while its board is open: what its pages name now is fetched. So is what is named by a page from
+        // another server, which no account here has published.
+        let is_elsewhere = matches!(page.from, Source::Elsewhere(_));
+        let lacks_scripts = (is_local || is_elsewhere) && self.scripts.shown(&page.account, html).await? && is_elsewhere;
         let tokens = page.theme.tokens();
         let look = tokens.tile_css();
-        let (pictures, source) = (BTreeMap::new(), format!("{}\n{revision}", page.owner));
-        let tile = tilee_document::Tile { name: &page.name, page: html, language: language(uri.query()), theme: &tokens, look: &look, pictures: &pictures, lacks_scripts: false };
+        let pictures = BTreeMap::new();
+        let tile = tilee_document::Tile { name: &page.name, page: html, language: language(uri.query()), theme: &tokens, look: &look, pictures: &pictures, lacks_scripts };
         let headers = HeaderMap::from_iter([(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"))]);
         let make = |is_there: &mut dyn FnMut(&str) -> bool| {
-            let tilee_document::Answer { etag, document } = self.documents.answer(&page.owner, Some(&source), &tile, is_there);
+            let tilee_document::Answer { etag, document } = self.documents.answer(&page.account, Some(&source), &tile, is_there);
             Version { etag, document }
         };
-        Ok(self.compressed.answer(asked, headers, &page.owner, make).await)
+        Ok(self.compressed.answer(asked, headers, &page.account, make).await)
     }
 
     fn count(&self, account: &Arc<str>) -> Result<(), Instead> {
@@ -147,13 +165,15 @@ impl Frames {
                     return Ok(None);
                 }
                 let board = self.boards.board(&tile.owner, *view).await?;
-                Ok(Some(Page { owner: Arc::clone(&tile.owner), name: tile.name.clone(), theme: board.theme.clone(), board }))
+                Ok(Some(Page { account: Arc::clone(&tile.owner), name: tile.name.clone(), theme: board.theme.clone(), from: Source::Board(board) }))
             }
             Address::Shared { tile, viewer } => {
                 let Some(seen) = self.boards.seen(Visitor::User { id: viewer.to_string() }, tile).await? else { return Ok(None) };
-                // So that it goes with the board it is on. A tile can tell its owner what it is given, so it is no more than that.
-                let theme = self.boards.board(viewer, View::Draft).await?.theme.for_another_account();
-                Ok(Some(Page { owner: Arc::clone(&tile.owner), name: tile.name.clone(), theme, board: Arc::clone(seen.board()) }))
+                Ok(Some(Page { account: Arc::clone(&tile.owner), name: tile.name.clone(), theme: self.theme_of(viewer).await?, from: Source::Board(Arc::clone(seen.board())) }))
+            }
+            Address::Elsewhere { tile, viewer } => {
+                let Some(page) = self.boards.far_page(viewer, tile).await? else { return Ok(None) };
+                Ok(Some(Page { account: Arc::clone(viewer), name: tile.name.clone(), theme: self.theme_of(viewer).await?, from: Source::Elsewhere(page) }))
             }
             Address::OnPage { tile, visitor } => {
                 let owner = Arc::clone(&tile.owner);
@@ -163,7 +183,7 @@ impl Frames {
                 let board = Arc::clone(seen.board());
                 let has_picture = !board.theme.shows_picture() || page.background && self.background.of(&tile.owner).await?.is_some();
                 let theme = if has_picture { board.theme.clone() } else { board.theme.without_background() };
-                Ok(Some(Page { owner: Arc::clone(&tile.owner), name: tile.name.clone(), theme, board }))
+                Ok(Some(Page { account: Arc::clone(&tile.owner), name: tile.name.clone(), theme, from: Source::Board(board) }))
             }
             Address::Linked { link } => {
                 let link = link.clone();
@@ -176,9 +196,15 @@ impl Frames {
                 if !board.tiles.contains_key(&name) {
                     return Ok(None);
                 }
-                Ok(Some(Page { owner, name, theme: board.theme.without_background(), board }))
+                Ok(Some(Page { account: owner, name, theme: board.theme.without_background(), from: Source::Board(board) }))
             }
         }
+    }
+
+    /// The look of the board on which somebody has another one's tile, so that it goes with it. A tile can tell its owner what
+    /// it is given, so it is no more than that.
+    async fn theme_of(&self, viewer: &Arc<str>) -> Answer<Theme> {
+        Ok(self.boards.board(viewer, View::Draft).await?.theme.for_another_account())
     }
 
     /// A suspended or a deleted account has nothing here, whatever is still kept of it.

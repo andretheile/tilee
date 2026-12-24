@@ -12,5 +12,6 @@ mod pages;
 mod people;
 mod phones;
 mod prepared;
+mod servers;
 mod shares;
 mod workspace;

@@ -3,14 +3,15 @@
 
 use std::future::ready;
 
+use tilee_day::Day;
 use tilee_kit::live::Stream;
 use tilee_kit::{Answer, Everyone};
 use tilee_sharing::{Later, Look, Picture};
 
 use crate::page::SaysBuild;
 
-/// `workbench`, `gallery`, `tiles` and `day`, as sharing knows them.
-pub(crate) struct ForSharing(pub SaysBuild);
+/// `workbench`, `gallery` and `tiles`, as sharing knows them; and what the page and `day` say already.
+pub(crate) struct ForSharing(pub SaysBuild, pub Day);
 
 impl tilee_sharing::Needs for ForSharing {
     fn is_arriving(&self, _: &Everyone<'_>, _: &str, _: &str) -> Answer<bool> {
@@ -33,7 +34,8 @@ impl tilee_sharing::Needs for ForSharing {
         self.0.greets(stream)
     }
 
-    fn routine(&self, _: &str, _: &str) -> Later<Option<String>> {
-        Box::pin(ready(Ok(None)))
+    fn routine(&self, person: &str, routine: &str) -> Later<Option<String>> {
+        let (day, person, routine) = (self.1.clone(), person.to_owned(), routine.to_owned());
+        Box::pin(async move { day.routine_title(&person, &routine).await })
     }
 }

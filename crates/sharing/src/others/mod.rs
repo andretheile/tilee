@@ -10,9 +10,11 @@ mod routes;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use serde::Serialize;
 use serde_json::{Value, json};
 use tilee_boards::{Address, Board, TileId};
 use tilee_kit::{Answer, Everyone, Refusal};
+use tilee_rules::addresses::Tile;
 use tilee_rules::manifest::{Embed, Kind, Manifest};
 use tilee_rules::text::in_order;
 use tilee_storage::sharing::SharedTile;
@@ -20,6 +22,7 @@ use tilee_storage::{Access, Named, Visitor, Way};
 
 use crate::needs::Look;
 use crate::people::{self, Knows};
+use crate::servers::{OtherServers, Taken};
 use crate::{Sharing, reference};
 
 pub(crate) use heard::begin;
@@ -42,6 +45,19 @@ pub(crate) struct Theirs {
     named: bool,
     /// The tile knows its people, and they are one of them.
     people: Option<Knows>,
+}
+
+/// In which ways somebody has a tile.
+#[derive(Serialize)]
+#[serde(untagged)]
+pub(crate) enum Via {
+    Here(Vec<Way>),
+    Elsewhere([&'static str; 1]),
+}
+
+impl Via {
+    /// Somebody on another server gave it to them.
+    pub const SERVER: Self = Self::Elsewhere(["server"]);
 }
 
 impl Theirs {
@@ -85,6 +101,18 @@ impl Sharing {
         found.sort_by_cached_key(|tile| (in_order(&tile.owner.name), tile.owner.handle.clone(), in_order(tile.manifest.title_in(language)), tile.look.tile.name.to_string()));
         self.complete(&mut found.iter_mut().map(|tile| &mut tile.look).collect::<Vec<_>>()).await?;
         Ok(found)
+    }
+
+    /// All that somebody took from other servers, each with where it is looked after here.
+    async fn taken(&self, viewer: &Arc<str>) -> Answer<Vec<(&Arc<OtherServers>, Taken)>> {
+        let Some(servers) = &self.servers else { return Ok(Vec::new()) };
+        Ok(servers.taken(viewer).await?.into_iter().map(|tile| (servers, tile)).collect())
+    }
+
+    /// The tile that an address names, if it is one on another server and this one shares with those.
+    fn far(&self, address: &str) -> Option<(&Arc<OtherServers>, Tile)> {
+        let servers = self.servers.as_ref()?;
+        Some((servers, servers.read(address)?))
     }
 
     /// Adds what the tiles' files do not say.

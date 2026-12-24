@@ -1,5 +1,6 @@
 //! A small hub: two people with a board each, and what they are asked.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -7,17 +8,22 @@ use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderValue, Request, header};
 use axum::response::Response;
+use futures_util::future::{BoxFuture, ready};
 use http_body_util::BodyExt as _;
 use serde_json::{Map, Value, json};
 use tempfile::TempDir;
-use tilee_boards::Boards;
+use tilee_boards::{Boards, Elsewhere, Far, FarPage};
 use tilee_channels::Channels;
 use tilee_chat::Chat;
 use tilee_day::Day;
 use tilee_kit::settings::Env;
-use tilee_kit::{By, Caller, Clock, Kit, Log, Refusal, Routes, Run, RunKind, Token, Tuning, secrets};
+use tilee_kit::{Answer, By, Caller, Clock, Kit, Log, Refusal, Routes, Run, RunKind, Token, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
+use tilee_rules::addresses::Tile;
+use tilee_rules::manifest::Manifest;
+use tilee_rules::problems::Problems;
+use tilee_storage::Named;
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 use tokio::time::timeout;
@@ -28,11 +34,28 @@ pub const NOON: &str = "2026-12-24T12:00:00.000Z";
 
 pub struct Hub {
     pub kit: Arc<Kit>,
+    pub boards: Boards,
     pub clock: Clock,
     pub day: Day,
     log: Arc<Mutex<Vec<String>>>,
     router: Router,
     _data: TempDir,
+}
+
+/// Dora on another server, who shares `todo` with Ben as long as this says so.
+pub struct Dora(pub Arc<AtomicBool>);
+
+impl Elsewhere for Dora {
+    fn tile<'a>(&'a self, viewer: &'a Arc<str>, tile: &'a Tile) -> BoxFuture<'a, Answer<Option<Far>>> {
+        let is_there = self.0.load(Ordering::Relaxed) && **viewer == *"ben" && tile.to_string() == "@dora@far.example/todo";
+        let manifest = || Manifest::of(&json!({ "version": 1, "title": "To do", "de": { "title": "Zu tun" }, "dataVersion": 4 }), "", &mut Problems::default()).unwrap();
+        let far = is_there.then(|| Far { owner: Named { handle: tile.owner.to_string(), name: "Dora".into() }, manifest: manifest(), revision: "1".into() });
+        Box::pin(ready(Ok(far)))
+    }
+
+    fn page<'a>(&'a self, _: &'a Arc<str>, _: &'a Tile) -> BoxFuture<'a, Answer<Option<FarPage>>> {
+        Box::pin(ready(Ok(None)))
+    }
 }
 
 impl Hub {
@@ -112,7 +135,7 @@ impl Hub {
         let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
         let day = Day::new(&kit, &channels, &boards, &workspaces, &chat);
         let router = boards.routes().and(channels.routes()).and(day.routes()).and(acts(&chat, &workspaces)).serve(&kit);
-        Self { kit, clock, day, log, router, _data: data }
+        Self { kit, boards, clock, day, log, router, _data: data }
     }
 
     /// Everyone's sessions and shares may be changed behind the hub's back.

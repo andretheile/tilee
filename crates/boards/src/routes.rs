@@ -442,7 +442,7 @@ async fn put_layout(State(boards): State<Boards>, caller: Caller, sent: Sent) ->
     } else {
         let layout = layout_from_page(&body, has).map_err(wrong)?;
         for tile in layout.iter().flat_map(Entry::tiles).filter(|tile| !tile.name.is_own() && !draft.layout.has(&tile.name.to_string())) {
-            if !boards.is_shared_with(&caller, &tile.name).await? {
+            if !boards.is_shared_with(&caller.account, &tile.name).await? {
                 return Err(wrong(format!("{} is not shared with you", tile.name)));
             }
         }

@@ -1,14 +1,38 @@
 //! Boards that the hub keeps itself, and what can be done to them.
 
+use std::sync::Arc;
+
+use futures_util::future::{BoxFuture, ready};
 use serde_json::{Value, json};
 use tilee_boards::origins::{self, Author, Origin};
-use tilee_boards::{Changed, Edit, Take, View};
+use tilee_boards::{Changed, Edit, Elsewhere, Far, FarPage, Take, View};
+use tilee_kit::Answer;
+use tilee_rules::addresses::Tile;
+use tilee_rules::manifest::Manifest;
+use tilee_rules::problems::Problems;
 use tilee_rules::taken::File;
+use tilee_storage::Named;
 
 use crate::hub::{Hub, code, hears, session, tile};
 
 fn file(path: &str, content: &str) -> File {
     File { path: path.into(), content: content.into() }
+}
+
+/// Dora on another server, who shares `todo` with Cara.
+struct Dora;
+
+impl Elsewhere for Dora {
+    fn tile<'a>(&'a self, viewer: &'a Arc<str>, tile: &'a Tile) -> BoxFuture<'a, Answer<Option<Far>>> {
+        let is_there = **viewer == *"cara" && tile.to_string() == "@dora@far.example/todo";
+        let manifest = || Manifest::of(&json!({ "version": 1, "title": "To do" }), "", &mut Problems::default()).unwrap();
+        let far = is_there.then(|| Far { owner: Named { handle: tile.owner.to_string(), name: "Dora".into() }, manifest: manifest(), revision: "1".into() });
+        Box::pin(ready(Ok(far)))
+    }
+
+    fn page<'a>(&'a self, _: &'a Arc<str>, _: &'a Tile) -> BoxFuture<'a, Answer<Option<FarPage>>> {
+        Box::pin(ready(Ok(None)))
+    }
 }
 
 /// A copy of somebody's tile, as a gallery would have it taken.
@@ -138,10 +162,14 @@ async fn an_arrangement_has_to_be_right_in_everything() {
     // Once it is there it may stay, also when it is not shared any more.
     hub.sql("DELETE FROM person_shares").await;
     assert_eq!(put("/api/layout", at("@anna/todo").replace(r#""y":0"#, r#""y":2"#)).await.0, 202);
+    // One on another server is asked for where those come from.
+    hub.boards.brings(Dora);
+    assert_eq!(code(&put("/api/layout", at("@dora@far.example/plan")).await), (400, "invalid_layout"));
+    assert_eq!(put("/api/layout", at("@dora@far.example/todo")).await.0, 202);
     for body in ["", r#"{ "version": 1, "mode": "loud" }"#, r#"{ "version": 1, "css": "x" }"#] {
         assert_eq!(code(&put("/api/theme", body.into()).await), (400, "invalid_theme"), "{body}");
     }
-    assert_eq!(messages(&hub).await.len(), 2);
+    assert_eq!(messages(&hub).await.len(), 3);
 
     let hub = Hub::with_people().await;
     assert_eq!(code(&hub.asks("cara", "PUT", "/api/layout", r#"{ "page": null }"#).await), (409, "pages_off"));

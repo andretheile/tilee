@@ -95,6 +95,12 @@ impl Day {
         self.0.routines.move_to_their_zone(account).await
     }
 
+    /// What a routine of an account is called; `None` for one that is gone.
+    pub async fn routine_title(&self, account: &str, id: &str) -> Answer<Option<String>> {
+        let id = id.to_owned();
+        self.0.kit.look(account, move |own| Routines::title(own, &id)).await
+    }
+
     pub fn routes(&self) -> Routes {
         routes::routes(self).and(self.0.routines.routes()).and(fits::routes(self)).and(phone::routes(self))
     }
@@ -122,7 +128,7 @@ impl Day {
         let lines = self.lines(&viewer).await?;
         // Somebody shares it no longer, or it was taken off the board that the person works on.
         let is_theirs = shown.view == View::Draft && board.is_sent();
-        let is_gone = |name: &str| is_theirs && viewer.tile(name).is_none() && !(viewer::is_elsewhere(name) && board.layout.has(name));
+        let is_gone = |name: &str| is_theirs && viewer.tile(name).is_none();
         gone.retain(|name| is_gone(name));
         if !gone.is_empty() {
             let forget = move |own: &Own<'_>| Ok(gone.iter().try_for_each(|tile| own.set_today(TodayText::Page(tile), None))?);

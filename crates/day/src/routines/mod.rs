@@ -108,6 +108,10 @@ impl Routines {
         Ok(own.all::<Routine>()?.into_iter().filter_map(|routine| Some((routine.does.widget.clone()?, routine.on_its_tile()))).collect())
     }
 
+    pub fn title(own: &Account<'_>, id: &str) -> Answer<Option<String>> {
+        Ok(own.get::<Routine>(id)?.map(|routine| routine.does.title))
+    }
+
     /// Keeps a routine, a new one or one that is another now.
     fn put(&self, own: &Own<'_>, routine: &Routine) -> Answer<()> {
         let others: Vec<_> = own.all::<Routine>()?.into_iter().filter(|other| other.id != routine.id).collect();

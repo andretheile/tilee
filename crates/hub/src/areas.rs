@@ -62,7 +62,15 @@ impl Areas {
         let day = Day::new(kit, &channels, &boards, &workspaces, &chat);
         let sharing = Sharing::new(
             env,
-            tilee_sharing::On { kit, workspaces: &workspaces, boards: &boards, channels: &channels, chat: &chat, needs: Arc::new(ForSharing(SaysBuild::new(page, kit))) },
+            tilee_sharing::On {
+                kit,
+                net,
+                workspaces: &workspaces,
+                boards: &boards,
+                channels: &channels,
+                chat: &chat,
+                needs: Arc::new(ForSharing(SaysBuild::new(page, kit), day.clone())),
+            },
         )?;
         let areas = [
             channels.routes(),
@@ -85,7 +93,13 @@ impl Areas {
 
 /// What an operator can have done on the server. `net` is the way out to other machines.
 pub(crate) fn commands(net: &Net) -> Commands {
-    monitoring::commands().and(archive::commands()).and(tilee_workspaces::commands()).and(tilee_boards::commands()).and(tilee_chat::commands()).and(tilee_mail::commands(net))
+    monitoring::commands()
+        .and(archive::commands())
+        .and(tilee_workspaces::commands())
+        .and(tilee_boards::commands())
+        .and(tilee_chat::commands())
+        .and(tilee_sharing::commands())
+        .and(tilee_mail::commands(net))
 }
 
 /// What the areas have in an account's archive.

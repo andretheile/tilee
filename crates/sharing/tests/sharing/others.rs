@@ -105,6 +105,31 @@ async fn whoever_may_look_reads_and_whoever_may_change_writes() {
 }
 
 #[tokio::test]
+async fn whoever_may_change_it_undoes_what_their_own_assistant_did_there() {
+    let hub = Hub::new().await;
+    hub.gives("todo", "ben", "edit").await;
+    hub.gives("todo", "carl", "edit").await;
+    hub.gives("todo", "dora", "view").await;
+    let (data, undo) = ("/api/shared/anna/todo/data", "/api/shared/anna/todo/contents/undo");
+    hub.does("anna", "PUT", "/api/data/todo", json!({ "items": ["Milk"] })).await;
+    hub.does("br_ben_chat", "PUT", data, json!({ "items": ["Milk", "Rice"] })).await;
+    let run = json!({ "run": "chat" });
+    // It is not another one's to undo, and it is undone by a person.
+    for (who, refused) in [("carl", "404 not_kept"), ("dora", "403 read_only"), ("anna", "404 not_found"), ("br_ben_chat", "403 token_not_allowed")] {
+        assert_eq!(hub.refuses(who, "POST", undo, run.clone()).await, refused, "{who}");
+    }
+    assert_eq!(hub.refuses("ben", "POST", "/api/shared/anna/plan/contents/undo", run.clone()).await, "404 not_found");
+    let back = hub.does("ben", "POST", undo, run.clone()).await;
+    assert_eq!(back["by"], json!({ "id": "ben", "name": "Ben" }));
+    let held = reads(&hub, "ben", "anna/todo").await.1;
+    assert_eq!((&held["data"], &held["updatedAt"]), (&json!({ "items": ["Milk"] }), &back["updatedAt"]));
+    // Not over what somebody did since.
+    hub.does("br_ben_chat", "PUT", data, json!({ "items": ["Tea"] })).await;
+    hub.does("anna", "PUT", "/api/data/todo", json!({ "items": ["Salt"] })).await;
+    assert_eq!(hub.refuses("ben", "POST", undo, run).await, "409 changed");
+}
+
+#[tokio::test]
 async fn nothing_but_what_it_holds_can_be_changed() {
     let hub = Hub::new().await;
     hub.gives("todo", "ben", "edit").await;

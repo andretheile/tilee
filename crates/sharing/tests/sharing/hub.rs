@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
-use axum::http::{HeaderValue, Request, header};
+use axum::http::{Request, header};
 use axum::response::{IntoResponse as _, Response};
 use futures_util::FutureExt as _;
 use http_body_util::BodyExt as _;
@@ -19,17 +19,18 @@ use tilee_chat::Chat;
 use tilee_kit::clients::Client;
 use tilee_kit::live::{Event, Stream, Topic};
 use tilee_kit::settings::Env;
-use tilee_kit::{Answer, By, Caller, Clock, Everyone, Kit, Log, Routes, Run, RunKind, Token, Tuning, secrets};
+use tilee_kit::{Answer, By, Caller, Clock, Console, Everyone, Kit, Log, Routes, Run, RunKind, Token, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts, Reach};
-use tilee_sharing::{Later, Look, Needs, On, Picture, Sharing};
+use tilee_sharing::{Later, Look, Needs, On, Picture, Sharing, commands};
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 use tower_service::Service as _;
 
 use crate::phones::Phones;
 
-const PAGE: &str = "https://tilee.example";
+/// Where the hub is, unless a test says otherwise.
+pub const HERE: &str = "tilee.example";
 
 pub struct Hub {
     pub kit: Arc<Kit>,
@@ -42,12 +43,19 @@ pub struct Hub {
     /// The live connections that are open, each with whose it is.
     pages: Mutex<Vec<(String, Body)>>,
     told: Mutex<Vec<String>>,
+    /// What the log says that should not be there.
+    pub warned: Arc<Mutex<Vec<String>>>,
+    env: Env,
     data: TempDir,
 }
 
 /// Whoever sends the hub something.
 #[derive(Clone)]
-pub struct Asks(Router);
+pub struct Asks {
+    pub router: Router,
+    /// The name of the server.
+    at: String,
+}
 
 impl Asks {
     /// `who` is a session, or a token, or nobody (``).
@@ -56,14 +64,14 @@ impl Asks {
     }
 
     async fn sent_from(&self, from: Client, who: &str, method: &str, path: &str, body: Value) -> Response {
-        let request = Request::builder().method(method).uri(path).header(header::HOST, "tilee.example").header(header::ORIGIN, HeaderValue::from_static(PAGE));
+        let request = Request::builder().method(method).uri(path).header(header::HOST, &self.at).header(header::ORIGIN, format!("https://{}", self.at));
         let request = match who {
             "" => request,
             who if who.contains('_') => request.header(header::AUTHORIZATION, format!("Bearer {who}")),
             who => request.header(header::COOKIE, format!("__Host-board_session={who}")),
         };
         let body = if body.is_null() { Body::empty() } else { Body::from(body.to_string()) };
-        self.0.clone().call(request.extension(from).body(body).unwrap()).await.unwrap()
+        self.router.clone().call(request.extension(from).body(body).unwrap()).await.unwrap()
     }
 }
 
@@ -146,32 +154,56 @@ impl Hub {
 
     /// The same on a server that is set so. Its runs are those that a token names ([`runs`]).
     pub async fn set(more: &[(&str, &str)]) -> Self {
-        Self::make(more, |_| runs()).await
+        Self::made(HERE, &nowhere(), more, |_| runs()).await
     }
 
     /// The same, and the four can write to their assistants. Runs are those of the chat.
     pub async fn with_chat() -> Self {
-        Self::make(&[], Chat::routes).await
+        Self::made(HERE, &nowhere(), &[], Chat::routes).await
     }
 
-    async fn make(more: &[(&str, &str)], runs: fn(&Chat) -> Routes) -> Self {
-        let data = tempfile::tempdir().unwrap();
-        let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("EVENTS_TOKEN_FILE", "x")].iter().chain(more).copied().collect();
+    /// The same at this name, from which `net` leads to others.
+    pub async fn at(name: &str, net: &Net, more: &[(&str, &str)]) -> Self {
+        Self::made(name, net, more, |_| runs()).await
+    }
+
+    async fn made(at: &str, net: &Net, more: &[(&str, &str)], runs: fn(&Chat) -> Routes) -> Self {
+        let (data, origin) = (tempfile::tempdir().unwrap(), format!("https://{at}"));
+        let env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", &origin), ("EVENTS_TOKEN_FILE", "x")];
+        let env: Env = env.iter().chain(more).copied().collect();
         let clock = Clock::new();
         let gathers = HashMap::from([("device-waits-gather".to_owned(), Duration::ZERO)]);
-        let kit =
-            Kit::open(&env, Tuning::trial(HashMap::new(), gathers, HashMap::new()), clock.clone(), Log::new(Box::new(|line| assert!(line.contains(" info "), "{line}")))).unwrap();
-        let net = Net::new(Parts { reach: Reach::only(|_| true), ..Parts::default() }).unwrap();
-        let post = Post::open(&kit, &env, &net).unwrap();
-        let channels = Channels::open(&kit, &env, &net, &post).unwrap();
+        let warned = Arc::<Mutex<Vec<String>>>::default();
+        let warns = Arc::clone(&warned);
+        let log = Log::new(Box::new(move |line| {
+            if !line.contains(" info ") {
+                warns.lock().unwrap().push(line);
+            }
+        }));
+        let kit = Kit::open(&env, Tuning::trial(HashMap::new(), gathers, HashMap::new()), clock.clone(), log).unwrap();
+        let post = Post::open(&kit, &env, net).unwrap();
+        let channels = Channels::open(&kit, &env, net, &post).unwrap();
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let others = Arc::new(Others::default());
         let chat = Chat::new(&kit, &workspaces, &boards, &channels, &Arc::new(Workbench::new(&kit, &workspaces, &boards)));
         let needs = Arc::clone(&others) as Arc<dyn Needs>;
-        let sharing = Sharing::new(&env, On { kit: &kit, workspaces: &workspaces, boards: &boards, channels: &channels, chat: &chat, needs }).unwrap();
+        let sharing = Sharing::new(&env, On { kit: &kit, net, workspaces: &workspaces, boards: &boards, channels: &channels, chat: &chat, needs }).unwrap();
         let router = sharing.routes().and(channels.routes()).and(boards.routes()).and(workspaces.routes()).and(runs(&chat)).serve(&kit);
-        let hub = Self { kit, clock, sharing, channels, others, phones: None, asks: Asks(router), pages: Mutex::default(), told: Mutex::default(), data };
+        let hub = Self {
+            kit,
+            clock,
+            sharing,
+            channels,
+            others,
+            phones: None,
+            asks: Asks { router, at: at.to_owned() },
+            pages: Mutex::default(),
+            told: Mutex::default(),
+            warned,
+            env,
+            data,
+        };
         for (handle, name) in [("anna", "Anna"), ("ben", "Ben"), ("carl", "Carl"), ("dora", "Dora")] {
             hub.has_person(handle, name).await;
             hub.opens(handle, Topic::Account(handle.into()));
@@ -250,6 +282,16 @@ impl Hub {
         self.data.path()
     }
 
+    /// An operator gives a command, which another process does than the hub: its exit code, and what is on the screen.
+    pub async fn admin(&self, words: &[&str]) -> (u8, Vec<String>) {
+        let words: Vec<_> = words.iter().map(|word| (*word).to_owned()).collect();
+        let screen = Arc::new(Screen::default());
+        let open = || Kit::open(&self.env, Tuning::default(), self.clock.clone(), Log::new(Box::new(|line| panic!("{line}"))));
+        let code = commands().run(&words, &self.env, Arc::<Screen>::clone(&screen), open).await;
+        let lines = std::mem::take(&mut *screen.0.lock().unwrap());
+        (code, lines)
+    }
+
     /// Everything that was begun is done, and heard.
     pub async fn settles(&self) {
         self.kit.work.settled().await;
@@ -322,8 +364,8 @@ impl Hub {
                 let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
                 let Some((name, data)) = text.strip_prefix("event: ").and_then(|text| text.trim_end().split_once("\ndata: ")) else { continue };
                 let line = if data == "{}" { format!("{whose}: {name}") } else { format!("{whose}: {name} {data}") };
-                // What a yes enters is a step of its own after the answer, and is told again.
-                assert!(told.insert(line) || matches!(name, "asks" | "notices"), "{whose} was told twice: {name} {data}");
+                // What a yes enters is a step of its own after the answer, and is told again. So is that another server heard.
+                assert!(told.insert(line) || matches!(name, "asks" | "notices") || self.kit.settings.other_servers, "{whose} was told twice: {name} {data}");
             }
             true
         });
@@ -351,6 +393,36 @@ impl Hub {
         assert!(self.kit.work.round("asks").await);
         self.settles().await;
     }
+}
+
+/// What an operator sees of a command.
+#[derive(Default)]
+struct Screen(Mutex<Vec<String>>);
+
+impl Console for Screen {
+    fn out(&self, line: String) {
+        self.say(line);
+    }
+
+    fn say(&self, line: String) {
+        self.0.lock().unwrap().push(line);
+    }
+
+    fn read(&self, _: u64) -> std::io::Result<Vec<u8>> {
+        Ok(Vec::new())
+    }
+}
+
+impl Drop for Hub {
+    fn drop(&mut self) {
+        let warned = std::mem::take(&mut *self.warned.lock().unwrap());
+        assert!(warned.is_empty() || std::thread::panicking(), "{warned:?}");
+    }
+}
+
+/// A network in which every address may be reached.
+fn nowhere() -> Net {
+    Net::new(Parts { reach: Reach::only(|_| true), ..Parts::default() }).unwrap()
 }
 
 /// `br_anna_…`: a run of hers, by which kind it is.

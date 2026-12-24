@@ -1,5 +1,5 @@
 //! What sharing has for the list behind a person's bell: questions, notes that somebody wants to show them, and tiles that
-//! are shared with them.
+//! are shared with them or offered to them from another server.
 //!
 //! That somebody put them on a list is not told, and neither is what that list is called: it is its owner's alone.
 
@@ -38,6 +38,9 @@ impl Sharing {
     async fn notices(self: &Arc<Self>, asker: &Asker) -> Answer<Vec<Notice>> {
         let (mut notices, offers) = try_join(self.question_notices(&asker.account, !asker.only_waiting), self.shown_to(&asker.account)).await?;
         notices.extend(offers.notices(LISTED));
+        if let Some(servers) = &self.servers {
+            notices.extend(servers.offers(&asker.account).await?);
+        }
         if !asker.only_waiting {
             notices.extend(self.gifts(asker).await?);
         }
