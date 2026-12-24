@@ -48,9 +48,11 @@ tilee-hub = { path = "crates/hub" }
 tilee-kit = { path = "crates/kit" }
 tilee-log = { path = "crates/log" }
 tilee-mail = { path = "crates/mail" }
+tilee-meaning = { path = "crates/meaning" }
 tilee-net = { path = "crates/net" }
 tilee-rules = { path = "crates/rules" }
 tilee-scripts = { path = "crates/scripts" }
+tilee-search = { path = "crates/search" }
 tilee-servers = { path = "crates/servers" }
 tilee-sharing = { path = "crates/sharing" }
 tilee-sqlite = { path = "crates/sqlite" }
