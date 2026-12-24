@@ -57,7 +57,7 @@ static SHAPES: LazyLock<Vec<Regex>> = LazyLock::new(|| {
         r"\bAIza[0-9A-Za-z_-]{35}",
         r"-----BEGIN [A-Z ]*PRIVATE KEY-----",
         r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}",
-        r"\bBearer[\s\x{feff}]+[A-Za-z0-9._~+/-]{20,}",
+        r"\bBearer[\s\x{feff}--\x{85}]+[A-Za-z0-9._~+/-]{20,}",
     ];
     // A word is of ASCII's letters here: a key right after an `ä` is a key.
     shapes.map(|shape| Regex::new(&shape.replace(r"\b", r"(?-u:\b)")).unwrap()).into()

@@ -1,5 +1,5 @@
 # The parts of Tilee's backend that are written in Rust, each a crate of its own under crates/.
-# docs/rust.md has the rules they share.
+# docs/architecture/08-concepts.md has the rules they share, docs/architecture/05-building-blocks.md what each is for.
 [workspace]
 members = ["crates/*"]
 resolver = "3"
@@ -22,6 +22,7 @@ http-body-util = "0.1"
 hyper = "1"
 hyper-util = "0.1"
 indexmap = "2"
+jiff = { version = "1", default-features = false, features = ["std"] }
 regex = "1"
 rusqlite = { version = "0.44", default-features = false, features = ["bundled", "cache"] }
 rustix = "1"
@@ -37,6 +38,7 @@ tilee-log = { path = "crates/log" }
 tilee-rules = { path = "crates/rules" }
 tilee-servers = { path = "crates/servers" }
 tilee-sqlite = { path = "crates/sqlite" }
+tilee-stand-ins = { path = "crates/stand-ins" }
 tilee-storage = { path = "crates/storage" }
 tilee-workspaces = { path = "crates/workspaces" }
 tokio = "1"

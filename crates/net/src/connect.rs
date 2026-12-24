@@ -1,0 +1,170 @@
+//! One connection to another machine: its name looked up, its addresses judged, and TLS.
+
+use std::fmt;
+use std::future::Future;
+use std::io;
+use std::net::{IpAddr, SocketAddr};
+use std::pin::Pin;
+use std::sync::Arc;
+
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::net::TcpStream;
+use tokio_rustls::TlsConnector;
+use tokio_rustls::client::TlsStream;
+use tokio_rustls::rustls::crypto::aws_lc_rs;
+use tokio_rustls::rustls::pki_types::pem::PemObject as _;
+use tokio_rustls::rustls::pki_types::{CertificateDer, ServerName};
+use tokio_rustls::rustls::{CertificateError, ClientConfig, Error as TlsError, RootCertStore};
+
+use crate::guard::Reach;
+
+type Found = Pin<Box<dyn Future<Output = io::Result<Vec<IpAddr>>> + Send>>;
+
+/// How a name's addresses are found.
+#[derive(Clone)]
+pub struct Lookup(Arc<dyn Fn(String) -> Found + Send + Sync>);
+
+impl Lookup {
+    /// The way every program on this machine finds them.
+    pub fn system() -> Self {
+        Self::new(|host| async move { Ok(tokio::net::lookup_host((host, 0)).await?.map(|found| found.ip()).collect()) })
+    }
+
+    pub fn new<F: Future<Output = io::Result<Vec<IpAddr>>> + Send + 'static>(find: impl Fn(String) -> F + Send + Sync + 'static) -> Self {
+        Self(Arc::new(move |host| Box::pin(find(host))))
+    }
+
+    /// The addresses of a host, which may be one itself. IPv4 comes first: a machine that has no way out by
+    /// IPv6 often does not know that.
+    async fn addresses(&self, host: &str) -> io::Result<Vec<IpAddr>> {
+        if let Ok(address) = host.trim_start_matches('[').trim_end_matches(']').parse() {
+            return Ok(vec![address]);
+        }
+        let mut found = (self.0)(host.to_owned()).await?;
+        found.sort_by_key(IpAddr::is_ipv6);
+        Ok(found)
+    }
+}
+
+/// What a [`Net`] is made of. A server takes the defaults and only ever adds authorities of its operator's;
+/// a test names its own, in code.
+pub struct Parts {
+    pub reach: Reach,
+    pub lookup: Lookup,
+    /// Authorities to trust beside the public ones, each file with one certificate or several in PEM.
+    pub authorities: Vec<Vec<u8>>,
+}
+
+impl Default for Parts {
+    fn default() -> Self {
+        Self { reach: Reach::public(), lookup: Lookup::system(), authorities: Vec::new() }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("a file of authorities holds no certificate that can be read")]
+pub struct NotAnAuthority;
+
+/// The way out. A copy of it is the same one.
+#[derive(Clone)]
+pub struct Net {
+    reach: Reach,
+    lookup: Lookup,
+    tls: TlsConnector,
+}
+
+impl fmt::Debug for Net {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Net")
+    }
+}
+
+/// Why no connection stands. The other machine was not told anything yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Unconnected {
+    NotPublic,
+    Lookup,
+    /// The machine could not be reached: the system's name for why.
+    Refused(&'static str),
+    /// It did not prove to be the one that was asked for, or does not speak TLS as it should.
+    Tls(&'static str),
+}
+
+pub(crate) trait Stream: AsyncRead + AsyncWrite + Send + Unpin {}
+impl<T: AsyncRead + AsyncWrite + Send + Unpin> Stream for T {}
+
+impl Net {
+    pub fn new(parts: Parts) -> Result<Self, NotAnAuthority> {
+        let mut roots = RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
+        for file in &parts.authorities {
+            let certificates = CertificateDer::pem_slice_iter(file).collect::<Result<Vec<_>, _>>().map_err(|_| NotAnAuthority)?;
+            if roots.add_parsable_certificates(certificates).0 == 0 {
+                return Err(NotAnAuthority);
+            }
+        }
+        let config = ClientConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
+            .with_safe_default_protocol_versions()
+            .expect("the provider has the cipher suites of both versions")
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        Ok(Self { reach: parts.reach, lookup: parts.lookup, tls: Arc::new(config).into() })
+    }
+
+    /// Connects to `host`; with `guarded`, only where all of its addresses may be reached.
+    pub(crate) async fn connect(&self, host: &str, port: u16, guarded: bool) -> Result<TcpStream, Unconnected> {
+        let addresses = self.lookup.addresses(host).await.map_err(|_| Unconnected::Lookup)?;
+        if addresses.is_empty() {
+            return Err(Unconnected::Lookup);
+        }
+        if guarded && !self.reach.allows(&addresses) {
+            return Err(Unconnected::NotPublic);
+        }
+        let addresses: Vec<_> = addresses.into_iter().map(|address| SocketAddr::new(address, port)).collect();
+        TcpStream::connect(&addresses[..]).await.map_err(|error| Unconnected::Refused(code_of(&error)))
+    }
+
+    /// Begins TLS on a connection. The certificate must be one for `host`.
+    pub(crate) async fn secure<S: Stream>(&self, host: &str, stream: S) -> Result<TlsStream<S>, Unconnected> {
+        let name = host.trim_start_matches('[').trim_end_matches(']').to_owned();
+        let name = ServerName::try_from(name).map_err(|_| Unconnected::Tls("ERR_TLS_CERT_ALTNAME_INVALID"))?;
+        self.tls.connect(name, stream).await.map_err(|error| match error.get_ref().and_then(|inner| inner.downcast_ref()) {
+            Some(error) => Unconnected::Tls(tls_code(error)),
+            None => Unconnected::Refused(code_of(&error)),
+        })
+    }
+}
+
+/// The names that logs and `hub admin` have for what is wrong with a certificate.
+fn tls_code(error: &TlsError) -> &'static str {
+    use CertificateError as Wrong;
+    let TlsError::InvalidCertificate(wrong) = error else { return "ERR_SSL_PROTOCOL_ERROR" };
+    match wrong {
+        Wrong::Expired | Wrong::ExpiredContext { .. } => "CERT_HAS_EXPIRED",
+        Wrong::NotValidYet | Wrong::NotValidYetContext { .. } => "CERT_NOT_YET_VALID",
+        Wrong::NotValidForName | Wrong::NotValidForNameContext { .. } => "ERR_TLS_CERT_ALTNAME_INVALID",
+        Wrong::UnknownIssuer => "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+        Wrong::Revoked => "CERT_REVOKED",
+        Wrong::BadSignature => "CERT_SIGNATURE_FAILURE",
+        _ => "CERT_REJECTED",
+    }
+}
+
+/// The system's name for what went wrong with a connection or a file.
+pub(crate) fn code_of(error: &io::Error) -> &'static str {
+    use io::ErrorKind as Kind;
+    match error.kind() {
+        Kind::ConnectionRefused => "ECONNREFUSED",
+        Kind::ConnectionReset | Kind::UnexpectedEof | Kind::NotConnected => "ECONNRESET",
+        Kind::ConnectionAborted => "ECONNABORTED",
+        Kind::BrokenPipe => "EPIPE",
+        Kind::TimedOut => "ETIMEDOUT",
+        Kind::HostUnreachable => "EHOSTUNREACH",
+        Kind::NetworkUnreachable => "ENETUNREACH",
+        Kind::NetworkDown => "ENETDOWN",
+        Kind::AddrNotAvailable => "EADDRNOTAVAIL",
+        Kind::PermissionDenied => "EACCES",
+        Kind::NotFound => "ENOENT",
+        Kind::IsADirectory => "EISDIR",
+        _ => "error",
+    }
+}
