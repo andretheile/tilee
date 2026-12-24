@@ -12,9 +12,10 @@ mod words;
 
 use std::fmt::Display;
 
-use serde::{Serialize, Serializer};
+use serde::Serialize;
 use serde_json::{Map, Value};
 
+use crate::fields::{Version, one_of};
 use crate::json;
 use crate::problems::Problems;
 use crate::said::Sentence;
@@ -68,10 +69,6 @@ enum Scheme {
     Light,
     Dark,
 }
-
-/// The one version there is of the file.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Version;
 
 /// What is behind the tiles.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -207,7 +204,7 @@ fn of_style(variant: Variant, style: Style) -> Result<Variant, Fault> {
     if has.contains(&variant) {
         return Ok(variant);
     }
-    let has = if has.is_empty() { String::new() } else { format!(" (it has {})", one_of(&has)) };
+    let has = if has.is_empty() { String::new() } else { format!(" (it has {})", one_of(has)) };
     Err(format!("is \"{variant}\", which \"{style}\" does not have{has}").into())
 }
 
@@ -236,12 +233,6 @@ impl Softened {
     fn read(object: &Map<String, Value>) -> Result<Self, Fault> {
         let part = |name: &'static str, max: f64| object.get(name).map(|value| from_to(value, 0.0, max).map_err(|fault| fault.in_part(name))).transpose();
         Ok(Self { dim: part("dim", DIM_MAX)?, blur: part("blur", BLUR_MAX)? })
-    }
-}
-
-impl Serialize for Version {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_u8(1)
     }
 }
 
@@ -296,7 +287,7 @@ impl Fault {
 
 /// Reads one of `all` words.
 fn word<T: Copy + Display>(all: &[T]) -> impl Fn(&Value) -> Result<T, Fault> {
-    |value| {
+    move |value| {
         let found = value.as_str().and_then(|text| all.iter().find(|word| word.to_string() == text));
         found.copied().ok_or_else(|| format!("must be {}", one_of(all)).into())
     }
@@ -305,13 +296,6 @@ fn word<T: Copy + Display>(all: &[T]) -> impl Fn(&Value) -> Result<T, Fault> {
 fn from_to(value: &Value, min: f64, max: f64) -> Result<f64, Fault> {
     let number = value.as_f64().ok_or_else(|| format!("must be a number from {min} to {max}"))?;
     if (min..=max).contains(&number) { Ok(number) } else { Err(format!("must be from {min} to {max}").into()) }
-}
-
-/// `"a", "b" or "c"`.
-fn one_of<T: Display>(words: &[T]) -> String {
-    let mut words: Vec<_> = words.iter().map(|word| format!("\"{word}\"")).collect();
-    let last = words.pop().unwrap_or_default();
-    if words.is_empty() { last } else { format!("{} or {last}", words.join(", ")) }
 }
 
 /// A value as JSON has it.
