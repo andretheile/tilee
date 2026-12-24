@@ -13,7 +13,7 @@ use crate::Sharing;
 pub(crate) struct Tells {
     /// Whose pages ask for something again, and for what.
     again: BTreeSet<(&'static str, String)>,
-    events: Vec<(String, Event)>,
+    events: Vec<(Topic, Event)>,
     /// Public links that ended, by their hash.
     links: Vec<String>,
     /// People who are no longer to be found as the writers of a tile, each with the tile.
@@ -41,7 +41,12 @@ impl Tells {
     }
 
     pub fn event(&mut self, account: &str, event: Event) {
-        self.events.push((account.to_owned(), event));
+        self.events.push((Topic::Account(account.into()), event));
+    }
+
+    /// Whoever has the public link with this hash open hears it.
+    pub fn link(&mut self, hash: String, event: Event) {
+        self.events.push((Topic::Link(hash.into()), event));
     }
 
     /// Whoever looks at the owner's page may see something else there.
@@ -84,8 +89,8 @@ impl Tells {
             for (what, account) in self.again {
                 kit.live.tell(&Topic::Account(account.into()), &Event::changed(what));
             }
-            for (account, event) in self.events {
-                kit.live.tell(&Topic::Account(account.into()), &event);
+            for (topic, event) in self.events {
+                kit.live.tell(&topic, &event);
             }
             if self.page {
                 kit.live.tell(&Topic::Page(owner.as_str().into()), &Event::changed("page"));

@@ -4,9 +4,9 @@
 use std::future::ready;
 
 use tilee_kit::{Answer, Everyone, Refusal, RunKind};
-use tilee_sharing::{Later, Line};
+use tilee_sharing::{Later, Line, Look};
 
-/// `workbench`, `gallery`, `channels` and `day`, as sharing knows them.
+/// `workbench`, `gallery`, `tiles`, `channels` and `day`, as sharing knows them.
 pub(crate) struct ForSharing;
 
 impl tilee_sharing::Needs for ForSharing {
@@ -16,6 +16,10 @@ impl tilee_sharing::Needs for ForSharing {
 
     fn pushed(&self, _: &Everyone<'_>, _: &str) -> Answer<Vec<String>> {
         Ok(Vec::new())
+    }
+
+    fn complete(&self, looks: Vec<Look>) -> Later<Vec<Look>> {
+        Box::pin(ready(Ok(looks)))
     }
 
     fn asks_on_phone(&self, _: &str, _: &str) {}
