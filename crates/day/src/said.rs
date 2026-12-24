@@ -14,7 +14,8 @@ use tilee_rules::text::{code_points, is_hidden_in_name, trim};
 
 /// A tile says at most so many lines at a time.
 pub(crate) const LINES: usize = 3;
-const LINE_MOST: usize = 80;
+/// The characters of a line.
+pub(crate) const LINE_MOST: usize = 80;
 const NOTE_MOST: usize = 120;
 /// Nothing is said for longer than so many days from now.
 const DAYS_AHEAD: u32 = 30;

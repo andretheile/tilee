@@ -36,6 +36,7 @@ tilee-apps = { path = "crates/apps" }
 tilee-boards = { path = "crates/boards" }
 tilee-channels = { path = "crates/channels" }
 tilee-chat = { path = "crates/chat" }
+tilee-check = { path = "crates/check" }
 tilee-clock = { path = "crates/clock" }
 tilee-day = { path = "crates/day" }
 tilee-disk = { path = "crates/disk" }

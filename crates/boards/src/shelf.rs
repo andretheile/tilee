@@ -1,14 +1,12 @@
 //! Where the boards are kept: on the disk, and those that were asked for last in memory.
 
-use std::collections::HashMap;
 use std::path::{Path as FilePath, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
+use std::sync::{Arc, OnceLock};
 
 use tilee_history::History;
-use tilee_kit::{Answer, Everyone, Kit, Log, Refusal, Time};
+use tilee_kit::{Answer, Everyone, Kit, Log, Refusal, Time, Turns};
 use tilee_rules::snapshot::Path;
 use tilee_views::{File, NewView, Stored, View, Views};
-use tokio::sync::{Mutex as Turns, OwnedMutexGuard};
 
 use crate::board::{Board, Files};
 use crate::memory::Memory;
@@ -21,7 +19,7 @@ pub(crate) struct Shelf {
     memory: Memory,
     log: Log,
     /// The files of an account come one read or write after another: its two views share them.
-    turns: Mutex<HashMap<Arc<str>, Weak<Turns<()>>>>,
+    turns: Turns,
     /// Whether it was said that boards share nothing on this disk.
     shares: OnceLock<bool>,
 }
@@ -42,7 +40,7 @@ impl Shelf {
     }
 
     fn at(place: Place, most: usize, log: Log) -> Self {
-        Self { place, memory: Memory::new(most), log, turns: Mutex::default(), shares: OnceLock::new() }
+        Self { place, memory: Memory::new(most), log, turns: Turns::default(), shares: OnceLock::new() }
     }
 
     /// The board as it is now. One that was never sent has no tiles.
@@ -73,14 +71,7 @@ impl Shelf {
     }
 
     async fn turn_of<'a>(&'a self, views: &'a Arc<Views>, account: &Arc<str>) -> Turn<'a> {
-        let turn = {
-            let mut turns = self.turns.lock().unwrap_or_else(PoisonError::into_inner);
-            turns.retain(|_, turn| turn.strong_count() > 0);
-            let turn = turns.get(account).and_then(Weak::upgrade).unwrap_or_default();
-            turns.insert(Arc::clone(account), Arc::downgrade(&turn));
-            turn
-        };
-        Turn { account: Arc::clone(account), _alone: turn.lock_owned().await, shelf: self, views }
+        Turn { _alone: self.turns.at(account).await, shelf: self, views, account: Arc::clone(account) }
     }
 
     pub fn forget(&self, account: &Arc<str>) {
@@ -144,7 +135,7 @@ pub(crate) struct Turn<'a> {
     pub account: Arc<str>,
     shelf: &'a Shelf,
     views: &'a Arc<Views>,
-    _alone: OwnedMutexGuard<()>,
+    _alone: tilee_kit::Turn,
 }
 
 impl Turn<'_> {

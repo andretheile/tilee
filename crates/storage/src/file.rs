@@ -223,6 +223,8 @@ pub struct File {
     /// when another process writes.
     used: Cell<Option<(i64, i64)>>,
     pub unnamed: RefCell<HashMap<String, Unnamed>>,
+    /// The version of the file when that was asked last ([`Self::was_changed_by_others`]).
+    seen: Cell<Option<i64>>,
 }
 
 impl File {
@@ -255,7 +257,7 @@ impl File {
 
     fn of(db: Connection, path: Option<PathBuf>) -> Self {
         db.set_prepared_statement_cache_capacity(STATEMENTS);
-        Self { db, path, used: Cell::new(None), unnamed: RefCell::default() }
+        Self { db, path, used: Cell::new(None), unnamed: RefCell::default(), seen: Cell::new(None) }
     }
 
     pub fn db(&self) -> &Connection {
@@ -285,6 +287,12 @@ impl File {
             self.unnamed.borrow_mut().clear();
         }
         done
+    }
+
+    /// Whether another process wrote into it since this was asked last. So it is the first time.
+    pub fn was_changed_by_others(&self) -> Result<bool> {
+        let version = self.version()?;
+        Ok(self.seen.replace(Some(version)) != Some(version))
     }
 
     /// What the tiles' rows take together: added up once, then kept.
