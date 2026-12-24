@@ -4,7 +4,7 @@
 
 import { afterEach, beforeEach, expect, onTestFinished, test } from 'vitest';
 import { AppMaker } from '../support/app-maker.ts';
-import { boardFiles, publish, REPORT } from '../support/board.ts';
+import { publish, REPORT } from '../support/board.ts';
 import { Machine } from '../support/machine.ts';
 import { PASSWORD } from '../support/mail-world.ts';
 import { accessFor, callTool, createMcpWorld, ofTheBoard, type AppAccess } from '../support/mcp-world.ts';

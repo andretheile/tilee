@@ -163,8 +163,8 @@ test('an app of the present version asks what the server is, and may keep the an
 });
 
 test('its headers say what the message says, and which version it is of', async () => {
-  for (const headers of [{ 'mcp-protocol-version': '' }, { 'mcp-protocol-version': '2025-11-25' }, { 'mcp-method': 'tools/call' }, { 'mcp-method': '' }]) {
-    expect(failed(await present('tools/list', {}, headers)), JSON.stringify(headers)).toEqual([400, -32020]);
+  for (const [name, value] of [['mcp-protocol-version', ''], ['mcp-protocol-version', '2025-11-25'], ['mcp-method', 'tools/call'], ['mcp-method', '']] as const) {
+    expect(failed(await present('tools/list', {}, { [name]: value })), `${name}: ${value}`).toEqual([400, -32020]);
   }
   await publish(world, 'ann');
   const read = { name: 'read_tile_data', arguments: { tile: 'todo' } };

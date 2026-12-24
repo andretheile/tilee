@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { AppMaker, paramsOf, request } from '../support/app-maker.ts';
 import { PASSWORD } from '../support/mail-world.ts';
-import { accessFor, APP_REDIRECT, createMcpWorld, pkce } from '../support/mcp-world.ts';
+import { accessFor, APP_REDIRECT, createMcpWorld } from '../support/mcp-world.ts';
 import { closeWorlds, type World } from '../support/world.ts';
 
 let world: World;
