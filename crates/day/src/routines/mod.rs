@@ -55,7 +55,7 @@ impl Routines {
         }
         chat.asks_routines(|own, id| {
             let routine = own.get::<Routine>(id)?;
-            Ok(routine.map(|Routine { does, tidies, .. }| Standing { tile: does.widget, tidies, internet: does.internet }))
+            Ok(routine.map(|Routine { does, tidies, may, .. }| Standing { tile: does.widget, tidies, internet: does.internet, tells: may.tell }))
         });
         notices::begin(&routines, channels);
         let judges = chat.clone();

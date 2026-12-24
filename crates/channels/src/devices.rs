@@ -143,7 +143,7 @@ impl Devices {
                 let (title, badge) = tokio::join!(self.title(&going), self.shared.notices.waiting(&self.shared.kit, &going.account));
                 let opens = format!("{}{}", self.shared.kit.settings.origin, going.said.opens);
                 let notice = Notice { title: &title, body: &going.said.body, opens: &opens, badge: badge.unwrap_or(0), language: going.language.as_str(), topic: &going.topic };
-                self.pushes.send(to, &notice).await
+                self.pushes.send(to, &notice, self.shared.kit.clock.now().into()).await
             }
             None => Pushed::Refused { why: "address".into() },
         };
