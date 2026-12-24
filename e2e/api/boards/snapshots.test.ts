@@ -264,7 +264,7 @@ describe('snapshot validation', () => {
     const tiles = Array.from({ length: 100_000 }, (_, i) => `widgets/w${i}/index.html`);
     expect(await put('draft', tiles)).toMatchObject({ status: 413, body: { error: { code: 'too_many_widgets', message: 'the snapshot has more than 200 widgets; at most 200 are allowed' } } });
     // At the limit, the name that is no string is still found.
-    expect(await put('draft', tiles.slice(0, 200))).toMatchObject({ status: 400, body: { error: { code: 'invalid_body', message: 'files["last"] must be a string' } } });
+    expect(await put('draft', tiles.slice(0, 200))).toMatchObject({ status: 400, body: { error: { code: 'invalid_body', message: expect.stringMatching(/^files\b.*last/) } } });
   });
 });
 

@@ -5,12 +5,14 @@ use std::sync::Arc;
 use axum::Router;
 use axum::routing::{any, get};
 use serde_json::json;
-use tilee_boards::Boards;
+use tilee_boards::{Boards, View};
+use tilee_channels::Channels;
 use tilee_kit::archive::Archive;
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Commands, Kit, Refusal, Routes, Who};
+use tilee_kit::{Answer, Commands, Kit, Refusal, Routes, Who};
 use tilee_mail::Post;
 use tilee_net::Net;
+use tilee_rules::Language;
 use tilee_sharing::Sharing;
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
@@ -32,12 +34,15 @@ impl Areas {
     /// Makes each area with those that it builds on, in the order in which they do.
     pub fn make(kit: &Arc<Kit>, env: &Env, net: &Net, page: &Arc<Page>) -> Result<Self, Wrong> {
         let post = Post::open(kit, env, net)?;
+        let channels = Channels::open(kit, env, net, &post)?;
         let workspaces = Workspaces::new(kit, env, &post)?;
         let boards = Boards::new(kit, env, &workspaces)?;
         boards.adds(SaysBuild::new(page, kit));
+        let of_boards = boards.clone();
+        channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
         let workbench = Workbench::new(kit, &workspaces, &boards);
         let sharing = Sharing::new(kit, &boards, Arc::new(ForSharing));
-        let areas = [workspaces.routes(), boards.routes(), workbench.routes(), sharing.routes(), tilee_entry::routes(kit, env, &post)?];
+        let areas = [channels.routes(), workspaces.routes(), boards.routes(), workbench.routes(), sharing.routes(), tilee_entry::routes(kit, env, &post)?];
         let board = areas.into_iter().fold(health(env)?, Routes::and);
         // The names of sites come with the area of the tiles.
         let on = tilee_apps::On { kit, net, boards: &boards, assistant: Arc::new(ForApps), is_site: Box::new(|_| false), board: &board };
@@ -46,14 +51,21 @@ impl Areas {
     }
 }
 
-/// What an operator can have done on the server.
-pub(crate) fn commands() -> Commands {
-    monitoring::commands().and(archive::commands()).and(tilee_workspaces::commands())
+/// What an operator can have done on the server. `net` is the way out to other machines.
+pub(crate) fn commands(net: &Net) -> Commands {
+    monitoring::commands().and(archive::commands()).and(tilee_workspaces::commands()).and(tilee_mail::commands(net))
 }
 
 /// What the areas have in an account's archive.
 pub(crate) fn archive() -> Archive {
-    Archive::new()
+    tilee_channels::archive()
+}
+
+/// What a tile of an account is called on its board.
+async fn title(boards: Boards, account: Arc<str>, tile: Option<String>, language: Language) -> Answer<Option<String>> {
+    let Some(tile) = tile else { return Ok(None) };
+    let board = boards.board(&account, View::Draft).await?;
+    Ok(board.tiles.get(&tile[..]).map(|tile| tile.manifest.title_in(language).to_owned()))
 }
 
 /// Whoever starts a hub, or looks after it, asks whether it answers and which build it is.

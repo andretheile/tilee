@@ -111,9 +111,7 @@ impl Work {
                     of.begin(async move {
                         work.await;
                         drop(place);
-                        if let Some(round) = again.named(name) {
-                            round.soon();
-                        }
+                        again.soon(name);
                     });
                 }
                 Ok(())
@@ -129,6 +127,13 @@ impl Work {
                 true
             }
             None => false,
+        }
+    }
+
+    /// The same without waiting for it ([`Round::soon`]). So whoever does the work can ask for more of it.
+    pub fn soon(&self, name: &str) {
+        if let Some(round) = self.named(name) {
+            round.soon();
         }
     }
 
