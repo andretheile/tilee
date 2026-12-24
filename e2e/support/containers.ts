@@ -197,8 +197,8 @@ export function hubInContainer(hub: string, at: { url: string; widgetOrigin: str
     output: o.output,
     admin: (...args: string[]) => must(['exec', hub, 'tilee-hub', 'admin', ...args]).trim(),
     skipFirstVisit: (handle: string) => {
-      const { code, stderr } = besideHub(hub, o.workspace, SKIP_FIRST_VISIT, handle);
-      if (code !== 0) throw new Error(`the first visit of ${handle}: ${stderr}`);
+      const { code, out } = besideHub(hub, o.workspace, SKIP_FIRST_VISIT, handle);
+      if (code !== 0) throw new Error(`the first visit of ${handle}: ${out}`);
     },
   };
 }
