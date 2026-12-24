@@ -26,6 +26,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
 use tilee_disk::{NewFolder, Place, account_folder, below, dir_is_real, make_real_dirs, regular_file, sha256, write_new};
 
 use record::RECORD;
@@ -39,9 +40,14 @@ const UNSHARED: &str = ".unshared";
 /// How a file gets a second name.
 type Link = fn(&Path, &Path) -> io::Result<()>;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Which state of a board.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum View {
+    /// As it is in the workspace now.
+    #[default]
     Draft,
+    /// As it was committed last. It is what others see.
     Published,
 }
 

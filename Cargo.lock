@@ -1718,6 +1718,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-boards"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "futures-util",
+ "http-body-util",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tilee-disk",
+ "tilee-kit",
+ "tilee-rules",
+ "tilee-storage",
+ "tilee-views",
+ "tokio",
+ "tower-service",
+ "url",
+]
+
+[[package]]
 name = "tilee-chat"
 version = "0.1.0"
 dependencies = [
