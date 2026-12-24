@@ -27,6 +27,7 @@ use tokio::time::timeout;
 use tower_service::Service as _;
 
 pub const PAGE: &str = "https://tilee.example";
+pub const TILES: &str = "https://tiles.example";
 pub const NOW: &str = "2026-12-24T08:00:00.000Z";
 
 pub struct Hub {
@@ -133,7 +134,7 @@ impl Hub {
     }
 
     fn on(data: Arc<TempDir>, waits: &[(&str, u64)]) -> Self {
-        let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE)].into_iter().collect();
+        let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("WIDGET_ORIGIN", TILES)].into_iter().collect();
         let clock = Clock::new();
         clock.set(Some(NOW.parse().unwrap()));
         let log = Arc::new(Mutex::new(Vec::new()));
@@ -209,12 +210,17 @@ impl Hub {
         set
     }
 
-    /// Anna's workspace has a file space, and keeps things from its agents.
-    pub async fn has_file_space(&self) {
+    /// Anna's workspace keeps things from its agents.
+    pub async fn is_protected(&self) {
         let marks = "INSERT INTO separate_users (user_id, marked_at) VALUES ('anna', '2026-01-01T00:00:00.000Z')";
         self.kit.change_all(|everyone| Ok(everyone.db().execute(marks, [])?)).await.unwrap();
         let key = json!({ "kty": "EC", "crv": "P-256", "x": "x".repeat(43), "y": "y".repeat(43) });
         self.puts("/api/workspace/secrets", json!({ "secrets": [], "publicKey": key, "protected": true })).await;
+    }
+
+    /// The same, and it has a file space.
+    pub async fn has_file_space(&self) {
+        self.is_protected().await;
         self.puts("/api/workspace/usage", json!({ "files": 1, "database": 1, "limit": 9, "over": false })).await;
     }
 

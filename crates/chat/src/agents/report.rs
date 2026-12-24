@@ -31,7 +31,7 @@ pub(crate) struct Report {
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct State {
     pub installed: bool,
-    version: Option<String>,
+    pub version: Option<String>,
     /// Nothing for one whose CLI cannot say it.
     pub signed_in: Option<bool>,
     method: Option<Method>,
@@ -44,7 +44,7 @@ pub(crate) struct State {
     /// How much of the internet it can be given here.
     pub internet_levels: Vec<Level>,
     /// The number of the way in which the runner runs it. What a check found counts for that alone.
-    separation_rev: u32,
+    pub separation_rev: u32,
     /// Those that its CLI listed for the account that is signed in.
     pub models: Vec<String>,
 }
@@ -100,7 +100,7 @@ impl TryFrom<String> for Name {
 #[serde(rename_all = "camelCase")]
 struct ReportedState {
     installed: bool,
-    version: Option<String>,
+    pub version: Option<String>,
     // It has to be there, and may be null.
     #[serde(deserialize_with = "Option::deserialize")]
     signed_in: Option<bool>,
@@ -221,9 +221,10 @@ impl ReportedState {
     }
 }
 
-fn is_private(said: &Said) -> bool {
+/// Whether a text in it looks like a login.
+pub(super) fn is_private(said: &Said) -> bool {
     said.values.values().any(|value| match value {
-        SaidValue::Text(text) => looks_private(text),
+        SaidValue::Text(text) => looks_private(&one_line(text, usize::MAX)),
         SaidValue::Number(_) => false,
         SaidValue::Said(said) => is_private(said),
     })

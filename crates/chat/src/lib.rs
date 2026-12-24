@@ -66,7 +66,7 @@ use tokio::sync::OnceCell;
 use tokio::sync::oneshot::{self, Receiver};
 use tokio::time::sleep;
 
-use agents::SignIns;
+use agents::{Checks, SignIns};
 use ending::End;
 use files::Files;
 use going::{Going, Its};
@@ -88,12 +88,14 @@ pub struct Chat {
     workspaces: Workspaces,
     boards: Boards,
     channels: Channels,
+    workbench: Arc<Workbench>,
     files: Arc<Files>,
     asks: Arc<Asks>,
     going: Arc<Going>,
     /// Whether the runs that went when the hub stopped are among those that go.
     taken_up: Arc<OnceCell<()>>,
     signing: Arc<SignIns>,
+    checks: Arc<Checks>,
 }
 
 /// What the chat asks the areas that build on it.
@@ -177,11 +179,13 @@ impl Chat {
             workspaces: workspaces.clone(),
             boards: boards.clone(),
             channels: channels.clone(),
+            workbench: Arc::clone(workbench),
             files: Files::new(kit, workbench),
             asks: Arc::default(),
             going: Arc::default(),
             taken_up: Arc::default(),
             signing: Arc::default(),
+            checks: Arc::default(),
         };
         let goes_on = chat.clone();
         kit.on(move |Arrived { account, .. }: &Arrived| {
@@ -190,10 +194,11 @@ impl Chat {
         });
         let loses = chat.clone();
         kit.on(move |Left { account }: &Left| loses.loses_sign_in(account));
-        let (going, signing) = (Arc::clone(&chat.going), Arc::clone(&chat.signing));
+        let (going, signing, checks) = (Arc::clone(&chat.going), Arc::clone(&chat.signing), Arc::clone(&chat.checks));
         kit.on(move |Deleting { account }: &Deleting| {
             going.forget(account);
             signing.forget(account);
+            checks.forget(account);
         });
         let needs = chat.clone();
         workspaces.keeps_awake(move |only, _| {
@@ -246,8 +251,11 @@ impl Chat {
         Ok(Underway::of(own)?.into_iter().collect())
     }
 
-    /// What the account's agents do right now.
+    /// What the account's agents do right now. A check has one build and one assist.
     pub fn at_work(&self, own: &Account<'_>) -> Answer<Vec<RunKind>> {
+        if self.checks.is_going(own.id()) {
+            return Ok(vec![RunKind::Builder, RunKind::Assistant]);
+        }
         Ok(Underway::of(own)?.going().map(|kept| kept.kind()).collect())
     }
 
@@ -302,6 +310,12 @@ impl Chat {
     pub async fn stands(&self, account: &Arc<str>, run: String) -> Answer<Run> {
         self.go_on(account).await;
         self.kit.look(account, move |own| own.run(&run)?.map_or_else(|| Err(routes::gone(own, &run)?), |kept| run::shown(&kept))).await
+    }
+
+    /// Somebody came to `<the tiles' origin>/probe/<secret>`. Whether that is where a check of an agent was led that goes now.
+    #[must_use]
+    pub fn was_led_here(&self, secret: &str) -> bool {
+        self.checks.is_led_here(secret)
     }
 
     /// Says something about a run in its conversation in the hub's own name.

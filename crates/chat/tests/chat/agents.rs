@@ -42,12 +42,16 @@ async fn a_report_is_shown_and_told_when_it_is_another() {
     reports(&hub, sent.clone()).await;
     assert_eq!(hub.told(&mut page).await, ["agents", "notices"]);
     let access = json!({ "staySignedIn": "always", "signedInUntil": null, "paused": false, "pausedUntil": null });
-    let with_access = |mut state: Value| {
-        state["access"] = access.clone();
+    let separation = json!({
+        "commands": "unconfirmed", "tools": "unconfirmed", "network": "unconfirmed", "version": null, "separationRev": null, "checkedAt": null, "checking": null, "problem": null,
+        "internet": "search", "incomplete": false, "unfinished": [], "keptFrom": {},
+    });
+    let shows = |mut state: Value| {
+        (state["access"], state["separation"]) = (access.clone(), separation.clone());
         state
     };
     let shown = json!({
-        "agents": { "claude": with_access(claude), "codex": with_access(codex) }, "active": "claude", "activeChosenBy": "user",
+        "separateUsers": false, "agents": { "claude": shows(claude), "codex": shows(codex) }, "active": "claude", "activeChosenBy": "user",
         "workspace": { "online": false, "lastSeen": null }, "login": null
     });
     assert_eq!(agents(&hub).await, shown);

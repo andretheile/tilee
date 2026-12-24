@@ -86,7 +86,8 @@ impl Chat {
         if !self.workspaces.is_there(account) {
             return Ok(false);
         }
-        if !self.kit.look(account, move |own| Ok(Underway::of(own)?.next(mode).is_some())).await? {
+        let chat = self.clone();
+        if !self.kit.look(account, move |own| Ok(chat.turn(own, mode)?.is_some())).await? {
             return Ok(false);
         }
         let board = self.boards.board(account, View::Draft).await?;
@@ -108,8 +109,13 @@ impl Chat {
         }
     }
 
+    /// Whose turn it is. Nobody's while an agent is checked, whose runs that would end.
+    fn turn(&self, own: &Account<'_>, mode: Mode) -> Answer<Option<(Kept, Option<Message>)>> {
+        if self.checks.is_going(own.id()) { Ok(None) } else { Ok(Underway::of(own)?.next(mode)) }
+    }
+
     fn ahead(&self, own: &Account<'_>, mode: Mode, board: &Board) -> Answer<Option<Ahead>> {
-        let Some((kept, _)) = Underway::of(own)?.next(mode) else { return Ok(None) };
+        let Some((kept, _)) = self.turn(own, mode)? else { return Ok(None) };
         let settled = match self.notes(own, &kept, board)?.filter(|_| !kept.raw) {
             Some(notes) => Some(SettledSince { since: told::since(own, &kept)?, tiles: notes.tiles(), most: told::SETTLED }),
             None => None,
@@ -129,7 +135,7 @@ impl Chat {
 
     /// Takes the run whose turn it is. It is stored as one that goes before it does, so that it is never sent twice.
     fn begin(&self, own: &Own<'_>, mode: Mode, board: &Board, between: &Between) -> Answer<Begun> {
-        let Some((mut kept, message)) = Underway::of(own)?.next(mode) else { return Ok(Begun::None) };
+        let Some((mut kept, message)) = self.turn(own, mode)? else { return Ok(Begun::None) };
         if kept.run.id != between.run {
             return Ok(Begun::Again);
         }

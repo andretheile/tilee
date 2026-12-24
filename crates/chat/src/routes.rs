@@ -51,16 +51,23 @@ pub(crate) fn of(chat: &Chat) -> Routes {
         })
 }
 
+impl Chat {
+    /// The run that goes with the token that has this hash, be it one of a check.
+    fn with_token(&self, hash: &str) -> Option<Its> {
+        self.going.with_token(hash).or_else(|| self.checks.with_token(hash))
+    }
+}
+
 /// Whoever comes with the token of a run that goes acts for that.
 async fn signed_in(chat: Chat, Token { secret, .. }: Token) -> Answer<Caller> {
     chat.take_up().await?;
     let over = || Refusal::unknown("invalid_token", "the run token is not valid: its run has ended");
     let token = secrets::hash(&secret);
-    let Its { account, run: id, kind } = chat.going.with_token(&token).ok_or_else(over)?;
-    let (going, of) = (Arc::clone(&chat.going), Arc::clone(&account));
+    let Its { account, run: id, kind } = chat.with_token(&token).ok_or_else(over)?;
+    let (acts, of) = (chat.clone(), Arc::clone(&account));
     let caller = Caller::new(account, By::Run(tilee_kit::Run { id, kind }), move |everyone| {
         // Nothing acts for an account that is suspended.
-        Ok(going.with_token(&token).is_some() && everyone.state(&of)? == Stands::Served)
+        Ok(acts.with_token(&token).is_some() && everyone.state(&of)? == Stands::Served)
     });
     let asks = caller.clone();
     chat.kit.look_at_all(move |everyone| asks.still(everyone)).await?;

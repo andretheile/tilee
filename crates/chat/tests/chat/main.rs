@@ -2,6 +2,7 @@
 
 mod agents;
 mod asked;
+mod checks;
 mod files;
 mod hub;
 mod runs;

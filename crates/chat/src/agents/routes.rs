@@ -25,7 +25,7 @@ use crate::Chat;
 const PAUSE_HOURS: f64 = 24.0 * 30.0;
 
 pub(crate) fn of(chat: &Chat) -> Routes {
-    Routes::new()
+    super::checks::routes(chat)
         .at("/api/workspace/agents", Who::WORKSPACE, put(report).with_state(chat.clone()))
         .at("/api/workspace/agent-access", Who::WORKSPACE, get(access_there).with_state(chat.clone()))
         .at("/api/agents", Who::PERSON, get(all).with_state(chat.clone()))
@@ -60,16 +60,19 @@ async fn access_there(State(chat): State<Chat>, caller: Caller) -> Answer<Json<V
 async fn all(State(chat): State<Chat>, caller: Caller) -> Answer<Json<Value>> {
     let (workspaces, account) = (chat.workspaces.clone(), caller.account.clone());
     let workspace = chat.kit.look_at_all(move |everyone| workspaces.status(everyone, &account)).await?;
+    let is_protected = chat.workbench.is_protected(&caller.account).await?;
     let going = chat.signing.going(&caller.account);
     let ended = chat.signing.last_end(&caller.account, chat.kit.clock.now());
-    let look = chat.kit.look(&caller.account, move |own| {
+    let kit = chat.kit.clone();
+    let look = kit.look(&caller.account, move |own| {
         let mut agents = json!({});
         for (agent, state) in Report::of(own)?.agents() {
             agents[agent.as_str()] = json!(state);
             agents[agent.as_str()]["access"] = json!(Access::of(own, agent)?.stand(own.now()));
+            agents[agent.as_str()]["separation"] = json!(chat.separation(own, agent, state)?);
         }
         let (active, by) = Chosen::of(own)?.unzip();
-        let mut answer = json!({ "agents": agents, "active": active, "activeChosenBy": by, "workspace": workspace, "login": going });
+        let mut answer = json!({ "separateUsers": is_protected, "agents": agents, "active": active, "activeChosenBy": by, "workspace": workspace, "login": going });
         // A page may not have heard it.
         if let Some(ended) = ended {
             answer["loginEnded"] = json!(ended);
@@ -217,6 +220,6 @@ async fn cancel(State(chat): State<Chat>, caller: Caller, Path(login): Path<Stri
     }
 }
 
-fn known(agent: &str) -> Answer<Agent> {
+pub(super) fn known(agent: &str) -> Answer<Agent> {
     agent.parse().map_err(|_| Refusal::invalid("invalid_agent", names()))
 }
