@@ -1,0 +1,22 @@
+[package]
+name = "tilee-clock"
+description = "A moment, as every program of Tilee counts and writes it, and what time it is"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# A moment as a number in a SQLite file.
+sqlite = ["dep:rusqlite"]
+
+[dependencies]
+rusqlite = { workspace = true, optional = true }
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

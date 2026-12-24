@@ -1352,6 +1352,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-clock"
+version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "tilee-disk"
 version = "0.1.0"
 dependencies = [
@@ -1371,7 +1381,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
- "tilee-log",
+ "tilee-clock",
  "tilee-servers",
  "tilee-sqlite",
 ]
@@ -1448,6 +1458,7 @@ dependencies = [
  "rustix",
  "socket2",
  "tempfile",
+ "tilee-clock",
  "tilee-log",
  "tokio",
  "tokio-rustls",
@@ -1456,6 +1467,9 @@ dependencies = [
 [[package]]
 name = "tilee-log"
 version = "0.1.0"
+dependencies = [
+ "tilee-clock",
+]
 
 [[package]]
 name = "tilee-node"
@@ -1532,7 +1546,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
- "tilee-log",
+ "tilee-clock",
  "tilee-sqlite",
 ]
 
@@ -1569,6 +1583,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "tilee-clock",
  "tilee-rules",
  "tilee-sqlite",
  "tokio",

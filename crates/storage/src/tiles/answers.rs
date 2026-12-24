@@ -4,11 +4,11 @@
 
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use tilee_clock::Time;
 
 use super::contents::{list, row_bytes};
 use crate::error::Result;
 use crate::question::Account;
-use crate::time::Time;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

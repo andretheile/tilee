@@ -5,7 +5,9 @@
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime};
+
+use tilee_clock::Time;
 
 /// At most this many characters of one value.
 const VALUE_LIMIT: usize = 600;
@@ -33,11 +35,11 @@ impl Log {
     }
 
     pub fn info(&self, event: &str, fields: Fields<'_>) {
-        (self.0.write)(line(SystemTime::now(), "info", event, fields));
+        (self.0.write)(line(SystemTime::now().into(), "info", event, fields));
     }
 
     pub fn warn(&self, event: &str, fields: Fields<'_>) {
-        (self.0.write)(line(SystemTime::now(), "warn", event, fields));
+        (self.0.write)(line(SystemTime::now().into(), "warn", event, fields));
     }
 
     /// A warning that comes at most once a minute; `more` then says how many of it were not written.
@@ -65,8 +67,8 @@ impl Log {
     }
 }
 
-fn line(at: SystemTime, level: &str, event: &str, fields: Fields<'_>) -> String {
-    let mut line = format!("{} {level:<5} {event}", iso(at));
+fn line(at: Time, level: &str, event: &str, fields: Fields<'_>) -> String {
+    let mut line = format!("{at} {level:<5} {event}");
     for (key, value) in fields {
         let mut text: String = value.to_string();
         if let Some((end, _)) = text.char_indices().nth(VALUE_LIMIT) {
@@ -80,43 +82,13 @@ fn line(at: SystemTime, level: &str, event: &str, fields: Fields<'_>) -> String 
     line
 }
 
-/// A time as `2026-12-23T20:15:00.123Z`.
-pub fn iso(at: SystemTime) -> String {
-    let since = at.duration_since(UNIX_EPOCH).unwrap_or_default();
-    let (days, seconds) = (since.as_secs() / 86_400, since.as_secs() % 86_400);
-    let (year, month, day) = civil(days);
-    format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z", seconds / 3600, seconds / 60 % 60, seconds % 60, since.subsec_millis())
-}
-
-/// The day of the calendar that is `days` after 1970-01-01. It counts years from the first of March, so
-/// that a leap day is a year's last (Howard Hinnant, "chrono-Compatible Low-Level Date Algorithms").
-fn civil(days: u64) -> (u64, u64, u64) {
-    let days = days + 719_468;
-    let (era, of_era) = (days / 146_097, days % 146_097);
-    let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
-    let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let from_march = (5 * of_year + 2) / 153;
-    let day = of_year - (153 * from_march + 2) / 5 + 1;
-    let month = if from_march < 10 { from_march + 3 } else { from_march - 9 };
-    (era * 400 + year_of_era + u64::from(month <= 2), month, day)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn times_are_written_as_the_other_programs_write_them() {
-        let at = |seconds: u64| iso(UNIX_EPOCH + Duration::from_millis(seconds * 1000 + 7));
-        assert_eq!(at(0), "1970-01-01T00:00:00.007Z");
-        assert_eq!(at(951_782_399), "2000-02-28T23:59:59.007Z");
-        assert_eq!(at(951_868_799), "2000-02-29T23:59:59.007Z");
-        assert_eq!(at(1_798_055_438), "2026-12-23T19:50:38.007Z");
-    }
-
-    #[test]
     fn a_value_stays_on_its_line() {
-        let written = line(UNIX_EPOCH, "warn", "hub.away", &[("machine", &"east"), ("reason", &"a\nb \"c\""), ("empty", &"")]);
+        let written = line(Time(0), "warn", "hub.away", &[("machine", &"east"), ("reason", &"a\nb \"c\""), ("empty", &"")]);
         assert_eq!(written, r#"1970-01-01T00:00:00.000Z warn  hub.away machine=east reason="a\nb \"c\"" empty="""#);
     }
 
