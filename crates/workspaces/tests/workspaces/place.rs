@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tilee_kit::Time;
-use tilee_workspaces::{Need, PageOpen, When, Why};
+use tilee_workspaces::{Need, PageOpen, Reachable, When, Why};
 use tokio::task::JoinHandle;
 use tokio::time::{sleep, timeout};
 
@@ -194,6 +194,12 @@ impl Place {
     pub fn wakes(&self, account: &'static str, why: Why) -> JoinHandle<bool> {
         let workspaces = self.hub.workspaces.clone();
         tokio::spawn(async move { workspaces.wake(account, why).await })
+    }
+
+    /// Whether it could be brought something now.
+    pub async fn reachable(&self, account: &'static str, why: Why) -> Reachable {
+        let workspaces = self.hub.workspaces.clone();
+        self.hub.ask(move |everyone| workspaces.reachable(everyone, account, why).unwrap()).await
     }
 
     /// What it does, and why it did not wake.

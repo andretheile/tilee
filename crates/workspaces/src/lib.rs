@@ -43,6 +43,7 @@ use axum::routing::{get, patch, post};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use tilee_kit::limits::Wait;
 use tilee_kit::live::{Event, Stream, Topic};
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, By, Caller, Everyone, Kit, Refusal, Routes, Sent, Time, Token, Who, secrets};
@@ -97,6 +98,19 @@ pub struct SetupChanged {
 pub struct MovedToHub {
     pub account: Arc<str>,
     pub back: Back,
+}
+
+/// Whether something can be brought to a workspace.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Reachable {
+    /// It is there.
+    Now,
+    /// It is there once it is [woken](Workspaces::wake).
+    Woken,
+    /// It sleeps, and is not woken for this before so long.
+    After(Wait),
+    /// It is away until its person starts it.
+    No,
 }
 
 /// What is due within this time counts as a use of the workspace for an operator who wants to stop it for a moment.
@@ -222,6 +236,15 @@ impl Workspaces {
         match &self.machines {
             Some(machines) => machines.sleep.wake(account, why).await.is_ok(),
             None => self.is_there(account),
+        }
+    }
+
+    /// Whether the account's workspace could be given something now, for whoever would have to send much before they
+    /// [wake](Self::wake) it for that.
+    pub fn reachable(&self, everyone: &Everyone<'_>, account: &str, why: Why) -> Answer<Reachable> {
+        match &self.machines {
+            Some(machines) => machines.sleep.reachable(everyone, account, why),
+            None => Ok(if self.is_there(account) { Reachable::Now } else { Reachable::No }),
         }
     }
 

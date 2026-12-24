@@ -3,7 +3,8 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tilee_workspaces::{PageOpen, Trigger, When, Why};
+use tilee_kit::limits::Wait;
+use tilee_workspaces::{PageOpen, Reachable, Trigger, When, Why};
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
 
@@ -356,14 +357,19 @@ async fn a_tile_is_refreshed_while_it_sleeps_though_not_often() {
 async fn for_others_it_wakes_seldom_and_only_for_a_moment() {
     let mut place = Place::asleep().await;
     let slept = place.since("anna").await;
+    assert_eq!(place.reachable("anna", Why::Viewer).await, Reachable::Woken);
     let needed = place.wakes("anna", Why::Viewer);
     place.is_started("anna").await;
     assert!(needed.await.unwrap());
+    assert_eq!(place.reachable("anna", Why::Viewer).await, Reachable::Now);
     place.hub.passes(2 * MINUTE).await;
     place.is_stopped("anna").await;
     // Once in ten minutes, and what is published as often beside that.
     place.hub.passes(8 * MINUTE - 1).await;
     assert!(!place.wakes("anna", Why::Viewer).await.unwrap());
+    let others = [Why::Viewer, Why::Publish, Why::Page];
+    let reachable = async |place: &Place| [place.reachable("anna", others[0]).await, place.reachable("anna", others[1]).await, place.reachable("anna", others[2]).await];
+    assert_eq!(reachable(&place).await, [Reachable::After(Wait(Duration::from_secs(60))), Reachable::Woken, Reachable::Woken]);
     let needed = place.wakes("anna", Why::Publish);
     place.is_not_started("anna", "start_failed").await;
     assert!(!needed.await.unwrap());
