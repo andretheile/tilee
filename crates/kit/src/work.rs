@@ -20,10 +20,10 @@ type Rounds = Arc<dyn Fn() -> Pin<Box<dyn Future<Output = Answer<()>> + Send>> +
 pub struct Work(Arc<Inner>);
 
 struct Inner {
+    /// Where all of it is done, also what is begun on another thread, such as that of a change.
+    runtime: Handle,
     tuning: Tuning,
     log: Log,
-    /// Where the tasks go that are begun on the thread of a change, which is none of the runtime's.
-    runtime: Option<Handle>,
     /// How many tasks go on that wait for nobody and no time.
     going: watch::Sender<usize>,
     /// Told once, at the end.
@@ -32,9 +32,10 @@ struct Inner {
 }
 
 impl Work {
+    /// Of the async runtime in which this is called. There has to be one.
     #[must_use]
     pub fn new(tuning: Tuning, log: Log) -> Self {
-        Self(Arc::new(Inner { tuning, log, runtime: Handle::try_current().ok(), going: watch::Sender::new(0), ends: watch::Sender::new(false), rounds: Mutex::default() }))
+        Self(Arc::new(Inner { runtime: Handle::current(), tuning, log, going: watch::Sender::new(0), ends: watch::Sender::new(false), rounds: Mutex::default() }))
     }
 
     /// Does something beside the request that wants it, whose answer does not wait for it. It counts as going on until it
@@ -51,7 +52,7 @@ impl Work {
     /// only while it holds a [`Going`].
     pub fn stay(&self, what: impl Future<Output = ()> + Send + 'static) {
         let mut ends = self.0.ends.subscribe();
-        self.0.runtime.clone().unwrap_or_else(Handle::current).spawn(async move {
+        self.0.runtime.spawn(async move {
             tokio::select! {
                 // What the end of one thing causes in another is not done any more.
                 biased;
@@ -326,6 +327,16 @@ mod tests {
         waiting.lock().unwrap().push(1);
         sleep(Duration::from_secs(60)).await;
         assert_eq!(over.lock().unwrap().len(), 6);
+    }
+
+    #[tokio::test]
+    async fn it_begins_from_any_thread() {
+        let (work, _) = work(Tuning::default());
+        let (tells, told) = tokio::sync::oneshot::channel();
+        let begins = work.clone();
+        std::thread::spawn(move || begins.begin(async move { tells.send(()).unwrap() }));
+        told.await.unwrap();
+        work.settled().await;
     }
 
     trait ThenOk: Future<Output = ()> + Sized {
