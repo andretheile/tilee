@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use tilee_log::Log;
+use tokio::runtime::Handle;
 use tokio::sync::{Notify, watch};
 use tokio::time::{MissedTickBehavior, interval};
 
@@ -21,6 +22,8 @@ pub struct Work(Arc<Inner>);
 struct Inner {
     tuning: Tuning,
     log: Log,
+    /// Where the tasks go that are begun on the thread of a change, which is none of the runtime's.
+    runtime: Option<Handle>,
     /// How many tasks go on that wait for nobody and no time.
     going: watch::Sender<usize>,
     /// Told once, at the end.
@@ -31,11 +34,11 @@ struct Inner {
 impl Work {
     #[must_use]
     pub fn new(tuning: Tuning, log: Log) -> Self {
-        Self(Arc::new(Inner { tuning, log, going: watch::Sender::new(0), ends: watch::Sender::new(false), rounds: Mutex::default() }))
+        Self(Arc::new(Inner { tuning, log, runtime: Handle::try_current().ok(), going: watch::Sender::new(0), ends: watch::Sender::new(false), rounds: Mutex::default() }))
     }
 
     /// Does something beside the request that wants it, whose answer does not wait for it. It counts as going on until it
-    /// is over ([`Self::settled`]). When the hub ends, so does it.
+    /// is over ([`Self::settled`]). When the hub ends, so does it. It can be begun from a step too, once that is kept.
     pub fn begin(&self, what: impl Future<Output = ()> + Send + 'static) {
         let going = self.going();
         self.stay(async move {
@@ -48,7 +51,7 @@ impl Work {
     /// only while it holds a [`Going`].
     pub fn stay(&self, what: impl Future<Output = ()> + Send + 'static) {
         let mut ends = self.0.ends.subscribe();
-        tokio::spawn(async move {
+        self.0.runtime.clone().unwrap_or_else(Handle::current).spawn(async move {
             tokio::select! {
                 // What the end of one thing causes in another is not done any more.
                 biased;
@@ -274,9 +277,14 @@ mod tests {
         work.begin(sleep(Duration::from_secs(3)));
         work.settled().await;
         assert_eq!(began.elapsed().as_secs(), 3);
+        // As from the thread of a change.
+        let elsewhere = work.clone();
+        std::thread::spawn(move || elsewhere.begin(sleep(Duration::from_secs(2)))).join().unwrap();
+        work.settled().await;
+        assert_eq!(began.elapsed().as_secs(), 5);
         work.begin(std::future::pending());
         work.end();
         work.settled().await;
-        assert_eq!(began.elapsed().as_secs(), 3);
+        assert_eq!(began.elapsed().as_secs(), 5);
     }
 }
