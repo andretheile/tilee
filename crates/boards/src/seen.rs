@@ -23,6 +23,12 @@ pub struct Seen {
 }
 
 impl Seen {
+    /// All that its owner published.
+    #[must_use]
+    pub fn board(&self) -> &Arc<Board> {
+        &self.board
+    }
+
     #[must_use]
     pub fn tile(&self) -> &Tile {
         &self.board.tiles[&self.name]

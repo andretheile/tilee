@@ -12,6 +12,7 @@ use tilee_kit::{Commands, Kit, Refusal, Routes, Who};
 use tilee_mail::Post;
 use tilee_net::Net;
 use tilee_scripts::Scripts;
+use tilee_tiles::Tiles;
 use tilee_workspaces::Workspaces;
 
 use crate::page::{Page, SaysBuild};
@@ -38,8 +39,9 @@ impl Areas {
         let scripts = Scripts::new(kit, env, net.clone())?;
         boards.adds(SaysMissing(scripts.clone()));
         read_the_unread(kit, &boards, &scripts);
-        let routes = health(env)?.and(workspaces.routes()).and(boards.routes()).and(tilee_entry::routes(kit, env, &post)?);
-        Ok(Self { routes, tiles: Router::new(), boards })
+        let tiles = Tiles::new(kit, &boards, &scripts);
+        let routes = health(env)?.and(workspaces.routes()).and(boards.routes()).and(tiles.routes()).and(tilee_entry::routes(kit, env, &post)?);
+        Ok(Self { routes, tiles: tiles.serve(Routes::new()), boards })
     }
 }
 

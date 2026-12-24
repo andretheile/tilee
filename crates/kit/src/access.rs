@@ -140,14 +140,20 @@ impl Routes {
         self
     }
 
-    /// As the hub serves them. That a path under `/api/` is none is said only to somebody who is signed in.
+    /// As the hub serves them at the page's address. That a path under `/api/` is none is said only to somebody who is
+    /// signed in.
     pub fn serve(self, kit: &Arc<Kit>) -> Router {
+        let nothing = |path: &'static str, who| Self::new().at(path, who, any(nothing));
+        self.and(nothing("/api/{*rest}", Who::PERSON)).and(nothing("/api/workspace/{*rest}", Who::WORKSPACE)).serve_elsewhere(kit)
+    }
+
+    /// The same at another address of the hub, which has no API.
+    pub fn serve_elsewhere(self, kit: &Arc<Kit>) -> Router {
         let tokens = Arc::new(self.tokens);
         let guard = |Route { path, who, methods }: Route| {
             let gate = Gate { kit: Arc::clone(kit), tokens: Arc::clone(&tokens), who, path: path.clone() };
             (path, methods.layer(from_fn_with_state(Arc::new(gate), enter)))
         };
-        let nothing = |path: &str, who| guard(Route { path: path.to_owned(), who, methods: any(nothing) }).1;
         let mut router = Router::new();
         for (path, methods) in self.routes.into_iter().map(guard) {
             router = router.route(&path, methods);
@@ -155,10 +161,7 @@ impl Routes {
         if let Some(others) = self.others {
             router = router.fallback_service(guard(others).1);
         }
-        router
-            .method_not_allowed_fallback(async |method: Method, uri: Uri| nothing_here(&method, &uri))
-            .route("/api/{*rest}", nothing("/api/{*rest}", Who::PERSON))
-            .route("/api/workspace/{*rest}", nothing("/api/workspace/{*rest}", Who::WORKSPACE))
+        router.method_not_allowed_fallback(async |method: Method, uri: Uri| nothing_here(&method, &uri))
     }
 }
 
