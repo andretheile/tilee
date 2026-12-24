@@ -330,13 +330,20 @@ export function isDueDay(value: unknown): value is string {
 export function dueRank(due: string | undefined, today: string): 0 | 1 | 2 {
   return due === undefined || due > today ? 2 : due === today ? 1 : 0;
 }
-const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
+/** A moment as a text with its time zone, on a day the calendar has: Date.parse takes 30 February for 2 March. */
+function momentOf(value: unknown): number | null {
+  if (typeof value !== 'string' || !ISO_TIME.test(value) || !isDueDay(value.slice(0, 10))) return null;
+  const at = Date.parse(value);
+  return Number.isFinite(at) ? at : null;
+}
 
 /**
  * A tile's lines checked and in one form (trimmed text, times as `toISOString`), with the lines
  * whose time is over left out; or why they are refused, for the tile's author, in English. `now`
  * is the clock the 30 days count from; `graceMs` allows for a browser's clock that runs ahead.
- * The page and the hub both check with this.
+ * The page checks with this, and the hub as crates/day/src/said.rs does; docs/test-vectors/today.json has the
+ * cases for both.
  */
 export function nowLinesOf(value: unknown, now: number, graceMs = 0): { lines: NowLineInput[] } | { error: string } {
   if (!Array.isArray(value)) return { error: 'lines are a list of { text, from, until }; an empty list clears them' };
@@ -351,10 +358,9 @@ export function nowLinesOf(value: unknown, now: number, graceMs = 0): { lines: N
     const trimmed = text.trim();
     if (Array.from(trimmed).length > NOW_LINE_TEXT_MAX) return { error: `${which}: text may have at most ${NOW_LINE_TEXT_MAX} characters` };
     if (NOW_LINE_FORBIDDEN.test(trimmed)) return { error: `${which}: text is one line of plain text, without control characters or direction marks` };
-    const time = (raw: unknown): number | null => (typeof raw === 'string' && ISO_TIME.test(raw) && Number.isFinite(Date.parse(raw)) ? Date.parse(raw) : null);
-    const end = time(until);
+    const end = momentOf(until);
     if (end === null) return { error: `${which}: until is required, a date and time such as 2026-12-24T00:00:00Z` };
-    const start = from === undefined ? null : time(from);
+    const start = from === undefined ? null : momentOf(from);
     if (from !== undefined && start === null) return { error: `${which}: from must be a date and time such as 2026-12-23T00:00:00Z, or left out for "from now on"` };
     if (start !== null && start >= end) return { error: `${which}: from must be before until` };
     if (end > latest) return { error: `${which}: until may be at most ${NOW_LINE_AHEAD_DAYS} days ahead; the tile says the line again when it is shown later` };
@@ -398,7 +404,7 @@ export function nowNoteOf(value: unknown, now: number): { text: string; until: s
   const trimmed = text.trim();
   if (Array.from(trimmed).length > NOW_NOTE_MAX) return { error: `text may have at most ${NOW_NOTE_MAX} characters` };
   if (NOW_LINE_FORBIDDEN.test(trimmed)) return { error: 'text is one line of plain text, without control characters or direction marks' };
-  const end = typeof until === 'string' && ISO_TIME.test(until) && Number.isFinite(Date.parse(until)) ? Date.parse(until) : null;
+  const end = momentOf(until);
   if (end === null) return { error: 'until is required, a date and time such as 2026-12-24T18:00:00Z' };
   if (end <= now) return { error: 'until has passed already' };
   if (end > now + NOW_LINE_AHEAD_MS) return { error: `until may be at most ${NOW_LINE_AHEAD_DAYS} days ahead` };
