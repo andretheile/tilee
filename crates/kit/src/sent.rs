@@ -100,8 +100,7 @@ impl Parts {
     }
 }
 
-/// The JSON in a body that came in, refused with the code `wrong` when it has another form. It is for a route that reads its
-/// bodies one after the other, in the order in which they came; any other has [`Sent::json`].
+/// The JSON in a body that came in, refused as [`Sent::json`] refuses it, with the code `wrong` when it has another form.
 pub fn read_json<T: DeserializeOwned>(bytes: &[u8], wrong: &str) -> Answer<T> {
     let mut json = serde_json::Deserializer::from_slice(bytes);
     let read = serde_path_to_error::deserialize(&mut json).map_err(|error| {

@@ -19,10 +19,11 @@ use tilee_kit::{Answer, Everyone, Refusal};
 use tilee_rules::text::in_order;
 use tilee_storage::sharing::Share;
 
-use crate::needs::Published;
 use crate::tells::Tells;
 use crate::{Sharing, address, handle_of};
 use kept::{Kept, Marks};
+use tilee_boards::origins::whose;
+use tilee_boards::{Board, Tile};
 
 pub(crate) use kept::{is_switched, switched};
 pub(crate) use routes::{Marking, routes};
@@ -40,7 +41,7 @@ enum Reply {
 
 /// A tile's owner and the people it is shared with by name, as far as they are served, whether it knows them or not.
 /// Nobody, where its owner is not served.
-struct People<'a> {
+pub(crate) struct People<'a> {
     kept: Kept<'a>,
     handle: String,
     accounts: Vec<String>,
@@ -48,9 +49,9 @@ struct People<'a> {
 
 /// Somebody who said yes, as the tile is told of them.
 #[derive(Clone, Debug, PartialEq, Serialize)]
-struct Shown {
-    id: String,
-    name: String,
+pub(crate) struct Shown {
+    pub id: String,
+    pub name: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     owner: bool,
 }
@@ -66,21 +67,21 @@ impl<'a> People<'a> {
 
     /// The people of a tile that knows them now: its switch is on for the page that is published, which was made for it, and
     /// it is shared by name, with nobody else on the server and with no more people than it may know.
-    fn known(sharing: &Sharing, everyone: &'a Everyone<'a>, owner: &'a str, board: &Published, tile: &'a str) -> Answer<Option<Self>> {
+    pub fn known(everyone: &'a Everyone<'a>, owner: &'a str, board: &Board, tile: &'a str) -> Answer<Option<Self>> {
         let kept = Kept { everyone, owner, tile };
         let Some(author) = kept.switched()? else { return Ok(None) };
-        if why_not(sharing, everyone, owner, board, tile, &author)?.is_some() {
+        if why_not(everyone, owner, board, tile, &author)?.is_some() {
             return Ok(None);
         }
         Ok(Some(Self::of(everyone, owner, tile)?).filter(|people| people.accounts.len() <= PEOPLE))
     }
 
-    fn has(&self, person: &str) -> bool {
+    pub fn has(&self, person: &str) -> bool {
         self.accounts.iter().any(|account| account == person)
     }
 
     /// Those who said yes, each with their account: the owner first, and then in the order of their names.
-    fn shown(&self) -> Answer<Vec<(String, Shown)>> {
+    pub fn shown(&self) -> Answer<Vec<(String, Shown)>> {
         let mut shown = self.kept.shown()?;
         shown.retain(|(account, _)| self.has(account));
         shown.sort_by_cached_key(|(_, person)| (!person.owner, in_order(&person.name), person.id.clone()));
@@ -106,8 +107,13 @@ impl<'a> People<'a> {
     }
 }
 
+/// Whether its author made it to know its people.
+fn can_know_people(tile: &Tile) -> bool {
+    tile.manifest.people && tile.manifest.kind.has_own_page()
+}
+
 /// Why a tile whose switch is on for the page of `author` no longer knows its people, as a code of the log of shares.
-fn why_not(sharing: &Sharing, everyone: &Everyone<'_>, owner: &str, board: &Published, name: &str, author: &str) -> Answer<Option<&'static str>> {
+fn why_not(everyone: &Everyone<'_>, owner: &str, board: &Board, name: &str, author: &str) -> Answer<Option<&'static str>> {
     let audience = everyone.audience(owner, name)?;
     if audience.lists.is_empty() && audience.persons.is_empty() {
         return Ok(Some("share.people_ended_lists"));
@@ -115,9 +121,8 @@ fn why_not(sharing: &Sharing, everyone: &Everyone<'_>, owner: &str, board: &Publ
     if audience.everyone.is_some() {
         return Ok(Some("share.people_ended_instance"));
     }
-    let tile = board.tiles.get(name).filter(|tile| tile.can_know_people());
-    let is_its_page = match tile {
-        Some(tile) => sharing.needs.whose_page(everyone, owner, name, tile)?.key == author,
+    let is_its_page = match board.tiles.get_key_value(name).filter(|(_, tile)| can_know_people(tile)) {
+        Some((name, tile)) => whose(everyone, owner, name, &tile.manifest)?.key == author,
         None => false,
     };
     Ok((!is_its_page).then_some("share.people_ended_page"))
@@ -125,8 +130,8 @@ fn why_not(sharing: &Sharing, everyone: &Everyone<'_>, owner: &str, board: &Publ
 
 /// Whether a tile may be switched to know its people, once it is shared with these lists: the page for which it is then
 /// switched on, or why not.
-pub(crate) fn offered(sharing: &Sharing, everyone: &Everyone<'_>, owner: &str, board: &Published, name: &str, lists: &[Share]) -> Answer<String> {
-    let Some(tile) = board.tiles.get(name).filter(|tile| tile.can_know_people()) else {
+pub(crate) fn offered(sharing: &Sharing, everyone: &Everyone<'_>, owner: &str, board: &Board, name: &str, lists: &[Share]) -> Answer<String> {
+    let Some((name, tile)) = board.tiles.get_key_value(name).filter(|(_, tile)| can_know_people(tile)) else {
         let why = "this tile is not made to know its people: its widget.json does not say \"people\": true in the published board";
         return Err(Refusal::conflict("people_not_offered", why));
     };
@@ -148,7 +153,7 @@ pub(crate) fn offered(sharing: &Sharing, everyone: &Everyone<'_>, owner: &str, b
         let why = "this tile was just taken or published and the hub has not recorded where its page came from yet; switch it on once that is done";
         return Err(Refusal::conflict("people_wait", why));
     }
-    Ok(sharing.needs.whose_page(everyone, owner, name, tile)?.key)
+    Ok(whose(everyone, owner, name, &tile.manifest)?.key)
 }
 
 /// Has a tile know its people while its page is that of `author`. A switch for another page ends first, with all that was
@@ -175,11 +180,11 @@ pub(crate) fn switch_off(everyone: &Everyone<'_>, owner: &str, tile: &str, tells
 
 /// Ends each switch whose tile no longer knows its people for good, and forgets what somebody said and marked who is no
 /// longer one of them. Whoever is suspended keeps it for when that is over.
-pub(crate) fn follow(sharing: &Sharing, everyone: &Everyone<'_>, owner: &str, board: &Published, tells: &mut Tells) -> Answer<()> {
+pub(crate) fn follow(everyone: &Everyone<'_>, owner: &str, board: &Board, tells: &mut Tells) -> Answer<()> {
     for tile in switched(everyone, owner)? {
         let people = People::of(everyone, owner, &tile)?;
         let Some(author) = people.kept.switched()? else { continue };
-        if let Some(why) = why_not(sharing, everyone, owner, board, &tile, &author)? {
+        if let Some(why) = why_not(everyone, owner, board, &tile, &author)? {
             people.kept.end(tells)?;
             everyone.log_share(owner, &tile, why)?;
             people.tell(tells, people.accounts.clone());

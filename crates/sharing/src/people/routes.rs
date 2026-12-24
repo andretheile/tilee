@@ -22,8 +22,8 @@ use tilee_storage::Named;
 use super::kept::{Kept, Marks, OwnMark, Said, said_by};
 use super::{People, Reply, Shown};
 use crate::Sharing;
-use crate::needs::Published;
 use crate::tells::Tells;
+use tilee_boards::Board;
 
 const BODY: usize = 4 * 1024;
 /// The most bytes that a mark's value has as JSON.
@@ -97,9 +97,9 @@ struct Given {
 
 async fn people(State(this): State<Arc<Sharing>>, caller: Caller, Path((owner, tile)): Path<(String, String)>) -> Answer<Json<Given>> {
     let owner = this.account_called(&owner).await?.ok_or_else(not_found)?;
-    let board = this.needs.published(&owner).await?;
+    let board = this.published(&owner).await?;
     let given = this.kit.clone().look_at_all(move |everyone| {
-        let people = People::known(&this, everyone, &owner, &board, &tile)?.filter(|people| people.has(&caller.account)).ok_or_else(not_found)?;
+        let people = People::known(everyone, &owner, &board, &tile)?.filter(|people| people.has(&caller.account)).ok_or_else(not_found)?;
         let shown = people.shown()?;
         let marks = people.kept.marks(&shown, None)?;
         let me = shown.iter().find(|(account, _)| **account == *caller.account).map(|(_, me)| me.id.clone());
@@ -119,13 +119,13 @@ struct Says {
 async fn reply(State(this): State<Arc<Sharing>>, caller: Caller, Path((owner, tile)): Path<(String, String)>, sent: Sent) -> Answer<Json<Value>> {
     let Says { answer } = sent.json(BODY).await?;
     let owner = this.account_called(&owner).await?.ok_or_else(not_found)?;
-    let (sharing, account, person) = (Arc::clone(&this), owner.clone(), caller.account.to_string());
+    let (account, person) = (owner.clone(), caller.account.to_string());
     let said = this.change(&caller, &owner, move |everyone, board, tells| {
         let people = People::of(everyone, &account, &tile)?;
         if people.kept.switched()?.is_none() || !people.has(&person) {
             return Err(not_found());
         }
-        let shown = || People::known(&sharing, everyone, &account, board, &tile)?.map(|people| people.shown()).transpose();
+        let shown = || People::known(everyone, &account, board, &tile)?.map(|people| people.shown()).transpose();
         let before = shown()?;
         people.kept.say(&person, answer, tells)?;
         // The others hear of it only when there is somebody else to see: a no is never told from no answer by when
@@ -154,7 +154,7 @@ async fn mark(State(this): State<Arc<Sharing>>, caller: Caller, Path((owner, til
     let Sets { key: Key(key), value } = sent.refused_as("invalid_mark").json(BODY).await?;
     let value = stringify(&value);
     let marked = this.mark_there(&caller, &owner, move |this, everyone, person, account, board, tells| {
-        let people = People::known(this, everyone, account, board, &tile)?.filter(|people| people.has(person)).ok_or_else(not_found)?;
+        let people = People::known(everyone, account, board, &tile)?.filter(|people| people.has(person)).ok_or_else(not_found)?;
         if people.kept.reply(person)? != Some(Reply::Yes) {
             let why = "a mark is a person’s own, by name: this tile does not show your name, so you have no marks here; you can change that in your settings";
             return Err(Refusal::forbidden("unnamed", why));
@@ -209,7 +209,7 @@ async fn clear(State(this): State<Arc<Sharing>>, caller: Caller, Path((owner, ti
         if people.kept.switched()?.is_none() || !people.has(person) {
             return Err(not_found());
         }
-        let known = People::known(this, everyone, account, board, &tile)?;
+        let known = People::known(everyone, account, board, &tile)?;
         if all && known.is_none() {
             return Err(not_found());
         }
@@ -245,12 +245,11 @@ impl Sharing {
         self: &Arc<Self>,
         caller: &Caller,
         owner: &str,
-        work: impl FnOnce(&Self, &Everyone<'_>, &str, &str, &Published, &mut Tells) -> Answer<T> + Send + 'static,
+        work: impl FnOnce(&Self, &Everyone<'_>, &str, &str, &Arc<Board>, &mut Tells) -> Answer<T> + Send + 'static,
     ) -> Answer<T> {
         let owner = self.account_called(owner).await?.ok_or_else(not_found)?;
-        let board = self.needs.published(&owner).await?;
         let (this, person, account) = (Arc::clone(self), caller.account.to_string(), owner.clone());
-        self.write(caller, &owner, &board, move |everyone, board, tells| work(&this, everyone, &person, &account, board, tells)).await
+        self.write(caller, &owner, move |everyone, board, tells| work(&this, everyone, &person, &account, board, tells)).await
     }
 }
 
@@ -268,14 +267,14 @@ struct MyAnswer {
 async fn mine(State(this): State<Arc<Sharing>>, caller: Caller) -> Answer<Json<Value>> {
     let person = Arc::clone(&caller.account);
     let said = this.kit.look_at_all(move |everyone| said_by(everyone, &person)).await?;
-    let boards = this.boards(said.iter().map(|said| said.owner.clone())).await?;
+    let boards = this.all_published(said.iter().map(|said| said.owner.clone())).await?;
     let answers = this.kit.look_at_all(move |everyone| {
         let language = everyone.language(&caller.account)?;
         let mut answers = Vec::new();
         for Said { owner, tile, reply, at } in said {
             // What somebody shares who is not served is shown to nobody, what was said there neither.
             let Some(named) = served(everyone, &owner)? else { continue };
-            let title = boards.get(&owner).and_then(|board| board.tiles.get(&tile)).map(|found| found.title(language).to_owned());
+            let title = boards.get(&owner).and_then(|board| board.tiles.get(tile.as_str())).map(|found| found.manifest.title_in(language).to_owned());
             let marks = Kept { everyone, owner: &owner, tile: &tile }.marks_of(&caller.account)?;
             answers.push(MyAnswer { owner: named, title: title.unwrap_or_else(|| tile.clone()), widget: tile, answer: reply, at, marks });
         }
