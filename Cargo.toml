@@ -30,8 +30,10 @@ tilee-events = { path = "crates/events" }
 tilee-log = { path = "crates/log" }
 tilee-servers = { path = "crates/servers" }
 tilee-sqlite = { path = "crates/sqlite" }
+tilee-stand-ins = { path = "crates/stand-ins" }
 tilee-storage = { path = "crates/storage" }
 tokio = "1"
+url = "2"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
