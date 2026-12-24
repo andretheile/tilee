@@ -62,7 +62,7 @@ impl Areas {
         let chat = Chat::new(kit, &workspaces, &boards, &channels, &workbench);
         let tiles = Tiles::new(kit, &boards, &scripts);
         // Before the sharing, which looks up on a board what an entry of Today names of others.
-        let day = Day::new(kit, &channels, &boards, &workspaces, &chat);
+        let day = Day::new(kit, &channels, &boards, &workspaces, &workbench, &chat);
         let sharing = Sharing::new(kit, env, &workspaces, &boards, Arc::new(ForSharing(SaysBuild::new(page, kit))))?;
         let areas = [
             channels.routes(),
