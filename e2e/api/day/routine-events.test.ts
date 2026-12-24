@@ -644,6 +644,8 @@ describe('a routine that waits for its turn', () => {
   /** Waits for what the server does by itself, then for the runner to know of every run that goes. */
   const flush = async () => {
     await world.settled();
+    // Whoever asks for something of the account is answered once it is in its file.
+    await list();
     for (const { id, status } of world.file('alice').runs()) if (status === 'running') await runner.waitFor((e) => e.event === 'trigger' && (e.data as { run?: string }).run === id);
   };
   const triggersOf = (id: string) => runner.events.filter((e) => e.event === 'trigger' && (e.data as Record<string, any>).routine?.id === id).map((e) => e.data as Record<string, any>);
