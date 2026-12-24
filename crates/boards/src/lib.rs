@@ -16,6 +16,7 @@ mod commits;
 mod contents;
 mod faults;
 mod memory;
+pub mod origins;
 mod read;
 mod routes;
 mod seen;
@@ -114,6 +115,23 @@ impl Boards {
     /// both views.
     pub async fn board(&self, account: &str, view: View) -> Answer<Arc<Board>> {
         self.0.shelf.board(account, view).await
+    }
+
+    /// The board as it is this moment, if it is in memory: for whoever decides something by one that they asked for just
+    /// before, on the thread of all accounts, where nobody can wait for a disk.
+    ///
+    /// ```
+    /// # use tilee_boards::{Boards, View};
+    /// # use tilee_kit::{Answer, Kit};
+    /// async fn is_out(kit: &Kit, boards: Boards, owner: String) -> Answer<bool> {
+    ///     let board = boards.board(&owner, View::Published).await?;
+    ///     let look = kit.look_at_all(move |_| Ok(boards.here(&owner, View::Published).unwrap_or(board).has("todo")));
+    ///     look.await
+    /// }
+    /// ```
+    #[must_use]
+    pub fn here(&self, account: &str, view: View) -> Option<Arc<Board>> {
+        self.0.shelf.here(account, view)
     }
 
     /// What workspaces send, and how much of it may stay.

@@ -63,7 +63,7 @@ impl Shelf {
         }
     }
 
-    /// The board as it is this moment, if it is in memory: for whoever decides something by one that they read a moment ago.
+    /// The board as it is this moment, if it is in memory.
     pub fn here(&self, account: &str, view: View) -> Option<Arc<Board>> {
         self.memory.get(&(account.into(), view))
     }
