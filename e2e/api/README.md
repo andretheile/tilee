@@ -21,14 +21,16 @@ Around it stand those a server has to do with, each in a file of its own. What t
 | `hub-board.ts` | a board that lives on the server, its way to a workspace and back, and its files on the disk |
 | `local-world.ts` | the server without accounts, whose board is a folder |
 | `mcp-world.ts` | an AI app of a person's own, which they let use their board |
-| `mail-world.ts` | people with a mail address, and a browser that keeps its cookies |
+| `mail-world.ts` | people with a mail address, a relay that takes or refuses their mail, and a browser that keeps its cookies |
 | `passkey-world.ts` | people who sign in with passkeys, and the device that keeps them |
 | `oidc-world.ts` | providers of identities, at which people sign in |
-| `sign-up.ts` | the way to an account: an invitation, a proven address, the sign-up |
+| `sign-up.ts` | the way to an account: an invitation, a proven address, the sign-up; and a new password |
 | `new-accounts.ts` | an administrator who invites people |
 | `deletions.ts` | a server that deletes accounts at once, or stands still while it does |
 | `one-of-everything.ts` | somebody of whom the server keeps one of everything, and `traces.ts` what is left of them |
 | `telegram-world.ts` | a chat in Telegram |
+| `device-world.ts` | a person's browser that takes notifications, and the push service behind it |
+| `assistant.ts` | an assistant that answers, and tells its person something by itself |
 | `notes-workspace.ts` | a workspace that answers for its notes |
 | `servers-world.ts` | several servers that know each other |
 | `machine.ts` | the machine on which workspaces sleep and wake |

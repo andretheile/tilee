@@ -6,6 +6,13 @@ boards/edits.test.ts
 boards/first.test.ts
 boards/phone-order.test.ts
 boards/tile-collapse.test.ts
+channels/mail-abuse.test.ts
+channels/mail-hostile.test.ts
+channels/mail-restart.test.ts
+channels/mail-setup.test.ts
+channels/mail.test.ts
+channels/pairing.test.ts
+channels/telegram-away.test.ts
 day/first.test.ts
 entry/codes-many.test.ts
 entry/first.test.ts

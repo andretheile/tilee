@@ -294,6 +294,7 @@ export class TelegramStandIn {
             const wake = () => {
               clearTimeout(timer);
               this.#waiting.delete(wake);
+              req.socket.off('close', wake);
               resolve();
             };
             const timer = setTimeout(wake, timeout);
