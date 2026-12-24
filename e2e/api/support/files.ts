@@ -29,6 +29,8 @@ export interface Shown {
   page: string;
   language?: string;
   theme: unknown;
+  /** The CSS of the look that the board is drawn in. */
+  look?: string;
   /** The addresses of the pictures kept for the tile. */
   pictures: Record<string, string>;
 }

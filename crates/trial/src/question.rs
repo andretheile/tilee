@@ -19,7 +19,17 @@ pub enum Question {
     Board { text: String, tiles: HashSet<String> },
     /// The document that shows a tile, with what is sent beside it.
     #[serde(rename_all = "camelCase")]
-    Document { board_origin: String, tiles_origin: String, name: String, page: String, language: Option<String>, theme: Value, pictures: BTreeMap<String, String> },
+    Document {
+        board_origin: String,
+        tiles_origin: String,
+        name: String,
+        page: String,
+        language: Option<String>,
+        theme: Value,
+        #[serde(default)]
+        look: String,
+        pictures: BTreeMap<String, String>,
+    },
 }
 
 impl Question {
@@ -34,10 +44,10 @@ impl Question {
                 Board::read(&text, |name| tiles.contains(name), &mut problems);
                 json!({ "problems": problems.list() })
             }
-            Self::Document { board_origin, tiles_origin, name, page, language, theme, pictures } => {
+            Self::Document { board_origin, tiles_origin, name, page, language, theme, look, pictures } => {
                 let documents = Documents::new(&board_origin, &tiles_origin, ScriptsFrom::Hub);
                 let language = language.and_then(|language| language.parse().ok());
-                let tile = Tile { name: &name, page: &page, language, theme: &theme, look: "", pictures: &pictures, lacks_scripts: false };
+                let tile = Tile { name: &name, page: &page, language, theme: &theme, look: &look, pictures: &pictures, lacks_scripts: false };
                 let headers: HashMap<_, _> = documents.headers().iter().cloned().collect();
                 json!({ "headers": headers, "document": documents.answer("", None, &tile, |_| false).document })
             }
