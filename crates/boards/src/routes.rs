@@ -184,13 +184,14 @@ async fn put_back(State(boards): State<Boards>, caller: Caller, Path((name, id))
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase", deny_unknown_fields)]
     struct Asked {
-        /// The version of the contents that the person looks at.
-        base: Time,
+        /// The version of the contents that the person looks at, or nothing for none.
+        base: String,
         #[serde(default)]
         other_version: bool,
     }
     let tile = boards.own(&caller.account, &name).await?;
     let Asked { base, other_version } = sent.json(RESTORE_MOST).await?;
+    let base = Base::asked(Some(&base))?;
     Ok(Json(Stored::of(&*boards.put_back(&Writer::of(&caller), &tile, number(&id), base, other_version).await?)))
 }
 

@@ -29,14 +29,22 @@ Around it stand those a server has to do with, each in a file of its own. What t
 | `deletions.ts` | a server that deletes accounts at once, or stands still while it does |
 | `one-of-everything.ts` | somebody of whom the server keeps one of everything, and `traces.ts` what is left of them |
 | `telegram-world.ts` | a chat in Telegram |
+| `agents.ts` | workspaces in which agents run: a run of a chat or a routine, its token and its end |
+| `proposals.ts` | contents that an agent proposed and that wait for the person's yes |
 | `notes-workspace.ts` | a workspace that answers for its notes |
 | `servers-world.ts` | several servers that know each other |
+| `two-servers.ts` | Andi, who shares tiles with Mira on another server; `server-by-hand.ts` is one that is no Tilee |
 | `making-world.ts` | the machines on which workspaces are made, and what each side is told of it |
 | `machine.ts` | the machine on which workspaces sleep and wake |
 | `publish-world.ts` | a program outside that publishes tiles and sites, and the workspace that takes them |
 | `export-world.ts` | somebody who takes their tiles along, and the workspace that gives the files |
 | `provisioner.ts` | the provisioner itself, with the real scripts and a stand-in for Docker |
 | `shares.ts` | what people share with each other, and what the page of whoever may see it is told |
+| `page-world.ts` | a page of a handle, with a tile shared in each way beside the one on it |
+| `shown-notes.ts` | Ann's notes, with Nora and Ben to whom she shows some of them |
+| `from-others.ts` | a tile taken from the library or published by a program, on its way to a workspace |
+| `people-world.ts` | a tile that knows its people: Alice's chores, with her list Family |
+| `asks-world.ts` | questions to the people who have a tile: Alice's rides, and Bob, Carol, Dave and Erin |
 | `archives.ts` | archives of an account, as the scripts for them write, send and read them |
 
 ## What a test may use

@@ -84,3 +84,33 @@ impl Declared<'_> {
         ))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::Value;
+    use tilee_rules::hash::sha256;
+    use tilee_rules::manifest::Manifest;
+    use tilee_rules::problems::Problems;
+
+    use super::*;
+
+    #[derive(Deserialize)]
+    struct Case {
+        widget: Value,
+        text: String,
+    }
+
+    /// The runner starts a job only when it comes to the same digest, so both hold themselves to these cases.
+    #[test]
+    fn a_digest_is_over_the_text_that_the_runner_writes_too() {
+        let mut cases: Value = serde_json::from_str(include_str!("../../../../docs/test-vectors/job-digest.json")).unwrap();
+        for Case { widget, text } in serde_json::from_value::<Vec<Case>>(cases["jobs"].take()).unwrap() {
+            let mut problems = Problems::default();
+            let manifest = Manifest::read(&widget.to_string(), "widget.json", &mut problems).unwrap();
+            assert!(problems.list().is_empty(), "{widget}");
+            let tile = TileName::try_from("importer").unwrap();
+            let job = Declared { tile: &tile, name: "run", job: &manifest.jobs["run"], project: manifest.project.as_deref() };
+            assert_eq!(job.digest(), sha256(text));
+        }
+    }
+}
