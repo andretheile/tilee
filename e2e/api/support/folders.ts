@@ -1,5 +1,6 @@
-// Temporary folders and free ports.
+// Temporary folders, what lies in one, and free ports.
 
+import { readdirSync, statSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
@@ -18,6 +19,11 @@ export async function tempDir(prefix = 'tilee-api-'): Promise<string> {
 afterAll(async () => {
   await Promise.all(made.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
 });
+
+/** The bytes of every file in this folder and those in it. */
+export function sizeOf(folder: string): number {
+  return readdirSync(folder, { recursive: true, withFileTypes: true }).reduce((sum, entry) => sum + (entry.isFile() ? statSync(path.join(entry.parentPath, entry.name)).size : 0), 0);
+}
 
 /** Whether a server can listen on `port` of this machine right now. */
 function canListen(port: number): Promise<boolean> {

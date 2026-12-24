@@ -31,7 +31,7 @@ async function framed(text: string, signs: World | null, change: object = {}): P
   const { account, server } = JSON.parse(text);
   const parts = { 'hub.json': { sha256: createHash('sha256').update(text).digest('hex'), bytes: Buffer.byteLength(text) } };
   const manifest = JSON.stringify({ handle: account.handle, accountCreatedAt: account.createdAt, server, parts, ...change });
-  const mac = signs ? JSON.parse((await signs.giveAdmin(manifest, 'archive-mac')).out.join('')).mac : 'none';
+  const mac = signs ? JSON.parse((await signs.adminReading(manifest, 'archive-mac')).out.join('')).mac : 'none';
   return `board-archive-import 1\nmac ${mac}\nmanifest ${Buffer.byteLength(manifest)}\n${manifest}\n${text}`;
 }
 
@@ -49,19 +49,19 @@ test('an account is written into another one of another server, which it does no
 
   file.account = { ...file.account, timezone: 'Europe/Berlin', language: 'de' };
   const changed = JSON.stringify(file);
-  const plan = planOf(await there.giveAdmin(changed, 'import-account', 'bob', '--check-only'));
+  const plan = planOf(await there.adminReading(changed, 'import-account', 'bob', '--check-only'));
   expect(plan).toMatchObject({ target: 'bob', archiveHandle: 'alice', sameServer: false, archiveServer: file.server, signed: false, encrypted: false, restore: false, replaces: false });
   expect(plan.notRestore).toBe('this server did not sign it (no MAC of this server, or its hub secret changed since)');
   const me = async () => (await there.api('GET', '/api/me', { as: 'bob' })).body;
   expect(await me()).toMatchObject({ user: { handle: 'bob' }, timezone: null, language: null });
-  expect(planOf(await there.giveAdmin(changed, 'import-account', 'bob'))).toMatchObject({ target: 'bob', restore: false });
+  expect(planOf(await there.adminReading(changed, 'import-account', 'bob'))).toMatchObject({ target: 'bob', restore: false });
   expect(await me()).toMatchObject({ user: { handle: 'bob' }, timezone: 'Europe/Berlin', language: 'de' });
 });
 
 test('only what this server signed for the same account brings everything back', async () => {
   const world = await serverOf('alice', 'bob');
   const { text } = await exported(world, 'alice');
-  const plan = async (input: string, handle = 'alice') => planOf(await world.giveAdmin(input, 'import-account', handle, '--check-only', '--framed'));
+  const plan = async (input: string, handle = 'alice') => planOf(await world.adminReading(input, 'import-account', handle, '--check-only', '--framed'));
   expect(await plan(await framed(text, world))).toMatchObject({ sameServer: true, signed: true, restore: true, notRestore: null });
   expect(await plan(await framed(text, null))).toMatchObject({ sameServer: true, signed: false, restore: false });
   expect(await plan(await framed(text, await serverOf()))).toMatchObject({ signed: false, restore: false });
@@ -78,7 +78,7 @@ test('parts that do not belong together, and what is no archive, change nothing'
   const { text } = await exported(world, 'alice');
   const file = JSON.parse(text);
   const refused = async (input: string, ...how: string[]) => {
-    const { code, err } = await world.giveAdmin(input, 'import-account', 'alice', ...how);
+    const { code, err } = await world.adminReading(input, 'import-account', 'alice', ...how);
     expect(code).toBe(1);
     return err.join('\n');
   };
@@ -106,7 +106,7 @@ test('there is an archive of a workspace that the server runs, and of no other',
     await world.addUser(handle);
     await world.workspace(handle, mode);
     expect(JSON.parse(await world.admin('archive-target', handle))).toMatchObject({ handle, workspaceMode: mode });
-    for (const run of [await world.tryAdmin('export-account', handle), await world.giveAdmin(text, 'import-account', handle)]) {
+    for (const run of [await world.tryAdmin('export-account', handle), await world.adminReading(text, 'import-account', handle)]) {
       expect(run).toMatchObject({ code: 1, out: [] });
       expect(run.err.join('\n')).toContain(why);
     }

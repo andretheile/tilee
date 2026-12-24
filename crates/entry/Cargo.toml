@@ -16,6 +16,7 @@ scrypt.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tilee-kit.workspace = true
+tilee-mail.workspace = true
 tilee-rules.workspace = true
 tilee-storage.workspace = true
 tokio = { workspace = true, features = ["rt", "sync"] }
@@ -23,6 +24,8 @@ tokio = { workspace = true, features = ["rt", "sync"] }
 [dev-dependencies]
 http-body-util.workspace = true
 tempfile.workspace = true
+tilee-net.workspace = true
+tilee-stand-ins.workspace = true
 tokio = { workspace = true, features = ["macros", "rt"] }
 tower-service = "0.3"
 

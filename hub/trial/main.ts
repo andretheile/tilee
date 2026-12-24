@@ -30,7 +30,7 @@ syncBuiltinESMExports();
 const { runCommand } = await import('../src/admin-commands.ts');
 const { parseAddress } = await import('../src/addresses.ts');
 const { loadConfig } = await import('../src/config.ts');
-const { boardCameToHub } = await import('../src/hub-board.ts');
+const { boardCameToHub, seedHubBoard } = await import('../src/hub-board.ts');
 const { createHub } = await import('../src/hub.ts');
 const { PUBLIC_ONLY } = await import('../src/net-guard.ts');
 const { CODE_HOSTS } = await import('../src/tile-library-rules.ts');
@@ -180,7 +180,7 @@ const ROUNDS: Record<Round, (hub: Hub) => unknown> = {
   sleep: ({ context }) => context.server!.sleep.tick(),
   invitations: ({ context }) => context.server!.invitations.tick(),
   galleries: ({ context }) => context.server!.galleries.round(),
-  snapshots: ({ context }) => context.server!.snapshots.collect(),
+  snapshots: ({ context }) => context.server!.snapshots.collect({ share: true }),
   libraries: ({ context }) => context.libraries.collect(),
   playbooks: ({ context }) => context.server!.playbooks.sweep(),
   index: ({ context }) => context.server!.embed?.tick(),
@@ -284,7 +284,10 @@ const MOVES = {
   },
   async workspace({ hub }: Running, { handle, to }: { handle: string; to: WorkspaceMode }) {
     const user = known(hub, handle);
-    await boardCameToHub(hub.context, user, hub.context.server!.accounts.moveWorkspace(user, to));
+    const { accounts, snapshots } = hub.context.server!;
+    await boardCameToHub(hub.context, user, accounts.moveWorkspace(user, to));
+    // Who never had a workspace gets the board of a new account.
+    if (to === 'hub' && !(await snapshots.get(user, 'published'))) await seedHubBoard(hub.context, user, 'en');
     return {};
   },
   async close({ hub }: Running) {
@@ -308,7 +311,12 @@ async function admin(env: Record<string, string>, args: string[], input: string)
   } catch (error) {
     return { code: 1, out, err: [`Configuration error: ${(error as Error).message}`] };
   }
-  const code = await runCommand(args, config, { out: (line) => out.push(line), err: (line) => err.push(line), inBytes: () => Buffer.from(input) });
+  const code = await runCommand(args, config, {
+    out: (line) => out.push(line),
+    err: (line) => err.push(line),
+    in: () => input,
+    inBytes: (max) => Buffer.from(input).subarray(0, max),
+  });
   return { code, out, err };
 }
 

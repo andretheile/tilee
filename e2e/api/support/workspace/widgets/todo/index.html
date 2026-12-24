@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Todo</title>
+  <script>window.firstScript = true;</script>
+</head>
+<body>
+  <ul id="list"></ul>
+  <script>
+    board.onData(function (data) {
+      var items = (data && data.items) || [];
+      document.getElementById('list').innerHTML = items.map(function (i) { return '<li>' + i + '</li>'; }).join('');
+    });
+  </script>
+</body>
+</html>

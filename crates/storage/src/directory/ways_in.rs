@@ -131,9 +131,9 @@ pub struct PasswordSet {
     user: Option<Profile>,
     /// The board came back to the hub, as the token of the person's own workspace ended.
     #[serde(rename = "move")]
-    moved: Option<Moved>,
-    passkeys_removed: usize,
-    identities_removed: usize,
+    pub moved: Option<Moved>,
+    pub passkeys_removed: usize,
+    pub identities_removed: usize,
 }
 
 /// How many of each ended.
@@ -184,7 +184,9 @@ impl Everyone<'_> {
         Ok(self.db.prepare_cached("SELECT password FROM users WHERE id = ? AND kind = 'person'")?.query_one([person], |row| row.get(0)).optional()?)
     }
 
-    fn set_password(&self, person: &str, password: &str) -> Result<Option<PasswordSet>> {
+    /// Gives a person a new password, which ends every other way into their account. `None` for an account that is no
+    /// person's.
+    pub fn set_password(&self, person: &str, password: &str) -> Result<Option<PasswordSet>> {
         self.change(|| {
             if self.person(person)?.is_none() {
                 return Ok(None);
@@ -234,12 +236,14 @@ impl Everyone<'_> {
         })
     }
 
-    fn reset(&self, code: &str) -> Result<Option<String>> {
+    /// The person whom a link for a new password is for, while it can be used.
+    pub fn reset(&self, code: &str) -> Result<Option<String>> {
         let mut reset = self.db.prepare_cached("SELECT user_id FROM password_resets WHERE hash = ? AND used_at IS NULL AND expires_at > ?")?;
         Ok(reset.query_one(params![code, Text(self.now)], |row| row.get(0)).optional()?)
     }
 
-    fn finish_reset(&self, code: &str, password: &str) -> Result<Option<PasswordSet>> {
+    /// The same as [`Self::set_password`] with such a link, which it uses up.
+    pub fn finish_reset(&self, code: &str, password: &str) -> Result<Option<PasswordSet>> {
         self.change(|| {
             let Some(person) = self.reset(code)? else { return Ok(None) };
             self.db.execute("UPDATE password_resets SET used_at = ? WHERE hash = ?", params![Text(self.now), code])?;
@@ -263,8 +267,9 @@ impl Everyone<'_> {
         Ok(self.db.prepare_cached("SELECT user_id FROM account_addresses WHERE address = ?")?.query_one([address], |row| row.get(0)).optional()?)
     }
 
-    /// Only a person has an address, as mails about a page account go to its managers.
-    fn set_address(&self, person: &str, address: &NewAddress) -> Result<Outcome<Option<Address>>> {
+    /// Has a person have this address, and says which one they had. Only a person has one, as mails about a page account go
+    /// to its managers.
+    pub fn set_address(&self, person: &str, address: &NewAddress) -> Result<Outcome<Option<Address>>> {
         self.change(|| {
             if self.person(person)?.is_none() {
                 return Ok(Err(Refusal::NotAPerson));

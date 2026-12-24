@@ -1,0 +1,177 @@
+//! A new password for somebody who forgot theirs, with a code by mail or with a link from the administrator.
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use serde_json::json;
+use tilee_entry::NewPassword;
+use tilee_kit::secrets::hash;
+
+use crate::world::{Answered, Browser, PASSWORD, World};
+
+const NEW: &str = "a brand new password";
+/// The secret of an administrator's link.
+const LINK: &str = "link";
+
+impl Browser {
+    async fn chooses(&self, password: &str) -> Answered {
+        self.asks("POST", "/api/password-reset", json!({ "password": password })).await
+    }
+
+    async fn chooses_with_link(&self, password: &str) -> Answered {
+        self.asks("POST", &format!("/api/password-resets/{LINK}"), json!({ "password": password })).await
+    }
+}
+
+impl World {
+    /// Somebody who forgot Anna's password and typed the code that her address was sent.
+    async fn proven(&self) -> Browser {
+        let browser = self.browser();
+        browser.wants_code("anna@example.org").await;
+        assert_eq!(browser.types(&self.code_for("anna@example.org").await).await.body["handle"], "anna");
+        browser
+    }
+
+    /// The administrator makes a link for this account, which can be used until `ends`.
+    fn links(&self, account: &str, ends: &str) {
+        self.does(&format!(
+            "DELETE FROM password_resets;
+             INSERT INTO password_resets (hash, user_id, created_at, expires_at) VALUES ('{}', '{account}', '2026-12-24T07:00:00.000Z', '{ends}')",
+            hash(LINK)
+        ));
+    }
+
+    fn has_passkey(&self, account: &str) {
+        self.does(&format!(
+            "INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, rp_id, origin, name, device_type, created_at)
+             VALUES ('pk', '{account}', 'credential', x'00', -7, 'tilee.example', 'https://tilee.example', 'Phone', 'singleDevice', '2026-12-01T00:00:00.000Z')"
+        ));
+    }
+
+    /// Whose password is new, and whether their board came back to the hub, from now on.
+    fn hears_of_new_passwords(&self) -> impl Fn() -> Vec<(String, bool)> {
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let hears = Arc::clone(&heard);
+        self.kit.on(move |NewPassword { account, moved }: &NewPassword| hears.lock().unwrap().push((account.to_string(), moved.is_some())));
+        move || std::mem::take(&mut heard.lock().unwrap())
+    }
+}
+
+/// Whether a password signs in.
+async fn signs_in(world: &World, password: &str) -> bool {
+    world.browser().from(9).signs_in_as("anna", password).await.status == 200
+}
+
+#[tokio::test]
+async fn a_code_gives_a_new_password_and_ends_every_other_way_in() {
+    let world = World::new().await;
+    world.does(
+        "UPDATE users SET language = 'de', workspace_mode = 'byo' WHERE id = '1';
+         INSERT INTO workspace_tokens (user_id, hash, created_at, own) VALUES ('1', 'token', '2026-12-01T00:00:00.000Z', 1)",
+    );
+    world.has_passkey("1");
+    let (elsewhere, news) = (world.browser_of("anna"), world.hears_of_new_passwords());
+    let browser = world.proven().await;
+    let done = browser.chooses(NEW).await;
+    assert_eq!((done.status, &done.body["user"]["handle"], &done.body["address"]), (200, &json!("anna"), &json!("Anna@example.org")));
+    assert_eq!((browser.who().await.as_deref(), elsewhere.who().await), (Some("anna"), None));
+    assert_eq!(browser.cookies.lock().unwrap().keys().collect::<Vec<_>>(), ["__Host-board_session"]);
+    assert!(signs_in(&world, NEW).await && !signs_in(&world, PASSWORD).await);
+    assert_eq!(world.finds::<u32>("SELECT COUNT(*) FROM passkeys"), 0);
+    assert_eq!(news(), [("1".to_owned(), true)]);
+    assert_eq!(world.events(), ["signin.done 1 code", "signin.done 1 password", "signin.refused 1 password, 1 times"]);
+    let letters = world.letters().await;
+    // In the language of the account, and not in that of the page.
+    assert_eq!((&*letters[0].to, &*letters[0].subject, letters.len()), ("anna@example.org", "Dein Passwort für Tilee wurde geändert", 1));
+    assert!(letters[0].text.contains("Seine Passkeys wurden dabei entfernt"));
+    // What was proven was for this one password.
+    assert_eq!(browser.chooses("another new password").await.code(), "no_challenge");
+}
+
+#[tokio::test]
+async fn it_takes_the_right_code_first_and_a_password_that_is_long_enough() {
+    let world = World::new().await;
+    assert_eq!(world.browser().chooses(NEW).await.code(), "no_challenge");
+    let browser = world.browser();
+    browser.wants_code("anna@example.org").await;
+    assert_eq!(browser.chooses(NEW).await.code(), "no_challenge");
+    browser.types(&world.code_for("anna@example.org").await).await;
+    for (password, status) in [("123456789", 400), (&*"x".repeat(1025), 400), (&*"x".repeat(1024), 200)] {
+        let answered = browser.chooses(password).await;
+        assert_eq!((answered.status, answered.code()), (status, if status == 400 { "invalid_password" } else { "" }));
+    }
+}
+
+#[tokio::test]
+async fn what_was_proven_ends_with_what_it_was_proven_for() {
+    for change in [
+        "UPDATE account_addresses SET address = 'anna@example.com'",
+        "UPDATE account_addresses SET user_id = '2'",
+        "UPDATE users SET suspended_at = '2026-12-24T08:00:00.000Z' WHERE id = '1'",
+    ] {
+        let world = World::new().await;
+        let browser = world.proven().await;
+        world.does(change);
+        let refused = browser.chooses(NEW).await;
+        assert_eq!((refused.status, refused.code()), (404, "no_challenge"), "{change}");
+        assert_eq!((world.finds::<u32>("SELECT COUNT(*) FROM sessions WHERE user_id = '1'"), world.mails().await.len()), (1, 0));
+    }
+    let world = World::new().await;
+    let browser = world.proven().await;
+    world.later(Duration::from_secs(10 * 60));
+    assert_eq!(browser.chooses(NEW).await.code(), "no_challenge");
+}
+
+#[tokio::test]
+async fn of_two_at_once_one_password_is_set() {
+    let world = World::new().await;
+    let browser = world.proven().await;
+    let (one, other) = tokio::join!(browser.chooses(NEW), browser.chooses("another new password"));
+    let mut statuses = [one.status, other.status];
+    statuses.sort_unstable();
+    assert_eq!(statuses, [200, 404]);
+    assert_eq!(signs_in(&world, NEW).await, one.status == 200);
+    assert_eq!(world.mails().await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_link_gives_a_new_password_once() {
+    let world = World::new().await;
+    let news = world.hears_of_new_passwords();
+    let link = format!("/api/password-resets/{LINK}");
+    let shown = async || world.browser().asks("GET", &link, json!(null)).await.body;
+    let (nobodys, annas) = (json!({ "valid": false, "handle": null }), json!({ "valid": true, "handle": "anna" }));
+    assert_eq!(shown().await, nobodys);
+    world.links("1", "2026-12-24T08:00:00.000Z");
+    assert_eq!((shown().await, world.browser().chooses_with_link(NEW).await.code()), (nobodys.clone(), "invalid_reset"));
+
+    world.links("1", "2026-12-24T08:01:00.000Z");
+    assert_eq!(shown().await, annas);
+    let (browser, elsewhere) = (world.browser(), world.browser_of("anna"));
+    assert_eq!(browser.chooses_with_link("123456789").await.code(), "invalid_password");
+    let done = browser.chooses_with_link(NEW).await;
+    assert_eq!((done.status, &done.body["user"]["handle"]), (200, &json!("anna")));
+    assert_eq!((browser.who().await.as_deref(), elsewhere.who().await), (Some("anna"), None));
+    assert!(signs_in(&world, NEW).await && !signs_in(&world, PASSWORD).await);
+    // Of a password from the administrator the person hears when more than that ended.
+    assert_eq!((news(), world.mails().await), (vec![("1".to_owned(), false)], vec![]));
+    let again = world.browser().chooses_with_link("another new password").await;
+    assert_eq!((again.status, again.code(), shown().await), (404, "invalid_reset", nobodys));
+
+    world.has_passkey("1");
+    world.links("1", "2026-12-24T08:01:00.000Z");
+    assert_eq!(world.browser().chooses_with_link(PASSWORD).await.status, 200);
+    assert_eq!(world.mails().await, ["Anna@example.org: Your Tilee password was set anew"]);
+}
+
+#[tokio::test]
+async fn a_link_does_not_get_into_a_suspended_account() {
+    let world = World::new().await;
+    world.links("1", "2026-12-24T08:01:00.000Z");
+    world.does("UPDATE users SET suspended_at = '2026-12-24T08:00:00.000Z' WHERE id = '1'");
+    let refused = world.browser().chooses_with_link(NEW).await;
+    assert_eq!((refused.status, refused.code()), (403, "account_suspended"));
+    // It is still good once the account is served again.
+    world.does("UPDATE users SET suspended_at = NULL WHERE id = '1'");
+    assert_eq!(world.browser().chooses_with_link(NEW).await.status, 200);
+}

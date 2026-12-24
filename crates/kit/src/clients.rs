@@ -52,6 +52,11 @@ impl From<Ipv6Addr> for Client {
     }
 }
 
+/// Beside a request that came without passing the proxies that the operator named, which stand before every browser. Mostly
+/// a workspace sent it, as those reach the hub directly. The web's part puts it there.
+#[derive(Clone, Copy, Debug)]
+pub struct PastProxies;
+
 /// The one that the web's part found the request to come from.
 impl<S: Sync> FromRequestParts<S> for Client {
     type Rejection = Infallible;

@@ -6,7 +6,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use tempfile::TempDir;
-use tilee_net::{Against, Mail, MailAddress, MailFailure, Net, Parts, Relay, RelayAnswer, RelaySettings, RelayTls, Sender};
+use tilee_net::{Against, Mail, MailFailure, Net, Parts, Relay, RelayAnswer, RelaySettings, RelayTls, Sender};
+use tilee_rules::email::EmailAddress;
 use tilee_stand_ins::{Certificate, Fault, RELAY_PASSWORD, RELAY_USER, RelayStandIn};
 
 const FROM: &str = "no-reply@example.org";
@@ -46,7 +47,7 @@ impl World {
 
     async fn send(&self, to: &str) -> Result<RelayAnswer, MailFailure> {
         let date = UNIX_EPOCH + Duration::from_secs(1_795_776_120);
-        let mail = Mail { to: &MailAddress::parse(to).unwrap(), subject: "1234 5678 ist dein Code für Tilee", text: TEXT, date };
+        let mail = Mail { to: &EmailAddress::read(to).unwrap(), subject: "1234 5678 ist dein Code für Tilee", text: TEXT, date };
         self.relay.send(&mail, async {}).await
     }
 
@@ -162,7 +163,7 @@ async fn a_failure_says_the_step_and_the_code_and_whom_it_is_about() {
 #[tokio::test]
 async fn before_the_relay_may_have_a_mail_the_caller_hears_of_it() {
     let world = World::new().await;
-    let to = MailAddress::parse("anna@example.org").unwrap();
+    let to = EmailAddress::read("anna@example.org").unwrap();
     let mail = Mail { to: &to, subject: "Hello", text: "Hello", date: UNIX_EPOCH };
     let heard = AtomicUsize::new(0);
     let hears = || async {
