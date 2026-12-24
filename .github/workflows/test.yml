@@ -50,6 +50,8 @@ jobs:
       - run: rustup toolchain install
       - run: pnpm typecheck
       - run: pnpm runner:typecheck
+      # What the page works out by itself, without a browser.
+      - run: pnpm shell:test
       - run: pnpm build
       - run: pnpm runner:build
       - run: pnpm --filter @tilee/provisioner build
@@ -88,6 +90,8 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: rustup toolchain install
       - run: pnpm test
+      # The same hub from outside (e2e/api/README.md).
+      - run: pnpm api:test
 
   runner:
     name: Runner suite

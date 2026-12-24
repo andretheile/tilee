@@ -8,11 +8,10 @@ use serde_json::json;
 use tilee_boards::{Boards, View};
 use tilee_channels::Channels;
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Answer, Commands, Everyone, Kit, Refusal, Routes, Who};
+use tilee_kit::{Answer, Commands, Kit, Refusal, Routes, Who};
 use tilee_mail::Post;
 use tilee_net::Net;
 use tilee_rules::Language;
-use tilee_rules::mails::{Mail, Report};
 use tilee_workspaces::Workspaces;
 
 use crate::monitoring;
@@ -36,8 +35,7 @@ impl Areas {
         boards.adds(SaysBuild::new(page, kit));
         let of_boards = boards.clone();
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
-        let entry = tilee_entry::routes(kit, env, post.is_set_up().then(|| Arc::new(Writes(post)) as _))?;
-        let routes = health(env)?.and(channels.routes()).and(workspaces.routes()).and(boards.routes()).and(entry);
+        let routes = health(env)?.and(channels.routes()).and(workspaces.routes()).and(boards.routes()).and(tilee_entry::routes(kit, env, &post)?);
         Ok(Self { routes, tiles: Router::new() })
     }
 }
@@ -52,21 +50,6 @@ async fn title(boards: Boards, account: Arc<str>, tile: Option<String>, language
     let Some(tile) = tile else { return Ok(None) };
     let board = boards.board(&account, View::Draft).await?;
     Ok(board.tiles.get(&tile[..]).map(|tile| tile.manifest.title_in(language).to_owned()))
-}
-
-/// The hub's mails as sign-in asks for them.
-struct Writes(Post);
-
-impl tilee_entry::Post for Writes {
-    fn tell(&self, everyone: &Everyone<'_>, person: &str, mail: &Mail<'_>) -> Answer<()> {
-        self.0.tell(everyone, person, mail)?;
-        Ok(())
-    }
-
-    fn report(&self, everyone: &Everyone<'_>, report: &Report<'_>) -> Answer<()> {
-        self.0.report(everyone, report)?;
-        Ok(())
-    }
 }
 
 /// Whoever starts a hub, or looks after it, asks whether it answers and which build it is.

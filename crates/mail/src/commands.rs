@@ -1,7 +1,8 @@
 //! What an operator does about mail on the server itself.
 
 use tilee_kit::{Commands, Failed, Order, moment};
-use tilee_net::{Mail, MailAddress, Net};
+use tilee_net::{Mail, Net};
+use tilee_rules::email::EmailAddress;
 use tilee_rules::mails::{Letter, Report};
 use tokio::task::spawn_blocking;
 
@@ -28,7 +29,7 @@ pub fn commands(net: &Net) -> Commands {
 /// Whoever typed the address may read all that the relay says of it.
 async fn test(order: Order, net: Net) -> Result<(), Failed> {
     let [typed] = order.words()?;
-    let to = MailAddress::parse(typed).ok_or_else(|| Failed::Misgiven(format!("\"{typed}\" is not an e-mail address")))?;
+    let to = EmailAddress::read(typed).ok_or_else(|| Failed::Misgiven(format!("\"{typed}\" is not an e-mail address")))?;
     let Some(Settings { relay, .. }) = settings(&order, &net)? else {
         return Err(Failed::because("mail is not set up on this hub: MAIL_FROM, SMTP_HOST, SMTP_USER and SMTP_PASSWORD_FILE must all be set (compose.mail.yaml)"));
     };
