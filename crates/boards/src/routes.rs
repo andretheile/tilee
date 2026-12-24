@@ -224,17 +224,14 @@ impl Boards {
     }
 
     /// The tile of their own that a request names, and whether something is kept for it.
-    async fn own_tile(&self, caller: Caller, name: &str, writes: bool) -> Answer<(TileId, Attempt, bool)> {
-        let name: TileName =
-            name.try_into().map_err(|_| Refusal::invalid("invalid_widget_name", "widget names are lowercase letters, digits and hyphens, at most 40 characters"))?;
+    pub(crate) async fn own_tile(&self, caller: Caller, name: &str, writes: bool) -> Answer<(TileId, Attempt, bool)> {
+        let tile = self.own(&caller.account, name).await?;
         let (draft, published) = (self.board(&caller.account, View::Draft).await?, self.board(&caller.account, View::Published).await?);
-        let keeps = draft.tiles.get(&name).is_none_or(|tile| tile.manifest.kind.reach() != Reach::Owner);
+        let keeps = draft.tiles.get(&tile.name).is_none_or(|tile| tile.manifest.kind.reach() != Reach::Owner);
         // An app learns nothing of what the assistant knows, not even that there is a tile of it.
-        let is_told = keeps || !matches!(caller.by, By::App { .. });
-        if !is_told || !draft.has(&name) && !published.has(&name) {
-            return Err(unknown_tile(&name));
+        if !keeps && matches!(caller.by, By::App { .. }) {
+            return Err(unknown_tile(&tile.name));
         }
-        let tile = TileId { owner: Arc::clone(&caller.account), name };
         Ok((tile.clone(), Attempt { caller, tile, writes, published }, keeps))
     }
 }

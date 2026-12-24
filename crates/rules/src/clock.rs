@@ -14,6 +14,7 @@ use std::sync::LazyLock;
 use jiff::civil::{DateTime, Time};
 use jiff::tz::{TimeZone, TimeZoneDatabase};
 use jiff::{Timestamp, ToSpan};
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 pub use jiff::civil::Date;
@@ -70,6 +71,22 @@ pub fn time_of_day(text: &str) -> Option<Time> {
     let [a, b, b':', c, d] = *text.as_bytes() else { return None };
     let digit = |b: u8| b.is_ascii_digit().then(|| (b - b'0') as i8);
     Time::new(digit(a)? * 10 + digit(b)?, digit(c)? * 10 + digit(d)?, 0, 0).ok()
+}
+
+/// A moment as a text that says its time zone, `2026-12-24T18:00:00Z` or `2026-12-24T18:00+01:00`; `None` for anything
+/// else, also for a time without a zone. The hour 24 is the end of a day.
+pub fn moment(text: &str) -> Option<i64> {
+    static FORM: LazyLock<Regex> = LazyLock::new(|| {
+        let time = r"(?<at>[0-9-]{10}T(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:\.[0-9]{1,9})?)?)|(?<end>[0-9-]{10})T24:00(?::00(?:\.0{1,9})?)?";
+        Regex::new(&format!("^(?:{time})(?<zone>Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$")).unwrap()
+    });
+    let form = FORM.captures(text)?;
+    let (at, later) = match form.name("end") {
+        Some(day) => (format!("{}T00:00", day.as_str()), 24 * 60 * 60_000),
+        None => (form["at"].to_owned(), 0),
+    };
+    let moment: Timestamp = format!("{at}{}", &form["zone"]).parse().ok()?;
+    Some(moment.as_millisecond() + later)
 }
 
 /// A time zone by its IANA name.
@@ -219,6 +236,41 @@ mod tests {
         assert_eq!(next("2027-02-28T22:59:00Z", 28, "02:30", "Europe/Berlin"), at("2027-03-28T01:30:00Z"));
         // Already the next day, and the next month, where the person is.
         assert_eq!(next("2026-12-31T16:00:00Z", 1, "09:00", "Pacific/Auckland"), at("2026-12-31T20:00:00Z"));
+    }
+
+    #[test]
+    fn a_text_with_its_zone_is_a_moment() {
+        for (text, is) in [
+            ("2026-12-24T18:00:00Z", "2026-12-24T18:00:00Z"),
+            ("2026-12-24T18:00+01:00", "2026-12-24T17:00:00Z"),
+            ("2026-12-24T18:00:30.123456-23:59", "2026-12-25T17:59:30.123Z"),
+            ("2026-12-24T18:00:00.5-00:00", "2026-12-24T18:00:00.5Z"),
+            ("2026-12-24T24:00+01:00", "2026-12-24T23:00:00Z"),
+            ("2026-12-31T24:00:00.000Z", "2027-01-01T00:00:00Z"),
+            ("0000-01-01T00:00Z", "0000-01-01T00:00:00Z"),
+        ] {
+            assert_eq!(moment(text), Some(at(is)), "{text}");
+        }
+        for bad in [
+            "",
+            "2026-12-24",
+            "2026-12-24T18:00:00",
+            "2026-12-24 18:00:00Z",
+            "2026-12-24t18:00:00z",
+            "2026-02-30T18:00:00Z",
+            "2026-13-01T18:00:00Z",
+            "2026-12-24T24:01Z",
+            "2026-12-24T24:00:00.1Z",
+            "2026-12-24T18:60Z",
+            "2026-12-24T18:00:60Z",
+            "2026-12-24T18:00.5Z",
+            "2026-12-24T18:00+0100",
+            "2026-12-24T18:00+24:00",
+            "2026-12-24T18:00Z[UTC]",
+            "--00000000T18:00Z",
+        ] {
+            assert_eq!(moment(bad), None, "{bad}");
+        }
     }
 
     #[test]

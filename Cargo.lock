@@ -895,6 +895,7 @@ dependencies = [
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -1772,6 +1773,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-day"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "http-body-util",
+ "jiff",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tilee-boards",
+ "tilee-chat",
+ "tilee-kit",
+ "tilee-rules",
+ "tilee-storage",
+ "tilee-workspaces",
+ "tokio",
+ "tower-service",
+]
+
+[[package]]
 name = "tilee-disk"
 version = "0.1.0"
 dependencies = [
@@ -1895,6 +1917,8 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tilee-boards",
+ "tilee-chat",
+ "tilee-day",
  "tilee-disk",
  "tilee-entry",
  "tilee-events",

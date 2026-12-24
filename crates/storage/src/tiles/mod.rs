@@ -19,6 +19,7 @@ pub use earlier::{Change, ChangeSince, ChangesSince, Earlier, History, PresentWr
 pub use proposed::{NewProposal, Proposal, ProposalAnswer, Proposed, Taken};
 use shown::Copy;
 use tilee_clock::Time;
+pub use today::{Today, TodayText};
 use whole::Data;
 
 /// What can be asked of an account's tiles. A question's contents of a tile, and an answer's, are a text
