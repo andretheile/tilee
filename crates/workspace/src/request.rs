@@ -1,0 +1,53 @@
+//! One request of the runner's, an object of JSON on a program's standard input, and its answer, one on standard
+//! output.
+
+use std::io::{Read as _, Write as _};
+use std::process::ExitCode;
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+use crate::refusal::{Refusal, Result};
+
+/// Why nothing came of a request, and what the programs that were to do it have said.
+#[derive(Debug, Serialize)]
+pub struct Failure {
+    pub code: String,
+    #[serde(rename = "error")]
+    pub message: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub log: String,
+}
+
+impl From<Refusal> for Failure {
+    fn from(refusal: Refusal) -> Self {
+        Self { code: refusal.code, message: refusal.message, log: String::new() }
+    }
+}
+
+/// Does what is asked, in a request of at most `most` bytes. The answer has the field `ok`.
+pub fn answer<T: DeserializeOwned, A: Serialize, E: Into<Failure>>(most: u64, does: impl FnOnce(T) -> Result<A, E>) -> ExitCode {
+    #[derive(Serialize)]
+    struct Answer<T> {
+        ok: bool,
+        #[serde(flatten)]
+        answer: T,
+    }
+    let (answer, code) = match read(most).map_err(Failure::from).and_then(|request| does(request).map_err(Into::into)) {
+        Ok(answer) => (serde_json::to_string(&Answer { ok: true, answer }), ExitCode::SUCCESS),
+        Err(failure) => (serde_json::to_string(&Answer { ok: false, answer: failure }), ExitCode::FAILURE),
+    };
+    match answer.map(|answer| writeln!(std::io::stdout(), "{answer}")) {
+        Ok(Ok(())) => code,
+        _ => ExitCode::FAILURE,
+    }
+}
+
+fn read<T: DeserializeOwned>(most: u64) -> Result<T> {
+    let mut request = Vec::new();
+    std::io::stdin().take(most + 1).read_to_end(&mut request)?;
+    if request.len() as u64 > most {
+        return Err(Refusal::new("bad_request", format!("the request is larger than {} KB", most / 1024)));
+    }
+    serde_json::from_slice(&request).map_err(|error| Refusal::new("bad_request", format!("the request cannot be read: {error}")))
+}
