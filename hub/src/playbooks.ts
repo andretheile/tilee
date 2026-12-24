@@ -28,9 +28,9 @@
 // project, or its gallery), the hub switches it off by itself (`sweep`), as the person would, and
 // says so; while it is hidden, it cannot be switched on.
 
-import type { DatabaseSync } from 'node:sqlite';
 import { playbookProblems } from '@tilee/rules/playbook';
 import { manifestTitle, type Language, type PlaybookInfo, type TakenPlaybook, type TriggerOutcome } from './shared/types.ts';
+import type { Database } from './sqlite-db.ts';
 import type { TriggerHub, TriggerRecord } from './triggers.ts';
 import type { WorkspaceSnapshot } from './workspace.ts';
 
@@ -79,7 +79,7 @@ export type SwitchResult =
   | { ok: false; status: 404 | 409; code: 'no_playbook' | 'changed' | 'playbook_broken' | 'playbook_busy' | 'playbook_hidden' | 'workspace_offline'; message: string };
 
 interface PlaybookStoreOptions {
-  db: DatabaseSync;
+  db: Database;
   triggers: Pick<TriggerHub, 'send' | 'isOnline'>;
   /** What the account's working board holds now (read again if it is not in memory). */
   draft(user: string): Promise<WorkspaceSnapshot | null>;
@@ -97,7 +97,7 @@ interface PlaybookStoreOptions {
 }
 
 export class PlaybookStore {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #options: PlaybookStoreOptions;
   readonly #now: () => number;
   /** Switches sent and not answered yet, by the trigger's id. */

@@ -1,11 +1,8 @@
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Mutex, PoisonError};
-use std::thread::{self, JoinHandle};
+use std::sync::mpsc;
 
 use rusqlite::ErrorCode;
 
@@ -15,19 +12,10 @@ use crate::question::{Account, Answer, Question, said};
 use crate::records::Due;
 use crate::store::{Asked, Options};
 use crate::time::Time;
+use crate::worker::{Reply, Worker};
 
-type Work = Box<dyn FnOnce(&mut Shard) + Send>;
-
-enum Job {
-    Do(Work),
-    End,
-}
-
-/// The threads that have the files: each account is one of theirs, and each does one thing after the other.
-pub struct Shards {
-    jobs: Vec<Sender<Job>>,
-    threads: Mutex<Vec<JoinHandle<()>>>,
-}
+/// The threads that have the files: each account is one of theirs.
+pub struct Shards(Vec<Worker<Shard>>);
 
 impl Shards {
     pub fn start(threads: usize, users: &Path, options: &Options) -> Self {
@@ -40,20 +28,13 @@ impl Shards {
             empty: None,
             due: HashMap::new(),
         };
-        let (jobs, threads) = (0..threads)
-            .map(|_| {
-                let (jobs, next) = mpsc::channel();
-                let shard = shard();
-                (jobs, thread::spawn(move || shard.work(&next)))
-            })
-            .unzip();
-        Self { jobs, threads: Mutex::new(threads) }
+        Self((0..threads).map(|_| Worker::start(shard(), |shard| shard.open.clear())).collect())
     }
 
     /// Has the account's thread do `work` once it did all it was given before. After the end it is dropped.
     pub fn of(&self, account: &str, work: impl FnOnce(&mut Shard) + Send + 'static) {
         let hash = BuildHasherDefault::<DefaultHasher>::default().hash_one(account);
-        let _ = self.jobs[(hash % self.jobs.len() as u64) as usize].send(Job::Do(Box::new(work)));
+        self.0[(hash % self.0.len() as u64) as usize].give(work);
     }
 
     /// Does `work` with an account's file, if there is one that is this store's, and waits for it.
@@ -67,10 +48,10 @@ impl Shards {
     /// The records of this kind that are to be looked at by then, each with its account, of all accounts whose
     /// file was read before.
     pub fn due(&self, kind: &str, until: Time) -> Result<Vec<(String, Due)>> {
-        let answers = self.jobs.iter().map(|jobs| {
+        let answers = self.0.iter().map(|worker| {
             let (done, answer) = mpsc::channel();
             let kind = kind.to_owned();
-            let _ = jobs.send(Job::Do(Box::new(move |shard| _ = done.send(shard.due(&kind, until)))));
+            worker.give(move |shard| _ = done.send(shard.due(&kind, until)));
             answer
         });
         let answers: Vec<_> = answers.collect();
@@ -83,39 +64,12 @@ impl Shards {
 
     /// Lets the threads end once they did all they were given.
     pub fn end(&self) {
-        for jobs in &self.jobs {
-            let _ = jobs.send(Job::End);
-        }
+        self.0.iter().for_each(Worker::end);
     }
 
     /// Waits until they have ended, which closes their files.
     pub fn ended(&self) {
-        for thread in self.threads.lock().unwrap_or_else(PoisonError::into_inner).drain(..) {
-            let _ = thread.join();
-        }
-    }
-}
-
-/// Where an answer goes, exactly once: what is dropped unanswered has an error for an answer.
-pub struct Reply<T>(Option<Box<dyn FnOnce(Result<T>) + Send>>);
-
-impl<T> Reply<T> {
-    pub fn new(done: impl FnOnce(Result<T>) + Send + 'static) -> Self {
-        Self(Some(Box::new(done)))
-    }
-
-    pub fn with(mut self, answer: Result<T>) {
-        if let Some(done) = self.0.take() {
-            done(answer);
-        }
-    }
-}
-
-impl<T> Drop for Reply<T> {
-    fn drop(&mut self) {
-        if let Some(done) = self.0.take() {
-            done(Err(if thread::panicking() { Error::Panicked } else { Error::Closed }));
-        }
+        self.0.iter().for_each(Worker::ended);
     }
 }
 
@@ -135,15 +89,6 @@ pub struct Shard {
 }
 
 impl Shard {
-    fn work(mut self, jobs: &Receiver<Job>) {
-        while let Ok(Job::Do(work)) = jobs.recv() {
-            if catch_unwind(AssertUnwindSafe(|| work(&mut self))).is_err() {
-                // Whatever it was in the middle of is rolled back.
-                self.open.clear();
-            }
-        }
-    }
-
     pub fn ask(&mut self, Asked { account: id, stands, now, question, contents }: Asked) -> Result<Answer> {
         if !is_account(&id) {
             return Err(Error::Account(id));

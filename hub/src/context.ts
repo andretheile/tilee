@@ -1,11 +1,11 @@
 import type { SourceStore } from './sources.ts';
 import type { PublishHub } from './publish.ts';
-import type { DatabaseSync } from 'node:sqlite';
 import type { AccountFiles } from './account-files.ts';
 import type { AccountRecords, Records } from './account-records.ts';
 import type { AccountStore } from './accounts.ts';
 import type { ArrangedBoards } from './arranged.ts';
 import type { AskHub } from './asks.ts';
+import type { Database } from './sqlite-db.ts';
 import type { TileNewsHub } from './tile-news.ts';
 import type { AgentAccessHub } from './agent-access.ts';
 import type { CheckHub } from './checks.ts';
@@ -98,7 +98,7 @@ export type PageSignal =
 
 /** The parts that exist only in server mode. */
 export interface ServerParts {
-  db: DatabaseSync;
+  db: Database;
   /** What each account has besides its tiles' contents and its chat (`of`): its routines, tile chats, wishes and waiting files. */
   accountRecords: AccountRecords;
   accounts: AccountStore;

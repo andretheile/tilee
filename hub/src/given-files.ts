@@ -14,11 +14,11 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
 import { AccountGone, accountStands, assertAccountStands } from './account-stands.ts';
 import { isAccountId } from './account-ids.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import type { Sealer } from './secrets.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 import { revisionOf } from './workspace.ts';
 import {
   cleanShownName,
@@ -33,7 +33,6 @@ import {
   type GivenFileRef,
   type GivenFilesResponse,
 } from './shared/types.ts';
-import { transaction } from './sqlite-db.ts';
 
 /** Sealer purpose for `/f/<sealed>` addresses on WIDGET_ORIGIN. */
 export const GIVEN_FILE_PURPOSE = 'given';
@@ -106,7 +105,7 @@ export type GiveRefusal = { ok: false; status: 400 | 413; code: 'workspace_uploa
 const DEFAULT_LIMIT_BYTES = 100 * 1024 * 1024;
 
 interface GivenFileStoreOptions {
-  db: DatabaseSync;
+  db: Database;
   dataDir: string;
   /** UPLOADS_LIMIT_MB, in bytes: for all that the account's workspace keeps on the hub. */
   limitBytes?: number;
@@ -217,7 +216,7 @@ export function formatMb(bytes: number): string {
 }
 
 export class GivenFileStore {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #dataDir: string;
   readonly #arrivingDir: string;
   readonly #limitBytes: number;

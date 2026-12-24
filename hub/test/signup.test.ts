@@ -3,12 +3,12 @@
 // transaction that makes the account with its address, the onboarding record, the invitation used up
 // and its create job, then the session. Nothing of the person is stored before.
 
-import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { RESEND_AFTER_MS } from '../src/codes.ts';
 import type { HandleCheck, MeResponse } from '../src/shared/types.ts';
-import { idFor, removeTempDirs } from './helpers.ts';
+import { Database } from '../src/sqlite-db.ts';
+import { createInvite, idFor, removeTempDirs } from './helpers.ts';
 import { codeIn, createMailWorld, PASSWORD, type Browser, type MailWorld, type MailWorldOptions } from './mail-world.ts';
 import { createWorld } from './world.ts';
 
@@ -19,12 +19,12 @@ afterAll(removeTempDirs);
 const server = () => world.hub.context.server!;
 
 async function setUp(options: MailWorldOptions = {}): Promise<void> {
-  world = await createMailWorld({ ...options, config: { admins: ['root'], ...options.config } });
+  world = await createMailWorld({ ...options, config: { admins: ['ruth'], ...options.config } });
 }
 
 /** A browser that proved `address` for an invitation; the invitation's code. */
 async function proven(address: string, handle: string | null = null): Promise<{ browser: Browser; invite: string }> {
-  const invite = server().accounts.createInvite(handle);
+  const invite = createInvite(server().accounts, handle);
   const browser = world.browser();
   expect((await browser.api('POST', '/api/codes', { purpose: 'signup', invite, address, language: 'de' })).status).toBe(202);
   const code = codeIn((await world.mailsTo(address)).at(-1));
@@ -34,7 +34,7 @@ async function proven(address: string, handle: string | null = null): Promise<{ 
 
 const signUp = (browser: Browser, body: Record<string, unknown>) => browser.api<MeResponse & { error?: { code: string } }>('POST', '/api/signup', { handle: 'anna', name: 'Anna Berg', password: PASSWORD, ...body });
 const rows = (sql: string, ...params: string[]) => {
-  const db = new DatabaseSync(path.join(world.hub.config.dataDir, 'hub.sqlite'));
+  const db = new Database(path.join(world.hub.config.dataDir, 'hub.sqlite'));
   try {
     return db.prepare(sql).all(...params);
   } finally {
@@ -45,7 +45,7 @@ const rows = (sql: string, ...params: string[]) => {
 describe('the invitation while mail is set up', () => {
   it('says it asks for an address, and accepting without one is 409 address_required', async () => {
     await setUp();
-    const code = server().accounts.createInvite(null);
+    const code = createInvite(server().accounts, null);
     expect((await world.browser().api('GET', `/api/invites/${code}`)).body).toEqual({ valid: true, handle: null, address: true });
     const old = await world.browser().api('POST', `/api/invites/${code}/accept`, { handle: 'anna', name: 'Anna', password: PASSWORD });
     expect(old.status).toBe(409);
@@ -58,7 +58,7 @@ describe('the invitation while mail is set up', () => {
   it('without mail it asks for none: address false, and accepting makes the account', async () => {
     const plain = await createWorld({ routineTickMs: 0 });
     try {
-      const code = plain.hub.context.server!.accounts.createInvite(null);
+      const code = createInvite(plain.hub.context.server!.accounts, null);
       expect((await plain.api('GET', `/api/invites/${code}`)).body).toEqual({ valid: true, handle: null, address: false });
       expect((await plain.api('POST', `/api/invites/${code}/accept`, { body: { handle: 'anna', name: 'Anna', password: PASSWORD } })).status).toBe(201);
     } finally {
@@ -108,7 +108,7 @@ describe('POST /api/signup', () => {
     expect((await signUp(stranger, {})).body.error?.code).toBe('no_challenge');
     // A code asked for, not typed yet.
     const asked = world.browser();
-    await asked.api('POST', '/api/codes', { purpose: 'signup', invite: server().accounts.createInvite(null), address: 'asked@example.org' });
+    await asked.api('POST', '/api/codes', { purpose: 'signup', invite: createInvite(server().accounts, null), address: 'asked@example.org' });
     expect((await signUp(asked, {})).status).toBe(404);
     // A verified reset is not a registration.
     await world.person('rita', 'rita@example.org');
@@ -200,7 +200,7 @@ describe('POST /api/signup', () => {
     expect(full.body.error?.code).toBe('no_places_left');
     await world.close();
     world = await createMailWorld({ config: { registration: 'closed' } });
-    const invite = server().accounts.createInvite(null);
+    const invite = createInvite(server().accounts, null);
     const closed = world.browser();
     // Codes for a registration are refused at once while it is closed.
     expect((await closed.api('POST', '/api/codes', { purpose: 'signup', invite, address: 'closed@example.org' })).body.error.code).toBe('registration_closed');
@@ -216,7 +216,7 @@ describe('POST /api/signup', () => {
     // Sending again goes to the same address as the first, never to another.
     await proven('again@example.org');
     const second = world.browser();
-    await second.api('POST', '/api/codes', { purpose: 'signup', invite: server().accounts.createInvite(null), address: 'once@example.org' });
+    await second.api('POST', '/api/codes', { purpose: 'signup', invite: createInvite(server().accounts, null), address: 'once@example.org' });
     world.clock.advance(RESEND_AFTER_MS);
     await second.api('POST', '/api/codes/current/resend', { address: 'other@example.org' });
     await world.settle();

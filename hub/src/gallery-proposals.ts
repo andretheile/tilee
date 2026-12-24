@@ -35,7 +35,6 @@
 //   remove, does not undo the merge; it is logged with the host's status, never its text.
 
 import { createHash, randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
 import { handleOf } from './account-ids.ts';
 import { GalleryHost, HostError, type GalleryAccountSettings, type HOST_LIMITS, type TreeChange } from './gallery-host.ts';
 import { GALLERY_LIMITS, ideaInputOf, ideaPath, IDEA_JSON, IDEA_NAME_PATTERN, TILES_DIR, type IdeaInput, type IdeaVerdict } from './gallery-idea.ts';
@@ -55,7 +54,7 @@ import {
   type ProposalState,
   type ProposalView,
 } from './shared/types.ts';
-import { transaction } from './sqlite-db.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 import { BusyError } from './workers.ts';
 
 export const PROPOSAL_LIMITS = {
@@ -156,7 +155,7 @@ export type ProposalOutcome =
   | { ok: false; code: 'failed'; failure: ProposalFailure; proposal: AdminProposal };
 
 interface ProposalsOptions {
-  db: DatabaseSync;
+  db: Database;
   settings: GalleryAccountSettings;
   /** Judges a folder as a gallery's idea, in a worker (GalleryHub.judgeFolder); BusyError when the workers have no room. */
   judge: (input: IdeaInput) => Promise<IdeaVerdict>;
@@ -179,7 +178,7 @@ interface ProposalsOptions {
 
 export class GalleryProposals {
   readonly host: GalleryHost;
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #options: ProposalsOptions;
   readonly #now: () => number;
   /** Sent proposals to ask the gallery about, and whether a round of asking goes on in this process. */

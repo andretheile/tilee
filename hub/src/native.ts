@@ -23,8 +23,35 @@ export interface NativeStore {
 /** An answer of the store: an error, or what is said with the contents of a tile that it holds. The calls come in the order of the answers. */
 export type Answered = (number: number, error: string | null, said: string | null, contents: string | null) => void;
 
+/** What SQL takes and gives: NULL, a number (a whole one goes in as INTEGER), text and bytes. */
+export type SqlValue = null | number | string | Uint8Array;
+
+/** A SQLite file that is asked in SQL (crates/node/src/sqlite.rs): it answers at once, and sqlite-db.ts is what the hub calls. */
+export interface NativeSqlite {
+  /** What hub.sqlite says to a question of crates/storage/src/directory; both are JSON. */
+  ask(now: number, question: string): string;
+  exec(sql: string): void;
+  run(sql: string, values: SqlValue[]): { changes: number; lastInsertRowid: number };
+  get(sql: string, values: SqlValue[]): Record<string, SqlValue> | undefined;
+  all(sql: string, values: SqlValue[]): Record<string, SqlValue>[];
+  readonly inTransaction: boolean;
+  close(): void;
+}
+
+/** The files that are asked in SQL: hub.sqlite, and the tile-libraries.sqlite of a hub without accounts. */
+type Kept = 'hub' | 'tileLibraries';
+
 /** Everything the addon offers, part by part. */
 export interface Native {
+  /** Makes such a file, or brings its tables to this hub's version; throws for one of a version that it does not read, and leaves that as it is. */
+  bringTables(file: string, of: Kept): void;
+  /** The oldest version of such a file that is read, and this hub's. */
+  tableVersions(of: Kept): { oldest: number; newest: number };
+  Sqlite: {
+    new (file: string, readOnly: boolean): NativeSqlite;
+    /** The `hub.sqlite` of a data folder, made or brought to this hub's version; `settings` are JSON. */
+    hub(dataDir: string, settings: string): NativeSqlite;
+  };
   /** Until it is closed, a store keeps the process from ending. */
   Store: new (dataDir: string, options: string, answered: Answered) => NativeStore;
   Views: new (dataDir: string) => NativeViews;

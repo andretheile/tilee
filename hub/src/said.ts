@@ -470,6 +470,12 @@ export function say(code: HubCode, values: Record<string, SayValue> = {}): Sente
   return sentenceOf(HUB_SAID[code], code, values);
 }
 
+/** The English of a sentence of which only the code and its values were kept; empty for a code that this hub does not have. */
+export function sayAgain({ code, values = {} }: Said): string {
+  const again = Object.entries(values).map(([name, value]) => [name, typeof value === 'object' ? { text: sayAgain(value), said: value } : value] as const);
+  return Object.hasOwn(HUB_SAID, code) ? say(code as HubCode, Object.fromEntries(again)).text : '';
+}
+
 /** A problem of the board with one of the hub's sentences and its code. */
 export function problemOf(level: 'error' | 'warning', file: string, sentence: Sentence): { level: 'error' | 'warning'; file: string; message: string; messageSaid?: Said } {
   return { level, file, message: sentence.text, ...(sentence.said ? { messageSaid: sentence.said } : {}) };

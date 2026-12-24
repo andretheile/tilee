@@ -16,9 +16,9 @@
 //
 // Nothing of a widget's text or of a request is logged, and no vector leaves the hub.
 
-import type { DatabaseSync } from 'node:sqlite';
 import type { LoadedSnapshot, SnapshotStore } from './snapshots.ts';
 import { native, type NativeFound, type NativeVectors, type PreparedText } from './native.ts';
+import type { Database } from './sqlite-db.ts';
 import { BusyError } from './workers.ts';
 import type { WidgetSnapshot } from './workspace.ts';
 import { ENTRY_ID_PATTERN } from './shared/types.ts';
@@ -167,7 +167,7 @@ export interface LibrarySource {
 }
 
 interface EmbedIndexOptions {
-  db: DatabaseSync;
+  db: Database;
   snapshots: Pick<SnapshotStore, 'get'>;
   client: EmbedClient;
   /** Every account, for the backfill at start. */
@@ -238,7 +238,7 @@ class Memory {
 
 /** The index of every account's published widgets, and the queue that keeps it current. */
 export class EmbedIndex {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #snapshots: Pick<SnapshotStore, 'get'>;
   readonly #client: EmbedClient;
   readonly #users: () => string[];

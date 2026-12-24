@@ -124,7 +124,7 @@ export class HubProcess {
     const env = hubEnv({ ...this.options, port: this.port, widgetPort: this.widgetPort });
     const out = fs.openSync(this.log, 'a');
     const started = performance.now();
-    const flags = ['--disable-warning=ExperimentalWarning', ...(this.options.exposeGc ? ['--expose-gc'] : []), '--import', OBSERVER];
+    const flags = [...(this.options.exposeGc ? ['--expose-gc'] : []), '--import', OBSERVER];
     const child = spawn(process.execPath, [...flags, MAIN], { cwd: REPO, env, stdio: ['ignore', out, out] });
     fs.closeSync(out);
     this.child = child;

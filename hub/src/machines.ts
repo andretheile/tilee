@@ -8,7 +8,7 @@
 // stay. So a job waits while its home is away. An administrator who knows that a machine is gone for
 // good says so with the admin CLI's `forget-inventory`; after that nothing waits for it.
 
-import type { DatabaseSync } from 'node:sqlite';
+import type { Database } from './sqlite-db.ts';
 
 /** An inventory as the socket takes it (provisioner-api.ts); `sleep` is for workspaces that sleep. */
 export interface ProvisionerInventory {
@@ -54,10 +54,10 @@ function fits({ workspaces, capacity }: ProvisionerInventory): number {
 }
 
 export class Machines {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #reported = new Map<string, Reported>();
 
-  constructor(db: DatabaseSync) {
+  constructor(db: Database) {
     this.#db = db;
     for (const row of db.prepare('SELECT machine, inventory, reported_at FROM provisioners WHERE inventory IS NOT NULL AND reported_at IS NOT NULL').all() as { machine: string; inventory: string; reported_at: string }[]) {
       try {

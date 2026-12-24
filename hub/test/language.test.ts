@@ -4,7 +4,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { serverName } from '../src/config.ts';
 import type { MeResponse } from '../src/shared/types.ts';
-import { cookiesFrom, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
+import { cookiesFrom, createInvite, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
 import { createHub } from './test-hub.ts';
 import { BASE, createWorld, type World } from './world.ts';
 
@@ -111,7 +111,7 @@ describe('the account’s language', () => {
   it('accepting an invitation gives the new account the language of its page', async () => {
     const accounts = world.hub.context.server!.accounts;
     const accept = async (body: Record<string, unknown>) => {
-      const res = await world.request('POST', `/api/invites/${accounts.createInvite(null)}/accept`, { body: { name: 'New Person', password: PASSWORD, ...body } });
+      const res = await world.request('POST', `/api/invites/${createInvite(accounts, null)}/accept`, { body: { name: 'New Person', password: PASSWORD, ...body } });
       return { status: res.status, body: (await res.json()) as MeResponse & { error: { code: string } }, cookie: cookiesFrom(res).cookie };
     };
     const german = await accept({ handle: 'greta', language: 'de' });

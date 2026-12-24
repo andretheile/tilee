@@ -13,7 +13,7 @@ import { ConcurrencyLimit, FailureLimiter, RateLimiter } from '../src/limiter.ts
 import { allowedSignInLink, SIGN_IN_HOSTS } from '../src/logins.ts';
 import { addressKey } from '../src/proxies.ts';
 import type { ChatResponse, Routine, RoutinesResponse } from '../src/shared/types.ts';
-import { boardFiles, freePort, idFor, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, createInvite, freePort, idFor, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, RUNS_WITH, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -195,7 +195,7 @@ describe('signing in', { timeout: 90_000 }, () => {
   afterEach(() => hub.close());
 
   const signUp = async (handle: string) => {
-    const code = hub.context.server!.accounts.createInvite(null);
+    const code = createInvite(hub.context.server!.accounts, null);
     const res = await hub.shellApp.request('http://localhost:4400/api/invites/' + code + '/accept', {
       method: 'POST',
       headers: { 'content-type': 'application/json', origin: 'http://localhost:4400' },
@@ -242,7 +242,7 @@ describe('signing in', { timeout: 90_000 }, () => {
     const server = hub.context.server!;
     await signUp('carol');
     const reset = server.accounts.createPasswordReset(idFor('carol'));
-    const code = server.accounts.createInvite(null);
+    const code = createInvite(server.accounts, null);
     const post = (url: string, body: unknown) =>
       hub.shellApp.request(`http://localhost:4400${url}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost:4400' }, body: JSON.stringify(body) });
     const hold = Promise.all([0, 1].map(() => server.passwordChecks.run(() => new Promise((r) => setTimeout(r, 300)))));
@@ -584,7 +584,7 @@ describe('display names', () => {
   afterEach(() => world.close());
 
   const accept = (name: string, handle = 'mallory') => {
-    const code = world.hub.context.server!.accounts.createInvite(null);
+    const code = createInvite(world.hub.context.server!.accounts, null);
     return world.api('POST', `/api/invites/${code}/accept`, { body: { handle, name, password: PASSWORD } });
   };
 

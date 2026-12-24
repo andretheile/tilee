@@ -85,7 +85,7 @@ interface PublicTarget {
 export async function publicTarget(server: ServerParts, token: string): Promise<PublicTarget | null> {
   const link = server.sharing.publicLink(token);
   if (!link) return null;
-  const widget = (await server.snapshots.get(link.owner, 'published'))?.snapshot.widgets[link.widget];
+  const widget = (await server.snapshots.get(link.owner, 'published'))?.snapshot.widgets[link.tile];
   const owner = server.accounts.user(link.owner);
   // A suspended account's links answer as if they did not exist.
   if (!widget || !owner || server.accounts.suspended(owner.id)) return null;
@@ -94,7 +94,7 @@ export async function publicTarget(server: ServerParts, token: string): Promise<
   // Some never have a public link: a site is public on its owner's page, at its own address.
   if (tileReach(widget.manifest) !== 'anyone') return null;
   // Its pictures are part of what the frame shows.
-  return { link, ownerName: owner.name, manifest: viewerManifest(widget.manifest), revision: shownRevision(server.givenFiles, link.owner, link.widget, widget.revision) };
+  return { link, ownerName: owner.name, manifest: viewerManifest(widget.manifest), revision: shownRevision(server.givenFiles, link.owner, link.tile, widget.revision) };
 }
 
 const gone = (c: Context) => apiError(c, 404, 'not_found', 'this link does not work: it may have been revoked');
@@ -107,7 +107,7 @@ export function registerPublicRoutes(app: Hono<Env>, ctx: HubContext): void {
     const target = await publicTarget(server, c.req.param('token') ?? '');
     if (!target) return gone(c);
     const { link } = target;
-    const stored = await ctx.store.get(link.owner, link.widget);
+    const stored = await ctx.store.get(link.owner, link.tile);
     const theme = (await server.snapshots.get(link.owner, 'published'))?.snapshot.theme;
     if (!theme) return gone(c);
     const body: PublicResponse = {

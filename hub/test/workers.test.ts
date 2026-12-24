@@ -162,14 +162,14 @@ describe('starting workers', () => {
     process.execArgv = [
       '--stack-trace-limit=10', '--use-largepages=off', '--secure-heap=0', '--secure-heap-min=2', '--v8-pool-size=4', '--node-snapshot',
       '--trace-event-file-pattern=node_trace.${rotation}.log', '--tls-cipher-list=HIGH', '--watch-path', 'hub/src', '--watch-preserve-output',
-      '--watch-kill-signal=SIGTERM', '--input-type=module', '--disable-warning=ExperimentalWarning', '--conditions', 'development',
+      '--watch-kill-signal=SIGTERM', '--input-type=module', '--conditions', 'development',
     ];
     const lines: string[] = [];
     try {
       const workers = pool({ size: 2, log: (line) => lines.push(line) });
       const answers = await Promise.all([1, 2, 3, 4].map(() => workers.run('events', { do: 'flags' })));
       const flags = answers.map((answer) => (answer as { value: string[] }).value);
-      expect(flags).toEqual(Array(4).fill(['--disable-warning=ExperimentalWarning', '--conditions', 'development']));
+      expect(flags).toEqual(Array(4).fill(['--conditions', 'development']));
       const started = pool({ size: 3, log: (line) => lines.push(line) });
       started.start();
       await Promise.all([1, 2, 3].map((value) => started.run('judge', { do: 'wait', ms: 50, value })));

@@ -278,7 +278,8 @@ describe('what a take into a board on the hub may bring', () => {
     expect((await upload(world, 'alice', 'draft', files)).status).toBe(200);
     // Noted as taken directly, past the take's check, which the hand-over makes again: the hub took `theirs`.
     await server(world).hubBoards.history.noteTaken(idFor('alice'), 'theirs', { entry: 'le_abcdefghijkl', html: files['widgets/theirs/index.html'], manifest: files['widgets/theirs/widget.json'] });
-    server(world).accounts.markBoardHandover(idFor('alice'));
+    server(world).accounts.moveWorkspace(idFor('alice'), 'hub');
+    server(world).accounts.moveWorkspace(idFor('alice'), 'byo');
     const got = await world.api('GET', '/api/workspace/handover', { token: 'alice' });
     expect(got.body.handover.fromOthers).toEqual(['theirs']);
     expect(Object.keys(got.body.handover.files).sort()).toEqual(['board.json', 'theme.json', 'widgets/mine/index.html', 'widgets/mine/widget.json']);

@@ -6,9 +6,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { handleOf, idOf } from './account-ids.ts';
-import { AccountStore, handleProblemMessage, normalizeHandle, openHubDb, RESET_TTL_MS, retiredHandleKey, type HandleProblem, type UserRecord } from './accounts.ts';
+import { AccountStore, handleProblemMessage, normalizeHandle, openHubDb, RESET_TTL_MS, type HandleProblem, type UserRecord } from './accounts.ts';
 import { adminDeletionCheck, DELETION_STEPS, HANDLE_MISMATCH_WORDS, lastManagerWords, pageAccountsChangedWords, syncRetiredHandles } from './deletions.ts';
-import { loadOrCreateSecret } from './secrets.ts';
 import { maskAddress, parseAddress } from './addresses.ts';
 import { serverName, type HubConfig } from './config.ts';
 import { native } from './native.ts';
@@ -279,8 +278,7 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
     return 1;
   }
   try {
-    // With the key of the retired handles, so that a retired handle counts as taken here too.
-    const accounts = new AccountStore(db, now, retiredHandleKey(loadOrCreateSecret(config.dataDir)));
+    const accounts = new AccountStore(db, now);
     switch (command) {
       case 'invite': {
         // invite [--handle <handle> [--take-listed]] [--note <text>]
@@ -395,12 +393,12 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         // runs: the account becomes managed, whatever it was, and a token the person made ends.
         const handle = singleHandle(rest, 'workspace-token');
         const user = accountOf(accounts, handle);
-        const before = accounts.workspaceTokenInfo(user.id);
+        const before = accounts.workspaceToken(user.id);
         io.out(accounts.createWorkspaceToken(user.id));
         // From the hub, the board is marked for the managed workspace to take over.
         accounts.moveWorkspace(user.id, 'provisioned');
         io.err(`New workspace token for "${handle}". It is shown only this once; the previous token no longer works.`);
-        if (before.own) io.err(`It ends the token "${handle}" made for a workspace of their own; that workspace is disconnected within a few seconds.`);
+        if (before?.own) io.err(`It ends the token "${handle}" made for a workspace of their own; that workspace is disconnected within a few seconds.`);
         if (user.workspaceMode !== 'provisioned') io.err(`"${handle}" was ${user.workspaceMode === 'hub' ? 'a board on the hub' : 'an account with a workspace of its own'}; it is managed now, a workspace the server runs, and uses a place (MAX_WORKSPACES).`);
         // The runner of a workspace the server runs reads its token from its own file in the home
         // volume, which scripts/add-workspace writes; it refuses one in the container's environment.
@@ -1380,7 +1378,7 @@ export async function runDeleteAccount(args: readonly string[], config: HubConfi
   // The persons among them whose workspace the server made: it keeps its place until it is removed.
   let workspaces: string[] = [];
   try {
-    const accounts = new AccountStore(db, options.now, retiredHandleKey(loadOrCreateSecret(config.dataDir)));
+    const accounts = new AccountStore(db, options.now);
     // The same refusals, in the same words, as the administrators' page (Settings, Accounts).
     const check = adminDeletionCheck(accounts, config.admins, handle);
     if (!check.ok) {

@@ -30,9 +30,9 @@
 // since the account's newest workspace token counts, so that a new token (a new computer, or a
 // token that got out) leaves nothing a runner of an older one claimed.
 
-import type { DatabaseSync } from 'node:sqlite';
 import type { Kind, Records } from './account-records.ts';
 import type { PublicJwk, SecretsUnavailable } from './shared/types.ts';
+import type { Database } from './sqlite-db.ts';
 
 interface SecretEntry {
   name: string;
@@ -49,14 +49,14 @@ const REPORT: Kind<{ secrets: SecretEntry[]; at: string }> = { name: 'secrets-re
 export const secretNames = (own: Records): SecretEntry[] | null => own.get(REPORT, '')?.secrets ?? null;
 
 export class SecretReports {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #keys = new Map<string, PublicJwk>();
   /** Users whose latest report, since the hub started, said the workspace is not protected. */
   readonly #unprotected = new Set<string>();
   /** What this hub last told the user's pages of state(user).available (untold). */
   readonly #told = new Map<string, boolean>();
 
-  constructor(db: DatabaseSync) {
+  constructor(db: Database) {
     this.#db = db;
   }
 

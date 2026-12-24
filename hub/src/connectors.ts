@@ -21,12 +21,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
-import { notSuspended } from './accounts.ts';
 import { isAccountId } from './account-ids.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import type { PublicJwk, TileRunState, WidgetManifest } from './shared/types.ts';
-import { transaction } from './sqlite-db.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 import { DIGEST_PATTERN } from './tile-runs.ts';
 import type { TileRunFile } from '@tilee/rules/tile-runs';
 import { writeFileAtomic } from './files.ts';
@@ -79,7 +77,7 @@ interface Raw {
 const rowOf = (r: Raw): ConnectorRow => ({ id: r.id, user: r.user_id, name: r.name, createdAt: r.created_at, hasToken: r.hash !== null, firstUsedAt: r.first_used_at, lastSeen: r.last_seen_at });
 
 export class ConnectorStore {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #dataDir: string;
   readonly #now: () => number;
   /** The connector's key while it is connected (it reported one). */
@@ -87,7 +85,7 @@ export class ConnectorStore {
   /** Since when each connected connector is connected. */
   readonly #since = new Map<string, string>();
 
-  constructor(db: DatabaseSync, dataDir: string, now: () => number = Date.now) {
+  constructor(db: Database, dataDir: string, now: () => number = Date.now) {
     this.#db = db;
     this.#dataDir = dataDir;
     this.#now = now;
@@ -156,14 +154,14 @@ export class ConnectorStore {
   lookup(token: string): { id: string; user: string; name: string; firstUse: boolean } | null {
     if (!CONNECTOR_TOKEN_PATTERN.test(token)) return null;
     const row = this.#db
-      .prepare(`SELECT c.* FROM connectors c JOIN users u ON u.id = c.user_id WHERE c.hash = ? AND ${notSuspended('u')}`)
+      .prepare(`SELECT c.* FROM connectors c JOIN standing u ON u.id = c.user_id WHERE c.hash = ?`)
       .get(hashSecret(token)) as Raw | undefined;
     return row ? { id: row.id, user: row.user_id, name: row.name, firstUse: row.first_used_at === null } : null;
   }
 
   /** Whether `tokenHash` is still the connector's token, its account not suspended. */
   holds(id: string, tokenHash: string): boolean {
-    return Boolean(this.#db.prepare(`SELECT 1 FROM connectors c JOIN users u ON u.id = c.user_id WHERE c.id = ? AND c.hash = ? AND ${notSuspended('u')}`).get(id, tokenHash));
+    return Boolean(this.#db.prepare(`SELECT 1 FROM connectors c JOIN standing u ON u.id = c.user_id WHERE c.id = ? AND c.hash = ?`).get(id, tokenHash));
   }
 
   /** The first use of the token, noted once: true for the one request that noted it. */

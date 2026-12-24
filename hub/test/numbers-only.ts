@@ -3,8 +3,8 @@
 // not shown for that reason looks like what they may not see. So it does in a test that counts what is
 // left of somebody.
 
-import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { afterEach } from 'vitest';
+import { Database, type Statement } from '../src/sqlite-db.ts';
 
 /** Columns that hold an account's number, in the hub's database and in an account's data file. */
 const NUMBERS = 'user_id|owner_id|person_id|manager_id|account_id|created_by|made_by|used_by|offered_by_id|author_id|approved_by|asked_by|sent_by|by_id|changed_by|acting_as';
@@ -43,13 +43,13 @@ function wrong(column: string, value: string, sql: string): void {
   found.push(`${column} is asked for "${value}", which is no number of an account: ${sql.replace(/\s+/g, ' ').slice(0, 200)}\n${from}`);
 }
 
-const prepare = DatabaseSync.prototype.prepare;
-DatabaseSync.prototype.prepare = function (this: DatabaseSync, sql: string, ...options: []): StatementSync {
-  const statement = prepare.call(this, sql, ...options);
+const prepare = Database.prototype.prepare;
+Database.prototype.prepare = function (this: Database, sql: string): Statement {
+  const statement = prepare.call(this, sql);
   for (const [, column, value] of sql.matchAll(WRITTEN_OUT)) if (!isNumber(value!)) wrong(column!, value!, sql);
   const numbers = numbersOf(sql);
   if (numbers.length === 0) return statement;
-  for (const name of ['run', 'get', 'all', 'iterate'] as const) {
+  for (const name of ['run', 'get', 'all'] as const) {
     const method = statement[name] as (...args: unknown[]) => unknown;
     Object.defineProperty(statement, name, {
       configurable: true,

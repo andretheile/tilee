@@ -5,13 +5,13 @@
 // backend does; the index is driven by tick() instead of its timers.
 
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { openHubDb } from '../src/accounts.ts';
 import { EMBED_DIM, HASH_RULE, MODEL_RULE, RETRY_FIRST_MS, RETRY_MAX_MS, SEARCH_WAIT_MS, type EmbedIndex } from '../src/embed.ts';
 import { SEARCHES_PER_MINUTE } from '../src/embed-api.ts';
 import type { Hub } from '../src/hub.ts';
 import { native } from '../src/native.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { createHub } from './test-hub.ts';
 import type { PostMessageResponse } from '../src/shared/types.ts';
 import { standIn, type StandIn } from './embed-stand-in.ts';
@@ -69,7 +69,7 @@ const publish = (handle: string, board: Record<string, string>, w: World = world
 const search = (q: unknown, init: { as?: string; token?: string; headers?: Record<string, string> } = { as: 'alice' }) =>
   world!.api('POST', '/api/widgets/search', { ...init, body: { q } });
 const rows = (w: World, sql: string, ...params: (string | number)[]) => {
-  const db = new DatabaseSync(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
+  const db = new Database(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
   try {
     return db.prepare(sql).all(...params) as Record<string, any>[];
   } finally {
@@ -85,7 +85,7 @@ describe('the table widget_vectors', () => {
     const dataDir = await tempDir('hub-embed-new-');
     const hub = createHub({ ...serverConfig(dataDir), embedUrl: EMBED_URL }, { embedFetch: standIn().fetch, embedTimers: false, routineTickMs: 0 });
     extraHubs.push(hub);
-    const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'), { readOnly: true });
+    const db = new Database(path.join(dataDir, 'hub.sqlite'), { readOnly: true });
     const columns = db.prepare("SELECT name, type, \"notnull\" AS required, pk FROM pragma_table_info('widget_vectors') ORDER BY cid").all();
     expect(columns).toEqual([
       { name: 'user_id', type: 'TEXT', required: 1, pk: 1 },

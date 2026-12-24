@@ -378,7 +378,7 @@ human_bytes() {
 # through the provisioner, and the hub answers only what is about the workspaces it had made here
 # (hub/src/machine-admin.ts).
 hub_admin() {
-  local cli=(docker exec "$HUB_CONTAINER" node --disable-warning=ExperimentalWarning hub/dist/admin.js)
+  local cli=(docker exec "$HUB_CONTAINER" node hub/dist/admin.js)
   if hub_is_elsewhere; then cli=(docker exec "$PROVISIONER_CONTAINER" board-provisioner hub-admin); fi
   if [[ "$PUTTING_BACK" == 1 ]]; then steady "${cli[@]}" "$@" </dev/null; else "${cli[@]}" "$@"; fi
 }

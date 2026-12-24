@@ -38,7 +38,9 @@ The hub is a Node process. In front of it stands a program of its own, the web f
 
 A call that only computes may answer at once. Whatever opens a file or may take longer than about a millisecond answers with a promise, and works on another thread: the hub's main thread serves every person on the server. Node has four threads for files, which `off_the_loop` (`crates/node/src/work.rs`) uses too; what computes for more than a few milliseconds gets a thread of its own with `on_a_thread`, so that no file waits for it. A binding whose answers must come in an order gives them all through one function of its caller's (`Store` in `crates/node/src/store.rs`, `AccountFiles` in `hub/src/account-files.ts`): Node settles promises of different calls in any order.
 
-**A database file is opened by one side only.** Node and Rust each carry a SQLite of their own, and two of them in one process undo each other's file locks. A file that Rust opens is not opened with `node:sqlite` in the same process, in tests neither.
+**Every database file is opened by the addon's SQLite.** Node carries one of its own, and two of them in one process undo each other's file locks. So the hub never uses `node:sqlite`, and neither do its tests: what is asked in SQL from TypeScript goes through `Database` in `hub/src/sqlite-db.ts`, which is for what is in `hub.sqlite` still, and answers on the main thread.
+
+The accounts in that file, how they come and go, who is signed in and who may see a shared tile, are asked for and changed in Rust (`Directory` and `Everyone` in `crates/storage/src/directory/`), by every part of the server alike. A service in Rust has the file open on a thread of its own and awaits the answers. The hub's TypeScript asks on its main thread and has the answer at once (`Database.ask()`): each question reads a few rows by an index, and so nothing comes between a check of a right and the act that it allows. What may be refused answers with one of the reasons in `refusal.rs`, which are the codes of the hub's API. Codes, tokens and passwords get there only as their hashes.
 
 ## Before you propose a change
 

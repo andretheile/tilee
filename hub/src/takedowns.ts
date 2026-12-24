@@ -14,13 +14,13 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
 import { handleOf } from './account-ids.ts';
 import type { AccountStore } from './accounts.ts';
 import { writeFileAtomic } from './files.ts';
 import type { GalleryStore } from './galleries.ts';
 import type { LibraryStore } from './library.ts';
 import { GALLERY_ID_PATTERN, GALLERY_IDEA_ID_PATTERN, GALLERY_PROJECT_ID_PATTERN, galleryIdeaId, galleryProjectId, STARTER_ID_PATTERN } from './shared/types.ts';
+import type { Database } from './sqlite-db.ts';
 import { blockLibraryFile } from './tile-libraries.ts';
 
 /** The file, under the data folder. */
@@ -138,7 +138,7 @@ export function forgetTakedowns(dataDir: string, subjects: readonly Pick<Takedow
 }
 
 /** The paths that `mirror unblock <path>` lifts: the path and those blocked for having its bytes (unblockLibraryFile). */
-export function mirrorUnblocks(db: DatabaseSync, requestPath: string): string[] {
+export function mirrorUnblocks(db: Database, requestPath: string): string[] {
   const rows = db
     .prepare(
       `SELECT path FROM tile_library_files WHERE state = 'blocked' AND (path = ?1 OR sha256 = (SELECT sha256 FROM tile_library_files WHERE path = ?1 AND state = 'blocked' AND sha256 <> ''))`,
@@ -148,13 +148,13 @@ export function mirrorUnblocks(db: DatabaseSync, requestPath: string): string[] 
 }
 
 /** A blocked file's SHA-256 as the database has it, for the record. */
-export function mirrorSha(db: DatabaseSync, requestPath: string): string | undefined {
+export function mirrorSha(db: Database, requestPath: string): string | undefined {
   const row = db.prepare("SELECT sha256 FROM tile_library_files WHERE path = ? AND state = 'blocked'").get(requestPath) as { sha256: string } | undefined;
   return row && /^[0-9a-f]{64}$/.test(row.sha256) ? row.sha256 : undefined;
 }
 
 /** What the database has taken down now, by key, with when. */
-function takenDownNow(db: DatabaseSync): Map<string, Takedown> {
+function takenDownNow(db: Database): Map<string, Takedown> {
   const found = new Map<string, Takedown>();
   const add = (t: Takedown) => found.set(keyOf(t), t);
   const iso = (at: string | number) => (typeof at === 'number' ? new Date(at).toISOString() : at);
@@ -180,7 +180,7 @@ function takenDownNow(db: DatabaseSync): Map<string, Takedown> {
 }
 
 /** How the administrator lifts one, for the log. */
-function liftCommand(db: DatabaseSync, t: Takedown): string {
+function liftCommand(db: Database, t: Takedown): string {
   switch (t.kind) {
     case 'account':
       return `unsuspend ${handleOf(db, t.subject)}`;
@@ -195,7 +195,7 @@ function liftCommand(db: DatabaseSync, t: Takedown): string {
 
 export interface TakedownParts {
   dataDir: string;
-  db: DatabaseSync;
+  db: Database;
   accounts: Pick<AccountStore, 'user' | 'setSuspended'>;
   library: Pick<LibraryStore, 'remove' | 'entry'>;
   galleries: Pick<GalleryStore, 'hide' | 'hideProject'>;

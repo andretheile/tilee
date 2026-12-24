@@ -26,7 +26,6 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
 import type { AccountStore, DeletionRecord, UserRecord } from './accounts.ts';
 import { parseAddress } from './addresses.ts';
 import { isAccountId } from './account-ids.ts';
@@ -38,10 +37,10 @@ import type { LargeFile } from './account-files.ts';
 import { agentReport } from './agents.ts';
 import { AGENT_NAMES } from './shared/types.ts';
 import { removeSiteHostsOf } from './site-hosts.ts';
+import { type Database, secureDelete, transaction } from './sqlite-db.ts';
 import { applyTakedowns, forgetTakedowns, TAKEDOWNS_FILE, TAKEDOWNS_REMEDY } from './takedowns.ts';
 import { releaseWorkspace } from './workspace-hold.ts';
 import { writeFileAtomic } from './files.ts';
-import { secureDelete, transaction } from './sqlite-db.ts';
 
 export const DELETION_STEPS = ['marked', 'logout', 'tokens', 'remove', 'database', 'disk', 'memory', 'workspace', 'mailed'] as const;
 export type DeletionStep = (typeof DELETION_STEPS)[number];
@@ -116,7 +115,7 @@ const CHECKPOINT_TRIES = 120;
  * answer busy at once (it is tried again later), where the connection's busy timeout would hold the
  * hub's main loop for 5 seconds a try. True when the log was written back and emptied.
  */
-function checkpointNow(db: DatabaseSync): boolean {
+function checkpointNow(db: Database): boolean {
   const before = (db.prepare('PRAGMA busy_timeout').get() as { timeout: number }).timeout;
   db.exec('PRAGMA busy_timeout = 0');
   try {
@@ -177,7 +176,7 @@ export function syncRetiredHandles(dataDir: string, accounts: Pick<AccountStore,
   const kept = text
     .split('\n')
     .map((line) => line.trim().split(' '))
-    .filter((parts) => parts.length === 2 && Number.isFinite(Date.parse(parts[1]!)))
+    .filter(([hash = '', retiredAt = '', ...more]) => /^[0-9a-f]{64}$/.test(hash) && Number.isFinite(Date.parse(retiredAt)) && more.length === 0)
     .map(([hash, retiredAt]) => ({ hash: hash!, retiredAt: retiredAt! }));
   const rows = accounts.mergeRetired(kept);
   const next = rows.map((r) => `${r.hash} ${r.retiredAt}\n`).join('');
@@ -226,9 +225,8 @@ export class AccountDeletions {
     // An account whose handle is retired was brought back by a restored backup; it is deleted again,
     // at every start.
     this.#retired();
-    for (const user of this.#server.accounts.restoredAccounts()) {
-      const accounts = this.#server.accounts.markRestored(user);
-      if (accounts.length > 0) this.#options.log(`account.restored @${user}: its handle is retired, so a restored database brought it back; it is deleted again${accounts.length > 1 ? ` with ${accounts.slice(1).map((a) => `@${a}`).join(' ')}` : ''}`);
+    for (const [user, ...pages] of this.#server.accounts.deleteRestored()) {
+      this.#options.log(`account.restored @${user}: its handle is retired, so a restored database brought it back; it is deleted again${pages.length > 0 ? ` with ${pages.map((a) => `@${a}`).join(' ')}` : ''}`);
     }
     // And what the administrator took down since the backup is taken down again (takedowns.ts).
     applyTakedowns({
@@ -263,10 +261,7 @@ export class AccountDeletions {
     // An administrator in the page is named; never an address.
     const by = options.admin ? `admin @${options.admin}` : options.by;
     this.#options.log(`account.deleting @${user} by ${by}${others.length > 0 ? `, with its page accounts ${others.map((a) => `@${a}`).join(' ')}` : ''}`);
-    for (const off of result.takenOff) {
-      for (const source of off.sources) this.#server.publishes.dropSource(source.id);
-      if (off.sources.length > 0) this.#ctx.bus.publish(off.account, { event: 'sources', data: {} });
-    }
+    for (const off of result.takenOff) this.#sourcesEnded(off.account, off.sources);
     this.#retired();
     this.#marked(result.accounts);
     for (const account of result.accounts) {
@@ -274,6 +269,12 @@ export class AccountDeletions {
       else void this.run(account);
     }
     return result;
+  }
+
+  /** The sources that a person made for `account` ended, as they manage it no longer. */
+  #sourcesEnded(account: string, sources: readonly { id: string }[]): void {
+    for (const source of sources) this.#server.publishes.dropSource(source.id);
+    if (sources.length > 0) this.#ctx.bus.publish(account, { event: 'sources', data: {} });
   }
 
   /** The copy of the retired handles (syncRetiredHandles); a failure to write it is logged, not fatal. */
@@ -649,10 +650,8 @@ export class AccountDeletions {
     // only where a mark did not.
     for (const account of server.accounts.managedBy(user)) {
       if (server.accounts.beingDeleted(account.id)) continue;
-      server.accounts.removeManager(account.id, user, (ended) => {
-        for (const source of ended) server.publishes.dropSource(source.id);
-        if (ended.length > 0) this.#ctx.bus.publish(account.id, { event: 'sources', data: {} });
-      });
+      const removed = server.accounts.removeManager(account.id, user, user);
+      if (removed.ok) this.#sourcesEnded(account.id, removed.value);
     }
     server.triggers.disconnect(user);
     // The tokens of its runs, and the two of a check that is going.

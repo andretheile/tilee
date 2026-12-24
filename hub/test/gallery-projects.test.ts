@@ -9,7 +9,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { indexEntryOf, indexText, type IdeaFile, type IndexIdea } from '../src/gallery-idea.ts';
@@ -29,6 +28,7 @@ import {
   type LibraryEntryFull,
   type PreparedOffer,
 } from '../src/shared/types.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
 import { GitHubStandIn, STAND_IN_APP_ID, testAppKeys } from './github-stand-in.ts';
 import { idFor, removeTempDirs, tempDir, type EventStream } from './helpers.ts';
@@ -391,7 +391,7 @@ describe('taking a gallery\'s tile with a project', () => {
     await s.w.runner('bob');
     await protect(s.w, 'bob');
     // What the hub kept of the project changed under it: the take judges it again against its index.
-    const db = new DatabaseSync(path.join(s.w.dataDir, 'hub.sqlite'));
+    const db = new Database(path.join(s.w.dataDir, 'hub.sqlite'));
     db.prepare("UPDATE gallery_projects SET lock = ? WHERE name = 'example_sync'").run(LOCK2);
     db.close();
     const refused = await take(s);
@@ -451,9 +451,9 @@ async function proposing(options: { build?: GalleryFolder; main?: Record<string,
   host = await GitHubStandIn.start(keys.publicKey);
   if (options.main) host.seed({ 'README.md': '# Ideas\n', ...options.main });
   const galleryAccount = { appId: STAND_IN_APP_ID, keyFile, apiUrl: host.url, owner: host.owner, repo: host.repo };
-  world = await createWorld({ config: { admins: ['root'], galleryAccount }, galleryShared: build, triggerTimeoutMs: 60_000, routineTickMs: 0 });
+  world = await createWorld({ config: { admins: ['ruth'], galleryAccount }, galleryShared: build, triggerTimeoutMs: 60_000, routineTickMs: 0 });
   const w = world;
-  for (const handle of ['alice', 'root']) w.addUser(handle);
+  for (const handle of ['alice', 'ruth']) w.addUser(handle);
   await w.hub.context.server!.galleries.loadBuild();
   const runner: EventStream = await w.runner('alice');
   const body = { kind: 'add', source: 'packages', name: 'example_sync', package: 'example-sync', lock: options.lock ?? LOCK1, hosts: HOSTS, purpose: PURPOSE };
@@ -476,7 +476,7 @@ async function proposeAndSend(p: Proposing, purpose: { en: string; de?: string |
   expect(made.status, made.text).toBe(201);
   const proposed = await p.w.api('POST', `/api/library/${p.entry.id}/proposal`, { as: 'alice', body: { ...typed, hash: made.body.hash } });
   expect(proposed.status, proposed.text).toBe(201);
-  const sent = await p.w.api('POST', `/api/admin/proposals/${proposed.body.proposal.id}/send`, { as: 'root' });
+  const sent = await p.w.api('POST', `/api/admin/proposals/${proposed.body.proposal.id}/send`, { as: 'ruth' });
   return { made: made.body, sent };
 }
 
@@ -536,7 +536,7 @@ describe('proposing a tile with a project of the person\'s workspace', () => {
     noPersonalText([pull.title, pull.body, h.commits.get(h.refs.get(pull.head)!)!.message]);
     // The administrator's view of it has both folders.
     const id = sent.body.proposal.id;
-    const opened = await p.w.api('GET', `/api/admin/proposals/${id}`, { as: 'root' });
+    const opened = await p.w.api('GET', `/api/admin/proposals/${id}`, { as: 'ruth' });
     expect(opened.body.project).toMatchObject({ kind: 'new', name: 'example_sync', from: null, to: 1 });
     expect(opened.body.projectFiles.map((f: { path: string }) => f.path)).toEqual(['project.json', 'lock.txt']);
   });
@@ -619,7 +619,7 @@ describe('proposing a tile with a project of the person\'s workspace', () => {
     const was = PROPOSAL_LIMITS.sendMs;
     (PROPOSAL_LIMITS as { sendMs: number }).sendMs = -1;
     try {
-      const again = await p.w.api('POST', `/api/admin/proposals/${sent.body.proposal.id}/send`, { as: 'root' });
+      const again = await p.w.api('POST', `/api/admin/proposals/${sent.body.proposal.id}/send`, { as: 'ruth' });
       expect(again.body.proposal).toMatchObject({ state: 'waiting', failure: { code: 'send_time' } });
     } finally {
       (PROPOSAL_LIMITS as { sendMs: number }).sendMs = was;
@@ -670,7 +670,7 @@ describe('proposing a tile with a project of the person\'s workspace', () => {
     expect((await p.w.api('POST', `/api/library/${p.entry.id}/contribution`, { as: 'alice', body: TYPED })).body.error.code).toBe('project_not_seen');
     expect((await p.w.api('POST', `/api/library/${p.entry.id}/contribution`, { as: 'alice', body: { ...TYPED, project: H('0') } })).body.error.code).toBe('changed');
     const { sent } = await proposeAndSend(p);
-    const opened = await p.w.api('GET', `/api/admin/proposals/${sent.body.proposal.id}`, { as: 'root' });
+    const opened = await p.w.api('GET', `/api/admin/proposals/${sent.body.proposal.id}`, { as: 'ruth' });
     expect(opened.body.project.digest).toBe(digest);
     expect(opened.body.consent).toBe(GALLERY_PROPOSAL_CONSENT_VERSION);
   });

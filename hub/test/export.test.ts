@@ -25,7 +25,7 @@ import { createHub } from './test-hub.ts';
 import { uploadTimeout } from '../src/http.ts';
 import { runTokenMay } from '@tilee/rules/run-paths';
 import { boardCameToHub } from '../src/hub-board.ts';
-import { freePort, idFor, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
+import { createInvite, freePort, idFor, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
 import { readZip } from './read-zip.ts';
 import { createWorld, type World } from './world.ts';
 
@@ -694,7 +694,7 @@ describe('the runner’s answer on its way, and the hub stopping', () => {
     await hub.start();
     try {
       const accounts = hub.context.server!.accounts;
-      accounts.acceptInvite(accounts.createInvite(null), { handle: 'alice', name: 'Alice', password: 'not used here' });
+      accounts.acceptInvite(createInvite(accounts, null), { handle: 'alice', name: 'Alice', password: 'not used here' });
       const token = accounts.createWorkspaceToken(idFor('alice'));
       let id = '';
       const asked = hub.context.server!.tileExports.ask(idFor('alice'), (given) => {

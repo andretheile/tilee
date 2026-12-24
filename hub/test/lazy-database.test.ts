@@ -12,7 +12,7 @@ import { createHub } from './test-hub.ts';
 import type { DbResponse, Problem, StorageResponse } from '../src/shared/types.ts';
 import { usageOf } from '../src/usage.ts';
 import { validateManifest } from '../src/validate.ts';
-import { boardFiles, freePort, idFor, readEvents, removeTempDirs, serverConfig, tempDir, type EventStream } from './helpers.ts';
+import { boardFiles, createInvite, freePort, idFor, readEvents, removeTempDirs, serverConfig, tempDir, type EventStream } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 
 const hubs: Hub[] = [];
@@ -34,7 +34,7 @@ describe('hub lazy database support', () => {
     hubs.push(hub);
 
     const server = hub.context.server!;
-    const invite = server.accounts.createInvite(null);
+    const invite = createInvite(server.accounts, null);
     const made = server.accounts.acceptInvite(invite, { handle: 'alice', name: 'Alice Lazy', password: 'correct-horse-battery-staple' });
     if (!made.ok) throw new Error('failed to create alice');
     server.secretReports.setMarked(idFor('alice'), true);
@@ -161,7 +161,7 @@ describe('hub lazy database support', () => {
     await hub.start();
     hubs.push(hub);
     const server = hub.context.server!;
-    const invite = server.accounts.createInvite(null);
+    const invite = createInvite(server.accounts, null);
     const made = server.accounts.acceptInvite(invite, { handle: 'hana', name: 'Hana Hub', password: 'correct-horse-battery-staple' });
     if (!made.ok) throw new Error('failed to create hana');
     server.accounts.moveWorkspace(idFor('hana'), 'hub');
@@ -180,7 +180,7 @@ describe('hub lazy database support', () => {
     await hub.start();
     hubs.push(hub);
     const server = hub.context.server!;
-    const invite = server.accounts.createInvite(null);
+    const invite = createInvite(server.accounts, null);
     const made = server.accounts.acceptInvite(invite, { handle: 'rita', name: 'Rita Runner', password: 'correct-horse-battery-staple' });
     if (!made.ok) throw new Error('failed to create rita');
     const token = server.accounts.createWorkspaceToken(idFor('rita'));

@@ -35,13 +35,13 @@ import { ASCII_CONTROL, codePoints } from '@tilee/rules/text';
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { handleOf, idOf, isAccountId, NOBODY } from './account-ids.ts';
 import { MESSAGES_KEPT, type AccountFiles } from './account-files.ts';
 import { AccountRecords, type Kind, type Records } from './account-records.ts';
 import { ChatStore } from './chat-store.ts';
 import { ANSWER_MAX, ANSWER_TILES_MAX, NEXT_STEPS_MAX, nextStepProblem, SUGGESTION_MAX } from './chat.ts';
+import type { Database } from './sqlite-db.ts';
 import { newTileChat, removedTopicName, TILE_CHAT } from './tile-chats.ts';
 import { AGENT_ACCESS } from './agent-access.ts';
 import { chooseAgent, chosenAgent } from './agents.ts';
@@ -451,7 +451,7 @@ export function validateAccountArchive(raw: unknown): HubAccountArchive {
  * same schema before it is given out.
  */
 export async function exportAccountArchive(
-  db: DatabaseSync,
+  db: Database,
   files: AccountFiles,
   dataDir: string,
   account: string,
@@ -609,7 +609,7 @@ interface ArchiveTarget {
   dataLimitBytes: number;
 }
 
-export async function archiveTarget(db: DatabaseSync, files: AccountFiles, dataDir: string, account: string): Promise<ArchiveTarget> {
+export async function archiveTarget(db: Database, files: AccountFiles, dataDir: string, account: string): Promise<ArchiveTarget> {
   const row = db.prepare('SELECT kind, workspace_mode, board_handover FROM users WHERE id = ?').get(account) as { kind: string; workspace_mode: string; board_handover: string | null } | undefined;
   const mode = row ? (row.workspace_mode === 'hub' || row.workspace_mode === 'byo' ? row.workspace_mode : 'provisioned') : null;
   return {
@@ -638,7 +638,7 @@ export async function archiveTarget(db: DatabaseSync, files: AccountFiles, dataD
  * for the projects' settings (projectSettings) stay with their projects in the same way: a restore here
  * keeps them, a move removes them with their projects.
  */
-export function keptOnServer(db: DatabaseSync, own: Records): { givenFiles: number; tilePeople: number; projects: number; projectSettings: number } {
+export function keptOnServer(db: Database, own: Records): { givenFiles: number; tilePeople: number; projects: number; projectSettings: number } {
   const count = (sql: string) => (db.prepare(sql).get(own.account) as { n: number }).n;
   return {
     givenFiles: count('SELECT COUNT(*) AS n FROM given_files WHERE user_id = ? AND expired = 0'),
@@ -649,7 +649,7 @@ export function keptOnServer(db: DatabaseSync, own: Records): { givenFiles: numb
 }
 
 /** Whether `account` has rows that an import would replace. */
-async function accountHasHubContent(db: DatabaseSync, files: AccountFiles, account: string): Promise<boolean> {
+async function accountHasHubContent(db: Database, files: AccountFiles, account: string): Promise<boolean> {
   if (await new DataStore(files).hasUserData(account)) return true;
   if ((await new ChatStore(files).count(account)) > 0) return true;
   const own = await new AccountRecords(files).of(account);
@@ -745,7 +745,7 @@ interface Item {
  * the data limit, and whether it is a restore. Throws with what stops it.
  */
 export async function planAccountImport(
-  db: DatabaseSync,
+  db: Database,
   files: AccountFiles,
   dataDir: string,
   account: string,
@@ -835,7 +835,7 @@ const unique = <T>(items: readonly T[]): T[] => [...new Set(items)];
  * again after 12 months, accounts.ts, RETIRED_KEEP_MS); `none` where neither is, or it is the
  * account restored itself.
  */
-function personHere(db: DatabaseSync, account: string, who: { id: string; handle: string }): 'same' | 'other' | 'none' {
+function personHere(db: Database, account: string, who: { id: string; handle: string }): 'same' | 'other' | 'none' {
   if (who.id === account) return 'none';
   if (db.prepare('SELECT 1 FROM users WHERE id = ?').get(who.id)) return 'same';
   return idOf(db, who.handle) === NOBODY ? 'none' : 'other';
@@ -845,7 +845,7 @@ function personHere(db: DatabaseSync, account: string, who: { id: string; handle
  * A restore leaves out the tokens an archive could not carry (one that was not opened encrypted), and
  * a list's members, and the people a tile was shared with, who are not the same people here.
  */
-function restoreLeftOut(db: DatabaseSync, account: string, a: HubAccountArchive, withTokens: boolean): Item[] {
+function restoreLeftOut(db: Database, account: string, a: HubAccountArchive, withTokens: boolean): Item[] {
   const out: Item[] = [];
   for (const l of a.shares.lists) {
     const other = l.members.filter((m) => personHere(db, account, m) === 'other').map((m) => m.handle);
@@ -885,7 +885,7 @@ function moveLeftOut(a: HubAccountArchive): Item[] {
 }
 
 /** In a restore: what the archive brings back that the account does not have now, taken away since the export. */
-function broughtBackOf(db: DatabaseSync, account: string, a: HubAccountArchive, withTokens: boolean): Item[] {
+function broughtBackOf(db: Database, account: string, a: HubAccountArchive, withTokens: boolean): Item[] {
   const out: Item[] = [];
   const lists = new Map(
     (db.prepare('SELECT id, name FROM lists WHERE owner_id = ?').all(account) as { id: string; name: string }[]).map((l) => [l.name.toLowerCase(), l.id] as const),
@@ -943,7 +943,7 @@ const newId = (prefix: string, bytes = 12): string => `${prefix}${randomBytes(by
  * A transaction that waits for another file inside it: only for a process that does nothing else with
  * this connection meanwhile, as the admin CLI's.
  */
-async function wholeOrNothing<T>(db: DatabaseSync, fn: () => Promise<T>): Promise<T> {
+async function wholeOrNothing<T>(db: Database, fn: () => Promise<T>): Promise<T> {
   db.exec('BEGIN IMMEDIATE');
   try {
     const result = await fn();
@@ -973,7 +973,7 @@ interface ImportAccountResult {
  * then are kept over the archive's (the imported workspace's own runner started before this).
  */
 export async function importAccountArchive(
-  db: DatabaseSync,
+  db: Database,
   files: AccountFiles,
   dataDir: string,
   account: string,

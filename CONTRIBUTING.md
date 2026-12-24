@@ -72,7 +72,7 @@ Raise the version in `package.json` and in the README's status box, bring `dev` 
 - For anything larger than a small fix, open an issue first and say what you want to change and why.
 - Branch from `dev` and open the pull request against `dev`. `main` is what the live installation runs; it gets its changes from `dev`, with a release.
 - In a pull request, say which behaviour the change adds or changes, and add or change the tests that show it. A security fix comes with a test that fails before it.
-- Keep names that installations have data under as they are: setting names, routes, file formats, Docker objects' names (`board-…`). A change to the hub's database is a new step at the end of `MIGRATIONS` in `hub/src/schema.ts`, never a change to `SCHEMA` or to a step that was released; `hub/test/migration.test.ts` compares a new database with the kept schema in `hub/test/fixtures/hub-schema.sql`.
+- Keep names that installations have data under as they are: setting names, routes, file formats, Docker objects' names (`board-…`). A change to the hub's database is a new step at the end of `Tables::HUB` in `crates/storage/src/directory/tables.rs`, never a change to `hub.sql` beside it or to a step that was released; a test there fails otherwise.
 - A security weakness is not reported in an issue: see [`SECURITY.md`](SECURITY.md).
 
 By contributing you agree that your contribution is licensed under the [Apache License, Version 2.0](LICENSE).

@@ -6,7 +6,6 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { loadConfig } from '../src/config.ts';
@@ -26,6 +25,7 @@ import {
   type ProposalsResponse,
   type ProposalView,
 } from '../src/shared/types.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { GitHubStandIn, STAND_IN_APP_ID, STAND_IN_LOGIN, testAppKeys } from './github-stand-in.ts';
 import { idFor, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
@@ -105,17 +105,17 @@ interface Setup {
   person: EventStream;
 }
 
-/** A hub with the account at the stand-in, alice and bob, and root its administrator. */
+/** A hub with the account at the stand-in, alice and bob, and ruth its administrator. */
 async function setUp(options: HubOptions = {}): Promise<Setup> {
   const { host, pem, galleryAccount } = await withApp();
   world = await createWorld({
-    config: { admins: ['root'], galleryAccount },
+    config: { admins: ['ruth'], galleryAccount },
     galleryHost: { limits: { requestMs: 1500, answerBytes: 64 * 1024 } },
     ...options,
   });
   const w = world;
-  for (const handle of ['alice', 'bob', 'root']) w.addUser(handle);
-  return { w, host, pem, hubHost: new URL(w.hub.config.publicOrigin).host, admin: await w.shell('root'), person: await w.shell('alice') };
+  for (const handle of ['alice', 'bob', 'ruth']) w.addUser(handle);
+  return { w, host, pem, hubHost: new URL(w.hub.config.publicOrigin).host, admin: await w.shell('ruth'), person: await w.shell('alice') };
 }
 
 /** alice offers a widget to her hub's library. */
@@ -142,7 +142,7 @@ async function proposed(w: World, entry: string, typed: Partial<typeof TYPED> = 
 }
 
 async function adminList(w: World): Promise<ProposalsResponse> {
-  const got = await api<ProposalsResponse>(w, 'GET', '/api/admin/proposals', { as: 'root' });
+  const got = await api<ProposalsResponse>(w, 'GET', '/api/admin/proposals', { as: 'ruth' });
   expect(got.status, got.text).toBe(200);
   return got.body;
 }
@@ -152,7 +152,7 @@ async function adminOne(w: World, id: string): Promise<AdminProposal> {
 }
 
 async function send(w: World, id: string) {
-  return api(w, 'POST', `/api/admin/proposals/${id}/send`, { as: 'root' });
+  return api(w, 'POST', `/api/admin/proposals/${id}/send`, { as: 'ruth' });
 }
 
 /** alice's own entry as her library shows it, with its proposal. */
@@ -162,7 +162,7 @@ async function mine(w: World, entry: string): Promise<LibraryEntry> {
 }
 
 const rowsOf = (w: World, sql: string, ...args: (string | number | null)[]): Record<string, unknown>[] => {
-  const db = new DatabaseSync(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
+  const db = new Database(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
   try {
     return db.prepare(sql).all(...args) as Record<string, unknown>[];
   } finally {
@@ -171,7 +171,7 @@ const rowsOf = (w: World, sql: string, ...args: (string | number | null)[]): Rec
 };
 
 const write = (w: World, sql: string, ...args: (string | number | null)[]): void => {
-  const db = new DatabaseSync(path.join(w.dataDir, 'hub.sqlite'));
+  const db = new Database(path.join(w.dataDir, 'hub.sqlite'));
   try {
     db.prepare(sql).run(...args);
   } finally {
@@ -195,7 +195,7 @@ describe('a person proposes, the administrator sends', () => {
     // The administrator's list and the opened proposal with its files and preview.
     const listed = await adminOne(w, view.id);
     expect(listed).toMatchObject({ handle: 'alice', title: 'Typedtitle tally', state: 'waiting', entry: entry.id, consent: GALLERY_PROPOSAL_CONSENT_VERSION });
-    const opened = await api<AdminProposalFull>(w, 'GET', `/api/admin/proposals/${view.id}`, { as: 'root' });
+    const opened = await api<AdminProposalFull>(w, 'GET', `/api/admin/proposals/${view.id}`, { as: 'ruth' });
     expect(opened.body.files.map((f) => f.path)).toEqual(['idea.json', 'index.html', 'widget.json', 'example.json']);
     expect(opened.body.preview).toMatch(/^http:\/\/localhost:4401\//);
     expect(opened.body.example).toEqual({ count: 3 });
@@ -346,7 +346,7 @@ describe('a person proposes, the administrator sends', () => {
     expect((await mine(w, first.id)).proposalCard).toBeNull();
     const v1 = await proposed(w, first.id);
     expect((await send(w, v1.id)).status).toBe(200);
-    expect((await api(w, 'POST', `/api/admin/proposals/${v1.id}/merge`, { as: 'root' })).status).toBe(200);
+    expect((await api(w, 'POST', `/api/admin/proposals/${v1.id}/merge`, { as: 'ruth' })).status).toBe(200);
     // Last time's card, the name the gallery took it by, and the next version.
     const second = await offerAgain('Tally two');
     expect((await mine(w, second.id)).proposalCard).toEqual({ name: 'tap-tally', nameFixed: true, version: 2, credit: TYPED.credit, en: TYPED.en, de: TYPED.de });
@@ -529,16 +529,16 @@ describe('merging and the state at the gallery', () => {
     const entry = await offer(w, 'tally');
     const view = await proposed(w, entry.id);
     // Not sent: nothing to merge.
-    expect((await api(w, 'POST', `/api/admin/proposals/${view.id}/merge`, { as: 'root' })).body.error.code).toBe('not_sent');
+    expect((await api(w, 'POST', `/api/admin/proposals/${view.id}/merge`, { as: 'ruth' })).body.error.code).toBe('not_sent');
     await send(w, view.id);
     host.mergeRefusal = { status: 405, message: 'Pull Request is not mergeable' };
-    const refused = await api(w, 'POST', `/api/admin/proposals/${view.id}/merge`, { as: 'root' });
+    const refused = await api(w, 'POST', `/api/admin/proposals/${view.id}/merge`, { as: 'ruth' });
     expect(refused.status).toBe(409);
     expect(refused.body.error.code).toBe('merge_failed');
     expect(refused.body.failure).toMatchObject({ code: 'merge', status: 405, detail: 'Pull Request is not mergeable' });
     expect(refused.body.proposal.state).toBe('sent');
     host.mergeRefusal = null;
-    const merged = await api(w, 'POST', `/api/admin/proposals/${view.id}/merge`, { as: 'root' });
+    const merged = await api(w, 'POST', `/api/admin/proposals/${view.id}/merge`, { as: 'ruth' });
     expect(merged.status, merged.text).toBe(200);
     expect(merged.body.proposal.state).toBe('merged');
     expect(host.writes().filter((r) => r.method === 'PUT').map((r) => r.path)).toEqual([`/repos/${host.owner}/${host.repo}/pulls/1/merge`, `/repos/${host.owner}/${host.repo}/pulls/1/merge`]);
@@ -556,7 +556,7 @@ describe('merging and the state at the gallery', () => {
     const { w, host } = await setUp();
     const deletes = () => host.writes().filter((r) => r.method === 'DELETE').map((r) => r.path);
     const merge = async (id: string) => {
-      const merged = await api(w, 'POST', `/api/admin/proposals/${id}/merge`, { as: 'root' });
+      const merged = await api(w, 'POST', `/api/admin/proposals/${id}/merge`, { as: 'ruth' });
       expect(merged.status, merged.text).toBe(200);
       expect(merged.body.proposal.state).toBe('merged');
     };
@@ -663,7 +663,7 @@ describe('who sees what, taking back, declining', () => {
     expect((await w.request('DELETE', `/api/library/${entry.id}/proposal`, {})).status).toBe(401);
     expect((await w.request('DELETE', `/api/library/${entry.id}/proposal`, { token: 'alice' })).status).toBe(403);
     expect((await w.request('POST', `/api/library/${entry.id}/proposal`, { token: 'alice', body: { ...TYPED, hash: 'a'.repeat(64) } })).status).toBe(403);
-    expect((await api(w, 'GET', '/api/admin/proposals/gp_nothing-here', { as: 'root' })).status).toBe(404);
+    expect((await api(w, 'GET', '/api/admin/proposals/gp_nothing-here', { as: 'ruth' })).status).toBe(404);
     expect((await adminList(w)).account).toMatchObject({ repository: 'andretheile/tilee-gallery', url: 'https://github.com/andretheile/tilee-gallery' });
   });
 
@@ -679,23 +679,23 @@ describe('who sees what, taking back, declining', () => {
 
     const second = await proposed(w, entry.id);
     for (const reason of ['x'.repeat(PROPOSAL_LIMITS.reason + 1), 'two\nlines', 'turned ‮ around']) {
-      const bad = await api(w, 'POST', `/api/admin/proposals/${second.id}/decline`, { as: 'root', body: { reason } });
+      const bad = await api(w, 'POST', `/api/admin/proposals/${second.id}/decline`, { as: 'ruth', body: { reason } });
       expect(bad.status).toBe(400);
       expect(bad.body.error.code).toBe('invalid_reason');
     }
-    const declined = await api(w, 'POST', `/api/admin/proposals/${second.id}/decline`, { as: 'root', body: { reason: 'It is like the reading list already.' } });
+    const declined = await api(w, 'POST', `/api/admin/proposals/${second.id}/decline`, { as: 'ruth', body: { reason: 'It is like the reading list already.' } });
     expect(declined.status, declined.text).toBe(200);
     expect((await mine(w, entry.id)).proposal).toMatchObject({ state: 'declined', reason: 'It is like the reading list already.' });
-    expect((await api(w, 'POST', `/api/admin/proposals/${second.id}/decline`, { as: 'root' })).body.error.code).toBe('not_waiting');
+    expect((await api(w, 'POST', `/api/admin/proposals/${second.id}/decline`, { as: 'ruth' })).body.error.code).toBe('not_waiting');
     const third = await proposed(w, entry.id);
-    expect((await api(w, 'POST', `/api/admin/proposals/${third.id}/decline`, { as: 'root' })).body.proposal).toMatchObject({ state: 'declined', reason: null });
+    expect((await api(w, 'POST', `/api/admin/proposals/${third.id}/decline`, { as: 'ruth' })).body.proposal).toMatchObject({ state: 'declined', reason: null });
 
     const fourth = await proposed(w, entry.id);
     await send(w, fourth.id);
     const late = await w.api('DELETE', `/api/library/${entry.id}/proposal`, { as: 'alice' });
     expect(late.status).toBe(409);
     expect(late.body.error.code).toBe('not_waiting');
-    expect((await api(w, 'POST', `/api/admin/proposals/${fourth.id}/decline`, { as: 'root' })).status).toBe(409);
+    expect((await api(w, 'POST', `/api/admin/proposals/${fourth.id}/decline`, { as: 'ruth' })).status).toBe(409);
   });
 });
 
@@ -751,11 +751,11 @@ describe('an account deleted, an entry withdrawn', () => {
   it('a deleted account’s waiting proposals go; a sent one stays as the record of what the gallery got, without the account, its handle or its files', async () => {
     const { galleryAccount } = await withApp();
     world = await createWorld({
-      config: { admins: ['root'], galleryAccount },
+      config: { admins: ['ruth'], galleryAccount },
       deletionTimes: { logoutMs: 200, syncMs: 50, keepMs: 0 },
     });
     const w = world;
-    for (const handle of ['alice', 'root']) w.addUser(handle);
+    for (const handle of ['alice', 'ruth']) w.addUser(handle);
     const waiting = await proposed(w, (await offer(w, 'tally')).id);
     const sent = await proposed(w, (await offer(w, 'tally2')).id, { name: 'tap-tally-two' });
     expect((await send(w, sent.id)).status).toBe(200);
@@ -820,8 +820,8 @@ describe('the token', () => {
     await adminList(w);
     await send(w, view.id);
     host.revokeTokens();
-    await api(w, 'POST', `/api/admin/proposals/${view.id}/merge`, { as: 'root' });
-    await api(w, 'GET', `/api/admin/proposals/${view.id}`, { as: 'root' });
+    await api(w, 'POST', `/api/admin/proposals/${view.id}/merge`, { as: 'ruth' });
+    await api(w, 'GET', `/api/admin/proposals/${view.id}`, { as: 'ruth' });
     await mine(w, entry.id);
     await proposals(w).settled();
     const out: string[] = [];
@@ -865,14 +865,14 @@ describe('the token', () => {
     expect(host.seen.slice(after).every((r) => r.path.startsWith('/app') || r.headers.authorization === `Bearer ${renewed}`)).toBe(true);
     // The host ends it early: the 401 brings a new one, and the request goes through once more.
     host.revokeTokens();
-    const merged = await api(w, 'POST', `/api/admin/proposals/${first.id}/merge`, { as: 'root' });
+    const merged = await api(w, 'POST', `/api/admin/proposals/${first.id}/merge`, { as: 'ruth' });
     expect(merged.status, merged.text).toBe(200);
     expect(host.tokenRequests()).toHaveLength(3);
     expect(host.seen.filter((r) => r.method === 'PUT')).toHaveLength(2);
     // A host that keeps refusing is a failure of the key, said once.
     host.revokeTokens();
     host.tokenLifeMs = 0;
-    const refused = await api(w, 'POST', `/api/admin/proposals/${second.id}/merge`, { as: 'root' });
+    const refused = await api(w, 'POST', `/api/admin/proposals/${second.id}/merge`, { as: 'ruth' });
     expect(refused.body.failure).toMatchObject({ code: 'token', status: 401 });
   });
 });
@@ -951,18 +951,18 @@ describe('the settings and the admin tool', () => {
 
 describe('a hub without the account', () => {
   it('shares nothing with everyone, asks no host, and has no route of it', async () => {
-    world = await createWorld({ config: { admins: ['root'] } });
+    world = await createWorld({ config: { admins: ['ruth'] } });
     const w = world;
-    for (const handle of ['alice', 'root']) w.addUser(handle);
+    for (const handle of ['alice', 'ruth']) w.addUser(handle);
     const entry = await offer(w, 'tally');
     const fetches = vi.spyOn(globalThis, 'fetch');
     expect((await w.request('POST', `/api/library/${entry.id}/contribution`, { as: 'alice', body: TYPED })).status).toBe(404);
     expect((await w.request('GET', `/api/library/${entry.id}/contribution`, { as: 'alice' })).status).toBe(404);
     expect((await w.request('POST', `/api/library/${entry.id}/proposal`, { as: 'alice', body: { ...TYPED, hash: 'a'.repeat(64) } })).status).toBe(404);
     expect((await w.request('DELETE', `/api/library/${entry.id}/proposal`, { as: 'alice' })).status).toBe(404);
-    for (const url of ['/api/admin/proposals', '/api/admin/proposals/gp_abcdefghijkl']) expect((await w.request('GET', url, { as: 'root' })).status).toBe(404);
-    expect((await w.request('POST', '/api/admin/proposals/gp_abcdefghijkl/send', { as: 'root' })).status).toBe(404);
-    expect((await w.api('GET', '/api/board', { as: 'root' })).body.galleryProposals).toBeUndefined();
+    for (const url of ['/api/admin/proposals', '/api/admin/proposals/gp_abcdefghijkl']) expect((await w.request('GET', url, { as: 'ruth' })).status).toBe(404);
+    expect((await w.request('POST', '/api/admin/proposals/gp_abcdefghijkl/send', { as: 'ruth' })).status).toBe(404);
+    expect((await w.api('GET', '/api/board', { as: 'ruth' })).body.galleryProposals).toBeUndefined();
     expect((await w.api<{ entries: LibraryEntry[] }>('GET', '/api/library', { as: 'alice' })).body.entries.find((e) => e.id === entry.id)?.proposal).toBeUndefined();
     expect(fetches).not.toHaveBeenCalled();
     expect(w.hub.context.server!.proposals).toBeNull();
@@ -970,7 +970,7 @@ describe('a hub without the account', () => {
 
   it('with the account, the board and the sign-in say so', async () => {
     const { w } = await setUp();
-    expect((await w.api('GET', '/api/board', { as: 'root' })).body.galleryProposals).toBe(true);
+    expect((await w.api('GET', '/api/board', { as: 'ruth' })).body.galleryProposals).toBe(true);
     expect((await w.api('GET', '/api/signin/options')).body.galleryProposals).toBe(true);
   });
 });
@@ -981,16 +981,16 @@ describe('the notices', () => {
     const entry = await offer(w, 'tally');
     const view = await proposed(w, entry.id);
     const list = async (as: string) => (await w.api<NoticesResponse>('GET', '/api/notices', { as })).body.notices;
-    expect((await list('root')).filter((n) => n.group === 'admin')).toMatchObject([{ key: `admin-proposal:${view.id}`, kind: 'admin-proposal', proposal: view.id, handle: 'alice', dismissable: false }]);
+    expect((await list('ruth')).filter((n) => n.group === 'admin')).toMatchObject([{ key: `admin-proposal:${view.id}`, kind: 'admin-proposal', proposal: view.id, handle: 'alice', dismissable: false }]);
     expect((await list('alice')).some((n) => n.group === 'admin')).toBe(false);
 
     host.appId = '9999';
     expect((await send(w, view.id)).status).toBe(409);
-    expect((await list('root')).find((n) => n.kind === 'admin-gallery-account')).toMatchObject({ key: 'admin-gallery-account:token', group: 'admin', failure: { code: 'token', status: 401 } });
+    expect((await list('ruth')).find((n) => n.kind === 'admin-gallery-account')).toMatchObject({ key: 'admin-gallery-account:token', group: 'admin', failure: { code: 'token', status: 401 } });
     expect((await list('bob')).some((n) => n.kind === 'admin-gallery-account')).toBe(false);
 
-    expect((await api(w, 'POST', `/api/admin/proposals/${view.id}/decline`, { as: 'root', body: { reason: 'It is like the reading list already.' } })).status).toBe(200);
-    expect((await list('root')).some((n) => n.kind === 'admin-proposal')).toBe(false);
+    expect((await api(w, 'POST', `/api/admin/proposals/${view.id}/decline`, { as: 'ruth', body: { reason: 'It is like the reading list already.' } })).status).toBe(200);
+    expect((await list('ruth')).some((n) => n.kind === 'admin-proposal')).toBe(false);
     expect((await list('alice')).filter((n) => n.kind === 'proposal')).toMatchObject([
       { key: `proposal:${view.id}:declined`, group: 'new', unread: true, dismissable: true, proposal: view.id, state: 'declined', reason: 'It is like the reading list already.' },
     ]);

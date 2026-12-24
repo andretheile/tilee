@@ -5,7 +5,6 @@
 // container appears, it reports its agents to the hub with the token add-workspace gave it, or
 // reports a sign-in lost, or says nothing.
 
-import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { removeTempDirs } from '../../hub/test/helpers.ts';
@@ -14,6 +13,7 @@ import { freePort, idFor, readEvents, tempDir, type EventStream } from '../../hu
 import { StandInProvisioner } from '../../hub/test/stand-in-provisioner.ts';
 import { runAdmin } from '../../hub/src/admin-commands.ts';
 import { AGENT_ACCESS } from '../../hub/src/agent-access.ts';
+import type { Database } from '../../hub/src/sqlite-db.ts';
 import { cleanupTmp, FakeDocker, IMAGE, IMAGE_ID, ROOT, runScript, runScriptAsync, SCRIPTS, sleep, until, type FakeCall } from './helpers.ts';
 
 const NEXT = 'board-workspace:next';
@@ -36,7 +36,7 @@ interface Machine {
   /** The order in which workspace containers were started, by name. */
   started(): string[];
   update(args?: string[], env?: Record<string, string>, onSpawn?: (child: import('node:child_process').ChildProcess) => void): Promise<{ code: number | null; stdout: string; stderr: string }>;
-  db(): DatabaseSync;
+  db(): Database;
   stop(): Promise<void>;
 }
 

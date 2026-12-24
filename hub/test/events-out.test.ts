@@ -12,7 +12,7 @@ import { readEvents } from '../src/events-out.ts';
 import type { EventPage } from '../src/native.ts';
 import { DEFAULT_PASSKEY_ALGORITHMS } from '../src/passkey-settings.ts';
 import { LIBRARY_CONSENT_VERSION, type ShareProposal } from '../src/shared/types.ts';
-import { idFor, removeTempDirs, tempDir, waitFor } from './helpers.ts';
+import { createInvite, idFor, removeTempDirs, tempDir, waitFor } from './helpers.ts';
 import { codeIn, createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
 import { signInWith } from './oidc-world.ts';
 import { OidcStandIn } from './oidc-stand-in.ts';
@@ -150,7 +150,7 @@ describe('what is told', () => {
     const passkey = async (response: (options: any) => unknown) => phone.api('POST', '/api/signin/passkey', { response: response((await phone.api('POST', '/api/signin/passkey/options')).body.options) });
     expect((await passkey((options) => device.signIn(options, device.credentials[0], { signWith: makePasskeyKey() }))).status).toBe(401);
     expect((await passkey((options) => device.signIn(options, device.credentials[0]))).status).toBe(200);
-    identities!.store.add({ provider: 'example', issuer: standIn.provider().issuer, subject: 'ben-there', userId: idFor('ben') });
+    identities!.store.add(idFor('ben'), { provider: 'example', issuer: standIn.provider().issuer, subject: 'ben-there' });
     expect((await signInWith(standIn, world.browser(), 'ben-there')).location).toBe('/');
     expect((await world.browser().api('POST', `/api/password-resets/${accounts.createPasswordReset(idFor('ben'))}`, { password: 'another long password' })).status).toBe(200);
     const ways = await events();
@@ -177,12 +177,12 @@ describe('what is told', () => {
   it('new accounts, with an invitation and without', async () => {
     const body = { name: 'Zitronenkuchen', password: PASSWORD };
     const plain = closed(await createWorld(KEPT));
-    const invited = await plain.api('POST', `/api/invites/${plain.hub.context.server!.accounts.createInvite(null)}/accept`, { body: { ...body, handle: 'mira' } });
+    const invited = await plain.api('POST', `/api/invites/${createInvite(plain.hub.context.server!.accounts, null)}/accept`, { body: { ...body, handle: 'mira' } });
     expect(invited.status).toBe(201);
     expect(await told(plain, ['mira'])()).toEqual([{ kind: 'account.made', account: 'mira', how: 'invitation' }]);
 
     const world = closed(await createMailWorld({ hub: { events: KEPT.events }, config: { ...KEPT.config, registration: 'open', workspaceMode: 'byo' } }));
-    for (const [handle, invite] of [['noah', null], ['zoe', world.hub.context.server!.accounts.createInvite(null)]] as const) {
+    for (const [handle, invite] of [['noah', null], ['zoe', createInvite(world.hub.context.server!.accounts, null)]] as const) {
       const browser = world.browser();
       await browser.api('POST', '/api/codes', { purpose: 'signup', address: `${handle}@example.org`, ...(invite ? { invite } : {}) });
       await browser.api('POST', '/api/codes/current/verify', { code: codeIn((await world.mailsTo(`${handle}@example.org`)).at(-1)) });

@@ -8,7 +8,6 @@
 // the build's; hiding an idea and a gallery; the settings.
 
 import fs from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { takenHash } from '../../rules/taken.ts';
@@ -20,6 +19,7 @@ import { seedHubBoard } from '../src/hub-board.ts';
 import type { GalleryFetchOptions } from '../src/galleries.ts';
 import { PUBLIC_ONLY } from '../src/net-guard.ts';
 import { GALLERY_IDEA_ID_PATTERN, type LibraryEntry, type LibraryEntryFull } from '../src/shared/types.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
 import { idFor, removeTempDirs, tempDir, waitFor } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
@@ -364,7 +364,7 @@ describe('a gallery served by a stand-in', () => {
     await galleries(s.world).round();
     const plant = s.id(s.stranger, 'plant-round');
     // What the hub kept of it changed under it: the take judges the kept files again, against their index.
-    const db = new DatabaseSync(path.join(s.world.dataDir, 'hub.sqlite'));
+    const db = new Database(path.join(s.world.dataDir, 'hub.sqlite'));
     const row = db.prepare("SELECT files FROM gallery_ideas WHERE name = 'plant-round'").get() as { files: string };
     const files = (JSON.parse(row.files) as { path: string; content: string }[]).map((f) => (f.path === 'index.html' ? { ...f, content: f.content.replace('<p id="v">', '<p id="v">fetch(') } : f));
     db.prepare("UPDATE gallery_ideas SET files = ? WHERE name = 'plant-round'").run(JSON.stringify(files));

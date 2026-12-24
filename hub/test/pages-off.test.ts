@@ -8,7 +8,7 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.ts';
 import type { Hub } from '../src/hub.ts';
 import { createHub } from './test-hub.ts';
-import { boardFiles, idFor, readEvents, removeTempDirs, serverConfig, tempDir, type EventStream } from './helpers.ts';
+import { boardFiles, createInvite, idFor, readEvents, removeTempDirs, serverConfig, tempDir, type EventStream } from './helpers.ts';
 import { BASE } from './world.ts';
 
 const WIDGETS = 'http://localhost:4401';
@@ -63,7 +63,7 @@ async function setUp(hub: Hub) {
   const accounts = hub.context.server!.accounts;
   const users: Record<string, { cookie: string; token: string }> = {};
   for (const id of ['alice', 'carol']) {
-    expect(accounts.acceptInvite(accounts.createInvite(null), { handle: id, name: `${id} Example`, password: 'not used' }).ok).toBe(true);
+    expect(accounts.acceptInvite(createInvite(accounts, null), { handle: id, name: `${id} Example`, password: 'not used' }).ok).toBe(true);
     users[id] = { cookie: `board_session=${accounts.createSession(idFor(id))}`, token: accounts.createWorkspaceToken(idFor(id)) };
   }
   const alice = users.alice!;

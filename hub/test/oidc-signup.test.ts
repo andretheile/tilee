@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import type { HubConfig } from '../src/config.ts';
-import { idFor, removeTempDirs, tempDir } from './helpers.ts';
+import { createInvite, idFor, removeTempDirs, tempDir } from './helpers.ts';
 import { Browser, codeIn, PASSWORD, type MailWorld } from './mail-world.ts';
 import { callback, createOidcWorld, failed, PENDING_COOKIE, sayAddress, signInWith, where } from './oidc-world.ts';
 import type { OidcStandIn } from './oidc-stand-in.ts';
@@ -196,7 +196,7 @@ describe('an open sign-up through a provider', () => {
     const standIn = await setUp({ mailProven: true });
     const browser = await arriveProven(standIn);
     await w().person('bert');
-    expect(server().identities!.store.add({ userId: idFor('bert'), provider: 'example', issuer: standIn.issuer, subject: 'subject-of-anna' }).ok).toBe(true);
+    expect(server().identities!.store.add(idFor('bert'), { provider: 'example', issuer: standIn.issuer, subject: 'subject-of-anna' }).ok).toBe(true);
     const refused = await signUp(browser);
     expect([refused.status, refused.body.error.code]).toEqual([409, 'identity_taken']);
     expect(row('anna')).toBeUndefined();
@@ -239,12 +239,12 @@ describe('an invitation through a provider', () => {
 
   it('with a valid one and no mail: back to its page, and accepted without a password', async () => {
     const standIn = await invited();
-    const invite = server().accounts.createInvite(null);
+    const invite = createInvite(server().accounts, null);
     const browser = w().browser();
     expect(where(await signInWith(standIn, browser, 'subject-of-anna', { purpose: 'signin', invite }))).toEqual({ status: 302, location: `/invite/${invite}?with=example` });
     expect((await browser.api('GET', '/api/signup/identity')).body).toEqual({ provider: { id: 'example', name: 'Example ID' }, address: null, code: false });
     // The identity waits for this invitation, no other.
-    const other = server().accounts.createInvite(null);
+    const other = createInvite(server().accounts, null);
     expect((await accept(browser, other)).body.error.code).toBe('identity_mismatch');
     const made = await accept(browser, invite);
     expect(made.status, JSON.stringify(made.body)).toBe(201);
@@ -261,7 +261,7 @@ describe('an invitation through a provider', () => {
 
   it('with a valid one and mail: the mail code runs, and the invitation is accepted without a password', async () => {
     const standIn = await invited({ mail: true });
-    const invite = server().accounts.createInvite(null);
+    const invite = createInvite(server().accounts, null);
     const browser = w().browser();
     expect(where(await signInWith(standIn, browser, 'subject-of-anna', { purpose: 'signin', invite }))).toEqual({ status: 302, location: `/invite/${invite}?with=example` });
     expect((await browser.api('GET', '/api/signup/identity')).body.code).toBe(true);
@@ -278,13 +278,13 @@ describe('an invitation through a provider', () => {
 
   it('with one already used, or one that ended: oidc_unknown; one that ends after the callback is refused at accepting', async () => {
     const standIn = await invited();
-    const used = server().accounts.createInvite(null);
+    const used = createInvite(server().accounts, null);
     await accept(w().browser(), used, { handle: 'bert', password: PASSWORD });
     expect(where(await signInWith(standIn, w().browser(), 'subject-of-anna', { purpose: 'signin', invite: used }))).toEqual(failed('oidc_unknown'));
-    const ending = server().accounts.createInvite(null);
+    const ending = createInvite(server().accounts, null);
     server().db.prepare('UPDATE invites SET expires_at = ? WHERE used_at IS NULL').run(new Date(Date.now() - 1000).toISOString());
     expect(where(await signInWith(standIn, w().browser(), 'subject-of-anna', { purpose: 'signin', invite: ending }))).toEqual(failed('oidc_unknown'));
-    const late = server().accounts.createInvite(null);
+    const late = createInvite(server().accounts, null);
     const browser = w().browser();
     expect(where(await signInWith(standIn, browser, 'subject-of-anna', { purpose: 'signin', invite: late }))).toEqual({ status: 302, location: `/invite/${late}?with=example` });
     const id = server().accounts.invitations().find((invitation) => invitation.state === 'open')!.id;
@@ -296,8 +296,8 @@ describe('an invitation through a provider', () => {
   it('a known identity with an invitation in the body just signs in, and leaves the invitation alone', async () => {
     const standIn = await invited();
     await w().person('anna');
-    server().identities!.store.add({ userId: idFor('anna'), provider: 'example', issuer: standIn.issuer, subject: 'subject-of-anna' });
-    const invite = server().accounts.createInvite(null);
+    server().identities!.store.add(idFor('anna'), { provider: 'example', issuer: standIn.issuer, subject: 'subject-of-anna' });
+    const invite = createInvite(server().accounts, null);
     const browser = w().browser();
     expect(where(await signInWith(standIn, browser, 'subject-of-anna', { purpose: 'signin', invite }))).toEqual({ status: 302, location: '/' });
     expect((await browser.api('GET', '/api/me')).body.user.handle).toBe('anna');

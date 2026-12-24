@@ -155,7 +155,7 @@ describe('the collector never takes a file a view uses', () => {
       while (!fs.existsSync(${JSON.stringify(stop)})) { await store.collect(); runs++; }
       console.log(runs);
     `;
-    const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'inherit'] });
     let childOut = '';
     child.stdout.on('data', (chunk: Buffer) => (childOut += chunk.toString()));
     const childDone = new Promise<number>((resolve) => child.on('exit', (code) => resolve(code ?? 1)));

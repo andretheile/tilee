@@ -5,7 +5,7 @@ import { serverName } from '../src/config.ts';
 import { AccountStore, openHubDb, SESSION_TTL_MS } from '../src/accounts.ts';
 import type { Hub } from '../src/hub.ts';
 import { createHub } from './test-hub.ts';
-import { cookiesFrom, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
+import { cookiesFrom, createInvite, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
 
 const BASE = 'http://localhost:4400';
 const ORIGIN = 'http://localhost:4400';
@@ -44,7 +44,7 @@ function request(
 const json = (value: unknown) => JSON.stringify(value);
 
 async function signUp(handle: string, password = PASSWORD, name = 'Alice Example'): Promise<string> {
-  const code = server().accounts.createInvite(null);
+  const code = createInvite(server().accounts, null);
   const res = await request(`/api/invites/${code}/accept`, { method: 'POST', body: json({ handle, name, password }) });
   expect(res.status, await res.clone().text()).toBe(201);
   return cookiesFrom(res).cookie;
@@ -72,7 +72,7 @@ describe('without a session', () => {
 
 describe('invites', () => {
   it('signs a new user up and in, once', async () => {
-    const code = server().accounts.createInvite(null);
+    const code = createInvite(server().accounts, null);
     expect(await (await request(`/api/invites/${code}`)).json()).toEqual({ valid: true, handle: null, address: false });
 
     const res = await request(`/api/invites/${code}/accept`, {
@@ -93,7 +93,7 @@ describe('invites', () => {
   });
 
   it('keeps a fixed handle', async () => {
-    const code = server().accounts.createInvite('carol');
+    const code = createInvite(server().accounts, 'carol');
     expect(await (await request(`/api/invites/${code}`)).json()).toEqual({ valid: true, handle: 'carol', address: false });
     const wrong = await request(`/api/invites/${code}/accept`, { method: 'POST', body: json({ handle: 'mallory', name: 'M', password: PASSWORD }) });
     expect(wrong.status).toBe(400);
@@ -104,7 +104,7 @@ describe('invites', () => {
 
   it('validates the handle, the name and the password', async () => {
     await signUp('taken');
-    const code = server().accounts.createInvite(null);
+    const code = createInvite(server().accounts, null);
     const accept = (body: unknown) => request(`/api/invites/${code}/accept`, { method: 'POST', body: json(body) });
     const cases: [unknown, number, string][] = [
       [{ handle: 'ok-handle', name: 'X', password: 'short' }, 400, 'invalid_body'],
@@ -125,8 +125,8 @@ describe('invites', () => {
 
   it('expire after 7 days', () => {
     let now = Date.parse('2026-11-25T12:00:00Z');
-    const accounts = new AccountStore(server().db, () => now, null, idFor);
-    const code = accounts.createInvite(null);
+    const accounts = new AccountStore(server().db, () => now, idFor);
+    const code = createInvite(accounts, null);
     now += 7 * 24 * 3600_000 - 1000;
     expect(accounts.invite(code)).not.toBeNull();
     now += 2000;
@@ -134,7 +134,7 @@ describe('invites', () => {
   });
 
   it('are stored only as hashes', async () => {
-    const code = server().accounts.createInvite(null);
+    const code = createInvite(server().accounts, null);
     const cookie = await signUp('dave');
     const token = server().accounts.createWorkspaceToken(idFor('dave'));
     const dump = JSON.stringify([
@@ -180,12 +180,12 @@ describe('signing in', { timeout: 90_000 }, () => {
     });
     /** An account without going through the page, which would need the https Origin. */
     const addAlice = () => {
-      const result = server().accounts.acceptInvite(server().accounts.createInvite(null), { handle: 'alice', name: 'Alice', password: 'not used here' });
+      const result = server().accounts.acceptInvite(createInvite(server().accounts, null), { handle: 'alice', name: 'Alice', password: 'not used here' });
       expect(result.ok).toBe(true);
     };
 
     it('names the cookie __Host-board_session, Secure, with Path=/ and no Domain', async () => {
-      const code = server().accounts.createInvite(null);
+      const code = createInvite(server().accounts, null);
       const res = await onHttps(`/api/invites/${code}/accept`, { method: 'POST', body: json({ handle: 'erin', name: 'Erin', password: PASSWORD }) });
       expect(res.status).toBe(201);
       const { raw } = cookiesFrom(res);
@@ -340,12 +340,12 @@ describe('signing in', { timeout: 90_000 }, () => {
   it('keeps a session for 30 days from its last use', () => {
     let now = Date.parse('2026-11-25T12:00:00Z');
     const db = openHubDb(dataDir);
-    const accounts = new AccountStore(db, () => now, null, idFor);
-    const code = accounts.createInvite(null);
+    const accounts = new AccountStore(db, () => now, idFor);
+    const code = createInvite(accounts, null);
     accounts.acceptInvite(code, { handle: 'frank', name: 'Frank', password: 'x' });
     const id = accounts.createSession(idFor('frank'));
     now += 20 * 24 * 3600_000;
-    expect(accounts.session(id)).toMatchObject({ user: { id: idFor('frank') }, renewed: true });
+    expect(accounts.session(id)).toMatchObject({ person: { id: idFor('frank') }, renewed: true });
     now += 20 * 24 * 3600_000;
     expect(accounts.session(id)?.renewed).toBe(true);
     now += SESSION_TTL_MS + 1000;
@@ -424,8 +424,8 @@ describe('password reset links', () => {
     const waysIn = (user: string) => tables.map((table) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ?`).get(idFor(user)) as { n: number }).n);
     const all = (n: number) => tables.map(() => n);
     for (const handle of ['alice', 'bob', 'carol']) {
-      const code = accounts.createInvite(null);
-      expect(accounts.acceptInvite(code, { handle, name: handle, password: 'x' }, { workspaceMode: 'hub' }).ok).toBe(true);
+      const code = createInvite(accounts, null);
+      expect(accounts.acceptInvite(code, { handle, name: handle, password: 'x' }, 'hub').ok).toBe(true);
       db.prepare("UPDATE users SET workspace_mode = 'byo' WHERE id = ?").run(idFor(handle));
       letIn(handle);
       expect(waysIn(handle), handle).toEqual(all(1));

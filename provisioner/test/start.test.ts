@@ -101,7 +101,7 @@ describe('scripts/start-provisioner', () => {
     const r = start(docker, envFile, '--no-build');
     expect(r.code, r.stderr).toBe(0);
     const calls = docker.calls();
-    expect(calls.filter((c) => c.args[0] === 'exec').map((c) => c.args.slice(1))).toEqual([[HUB, 'node', '--disable-warning=ExperimentalWarning', 'hub/dist/admin.js', 'provisioner-token', 'main']]);
+    expect(calls.filter((c) => c.args[0] === 'exec').map((c) => c.args.slice(1))).toEqual([[HUB, 'node', 'hub/dist/admin.js', 'provisioner-token', 'main']]);
     const withToken = calls.filter((c) => JSON.stringify(c).includes(BP));
     expect(withToken.map((c) => [c.args.slice(-2), c.stdin])).toEqual([[['board-provisioner', 'store-token'], `${BP}\n`]]);
     // The short-lived containers have the provisioner's own few rights.
@@ -387,7 +387,7 @@ describe('board-provisioner store-token', () => {
     // As a run killed between its write and its rename leaves it; in a short-lived container its pid is 1.
     fs.writeFileSync(path.join(dir, '.provisioner-token.1'), 'half', { mode: 0o400 });
     const token = `bp_${'k'.repeat(43)}`;
-    const store = () => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', path.join(ROOT, 'provisioner', 'src', 'main.ts'), 'store-token'], { encoding: 'utf8', input: `${token}\n`, env: { PATH: process.env.PATH, PROVISION_TOKEN_FILE: file } });
+    const store = () => spawnSync(process.execPath, [path.join(ROOT, 'provisioner', 'src', 'main.ts'), 'store-token'], { encoding: 'utf8', input: `${token}\n`, env: { PATH: process.env.PATH, PROVISION_TOKEN_FILE: file } });
     const r = store();
     expect(r.status, r.stderr).toBe(0);
     expect(fs.readFileSync(file, 'utf8')).toBe(`${token}\n`);

@@ -14,7 +14,6 @@
 // once, the runner connecting while the hub believes it asleep, the provisioner away or pausing.
 
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runAdmin, runSleepCommand } from '../src/admin-commands.ts';
 import { submitMessage } from '../src/chat-api.ts';
@@ -23,6 +22,7 @@ import type { HubOptions } from '../src/hub.ts';
 import { refreshStatus } from '../src/refresh-status.ts';
 import type { SleepState } from '../src/sleep.ts';
 import type { AccountSettingsResponse, BoardResponse, PostMessageResponse, WorkspaceStatus } from '../src/shared/types.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { BusyError } from '../src/workers.ts';
 import { allMessages } from './chat-records.ts';
 import { boardFiles, freePort, idFor, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
@@ -177,7 +177,7 @@ async function wakeUp(handle = 'alice'): Promise<EventStream> {
 }
 
 function rows(sql: string, ...params: (string | number | null)[]): any[] {
-  const db = new DatabaseSync(path.join(world.hub.config.dataDir, 'hub.sqlite'));
+  const db = new Database(path.join(world.hub.config.dataDir, 'hub.sqlite'));
   try {
     db.exec('PRAGMA busy_timeout = 5000');
     return db.prepare(sql).all(...params);
@@ -1772,7 +1772,7 @@ describe('a workspace held while its archive is written or read', () => {
     expect(jobsOf('start')).toHaveLength(0);
     expect(state()).toBe('asleep');
     // Nor by the administrator's wake.
-    const db = new DatabaseSync(path.join(world.hub.config.dataDir, 'hub.sqlite'));
+    const db = new Database(path.join(world.hub.config.dataDir, 'hub.sqlite'));
     try {
       db.prepare(`INSERT INTO workspace_sleep (user_id, state, since, asked, asked_at) VALUES ('${idFor('alice')}', 'asleep', ?, 'wake', ?) ON CONFLICT (user_id) DO UPDATE SET asked = 'wake', asked_at = excluded.asked_at, answer = NULL`).run(new Date(now()).toISOString(), new Date(now()).toISOString());
     } finally {
@@ -1798,7 +1798,7 @@ describe('a workspace held while its archive is written or read', () => {
     await fallAsleep('bob');
     expect(admin('hold', 'bob', '--owner', 'the-import-of-bob-33', '--why', 'import').code).toBe(0);
     // A job queued by the admin CLI (as a removal or a create is) is not written to the provisioner.
-    const db = new DatabaseSync(path.join(world.hub.config.dataDir, 'hub.sqlite'));
+    const db = new Database(path.join(world.hub.config.dataDir, 'hub.sqlite'));
     try {
       db.prepare("INSERT INTO workspace_jobs (id, handle, type, state, created_at, updated_at) VALUES ('job_held_1', 'bob', 'start', 'queued', ?, ?)").run(new Date(now()).toISOString(), new Date(now()).toISOString());
     } finally {

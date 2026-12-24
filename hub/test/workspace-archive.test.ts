@@ -30,7 +30,7 @@ import { DataStore } from '../src/store.ts';
 import { hubJsonMaxBytes, validateAccountArchive, type HubAccountArchiveInput as HubAccountArchive } from '../src/workspace-archive.ts';
 import { archiveMac, heldNow, serverId } from '../src/workspace-hold.ts';
 import { allMessages, aMessage, inChatOf } from './chat-records.ts';
-import { boardFiles, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
+import { boardFiles, createInvite, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 import { WISH } from '../src/notes-api.ts';
 import { ROUTINE } from '../src/routines.ts';
@@ -50,8 +50,8 @@ async function admin(dataDir: string, args: string[], stdin?: string, config: Re
 
 /** `draw`: 1 for somebody else who takes a handle that an account had before, and gets another number. */
 function account(db: ReturnType<typeof openHubDb>, handle: string, draw = 0): void {
-  const accounts = new AccountStore(db, Date.now, null, () => idFor(handle, draw));
-  accounts.acceptInvite(accounts.createInvite(handle), { handle, name: handle, password: PASSWORD });
+  const accounts = new AccountStore(db, Date.now, () => idFor(handle, draw));
+  accounts.acceptInvite(createInvite(accounts, handle), { handle, name: handle, password: PASSWORD });
 }
 
 const plan = (r: { out: string }) =>
@@ -101,7 +101,7 @@ const SAID: ChatMessage[] = [
 /** Alice on server A, with everything an account can have that an archive carries. */
 async function aliceOnA(): Promise<{ dir: string; publicToken: string; pushToken: string }> {
   const dir = await tempDir('archive-a-');
-  const db = openHubDb(dir);
+  const db = openHubDb(dir, { pages: true });
   const files = new AccountFiles(dir);
   const store = new DataStore(files);
   try {
@@ -136,14 +136,14 @@ async function aliceOnA(): Promise<{ dir: string; publicToken: string; pushToken
     const secrets = new SecretReports(db);
     secrets.setMarked(idFor('alice'), true);
     secrets.report(own, [{ name: 'API_KEY', updatedAt: '2026-12-01T12:00:00.000Z' }], { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' }, true);
-    const sharing = new SharingStore(db, Date.now, () => true);
+    const sharing = new SharingStore(db);
     const list = sharing.createList(idFor('alice'), 'Family');
     if (!list.ok) throw new Error('list');
     sharing.addMember(idFor('alice'), list.list.id, idFor('bob'));
     sharing.setAudience(idFor('alice'), 'tasks', [{ id: list.list.id, access: 'edit' }], 'view', true);
     sharing.sharePerson(idFor('alice'), 'tasks', idFor('carol'), 'view');
-    const publicToken = sharing.createPublicLink(idFor('alice'), 'tasks').link.token;
-    const pages = new PageStore(db, Date.now, () => true);
+    const publicToken = sharing.createPublicLink(idFor('alice'), 'tasks').token;
+    const pages = new PageStore(db);
     pages.set(idFor('alice'), { enabled: true, about: 'Alice board', indexing: true, background: true, listed: true });
     pages.setEmbedHosts(idFor('alice'), ['example.com']);
     chooseAgent(own, 'claude', 'user');
@@ -201,12 +201,12 @@ describe('a restore and a move', () => {
     const done = await admin(dir, ['import-account', 'alice', '--replace', '--framed', '--opened-encrypted'], framed(json, dir));
     expect(done.code, done.err).toBe(0);
     expect(plan(done)).toMatchObject({ restore: true, signed: true, sameServer: true, leftOut: [] });
-    const db = openHubDb(dir);
+    const db = openHubDb(dir, { pages: true });
     try {
-      const sharing = new SharingStore(db, Date.now, () => true);
+      const sharing = new SharingStore(db);
       expect(sharing.admission({ kind: 'user', id: idFor('bob') }, idFor('alice'), 'tasks')).toMatchObject({ access: 'edit' });
-      expect(sharing.audience(idFor('alice'), 'tasks')).toMatchObject({ persons: [{ id: idFor('carol'), access: 'view' }], instance: 'view', page: true, public: { token: publicToken } });
-      expect(new PageStore(db, Date.now, () => true).settings(idFor('alice'))).toMatchObject({ enabled: true, listed: true, indexing: true });
+      expect(sharing.audience(idFor('alice'), 'tasks')).toMatchObject({ persons: [{ id: idFor('carol'), access: 'view' }], everyone: 'view', page: true, link: { token: publicToken } });
+      expect(new PageStore(db).settings(idFor('alice'))).toMatchObject({ enabled: true, listed: true, indexing: true });
       expect(db.prepare('SELECT token FROM push_addresses WHERE owner_id = ?').get(idFor('alice'))).toEqual({ token: pushToken });
       const [routine] = await recordsIn(dir, 'alice', (own) => own.all(ROUTINE));
       expect(routine).toMatchObject({ approved: true, internet: 'open', onEvent: true, writes: ['tasks'], tell: ['telegram'], nextRun: '2026-12-04T08:00:00.000Z' });
@@ -227,7 +227,7 @@ describe('a restore and a move', () => {
     const done = await admin(dir, ['import-account', 'alice', '--replace', '--framed'], framed(json, dir));
     expect(done.code, done.err).toBe(0);
     expect(plan(done).leftOut.join('\n')).toMatch(/public link of "tasks" is made anew[\s\S]*push address of "tasks" is made anew/);
-    const db = openHubDb(dir);
+    const db = openHubDb(dir, { pages: true });
     try {
       const token = (db.prepare(`SELECT token FROM public_links WHERE owner_id = '${idFor('alice')}'`).get() as { token: string }).token;
       expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -241,7 +241,7 @@ describe('a restore and a move', () => {
     const { dir } = await aliceOnA();
     const json = (await admin(dir, ['export-account', 'alice', '--with-tokens'])).out;
     const dirB = await tempDir('archive-b-');
-    const dbB = openHubDb(dirB);
+    const dbB = openHubDb(dirB, { pages: true });
     try {
       for (const h of ['alice', 'bob', 'carol', 'zed']) account(dbB, h);
     } finally {
@@ -260,14 +260,14 @@ describe('a restore and a move', () => {
     expect(p.leftOut.join('\n')).toMatch(/embeds on example.com/);
     expect(p.leftOut.join('\n')).toMatch(/routine "Morning briefing" comes back as a proposal/);
     expect(p.leftOut.join('\n')).toMatch(/internet levels/);
-    const db = openHubDb(dirB);
+    const db = openHubDb(dirB, { pages: true });
     try {
-      const sharing = new SharingStore(db, Date.now, () => true);
+      const sharing = new SharingStore(db);
       expect(sharing.admission({ kind: 'user', id: idFor('bob') }, idFor('alice'), 'tasks')).toBeNull();
       expect(sharing.admission({ kind: 'user', id: idFor('carol') }, idFor('alice'), 'tasks')).toBeNull();
       expect(sharing.admission({ kind: 'user', id: idFor('zed') }, idFor('alice'), 'tasks')).toBeNull();
       expect(sharing.sharedWith(idFor('zed'))).toEqual([]);
-      expect(new PageStore(db, Date.now, () => true).settings(idFor('alice'))).toMatchObject({ enabled: false, listed: false, indexing: false });
+      expect(new PageStore(db).settings(idFor('alice'))).toMatchObject({ enabled: false, listed: false, indexing: false });
       expect(db.prepare(`SELECT COUNT(*) AS n FROM public_links WHERE owner_id = '${idFor('alice')}'`).get()).toEqual({ n: 0 });
       expect(db.prepare(`SELECT COUNT(*) AS n FROM push_addresses WHERE owner_id = '${idFor('alice')}'`).get()).toEqual({ n: 0 });
       expect(db.prepare(`SELECT COUNT(*) AS n FROM embed_hosts WHERE user_id = '${idFor('alice')}'`).get()).toEqual({ n: 0 });
@@ -463,7 +463,7 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
     expect(json).not.toContain('Of a chat removed');
     expect(json).not.toContain('sess-gone');
     // Paired meanwhile: a text waits to go out for the tile chat, another for the chat itself.
-    let db = openHubDb(dir);
+    let db = openHubDb(dir, { pages: true });
     try {
       db.prepare(`INSERT INTO channel_links (user_id, channel, chat_id, assistant, since) VALUES ('${idFor('alice')}', 'telegram', '70001', 0, '2026-12-01T12:00:00.000Z')`).run();
       db.prepare(`INSERT INTO telegram_outbox (user_id, chat_id, body, queued_at, due_at, notify, tile) VALUES ('${idFor('alice')}', '70001', 'for the tile', 0, 0, 1, 'tasks'), ('${idFor('alice')}', '70001', 'for the chat', 0, 0, 1, NULL)`).run();
@@ -472,7 +472,7 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
     }
     const done = await admin(dir, ['import-account', 'alice', '--replace', '--framed', '--opened-encrypted'], framed(json, dir));
     expect(done.code, done.err).toBe(0);
-    db = openHubDb(dir);
+    db = openHubDb(dir, { pages: true });
     try {
       const [chats, wishes] = await recordsIn(dir, 'alice', (own) => [own.all(TILE_CHAT), own.all(WISH)] as const);
       expect(chats).toEqual([expect.objectContaining({ widget: 'tasks', title: 'My tasks', threadId: null })]);
@@ -525,7 +525,7 @@ describe('the rules of what must fit', () => {
     expect(await rulesIn(dir)).toEqual([own, { ...own, say: 'With Bob', on: true, tiles: tiles('@bob/away') }]);
 
     const dirB = await tempDir('archive-rules-');
-    const db = openHubDb(dirB);
+    const db = openHubDb(dirB, { pages: true });
     account(db, 'alice');
     db.close();
     const moved = await admin(dirB, ['import-account', 'alice', '--framed'], framed(json, dir));
@@ -557,7 +557,7 @@ describe('what stays on this server with the account', () => {
     const id = 'f'.repeat(24);
     fs.mkdirSync(path.join(dir, 'users', idFor('alice'), 'given'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'users', idFor('alice'), 'given', id), 'bytes-of-a-given-picture-0451');
-    const db = openHubDb(dir);
+    const db = openHubDb(dir, { pages: true });
     try {
       db.prepare(`INSERT INTO given_files (id, user_id, kind, name, size, picture, type, widget, pic_key, created_at) VALUES (?, '${idFor('alice')}', 'widget', 'route-0451.png', 29, 1, 'image/png', 'todo', 'map', ?)`).run(id, Date.parse('2026-12-01T10:00:00.000Z'));
       db.prepare(`INSERT INTO people_switches (owner_id, widget, author, switched_at) VALUES ('${idFor('alice')}', 'todo', '${idFor('alice')}', '2026-12-01T10:00:00.000Z')`).run();
@@ -582,7 +582,7 @@ describe('what stays on this server with the account', () => {
     return { dir, id, snapshots };
   }
   const rows = (dir: string, sql: string) => {
-    const db = openHubDb(dir);
+    const db = openHubDb(dir, { pages: true });
     try {
       return db.prepare(sql).all();
     } finally {
@@ -627,7 +627,7 @@ describe('what stays on this server with the account', () => {
     const { dir, id } = await aliceWithTheRest();
     // carol's archive, moved into alice: a move (another account).
     const carolJson = (await admin(dir, ['export-account', 'carol'])).out;
-    const db = openHubDb(dir);
+    const db = openHubDb(dir, { pages: true });
     db.prepare(`INSERT INTO given_files (id, user_id, kind, name, size, picture, type, widget, pic_key, created_at) VALUES (?, '${idFor('alice')}', 'widget', 'new.png', 3, 1, 'image/png', 'todo', 'new', ?)`).run('e'.repeat(24), Date.parse('2026-12-04T12:00:00.000Z'));
     db.close();
     const check = await admin(dir, ['import-account', 'alice', '--check-only', '--framed'], framed(carolJson, dir));
@@ -649,7 +649,7 @@ describe('accounts of the other kinds', () => {
   it('while the hub\'s board waits to be handed over to the workspace, neither an export nor an import is made, and the sentence says how to end the wait', async () => {
     const { dir } = await aliceOnA();
     const json = (await admin(dir, ['export-account', 'alice'])).out;
-    const db = openHubDb(dir);
+    const db = openHubDb(dir, { pages: true });
     db.prepare(`UPDATE users SET board_handover = ? WHERE id IN ('${idFor('alice')}', '${idFor('bob')}')`).run('ab'.repeat(20));
     db.close();
     expect(JSON.parse((await admin(dir, ['archive-target', 'alice'])).out).handover).toBe(true);
@@ -660,7 +660,7 @@ describe('accounts of the other kinds', () => {
     expect(into.code).toBe(1);
     expect(into.err).toMatch(/the board of "bob" waits to be handed over.*hub admin end-handover bob/);
     // Once it ended (the workspace took it, or the administrator ended it), both are made again.
-    const db2 = openHubDb(dir);
+    const db2 = openHubDb(dir, { pages: true });
     db2.prepare(`UPDATE users SET board_handover = NULL WHERE id IN ('${idFor('alice')}', '${idFor('bob')}')`).run();
     db2.close();
     expect(JSON.parse((await admin(dir, ['archive-target', 'alice'])).out).handover).toBe(false);
@@ -671,7 +671,7 @@ describe('accounts of the other kinds', () => {
   it('an account whose board is on the hub, or whose workspace is on the person\'s own machine, is refused by export and import, with a sentence, and nothing changes', async () => {
     const { dir } = await aliceOnA();
     const json = (await admin(dir, ['export-account', 'alice'])).out;
-    const db = openHubDb(dir);
+    const db = openHubDb(dir, { pages: true });
     db.prepare(`UPDATE users SET workspace_mode = 'byo' WHERE id = '${idFor('bob')}'`).run();
     db.prepare(`UPDATE users SET workspace_mode = 'hub' WHERE id = '${idFor('carol')}'`).run();
     const tokenBefore = db.prepare(`SELECT * FROM workspace_tokens WHERE user_id = '${idFor('bob')}'`).all();
@@ -688,7 +688,7 @@ describe('accounts of the other kinds', () => {
       const target = await admin(dir, ['archive-target', h]);
       expect(JSON.parse(target.out).workspaceMode).toBe(h === 'bob' ? 'byo' : 'hub');
     }
-    const after = openHubDb(dir);
+    const after = openHubDb(dir, { pages: true });
     try {
       expect(after.prepare(`SELECT * FROM workspace_tokens WHERE user_id = '${idFor('bob')}'`).all()).toEqual(tokenBefore);
       for (const h of ['bob', 'carol']) expect(await recordsIn(dir, h, (own) => own.all(ROUTINE))).toEqual([]);
@@ -724,7 +724,7 @@ describe('the hold', () => {
 
   it('is not taken while a job of the provisioner is under way for the workspace', async () => {
     const { dir } = await aliceOnA();
-    const db = openHubDb(dir);
+    const db = openHubDb(dir, { pages: true });
     db.prepare("INSERT INTO workspace_jobs (id, handle, type, state, created_at, updated_at) VALUES ('job_1', 'alice', 'start', 'accepted', ?, ?)").run(new Date().toISOString(), new Date().toISOString());
     db.close();
     const r = await admin(dir, ['hold', 'alice', '--owner', 'owner-of-this-hold-1']);
@@ -736,11 +736,11 @@ describe('the hold', () => {
 describe('a restore is proved, not claimed', () => {
   it('a hub.json written by hand with this server\'s id, without this server\'s MAC, is a move: no stranger\'s list, tokens or page', async () => {
     const dir = await tempDir('archive-forge-');
-    const db = openHubDb(dir);
+    const db = openHubDb(dir, { pages: true });
     for (const h of ['victim', 'mallory']) account(db, h);
     db.close();
     const own = JSON.parse((await admin(dir, ['export-account', 'mallory'])).out) as HubAccountArchive;
-    const victimMade = (openHubDb(dir).prepare(`SELECT created_at FROM users WHERE id = '${idFor('victim')}'`).get() as { created_at: string }).created_at;
+    const victimMade = (openHubDb(dir, { pages: true }).prepare(`SELECT created_at FROM users WHERE id = '${idFor('victim')}'`).get() as { created_at: string }).created_at;
     const forged = JSON.stringify({
       ...own,
       account: { ...own.account, handle: 'victim', createdAt: victimMade },
@@ -761,12 +761,12 @@ describe('a restore is proved, not claimed', () => {
       expect(plan(check).leftOut.join('\n')).toMatch(/list "Helpers" comes without its members \(mallory\)/);
     }
     expect((await admin(dir, ['import-account', 'victim', '--framed', '--opened-encrypted'], framed(forged, null))).code).toBe(0);
-    const after = openHubDb(dir);
+    const after = openHubDb(dir, { pages: true });
     try {
-      expect(new SharingStore(after, Date.now, () => true).admission({ kind: 'user', id: idFor('mallory') }, idFor('victim'), 'inbox')).toBeNull();
+      expect(new SharingStore(after).admission({ kind: 'user', id: idFor('mallory') }, idFor('victim'), 'inbox')).toBeNull();
       expect(after.prepare('SELECT COUNT(*) AS n FROM public_links WHERE hash = ?').get(hashSecret('m'.repeat(43)))).toEqual({ n: 0 });
       expect(after.prepare('SELECT COUNT(*) AS n FROM push_addresses WHERE hash = ?').get(hashSecret('p'.repeat(43)))).toEqual({ n: 0 });
-      expect(new PageStore(after, Date.now, () => true).settings(idFor('victim'))).toMatchObject({ enabled: false, listed: false });
+      expect(new PageStore(after).settings(idFor('victim'))).toMatchObject({ enabled: false, listed: false });
     } finally {
       after.close();
     }
@@ -775,11 +775,11 @@ describe('a restore is proved, not claimed', () => {
   it('a handle given up and registered again by someone else: the old archive, signed by this server, is no restore into the new account', async () => {
     const { dir } = await aliceOnA();
     const json = (await admin(dir, ['export-account', 'alice', '--with-tokens'])).out;
-    let db = openHubDb(dir);
+    let db = openHubDb(dir, { pages: true });
     db.prepare(`DELETE FROM users WHERE id = '${idFor('alice')}'`).run();
     db.close();
     await new Promise((r) => setTimeout(r, 5));
-    db = openHubDb(dir);
+    db = openHubDb(dir, { pages: true });
     account(db, 'alice', 1);
     db.close();
     const check = await admin(dir, ['import-account', 'alice', '--replace', '--check-only', '--framed', '--opened-encrypted'], framed(json, dir));
@@ -790,17 +790,17 @@ describe('a restore is proved, not claimed', () => {
 
   it('a list member whose handle is another account now, made after they were added, is left out of a restore and named; the others come back', async () => {
     const { dir } = await aliceOnA();
-    let db = openHubDb(dir);
-    const sharing = new SharingStore(db, Date.now, () => true);
+    let db = openHubDb(dir, { pages: true });
+    const sharing = new SharingStore(db);
     sharing.addMember(idFor('alice'), sharing.lists(idFor('alice')).owned[0]!.id, idFor('carol'));
     db.close();
     const json = (await admin(dir, ['export-account', 'alice'])).out;
     // Later: bob's account is deleted, and once its handle is free again a stranger registers it.
-    db = openHubDb(dir);
+    db = openHubDb(dir, { pages: true });
     db.prepare(`DELETE FROM users WHERE id = '${idFor('bob')}'`).run();
     db.close();
     await new Promise((r) => setTimeout(r, 5));
-    db = openHubDb(dir);
+    db = openHubDb(dir, { pages: true });
     account(db, 'bob', 1);
     db.close();
     const check = await admin(dir, ['import-account', 'alice', '--replace', '--check-only', '--framed'], framed(json, dir));
@@ -810,10 +810,10 @@ describe('a restore is proved, not claimed', () => {
     expect(plan(check).broughtBack.join('\n')).not.toMatch(/bob/);
     const done = await admin(dir, ['import-account', 'alice', '--replace', '--framed'], framed(json, dir));
     expect(done.code, done.err).toBe(0);
-    db = openHubDb(dir);
+    db = openHubDb(dir, { pages: true });
     try {
       expect((db.prepare('SELECT m.user_id FROM list_members m JOIN lists l ON l.id = m.list_id WHERE l.owner_id = ?').all(idFor('alice')) as { user_id: string }[]).map((r) => r.user_id)).toEqual([idFor('carol')]);
-      const after = new SharingStore(db, Date.now, () => true);
+      const after = new SharingStore(db);
       expect(after.admission({ kind: 'user', id: idFor('carol') }, idFor('alice'), 'tasks')).toMatchObject({ access: 'edit' });
       expect(after.admission({ kind: 'user', id: idFor('bob', 1) }, idFor('alice'), 'tasks')).not.toMatchObject({ access: 'edit' });
     } finally {
@@ -828,7 +828,7 @@ describe('a restore is proved, not claimed', () => {
     expect(done.code, done.err).toBe(0);
     expect(plan(done)).toMatchObject({ restore: true });
     expect(plan(done).leftOut.join('\n')).toMatch(/public link of "tasks" is made anew \(the archive was not encrypted/);
-    const db = openHubDb(dir);
+    const db = openHubDb(dir, { pages: true });
     try {
       expect((db.prepare(`SELECT token FROM public_links WHERE owner_id = '${idFor('alice')}'`).get() as { token: string }).token).not.toBe(publicToken);
       expect(await inChatOf(dir, (chat) => chat.sessions(idFor('alice')))).toEqual([]);
@@ -846,15 +846,15 @@ describe('a restore is proved, not claimed', () => {
   it('a restore names what it brings back that the account took away since, before it is confirmed and in the share log', async () => {
     const { dir } = await aliceOnA();
     const json = (await admin(dir, ['export-account', 'alice', '--with-tokens'])).out;
-    let db = openHubDb(dir);
-    const sharing = new SharingStore(db, Date.now, () => true);
+    let db = openHubDb(dir, { pages: true });
+    const sharing = new SharingStore(db);
     const family = sharing.lists(idFor('alice')).owned[0]!;
     sharing.removeMember(idFor('alice'), family.id, idFor('bob'));
     sharing.stopPerson(idFor('alice'), 'tasks', idFor('carol'));
-    sharing.setAudience(idFor('alice'), 'tasks', [{ id: family.id, access: 'edit' }], false, false);
+    sharing.setAudience(idFor('alice'), 'tasks', [{ id: family.id, access: 'edit' }], null, false);
     db.prepare(`DELETE FROM public_links WHERE owner_id = '${idFor('alice')}'`).run();
     db.prepare(`DELETE FROM push_addresses WHERE owner_id = '${idFor('alice')}'`).run();
-    new PageStore(db, Date.now, () => true).set(idFor('alice'), { enabled: false, about: 'Alice board', indexing: false, background: true, listed: false });
+    new PageStore(db).set(idFor('alice'), { enabled: false, about: 'Alice board', indexing: false, background: true, listed: false });
     db.close();
     const check = await admin(dir, ['import-account', 'alice', '--replace', '--check-only', '--framed', '--opened-encrypted'], framed(json, dir));
     expect(check.code, check.err).toBe(0);
@@ -867,7 +867,7 @@ describe('a restore is proved, not claimed', () => {
     expect(back).toMatch(/the public link of "tasks" that the archive holds works again/);
     expect(back).toMatch(/the push address of "tasks" that the archive holds works again/);
     expect((await admin(dir, ['import-account', 'alice', '--replace', '--framed', '--opened-encrypted'], framed(json, dir))).code).toBe(0);
-    db = openHubDb(dir);
+    db = openHubDb(dir, { pages: true });
     try {
       const log = (db.prepare(`SELECT change FROM share_log WHERE owner_id = '${idFor('alice')}'`).all() as { change: string }[]).map((r) => r.change).filter((c) => c.startsWith('From an archive, brought back:'));
       expect(log.length).toBe(plan(check).broughtBack.length);
@@ -940,14 +940,14 @@ describe('the builder switch is this server\'s', () => {
         db.close();
       }
     };
-    let db = openHubDb(dir);
+    let db = openHubDb(dir, { pages: true });
     new AccountStore(db).setBuilderOff(idFor('alice'), true);
     db.close();
     const json = (await admin(dir, ['export-account', 'alice'])).out;
     expect(json).not.toMatch(/builder_?off|noBuilder|new_builder/i);
     // On B, alice was made with the builder; B's default for new persons changes nothing for her.
     const dirB = await tempDir('archive-b-');
-    db = openHubDb(dirB);
+    db = openHubDb(dirB, { pages: true });
     try {
       for (const h of ['alice', 'bob']) account(db, h);
       new AccountStore(db).setNewAccountsWithoutBuilder(true);
@@ -958,7 +958,7 @@ describe('the builder switch is this server\'s', () => {
     expect(moved.code, moved.err).toBe(0);
     expect(builderOf(dirB)).toBe(true);
     // On A, switched on again since the export: a restore keeps it on.
-    db = openHubDb(dir);
+    db = openHubDb(dir, { pages: true });
     new AccountStore(db).setBuilderOff(idFor('alice'), false);
     db.close();
     const restored = await admin(dir, ['import-account', 'alice', '--replace'], json);

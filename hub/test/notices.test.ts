@@ -286,45 +286,45 @@ describe('the person\'s own', () => {
     const file = path.join(await tempDir('hub-notices-terms-'), 'terms.md');
     fs.writeFileSync(file, '# Terms of use\n\nBe kind.\n');
     const hash = createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-    const w = await createMailWorld({ config: { registration: 'invite', pages: true, admins: ['root'], termsFile: file } });
+    const w = await createMailWorld({ config: { registration: 'invite', pages: true, admins: ['ruth'], termsFile: file } });
     try {
-      await w.person('root');
+      await w.person('ruth');
       await w.person('quentin', 'quentin@example.org');
-      w.session('root');
+      w.session('ruth');
       w.session('quentin');
       const list = async (as: string) => {
         const res = await w.api<NoticesResponse>('GET', '/api/notices', { as });
         expect(res.status, res.text).toBe(200);
         return res.body.notices;
       };
-      const root = await list('root');
-      const waiting = root.filter((n) => n.group === 'waiting');
+      const ruth = await list('ruth');
+      const waiting = ruth.filter((n) => n.group === 'waiting');
       expect(waiting).toHaveLength(2);
       expect(waiting.find((n) => n.kind === 'terms')).toMatchObject({ key: `terms:${hash}`, state: 'new', dismissable: false });
       expect(waiting.find((n) => n.kind === 'address')).toMatchObject({ key: 'address', dismissable: true });
-      expect(root.find((n) => n.kind === 'admin-terms')).toMatchObject({ key: `admin-terms:${hash}`, group: 'admin', count: 2 });
+      expect(ruth.find((n) => n.kind === 'admin-terms')).toMatchObject({ key: `admin-terms:${hash}`, group: 'admin', count: 2 });
       expect((await list('quentin')).map((n) => n.kind)).toEqual(['terms']);
 
       expect((await w.api('POST', '/api/me/terms', { as: 'quentin', body: { terms: hash } })).status).toBe(200);
       expect(await list('quentin')).toEqual([]);
-      expect((await list('root')).find((n) => n.kind === 'admin-terms')).toMatchObject({ count: 1 });
+      expect((await list('ruth')).find((n) => n.kind === 'admin-terms')).toMatchObject({ count: 1 });
       // The text changed since: it waits again, as changed.
       w.hub.context.server!.db.prepare(`UPDATE users SET terms_hash = 'an-older-text' WHERE id = '${idFor('quentin')}'`).run();
       expect(await list('quentin')).toMatchObject([{ key: `terms:${hash}`, state: 'changed' }]);
 
       // Acting for a page account, neither the terms nor the address are listed: they are the person's.
-      expect((await w.api('POST', '/api/page-accounts', { as: 'root', body: { handle: 'rootclub', name: 'Root club' } })).status).toBe(201);
-      expect((await w.api('POST', '/api/session/act-as', { as: 'root', body: { handle: 'rootclub' } })).status).toBe(200);
-      expect((await list('root')).filter((n) => n.kind === 'terms' || n.kind === 'address')).toEqual([]);
-      expect((await w.api('DELETE', '/api/session/act-as', { as: 'root' })).status).toBe(200);
+      expect((await w.api('POST', '/api/page-accounts', { as: 'ruth', body: { handle: 'ruthclub', name: 'Ruth club' } })).status).toBe(201);
+      expect((await w.api('POST', '/api/session/act-as', { as: 'ruth', body: { handle: 'ruthclub' } })).status).toBe(200);
+      expect((await list('ruth')).filter((n) => n.kind === 'terms' || n.kind === 'address')).toEqual([]);
+      expect((await w.api('DELETE', '/api/session/act-as', { as: 'ruth' })).status).toBe(200);
 
       // The address nudge can be dismissed; an address ends it too.
-      expect((await w.api('POST', '/api/notices/dismiss', { as: 'root', body: { key: 'address' } })).status).toBe(200);
-      expect((await list('root')).some((n) => n.kind === 'address')).toBe(false);
-      w.hub.context.server!.db.prepare(`DELETE FROM notice_seen WHERE user_id = '${idFor('root')}'`).run();
-      expect((await list('root')).some((n) => n.kind === 'address')).toBe(true);
-      expect(w.hub.context.server!.accounts.setAddress(idFor('root'), parseAddress('root@example.org')!)).toMatchObject({ ok: true });
-      expect((await list('root')).some((n) => n.kind === 'address')).toBe(false);
+      expect((await w.api('POST', '/api/notices/dismiss', { as: 'ruth', body: { key: 'address' } })).status).toBe(200);
+      expect((await list('ruth')).some((n) => n.kind === 'address')).toBe(false);
+      w.hub.context.server!.db.prepare(`DELETE FROM notice_seen WHERE user_id = '${idFor('ruth')}'`).run();
+      expect((await list('ruth')).some((n) => n.kind === 'address')).toBe(true);
+      expect(w.hub.context.server!.accounts.setAddress(idFor('ruth'), parseAddress('ruth@example.org')!)).toMatchObject({ ok: true });
+      expect((await list('ruth')).some((n) => n.kind === 'address')).toBe(false);
     } finally {
       await w.close();
     }

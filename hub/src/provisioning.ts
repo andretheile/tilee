@@ -32,7 +32,6 @@
 // token as a runner's does.
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
 import { handleOf, idOf } from './account-ids.ts';
 import type { AccountStore, WorkspaceMove } from './accounts.ts';
 import { Machines, type ProvisionerInventory } from './machines.ts';
@@ -41,7 +40,7 @@ import { repeat, type Repeated } from './repeat.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import { say, wire } from './said.ts';
 import type { WorkspaceSetup } from './shared/types.ts';
-import { transaction } from './sqlite-db.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 
 /**
  * After this long the first visit's strip says "This is taking longer than usual … we'll e-mail you
@@ -139,22 +138,12 @@ export interface JobRow {
 
 const ENDED = new Set(['done', 'failed']);
 
-function newJobId(): string {
+export function newJobId(): string {
   return `pj_${randomBytes(16).toString('base64url')}`;
 }
 
-/**
- * Queues the `create` job of an account, inside the caller's transaction: the one that makes
- * the account when an invitation is accepted. Returns the job's id.
- */
-export function insertCreateJob(db: DatabaseSync, handle: string, now: string): string {
-  const id = newJobId();
-  db.prepare("INSERT INTO workspace_jobs (id, handle, type, state, created_at, updated_at) VALUES (?, ?, 'create', 'queued', ?, ?)").run(id, handle, now, now);
-  return id;
-}
-
 /** The account's `create` jobs, oldest first: only those since it was made, as a handle can be had again. */
-function createsOf(db: DatabaseSync, accounts: AccountStore, user: string): JobRow[] {
+function createsOf(db: Database, accounts: AccountStore, user: string): JobRow[] {
   const account = accounts.user(user);
   if (!account) return [];
   return db
@@ -170,7 +159,7 @@ type RetryResult = { ok: true; job: string } | { ok: false; reason: 'unknown_acc
  * one; a last create that failed and whose runner connected since (the workspace was made by hand)
  * counts as ended well.
  */
-export function queueRetry(db: DatabaseSync, accounts: AccountStore, user: string, now: string): RetryResult {
+export function queueRetry(db: Database, accounts: AccountStore, user: string, now: string): RetryResult {
   const account = accounts.user(user);
   if (!account) return { ok: false, reason: 'unknown_account' };
   try {
@@ -180,7 +169,9 @@ export function queueRetry(db: DatabaseSync, accounts: AccountStore, user: strin
       // An account whose requested workspace failed is a board on the
       // hub again, and asks anew itself; only a managed account is made again here.
       if (accounts.user(user)?.workspaceMode !== 'provisioned') return { ok: false, reason: 'not_failed' } as const;
-      return { ok: true, job: insertCreateJob(db, account.handle, now) } as const;
+      const job = newJobId();
+      db.ask({ workspaces: { queueCreate: { handle: account.handle, job } } }, Date.parse(now));
+      return { ok: true, job } as const;
     });
   } catch (error) {
     // Another job of the handle is open (a removal): the unique index says no.
@@ -190,7 +181,7 @@ export function queueRetry(db: DatabaseSync, accounts: AccountStore, user: strin
 }
 
 /** A new token for a provisioner's machine (admin CLI `provisioner-token`); the machine's earlier one stops working. */
-export function makeProvisionerToken(db: DatabaseSync, machine: string, now: string): string {
+export function makeProvisionerToken(db: Database, machine: string, now: string): string {
   if (!MACHINE_PATTERN.test(machine)) throw new Error(`"${machine}" is not a machine's name: 1 to 40 lowercase letters, digits, "_" and "-"`);
   const token = `bp_${randomSecret()}`;
   db.prepare(
@@ -201,7 +192,7 @@ export function makeProvisionerToken(db: DatabaseSync, machine: string, now: str
 }
 
 /** The open jobs, oldest first, and the last 20 that ended, newest first (admin CLI `jobs`). */
-export function listJobs(db: DatabaseSync): { open: JobRow[]; ended: JobRow[] } {
+export function listJobs(db: Database): { open: JobRow[]; ended: JobRow[] } {
   const open = db.prepare("SELECT * FROM workspace_jobs WHERE state NOT IN ('done', 'failed') ORDER BY created_at, rowid").all() as unknown as JobRow[];
   const ended = db
     .prepare("SELECT * FROM workspace_jobs WHERE state IN ('done', 'failed') ORDER BY updated_at DESC, rowid DESC LIMIT ?")
@@ -235,7 +226,7 @@ export function reportedRecently(reportedAt: string | null, now: number): boolea
  * such a machine, `nothing` when it holds no inventory, `connected` while it reported within
  * PROVISIONER_SILENT_MS.
  */
-export function forgetInventory(db: DatabaseSync, machine: string, now: number): { ok: true; reportedAt: string | null; workspaces: number } | { ok: false; reason: 'unknown' | 'nothing' | 'connected'; reportedAt: string | null } {
+export function forgetInventory(db: Database, machine: string, now: number): { ok: true; reportedAt: string | null; workspaces: number } | { ok: false; reason: 'unknown' | 'nothing' | 'connected'; reportedAt: string | null } {
   const row = db.prepare('SELECT inventory, reported_at FROM provisioners WHERE machine = ?').get(machine) as { inventory: string | null; reported_at: string | null } | undefined;
   if (!row) return { ok: false, reason: 'unknown', reportedAt: null };
   if (row.inventory === null) return { ok: false, reason: 'nothing', reportedAt: row.reported_at };
@@ -251,7 +242,7 @@ export function forgetInventory(db: DatabaseSync, machine: string, now: number):
   return { ok: true, reportedAt: row.reported_at, workspaces };
 }
 
-export function listProvisioners(db: DatabaseSync): ProvisionerRow[] {
+export function listProvisioners(db: Database): ProvisionerRow[] {
   return db.prepare('SELECT machine, created_at, inventory, reported_at FROM provisioners ORDER BY machine').all() as unknown as ProvisionerRow[];
 }
 
@@ -291,7 +282,7 @@ interface Connection {
 }
 
 interface ProvisionHubOptions {
-  db: DatabaseSync;
+  db: Database;
   accounts: AccountStore;
   appName: string;
   publicOrigin: string;
@@ -333,7 +324,7 @@ interface ProvisionHubOptions {
 const MANAGED_REQUEST_TTL_MS = 24 * 60 * 60_000;
 
 export class ProvisionHub {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #options: ProvisionHubOptions;
   readonly #now: () => number;
   readonly #times: ProvisionTimes;
@@ -663,7 +654,7 @@ export class ProvisionHub {
       this.#db
         .prepare("UPDATE workspace_jobs SET state = 'failed', attempts = attempts + 1, code = ?, message = ?, image = COALESCE(?, image), held_until = NULL, updated_at = ? WHERE id = ?")
         .run(code, message, image, now, id);
-      if (row.type === 'create' && row.token_hash !== null) this.#options.accounts.revokeWorkspaceTokenIf(this.#userOf(row), row.token_hash);
+      if (row.type === 'create' && row.token_hash !== null) this.#options.accounts.revokeWorkspaceToken(this.#userOf(row), row.token_hash);
       return 'failed';
     });
     if (outcome === null) return;
@@ -958,7 +949,7 @@ export class ProvisionHub {
         this.#db
           .prepare("UPDATE workspace_jobs SET state = 'failed', code = 'expired', message = 'the request for a managed workspace ended before the workspace could be made', held_until = NULL, updated_at = ? WHERE id = ? AND state IN ('queued', 'sent', 'held')")
           .run(this.#iso(), open.id);
-        if (open.token_hash !== null) this.#options.accounts.revokeWorkspaceTokenIf(user, open.token_hash);
+        if (open.token_hash !== null) this.#options.accounts.revokeWorkspaceToken(user, open.token_hash);
         this.#unanswered.delete(open.id);
         this.#seen.delete(open.id);
         this.#options.log(`provision.failed ${open.id} create @${handle} expired, taken back`);
@@ -978,7 +969,7 @@ export class ProvisionHub {
    * after MANAGED_REQUEST_TTL_MS if its create still waits then.
    */
   request(user: string, total: number): ReturnType<AccountStore['requestManagedWorkspace']> {
-    const result = this.#options.accounts.requestManagedWorkspace(user, { total, queue: insertCreateJob, ttlMs: MANAGED_REQUEST_TTL_MS, now: this.#now() });
+    const result = this.#options.accounts.requestManagedWorkspace(user, { places: total, job: newJobId(), ttlMs: MANAGED_REQUEST_TTL_MS }, this.#now());
     if (result.ok) this.queued(user);
     return result;
   }

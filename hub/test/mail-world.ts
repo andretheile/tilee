@@ -9,7 +9,7 @@ import type { HubConfig } from '../src/config.ts';
 import type { HubOptions } from '../src/hub.ts';
 import type { MailSettings } from '../src/mail.ts';
 import { hashPassword } from '../src/secrets.ts';
-import { idFor, tempDir } from './helpers.ts';
+import { createInvite, idFor, tempDir } from './helpers.ts';
 import { RELAY_PASSWORD, RELAY_USER, StandInRelay, type ReceivedMail, type StandInRelayOptions } from './smtp-stand-in.ts';
 import { noNumberIn } from './numbers.ts';
 import { BASE, createWorld, type World } from './world.ts';
@@ -150,7 +150,7 @@ export async function createMailWorld(options: MailWorldOptions = {}): Promise<M
     },
     async person(handle: string, address?: string) {
       const accounts = server().accounts;
-      const made = accounts.acceptInvite(accounts.createInvite(null), { handle, name: `${handle[0]!.toUpperCase()}${handle.slice(1)}`, password: await hashPassword(PASSWORD) });
+      const made = accounts.acceptInvite(createInvite(accounts, null), { handle, name: `${handle[0]!.toUpperCase()}${handle.slice(1)}`, password: await hashPassword(PASSWORD) });
       if (!made.ok) throw new Error(`could not make ${handle}: ${made.reason}`);
       if (address) {
         const stored = accounts.setAddress(idFor(handle), parseAddress(address)!);

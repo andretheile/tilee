@@ -9,10 +9,10 @@
 // kept (a board, the notes, a rule of what must fit) stays the text it is and is read when it is used.
 
 import { randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
 import { ACCOUNT_NUMBER_PATTERN } from '@tilee/rules/addresses';
 import { LOCAL_USER } from './config.ts';
 import { isFarOwner, parseWidgetRef, widgetRef, type AccountUser } from './shared/types.ts';
+import type { Database } from './sqlite-db.ts';
 
 /**
  * The id of nobody: what a handle stands for that no account has, so that whatever is looked up for it
@@ -35,12 +35,12 @@ export function newAccountId(): string {
 }
 
 /** The id of the account with this handle, or NOBODY. */
-export function idOf(db: DatabaseSync, handle: string): string {
+export function idOf(db: Database, handle: string): string {
   return (db.prepare('SELECT id FROM users WHERE handle = ?').get(handle) as { id: string } | undefined)?.id ?? NOBODY;
 }
 
 /** The handle of the account with this id, also while it is being deleted; the id itself once it is gone. */
-export function handleOf(db: DatabaseSync, id: string): string {
+export function handleOf(db: Database, id: string): string {
   const row = db.prepare('SELECT handle FROM users WHERE id = ?1 UNION ALL SELECT handle FROM account_deletions WHERE user_id = ?1').get(id) as { handle: string } | undefined;
   return row?.handle ?? id;
 }
@@ -54,7 +54,7 @@ export interface KnownAccount extends AccountUser {
 export const toldOf = ({ handle, name }: AccountUser): AccountUser => ({ handle, name });
 
 /** A line for the log with the accounts it names, `@` and an id, by their handles. */
-export function withHandles(db: DatabaseSync, line: string): string {
+export function withHandles(db: Database, line: string): string {
   try {
     return line.replace(/@([1-9][0-9]{14})(?![0-9])/g, (_, id: string) => `@${handleOf(db, id)}`);
   } catch {
@@ -64,7 +64,7 @@ export function withHandles(db: DatabaseSync, line: string): string {
 }
 
 /** The address of a tile, `@anna/budget`, from its owner's id. */
-export function refOf(db: DatabaseSync, owner: string, widget: string): string {
+export function refOf(db: Database, owner: string, widget: string): string {
   return widgetRef(handleOf(db, owner), widget);
 }
 
@@ -73,7 +73,7 @@ export function refOf(db: DatabaseSync, owner: string, widget: string): string {
  * for a handle that no account has, and for every one in local mode, which has no accounts (no `db`).
  * Somebody on another server has no id here and stays their full address (isFarOwner).
  */
-export function tileIn(db: DatabaseSync | undefined, ref: string): { owner: string; name: string } | null {
+export function tileIn(db: Database | undefined, ref: string): { owner: string; name: string } | null {
   const tile = parseWidgetRef(ref);
   if (!tile || (db && isFarOwner(tile.owner))) return tile;
   return { owner: db ? idOf(db, tile.owner) : NOBODY, name: tile.name };

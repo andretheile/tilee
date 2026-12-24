@@ -7,20 +7,19 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
 import { runAdmin, runDeleteAccount } from '../src/admin-commands.ts';
-import { RETIRED_KEEP_MS } from '../src/accounts.ts';
 import { DELETION_STEPS, DELETION_TIMES, RETIRED_FILE, type DeletionTimes } from '../src/deletions.ts';
 import type { HubOptions } from '../src/hub.ts';
 import { PROJECT } from '../src/projects.ts';
+import { Database } from '../src/sqlite-db.ts';
 import { readTakedowns } from '../src/takedowns.ts';
 import { holdWorkspace } from '../src/workspace-hold.ts';
 import { whosePage } from '../src/people.ts';
 import { LIBRARY_CONSENT_VERSION, type AdminAccountsResponse, type NewAccountsResponse, type LibraryEntryFull, type PreparedOffer, type ProjectsResponse, type WidgetManifest } from '../src/shared/types.ts';
 import { everyRow } from './data-files.ts';
-import { boardFiles, freePort, idFor, readEvents, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, createInvite, freePort, idFor, readEvents, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { codeIn, createMailWorld, PASSWORD, type Browser, type MailWorld } from './mail-world.ts';
 import { runnerKey } from './runner-key.ts';
 import { StandInProvisioner } from './stand-in-provisioner.ts';
@@ -80,10 +79,10 @@ interface ForeignKey {
   to: string;
 }
 
-const tableNames = (db: DatabaseSync): string[] =>
+const tableNames = (db: Database): string[] =>
   (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[]).map((r) => r.name);
-const columnsOf = (db: DatabaseSync, table: string): Column[] => db.prepare(`SELECT * FROM pragma_table_info(?)`).all(table) as unknown as Column[];
-const foreignKeysOf = (db: DatabaseSync, table: string): ForeignKey[] => db.prepare(`SELECT * FROM pragma_foreign_key_list(?)`).all(table) as unknown as ForeignKey[];
+const columnsOf = (db: Database, table: string): Column[] => db.prepare(`SELECT * FROM pragma_table_info(?)`).all(table) as unknown as Column[];
+const foreignKeysOf = (db: Database, table: string): ForeignKey[] => db.prepare(`SELECT * FROM pragma_foreign_key_list(?)`).all(table) as unknown as ForeignKey[];
 
 function contains(value: unknown, needles: readonly string[]): boolean {
   if (typeof value === 'string') return needles.some((needle) => value.includes(needle));
@@ -95,7 +94,7 @@ function contains(value: unknown, needles: readonly string[]): boolean {
 const both = (handle: string): string[] => [handle, idFor(handle)];
 
 /** Every row of every table, by a look at every column: `table.column` for each value that holds one of `needles`. */
-function scanDatabase(db: DatabaseSync, needles: readonly string[]): string[] {
+function scanDatabase(db: Database, needles: readonly string[]): string[] {
   const found: string[] = [];
   for (const table of tableNames(db)) {
     for (const row of db.prepare(`SELECT * FROM "${table}"`).all() as Record<string, unknown>[]) {
@@ -158,7 +157,7 @@ function scanFolder(dir: string, needles: readonly string[]): string[] {
 }
 
 /** The rows of every table that name the account `who` and not the account `not`, as text, to compare before and after. */
-function rowsNaming(db: DatabaseSync, who: string, not: string): Map<string, string[]> {
+function rowsNaming(db: Database, who: string, not: string): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const table of tableNames(db)) {
     const rows = (db.prepare(`SELECT * FROM "${table}"`).all() as Record<string, unknown>[])
@@ -176,7 +175,7 @@ function rowsNaming(db: DatabaseSync, who: string, not: string): Map<string, str
  * row of that table that is the account's; a CHECK of a list of values its first; the rest a value
  * of its type. Returns the rows it made, as table and rowid. Tables in `skip` are left alone.
  */
-function fillEveryTable(db: DatabaseSync, handle: string, skip: ReadonlySet<string>): { table: string; rowid: number }[] {
+function fillEveryTable(db: Database, handle: string, skip: ReadonlySet<string>): { table: string; rowid: number }[] {
   const made: { table: string; rowid: number }[] = [];
   const tables = tableNames(db);
   const ordered: string[] = [];
@@ -270,7 +269,7 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
   w.session('rosa');
   const as = (who: string) => ({ as: who });
   // The invitation quentin accepted is person()'s; one quentin made while an administrator.
-  const made = server.accounts.createInvite(null);
+  const made = createInvite(server.accounts, null);
   db.prepare('UPDATE invites SET made_by = ? WHERE made_by IS NULL AND used_by IS NULL AND hash = (SELECT hash FROM invites WHERE used_by IS NULL ORDER BY created_at DESC LIMIT 1)').run(idFor('quentin'));
   expect(made).toBeTruthy();
   // A workspace of quentin's own, made from a board on the hub, and rosa's.
@@ -551,13 +550,13 @@ async function someone(w: MailWorld, handle: string, address: string): Promise<v
 
 describe('who deletes, and each refusal', () => {
   it('DELETE /api/me: only the person themselves, from the page, with the password and the handle typed again; nothing is marked by a refusal', async () => {
-    world = await createMailWorld({ config: { registration: 'invite', pages: true, admins: ['root'] }, hub: { deletionTimes: TIMES } });
+    world = await createMailWorld({ config: { registration: 'invite', pages: true, admins: ['ruth'] }, hub: { deletionTimes: TIMES } });
     const w = world;
     const server = w.hub.context.server!;
     await w.person('quentin', 'quentin@example.org');
     await w.person('rosa');
-    await w.person('root');
-    for (const who of ['quentin', 'rosa', 'root']) w.session(who);
+    await w.person('ruth');
+    for (const who of ['quentin', 'rosa', 'ruth']) w.session(who);
     expect((await w.api('POST', '/api/page-accounts', { as: 'quentin', body: { handle: 'quentinclub', name: 'Club' } })).status).toBe(201);
     expect((await w.api('POST', '/api/page-accounts', { as: 'rosa', body: { handle: 'sharedclub', name: 'Shared' } })).status).toBe(201);
     expect((await w.api('PUT', '/api/page-accounts/sharedclub/managers/quentin', { as: 'rosa' })).status).toBe(200);
@@ -574,7 +573,7 @@ describe('who deletes, and each refusal', () => {
       expect(refused.body.error.code).toBe('handle_mismatch');
     }
     // An administrator is not deleted from the page.
-    const admin = await w.api('DELETE', '/api/me', { as: 'root', body: { password: PASSWORD, handle: 'root' } });
+    const admin = await w.api('DELETE', '/api/me', { as: 'ruth', body: { password: PASSWORD, handle: 'ruth' } });
     expect([admin.status, admin.body.error.code]).toEqual([409, 'administrator']);
     // The page accounts whose last manager quentin is, named exactly: not the one he shares with rosa.
     for (const named of [undefined, [], ['sharedclub'], ['quentinclub', 'sharedclub'], ['quentinclub', 'otherclub']]) {
@@ -785,17 +784,17 @@ describe('the three kinds of workspace, and the provisioner', () => {
     for (const stand of stands.splice(0)) await stand.disconnect();
   });
 
-  /** A hub with a provisioner's socket, ADMIN_MAIL and root as its administrator; the stand-in provisioner connected. */
+  /** A hub with a provisioner's socket, ADMIN_MAIL and ruth as its administrator; the stand-in provisioner connected. */
   async function provisioned(times: Partial<DeletionTimes> = {}): Promise<{ w: MailWorld; stand: StandInProvisioner }> {
     const socket = path.join(await tempDir('hub-delete-prov-'), 'hub.sock');
     world = await createMailWorld({
-      config: { registration: 'invite', workspaceMode: 'hybrid', provisionerSocket: socket, port: await freePort(), widgetPort: await freePort(), admins: ['root'], maxWorkspaces: 10 },
-      mail: { adminMail: parseAddress('root@example.org') },
+      config: { registration: 'invite', workspaceMode: 'hybrid', provisionerSocket: socket, port: await freePort(), widgetPort: await freePort(), admins: ['ruth'], maxWorkspaces: 10 },
+      mail: { adminMail: parseAddress('ruth@example.org') },
       hub: { provisionSyncMs: 0, triggerTimeoutMs: 400, tokenCheckMs: 100, deletionTimes: { ...TIMES, ...times } },
     });
     await world.hub.start();
-    await world.person('root');
-    world.session('root');
+    await world.person('ruth');
+    world.session('ruth');
     const out: string[] = [];
     expect(runAdmin(['provisioner-token'], world.hub.config, { out: (line) => out.push(line), err: () => {} })).toBe(0);
     const stand = new StandInProvisioner(socket, out[0]!);
@@ -807,7 +806,7 @@ describe('the three kinds of workspace, and the provisioner', () => {
   /** `handle` signs up with an invitation, in `language`; its workspace is made and its runner reports Claude Code signed in. */
   async function managed(w: MailWorld, stand: StandInProvisioner, handle: string, language: 'en' | 'de' = 'en'): Promise<Browser> {
     const browser = w.browser();
-    const invite = w.hub.context.server!.accounts.createInvite(null);
+    const invite = createInvite(w.hub.context.server!.accounts, null);
     const address = `${handle}@example.org`;
     expect((await browser.api('POST', '/api/codes', { purpose: 'signup', invite, address, language })).status).toBe(202);
     expect((await browser.api('POST', '/api/codes/current/verify', { code: codeIn((await w.mailsTo(address)).at(-1)) })).status).toBe(200);
@@ -878,25 +877,25 @@ describe('the three kinds of workspace, and the provisioner', () => {
     const mail = (await deletedMails(w, 'pia@example.org'))[0]!;
     expect(mail.text).toContain('The files of your workspace are removed from the server within 7 days.');
     const until = new Date(Date.parse(server.db.prepare('SELECT deleted_at FROM workspace_removals').get()!.deleted_at as string) + 7 * 86_400_000).toISOString().slice(0, 10);
-    const told = (await w.mailsTo('root@example.org')).filter((m) => m.subject === 'Example: remove the workspace of the deleted account @pia');
+    const told = (await w.mailsTo('ruth@example.org')).filter((m) => m.subject === 'Example: remove the workspace of the deleted account @pia');
     expect(told).toHaveLength(1);
     expect(told[0]!.text).toContain('On the server: scripts/remove-workspace pia --delete-volumes --no-dump');
     expect(told[0]!.text).toContain(`by ${until}`);
     expect(w.log.some((line) => line.startsWith('account.workspace-waits @pia invalid_job: remove it by hand by '))).toBe(true);
     // The administrators' Accounts: the entry, the one place the handle stays readable; New accounts: the invitation, its account deleted.
-    const list = (await w.api<AdminAccountsResponse>('GET', '/api/admin/accounts', { as: 'root' })).body;
+    const list = (await w.api<AdminAccountsResponse>('GET', '/api/admin/accounts', { as: 'ruth' })).body;
     expect(list.removals).toEqual([{ handle: 'pia', deletedAt: expect.any(String), since: expect.any(String), until: expect.stringMatching(new RegExp(`^${until}`)), reason: 'invalid_job', command: 'scripts/remove-workspace pia --delete-volumes --no-dump' }]);
-    const invitations = (await w.api<NewAccountsResponse>('GET', '/api/admin/new-accounts', { as: 'root' })).body.invitations;
+    const invitations = (await w.api<NewAccountsResponse>('GET', '/api/admin/new-accounts', { as: 'ruth' })).body.invitations;
     expect(invitations.filter((i) => i.state === 'used' && i.account === null)).toHaveLength(1);
     expect(scanDatabase(server.db, both('pia'))).toEqual(['workspace_removals.handle']);
     // Only an administrator says it is removed.
     expect((await w.api('DELETE', '/api/admin/workspace-removals/pia', { as: 'nobody' })).status).toBe(401);
-    expect((await w.api('DELETE', '/api/admin/workspace-removals/pia', { token: 'root' })).status).toBe(403);
-    const removed = await w.api<AdminAccountsResponse>('DELETE', '/api/admin/workspace-removals/pia', { as: 'root' });
+    expect((await w.api('DELETE', '/api/admin/workspace-removals/pia', { token: 'ruth' })).status).toBe(403);
+    const removed = await w.api<AdminAccountsResponse>('DELETE', '/api/admin/workspace-removals/pia', { as: 'ruth' });
     expect(removed.status).toBe(200);
     expect(removed.body.removals).toEqual([]);
-    expect(w.log).toContain('account.workspace-removed @pia by @root');
-    expect((await w.api('DELETE', '/api/admin/workspace-removals/pia', { as: 'root' })).status).toBe(404);
+    expect(w.log).toContain('account.workspace-removed @pia by @ruth');
+    expect((await w.api('DELETE', '/api/admin/workspace-removals/pia', { as: 'ruth' })).status).toBe(404);
     expect(scanDatabase(server.db, both('pia'))).toEqual([]);
     // The handle stays retired.
     expect(server.accounts.handleProblem('pia')).toBe('taken');
@@ -929,7 +928,7 @@ describe('the three kinds of workspace, and the provisioner', () => {
   });
 
   it('no provisioner at all (PROVISIONER_SOCKET not set): a workspace made by hand waits for the administrator; without ADMIN_MAIL the log says so', async () => {
-    world = await createMailWorld({ config: { registration: 'invite', admins: ['root'] }, hub: { deletionTimes: TIMES } });
+    world = await createMailWorld({ config: { registration: 'invite', admins: ['ruth'] }, hub: { deletionTimes: TIMES } });
     const w = world;
     const server = w.hub.context.server!;
     await w.person('pia', 'pia@example.org');
@@ -981,13 +980,13 @@ describe('a retired handle', () => {
     const taken = await browser.api('POST', '/api/signup', { handle: 'quentin', name: 'Q', password: PASSWORD, language: 'en' });
     expect(taken.status).toBe(409);
     expect((await browser.api('POST', '/api/signup', { handle: 'quentin2', name: 'Q', password: PASSWORD, language: 'en' })).status).toBe(201);
-    expect(server.accounts.acceptInvite(server.accounts.createInvite(null), { handle: 'quentin', name: 'Q', password: 'x' })).toMatchObject({ ok: false });
+    expect(server.accounts.acceptInvite(createInvite(server.accounts, null), { handle: 'quentin', name: 'Q', password: 'x' })).toMatchObject({ ok: false });
     expect((await w.api('POST', '/api/page-accounts', { as: 'rosa', body: { handle: 'quentin', name: 'Q' } })).status).toBe(409);
     expect(runAdmin(['page-account', 'quentin', '--manager', 'rosa'], w.hub.config, { out: () => {}, err: () => {} })).not.toBe(0);
     // The hash, not the handle, is what stays; after 12 months it goes and the handle is free.
     expect(server.db.prepare('SELECT hash FROM retired_handles').all()).toEqual([{ hash: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
     expect(fs.readFileSync(path.join(w.dataDir, RETIRED_FILE), 'utf8')).toMatch(/^[0-9a-f]{64} \d{4}-\d\d-\d\dT[0-9:.]+Z\n$/);
-    const year = new Date(Date.now() - RETIRED_KEEP_MS - 60_000).toISOString();
+    const year = new Date(Date.now() - 365 * 24 * 60 * 60 * 1000 - 60_000).toISOString();
     server.db.prepare('UPDATE retired_handles SET retired_at = ?').run(year);
     fs.writeFileSync(path.join(w.dataDir, RETIRED_FILE), '');
     server.accounts.prune();
@@ -1036,15 +1035,15 @@ describe('several processes: the admin CLI is the other one', () => {
   }
 
   it('delete-account refuses an unknown handle, an administrator, a last manager without --with-page-accounts and a handle typed wrong; nothing is marked', async () => {
-    world = await createMailWorld({ config: { registration: 'invite', pages: true, admins: ['root'] }, hub: { deletionTimes: TIMES } });
+    world = await createMailWorld({ config: { registration: 'invite', pages: true, admins: ['ruth'] }, hub: { deletionTimes: TIMES } });
     const w = world;
     const server = w.hub.context.server!;
     await w.person('quentin', 'quentin@example.org');
-    await w.person('root');
+    await w.person('ruth');
     w.session('quentin');
     expect((await w.api('POST', '/api/page-accounts', { as: 'quentin', body: { handle: 'quentinclub', name: 'Club' } })).status).toBe(201);
     expect(await cli(w, 'nobody', 'nobody')).toMatchObject({ code: 1, err: ['Failed: there is no account "nobody"'] });
-    expect((await cli(w, 'root', 'root')).err.join('\n')).toContain('Refused: "root" is named in ADMINS');
+    expect((await cli(w, 'ruth', 'ruth')).err.join('\n')).toContain('Refused: "ruth" is named in ADMINS');
     const last = await cli(w, 'quentin', 'quentin');
     expect(last.code).toBe(1);
     expect(last.err.join('\n')).toContain('the last manager of the page accounts quentinclub');
@@ -1173,18 +1172,18 @@ describe('the terms of use and an account that is deleted', () => {
 
   it('an account that accepted the terms is deleted: nothing of the acceptance is left, neither by the handle nor by the hash of the text', async () => {
     const { file, hash } = await termsFile();
-    world = await createMailWorld({ config: { registration: 'invite', pages: true, workspaceMode: 'byo', admins: ['root'], termsFile: file }, hub: { deletionTimes: TIMES } });
+    world = await createMailWorld({ config: { registration: 'invite', pages: true, workspaceMode: 'byo', admins: ['ruth'], termsFile: file }, hub: { deletionTimes: TIMES } });
     const w = world;
     const server = w.hub.context.server!;
     await someone(w, 'quentin', 'quentin@example.org');
-    await w.person('root');
-    w.session('root');
+    await w.person('ruth');
+    w.session('ruth');
     expect((await w.api('POST', '/api/me/terms', { as: 'quentin', body: { terms: hash } })).status).toBe(200);
     expect(server.accounts.termsAccepted(idFor('quentin'))).toEqual({ hash, at: expect.any(String) });
-    // quentin alone accepted: the hash is in his row and nowhere else; the administrators' list names root alone.
+    // quentin alone accepted: the hash is in his row and nowhere else; the administrators' list names ruth alone.
     expect(scanDatabase(server.db, [hash])).toEqual(['users.terms_hash']);
-    const list = async () => (await w.api('GET', '/api/admin/accounts', { as: 'root' })).body.terms;
-    expect(await list()).toEqual({ count: 1, people: [{ handle: 'root', name: 'Root' }] });
+    const list = async () => (await w.api('GET', '/api/admin/accounts', { as: 'ruth' })).body.terms;
+    expect(await list()).toEqual({ count: 1, people: [{ handle: 'ruth', name: 'Ruth' }] });
 
     const deleted = await w.api('DELETE', '/api/me', { as: 'quentin', body: { password: PASSWORD, handle: 'quentin', pageAccounts: ['quentinclub'] } });
     expect(deleted.status, deleted.text).toBe(202);
@@ -1196,41 +1195,41 @@ describe('the terms of use and an account that is deleted', () => {
     expect(scanFolder(w.dataDir, both('quentin'))).toEqual([]);
     expect(scanFolder(w.dataDir, [hash])).toEqual([]);
     expect(server.accounts.termsAccepted(idFor('quentin'))).toBeNull();
-    expect(await list()).toEqual({ count: 1, people: [{ handle: 'root', name: 'Root' }] });
+    expect(await list()).toEqual({ count: 1, people: [{ handle: 'ruth', name: 'Ruth' }] });
   });
 
   it('an account being deleted is for the terms what a suspended one is, from its mark on: no notice, and not on the administrators\' list', async () => {
     const { file, hash } = await termsFile();
     // Every deletion stops right after its mark: what follows is the mark's alone.
     world = await createMailWorld({
-      config: { registration: 'invite', pages: true, workspaceMode: 'byo', admins: ['root'], termsFile: file },
+      config: { registration: 'invite', pages: true, workspaceMode: 'byo', admins: ['ruth'], termsFile: file },
       hub: { deletionTimes: TIMES, deletionAfterStep: (_user, step) => (step === 'marked' ? 'stop' : undefined) },
     });
     const w = world;
     const server = w.hub.context.server!;
-    for (const handle of ['root', 'cleo', 'dora']) {
+    for (const handle of ['ruth', 'cleo', 'dora']) {
       await w.person(handle);
       w.session(handle);
     }
-    const list = async () => (await w.api('GET', '/api/admin/accounts', { as: 'root' })).body.terms;
-    const [root, cleo, dora] = [
-      { handle: 'root', name: 'Root' },
+    const list = async () => (await w.api('GET', '/api/admin/accounts', { as: 'ruth' })).body.terms;
+    const [ruth, cleo, dora] = [
+      { handle: 'ruth', name: 'Ruth' },
       { handle: 'cleo', name: 'Cleo' },
       { handle: 'dora', name: 'Dora' },
     ];
-    expect(await list()).toEqual({ count: 3, people: [cleo, dora, root] });
+    expect(await list()).toEqual({ count: 3, people: [cleo, dora, ruth] });
     expect((await w.api('GET', '/api/me', { as: 'cleo' })).body.terms).toBe('new');
 
     expect((await w.api('DELETE', '/api/me', { as: 'cleo', body: { password: PASSWORD, handle: 'cleo' } })).status).toBe(202);
     await server.deletions.settled();
     expect(server.accounts.deletion(idFor('cleo'))).toBeTruthy();
     expect(server.accounts.user(idFor('cleo'))).toBeTruthy();
-    expect(await list()).toEqual({ count: 2, people: [dora, root] });
-    expect(server.accounts.personsWithoutTerms(hash, 50)).toEqual({ count: 2, people: [dora, root] });
+    expect(await list()).toEqual({ count: 2, people: [dora, ruth] });
+    expect(server.accounts.personsWithoutTerms(hash, 50)).toEqual({ count: 2, people: [dora, ruth] });
     expect((await w.api('GET', '/api/me', { as: 'cleo' })).status).toBe(401);
     expect((await w.api('POST', '/api/me/terms', { as: 'cleo', body: { terms: hash } })).status).toBe(401);
     // A suspended person is left out the same way.
     server.accounts.setSuspended(idFor('dora'), true);
-    expect(await list()).toEqual({ count: 1, people: [root] });
+    expect(await list()).toEqual({ count: 1, people: [ruth] });
   });
 });

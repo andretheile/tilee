@@ -6,7 +6,7 @@ import type { Context } from 'hono';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Hub } from '../src/hub.ts';
 import { createHub } from './test-hub.ts';
-import { copyFixture, freePort, idFor, openEvents, removeTempDirs, serverConfig, tempDir, testConfig, waitFor, writeJson } from './helpers.ts';
+import { copyFixture, createInvite, freePort, idFor, openEvents, removeTempDirs, serverConfig, tempDir, testConfig, waitFor, writeJson } from './helpers.ts';
 
 /** A request whose stream nobody reads and nobody has to carry. */
 const NOBODY = {
@@ -154,7 +154,7 @@ describe('running hub', () => {
     const server = createHub(config, { routineTickMs: 0 });
     await server.start();
     const { accounts } = server.context.server!;
-    expect(accounts.acceptInvite(accounts.createInvite(null), { handle: 'alice', name: 'Alice', password: 'not used' }).ok).toBe(true);
+    expect(accounts.acceptInvite(createInvite(accounts, null), { handle: 'alice', name: 'Alice', password: 'not used' }).ok).toBe(true);
     const runner = await openEvents(`${config.publicOrigin}/api/workspace/triggers`, { authorization: `Bearer ${accounts.createWorkspaceToken(idFor('alice'))}` });
     const res = await fetch(`${config.publicOrigin}/api/events`, { headers: { cookie: `board_session=${accounts.createSession(idFor('alice'))}` } });
     // A connection cut in the middle of the answer makes this throw; a proxy may not tell the browser of one.

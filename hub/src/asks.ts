@@ -38,7 +38,6 @@
 // anything, so that of two people who press at once one is first and the other hears that it is settled.
 
 import { randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
 import { askText, changedItemName, changedValues } from '@tilee/rules/ask';
 import { itemChangeOf, itemPlace, itemState, type ItemChange, type ItemWords, type PlainValues } from '@tilee/rules/item-change';
 import { handleOf, refOf, tileIn } from './account-ids.ts';
@@ -52,6 +51,7 @@ import { noticesChanged } from './notice-events.ts';
 import { tilePeople, yesPeople } from './people.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import { sharedWidgetNow } from './shares.ts';
+import { type Database, transaction } from './sqlite-db.ts';
 import type { StoredData } from './store.ts';
 import {
   ASK_ANSWER_MAX,
@@ -82,7 +82,6 @@ import {
   type PreparedAsk,
   type TilePerson,
 } from './shared/types.ts';
-import { transaction } from './sqlite-db.ts';
 import { localDate } from '@tilee/rules/wall-clock';
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -179,7 +178,7 @@ export interface PressAnswer {
 }
 
 export interface AskHubOptions {
-  db: DatabaseSync;
+  db: Database;
   context: HubContext;
   now?: () => number;
   /** 0 starts no timer; tests call tick() themselves. */
@@ -194,7 +193,7 @@ function parsed<T>(json: string | null): T | null {
 }
 
 export class AskHub {
-  readonly #db: DatabaseSync;
+  readonly #db: Database;
   readonly #options: AskHubOptions;
   readonly #now: () => number;
   readonly #rounds: Repeated;
