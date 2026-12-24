@@ -8,6 +8,10 @@
 //! The page counts and trims text as JavaScript does, so what is said here of white space and of UTF-16
 //! units is JavaScript's: a text that the page takes is taken here too.
 
+use std::borrow::Cow;
+
+use icu_normalizer::ComposingNormalizerBorrowed;
+
 /// A text's length as a person counts it: in code points.
 pub fn code_points(text: &str) -> usize {
     text.chars().count()
@@ -41,6 +45,12 @@ pub fn is_space(c: char) -> bool {
 /// A text without the white space around it, as JavaScript's `trim` leaves it.
 pub fn trim(text: &str) -> &str {
     text.trim_matches(is_space)
+}
+
+/// A text in Unicode's form NFC, in which a letter and its accents are one character if there is one: the same text
+/// typed on two devices is the same here.
+pub fn composed(text: &str) -> Cow<'_, str> {
+    ComposingNormalizerBorrowed::new_nfc().normalize(text)
 }
 
 /// A text as one line: each run of ASCII's control characters one space, trimmed, cut to `max` code points.

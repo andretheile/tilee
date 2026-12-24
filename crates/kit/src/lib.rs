@@ -45,13 +45,13 @@
 mod access;
 mod caller;
 pub mod clients;
+mod cookies;
 pub mod limits;
 pub mod live;
 mod news;
 mod refusal;
 pub mod secrets;
 mod sent;
-mod session;
 pub mod settings;
 mod tuning;
 mod work;
@@ -73,9 +73,9 @@ use settings::{Env, Settings, Wrong};
 
 pub use access::{Inside, Routes, Token, Who};
 pub use caller::{By, Caller, Run, RunKind};
+pub use cookies::{Cookie, SessionCookie};
 pub use refusal::{Answer, Broke, Refusal};
 pub use sent::{Parts, Sent};
-pub use session::SessionCookie;
 pub use tilee_log::Log;
 pub use tilee_storage::{Account, Clock, DueRecord, Everyone, Own, Record, Time};
 pub use tuning::Tuning;
@@ -122,7 +122,7 @@ impl Kit {
             directory: directory.map_err(|error| cannot(&error))?,
             store: Store::new(data, &Options::with(env.megabytes("DATA_LIMIT_MB", 200)?), clock.clone()),
             events: events.transpose().map_err(|error| cannot(&error))?,
-            session: SessionCookie::new(settings.origin.is_https()),
+            session: SessionCookie::new(&settings),
             live: Live::new(),
             news: News::default(),
             work: Work::new(tuning.clone(), log.clone()),
