@@ -147,7 +147,8 @@ impl Routes {
     /// signed in.
     pub fn serve(self, kit: &Arc<Kit>) -> Router {
         let nothing = |path: &'static str, who| Self::new().at(path, who, any(nothing));
-        self.and(nothing("/api/{*rest}", Who::PERSON)).and(nothing("/api/workspace/{*rest}", Who::WORKSPACE)).serve_elsewhere(kit)
+        let pages = ["/api", "/api/", "/api/{*rest}"].into_iter().fold(self, |routes, path| routes.and(nothing(path, Who::PERSON)));
+        pages.and(nothing("/api/workspace/{*rest}", Who::WORKSPACE)).serve_elsewhere(kit)
     }
 
     /// The same at another address of the hub, which has no API.
@@ -255,7 +256,7 @@ impl Gate {
         }
         if who.has(Who::LIMITED) {
             let client = request.extensions.get().copied().unwrap_or(Client::Unknown);
-            kit.strangers.take(client, kit.clock.now()).map_err(|wait| Refusal::too_many(wait, "too many requests; try again in a minute"))?;
+            kit.count_stranger(client)?;
         }
         if who.has(Who::SERVICE) {
             return Ok(Admitted { by: None, cookie: None });

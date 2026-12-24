@@ -1,6 +1,7 @@
 //! Which agents there are in the workspace, which of them answers, and for how long each may.
 
 mod access;
+mod operator;
 mod report;
 mod routes;
 mod signing;
@@ -21,6 +22,7 @@ use crate::conversation::Conversation;
 use crate::message::Notice;
 
 use access::Access;
+pub use operator::commands;
 pub(crate) use report::Report;
 
 pub(crate) use routes::of as routes;

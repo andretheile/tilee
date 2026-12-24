@@ -114,6 +114,37 @@ fn runs_that_wait_or_go_are_told_with_their_message_and_never_dropped() {
 }
 
 #[test]
+fn a_store_that_starts_finds_the_runs_in_every_file_and_then_remembers_who_has_some() {
+    let hub = Hub::new();
+    let asks = |hub: &Hub, account: &str, n: i64, id: &str| {
+        let message = message(n, "assistant", "user", json!({}));
+        hub.ask(account, json!({ "chat": post(&message, None, &run(id, "assistant", json!({})), "s1") }));
+    };
+    let running = |hub: &Hub| -> Vec<_> { wait(|done| hub.store.underway(NOW, done)).unwrap().into_iter().map(|found| (found.account, found.runs.len())).collect() };
+    asks(&hub, "berta", 1, "b");
+    asks(&hub, "anna", 2, "a");
+    hub.keep(ended("a", "assistant", 1, json!({})), &[]);
+    hub.close();
+
+    let hub = Hub::of(hub.folder, json!({}));
+    std::fs::create_dir_all(hub.file("carla").parent().unwrap()).unwrap();
+    std::fs::write(hub.file("carla"), "no database, and it holds up no other").unwrap();
+    assert_eq!(running(&hub), [("berta".to_owned(), 1)]);
+    asks(&hub, "anna", 3, "again");
+    assert_eq!(running(&hub), [("anna".to_owned(), 1), ("berta".to_owned(), 1)]);
+    hub.keep(ended("again", "assistant", 2, json!({})), &[]);
+    hub.ask("berta", json!("forget"));
+    assert_eq!(running(&hub), []);
+
+    // Files that nothing happened to are not read again. What another process brings is known once the account is asked.
+    let other = Hub::of(hub.folder.clone(), json!({}));
+    asks(&other, "dora", 4, "d");
+    assert_eq!(running(&hub), []);
+    hub.ask("dora", json!({ "chat": "sessions" }));
+    assert_eq!(running(&hub), [("dora".to_owned(), 1)]);
+}
+
+#[test]
 fn a_conversation_that_ends_leaves_nothing_but_the_names_of_its_files() {
     let hub = Hub::new();
     let files = |ids: &[&str]| json!({ "attachments": ids.iter().map(|id| json!({ "id": id, "name": "photo.png" })).collect::<Vec<_>>() });

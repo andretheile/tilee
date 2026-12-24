@@ -3,8 +3,8 @@
 // shows its example and no data at all, in light and dark, as its cover at its own size, at the
 // smallest tile and on a phone, as one line with nothing to press in a frame at most 100 px high, and opened, without text cut off and without scrolling sideways, and without writing
 // anything; every control can be reached and seen with the keyboard; the German and the English
-// page have the same shape; the page's words all come from strings.json; and the check of the
-// cover (a field outside t-detail, a default size over 4x4) has nothing to say about it.
+// page have the same shape; and the page's words all come from strings.json. That the check of the cover has nothing
+// to say about any of them, crates/gallery tests.
 //
 //   node --test gallery/test/          (or: pnpm gallery:test)
 
@@ -13,7 +13,6 @@ import { after, describe, it } from 'node:test';
 import { LANGUAGES, listStarters, loadStarter, renderStarter, starterExample } from '../render.mjs';
 import { fileProblems, keyboardProblems, layoutProblemsInPage, oneLineProblemsInPage, structureInPage, unlocalizedText } from './checks.mjs';
 import { BASE_SIZE, closeBrowser, NOW, openBoard, sizesFor, TODAY, tokens, until } from './harness.mjs';
-import { starterNotes } from '../shared.mjs';
 
 const LOCALES = { en: 'en-GB', de: 'de-DE' };
 const DATA_CASES = (example) => [
@@ -31,10 +30,6 @@ function emptied(name, example) {
   const { example: _shown, ...rest } = example;   // calendar's mark of the gallery's example
   return Object.fromEntries(Object.entries(rest).map(([key, value]) => [key, Array.isArray(value) ? [] : value]));
 }
-
-it('the check of the cover has no note for any starter', () => {
-  assert.deepEqual(starterNotes(), []);
-});
 
 const hex = (color) => {
   const n = parseInt(color.slice(1), 16);

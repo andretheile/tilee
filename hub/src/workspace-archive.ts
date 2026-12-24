@@ -313,7 +313,8 @@ const hubArchiveSchema = z.strictObject({
     instanceShares: z.array(z.strictObject({ widget: widgetName, access: accessLevel })).max(10_000),
     pageShares: z.array(z.strictObject({ widget: widgetName })).max(10_000),
     publicLinks: z.array(z.strictObject({ widget: widgetName, token: tokenOrNone, createdAt: iso })).max(10_000),
-    shareLog: z.array(z.strictObject({ at: iso, widget: widgetName, change: z.string().max(2000), said: jsonText(8192).nullable() })).max(SHARE_LOG_MAX),
+    // An entry of an earlier import may be of no tile: of a list, or of the page.
+    shareLog: z.array(z.strictObject({ at: iso, widget: z.union([z.literal(''), widgetName]), change: z.string().max(2000), said: jsonText(8192).nullable() })).max(SHARE_LOG_MAX),
   }),
   page: z
     .strictObject({
