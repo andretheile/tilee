@@ -9,11 +9,11 @@
 use rusqlite::{OptionalExtension, params};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use tilee_clock::Time;
 
 use crate::error::{Error, Result};
 use crate::json::Json;
 use crate::question::{Account, Answer, Own, said};
-use crate::time::Time;
 
 /// A kind of record. The part whose record it is has its rules.
 pub trait Record: Serialize + DeserializeOwned {

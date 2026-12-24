@@ -68,7 +68,7 @@ flowchart TB
     Areas["<b>Areas</b><br/>entry, boards, workspaces, chat, day, sharing, gallery, channels"]
     Common["<b>What every area uses</b><br/>kit, web, net, storage"]
     Parts["<b>Parts that know one thing</b><br/>views, sites, history, search,<br/>servers, events, zip, pictures"]
-    Ground["<b>Ground</b><br/>rules, disk, sqlite, log"]
+    Ground["<b>Ground</b><br/>rules, clock, disk, sqlite, log"]
     Hub --> Areas
     Areas --> Common --> Ground
     Areas --> Parts --> Ground
@@ -165,6 +165,7 @@ Mail, web push and Telegram come into the same crate.
 | Crate | What it is for | |
 |---|---|---|
 | **rules** | What Tilee decides by rule alone: no file, no clock, no network. The hub, the runner and the provisioner ask the same crate. Types that hold only what is valid, so that nobody has to remember a check | **Begun:** names and addresses, texts and mails, times, jobs, changes to a tile's data, what a run may ask for |
+| **clock** | A moment, as every program counts and writes it, and a clock that a test can set | There |
 | **disk** | Files that are never reached through a link, and folders replaced as a whole | There |
 | **sqlite** | Opens a part's own database and takes it, step by step, to the form the part knows | There |
 | **log** | One line for each event. What anybody on the internet can cause is written once a minute with a count | There |
@@ -200,7 +201,7 @@ flowchart LR
 
 **Runner. Not built yet.** `crates/runner` holds the stream on which the hub asks for something and answers it; watches the board and uploads it; runs agents, scripts on their schedules and jobs. A run of any agent looks the same to the rest of it, and what is peculiar to one agent is known in that agent's adapter alone. It has the workspace's token and passes it to nobody.
 
-**Workspace. Not built yet.** `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; and the helpers that act as one user each. Its library is the way to a service, which the runner uses. No `unsafe` in it, and no program that is root once the container has started.
+**Workspace. Begun:** the helpers are there, for the image to use once the runner does; the start program and the services are not built yet. `crates/workspace` is one small program with many names: the start program, which gives up every right before anything else runs; one service for each Unix user, the only way from one user to another; and the helpers that act as one user each. Its library is the way to a service, which the runner uses. No `unsafe` in it, and no program that is root once the container has started.
 
 **Provisioner. Not built yet.** `crates/provisioner` takes jobs from the hub and makes them so with Docker, whatever state it finds. From the hub it takes a job's kind, a handle and a token and nothing else: the image, limits, mounts and commands are its own settings, so that a hub in the wrong hands cannot start what it likes.
 
@@ -251,13 +252,14 @@ As of 24 December 2026, on the branch where the server is moved.
 
 | Part | State | Until then |
 |---|---|---|
-| storage, views, sites, history, search, servers, events, zip, pictures, disk, sqlite, log, link | **There**, and in use by the old hub | |
+| storage, views, sites, history, search, servers, events, zip, pictures, clock, disk, sqlite, log, link | **There**, and in use by the old hub | |
 | kit | **There**, for the areas to come | `hub/src/` |
 | rules | **Begun** | `rules/`, `hub/src/` |
 | net, web, hub, trial | **Not built yet** | `hub/src/`, `crates/front` |
 | entry, boards, workspaces, chat, day, sharing, gallery, channels | **Not built yet** | `hub/src/` |
 | provisioner | **Not built yet** | `provisioner/` |
-| runner, workspace | **Not built yet** | `runner/src/`, `runner/exec/` |
+| workspace | **Begun** | `runner/exec/` |
+| runner | **Not built yet** | `runner/src/` |
 | Page, tile SDK, embedding service | **There**, and stay as they are | |
 
 The new hub grows beside the old one and takes its place in one step ([decision 3](09-decisions.md#3-a-new-hub-beside-the-old-one-and-one-change-over)). With the old hub go `hub/`, `crates/front`, which answers on its ports, and `crates/node`, through which it loads what is written in Rust. Until then the old hub never opens a database by Node's own SQLite: two copies of SQLite in one process undo each other's file locks.

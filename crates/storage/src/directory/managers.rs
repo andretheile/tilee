@@ -3,13 +3,14 @@
 
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
+use tilee_clock::Time;
 
 use super::Everyone;
 use super::accounts::PROFILE;
 use super::people::Profile;
 use super::refusal::{Outcome, Refusal};
 use crate::error::Result;
-use crate::time::{Text, Time};
+use crate::time::Text;
 
 const DAY: i64 = 24 * 60 * 60_000;
 

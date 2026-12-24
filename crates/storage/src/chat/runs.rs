@@ -1,11 +1,11 @@
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use tilee_clock::Time;
 
 use super::Session;
 use crate::error::Result;
 use crate::json::Json;
 use crate::question::Account;
-use crate::time::Time;
 
 /// What is looked for in a run.
 #[derive(Debug, Deserialize)]
