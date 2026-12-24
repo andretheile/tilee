@@ -202,6 +202,11 @@ impl Sleep {
         PageOpen { sleep: self.clone(), account: Arc::clone(account) }
     }
 
+    /// Whether it is not awake, and there is a machine that can start it.
+    pub fn is_asleep(&self, account: &str) -> bool {
+        self.0.known.states().get(account).is_some_and(|is| is.state != SleepState::Awake) && self.0.known.machines().contains_key(account)
+    }
+
     pub fn is_waking(&self, account: &str) -> bool {
         self.0.known.states().get(account).is_some_and(|is| matches!(is.state, SleepState::Waking | SleepState::FallingAsleep))
     }

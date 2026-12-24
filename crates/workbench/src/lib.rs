@@ -36,7 +36,7 @@ use tilee_kit::limits::Wait;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::secrets::random_id;
 use tilee_kit::settings::{Env, Wrong};
-use tilee_kit::{Answer, Everyone, Kit, Own, Refusal, Routes, Time, moment};
+use tilee_kit::{Account, Answer, Everyone, Kit, Own, Refusal, Routes, Time, moment};
 use tilee_rules::names::TileName;
 use tilee_storage::{Record, WorkspaceMode};
 use tilee_workspaces::{Arrived, Need, Trigger, When, Workspaces};
@@ -46,6 +46,7 @@ pub use notes::Wish;
 pub use refresh::RefreshFailed;
 pub use sealed::{Limit, PublicKey, Sealed};
 pub use stands::{Refreshed, Stand};
+pub use usage::Usage;
 
 use connectors::Connectors;
 use connects::Connects;
@@ -150,6 +151,12 @@ impl Workbench {
     #[must_use]
     pub fn is_arriving(&self, account: &str, tile: &str) -> bool {
         self.publishing.is_arriving(account, tile)
+    }
+
+    /// How much room the files and the database of the account's workspace take. `None` when it never said, as it has no
+    /// file space then.
+    pub fn usage(own: &Account<'_>) -> Answer<Option<Usage>> {
+        Ok(own.get::<Usage>("")?)
     }
 
     /// Its routes, and the connectors' tokens.

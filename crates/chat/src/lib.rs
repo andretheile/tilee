@@ -1,8 +1,8 @@
 //! What people and routines have their agents do, and what comes of it: conversations, what was said in them, and runs.
 //!
 //! An account has one run of the assistant and one of the builder at a time; what is asked for meanwhile waits for its
-//! turn. All of it is among what the account keeps, so every function here is called within a look at the account or a
-//! change of it, and is a part of that:
+//! turn. All of it is among what the account keeps, so what is done here is a part of a look at the account or of a change
+//! of it. What is `async` begins one of its own.
 //!
 //! ```
 //! # use std::sync::Arc;
@@ -27,15 +27,19 @@
 //! Whoever wants to know how a run ended hears [`Ended`].
 
 mod agents;
+mod archived;
 mod asked;
 mod coming;
 mod commands;
 mod conversation;
 mod ending;
+mod files;
 mod going;
+mod happened;
 mod heard;
 mod message;
 mod needs;
+mod playbooks;
 mod routes;
 mod run;
 mod settings;
@@ -43,35 +47,43 @@ mod tile_chats;
 mod told;
 mod turns;
 
+use std::any::Any;
+use std::iter;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tilee_boards::{Board, Boards};
+use tilee_boards::{Board, Boards, Stored};
 use tilee_channels::Channels;
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Account, Answer, Deleting, Everyone, Kit, Own, Routes, RunKind, Time};
+use tilee_kit::{Account, Answer, By, Caller, Deleting, Everyone, Kit, Own, Refusal, Routes, RunKind, Time};
+use tilee_rules::agents::Agent;
 use tilee_rules::internet::Level;
 use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
-use tilee_storage::Json;
+use tilee_storage::{Json, Outcome};
+use tilee_workbench::Workbench;
 use tilee_workspaces::{Arrived, Left, Workspaces};
 use tokio::sync::OnceCell;
 use tokio::sync::oneshot::{self, Receiver};
 use tokio::time::sleep;
 
-use agents::SignIns;
+use agents::{Checks, SignIns};
 use ending::End;
+use files::Files;
 use going::{Going, Its};
 use message::Message;
+use playbooks::{OnBoard, Switches};
 use run::{Kept, Underway};
 
 pub use agents::{NoAgent, commands};
+pub use archived::archive;
 pub use asked::{Report, Writer};
 pub use coming::{Coming, Through, Took};
 pub use conversation::{Conversation, NoConversation};
-pub use message::Notice;
+pub use message::{Notice, OfferCard};
+pub use playbooks::{Came, FromIdea, Idea, Playbook};
 pub use run::{ErrorKind, Internet, Origin, RoutineRef, Run, RunError, Status};
 pub use told::Settled;
 
@@ -82,11 +94,15 @@ pub struct Chat {
     workspaces: Workspaces,
     boards: Boards,
     channels: Channels,
+    workbench: Arc<Workbench>,
+    files: Arc<Files>,
     asks: Arc<Asks>,
     going: Arc<Going>,
     /// Whether the runs that went when the hub stopped are among those that go.
     taken_up: Arc<OnceCell<()>>,
     signing: Arc<SignIns>,
+    checks: Arc<Checks>,
+    switches: Arc<Switches>,
 }
 
 /// What the chat asks the areas that build on it.
@@ -94,9 +110,13 @@ pub struct Chat {
 struct Asks {
     routines: OnceLock<Box<AsksRoutines>>,
     settled: OnceLock<Box<AsksSettled>>,
+    ideas: OnceLock<Box<AsksIdeas>>,
+    offered: OnceLock<Box<AsksOffered>>,
 }
 
 type AsksRoutines = dyn Fn(&Account<'_>, &str) -> Answer<Option<Standing>> + Send + Sync;
+type AsksOffered = dyn Fn(&Everyone<'_>, &str, &str) -> Answer<bool> + Send + Sync;
+type AsksIdeas = dyn Fn(&Everyone<'_>, &str) -> Answer<Idea> + Send + Sync;
 type AsksSettled = dyn Fn(&Everyone<'_>, &str, &SettledSince) -> Answer<Vec<Settled>> + Send + Sync;
 
 /// How a routine stands.
@@ -142,6 +162,21 @@ pub struct Ended {
     pub failure: Option<String>,
 }
 
+/// News: an agent of the account is signed in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SignedIn {
+    pub account: Arc<str>,
+    pub agent: Agent,
+    /// Its person just did that on the page. Otherwise the workspace says for the first time that it is.
+    pub on_page: bool,
+}
+
+/// News: somebody wrote to the account's agents, or gave a command.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wrote {
+    pub account: Arc<str>,
+}
+
 /// A run of which nothing was heard for this long is given up.
 const SILENT: Duration = Duration::from_secs(5 * 60);
 /// How long the end of a run may still take that the workspace could not stop: mostly it had just ended.
@@ -149,29 +184,47 @@ const ENDING: Duration = Duration::from_secs(5);
 
 impl Chat {
     #[must_use]
-    pub fn new(kit: &Arc<Kit>, workspaces: &Workspaces, boards: &Boards, channels: &Channels) -> Self {
+    pub fn new(kit: &Arc<Kit>, workspaces: &Workspaces, boards: &Boards, channels: &Channels, workbench: &Arc<Workbench>) -> Self {
         let chat = Self {
             kit: Arc::clone(kit),
             workspaces: workspaces.clone(),
             boards: boards.clone(),
             channels: channels.clone(),
+            workbench: Arc::clone(workbench),
+            files: Files::new(kit, workbench),
             asks: Arc::default(),
             going: Arc::default(),
             taken_up: Arc::default(),
             signing: Arc::default(),
+            checks: Arc::default(),
+            switches: Arc::default(),
         };
         let goes_on = chat.clone();
         kit.on(move |Arrived { account, .. }: &Arrived| {
             let (chat, account) = (goes_on.clone(), Arc::clone(account));
-            goes_on.kit.work.begin(async move { chat.go_on(&account).await });
+            goes_on.kit.work.begin(async move {
+                chat.tells_what_is_off(&account).await;
+                chat.go_on(&account).await;
+            });
+        });
+        let settles = chat.clone();
+        kit.on(move |stored: &Stored| settles.hears_of_draft(stored));
+        boards.adds(OnBoard(chat.clone()));
+        let has = chat.clone();
+        channels.lists(move |asker| {
+            let chat = has.clone();
+            async move { Ok([chat.ending_sign_ins(&asker).await?, chat.stopped_playbooks(&asker).await?].concat()) }
         });
         let loses = chat.clone();
         kit.on(move |Left { account }: &Left| loses.loses_sign_in(account));
-        let (going, signing) = (Arc::clone(&chat.going), Arc::clone(&chat.signing));
+        let (going, signing, checks, switches) = (Arc::clone(&chat.going), Arc::clone(&chat.signing), Arc::clone(&chat.checks), Arc::clone(&chat.switches));
         kit.on(move |Deleting { account }: &Deleting| {
             going.forget(account);
             signing.forget(account);
+            checks.forget(account);
+            switches.forget(account);
         });
+        chat.says_what_happens();
         let needs = chat.clone();
         workspaces.keeps_awake(move |only, _| {
             let chat = needs.clone();
@@ -181,6 +234,11 @@ impl Chat {
         kit.work.every("runs", Duration::from_secs(15), move || {
             let chat = looks.clone();
             async move { chat.give_up_the_silent().await }
+        });
+        let looks = chat.clone();
+        kit.work.every("playbooks", playbooks::LOOKS, move || {
+            let chat = looks.clone();
+            async move { chat.switches_off_what_is_gone().await }
         });
         chat
     }
@@ -198,6 +256,11 @@ impl Chat {
     /// Says once how the chat learns what came of the questions that an account asked other people, the newest first.
     pub fn asks_settled(&self, how: impl Fn(&Everyone<'_>, &str, &SettledSince) -> Answer<Vec<Settled>> + Send + Sync + 'static) {
         _ = self.asks.settled.set(Box::new(how));
+    }
+
+    /// Says once whether a tile of an account is in the gallery, so that a person hears it when their builder changed it.
+    pub fn asks_offered(&self, how: impl Fn(&Everyone<'_>, &str, &str) -> Answer<bool> + Send + Sync + 'static) {
+        _ = self.asks.offered.set(Box::new(how));
     }
 
     /// Has the assistant do a routine, as soon as no other run of it is in the way; or says why no agent can now. `board`
@@ -223,8 +286,11 @@ impl Chat {
         Ok(Underway::of(own)?.into_iter().collect())
     }
 
-    /// What the account's agents do right now.
+    /// What the account's agents do right now. A check has one build and one assist.
     pub fn at_work(&self, own: &Account<'_>) -> Answer<Vec<RunKind>> {
+        if self.checks.is_going(own.id()) {
+            return Ok(vec![RunKind::Builder, RunKind::Assistant]);
+        }
         Ok(Underway::of(own)?.going().map(|kept| kept.kind()).collect())
     }
 
@@ -253,10 +319,55 @@ impl Chat {
         Ok(())
     }
 
+    /// Lets a person's agent build for them or no longer: in their own account, and in the page accounts that they manage.
+    /// What it still builds for them ends then. The answer is the directory's: whether this changed anything.
+    pub fn lets_build(&self, everyone: &Everyone<'_>, person: &str, on: bool) -> Answer<Outcome<bool>> {
+        let set = everyone.set_builder(person, on)?;
+        let Ok(is_new) = set else { return Ok(set) };
+        let pages = everyone.managed_by(person)?.into_iter().map(|page| page.id);
+        let accounts: Vec<String> = iter::once(person.to_owned()).chain(pages).collect();
+        let (chat, person) = (self.clone(), person.to_owned());
+        everyone.after(move || {
+            for account in accounts {
+                if is_new {
+                    chat.kit.live.tell(&Topic::Account(account.as_str().into()), &Event::changed("builder"));
+                }
+                if !on {
+                    let (of, person) = (chat.clone(), person.clone());
+                    chat.kit.work.begin(async move { of.stops_building(&account, person).await });
+                }
+            }
+        });
+        Ok(set)
+    }
+
     /// A run as it stands once it went, or was found to wait. For whoever asks after the change in which it was started.
     pub async fn stands(&self, account: &Arc<str>, run: String) -> Answer<Run> {
         self.go_on(account).await;
         self.kit.look(account, move |own| own.run(&run)?.map_or_else(|| Err(routes::gone(own, &run)?), |kept| run::shown(&kept))).await
+    }
+
+    /// Somebody came to `<the tiles' origin>/probe/<secret>`. Whether that is where a check of an agent was led that goes now.
+    #[must_use]
+    pub fn was_led_here(&self, secret: &str) -> bool {
+        self.checks.is_led_here(secret)
+    }
+
+    /// Puts ideas of the gallery under the answer of a builder's run, which it offers instead of building: `caller` is that
+    /// run, and what it offered before goes.
+    pub async fn offers(&self, caller: &Caller, run: &str, ideas: Vec<OfferCard>) -> Answer<()> {
+        match &caller.by {
+            By::Run(by) if by.kind == RunKind::Builder && *by.id == *run => {}
+            By::Run(by) if by.kind == RunKind::Builder => return Err(Refusal::missing("unknown_run", "there is no such run")),
+            _ => return Err(Refusal::forbidden("token_not_allowed", "offer cards come from a builder run, with its run token")),
+        }
+        let run = run.to_owned();
+        let offers = self.kit.change_as(caller, move |own| {
+            let Some((mut kept, _)) = Underway::of(own)?.take_going(&run) else { return Err(routes::gone(own, &run)?) };
+            kept.under.offers = ideas;
+            Ok(own.keep_run(Some(&Json::of(&kept)?), &[])?)
+        });
+        offers.await
     }
 
     /// Says something about a run in its conversation in the hub's own name.
@@ -267,6 +378,29 @@ impl Chat {
     /// Says something in a conversation in the hub's own name.
     pub fn notice(&self, own: &Own<'_>, conversation: Conversation, about: Notice, sentence: Sentence) -> Answer<()> {
         self.say(own, None, &[Message::notice(conversation, about, sentence, own.now())])
+    }
+
+    /// Greets somebody who comes for the first time: `agent` is signed in and builds for them now, and here are a few things
+    /// that they could ask it for.
+    pub fn welcomes(&self, own: &Own<'_>, agent: Agent) -> Answer<()> {
+        let mut greeting = Message::notice(Conversation::Builder, Notice::Welcome, say!("welcome.greeting", agent = agent.label()), own.now());
+        greeting.suggests([say!("welcome.weather"), say!("welcome.todo"), say!("welcome.colours")]);
+        self.say(own, None, &[greeting])
+    }
+
+    /// Ends what the builder does for a person in an account, and what it was still to do.
+    async fn stops_building(&self, account: &str, person: String) {
+        let chat = self.clone();
+        let stops = self.kit.change(account, move |own| {
+            let theirs = Underway::of(own)?.all_in(&Conversation::Builder).filter(|kept| kept.person(own.id()) == person);
+            for kept in theirs.collect::<Vec<_>>() {
+                chat.stop(own, &kept.run.id)?;
+            }
+            Ok(())
+        });
+        if let Err(refusal) = stops.await {
+            self.kit.log.warn("run-not-kept", &[("error", &refusal)]);
+        }
     }
 
     /// Has the workspace stop a run.
@@ -380,6 +514,12 @@ impl Chat {
 
     fn show(&self, own: &Own<'_>, what: &Value) {
         self.tell(own, Event::new("chat", what));
+    }
+
+    /// Tells the other areas, once it is kept.
+    fn is_news(&self, own: &Own<'_>, news: impl Any + Send + Sync) {
+        let kit = Arc::clone(&self.kit);
+        own.after(move || kit.tell(&news));
     }
 
     fn tell(&self, own: &Own<'_>, event: Event) {

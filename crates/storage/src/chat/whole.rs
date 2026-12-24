@@ -3,39 +3,47 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
 use crate::json::Json;
-use crate::question::Account;
+use crate::question::{Account, Own};
 
-/// An agent session of an archive.
-#[derive(Debug, Serialize, Deserialize)]
+/// The agent session of a conversation, as an archive has it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Kept {
-    conversation: String,
-    session: String,
+pub struct ArchivedSession {
+    pub conversation: String,
+    pub session: String,
     /// The next run starts it.
-    fresh: bool,
+    pub fresh: bool,
 }
 
+/// What an archive has of a chat. A message of it has an id of its own already.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Archive {
-    messages: Vec<Json>,
-    sessions: Vec<Kept>,
+pub struct ArchivedChat {
+    pub messages: Vec<Json>,
+    pub sessions: Vec<ArchivedSession>,
+}
+
+impl Own<'_> {
+    /// Replaces the chat. The runs that wait or go stay.
+    pub fn import_chat(&self, chat: &ArchivedChat) -> Result<()> {
+        Account::import_chat(self, chat)
+    }
 }
 
 impl Account<'_> {
-    pub(super) fn sessions(&self) -> Result<Vec<Kept>> {
+    /// The agent sessions of the conversations.
+    pub fn sessions(&self) -> Result<Vec<ArchivedSession>> {
         let mut rows = self.db().prepare_cached("SELECT conversation, session, fresh FROM sessions ORDER BY conversation")?;
-        Ok(rows.query_map([], |row| Ok(Kept { conversation: row.get(0)?, session: row.get(1)?, fresh: row.get(2)? }))?.collect::<rusqlite::Result<_>>()?)
+        Ok(rows.query_map([], |row| Ok(ArchivedSession { conversation: row.get(0)?, session: row.get(1)?, fresh: row.get(2)? }))?.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Replaces the chat. The runs that wait or go stay, as the hub has them.
-    pub(super) fn import_chat(&self, Archive { messages, sessions }: &Archive) -> Result<()> {
+    pub(super) fn import_chat(&self, ArchivedChat { messages, sessions }: &ArchivedChat) -> Result<()> {
         self.file.change(|| {
             self.db().execute_batch("DELETE FROM messages; DELETE FROM sessions; DELETE FROM runs WHERE ended_at IS NOT NULL;")?;
             for message in messages {
                 self.say(message, None)?;
             }
-            for Kept { conversation, session, fresh } in sessions {
+            for ArchivedSession { conversation, session, fresh } in sessions {
                 self.db().execute("INSERT INTO sessions (conversation, session, fresh) VALUES (?, ?, ?)", params![conversation, session, fresh])?;
             }
             Ok(())

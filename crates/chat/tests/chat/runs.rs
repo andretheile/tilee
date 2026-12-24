@@ -1,7 +1,8 @@
 //! What is asked of the agents goes to the workspace, and comes back as an answer.
 
 use serde_json::{Value, json};
-use tilee_chat::{Conversation, Notice, Routine, Standing, Status};
+use tilee_chat::{Conversation, Notice, OfferCard, Routine, Standing, Status};
+use tilee_kit::{By, Caller, RunKind};
 use tilee_rules::internet::Level;
 use tilee_rules::say;
 use tilee_storage::Json;
@@ -217,6 +218,45 @@ async fn a_run_may_do_something_for_as_long_as_it_goes() {
     assert_eq!((&answer["text"], &answer["textSaid"]["code"]), (&json!("I have a suggestion for the builder."), &json!("chat.suggestion_only")));
     assert_eq!((&answer["suggestion"], &answer["next"]), (&json!({ "request": "A clock" }), &json!(["And tomorrow?", "Thanks"])));
     assert_eq!(hub.posts(&token, &path(&run, "next"), steps).await.0, 401);
+}
+
+#[tokio::test]
+async fn the_builder_may_offer_ideas_of_the_gallery_instead_of_building() {
+    let hub = Hub::new().await;
+    let _runner = hub.runner().await;
+    let run = hub.run("builder", "I want to see my week").await;
+    let by = |id: &str, kind| Caller::new("anna", By::Run(tilee_kit::Run { id: id.into(), kind }), |_| Ok(true));
+    let offers = async |caller: Caller, run: &str, sentences: &[&str]| {
+        let cards = sentences.iter().map(|&sentence| OfferCard { entry: "gi_product_week".into(), sentence: sentence.into() }).collect();
+        hub.chat.offers(&caller, run, cards).await.map_err(|refusal| refusal.code().to_owned())
+    };
+
+    assert_eq!(offers(by(&run, RunKind::Assistant), &run, &["It fits."]).await, Err("token_not_allowed".into()));
+    assert_eq!(offers(by("run_other", RunKind::Builder), &run, &["It fits."]).await, Err("unknown_run".into()));
+    // What it says last is what it offers.
+    for sentences in [["It nearly fits."], ["It fits."]] {
+        assert_eq!(offers(by(&run, RunKind::Builder), &run, &sentences).await, Ok(()));
+    }
+    hub.ends(&run, "").await;
+    let state = hub.reads("builder").await;
+    let answer = state["messages"].as_array().unwrap().last().unwrap();
+    assert_eq!(answer["text"], "I found something in the gallery that may fit.");
+    assert_eq!(answer["offers"], json!([{ "entry": "gi_product_week", "sentence": "It fits." }]));
+    assert_eq!(offers(by(&run, RunKind::Builder), &run, &["It fits."]).await, Err("run_ended".into()));
+}
+
+#[tokio::test]
+async fn an_answer_says_which_changed_tiles_are_in_the_gallery() {
+    let hub = Hub::new().await;
+    let _runner = hub.runner().await;
+    hub.chat.asks_offered(|_, account, tile| Ok(account == "anna" && tile != "notes"));
+    let ends = |tiles: &[&str]| json!([{ "type": "end", "ok": true, "text": "Done.", "widgets": tiles, "offers": ["todo"] }]);
+    let run = hub.run("builder", "Larger letters").await;
+    assert_eq!(hub.says(&run, ends(&["todo", "notes", "a", "b", "c", "d"])).await.0, 200);
+    let state = hub.reads("builder").await;
+    let answer = state["messages"].as_array().unwrap().last().unwrap();
+    // Not the tile whose copy for others was made anew.
+    assert_eq!((&answer["prepared"], &answer["changedOffered"]), (&json!(["todo"]), &json!(["a", "b", "c"])));
 }
 
 #[tokio::test]
