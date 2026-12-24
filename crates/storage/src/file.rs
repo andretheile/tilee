@@ -28,7 +28,6 @@ const REWRITTEN_BYTES: u64 = 8 * 1024 * 1024;
 /// What a write frees is overwritten, so that nothing deleted stays in a file. The write-ahead log is
 /// written back every 100 pages and then cut, so that a file and its log take little more than its rows.
 const SETTINGS: &str = "
-PRAGMA journal_mode = WAL;
 PRAGMA secure_delete = ON;
 PRAGMA wal_autocheckpoint = 100;
 PRAGMA journal_size_limit = 65536;
@@ -234,6 +233,7 @@ impl File {
         let db = Connection::open_with_flags(path, flags)?;
         db.busy_timeout(BUSY)?;
         let steps = steps_of(&db, name)?;
+        tilee_sqlite::write_ahead(&db)?;
         db.execute_batch(SETTINGS)?;
         if steps < STEPS.len() {
             let further = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
