@@ -286,7 +286,7 @@ export type ServerPerson = { id: string; handle: string; name: string };
 export type Decided<T> = { done: T } | { refused: ShareRefusal };
 export type ShareRefusal = 'own_build' | { server: 'unknown' | 'doubted' | 'changed' | 'blocked' } | 'already' | 'full' | 'code' | 'different' | 'gone';
 
-export type ServerStep = { step: 'answer'; answer: ServerAnswer; news: ServerNews[] } | { step: 'ask'; question: string; about: ServerAbout };
+type ServerStep = { step: 'answer'; answer: ServerAnswer; news: ServerNews[] } | { step: 'ask'; question: string; about: ServerAbout };
 /** What only the hub knows. */
 export type ServerAbout =
   | { about: 'card'; sending: ServerSending }

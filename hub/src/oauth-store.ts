@@ -48,8 +48,8 @@ import { APP_SCOPES, type AppScope } from './shared/types.ts';
 import { transaction } from './sqlite-db.ts';
 
 export const ACCESS_TOKEN_PREFIX = 'bma_',
-  REFRESH_TOKEN_PREFIX = 'bmr_',
-  CODE_PREFIX = 'bmc_',
+  REFRESH_TOKEN_PREFIX = 'bmr_';
+const CODE_PREFIX = 'bmc_',
   CLIENT_SECRET_PREFIX = 'bmk_';
 export const ACCESS_TTL_MS = 3_600_000,
   REFRESH_TTL_MS = 90 * 86_400_000,
