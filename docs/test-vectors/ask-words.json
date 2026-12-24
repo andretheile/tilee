@@ -1,0 +1,43 @@
+{
+  "about": "What is said of a question to the people who have a tile, in English and German: on a phone by the hub (crates/sharing/src/asks/words.rs) and on the page (shell/src/ask-words.ts), in the same words. The question is always \"Who can drive?\", the tile is Anna's, and Theo, Mira, Noor, Ben and Kim were asked, in that order. `outcomes`: what came of it, by what each of them answered (the place of the answer, null for none) and how many can no longer be asked. `settled`: when it is settled. `enters`: what the first yes enters. `sees`: who gets to know an answer, for the person asked.",
+  "outcomes": [
+    {"ending":"settled","need":1,"answers":["Yes","No"],"given":[0,null,1],"gone":0,"en":"Theo said yes: Who can drive?","de":"Theo hat Ja gesagt: Who can drive?"},
+    {"ending":"settled","need":1,"answers":["I can","Not me","Maybe"],"given":[0,null],"gone":0,"en":"Theo said “I can”: Who can drive?","de":"Theo hat „I can“ gesagt: Who can drive?"},
+    {"ending":"time","need":1,"answers":["Yes","No"],"given":[1,1,null],"gone":0,"en":"Nobody yet: 2 said no, 1 has not answered. “Who can drive?”","de":"Noch niemand: 2 haben Nein gesagt, 1 hat nicht geantwortet. „Who can drive?“"},
+    {"ending":"short","need":1,"answers":["Yes","No"],"given":[1],"gone":1,"en":"Nobody yet: 1 said no, 1 cannot be asked. “Who can drive?”","de":"Noch niemand: 1 hat Nein gesagt, 1 kann nicht gefragt werden. „Who can drive?“"},
+    {"ending":"short","need":1,"answers":["Yes","No"],"given":[],"gone":2,"en":"Nobody yet: 2 cannot be asked. “Who can drive?”","de":"Noch niemand: 2 können nicht gefragt werden. „Who can drive?“"},
+    {"ending":"time","need":2,"answers":["Yes","No"],"given":[0,1,null],"gone":0,"en":"1 of 2 so far: 1 said yes, 1 said no, 1 has not answered. “Who can drive?”","de":"1 von 2 bisher: 1 hat Ja gesagt, 1 hat Nein gesagt, 1 hat nicht geantwortet. „Who can drive?“"},
+    {"ending":"settled","need":2,"answers":["Yes","No"],"given":[0,0,1,null,null],"gone":0,"en":"Enough: 2 said yes, 1 said no, 2 have not answered. “Who can drive?”","de":"Genug: 2 haben Ja gesagt, 1 hat Nein gesagt, 2 haben nicht geantwortet. „Who can drive?“"},
+    {"ending":"settled","need":0,"answers":["Yes","No","Later"],"given":[0,1,2],"gone":0,"en":"Everyone has answered: 1 said yes, 1 said no, 1 said “Later”. “Who can drive?”","de":"Alle haben geantwortet: 1 hat Ja gesagt, 1 hat Nein gesagt, 1 hat „Later“ gesagt. „Who can drive?“"},
+    {"ending":"time","need":0,"answers":["Yes","No"],"given":[0,null,null],"gone":0,"en":"Time is up: 1 said yes, 2 have not answered. “Who can drive?”","de":"Die Zeit ist um: 1 hat Ja gesagt, 2 haben nicht geantwortet. „Who can drive?“"},
+    {"ending":"settled","need":1,"answers":["Yes","No"],"given":[0],"gone":0,"entered":"made","en":"Theo said yes: Who can drive? Entered in the tile.","de":"Theo hat Ja gesagt: Who can drive? In die Kachel eingetragen."},
+    {"ending":"settled","need":1,"answers":["Yes","No"],"given":[0],"gone":0,"entered":"changed","en":"Theo said yes: Who can drive? Not entered: the place in the tile was changed meanwhile.","de":"Theo hat Ja gesagt: Who can drive? Nicht eingetragen: Die Stelle in der Kachel wurde inzwischen geändert."},
+    {"ending":"settled","need":1,"answers":["Yes","No"],"given":[0],"gone":0,"entered":"gone","en":"Theo said yes: Who can drive? Not entered: the place in the tile is gone.","de":"Theo hat Ja gesagt: Who can drive? Nicht eingetragen: Die Stelle in der Kachel gibt es nicht mehr."},
+    {"ending":"settled","need":1,"answers":["Yes","No"],"given":[0],"gone":0,"entered":"no_right","en":"Theo said yes: Who can drive? Not entered: you may no longer change the tile.","de":"Theo hat Ja gesagt: Who can drive? Nicht eingetragen: Du darfst die Kachel nicht mehr ändern."},
+    {"ending":"settled","need":1,"answers":["Yes","No"],"given":[0],"gone":0,"entered":"unnamed","en":"Theo said yes: Who can drive? Not entered: the tile does not have the name.","de":"Theo hat Ja gesagt: Who can drive? Nicht eingetragen: Die Kachel hat den Namen nicht."},
+    {"ending":"settled","need":1,"answers":["Yes","No"],"given":[0],"gone":0,"entered":"failed","en":"Theo said yes: Who can drive? Not entered: it could not be saved.","de":"Theo hat Ja gesagt: Who can drive? Nicht eingetragen: Es konnte nicht gespeichert werden."}
+  ],
+  "settled": [
+    {"need":1,"yes":"Yes","en":"One says yes","de":"Jemand Ja sagt"},
+    {"need":1,"yes":"Ja","en":"One says yes","de":"Jemand Ja sagt"},
+    {"need":1,"yes":"I can","en":"One says “I can”","de":"Jemand „I can“ sagt"},
+    {"need":2,"yes":"Yes","en":"2 say yes","de":"2 Ja sagen"},
+    {"need":2,"yes":"Ja","en":"2 say yes","de":"2 Ja sagen"},
+    {"need":2,"yes":"I can","en":"2 say “I can”","de":"2 „I can“ sagen"},
+    {"need":0,"yes":"Yes","en":"Everyone has answered","de":"Alle geantwortet haben"},
+    {"need":0,"yes":"Ja","en":"Everyone has answered","de":"Alle geantwortet haben"},
+    {"need":0,"yes":"I can","en":"Everyone has answered","de":"Alle geantwortet haben"}
+  ],
+  "enters": [
+    {"item":"2027-01-07","values":[["who","$name"],["by","$person"],["on","$today"],["text","With the van"],["seats",4]],"yes":"Yes","en":"The first yes is entered: Thursday 7 January, who = their name, by = their name, on = the day of the yes, text = With the van, seats = 4.","de":"Das erste Ja wird eingetragen: Donnerstag, 7. Januar, who = der Name, by = der Name, on = der Tag des Ja, text = With the van, seats = 4."},
+    {"item":"Friday","values":[["done",true],["open",false],["note",""],["gone",null]],"yes":"Yes","en":"The first yes is entered: Friday, done = yes, open = no, note = empty, gone = empty.","de":"Das erste Ja wird eingetragen: Friday, done = ja, open = nein, note = leer, gone = leer."},
+    {"item":"","values":[["day","2027-03-09"]],"yes":"I can","en":"The first “I can” is entered: day = Tuesday 9 March.","de":"Das erste „I can“ wird eingetragen: day = Dienstag, 9. März."},
+    {"item":"Thursday","values":[["who","$name"]],"yes":"Ja","en":"The first yes is entered: Thursday, who = their name.","de":"Das erste Ja wird eingetragen: Thursday, who = der Name."},
+    {"item":"","values":[["who","$name"]],"yes":"I can","en":"The first “I can” is entered: who = their name.","de":"Das erste „I can“ wird eingetragen: who = der Name."}
+  ],
+  "sees": [
+    {"asker":"Theo","byOwner":false,"ref":"@anna/rides","en":"Theo and Anna see your answer.","de":"Theo und Anna sehen deine Antwort."},
+    {"asker":"Anna","byOwner":true,"ref":"@anna/rides","en":"Anna sees your answer.","de":"Anna sieht deine Antwort."},
+    {"asker":"Theo","byOwner":false,"ref":"rides","en":"Theo sees your answer.","de":"Theo sieht deine Antwort."}
+  ]
+}

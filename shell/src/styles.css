@@ -7741,7 +7741,7 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
  * The palette of every style comes in through the --board-* variables (useApplyTheme). What follows
  * is the rest of a style: how tiles sit on the page, titles, lines and shadows. `clean` is the look
  * above and has no rules here. Colours of text are always token colours or mixes of two of them,
- * so the contrast the tokens keep (hub/test/theme.test.ts) holds here too.
+ * so the contrast the tokens keep (shell/test/theme.test.ts) holds here too.
  */
 
 /* soft: tiles float on soft shadows without a line, generous corners, gentle buttons. */
