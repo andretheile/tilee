@@ -41,6 +41,12 @@ impl Trigger {
         Self { kind, carries: Map::new(), pages: None, only_asks: false, within: None, wakes: None }
     }
 
+    /// What the runner is asked to do.
+    #[must_use]
+    pub fn kind(&self) -> &'static str {
+        self.kind
+    }
+
     /// Adds something it carries. `what` is something that can always be written as JSON.
     #[must_use]
     pub fn with(mut self, name: &str, what: impl Serialize) -> Self {
@@ -75,7 +81,12 @@ impl Trigger {
         Self { wakes: Some(why), ..self }
     }
 
-    /// As it goes out. `id` is there when the hub waits for an answer to it.
+    /// Whether it carries an id of its own, which is that of what it is about (`job-stop`).
+    pub(crate) fn names_itself(&self) -> bool {
+        self.carries.contains_key("id")
+    }
+
+    /// As it goes out. `id` is there when it has none of its own.
     pub(crate) fn event(&self, id: Option<&str>) -> Event {
         #[derive(Serialize)]
         struct Out<'a> {

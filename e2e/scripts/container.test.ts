@@ -79,6 +79,8 @@ describe.skipIf(!ON)('the provisioner on a real Docker', () => {
     // The stand-in hub: the provisioner's paths on the socket, the runner's mock hub on 4400, an admin
     // CLI that prints a provisioner token, where scripts/start-provisioner asks for it.
     const stub = tmpDir('bp-stub-');
+    // Its container reads the folder as uid 1000, whoever runs the test.
+    fs.chmodSync(stub, 0o755);
     fs.mkdirSync(path.join(stub, 'hub', 'dist'), { recursive: true });
     fs.writeFileSync(
       path.join(stub, 'hub', 'dist', 'admin.js'),
@@ -97,12 +99,12 @@ describe.skipIf(!ON)('the provisioner on a real Docker', () => {
       '-v', `${path.join(ROOT, 'e2e')}:/work/e2e:ro`, '-v', `${path.join(ROOT, 'runner')}:/work/runner:ro`, '-v', `${path.join(ROOT, 'rules')}:/work/rules:ro`, '-v', `${stub}:/stub:ro`, '-w', '/stub',
       // As the provisioner mounts it: the image's own empty folder must not give the volume its owner.
       '--mount', `type=volume,source=${VOLUMES.provision},target=/run/board-provision,volume-nocopy`,
-      '--entrypoint', 'node', PROVISIONER_IMAGE, '/work/e2e/scripts/support/stand-in-hub-cli.ts',
+      '--entrypoint', 'node', WORKSPACE_IMAGE, '/work/e2e/scripts/support/stand-in-hub-cli.ts',
     ]);
     const port = must(['port', HUB, '4499']).trim().split('\n')[0]!.split(':').pop();
     control = `http://127.0.0.1:${port}`;
     await until('the stand-in hub', async () => (await fetch(`${control}/control/inventories`).catch(() => null))?.ok, 60_000);
-    expect(must(['exec', HUB, 'stat', '-c', '%a %U %g', '/run/board-provision', '/run/board-provision/hub.sock'])).toBe('2750 node 4410\n660 node 4410\n');
+    expect(must(['exec', HUB, 'stat', '-c', '%a %u %g', '/run/board-provision', '/run/board-provision/hub.sock'])).toBe('2750 1000 4410\n660 1000 4410\n');
 
     // The provisioner, as scripts/up starts it.
     made.containers.add(PROVISIONER);
@@ -297,7 +299,7 @@ describe.skipIf(!ON)('the provisioner on a real Docker', () => {
       const r = docker([
         'run', '--rm', '--network', 'none', '--read-only', '--tmpfs', '/tmp', '--user', '4411:4411', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
         '-e', 'PROVISION_STATE_DIR=/tmp/state', '-e', 'PROVISION_SLEEP=on', '-e', 'PROVISION_TEST_SLEEP_YOUNG_SECONDS=0', '-e', 'PROVISION_TEST_SLEEP_STOPS_PER_HOUR=100',
-        '--entrypoint', 'timeout', image, '-s', 'TERM', '6', 'node', '/opt/board-provisioner/dist/main.js', 'run',
+        '--entrypoint', 'timeout', image, '-s', 'TERM', '6', 'board-provisioner', 'run',
       ], { timeoutMs: 60_000 });
       return (r.stdout + r.stderr).split('\n');
     };

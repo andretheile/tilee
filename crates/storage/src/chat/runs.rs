@@ -32,20 +32,20 @@ pub struct Underway {
 
 #[derive(Debug, Serialize)]
 pub struct Report {
-    run: Json,
-    message: Option<Json>,
+    pub run: Json,
+    pub message: Option<Json>,
     /// What its message was sent with.
-    key: Option<String>,
-    answer: Option<Json>,
+    pub key: Option<String>,
+    pub answer: Option<Json>,
     /// The notice that it left no answer.
-    failure: Option<Json>,
+    pub failure: Option<Json>,
 }
 
 /// A run with the id of its answer.
 #[derive(Debug, Serialize)]
 pub struct Marked {
-    run: Json,
-    answer: Option<String>,
+    pub run: Json,
+    pub answer: Option<String>,
 }
 
 /// A run with its answer.
@@ -95,7 +95,8 @@ impl Account<'_> {
         Ok(rows.query_map([], |row| Ok(Underway { run: row.get(0)?, message: row.get(1)? }))?.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub(super) fn report(&self, id: &str) -> Result<Option<Report>> {
+    /// What became of a run until now.
+    pub fn report(&self, id: &str) -> Result<Option<Report>> {
         let Some(run) = self.run(id)? else { return Ok(None) };
         let (message, key) = self
             .db()
@@ -112,7 +113,9 @@ impl Account<'_> {
         Ok(Some(Report { run, message, key, answer, failure }))
     }
 
-    pub(super) fn marked(&self, marks: &[String], newest: i64) -> Result<Vec<Marked>> {
+    /// The runs whose ids go on with one of these marks after `run_`, each with the id of its answer when that is among the
+    /// `newest` messages of its conversation.
+    pub fn marked(&self, marks: &impl Serialize, newest: i64) -> Result<Vec<Marked>> {
         let mut rows = self.db().prepare_cached(
             "SELECT r.run, (SELECT m.id FROM (SELECT seq, id, run, role FROM messages WHERE conversation = r.conversation ORDER BY seq DESC LIMIT ?2) m
                              WHERE m.run = r.id AND m.role = 'agent' ORDER BY m.seq DESC LIMIT 1)
