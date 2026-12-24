@@ -25,7 +25,8 @@ pub struct Audience {
 }
 
 impl Audience {
-    fn is_empty(&self) -> bool {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
         self.lists.is_empty() && self.persons.is_empty() && self.everyone.is_none() && !self.page && self.link.is_none()
     }
 }

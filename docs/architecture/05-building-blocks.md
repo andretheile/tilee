@@ -189,7 +189,7 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 
 | Crate | What it is for | |
 |---|---|---|
-| **rules** | What Tilee decides by rule alone: no file, no clock, no network. The hub, the runner and the provisioner ask the same crate. Types that hold only what is valid, so that nobody has to remember a check | **Begun:** names and addresses, texts and mails, times, jobs, changes to a tile's data, agents and their models, what a run may ask for |
+| **rules** | What Tilee decides by rule alone: no file, no clock, no network. The hub, the runner and the provisioner ask the same crate. Types that hold only what is valid, so that nobody has to remember a check | **Begun:** names and addresses, texts and mails, times, jobs, changes to a tile's data, agents and their models, what a run may ask for, a tile's `widget.json`, a board's look, snapshots, tiles that are taken, sites |
 | **clock** | A moment, as every program counts and writes it, and a clock that a test can set | There |
 | **disk** | Files that are never reached through a link, and folders replaced as a whole | There |
 | **sqlite** | Opens a part's own database and takes it, step by step, to the form the part knows | There |
@@ -283,8 +283,13 @@ As of 24 December 2026, on the branch where the server is moved.
 | gallery | **Begun** | `hub/src/` |
 | entry | **Begun** | `hub/src/` |
 | workspaces | **Begun** | `hub/src/` |
+| boards | **Begun** | `hub/src/` |
 | workbench | **Begun** | `hub/src/` |
-| day, sharing, tiles, chat, boards, channels | **Not built yet** | `hub/src/` |
+| chat | **Not built yet** | `hub/src/` |
+| tiles | **Not built yet** | `hub/src/` |
+| day | **Not built yet** | `hub/src/` |
+| sharing | **Not built yet** | `hub/src/` |
+| channels | **Not built yet** | `hub/src/` |
 | hub, and its trial | **Not built yet** | `hub/src/`, `hub/trial/` |
 | provisioner | **Not built yet** | `provisioner/` |
 | workspace | **Begun** | `runner/exec/` |

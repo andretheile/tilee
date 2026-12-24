@@ -14,8 +14,9 @@ use serde::Deserialize;
 use crate::error::Result;
 use crate::question::{Account, Answer, holding, said};
 use answers::{NewAnswer, Query};
-use contents::NewContents;
-use proposed::{NewProposal, ProposalAnswer};
+pub use contents::{Contents, Kind, NewContents, Writer, Written};
+pub use earlier::{Change, ChangeSince, ChangesSince, Earlier, History, PresentWriter, RunChange, RunChanges, Undo};
+pub use proposed::{NewProposal, Proposal, ProposalAnswer, Proposed, Taken};
 use shown::Copy;
 use tilee_clock::Time;
 use whole::Data;
@@ -140,9 +141,9 @@ impl Account<'_> {
         let contents = contents.unwrap_or_default();
         match question {
             Question::Usage => said(self.file.used()?),
-            Question::Get { tile } => holding(self.contents(&tile)?),
+            Question::Get { tile } => holding(self.contents(&tile)?.map(|contents| (contents.clone(), Some(contents.json)))),
             Question::TilesWithData => said(self.tiles_with_data()?),
-            Question::Write(new) => self.write(&new, &contents),
+            Question::Write(new) => self.answer_write(&new, &contents),
             Question::History { tile } => said(self.history(&tile)?),
             Question::Earlier { tile, id } => holding(self.earlier(&tile, id)?),
             Question::ChangesSince { tile, since, reader } => said(self.changes_since(&tile, since, &reader)?),
