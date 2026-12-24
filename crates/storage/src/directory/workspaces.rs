@@ -170,8 +170,8 @@ pub struct Places {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Request {
-    requested_at: String,
-    ends_at: String,
+    pub requested_at: Time,
+    pub ends_at: Time,
 }
 
 /// A workspace that the server made and whose account is deleted, which no provisioner removes.
@@ -204,7 +204,7 @@ impl Everyone<'_> {
             Places { total } => serde_json::to_string(&self.places(total)?),
             Request { person, places, job, ends } => serde_json::to_string(&self.request(&person, places, &job, ends)?),
             Requested { person } => serde_json::to_string(&self.requested(&person)?),
-            RequestsOver => serde_json::to_string(&self.column("SELECT user_id FROM managed_requests WHERE ends_at <= ? ORDER BY ends_at", [Text(self.now)])?),
+            RequestsOver => serde_json::to_string(&self.requests_over()?),
             NextRequestEnd => {
                 let next: Option<String> = self.db.query_one("SELECT MIN(ends_at) FROM managed_requests WHERE ends_at > ?", [Text(self.now)], |row| row.get(0))?;
                 serde_json::to_string(&next)
@@ -321,16 +321,24 @@ impl Everyone<'_> {
         })
     }
 
-    fn requested(&self, person: &str) -> Result<Option<Request>> {
+    /// The request of a person for a workspace that the server makes, while it waits.
+    pub fn requested(&self, person: &str) -> Result<Option<Request>> {
         let mut request = self.db.prepare_cached("SELECT requested_at, ends_at FROM managed_requests WHERE user_id = ?")?;
-        Ok(request.query_one([person], |row| Ok(Request { requested_at: row.get(0)?, ends_at: row.get(1)? })).optional()?)
+        Ok(request.query_one([person], |row| Ok(Request { requested_at: row.get::<_, Text>(0)?.0, ends_at: row.get::<_, Text>(1)?.0 })).optional()?)
     }
 
-    fn end_request(&self, person: &str) -> Result<bool> {
+    /// Whose requests should have ended by now.
+    pub fn requests_over(&self) -> Result<Vec<String>> {
+        self.column("SELECT user_id FROM managed_requests WHERE ends_at <= ? ORDER BY ends_at", [Text(self.now)])
+    }
+
+    /// The workspace is ready, so the request is over. False without one.
+    pub fn end_request(&self, person: &str) -> Result<bool> {
         Ok(self.db.execute("DELETE FROM managed_requests WHERE user_id = ?", [person])? > 0)
     }
 
-    fn give_up_request(&self, person: &str) -> Result<Option<Moved>> {
+    /// Ends a request without a workspace: the board is on the hub again. `None` without a request.
+    pub fn give_up_request(&self, person: &str) -> Result<Option<Moved>> {
         self.change(|| {
             if !self.end_request(person)? {
                 return Ok(None);
@@ -343,7 +351,8 @@ impl Everyone<'_> {
         })
     }
 
-    pub(super) fn queue_create(&self, handle: &str, job: &str) -> Result<()> {
+    /// Queues a job of this id that makes a workspace.
+    pub fn queue_create(&self, handle: &str, job: &str) -> Result<()> {
         let queue = "INSERT INTO workspace_jobs (id, handle, type, state, created_at, updated_at) VALUES (?1, ?2, 'create', 'queued', ?3, ?3)";
         self.db.execute(queue, params![job, handle, Text(self.now)])?;
         Ok(())

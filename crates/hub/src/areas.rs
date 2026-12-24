@@ -22,17 +22,18 @@ pub(crate) struct Areas {
     pub routes: Routes,
     /// At the address of the tiles.
     pub tiles: Router,
+    pub workspaces: Workspaces,
 }
 
 impl Areas {
     /// Makes each area with those that it builds on, in the order in which they do.
     pub fn make(kit: &Arc<Kit>, env: &Env, net: &Net, page: &Arc<Page>) -> Result<Self, Wrong> {
         let post = Post::open(kit, env, net)?;
-        let workspaces = Workspaces::new(kit);
+        let workspaces = Workspaces::new(kit, env, &post)?;
         let boards = Boards::new(kit, env, &workspaces)?;
         boards.adds(SaysBuild::new(page, kit));
         let routes = health(env)?.and(workspaces.routes()).and(boards.routes()).and(tilee_entry::routes(kit, env, &post)?);
-        Ok(Self { routes, tiles: Router::new() })
+        Ok(Self { routes, tiles: Router::new(), workspaces })
     }
 }
 
@@ -53,7 +54,7 @@ fn health(env: &Env) -> Result<Routes, Wrong> {
         Some(other) => return Err(Wrong(format!("REVISION must be the whole id of a commit (40 or 64 hexadecimal digits), got \"{other:.80}\""))),
         None => json!({ "ok": true }),
     };
-    // The provisioner has a socket of its own.
+    // The provisioners have a socket of their own.
     let elsewhere = || any(async |method: axum::http::Method, uri: axum::http::Uri| Refusal::missing("not_found", format!("no endpoint {method} {}", uri.path())));
     Ok(Routes::new().at("/api/health", Who::SERVICE, get(async move || axum::Json(healthy))).at("/api/provisioner", Who::SERVICE, elsewhere()).at(
         "/api/provisioner/{*rest}",
