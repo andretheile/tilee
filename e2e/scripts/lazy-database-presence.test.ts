@@ -62,7 +62,7 @@ case "$1" in
   stop) rm -f "$S/running"; exit 0 ;;
   rm) rm -f "$S/container" "$S/running"; exit 0 ;;
   exec)
-    [[ "$*" == *hub/dist/admin.js* ]] && exit 0
+    [[ "$*" == *"tilee-hub admin"* ]] && exit 0
     has exec_fails && { echo "Error response from daemon: container is paused" >&2; exit 1; }
     if [[ "$*" == *board-db-presence* ]]; then run_look "$(arg_after_c "$@")"; exit $?; fi
     if [[ "$*" == *pg_dump* ]]; then has dump_ok && { echo DUMP; exit 0; }; exit 1; fi

@@ -16,7 +16,7 @@ impl Hub {
     /// Puts an archive into Ben's account, and answers what is said to be left out.
     async fn bens(&self, file: Map<String, Value>, is_restore: bool, keep_since: Option<Time>) -> Answer<Vec<String>> {
         let read = tilee_day::archive().read(file).unwrap();
-        let (judged, how) = (read.clone(), How::new("ben".into(), is_restore, With::default(), keep_since, self.clock.now()));
+        let (judged, how) = (read.clone(), How::new(&self.kit, "ben".into(), is_restore, With::default(), keep_since));
         let (says, how) = self.kit.look_at_all(move |everyone| Ok((judged.says(everyone, &how)?, how))).await?;
         read.put(&self.kit, how).await?;
         Ok(says.left_out.into_iter().map(|item| item.text).collect())

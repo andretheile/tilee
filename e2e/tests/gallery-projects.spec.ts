@@ -6,8 +6,7 @@
 // project is for, in English and German, pre-filled with the workspace's sentence or the gallery's
 // purpose, and not asked when only the tile goes; the consent naming the package and the hosts;
 // the administrator sees both folders and sends them, with the purpose as typed. The
-// gallery's idea is put into the hub's own record of its build's copy (as loadBuild would), so that the
-// product's copy stays as it is; the hub's App talks to the stand-in of GitHub's API, never GitHub.
+// gallery is one of the test's own (support/gallery.ts); the hub's App talks to the stand-in of GitHub's API, never GitHub.
 // With SHOTS_DIR set, screenshots of the card, the take's yes, the purpose's fields and the proposal's
 // files, light and dark.
 
@@ -16,24 +15,21 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Browser, Locator, Page } from '@playwright/test';
-import { GalleryStore } from '../../hub/src/galleries.ts';
-import { checkGalleryFolder, indexEntryOf } from '../../hub/src/gallery-idea.ts';
-import { projectEntryOf } from '../../hub/src/gallery-project.ts';
 import { GALLERY_PROJECT_CONSENT_TEXT } from '../../hub/src/shared/types.ts';
-import { Database } from '../../hub/src/sqlite-db.ts';
-import { GitHubStandIn, STAND_IN_APP_ID, testAppKeys } from '../../hub/test/github-stand-in.ts';
+import { GitHubStandIn, STAND_IN_APP_ID, testAppKeys } from '../api/support/github-stand-in.ts';
 import { de } from '../../shell/src/i18n/de.ts';
 import type { FakeRunner } from '../support/fake-runner.ts';
 import { FakeRunner as Runner } from '../support/fake-runner.ts';
-import { startServerHub, type ServerHub } from '../support/hub.ts';
+import { startGalleryHub, test as base } from '../support/gallery.ts';
+import type { ServerHub } from '../support/hub.ts';
 import { openSetting } from '../support/menu.ts';
-import { createAccount, expect, pinned, signIn, test as base, type World } from '../support/server.ts';
+import { createAccount, expect, pinned, signIn, type World } from '../support/server.ts';
 
 const catalog: Record<string, string> = de;
 const inGerman = (key: string, values: Record<string, string> = {}): string => (catalog[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? '');
 const SHOTS = process.env.SHOTS_DIR ?? '';
 
-const test = base.extend<object, { host: GitHubStandIn; server: ServerHub }>({
+const test = base.extend<object, { host: GitHubStandIn }>({
   host: [
     // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {
@@ -45,15 +41,15 @@ const test = base.extend<object, { host: GitHubStandIn; server: ServerHub }>({
     },
     { scope: 'worker' },
   ],
-  server: [
+  gallery: [
     async ({ host }, use) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pa-e2e-gallery-projects-'));
       const keyFile = path.join(dir, 'gallery-app-key.pem');
       fs.writeFileSync(keyFile, (host as GitHubStandIn & { privatePem: string }).privatePem, { mode: 0o600 });
-      const { hub, stop } = await startServerHub({ APP_NAME: 'Tilee', ADMINS: 'chief', GALLERY_APP_ID: STAND_IN_APP_ID, GALLERY_APP_KEY_FILE: keyFile, GALLERY_API_URL: host.url });
-      await createAccount(hub, 'chief', 'Chief Admin');
-      await use(hub);
-      await stop();
+      const gallery = await startGalleryHub({ APP_NAME: 'Tilee', ADMINS: 'chief', GALLERY_APP_ID: STAND_IN_APP_ID, GALLERY_APP_KEY_FILE: keyFile, GALLERY_API_URL: host.url });
+      await createAccount(gallery.hub, 'chief', 'Chief Admin');
+      await use(gallery);
+      await gallery.stop();
       fs.rmSync(dir, { recursive: true, force: true });
     },
     { scope: 'worker' },
@@ -93,33 +89,8 @@ const PROJECT: Record<string, string> = {
 };
 const IDEA = 'gi_product_runs';
 
-/** The tile and its project in the hub's record of its build's copy of the product's gallery, judged as loadBuild judges them. */
-function putIntoGallery(server: ServerHub): void {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pa-e2e-gallery-folder-'));
-  try {
-    for (const [kind, name, files] of [['tiles', 'runs', TILE], ['projects', 'example_sync', PROJECT]] as const) {
-      fs.mkdirSync(path.join(dir, kind, name), { recursive: true });
-      for (const [file, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, kind, name, file), text);
-    }
-    const checked = checkGalleryFolder(dir, { product: true });
-    expect(checked.faults).toEqual([]);
-    const bytes = (files: Record<string, string>) => Object.entries(files).map(([p, text]) => ({ path: p, bytes: new TextEncoder().encode(text) }));
-    const projectEntry = projectEntryOf('example_sync', bytes(PROJECT));
-    const ideaEntry = indexEntryOf('runs', bytes(TILE));
-    if (!('entry' in projectEntry) || !('entry' in ideaEntry)) throw new Error('the made-up gallery has no index entries');
-    const db = new Database(path.join(server.dataDir, 'hub.sqlite'));
-    try {
-      db.exec('PRAGMA busy_timeout = 5000');
-      const store = new GalleryStore(db, [{ id: 'product', url: null, host: null }]);
-      store.keepProject('product', 'build', projectEntry.entry, checked.projects[0]!.verdict!);
-      store.keep('product', 'build', ideaEntry.entry, checked.ideas[0]!.verdict!);
-    } finally {
-      db.close();
-    }
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-}
+/** The gallery with the tile and its project. */
+const PUBLISHED = { 'tiles/runs': TILE, 'projects/example_sync': PROJECT };
 
 async function call(page: Page, origin: string, method: string, url: string, data?: unknown): Promise<{ status: number; body: any }> {
   const res = await page.request.fetch(`${origin}${url}`, { method, headers: { origin }, ...(data === undefined ? {} : { data }) });
@@ -166,9 +137,9 @@ async function shot(target: Page | Locator, name: string): Promise<void> {
 
 test.describe.configure({ mode: 'serial' });
 
-test('a gallery’s tile with a project: the card names its package and hosts; the take shows the gallery’s project, sets it up first, then the tile with its set-up card', async ({ world, server }) => {
+test('a gallery’s tile with a project: the card names its package and hosts; the take shows the gallery’s project, sets it up first, then the tile with its set-up card', async ({ world, server, gallery }) => {
   test.setTimeout(90_000);
-  putIntoGallery(server);
+  await gallery.publish(PUBLISHED);
   const taker = await person(world, 'gp-take-', 'en', { name: 'Tara Taker' });
   const page = taker.page;
   await page.goto('/gallery');
@@ -217,8 +188,8 @@ test('a gallery’s tile with a project: the card names its package and hosts; t
   expect(projects.body.projects).toEqual([expect.objectContaining({ name: 'example_sync', offered: { by: 'Tilee' } })]);
 });
 
-test('in German, at a phone’s width: the card and the take’s yes', async ({ world, server }) => {
-  putIntoGallery(server);
+test('in German, at a phone’s width: the card and the take’s yes', async ({ world, server, gallery }) => {
+  await gallery.publish(PUBLISHED);
   const taker = await person(world, 'gp-take-de-', 'de', { viewport: { width: 390, height: 844 }, touch: true });
   const page = taker.page;
   await page.goto('/gallery');
@@ -338,9 +309,9 @@ test('a person proposes a tile with a project the gallery lacks: what it is for,
   }
 });
 
-test('in German: a tile whose project the gallery has at another lock shows the gallery’s purpose to change; one whose project the gallery has as it is asks none', async ({ world, server }) => {
+test('in German: a tile whose project the gallery has at another lock shows the gallery’s purpose to change; one whose project the gallery has as it is asks none', async ({ world, gallery }) => {
   test.setTimeout(90_000);
-  putIntoGallery(server);
+  await gallery.publish(PUBLISHED);
   const otherLock = `example-sync==1.3.0 --hash=sha256:${H('e')}\n`;
   const { owner, entry } = await offering(world, 'gp-purpose-de-', 'de', { name: 'example_sync', package: 'example-sync', lock: otherLock, hosts: HOSTS, purpose: 'Mein eigener Satz' });
   const dialog = await everyoneStage(owner.page, entry, true);

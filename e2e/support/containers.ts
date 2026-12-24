@@ -170,16 +170,36 @@ export async function startHub(made: Made, o: { name: string; network: string; d
   return { url, widgetOrigin };
 }
 
-/** The hub in container `hub` as the tests' ServerHub: its admin CLI run inside it; its data in its volume. */
-export function hubInContainer(hub: string, at: { url: string; widgetOrigin: string }, o: { output: () => string; skipFirstVisit: (handle: string) => void }): ServerHub {
+/**
+ * Runs a Node program beside the hub in container `hub`, which has none: on its data and as its user, in a
+ * container of `image`, a workspace's. What it wrote, with its exit code.
+ */
+export const besideHub = (hub: string, image: string, program: string, ...args: string[]): Run =>
+  docker(['run', '--rm', '--network', 'none', '--volumes-from', hub, '--user', '1000:1000', '--entrypoint', 'node', image, '--disable-warning=ExperimentalWarning', '-e', program, ...args]);
+
+/** Takes an account's onboarding record away, as skipFirstVisit (server.ts) does for a hub with its data on this machine. */
+const SKIP_FIRST_VISIT = `
+  const db = new (require('node:sqlite').DatabaseSync)('/data/hub.sqlite');
+  db.exec('PRAGMA busy_timeout = 5000');
+  db.prepare('DELETE FROM onboarding WHERE user_id = (SELECT id FROM users WHERE handle = ?)').run(process.argv[1]);
+  db.close();`;
+
+/**
+ * The hub in container `hub` as the tests' ServerHub: its admin CLI run inside it; its data in its volume, for
+ * which `workspace` is the image that has Node (besideHub).
+ */
+export function hubInContainer(hub: string, at: { url: string; widgetOrigin: string }, o: { output: () => string; workspace: string }): ServerHub {
   return {
     url: at.url,
     widgetOrigin: at.widgetOrigin,
     // Its data is in the volume, not in a folder of this machine.
     dataDir: '',
     output: o.output,
-    admin: (...args: string[]) => must(['exec', hub, 'node', 'hub/dist/admin.js', ...args]).trim(),
-    skipFirstVisit: o.skipFirstVisit,
+    admin: (...args: string[]) => must(['exec', hub, 'tilee-hub', 'admin', ...args]).trim(),
+    skipFirstVisit: (handle: string) => {
+      const { code, out } = besideHub(hub, o.workspace, SKIP_FIRST_VISIT, handle);
+      if (code !== 0) throw new Error(`the first visit of ${handle}: ${out}`);
+    },
   };
 }
 
