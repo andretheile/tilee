@@ -167,6 +167,7 @@ async fn what_a_provisioner_may_say_and_when() {
         json!({ "step": "accepted", "token": "0a1b" }),
         json!({ "step": "network", "token": "0123456789abcdef" }),
         json!({ "step": "accepted", "more": 1 }),
+        json!({ "step": "accepted", "token": null }),
         json!({ "held": false }),
         json!({ "held": true, "until": "tomorrow" }),
         json!({ "done": false, "ok": true }),
@@ -324,15 +325,27 @@ async fn a_restart_changes_nothing() {
 }
 
 #[tokio::test]
+async fn what_was_due_while_the_server_was_away_is_done_at_once() {
+    let hub = Hub::new().await;
+    let mut provisioner = Provisioner::at(&hub, "main").await;
+    hub.make("anna").await;
+    let job = provisioner.job().await;
+    provisioner.accepts(&job).await;
+    hub.kit.clock.move_by(10 * 60 * 1000);
+    let hub = hub.again().await;
+    assert_eq!(hub.is("anna").await, "queued", "its machine did not make it in time");
+}
+
+#[tokio::test]
 async fn a_new_workspace_goes_where_the_most_room_is() {
     let hub = Hub::new().await.with(&["carl", "dora", "emil"]).await;
-    let (mut large, mut small) = (Provisioner::at(&hub, "large").await, Provisioner::at(&hub, "small").await);
+    let (mut large, mut small) = (Provisioner::at(&hub, "large").await, Provisioner::at(&hub, "few").await);
     small.has(&[], 3, "64g").await;
     large.has(&[], 20, "6g").await;
     hub.make("anna").await;
     assert_eq!(large.job().await["handle"], "anna", "four fit into its memory");
     hub.make("carl").await;
-    assert_eq!(large.job().await["handle"], "carl", "now three fit, and it is the first");
+    assert_eq!(large.job().await["handle"], "carl", "now three fit, and it is there for longer");
     hub.make("dora").await;
     assert_eq!(small.job().await["handle"], "dora", "those on their way count");
     // It counts Anna itself now.
@@ -518,9 +531,9 @@ async fn the_socket_is_for_its_folders_group_and_goes_with_the_hub() {
             [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", "https://tilee.example"), ("PROVISIONER_SOCKET", path)].into_iter().collect();
         let kit = Kit::open(&env, Tuning::default(), Clock::new(), Log::new(Box::new(|_| ()))).unwrap();
         let workspaces = without_mail(&kit, &env)?;
-        workspaces.listen(async |_| unreachable!()).await.map_err(|wrong| wrong.to_string())
+        workspaces.listen(async |_| unreachable!()).await.map(|socket| socket.is_some()).map_err(|wrong| wrong.to_string())
     };
-    assert_eq!(listens(socket.to_str().unwrap()).await, Ok(()));
+    assert_eq!(listens(socket.to_str().unwrap()).await, Ok(true));
     let file = socket.with_file_name("file");
     std::fs::write(&file, "kept").unwrap();
     let why = listens(file.to_str().unwrap()).await.unwrap_err();
@@ -533,5 +546,26 @@ async fn the_socket_is_for_its_folders_group_and_goes_with_the_hub() {
         assert_eq!(listens(path).await.unwrap_err(), format!("PROVISIONER_SOCKET must be the absolute path of the socket, such as /run/board-provision/hub.sock; got \"{path}\""));
     }
     assert!(listens(&format!("/{}", "x".repeat(100))).await.unwrap_err().ends_with("got 101"));
-    assert_eq!(listens("").await, Ok(()), "without one, no machine is let in");
+    assert_eq!(listens("").await, Ok(false), "without one, no machine is let in");
+}
+
+#[tokio::test]
+async fn whoever_runs_the_server_has_it_tried_again() {
+    let hub = Hub::new().await;
+    for who in ["anna", "ben"] {
+        hub.signs_in(who).await;
+    }
+    let again = async |hub: &Hub, who: &str, handle: &str| hub.person(who, "POST", &format!("/api/admin/workspaces/{handle}/retry"), "").await;
+    assert_eq!(again(&hub, "anna", "anna").await, refused(403, "not_admin"));
+    assert_eq!(again(&hub, "ben", "emil").await, refused(404, "unknown_account"));
+    assert_eq!(again(&hub, "ben", "anna").await, refused(409, "not_failed"));
+    hub.make("anna").await;
+    let mut provisioner = Provisioner::at(&hub, "main").await;
+    provisioner.does(failed("invalid_job")).await;
+    let (status, said) = again(&hub, "ben", "Anna").await;
+    let create = provisioner.job().await;
+    assert_eq!((status, said, &create["type"]), (202, json!({ "job": create["id"] }).to_string(), &json!("create")));
+    assert_eq!(again(&hub, "ben", "anna").await, refused(409, "not_failed"), "it goes on");
+    let hub = hub.again_with(&[("PROVISIONER_SOCKET", "")]).await;
+    assert_eq!(again(&hub, "ben", "anna").await, refused(409, "no_provisioner"));
 }

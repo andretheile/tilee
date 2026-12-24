@@ -10,17 +10,32 @@ use tilee_storage::{LOCAL, Visitor};
 
 use crate::{Boards, TileId, View};
 
-/// What an address is of, and for whom.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What an address is of, and for whom. It can be sealed within the address of something else that is for the same one.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "a")]
 pub enum Address {
     /// For the tile's owner.
-    Own { tile: TileId, view: View },
+    Own {
+        #[serde(flatten)]
+        tile: TileId,
+        view: View,
+    },
     /// For somebody whom it is shared with. The tile can read its address, and does not learn who they are.
-    Shared { tile: TileId, viewer: Arc<str> },
-    /// The same for a tile on another server.
+    Shared {
+        #[serde(flatten)]
+        tile: TileId,
+        viewer: Arc<str>,
+    },
+    /// The same for a tile on another server. Nothing else that is here is for it, so nothing seals its address.
+    #[serde(skip)]
     Elsewhere { tile: Tile, viewer: Arc<str> },
     /// On its owner's page.
-    OnPage { tile: TileId, visitor: Visitor },
+    OnPage {
+        #[serde(flatten)]
+        tile: TileId,
+        #[serde(with = "as_code")]
+        visitor: Visitor,
+    },
     /// Behind the public link with this hash. It does not say whose tile it is.
     Linked { link: String },
 }
@@ -127,4 +142,19 @@ fn visitor(code: &str) -> Option<Visitor> {
         Some(("l", hash)) => Visitor::Link { hash: hash.to_owned() },
         _ => return None,
     })
+}
+
+/// A visitor in what is sealed.
+mod as_code {
+    use serde::de::Error as _;
+    use serde::{Deserialize as _, Deserializer, Serialize as _, Serializer};
+    use tilee_storage::Visitor;
+
+    pub fn serialize<S: Serializer>(visitor: &Visitor, to: S) -> Result<S::Ok, S::Error> {
+        super::code(visitor).serialize(to)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Visitor, D::Error> {
+        super::visitor(&String::deserialize(from)?).ok_or_else(|| D::Error::custom("no visitor"))
+    }
 }

@@ -412,10 +412,13 @@ async fn a_quarter_of_the_hour_is_for_what_anybody_can_ask_for() {
     assert_eq!(hub.answer("a@example.org", CodeFor::NewPassword, Some(CODE)).await, Posted::Yes);
 }
 
+fn failed(post: &Post, everyone: &Everyone<'_>) -> Answer<Posted> {
+    Ok(post.report(everyone, &Report::WorkspaceFailed { handle: "anna", code: "no_space", message: "The disk is full." })?)
+}
+
 #[tokio::test]
 async fn whoever_runs_the_server_gets_the_reports() {
     let world = World::new().await;
-    let failed = |post: &Post, everyone: &Everyone<'_>| Ok(post.report(everyone, &Report::WorkspaceFailed { handle: "anna", code: "no_space", message: "The disk is full." })?);
     let hub = world.hub(&[]).await;
     hub.log();
     assert_eq!(hub.step(failed).await.unwrap(), Posted::NoAddress);
@@ -479,8 +482,9 @@ async fn a_server_without_mail_says_what_it_would_have_sent() {
     assert!(!hub.post.is_set_up());
     assert_eq!(hub.tell("anna", ADDED).await, Posted::NotNow);
     assert_eq!(hub.step(|post, everyone| Ok(post.report(everyone, &Report::Test)?)).await.unwrap(), Posted::NotNow);
+    assert_eq!(hub.step(failed).await.unwrap(), Posted::NotNow);
     assert_eq!(hub.answer("anna@example.org", CodeFor::Known, Some(CODE)).await, Posted::NotNow);
-    assert_eq!(hub.log(), ["mail.not-set-up kind=passkey-added", "mail.not-set-up kind=test"]);
+    assert_eq!(hub.log(), ["mail.not-set-up kind=passkey-added", "mail.not-set-up kind=test", "mail.not-set-up kind=workspace-failed account=@anna"]);
     assert_eq!((hub.waiting().await, world.relay.connections()), (0, 0));
 }
 

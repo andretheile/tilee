@@ -37,6 +37,11 @@ async fn an_address_says_what_it_is_of_and_for_whom_while_it_holds() {
         Address::OnPage { tile: todo(), visitor: Visitor::Link { hash: "abc".into() } },
         Address::Linked { link: "abc".into() },
     ];
+    // Within another address that is for the same one. There is none of anything from another server.
+    for of in all.iter().filter(|of| !matches!(of, Address::Elsewhere { .. })) {
+        let sealed = hub.kit.seal("picture", of);
+        assert_eq!(hub.kit.unseal::<Address>("picture", &sealed).as_ref(), Some(of));
+    }
     let addresses: Vec<_> = all.iter().map(|of| hub.boards.address(of.clone())).collect();
     for (of, address) in all.iter().zip(&addresses) {
         assert_eq!(found(&hub, address).as_ref(), Some(of), "{address}");

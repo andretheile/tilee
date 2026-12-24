@@ -12,10 +12,14 @@ crc32fast = "1"
 futures-util.workspace = true
 percent-encoding = "2"
 regex.workspace = true
-serde.workspace = true
+rusqlite = { workspace = true, features = ["fallible_uint"] }
+rustix = { workspace = true, features = ["process"] }
+serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
 tilee-boards.workspace = true
+tilee-channels.workspace = true
 tilee-disk.workspace = true
 tilee-document.workspace = true
 tilee-kit.workspace = true
@@ -24,15 +28,14 @@ tilee-scripts.workspace = true
 tilee-sites.workspace = true
 tilee-storage.workspace = true
 tilee-web.workspace = true
-tokio = { workspace = true, features = ["fs"] }
+tokio = { workspace = true, features = ["fs", "io-util", "process", "rt", "sync", "time"] }
 tower-service = "0.3"
 url.workspace = true
 
 [dev-dependencies]
-futures-util.workspace = true
-tempfile.workspace = true
 tilee-mail.workspace = true
 tilee-net.workspace = true
+tilee-stand-ins.workspace = true
 tilee-views.workspace = true
 tilee-workspaces.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

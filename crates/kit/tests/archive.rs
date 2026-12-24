@@ -89,13 +89,14 @@ impl Archived for Card {
     fn put_own(&self, _: &Own<'_>, how: &How) -> Answer<()> {
         let Some(first) = &self.first else { return Err(Refusal::conflict("no_first", "it has no first wish")) };
         how.tell("first", how.new_id(first));
+        how.removes("photos/old");
         Ok(())
     }
 }
 
 struct World {
     kit: Arc<Kit>,
-    _folder: tempfile::TempDir,
+    folder: tempfile::TempDir,
 }
 
 impl World {
@@ -105,7 +106,7 @@ impl World {
         let env: Env = [("MODE", "server"), ("DATA_DIR", data.as_str())].into_iter().collect();
         let kit = Kit::open(&env, Tuning::default(), Clock::new(), Log::new(Box::new(|_| ()))).unwrap();
         kit.change_all(|everyone| Ok(everyone.db().execute_batch("CREATE TABLE gone (wish TEXT UNIQUE)")?)).await.unwrap();
-        Self { kit, _folder: folder }
+        Self { kit, folder }
     }
 
     async fn wishes(&self, account: &str) -> Vec<Wish> {
@@ -158,6 +159,20 @@ async fn what_was_replaced_is_known_between_the_accounts() {
     assert_eq!(gone().await.unwrap().as_deref(), Some("a boat, rain"));
     // It belongs to the change, which is refused with it.
     assert_eq!(put().await.unwrap_err().code(), "internal_error");
+}
+
+#[tokio::test]
+async fn a_file_that_goes_is_there_until_all_is_kept() {
+    let world = World::new().await;
+    let photo = world.folder.path().join("users/1/photos/old");
+    std::fs::create_dir_all(photo.parent().unwrap()).unwrap();
+    std::fs::write(&photo, "a boat").unwrap();
+    let how = || How::new(&world.kit, "1".into(), true, With::default(), None);
+    let without_first = archive().read(fields(json!({ "wishes": [], "card": null, "first": null }))).unwrap();
+    assert_eq!(without_first.put(&world.kit, how()).await.unwrap_err().code(), "no_first");
+    assert!(photo.exists());
+    archive().read(fields(TWO())).unwrap().put(&world.kit, how()).await.unwrap();
+    assert!(!photo.exists());
 }
 
 #[tokio::test]

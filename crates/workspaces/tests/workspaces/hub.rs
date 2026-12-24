@@ -25,7 +25,8 @@ use tilee_workspaces::{Arrived, Left, MovedToHub, Paired, Printed, RemovalsChang
 use tokio::time::timeout;
 use tower_service::Service as _;
 
-/// A server with Anna and Ben, whose workspaces have the tokens `bw_anna` and `bw_ben`. Ben's is his own computer.
+/// A server with Anna and Ben, whose workspaces have the tokens `bw_anna` and `bw_ben`. Ben's is his own computer, and he
+/// runs the server.
 ///
 /// Its mails go to `anna@example.org` and so on, and those to whoever runs it to `ops@example.org`.
 pub struct Hub {
@@ -133,7 +134,9 @@ impl Hub {
             let out = if args == ["workspaces"] { vec!["anna awake".to_owned(), "ben awake".to_owned(), "WORKSPACES 2".to_owned()] } else { vec![args.join(" ")] };
             Printed { code: 0, out, err: Vec::new() }
         };
-        workspaces.listen(commands).await.unwrap();
+        if let Some((socket, provisioners)) = workspaces.listen(commands).await.unwrap() {
+            kit.work.stay(async { axum::serve(socket, provisioners).await.unwrap() });
+        }
         let routes = workspaces.routes().and(channels.routes()).and(pairing(&workspaces, &kit));
         Self { router: routes.serve(&kit), kit, workspaces, news, log, world }
     }
@@ -239,6 +242,12 @@ impl Hub {
         let request = Request::post(format!("/api/workspace/{path}")).header(header::AUTHORIZATION, format!("Bearer {token}"));
         let (status, body) = self.sends(request.body(body.into()).unwrap()).await;
         answer(status, &to_bytes(body, 10_000).await.unwrap())
+    }
+
+    /// Somebody signs in, with a session of their name.
+    pub async fn signs_in(&self, who: &str) {
+        let session = secrets::hash(who);
+        self.sql(&format!("INSERT OR IGNORE INTO sessions (hash, user_id, created_at, last_used_at) VALUES ('{session}', '{who}', '{TIME}', '2099-01-01T00:00:00.000Z')")).await;
     }
 
     /// Has somebody who is signed in with a session of their name do something: the status and the body, or the code of a
