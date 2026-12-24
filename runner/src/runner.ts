@@ -773,7 +773,7 @@ export class Runner {
       }
     }
     // No run is going: every set of notes is closed, also one that a run had open when the container
-    // was stopped, and what lies in memory/ from before there were sets moves into the board's.
+    // was stopped, and what lies in memory/ outside every set moves into the board's.
     await this.chat?.closeNotes();
     await this.socket.start();
     this.allowance?.start();

@@ -416,7 +416,7 @@ describe('routine runs', () => {
 
   it('never resume a session, even when the trigger does not ask for a new one', async () => {
     const s = await setup();
-    const trigger = { type: 'agent-run', agent: 'claude', prompt: 'This is the routine "Evening", running by itself.\n\nSum up the day.', conversation: 'routine:rt_evening', newConversation: false, mode: 'assistant', origin: 'routine', model: null, effort: null };
+    const trigger = { type: 'agent-run', agent: 'claude', prompt: 'This is the routine "Evening", running by itself.\n\nSum up the day.', conversation: 'routine:rt_evening', newConversation: false, mode: 'assistant', origin: 'routine', model: null, effort: null, notes: { own: null, read: 'all' } };
     for (const run of ['run_evening1', 'run_evening2']) {
       // The first run's slot frees once its events are delivered; until then the runner says it is busy.
       await until(async () => (await s.hub.sendTrigger('ann', { ...trigger, run, runToken: `br_${'b'.repeat(43)}` }).outcome).ok, 10_000, `${run} taken`);

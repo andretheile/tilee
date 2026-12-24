@@ -159,9 +159,7 @@ A folder and a tile of the same key (a folder made around a tile has that tile's
 
 **Only asked where the runner works without separate users**, as in the tests on one machine: there the agent is told its folder, and nothing keeps it out of the others.
 
-**Notes from before each chat had its own** move into `memory/board/`, all of them, when the volumes are prepared for the new image, and at the runner's start should anything be left: nobody can tell from a file which chat wrote it. The board's chat goes on knowing them; the tiles' chats start with none, and the person has the board's chat pass on what they want there. Nothing is deleted or overwritten; a name that is taken gets a number. A folder that the runner may not move stays where it is (`run.notes-not-moved`), and until preparing the volumes has moved it (`scripts/add-workspace <handle> --recreate`) only the board's chat runs. An archive from before is restored the same way. Going back to an older image opens every set to every chat again, as before, and going forward once more closes them.
-
-A hub from before this names no notes: every run then uses the board's with all sets open, and the runner says so once (`run.notes-unnamed`).
+**A file in `memory/` that belongs to no set** moves into `memory/board/` when the volumes are prepared and when the runner starts: nobody can tell from a file which chat wrote it. Nothing is deleted or overwritten; a name that is taken gets a number. A folder that the runner may not move stays where it is (`run.notes-not-moved`), and until preparing the volumes has moved it (`scripts/add-workspace <handle> --recreate`) only the board's chat runs.
 
 #### The owner reads and corrects them
 

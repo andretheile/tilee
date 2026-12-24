@@ -1039,8 +1039,6 @@ Both are the same deletion, and refuse the same, in the same words: an unknown h
 
 Back up first ([Backups](#backups)): a hub migrates its database at its first start, and an older hub refuses a database a newer one has migrated, so the way back to an older hub is that backup.
 
-A takedown lifted while an earlier version runs (with its admin CLI, or straight in the database) is not noted in `/data/takedowns`, which only this version's admin CLI writes, so this version takes it down again when it starts again and says so only in its log ([Restoring](#restoring)). After coming back to this version, look for `takedown.restored` in `docker logs board-hub` and lift again with this version's CLI what you meant to lift.
-
 ```sh
 git pull
 scripts/up                                                        # the hub (and Caddy, and the provisioner)
