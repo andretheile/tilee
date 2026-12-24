@@ -111,7 +111,7 @@ export default {
       statuses[status] = (statuses[status] ?? 0) + 1;
     });
     const openingS = Math.round((performance.now() - opening) / 100) / 10;
-    const opened = before.finish({ statuses, seconds: openingS });
+    const opened = await before.finish({ statuses, seconds: openingS });
     const open = streams.filter((s) => s.stream.status === 200 && !s.stream.ended).length;
     world.log(`  ${open} of ${streams.length} streams open in ${openingS} s`);
 
@@ -119,7 +119,7 @@ export default {
     await sleep(2000);
     const rest = world.meter('at rest');
     await sleep(o.seconds * 1000);
-    const atRest = rest.finish();
+    const atRest = await rest.finish();
     const memoryAfter = atRest.memory?.rssEnd ?? null;
     const bytesPerStream = memoryBefore !== null && memoryAfter !== null && open > 0 ? Math.round((memoryAfter - memoryBefore) / open) : null;
 
@@ -131,7 +131,7 @@ export default {
     const sent = performance.now();
     await ownerCall(world, 'PUT', `/api/data/${tile}`, { items: [], note: marker });
     await until(() => listening.every((s) => s.stream.seen.has(marker)), FANOUT_MS * 5, 20);
-    const fanned = fan.finish();
+    const fanned = await fan.finish();
     const times = listening.filter((s) => s.stream.seen.has(marker)).map((s) => s.stream.seen.get(marker) - sent);
     const heardInTime = times.filter((t) => t <= FANOUT_MS).length;
     const fanout = { of: listening.length, heard: times.length, inTime: heardInTime, spread: spread(times) };

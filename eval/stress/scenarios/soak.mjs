@@ -118,7 +118,7 @@ export default {
         streams: last.own?.['tilee_sse_streams_open{bus="board"}'] ?? null,
         hubSqlite: sizeOf(path.join(world.dataDir, 'hub.sqlite')),
         wal: sizeOf(path.join(world.dataDir, 'hub.sqlite-wal')),
-        dataFolder: folderBytes(world.dataDir),
+        dataFolder: await folderBytes(world.dataDir),
         waitP99: spread(lines.flatMap((l) => l.waits)).p99,
         asleep: driver.asleep.size,
       };
@@ -128,7 +128,7 @@ export default {
     }
     await chats.stop();
     await world.stopActivity(activity);
-    const stage = meter.finish({ minutes: o.minutes });
+    const stage = await meter.finish({ minutes: o.minutes });
 
     // After the first fifth.
     const settled = samples.slice(Math.floor(samples.length / 5));

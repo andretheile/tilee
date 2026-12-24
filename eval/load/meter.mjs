@@ -69,8 +69,8 @@ export class StageMeter {
     this.own = new LoopLag();
   }
 
-  /** The stage's record; `extra` is added as it is. */
-  finish(extra = {}) {
+  /** The stage's record; `extra` is added as it is. The stage ends with the call: what comes while the folder is measured is not in it. */
+  async finish(extra = {}) {
     const own = this.own.stop();
     const endedAt = Date.now();
     const lines = this.hub.seen(this.startedAt);
@@ -92,7 +92,7 @@ export class StageMeter {
       storageWait: said.length > 1 ? timesBetween(said[0].own, said.at(-1).own, 'tilee_storage_wait_ms') : null,
       requests: this.recorder.summary(),
       totals,
-      sizes: { hubSqlite: sqliteBytes(this.dataDir), dataFolder: folderBytes(this.dataDir) },
+      sizes: { hubSqlite: sqliteBytes(this.dataDir), dataFolder: await folderBytes(this.dataDir) },
       benchmarkLoop: { p99: own.p99, max: own.max },
       ...extra,
     };
