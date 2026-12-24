@@ -404,15 +404,12 @@ describe('the main loop while the heavy work runs', () => {
     };
     await prepare();
     // The upload is measured with the snapshots; here only the index's round, which prepares both pages.
-    const m = await measure(w, 'prepare', async () => {
+    const m = await watch(w, async () => {
       await w.hub.context.server!.embed!.tick();
       await prepare();
     });
     report('prepare', 'a page of 1 MB and one of 24 KB of tags that are never closed', m);
-    // The preparation of the largest page takes the worker about as long as the main
-    // loop takes to receive the upload and run the index's round, so the busy times cannot tell
-    // them apart: the pause and the pool tell (and on the main loop, MAIN_LOOP_INLINE, the pool).
-    expectBeside(m, { busy: false });
+    expectFree(m);
   });
 
   it('reading, checking and validating an uploaded snapshot of 8 MB', { timeout: 120_000 }, async () => {

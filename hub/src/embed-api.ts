@@ -9,7 +9,7 @@
 //
 // Only a session and the run token of a builder run may ask (auth.ts, runTokenMay); a workspace
 // token is refused. A search reads the asker's own published widgets and vectors, the entries and
-// starters everyone may see, and the fixed reference set (embed-reference.ts), and nothing else, so
+// starters everyone may see, and the fixed reference set (crates/search), and nothing else, so
 // nothing about another account's widgets that were not offered can change its answer, its scores
 // or how long it takes. The two paths count together toward the limit of 30 searches a minute of an
 // account. The request is kept nowhere and logged nowhere.

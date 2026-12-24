@@ -68,16 +68,16 @@ describe('the pool', () => {
   });
 
   it('ends a task beyond its time by ending its worker, which is replaced; the next task runs', async () => {
-    const workers = pool({ size: 1, limits: { prepare: { timeoutMs: 200 } } });
+    const workers = pool({ size: 1, limits: { compress: { timeoutMs: 200 } } });
     workers.start();
     const started = Date.now();
-    const refused = await refusal(workers.run('prepare', { do: 'spin', ms: 20_000 }));
+    const refused = await refusal(workers.run('compress', { do: 'spin', ms: 20_000 }));
     expect(refused).toBeInstanceOf(BusyError);
     expect((refused as BusyError).reason).toBe('time');
     expect(Date.now() - started).toBeLessThan(5000);
-    expect(await workers.run('prepare', { do: 'echo', value: 'after' })).toMatchObject({ value: 'after' });
+    expect(await workers.run('compress', { do: 'echo', value: 'after' })).toMatchObject({ value: 'after' });
     expect(workers.workers).toBe(1);
-    expect(workers.stats().prepare).toMatchObject({ timedOut: 1, done: 1 });
+    expect(workers.stats().compress).toMatchObject({ timedOut: 1, done: 1 });
   });
 
   it('a worker that ends during its task fails that task alone; the others go on', async () => {
@@ -103,17 +103,17 @@ describe('the pool', () => {
     expect(workers.workers).toBe(1);
   });
 
-  it('gives a free worker to what a person waits for first: a run\'s events before the index\'s preparation', async () => {
+  it('gives a free worker to what a person waits for first: a run\'s events before a document is compressed', async () => {
     const workers = pool({ size: 1 });
     const order: string[] = [];
     const busy = workers.run('judge', { do: 'wait', ms: 200 });
     await waitFor(() => (workers.stats().judge.running === 1 ? true : undefined));
     const later = [
-      workers.run('prepare', { do: 'echo' }).then(() => order.push('prepare')),
+      workers.run('compress', { do: 'echo' }).then(() => order.push('compress')),
       workers.run('events', { do: 'echo' }).then(() => order.push('events')),
     ];
     await Promise.all([busy, ...later]);
-    expect(order).toEqual(['events', 'prepare']);
+    expect(order).toEqual(['events', 'compress']);
   });
 
   it('refuses what waits and runs when the hub closes', async () => {

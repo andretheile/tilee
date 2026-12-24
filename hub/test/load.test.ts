@@ -76,7 +76,7 @@ describe('hub admin load', () => {
     expect(text).toMatch(/Triggers\s+0 waiting/);
     expect(text).toMatch(/Index\s+not set up/);
     expect(text).toMatch(/Mail\s+not set up/);
-    for (const kind of ['judge', 'events', 'snapshot', 'snapshot-load', 'history', 'prepare']) expect(text).toMatch(new RegExp(`\\n\\s+${kind}\\s+\\d+ / \\d+`));
+    for (const kind of ['judge', 'events', 'snapshot', 'snapshot-load', 'history', 'compress']) expect(text).toMatch(new RegExp(`\\n\\s+${kind}\\s+\\d+ / \\d+`));
     const line = loadLine(world.hub.context.load.report(), 'hour');
     expect(line).toMatch(/^load\.hour loop_ms=[\d.]+\/[\d.]+\/[\d.]+ /);
     for (const shown of [text, line, fs.readFileSync(file, 'utf8')]) {

@@ -804,7 +804,6 @@ function createServerParts(config: HubConfig, bus: EventBus, options: HubOptions
           timers: options.embedTimers,
           // The library's entries and starters, compared for every asker.
           library: librarySource(() => parts),
-          workers,
         })
       : null,
     searchLimiter: searchLimiter(),

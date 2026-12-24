@@ -1,6 +1,6 @@
-// Finding widgets by meaning, the hub's part: the table of vectors, the preparation of a widget's
-// text, the queue that keeps the vectors current, and
-// POST /api/widgets/search by meaning and by words, for whom, and only over the asker's own widgets.
+// Finding widgets by meaning, the hub's part: the table of vectors, the queue that keeps the
+// vectors current, and POST /api/widgets/search by meaning and by words, for whom, and only over the
+// asker's own widgets.
 // The service is the in-process stand-in of embed-stand-in.ts, which answers as the service's hash
 // backend does; the index is driven by tick() instead of its timers.
 
@@ -10,10 +10,9 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { openHubDb } from '../src/accounts.ts';
 import { blobVector, EMBED_DIM, HASH_RULE, MODEL_RULE, RETRY_FIRST_MS, RETRY_MAX_MS, SEARCH_WAIT_MS, type EmbedIndex } from '../src/embed.ts';
 import { SEARCHES_PER_MINUTE } from '../src/embed-api.ts';
-import { MAX_PARTS, PART_CHARS, PARTS_ALLOWED, PREPARATION_VERSION, prepareWidget } from '../src/embed-text.ts';
 import { createHub, type Hub } from '../src/hub.ts';
+import { native } from '../src/native.ts';
 import type { PostMessageResponse } from '../src/shared/types.ts';
-import { ODD_PAGES } from './embed-pages.ts';
 import { standIn, type StandIn } from './embed-stand-in.ts';
 import { removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
@@ -119,87 +118,6 @@ describe('the table widget_vectors', () => {
 
 // ---------------------------------------------------------------------------------------------
 
-describe('the prepared text of a widget', () => {
-  const page = (body: string, head = '') => `<!doctype html><html><head><meta charset="utf-8">${head}</head><body>${body}</body></html>`;
-
-  it('puts the title and the description first, then the words a person sees, then the code', () => {
-    const html = page(
-      '<h2>Next departures</h2><input placeholder="Search a station" aria-label="Station"><svg><path d="M0 0 L10 10 L20 5"/></svg>' +
-        "<script>// Departures from the stop, every minute\nconst empty = 'No trains right now';\nrender();</script>",
-      '<style>body { color: var(--board-fg); } .x { margin: 0 }</style>',
-    );
-    const prepared = prepareWidget('trains', { title: 'Trains', description: 'S-Bahn departures' }, html);
-    expect(prepared.title).toBe('Trains');
-    expect(prepared.parts).toHaveLength(1);
-    const text = prepared.parts[0]!;
-    expect(text.indexOf('S-Bahn departures')).toBe(0);
-    expect(text).toContain('Next departures');
-    expect(text).toContain('Search a station');
-    expect(text).toContain('No trains right now');
-    expect(text).toContain('// Departures from the stop, every minute');
-    expect(text.indexOf('Next departures')).toBeLessThan(text.indexOf('// Departures'));
-    // Styles, SVG drawing and the markup say nothing about what the widget is.
-    expect(text).not.toContain('--board-fg');
-    expect(text).not.toContain('M0 0');
-    expect(text).not.toContain('<h2>');
-  });
-
-  it('leaves out inline data, encoded strings, data: addresses, a copied library and scripts from a CDN', () => {
-    const base64 = 'iVBORw0KGgo'.padEnd(5000, 'A1b2C3d4');
-    const minified = '!function(t,e){' + 'var a=t+e;'.repeat(300) + '}(this);';
-    const data = Array.from({ length: 60 }, (_, i) => `  { es: 'palabra${i}', de: 'Wort${i}' },`).join('\n');
-    const html = page(
-      `<img src="data:image/png;base64,${base64}" alt="Holiday photo"><script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>` +
-        `<script>/*! dayjs v1.11.13 | MIT */\n${minified}</script>` +
-        `<script>// The starter deck\nconst DECK = [\n${data}\n];\nconst photo = "data:image/jpeg;base64,${base64}";\nconst key = "${base64.slice(0, 200)}";\nshow(DECK);</script>`,
-    );
-    const text = prepareWidget('cards', { title: 'Cards' }, html).parts.join('\n');
-    expect(text).toContain('Holiday photo');
-    expect(text).toContain('// The starter deck');
-    expect(text).toContain("palabra0");
-    expect(text).not.toContain('palabra30');
-    expect(text).not.toContain(base64.slice(0, 120));
-    expect(text).not.toContain('var a=t+e;var a=t+e;');
-    expect(text).not.toContain('chart.umd');
-    expect(text).toContain('show(DECK);');
-  });
-
-  it('splits a long text at line ends into at most 4 parts and cuts the rest (the hub keeps one); the hash follows the text', () => {
-    const code = Array.from({ length: 2000 }, (_, i) => `const value${i} = compute(${i}); // step ${i} of the long calculation`).join('\n');
-    const html = page(`<script>${code}</script>`);
-    const split = prepareWidget('long', { title: 'Long' }, html, { maxParts: PARTS_ALLOWED });
-    expect(split.parts).toHaveLength(4);
-    for (const part of split.parts) expect(part.length).toBeLessThanOrEqual(PART_CHARS);
-    expect(split.parts[1]!.split('\n')[0]).toMatch(/^const value\d+ =/);
-    const prepared = prepareWidget('long', { title: 'Long' }, html);
-    expect(MAX_PARTS).toBe(1);
-    expect(prepared.parts).toEqual([split.parts[0]]);
-    expect(prepared.parts[0]).toContain('value0 =');
-    expect(prepared.parts.join('\n')).not.toContain('value1999 =');
-    // The same text, the same hash; another text, another hash; a change of style changes nothing.
-    expect(prepareWidget('long', { title: 'Long' }, html).hash).toBe(prepared.hash);
-    expect(prepareWidget('long', { title: 'Longer' }, html).hash).not.toBe(prepared.hash);
-    expect(prepareWidget('long', { title: 'Long' }, html.replace('<body>', '<body><style>p{color:red}</style>')).hash).toBe(prepared.hash);
-    expect(PREPARATION_VERSION).toMatch(/^p\d+$/);
-  });
-
-  it('never throws and stays quick on whatever an agent wrote, up to 1 MB', () => {
-    for (const html of ODD_PAGES) {
-      const started = performance.now();
-      const prepared = prepareWidget('odd', { title: 'Odd', description: 42 }, html);
-      expect(performance.now() - started).toBeLessThan(1500);
-      expect(prepared.parts.length).toBeGreaterThanOrEqual(1);
-      expect(prepared.parts.length).toBeLessThanOrEqual(MAX_PARTS);
-      for (const part of prepared.parts) expect(part.length).toBeLessThanOrEqual(PART_CHARS);
-    }
-    // Without a usable manifest the name is the title; an embed (no index.html) is its manifest.
-    expect(prepareWidget('lonely', null, null).title).toBe('lonely');
-    expect(prepareWidget('site', { title: 'Site', description: 'Our dashboard' }, null).parts).toEqual(['Our dashboard']);
-  });
-});
-
-// ---------------------------------------------------------------------------------------------
-
 describe('the queue that keeps the vectors current', () => {
   it('never delays or fails an upload, whatever the service does', async () => {
     const w = await setUp();
@@ -228,8 +146,8 @@ describe('the queue that keeps the vectors current', () => {
     expect(service.requests[0]!.task).toBe('document');
     const alice = vectorsOf(w, 'alice');
     expect(alice.map((r) => [r.widget, r.part, r.model])).toEqual([
-      ['todo', 0, `hash+${PREPARATION_VERSION}`],
-      ['weather', 0, `hash+${PREPARATION_VERSION}`],
+      ['todo', 0, `hash+${native.PREPARATION}`],
+      ['weather', 0, `hash+${native.PREPARATION}`],
     ]);
     for (const row of alice) {
       const vector = blobVector(row.vector as Uint8Array)!;
@@ -328,7 +246,7 @@ describe('the queue that keeps the vectors current', () => {
     const sent = service.requests.length;
     await again.context.server!.embed!.tick();
     expect(service.requests.length - sent).toBeGreaterThanOrEqual(2);
-    expect(vectorsOf(w, 'alice').map((r) => r.model)).toEqual([`hash+${PREPARATION_VERSION}`, `hash+${PREPARATION_VERSION}`]);
+    expect(vectorsOf(w, 'alice').map((r) => r.model)).toEqual([`hash+${native.PREPARATION}`, `hash+${native.PREPARATION}`]);
   });
 
   it('runs by itself: an upload is embedded within moments, also while only its look every 10 minutes waits', async () => {
@@ -350,7 +268,7 @@ describe('the queue that keeps the vectors current', () => {
     service.model = 'other-model@2';
     await index().tick();
     await index().tick();
-    expect([...vectorsOf(w, 'alice'), ...vectorsOf(w, 'bob')].map((r) => r.model)).toEqual(Array(3).fill(`other-model@2+${PREPARATION_VERSION}`));
+    expect([...vectorsOf(w, 'alice'), ...vectorsOf(w, 'bob')].map((r) => r.model)).toEqual(Array(3).fill(`other-model@2+${native.PREPARATION}`));
     // Also when the service was away in between and comes back with yet another one.
     service.down = true;
     await index().tick();
@@ -358,7 +276,7 @@ describe('the queue that keeps the vectors current', () => {
     service.down = false;
     service.model = 'other-model@3';
     await index().tick();
-    expect([...vectorsOf(w, 'alice'), ...vectorsOf(w, 'bob')].map((r) => r.model)).toEqual(Array(3).fill(`other-model@3+${PREPARATION_VERSION}`));
+    expect([...vectorsOf(w, 'alice'), ...vectorsOf(w, 'bob')].map((r) => r.model)).toEqual(Array(3).fill(`other-model@3+${native.PREPARATION}`));
   });
 });
 

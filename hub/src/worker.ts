@@ -5,7 +5,6 @@
 
 import { performance } from 'node:perf_hooks';
 import { parentPort } from 'node:worker_threads';
-import { prepareWidget } from './embed-text.ts';
 import { scanCopy } from './library-check.ts';
 import type { BoardView, LibraryFile } from './shared/types.ts';
 import { checkSnapshotUpload, loadSnapshot, type SnapshotLoad } from './snapshots.ts';
@@ -31,8 +30,6 @@ const handlers: Record<string, Handler> = {
     }
     return scanCopy(payload.files, data);
   },
-  prepare: (payload: { name: string; title: unknown; description: unknown; html: string | null }) =>
-    prepareWidget(payload.name, { title: payload.title, description: payload.description }, payload.html),
   snapshot: (payload: { body: Uint8Array; view: BoardView }) => checkSnapshotUpload(payload.body, payload.view),
   // Every file checked against its recorded hash.
   'snapshot-load': (payload: SnapshotLoad) => loadSnapshot(payload),

@@ -2,7 +2,7 @@
 //
 // EmbedClient talks to the service at EMBED_URL. EmbedIndex keeps the vectors of every widget of
 // every account's published snapshot in `widget_vectors`: a widget is embedded again when its
-// prepared text (embed-text.ts) or the model changes, and its vectors are deleted when it leaves
+// prepared text (crates/search) or the model changes, and its vectors are deleted when it leaves
 // the snapshot and, by the table's foreign key, with the account. The work is queued and sent one
 // request at a time, never during an upload: an upload only marks its account and deletes the
 // vectors of widgets that left. When the service does not answer, the hub tries again after 5
@@ -17,12 +17,10 @@
 // Nothing of a widget's text or of a request is logged, and no vector leaves the hub.
 
 import type { DatabaseSync } from 'node:sqlite';
-import { documentText, PREPARATION_VERSION, type PreparedWidget } from './embed-text.ts';
-import { referenceDocuments } from './embed-reference.ts';
 import type { LoadedSnapshot, SnapshotStore } from './snapshots.ts';
-import { native, type NativeFound, type NativeVectors } from './native.ts';
+import { native, type NativeFound, type NativeVectors, type PreparedText } from './native.ts';
 import { transaction } from './sqlite-db.ts';
-import { BusyError, TaskError, type HubWorkers } from './workers.ts';
+import { BusyError } from './workers.ts';
 import type { WidgetSnapshot } from './workspace.ts';
 import { ENTRY_ID_PATTERN } from './shared/types.ts';
 
@@ -35,14 +33,11 @@ const HEALTH_WAIT_MS = 5000;
 /** Retries when the service does not answer: 5 s at first, doubling, at most every 10 minutes. */
 export const RETRY_FIRST_MS = 5000;
 export const RETRY_MAX_MS = 10 * 60 * 1000;
-/** Texts per request to the service: one, so that a search waits at most for one part. */
-const TEXTS_PER_REQUEST = 1;
 
 /**
- * The rule for a match: a widget's score is the cosine of the request and its
- * best part; it is a match when the score is at least `floor` and at least `margin` above the rest,
+ * The rule for a match: a widget's score is the cosine of the request and its text; it is a match when the score is at least `floor` and at least `margin` above the rest,
  * which is the median of the request's scores against the fixed reference set of
- * embed-reference.ts. Both numbers are measured.
+ * crates/search. Both numbers are measured.
  */
 interface MatchRule {
   floor: number;
@@ -163,7 +158,7 @@ export function blobVector(blob: Uint8Array): Float32Array | null {
 
 /** What `model` a vector is stored under: the service's model and the preparation's version. */
 function indexModel(serviceModel: string): string {
-  return `${serviceModel}+${PREPARATION_VERSION}`;
+  return `${serviceModel}+${native.PREPARATION}`;
 }
 
 /** One vector's place of the library: an entry (`lang` '') or a starter in one language, with a key that changes with its text. */
@@ -193,8 +188,6 @@ interface EmbedIndexOptions {
   timers?: boolean;
   /** The library's entries and starters; none without it. */
   library?: LibrarySource;
-  /** Where a widget's text is prepared, beside the main loop. */
-  workers: HubWorkers;
 }
 
 /** Rows of `library_vectors` read at a time, so that the main loop answers others in between. */
@@ -203,11 +196,9 @@ const ENTRIES_CHUNK = 256;
 /** What the index remembers of one text, so that none is prepared, or sent to the service, again in vain. */
 interface Remembered {
   /** What it gave when it was last prepared, and the key of what it was made from. */
-  prepared?: { key: string; hash: string; parts: number };
+  prepared?: { key: string; hash: string };
   /** The hash of a prepared text the service refused (400, 413): not tried again until it changes. */
   refused?: string;
-  /** The key of a text the preparation could not finish within its time: counted as one the service refused, and not prepared again until it changes. */
-  unpreparable?: string;
   /** The library's only: the key whose vector is of the current model (or that counts as done, being refused). */
   current?: string;
 }
@@ -267,13 +258,12 @@ export class EmbedIndex {
   #model: string | null = null;
   /** Whether the service answered the last round. */
   #ready = false;
-  /** The reference set's vectors for the current model (embed-reference.ts). */
+  /** The reference set's vectors for the current model (crates/search). */
   #reference: NativeVectors | null = null;
   /** The library's entries and starters, with their vectors of one model, for the searches; null until a round read them. */
   #entries: { model: string; vectors: NativeVectors } | null = null;
   /** The library's vectors changed since they were read: a search goes by words until a round read them again. */
   #entriesStale = true;
-  readonly #workers: HubWorkers;
   /**
    * Accounts whose published widgets must be compared with their vectors, in the order marked, each
    * with how often it was marked: a mark that arrives while its account is worked on stays.
@@ -298,7 +288,6 @@ export class EmbedIndex {
     this.#log = options.log ?? ((line) => console.error(line));
     this.#timers = options.timers !== false;
     this.#library = options.library ?? null;
-    this.#workers = options.workers;
     // At start every account is looked at: widgets without a vector of the current model and
     // preparation are queued, in the background.
     for (const user of this.#users()) this.#mark(user);
@@ -445,7 +434,7 @@ export class EmbedIndex {
   }
 
   async #embedReference(): Promise<void> {
-    const texts = referenceDocuments();
+    const texts = native.referenceTexts();
     const vectors: Float32Array[] = [];
     for (let i = 0; i < texts.length; i += 16) {
       const answer = await this.#client.embed('document', texts.slice(i, i + 16), DOCUMENT_WAIT_MS);
@@ -460,26 +449,11 @@ export class EmbedIndex {
     this.#reference = reference;
   }
 
-  /**
-   * A widget's or a slot's text for the index, prepared in a worker. Null when the
-   * preparation could not finish within its time or failed on this text: then it counts as a text
-   * the service refused, until `key` changes. Waiting too long for a worker fails the round, which is
-   * tried again later. `whose` is what the log says of it: the account, or that it is the library's.
-   */
-  async #prepare(text: Remembered, whose: string, key: string, name: string, manifest: { title?: unknown; description?: unknown }, html: string | null): Promise<PreparedWidget | null> {
-    try {
-      const prepared = await this.#workers.run<PreparedWidget>('prepare', { name, title: manifest.title, description: manifest.description, html });
-      text.unpreparable = undefined;
-      text.prepared = { key, hash: prepared.hash, parts: prepared.parts.length };
-      return prepared;
-    } catch (error) {
-      if (error instanceof TaskError || (error instanceof BusyError && (error.reason === 'time' || error.reason === 'ended'))) {
-        text.unpreparable = key;
-        this.#log(`embed.unpreparable ${whose} ${error instanceof BusyError ? error.reason : 'failed'}`);
-        return null;
-      }
-      throw error;
-    }
+  /** The text of a widget or a slot for the index. */
+  async #prepare(text: Remembered, key: string, name: string, manifest: { title: string; description?: string }, html: string | null): Promise<PreparedText> {
+    const prepared = await native.prepareText(name, manifest.title, manifest.description ?? '', html ?? '');
+    text.prepared = { key, hash: prepared.hash };
+    return prepared;
   }
 
   /** Compares an account's published widgets with their vectors, and embeds what changed. */
@@ -493,14 +467,9 @@ export class EmbedIndex {
       return null;
     });
     const widgets = loaded?.snapshot.widgets ?? {};
-    const stored = new Map<string, { hash: string; model: string; parts: number }>();
-    for (const row of this.#db.prepare('SELECT widget, text_hash, model, COUNT(*) AS parts FROM widget_vectors WHERE user_id = ? GROUP BY widget, text_hash, model').all(user) as {
-      widget: string;
-      text_hash: string;
-      model: string;
-      parts: number;
-    }[]) {
-      stored.set(row.widget, { hash: row.text_hash, model: row.model, parts: row.parts });
+    const stored = new Map<string, { hash: string; model: string }>();
+    for (const row of this.#db.prepare('SELECT widget, text_hash, model FROM widget_vectors WHERE user_id = ?').all(user) as { widget: string; text_hash: string; model: string }[]) {
+      stored.set(row.widget, { hash: row.text_hash, model: row.model });
     }
     for (const widget of stored.keys()) {
       if (!(widget in widgets)) this.#db.prepare('DELETE FROM widget_vectors WHERE user_id = ? AND widget = ?').run(user, widget);
@@ -512,24 +481,13 @@ export class EmbedIndex {
       const text = this.#widgets.of(user, name);
       const known = text.prepared;
       const key = preparedKey(widget);
-      if (known?.key === key && have?.hash === known.hash && have.model === target && have.parts === known.parts) continue;
-      if (text.unpreparable === key) continue;
-      // Preparing up to 1 MB of a page takes a while: a worker does it.
-      const prepared = await this.#prepare(text, user, key, name, widget.manifest, loaded?.html.get(name) ?? null);
-      if (!prepared) continue;
-      if (have && have.hash === prepared.hash && have.model === target && have.parts === prepared.parts.length) continue;
+      if (known?.key === key && have?.hash === known.hash && have.model === target) continue;
+      const prepared = await this.#prepare(text, key, name, widget.manifest, loaded?.html.get(name) ?? null);
+      if (have && have.hash === prepared.hash && have.model === target) continue;
       if (text.refused === prepared.hash) continue;
-      const vectors: Float32Array[] = [];
-      const texts = prepared.parts.map((part) => documentText(prepared.title, part));
+      let vector: Float32Array;
       try {
-        for (let i = 0; i < texts.length; i += TEXTS_PER_REQUEST) {
-          const answer = await this.#client.embed('document', texts.slice(i, i + TEXTS_PER_REQUEST), DOCUMENT_WAIT_MS);
-          if (answer.model !== model) {
-            this.#useModel(answer.model);
-            throw new EmbedError('model_changed');
-          }
-          vectors.push(...answer.vectors);
-        }
+        vector = await this.#embedText(prepared.text, model);
       } catch (error) {
         // A text the service refuses is not sent again until it changes; anything else is tried again.
         if (error instanceof EmbedError && (error.status === 400 || error.status === 413)) {
@@ -550,18 +508,29 @@ export class EmbedIndex {
         this.#mark(user);
         continue;
       }
-      this.#store(user, name, prepared.hash, target, vectors);
+      this.#store(user, name, prepared.hash, target, vector);
     }
   }
 
-  #store(user: string, widget: string, hash: string, model: string, vectors: Float32Array[]): void {
+  /** The vector of one text, so that a search waits at most for one. */
+  async #embedText(text: string, model: string): Promise<Float32Array> {
+    const answer = await this.#client.embed('document', [text], DOCUMENT_WAIT_MS);
+    if (answer.model !== model) {
+      this.#useModel(answer.model);
+      throw new EmbedError('model_changed');
+    }
+    return answer.vectors[0]!;
+  }
+
+  #store(user: string, widget: string, hash: string, model: string, vector: Float32Array): void {
     const at = new Date(this.#now()).toISOString();
     try {
-      transaction(this.#db, () => {
-        this.#db.prepare('DELETE FROM widget_vectors WHERE user_id = ? AND widget = ?').run(user, widget);
-        const insert = this.#db.prepare('INSERT INTO widget_vectors (user_id, widget, part, text_hash, model, vector, embedded_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
-        vectors.forEach((v, part) => insert.run(user, widget, part, hash, model, vectorBlob(v), at));
-      });
+      this.#db
+        .prepare(
+          `INSERT INTO widget_vectors (user_id, widget, part, text_hash, model, vector, embedded_at) VALUES (?, ?, 0, ?, ?, ?, ?)
+           ON CONFLICT (user_id, widget, part) DO UPDATE SET text_hash = excluded.text_hash, model = excluded.model, vector = excluded.vector, embedded_at = excluded.embedded_at`,
+        )
+        .run(user, widget, hash, model, vectorBlob(vector), at);
     } catch (error) {
       // The account was deleted meanwhile (the foreign key refuses), or the database is busy: the
       // next upload or start looks again.
@@ -593,46 +562,24 @@ export class EmbedIndex {
     for (const { id, lang, key } of slots) {
       if (this.#closed) return;
       const slot = this.#slots.of(id, lang);
-      if (slot.unpreparable === key) {
+      const have = stored.get(slotKey(id, lang));
+      const done = (hash: string) => (have?.hash === hash && have.model === target) || slot.refused === hash;
+      // What a slot's text gives is prepared again only when its key (its version) changed.
+      if (slot.prepared?.key === key && done(slot.prepared.hash)) {
         slot.current = key;
         continue;
       }
-      // What a slot's text gives is prepared again only when its key (its version) changed.
-      let hash = slot.prepared?.key === key ? slot.prepared.hash : null;
-      let prepared: PreparedWidget | null = null;
-      if (hash === null) {
-        const text = source.text(id, lang);
-        if (!text) continue;
-        prepared = await this.#prepare(slot, 'library', key, id, { title: text.title, description: text.description }, text.html);
-        if (!prepared) {
-          slot.current = key;
-          continue;
-        }
-        hash = prepared.hash;
-      }
-      const have = stored.get(slotKey(id, lang));
-      if ((have && have.hash === hash && have.model === target) || slot.refused === hash) {
+      const text = source.text(id, lang);
+      if (!text) continue;
+      const prepared = await this.#prepare(slot, key, id, text, text.html);
+      if (done(prepared.hash)) {
         slot.current = key;
         continue;
       }
       slot.current = undefined;
-      if (!prepared) {
-        const text = source.text(id, lang);
-        if (!text) continue;
-        prepared = await this.#prepare(slot, 'library', key, id, { title: text.title, description: text.description }, text.html);
-        if (!prepared) {
-          slot.current = key;
-          continue;
-        }
-      }
       let vector: Float32Array;
       try {
-        const answer = await this.#client.embed('document', [documentText(prepared.title, prepared.parts[0] ?? '')], DOCUMENT_WAIT_MS);
-        if (answer.model !== model) {
-          this.#useModel(answer.model);
-          throw new EmbedError('model_changed');
-        }
-        vector = answer.vectors[0]!;
+        vector = await this.#embedText(prepared.text, model);
       } catch (error) {
         if (error instanceof EmbedError && (error.status === 400 || error.status === 413)) {
           slot.refused = prepared.hash;
@@ -701,13 +648,12 @@ export class EmbedIndex {
     return ready;
   }
 
-  /** Whether the service refused this widget's text, or its preparation could not finish (it then counts as indexed for a search). */
+  /** Whether the service refused this widget's text (it then counts as indexed for a search). */
   refusedNow(user: string, widget: string): boolean {
-    const { refused, unpreparable } = this.#widgets.known(user, widget);
-    return refused !== undefined || unpreparable !== undefined;
+    return this.#widgets.known(user, widget).refused !== undefined;
   }
 
-  /** The asker's own vectors of `model`, read for one search: at most 200 widgets of up to 4 parts. */
+  /** The asker's own vectors of `model`, read for one search: at most 200 widgets. */
   #ownVectors(user: string, model: string): NativeVectors {
     const vectors = new native.Vectors();
     const rows = this.#db.prepare('SELECT widget, vector FROM widget_vectors WHERE user_id = ? AND model = ?').all(user, model) as { widget: string; vector: Uint8Array }[];
@@ -717,8 +663,7 @@ export class EmbedIndex {
 
   /**
    * Compares a search request with the asker's own vectors (when `withOwn`) and with the library's,
-   * by the rule for a match (MatchRule), beside the main loop: every own widget's score (of its best
-   * part), the entries and starters that match (of their better language), and the rest the rule
+   * by the rule for a match (MatchRule), beside the main loop: every own widget's score, the entries and starters that match (of their better language), and the rest the rule
    * measures against. Null before the reference set is embedded.
    */
   async compare(user: string, query: Float32Array, withOwn: boolean, rule: MatchRule): Promise<{ own: Map<string, number>; library: Map<string, number>; rest: number } | null> {
@@ -753,7 +698,7 @@ export class EmbedIndex {
 
 /** What a widget's prepared text depends on: its page (by its revision), its title and its description. */
 function preparedKey(widget: WidgetSnapshot): string {
-  return `${PREPARATION_VERSION}\u0000${widget.revision}\u0000${widget.manifest.title}\u0000${widget.manifest.description ?? ''}\u0000${widget.manifest.kind ?? ''}`;
+  return `${widget.revision}\u0000${widget.manifest.title}\u0000${widget.manifest.description ?? ''}\u0000${widget.manifest.kind ?? ''}`;
 }
 
 function slotKey(id: string, lang: string): string {

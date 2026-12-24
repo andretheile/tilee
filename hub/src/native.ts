@@ -14,6 +14,12 @@ export interface Native {
   /** An archive whose files are all of midnight of `day` ("2026-12-06"). */
   Archive: new (day: string) => NativeArchive;
   Vectors: new () => NativeVectors;
+  /** The version of `prepareText`: a change of it makes every text be embedded again. */
+  PREPARATION: string;
+  /** The text of a tile that the index embeds, from its `widget.json` and its `index.html`, in time that grows with the page. */
+  prepareText(name: string, title: string, description: string, page: string): Promise<PreparedText>;
+  /** The texts that say how high a request scores against anything. */
+  referenceTexts(): string[];
   /**
    * What answers a request by meaning (crates/search): everything in `own` with its score, by its best
    * vector, and what of `library` scores at least `floor` and at least `margin` above `rest`, the
@@ -139,6 +145,13 @@ export interface ArchiveFile {
   bytes: Uint8Array;
   /** Whether it may be run. */
   executable: boolean;
+}
+
+export interface PreparedText {
+  /** As the model gets it. */
+  text: string;
+  /** SHA-256 of the text and the preparation's version. */
+  hash: string;
 }
 
 /** The vectors of things that can be found by meaning; one may have several. */

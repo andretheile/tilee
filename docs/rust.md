@@ -16,7 +16,7 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 | `crates/history` | The last states of a board that lives on the hub |
 | `crates/disk` | What the three before it keep files with: nothing is reached through a link, and a folder is the old one or the new one, never half of each |
 | `crates/pictures` | Draws a picture that somebody gave anew, from its pixels alone. A program that the hub starts for each one |
-| `crates/search` | Finds what answers a request by meaning: it compares the vectors that a model made of the texts |
+| `crates/search` | Finds what answers a request by meaning: it prepares the texts of the tiles for a model that makes vectors of them, and compares the vectors |
 | `crates/zip` | The archive of a download, made in parts and sent while it is made |
 | `crates/node` | What the hub's Node process loads: one addon, `hub/native/tilee.node`, for all of the hub's parts written in Rust |
 

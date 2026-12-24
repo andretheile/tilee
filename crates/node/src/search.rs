@@ -2,12 +2,37 @@
 
 use std::sync::Arc;
 
-use napi::bindgen_prelude::{AsyncTask, Float32Array, Result};
-use napi::{Error, Status};
+use napi::bindgen_prelude::{AsyncTask, Float32Array, Object, Result};
+use napi::{Env, Error, Status};
 use napi_derive::napi;
 use tilee_search::{LENGTH, Rule};
 
-use crate::work::{Work, off_the_loop};
+use crate::work::{Work, off_the_loop, on_a_thread};
+
+/// The version of the preparation of a text (`tilee_search::PREPARATION`).
+#[napi]
+pub const PREPARATION: &str = tilee_search::PREPARATION;
+
+#[napi(object)]
+pub struct Prepared {
+    pub text: String,
+    pub hash: String,
+}
+
+/// The text of a tile that gets a vector.
+#[napi]
+pub fn prepare_text(env: &Env, name: String, title: String, description: String, page: String) -> Result<Object<'_>> {
+    on_a_thread(env, move || {
+        let prepared = tilee_search::prepare(&name, &title, &description, &page);
+        Ok(Prepared { text: prepared.text, hash: prepared.hash })
+    })
+}
+
+/// The texts that say how high a request scores against anything.
+#[napi]
+pub fn reference_texts() -> Vec<String> {
+    tilee_search::reference()
+}
 
 /// A search reads a set as it was when it was asked, while more is added to it.
 #[napi]

@@ -16,7 +16,7 @@
 import { performance } from 'node:perf_hooks';
 import { Worker, type Transferable } from 'node:worker_threads';
 
-export type TaskKind = 'judge' | 'events' | 'prepare' | 'snapshot' | 'snapshot-load' | 'history' | 'publish' | 'compress' | 'gallery' | 'library';
+export type TaskKind = 'judge' | 'events' | 'snapshot' | 'snapshot-load' | 'history' | 'publish' | 'compress' | 'gallery' | 'library';
 
 export interface KindLimit {
   /** Tasks that may wait for a worker; one more is refused. */
@@ -29,8 +29,6 @@ export interface KindLimit {
  * The limits of each kind:
  * - judge: judging a prepared copy, at most 20 an account a minute, a tenth of
  *   a second each at most when the machine is quiet;
- * - prepare: a widget's text for the index, one at a time from the index's queue; a page that the
- *   preparation cannot finish in its time counts as one the service refused (embed.ts);
  * - snapshot: reading, checking and validating an upload, from each runner;
  * - snapshot-load: reading a stored snapshot after a start, once per account and view;
  * - history: reading and checking the runner's history (8 MB at most), and reading what the page
@@ -55,7 +53,6 @@ const TASK_LIMITS: Record<TaskKind, KindLimit> = {
   'snapshot-load': { waiting: 64, timeoutMs: 10_000 },
   history: { waiting: 32, timeoutMs: 10_000 },
   snapshot: { waiting: 16, timeoutMs: 10_000 },
-  prepare: { waiting: 4, timeoutMs: 5_000 },
   publish: { waiting: 16, timeoutMs: 5_000 },
   compress: { waiting: 8, timeoutMs: 5_000 },
   gallery: { waiting: 16, timeoutMs: 5_000 },
@@ -63,7 +60,7 @@ const TASK_LIMITS: Record<TaskKind, KindLimit> = {
 };
 
 /** The order in which waiting tasks get a free worker. */
-const PRIORITY: readonly TaskKind[] = ['judge', 'events', 'snapshot-load', 'history', 'snapshot', 'publish', 'gallery', 'library', 'compress', 'prepare'];
+const PRIORITY: readonly TaskKind[] = ['judge', 'events', 'snapshot-load', 'history', 'snapshot', 'publish', 'gallery', 'library', 'compress'];
 
 export const TASK_KINDS: readonly TaskKind[] = PRIORITY;
 
