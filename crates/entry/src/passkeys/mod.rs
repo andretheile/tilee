@@ -17,24 +17,29 @@ mod store;
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde::Serialize;
+use axum::extract::{Path, State};
+use axum::http::header::SET_COOKIE;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{AppendHeaders, IntoResponse, Json};
+use axum::routing::{any, get, patch, post};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_kit::clients::Client;
-use tilee_kit::limits::{Failures, Rate, Wait};
+use tilee_kit::limits::{Failures, Rate};
 use tilee_kit::secrets::hash;
-use tilee_log::Log;
-use tilee_storage::{Error, Everyone, Time};
+use tilee_kit::settings::{Env, Wrong};
+use tilee_kit::{Answer, Cookie, Everyone, Refusal, Routes, Sent, Time, Who};
+use tilee_rules::own_words;
 use tokio::sync::Semaphore;
 
+use crate::entry::{Entry, FromPage, Person, SignedIn, Way, busy, too_many};
 use crate::mail::{Notice, Report};
-use crate::server::{Server, Session, Way};
-use ceremony::Claim;
+use crate::passwords::Passwords;
+use ceremony::{Assertion, Claim, Made, Refused};
 use challenges::{Challenges, LIFE};
 use cose::{Algorithm, PublicKey};
+use settings::Settings;
 use store::{Passkey, Transport};
-
-pub use ceremony::{Assertion, Made, Refused};
-pub use settings::Settings;
 
 const WINDOW: Duration = Duration::from_secs(15 * 60);
 /// What a client may try within the window, and how often it may fail with one credential. A password has limits of its
@@ -43,164 +48,167 @@ const TRIES: usize = 30;
 const FAILURES: usize = 5;
 /// How many are checked at once.
 const CHECKS: usize = 4;
+/// The largest key and its signature fit well.
+const BODY: usize = 64 * 1024;
 
 /// The passkeys of a server that has them.
-pub struct Passkeys {
-    server: Server,
+struct Passkeys {
+    entry: Arc<Entry>,
+    passwords: Arc<Passwords>,
     settings: Settings,
-    challenges: Arc<Challenges>,
+    challenges: Challenges,
+    /// Ties what a browser was asked to that browser.
+    cookie: Cookie,
     stand_in: PublicKey,
     tries: Rate<Client>,
     failures: Failures<(String, Client)>,
     checks: Semaphore,
 }
 
-/// A person's passkeys, as the page gets them.
-#[derive(Debug, Serialize)]
-pub struct Own {
-    passkeys: Vec<Info>,
-    /// How many a person may have.
-    max: usize,
-    /// The host that a new one is made for.
-    address: String,
-}
-
-/// One of them.
+/// One of a person's, as the page gets it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Info {
-    pub id: String,
+struct Info {
+    id: String,
     /// The person's own words.
-    pub name: String,
-    pub created_at: Time,
-    pub last_used_at: Option<Time>,
+    name: String,
+    created_at: Time,
+    last_used_at: Option<Time>,
     /// The device says that it is on others of the person's too.
-    pub synced: bool,
-    pub made_for: String,
-    pub algorithm: String,
+    synced: bool,
+    made_for: String,
+    algorithm: String,
     /// Whether it signs in now; if not, `problem` says why.
-    pub fits: bool,
-    pub problem: Option<Problem>,
+    fits: bool,
+    problem: Option<Problem>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Problem {
+enum Problem {
     /// The server had another address when it was made.
     Address,
     /// The server does not accept its kind of signature any more.
     Algorithm,
 }
 
-/// What a browser needs to ask its device.
-#[derive(Debug)]
-pub struct Asked {
-    pub options: Value,
-    /// For the browser to keep until `ends`, and to send with the answer.
-    pub cookie: String,
-    pub ends: Time,
+#[derive(Deserialize)]
+struct Proof {
+    password: Option<String>,
 }
 
-/// Why nothing was done with a person's passkeys.
-#[derive(Debug, thiserror::Error)]
-pub enum NotDone {
-    #[error("the session signs nobody in any more")]
-    SignedOut,
-    #[error("a person has at most {} passkeys", store::MOST)]
-    TooMany,
-    #[error("too many people are adding a passkey")]
-    Busy,
-    /// The session did not ask for one within the last minutes.
-    #[error("no passkey was asked for")]
-    NotAskedFor,
-    #[error("the passkey is not taken: {0:?}")]
-    Refused(Refused),
-    #[error("the person has no such passkey")]
-    NotThere,
-    #[error(transparent)]
-    Storage(#[from] Error),
+#[derive(Deserialize)]
+struct New {
+    name: String,
+    response: Made,
 }
 
-/// Why nobody was signed in.
-#[derive(Debug, thiserror::Error)]
-pub enum Denied {
-    #[error("the client tried too often")]
-    TooManyTries(Wait),
-    #[error("the client failed too often with this credential")]
-    TooManyFailures(Wait),
-    #[error("too many passkeys are being checked")]
-    Busy,
-    /// Whatever it was.
-    #[error("the passkey signs nobody in")]
-    BadPasskey,
-    #[error(transparent)]
-    Storage(#[from] Error),
+#[derive(Deserialize)]
+struct Name {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct Answered {
+    response: Assertion,
+}
+
+/// A person's own passkeys, and signing in with one. On a server without passkeys all of it says so.
+pub(crate) fn routes(entry: &Arc<Entry>, passwords: &Arc<Passwords>, env: &Env) -> Result<Routes, Wrong> {
+    const OWN: &str = "/api/passkeys";
+    const ASK_TO_ADD: &str = "/api/passkeys/registration";
+    const ONE: &str = "/api/passkeys/{id}";
+    const ASK_TO_SIGN_IN: &str = "/api/signin/passkey/options";
+    const SIGN_IN: &str = "/api/signin/passkey";
+    let kit = &entry.kit;
+    let Some(settings) = Settings::read(env, &kit.settings.origin)? else {
+        if env.get(settings::ALGORITHMS).is_some() {
+            kit.log.info("passkeys.off", &[("ignored", &settings::ALGORITHMS)]);
+        }
+        let off = async || Refusal::missing("passkeys_off", "this server offers no passkeys (PASSKEYS is off)");
+        let own = [OWN, ASK_TO_ADD, ONE].map(|path| (path, Who::PERSON));
+        let paths = own.into_iter().chain([ASK_TO_SIGN_IN, SIGN_IN].map(|path| (path, Who::ANYBODY)));
+        return Ok(paths.fold(Routes::new(), |routes, (path, who)| routes.at(path, who, any(off))));
+    };
+    let passkeys = Arc::new(Passkeys {
+        entry: Arc::clone(entry),
+        passwords: Arc::clone(passwords),
+        challenges: Challenges::new(&kit.secret),
+        cookie: Cookie::new("board_passkey", &kit.settings).strict(),
+        settings,
+        stand_in: PublicKey::nobodys(),
+        tries: Rate::new(TRIES, WINDOW),
+        // Nobody guesses a passkey. So when there is no room it forgets, and refuses nobody because of others.
+        failures: Failures::new(FAILURES, WINDOW).room_for(50_000).forgetting(),
+        checks: Semaphore::new(CHECKS),
+    });
+    let starts = Arc::clone(&passkeys);
+    kit.work.begin(async move { starts.note_address().await });
+    let state = || Arc::clone(&passkeys);
+    Ok(Routes::new()
+        .at(OWN, Who::PERSON, get(Passkeys::own).post(Passkeys::add).with_state(state()))
+        .at(ASK_TO_ADD, Who::PERSON, post(Passkeys::ask_to_add).with_state(state()))
+        .at(ONE, Who::PERSON, patch(Passkeys::rename).delete(Passkeys::remove).with_state(state()))
+        .at(ASK_TO_SIGN_IN, Who::ANYBODY, post(Passkeys::ask_to_sign_in).with_state(state()))
+        .at(SIGN_IN, Who::ANYBODY, post(Passkeys::sign_in).with_state(state())))
 }
 
 impl Passkeys {
-    #[must_use]
-    pub fn new(server: Server, settings: Settings) -> Self {
-        Self {
-            challenges: Arc::new(Challenges::new(&server.secret)),
-            server,
-            settings,
-            stand_in: PublicKey::nobodys(),
-            tries: Rate::new(TRIES, WINDOW),
-            // Nobody guesses a passkey. So when there is no room it forgets, and refuses nobody because of others.
-            failures: Failures::new(FAILURES, WINDOW).room_for(50_000).forgetting(),
-            checks: Semaphore::new(CHECKS),
-        }
-    }
     /// Notes the address of this server, once at its start. The first time it has another one than before, whoever runs
     /// it is told that the passkeys made for the old one sign nobody in any more; the log says so each time.
-    pub async fn note_address(&self) -> Result<(), Error> {
-        let (host, mail) = (self.host(), self.server.mail.clone());
-        let look = move |everyone: &Everyone<'_>| {
+    async fn note_address(&self) {
+        let (kit, host, mail) = (&self.entry.kit, self.settings.site.host.clone(), self.entry.mail.clone());
+        let look = kit.change_all(move |everyone| {
             let (last, others) = (store::note_host(everyone, &host)?, store::of_other_hosts(everyone, &host)?);
             let old = last.filter(|last| *last != host);
-            if let Some(old) = old.clone().filter(|_| !others.is_empty()) {
+            if let (Some(old), Some(mail)) = (old.clone().filter(|_| !others.is_empty()), mail) {
                 let passkeys = others.iter().map(|(_, passkeys, _)| passkeys).sum();
-                mail.report(everyone, Report::PasskeysOfOtherAddress { old, new: host.clone(), passkeys, accounts: store::accounts_of_other_hosts(everyone, &host)? })?;
+                let accounts = store::accounts_of_other_hosts(everyone, &host)?;
+                mail.report(everyone, Report::PasskeysOfOtherAddress { old, new: host, passkeys, accounts })?;
             }
-            Ok::<_, Error>((old, others))
-        };
-        let (old, others) = self.server.directory.change(look).await?;
+            Ok((old, others))
+        });
         let host = &self.settings.site.host;
-        if let Some(old) = old {
-            self.server.log.warn("passkeys.address-changed", &[("from", &old), ("to", host)]);
-        }
-        for (address, passkeys, accounts) in &others {
-            self.server.log.warn("passkeys.other-address", &[("address", address), ("passkeys", passkeys), ("accounts", accounts), ("signing-in-under", host)]);
-        }
-        Ok(())
-    }
-
-    /// Those of the person that this session signed in.
-    pub async fn own(&self, session: &str) -> Result<Own, NotDone> {
-        let session = session.to_owned();
-        let own = self.server.directory.look(move |everyone| Ok::<_, NotDone>(store::of(everyone, &person(everyone, &session)?)?)).await?;
-        Ok(Own { passkeys: own.into_iter().map(|passkey| self.info(passkey)).collect(), max: store::MOST, address: self.host() })
-    }
-
-    /// What the browser needs to have a passkey made, for the person of a session who gave their password just now.
-    pub async fn ask_to_add(&self, session: &str) -> Result<Value, NotDone> {
-        let (of, host) = (session.to_owned(), self.host());
-        let look = move |everyone: &Everyone<'_>| {
-            let person = person(everyone, &of)?;
-            if store::of(everyone, &person)?.len() >= store::MOST {
-                return Err(NotDone::TooMany);
+        match look.await {
+            Ok((old, others)) => {
+                if let Some(old) = old {
+                    kit.log.warn("passkeys.address-changed", &[("from", &old), ("to", host)]);
+                }
+                for (address, passkeys, accounts) in &others {
+                    kit.log.warn("passkeys.other-address", &[("address", address), ("passkeys", passkeys), ("accounts", accounts), ("signing-in-under", host)]);
+                }
             }
-            let profile = everyone.account(&person)?.ok_or(NotDone::SignedOut)?;
-            Ok((store::user_handle_for_new(everyone, &person)?, profile, store::credentials(everyone, &person, &host)?))
-        };
-        let (user_handle, person, own) = self.server.directory.change(look).await?;
-        let challenge = self.challenges.to_add(session, self.server.clock.now()).ok_or(NotDone::Busy)?;
-        let algorithms = self.settings.algorithms.iter().map(|algorithm| json!({ "alg": algorithm.number(), "type": "public-key" }));
+            Err(error) => kit.log.warn("passkeys.address-not-noted", &[("error", &error)]),
+        }
+    }
+
+    async fn own(State(this): State<Arc<Self>>, person: Person) -> Answer<Json<Value>> {
+        let own = this.entry.kit.look_at_all(move |everyone| Ok(store::of(everyone, &person.id)?)).await?;
+        let own: Vec<_> = own.into_iter().map(|passkey| this.info(passkey)).collect();
+        Ok(Json(json!({ "passkeys": own, "max": store::MOST, "address": this.settings.site.host })))
+    }
+
+    /// What the browser needs to have a passkey made, for a person who gives their password again.
+    async fn ask_to_add(State(this): State<Arc<Self>>, person: Person, from: Client, sent: Sent) -> Answer<Json<Value>> {
+        let Proof { password } = sent.json(BODY).await?;
+        this.passwords.confirm(&person, password, from).await?;
+        let (session, host) = (Arc::clone(&person.session), this.settings.site.host.clone());
+        let look = this.entry.kit.change_all(move |everyone| {
+            // It may have ended while the password was checked.
+            person.still(everyone)?;
+            has_room(everyone, &person.id)?;
+            let profile = everyone.account(&person.id)?.ok_or_else(|| Refusal::unknown("not_signed_in", "sign in first"))?;
+            Ok((store::user_handle_for_new(everyone, &person.id)?, profile, store::credentials(everyone, &person.id, &host)?))
+        });
+        let (user_handle, profile, own) = look.await?;
+        let challenge = this.challenges.to_add(&session, this.entry.kit.clock.now());
+        let challenge = challenge.ok_or_else(|| busy("too many passkeys are being added right now; try again in a minute"))?;
+        let algorithms = this.settings.algorithms.iter().map(|algorithm| json!({ "alg": algorithm.number(), "type": "public-key" }));
         let known = |transports: Vec<Transport>| transports.into_iter().filter(|transport| *transport != Transport::Unknown).collect::<Vec<_>>();
-        Ok(json!({
+        Ok(Json(json!({ "options": {
             "challenge": challenge,
-            "rp": { "name": self.server.name, "id": self.settings.site.host },
-            "user": { "id": user_handle, "name": person.handle, "displayName": person.name },
+            "rp": { "name": this.entry.kit.settings.name, "id": this.settings.site.host },
+            "user": { "id": user_handle, "name": profile.handle, "displayName": profile.name },
             "pubKeyCredParams": algorithms.collect::<Vec<_>>(),
             "timeout": LIFE.as_millis() as u64,
             "attestation": "none",
@@ -209,98 +217,109 @@ impl Passkeys {
             "authenticatorSelection": { "residentKey": "required", "requireResidentKey": true, "userVerification": "required" },
             "extensions": { "credProps": true },
             "hints": [],
-        }))
+        } })))
     }
 
-    /// Adds the passkey that the browser had made for the session's latest [`Passkeys::ask_to_add`], under a name of the
-    /// person's.
-    pub async fn add(&self, session: &str, name: String, made: &Made) -> Result<Info, NotDone> {
-        let challenge = self.challenges.take(session, self.server.clock.now()).ok_or(NotDone::NotAskedFor)?;
-        let made = ceremony::read_made(&self.settings.site, &challenge, &self.settings.algorithms, made).map_err(NotDone::Refused)?;
-        let (session, site, mail) = (session.to_owned(), self.settings.site.clone(), self.server.mail.clone());
-        let add = move |everyone: &Everyone<'_>| {
-            let person = person(everyone, &session)?;
-            if store::of(everyone, &person)?.len() >= store::MOST {
-                return Err(NotDone::TooMany);
-            }
+    /// Adds the passkey that the browser had made for what the session asked last, under a name of the person's.
+    async fn add(State(this): State<Arc<Self>>, person: Person, sent: Sent) -> Answer<(StatusCode, Json<Value>)> {
+        let New { name, response } = sent.json(BODY).await?;
+        let name = name_of(&name)?;
+        let not_asked = || Refusal::missing("no_challenge", "this passkey was not asked for in this session, or more than 5 minutes ago; start again");
+        let challenge = this.challenges.take(&person.session, this.entry.kit.clock.now()).ok_or_else(not_asked)?;
+        let made = ceremony::read_made(&this.settings.site, &challenge, &this.settings.algorithms, &response)?;
+        let (entry, site) = (Arc::clone(&this.entry), this.settings.site.clone());
+        let add = this.entry.kit.change_all(move |everyone| {
+            person.still(everyone)?;
+            has_room(everyone, &person.id)?;
             // That somebody has it already is said to nobody.
-            let added = store::add(everyone, &person, name, made, (&site.origin, &site.host))?.ok_or(NotDone::Refused(Refused::Invalid))?;
-            mail.notify(everyone, &person, Notice::PasskeyAdded)?;
+            let added = store::add(everyone, &person.id, name, made, (&site.origin, &site.host))?.ok_or(Refused::Invalid)?;
+            entry.notify(everyone, &person.id, Notice::PasskeyAdded)?;
             Ok(added)
-        };
-        self.server.directory.change(add).await.map(|added| self.info(added))
+        });
+        Ok((StatusCode::CREATED, Json(json!({ "passkey": this.info(add.await?) }))))
     }
 
-    pub async fn rename(&self, session: &str, id: &str, name: String) -> Result<Info, NotDone> {
-        let (session, id) = (session.to_owned(), id.to_owned());
-        let rename = move |everyone: &Everyone<'_>| store::rename(everyone, &person(everyone, &session)?, &id, &name)?.ok_or(NotDone::NotThere);
-        self.server.directory.change(rename).await.map(|renamed| self.info(renamed))
+    async fn rename(State(this): State<Arc<Self>>, person: Person, Path(id): Path<String>, sent: Sent) -> Answer<Json<Value>> {
+        let Name { name } = sent.json(BODY).await?;
+        let name = name_of(&name)?;
+        let rename = this.entry.kit.change_all(move |everyone| {
+            person.still(everyone)?;
+            store::rename(everyone, &person.id, &id, &name)?.ok_or_else(no_such)
+        });
+        Ok(Json(json!({ "passkey": this.info(rename.await?) })))
     }
 
     /// Any of them can go, also the last one, as the password stays.
-    pub async fn remove(&self, session: &str, id: &str) -> Result<(), NotDone> {
-        let (session, id, mail) = (session.to_owned(), id.to_owned(), self.server.mail.clone());
-        let remove = move |everyone: &Everyone<'_>| {
-            let person = person(everyone, &session)?;
-            if !store::remove(everyone, &person, &id)? {
-                return Err(NotDone::NotThere);
+    async fn remove(State(this): State<Arc<Self>>, person: Person, Path(id): Path<String>) -> Answer<Json<Value>> {
+        let entry = Arc::clone(&this.entry);
+        let remove = this.entry.kit.change_all(move |everyone| {
+            person.still(everyone)?;
+            if !store::remove(everyone, &person.id, &id)? {
+                return Err(no_such());
             }
-            Ok(mail.notify(everyone, &person, Notice::PasskeyRemoved)?)
-        };
-        self.server.directory.change(remove).await
+            entry.notify(everyone, &person.id, Notice::PasskeyRemoved)
+        });
+        remove.await.map(|()| Json(json!({ "ok": true })))
     }
 
-    /// What the browser needs to sign somebody in. `cookie` is the one that it has from before. It costs the server
-    /// nothing, so anybody may ask as often as they like.
-    #[must_use]
-    pub fn ask_to_sign_in(&self, cookie: Option<&str>) -> Asked {
-        let now = self.server.clock.now();
-        let challenge = self.challenges.to_sign_in(cookie, now);
+    /// What the browser needs to sign somebody in. It costs the server nothing, so anybody may ask as often as they like.
+    async fn ask_to_sign_in(State(this): State<Arc<Self>>, _: FromPage, headers: HeaderMap) -> impl IntoResponse {
+        let now = this.entry.kit.clock.now();
+        let challenge = this.challenges.to_sign_in(this.cookie.of(&headers), now);
+        let left = challenge.ends.0 - now.0;
         // No list of passkeys, as nobody has said who they are.
         let options = json!({
-            "rpId": self.settings.site.host,
+            "rpId": this.settings.site.host,
             "challenge": challenge.text,
             "allowCredentials": [],
-            "timeout": challenge.ends.0 - now.0,
+            "timeout": left,
             "userVerification": "required",
         });
-        Asked { options, cookie: self.challenges.cookie(&challenge), ends: challenge.ends }
+        let cookie = this.cookie.keep(&this.challenges.cookie(&challenge), Duration::from_millis(left.unsigned_abs()));
+        ([(SET_COOKIE, cookie)], Json(json!({ "options": options, "expiresAt": challenge.ends })))
     }
 
-    /// Signs in whom the passkey belongs to. `cookie` is the one of [`Passkeys::ask_to_sign_in`], which is of no use
-    /// after that.
-    pub async fn sign_in(&self, cookie: Option<&str>, assertion: &Assertion, from: Client) -> Result<Session, Denied> {
-        let now = self.server.clock.now();
-        self.tries.take(from, now).map_err(Denied::TooManyTries)?;
+    /// Signs in whom the passkey belongs to.
+    async fn sign_in(State(this): State<Arc<Self>>, _: FromPage, from: Client, headers: HeaderMap, sent: Sent) -> Answer<impl IntoResponse> {
+        let Answered { response } = sent.json(BODY).await?;
+        let signed_in = this.check(this.cookie.of(&headers), &response, from).await?;
+        // What it was asked is of no use any more.
+        Ok((AppendHeaders([(SET_COOKIE, this.cookie.forget())]), signed_in))
+    }
+
+    async fn check(self: &Arc<Self>, cookie: Option<&str>, assertion: &Assertion, from: Client) -> Answer<SignedIn> {
+        let kit = &self.entry.kit;
+        let now = kit.clock.now();
+        self.tries.take(from, now).map_err(|wait| too_many(wait, "too many sign-in attempts from your address; try again in 15 minutes"))?;
         let credential = assertion.credential();
         let tried = (hash(&credential), from);
-        self.failures.check(&tried, Some(from), now).map_err(Denied::TooManyFailures)?;
-        let _checks = self.checks.try_acquire().map_err(|_| Denied::Busy)?;
+        self.failures.check(&tried, Some(from), now).map_err(|wait| too_many(wait, "too many failed sign-ins; try again in 15 minutes"))?;
+        let _checking = self.checks.try_acquire().map_err(|_| busy("other passkeys are being checked right now; try again in a moment"))?;
 
         // Without a challenge of the server's own there is nothing to check, and nothing is counted.
-        let challenge = cookie.and_then(|cookie| self.challenges.read(cookie, now)).ok_or(Denied::BadPasskey)?;
-        let claim = assertion.read(&self.settings.site, &challenge.text).map_err(|_| Denied::BadPasskey)?;
+        let challenge = cookie.and_then(|cookie| self.challenges.read(cookie, now)).ok_or_else(bad_passkey)?;
+        let claim = assertion.read(&self.settings.site, &challenge.text).map_err(|_| bad_passkey())?;
 
-        let passkey = self.server.directory.look(move |everyone| store::of_credential(everyone, &credential)).await?;
+        let passkey = kit.look_at_all(move |everyone| Ok(store::of_credential(everyone, &credential)?)).await?;
         let signed_in = match self.whose(passkey, &claim) {
             Some(passkey) => {
-                let (challenges, server, handle) = (self.challenges.clone(), self.server.clone(), assertion.user_handle().map(str::to_owned));
-                let begin = move |everyone: &Everyone<'_>| {
-                    check(everyone, &passkey, claim.counter, handle.as_deref(), &server.log)?;
-                    let session = server.begin_session(everyone, &passkey.person, Way::Passkey)?.ok_or(Denied::BadPasskey)?;
+                let (this, handle) = (Arc::clone(self), assertion.user_handle().map(str::to_owned));
+                let begin = kit.change_all(move |everyone| {
+                    is_right(&this.entry, everyone, &passkey, claim.counter, handle.as_deref())?;
+                    let session = this.entry.begin_session(everyone, &passkey.person, Way::Passkey)?.ok_or_else(bad_passkey)?;
                     store::used(everyone, &passkey.id, claim.counter, claim.synced)?;
                     // Last, so that of two answers to one challenge the first that is right signs in.
-                    if challenges.use_up(&challenge, everyone.now()) { Ok(session) } else { Err(Denied::BadPasskey) }
-                };
-                self.server.directory.change(begin).await
+                    if this.challenges.use_up(&challenge, everyone.now()) { Ok(session) } else { Err(bad_passkey()) }
+                });
+                begin.await
             }
-            None => Err(Denied::BadPasskey),
+            None => Err(bad_passkey()),
         };
         match &signed_in {
             Ok(_) => self.failures.clear(&tried),
-            Err(Denied::BadPasskey) => {
+            Err(refusal) if refusal.code() == BAD_PASSKEY => {
                 self.failures.fail(tried, Some(from), now);
-                self.server.refused(None, Way::Passkey);
+                self.entry.refused(None, Way::Passkey);
             }
             Err(_) => {}
         }
@@ -337,27 +356,55 @@ impl Passkeys {
             problem,
         }
     }
-
-    fn host(&self) -> String {
-        self.settings.site.host.clone()
-    }
-}
-
-/// Whom a session signs in, also while it acts for a page account.
-fn person(everyone: &Everyone<'_>, session: &str) -> Result<String, NotDone> {
-    Ok(everyone.acts(session)?.ok_or(NotDone::SignedOut)?.person)
 }
 
 /// Whether what the device says besides its signature is right, too, at the moment the session begins.
-fn check(everyone: &Everyone<'_>, passkey: &Passkey, counter: u32, user_handle: Option<&str>, log: &Log) -> Result<(), Denied> {
-    let stored = store::counter(everyone, &passkey.id)?.ok_or(Denied::BadPasskey)?;
+fn is_right(entry: &Entry, everyone: &Everyone<'_>, passkey: &Passkey, counter: u32, user_handle: Option<&str>) -> Answer<()> {
+    let stored = store::counter(everyone, &passkey.id)?.ok_or_else(bad_passkey)?;
     // Devices that count at all count on. Otherwise there may be a copy of this one.
     if (counter > 0 || stored > 0) && counter <= stored {
-        log.warn("passkeys.counter-back", &[("account", &passkey.person), ("passkey", &passkey.id), ("stored", &stored), ("sent", &counter)]);
-        return Err(Denied::BadPasskey);
+        entry.kit.log.warn("passkeys.counter-back", &[("account", &passkey.person), ("passkey", &passkey.id), ("stored", &stored), ("sent", &counter)]);
+        return Err(bad_passkey());
     }
     if user_handle.is_some() && store::user_handle(everyone, &passkey.person)?.as_deref() != user_handle {
-        return Err(Denied::BadPasskey);
+        return Err(bad_passkey());
     }
     Ok(())
+}
+
+fn has_room(everyone: &Everyone<'_>, person: &str) -> Answer<()> {
+    if store::of(everyone, person)?.len() < store::MOST {
+        return Ok(());
+    }
+    Err(Refusal::conflict("too_many_passkeys", format!("an account has at most {} passkeys; remove one first", store::MOST)))
+}
+
+fn name_of(typed: &str) -> Answer<String> {
+    own_words::passkey(typed).map_err(|unfit| Refusal::invalid("invalid_name", unfit.to_string()))
+}
+
+const BAD_PASSKEY: &str = "bad_passkey";
+
+/// Whatever it was that did not sign anybody in.
+fn bad_passkey() -> Refusal {
+    Refusal::unknown(BAD_PASSKEY, "this passkey did not sign you in; try again, or sign in with your password")
+}
+
+fn no_such() -> Refusal {
+    Refusal::missing("not_found", "there is no such passkey")
+}
+
+/// Never in the words of what read it.
+impl From<Refused> for Refusal {
+    fn from(refused: Refused) -> Self {
+        let message = match refused {
+            Refused::NotVerified => "the device did not check that it is you (a fingerprint, a face or a PIN); a passkey here needs that every time",
+            Refused::NotDiscoverable => "the device made a passkey that it cannot find by itself; a passkey here must be one that signs in without a name",
+            Refused::Algorithm => "the device uses a kind of signature that this server does not accept",
+            Refused::KeySize => "the device made an RSA key of a size this server does not accept (2048 to 4096 bits)",
+            Refused::Attestation => "the device sent an attestation that this server did not ask for",
+            Refused::Invalid => "this passkey could not be added; try again",
+        };
+        Self::invalid("passkey_refused", message).beside("reason", refused)
+    }
 }

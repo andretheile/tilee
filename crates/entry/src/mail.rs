@@ -1,13 +1,13 @@
-use tilee_storage::{Everyone, Result};
+use tilee_kit::{Answer, Everyone};
 
 /// What this crate has the server write to people. It is queued in the very step that makes the change it tells of, and
 /// so it is sent exactly when that change is kept.
 pub trait Mail: Send + Sync {
     /// Tells a person that something about how they get in is new, if the server has an address of theirs.
-    fn notify(&self, everyone: &Everyone<'_>, person: &str, notice: Notice) -> Result<()>;
+    fn notify(&self, everyone: &Everyone<'_>, person: &str, notice: Notice) -> Answer<()>;
 
     /// Tells whoever runs the server.
-    fn report(&self, everyone: &Everyone<'_>, report: Report) -> Result<()>;
+    fn report(&self, everyone: &Everyone<'_>, report: Report) -> Answer<()>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
