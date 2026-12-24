@@ -64,6 +64,8 @@ export async function createWorld(options: HubOptions & { config?: Partial<HubCo
   const dataDir = given ?? (await tempDir('hub-world-'));
   const log: string[] = [];
   const hub = createHub({ ...serverConfig(dataDir), ...config }, { log: (line) => log.push(line), ...hubOptions });
+  // As a hub that starts: the runs it finds go on.
+  await hub.context.server!.chat.load();
   const cookies = new Map<string, string>();
   const tokens = new Map<string, string>();
   const streams: EventStream[] = [];

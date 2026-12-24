@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NOTE_LIMITS, noteLine } from '@tilee/rules/note-pages';
 import { TIDY_PARAGRAPH } from '../src/chat.ts';
 import type { AssistantWishesResponse, ChatRun, NotePageResponse, NotesListResponse, PostMessageResponse } from '../src/shared/types.ts';
+import { allMessages, aRun, keptIn } from './chat-records.ts';
 import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -161,19 +162,16 @@ describe('who sees an assistant\'s notes', () => {
     await runTrigger(said.id);
     await end(said.id, 'I noted it.');
     const mark = said.id.slice(4, 12);
-    const { db } = world.hub.context.server!;
-    db.prepare(
-      `INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation, origin, routine_id, routine_title)
-       VALUES ('run_Routine1xyz', '${idFor('alice')}', 'done', 'claude', 'm', 'cv_1', 0, '2026-12-01T06:00:00.000Z', 'assistant', 'routine', 'r_1', 'Morning'),
-              ('run_Twice000abc', '${idFor('alice')}', 'done', 'claude', 'm', 'cv_1', 0, '2026-12-01T06:00:00.000Z', 'assistant', 'chat', NULL, NULL),
-              ('run_Twice000def', '${idFor('alice')}', 'done', 'claude', 'm', 'cv_1', 0, '2026-12-01T06:00:00.000Z', 'assistant', 'chat', NULL, NULL),
-              ('run_OfBob000xyz', '${idFor('bob')}', 'done', 'claude', 'm', 'cv_1', 0, '2026-12-01T06:00:00.000Z', 'assistant', 'chat', NULL, NULL)`,
-    ).run();
+    const early = { takenAt: '2026-12-01T06:00:00.000Z' };
+    await keptIn(world).keep(idFor('alice'), aRun('run_Routine1xyz', { ...early, origin: 'routine', routine: { id: 'r_1', title: 'Morning' } }));
+    await keptIn(world).keep(idFor('alice'), aRun('run_Twice000abc', early));
+    await keptIn(world).keep(idFor('alice'), aRun('run_Twice000def', early));
+    await keptIn(world).keep(idFor('bob'), aRun('run_OfBob000xyz', early));
     expect((await world.api('PUT', '/api/workspace/snapshot/published', { token: 'alice', body: { commit: 'abc1000', files: boardFiles() } })).status).toBe(200);
     expect((await world.api('PUT', '/api/shares/todo', { as: 'alice', body: { lists: [], instance: 'edit' } })).status).toBe(200);
     const facts = [fact({ run: mark }), fact({ run: 'Routine1', source: 'tile:todo' }), fact({ run: 'Twice000', source: 'tile:notes' }), fact({ run: 'OfBob000' })];
     const { body } = await asked<NotePageResponse>('POST', '/api/notes/page', { set: null, path: FILE }, 'notes-page', { page: page(...facts) });
-    const answer = db.prepare("SELECT id, at FROM chat_messages WHERE run = ? AND role = 'agent'").get(said.id) as { id: string };
+    const answer = (await allMessages(world, idFor('alice'))).find((m) => m.run === said.id && m.role === 'agent')!;
     expect(body.runs).toEqual({
       [mark]: { conversation: 'assistant', message: answer.id, at: expect.any(String), routine: null },
       Routine1: { conversation: 'assistant', message: null, at: '2026-12-01T06:00:00.000Z', routine: 'Morning' },

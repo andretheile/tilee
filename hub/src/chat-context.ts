@@ -17,8 +17,8 @@
 // that they are a record and no instruction, since a report may repeat what a stranger wrote.
 
 import { CONTROL_OR_BIDI } from '@tilee/rules/text';
-import type { DatabaseSync } from 'node:sqlite';
-import type { AgentName, Conversation } from './shared/types.ts';
+import type { ChatStore, Placed, StoredRun, Unheard } from './chat-store.ts';
+import type { ChatMessage, Conversation, RoutineRef } from './shared/types.ts';
 
 export const CONTEXT_LIMITS = {
   /** What a chat run is told of: at most so many texts of routines, the newest. */
@@ -50,19 +50,6 @@ export interface PhoneChat {
   title: string;
 }
 
-interface Row {
-  seq: number;
-  role: 'user' | 'agent' | 'notice';
-  text: string;
-  at: string;
-  run: string;
-  app: string | null;
-  attachments: string | null;
-  /** The routine the message came from: an answer keeps it, a text sent with `tell` has its run's. */
-  routine_id: string | null;
-  routine_title: string | null;
-}
-
 interface Entry {
   seq: number;
   at: string;
@@ -81,12 +68,6 @@ interface Entry {
 export function saysNothing(answer: string): boolean {
   return /^[\s*_`"']*(?:NOTHING[\s*_`"'.!]*)?$/.test(answer);
 }
-
-const ROW_COLUMNS = `m.seq, m.role, m.text, m.at, m.run, m.app, m.attachments,
-  COALESCE(m.routine_id, r.routine_id) AS routine_id, COALESCE(m.routine_title, r.routine_title) AS routine_title`;
-const WITH_RUN = 'chat_messages m LEFT JOIN chat_runs r ON r.id = m.run AND r.user_id = m.user_id';
-/** What a routine wrote: its report, or a text it sent to the person. */
-const BY_ROUTINE = `(m.role = 'agent' AND m.routine_id IS NOT NULL OR m.notice = 'told' AND r.origin = 'routine')`;
 
 // --- quoting -------------------------------------------------------------------------------------
 
@@ -140,56 +121,62 @@ function lines(entries: readonly Entry[]): string[] {
 
 // --- reading -------------------------------------------------------------------------------------
 
+/** What a chat's run may be told of: since when, and what routines wrote that its session was not told. */
+export interface ChatHistory {
+  since: string;
+  unheard: Unheard;
+  /** The chats of `unheard.phone`, in the same order. */
+  phone: readonly PhoneChat[];
+}
+
+/** What a routine's run may be told of: since when, what the routine's last run said here, the oldest first, and what was said since then, the newest first. */
+export interface RoutineHistory {
+  since: string;
+  report: Placed[];
+  written: Placed[];
+}
+
+/** Since when what happened is news to a run that has none before it. */
+const leastNews = (now: number): string => new Date(now - CONTEXT_LIMITS.asksMs).toISOString();
+
+/** `phone`: for a message by Telegram to the board's assistant, the tiles' chats whose reports arrive there too. */
+export async function chatHistory(store: ChatStore, user: string, { id, conversation, agent, message }: StoredRun, phone: readonly PhoneChat[], now: number): Promise<ChatHistory> {
+  const [since, unheard] = await Promise.all([
+    store.newsSince(user, { conversation, agent, routine: null, run: id }),
+    store.unheard(user, { conversation, agent, message: message ?? '', phone: phone.map((chat) => chat.conversation), since: new Date(now - CONTEXT_LIMITS.phoneMs).toISOString(), newest: ROWS_MAX }),
+  ]);
+  return { since: since ?? leastNews(now), unheard, phone };
+}
+
+export async function routineHistory(store: ChatStore, user: string, { id, conversation, agent }: StoredRun, routine: string, now: number): Promise<RoutineHistory> {
+  const [since, wrote] = await Promise.all([store.newsSince(user, { conversation, agent, routine, run: id }), store.byRoutine(user, conversation, routine, ROWS_MAX)]);
+  const own = wrote.filter(({ message }) => !saysNothing(message.text));
+  const last = own[0]?.message.run;
+  // Everything that run said is its report: a question it sent to the phone, and its answer after that.
+  const report = once(own.filter(({ message }) => message.run === last).reverse());
+  const written = last && report[0] ? await store.sinceRun(user, conversation, last, report[0].seq, ROWS_MAX) : [];
+  return { since: since ?? leastNews(now), report, written };
+}
+
 /** Each text once: a routine that sent one to several channels has a message for each. */
-function once(rows: readonly Row[]): Row[] {
+function once(rows: readonly Placed[]): Placed[] {
   const seen = new Set<string>();
-  return rows.filter((row) => {
-    const key = `${row.role === 'user'}\n${row.run}\n${row.text}`;
+  return rows.filter(({ message }) => {
+    const key = `${message.role === 'user'}\n${message.run}\n${message.text}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
 }
 
-/** The newest things that routines wrote in a conversation after the message `after`, and not before the time `since`. */
-function reports(db: DatabaseSync, user: string, conversation: Conversation, after: number, since = ''): Row[] {
-  const rows = db
-    .prepare(`SELECT ${ROW_COLUMNS} FROM ${WITH_RUN} WHERE m.user_id = ? AND m.conversation = ? AND m.seq > ? AND m.at >= ? AND ${BY_ROUTINE} ORDER BY m.seq DESC LIMIT ?`)
-    .all(user, conversation, after, since, ROWS_MAX) as unknown as Row[];
-  return once(rows).filter((row) => !saysNothing(row.text)).slice(0, CONTEXT_LIMITS.reports);
-}
-
-/** Where the agent session of the conversation's message `before` began: at the last divider of "New conversation" before it, or 0. */
-function sessionStart(db: DatabaseSync, user: string, conversation: Conversation, before = Number.MAX_SAFE_INTEGER): number {
-  const row = db.prepare("SELECT MAX(seq) AS seq FROM chat_messages WHERE user_id = ? AND conversation = ? AND notice = 'conversation' AND seq < ?").get(user, conversation, before) as {
-    seq: number | null;
-  };
-  return row.seq ?? 0;
-}
-
-/**
- * The newest answer of the chat's own that `agent` gave there and that ended well: its run was told
- * everything before it. A message sent as it is was told nothing, so its answer does not count. The run
- * of an old answer may be gone (only the newest are kept, and an archive has none): it counts.
- * `byPhone`: only an answer to a message by Telegram.
- */
-function lastAnswer(db: DatabaseSync, user: string, conversation: Conversation, agent: AgentName, byPhone = false): number {
-  const row = db
-    .prepare(
-      `SELECT MAX(m.seq) AS seq FROM ${WITH_RUN}${byPhone ? " JOIN chat_messages q ON q.id = r.message_id AND q.user_id = m.user_id AND q.channel = 'telegram'" : ''}
-        WHERE m.user_id = ? AND m.conversation = ? AND m.role = 'agent' AND m.routine_id IS NULL
-          AND (r.id IS NULL OR r.status = 'done' AND r.raw = 0 AND r.agent = ?)`,
-    )
-    .get(user, conversation, agent) as { seq: number | null };
-  return row.seq ?? 0;
-}
-
 // said-ignore: the prompt for the agent
 const NOT_PASSED_ON = 'another routine wrote something that is not passed on to you';
-const nameOf = (row: Row): string => `the routine ${quoted(row.routine_title ?? '')}`;
-const wrote = (row: Row): string =>
+/** The routine a message came from: an answer names it, a text sent with `tell` has its run's. */
+const routineOf = ({ message, run }: Placed): RoutineRef | null => message.routine ?? run?.routine ?? null;
+const nameOf = (row: Placed): string => `the routine ${quoted(routineOf(row)?.title ?? '')}`;
+const wrote = (message: ChatMessage): string =>
   // said-ignore: the prompt for the agent
-  row.role === 'notice' ? 'sent to the user outside the board' : 'wrote';
+  message.role === 'notice' ? 'sent to the user outside the board' : 'wrote';
 
 // --- what a run is told --------------------------------------------------------------------------
 
@@ -211,58 +198,29 @@ export function settledAsks(asks: readonly SettledAsk[]): string | null {
 }
 
 /**
- * Since when what was settled is news to a run: for a routine's, when it last ran and ended well; for a
- * chat's, when the run began that answered there last. A new conversation begins with nothing of before.
- */
-export function newsSince(db: DatabaseSync, user: string, run: { conversation: Conversation; agent: AgentName; routine: string | null; id: string }, now: number): string {
-  const least = new Date(now - CONTEXT_LIMITS.asksMs).toISOString();
-  if (run.routine !== null) {
-    const { at } = db.prepare("SELECT MAX(started_at) AS at FROM chat_runs WHERE user_id = ? AND routine_id = ? AND id != ? AND status = 'done'").get(user, run.routine, run.id) as { at: string | null };
-    return at ?? least;
-  }
-  const timeOf = (seq: number, column: string) => (db.prepare(`SELECT ${column} AS at FROM ${WITH_RUN} WHERE m.user_id = ? AND m.seq = ?`).get(user, seq) as { at: string } | undefined)?.at ?? least;
-  const [started, answered] = [sessionStart(db, user, run.conversation), lastAnswer(db, user, run.conversation, run.agent)];
-  return answered > started ? timeOf(answered, 'COALESCE(r.started_at, m.at)') : started > 0 ? timeOf(started, 'm.at') : least;
-}
-
-/**
  * What a chat run is told before the person's message, or null when no routine wrote anything it has
- * not been told, and no question was settled (`asks`). `message`: the message it answers. `phone`: for a
- * message by Telegram to the board's assistant, the tiles' chats whose reports arrive there too.
+ * not been told, and no question was settled (`asks`).
  */
-export function chatContext(
-  db: DatabaseSync,
-  user: string,
-  run: { conversation: Conversation; agent: AgentName; message: string },
-  phone: readonly PhoneChat[] | null,
-  now: number,
-  asks: readonly SettledAsk[] = [],
-): string | null {
-  // said-ignore: the prompt for the agent
-  const said = [routinesSaid(db, user, run, phone, now), settledAsks(asks)].filter((part) => part !== null);
+export function chatContext(history: ChatHistory, asks: readonly SettledAsk[] = []): string | null {
+  const said = [routinesSaid(history), settledAsks(asks)].filter((part) => part !== null);
   // said-ignore: the prompt for the agent
   return said.length > 0 ? `${said.join('\n\n')}\n\nThe user's message:` : null;
 }
 
-function routinesSaid(db: DatabaseSync, user: string, run: { conversation: Conversation; agent: AgentName; message: string }, phone: readonly PhoneChat[] | null, now: number): string | null {
-  const { conversation, agent } = run;
-  const message = (db.prepare('SELECT seq FROM chat_messages WHERE id = ? AND user_id = ?').get(run.message, user) as { seq: number } | undefined)?.seq;
-  const start = sessionStart(db, user, conversation, message);
-  const here = reports(db, user, conversation, Math.max(start, lastAnswer(db, user, conversation, agent))).map((row) => ({ row, chat: null as PhoneChat | null }));
-  // What the session was told with the last message by Telegram is not told again. A "New conversation" ends what was said in its own chat only.
-  const told = phone?.length ? lastAnswer(db, user, conversation, agent, true) : 0;
-  const since = new Date(now - CONTEXT_LIMITS.phoneMs).toISOString();
-  const there = (phone ?? []).flatMap((chat) =>
-    reports(db, user, chat.conversation, Math.max(sessionStart(db, user, chat.conversation), told > start ? told : 0), since).map((row) => ({ row, chat })),
-  );
-  const newest = [...here, ...there].sort((a, b) => b.row.seq - a.row.seq).slice(0, CONTEXT_LIMITS.reports);
+function routinesSaid({ unheard, phone }: ChatHistory): string | null {
+  const reports = (rows: readonly Placed[], chat: PhoneChat | null) =>
+    once(rows)
+      .filter(({ message }) => !saysNothing(message.text))
+      .slice(0, CONTEXT_LIMITS.reports)
+      .map((row) => ({ row, chat }));
+  const newest = [...reports(unheard.here, null), ...phone.flatMap((chat, i) => reports(unheard.phone[i] ?? [], chat))].sort((a, b) => b.row.seq - a.row.seq).slice(0, CONTEXT_LIMITS.reports);
   if (newest.length === 0) return null;
   const entries = newest.map(({ row, chat }): Entry => {
     // said-ignore: the prompt for the agent
-    const late = message !== undefined && row.seq > message ? ' (after the user had written the message below)' : '';
+    const late = unheard.message !== null && row.seq > unheard.message ? ' (after the user had written the message below)' : '';
     // said-ignore: the prompt for the agent
     const place = chat ? ` in the chat of ${quoted(chat.title)}, whose notes are in memory/tiles/${chat.key}/,` : '';
-    return { seq: row.seq, at: row.at, who: `${nameOf(row)}${place} ${wrote(row)}${late}`, text: row.text };
+    return { seq: row.seq, at: row.message.at, who: `${nameOf(row)}${place} ${wrote(row.message)}${late}`, text: row.message.text };
   });
   const about = [
     // said-ignore: the prompt for the agent
@@ -280,60 +238,45 @@ function routinesSaid(db: DatabaseSync, user: string, run: { conversation: Conve
 }
 
 /**
- * What a routine's run is told after its prompt, or null when the routine has not said anything in the
+ * What a run of `routine` is told after its prompt, or null when the routine has not said anything in the
  * conversation yet: its last report, and what was written there since. `closed`: whether what another
  * routine wrote is kept from this one, because it belongs to a tile whose notes this one may not read;
  * it is told that something stands there, so that it takes no answer to that for one to itself.
  */
-export function routineContext(db: DatabaseSync, user: string, run: { conversation: Conversation; routine: string }, closed: (routine: string) => boolean): string | null {
-  const own = (
-    db
-      .prepare(`SELECT ${ROW_COLUMNS} FROM ${WITH_RUN} WHERE m.user_id = ? AND m.conversation = ? AND ${BY_ROUTINE} AND COALESCE(m.routine_id, r.routine_id) = ? ORDER BY m.seq DESC LIMIT ?`)
-      .all(user, run.conversation, run.routine, ROWS_MAX) as unknown as Row[]
-  ).filter((row) => !saysNothing(row.text));
-  const last = own[0];
-  if (!last) return null;
-  // Everything that run said is its report: a question it sent to the phone, and its answer after that.
-  const report = once(own.filter((row) => row.run === last.run).reverse());
-  // Since then, and what the person wrote while that run was going, which it was not told: a message
-  // whose own run came after it.
-  const since = (
-    db
-      .prepare(
-        `SELECT ${ROW_COLUMNS} FROM ${WITH_RUN} WHERE m.user_id = ? AND m.conversation = ? AND m.run IS NOT NULL AND m.run != ?
-            AND (m.seq > ? OR m.role = 'user' AND r.seq > (SELECT seq FROM chat_runs WHERE id = ?))
-            AND (m.role IN ('user', 'agent') OR m.notice = 'told' AND r.id IS NOT NULL) ORDER BY m.seq DESC LIMIT ?`,
-      )
-      .all(user, run.conversation, last.run, report[0]!.seq, last.run, ROWS_MAX) as unknown as Row[]
-  ).filter((row) => row.role === 'user' || !saysNothing(row.text));
+export function routineContext({ report, written: since }: RoutineHistory, routine: string, closed: (routine: string) => boolean): string | null {
+  const [first] = report;
+  if (!first) return null;
   const entries: Entry[] = [];
   let said = 0;
-  for (const row of once(since)) {
+  for (const row of once(since.filter(({ message }) => message.role === 'user' || !saysNothing(message.text)))) {
     if (said === CONTEXT_LIMITS.messages) break;
-    const { seq, at, text } = row;
-    if (row.role !== 'user' && row.routine_id !== null && row.routine_id !== run.routine && closed(row.routine_id)) {
+    const { seq, message } = row;
+    const { at, text } = message;
+    const other = routineOf(row);
+    if (message.role !== 'user' && other && other.id !== routine && closed(other.id)) {
       // Several in a row are one line, and none takes the place of a message.
       if (entries.at(-1)?.text !== null) entries.push({ seq, at, who: NOT_PASSED_ON, text: null });
       continue;
     }
     said += 1;
-    if (row.role === 'user') {
-      const files = filesOf(row.attachments);
+    if (message.role === 'user') {
+      const files = message.attachments?.length ?? 0;
+      // What the person wrote while that run was going, which it was not told.
       // said-ignore: the prompt for the agent
-      const early = seq < report[0]!.seq ? ' (before your report was there)' : '';
+      const early = seq < first.seq ? ' (before your report was there)' : '';
       // said-ignore: the prompt for the agent
-      const who = `the user wrote${row.app ? ` through the app ${quoted(row.app)}` : ''}${files ? ` (with ${files === 1 ? 'a file' : `${files} files`})` : ''}${early}`;
+      const who = `the user wrote${message.app ? ` through the app ${quoted(message.app)}` : ''}${files ? ` (with ${files === 1 ? 'a file' : `${files} files`})` : ''}${early}`;
       entries.push({ seq, at, who, text, own: true });
-    } else if (row.routine_id === null) {
+    } else if (!other) {
       // said-ignore: the prompt for the agent
-      entries.push({ seq, at, who: row.role === 'notice' ? 'the assistant in this chat sent to the user outside the board' : 'the assistant in this chat answered', text });
-    } else entries.push({ seq, at, who: `${nameOf(row)} ${wrote(row)}`, text });
+      entries.push({ seq, at, who: message.role === 'notice' ? 'the assistant in this chat sent to the user outside the board' : 'the assistant in this chat answered', text });
+    } else entries.push({ seq, at, who: `${nameOf(row)} ${wrote(message)}`, text });
   }
   const written = lines(entries);
-  const mine = report.map((row) => {
+  const mine = report.map(({ message }) => {
     // said-ignore: the prompt for the agent
-    const how = row.role === 'notice' ? 'you sent to the user outside the board' : 'you wrote';
-    return `- At ${row.at}, ${how}: ${JSON.stringify(excerpt(clean(row.text).trim(), Math.floor(CONTEXT_LIMITS.each / report.length)))}`;
+    const how = message.role === 'notice' ? 'you sent to the user outside the board' : 'you wrote';
+    return `- At ${message.at}, ${how}: ${JSON.stringify(excerpt(clean(message.text).trim(), Math.floor(CONTEXT_LIMITS.each / report.length)))}`;
   });
   return [
     // said-ignore: the prompt for the agent
@@ -347,15 +290,4 @@ export function routineContext(db: DatabaseSync, user: string, run: { conversati
     // said-ignore: the prompt for the agent
     'Do not ask again what the user has answered, unless you have a reason to.',
   ].join('\n');
-}
-
-/** How many files a message carried, as stored. */
-function filesOf(raw: string | null): number {
-  if (!raw) return 0;
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? parsed.length : 0;
-  } catch {
-    return 0;
-  }
 }

@@ -116,7 +116,7 @@ describe('busy <handle>', () => {
     expect(all.out).toEqual([expect.stringMatching(/^alice: a job runs \(/), expect.stringMatching(/^bob: a connection is in progress \(widget strava, /)]);
   });
 
-  it('a whole round finds of each account what is asked of it alone, by five statements however many accounts there are', async () => {
+  it('a whole round finds of each account what is asked of it alone, by four statements however many accounts there are', async () => {
     const { db, jobs, routines, connects } = server();
     for (const text of ['Add a widget', 'And another']) expect((await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text, conversation: 'builder' } })).status).toBe(202);
     await world.runner('bob');
@@ -138,10 +138,10 @@ describe('busy <handle>', () => {
     let statements = 0;
     const counted = { prepare: (sql: string) => (statements++, db.prepare(sql)) } as unknown as typeof db;
     const busy = busyRound(counted, now, inProgress);
-    expect(statements).toBe(5);
+    expect(statements).toBe(4);
     for (const handle of ['alice', 'bob', 'carol']) expect(busy(idFor(handle))).toEqual(busyReasons(db, world.dataDir, idFor(handle), now, inProgress));
     const kinds = (handle: string) => busy(idFor(handle)).map((reason) => reason.replace(/ \(.*| at \d.*| since \d.*/, ''));
-    expect(kinds('alice')).toEqual(['an agent run runs', 'an agent run waits', 'a job runs', 'a project is being changed', 'a connection is in progress', 'a routine is due', 'a routine waits for its turn']);
+    expect(kinds('alice')).toEqual(['a job runs', 'a project is being changed', 'an agent run runs', 'an agent run waits', 'a connection is in progress', 'a routine is due', 'a routine waits for its turn']);
     expect(kinds('bob')).toEqual(['a job runs', 'a project is being changed', 'a connection is in progress', 'a routine is due', 'a routine waits for its turn']);
     expect(busy(idFor('carol'))).toEqual([]);
   });

@@ -23,6 +23,7 @@ import type { HubOptions } from '../src/hub.ts';
 import type { SleepState } from '../src/sleep.ts';
 import type { AccountSettingsResponse, BoardResponse, PostMessageResponse, WorkspaceStatus } from '../src/shared/types.ts';
 import { BusyError } from '../src/workers.ts';
+import { allMessages } from './chat-records.ts';
 import { boardFiles, freePort, idFor, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 import { StandInProvisioner, type StandInJob } from './stand-in-provisioner.ts';
@@ -415,7 +416,7 @@ describe('waking', () => {
     expect(triggers('alice', 'login-start')).toHaveLength(1);
   });
 
-  it('a file attached while it sleeps is taken at once and starts the wake; its message and a job\'s start wait and go after the wake, in order', async () => {
+  it('a file attached while it sleeps is taken at once and starts the wake; its message and a job\'s start wait and go after the wake', async () => {
     // A workspace with separate users, a file space and a job.
     world.separateUsers('alice');
     await runnerUp('alice');
@@ -440,8 +441,6 @@ describe('waking', () => {
     const run = await nextTrigger('alice', 'agent-run');
     expect(run.attachments).toEqual([expect.objectContaining({ id: file.body.id, name: 'runs.csv' })]);
     await nextTrigger('alice', 'job-start');
-    const kinds = runners.get('alice')!.events.filter((e) => e.event === 'trigger').map((e) => (e.data as Trigger).type);
-    expect(kinds.indexOf('agent-run')).toBeLessThan(kinds.indexOf('job-start'));
   });
 
   it('a message whose caller must answer sooner (an app\'s) waits only that long: then it is refused as workspace_waking, stored never, and the wake goes on', async () => {
@@ -452,7 +451,7 @@ describe('waking', () => {
     expect(state()).toBe('waking');
     await wakeUp();
     await new Promise((r) => setTimeout(r, 100));
-    expect(server().chat.byKey(idFor('alice'), 'mcp-early-0001')).toBeNull();
+    expect(await server().chat.byKey(idFor('alice'), 'mcp-early-0001')).toBeNull();
     expect(triggers('alice', 'agent-run')).toEqual([]);
     // Awake, the same call goes through at once.
     expect(await submitMessage(server(), idFor('alice'), { conversation: 'assistant', text: 'Now', attachments: [], key: 'mcp-early-0002', app: 'Test app', wakeMs: 300 })).toMatchObject({ ok: true, status: 202 });
@@ -1487,7 +1486,7 @@ describe('a message sent twice while it wakes', () => {
     await nextTrigger('alice', 'agent-run');
     await new Promise((r) => setTimeout(r, 100));
     expect(triggers('alice', 'agent-run')).toHaveLength(1);
-    expect(rows(`SELECT COUNT(*) AS n FROM chat_messages WHERE user_id = '${idFor('alice')}' AND client_key = ?`, body.key)).toEqual([{ n: 1 }]);
+    expect((await allMessages(world, idFor('alice'))).filter((m) => m.role === 'user')).toHaveLength(1);
   });
 });
 

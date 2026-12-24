@@ -229,6 +229,8 @@ describe('a run going and one waiting when the hub stops', () => {
     const chat = (await second.api('GET', '/api/chat?conversation=builder', { as: 'alice' })).body;
     expect(chat.run).toMatchObject({ id: going.id, status: 'running' });
     expect(chat.queued).toBe(1);
+    const asRun = () => second.api('GET', '/api/check', { headers: { authorization: `Bearer ${(started.data as { runToken: string }).runToken}` } });
+    expect((await asRun()).status).toBe(200);
     const controller = new AbortController();
     const again = await readEvents(
       await second.hub.shellApp.request(`${BASE}/api/workspace/triggers`, { headers: { authorization: `Bearer ${token}` }, signal: controller.signal }),
@@ -239,6 +241,7 @@ describe('a run going and one waiting when the hub stops', () => {
       body: { events: [{ type: 'end', ok: true, text: 'Moved it.', error: null, commit: null }] },
     });
     expect(end.status).toBe(200);
+    expect((await asRun()).status).toBe(401);
     const next = await again.waitFor((e) => e.event === 'trigger' && (e.data as { type: string }).type === 'agent-run');
     expect(next.data).toMatchObject({
       run: waiting.id,

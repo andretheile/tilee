@@ -9,9 +9,9 @@ use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
 
 use super::changes::{Changes, Detail, changes};
-use super::json::Json;
-use super::question::Account;
 use crate::error::Result;
+use crate::json::Json;
+use crate::question::Account;
 use crate::time::Time;
 
 /// What a row takes besides its contents and what is told of them.
@@ -19,7 +19,7 @@ const ROW_BYTES: usize = 200;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct NewProposal {
+pub struct NewProposal {
     tile: String,
     /// The version they were made from, and what it holds.
     base: Option<Time>,
@@ -37,7 +37,7 @@ pub(super) struct NewProposal {
 /// A proposal without its contents.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Proposal {
+pub struct Proposal {
     id: i64,
     tile: String,
     at: Time,
@@ -57,14 +57,14 @@ pub(super) struct Proposal {
 
 /// The version that taking a proposal over stored, and the earlier contents with what was there before.
 #[derive(Debug, Serialize, Deserialize)]
-pub(super) struct Taken {
+pub struct Taken {
     at: Time,
     earlier: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) enum ProposalAnswer {
+pub enum ProposalAnswer {
     Taken(Taken),
     No,
     /// It is to be made again.
@@ -76,7 +76,7 @@ pub(super) enum ProposalAnswer {
 }
 
 #[derive(Serialize)]
-pub(super) struct Proposed {
+pub struct Proposed {
     id: i64,
     /// How many that waited it took the place of.
     replaced: usize,

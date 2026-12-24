@@ -11,7 +11,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
-import { LIBRARY_CONSENT_VERSION, NOTICE_PAGE_KEEP, type Notice, type NoticesResponse } from '../src/shared/types.ts';
+import { LIBRARY_CONSENT_VERSION, NOTICE_PAGE_KEEP, type Conversation, type Notice, type NoticesResponse } from '../src/shared/types.ts';
+import { aMessage, aRun, keptIn } from './chat-records.ts';
 import { boardFiles, idFor, removeTempDirs, tempDir, waitFor } from './helpers.ts';
 import { createMailWorld } from './mail-world.ts';
 import { createWorld, REPORT, type World } from './world.ts';
@@ -143,10 +144,10 @@ describe('the list', () => {
     expect(await world.hub.context.server!.notices.waiting(world.hub.context, idFor('bob'), false)).toBe(2);
     // Who proposed it: nobody known without its run; the builder's run, or the assistant's (a tile chat's too).
     expect(entries.find((n) => n.kind === 'routine-proposed')).toMatchObject({ by: null });
-    const proposedIn = async (conversation: string) => {
-      run('DELETE FROM chat_runs WHERE id = ?', 'run_proposing');
-      run(`INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation) VALUES ('run_proposing', '${idFor('bob')}', 'done', 'claude', 'm_p', 's', 0, ?, ?)`, iso(), conversation);
-      run("UPDATE routines SET proposed_run = 'run_proposing' WHERE id = 'rt_proposed00000'");
+    const proposedIn = async (conversation: Conversation) => {
+      const id = `run_proposing_${conversation}`;
+      await keptIn(world).keep(idFor('bob'), aRun(id, { conversation }));
+      run("UPDATE routines SET proposed_run = ? WHERE id = 'rt_proposed00000'", id);
       return (await notices()).find((n) => n.kind === 'routine-proposed');
     };
     expect(await proposedIn('builder')).toMatchObject({ by: 'builder' });
@@ -166,22 +167,19 @@ describe('the list', () => {
     const routine = (id: string, tell: string) =>
       run(`INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, created_at, approved, tell) VALUES (?, '${idFor('bob')}', ?, 'p', '{}', 1, 0, ?, 1, ?)`, id, `Routine ${id}`, iso(), tell);
     const answer = (id: string, routineId: string, text: string, at: string) => {
-      run(`INSERT INTO chat_messages (id, user_id, role, text, at, conversation) VALUES (?, '${idFor('bob')}', 'user', 'go', ?, 'assistant')`, `m_${id}`, at);
-      run(`INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, ended_at, conversation, origin, routine_id) VALUES (?, '${idFor('bob')}', 'done', 'claude', ?, 's', 0, ?, ?, 'assistant', 'routine', ?)`, id, `m_${id}`, at, at, routineId);
-      run(`INSERT INTO chat_messages (id, user_id, role, text, at, conversation, run) VALUES (?, '${idFor('bob')}', 'agent', ?, ?, 'assistant', ?)`, `a_${id}`, text, at, id);
+      const routine = { id: routineId, title: 'As it was called then' };
+      return keptIn(world).keep(idFor('bob'), aRun(id, { origin: 'routine', routine, takenAt: at }), [aMessage(text, { run: id, routine, at })]);
     };
     routine('rt_told000000000', '["telegram"]');
     routine('rt_quiet00000000', '[]');
-    answer('run_old', 'rt_told000000000', 'Yesterday was dry.', iso(-DAY));
-    answer('run_new', 'rt_told000000000', '\n  Rain from 15:00 <b>today</b>.\nTake the umbrella.', iso(-60_000));
-    answer('run_quiet', 'rt_quiet00000000', 'Nobody hears this.', iso(-60_000));
+    await answer('run_older', 'rt_told000000000', 'Last month was dry.', iso(-31 * DAY));
+    expect(await byKind('routine-told')).toEqual([]);
+    await answer('run_old', 'rt_told000000000', 'Yesterday was dry.', iso(-DAY));
+    await answer('run_new', 'rt_told000000000', '\n  Rain from 15:00 <b>today</b>.\nTake the umbrella.', iso(-60_000));
+    await answer('run_quiet', 'rt_quiet00000000', 'Nobody hears this.', iso(-60_000));
     expect(await byKind('routine-told')).toEqual([
       expect.objectContaining({ key: 'told:run_new', group: 'new', unread: true, dismissable: true, routine: { id: 'rt_told000000000', title: 'Routine rt_told000000000' }, run: 'run_new', excerpt: 'Rain from 15:00 <b>today</b>.' }),
     ]);
-    // Older than the days New entries are listed: gone.
-    run("UPDATE chat_runs SET ended_at = ? WHERE id = 'run_new'", iso(-31 * DAY));
-    run("UPDATE chat_runs SET ended_at = ? WHERE id = 'run_old'", iso(-31 * DAY));
-    expect(await byKind('routine-told')).toEqual([]);
   });
 
   it('jobs: a finished run is New, a failed one a problem, a request waits; putting away, a newer run and 24 hours end them', async () => {

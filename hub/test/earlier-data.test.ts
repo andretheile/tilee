@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { AccountFiles } from '../src/account-files.ts';
 import type { ContentsWriterKind } from '../src/shared/types.ts';
 import { DataStore, type DataWriter } from '../src/store.ts';
 import { idFor, removeTempDirs, tempDir } from './helpers.ts';
@@ -12,18 +13,22 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
 let dir: string;
+let files: AccountFiles;
 let store: DataStore;
 let now: number;
 
-const open = (options: ConstructorParameters<typeof DataStore>[1] = {}) => new DataStore(dir, { now: () => now, ...options });
+const open = (options: ConstructorParameters<typeof AccountFiles>[1] = {}) => {
+  files = new AccountFiles(dir, { now: () => now, ...options });
+  store = new DataStore(files);
+};
 const later = (ms: number) => void (now += ms);
 
 beforeEach(async () => {
   dir = await tempDir('earlier-');
   now = Date.now();
-  store = open();
+  open();
 });
-afterEach(() => store.close());
+afterEach(() => files.close());
 afterAll(removeTempDirs);
 
 type Who = Partial<DataWriter> & { by?: string | null };
@@ -191,22 +196,22 @@ describe('limits', () => {
     const { id } = (await earlier())[0]!;
     later(30 * DAY - 1);
     expect(await earlier()).toHaveLength(1);
-    expect((await store.sweep()).gone).toBe(0);
+    expect((await files.sweep()).gone).toBe(0);
     later(1);
     expect(await earlier()).toEqual([]);
     expect(await store.earlierContents(idFor('alice'), 'list', id)).toBeNull();
-    await store.close();
-    store = open();
-    expect((await store.sweep()).gone).toBe(1);
-    await store.close();
+    await files.close();
+    open();
+    expect((await files.sweep()).gone).toBe(1);
+    await files.close();
     expect(onDisk('marmalade')).toBe(false);
-    store = open();
+    open();
     expect((await store.get(idFor('alice'), 'list'))?.json).toBe('{"n":2}');
   });
 
   it('a budget per account, over all its tiles; what is kept does not count toward the data limit', async () => {
-    await store.close();
-    store = open({ budgets: { earlier: 10_000 }, limitBytes: 5000 });
+    await files.close();
+    open({ budgets: { earlier: 10_000 }, limitBytes: 5000 });
     const big = (n: number) => ({ n, text: 'x'.repeat(2000) });
     for (let n = 0; n < 8; n++) await write(run(`r${n}`), big(n), n % 2 ? 'one' : 'two');
     expect([...await kept('one'), ...await kept('two')].map((c) => (c as { n: number }).n).sort()).toEqual([2, 3, 4, 5]);
@@ -300,10 +305,10 @@ describe('names', () => {
     await write(person('quentin'), { n: 1 }, 'other');
     await write(person('alice'), { n: 2 }, 'other');
     if (!isOpen) {
-      await store.close();
-      store = open();
+      await files.close();
+      open();
     }
-    expect((await store.forgetWriter({ id: idFor('quentin'), handle: 'quentin' }, [], true)).changed).toBeGreaterThan(0);
+    expect((await files.forgetPerson({ id: idFor('quentin'), handle: 'quentin' }, [], true)).changed).toBeGreaterThan(0);
     for (const text of ['quentin', 'run_of_q']) expect(onDisk(text), text).toBe(false);
     expect(await kept('other')).toEqual([{ n: 1 }]);
   });

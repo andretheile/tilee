@@ -8,15 +8,19 @@ use serde::Serialize;
 
 use crate::error::{Error, Result};
 
-/// The form of the files this crate writes, in each file's `user_version`. A file of another form is
-/// refused as it is.
-const FORM: i64 = 1;
+/// What a file holds, area by area. A new file takes every step, and one that has some already takes the
+/// others when it is opened: its `user_version` says how many it has. A later change of a table is a step of
+/// its own. A file of any other form is refused as it is.
+///
+/// Times are milliseconds since 1970. What a row says of its contents stands before them, so that it is
+/// read without them.
+const STEPS: [&str; 2] = [TILES, CHAT];
 
 /// How long a statement waits for another process that writes to the file.
 const BUSY: Duration = Duration::from_secs(2);
 
 /// How many prepared statements an open file keeps: more than there are in this module.
-const STATEMENTS: usize = 96;
+const STATEMENTS: usize = 128;
 
 /// The largest file that is written anew by a scrub, which nobody can write to meanwhile.
 const REWRITTEN_BYTES: u64 = 8 * 1024 * 1024;
@@ -30,9 +34,7 @@ PRAGMA wal_autocheckpoint = 100;
 PRAGMA journal_size_limit = 65536;
 ";
 
-/// Times are milliseconds since 1970. What a row says of its contents stands before them, so that it is
-/// read without them.
-const SCHEMA: &str = "
+const TILES: &str = "
 -- What a tile holds, and who wrote it: `by_id` is a person's id, NULL for nobody or for somebody the
 -- tile may not name; `other`: a person other than the owner, or what acts for them; `run`: the run that
 -- wrote it. It came with a change that lasted from `change_since` to `change_last` (NULL: no further
@@ -140,10 +142,47 @@ CREATE TABLE shown (
 ) STRICT;
 ";
 
+const CHAT: &str = "
+-- What was said in the account's conversations, in the order of `seq`: `message` is the hub's record of it.
+-- `key`: what the sender named it, so that a message sent twice is kept once.
+CREATE TABLE messages (
+  seq          INTEGER PRIMARY KEY AUTOINCREMENT,
+  id           TEXT NOT NULL UNIQUE,
+  conversation TEXT NOT NULL,
+  role         TEXT NOT NULL,
+  notice       TEXT,
+  run          TEXT,
+  key          TEXT UNIQUE,
+  message      TEXT NOT NULL
+) STRICT;
+CREATE INDEX messages_conversation ON messages (conversation, seq);
+CREATE INDEX messages_run ON messages (run) WHERE run IS NOT NULL;
+
+-- The runs of the account's agents, in the order they were asked for: `run` is the hub's record of it.
+CREATE TABLE runs (
+  seq          INTEGER PRIMARY KEY AUTOINCREMENT,
+  id           TEXT NOT NULL UNIQUE,
+  conversation TEXT NOT NULL,
+  status       TEXT NOT NULL,
+  routine      TEXT,
+  ended_at     INTEGER,
+  run          TEXT NOT NULL
+) STRICT;
+CREATE INDEX runs_conversation ON runs (conversation, seq);
+CREATE INDEX runs_underway ON runs (seq) WHERE ended_at IS NULL;
+
+-- The agent session of each conversation. `fresh`: its next run starts it.
+CREATE TABLE sessions (
+  conversation TEXT PRIMARY KEY,
+  session      TEXT NOT NULL,
+  fresh        INTEGER NOT NULL
+) STRICT;
+";
+
 /// Who wrote last where the file may not say it, for as long as the file is open: only so that one
 /// person's writes in a row are one change.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Unnamed {
+pub struct Unnamed {
     pub person: String,
     pub run: Option<String>,
 }
@@ -151,7 +190,7 @@ pub(super) struct Unnamed {
 /// What became of a file that was to be written anew.
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) enum Scrubbed {
+pub enum Scrubbed {
     Done,
     /// Another process holds it.
     Busy,
@@ -160,7 +199,7 @@ pub(super) enum Scrubbed {
 }
 
 /// An account's open file.
-pub(super) struct File {
+pub struct File {
     db: Connection,
     /// Where it is, unless it is nowhere.
     path: Option<PathBuf>,
@@ -177,28 +216,23 @@ impl File {
         flags.set(OpenFlags::SQLITE_OPEN_CREATE, create);
         let db = Connection::open_with_flags(path, flags)?;
         db.busy_timeout(BUSY)?;
-        if is_empty(&db)? {
-            db.execute_batch(SETTINGS)?;
-            let made = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
-            // Another process may have made it meanwhile.
-            if is_empty(&made)? {
-                made.execute_batch(SCHEMA)?;
-                made.pragma_update(None, "user_version", FORM)?;
-            }
-            made.commit()?;
-        }
-        let form = form(&db)?;
-        if form != FORM {
-            return Err(Error::OtherForm { file: name.to_owned(), found: format!("form {form}, not {FORM}") });
-        }
+        let steps = steps_of(&db, name)?;
         db.execute_batch(SETTINGS)?;
+        if steps < STEPS.len() {
+            let further = Transaction::new_unchecked(&db, TransactionBehavior::Immediate)?;
+            // Another process may have taken them meanwhile.
+            for (taken, step) in STEPS.iter().enumerate().skip(steps_of(&further, name)?) {
+                further.execute_batch(&format!("{step}PRAGMA user_version = {};", taken + 1))?;
+            }
+            further.commit()?;
+        }
         Ok(Self::of(db, Some(path.to_owned())))
     }
 
     /// An empty file that is nowhere.
     pub fn nowhere() -> Result<Self> {
         let db = Connection::open_in_memory()?;
-        db.execute_batch(SCHEMA)?;
+        db.execute_batch(&STEPS.concat())?;
         Ok(Self::of(db, None))
     }
 
@@ -280,10 +314,12 @@ impl File {
     }
 }
 
-fn form(db: &Connection) -> Result<i64> {
-    Ok(db.pragma_query_value(None, "user_version", |row| row.get(0))?)
-}
-
-fn is_empty(db: &Connection) -> Result<bool> {
-    Ok(form(db)? == 0 && db.query_one("SELECT COUNT(*) FROM sqlite_schema", [], |row| row.get::<_, i64>(0))? == 0)
+/// How many of the steps the file has taken: none where it is empty.
+fn steps_of(db: &Connection, name: &str) -> Result<usize> {
+    let form: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let tables: i64 = db.query_one("SELECT COUNT(*) FROM sqlite_schema", [], |row| row.get(0))?;
+    usize::try_from(form)
+        .ok()
+        .filter(|&steps| steps <= STEPS.len() && (steps > 0) == (tables > 0))
+        .ok_or_else(|| Error::OtherForm { file: name.to_owned(), found: format!("form {form}, not {}", STEPS.len()) })
 }

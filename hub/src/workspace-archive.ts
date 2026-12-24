@@ -19,7 +19,7 @@
 // their number and their handle, as the account's own list holds them).
 //
 // An import treats hub.json as hostile: every field is held to what the hub itself accepts (the
-// routines' own API schemas, the chat's own readers, the data limit), and it is written only for the
+// routines' own API schemas, the chat's own limits, the data limit), and it is written only for the
 // target account, in one transaction, with fresh ids where an id is global. What the archive brings
 // depends on where it comes from: from this very server and
 // the same account (a restore), everything comes back as it was; from another server, or into
@@ -37,7 +37,9 @@ import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { handleOf, idOf, isAccountId, NOBODY } from './account-ids.ts';
-import { ANSWER_MAX, attachmentsOf, MESSAGES_KEPT, saidsOf, suggestionOf, suggestionsOf, withoutContents } from './chat.ts';
+import { MESSAGES_KEPT, type AccountFiles } from './account-files.ts';
+import { ChatStore } from './chat-store.ts';
+import { ANSWER_MAX, ANSWER_TILES_MAX, NEXT_STEPS_MAX, nextStepProblem, SUGGESTION_MAX } from './chat.ts';
 import { cleanTileChatTitle, removedTopicName } from './tile-chats.ts';
 import { ModelSettings } from './models.ts';
 import { EMBED_HOST_PATTERN, EMBED_HOSTS_MAX, PAGE_ABOUT_MAX } from './pages.ts';
@@ -50,6 +52,7 @@ import {
   AGENT_CHOSEN_BY,
   AGENT_NAMES,
   CHANNEL_NAMES,
+  CHAT_NOTICES,
   GIVEN_FILE_ID_PATTERN,
   CONVERSATIONS,
   FIT_RULES_MAX,
@@ -58,18 +61,24 @@ import {
   tileOfConversation,
   INTERNET_LEVELS,
   isAgentName,
-  isChannelName,
   isConversation,
   isInternetLevel,
   isLanguage,
+  isLibraryId,
+  LIBRARY_LIMITS,
+  saidOf,
   STAY_SIGNED_IN,
+  SUGGESTION_TEXT_MAX,
+  SUGGESTIONS_MAX,
   WIDGET_NAME_PATTERN,
   WISH_MAX,
   type AgentChosenBy,
+  type ChatMessage,
   type RoutineSchedule,
+  type Said,
 } from './shared/types.ts';
 import { MAX_DATA_BYTES } from './http.ts';
-import { rowBytes, type DataStore } from './store.ts';
+import { DataStore, rowBytes } from './store.ts';
 import { UPLOADS_PER_MESSAGE, validPreview } from './uploads.ts';
 import { archiveMacValid, serverId, SERVER_ID_PATTERN } from './workspace-hold.ts';
 
@@ -79,8 +88,6 @@ const HUB_ARCHIVE_VERSION = 2;
 const NOW_ZONE_MAX_BYTES = 1024 * 1024;
 /** A stored JSON column the product writes itself and bounds by its shape (a routine's last run, its recent runs). */
 const JSON_COLUMN_MAX = 64 * 1024;
-/** A message's files as stored: at most UPLOADS_PER_MESSAGE, each with its preview of 64 KB. */
-const ATTACHMENTS_MAX = UPLOADS_PER_MESSAGE * (64 * 1024 + 4096);
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
 
 function isValidTimeZone(tz: string): boolean {
@@ -178,26 +185,53 @@ const fitRuleSchema = z
   })
   .refine((r) => r.rule !== undefined && JSON.stringify(fitTiles(r.rule)) === JSON.stringify(r.tiles.map((t) => t.tile)), 'names other tiles than its rule reads');
 
-// A message as stored: its text is any text the chat took (control characters included: an escape
-// code pasted from a terminal is text); its other columns are read on import by the chat's own
-// readers, which keep only what is well-formed, as they do when the hub shows a message.
 const conversationSchema = z.string().refine(isConversation, 'not a conversation');
 
+const said = z.unknown().transform((value, issue): Said => {
+  const checked = saidOf(value);
+  if (checked) return checked;
+  issue.addIssue({ code: 'custom', message: 'not the code of a text' });
+  return z.NEVER;
+});
+const tileNames = z.array(widgetName).max(ANSWER_TILES_MAX);
+
+// A message as the page gets it. Its text is any text the chat took: an escape code pasted from a
+// terminal is text too. Its id is the import's to give, and its run is in no archive. What a run
+// changed in tiles, or proposed for them, stays out: it has the names of things somebody removed.
 const chatMessageSchema = z.strictObject({
+  conversation: conversationSchema,
   role: z.enum(['user', 'agent', 'notice']),
   text: z.string().refine((s) => codePoints(s) <= ANSWER_MAX, `longer than ${ANSWER_MAX} characters`),
   at: iso,
-  notice: z.string().max(120).nullable(),
-  conversation: conversationSchema,
-  routineId: z.string().max(64).nullable(),
-  routineTitle: z.string().max(400).nullable(),
-  suggestion: bytesAtMost(16 * 1024).nullable(),
-  model: z.string().max(200).nullable(),
-  attachments: bytesAtMost(ATTACHMENTS_MAX).nullable(),
-  suggestions: bytesAtMost(16 * 1024).nullable(),
-  said: bytesAtMost(JSON_COLUMN_MAX).nullable(),
-  offers: bytesAtMost(JSON_COLUMN_MAX).nullable(),
-  channel: z.enum(CHANNEL_NAMES).nullable(),
+  notice: z.enum(CHAT_NOTICES).optional(),
+  channel: z.enum(CHANNEL_NAMES).optional(),
+  app: z.string().max(400).optional(),
+  textSaid: said.optional(),
+  suggestions: z.array(z.string().min(1).max(SUGGESTION_TEXT_MAX)).max(SUGGESTIONS_MAX).optional(),
+  suggestionsSaid: z.array(said).max(SUGGESTIONS_MAX).optional(),
+  routine: z.strictObject({ id: z.string().max(64), title: z.string().max(400) }).optional(),
+  suggestion: z.strictObject({ request: z.string().refine((s) => codePoints(s) <= SUGGESTION_MAX, `longer than ${SUGGESTION_MAX} characters`) }).optional(),
+  model: z.string().max(200).optional(),
+  attachments: z
+    .array(
+      z.strictObject({
+        id: z.string().max(64),
+        name: z.string().max(400),
+        size: z.number().int().min(0),
+        type: z.string().max(200),
+        preview: z.string().refine(validPreview, 'not a preview the page makes').optional(),
+      }),
+    )
+    .max(UPLOADS_PER_MESSAGE)
+    .optional(),
+  offers: z
+    .array(z.strictObject({ entry: z.string().refine(isLibraryId, 'not an entry of a library'), sentence: z.string().max(LIBRARY_LIMITS.offerSentence) }))
+    .max(LIBRARY_LIMITS.offerCards)
+    .optional(),
+  prepared: tileNames.optional(),
+  changedOffered: tileNames.optional(),
+  playbooks: tileNames.optional(),
+  next: z.array(z.string().refine((s) => nextStepProblem(s) === null, 'not a next step')).max(NEXT_STEPS_MAX).optional(),
 });
 
 const listSchema = z.strictObject({
@@ -399,7 +433,7 @@ export function validateAccountArchive(raw: unknown): HubAccountArchive {
  */
 export async function exportAccountArchive(
   db: DatabaseSync,
-  store: DataStore,
+  files: AccountFiles,
   dataDir: string,
   account: string,
   options: { withTokens: boolean; withLogins: boolean; now?: () => number },
@@ -411,7 +445,12 @@ export async function exportAccountArchive(
   refuseOtherKinds(user.workspace_mode, HANDOVER_WAITS.test(user.board_handover ?? ''), user.handle);
   const now = options.now ?? Date.now;
 
-  const widgets = await store.exportUserData(account);
+  const chat = new ChatStore(files);
+  const [widgets, messages, sessions] = await Promise.all([
+    new DataStore(files).exportUserData(account),
+    chat.messages(account, null, MESSAGES_KEPT),
+    options.withLogins ? chat.sessions(account) : [],
+  ]);
   const routines = db
     .prepare(
       `SELECT id, title, prompt, schedule, enabled, quiet, next_run, last_run, created_at, widget, writes, wants_writes, orphaned,
@@ -421,30 +460,6 @@ export async function exportAccountArchive(
     .all(account) as Record<string, string | number | null>[];
   const wishes = db.prepare('SELECT notes_set, text, updated_at FROM assistant_wishes WHERE user_id = ? ORDER BY notes_set').all(account) as { notes_set: string; text: string; updated_at: string }[];
   const rules = db.prepare('SELECT rule, tiles, enabled, created_at FROM fit_rules WHERE user_id = ? AND watched = 1 ORDER BY rowid').all(account) as { rule: string; tiles: string; enabled: number; created_at: string }[];
-  const messages = db
-    .prepare(
-      `SELECT role, text, at, notice, conversation, routine_id, routine_title, suggestion, model, attachments, suggestions, said, offers, channel
-         FROM (SELECT * FROM chat_messages WHERE user_id = ? ORDER BY seq DESC LIMIT ?) ORDER BY seq ASC`,
-    )
-    .all(account, MESSAGES_KEPT) as {
-    role: string;
-    text: string;
-    at: string;
-    notice: string | null;
-    conversation: string;
-    routine_id: string | null;
-    routine_title: string | null;
-    suggestion: string | null;
-    model: string | null;
-    attachments: string | null;
-    suggestions: string | null;
-    said: string | null;
-    offers: string | null;
-    channel: string | null;
-  }[];
-  const sessions = options.withLogins
-    ? (db.prepare('SELECT conversation, session, fresh FROM chat_sessions WHERE user_id = ? ORDER BY conversation').all(account) as { conversation: string; session: string; fresh: number }[])
-    : [];
   const tileChats = db.prepare('SELECT widget, title, created_at FROM tile_chats WHERE user_id = ? ORDER BY created_at, rowid').all(account) as {
     widget: string;
     title: string;
@@ -534,24 +549,8 @@ export async function exportAccountArchive(
     })),
     rules: rules.map((r) => ({ rule: JSON.parse(r.rule) as unknown, tiles: JSON.parse(r.tiles) as { tile: string; title: string; owner?: string; version: number }[], enabled: r.enabled === 1, createdAt: r.created_at })),
     chat: {
-      messages: messages.filter((m) => openConversation(m.conversation)).map((m) => ({
-        role: (m.role === 'user' || m.role === 'agent' ? m.role : 'notice') as never,
-        text: String(m.text),
-        at: String(m.at),
-        notice: m.notice,
-        conversation: isConversation(m.conversation) ? m.conversation : 'builder',
-        routineId: m.routine_id,
-        routineTitle: m.routine_title,
-        suggestion: m.suggestion,
-        model: m.model,
-        attachments: m.attachments,
-        suggestions: m.suggestions,
-        said: m.said,
-        // Without what a run changed in tiles: names of things somebody removed.
-        offers: m.role === 'agent' ? withoutContents(m.offers) : null,
-        channel: isChannelName(m.channel) ? m.channel : null,
-      })),
-      sessions: sessions.filter((s) => isConversation(s.conversation) && openConversation(s.conversation)).map((s) => ({ conversation: s.conversation, session: s.session, fresh: s.fresh === 1 })),
+      messages: messages.filter((m) => openConversation(m.conversation)).map(({ id: _id, run: _run, contents: _contents, proposed: _proposed, ...message }) => message),
+      sessions: sessions.filter((s) => openConversation(s.conversation)),
       tileChats: tileChats.map((t) => ({ widget: t.widget, title: t.title, createdAt: t.created_at })),
       wishes: wishes.map((w) => ({ set: w.notes_set || null, text: w.text, at: w.updated_at })),
     },
@@ -616,7 +615,6 @@ export async function exportAccountArchive(
   };
   // What the export writes, the import takes: the same schema, before it is given out.
   try {
-    // The rows as stored go out; the import reads them through the same schema.
     return { archive, checked: validateAccountArchive(archive) };
   } catch (error) {
     const routine = /^hub\.json: routines\.(\d+)\./.exec((error as Error).message);
@@ -659,7 +657,7 @@ interface ArchiveTarget {
   dataLimitBytes: number;
 }
 
-export async function archiveTarget(db: DatabaseSync, store: DataStore, dataDir: string, account: string): Promise<ArchiveTarget> {
+export async function archiveTarget(db: DatabaseSync, files: AccountFiles, dataDir: string, account: string): Promise<ArchiveTarget> {
   const row = db.prepare('SELECT kind, workspace_mode, board_handover FROM users WHERE id = ?').get(account) as { kind: string; workspace_mode: string; board_handover: string | null } | undefined;
   const mode = row ? (row.workspace_mode === 'hub' || row.workspace_mode === 'byo' ? row.workspace_mode : 'provisioned') : null;
   return {
@@ -669,9 +667,9 @@ export async function archiveTarget(db: DatabaseSync, store: DataStore, dataDir:
     workspaceMode: mode,
     handover: row !== undefined && HANDOVER_WAITS.test(row.board_handover ?? ''),
     kept: row ? keptOnServer(db, account) : { givenFiles: 0, tilePeople: 0, projects: 0, projectSettings: 0 },
-    hubContent: row !== undefined && (await accountHasHubContent(db, store, account)),
+    hubContent: row !== undefined && (await accountHasHubContent(db, files, account)),
     server: serverId(dataDir),
-    dataLimitBytes: store.limitBytes,
+    dataLimitBytes: files.limitBytes,
   };
 }
 
@@ -699,8 +697,9 @@ export function keptOnServer(db: DatabaseSync, account: string): { givenFiles: n
 }
 
 /** Whether `account` has rows that an import would replace. */
-async function accountHasHubContent(db: DatabaseSync, store: DataStore, account: string): Promise<boolean> {
-  if (await store.hasUserData(account)) return true;
+async function accountHasHubContent(db: DatabaseSync, files: AccountFiles, account: string): Promise<boolean> {
+  if (await new DataStore(files).hasUserData(account)) return true;
+  if ((await new ChatStore(files).count(account)) > 0) return true;
   const tables: [string, string][] = [
     // What a move with --replace removes (keptOnServer): given files and a tile's people and origins.
     ['given_files', 'user_id'],
@@ -709,7 +708,6 @@ async function accountHasHubContent(db: DatabaseSync, store: DataStore, account:
     ['workspace_projects', 'user_id'],
     ['routines', 'user_id'],
     ['fit_rules', 'user_id'],
-    ['chat_messages', 'user_id'],
     ['tile_chats', 'user_id'],
     ['assistant_wishes', 'user_id'],
     ['lists', 'owner_id'],
@@ -799,14 +797,14 @@ interface Item {
  */
 export async function planAccountImport(
   db: DatabaseSync,
-  store: DataStore,
+  files: AccountFiles,
   dataDir: string,
   account: string,
   raw: unknown,
   options: { replace: boolean; evidence?: ArchiveEvidence },
 ): Promise<{ archive: HubAccountArchive; plan: ImportPlan; leftOut: Item[]; broughtBack: Item[] }> {
   const archive = validateAccountArchive(raw);
-  const target = await archiveTarget(db, store, dataDir, account);
+  const target = await archiveTarget(db, files, dataDir, account);
   const { handle } = target;
   if (!target.exists) throw new Error(`there is no account "${handle}" on this server; it must exist before its workspace is imported`);
   refuseOtherKinds(target.workspaceMode ?? 'provisioned', target.handover, handle);
@@ -992,26 +990,6 @@ function broughtBackOf(db: DatabaseSync, account: string, a: HubAccountArchive, 
 
 const newId = (prefix: string, bytes = 12): string => `${prefix}${randomBytes(bytes).toString('base64url')}`;
 
-/** Re-serializes a chat column through the chat's own reader: only what the hub would show is kept. */
-function storedChat(m: HubAccountArchive['chat']['messages'][number]) {
-  const attachments = attachmentsOf(m.attachments)
-    ?.slice(0, UPLOADS_PER_MESSAGE)
-    .map((a) => {
-      const { preview, ...rest } = a as typeof a & { preview?: string };
-      return preview !== undefined && validPreview(preview) && a.type.startsWith('image/') ? { ...rest, preview } : rest;
-    });
-  const said = saidsOf(m.said);
-  const suggestions = m.role === 'notice' ? suggestionsOf(m.suggestions) : undefined;
-  const suggestion = suggestionOf(m.suggestion);
-  return {
-    attachments: attachments && attachments.length > 0 ? JSON.stringify(attachments) : null,
-    said: said.text || said.suggestions ? JSON.stringify(said) : null,
-    offers: m.role === 'agent' ? withoutContents(m.offers) : null,
-    suggestions: suggestions ? JSON.stringify(suggestions) : null,
-    suggestion: suggestion ? JSON.stringify(suggestion) : null,
-  };
-}
-
 /**
  * A transaction that waits for another file inside it: only for a process that does nothing else with
  * this connection meanwhile, as the admin CLI's.
@@ -1041,13 +1019,13 @@ interface ImportAccountResult {
  */
 export async function importAccountArchive(
   db: DatabaseSync,
-  store: DataStore,
+  files: AccountFiles,
   dataDir: string,
   account: string,
   raw: unknown,
   options: { replace: boolean; keepSince?: string | null; now?: () => number; evidence?: ArchiveEvidence },
 ): Promise<ImportAccountResult> {
-  const { archive: a, plan, leftOut, broughtBack } = await planAccountImport(db, store, dataDir, account, raw, options);
+  const { archive: a, plan, leftOut, broughtBack } = await planAccountImport(db, files, dataDir, account, raw, options);
   const restore = plan.restore;
   // What the import saw, not what the archive says: tokens, sessions and sign-ins only from an encrypted one.
   const withTokens = a.withTokens && plan.encrypted;
@@ -1087,8 +1065,6 @@ export async function importAccountArchive(
       ['routine_events', 'user_id'],
       ['routines', 'user_id'],
       ['fit_rules', 'user_id'],
-      ['chat_messages', 'user_id'],
-      ['chat_sessions', 'user_id'],
       ['tile_chats', 'user_id'],
       ['assistant_wishes', 'user_id'],
       ['audience_lists', 'owner_id'],
@@ -1145,25 +1121,11 @@ export async function importAccountArchive(
     const insertRule = db.prepare('INSERT INTO fit_rules (id, user_id, rule, tiles, watched, enabled, created_at) VALUES (?, ?, ?, ?, 1, ?, ?)');
     for (const r of a.rules) if (restore || !readsOthers(r.rule)) insertRule.run(newId('f_', 9), account, JSON.stringify(r.rule), JSON.stringify(r.tiles), Number(r.enabled), r.createdAt);
 
-    const insertMessage = db.prepare(
-      `INSERT INTO chat_messages (id, user_id, role, text, at, run, notice, conversation, routine_id, routine_title, suggestion, model, client_key,
-         attachments, suggestions, said, offers, channel)
-       VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`,
-    );
-    for (const m of a.chat.messages) {
-      const columns = storedChat(m);
-      insertMessage.run(newId('m_'), account, m.role, m.text, m.at, m.notice, m.conversation, m.routineId ? (routineIds.get(m.routineId) ?? null) : null, m.routineTitle,
-        columns.suggestion, m.model, columns.attachments, columns.suggestions, columns.said, columns.offers, m.channel);
-    }
     // The tile chats: fresh ids, and no Telegram topic (that belongs to the pairing, which stays where it was).
     const insertTileChat = db.prepare('INSERT INTO tile_chats (user_id, widget, id, title, created_at, telegram_thread_id, topic_after) VALUES (?, ?, ?, ?, ?, NULL, 0)');
     for (const t of a.chat.tileChats) insertTileChat.run(account, t.widget, newId('tc_', 9), cleanTileChatTitle(t.title, t.widget), t.createdAt);
     const insertWish = db.prepare('INSERT INTO assistant_wishes (user_id, notes_set, text, updated_at) VALUES (?, ?, ?, ?)');
     for (const w of a.chat.wishes) insertWish.run(account, w.set ?? '', w.text, w.at);
-    // The agents' sessions only came along with their logins (export), and only make sense here then.
-    const insertSession = db.prepare('INSERT INTO chat_sessions (user_id, conversation, session, fresh) VALUES (?, ?, ?, ?)');
-    if (withLogins) for (const s of a.chat.sessions) insertSession.run(account, s.conversation, s.session, Number(s.fresh));
-
     // Lists: fresh ids; members only in a restore, and only accounts that are still the people who
     // were added (personHere).
     const listIds = new Map<string, string>();
@@ -1245,9 +1207,17 @@ export async function importAccountArchive(
       insertAccess.run(account, x.agent, x.stay, withLogins ? x.signedInUntil : null, Number(withLogins && x.counting), Number(x.paused), x.pausedUntil);
     }
 
-    // The stored data last: its own file, its own transaction, within the data limit. Should it
-    // fail, the transaction above is rolled back with it.
-    const { kept } = await store.importUserData(account, { widgets: a.widgetData, nowZone: a.nowZone }, options.keepSince ?? null);
+    // What is in the account's own file last: what its tiles hold, within the data limit, then its chat.
+    // Should one fail, the transaction above is rolled back with it.
+    const { kept } = await new DataStore(files).importUserData(account, { widgets: a.widgetData, nowZone: a.nowZone }, options.keepSince ?? null);
+    await new ChatStore(files).import(account, {
+      // Fresh ids; a message of a routine that is in the archive names it by its new one.
+      messages: a.chat.messages.map(
+        ({ routine, ...message }): ChatMessage => ({ id: newId('m_'), run: null, ...message, ...(routine ? { routine: { id: routineIds.get(routine.id) ?? routine.id, title: routine.title } } : {}) }),
+      ),
+      // The agents' sessions came along only with their logins (export), and make sense here only then.
+      sessions: withLogins ? a.chat.sessions : [],
+    });
     return kept;
   });
   // Their bytes, once the rows are gone for good.

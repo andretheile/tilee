@@ -51,27 +51,6 @@ CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
 -- index channel_links_by_chat on channel_links
 CREATE UNIQUE INDEX channel_links_by_chat ON channel_links (channel, chat_id) WHERE chat_id IS NOT NULL;
 
--- index chat_messages_by_conversation on chat_messages
-CREATE INDEX chat_messages_by_conversation ON chat_messages (user_id, conversation, seq);
-
--- index chat_messages_by_key on chat_messages
-CREATE UNIQUE INDEX chat_messages_by_key ON chat_messages (user_id, client_key) WHERE client_key IS NOT NULL;
-
--- index chat_messages_by_user on chat_messages
-CREATE INDEX chat_messages_by_user ON chat_messages (user_id, seq);
-
--- index chat_runs_by_conversation on chat_runs
-CREATE INDEX chat_runs_by_conversation ON chat_runs (user_id, conversation, status, seq);
-
--- index chat_runs_by_user on chat_runs
-CREATE INDEX chat_runs_by_user ON chat_runs (user_id, status, seq);
-
--- index chat_runs_going on chat_runs
-CREATE INDEX chat_runs_going ON chat_runs (seq) WHERE status IN ('queued', 'running');
-
--- index chat_runs_running on chat_runs
-CREATE INDEX chat_runs_running ON chat_runs (last_event_at) WHERE status = 'running';
-
 -- index chat_uploads_by_user on chat_uploads
 CREATE INDEX chat_uploads_by_user ON chat_uploads (user_id, created_at);
 
@@ -274,12 +253,6 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 
 -- index sqlite_autoindex_channel_pairings_1 on channel_pairings
 
--- index sqlite_autoindex_chat_messages_1 on chat_messages
-
--- index sqlite_autoindex_chat_runs_1 on chat_runs
-
--- index sqlite_autoindex_chat_sessions_1 on chat_sessions
-
 -- index sqlite_autoindex_chat_uploads_1 on chat_uploads
 
 -- index sqlite_autoindex_connector_secret_reports_1 on connector_secret_reports
@@ -431,10 +404,6 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 -- index sqlite_autoindex_routine_days_1 on routine_days
 
 -- index sqlite_autoindex_routines_1 on routines
-
--- index sqlite_autoindex_run_tokens_1 on run_tokens
-
--- index sqlite_autoindex_run_tokens_2 on run_tokens
 
 -- index sqlite_autoindex_secret_reports_1 on secret_reports
 
@@ -777,75 +746,6 @@ CREATE TABLE channel_pairings (
     user_id    TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
     code_hash  BLOB NOT NULL,
     expires_at INTEGER NOT NULL
-  ) STRICT;
-
--- table chat_messages on chat_messages
-CREATE TABLE chat_messages (
-    seq           INTEGER PRIMARY KEY AUTOINCREMENT,
-    id            TEXT NOT NULL UNIQUE,
-    user_id       TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    role          TEXT NOT NULL,
-    text          TEXT NOT NULL,
-    at            TEXT NOT NULL,
-    run           TEXT,
-    notice        TEXT,
-    conversation  TEXT NOT NULL DEFAULT 'builder',
-    routine_id    TEXT,
-    routine_title TEXT,
-    suggestion    TEXT,
-    model         TEXT,
-    client_key    TEXT,
-    attachments   TEXT,
-    suggestions   TEXT,
-    said          TEXT,
-    offers        TEXT,
-    channel       TEXT,
-    app           TEXT
-  ) STRICT;
-
--- table chat_runs on chat_runs
-CREATE TABLE chat_runs (
-    seq                INTEGER PRIMARY KEY AUTOINCREMENT,
-    id                 TEXT NOT NULL UNIQUE,
-    user_id            TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    status             TEXT NOT NULL,
-    agent              TEXT NOT NULL,
-    message_id         TEXT NOT NULL,
-    session            TEXT NOT NULL,
-    new_conversation   INTEGER NOT NULL,
-    created_at         TEXT NOT NULL,
-    started_at         TEXT,
-    ended_at           TEXT,
-    last_event_at      TEXT,
-    heard              INTEGER NOT NULL DEFAULT 0,
-    error_kind         TEXT,
-    error_message      TEXT,
-    conversation       TEXT NOT NULL DEFAULT 'builder',
-    origin             TEXT NOT NULL DEFAULT 'chat',
-    prompt             TEXT,
-    routine_id         TEXT,
-    routine_title      TEXT,
-    quiet              INTEGER NOT NULL DEFAULT 0,
-    suggestion         TEXT,
-    model              TEXT,
-    effort             TEXT,
-    raw                INTEGER NOT NULL DEFAULT 0,
-    internet           TEXT,
-    internet_given     TEXT,
-    internet_note      TEXT,
-    error_said         TEXT,
-    internet_note_said TEXT,
-    offers             TEXT,
-    sent_by            TEXT
-  ) STRICT;
-
--- table chat_sessions on chat_sessions
-CREATE TABLE chat_sessions (
-    user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    conversation TEXT NOT NULL,
-    session      TEXT NOT NULL,
-    fresh        INTEGER NOT NULL,
-    PRIMARY KEY (user_id, conversation)
   ) STRICT;
 
 -- table chat_uploads on chat_uploads
@@ -1690,14 +1590,6 @@ CREATE TABLE routines (
     wants_tell     TEXT NOT NULL DEFAULT '[]',
     arranges       INTEGER NOT NULL DEFAULT 0 CHECK (arranges IN (0, 1)),
     tidies         INTEGER NOT NULL DEFAULT 0 CHECK (tidies IN (0, 1))
-  ) STRICT;
-
--- table run_tokens on run_tokens
-CREATE TABLE run_tokens (
-    hash       TEXT PRIMARY KEY,
-    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    run_id     TEXT NOT NULL UNIQUE,
-    created_at TEXT NOT NULL
   ) STRICT;
 
 -- table secret_reports on secret_reports

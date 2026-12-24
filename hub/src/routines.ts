@@ -361,10 +361,6 @@ export class RoutineHub {
   readonly #options: RoutineHubOptions;
   readonly #now: () => number;
   readonly #rounds: Repeated;
-  /** Users whose waiting routines are being served now: a start ends no run, but it is not served twice at once. */
-  readonly #serving = new Set<string>();
-  /** While a run starts, the ends that come at once (`#start`); null otherwise. */
-  #endedAtOnce: EndedRun[] | null = null;
 
   constructor(options: RoutineHubOptions) {
     this.#db = options.db;
@@ -699,9 +695,10 @@ export class RoutineHub {
 
   /**
    * Starts the routine's run and counts it for today; keeps it among its last runs with what asked
-   * for it, and a run its widget asked for also in `routine_events`.
+   * for it, and a run its widget asked for also in `routine_events`. All of that at once; the answer is
+   * the run once it went or was found to wait.
    */
-  #start(user: string, row: RoutineRow, agent: AgentName, by: RoutineAsker, asked: Asked | null = null): ChatRun {
+  #start(user: string, row: RoutineRow, agent: AgentName, by: RoutineAsker, asked: Asked | null = null): Promise<ChatRun> {
     const now = this.#now();
     const at = this.#iso(now);
     const today = localDate(now, this.timezone(user));
@@ -711,46 +708,37 @@ export class RoutineHub {
          ON CONFLICT (user_id) DO UPDATE SET runs = CASE WHEN day = excluded.day THEN runs + 1 ELSE 1 END, day = excluded.day`,
       )
       .run(user, today);
-    // A run that cannot start ends at once, before its start is written down here: its end comes after that.
-    const ended: EndedRun[] = [];
-    this.#endedAtOnce = ended;
-    let run: ChatRun;
-    try {
-      run = this.#options.chat.startRoutine(
-        user,
-        { id: row.id, title: row.title, prompt: row.prompt, quiet: row.quiet === 1, widget: row.widget, arranges: row.arranges === 1, tidies: row.tidies === 1, ...(asked ? { asked: { by: asked.by, widget: asked.widget, at, note: asked.note } } : {}) },
-        agent,
-      );
-    } finally {
-      this.#endedAtOnce = null;
-    }
-    this.#setLastRun(user, row.id, { at, ok: null, run: run.id });
-    const recent: RoutineRunEntry[] = [{ at, run: run.id, by, ok: null, note: asked?.note ?? null }, ...recentOf(row.recent_runs)].slice(0, RECENT_RUNS_KEPT);
+    const { id: run, started } = this.#options.chat.startRoutine(
+      user,
+      { id: row.id, title: row.title, prompt: row.prompt, quiet: row.quiet === 1, widget: row.widget, arranges: row.arranges === 1, tidies: row.tidies === 1, ...(asked ? { asked: { by: asked.by, widget: asked.widget, at, note: asked.note } } : {}) },
+      agent,
+    );
+    this.#setLastRun(user, row.id, { at, ok: null, run });
+    const recent: RoutineRunEntry[] = [{ at, run, by, ok: null, note: asked?.note ?? null }, ...recentOf(row.recent_runs)].slice(0, RECENT_RUNS_KEPT);
     // A start of any kind (its schedule, the person's run now, its widget's) is its turn: it
     // no longer waits, and its own run's end does not start it again.
     this.#db.prepare('UPDATE routines SET recent_runs = ?, waiting_since = NULL WHERE id = ? AND user_id = ?').run(JSON.stringify(recent), row.id, user);
     if (asked) {
       this.#db
         .prepare('INSERT INTO routine_events (user_id, routine_id, at, day, asked_by, event_key, run_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .run(user, row.id, at, today, asked.by, asked.key, run.id);
+        .run(user, row.id, at, today, asked.by, asked.key, run);
     }
-    for (const one of ended) this.runEnded(user, one);
-    return run;
+    return started;
   }
 
   /**
    * `POST /api/routines/:id/run`: runs it now, whether it is enabled or not. Its schedule stays. A
    * routine the user has not allowed never runs.
    */
-  runNow(user: string, id: string): RunNowResult {
+  async runNow(user: string, id: string): Promise<RunNowResult> {
     const row = this.#row(user, id);
     if (!row) return { ok: false, reason: 'not_found' };
     if (row.approved !== 1) return { ok: false, reason: 'not_approved' };
     const check = this.#check(user);
     if (!check.ok) return check;
-    const run = this.#start(user, row, check.agent, 'user');
+    const started = this.#start(user, row, check.agent, 'user');
     this.#options.publish(user);
-    return { ok: true, run };
+    return { ok: true, run: await started };
   }
 
   /**
@@ -766,9 +754,9 @@ export class RoutineHub {
    * routine waits for its turn (what a script asks for goes behind what the person scheduled), with
    * a time to ask again; then the limits of asked-for runs, and the checks of every
    * routine run, which answer `not_now` without saying what is wrong. Nothing is queued. Every step
-   * is synchronous, so that two requests at once cannot both pass a limit.
+   * up to the start is synchronous, so that two requests at once cannot both pass a limit.
    */
-  askedByWidget(user: string, ask: EventAsk): EventResult {
+  async askedByWidget(user: string, ask: EventAsk): Promise<EventResult> {
     const row = this.#db.prepare('SELECT * FROM routines WHERE user_id = ? AND widget = ?').get(user, ask.widget) as RoutineRow | undefined;
     if (!row || row.approved !== 1 || row.orphaned === 1 || row.enabled !== 1 || row.on_event !== 1) return { ok: false, reason: 'not_allowed' };
     const now = this.#now();
@@ -790,14 +778,9 @@ export class RoutineHub {
       if (check.reason === 'limit') return { ok: false, reason: 'limit', limit: 'daily_limit', opensAt: this.#iso(this.#nextDay(user, now)) };
       return { ok: false, reason: 'not_now', opensAt: this.#iso(now + NOT_NOW_RETRY_MS) };
     }
-    const run = this.#start(user, row, check.agent, ask.by, { by: ask.by, widget: ask.widget, key: ask.key, note: ask.note });
+    const started = this.#start(user, row, check.agent, ask.by, { by: ask.by, widget: ask.widget, key: ask.key, note: ask.note });
     this.#options.publish(user);
-    return { ok: true, run, routine: this.get(user, row.id) ?? routine };
-  }
-
-  /** Whether a run of this routine is going or waits in the chat's queue. */
-  #ownRunGoing(user: string, id: string): boolean {
-    return Boolean(this.#db.prepare("SELECT 1 FROM chat_runs WHERE user_id = ? AND routine_id = ? AND origin = 'routine' AND status IN ('queued', 'running')").get(user, id));
+    return { ok: true, run: await started, routine: this.get(user, row.id) ?? routine };
   }
 
   /** Whether a routine of the user waits for its turn. */
@@ -898,56 +881,50 @@ export class RoutineHub {
    * whether anything changed.
    */
   #serve(user: string, now: number): boolean {
-    if (this.#serving.has(user)) return false;
-    this.#serving.add(user);
-    try {
-      const rows = this.#db
-        .prepare('SELECT * FROM routines WHERE user_id = ? AND waiting_since IS NOT NULL ORDER BY waiting_since, rowid')
-        .all(user) as unknown as RoutineRow[];
-      let changed = false;
-      for (const row of rows) {
-        try {
-          const stop = () => {
-            this.#db.prepare('UPDATE routines SET waiting_since = NULL WHERE id = ? AND user_id = ?').run(row.id, user);
-            changed = true;
-          };
-          if (row.enabled !== 1 || row.approved !== 1 || !parseSchedule(row.schedule)) {
-            stop();
-            continue;
-          }
-          const skip = (reason: RoutineSkip, sentence?: Sentence) => {
-            stop();
-            this.#setLastRun(user, row.id, withMessage({ at: this.#iso(now), ok: false, run: null, skipped: reason }, sentence ?? SKIP_MESSAGES[reason]()));
-          };
-          // Its 30 minutes are over: skipped, whatever is or is not in its way, also after a restart of
-          // the hub that lasted longer.
-          const since = Date.parse(row.waiting_since ?? '');
-          if (!Number.isFinite(since) || now >= since + ROUTINE_WAIT_MINUTES * 60_000) {
-            skip('busy');
-            continue;
-          }
-          // It waits for other routines' runs only: one of its own that is going is skipped at once,
-          // so that a routine whose runs take longer than its interval does not run back to back.
-          if (this.#ownRunGoing(user, row.id)) {
-            skip('busy');
-            continue;
-          }
-          const check = this.#check(user);
-          if (check.ok) {
-            stop();
-            this.#start(user, row, check.agent, 'schedule');
-            continue;
-          }
-          if (check.reason === 'busy') continue;
-          skip(check.reason === 'not_signed_in' || check.reason === 'no_active_agent' ? 'no_agent' : check.reason, check.skipped);
-        } catch (error) {
-          this.#options.log?.(`routine ${row.id} of @${user}: ${(error as Error).message}`);
+    const rows = this.#db
+      .prepare('SELECT * FROM routines WHERE user_id = ? AND waiting_since IS NOT NULL ORDER BY waiting_since, rowid')
+      .all(user) as unknown as RoutineRow[];
+    let changed = false;
+    for (const row of rows) {
+      try {
+        const stop = () => {
+          this.#db.prepare('UPDATE routines SET waiting_since = NULL WHERE id = ? AND user_id = ?').run(row.id, user);
+          changed = true;
+        };
+        if (row.enabled !== 1 || row.approved !== 1 || !parseSchedule(row.schedule)) {
+          stop();
+          continue;
         }
+        const skip = (reason: RoutineSkip, sentence?: Sentence) => {
+          stop();
+          this.#setLastRun(user, row.id, withMessage({ at: this.#iso(now), ok: false, run: null, skipped: reason }, sentence ?? SKIP_MESSAGES[reason]()));
+        };
+        // Its 30 minutes are over: skipped, whatever is or is not in its way, also after a restart of
+        // the hub that lasted longer.
+        const since = Date.parse(row.waiting_since ?? '');
+        if (!Number.isFinite(since) || now >= since + ROUTINE_WAIT_MINUTES * 60_000) {
+          skip('busy');
+          continue;
+        }
+        // It waits for other routines' runs only: one of its own that is going is skipped at once,
+        // so that a routine whose runs take longer than its interval does not run back to back.
+        if (this.#options.chat.routineActive(user, row.id)) {
+          skip('busy');
+          continue;
+        }
+        const check = this.#check(user);
+        if (check.ok) {
+          stop();
+          void this.#start(user, row, check.agent, 'schedule');
+          continue;
+        }
+        if (check.reason === 'busy') continue;
+        skip(check.reason === 'not_signed_in' || check.reason === 'no_active_agent' ? 'no_agent' : check.reason, check.skipped);
+      } catch (error) {
+        this.#options.log?.(`routine ${row.id} of @${user}: ${(error as Error).message}`);
       }
-      return changed;
-    } finally {
-      this.#serving.delete(user);
     }
+    return changed;
   }
 
   /**
@@ -958,10 +935,9 @@ export class RoutineHub {
    */
   runEnded(user: string, run: EndedRun): void {
     if (!run.routine) return;
-    if (this.#endedAtOnce) return void this.#endedAtOnce.push(run);
     const row = this.#row(user, run.routine.id);
     if (row) {
-      this.#endAsked(user, row, run.id);
+      this.#endAsked(user, row, run);
       this.#recordEnd(user, this.#row(user, row.id) ?? row, run);
     }
     // Also when its routine was deleted meanwhile: the run that was in another's way has ended.
@@ -969,11 +945,10 @@ export class RoutineHub {
   }
 
   /** For a run its widget asked for: its end, or, when it never started, its key and its count given back. */
-  #endAsked(user: string, row: RoutineRow, run: string): void {
+  #endAsked(user: string, row: RoutineRow, { id: run, startedAt }: EndedRun): void {
     const asked = this.#db.prepare('SELECT day FROM routine_events WHERE user_id = ? AND routine_id = ? AND run_id = ?').get(user, row.id, run) as { day: string } | undefined;
     if (!asked) return;
-    const started = this.#db.prepare('SELECT started_at FROM chat_runs WHERE id = ? AND user_id = ?').get(run, user) as { started_at: string | null } | undefined;
-    if (started?.started_at) {
+    if (startedAt !== null) {
       this.#db.prepare('UPDATE routine_events SET ended_at = ? WHERE user_id = ? AND routine_id = ? AND run_id = ?').run(this.#iso(), user, row.id, run);
       return;
     }
