@@ -67,12 +67,14 @@ updates:
 
   # The actions of the workflows. They are pinned to a commit with the tag in a comment
   # (`@<commit> # v4.2.2`), and Dependabot keeps both. The workflows are found with the directory `/`;
-  # the local action .github/actions/setup uses actions too, and is found only by its own directory.
+  # the local actions in .github/actions use actions too, and are found only by their own directories.
   # Cooldown by semver parts is not offered for this ecosystem, only `default-days`.
   - package-ecosystem: github-actions
     directories:
       - /
       - /.github/actions/setup
+      - /.github/actions/native
+      - /.github/actions/rust-checks
     target-branch: dev
     schedule:
       interval: weekly

@@ -108,9 +108,9 @@ describe("a run's events from the runner", () => {
     const cases: { body: unknown; error: { code: string; message?: string } }[] = [
       { body: '{ not json', error: { code: 'invalid_json', message: 'the body must be JSON' } },
       { body: { events: [{ type: 'thought', text: 'hm' }] }, error: { code: 'invalid_body' } },
-      { body: { events: [{ type: 'text', text: 3 }] }, error: { code: 'invalid_body', message: 'events.0.text: text must be a string' } },
-      { body: { events: Array.from({ length: 1001 }, () => ({ type: 'text', text: '' })) }, error: { code: 'invalid_body', message: 'events: at most 1000 events at once' } },
-      { body: { events: [{ type: 'end', ok: true, commit: 'not a sha' }] }, error: { code: 'invalid_body', message: 'events.0.commit: commit must be a commit sha' } },
+      { body: { events: [{ type: 'text', text: 3 }] }, error: { code: 'invalid_body', message: expect.stringMatching(/^events\.0\.text: /) } },
+      { body: { events: Array.from({ length: 1001 }, () => ({ type: 'text', text: '' })) }, error: { code: 'invalid_body', message: expect.stringMatching(/^events: /) } },
+      { body: { events: [{ type: 'end', ok: true, commit: 'not a sha' }] }, error: { code: 'invalid_body', message: expect.stringMatching(/^events\.0\.commit: /) } },
       { body: 'null', error: { code: 'invalid_body' } },
     ];
     for (const { body, error } of cases) {

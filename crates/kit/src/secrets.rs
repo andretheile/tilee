@@ -11,7 +11,9 @@ use aws_lc_rs::{hmac, rand};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
-pub(crate) fn random_bytes<const N: usize>() -> [u8; N] {
+/// Bytes that nobody can guess.
+#[must_use]
+pub fn random_bytes<const N: usize>() -> [u8; N] {
     let mut bytes = [0; N];
     // The system's own source, whose failure leaves nothing that could be done safely.
     rand::fill(&mut bytes).expect("the system gives random bytes");

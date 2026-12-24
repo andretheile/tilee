@@ -23,13 +23,16 @@ function files(): Record<string, string> {
 }
 const theirs = (ref: string) => ({ ...boardFiles(1), 'board.json': JSON.stringify({ version: 1, title: 'Board', pinned: [{ widget: ref, x: 0, y: 0, w: 5, h: 5 }] }) });
 
-/** Ada, whose assistant prepares `questions` in each run (and proposes `proposal` for the tile, read from a picture), and her rides shared with Theo and Ivy. */
-async function team(world: World, server: ServerHub, prefix: string, questions: object[], options: UserOptions = {}, proposal?: object) {
+/**
+ * Ada, whose assistant prepares `questions` in each run (and proposes `proposal` for the tile, read from a picture), and her rides
+ * shared with Theo and Ivy. A question given as a function is made in the run: its time then counts from there, however long this took.
+ */
+async function team(world: World, server: ServerHub, prefix: string, questions: (object | (() => object))[], options: UserOptions = {}, proposal?: object) {
   const prepared: { status: number; body: any }[] = [];
   const ada = await claudeReady(world, `${prefix}ada`, {
     files,
     onRun: async (run: Trigger & { run: string }, r: FakeRunner) => {
-      for (const question of questions) prepared.push(await r.asAgent(run, 'POST', `/api/workspace/runs/${run.run}/asks`, { widget: 'rides', to: 'everyone', ...question }));
+      for (const question of questions) prepared.push(await r.asAgent(run, 'POST', `/api/workspace/runs/${run.run}/asks`, { widget: 'rides', to: 'everyone', ...(typeof question === 'function' ? question() : question) }));
       if (proposal) prepared.push(await r.asAgent(run, 'POST', `/api/workspace/runs/${run.run}/propose`, { widget: 'rides', base: (await r.asAgent(run, 'GET', '/api/data/rides')).body.updatedAt, from: 'plan.jpg', data: proposal }));
       await r.runEvents(run.run, [{ type: 'end', ok: true, text: 'I prepared it for you.', error: null, commit: null }]);
     },
@@ -124,7 +127,7 @@ test('"Change" opens the window with everything in it, "No" takes the question a
 
 test('on a phone, in German: hostile words stay words, somebody who said no more questions is named and left out, and one whose time is over does not go', async ({ world, server }) => {
   const hostile = '<img src=x onerror=alert(1)> **now** [press](javascript)';
-  const { ada, theo } = await team(world, server, 'ap3', [{ text: hostile, to: ['Theo Example', 'Ivy Example'], until: new Date(Date.now() + 9_000).toISOString() }], { viewport: { width: 390, height: 844 }, touch: true });
+  const { ada, theo } = await team(world, server, 'ap3', [() => ({ text: hostile, to: ['Theo Example', 'Ivy Example'], until: new Date(Date.now() + 9_000).toISOString() })], { viewport: { width: 390, height: 844 }, touch: true });
   expect(await apiCall(ada.page, server, 'PUT', '/api/me', { language: 'de' })).toBe(200);
   await ada.page.goto('/');
   await say(ada.page, server);

@@ -22,6 +22,8 @@ Around it stand those a server has to do with, each in a file of its own. What t
 | `local-world.ts` | the server without accounts, whose board is a folder |
 | `mcp-world.ts` | an AI app of a person's own, which they let use their board |
 | `mail-world.ts` | people with a mail address, and a browser that keeps its cookies |
+| `sign-up.ts` | the way to an account: an invitation, a proven address, the sign-up |
+| `new-accounts.ts` | an administrator who invites people |
 | `telegram-world.ts` | a chat in Telegram |
 | `notes-workspace.ts` | a workspace that answers for its notes |
 | `servers-world.ts` | several servers that know each other |
@@ -40,6 +42,10 @@ A test never imports from `hub/src` or from a crate. What the page works out by 
 A world starts at the real time and goes on, or stands at the time `at` names. `pass(ms)` and `setClock` move the clock of all servers of the test file; timers go by the real time. Work that a server does again and again waits for `round('routines')` and the like, unless `every` lets it go by itself.
 
 A request returns after everything the server said before it on its event streams has arrived, and after its log lines are in `world.log`. So a test can say right after a request what somebody was told, or that nobody was told anything. What a server does after its answer is waited for with `waitFor`, or with `settled()`.
+
+## Refusals
+
+A test holds the status and the code of a refusal. A message that refuses a body begins with the place in it (`events.0.text: …`); a test holds the place and not the words after it, which each server has its own of. What a person reads on a page is said by the page, from the code.
 
 ## The log
 
