@@ -98,6 +98,18 @@ flowchart TB
 | **gallery** | What tiles are made from and handed on by. **There:** the document that shows a tile, with the SDK in it, and the starters and ideas. **Not yet:** offering, publishing, the libraries tiles load, search by meaning |
 | **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries |
 
+### Workspaces
+
+**Begun.** `crates/workspaces` is the hub's side of the workspaces. A workspace's runner connects to the hub, never the other way round, and the hub asks on that connection.
+
+| Offers | Hides |
+|---|---|
+| `ask`: has a workspace do something, and hears how it went; `ask_for`: a question with an answer of its own form | Which connection it is, that a runner connects anew in the middle of it, how long an answer may take, and what a runner may say |
+| `Trigger`: what is asked, of a kind that the asking area knows | That nothing a trigger carries is kept |
+| `is_there`, `can`, `status` | What is remembered of a workspace, and since when |
+| `Arrived`, `Left`: news that a workspace came or went | That these come in their order, whatever two connections do at the same moment |
+| `Lines`: the same connections for another kind of runner, such as a connector | |
+
 ### Kit
 
 **There**, and used by nobody yet. `crates/kit` is what every area uses, so that none has an answer of its own to the same question. An area is made with the `Kit` and gives its `Routes`; the example at the top of `crates/kit/src/lib.rs` is a whole one.
@@ -261,7 +273,8 @@ As of 24 December 2026, on the branch where the server is moved.
 | web, hub, trial | **Not built yet** | `hub/src/`, `crates/front` |
 | gallery | **Begun** | `hub/src/` |
 | entry | **Begun** | `hub/src/` |
-| boards, workspaces, chat, day, sharing, channels | **Not built yet** | `hub/src/` |
+| workspaces | **Begun** | `hub/src/` |
+| boards, workbench, chat, day, sharing, channels | **Not built yet** | `hub/src/` |
 | provisioner | **Not built yet** | `provisioner/` |
 | workspace | **Begun** | `runner/exec/` |
 | runner | **Not built yet** | `runner/src/` |
