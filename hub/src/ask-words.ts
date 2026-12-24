@@ -1,7 +1,6 @@
 // What the hub says of a question on a phone (asks.ts, ask-telegram.ts), in the account's language: what
 // came of it, when it is settled, who sees an answer, and what the first yes enters. The page says the
-// same with its own catalog (shell/src/ask-words.ts); hub/test/ask-words.test.ts holds the two to each
-// other.
+// same with its own catalog (shell/src/ask-words.ts).
 
 import { isPlainNo, isPlainYes } from '@tilee/rules/ask';
 import { ASK_NEED_ALL, type Ask, type AskChange, type AskEntered, type Language } from './shared/types.ts';

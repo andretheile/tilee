@@ -184,13 +184,14 @@ async fn put_back(State(boards): State<Boards>, caller: Caller, Path((name, id))
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase", deny_unknown_fields)]
     struct Asked {
-        /// The version of the contents that the person looks at.
-        base: Time,
+        /// The version of the contents that the person looks at, or nothing for none.
+        base: String,
         #[serde(default)]
         other_version: bool,
     }
     let tile = boards.own(&caller.account, &name).await?;
     let Asked { base, other_version } = sent.json(RESTORE_MOST).await?;
+    let base = Base::asked(Some(&base))?;
     Ok(Json(Stored::of(&*boards.put_back(&Writer::of(&caller), &tile, number(&id), base, other_version).await?)))
 }
 
@@ -312,6 +313,7 @@ async fn pairing(State(boards): State<Boards>, caller: Caller) -> Answer<Json<im
 async fn events(State(boards): State<Boards>, caller: Caller) -> Stream {
     let person = caller.person().unwrap_or(&caller.account);
     let stream = boards.0.kit.live.open().of(&caller).at_most(STREAMS, person).hearing(Topic::Account(Arc::clone(&caller.account)));
+    let stream = if caller.runs_server() { stream.hearing(Topic::Operators) } else { stream };
     // The workspace wakes for a page of its account, and does not sleep while one is open. What a token listens to is none.
     let is_page = matches!(caller.by, By::Session { .. });
     let stream = if is_page { stream.keeping(boards.0.workspaces.page(&caller.account)) } else { stream };

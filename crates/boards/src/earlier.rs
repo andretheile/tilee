@@ -108,9 +108,9 @@ impl Boards {
         self.0.kit.change(&tile.owner, move |own| Ok(own.drop_earlier(&name)?)).await
     }
 
-    /// Puts earlier contents back in the place of those that were stored at `now`: 404 `not_kept` when they are gone, and
+    /// Puts earlier contents back in the place of `now`: 404 `not_kept` when they are gone, and
     /// 409 `other_version` when they may have another form than the tile reads, unless `other_form` allows it.
-    pub(crate) async fn put_back(&self, writer: &Writer, tile: &TileId, id: i64, now: Time, other_form: bool) -> Answer<Arc<Written>> {
+    pub(crate) async fn put_back(&self, writer: &Writer, tile: &TileId, id: i64, now: Base, other_form: bool) -> Answer<Arc<Written>> {
         let name = tile.name.clone();
         self.write_new(writer, tile, move |own, form| kept(own, &name, id, now, form, other_form)).await
     }
@@ -171,7 +171,7 @@ fn is_other(kept: Option<i64>, now: Option<i64>) -> bool {
     }
 }
 
-fn kept(own: &Own<'_>, tile: &str, id: i64, now: Time, form: Option<i64>, other_form: bool) -> Answer<New> {
+fn kept(own: &Own<'_>, tile: &str, id: i64, now: Base, form: Option<i64>, other_form: bool) -> Answer<New> {
     let not_kept = || Refusal::missing("not_kept", "these earlier contents are no longer kept");
     let (earlier, text) = own.earlier(tile, id)?.ok_or_else(not_kept)?;
     if !other_form && is_other(earlier.data_version, form) {
@@ -179,12 +179,12 @@ fn kept(own: &Own<'_>, tile: &str, id: i64, now: Time, form: Option<i64>, other_
         return Err(Refusal::conflict("other_version", message));
     }
     let data = Data::of(json::parse(&text.ok_or_else(not_kept)?)?)?;
-    Ok(New { data, base: Base::From(now), alone: false, back: Some((earlier.stored_at, earlier.data_version)) })
+    Ok(New { data, base: now, alone: false, back: Some((earlier.stored_at, earlier.data_version)) })
 }
 
 /// `by`: whoever undoes something in a tile that is not theirs, and so only what they changed.
 fn undone(own: &Own<'_>, tile: &str, run: &str, by: Option<&str>, form: Option<i64>, other_form: bool) -> Answer<New> {
     let change = own.run_change(tile, run, by)?.ok_or_else(|| Refusal::missing("not_kept", "nothing is kept of a change by this run"))?;
     let undo = change.undo.ok_or_else(|| Refusal::conflict("changed", "the tile was changed again since this run changed it"))?;
-    kept(own, tile, undo.id, undo.base, form, other_form)
+    kept(own, tile, undo.id, Base::From(undo.base), form, other_form)
 }

@@ -25,7 +25,7 @@ pub struct Suspended {
 
 type Hears = Arc<dyn Fn(&(dyn Any + Send + Sync)) + Send + Sync>;
 
-/// Each piece of news is a type of the area that tells it, such as `NewPassword { account }`. Whoever has to do something
+/// Each piece of news is a type of the area that tells it, such as `Arrived { account }`. Whoever has to do something
 /// then hears it: an area above, or the program that puts the areas together, for one that does not know the teller.
 #[derive(Default)]
 pub(crate) struct News(RwLock<HashMap<TypeId, Vec<Hears>>>);

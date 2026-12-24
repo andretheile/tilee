@@ -2003,6 +2003,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
+ "rustix",
  "tempfile",
 ]
 
@@ -2032,12 +2033,14 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tilee-boards",
  "tilee-kit",
  "tilee-mail",
  "tilee-net",
  "tilee-rules",
  "tilee-stand-ins",
  "tilee-storage",
+ "tilee-workspaces",
  "tokio",
  "tower-service",
 ]
@@ -2131,6 +2134,7 @@ dependencies = [
  "tilee-events",
  "tilee-kit",
  "tilee-mail",
+ "tilee-meaning",
  "tilee-net",
  "tilee-rules",
  "tilee-scripts",
@@ -2175,7 +2179,6 @@ dependencies = [
  "anyhow",
  "aws-lc-rs",
  "base64 0.22.1",
- "rustix",
  "socket2",
  "tempfile",
  "tilee-clock",
@@ -2207,6 +2210,30 @@ dependencies = [
  "tilee-stand-ins",
  "tilee-storage",
  "tokio",
+]
+
+[[package]]
+name = "tilee-meaning"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tilee-boards",
+ "tilee-kit",
+ "tilee-mail",
+ "tilee-net",
+ "tilee-rules",
+ "tilee-search",
+ "tilee-stand-ins",
+ "tilee-storage",
+ "tilee-workspaces",
+ "tokio",
+ "tower-service",
 ]
 
 [[package]]
@@ -2447,6 +2474,7 @@ dependencies = [
  "aws-lc-rs",
  "indexmap",
  "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
@@ -2550,6 +2578,8 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tilee-boards",
+ "tilee-channels",
+ "tilee-check",
  "tilee-disk",
  "tilee-kit",
  "tilee-mail",
@@ -2560,6 +2590,7 @@ dependencies = [
  "tilee-workspaces",
  "tokio",
  "tower-service",
+ "url",
 ]
 
 [[package]]

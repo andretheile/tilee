@@ -6,6 +6,7 @@ use std::process::{ExitCode, exit};
 use std::sync::Arc;
 use std::time::Duration;
 
+use tilee_disk::allow_many_files;
 use tilee_hub::{Hub, NotStarted, Parts, admin, image};
 use tilee_kit::settings::Env;
 use tilee_kit::{Clock, Console, Log, Tuning};
@@ -60,6 +61,7 @@ async fn main() -> ExitCode {
 }
 
 async fn run(env: &Env) -> ExitCode {
+    allow_many_files();
     let parts = Parts { tuning: Tuning::default(), clock: Clock::new(), log: Log::to_stdout(), net: tilee_net::Parts::default() };
     let hub = match Hub::start(env, parts).await {
         Ok(hub) => hub,
