@@ -1167,6 +1167,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-kit"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "base64",
+ "tempfile",
+ "tilee-storage",
+]
+
+[[package]]
 name = "tilee-link"
 version = "0.1.0"
 dependencies = [
