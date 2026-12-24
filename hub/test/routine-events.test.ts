@@ -673,7 +673,13 @@ describe('what a script learns from asking', () => {
 });
 
 describe('a routine that waits for its turn', () => {
-  const flush = () => new Promise((r) => setTimeout(r, 30));
+  /** Waits for what the hub does by itself: every step of it asks the account's file, which answers in the order it is asked. */
+  const flush = async () => {
+    for (let step = 0; step < 20; step++) {
+      await world.hub.context.store.get('alice', 'todo');
+      await new Promise((r) => setImmediate(r));
+    }
+  };
   const triggersOf = (id: string) => runner.events.filter((e) => e.event === 'trigger' && (e.data as Record<string, any>).routine?.id === id).map((e) => e.data as Record<string, any>);
 
   it('a routine does not wait for a run of its own: one whose runs take longer than its interval is skipped as busy, not run back to back', async () => {

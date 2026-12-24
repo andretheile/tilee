@@ -749,12 +749,14 @@ describe('readers who do not read hold few places, and not for long', () => {
     await new Promise<void>((resolve) => s.once('connect', () => resolve()));
     const asked = performance.now();
     s.write(`GET ${big} HTTP/1.1\r\nHost: localhost:4401\r\nSec-Fetch-Dest: script\r\n\r\n`);
-    s.pause();
-    await until(async () => (await ask(small)).status === 503);
+    // Its answer has begun, so the address's one place is its own; now it stops reading.
+    const first = await new Promise<Buffer>((resolve) => s.once('data', (chunk: Buffer) => (s.pause(), resolve(chunk))));
+    expect(first.toString('latin1')).toMatch(/^HTTP\/1\.1 200 /);
+    expect((await ask(small)).status).toBe(503);
     const freed = await until(async () => (await ask(small)).status === 200);
     const t1 = performance.now() - asked;
     // Read now: what the buffers held, then the end, short of the file.
-    let received = 0;
+    let received = first.byteLength;
     const closed = new Promise<void>((resolve) => s.once('close', () => resolve()));
     s.on('data', (chunk: Buffer) => (received += chunk.byteLength));
     s.resume();
