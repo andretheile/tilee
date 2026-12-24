@@ -5,7 +5,7 @@
 // by byte so that every way of writing an address means the same: never this machine, a private,
 // shared, link-local, unique-local, multicast, reserved or documentation range, an unspecified
 // address, nor any of them mapped into IPv6. A name is looked up once, every address it has must be
-// public, and the connection goes to the address that was checked (gallery-fetch.ts), so that a
+// public, and the connection goes to the address that was checked (net-request.ts), so that a
 // second lookup cannot answer otherwise.
 // The policy is passed into the fetcher in code. The hub's start-up wiring passes PUBLIC_ONLY; only a
 // test builds another one, in its own code: no setting and no variable of the environment reaches it.

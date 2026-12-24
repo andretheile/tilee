@@ -8,6 +8,7 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 
 | Crate | What it is |
 |---|---|
+| `crates/events` | What happens on a server, as a monitoring program may read it: which events there are, what is in them, and the last week of them ([What happens on a server](events.md)) |
 | `crates/front` | The web front: the program that answers on the hub's two ports, sends the page's own files, compresses the tiles' documents, sends the files the hub hands out, passes requests on to the hub and holds the live connections |
 | `crates/link` | The link between the hub and the other machines that workspaces run on. A program, both ends of it in one image (`docker/link.Dockerfile`) |
 | `crates/log` | The log of every Rust program: one line per event, in the form the provisioner and the runner write |
@@ -19,6 +20,8 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 | `crates/search` | Finds what answers a request by meaning: it prepares the texts of the tiles for a model that makes vectors of them, and compares the vectors |
 | `crates/zip` | The archive of a download, made in parts and sent while it is made |
 | `crates/node` | What the hub's Node process loads: one addon, `hub/native/tilee.node`, for all of the hub's parts written in Rust |
+| `crates/servers` | What this server is to other ones: its key, the servers it knows, signed messages and the tiles shared between them ([Between servers](between-servers.md)) |
+| `crates/sqlite` | Opening the one database file of a part (`crates/events`, `crates/servers`) and bringing it up to date |
 | `crates/storage` | What the hub keeps for each account in a file of its own: what the tiles hold (asked through `DataStore`, `hub/src/store.ts`) and the chat (`ChatStore`, `hub/src/chat-store.ts`) |
 
 `rustup` installs the toolchain that `rust-toolchain.toml` names by itself, with the first `cargo` command in the repository. The hub needs it, because parts of it are written in Rust: `pnpm dev`, `pnpm build` and `pnpm test` build them first. Nobody needs Rust to work on the page, the runner or the provisioner.

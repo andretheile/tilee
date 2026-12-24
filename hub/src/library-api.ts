@@ -756,6 +756,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
     const entry = library.offer(user, body.widget, copy, body.consent, c.get('actor') || user);
     libraryChanged(ctx.bus, server, { entry: entry.id, owner: user });
+    server.events?.tell('library.offered', { account: user });
     return c.json(full(c, entry.id), 201);
   });
 

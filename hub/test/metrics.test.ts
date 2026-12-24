@@ -138,6 +138,13 @@ describe('compose', () => {
     expect(read('.gitignore')).toMatch(/^\/metrics-token$/m);
     expect(read('.dockerignore')).toMatch(/^metrics-token$/m);
   });
+
+  it('compose.events.yaml: only the token of the events, from a file it never makes, which is in neither git nor an image', () => {
+    const text = read('compose.events.yaml');
+    expect(text).toMatch(/\n {4}environment:\n(?: {6}#.*\n)? {6}EVENTS_TOKEN_FILE: \/run\/secrets\/events-token\n {4}volumes:\n {6}- type: bind\n {8}source: \.\/events-token\n {8}target: \/run\/secrets\/events-token\n {8}read_only: true\n {8}bind:\n {10}create_host_path: false\n$/);
+    expect(read('.gitignore')).toMatch(/^\/events-token$/m);
+    expect(read('.dockerignore')).toMatch(/^events-token$/m);
+  });
 });
 
 describe('the listener', () => {

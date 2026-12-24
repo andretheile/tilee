@@ -12,7 +12,7 @@ import { authEnded, type Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { applyHubLayout, applyHubPageLayout, applyHubTheme, isHubNativeBoard, removeFromHubBoard, type HubAnswer } from './hub-board.ts';
 import { apiError, bodyMax, workspaceOffline } from './http.ts';
-import { sharedWidget } from './shares.ts';
+import { othersTile } from './shares.ts';
 import { allPinnedWidgets, BOARD_MAX_WIDGETS, countTiles, hasPinnedWidget, isFolder, normalizePinnedEntry, WIDGET_NAME_PATTERN, type PinnedEntry, type PinnedTile, type Problem } from './shared/types.ts';
 import { checkThemeBody, isPlainObject, validateBoard } from './validate.ts';
 
@@ -97,7 +97,7 @@ export function registerEditRoutes(app: Hono<Env>, ctx: HubContext): void {
     for (const widget of allPinnedWidgets(board.pinned)) {
       const ref = tileIn(server.db, widget);
       if (!ref || hasPinnedWidget(draft.board.pinned, widget)) continue;
-      if (!(await sharedWidget(ctx, user, ref.owner, ref.name))) {
+      if (!(await othersTile(ctx, user, ref))) {
         return apiError(c, 400, 'invalid_layout', `${widget} is not shared with you`);
       }
     }

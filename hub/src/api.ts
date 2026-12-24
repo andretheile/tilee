@@ -54,6 +54,7 @@ import { problemOf, say } from './said.ts';
 import { boardFrameHosts, dataBody, embedInfo, resolveReferences } from './shares.ts';
 import { isEmptyAudience } from './sharing.ts';
 import { registerSharingRoutes } from './sharing-api.ts';
+import { registerOtherServerRoutes, registerServersIntake } from './other-servers-api.ts';
 import { registerShownRoutes } from './shown-api.ts';
 import { registerPeopleRoutes } from './people-api.ts';
 import { registerAskRoutes } from './asks-api.ts';
@@ -132,6 +133,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   app.use('/api/*', async (c, next) => {
     c.header('Cache-Control', 'no-store');
     await next();
+    if (c.res.status === 429) ctx.server?.events?.tell('request.limited', { account: c.get('user') || null });
   });
   // Public links: the limit applies before anything else is looked at. One
   // table of client addresses for every public path, the page of a handle included.
@@ -152,6 +154,8 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
   // The gallery for visitors, on a hub with open registration: before the sign-in check, so that no
   // cookie is read or set on its paths.
   registerVisitorGallery(app, ctx, guard);
+  // Messages of other Tilee servers, only while SERVERS is on: judged by their signatures.
+  registerServersIntake(app, ctx);
   // Apps with access, only while MCP is on: the authorization server's documents and endpoints for
   // apps, and the MCP endpoint, each judged by its own credentials, before the sign-in check.
   registerOauthIntake(app, ctx);
@@ -195,6 +199,7 @@ export function createShellApp(ctx: HubContext): Hono<Env> {
     return apiError(c, 429, 'too_many_requests', `a workspace writes widget data at most ${WORKSPACE_DATA_WRITES_PER_MINUTE} times a minute; try again in a moment`);
   };
   registerSharingRoutes(app, ctx, workspaceWriteRate);
+  registerOtherServerRoutes(app, ctx);
   // What a tile's data was before, for its owner, and putting it back.
   registerContentsRoutes(app, ctx, workspaceWriteRate);
   // What the assistant proposes to put into a tile, and the person's answer.

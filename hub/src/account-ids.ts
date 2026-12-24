@@ -12,7 +12,7 @@ import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { ACCOUNT_NUMBER_PATTERN } from '@tilee/rules/addresses';
 import { LOCAL_USER } from './config.ts';
-import { parseWidgetRef, widgetRef, type AccountUser } from './shared/types.ts';
+import { isFarOwner, parseWidgetRef, widgetRef, type AccountUser } from './shared/types.ts';
 
 /**
  * The id of nobody: what a handle stands for that no account has, so that whatever is looked up for it
@@ -71,8 +71,10 @@ export function refOf(db: DatabaseSync, owner: string, widget: string): string {
 /**
  * The tile an address names, with its owner's id; null for an own tile's bare name. The owner is NOBODY
  * for a handle that no account has, and for every one in local mode, which has no accounts (no `db`).
+ * Somebody on another server has no id here and stays their full address (isFarOwner).
  */
 export function tileIn(db: DatabaseSync | undefined, ref: string): { owner: string; name: string } | null {
   const tile = parseWidgetRef(ref);
-  return tile && { owner: db ? idOf(db, tile.owner) : NOBODY, name: tile.name };
+  if (!tile || (db && isFarOwner(tile.owner))) return tile;
+  return { owner: db ? idOf(db, tile.owner) : NOBODY, name: tile.name };
 }

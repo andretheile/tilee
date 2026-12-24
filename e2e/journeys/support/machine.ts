@@ -57,7 +57,7 @@ export class Machine {
     return to;
   }
 
-  /** The port on this computer that leads to the server's port 443; another one after each restart. */
+  /** The port on this computer that leads to the server's port 443; another one after each restart and each plugIn(). */
   async port(): Promise<number> {
     const address = await docker(['port', this.container, '443/tcp']);
     return Number(address.split('\n')[0]!.split(':').at(-1));

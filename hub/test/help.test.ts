@@ -57,6 +57,9 @@ function servers(): SigninOptions[] {
                     ...(proposals ? { devices: true as const } : {}),
                     // Apps with access go with pages, for the same reason.
                     ...(pages ? { apps: true as const } : {}),
+                    // And so do other servers and the way out for events, with what they do not touch.
+                    ...(passkeys ? { otherServers: true as const } : {}),
+                    ...(imprint ? { events: true as const } : {}),
                   });
   return out;
 }
@@ -326,6 +329,37 @@ describe('true for this server', () => {
       expect(no, name).toMatch(language === 'de' ? /kann keine eigene KI-App/ : /no AI app of your own/);
       const unknown = write(language, writer, UNKNOWN_FACTS).parts.account.body;
       expect(unknown, name).toMatch(language === 'de' ? /Wenn dein Server es anbietet, kannst du eine eigene KI-App/ : /If your server offers it, you can let an AI app/);
+    }
+  });
+
+  it('other servers: the full address, the press that shares, the mark, taking and the record; elsewhere none of it; unknown, if it does', () => {
+    const base = servers()[0]!;
+    for (const [name, language, writer] of WRITERS) {
+      const facts = (otherServers: true | undefined) => helpFacts({ ...base, otherServers });
+      setLanguage(language);
+      const label = (key: keyof typeof de) => (language === 'de' ? de[key] : key);
+      const others = language === 'de' ? /anderen (Tilee-)?Server/ : /(another|other) (Tilee )?server/;
+      const yes = write(language, writer, facts(true)).parts;
+      const section = sections(yes.sharing.body).find(({ id }) => id === 'other-servers')?.body ?? '';
+      for (const shown of ['mira@mira.example', label('Yes, share it'), label('unproven'), label('Take it'), label('No, thanks'), label('With other servers')]) expect(section, `${name}: ${shown}`).toContain(shown);
+      for (const id of ['who-reads-what', 'account'] as const) expect(yes[id].body, `${name} ${id}`).toMatch(others);
+      const no = write(language, writer, facts(undefined));
+      for (const id of ['sharing', 'who-reads-what'] as const) expect(no.parts[id].body, `${name} ${id}`).not.toMatch(others);
+      expect(no.parts.account.body, name).toMatch(language === 'de' ? /schicken kann man an sie nichts/ : /nothing can be sent to it/);
+      const unknown = write(language, writer, UNKNOWN_FACTS).parts.sharing.body;
+      expect(unknown, name).toMatch(language === 'de' ? /Wenn dein Server es anbietet, kannst du eine Kachel auch mit jemandem teilen/ : /If your server offers it, you can also share a tile with somebody/);
+    }
+  });
+
+  it('a program that watches over the server: what it learns and what it never does, where there is one; elsewhere nothing; unknown, if there is', () => {
+    const base = servers()[0]!;
+    for (const [name, language, writer] of WRITERS) {
+      const section = (facts: HelpFacts) => sections(write(language, writer, facts).parts['who-reads-what'].body).find(({ id }) => id === 'monitoring')?.body;
+      const never = language === 'de' ? /Es erfährt nie, was in einer Kachel, einer Nachricht oder einer Notiz steht/ : /It never learns what is in a tile, a message or a note/;
+      expect(section(helpFacts({ ...base, events: true })), name).toMatch(never);
+      expect(section(helpFacts({ ...base, events: true, otherServers: undefined })), name).not.toMatch(language === 'de' ? /anderen Server/ : /other server/);
+      expect(section(helpFacts({ ...base, events: undefined })), name).toBeUndefined();
+      expect(section(UNKNOWN_FACTS), name).toMatch(never);
     }
   });
 

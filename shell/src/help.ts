@@ -75,6 +75,10 @@ export interface HelpFacts {
   galleryProposals: boolean | null;
   /** A person can let an AI app of their own use their board through MCP (MCP). */
   apps: boolean | null;
+  /** A tile can be shared with somebody on another Tilee server, and one from there taken (SERVERS). */
+  otherServers: boolean | null;
+  /** The server gives out what happens on it, for a monitoring program (EVENTS_TOKEN_FILE). */
+  events: boolean | null;
 }
 
 /** What the page knows when it could not ask. */
@@ -94,6 +98,8 @@ export const UNKNOWN_FACTS: HelpFacts = {
   terms: null,
   galleryProposals: null,
   apps: null,
+  otherServers: null,
+  events: null,
 };
 
 /** The facts of the sign-in options; all unknown without an answer. */
@@ -117,6 +123,8 @@ export function helpFacts(options: SigninOptions | null): HelpFacts {
     terms: options.terms === true,
     galleryProposals: options.galleryProposals === true,
     apps: options.apps === true,
+    otherServers: options.otherServers === true,
+    events: options.events === true,
   };
 }
 
@@ -130,13 +138,13 @@ export const HELP_DEPENDS: Record<HelpPartId, readonly (keyof HelpFacts)[]> = {
   chats: [],
   now: ['mail', 'telegram', 'devices'],
   notices: ['devices'],
-  sharing: ['pages'],
+  sharing: ['pages', 'otherServers'],
   look: [],
   wall: [],
-  account: ['mail', 'telegram', 'devices', 'passkeys', 'registration', 'ownComputer', 'terms', 'apps'],
+  account: ['mail', 'telegram', 'devices', 'passkeys', 'registration', 'ownComputer', 'terms', 'apps', 'otherServers'],
   'own-computer': ['ownComputer', 'managedOnRequest'],
   keyboard: [],
-  'who-reads-what': ['mail', 'telegram', 'devices', 'ownComputer'],
+  'who-reads-what': ['mail', 'telegram', 'devices', 'ownComputer', 'otherServers', 'events'],
   'more-help': ['mail', 'registration', 'privacy', 'imprint'],
 };
 

@@ -49,6 +49,7 @@ import { fullTime, relativeTime, useNow } from '../hooks.ts';
 import { formatDate, formatNumber, language, t, tx } from '../i18n/index.ts';
 import { cannotText, inlineLevelName, levelName, levelText, ROUTINE_WANTS } from '../internet.ts';
 import { AlertIcon, CheckIcon, ClockIcon, GlobeIcon, LockIcon, PencilIcon, PlayIcon, PlusIcon, RefreshIcon, SendIcon, SpinnerIcon, TrashIcon, UsersIcon, WarningIcon } from './icons.tsx';
+import { givenOf } from './OtherServers.tsx';
 import { audienceSentence } from './Tile.tsx';
 import { saidText } from '../i18n/said.ts';
 import { waitingWord } from './Waking.tsx';
@@ -448,7 +449,7 @@ export function RoutinesPanel({ state, client, onTitle }: RoutinesPanelProps) {
     .sort((a, b) => a.title.localeCompare(b.title));
   const titleOf = (name: string) => widgets.find((w) => w.name === name)?.title ?? name;
   const internetOf = (routine: Routine) => routineInternet(state, routine);
-  const audienceOf = (name: string) => audienceSentence(state.shares?.widgets[name] ?? { lists: [], instance: false, public: null, page: false });
+  const audienceOf = (name: string) => audienceSentence(state.shares?.widgets[name], givenOf(state, name));
 
   useEffect(() => {
     void client.loadRoutines();

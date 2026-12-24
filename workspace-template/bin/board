@@ -13,8 +13,9 @@ const DEFAULT_HUB = 'http://localhost:4400';
 // The runner's socket in a hosted workspace.
 const RUNNER_SOCKET = '/run/board/runner/board.sock';
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
-// A widget someone else shares, placed in board.json: @<owner handle>/<widget name>.
-const REF_RE = /^@[a-z0-9][a-z0-9_-]{0,39}\/[a-z0-9][a-z0-9-]{0,39}$/;
+// A widget someone else shares, placed in board.json: @<owner handle>/<widget name>, or
+// @<owner handle>@<server>/<widget name> for one from another server.
+const REF_RE = /^@[a-z0-9][a-z0-9_-]{0,39}(?:@[a-z0-9_.-]{1,253}(?::[1-9][0-9]{0,4})?)?\/[a-z0-9][a-z0-9-]{0,39}$/;
 const MAX_DATA_BYTES = 1024 * 1024;
 const GRID_COLUMNS = 12;
 const TIMEOUT_MS = 15000;
@@ -5454,7 +5455,7 @@ At most 500 files, 64 KB each and 2 MB together; a fact has at most 1000 charact
 let noteCrypto; // node:crypto, once a notes command runs
 
 // --- rules/note-tiles.ts ---
-const TILE_ADDRESS = /^tile:((?:@[a-z0-9][a-z0-9_-]{0,39}\/)?[a-z0-9][a-z0-9-]{0,39})(?:#([A-Za-z0-9._:-]{1,80})(?:~([0-9a-f]{8}))?)?$/;
+const TILE_ADDRESS = /^tile:((?:@[a-z0-9][a-z0-9_-]{0,39}(?:@[a-z0-9_.-]{1,253}(?::[1-9][0-9]{0,4})?)?\/)?[a-z0-9][a-z0-9-]{0,39})(?:#([A-Za-z0-9._:-]{1,80})(?:~([0-9a-f]{8}))?)?$/;
 function tileIn(address) {
   const [, tile, thing, stamp] = TILE_ADDRESS.exec(address ?? '') ?? [];
   return tile === undefined ? null : { tile, thing: thing ?? null, stamp: stamp ?? null };

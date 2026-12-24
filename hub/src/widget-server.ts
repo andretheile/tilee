@@ -366,7 +366,7 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
     return c.body(render() as Uint8Array<ArrayBuffer>, 200, { ...headers, 'Content-Type': 'text/html; charset=utf-8' });
   };
 
-  const SEALED = /^[A-Za-z0-9_-]{1,600}$/;
+  const SEALED = /^[A-Za-z0-9_-]{1,800}$/;
   /** Whose the visitors' previews are counted as: no account's name (handles have no `@`). */
   const VISITORS = '@visitors';
   app.get('/w/:user/:name', (c) => {
@@ -436,13 +436,23 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
     if (!fields?.o || !fields.w || !fields.u) return forbidden(c);
     const refused = tooMany(c, fields.u);
     if (refused) return refused;
+    const look = themeForAnotherAccount(await ctx.boards.theme(fields.u, 'draft'));
+    // From another server: the copy this one holds, for whoever took the tile.
+    const received = await server.others?.tile(fields.u, fields.o, fields.w);
+    if (received) {
+      const html = await server.others!.page(received);
+      if (html === null) return notFound(c);
+      ctx.libraries.shown(fields.u, html);
+      const { server: from, share } = received.share;
+      return serve(c, html, fields.w, look, fields.u, JSON.stringify([from, share, received.revision]));
+    }
     const target = await sharedWidget(ctx, fields.u, fields.o, fields.w);
     if (!target) return notFound(c);
     const loaded = await server.snapshots.get(target.ownerId, 'published');
     const html = documentOf(loaded, target.name);
     if (html === null) return notFound(c);
     const pictures = server.givenFiles.sealWidgetPictures(target.ownerId, target.name, server.sealer, config.widgetOrigin, { kind: 'shared', viewer: fields.u });
-    return serve(c, html, target.name, themeForAnotherAccount(await ctx.boards.theme(fields.u, 'draft')), target.ownerId, `published:${loaded!.digest}`, pictures);
+    return serve(c, html, target.name, look, target.ownerId, `published:${loaded!.digest}`, pictures);
   });
 
   // The owner's background picture: only at an address signed for its owner,

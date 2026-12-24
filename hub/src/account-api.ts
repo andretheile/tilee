@@ -162,6 +162,7 @@ export async function checkActorPassword(c: Context<Env>, ctx: HubContext, rawPa
   }
   if (!checked.value) {
     server.signInFailures.fail(key, client);
+    server.events?.tell('signin.refused', { account: actorId, how: 'password' });
     return apiError(c, 401, 'bad_credentials', 'the password is wrong');
   }
   server.signInFailures.clear(key);
@@ -193,6 +194,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
       // The address of the person who signed in, as typed; a page account has none.
       body.address = ctx.server.accounts.address(actor || user.id)?.display ?? null;
       body.server = serverName(config);
+      if (ctx.server.others) body.otherServers = true;
       // The person who signed in confirms through a provider instead of a password.
       if (!ctx.server.accounts.hasPassword(actor || user.id)) body.noPassword = true;
       // The builder is the person's who signed in, also while the session acts for a page account.
@@ -332,6 +334,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (checked.busy) return busy(c);
     if (!user || !checked.value) {
       server.signInFailures.fail(key, address);
+      server.events?.tell('signin.refused', { account: user?.id ?? null, how: 'password' });
       return apiError(c, 401, 'bad_credentials', 'the login or the password is wrong');
     }
     // A success forgets this login's failures from this address.
@@ -339,6 +342,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     // A suspended account does not sign in; only the right password
     // learns that it is suspended.
     if (server.accounts.suspended(user.id)) return suspended(c);
+    server.events?.tell('signin.done', { account: user.id, how: 'password' });
     return signIn(c, user);
   });
 
@@ -438,6 +442,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
       if (pending) clearPendingCookie(c, config);
       if (mode === 'hub') await seedHubBoard(ctx, result.user.id, language ?? 'en');
       else provisioning?.queued(result.user.id);
+      server.events?.tell('account.made', { account: result.user.id, how: 'invitation' });
       return signIn(c, result.user, 201);
     }
     switch (result.reason) {
@@ -517,6 +522,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     // those sessions ends too; the person's address hears of it.
     signInWaysEnded(server, user, { passkeys: reset.passkeysRemoved, identities: reset.identitiesRemoved });
     if (server.accounts.suspended(user.id)) return suspended(c);
+    server.events?.tell('signin.done', { account: user.id, how: 'code' });
     return signIn(c, user);
   });
 

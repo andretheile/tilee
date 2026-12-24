@@ -8,15 +8,15 @@
 // beside the text the list of all parts and the page's headings, folded over it on a narrower screen.
 // They are part of the page and not a site of an account (hub/src/sites.ts), so that every server has the
 // ones of its own version, in the reader's language and with what it offers. The texts are each
-// language's own (i18n/help/), Markdown rendered as elements (Markdown.tsx); the page's labels in
-// them come from the page's own catalog. The texts are the largest part
+// language's own (i18n/help/), Markdown rendered as elements (Markdown.tsx), which has no links; the
+// few a page needs stand after its texts. The page's labels in them come from the page's own catalog. The texts are the largest part
 // of the page after the German catalog and nobody needs them elsewhere, so each language's text is
 // a file of its own, loaded here for the page's language only (useHelpWriter). Until it is there the
 // card stands with its heading and a line that it loads; if it does not come, the card says so and
 // offers to try again, and the rest of the page is as it was.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { SigninOptions } from '@tilee/hub/shared';
+import { SOURCE_REPOSITORY_URL, type SigninOptions } from '@tilee/hub/shared';
 import { chunk, type Chunk } from '../chunks.ts';
 import { HELP_GROUPS, HELP_PARTS, helpFacts, sections, type HelpFacts, type HelpPartId, type HelpSection, type HelpText, type HelpWriter } from '../help.ts';
 import { linkTo, useChunk, useMedia } from '../hooks.ts';
@@ -247,6 +247,9 @@ function Overview({ text, facts, base }: { text: HelpText; facts: HelpFacts; bas
   );
 }
 
+/** The list of all that can leave a server for a monitoring program, as the source has it. */
+const EVENTS_URL = `${SOURCE_REPOSITORY_URL}/blob/main/docs/events.md`;
+
 /** The page of one part: everything about it, the parts that say more, and the ones before and after it. */
 function Topic({ text, facts, base, part, sections: shown }: { text: HelpText; facts: HelpFacts; base: string; part: HelpPartId; sections: readonly HelpSection[] }) {
   const { see = [], clips = {} } = text.parts[part];
@@ -266,6 +269,11 @@ function Topic({ text, facts, base, part, sections: shown }: { text: HelpText; f
               {title}
             </h2>
             <Markdown text={body} />
+            {id === 'monitoring' && (
+              <a className="auth-link" href={EVENTS_URL} target="_blank" rel="noopener noreferrer">
+                {t('Everything such a program can learn')}
+              </a>
+            )}
             {clips[id] && <HelpClip clip={clips[id]} />}
           </section>
         ) : (
