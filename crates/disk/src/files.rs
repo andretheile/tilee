@@ -75,6 +75,14 @@ pub fn replace(file: &Path, bytes: &[u8]) -> io::Result<()> {
     NewFile::beside(file, bytes)?.put_in_place()
 }
 
+/// The same, and it is on the disk once this returns: for what nobody could make again.
+pub fn replace_for_good(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    let new = NewFile::beside(file, bytes)?;
+    new.new.as_file().sync_all()?;
+    new.put_in_place()?;
+    fs::File::open(file.parent().unwrap_or(file))?.sync_all()
+}
+
 /// A file that nobody sees yet.
 pub struct NewFile {
     new: NamedTempFile,
