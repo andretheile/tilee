@@ -7,6 +7,7 @@
 pub mod abilities;
 pub mod addresses;
 pub mod agents;
+pub mod board;
 mod checked;
 pub mod clock;
 pub mod data_changes;
