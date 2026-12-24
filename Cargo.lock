@@ -1398,6 +1398,7 @@ dependencies = [
  "aws-lc-rs",
  "indexmap",
  "jiff",
+ "regex",
  "ryu-js",
  "serde",
  "serde_json",
