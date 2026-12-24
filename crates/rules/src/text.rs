@@ -8,6 +8,8 @@
 //! The page counts and trims text as JavaScript does, so what is said here of white space and of UTF-16
 //! units is JavaScript's: a text that the page takes is taken here too.
 
+use std::borrow::Cow;
+
 use icu_normalizer::ComposingNormalizerBorrowed;
 
 /// A text's length as a person counts it: in code points.
@@ -38,6 +40,12 @@ pub fn first(text: &str, max: usize) -> &str {
 /// Whether each accented letter that there is as one character is written as one (NFC).
 pub fn is_composed(text: &str) -> bool {
     ComposingNormalizerBorrowed::new_nfc().is_normalized(text)
+}
+
+/// A text in Unicode's form NFC, in which a letter and its accents are one character if there is one: the same text
+/// typed on two devices is the same here.
+pub fn composed(text: &str) -> Cow<'_, str> {
+    ComposingNormalizerBorrowed::new_nfc().normalize(text)
 }
 
 /// What JavaScript takes for white space, in `trim` and in `\s`: U+FEFF is, and U+0085 is not.

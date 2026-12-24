@@ -29,12 +29,13 @@ use crate::pending::{After, Pending};
 use crate::time::Text;
 use crate::worker::{Reply, Worker};
 
-pub use accounts::{Count, State};
+pub use accounts::{Choices, Count, State};
 pub use handles::RetiredKey;
 pub use people::{Kind, Known, Named, Profile, WorkspaceMode};
 pub use sharing::{Access, Admission, Visitor, Way};
 pub use sign_in::{Acts, SESSION, SignedIn, TokenOf};
 pub use tables::Tables;
+pub use ways_in::Address;
 
 /// What can be asked of what is between the accounts, as JSON: `{"signIn":{"signedIn":{"session":"5f…"}}}`.
 #[derive(Debug, Deserialize)]
