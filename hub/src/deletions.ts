@@ -199,7 +199,7 @@ export class AccountDeletions {
   readonly #forgotten = new Set<string>();
   /** Accounts this process stopped working on (tests: afterStep said `stop`). */
   readonly #stopped = new Set<string>();
-  /** Whatever else forgets an account: the widget origin's compressed bodies (widget-server.ts). */
+  /** Whatever else forgets an account: the versions of its tiles' documents, and the web front, which keeps them compressed (hub.ts). */
   readonly #alsoForget: ((user: string) => void)[] = [];
   readonly #now: () => number;
   /** This process, as the owner of a mark's lease. */

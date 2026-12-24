@@ -25,6 +25,7 @@ const OPEN = 2;
 const SEND = 3;
 const END = 4;
 const STOP = 5;
+const FORGET = 6;
 /** From the front to the hub. */
 const LISTENING = 1;
 const REFUSED = 2;
@@ -129,6 +130,11 @@ export class Front {
     }
     await new Promise<void>((resolve) => this.#linkServer.close(() => resolve()));
     fs.rmSync(this.#folder, { recursive: true, force: true });
+  }
+
+  /** A deleted account's documents, which the front keeps compressed, go. */
+  forget(account: string): void {
+    this.#queue([frame(FORGET, Buffer.from(account))]);
   }
 
   #openStream(gone: () => void): CarriedStream {

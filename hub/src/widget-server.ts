@@ -34,15 +34,15 @@
 import { Hono, type Context } from 'hono';
 import { hasOwnPage } from '@tilee/rules/tile-kinds';
 import { boardTokenGuard, clientKey, sourceTokenGuard } from './auth.ts';
-import { CompressedBodies, etagOf, heldVersion, negotiateEncoding } from './compress.ts';
+import { DocumentVersions, matchesIfNoneMatch } from './etag.ts';
 import { USER_ID_PATTERN } from './config.ts';
 import { visitorFromCode, type HubContext, type ServerParts } from './context.ts';
 import fs from 'node:fs';
-import { Readable } from 'node:stream';
 import { contentDispositionAttachment, GIVEN_FILE_PURPOSE, type StoredGivenFile } from './given-files.ts';
 import { allowedHosts, hostGuard } from './hosts.ts';
+import { handed } from './http.ts';
 import { GIVEN_FILE_REFUSALS_PER_MINUTE, givenFileLimiter, publicLimiter, ROBOTS } from './public-api.ts';
-import { BusyError, transferOf } from './workers.ts';
+import { BusyError } from './workers.ts';
 import { RateLimiter } from './limiter.ts';
 import type { LoadedSnapshot } from './snapshots.ts';
 import { injectSdk, sdkScriptTag } from './sdk.ts';
@@ -54,7 +54,6 @@ import { DEFAULT_THEME, themeForAnotherAccount, themeTokenSet, themeWithoutBackg
 import { BOARD_VIEWS, frameLanguage, WIDGET_NAME_PATTERN, type BoardView, type ThemeFile } from './shared/types.ts';
 import { renderTolerant } from '../../gallery/render.mjs';
 import { isPublicSitePath, isSitePath, registerSiteServing, siteHostRequests, siteLimiter, siteRefusals } from './site-server.ts';
-import { connectionOf } from './caller.ts';
 import { MIRROR_REQUESTS_PER_MINUTE } from './tile-libraries.ts';
 import { isMirrorPath, MIRROR_TYPE, replaceHosts, scriptSources, type TileLibrariesMode } from './tile-library-rules.ts';
 
@@ -132,11 +131,8 @@ function withPreviewNotice(html: string, lang: 'en' | 'de'): string {
   return html.slice(0, at) + notice + html.slice(at);
 }
 
-/** The mirror sends a file in pieces of this size, each read from the disk when its reader asks for it. */
-const MIRROR_PIECE = 64 * 1024;
-
 /**
- * Whom the mirror's sending places are counted for (`sendingPerClient`): an IPv6 client by its /48,
+ * Whom the mirror's sending places are counted for: an IPv6 client by its /48,
  * an IPv4 client by its address. Not by the /64 that the request limit and every other limit per
  * address count (proxies.ts, addressKey; `client` is its key): 8 readers in each of 16 /64s of one
  * /56 would hold all 128 places, and a /48 is free from a tunnel broker.
@@ -186,8 +182,11 @@ export function widgetErrorLog(write: (line: string) => void = (line) => console
   };
 }
 
-/** The widget origin's app, with what it compressed (for the tests and the measurements). */
-export type WidgetApp = Hono & { readonly compressedBodies: CompressedBodies };
+/** The widget origin's app, with the versions of its documents. */
+export type WidgetApp = Hono & { readonly documents: DocumentVersions };
+
+/** Tells the web front that an answer is a tile's document, which it compresses and keeps, and whose (crates/front/src/documents.rs). */
+const DOCUMENT_HEADER = 'tilee-document';
 
 export function createWidgetApp(ctx: HubContext): WidgetApp {
   const { config } = ctx;
@@ -263,17 +262,10 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
   // The mirror of the two code hosts. Only GET and HEAD, only as a script, at
   // most MIRROR_REQUESTS_PER_MINUTE per client address; a file that is kept, or 404. It never makes
   // the hub fetch anything (tile-libraries.ts), and with TILE_LIBRARIES=direct it answers 404. A 304
-  // comes from the kept hash before anything of the file is read; the file streams from the disk a
-  // piece at a time, as the given files under /f/ do, at most MIRROR_SENDING answers at once (then
-  // 503); every refusal is `no-store`. At most `sendingPerClient` of those places for one client (an
-  // IPv6 client by its /48: sendingKey), and a send its reader takes slower than the least rate is
-  // cut, its connection too (as a download of one's tiles: 16 KB a second, from 30 s on). The rate is
-  // that of the last `sendGraceMs`, not the average since the start: the connection's buffers in the
-  // kernel take several MB of a file at once, and on that average a reader who never reads would hold
-  // its place for minutes (8 MB at 16 KB a second: over 8 minutes); so it goes about 35 s after it stopped.
+  // comes from the kept hash before anything of the file is read. The web front sends the file, bounds how
+  // many are sent at once, to one client (an IPv6 client by its /48: sendingKey) and in all, and cuts who
+  // takes one too slowly (crates/front/src/handed.rs). Every refusal is `no-store`.
   const mirrorLimiter = new RateLimiter(MIRROR_REQUESTS_PER_MINUTE, 60_000, Date.now, 10_000, 'forget');
-  const sending = new Map<string, number>();
-  let sendingAll = 0;
   const mirror = async (c: Context): Promise<Response> => {
     const refuse = (status: number, text: string, extra: Record<string, string> = {}): Response =>
       new Response(c.req.method === 'HEAD' ? null : text, { status, headers: { ...MIRROR_HEADERS, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...extra } });
@@ -294,90 +286,9 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
     const headers = { ...MIRROR_HEADERS, 'Content-Type': MIRROR_TYPE, 'Cache-Control': 'public, max-age=31536000, immutable', ETag: etag };
     const held = (c.req.header('if-none-match') ?? '').split(',').some((tag) => tag.trim().replace(/^W\//, '') === etag);
     if (held) return new Response(null, { status: 304, headers });
-    const sized = { ...headers, 'Content-Length': String(found.size) };
-    if (c.req.method === 'HEAD') {
-      const stat = await fs.promises.stat(found.file).catch(() => null);
-      return stat?.isFile() && stat.size === found.size ? new Response(null, { status: 200, headers: sized }) : refuse(404, 'Not found');
-    }
-    const b = ctx.libraries.bounds;
-    const sender = sendingKey(client);
-    if (sendingAll >= b.sendingAtOnce || (sending.get(sender) ?? 0) >= b.sendingPerClient) return refuse(503, 'Busy, try again in a moment', { 'Retry-After': '5' });
-    // The place is taken before anything is awaited (requests that come together are counted as they
-    // come), until the file was handed over whole, the reader went, or the send was cut.
-    sendingAll++;
-    sending.set(sender, (sending.get(sender) ?? 0) + 1);
-    let ended = false;
-    let file: fs.promises.FileHandle | null = null;
-    let check: NodeJS.Timeout | null = null;
-    const end = (): void => {
-      if (ended) return;
-      ended = true;
-      if (check) clearInterval(check);
-      sendingAll--;
-      const left = (sending.get(sender) ?? 1) - 1;
-      if (left > 0) sending.set(sender, left);
-      else sending.delete(sender);
-      void file?.close().catch(() => {});
-    };
-    file = await fs.promises.open(found.file, 'r').catch(() => null);
-    const stat = await file?.stat().catch(() => null);
-    if (!file || !stat?.isFile() || stat.size !== found.size) {
-      end();
-      return refuse(404, 'Not found');
-    }
-    const handle = file;
-    const began = Date.now();
-    let given = 0;
-    let queued = 0;
-    // What the reader had taken at each look, the last `sendGraceMs` of them: the rate is over that stretch.
-    const looks: { ms: number; given: number }[] = [{ ms: 0, given: 0 }];
-    const cut = connectionOf(c);
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        check = setInterval(() => {
-          const ms = Date.now() - began;
-          looks.push({ ms, given });
-          while (looks.length > 2 && looks[1]!.ms <= ms - b.sendGraceMs) looks.shift();
-          const since = looks[0]!;
-          if (ms < b.sendGraceMs || given - since.given >= (b.sendMinRate * (ms - since.ms)) / 1000) return;
-          end();
-          // The connection goes: what waits in its buffers is let go, and the reader gets the answer short
-          // of its length. A request without a connection (a test's) ends in an error instead.
-          if (cut()) return;
-          try {
-            controller.error(new Error('the script was read too slowly'));
-          } catch {
-            // Closed already.
-          }
-        }, b.sendCheckMs);
-        check.unref?.();
-      },
-      async pull(controller) {
-        // What the reader has taken: every piece before the one it asks for now.
-        given = queued;
-        if (ended) return;
-        try {
-          const piece = Buffer.allocUnsafe(Math.min(MIRROR_PIECE, found.size - queued));
-          const { bytesRead } = piece.byteLength > 0 ? await handle.read(piece, 0, piece.byteLength, queued) : { bytesRead: 0 };
-          if (ended) return;
-          if (bytesRead > 0) {
-            queued += bytesRead;
-            controller.enqueue(new Uint8Array(piece.buffer, piece.byteOffset, bytesRead));
-          }
-          if (bytesRead === 0 || queued >= found.size) {
-            end();
-            controller.close();
-          }
-        } catch (error) {
-          end();
-          controller.error(error);
-        }
-      },
-      cancel() {
-        end();
-      },
-    });
-    return new Response(body, { status: 200, headers: sized });
+    const stat = await fs.promises.stat(found.file).catch(() => null);
+    if (stat?.size !== found.size) return refuse(404, 'Not found');
+    return new Response(null, { status: 200, headers: { ...headers, ...handed(found.file, sendingKey(client)) } });
   };
   app.all('/npm/*', mirror);
   app.all('/gh/*', mirror);
@@ -405,10 +316,7 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
     // Shown inside the tile, whose frame does not load again by itself.
     return c.text('This board asked for its tiles too often in the last minute. Reload the page in a minute to see this one.', 429);
   };
-  // What was compressed, per version and encoding; a large one in a worker.
-  const bodies = new CompressedBodies({
-    compressBeside: (bytes, encoding) => ctx.workers.run<Uint8Array>('compress', { bytes, encoding }, transferOf(bytes)),
-  });
+  const documents = new DocumentVersions();
 
   const notFound = (c: Context): Response =>
     c.html('<!doctype html><meta charset="utf-8"><title>Not found</title><p>Widget not found.</p>', 404);
@@ -420,15 +328,13 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
    * library's preview the one looking). `source` names the stored page exactly (a snapshot's digest),
    * or is null where no such name is at hand. `pictures` are the widget's given pictures
    * at the addresses sealed for this viewer, settled before the version: they go into the document,
-   * so they are part of what its version is remembered by, and a document never comes from what was
-   * kept with a picture's address that is no longer its own.
+   * so they are part of what its version is remembered by, and no version is answered for that holds a
+   * picture's address that is no longer its own.
    */
   const serve = (c: Context, html: string, name: string, theme: ThemeFile, account: string, source: string | null, pictures: Record<string, string> = {}): Response => {
     // The version is the document as sent. Known from what it is made of (the
     // snapshot, the widget, the theme as it goes in), a request whose inputs are unchanged is answered
-    // without rendering or hashing it. A browser that holds the version, in any encoding, is answered
-    // 304 before anything is compressed; otherwise the body comes from what was compressed before, or
-    // is compressed now when small, or goes as it is while a worker compresses it.
+    // without rendering or hashing it when the browser or the web front holds that version.
     const tokens = themeTokenSet(theme);
     const hasPictures = Object.keys(pictures).length > 0;
     // The language of the page the frame is on, from its address (`locale=`, which the page's frame
@@ -447,31 +353,21 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
     let rendered: Buffer | null = null;
     const render = (): Buffer => {
       // A page that holds both languages, in the viewer's; then the tiles' origin in place of a code
-      // host's, in the page as it is sent, so that its version, its ETag and what is kept compressed
-      // are of the page as sent.
+      // host's, in the page as it is sent, so that its version is of the page as sent.
       if (rendered) return rendered;
       const page = renderTolerant(html, lang ?? 'en').html;
       const sdk = sdkScriptTag({ name, shellOrigin: config.publicOrigin, theme: tokens, ...(hasPictures ? { pictures } : {}), ...(lang ? { lang } : {}) });
       rendered = Buffer.from(injectSdk(replaceHosts(page, config.widgetOrigin, libraries), sdk), 'utf8');
       return rendered;
     };
-    const digest = bodies.version(inputs, render);
-    // One address per language: two viewers of one public link in two languages do not take turns
-    // dropping what the other's was compressed to, and a region names no address of its own.
-    const address = `${c.req.path.startsWith('/w/') ? `${c.req.path}?v=${c.req.query('v') ?? ''}` : c.req.path}${lang ? `#${lang}` : ''}`;
-    const held = heldVersion(c.req.header('if-none-match'), digest);
-    if (held) {
-      bodies.serves(address, digest);
-      return new Response(null, { status: 304, headers: { ETag: held, Vary: 'Accept-Encoding' } });
-    }
-    const { body, encoding } = bodies.body(account, address, digest, render, negotiateEncoding(c.req.header('accept-encoding')));
-    const headers: Record<string, string> = { 'Content-Type': 'text/html; charset=utf-8', Vary: 'Accept-Encoding', ETag: etagOf(digest, encoding) };
-    if (encoding) headers['Content-Encoding'] = encoding;
-    return c.body(body as Uint8Array<ArrayBuffer>, 200, headers);
+    const etag = documents.etag(account, inputs, render);
+    const headers = { ETag: etag, [DOCUMENT_HEADER]: account };
+    if (matchesIfNoneMatch(c.req.header('if-none-match'), etag)) return new Response(null, { status: 304, headers });
+    return c.body(render() as Uint8Array<ArrayBuffer>, 200, { ...headers, 'Content-Type': 'text/html; charset=utf-8' });
   };
 
   const SEALED = /^[A-Za-z0-9_-]{1,800}$/;
-  /** Whose the visitors' previews are counted as where compressed bodies are kept: no account's name (handles have no `@`). */
+  /** Whose the visitors' previews are counted as: no account's name (handles have no `@`). */
   const VISITORS = '@visitors';
   app.get('/w/:user/:name', (c) => {
     const user = c.req.param('user');
@@ -526,7 +422,7 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
     logError(error);
     return c.text('Internal error', 500);
   });
-  const widgetApp: WidgetApp = Object.assign(app, { compressedBodies: bodies });
+  const widgetApp: WidgetApp = Object.assign(app, { documents });
   if (!ctx.server) return widgetApp;
   const server: ServerParts = ctx.server;
   // The accounts' sites: the owner's addresses with a limit of their own.
@@ -571,10 +467,9 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
     }
     // A deleted account's picture is not served, whatever is still on the disk.
     if (!server.accounts.exists(user)) return notFound(c);
-    const asset = await server.assets.read(user, name);
-    if (!asset || asset.info.version !== version) return notFound(c);
-    const response = c.body(new Uint8Array(asset.bytes), 200, { 'Content-Type': asset.info.type });
-    return response;
+    const info = await server.assets.info(user, name);
+    if (info?.version !== version) return notFound(c);
+    return c.body(null, 200, { ...handed(server.assets.file(user, name)), 'Content-Type': info.type });
   });
 
   // A widget on someone's page, for the visitor the address was sealed for, with the page's look.
@@ -693,8 +588,7 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
   // frame of the board or in the chat, never as a page of its own:
   // `Sec-Fetch-Dest: document` is 403 for it as for every widget path. A file that is no picture is a
   // download: a top-level navigation is how a download starts, so that is the one destination it
-  // answers, and never inside a frame, an object or an embed. The bytes stream from disk: the main
-  // loop holds a piece at a time, never the file.
+  // answers, and never inside a frame, an object or an embed. The web front sends the bytes.
   const fileFail = (c: Context, status: 403 | 404, message: string): Response =>
     c.text(message, status, {
       'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; sandbox",
@@ -705,7 +599,6 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
     });
   const fileLimiter = givenFileLimiter();
   const refusedLimiter = givenFileLimiter(Date.now, GIVEN_FILE_REFUSALS_PER_MINUTE);
-  const fileBody = (file: { path: string; size: number }): ReadableStream<Uint8Array> => Readable.toWeb(fs.createReadStream(file.path)) as ReadableStream<Uint8Array>;
   const serveFile = (c: Context, found: { file: StoredGivenFile; path: string }, dest: string): Response => {
     const { file } = found;
     const answers = server.givenFiles.answers;
@@ -715,11 +608,11 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
         return fileFail(c, 403, 'A picture is shown on its board or in the chat, not on its own.');
       }
       answers.served++;
-      return new Response(fileBody({ path: found.path, size: file.size }), {
+      return new Response(null, {
         status: 200,
         headers: {
+          ...handed(found.path),
           'Content-Type': file.type,
-          'Content-Length': String(file.size),
           'Content-Security-Policy': "default-src 'none'; sandbox",
           'X-Content-Type-Options': 'nosniff',
           // A widget's frame has an opaque origin, which is no site's: only `cross-origin` lets it show a picture.
@@ -737,11 +630,11 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
       return fileFail(c, 403, 'A file cannot be shown inside a frame.');
     }
     answers.served++;
-    return new Response(fileBody({ path: found.path, size: file.size }), {
+    return new Response(null, {
       status: 200,
       headers: {
+        ...handed(found.path),
         'Content-Type': 'application/octet-stream',
-        'Content-Length': String(file.size),
         'Content-Disposition': contentDispositionAttachment(file.name),
         'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; sandbox",
         'X-Content-Type-Options': 'nosniff',

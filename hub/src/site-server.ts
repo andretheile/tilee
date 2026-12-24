@@ -28,6 +28,7 @@ import type { Context, Hono, MiddlewareHandler } from 'hono';
 import { clientKey } from './auth.ts';
 import { USER_ID_PATTERN, type HubConfig } from './config.ts';
 import type { HubContext, ServerParts } from './context.ts';
+import { handed } from './http.ts';
 import { RateLimiter } from './limiter.ts';
 import { VIA_PAGE, type Visitor } from './sharing.ts';
 import { BOARD_VIEWS, SITE_FRAME_SANDBOX, SITE_PAGE_SANDBOX, type BoardView, type Problem, type SiteInfo, type WidgetManifest } from './shared/types.ts';
@@ -294,10 +295,10 @@ function relativePath(rest: string, entry: string): string | null {
   return sitePathProblem(rel) === null ? rel : null;
 }
 
-async function serve(c: Context, ctx: HubContext, s: Serving): Promise<Response> {
+function serve(c: Context, ctx: HubContext, s: Serving): Response {
   const server = ctx.server as ServerParts;
   const rel = relativePath(s.rest, s.index.manifest.entry);
-  const file = rel === null ? null : await server.sites.store.file(s.user, s.view, s.name, rel, s.index);
+  const file = rel === null ? null : server.sites.store.file(s.user, s.view, s.name, rel, s.index);
   if (!file) return notFound(c, ctx.config);
   siteHeaders(c, ctx.config, s);
   const tag = `"${file.tag}"`;
@@ -305,7 +306,7 @@ async function serve(c: Context, ctx: HubContext, s: Serving): Promise<Response>
   const wanted = c.req.header('if-none-match');
   if (wanted && wanted.split(',').some((t) => t.trim().replace(/^W\//, '') === tag)) return c.body(null, 304);
   c.header('Content-Type', file.type);
-  return c.body(new Uint8Array(file.bytes), 200);
+  return c.body(null, 200, handed(file.path));
 }
 
 /** The rest of the path after `prefix`, as sent (not decoded). */

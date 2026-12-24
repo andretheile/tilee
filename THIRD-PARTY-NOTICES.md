@@ -83,9 +83,9 @@ These are not part of this repository. Each comes under its own licence:
 - **The JavaScript packages** listed in `pnpm-lock.yaml`. Each one carries its licence in its own
   folder under `node_modules`, and a built image carries them that way too.
 - **The Rust crates** listed in `Cargo.lock`, compiled into the programs and the hub's addon under
-  `crates/`. Each one names its licence in its own `Cargo.toml`: MIT, Apache 2.0, ISC, BSD-3-Clause,
-  Unicode-3.0 or Zlib. `cargo tree --workspace --edges normal --format '{p} {l}'` lists them. One of
-  them carries SQLite, which is in the public domain.
+  `crates/`. Each one names its licence in its own `Cargo.toml`: MIT, Apache 2.0, ISC, BSD-2-Clause,
+  BSD-3-Clause, Unicode-3.0 or Zlib. `cargo tree --workspace --edges normal --format '{p} {l}'` lists
+  them. One of them carries SQLite, which is in the public domain.
 - **The Python packages** of the embedding service (`embed/requirements.txt`).
 - **The embedding model's files**, downloaded while `docker/embed.Dockerfile` is built:
   - Google's EmbeddingGemma 2 (Apache License 2.0)
