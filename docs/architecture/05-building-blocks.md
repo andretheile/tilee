@@ -88,7 +88,7 @@ flowchart TB
 
 | Area | What it is for |
 |---|---|
-| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators; the apps a person let in, and the authorization server for them |
+| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators; the apps a person let in, and the authorization server for them. **There so far:** passkeys |
 | **day** | Today, routines, and the rules of what must fit |
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites |
@@ -96,10 +96,22 @@ flowchart TB
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** messages and routines that wait for their turn |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
-| **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine |
+| **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine. **There so far:** whether one is there, what is asked of its runner and what comes back |
 | **channels** | Telling a person something outside the page. Whoever wants to does not know whether it goes by mail, Telegram or notification, nor of queues and second tries |
 
 Who may see or change a tile is asked of [storage](#storage) and not of another area.
+
+### Workspaces
+
+**Begun.** `crates/workspaces` is the hub's side of the workspaces. A workspace's runner connects to the hub, never the other way round, and the hub asks on that connection.
+
+| Offers | Hides |
+|---|---|
+| `ask`: has a workspace do something, and hears how it went; `ask_for`: a question with an answer of its own form | Which connection it is, that a runner connects anew in the middle of it, how long an answer may take, and what a runner may say |
+| `Trigger`: what is asked, of a kind that the asking area knows | That nothing a trigger carries is kept |
+| `is_there`, `can`, `status` | What is remembered of a workspace, and since when |
+| `Arrived`, `Left`: news that a workspace came or went | That these come in their order, whatever two connections do at the same moment |
+| `Lines`: the same connections for another kind of runner, such as a connector | |
 
 ### Kit
 
@@ -132,13 +144,14 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 
 ### Net
 
-**There**, but for mail, web push and Telegram, which come into the same crate. `crates/net` is the only place that opens a connection to another machine. The tests of all areas reach stand-ins on their own machine instead (`crates/stand-ins`), which no program has.
+**There.** `crates/net` is the only place that opens a connection to another machine. The tests of all areas reach stand-ins on their own machine instead (`crates/stand-ins`), which no program has.
 
 | Offers | Hides |
 |---|---|
 | `ask`: a request to an address that somebody else chose | That the host is looked up once, that all its addresses must be public, and that the connection goes to one of these |
 | `ask_configured`: a request to an address the operator set, wherever it is | One time for the whole request, bytes counted as they arrive, no redirect |
 | `file`: one file of a gallery or a library | |
+| `Relay`: a mail through the operator's relay; `Bot`: the server's Telegram bot; `Pushes`: a notification on a person's device | How each of the three is spoken to, and what their refusals mean |
 
 ### Storage
 
@@ -266,8 +279,10 @@ As of 24 December 2026, on the branch where the server is moved.
 | kit, net, web | **There**, for the areas to come | `hub/src/`, `crates/front` |
 | rules | **Begun** | `rules/`, `hub/src/` |
 | gallery | **Begun** | `hub/src/` |
-| entry, chat | **Begun** | `hub/src/` |
-| day, sharing, tiles, workbench, boards, workspaces, channels | **Not built yet** | `hub/src/` |
+| entry | **Begun** | `hub/src/` |
+| workspaces | **Begun** | `hub/src/` |
+| chat | **Begun** | `hub/src/` |
+| day, sharing, tiles, workbench, boards, channels | **Not built yet** | `hub/src/` |
 | hub, and its trial | **Not built yet** | `hub/src/`, `hub/trial/` |
 | provisioner | **Not built yet** | `provisioner/` |
 | workspace | **Begun** | `runner/exec/` |

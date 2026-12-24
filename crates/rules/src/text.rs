@@ -8,6 +8,8 @@
 //! The page counts and trims text as JavaScript does, so what is said here of white space and of UTF-16
 //! units is JavaScript's: a text that the page takes is taken here too.
 
+use icu_normalizer::ComposingNormalizerBorrowed;
+
 /// A text's length as a person counts it: in code points.
 pub fn code_points(text: &str) -> usize {
     text.chars().count()
@@ -31,6 +33,11 @@ pub fn first_units(text: &str, max: usize) -> &str {
 /// The beginning of a text, at most `max` code points of it.
 pub fn first(text: &str, max: usize) -> &str {
     text.char_indices().nth(max).map_or(text, |(at, _)| &text[..at])
+}
+
+/// Whether each accented letter that there is as one character is written as one (NFC).
+pub fn is_composed(text: &str) -> bool {
+    ComposingNormalizerBorrowed::new_nfc().is_normalized(text)
 }
 
 /// What JavaScript takes for white space, in `trim` and in `\s`: U+FEFF is, and U+0085 is not.
