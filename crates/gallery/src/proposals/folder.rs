@@ -346,11 +346,20 @@ mod tests {
     }
 
     #[test]
-    fn the_text_names_the_project_that_goes_to_everyone() {
-        let ours = ours();
-        assert_eq!(consent(None), CONSENT.1);
-        let named = "With it I give the project sync to everyone under the same licence: its lock, which names the package example-sync at version 1.2.0 and every package from PyPI \
-                     it installs (in all: 1), each with its hashes, the hosts it may reach: api.example.org, and, when its folder goes with the tile, its purpose as I wrote it here.";
-        assert_eq!(consent(Some(&ours.shown())), format!("{} {named}", CONSENT.1));
+    fn the_page_shows_what_a_person_says_yes_to_and_names_the_project_that_goes_to_everyone() {
+        let cases: Value = serde_json::from_str(include_str!("../../../../docs/test-vectors/gallery.json")).unwrap();
+        assert_eq!(cases["proposal"], json!({ "version": CONSENT.0, "text": consent(None) }));
+        let project = &cases["project"]["project"];
+        let text = |name: &str| project[name].as_str().unwrap().to_owned();
+        let ours = ours().shown();
+        let project = ShownProject {
+            name: text("name").as_str().try_into().unwrap(),
+            main: text("package"),
+            version: text("version"),
+            packages: vec![ours.packages[0].clone(); project["packages"].as_array().unwrap().len()],
+            hosts: serde_json::from_value(project["hosts"].clone()).unwrap(),
+            ..ours
+        };
+        assert_eq!(consent(Some(&project)), format!("{} {}", CONSENT.1, cases["project"]["text"].as_str().unwrap()));
     }
 }

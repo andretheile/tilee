@@ -102,13 +102,25 @@ impl Shelf {
 
 #[cfg(test)]
 mod tests {
+    use serde::Deserialize;
+
     use super::*;
+
+    /// The page counts the words alike when it looks through the ideas.
+    #[derive(Deserialize)]
+    struct Cases {
+        filler: HashSet<String>,
+        searches: Vec<(String, Vec<String>)>,
+    }
 
     #[test]
     fn a_request_is_the_words_that_say_something() {
-        assert_eq!(words("Build me a weather tile, please!"), ["weather"]);
+        let Cases { filler, searches } = serde_json::from_str(include_str!("../../../../docs/test-vectors/gallery.json")).unwrap();
+        assert_eq!(filler, FILLERS.iter().map(ToString::to_string).collect());
+        for (request, said) in &searches {
+            assert_eq!(&words(request), said, "{request}");
+        }
         assert_eq!(words("Baue mir bitte eine Übersicht für Bücher und Bücher"), ["übersicht", "bücher"]);
         assert_eq!(words("a b 7 c4"), ["c4"]);
-        assert_eq!(words("widget tile"), Vec::<String>::new());
     }
 }

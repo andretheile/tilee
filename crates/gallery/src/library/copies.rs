@@ -317,3 +317,16 @@ impl Library {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::Value;
+
+    use super::*;
+
+    #[test]
+    fn the_page_shows_what_a_person_says_yes_to() {
+        let cases: Value = serde_json::from_str(include_str!("../../../../docs/test-vectors/gallery.json")).unwrap();
+        assert_eq!(cases["offer"], json!({ "version": CONSENT.0, "text": CONSENT.1 }));
+    }
+}
