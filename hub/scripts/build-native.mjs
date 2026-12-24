@@ -12,7 +12,7 @@ const native = fileURLToPath(new URL('../native', import.meta.url));
 
 const { status, error } = spawnSync('cargo', ['build', '--release', '--locked', '--package', 'tilee-front', '--package', 'tilee-pictures', '--package', 'tilee-node'], { cwd: root, stdio: 'inherit' });
 if (error?.code === 'ENOENT') {
-  console.error('Parts of the hub are written in Rust, and there is no cargo here: install it with rustup (https://rustup.rs), then run this again. docs/rust.md says more.');
+  console.error('Parts of the hub are written in Rust, and there is no cargo here: install it with rustup (https://rustup.rs), then run this again. docs/architecture/08-concepts.md says more.');
   process.exit(1);
 }
 if (error) throw error;

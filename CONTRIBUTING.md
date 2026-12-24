@@ -2,7 +2,7 @@
 
 ## Getting the tree running
 
-You need macOS or Linux, Node.js 22.22 or later (the images use Node 24), [pnpm](https://pnpm.io/) 10, [Rust](https://rustup.rs) and git. Parts of the hub are written in Rust ([`docs/rust.md`](docs/rust.md)); `pnpm dev`, `pnpm build` and `pnpm test` build them, the first time in about a minute. Docker is needed only for the images and for the tests that start containers.
+You need macOS or Linux, Node.js 22.22 or later (the images use Node 24), [pnpm](https://pnpm.io/) 10, [Rust](https://rustup.rs) and git. Parts of the hub are written in Rust ([the rules they follow](docs/architecture/08-concepts.md#rules-for-what-is-written-in-rust)); `pnpm dev`, `pnpm build` and `pnpm test` build them, the first time in about a minute. Docker is needed only for the images and for the tests that start containers.
 
 ```sh
 pnpm install
@@ -23,7 +23,7 @@ In server mode the hub refuses to start while `GITHUB_TOKEN` is in its environme
 
 A board in server mode comes from a workspace's runner, which runs only inside the workspace image, so a real workspace needs Docker: see [`docker/README.md`](docker/README.md). The browser tests use a fake runner (`e2e/support/fake-runner.ts`) instead.
 
-[`docs/architecture.md`](docs/architecture.md) says where each part lives in the tree.
+[`docs/architecture/`](docs/architecture/README.md) says how Tilee is built and why, and [its chapter 5](docs/architecture/05-building-blocks.md) where each part lives in the tree. A change that makes one of its sentences untrue corrects the sentence too.
 
 ## Tests
 
@@ -32,7 +32,7 @@ Run the checks and the suites your change can reach. None of these talks to a re
 | Command | What it tests | Needs |
 |---|---|---|
 | `pnpm typecheck`, `pnpm runner:typecheck` | Types of the hub, the page, the provisioner and the browser tests; the runner | Node |
-| `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked` | The parts written in Rust ([`docs/rust.md`](docs/rust.md)) | Rust, through `rustup` |
+| `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked` | The parts written in Rust ([the rules they follow](docs/architecture/08-concepts.md#rules-for-what-is-written-in-rust)) | Rust, through `rustup` |
 | `pnpm test` | The hub (vitest), in local and in server mode, and its database across starts; every request goes through the web front, as on a server (`hub/test/through-front.ts`) | Node, Rust |
 | `pnpm runner:test` | The runner, with stand-in CLIs | Node, git, Python 3, Rust |
 | `pnpm provisioner:test` | The provisioner | Node, Rust |

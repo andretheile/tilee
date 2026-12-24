@@ -1,0 +1,83 @@
+# 10. Quality
+
+The [five goals](01-introduction-and-goals.md#quality-goals) of chapter 1 as scenarios: what happens, what must then be true, what was measured last, and what checks it.
+
+**About the numbers.** They were measured on the old hub, or on it with its first parts in Rust, with made-up accounts and everything on one computer. They compare only with others from the same computer. The new hub is to be measured the same way before it takes over, and none of them may get worse without a reason that is written down.
+
+## Overview
+
+| Goal | In short | Scenarios |
+|---|---|---|
+| **Safe with strangers' code and words** | Everybody reaches only what they were given, also when they try | S1 to S6 |
+| **Nothing lost, nothing half** | Old or new, never in between | N1 to N5 |
+| **Easy to run small** | One command, little memory, every part can be left out | E1 to E4 |
+| **Room for very many** | It costs what is used, not what there is | M1 to M9 |
+| **Easy to change** | One place for a change, and a machine that says whether it held | C1 to C4 |
+| **Pleasant to use** | Readable for everybody, on every device, in both languages | P1 to P3 |
+
+## Safe with strangers' code and words
+
+| | What happens | What must be true | Checked by |
+|---|---|---|---|
+| S1 | A tile tries to read the page, the session, another tile or the network | It gets nothing. What browsers do not refuse is [written down](11-risks.md#what-a-tile-can-send-out) | Browser tests |
+| S2 | Somebody asks for a tile that is not shared with them | The same answer as for a tile that does not exist | Tests of the hub: the rule against a second one, written separately, for every kind of visitor and 250 random mixes |
+| S3 | An owner stops sharing while somebody's change is on its way | Once "stop" is answered, no change of theirs takes effect | Tests of storage and the hub |
+| S4 | An agent is talked into reading secrets, or into sending out what an assistant sees | A builder's run cannot read other agents' sign-ins, an assistant's commands have no network | Tests of the workspace, some of them in the real container |
+| S5 | Another server lies, repeats a message or says too much | It learns and changes nothing that was not shared with it, and is told to slow down | Tests with servers written from the protocol's page alone |
+| S6 | Somebody guesses passwords from very many addresses | They keep out only new addresses of their own networks, and lock no handle | Tests of the limits |
+
+## Nothing lost, nothing half
+
+| | What happens | What must be true | Measured last | Checked by |
+|---|---|---|---|---|
+| N1 | The hub is killed in the middle of work, three times | Everything that was answered is there, every run ends, everybody comes back by themselves | Down for 0.4 s, everybody back after 2.2 s | `eval/stress.mjs`, `hub-kill` |
+| N2 | An operator updates the hub | The same | Down for 0.8 s at most, everybody back after 2.9 s | `hub-stop` |
+| N3 | The power fails | The server comes up by itself with everything on it | | A journey |
+| N4 | Two people change one tile at once | Both changes are in it, or one of them hears that it changed | | Browser tests |
+| N5 | A workspace loses its connection during a run | The run goes on and its answer arrives, or it ends as failed within five minutes and a bit | 50 of 50 went on, last after 6 s; after a restart 50 of 50 ended, last after 309 s | `runner-loss` |
+
+## Easy to run small
+
+| | What happens | What must be true | Measured last |
+|---|---|---|---|
+| E1 | Somebody with a Linux computer and two host names sets up a server | Three settings in one file, three commands | The journeys set up their servers as the guide says |
+| E2 | A hub has nothing to do | It takes little | About 180 MB of memory; a workspace about 180 MB idle and 660 MB after runs |
+| E3 | An operator wants no mail, no search by meaning, no AI | Every one of them can be left out, and the board works | Browser tests run without them |
+| E4 | A server is lost | A backup of one folder brings everything back but the agents' sign-ins and secrets | A journey loses a server and gets it back |
+
+## Room for very many
+
+| | What happens | What must be true | Measured last |
+|---|---|---|---|
+| M1 | 1,000 or 5,000 accounts, 100 pages and 100 workspaces active at once, more and more requests | The slowest of 100 waits less than 100 ms for the hub's attention, and less than 1 % of requests fail | Held up to about 960 requests a second (13 ms); not at 1,700 |
+| M2 | A server has 5,000 accounts and not 10 | It starts about as fast | 0.41 s and 0.36 s |
+| M3 | 5,000 workspaces sleep | Looking after them takes no time anybody notices | 0.04 s a round, 36 s before it was mended |
+| M4 | A tile shared with everybody changes, and 2,000 people are online | Saving it stays quick | 3.5 ms, 96 ms before |
+| M5 | A change is to be heard by 1,500 open boards | All hear it before a person would notice | 58 ms |
+| M6 | A person opens a board, and 1,000 tiles are shared with everybody | It is quick | 2 ms, 50 ms before |
+| M7 | One account or one workspace floods the hub | The others notice nothing | The slowest of 100 waited 1.6 ms instead of 1.4 |
+| M8 | 100 connections stop reading | They are cut, and memory stays | 100 of 100 cut, 25 MB more at most |
+| M9 | 1,000 people sign in at the same moment | All are in within three minutes | **Not held:** 273 got in, and 727 were told after half a minute that they had tried too often. [A debt](11-risks.md#debts) |
+
+M1, M2 and M7 to M9: 19 December 2026, [load](../../eval/LOAD.md) and [stress](../../eval/STRESS.md). M3, M4 and M6: [pull request 119](https://github.com/andretheile/tilee/pull/119). M5: [pull request 124](https://github.com/andretheile/tilee/pull/124).
+
+## Easy to change
+
+| | What happens | What must be true |
+|---|---|---|
+| C1 | A new kind of small thing is kept for each account | No change to the form of any file, and none outside its area |
+| C2 | A new agent comes, or one changes its output | One adapter changes |
+| C3 | The inside of a crate is written anew | No test from outside changes |
+| C4 | Somebody proposes a change | GitHub says within the hour whether the behaviour held, without a secret and without a person |
+
+What the move to Rust should bring down is counted before and after. The old hub in `dev` on 24 December 2026, counted roughly: 236 files, 2,245 things they offer each other, 1,641 imports of one another, 874 calls to the database, 16 files of more than 1,000 lines.
+
+## Pleasant to use
+
+Not among the five that shape the architecture, but held by tests.
+
+| | What must be true | Checked by |
+|---|---|---|
+| P1 | Text has a contrast of at least 7:1 in every new look, and everything to press is large enough for a finger | `pnpm looks` |
+| P2 | Everything on the page works by keyboard and on a phone, in English and German | Browser tests |
+| P3 | A visitor on a slow connection sees a public tile soon | 1.4 s at 1.6 Mbit/s, 2.8 s before ([pull request 119](https://github.com/andretheile/tilee/pull/119)) |

@@ -56,8 +56,8 @@ jobs:
       # The benchmark's own tests: its checks and its table, without a hub (eval/README.md).
       - run: pnpm eval:test
 
-  # The parts written in Rust (docs/rust.md). The runner image has rustup, which installs the version
-  # that rust-toolchain.toml names.
+  # The parts written in Rust (docs/architecture/08-concepts.md). The runner image has rustup, which
+  # installs the version that rust-toolchain.toml names.
   rust:
     name: Rust
     runs-on: ubuntu-24.04
