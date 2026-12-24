@@ -212,6 +212,11 @@ impl Store {
         Pending::of(|done| self.due(R::KIND.to_owned(), until, self.clock.now(), done))
     }
 
+    /// The runs that wait or go now, of every account that has any.
+    pub fn underway_now(&self) -> Pending<Vec<AccountRuns>> {
+        Pending::of(|done| self.underway(self.clock.now(), done))
+    }
+
     /// Asks one account; `done` gets the answer, on a thread of the store.
     pub fn ask(&self, asked: Asked, done: impl FnOnce(Result<Answer>) + Send + 'static) {
         let reply = Reply::new(done);

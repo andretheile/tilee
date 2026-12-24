@@ -68,7 +68,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 use tilee_events::Events;
-use tilee_storage::{Directory, Options, Pending, RetiredKey, Store};
+use tilee_storage::{AccountRuns, Directory, Options, Pending, RetiredKey, Store};
 
 use clients::Client;
 use confirm::Confirming;
@@ -247,6 +247,11 @@ impl Kit {
     /// The records of this kind that are due by then, of every account.
     pub fn due_by<R: Record>(&self, until: Time) -> Pending<Vec<DueRecord>> {
         self.store.due_by::<R>(until)
+    }
+
+    /// The runs of agents that wait or go now, of every account that has any.
+    pub fn runs_underway(&self) -> Pending<Vec<AccountRuns>> {
+        self.store.underway_now()
     }
 
     /// Ends the live connections whose session or token holds no longer: of this account or person, or all.

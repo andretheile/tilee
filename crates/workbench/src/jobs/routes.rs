@@ -218,7 +218,7 @@ impl Jobs {
                 trigger = trigger.with("input", input);
             }
             // The last thing that can refuse it: nothing is kept of a job of which no runner was told.
-            if !this.workspaces.tell(own.id(), &trigger) {
+            if !this.workspaces.tell(own.id(), trigger) {
                 return Err(Refusal::workspace_offline());
             }
             this.changes(own);
@@ -243,7 +243,7 @@ async fn stop(State(this): This, caller: Caller, Path(id): Path<String>) -> Answ
         if !kept.run.is_going() {
             return Err(Refusal::conflict("not_running", "this job is not running"));
         }
-        if this.workspaces.tell(own.id(), &Trigger::new("job-stop").with("id", &kept.run.id)) {
+        if this.workspaces.tell(own.id(), Trigger::new("job-stop").with("id", &kept.run.id)) {
             kept.stops();
             own.put(&kept)?;
         } else {
