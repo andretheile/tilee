@@ -99,7 +99,7 @@ flowchart TB
 | **day** | Today, routines, and the rules of what must fit. **There so far:** Today with its entries, the assistant's note and the lines that tiles say, which a person finishes or puts off there or has on their phone, and the rules of what must fit |
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, tiles that know their people, questions, what others share with somebody, and what they changed since somebody looked |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites. **There so far:** the documents of tiles, the scripts they load, and the picture behind a board |
-| **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the library with its starters, its ideas and what people offer, what the galleries elsewhere have, what administrators took down, and the program that checks a gallery's folder (`pnpm gallery:check`) |
+| **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the library with its starters, its ideas and what people offer, what the galleries elsewhere have, proposals to the product's gallery, what administrators took down, and the program that checks a gallery's folder (`pnpm gallery:check`) |
 | **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, chats about a tile, what a run is told, which agent answers and for how long it may, signing in to one, whether it is kept from its own login, models and internet, files, playbooks, and the hub's own commands in the chat |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** refreshing tiles, secrets and connectors, the queries of tiles, and jobs |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
@@ -133,6 +133,7 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 | Nothing for the chat: the gallery fills in what that asks of it | Which ideas are gone, so that no assistant follows their instructions any more, and which tiles others get too |
 | `previewed`: the page at the address of a preview | For whom the address was made, and that it shows nothing once they signed out or there is another version |
 | Nothing for the galleries that the hub follows: they are there once a `Gallery` is made | When each is asked and for what, that a stranger's files are judged before anything of them is kept, and that an idea stays when its newer version is not taken |
+| `takes_proposals`: whether a tile can be proposed to the product's gallery, which it can on a server with the gallery's app at GitHub. People do that and administrators send it through the routes | That its person says yes to a folder with nothing in it but what they saw, by its hash, and that it leaves the server only when an administrator sends it. How a send that broke off is gone on with, what is asked at GitHub and when, and that no key and no token is ever told |
 | `take_down`, `lift`: an administrator takes something from everybody, or gives it back. A `Subject` is an account, a script, a gallery or anything the library shows | In which table that stands. That it is noted beside the database too, and is taken down again when the database comes back from a backup that does not know of it |
 | `forget`: an account is deleted, in the change that deletes it | What still named it |
 | `commands`: `library`, `mirror` and `galleries` for an operator | That what strangers wrote does nothing to a terminal |
@@ -287,6 +288,7 @@ What happens to a person's workspace, their connectors and their board stands in
 | `ask`: a request to an address that somebody else chose | That the host is looked up once, that all its addresses must be public, and that the connection goes to one of these |
 | `ask_configured`: a request to an address the operator set, wherever it is | One time for the whole request, bytes counted as they arrive, no redirect |
 | `file`: one file of a gallery or a library | |
+| `Repository`: one at GitHub on which an app of the operator is installed: what is on its main branch, one pull request with whole folders, and how that stands | The app's key and its tokens, and that a change that broke off is gone on with and is never made twice |
 | `Relay`: a mail through the operator's relay; `Bot`: the server's Telegram bot; `Pushes`: a notification on a person's device | How each of the three is spoken to, and what their refusals mean |
 
 ### Mail

@@ -41,15 +41,17 @@ use tokio::time::Instant;
 use crate::On;
 use crate::followed::{self, IdeasChanged, Kept, Kind, Stands};
 use crate::ids::Id;
-use entry::{Entry, Facts, Of, Reader, Shown, project_for_tile, shown_project};
+use crate::proposals::{Proposals, Proposed};
+use entry::{Entry, Facts, Of, Shown, project_for_tile, shown_project};
 use judge::Judge;
 use on_board::{OnBoard, SaysNewer};
 use shelf::Shelf;
 use takes::Takes;
 
-pub use offers::Offers;
-pub use previews::{NotShown, Previewed};
-pub use routes::routes;
+pub use entry::Reader;
+pub use offers::{Offer, Offers};
+pub use previews::{NotShown, Previewed, What, address};
+pub use routes::{only_a_person, routes};
 pub use shelf::Sources;
 
 /// The event that says that an account's list of notices may be another one.
@@ -68,6 +70,8 @@ pub struct Library {
     chat: Chat,
     projects: Arc<dyn Projects>,
     sources: Sources,
+    /// None where nothing can be proposed to the product's gallery.
+    pub proposals: Option<Arc<Proposals>>,
     /// The list that was made last.
     latest: Mutex<Latest>,
     /// How often something changed.
@@ -145,10 +149,13 @@ struct Instructions<'a> {
     sha256: String,
 }
 
-/// The tiles of whoever reads the library, by the entries that they are from.
-struct OwnTiles {
-    from: HashMap<Id, Vec<OnBoard>>,
+/// What whoever reads the library has to do with it.
+struct Theirs {
+    /// Their tiles by the entries that they are from.
+    tiles: HashMap<Id, Vec<OnBoard>>,
     is_on_hub: bool,
+    /// What became of proposing what they offer, by its id. None where nothing can be proposed.
+    proposed: Option<HashMap<String, Proposed>>,
 }
 
 impl Whole {
@@ -170,7 +177,7 @@ impl Whole {
 }
 
 impl Library {
-    pub fn new(On { kit, channels, workspaces, boards, chat, .. }: &On<'_>, projects: Arc<dyn Projects>, sources: Sources) -> Arc<Self> {
+    pub fn new(On { kit, channels, workspaces, boards, chat, .. }: &On<'_>, projects: Arc<dyn Projects>, sources: Sources, proposals: Option<Arc<Proposals>>) -> Arc<Self> {
         let library = Arc::new(Self {
             kit: Arc::clone(kit),
             workspaces: Workspaces::clone(workspaces),
@@ -178,6 +185,7 @@ impl Library {
             chat: Chat::clone(chat),
             projects,
             sources,
+            proposals,
             latest: Mutex::default(),
             changes: AtomicU64::default(),
             judge: Judge::new(),
@@ -245,22 +253,26 @@ impl Library {
         self.kit.look_at_all(move |everyone| Whole::of(everyone, &sources, &id)).await
     }
 
-    /// An entry as a reader is shown it, with their `own` tiles that are from it.
-    fn show<'a>(&self, entry: &'a Entry, reader: &Reader, own: &mut OwnTiles) -> Shown<'a> {
-        entry.shown(reader, self.preview(reader, entry), own.from.remove(&entry.id).unwrap_or_default())
+    /// An entry as a reader is shown it, with what of `theirs` belongs to it.
+    fn show<'a>(&self, entry: &'a Entry, reader: &Reader, theirs: &mut Theirs) -> Shown<'a> {
+        let proposed = match (&mut theirs.proposed, &entry.id) {
+            (Some(all), Id::Offer(id)) if entry.is_from(&reader.account) => Some(all.remove(id).unwrap_or_default()),
+            _ => None,
+        };
+        entry.shown(reader, self.preview(reader, entry), theirs.tiles.remove(&entry.id).unwrap_or_default(), proposed)
     }
 
     /// The same with its files.
     pub async fn show_whole<'a>(&self, whole: &'a Whole, reader: &Reader) -> Answer<ShownWhole<'a>> {
-        let mut own = self.own_tiles(&reader.account, &*self.shelf().await?).await?;
+        let mut theirs = self.theirs(&reader.account, &*self.shelf().await?).await?;
         let Whole { entry, files, .. } = whole;
         let example = match &entry.id {
             Id::Starter(name) => self.sources.starters.get(name).map(|starter| starter.example(reader.language, self.kit.clock.now().0, &reader.zone)),
             _ => whole.file(EXAMPLE).and_then(|text| tilee_rules::json::parse(text).ok()),
         };
-        let is_read = reader.session.is_some() && !own.is_on_hub;
+        let is_read = reader.session.is_some() && !theirs.is_on_hub;
         Ok(ShownWhole {
-            entry: self.show(entry, reader, &mut own),
+            entry: self.show(entry, reader, &mut theirs),
             files: whole.taken(),
             example: example.unwrap_or_default(),
             hash: Tile::of_folder(files.iter().cloned()).hash(),
@@ -268,13 +280,17 @@ impl Library {
         })
     }
 
-    /// The tiles of an account that were taken from the library.
-    async fn own_tiles(&self, account: &Arc<str>, shelf: &Shelf) -> Answer<OwnTiles> {
+    /// What an account has to do with the entries.
+    async fn theirs(&self, account: &Arc<str>, shelf: &Shelf) -> Answer<Theirs> {
         let board = self.boards.board(account, View::Draft).await?;
-        let (boards, account) = (self.boards.clone(), Arc::clone(account));
-        let about = self.kit.look_at_all(move |everyone| Ok((boards.is_on_hub(everyone, &account)?, everyone.language(&account)?)));
+        let (boards, of) = (self.boards.clone(), Arc::clone(account));
+        let about = self.kit.look_at_all(move |everyone| Ok((boards.is_on_hub(everyone, &of)?, everyone.language(&of)?)));
         let (is_on_hub, language) = about.await?;
-        Ok(OwnTiles { from: shelf.on_board(&board, is_on_hub, language), is_on_hub })
+        let proposed = match &self.proposals {
+            Some(proposals) => Some(proposals.of_account(account).await?),
+            None => None,
+        };
+        Ok(Theirs { tiles: shelf.on_board(&board, is_on_hub, language), is_on_hub, proposed })
     }
 
     /// Counts a search of an account.
@@ -324,7 +340,7 @@ impl Library {
     }
 }
 
-fn too_often(wait: Wait, why: String) -> Refusal {
+pub fn too_often(wait: Wait, why: String) -> Refusal {
     Refusal::new(StatusCode::TOO_MANY_REQUESTS, "rate_limited", why).retry_after(wait)
 }
 

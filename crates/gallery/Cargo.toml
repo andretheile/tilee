@@ -25,6 +25,7 @@ tilee-kit.workspace = true
 tilee-net.workspace = true
 tilee-rules.workspace = true
 tilee-scripts.workspace = true
+tilee-storage.workspace = true
 tilee-workspaces.workspace = true
 tokio = { workspace = true, features = ["rt", "time"] }
 

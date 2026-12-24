@@ -494,13 +494,13 @@ impl<'a> Kept<'a> {
 
     /// None when it is another one meanwhile.
     pub fn project(&self, shown: &Shown) -> Result<Option<Project>> {
-        let sql = "SELECT card, project_json, lock FROM gallery_projects WHERE gallery = ? AND name = ? AND source = ? AND digest = ?";
-        self.one(sql, shown, |row| {
-            let about: About = json(row, 0)?;
-            let lock = Lock::try_from(row.get::<_, String>(2)?).map_err(|error| unreadable(2, error))?;
-            let packages = Packages::new(about.package.clone(), lock).map_err(|error| unreadable(2, error))?;
-            Ok(Project { about, about_text: row.get(1)?, packages })
-        })
+        self.one("SELECT card, project_json, lock FROM gallery_projects WHERE gallery = ? AND name = ? AND source = ? AND digest = ?", shown, project)
+    }
+
+    /// The project of this name that the product's own gallery has, also when nobody is shown it.
+    pub fn project_of_product(&self, name: &str) -> Result<Option<Project>> {
+        let sql = "SELECT card, project_json, lock FROM gallery_projects WHERE gallery = ? AND name = ? ORDER BY version DESC, source LIMIT 1";
+        self.db.prepare_cached(sql)?.query_row([GalleryId::PRODUCT, name], project).optional()
     }
 
     /// What it was judged by: how the index describes it, and its files. None when it is another one meanwhile.
@@ -702,6 +702,13 @@ impl<'a> Kept<'a> {
 /// Their ids, in their order.
 fn ids(followed: &[Followed]) -> serde_json::Result<String> {
     to_string(&followed.iter().map(|one| one.id.as_str()).collect::<Vec<_>>())
+}
+
+fn project(row: &Row<'_>) -> Result<Project> {
+    let about: About = json(row, 0)?;
+    let lock = Lock::try_from(row.get::<_, String>(2)?).map_err(|error| unreadable(2, error))?;
+    let packages = Packages::new(about.package.clone(), lock).map_err(|error| unreadable(2, error))?;
+    Ok(Project { about, about_text: row.get(1)?, packages })
 }
 
 impl FromSql for Source {

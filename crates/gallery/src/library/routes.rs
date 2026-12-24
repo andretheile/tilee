@@ -28,6 +28,7 @@ use super::entry::{Reader, Shown};
 use super::offers::Prepared;
 use super::takes::{Agreed, unknown_entry};
 use super::updates::Update;
+use crate::proposals;
 use crate::starters::IdeaWords;
 
 /// How long a request may be, in UTF-16 units.
@@ -60,6 +61,7 @@ pub fn routes(library: &Arc<Library>) -> Routes {
         .at("/api/workspace/runs/{run}/offers", Who::PERSON, post(offer_cards).with_state(on()))
         .at("/api/workspace/offers", Who::WORKSPACE, get(copies).with_state(on()))
         .at("/api/workspace/offers/{tile}", Who::WORKSPACE, put(keep).delete(drop_copy).with_state(on()))
+        .and(library.proposals.as_ref().map(proposals::routes).unwrap_or_default())
 }
 
 /// What stands behind the `?` of a request.
@@ -79,7 +81,7 @@ impl Asked {
 }
 
 /// Refuses whoever is not a person at the page.
-fn only_a_person(caller: &Caller, why: &'static str) -> Answer<()> {
+pub fn only_a_person(caller: &Caller, why: &'static str) -> Answer<()> {
     if caller.person().is_some() { Ok(()) } else { Err(Refusal::forbidden("token_not_allowed", why)) }
 }
 
@@ -113,10 +115,10 @@ async fn list(State(library): On, caller: Caller, Query(asked): Query<Asked>) ->
     }
     let reader = asked.reader(&library, &caller).await?;
     let shelf = library.shelf().await?;
-    let mut own = library.own_tiles(&caller.account, &shelf).await?;
+    let mut theirs = library.theirs(&caller.account, &shelf).await?;
     // Of a long list each entry gets an address for its preview, which takes a while.
     let answer = spawn_blocking(move || {
-        let mut found = |entry, score| Found { entry: library.show(entry, &reader, &mut own), score };
+        let mut found = |entry, score| Found { entry: library.show(entry, &reader, &mut theirs), score };
         let listed = match &asked.q {
             None => Listed { by: None, entries: shelf.entries().iter().map(|entry| found(entry, None)).collect() },
             Some(request) => Listed { by: Some("words"), entries: shelf.by_words(request).into_iter().map(|entry| found(entry, Some(None))).collect() },

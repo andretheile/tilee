@@ -24,6 +24,7 @@ use tilee_kit::settings::Env;
 use tilee_kit::{By, Caller, Clock, Kit, Log, Refusal, Routes, Run, RunKind, Token, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
+use tilee_stand_ins::{APP, GitHubStandIn};
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 use tokio::time::timeout;
@@ -44,6 +45,8 @@ pub struct Hub {
     log: Arc<Mutex<Vec<String>>>,
     router: Router,
     data: Arc<TempDir>,
+    /// Where the key of the gallery's app is.
+    key: Option<TempDir>,
 }
 
 impl Hub {
@@ -54,7 +57,34 @@ impl Hub {
 
     /// The same with another gallery of the product.
     pub async fn with(gallery: &Path) -> Self {
-        let hub = Self::on(Arc::new(TempDir::new().unwrap()), gallery);
+        Self::first(gallery, &[], HashMap::new()).await
+    }
+
+    /// The same with the gallery's app at GitHub, and with Ruth, who runs the server.
+    pub async fn proposing(github: &GitHubStandIn) -> Self {
+        Self::proposing_within(github, Duration::from_mins(3)).await
+    }
+
+    /// The same, where a send may take only so long.
+    pub async fn proposing_within(github: &GitHubStandIn, send: Duration) -> Self {
+        let folder = TempDir::new().unwrap();
+        let key = folder.path().join("key.pem");
+        fs::write(&key, github.key()).unwrap();
+        let (key, url) = (key.to_str().unwrap(), github.url());
+        let settings = [("GALLERY_APP_ID", APP), ("GALLERY_APP_KEY_FILE", key), ("GALLERY_PROPOSE_REPOSITORY", "owner/ideas"), ("GALLERY_API_URL", &url), ("ADMINS", "ruth")];
+        let mut hub = Self::first(&product(), &settings, HashMap::from([("gallery-send".into(), send)])).await;
+        hub.key = Some(folder);
+        hub.sql(&format!(
+            "INSERT INTO users (id, handle, name, password, created_at) VALUES ('ruth', 'ruth', 'Ruth', '', '2026-01-01T00:00:00.000Z');
+             INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES ('{}', 'ruth', '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z');",
+            secrets::hash("ruth")
+        ))
+        .await;
+        hub
+    }
+
+    async fn first(gallery: &Path, more: &[(&str, &str)], waits: HashMap<String, Duration>) -> Self {
+        let hub = Self::on(Arc::new(TempDir::new().unwrap()), gallery, more, waits);
         let each = |of: fn(&str) -> String| ["anna", "ben"].map(of).join(",");
         let sessions = each(|who| format!("('{}', '{who}', '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z')", secrets::hash(who)));
         let workspaces = each(|who| format!("('{who}', '{}', '2026-01-01T00:00:00.000Z', 0)", secrets::hash(&format!("bw_{who}"))));
@@ -73,14 +103,14 @@ impl Hub {
     pub async fn again(self, gallery: &Path) -> Self {
         self.kit.work.settled().await;
         self.kit.close().await;
-        let hub = Self::on(Arc::clone(&self.data), gallery);
+        let hub = Self::on(Arc::clone(&self.data), gallery, &[], HashMap::new());
         hub.kit.work.settled().await;
         hub
     }
 
-    fn on(data: Arc<TempDir>, gallery: &Path) -> Self {
+    fn on(data: Arc<TempDir>, gallery: &Path, more: &[(&str, &str)], waits: HashMap<String, Duration>) -> Self {
         let env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("WIDGET_ORIGIN", TILES), ("GALLERY_DIR", gallery.to_str().unwrap())];
-        let env: Env = env.into_iter().collect();
+        let env: Env = env.iter().chain(more).copied().collect();
         let clock = Clock::new();
         clock.set(Some(NOON.parse().unwrap()));
         let log = Arc::new(Mutex::new(Vec::new()));
@@ -92,8 +122,9 @@ impl Hub {
                 }
             }))
         };
-        let kit = Kit::open(&env, Tuning::trial(HashMap::new(), HashMap::new(), HashMap::new()), clock.clone(), writes).unwrap();
-        let net = Net::new(Parts::default()).unwrap();
+        let kit = Kit::open(&env, Tuning::trial(HashMap::new(), waits, HashMap::new()), clock.clone(), writes).unwrap();
+        // So that 15 seconds of the server are a quarter of one here.
+        let net = Net::new(Parts { patience: Duration::from_millis(333), ..Parts::default() }).unwrap();
         let post = Post::open(&kit, &env, &net).unwrap();
         let (channels, workspaces) = (Channels::open(&kit, &env, &net, &post).unwrap(), Workspaces::new(&kit, &env, &post).unwrap());
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
@@ -101,7 +132,7 @@ impl Hub {
         let chat = Chat::new(&kit, &workspaces, &boards, &channels, &workbench);
         let gallery = Gallery::new(&env, &On { kit: &kit, net: &net, channels: &channels, workspaces: &workspaces, boards: &boards, chat: &chat }).unwrap();
         let areas = channels.routes().and(workspaces.routes()).and(boards.routes()).and(workbench.routes()).and(chat.routes()).and(gallery.routes());
-        Self { router: areas.and(runs()).serve(&kit), kit, clock, gallery, boards, chat, log, data }
+        Self { router: areas.and(runs()).serve(&kit), kit, clock, gallery, boards, chat, log, data, key: None }
     }
 
     /// Somebody has no workspace any more, so that the hub keeps their board.
@@ -221,6 +252,11 @@ impl Hub {
             session => request.header(header::ORIGIN, HeaderValue::from_static(PAGE)).header(header::COOKIE, format!("__Host-board_session={session}")),
         };
         self.router.clone().call(request.body(body).unwrap()).await.unwrap()
+    }
+
+    /// The warnings of the log since it was asked last.
+    pub fn warned(&self) -> Vec<String> {
+        std::mem::take(&mut *self.log.lock().unwrap())
     }
 
     /// The entries that somebody is shown, without the starters and the ideas.
@@ -356,8 +392,11 @@ impl Copy {
 /// Nothing breaks without a test knowing it.
 impl Drop for Hub {
     fn drop(&mut self) {
-        if !std::thread::panicking() {
-            assert_eq!(*self.log.lock().unwrap(), Vec::<String>::new());
+        let warned = self.warned();
+        if std::thread::panicking() {
+            eprintln!("The log: {warned:#?}");
+        } else {
+            assert_eq!(warned, Vec::<String>::new());
         }
     }
 }

@@ -182,7 +182,9 @@ async fn an_operator_sees_how_it_goes_with_the_galleries() {
 1 idea is left out for their project:
   gi_g494e1cf282_sleep (fetch, v3): its project sync failed its check"#;
     assert_eq!(other, expected);
-    assert!(list.starts_with("product  the product's own gallery, from the build only (PRODUCT_GALLERY_URL is not set)\n  ideas: "), "{list}");
+    let first = "No App at the gallery's host (compose.gallery.yaml): people share a tile with everyone by a download.
+product  the product's own gallery, from the build only (PRODUCT_GALLERY_URL is not set)\n  ideas: ";
+    assert!(list.starts_with(first), "{list}");
 
     assert_eq!(hub.says("galleries fetch").await, "Asked for a round of 1 gallery: the hub fetches within 30 seconds; `galleries` shows how it went.");
     assert!(hub.says("galleries").await.contains("last answered never, a round asked for 20"));
@@ -194,7 +196,27 @@ async fn an_operator_sees_how_it_goes_with_the_galleries() {
     assert_eq!(hub.does("galleries hide ideas").await.0, 2);
 
     let none = Hub { env: [("MODE", "server"), ("DATA_DIR", hub.data.path().to_str().unwrap()), ("GALLERIES", "none")].into_iter().collect(), data: hub.data };
-    assert_eq!(none.says("galleries").await, "This hub follows no gallery (GALLERIES=none): no idea of any gallery is shown, the build's included.");
+    let follows_none = "This hub follows no gallery (GALLERIES=none): no idea of any gallery is shown, the build's included.";
+    assert!(none.says("galleries").await.ends_with(&format!("\n{follows_none}")));
+}
+
+#[tokio::test]
+async fn an_operator_sees_how_the_app_stands_that_proposes_tiles() {
+    let Hub { data, .. } = Hub::new().await;
+    let env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("GALLERIES", "none"), ("GALLERY_APP_ID", "4242"), ("GALLERY_APP_KEY_FILE", "/nowhere/key.pem")];
+    let hub = Hub { env: env.into_iter().collect(), data };
+    let says = async || hub.says("galleries").await.rsplit_once('\n').unwrap().0.to_owned();
+    let to = "Proposing tiles to andretheile/tilee-gallery through the gallery's GitHub App 4242 (GALLERY_APP_ID)";
+    assert_eq!(says().await, format!("{to}: the name it acts under is not known yet.\n  proposals: none"));
+    let kit = open(&hub.env);
+    let stands = r#"
+        INSERT INTO gallery_account VALUES (1, 'tilee-gallery[bot]', NULL, '2026-01-05T08:00:00.000Z', '{"code":"token","status":403,"detail":"no \u001b[31mright","at":"2026-01-05T08:00:00.000Z"}');
+        INSERT INTO gallery_proposals (id, handle, entry_version, name, idea_version, title, files, hash, consent, made_by, made_at, state)
+          SELECT 'gp_' || value, 'x', 1, 'x', 1, 'x', '[]', 'x', '6', 'x', '2026-01-05T08:00:00.000Z', value FROM json_each('["waiting","sent"]');"#;
+    kit.change_all(|all| Ok(all.db().execute_batch(stands)?)).await.unwrap();
+    kit.close().await;
+    let stands = "  It does not work now: token 403, no \\u001b[31mright.\n  proposals: 1 sent, 1 waiting";
+    assert_eq!(says().await, format!("{to}: it acts as tilee-gallery[bot], as the host said 2026-01-05 08:00:00Z.\n{stands}"));
 }
 
 #[tokio::test]

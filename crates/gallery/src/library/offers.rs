@@ -19,7 +19,7 @@ use tilee_rules::taken::{EXAMPLE, File, PLAYBOOK};
 
 use super::entry::{Facts, Words};
 use crate::ids::Id;
-use crate::{json, unreadable};
+use crate::{json, tile};
 
 type Result<T> = rusqlite::Result<T>;
 
@@ -380,8 +380,4 @@ fn facts(row: &Row<'_>, has_playbook: bool) -> Result<(Facts, Option<Project>)> 
     };
     let project = row.get::<_, Option<String>>(8)?.map(|_| json(row, 8)).transpose()?;
     Ok((facts, project))
-}
-
-fn tile(row: &Row<'_>, column: usize) -> Result<TileName> {
-    TileName::try_from(row.get::<_, String>(column)?).map_err(|error| unreadable(column, error))
 }

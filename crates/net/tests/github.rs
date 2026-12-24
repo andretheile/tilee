@@ -185,3 +185,12 @@ async fn only_an_rsa_key_is_a_key() {
         assert_eq!(opens(), Err("not a key".into()));
     }
 }
+
+#[tokio::test]
+async fn an_app_whose_rights_were_taken_is_known_to_have_none() {
+    let world = World::new().await;
+    assert_eq!(world.repository.standing().await.map(|standing| standing.can_write), Ok(true));
+    world.github.may_write(false);
+    world.github.end_tokens();
+    assert_eq!(world.repository.standing().await.map(|standing| standing.can_write), Ok(false));
+}

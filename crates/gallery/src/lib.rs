@@ -6,6 +6,7 @@ mod followed;
 mod forget;
 mod ids;
 mod library;
+mod proposals;
 mod starters;
 mod takedowns;
 
@@ -21,6 +22,7 @@ use tilee_chat::Chat;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Account, Answer, Kit, Routes};
 use tilee_net::Net;
+use tilee_rules::names::TileName;
 use tilee_rules::projects;
 use tilee_workspaces::Workspaces;
 
@@ -33,6 +35,7 @@ pub use takedowns::{Down, Subject, Was, lift, take_down};
 
 use followed::Followed;
 use library::{Library, Projects, Sources, Standing};
+use proposals::Proposals;
 
 /// The gallery of one hub. A copy of it is the same one.
 #[derive(Clone)]
@@ -78,7 +81,9 @@ impl Gallery {
             return Ok(Self { library: None });
         }
         let sources = Sources { starters: Arc::new(starters), followed: followed.into(), product: kit.settings.name.as_str().into() };
-        let library = Library::new(on, Arc::new(NoProjects), sources.clone());
+        let projects = Arc::new(NoProjects);
+        let proposals = Proposals::new(env, on, Arc::clone(&projects) as _)?;
+        let library = Library::new(on, projects, sources.clone(), proposals);
         takedowns::begin(kit);
         followed::begin(kit, Net::clone(net), &sources.followed, folder.join("shared"));
         Ok(Self { library: Some(library) })
@@ -86,6 +91,12 @@ impl Gallery {
 
     pub fn routes(&self) -> Routes {
         self.library.as_ref().map(library::routes).unwrap_or_default()
+    }
+
+    /// Whether people here can propose a tile to the product's gallery, for everyone.
+    #[must_use]
+    pub fn takes_proposals(&self) -> bool {
+        self.library.as_ref().is_some_and(|library| library.proposals.is_some())
     }
 
     /// The page that is shown at the address of a preview, `/l/<sealed>/`, to whoever it was made for. It is judged anew
@@ -107,6 +118,11 @@ fn folder(env: &Env) -> Result<PathBuf, Wrong> {
 fn json<T: DeserializeOwned>(row: &Row<'_>, column: usize) -> rusqlite::Result<T> {
     let text = row.get_ref(column)?.as_str()?;
     serde_json::from_str(text).map_err(|error| unreadable(column, error))
+}
+
+/// The name of a tile that is in a column.
+fn tile(row: &Row<'_>, column: usize) -> rusqlite::Result<TileName> {
+    TileName::try_from(row.get::<_, String>(column)?).map_err(|error| unreadable(column, error))
 }
 
 /// What is in a column is not what the hub writes there.

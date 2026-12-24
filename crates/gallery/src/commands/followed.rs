@@ -6,6 +6,7 @@ use tilee_rules::text::visible;
 use super::{count, left_out, lifts, mark, marks, takes_down, wrong};
 use crate::followed::{Followed, Kept, Kind, NotTaken};
 use crate::ids::GalleryId;
+use crate::proposals::{self, App, Failure};
 use crate::takedowns::Subject;
 
 /// How many faults of one idea are listed.
@@ -26,6 +27,7 @@ pub fn commands() -> Commands {
 
 async fn list(order: Order) -> Result<(), Failed> {
     let [] = order.words()?;
+    say_of_app(&order).await?;
     let all = followed(&order)?;
     if all.is_empty() {
         order.out("This hub follows no gallery (GALLERIES=none): no idea of any gallery is shown, the build's included.");
@@ -63,6 +65,25 @@ async fn list(order: Order) -> Result<(), Failed> {
     for (idea, why) in left {
         order.out(format!("  {} ({}, v{}): {why}", Kind::Idea.id(&idea.gallery, &idea.name), idea.source, idea.version));
     }
+    Ok(())
+}
+
+/// Says whether tiles can be proposed to the product's gallery, and how that goes.
+async fn say_of_app(order: &Order) -> Result<(), Failed> {
+    let Some(settings) = proposals::settings(&order.env).map_err(wrong)? else {
+        order.out("No App at the gallery's host (compose.gallery.yaml): people share a tile with everyone by a download.");
+        return Ok(());
+    };
+    let (App { login, checked_at, failure }, counted) = order.kit.look_at_all(|everyone| Ok((App::of(everyone)?, proposals::counted(everyone)?))).await?;
+    let acts = login.map_or_else(|| "the name it acts under is not known yet".to_owned(), |login| format!("it acts as {login}"));
+    let said = checked_at.map(|at| format!(", as the host said {}", moment(Some(&at.to_string())))).unwrap_or_default();
+    order.out(visible(&format!("Proposing tiles to {}/{} through the gallery's GitHub App {} (GALLERY_APP_ID): {acts}{said}.", settings.owner, settings.name, settings.app)));
+    if let Some(Failure { code, status, detail, .. }) = failure {
+        let status = status.map(|status| format!(" {status}")).unwrap_or_default();
+        let detail = if detail.is_empty() { detail } else { format!(", {detail}") };
+        order.out(visible(&format!("  It does not work now: {code}{status}{detail}.")));
+    }
+    order.out(format!("  proposals: {counted}"));
     Ok(())
 }
 

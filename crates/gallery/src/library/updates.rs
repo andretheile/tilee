@@ -130,7 +130,7 @@ impl Library {
             Id::Offer(_) => ("entry", false),
             Id::Idea(..) | Id::Project(..) => ("idea", false),
         };
-        let source: Shown<'_> = whole.entry.shown(reader, None, Vec::new());
+        let source: Shown<'_> = whole.entry.shown(reader, None, Vec::new(), None);
         Ok(Update {
             widget: tile.clone(),
             title,

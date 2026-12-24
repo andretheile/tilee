@@ -16,6 +16,7 @@ use tilee_rules::taken::{PLAYBOOK, Script, hosts};
 use super::on_board::OnBoard;
 use crate::followed::StoredIdea;
 use crate::ids::{GalleryId, Id};
+use crate::proposals::Proposed;
 use crate::starters::Starter;
 
 pub struct Entry {
@@ -114,8 +115,9 @@ impl Entry {
         matches!(&self.of, Of::Account(owner) if **owner == *account)
     }
 
-    /// As this reader is shown it, with where its preview is and with their own tiles that were taken from it.
-    pub fn shown<'a>(&'a self, reader: &Reader, preview: Option<String>, on_board: Vec<OnBoard>) -> Shown<'a> {
+    /// As this reader is shown it, with where its preview is, their own tiles that were taken from it, and what became of
+    /// proposing it to the product's gallery.
+    pub fn shown<'a>(&'a self, reader: &Reader, preview: Option<String>, on_board: Vec<OnBoard>, proposed: Option<Proposed>) -> Shown<'a> {
         let Self { facts, .. } = self;
         let Words { title, description, size } = facts.words.to(reader.language);
         Shown {
@@ -139,6 +141,7 @@ impl Entry {
             playbook: facts.has_playbook,
             preview,
             on_board,
+            proposed,
         }
     }
 }
@@ -193,6 +196,9 @@ pub struct Shown<'a> {
     preview: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     on_board: Vec<OnBoard>,
+    /// For whoever offers it.
+    #[serde(flatten)]
+    proposed: Option<Proposed>,
 }
 
 #[derive(Serialize)]

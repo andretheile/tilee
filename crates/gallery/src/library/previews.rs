@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use tilee_kit::Answer;
+use tilee_kit::{Answer, Kit};
 use tilee_rules::Language;
 use tilee_rules::names::TileName;
 use tilee_rules::taken::PAGE;
@@ -30,13 +30,22 @@ struct Sealed {
 }
 
 #[derive(Serialize, Deserialize)]
-enum What {
+pub enum What {
     /// An entry in this version.
     #[serde(rename = "e")]
     Entry(String, u32),
     /// The viewer's own copy of this tile, whose hash begins so.
     #[serde(rename = "c")]
     Copy(TileName, String),
+    /// A proposal to the product's gallery whose hash begins so.
+    #[serde(rename = "p")]
+    Proposal(String, String),
+}
+
+impl What {
+    pub fn proposal(id: &str, hash: &str) -> Self {
+        Self::Proposal(id.to_owned(), hash[..SHORT].to_owned())
+    }
 }
 
 /// A page to be shown as a tile, without anything of whoever looks at it.
@@ -58,20 +67,21 @@ pub enum NotShown {
     Gone,
 }
 
+/// Where a reader sees something. An agent's run sees nothing.
+pub fn address(kit: &Kit, reader: &Reader, of: What) -> Option<String> {
+    let session = reader.session.as_ref()?.to_string();
+    let sealed = Sealed { viewer: reader.account.to_string(), session, of, language: reader.language };
+    Some(format!("{}/l/{}/", kit.settings.tiles.as_str(), kit.seal(PURPOSE, &sealed)))
+}
+
 impl Library {
-    /// Where the reader sees an entry. An agent's run sees none.
+    /// Where the reader sees an entry.
     pub fn preview(&self, reader: &Reader, entry: &Entry) -> Option<String> {
-        self.address(reader, What::Entry(entry.id.to_string(), entry.facts.version))
+        address(&self.kit, reader, What::Entry(entry.id.to_string(), entry.facts.version))
     }
 
     pub fn preview_of_copy(&self, reader: &Reader, tile: &TileName, hash: &str) -> Option<String> {
-        self.address(reader, What::Copy(tile.clone(), hash[..SHORT].to_owned()))
-    }
-
-    fn address(&self, reader: &Reader, of: What) -> Option<String> {
-        let session = reader.session.as_ref()?.to_string();
-        let sealed = Sealed { viewer: reader.account.to_string(), session, of, language: reader.language };
-        Some(format!("{}/l/{}/", self.kit.settings.tiles.as_str(), self.kit.seal(PURPOSE, &sealed)))
+        address(&self.kit, reader, What::Copy(tile.clone(), hash[..SHORT].to_owned()))
     }
 
     /// The page at such an address, of which `sealed` is the part that was made.
@@ -92,6 +102,10 @@ impl Library {
                 let copy = self.copy(&viewer, &tile).await?.map(|(copy, _)| copy).filter(|copy| copy.hash().starts_with(&hash));
                 copy.and_then(|copy| Some((tile, copy.file(PAGE)?.to_owned())))
             }
+            What::Proposal(id, hash) => match &self.proposals {
+                Some(proposals) => proposals.page(&viewer, id, hash).await?,
+                None => None,
+            },
         };
         Ok(found.map(|(tile, page)| Previewed { viewer, tile, page, language }).ok_or(NotShown::Gone))
     }

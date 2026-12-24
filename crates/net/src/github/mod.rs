@@ -99,9 +99,9 @@ impl Repository {
 
     pub async fn standing(&self) -> Result<AppStanding> {
         let login = format!("{}[bot]", self.0.slug().await?);
-        let can_write = self.0.token().await?.can_write;
+        // After a request with the token: one that GitHub ended is another one then, and may do other things.
         self.0.main_name().await?;
-        Ok(AppStanding { login, can_write })
+        Ok(AppStanding { login, can_write: self.0.token().await?.can_write })
     }
 
     pub async fn main(&self) -> Result<Main<'_>> {
