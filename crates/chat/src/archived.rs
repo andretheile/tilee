@@ -46,7 +46,7 @@ struct Talk {
     wishes: Vec<Wish>,
 }
 
-/// A message, without its id, which is another one here, and without its run.
+/// A message, without its id, which is another one here, without its run, and without what that did to tiles.
 #[derive(Deserialize)]
 #[serde(try_from = "Map<String, Value>")]
 struct Line(Message);
@@ -108,7 +108,7 @@ impl Serialize for Line {
     fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
         let mut line = json!(self.0);
         if let Some(fields) = line.as_object_mut() {
-            fields.retain(|name, _| name != "id" && name != "run");
+            fields.retain(|name, _| !matches!(name.as_str(), "id" | "run" | "contents" | "proposed"));
         }
         line.serialize(to)
     }

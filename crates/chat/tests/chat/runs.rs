@@ -286,7 +286,7 @@ async fn a_run_that_goes_is_stopped_in_the_workspace() {
 async fn a_run_that_the_workspace_does_not_take_fails() {
     let hub = Hub::new().await;
     let mut runner = hub.runner().await;
-    let last = async || {
+    let last = async |hub: &Hub| {
         hub.kit.work.settled().await;
         let state = hub.reads("assistant").await;
         let (about, text) = said(&state).last().map(|(about, text)| ((*about).to_owned(), (*text).to_owned())).unwrap();
@@ -296,13 +296,15 @@ async fn a_run_that_the_workspace_does_not_take_fails() {
     for (says, shows) in [("Claude Code is not installed", "Claude Code is not installed"), ("", "The workspace did not start the run.")] {
         hub.run("assistant", "one").await;
         hub.answers(&next_run(&mut runner).await, false, says).await;
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        assert_eq!(last().await, fails(shows));
+        assert_eq!(last(&hub).await, fails(shows));
     }
-    let (silent, speaks) = (hub.run("assistant", "two").await, hub.run("builder", "three").await);
+    // Nor may it say nothing at all, which does not matter once it said something of the run.
+    let hub = Hub::with_waits(&[("trigger", 1000)]).await;
+    let _runner = hub.runner().await;
+    let (speaks, silent) = (hub.run("builder", "three").await, hub.run("assistant", "two").await);
     assert_eq!(hub.says(&speaks, json!([])).await.0, 200);
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-    assert_eq!(last().await, fails("The workspace did not answer."));
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    assert_eq!(last(&hub).await, fails("The workspace did not answer."));
     assert_eq!(hub.ended().last().unwrap().run.id, silent);
     assert_eq!(hub.reads("builder").await["run"]["id"], json!(speaks));
 }

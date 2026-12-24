@@ -159,7 +159,8 @@ async fn what_no_hub_writes_is_refused() {
         ("text", json!("x".repeat(100_001)), "its text is too long"),
         ("conversation", json!("assistant:Bad Name"), "conversation is"),
         ("conversation", json!("assistant:gone"), "the chat names the tile chat of \"gone\", which is not in it"),
-        ("contents", json!([1]), "a message has \"contents\", which no export writes"),
+        ("contents", json!([{ "tile": "todo", "changes": null }]), "a message has \"contents\", which no export writes"),
+        ("proposed", json!([{ "id": 1, "tile": "todo" }]), "a message has \"proposed\", which no export writes"),
         ("id", json!("msg_1"), "a message has \"id\", which no export writes"),
         ("run", json!("run_1"), "a message has \"run\", which no export writes"),
     ] {

@@ -1,0 +1,32 @@
+[package]
+name = "tilee-runner"
+description = "A workspace's side of the hub: it keeps the hub's copy of the board, and does in the workspace what the hub asks for"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Linux alone, as the workspace that it runs in.
+[target.'cfg(target_os = "linux")'.dependencies]
+aws-lc-rs.workspace = true
+base64.workspace = true
+futures-util.workspace = true
+rustix = { workspace = true, features = ["pipe", "process"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tilee-clock.workspace = true
+tilee-disk.workspace = true
+tilee-log.workspace = true
+tilee-net.workspace = true
+tilee-rules.workspace = true
+tilee-workspace.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+tilee-stand-ins.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

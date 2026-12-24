@@ -81,6 +81,8 @@ describe('the room that is taken', () => {
   });
 
   test('is told to the pages when it changes, and changes the notices when it is over', async () => {
+    // The first word ever of a workspace is told to the pages, too.
+    expect((await world.api('GET', '/api/workspace/agent-access', { token: 'alice' })).status).toBe(200);
     const page = await world.shell('alice');
     const told = () => {
       const names = page.events.map((event) => event.event).filter((name) => ['storage', 'jobs', 'notices'].includes(name));

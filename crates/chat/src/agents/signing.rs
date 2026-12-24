@@ -18,7 +18,7 @@ use tilee_rules::said::{Said, Sentence};
 use tilee_rules::say;
 use tilee_rules::text::{one_line, units};
 use tilee_workbench::PublicKey;
-use tilee_workspaces::{Asked, Trigger, Why};
+use tilee_workspaces::{Outcome, Trigger, Why};
 use tokio::time::sleep;
 
 use super::{Access, Notice, Report, conversations};
@@ -226,7 +226,7 @@ impl Chat {
         self.kit.log.info("sign-in", &[("id", &id), ("account", &format_args!("@{account}")), ("agent", &agent), ("how", &"started")]);
 
         let (chat, of, its) = (self.clone(), Arc::clone(account), id.clone());
-        self.kit.work.stay(async move { chat.hears_whether_it_began(&of, &its, asked).await });
+        asked.then(async move |outcome| chat.hears_whether_it_began(&of, &its, outcome));
         let (limit, grace) = (self.kit.tuning.wait("login", LIMIT), self.kit.tuning.wait("login-grace", GRACE));
         let (chat, of, its) = (self.clone(), Arc::clone(account), id.clone());
         self.kit.work.stay(async move {
@@ -239,8 +239,7 @@ impl Chat {
     }
 
     /// The runner says at once whether it began. That it said nothing means nothing once a step came.
-    async fn hears_whether_it_began(&self, account: &str, id: &str, asked: Asked) {
-        let outcome = asked.outcome().await;
+    fn hears_whether_it_began(&self, account: &str, id: &str, outcome: Outcome) {
         let went_on = self.signing.with(account, id, self.kit.clock.now(), |one| one.step.is_some()).unwrap_or_default();
         if outcome.ok || outcome.timed_out && went_on {
             return;

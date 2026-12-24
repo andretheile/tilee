@@ -9,7 +9,7 @@
 
 mod agents;
 mod database;
-mod exec;
+pub mod exec;
 mod fenced;
 mod folder;
 mod follow;
@@ -23,8 +23,8 @@ mod prepare;
 mod processes;
 pub mod program;
 mod projects;
-mod refusal;
-mod repo;
+pub mod refusal;
+pub mod repo;
 mod request;
 mod share;
 mod size;

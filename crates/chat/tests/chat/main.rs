@@ -12,5 +12,6 @@ mod runs;
 mod settings;
 mod signing;
 mod tile_chats;
+mod tiles;
 mod told;
 mod waiting;

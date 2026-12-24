@@ -17,6 +17,7 @@
 //! ```
 
 mod answers;
+mod bell;
 mod commands;
 mod holds;
 mod jobs;
@@ -47,7 +48,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tilee_kit::limits::Rate;
-use tilee_kit::live::{Event, Stream, Topic};
+use tilee_kit::live::Stream;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, By, Caller, Everyone, Kit, Refusal, Routes, Sent, Time, Token, Who, secrets};
 use tilee_mail::Post;
@@ -184,7 +185,7 @@ impl Workspaces {
             let status = (heard.how != How::Again).then(|| Status::of(everyone, &account, online, sleep)).transpose()?;
             everyone.after(move || {
                 if let Some(status) = status {
-                    kit.live.tell(&Topic::Account(Arc::clone(&account)), &Event::new("workspace", &status));
+                    bell::show(&kit, &account, &status);
                 }
                 if online { kit.tell(&Arrived { account }) } else { kit.tell(&Left { account }) }
             });
@@ -204,6 +205,7 @@ impl Workspaces {
         let this = Self { kit: Arc::clone(kit), lines, needs, making, tokens, made, seen, post: post.clone(), leaving, machines };
         let shows = this.clone();
         kit.on(move |RequestEnded { account, .. }: &RequestEnded| shows.tell_pages(account));
+        bell::tells(kit);
         Ok(this)
     }
 
@@ -212,7 +214,7 @@ impl Workspaces {
         let (this, account) = (self.clone(), Arc::clone(account));
         _ = self.kit.look_at_all(move |everyone| {
             let status = this.status(everyone, &account)?;
-            this.kit.live.tell(&Topic::Account(account), &Event::new("workspace", &status));
+            bell::show(&this.kit, &account, &status);
             Ok(())
         });
     }
@@ -290,6 +292,13 @@ impl Workspaces {
     #[must_use]
     pub fn is_waking(&self, account: &str) -> bool {
         self.machines.as_ref().is_some_and(|machines| machines.sleep.is_waking(account))
+    }
+
+    /// Whether what waits for the account's workspace is done there without anybody seeing to it: it is there, or sleeps and
+    /// is woken for what waits ([`When::Waits`]).
+    #[must_use]
+    pub fn takes_what_waits(&self, account: &str) -> bool {
+        self.is_there(account) || self.machines.as_ref().is_some_and(|machines| machines.sleep.can_wake(account))
     }
 
     /// Whether the account's workspace sleeps at times. What it finds out for a tile is then worth keeping for when it does.

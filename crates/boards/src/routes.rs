@@ -24,12 +24,13 @@ use tilee_storage::tiles::ProposalAnswer;
 use tilee_workspaces::{Pairing, Status};
 
 use crate::commits::{self, Commits};
-use crate::contents::{Attempt, Base, Held, Writer, Written, not_shared, unknown_tile};
+use crate::contents::{Attempt, Base, Data, Held, Writer, Written, not_shared, unknown_tile};
 use crate::earlier::History;
 use crate::edit::Edit;
 use crate::faults::Fault;
 use crate::handover::HandOverStands;
 use crate::past::{Past, TilePast};
+use crate::reading::{Ended, Reading};
 use crate::shown::{Fields, To};
 use crate::upload::{self, Upload, is_commit};
 use crate::{Boards, TileId, View};
@@ -40,6 +41,8 @@ const FAULT_MOST: usize = 64 * 1024;
 const EDIT_MOST: usize = 64 * 1024;
 const RESTORE_MOST: usize = 16 * 1024;
 const ANSWER_MOST: usize = 1024;
+/// What the runner says of a reading beside the contents.
+const READ_BESIDE: usize = 32 * 1024;
 
 type Asked = Query<HashMap<String, String>>;
 
@@ -74,6 +77,8 @@ pub(crate) fn routes(boards: &Boards) -> Routes {
         .at("/api/proposed/{id}/undo", Who::PERSON, post(undo_proposal).with_state(on()))
         .at("/api/proposed/{id}/close", Who::PERSON, post(close).with_state(on()))
         .at("/api/me/workspace/left", Who::PERSON, get(left).with_state(on()))
+        .at("/api/intakes/{id}", Who::PERSON, get(reading).with_state(on()))
+        .at("/api/workspace/intakes/{id}", Who::WORKSPACE, post(was_read).with_state(on()))
         .at("/api/workspace/handover", Who::WORKSPACE, get(handover).with_state(on()))
         .at("/api/workspace/snapshot/{view}", Who::WORKSPACE, put(snapshot).with_state(on()))
         .at("/api/workspace/history", Who::WORKSPACE, put(put_history).with_state(on()))
@@ -179,13 +184,14 @@ async fn put_back(State(boards): State<Boards>, caller: Caller, Path((name, id))
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase", deny_unknown_fields)]
     struct Asked {
-        /// The version of the contents that the person looks at.
-        base: Time,
+        /// The version of the contents that the person looks at, or nothing for none.
+        base: String,
         #[serde(default)]
         other_version: bool,
     }
     let tile = boards.own(&caller.account, &name).await?;
     let Asked { base, other_version } = sent.json(RESTORE_MOST).await?;
+    let base = Base::asked(Some(&base))?;
     Ok(Json(Stored::of(&*boards.put_back(&Writer::of(&caller), &tile, number(&id), base, other_version).await?)))
 }
 
@@ -276,6 +282,17 @@ async fn close(State(boards): State<Boards>, caller: Caller, Path(id): Path<Stri
     };
     boards.close(&caller, number(&id), answer).await?;
     all_proposed(&boards, &caller).await
+}
+
+async fn reading(State(boards): State<Boards>, caller: Caller, Path(id): Path<String>) -> Answer<Json<Reading>> {
+    Ok(Json(boards.reading(&caller.account, &id)?))
+}
+
+async fn was_read(State(boards): State<Boards>, caller: Caller, Path(id): Path<String>, sent: Sent) -> Answer<Json<Value>> {
+    let ended = Data::sent(sent, READ_BESIDE).await?;
+    let ended = Ended::deserialize(ended).map_err(|error| Refusal::invalid("invalid_body", error.to_string()))?;
+    boards.was_read(&caller, &id, ended).await?;
+    Ok(Json(json!({ "ok": true })))
 }
 
 /// Where the board of a person lives, what else they may choose, and how its hand-over to their workspace stands.

@@ -196,13 +196,14 @@ impl Chat {
         let (chat, account, what) = (self.clone(), own.id().to_owned(), trigger.kind());
         own.after(move || {
             let kit = Arc::clone(&chat.kit);
-            kit.work.stay(async move {
+            kit.work.begin(async move {
                 let Ok(asked) = chat.workspaces.ask(&account, trigger).await else { return };
-                let Outcome { ok, message, timed_out, .. } = asked.outcome().await;
-                if !ok || timed_out {
-                    let why = if message.text.is_empty() { "not answered" } else { &message.text };
-                    chat.kit.log.warn(what, &[("account", &format_args!("@{account}")), ("agent", &agent), ("why", &why)]);
-                }
+                asked.then(async move |Outcome { ok, message, timed_out, .. }| {
+                    if !ok || timed_out {
+                        let why = if message.text.is_empty() { "not answered" } else { &message.text };
+                        chat.kit.log.warn(what, &[("account", &format_args!("@{account}")), ("agent", &agent), ("why", &why)]);
+                    }
+                });
             });
         });
     }
