@@ -4,7 +4,8 @@ export default defineConfig({
   test: {
     include: ['test/**/*.test.ts'],
     // The temporary folders of each file go when it ends.
-    setupFiles: ['test/remove-temp-dirs.ts'],
+    // Every request a test makes to a hub goes through the web front.
+    setupFiles: ['test/remove-temp-dirs.ts', 'test/through-front.ts'],
     // node:sqlite still prints an ExperimentalWarning on Node 25.
     execArgv: ['--disable-warning=ExperimentalWarning'],
     testTimeout: 15_000,
