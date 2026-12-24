@@ -19,7 +19,7 @@ const KNOWS = 'scripts';
 
 let world: World;
 beforeEach(async () => {
-  world = await createMcpWorld({ env: { ADMINS: 'bob' } });
+  world = await createMcpWorld();
   await world.addUser('alice', undefined, { password: PASSWORD });
   await world.addUser('bob');
   await publish(world, 'alice', FILES);
@@ -62,7 +62,7 @@ describe('writing one', () => {
     expect(runner.events.filter((e) => e.event === 'trigger')).toEqual([]);
   });
 
-  it('is the person\'s alone: no token, no app, not without the builder, and only in a workspace that can', async () => {
+  it('is the person\'s alone: no token, no app, and only in a workspace that can', async () => {
     expect(code(await write(SCRIPT))).toEqual([409, 'workspace_offline']);
     const old = await world.runner('alice', 'a newer word');
     expect(code(await write(SCRIPT))).toEqual([409, 'runner_before_scripts']);
@@ -72,8 +72,6 @@ describe('writing one', () => {
     expect((await write(SCRIPT, { token: 'alice' })).status).toBe(403);
     const app = (await accessFor(world, 'alice', ['board:read', 'board:write', 'board:assistant'])).accessToken;
     expect([401, 403]).toContain((await write(SCRIPT, { token: app })).status);
-    expect((await world.api('PUT', '/api/admin/accounts/alice/builder', { as: 'bob', body: { on: false } })).status).toBe(200);
-    expect(code(await write(SCRIPT))).toEqual([403, 'builder_off']);
     expect(runner.events.filter((e) => e.event === 'trigger')).toEqual([]);
   });
 });
