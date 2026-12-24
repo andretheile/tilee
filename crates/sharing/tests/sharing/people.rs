@@ -1,16 +1,10 @@
 //! Tiles that know their people.
 
 use serde_json::{Value, json};
-use tilee_rules::manifest::Kind;
-use tilee_sharing::Tile;
 
-use crate::hub::Hub;
+use crate::hub::{Hub, page, poll};
 
 const NOTHING: Value = Value::Null;
-
-fn poll() -> Tile {
-    Tile { knows_people: true, ..Tile::default() }
-}
 
 /// Anna's `poll` knows its people: Ben, who said yes, and Carl, who was not asked yet.
 async fn with_poll() -> Hub {
@@ -225,15 +219,20 @@ async fn whoever_leaves_the_tile_leaves_nothing_there() {
 
 #[tokio::test]
 async fn the_switch_is_for_the_page_that_the_tile_had() {
-    for (what, change) in [
-        ("another's page", (|hub: &Hub| drop(hub.others.pages.lock().unwrap().insert("poll".into(), "entry:x".into()))) as fn(&Hub)),
-        ("a page that no longer asks for it", |hub| hub.publishes("anna", [("poll", Tile::default()), ("todo", Tile::default())])),
-        ("another kind of tile", |hub| hub.publishes("anna", [("poll", Tile { kind: Kind::Embed, ..poll() }), ("todo", Tile::default())])),
+    let taken = |mut tile: Value, field: &str, value: Value| {
+        tile[field] = value;
+        tile
+    };
+    for (what, tile) in [
+        ("another's page", taken(poll(), "from", json!({ "entry": "gi_product_poll", "version": 1, "by": "Mira" }))),
+        ("a page that no longer asks for it", page("Poll")),
+        ("another kind of tile", json!({ "version": 1, "title": "Poll", "kind": "embed", "embed": { "url": "https://poll.example/" } })),
     ] {
         let hub = with_poll().await;
-        change(&hub);
+        hub.publishes("anna", [("poll", poll()), ("todo", page("Todo"))]).await;
+        assert_eq!(names(&given(&hub, "ben").await), ["Ben"], "the same page, sent again");
+        hub.publishes("anna", [("poll", tile), ("todo", page("Todo"))]).await;
         assert_eq!(hub.refuses("ben", "GET", "/api/people/anna/poll", NOTHING).await, "404 not_found", "{what}");
-        hub.does("anna", "PUT", "/api/shares/todo/people/dora", json!({ "access": "view" })).await;
         assert_eq!(log(&hub).await[0], "share.people_ended_page", "{what}");
         assert_eq!(hub.count("SELECT COUNT(*) FROM people_answers").await, 0, "{what}");
     }
