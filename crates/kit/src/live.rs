@@ -23,6 +23,7 @@ use tokio::sync::Notify;
 use tokio::time::{Instant, Interval, MissedTickBehavior, interval_at};
 
 use crate::caller::Caller;
+use crate::numbers::Numbers;
 use crate::refusal::Refusal;
 
 const ALIVE_EVERY: Duration = Duration::from_secs(25);
@@ -134,6 +135,22 @@ impl Live {
     #[must_use]
     pub fn new() -> Self {
         Self(Arc::new(Inner { table: Mutex::default(), next: AtomicU64::new(0), watchers: Mutex::default() }))
+    }
+
+    /// Has the open connections be among the hub's numbers, by what they hear.
+    pub(crate) fn counted(&self, numbers: &Numbers) {
+        let hears = |topic: &Topic| match topic {
+            Topic::Account(_) => "board",
+            Topic::Page(_) => "pages",
+            Topic::Link(_) => "public",
+            Topic::Operators => "admin",
+        };
+        for bus in ["board", "pages", "public", "admin"] {
+            numbers.of("bus", bus).level("tilee_sse_streams_open", "Open live connections, by what they hear.", &self.0, move |live| {
+                let table = live.table.lock().unwrap_or_else(PoisonError::into_inner);
+                table.hears.iter().filter(|(topic, _)| hears(topic) == bus).map(|(_, hears)| hears.len()).sum::<usize>() as f64
+            });
+        }
     }
 
     /// Tells it to all who hear the topic.

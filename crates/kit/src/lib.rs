@@ -53,6 +53,7 @@ pub mod limits;
 pub mod live;
 mod names;
 mod news;
+pub mod numbers;
 mod refusal;
 pub mod secrets;
 mod sent;
@@ -73,6 +74,7 @@ use confirm::Confirming;
 use limits::Rate;
 use live::Live;
 use news::News;
+use numbers::Numbers;
 use secrets::ServerSecret;
 use settings::{Env, Settings, Wrong};
 
@@ -101,6 +103,7 @@ pub struct Kit {
     pub session: SessionCookie,
     pub live: Live,
     pub work: Work,
+    pub numbers: Numbers,
     directory: Arc<Directory>,
     store: Store,
     news: News,
@@ -133,12 +136,19 @@ impl Kit {
         });
         let directory = Arc::new(directory.map_err(|error| cannot(&error))?);
         let log = names::known_to(&directory, &log);
+        let store = Store::new(data, &Options::with(env.megabytes("DATA_LIMIT_MB", 200)?), clock.clone());
+        let numbers = Numbers::default();
+        directory.watched(waits(&numbers, "directory"));
+        store.watched(&waits(&numbers, "accounts"));
+        let live = Live::new();
+        live.counted(&numbers);
         Ok(Arc::new(Self {
             directory,
-            store: Store::new(data, &Options::with(env.megabytes("DATA_LIMIT_MB", 200)?), clock.clone()),
+            store,
             events: events.transpose().map_err(|error| cannot(&error))?,
             session: SessionCookie::new(&settings),
-            live: Live::new(),
+            live,
+            numbers,
             news: News::default(),
             confirming: Confirming::default(),
             addresses: addresses::Keys::of(&secret),
@@ -262,8 +272,23 @@ impl Kit {
         if let Ok(Err(error)) = closed.await {
             self.log.warn("store-not-closed", &[("error", &error)]);
         }
+        if let Some(Err(error)) = self.events().map(|events| events.keep(true)) {
+            self.log.warn("events-not-kept", &[("error", &error)]);
+        }
         self.directory.close();
     }
+}
+
+/// Keeps how long what is asked of storage waits for its thread and then takes. When a hub has more to do than it can, it is
+/// seen here first.
+fn waits(numbers: &Numbers, storage: &'static str) -> tilee_storage::Watch {
+    let numbers = numbers.of("storage", storage);
+    let waited = numbers.times("tilee_storage_wait_ms", "How long a question to storage waited for its turn, in milliseconds.");
+    let took = numbers.times("tilee_storage_work_ms", "How long storage took for a question, in milliseconds.");
+    Arc::new(move |waits, takes| {
+        waited.took(waits);
+        took.took(takes);
+    })
 }
 
 /// By chance, from 0 up to 1.
