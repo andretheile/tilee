@@ -13,7 +13,7 @@
 // `said`); never a piece of an English sentence: a sentence with two forms gets two codes.
 
 import { sentenceOf, type SayValue, type Sentence } from '@tilee/rules/said-engine';
-import { CHAT_COMMANDS, INTERNET_LEVEL_TEXT, internetFit, saidOf, type InternetLevel, type Said } from './shared/types.ts';
+import { CHAT_COMMANDS, INTERNET_LEVEL_TEXT, internetFit, type InternetLevel, type Said } from './shared/types.ts';
 
 export { plain, sentences, type SayValue, type Sentence } from '@tilee/rules/said-engine';
 
@@ -503,16 +503,6 @@ export function cannotSentence(agentLabel: string, level: InternetLevel, levels:
 /** `{ x, xSaid }` for a field `x` of an answer: the English, and its said when it has one. */
 export function wire<K extends string>(field: K, sentence: Sentence): Record<K, string> & Partial<Record<`${K}Said`, Said>> {
   return { [field]: sentence.text, ...(sentence.said ? { [`${field}Said`]: sentence.said } : {}) } as Record<K, string> & Partial<Record<`${K}Said`, Said>>;
-}
-
-/** A said as stored (JSON), checked again when it is read; null for none or anything else. */
-export function storedSaid(raw: string | null): Said | null {
-  if (!raw) return null;
-  try {
-    return saidOf(JSON.parse(raw));
-  } catch {
-    return null;
-  }
 }
 
 /** The runner's text and its said, as it reported them, as a sentence (its said checked first). */

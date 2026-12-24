@@ -5,9 +5,6 @@
 import { randomBytes } from 'node:crypto';
 import { outcomeOf, type Asked, type Database } from './sqlite-db.ts';
 
-/** An identity's id in the paths: `oi_` and 16 url-safe characters. */
-export const IDENTITY_ID = /^oi_[A-Za-z0-9_-]{16}$/;
-
 /** An identity as stored. */
 export interface StoredIdentity {
   id: string;

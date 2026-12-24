@@ -128,25 +128,6 @@ export function isReservedHandle(handle: string): boolean {
   return handle.length < 3 || RESERVED_HANDLES.includes(handle);
 }
 
-/**
- * Names that pass for the
- * server, its operator or the product, which no new account may take, by any way (an open sign-up, an
- * invitation, a page account). An account that already has one keeps it. Who may have such a name is
- * the hub's decision alone: the provisioner keeps no copy, and makes a workspace for whatever account
- * the hub names.
- */
-export const SERVER_HANDLES: readonly string[] = [
-  'administrator', 'root', 'support', 'security', 'abuse', 'info', 'postmaster', 'hostmaster', 'webmaster',
-  'tilee', 'www', 'app', 'status', 'team', 'staff', 'official', 'register', 'join', 'mail',
-  'noreply', 'no-reply', 'contact', 'legal', 'imprint', 'impressum', 'terms', 'system', 'operator', 'moderator',
-  // The paths of apps with access (/oauth/authorize, /api/mcp), so that no page reads as one of them.
-  'oauth', 'mcp',
-];
-
-export function isServerHandle(handle: string): boolean {
-  return SERVER_HANDLES.includes(handle);
-}
-
 /** An allowed embed host: `host` or `host:port`, lowercase, as a policy's host-source names it. */
 export const EMBED_HOST_PATTERN = /^(?=[^:]{1,253}(?::\d{1,5})?$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?::\d{1,5})?$/;
 export const EMBED_HOSTS_MAX = 20;
