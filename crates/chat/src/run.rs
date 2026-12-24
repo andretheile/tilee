@@ -239,14 +239,18 @@ impl Underway {
         self.take(id).filter(|(one, _)| one.run.status == Status::Running)
     }
 
+    pub fn all(self) -> impl Iterator<Item = Kept> {
+        self.0.into_iter().map(|(one, _)| one)
+    }
+
     /// Those that wait and go in a conversation.
     pub fn all_in(self, conversation: &Conversation) -> impl Iterator<Item = Kept> {
-        self.0.into_iter().map(|(one, _)| one).filter(move |one| one.run.conversation == *conversation)
+        self.all().filter(move |one| one.run.conversation == *conversation)
     }
 
     /// Those that go.
     pub fn going(self) -> impl Iterator<Item = Kept> {
-        self.0.into_iter().map(|(one, _)| one).filter(|one| one.run.status == Status::Running)
+        self.all().filter(|one| one.run.status == Status::Running)
     }
 
     /// The one that goes in a conversation.

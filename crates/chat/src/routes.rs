@@ -124,18 +124,19 @@ async fn send(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<(S
     }
     let key = key.map(|Key(key)| key);
     let sent_by = caller.person().filter(|person| **person != caller.account).map(|person| person.to_string());
-    let kit = chat.kit.clone();
-    let person = person_of(&caller);
-    let (asks, takes) = (caller.clone(), chat.clone());
-    let change = kit.change_if(
-        &caller.account,
-        move |everyone| {
-            asks.still(everyone)?;
-            has_builder(everyone, &person)
-        },
-        move |own, has_builder| takes.receives(own, Post { conversation, text, key, sent_by, through: None }, has_builder),
-    );
-    let Received { message, by } = change.await?;
+    let post = Post { conversation, text, key, sent_by, through: None };
+    let receives = || {
+        let (asks, person, takes, post) = (caller.clone(), person_of(&caller), chat.clone(), post.clone());
+        chat.kit.change_if(
+            &caller.account,
+            move |everyone| {
+                asks.still(everyone)?;
+                has_builder(everyone, &person)
+            },
+            move |own, has_builder| takes.receives(own, post, has_builder),
+        )
+    };
+    let Received { message, by } = chat.once_awake(&caller.account, None, receives).await?;
     let answer = match by.stands().await? {
         Ok(run) => json!({ "message": message, "run": run }),
         Err(notice) => json!({ "message": message, "notice": notice, "run": null }),

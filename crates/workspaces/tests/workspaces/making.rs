@@ -1,118 +1,16 @@
 //! Workspaces on the server's machines: provisioners connect to the hub's socket, are given jobs and say how those go.
 
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::PathBuf;
 
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, header};
-use hyper::client::conn::http1;
-use hyper_util::rt::TokioIo;
 use serde_json::{Value, json};
 use tilee_kit::settings::Env;
 use tilee_kit::{Clock, Kit, Log, Tuning, secrets};
-use tokio::net::{UnixListener, UnixStream};
+use tokio::net::UnixListener;
 
-use crate::hub::{Hub, Reader, TIME, answer, hub, ok, refused, without_mail};
-
-const JOBS: &str = "/api/provisioner/jobs";
-const INVENTORY: &str = "/api/provisioner/inventory";
-const COMMAND: &str = "/api/provisioner/admin";
-
-/// The provisioner of one machine. As the real one does, it has the newest copy of a job.
-struct Provisioner {
-    socket: PathBuf,
-    machine: &'static str,
-    token: String,
-    line: Option<Reader>,
-}
-
-async fn asks(socket: &PathBuf, request: Request<Body>) -> (u16, Body) {
-    let (mut sends, connection) = http1::handshake(TokioIo::new(UnixStream::connect(socket).await.unwrap())).await.unwrap();
-    tokio::spawn(connection);
-    let answered = sends.send_request(request).await.unwrap();
-    (answered.status().as_u16(), Body::new(answered.into_body()))
-}
-
-impl Provisioner {
-    async fn new(hub: &Hub, machine: &'static str) -> Self {
-        let token = hub.admin(&["provisioner-token", machine]).await.out.remove(0);
-        Self { socket: hub.socket(), machine, token, line: None }
-    }
-
-    /// One that is connected.
-    async fn at(hub: &Hub, machine: &'static str) -> Self {
-        let mut provisioner = Self::new(hub, machine).await;
-        provisioner.connects(hub).await;
-        provisioner
-    }
-
-    async fn connects(&mut self, hub: &Hub) {
-        let (status, body) = self.sends("GET", JOBS, Body::empty()).await;
-        assert_eq!(status, 200);
-        let mut reader = Reader(body);
-        assert!(reader.frame().await.unwrap().contains(": connected"));
-        hub.ask(|_| ()).await;
-        self.line = Some(reader);
-    }
-
-    async fn leaves(&mut self, hub: &Hub) {
-        self.line = None;
-        hub.logs(&format!("provision.disconnected machine={}", self.machine)).await;
-    }
-
-    async fn sends(&self, method: &str, path: &str, body: impl Into<Body>) -> (u16, Body) {
-        let request = Request::builder().method(method).uri(path).header(header::HOST, "hub").header(header::AUTHORIZATION, format!("Bearer {}", self.token));
-        asks(&self.socket, request.body(body.into()).unwrap()).await
-    }
-
-    async fn says(&self, method: &str, path: &str, body: impl Into<Body>) -> (u16, String) {
-        let (status, body) = self.sends(method, path, body).await;
-        answer(status, &to_bytes(body, 100_000).await.unwrap())
-    }
-
-    /// The next job that it is given.
-    async fn job(&mut self) -> Value {
-        self.line.as_mut().unwrap().hears("job").await
-    }
-
-    async fn is_idle(&mut self) -> bool {
-        self.line.as_mut().unwrap().is_quiet().await
-    }
-
-    async fn reports(&self, job: &Value, what: Value) -> (u16, String) {
-        self.says("POST", &format!("{JOBS}/{}/events", job["id"].as_str().unwrap()), what.to_string()).await
-    }
-
-    /// Accepts a job, with the token that it came with.
-    async fn accepts(&self, job: &Value) -> (u16, String) {
-        let named = job["token"].as_str().map(|token| secrets::hash(token)[..16].to_owned());
-        self.reports(job, named.map_or(json!({ "step": "accepted" }), |token| json!({ "step": "accepted", "token": token }))).await
-    }
-
-    /// Accepts the next job, and says how it ended.
-    async fn does(&mut self, end: Value) -> Value {
-        let job = self.job().await;
-        assert_eq!(self.accepts(&job).await, ok());
-        assert_eq!(self.reports(&job, end).await, ok());
-        job
-    }
-
-    /// Has these workspaces, and places for so many.
-    async fn has(&self, handles: &[&str], places: usize, memory: &str) {
-        let workspaces: Vec<_> =
-            handles.iter().map(|handle| json!({ "handle": handle, "running": true, "managed": true, "memory": "1536m", "deleteAt": null, "sleep": true })).collect();
-        let capacity = json!({ "maxWorkspaces": places, "workspaces": handles.len(), "memoryBudget": memory, "memoryCommitted": 0 });
-        assert_eq!(self.says("PUT", INVENTORY, json!({ "machine": self.machine, "workspaces": workspaces, "capacity": capacity }).to_string()).await, ok());
-    }
-}
-
-fn well() -> Value {
-    json!({ "done": true, "ok": true, "message": "made", "image": "board-workspace:latest" })
-}
-
-fn failed(code: &str) -> Value {
-    json!({ "done": true, "ok": false, "code": code, "message": format!("what went wrong: {code}") })
-}
+use crate::hub::{Hub, TIME, answer, hub, ok, refused, without_mail};
+use crate::provisioner::{COMMAND, INVENTORY, JOBS, Provisioner, asks, failed, well};
 
 /// The mail to whoever runs the server, when a workspace could not be made.
 fn not_made(handle: &str, code: &str, message: &str) -> [String; 3] {
@@ -527,9 +425,7 @@ async fn a_machine_says_what_it_has_in_one_form() {
 #[tokio::test]
 async fn while_a_workspace_is_held_nothing_is_done_to_it() {
     let hub = Hub::new().await;
-    let holds = hub.socket().with_file_name("holds");
-    std::fs::create_dir(&holds).unwrap();
-    std::fs::write(holds.join("anna.json"), r#"{"since":"","until":"2026-06-01T12:01:00.000Z","why":"export","owner":""}"#).unwrap();
+    assert_eq!(hub.admin(&["hold", "anna", "--owner", "the-script-that-has-it", "--minutes", "1"]).await.code, 0);
     let mut provisioner = Provisioner::at(&hub, "main").await;
     hub.make("anna").await;
     provisioner.connects(&hub).await;

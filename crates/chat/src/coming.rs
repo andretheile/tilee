@@ -1,13 +1,16 @@
 //! Messages that people send, from the page and from elsewhere.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::http::StatusCode;
 use serde_json::json;
 use tilee_kit::{Answer, Own, Refusal};
 use tilee_rules::names::TileName;
 use tilee_storage::{Json, Taken};
+use tilee_workspaces::Why;
 use tokio::sync::oneshot::Receiver;
+use tokio::time::timeout;
 
 use crate::agents;
 use crate::commands::Command;
@@ -18,10 +21,15 @@ use crate::{Chat, new_session};
 
 /// How many runs wait for one agent's turn at the most.
 const WAITING: usize = 5;
+/// The code with which a workspace refuses that is not there, whether it sleeps or not.
+const OFFLINE: &str = "workspace_offline";
 
 /// What a person says to their assistant from elsewhere than their page.
 #[derive(Clone, Debug)]
 pub struct Coming {
+    /// How long it may wait for a workspace that sleeps, for whoever has to answer in time. It is refused then as
+    /// `workspace_waking`, and nothing of it is kept.
+    pub waits: Option<Duration>,
     pub text: String,
     /// Another one for each message, and the same when it comes again.
     pub key: String,
@@ -47,7 +55,7 @@ pub enum Took {
 }
 
 /// A message, as whoever takes it from its person passes it on.
-#[derive(Default)]
+#[derive(Clone)]
 pub(crate) struct Post {
     pub conversation: Conversation,
     pub text: String,
@@ -76,15 +84,35 @@ pub(crate) enum By {
 impl Chat {
     /// Takes what a person says to their assistant from elsewhere than their page. It is refused by the same codes as on the
     /// page, such as `workspace_offline`. A key that was taken before has what came of that.
-    pub async fn takes(&self, account: &Arc<str>, Coming { text, key, tile, through }: Coming) -> Answer<Took> {
+    pub async fn takes(&self, account: &Arc<str>, Coming { waits, text, key, tile, through }: Coming) -> Answer<Took> {
         let conversation = tile.map_or(Conversation::Assistant, Conversation::Tile);
-        let (chat, post) = (self.clone(), Post { conversation, text, key: Some(key), sent_by: None, through: Some(through) });
-        // No builder is asked here.
-        let received = self.kit.change(account, move |own| chat.receives(own, post, true)).await?;
+        let post = Post { conversation, text, key: Some(key), sent_by: None, through: Some(through) };
+        let receives = || {
+            let (chat, post) = (self.clone(), post.clone());
+            // It is never for the builder.
+            self.kit.change(account, move |own| chat.receives(own, post, true))
+        };
+        let received = self.once_awake(account, waits, receives).await?;
         Ok(match received.by.stands().await? {
             Ok(run) => Took::Run(Box::new(run)),
             Err(notice) => Took::Answer(notice.read::<Message>()?.text),
         })
+    }
+
+    /// Has `receives` take a message, once more when the workspace slept and is there now.
+    pub(crate) async fn once_awake<F: Future<Output = Answer<Received>>>(&self, account: &str, waits: Option<Duration>, receives: impl Fn() -> F) -> Answer<Received> {
+        let offline = match receives().await {
+            Err(refusal) if refusal.code() == OFFLINE => refusal,
+            other => return other,
+        };
+        let is_there = timeout(waits.unwrap_or(Duration::MAX), self.workspaces.wake(account, Why::Chat)).await.unwrap_or(false);
+        if is_there {
+            receives().await
+        } else if waits.is_some() && self.workspaces.is_waking(account) {
+            Err(Refusal::conflict("workspace_waking", "the workspace is waking up; try again in a moment"))
+        } else {
+            Err(offline)
+        }
     }
 
     /// Takes a person's message, to be answered as soon as it is its turn. A command of the hub's is answered at once, also

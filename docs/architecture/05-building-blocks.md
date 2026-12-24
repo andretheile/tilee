@@ -128,6 +128,8 @@ A tool asks the board's own routes, inside the program. So whatever holds there 
 | `ask`: has a workspace do something, and hears how it went; `ask_for`: a question with an answer of its own form | Which connection it is, that a runner connects anew in the middle of it, how long an answer may take, and what a runner may say |
 | `Trigger`: what is asked, of a kind that the asking area knows | That nothing a trigger carries is kept |
 | `is_there`, `can`, `status` | What is remembered of a workspace, and since when |
+| `keeps_awake`: an area says what an account needs its workspace for, now or soon | Whether a workspace sleeps, and when it is stopped or started for that. No area is asked by its name |
+| `Trigger::wakes`, `wake`, `page`: something needs a workspace that may sleep | That it wakes, who else waits for it, a stop that is taken back, another one that makes room for it on a full machine, and who hears that it did not wake |
 | `Arrived`, `Left`: news that a workspace came or went | That these come in their order, whatever two connections do at the same moment |
 | `make`, `setup`, `SetupChanged`: has the server make a workspace, and says where that is | Jobs, provisioners and machines: which machine has room, what is tried once more, what a restart left half done, and the token that each try brings |
 | `MovedToHub`: news that somebody who waited for a workspace gets none | How long they wait, and what is taken back |
@@ -137,6 +139,10 @@ A tool asks the board's own routes, inside the program. So whatever holds there 
 | `Lines`: the same connections for another kind of runner, such as a connector | |
 
 A job for a machine is a row in the database and nothing else: one function looks at all of them and does whatever is due, after everything that happens and every few seconds. So it makes no difference whether the hub was restarted meanwhile.
+
+What becomes of a workspace that sleeps or wakes is decided in one place too, on the directory's thread. A page that opens, a runner's yes, a machine's answer and a time that is over so come one after the other, and each finds what the one before left. A test throws dice over all of these, and looks whether anybody is left waiting.
+
+The commands `sleep`, `wake` and `busy` need what only the running hub knows. They ask it on a socket in its data folder, `running.sock`, which nobody can open but the user that the hub runs as.
 
 ### Channels
 
@@ -163,7 +169,8 @@ An agent remembers its conversation, and nothing that happened beside it. So a r
 | Offers | Hides |
 |---|---|
 | `start`: has the assistant do a routine, or says why no agent can now | Whose turn it is, which agent and with which model and how much internet, in which chat it answers, a run's token, a workspace that is away |
-| `underway`, `stop`, `withdraw`: what waits and goes, and its end | That a workspace may not answer, and that a run of which nothing is heard is given up |
+| `takes`: what a person says to their assistant from elsewhere than their page, such as through an app | That it is taken once, that a workspace sleeps, what is a command of the hub's own |
+| `underway`, `at_work`, `stop`, `withdraw`: what waits and goes, and its end | That a workspace may not answer, and that a run of which nothing is heard is given up |
 | `stands`, `report`, `writers`, `is_for_the_board`: what is known of a run by its id | How runs, messages and answers are kept |
 | `notice`, `notice_of`: a line of the hub's own in a conversation | |
 | `asks_routines`, `asks_settled`: where a later area says how a routine stands, and what came of questions to others | What an agent was told already, how much of it there is room for, and that nobody hears what another tile's routine wrote |

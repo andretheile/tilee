@@ -18,7 +18,7 @@ use tilee_rules::said::{Said, Sentence};
 use tilee_rules::say;
 use tilee_rules::text::{one_line, units};
 use tilee_workbench::PublicKey;
-use tilee_workspaces::{Asked, Trigger};
+use tilee_workspaces::{Asked, Trigger, Why};
 use tokio::time::sleep;
 
 use super::{Access, Notice, Report, conversations};
@@ -159,6 +159,11 @@ impl SignIns {
         Ok(id)
     }
 
+    /// Those that go, of all accounts: whose, which agent's, and since when.
+    pub fn all_going(&self) -> Vec<(Arc<str>, Agent, Time)> {
+        self.table().going.iter().map(|(account, one)| (Arc::clone(account), one.agent, one.started_at)).collect()
+    }
+
     pub(super) fn going(&self, account: &str) -> Option<SignIn> {
         self.table().going.get(account).cloned()
     }
@@ -212,7 +217,7 @@ impl SignIns {
 impl Chat {
     /// Has the runner begin a sign-in, and sees to its end. The answer is its id.
     pub(super) async fn begins_sign_in(&self, account: &Arc<str>, agent: Agent) -> Answer<String> {
-        if !self.workspaces.is_there(account) {
+        if !self.workspaces.wake(account, Why::SignIn).await {
             return Err(Refusal::workspace_offline());
         }
         let id = self.signing.begins(account, agent, self.kit.clock.now())?;

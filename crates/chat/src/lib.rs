@@ -35,6 +35,7 @@ mod ending;
 mod going;
 mod heard;
 mod message;
+mod needs;
 mod routes;
 mod run;
 mod settings;
@@ -170,6 +171,11 @@ impl Chat {
         kit.on(move |Deleting { account }: &Deleting| {
             going.forget(account);
             signing.forget(account);
+        });
+        let needs = chat.clone();
+        workspaces.keeps_awake(move |only, _| {
+            let chat = needs.clone();
+            async move { chat.needs(only).await }
         });
         let looks = chat.clone();
         kit.work.every("runs", Duration::from_secs(15), move || {

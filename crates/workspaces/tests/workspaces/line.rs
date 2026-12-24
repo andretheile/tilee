@@ -15,7 +15,8 @@ use crate::hub::{Reader, TIME, hub, ok, refused, without_mail};
 
 #[tokio::test]
 async fn a_workspace_is_there_while_its_runner_holds_its_line() {
-    let hub = hub().await;
+    // On a server without machines, where none sleeps.
+    let hub = hub().await.again_with(&[("PROVISIONER_SOCKET", "")]).await;
     let mut page = hub.page("anna").await;
     assert_eq!(hub.status("anna").await, json!({ "online": false, "lastSeen": null }));
     assert!(!hub.workspaces.is_there("anna") && !hub.workspaces.tell("anna", Trigger::new("sync")));
@@ -206,7 +207,8 @@ async fn a_workspace_on_its_persons_own_computer() {
     let _runner = hub.connects("bw_ben", "").await.unwrap();
     let _again = hub.connects("bw_ben", "").await.unwrap();
     assert_eq!(hub.news().await, ["ben paired", "ben arrived for the first time", "ben arrived"], "its token is used for the first time once");
-    assert_eq!(hub.status("ben").await, json!({ "online": true, "lastSeen": TIME, "ownMachine": true }));
+    let sleep = json!({ "state": "awake", "since": TIME, "failed": null, "possible": false, "on": true });
+    assert_eq!(hub.status("ben").await, json!({ "online": true, "lastSeen": TIME, "ownMachine": true, "sleep": sleep }));
 }
 
 #[tokio::test]

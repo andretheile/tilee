@@ -33,10 +33,10 @@ impl Assistant for ForApps {
         Box::pin(self.kit.look(account, move |own| chat.at_work(own)))
     }
 
-    fn takes(&self, account: &str, Asked { text, key, app, .. }: Asked) -> Later<Option<String>> {
+    fn takes(&self, account: &str, Asked { text, key, app, waits }: Asked) -> Later<Option<String>> {
         let (chat, account) = (self.chat.clone(), account.into());
         Box::pin(async move {
-            Ok(match chat.takes(&account, Coming { text, key, tile: None, through: Through::App(app) }).await? {
+            Ok(match chat.takes(&account, Coming { waits: Some(waits), text, key, tile: None, through: Through::App(app) }).await? {
                 Took::Run(run) => Some(run.id),
                 Took::Answer(_) => None,
             })

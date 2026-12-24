@@ -13,7 +13,7 @@ use tilee_kit::live::Event;
 use tilee_kit::{Answer, Caller, Refusal, Routes, Sent, Who};
 use tilee_rules::agents::{Agent, StaySignedIn};
 use tilee_workbench::{Limit, Sealed};
-use tilee_workspaces::Trigger;
+use tilee_workspaces::{Trigger, Why};
 
 use super::access::Access;
 use super::report::{Report, Reported};
@@ -189,7 +189,7 @@ async fn sign_in(State(chat): State<Chat>, caller: Caller, Path(agent): Path<Str
 
 async fn sign_out(State(chat): State<Chat>, caller: Caller, Path(agent): Path<String>) -> Answer<(StatusCode, Json<Value>)> {
     let agent = known(&agent)?;
-    let asked = chat.workspaces.ask(&caller.account, Trigger::new("logout").with("agent", agent).for_pages(json!({ "agent": agent }))).await?;
+    let asked = chat.workspaces.ask(&caller.account, Trigger::new("logout").with("agent", agent).for_pages(json!({ "agent": agent })).wakes(Why::SignOut)).await?;
     Ok((StatusCode::ACCEPTED, Json(json!({ "trigger": asked.id }))))
 }
 

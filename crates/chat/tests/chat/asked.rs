@@ -111,7 +111,7 @@ async fn what_became_of_a_run_is_reported() {
 async fn an_app_writes_to_the_assistant_once_with_a_key() {
     let hub = Hub::new().await;
     let anna = "anna".into();
-    let coming = |text: &str, key: &str| Coming { text: text.into(), key: key.into(), tile: None, through: Through::App("My \"notes\"".into()) };
+    let coming = |text: &str, key: &str| Coming { waits: None, text: text.into(), key: key.into(), tile: None, through: Through::App("My \"notes\"".into()) };
     let takes = async |coming: Coming| hub.chat.takes(&anna, coming).await;
     assert_eq!(takes(coming("Hi", "mcp-1")).await.unwrap_err().code(), "workspace_offline");
 
