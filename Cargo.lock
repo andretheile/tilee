@@ -1865,11 +1865,15 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "futures-util",
+ "rustix",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror",
  "tilee-boards",
+ "tilee-disk",
  "tilee-entry",
+ "tilee-events",
  "tilee-kit",
  "tilee-net",
  "tilee-rules",
@@ -1925,6 +1929,23 @@ name = "tilee-log"
 version = "0.1.0"
 dependencies = [
  "tilee-clock",
+]
+
+[[package]]
+name = "tilee-mail"
+version = "0.1.0"
+dependencies = [
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tilee-disk",
+ "tilee-kit",
+ "tilee-net",
+ "tilee-rules",
+ "tilee-stand-ins",
+ "tilee-storage",
+ "tokio",
 ]
 
 [[package]]

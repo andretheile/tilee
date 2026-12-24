@@ -436,6 +436,9 @@ impl Mail<'_> {
 }
 
 impl Report<'_> {
+    /// Every [`Self::kind`] there is.
+    pub const KINDS: [&'static str; 5] = ["workspace-failed", "workspace-wake-failed", "passkeys-address", "workspace-removal", "test"];
+
     pub fn letter(&self, app: &str) -> Letter {
         let (subject, mut paragraphs) = match *self {
             Report::WorkspaceFailed { handle, code, message } => {
@@ -596,6 +599,19 @@ mod tests {
                 assert_eq!(has_link, matches!(mail, Mail::WorkspaceReady { .. }), "{mail:?}");
             }
         }
+    }
+
+    #[test]
+    fn every_report_has_its_kind() {
+        let reports = [
+            Report::WorkspaceFailed { handle: "anna", code: "", message: "" },
+            Report::WorkspaceWakeFailed { handle: "anna", code: "", message: "" },
+            Report::PasskeysMoved { from: "a.example.org", to: "b.example.org", passkeys: 2, accounts: 1 },
+            Report::WorkspaceToRemove { handle: "anna", reason: "", until: "", command: "" },
+            Report::Test,
+        ];
+        assert_eq!(reports.map(|report| report.kind()), Report::KINDS);
+        assert!(MAILS.iter().all(|mail| !Report::KINDS.contains(&mail.kind())));
     }
 
     #[test]

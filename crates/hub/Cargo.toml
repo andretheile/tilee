@@ -9,10 +9,14 @@ publish.workspace = true
 [dependencies]
 axum.workspace = true
 futures-util.workspace = true
+rustix = { workspace = true, features = ["param"] }
+serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 thiserror.workspace = true
 tilee-boards.workspace = true
+tilee-disk.workspace = true
 tilee-entry.workspace = true
+tilee-events.workspace = true
 tilee-kit.workspace = true
 tilee-net.workspace = true
 tilee-rules.workspace = true

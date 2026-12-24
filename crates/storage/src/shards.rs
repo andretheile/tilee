@@ -12,7 +12,7 @@ use crate::file::File;
 use crate::question::{Account, Answer, Own, Question, said};
 use crate::records::Due;
 use crate::store::{Asked, Options};
-use crate::worker::{Reply, Worker};
+use crate::worker::{Reply, Watch, Worker};
 
 /// The threads that have the files: each account is one of theirs.
 pub struct Shards(Vec<Worker<Shard>>);
@@ -66,6 +66,10 @@ impl Shards {
     /// Lets the threads end once they did all they were given.
     pub fn end(&self) {
         self.0.iter().for_each(Worker::end);
+    }
+
+    pub fn watched(&self, watch: &Watch) {
+        self.0.iter().for_each(|worker| worker.watched(Watch::clone(watch)));
     }
 
     /// Waits until they have ended, which closes their files.
