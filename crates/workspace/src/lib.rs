@@ -15,6 +15,7 @@ mod folder;
 mod home;
 mod ids;
 mod login;
+mod mail;
 mod memory;
 pub mod open;
 mod prepare;
