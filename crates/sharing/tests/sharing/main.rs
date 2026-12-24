@@ -4,6 +4,7 @@ mod asks;
 mod hub;
 mod news;
 mod others;
+mod pages;
 mod people;
 mod prepared;
 mod shares;

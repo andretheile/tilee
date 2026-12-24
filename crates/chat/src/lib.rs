@@ -67,7 +67,7 @@ use going::{Going, Its};
 use message::Message;
 use run::{Kept, Underway};
 
-pub use agents::NoAgent;
+pub use agents::{NoAgent, commands};
 pub use asked::{Report, Writer};
 pub use coming::{Coming, Through, Took};
 pub use conversation::{Conversation, NoConversation};

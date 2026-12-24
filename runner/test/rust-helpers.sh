@@ -13,7 +13,7 @@ for arg in "$@"; do
     -I|-B|-IB) ;;
     */exec/board-agy-home|*/exec/board-codex-home|*/exec/board-copilot-home|*/exec/board-grok-home|*/exec/board-opencode-home|\
     */exec/board-agy-login|*/exec/board-copilot-login|*/exec/board-agy-refuse|*/exec/board-agy-share|*/exec/board-git|\
-    */exec/board-opencode|*/exec/board-repo|*/exec/board-upload|*/exec/board-webfetch)
+    */exec/board-mail|*/exec/board-opencode|*/exec/board-repo|*/exec/board-upload|*/exec/board-webfetch)
       while [ "$1" != "$arg" ]; do shift; done
       shift
       exec "$target" "${arg##*/}" "$@" ;;
