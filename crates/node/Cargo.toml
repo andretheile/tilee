@@ -22,7 +22,7 @@ serde_json.workspace = true
 tilee-disk.workspace = true
 tilee-events.workspace = true
 tilee-history = { path = "../history" }
-tilee-search = { path = "../search" }
+tilee-search.workspace = true
 tilee-servers.workspace = true
 tilee-sites = { path = "../sites" }
 tilee-storage.workspace = true

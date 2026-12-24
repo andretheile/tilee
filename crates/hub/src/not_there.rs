@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use tilee_kit::live::Stream;
 use tilee_kit::{Answer, Everyone};
+use tilee_meaning::{Text, Thing};
 use tilee_sharing::{Later, Line, Look, Picture, Writer};
 use tilee_workbench::Workbench;
 
@@ -52,6 +53,19 @@ impl tilee_sharing::Needs for ForSharing {
     fn tells(&self, _: &str, _: Line) {}
 
     fn routine(&self, _: &str, _: &str) -> Later<Option<String>> {
+        Box::pin(ready(Ok(None)))
+    }
+}
+
+/// `gallery`, as the search by meaning knows it.
+pub(crate) struct NoLibrary;
+
+impl tilee_meaning::Library for NoLibrary {
+    fn all(&self) -> Later<Vec<Thing>> {
+        Box::pin(ready(Ok(Vec::new())))
+    }
+
+    fn read<'a>(&'a self, _: &'a Thing) -> Later<Option<Text>> {
         Box::pin(ready(Ok(None)))
     }
 }
