@@ -1,17 +1,16 @@
 // The hub's settings and the compose files (docker/README.md, "The hub's settings"). Every setting
 // the hub reads from its environment reaches the hub's container from .env, or is fixed in
 // compose.yaml or the image on purpose; every setting a compose file gives the hub is one the hub
-// still reads; an empty value means the same as no value, because compose passes a setting that is
-// not in .env as empty; and .env.example and docker/README.md name each one. A setting the hub reads
-// but compose never passes (as PAGES was) is a switch that does nothing on a server.
+// still reads; and .env.example and docker/README.md name each one. A setting the hub reads but compose
+// never passes is a switch that does nothing on a server. (Compose passes a setting that is not in .env
+// as empty, which the hub takes for not set: crates/kit/src/settings.rs.)
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadConfig } from '../src/config.ts';
+import { ROOT } from './support/docker.ts';
 
-const root = path.resolve(import.meta.dirname, '../..');
-const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
+const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
 const COMPOSE_FILES = ['compose.yaml', 'compose.proxy.yaml', 'compose.traefik.yaml', 'compose.traefik.acme.yaml', 'compose.embed.yaml', 'compose.mail.yaml', 'compose.privacy.yaml', 'compose.imprint.yaml', 'compose.terms.yaml', 'compose.telegram.yaml', 'compose.metrics.yaml', 'compose.events.yaml', 'compose.gallery.yaml', 'compose.oidc.yaml'];
 
@@ -60,26 +59,30 @@ const SERVICE_FROM_ENV: Record<string, string> = { EMBED_BACKEND: 'model', EMBED
 
 /** Set to these values in compose.yaml, the same on every server. */
 const FIXED_IN_COMPOSE: Record<string, string> = { MODE: 'server', HOST: '0.0.0.0', DATA_DIR: '/data', ALLOWED_HOSTS: 'hub:4400' };
-/** Set by the image (docker/hub.Dockerfile): the ports compose maps and the proxies use, and the commit, release and repository of the build. */
-const FIXED_IN_IMAGE = ['PORT', 'WIDGET_PORT', 'REVISION', 'BUILD_RELEASE', 'BUILD_SOURCE'];
-/** Read by the hub, but never in a container: local mode's workspace, the build's layout, and the tests' stand-ins for Telegram and the gallery's host. */
-const NOT_FOR_CONTAINERS = ['WORKSPACE_DIR', 'SHELL_DIST_DIR', 'TELEGRAM_API_URL', 'GALLERY_API_URL'];
+/** Set by the image (docker/hub.Dockerfile): the ports compose maps and the proxies use, where the page and the gallery are in it, and the commit, release and repository of the build. */
+const FIXED_IN_IMAGE = ['PORT', 'WIDGET_PORT', 'SHELL_DIST_DIR', 'GALLERY_DIR', 'REVISION', 'BUILD_RELEASE', 'BUILD_SOURCE'];
+/** Read by the hub, but passed by no file here: local mode's workspace, the tests' stand-ins for Telegram and the gallery's host, and an operator's own certificate authorities, which a file of theirs mounts. */
+const NOT_PASSED = ['WORKSPACE_DIR', 'TELEGRAM_API_URL', 'GALLERY_API_URL', 'EXTRA_CA_FILE'];
+/** Words in the hub's sources that are written as settings are, and are none. */
+const NO_SETTINGS = ['GET', 'METRICS_TOKEN', 'EVENTS_TOKEN', 'TELEGRAM_TOKEN', 'TELEGRAM_BOT_TOKEN'];
+/** Of areas that are not in the new hub yet. Empty at the swap, and gone with it. */
+const NOT_YET = [
+  'ACCOUNTS_LEFT_SHOWN', 'BUILD_RELEASE', 'BUILD_SOURCE', 'EMBED_URL', 'EXPLORE', 'GALLERIES', 'GALLERY_API_URL', 'GALLERY_APP_ID', 'GALLERY_APP_KEY_FILE', 'GALLERY_DIR',
+  'GALLERY_PROPOSE_REPOSITORY', 'GIVEN_FILES_ARRIVING_MB', 'GIVEN_FILES_MB_PER_DAY', 'HUB_IMAGE', 'MAILBOXES', 'MAX_ACCOUNTS', 'MAX_PAGE_ACCOUNTS', 'MAX_PEOPLE',
+  'MAX_SIGNUPS_PER_DAY', 'MAX_WORKSPACES', 'OIDC_FILE', 'PRODUCT_GALLERY_URL', 'PUBLISH_ARRIVING_MB', 'PUBLISH_MB_PER_DAY', 'REGISTRATION', 'WORKSPACE_MODE',
+];
 
-/** Every name the hub reads from its environment: `env.NAME` and `process.env.NAME` in its sources. */
+/** Other programs than the hub, with an environment of their own. */
+const OTHER_PROGRAMS = /^crates\/(link|node|front|provisioner|trial|workspace)\//;
+
+/** Every setting the hub reads: the words in capitals of those of its sources that ask its environment (`Env`), tests left out. */
 function hubReads(): Set<string> {
-  const names = new Set<string>();
-  const walk = (dir: string) => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (/\.(ts|js)$/.test(entry.name) && !entry.name.endsWith('.d.ts')) {
-        const text = fs.readFileSync(full, 'utf8');
-        for (const match of text.matchAll(/\b(?:process\.)?env\.([A-Z][A-Z0-9_]*)\b/g)) names.add(match[1]!);
-        for (const match of text.matchAll(/\benv\[['"]([A-Z][A-Z0-9_]*)['"]\]/g)) names.add(match[1]!);
-      }
-    }
-  };
-  walk(path.join(root, 'hub/src'));
+  const names = new Set(NOT_YET);
+  for (const file of fs.globSync('crates/*/src/**/*.rs', { cwd: ROOT })) {
+    const text = read(file).split(/#\[cfg\(test\)\]\nmod \w+ \{/)[0]!;
+    if (OTHER_PROGRAMS.test(file) || /tests?\.rs$/.test(file) || !/\bEnv\b|\benv\.[a-z_]+\("[A-Z]/.test(text)) continue;
+    for (const [, name] of text.matchAll(/"([A-Z][A-Z0-9_]*)"/g)) if (!NO_SETTINGS.includes(name!)) names.add(name!);
+  }
   return names;
 }
 
@@ -127,8 +130,8 @@ describe('the settings the hub reads, and the compose files', () => {
       } else if (FIXED_IN_IMAGE.includes(name)) {
         if (!image.has(name)) wrong.push(`${name}: the image should set it`);
         if (COMPOSE_FILES.some((file) => composeEnvironment(file).has(name))) wrong.push(`${name}: fixed by the image, so no compose file should set it`);
-      } else if (NOT_FOR_CONTAINERS.includes(name)) {
-        if (COMPOSE_FILES.some((file) => composeEnvironment(file).has(name))) wrong.push(`${name}: never passed to the container`);
+      } else if (NOT_PASSED.includes(name)) {
+        if (COMPOSE_FILES.some((file) => composeEnvironment(file).has(name))) wrong.push(`${name}: listed here as passed by no file`);
       } else if (name in SET_BY_FILE) {
         const { file, value } = SET_BY_FILE[name]!;
         if (composeEnvironment(file).get(name) !== value) wrong.push(`${name}: ${file} should set it to ${value}`);
@@ -151,22 +154,11 @@ describe('the settings the hub reads, and the compose files', () => {
     for (const file of COMPOSE_FILES) {
       for (const name of composeEnvironment(file).keys()) expect(reads.has(name), `${file} gives the hub ${name}, which it does not read`).toBe(true);
     }
-    for (const name of [...Object.keys(FIXED_IN_COMPOSE), ...FIXED_IN_IMAGE, ...NOT_FOR_CONTAINERS, ...Object.keys(SET_BY_FILE), ...Object.keys(FROM_ENV_BY_FILE)]) {
+    for (const name of [...Object.keys(FIXED_IN_COMPOSE), ...FIXED_IN_IMAGE, ...NOT_PASSED, ...Object.keys(SET_BY_FILE), ...Object.keys(FROM_ENV_BY_FILE)]) {
       expect(reads.has(name), `${name} is listed in this test, but the hub does not read it`).toBe(true);
     }
     // The parser of this test found what it should: the plain file has its hub environment.
     expect(passedFromEnv()).toEqual(expect.arrayContaining(['APP_NAME', 'PAGES', 'EXPLORE', 'MAX_PAGE_ACCOUNTS', 'DATA_LIMIT_MB']));
-  });
-
-  it('an empty value is the same as no value, for every setting passed from .env', () => {
-    const plain = loadConfig({ MODE: 'server' }, []);
-    for (const name of [...passedFromEnv(), ...Object.keys(FROM_ENV_BY_FILE)]) {
-      expect(loadConfig({ MODE: 'server', [name]: '' }, []), name).toEqual(plain);
-    }
-    // And the values the README promises when a setting is not set.
-    expect(plain).toMatchObject({ appName: 'Tilee', pages: false, explore: false, maxPageAccounts: 5, dataLimitBytes: 200 * 1024 * 1024, trustedProxies: [], clientAddressHeader: null });
-    expect(plain.publicOrigin).toBe('http://localhost:4400');
-    expect(plain.widgetOrigin).toBe('http://localhost:4401');
   });
 
   it('.env.example and docker/README.md name every setting passed from .env', () => {
