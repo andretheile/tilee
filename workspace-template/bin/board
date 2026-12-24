@@ -1418,13 +1418,10 @@ function checkTiles(list, where, known, bad, folders = false) {
       if (folder) shownFolders.push(folder);
       return;
     }
-    // The shape from before folders: a tile with "subTiles". The hub shows the tile alone.
-    const old = folders && isObj(p) && p.subTiles !== undefined;
-    const tile = fieldsOf(p, at, old ? [...TILE_FIELDS, 'subTiles', 'groupTitle', 'subMode'] : folders ? BOARD_TILE_FIELDS : TILE_FIELDS);
+    const tile = fieldsOf(p, at, folders ? BOARD_TILE_FIELDS : TILE_FIELDS);
     if (!tile) return;
     // Free places are looked for beside every tile with a place, shown or not.
     tiles.push({ ...p, index: i });
-    if (old) bad(`${at} ("${tile.widget}") has "widget" and "subTiles", which no entry has: tiles that belong together are a folder, ${FOLDER_SHAPE}, with "${tile.widget}" among its tiles; until then "${tile.widget}" shows alone and its other tiles do not`);
     shows(tile, shownHere, where);
   });
   // A folder's key is a tile's name only when that tile is in the folder.

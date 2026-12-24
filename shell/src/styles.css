@@ -8350,11 +8350,6 @@ button.chat-topic:is(:hover, :focus-visible, [aria-current='true'])::after {
 }
 
 /* The styles as cards (StylePicker.tsx): the looks large, the earlier styles small and inside their fold. */
-.style-picker {
-  display: grid;
-  gap: 10px;
-}
-
 .style-cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -14740,15 +14735,6 @@ button.ws-offline:hover {
 .offer-description {
   color: var(--board-muted);
   font-size: var(--fs-m);
-}
-
-.offer-none-title {
-  font-size: var(--fs-l);
-  font-weight: var(--fw-strong);
-}
-
-.offer-none .button {
-  justify-self: start;
 }
 
 .offer-problem-list {

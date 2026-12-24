@@ -15,7 +15,7 @@ import { usePageChat } from './Chat.tsx';
 import { PageFoot } from './Foot.tsx';
 import { ActingBanner } from './PageAccounts.tsx';
 import { PlaceButton } from './Place.tsx';
-import { BackIcon, CheckIcon, CloseIcon, PencilIcon, PlusIcon, SpinnerIcon, TrashIcon, UsersIcon } from './icons.tsx';
+import { CheckIcon, CloseIcon, PencilIcon, PlusIcon, SpinnerIcon, TrashIcon, UsersIcon } from './icons.tsx';
 import { NotesShared } from './OthersNotes.tsx';
 import { initials } from './people.ts';
 import { unknownSentence } from './SharePerson.tsx';

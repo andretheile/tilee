@@ -12,7 +12,7 @@
 // (a vendor's error, a script's output), or a sentence (`say(...)`, or the runner's text with its
 // `said`); never a piece of an English sentence: a sentence with two forms gets two codes.
 
-import { plain, sentenceOf, type SayValue, type Sentence } from '@tilee/rules/said-engine';
+import { sentenceOf, type SayValue, type Sentence } from '@tilee/rules/said-engine';
 import { CHAT_COMMANDS, INTERNET_LEVEL_TEXT, internetFit, saidOf, type InternetLevel, type Said } from './shared/types.ts';
 
 export { plain, sentences, type SayValue, type Sentence } from '@tilee/rules/said-engine';
@@ -59,7 +59,6 @@ export const HUB_SAID = {
   'chat.run_failed': 'The run failed.',
   'chat.message_gone': 'The message of this run is no longer there.',
   'chat.routine_not_allowed': 'Not started: the routine waits for you to allow it.',
-  'chat.runner_before_look': 'Not started: this routine goes through the notes and changes none of them, which needs the current version of your workspace. A workspace on your own computer takes it once you update it there.',
   'chat.not_started': 'Not started. {reason}',
   'chat.internet_stopped': 'Stopped at once: the workspace gave this run more internet than you chose.',
   'chat.cancelled_before': 'Cancelled before it started.',
@@ -241,7 +240,6 @@ export const HUB_SAID = {
   'problem.unknown_widget': '{where}.widget: unknown widget "{name}" (no widgets/{name}/ directory)',
   'problem.not_own_on_page': '{where}.widget: "{name}" is someone else\'s widget; a page shows only your own, so it is not shown there',
   'problem.overlaps': '{where} ("{name}") overlaps {other} ("{otherName}"); it is not shown',
-  'problem.topic_shape': '{where} ("{name}") holds its other tiles in "subTiles", the shape from before folders: it shows alone until your workspace has started with the current version, which a workspace on your own computer takes once you update it there',
   'problem.embed_html': 'an embed shows its address, not a document; this file is ignored',
   'problem.embed_no_url': 'an embed needs "embed": { "url": "https://..." }',
   'problem.embed_not_read': 'embed is only read when "kind" is "embed"; it is ignored',

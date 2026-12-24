@@ -32,7 +32,6 @@ afterAll(removeTempDirs);
 type Trigger = Record<string, any>;
 
 const server = () => world.hub.context.server!;
-const db = () => server().db;
 const open = (widget: string) => world.api('POST', '/api/chat/tiles', { as: 'alice', body: { widget, title: `The ${widget}` } });
 const send = async (text: string, conversation = 'assistant') => {
   const posted = await world.api<PostMessageResponse>('POST', '/api/chat/messages', { as: 'alice', body: { text, conversation } });

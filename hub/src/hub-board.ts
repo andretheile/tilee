@@ -58,8 +58,6 @@ import {
   TAKE_MAX_TRIES,
   withoutTile,
   withTile,
-  FOLDERS_MESSAGE,
-  foldersFromTopics,
 } from '@tilee/rules/board-rules';
 import { DEFAULT_THEME } from './shared/theme.ts';
 import { diffSnapshots } from './watcher.ts';
@@ -861,13 +859,7 @@ export function restoreHubBoard(ctx: HubContext, user: string, id: string, may?:
       return {
         outcome: { type: 'restore', sha: state.id },
         message: `Restore the board from ${timeOf(state.at)} (${state.id.slice(0, 7)})`,
-        // A state from before folders comes back with folders (foldersFromTopics).
-        build: () => {
-          const out = copyFiles(files);
-          const folders = Object.hasOwn(out, 'board.json') ? foldersFromTopics(out['board.json']!) : null;
-          if (folders !== null) setFile(out, 'board.json', folders);
-          return { files: out };
-        },
+        build: () => ({ files: copyFiles(files) }),
         restores: true,
       };
     },

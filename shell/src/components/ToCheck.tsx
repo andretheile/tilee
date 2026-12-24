@@ -339,7 +339,7 @@ function tidyRoutine(): RoutineInput {
 /** Whether there are enough notes for the offer, by those that were read and the files of the others, and the person did not say no to it. */
 export function offersTidying(read: ReadonlyMap<SetKey, NotesOutline>): boolean {
   const board = read.get(null);
-  if (!board?.check || board.check.noOffer) return false;
+  if (!board || board.check.noOffer) return false;
   return [...read.values()].some(({ entries }) => entries.filter((entry) => entry.page).length > MANY_PAGES) || (board.sets ?? []).some(({ key, files }) => !read.has(key) && files > MANY_PAGES);
 }
 

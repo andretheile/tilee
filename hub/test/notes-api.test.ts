@@ -43,7 +43,7 @@ async function asked<T>(method: string, route: string, body: Trigger, type: stri
 }
 
 const entry = { path: FILE, page: true, id: 'p-7k2m9xq4', title: `Emil ${MARK}`, kind: 'person', about: 'A son.', others: 0, newest: '2026-12-10' };
-const outline = { entries: [{ ...entry, facts: 1, links: [{ fact: 'f-3c8q1dzt', to: 'swimming', page: 'swimming.md', why: 'his course', needs: false }] }], left: [{ path: 'old.pdf', why: 'kind' }], more: 0, sets: null };
+const outline = { entries: [{ ...entry, facts: 1, links: [{ fact: 'f-3c8q1dzt', to: 'swimming', page: 'swimming.md', why: 'his course', needs: false }], tiles: [] }], left: [{ path: 'old.pdf', why: 'kind' }], more: 0, sets: null, check: { items: [], more: 0, noOffer: false } };
 const fact = (more: Trigger = {}) => ({ id: 'f-3c8q1dzt', date: '2026-12-10', text: `Swims on Thursdays ${MARK}`, links: [], source: 'you', run: null, other: false, sha: SHA, ...more });
 const page = (...facts: Trigger[]) => ({ ...entry, sha: SHA, text: `- Swims on Thursdays ${MARK}\n`, parts: [{ text: 'A son.' }, ...facts.map((f) => ({ fact: f }))], from: [] });
 
@@ -87,7 +87,7 @@ describe('who sees an assistant\'s notes', () => {
 
   it('what the runner answers goes to the page as it is, and nothing of it stays: no text and no file name in the data folder or a log', async () => {
     const list = await asked<NotesListResponse>('POST', '/api/notes/list', { set: 'todo' }, 'notes-list', { outline });
-    expect(list.trigger).toEqual({ type: 'notes-list', id: list.trigger.id, set: 'todo', check: true, tiles: true, theirs: [] });
+    expect(list.trigger).toEqual({ type: 'notes-list', id: list.trigger.id, set: 'todo', theirs: [] });
     expect(list.body).toEqual({ outline });
     const one = await asked<NotePageResponse>('POST', '/api/notes/page', { set: 'todo', path: FILE }, 'notes-page', { page: page(fact()) });
     expect(one.trigger).toEqual({ type: 'notes-page', id: one.trigger.id, set: 'todo', path: FILE });
@@ -206,7 +206,7 @@ describe('what only the person can decide', () => {
   it('counts what a tile said that others may change as somebody else\'s', async () => {
     expect((await world.api('PUT', '/api/workspace/snapshot/published', { token: 'alice', body: { commit: 'abc1000', files: boardFiles() } })).status).toBe(200);
     expect((await world.api('PUT', '/api/shares/todo', { as: 'alice', body: { lists: [], instance: 'edit' } })).status).toBe(200);
-    expect((await asked('POST', '/api/notes/list', { set: null }, 'notes-list', { outline })).trigger).toMatchObject({ check: true, theirs: ['todo'] });
+    expect((await asked('POST', '/api/notes/list', { set: null }, 'notes-list', { outline })).trigger).toMatchObject({ theirs: ['todo'] });
     // Also of one thing in it, whatever that held.
     const said = await asked<NotePageResponse>('POST', '/api/notes/page', { set: null, path: FILE }, 'notes-page', { page: page(...['tile:todo', 'tile:todo#w2', 'tile:todo#w2~0f3a9c1e', 'tile:clock#w2'].map((source) => fact({ source }))) });
     expect(said.body.page!.parts.slice(1).map((part) => 'fact' in part && part.fact.other)).toEqual([true, true, true, false]);
@@ -215,10 +215,10 @@ describe('what only the person can decide', () => {
 });
 
 describe('what the notes have to do with the tiles', () => {
-  it('comes with the list where the workspace says it, and one from before may leave it out', async () => {
+  it('comes with the list, and nothing else does', async () => {
     const [first] = outline.entries;
-    for (const tiles of [[{ tile: 'shifts', facts: 2 }, { tile: '@mira/plan', facts: 1 }], [], undefined]) {
-      const list = await asked<NotesListResponse>('POST', '/api/notes/list', { set: null }, 'notes-list', { outline: { ...outline, entries: [{ ...first, ...(tiles ? { tiles } : {}) }] } });
+    for (const tiles of [[{ tile: 'shifts', facts: 2 }, { tile: '@mira/plan', facts: 1 }], []]) {
+      const list = await asked<NotesListResponse>('POST', '/api/notes/list', { set: null }, 'notes-list', { outline: { ...outline, entries: [{ ...first, tiles }] } });
       expect(list.body.outline.entries[0]!.tiles).toEqual(tiles);
     }
     expect((await asked('POST', '/api/notes/list', { set: null }, 'notes-list', { outline: { ...outline, entries: [{ ...first, tiles: [{ tile: 'shifts', facts: 2, says: MARK }] }] } })).status).toBe(502);
@@ -272,14 +272,6 @@ describe('the routine that goes through the notes', () => {
     expect((await runTrigger(((await send('And now?')).body.run as ChatRun).id)).notes).not.toHaveProperty('look');
   });
 
-  it('does not start in a workspace from before such runs, which would let it change them; others do', async () => {
-    const [its, other] = [(await make(tidy)).body.id, (await make({ ...tidy, title: 'Plain', tidies: false })).body.id];
-    await world.runner('alice', 'folders, notes, intake');
-    expect((await world.api('POST', `/api/routines/${its}/run`, { as: 'alice' })).status).toBeLessThan(300);
-    const last = (await world.api<{ routines: Trigger[] }>('GET', '/api/routines', { as: 'alice' })).body.routines.find((r) => r.id === its)!.lastRun;
-    expect(last).toMatchObject({ ok: false, messageSaid: { code: 'chat.runner_before_look' } });
-    expect((await world.api<{ run: ChatRun }>('POST', `/api/routines/${other}/run`, { as: 'alice' })).body.run.status).toBe('running');
-  });
 });
 
 describe('how an assistant should be', () => {
@@ -306,18 +298,6 @@ describe('how an assistant should be', () => {
 
     expect((await wish(null, '  \n ')).body.wishes.map((w) => w.set)).toEqual(['todo']);
     expect(await wishes('bob')).toEqual([]);
-  });
-
-  it('a workspace from before these questions is not asked: the page says so at once, and the wish is kept all the same', async () => {
-    runner.close();
-    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
-    runner = await world.runner('alice', 'folders');
-    for (const [route, body] of [['list', { set: null }], ['page', { set: null, path: FILE }], ['change', { set: null, change: { do: 'clear' } }]] as const) {
-      const res = await world.api<Trigger>('POST', `/api/notes/${route}`, { as: 'alice', body });
-      expect([res.status, res.body.error.code], route).toEqual([409, 'runner_before_notes']);
-    }
-    expect(runner.events.filter((e) => e.event === 'trigger')).toEqual([]);
-    expect((await wish(null, 'Be brief.')).status).toBe(200);
   });
 
   it('a wish has at most 1,000 characters and belongs to a tile or folder of the board', async () => {

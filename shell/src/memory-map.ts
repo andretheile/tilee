@@ -103,7 +103,7 @@ export function knownPages(outlines: ReadonlyMap<SetKey, NotesOutline>): Pages {
         if (!one) from.tiles.push((one = { tile, why: [], needs: false, facts: 0 }));
         return one;
       };
-      for (const { tile, facts } of entry.tiles ?? []) tileOf(tile).facts += facts;
+      for (const { tile, facts } of entry.tiles) tileOf(tile).facts += facts;
       for (const { to: name, page, why, needs } of entry.links) {
         const tile = page === null ? tileIn(name) : null;
         if (tile) {

@@ -58,7 +58,7 @@ export type TriggerRequest =
       runToken: string;
       /**
        * Assistant and routine runs only: whose notes in the workspace the run uses, which its runner
-       * opens for it; every other set is closed to it. A runner from before ignores it.
+       * opens for it; every other set is closed to it.
        */
       notes?: RunNotes;
       /** Routine runs only; `prompt` already starts with the routine's fixed line. */
@@ -149,8 +149,7 @@ export type TriggerRequest =
     }
   /**
    * The person puts the tile of what their assistant knows on the board: the runner writes its widget.json
-   * itself, under the first free name (skipping `avoid`, as a take), and answers with that name. One that
-   * did not say it knows `memory` is not asked.
+   * itself, under the first free name (skipping `avoid`, as a take), and answers with that name.
    */
   | { type: 'memory-tile'; avoid: string[] }
   /**
@@ -236,11 +235,10 @@ export type DirectTrigger =
   /**
    * The person looks at one set of their assistants' notes, or changes something there; `set` is the
    * key of the tile or folder whose chat it belongs to, null the board's (answered on
-   * POST /api/workspace/notes-answers/:id). `check`: with what only the person can decide about them,
-   * where what one of the tiles in `theirs` said, which others may change, is somebody else's; a runner
-   * from before that leaves it out of its answer.
+   * POST /api/workspace/notes-answers/:id). What one of the tiles in `theirs` said, which others may
+   * change, is somebody else's.
    */
-  | { type: 'notes-list'; id: string; set: string | null; check: true; tiles: true; theirs: string[] }
+  | { type: 'notes-list'; id: string; set: string | null; theirs: string[] }
   | { type: 'notes-page'; id: string; set: string | null; path: string }
   /** One page, or those that hold any of `entries`, as somebody else could be shown them (entry-shares.ts). */
   | { type: 'notes-entries'; id: string; set: string | null; path?: string; entries?: string[] }

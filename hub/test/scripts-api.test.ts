@@ -14,7 +14,7 @@ const SECRET = 'heron-7731';
 const SCRIPT: TileScript = { title: 'Files', language: 'python', code: `print("${SECRET}")`, every: '1h', whileAsleep: true, secrets: ['API_KEY'] };
 const BASE = 'a'.repeat(64);
 const MANIFEST = { version: 1, title: 'Files', kind: 'script', refresh: { command: './refresh.py', every: '1h' } };
-const KNOWS = 'folders, scripts';
+const KNOWS = 'scripts';
 
 let world: World;
 beforeEach(async () => {
@@ -64,7 +64,7 @@ describe('writing one', () => {
 
   it('is the person\'s alone: no token, no app, not without the builder, and only in a workspace that can', async () => {
     expect(code(await write(SCRIPT))).toEqual([409, 'workspace_offline']);
-    const old = await world.runner('alice', 'folders');
+    const old = await world.runner('alice', 'a newer word');
     expect(code(await write(SCRIPT))).toEqual([409, 'runner_before_scripts']);
     old.close();
     const runner = await world.runner('alice', KNOWS);

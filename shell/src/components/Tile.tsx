@@ -23,7 +23,7 @@ import {
 import { canReach, errorSentence, HubError, isWaking, notWoken, type BoardClient, type DataSource, type TriggerState, type WriteHow } from '../client.ts';
 import { changeRequest } from '../gallery.ts';
 import { fullTime, relativeTime, useNow } from '../hooks.ts';
-import { formatDate, t, tx } from '../i18n/index.ts';
+import { formatDate, t } from '../i18n/index.ts';
 import { initials } from './people.ts';
 import {
   AlertIcon,
@@ -66,7 +66,6 @@ import { useAsks, useFrameAsks, usePreparedAsks, waitsForMe, type AskStart } fro
 import { hasSettings } from './ProjectSettings.tsx';
 import { TileSetupCard, useProject, useTileSetup } from './TileSetup.tsx';
 import { tileRunLine, TileRunCard, TileRunDialog, waitsForYes } from './TileRun.tsx';
-import { settingsPlace } from '../settings-place.ts';
 import { openTile } from '../sheet.ts';
 import { useLooked } from '../looked.ts';
 import { keepEmpty, lastEmpty, setQuiet } from '../collapse.ts';

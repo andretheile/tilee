@@ -423,9 +423,6 @@ export function validateBoard(raw: unknown, presence: WidgetPresence, problems: 
  * board and is not laid out: null. More tiles than that are refused before any tile is looked at,
  * so that what it costs never depends on how many tiles a file holds. On the board a folder's tiles
  * count with the tiles: the lists are counted, valid or not, before any entry of them is looked at.
- *
- * An entry with `widget` and `subTiles` is the shape from before folders: it is shown as its widget's
- * tile alone, with a problem that says so; its list is not read.
  */
 function validateTiles(raw: unknown, key: string, presence: WidgetPresence, problems: Problem[], references: boolean): PinnedEntry[] | null {
   const file = 'board.json';
@@ -578,10 +575,7 @@ function validateTiles(raw: unknown, key: string, presence: WidgetPresence, prob
       }
       shown = folderOfEntry(entry, where);
     } else {
-      const old = withFolders && isPlainObject(entry) && entry.subTiles !== undefined;
-      // Its problem says it all: the shape's other fields are not warned about one by one.
-      shown = tileOf(entry, where, old ? [...TILE_FIELDS, 'subTiles', 'groupTitle', 'subMode'] : withFolders ? BOARD_TILE_FIELDS : TILE_FIELDS);
-      if (shown && old) problems.push(problemOf('error', file, say('problem.topic_shape', { where, name: shown.widget })));
+      shown = tileOf(entry, where, withFolders ? BOARD_TILE_FIELDS : TILE_FIELDS);
     }
     if (!shown) return;
     if (!isFolder(shown) && !references && WIDGET_REF_PATTERN.test(shown.widget)) {

@@ -38,7 +38,6 @@ const UPLOAD_SWEEP_MS = 5 * 60_000;
 export const UPLOAD_NAME_MAX = 255;
 const UPLOAD_TYPE_MAX = 100;
 
-const UPLOAD_ID_PATTERN = /^up_[A-Za-z0-9_-]{32}$/;
 
 /** What the page and the runner are told of an upload. */
 export interface UploadInfo {

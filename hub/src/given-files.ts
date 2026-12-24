@@ -2,8 +2,8 @@
 //
 // - Kept apart from everything else: the bytes under `{DATA_DIR}/users/<user>/given/<id>` (mode 600),
 //   what is known of them in the table `given_files`, which goes with its account.
-// - A picture is what the hub's own encoder wrote (pictures.ts, in a worker): never the bytes that
-//   came. Everything else is a download only, `application/octet-stream`.
+// - A picture is what the hub's own encoder wrote (crates/pictures, a program of its own): never
+//   the bytes that came. Everything else is a download only, `application/octet-stream`.
 // - Limits: 20 MB a file, 20 pictures a widget, a chat's file 30 days; and what an account
 //   keeps of them counts toward its UPLOADS_LIMIT_MB with its snapshots, sites and history (one
 //   limit for all that a workspace keeps on the hub; runner-uploads.ts). And what is on its way: at
@@ -92,7 +92,7 @@ export interface StoredGivenFile {
   expired: boolean;
 }
 
-/** What a picture became once the hub encoded it anew (pictures.ts). */
+/** What a picture became once the hub encoded it anew (picture-lane.ts). */
 export interface KeptPicture {
   type: string;
   width: number;

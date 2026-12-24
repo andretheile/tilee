@@ -24,7 +24,7 @@ import {
   type TileChatsResponse,
 } from '../src/shared/types.ts';
 import { validateBoard } from '../src/validate.ts';
-import { boardFiles, idFor, removeTempDirs, waitFor } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -111,19 +111,6 @@ describe('the check of a folder', () => {
     const { board, messages } = check([tile('pace', 0, 0)], dirs, [folder('f', 0, 0, [tile('pace', 0, 0)], { cover: 'pace' }), tile('shoes', 4, 0)]);
     expect(board.page?.pinned).toEqual([tile('shoes', 4, 0)]);
     expect(messages).toEqual([['error', 'page.pinned[0] is a folder, and the page has none: it shows each tile on its own; it is not shown']]);
-  });
-
-  it('the shape from before folders shows its widget alone, with the problem that says why', () => {
-    const { board, problems } = check([{ ...tile('fitness', 0, 0), groupTitle: 'Fitness', subMode: 'drill', subTiles: [tile('pace', 0, 0)] }], dirs);
-    expect(board.pinned).toEqual([tile('fitness', 0, 0)]);
-    expect(problems).toEqual([
-      {
-        level: 'error',
-        file: 'board.json',
-        message: expect.stringMatching(/^pinned\[0\] \("fitness"\) holds its other tiles in "subTiles", the shape from before folders: it shows alone until/),
-        messageSaid: { code: 'problem.topic_shape', values: { where: 'pinned[0]', name: 'fitness' } },
-      },
-    ]);
   });
 
   it('written, a tile is five fields and a folder its own: a cover that is not among its tiles goes', () => {
@@ -218,33 +205,6 @@ describe('what reaches the runner', () => {
     await upload();
   });
   afterEach(() => world.close());
-  const runnerThatKnows = async (knows: string | null) => {
-    const controller = new AbortController();
-    const res = await world.hub.shellApp.request('http://localhost:4400/api/workspace/triggers', {
-      headers: { authorization: `Bearer ${world.tokenFor('alice')}`, ...(knows === null ? {} : { 'x-board-knows': knows }) },
-      signal: controller.signal,
-    });
-    expect(res.status).toBe(200);
-    return controller;
-  };
-
-  it('a runner that says it knows folders gets the layout with its folders; one that does not is never sent one, and the page says why', async () => {
-    const plain = await runnerThatKnows(null);
-    const refused = await world.api('PUT', '/api/layout', { as: 'alice', body: { pinned: daily } });
-    expect(refused.status).toBe(409);
-    expect(refused.body.error.code).toBe('runner_before_folders');
-    // A layout without a folder goes to it as before.
-    expect((await world.api('PUT', '/api/layout', { as: 'alice', body: { pinned: [tile('todo', 0, 0)] } })).status).toBe(202);
-    plain.abort();
-    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
-    // A newer runner says more than this hub knows, in any order: the word that counts is found behind all of them.
-    const runner = await runnerThatKnows('one, two, three, four, five, six, seven, eight, BAD WORD, folders');
-    expect(world.hub.context.server!.triggers.knows(idFor('alice'), 'folders')).toBe(true);
-    const res = await world.api('PUT', '/api/layout', { as: 'alice', body: { pinned: daily } });
-    expect(res.status, res.text).toBe(202);
-    runner.abort();
-  });
-
   it('the layout a runner gets keeps the shape: a folder with its own fields, a tile of five', async () => {
     const runner = await world.runner('alice');
     const ok = await world.api('PUT', '/api/layout', { as: 'alice', body: { pinned: daily } });
@@ -254,7 +214,7 @@ describe('what reaches the runner', () => {
   });
 
   it('a layout naming a field of no folder or a folder on the page is refused with the sentence of the check', async () => {
-    await runnerThatKnows('folders');
+    await world.runner('alice');
     const stray = await world.api('PUT', '/api/layout', { as: 'alice', body: { pinned: [{ ...daily[0], subMode: 'tabs' }] } });
     expect(stray.status).toBe(400);
     expect(stray.body.error.message).toBe('pinned[0].subMode is not a known field');
@@ -264,7 +224,7 @@ describe('what reaches the runner', () => {
   });
 
   it("each layout the page's folder commands could get wrong is refused with the check's sentence: a folder in a folder, a tile twice, a cover outside its folder, a key that is a tile's name outside it", async () => {
-    await runnerThatKnows('folders');
+    await world.runner('alice');
     const refused = async (pinned: unknown[]) => {
       const res = await world.api('PUT', '/api/layout', { as: 'alice', body: { pinned } });
       expect(res.status, JSON.stringify(pinned)).toBe(400);
@@ -280,17 +240,6 @@ describe('what reaches the runner', () => {
     expect(await refused([folder('notes', 0, 0, [tile('todo', 0, 0)], { groupTitle: 'F' }), tile('notes', 4, 0)])).toBe(
       "pinned[0].folder is \"notes\", the name of a tile outside it, and a folder's key names a tile only when that tile is in it",
     );
-  });
-
-  it('while the board holds the shape from before folders, the page arranges nothing, and the problem is among the problems', async () => {
-    await upload(boardFiles({ 'board.json': JSON.stringify({ version: 1, title: 'T', pinned: [{ ...tile('todo', 0, 0), groupTitle: 'Daily', subMode: 'tabs', subTiles: [tile('notes', 0, 0)] }] }) }));
-    await runnerThatKnows('folders');
-    const board = (await world.api<BoardResponse>('GET', '/api/board', { as: 'alice' })).body;
-    expect(board.board.pinned).toEqual([tile('todo', 0, 0)]);
-    expect(board.problems).toContainEqual(expect.objectContaining({ level: 'error', file: 'board.json', messageSaid: { code: 'problem.topic_shape', values: { where: 'pinned[0]', name: 'todo' } } }));
-    const res = await world.api('PUT', '/api/layout', { as: 'alice', body: { pinned: [tile('todo', 4, 0)] } });
-    expect(res.status).toBe(409);
-    expect(res.body.error.code).toBe('board_before_folders');
   });
 });
 
@@ -369,90 +318,6 @@ describe("a folder's chat", () => {
     expect(none.body.error.message).toBe('there is no tile or folder "nothing" on your board');
     const list = (await world.api<TileChatsResponse>('GET', '/api/chat/tiles', { as: 'alice' })).body.tileChats;
     expect(list.map((c) => c.widget).sort()).toEqual(['extra', 'home']);
-  });
-});
-
-describe('the rewrite of the shape from before folders', () => {
-  const board = (pinned: unknown[], extra: Record<string, unknown> = {}) => rules.formatJson({ version: 1, title: 'T', pinned, ...extra });
-  const pinnedOf = (text: string | null) => (JSON.parse(text!) as { pinned: unknown[] }).pinned;
-
-  it('a main tile and its sub-tiles become a folder whose cover is that tile, at 0,0, at least 6 wide, the others moved below it; its place, its name and other fields stay, its way of showing goes', () => {
-    const out = rules.foldersFromTopics(
-      board([
-        { widget: 'fitness', x: 4, y: 2, w: 4, h: 3, groupTitle: 'Fitness', subMode: 'tabs', subTiles: [tile('pace', 0, 0, 6, 3), tile('shoes', 6, 0, 6, 2)], note: 'kept' },
-        tile('other', 0, 0),
-      ]),
-    );
-    expect(pinnedOf(out)).toEqual([
-      { folder: 'fitness', groupTitle: 'Fitness', cover: 'fitness', x: 4, y: 2, w: 4, h: 3, subTiles: [tile('fitness', 0, 0, 6, 3), tile('pace', 0, 3, 6, 3), tile('shoes', 6, 3, 6, 2)], note: 'kept' },
-      tile('other', 0, 0),
-    ]);
-    // In the order of fields the runner writes, and the check takes it.
-    expect(Object.keys(pinnedOf(out)[0] as object)).toEqual(['folder', 'groupTitle', 'cover', 'x', 'y', 'w', 'h', 'subTiles', 'note']);
-    const problems: Problem[] = [];
-    validateBoard(JSON.parse(out!), { dirs: new Set(['fitness', 'pace', 'shoes', 'other']) }, problems);
-    expect(problems.map((p) => p.message)).toEqual(['pinned[0].note is not a known field and is ignored']);
-  });
-
-  it('a wide main tile keeps its width, up to 12; one without a name is named by its cover; an empty list is a plain tile', () => {
-    const out = pinnedOf(
-      rules.foldersFromTopics(
-        board([
-          { widget: 'wide', x: 0, y: 0, w: 12, h: 2, subTiles: [tile('a', 0, 0)] },
-          { widget: 'empty', x: 0, y: 2, w: 4, h: 3, groupTitle: 'Gone', subMode: 'drill', subTiles: [] },
-        ]),
-      ),
-    );
-    expect(out).toEqual([{ folder: 'wide', cover: 'wide', x: 0, y: 0, w: 12, h: 2, subTiles: [tile('wide', 0, 0, 12, 2), tile('a', 0, 2)] }, tile('empty', 0, 2)]);
-  });
-
-  it("another account's tile as the main tile gives the folder its name as the key, or the next free one; as a sub-tile it moves like any other", () => {
-    const out = pinnedOf(
-      rules.foldersFromTopics(
-        board([
-          { widget: '@bob/notes', x: 0, y: 0, w: 4, h: 3, groupTitle: 'Bob', subTiles: [tile('notes', 0, 0), tile('@carol/todo', 4, 0)] },
-          { widget: '@carol/plan', x: 4, y: 0, w: 4, h: 3, subTiles: [tile('mine', 0, 0)] },
-        ]),
-      ),
-    );
-    expect(out).toEqual([
-      { folder: 'notes-2', groupTitle: 'Bob', cover: '@bob/notes', x: 0, y: 0, w: 4, h: 3, subTiles: [tile('@bob/notes', 0, 0, 6, 3), tile('notes', 0, 3), tile('@carol/todo', 4, 3)] },
-      { folder: 'plan', cover: '@carol/plan', x: 4, y: 0, w: 4, h: 3, subTiles: [tile('@carol/plan', 0, 0, 6, 3), tile('mine', 0, 3)] },
-    ]);
-  });
-
-  it('a board without the shape, a folder already, a broken file and its own output are left as they are', () => {
-    expect(rules.foldersFromTopics(board([tile('a', 0, 0)]))).toBeNull();
-    expect(rules.foldersFromTopics(board([folder('f', 0, 0, [tile('a', 0, 0)], { cover: 'a' })]))).toBeNull();
-    expect(rules.foldersFromTopics('{"version":1,"pinned":[{"widget":"a","subTiles":[]}')).toBeNull();
-    expect(rules.foldersFromTopics('[]')).toBeNull();
-    const once = rules.foldersFromTopics(board([{ ...tile('a', 0, 0), subTiles: [tile('b', 0, 0)] }], { page: { pinned: [tile('b', 0, 0)] } }));
-    expect(once).not.toBeNull();
-    expect(rules.foldersFromTopics(once!)).toBeNull();
-    // The page's own arrangement is the page's: left as it is.
-    expect((JSON.parse(once!) as { page: unknown }).page).toEqual({ pinned: [tile('b', 0, 0)] });
-  });
-});
-
-describe('a restore on the hub brings no board from before folders back', () => {
-  let world: World;
-  afterEach(() => world?.close());
-  const old = [{ ...tile('todo', 0, 0), groupTitle: 'Daily', subMode: 'drill', subTiles: [tile('notes', 0, 0)] }];
-  const asFolder = { folder: 'todo', groupTitle: 'Daily', cover: 'todo', x: 0, y: 0, w: 4, h: 3, subTiles: [tile('todo', 0, 0, 6, 3), tile('notes', 0, 3)] };
-  const pinnedNow = async () => (await world.api<BoardResponse>('GET', '/api/board', { as: 'alice' })).body.board.pinned;
-
-  it('a state of the history from before folders comes back with folders', async () => {
-    world = await createWorld({ routineTickMs: 0 });
-    world.addUser('alice');
-    const files = boardFiles({ 'board.json': JSON.stringify({ version: 1, title: 'T', pinned: old }) });
-    for (const kind of ['published', 'draft']) expect((await world.api('PUT', `/api/workspace/snapshot/${kind}`, { token: 'alice', body: { commit: 'aaa1234', files } })).status).toBe(200);
-    await toHub(world, 'alice');
-    expect(await pinnedNow()).toEqual([tile('todo', 0, 0)]);
-    const history = (await world.api('GET', '/api/history', { as: 'alice' })).body as { commits: { sha: string; message: string }[] };
-    const first = history.commits.at(-1)!;
-    const back = await world.api('POST', '/api/history/restore', { as: 'alice', body: { sha: first.sha } });
-    expect(back.status, back.text).toBe(202);
-    expect(await pinnedNow()).toEqual([asFolder]);
   });
 });
 

@@ -31,7 +31,7 @@ import {
 } from '../src/shared/types.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
 import { GitHubStandIn, STAND_IN_APP_ID, testAppKeys } from './github-stand-in.ts';
-import { idFor, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir, type EventStream } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 import { createWorld, type World } from './world.ts';
 
@@ -136,14 +136,6 @@ const admin = (w: World, ...args: string[]): { code: number; out: string; err: s
   return { code, out: out.join('\n'), err: err.join('\n') };
 };
 
-const rows = (w: World, sql: string, ...params: string[]) => {
-  const db = new DatabaseSync(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
-  try {
-    return db.prepare(sql).all(...params) as Record<string, any>[];
-  } finally {
-    db.close();
-  }
-};
 
 const isTrigger = (type: string, id?: string) => (e: { event: string; data: unknown }) => e.event === 'trigger' && (e.data as { type?: string }).type === type && (id === undefined || (e.data as { id?: string }).id === id);
 

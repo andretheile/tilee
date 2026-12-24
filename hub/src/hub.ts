@@ -40,7 +40,7 @@ import { ChatStore } from './chat-store.ts';
 import { TileChatStore } from './tile-chats.ts';
 import { RefreshWakes } from './refresh-wakes.ts';
 import { repeat, type Repeated } from './repeat.ts';
-import { reported, say } from './said.ts';
+import { reported } from './said.ts';
 import { BusyNowFile, runInProgress, type InProgress } from './busy.ts';
 import { ConnectHub } from './connects.ts';
 import { DEFAULT_UPLOADS_LIMIT_MB, devicePushOn, LOCAL_USER, serverName, type HubConfig } from './config.ts';
@@ -471,8 +471,6 @@ function createServerParts(config: HubConfig, db: DatabaseSync, bus: EventBus, o
     },
     // A run its widget asked for also only while that is still allowed.
     routineAllowed: (own, routine, run) => parts.routines.mayStart(own, routine, run),
-    // A runner from before such runs would let one change the notes, which the person was told it cannot.
-    routineBeyond: (own, routine) => (parts.routines.get(own, routine)?.tidies && !parts.triggers.knows(own.account, 'notes-look') ? say('chat.runner_before_look') : null),
     // A routine runs only once allowed, so its level is what the user allowed.
     routineInternet: (own, routine) => parts.routines.get(own, routine)?.internet ?? null,
     // While a check of an agent is going, the user's runs wait, and while the

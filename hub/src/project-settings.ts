@@ -44,7 +44,7 @@ import { packageKey, packageLock } from '@tilee/rules/project-request';
 import type { Language, ProjectSettingHow, ProjectSettingProposal, ProjectSettingView, ProjectSettingsResponse } from './shared/types.ts';
 import { PROJECT, type PackagesProject } from './projects.ts';
 import { projectTitle } from './shared/names.ts';
-import type { DirectTrigger, TriggerHub } from './triggers.ts';
+import type { TriggerHub } from './triggers.ts';
 
 /** What the runner is sent of one project: the values the person set, by name. */
 export interface ProjectValues {

@@ -21,8 +21,7 @@ import { FALLBACK_IDENTITY } from './git.ts';
 import type { Logger } from './log.ts';
 import { excludeMemory, updateTooling } from './tooling.ts';
 import { isMounted } from './usage.ts';
-import { handoverFiles, isHandoverPath } from '@tilee/rules/board-rules';
-import { foldersInBoard } from './folders.ts';
+import { handoverFiles } from '@tilee/rules/board-rules';
 import { fetchHandover, readTaken, takeHandover, type Handover } from './handover.ts';
 
 export const INITIAL_MESSAGE = 'Initial board';
@@ -200,7 +199,5 @@ export async function prepareWorkspace(opts: PrepareOptions): Promise<{ created:
   // git settings changed line endings); either way the commit that holds it is noted.
   if (handover) await takeHandover(git, handover, log, opts.groups ? 0o664 : 0o644);
   const taken = handover ? await readTaken(git) : null;
-  // A board of the shape from before folders, the hub's included, gets folders: a commit of its own.
-  await foldersInBoard(git, log);
   return { created: empty, handover: handover?.id ?? null, taken: handover && taken?.id === handover.id ? { handover, commit: taken.commit } : null };
 }

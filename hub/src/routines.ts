@@ -50,10 +50,7 @@ import {
   EVENT_KEY_DAYS,
   EVENT_RUNS_DEFAULT,
   RECENT_RUNS_KEPT,
-  ROUTINE_DAY_MAX,
   ROUTINE_WAIT_MINUTES,
-  saidOf,
-  WEEKDAYS,
   type AgentName,
   type ChannelName,
   type ChatRun,
@@ -62,7 +59,6 @@ import {
   type RoutineEventLimit,
   type RoutineLastRun,
   type RoutineRunEntry,
-  isInternetLevel,
   type InternetLevel,
   type RoutineAllowed,
   type RoutineSchedule,
@@ -70,7 +66,7 @@ import {
   type RoutinesResponse,
   type Weekday,
 } from './shared/types.ts';
-import { localDate, TIME_PATTERN } from '@tilee/rules/wall-clock';
+import { localDate } from '@tilee/rules/wall-clock';
 import { nextDaily, nextMonthly } from './timezones.ts';
 import type { TriggerHub } from './triggers.ts';
 
@@ -85,7 +81,6 @@ export const EVERY_MAX_MINUTES = 7 * 24 * 60;
 const ROUTINE_TICK_MS = 20_000;
 const DAY_MS = 24 * 60 * 60_000;
 const DEFAULT_TIMEZONE = 'UTC';
-const ROUTINE_ID_PATTERN = /^r_[A-Za-z0-9_-]{4,40}$/;
 
 /** The days of a schedule in the order people read them, Monday first. */
 const WEEK_ORDER: readonly Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];

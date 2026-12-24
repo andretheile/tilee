@@ -1487,7 +1487,7 @@ export class FakeRunner {
     this.#connected = (async () => {
       const res = await fetch(`${this.hubUrl}/api/workspace/triggers`, {
         // As the real runner says it (runner/src/hub.ts).
-        headers: { authorization: `Bearer ${this.token}`, 'x-board-knows': 'folders, notes, notes-look, notes-entries, intake, memory, scripts' },
+        headers: { authorization: `Bearer ${this.token}`, 'x-board-knows': 'intake, scripts' },
         signal: controller.signal,
       });
       if (!res.ok || !res.body) throw new Error(`trigger stream answered ${res.status}`);

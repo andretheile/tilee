@@ -4,7 +4,7 @@
 // one: where it is on the board the card leads there, and one that was taken off goes back.
 
 import { useId, useState } from 'react';
-import { hasPinnedWidget, type BoardResponse, type PageKind } from '@tilee/hub/shared';
+import { EMPTY_OUTLINE, hasPinnedWidget, type BoardResponse, type PageKind } from '@tilee/hub/shared';
 import { canReach, errorSentence, type BoardClient } from '../client.ts';
 import { linkTo } from '../hooks.ts';
 import { t } from '../i18n/index.ts';
@@ -25,11 +25,11 @@ export function memoryFits(query: string): boolean {
 /** Made-up pages, as on every card of the gallery. */
 function example() {
   const page = (title: string, kind: PageKind, ...links: string[]) => ({
-    path: title, page: true, id: null, title, kind, about: '', facts: 1, others: 0, newest: null,
+    path: title, page: true, id: null, title, kind, about: '', facts: 1, others: 0, newest: null, tiles: [],
     links: links.map((to) => ({ fact: null, to, page: to, why: '', needs: false })),
   });
   const [mia, school, choir, hike, reading] = [t('Mia'), t('School#example'), t('Choir#example'), t('Hike#example'), t('Reading#example')];
-  const pages = knownPages(new Map([[null, { entries: [page(mia, 'person', school, choir, hike, reading), page(school, 'place', reading), page(choir, 'habit'), page(hike, 'plan'), page(reading, 'topic')], left: [], more: 0, sets: null }]]));
+  const pages = knownPages(new Map([[null, { ...EMPTY_OUTLINE, entries: [page(mia, 'person', school, choir, hike, reading), page(school, 'place', reading), page(choir, 'habit'), page(hike, 'plan'), page(reading, 'topic')] }]]));
   return around(pages, [...pages.values()][0]!, 4);
 }
 

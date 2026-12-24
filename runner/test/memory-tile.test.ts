@@ -88,7 +88,6 @@ describe('the press that puts it on the board', () => {
     cleanups.push(() => hub.close());
     const token = hub.issueToken('ann');
     const client = new HubClient(hub.url, token);
-    expect(client.knows.has('memory')).toBe(true);
     const runner = new Runner({ dir, git: new Git(dir, env), hub: client, log: memoryLogger(), launch: createLauncher(env), timings: { pollMs: 200, retryMinMs: 50, retryMaxMs: 400 } });
     await runner.start();
     cleanups.push(() => runner.stop());

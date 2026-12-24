@@ -4,12 +4,11 @@
 // builder's or an assistant's run proposes, and the person sets with one press or puts away.
 
 import { createHash } from 'node:crypto';
-import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readSettings } from '@tilee/rules/project-settings';
 import { PROJECT_SETTINGS } from '../src/project-settings.ts';
 import { PROJECT, type PackagesProject } from '../src/projects.ts';
-import { idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { patchRecord } from './records.ts';
 import { runnerKey } from './runner-key.ts';
 import { createWorld, REPORT, type World } from './world.ts';

@@ -9,7 +9,6 @@
 import type { AgentAccess } from './access.ts';
 import type { AgentMonitor } from './agents-report.ts';
 import type { BoardEditor } from './board-edit.ts';
-import { foldersInBoard } from './folders.ts';
 import type { Git } from './git.ts';
 import { HubError, HubUnreachable, type HubClient, type TriggerResult } from './hub.ts';
 import { notTakenOf, readTaken, takeHandover } from './handover.ts';
@@ -322,7 +321,6 @@ export class RunnerUploads {
     const taken = await this.o.withGitLock(async () => {
       await takeHandover(git, handover, log, this.o.handoverMode);
       const read = await readTaken(git);
-      await foldersInBoard(git, log);
       return read;
     });
     hub.handover = handover.id;

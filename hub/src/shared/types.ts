@@ -30,7 +30,7 @@ export { hasOwnPage, refreshes, tileKind, tileReach, type TileKind, type TileRea
 export { SCRIPT_CODE_MAX, SCRIPT_LANGUAGES, SCRIPT_TIMES, SCRIPT_TITLE_MAX, type ScriptLanguage, type ShownScript, type TileScript } from '@tilee/rules/tile-script';
 
 export type { CheckedNote, NoteChange, NoteCheck as NoteQuestion, NoteChecks, NoteEntry, NoteFactShown, NoteLeft, NoteLinkShown, NotePageShown, NoteRefusal, NotesOutline, PageKind, ShownHead } from '@tilee/rules/note-types';
-export { farIn } from '@tilee/rules/note-types';
+export { EMPTY_OUTLINE, farIn } from '@tilee/rules/note-types';
 export { stampOf, thingIn, tileIn, type Thing, type TileAddress } from '@tilee/rules/note-tiles';
 
 // The board's model has its home in rules/board-rules.ts, which the runner applies too.

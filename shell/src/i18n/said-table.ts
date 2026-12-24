@@ -99,8 +99,6 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'chat.run_failed': () => t('The run failed.'),
   'chat.message_gone': () => t('The message of this run is no longer there.'),
   'chat.routine_not_allowed': () => t('Not started: the routine waits for you to allow it.'),
-  'chat.runner_before_look': () =>
-    t('Not started: this routine goes through the notes and changes none of them, which needs the current version of your workspace. A workspace on your own computer takes it once you update it there.'),
   'chat.not_started': (v) => t('Not started. {reason}', v),
   'chat.internet_stopped': () => t('Stopped at once: the workspace gave this run more internet than you chose.'),
   'chat.cancelled_before': () => t('Cancelled before it started.'),
@@ -286,7 +284,6 @@ export const SAID_SENTENCES: Partial<Record<string, (values: Values) => string>>
   'problem.unknown_widget': (v) => t('{where}.widget: unknown widget "{name}" (no widgets/{name}/ directory)', v),
   'problem.not_own_on_page': (v) => t('{where}.widget: "{name}" is someone else\'s widget; a page shows only your own, so it is not shown there', v),
   'problem.overlaps': (v) => t('{where} ("{name}") overlaps {other} ("{otherName}"); it is not shown', v),
-  'problem.topic_shape': (v) => t('{where} ("{name}") holds its other tiles in "subTiles", the shape from before folders: it shows alone until your workspace has started with the current version, which a workspace on your own computer takes once you update it there', v),
   'problem.embed_html': () => t('an embed shows its address, not a document; this file is ignored'),
   'problem.embed_no_url': () => t('an embed needs "embed": { "url": "https://..." }'),
   'problem.embed_not_read': () => t('embed is only read when "kind" is "embed"; it is ignored'),

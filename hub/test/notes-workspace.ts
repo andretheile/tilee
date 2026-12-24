@@ -6,8 +6,6 @@ import { FakeNotes } from '../../e2e/support/fake-notes.ts';
 import type { EventStream } from './helpers.ts';
 import type { World } from './world.ts';
 
-/** What a runner of this version says it knows. */
-const KNOWS = 'folders, notes, notes-entries, notes-look, intake, memory';
 
 export interface NotesWorkspace extends FakeNotes {
   /** Its runner's stream, with every question it was asked. */
@@ -19,9 +17,9 @@ export interface NotesWorkspace extends FakeNotes {
 }
 
 /** Connects a workspace of `handle` that holds these files, and answers for it until it is closed. */
-export async function notesWorkspace(world: World, handle: string, files: Record<string, string> | Map<string, string>, knows = KNOWS): Promise<NotesWorkspace> {
+export async function notesWorkspace(world: World, handle: string, files: Record<string, string> | Map<string, string>): Promise<NotesWorkspace> {
   const notes = new FakeNotes(files instanceof Map ? Object.fromEntries(files) : files, async (route, body) => (await world.api('POST', route, { token: handle, body })).body);
-  const stream = await world.runner(handle, knows);
+  const stream = await world.runner(handle);
   let next = 0;
   const triggers = () => stream.events.filter((e) => e.event === 'trigger').map((e) => e.data as Record<string, any> & { id: string; type: string });
   const timer = setInterval(() => {

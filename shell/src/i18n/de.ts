@@ -2491,8 +2491,6 @@ export const de = {
   'Its runs also put your tiles in the order of what matters today. One routine arranges your board: switched on here, it no longer does in another.':
     'Ihre Läufe ordnen deine Kacheln außerdem danach, was heute zählt. Eine Routine ordnet dein Board an: Schaltest du es hier ein, tut es keine andere mehr.',
   'Goes through the notes': 'Sieht die Notizen durch',
-  'Not started: this routine goes through the notes and changes none of them, which needs the current version of your workspace. A workspace on your own computer takes it once you update it there.':
-    'Nicht gestartet: Diese Routine sieht die Notizen durch und ändert keine davon. Dafür braucht dein Arbeitsbereich die aktuelle Version. Auf deinem eigenen Computer bekommt er sie, sobald du ihn dort aktualisierst.',
   'Its runs look through what your assistant noted, and change none of it': 'Ihre Läufe sehen durch, was dein Assistent sich notiert hat, und ändern nichts daran',
   'Its runs look through what your assistant noted and change none of it: what disagrees, is over or stands there twice then waits for you under “To check”. One routine does this: switched on here, it no longer does in another.':
     'Ihre Läufe sehen durch, was dein Assistent sich notiert hat, und ändern nichts daran: Was sich widerspricht, vorbei ist oder doppelt dasteht, wartet dann unter „Zu prüfen“ auf dich. Eine Routine macht das: Schaltest du es hier ein, tut es keine andere mehr.',
@@ -3244,8 +3242,6 @@ export const de = {
     'Diese Kachel ist noch nicht in deinem veröffentlichten Board. Teilen lässt sie sich, sobald dein Agent sie committet hat.',
   'This server has no pages.': 'Dieser Server hat keine Seiten.',
   'This tile is on your board already, or it waits under + among the tiles taken off the board.': 'Diese Kachel ist schon auf deinem Board, oder sie wartet unter + bei den Kacheln, die du vom Board genommen hast.',
-  'This tile can be added once your workspace runs the current version; a workspace on your own computer takes it once you update it there.':
-    'Diese Kachel lässt sich hinzufügen, sobald dein Arbeitsbereich die aktuelle Version hat; ein Arbeitsbereich auf deinem eigenen Computer bekommt sie, sobald du ihn dort aktualisierst.',
   'This tile is for you alone and cannot be shared.': 'Diese Kachel ist nur für dich und lässt sich nicht teilen.',
   'A site is shown to others only on your page, at its own address. Put it on your page instead.':
     'Eine Website sehen andere nur auf deiner Seite, unter ihrer eigenen Adresse. Stell sie stattdessen auf deine Seite.',
@@ -3272,10 +3268,6 @@ export const de = {
     'Der Server konnte das so nicht annehmen. Prüf deine Eingabe und versuch es nochmal.',
   'The server could not read what this page sent. Load the page again and try again.':
     'Der Server konnte nicht lesen, was diese Seite geschickt hat. Lade die Seite neu und versuch es nochmal.',
-  'The board cannot be arranged until your workspace has started with the current version; a workspace on your own computer takes it once you update it there.':
-    'Das Board lässt sich erst anordnen, wenn dein Arbeitsbereich mit der aktuellen Version gestartet ist; ein Arbeitsbereich auf deinem eigenen Computer bekommt sie, sobald du ihn dort aktualisierst.',
-  'Folders cannot be arranged until your workspace runs the current version; a workspace on your own computer takes it once you update it there.':
-    'Ordner lassen sich erst anordnen, wenn dein Arbeitsbereich die aktuelle Version hat; ein Arbeitsbereich auf deinem eigenen Computer bekommt sie, sobald du ihn dort aktualisierst.',
   'That is too large to send.': 'Das ist zu groß zum Senden.',
   'The server refused a request from this page. Load the page again and try again.':
     'Der Server hat eine Anfrage dieser Seite abgelehnt. Lade die Seite neu und versuch es nochmal.',
@@ -3889,8 +3881,6 @@ export const de = {
   '{where}.widget: "{name}" is someone else\'s widget; a page shows only your own, so it is not shown there':
     '{where}.widget: „{name}“ ist das Widget von jemand anderem; eine Seite zeigt nur deine eigenen, deshalb wird es dort nicht angezeigt',
   '{where} ("{name}") overlaps {other} ("{otherName}"); it is not shown': '{where} („{name}“) überlappt {other} („{otherName}“); es wird nicht angezeigt',
-  '{where} ("{name}") holds its other tiles in "subTiles", the shape from before folders: it shows alone until your workspace has started with the current version, which a workspace on your own computer takes once you update it there':
-    '{where} („{name}“) hält seine anderen Kacheln in „subTiles“, der Form von vor den Ordnern: es steht allein da, bis dein Arbeitsbereich mit der aktuellen Version gestartet ist, die ein Arbeitsbereich auf deinem eigenen Computer bekommt, sobald du ihn dort aktualisierst',
   'an embed shows its address, not a document; this file is ignored': 'eine eingebettete Seite zeigt ihre Adresse, kein Dokument; diese Datei wird ignoriert',
   'an embed needs "embed": { "url": "https://..." }': 'eine eingebettete Seite braucht "embed": { "url": "https://..." }',
   'embed is only read when "kind" is "embed"; it is ignored': 'embed wird nur gelesen, wenn "kind" gleich "embed" ist; es wird ignoriert',
@@ -5735,8 +5725,6 @@ export const de = {
   'This cannot be written into the notes.': 'Das lässt sich nicht in die Notizen schreiben.',
   'This is more than the notes can hold. Make it shorter, or delete something first.': 'Das ist mehr, als in die Notizen passt. Kürze es, oder lösche zuerst etwas.',
   'Some of it could not be deleted: your workspace cannot open it. Your assistant can delete it when you ask it to.': 'Einiges ließ sich nicht löschen: Dein Arbeitsbereich kann es nicht öffnen. Dein Assistent kann es löschen, wenn du ihn darum bittest.',
-  'The notes can be shown once your workspace runs the current version; a workspace on your own computer takes it once you update it there.':
-    'Die Notizen lassen sich zeigen, sobald dein Arbeitsbereich die aktuelle Version hat; ein Arbeitsbereich auf deinem eigenen Computer bekommt sie, sobald du ihn dort aktualisierst.',
   'Your workspace cannot read the notes now. Try again in a moment.': 'Dein Arbeitsbereich kann die Notizen gerade nicht lesen. Versuch es gleich noch einmal.',
   'As many assistants as can have words of their own have them. Empty those of one you no longer need.':
     'Mehr Assistenten können keine eigenen Worte von dir haben. Leere sie bei einem, den du nicht mehr brauchst.',
@@ -5870,8 +5858,6 @@ export const de = {
   'From the notes of {owner}': 'Aus den Notizen von {owner}',
   '“{title}” is another one now, and somebody you show it to still sees the older words.': '„{title}“ ist jetzt anders, und jemand, dem du die Seite zeigst, sieht noch die älteren Worte.',
   'From what their assistant knows. You can only look, and stop any time.': 'Aus dem, was der Assistent dieser Person weiß. Du kannst nur ansehen, und jederzeit aufhören.',
-  'Notes can be shown to others once your workspace runs the current version; a workspace on your own computer takes it once you update it there.':
-    'Notizen lassen sich anderen zeigen, sobald dein Arbeitsbereich die aktuelle Version hat; einer auf deinem eigenen Computer bekommt sie, wenn du ihn dort aktualisierst.',
   'This note is too long to be shown. Make it shorter first.': 'Diese Notiz ist zu lang, um gezeigt zu werden. Kürze sie zuerst.',
   'You always see your own notes; show them to other people.': 'Deine eigenen Notizen siehst du immer; zeig sie anderen.',
   'This person does not want to be shown notes by you.': 'Diese Person möchte von dir keine Notizen gezeigt bekommen.',

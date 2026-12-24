@@ -44,11 +44,7 @@ import {
   conversationMode,
   GONE_AGENT_LABELS,
   isAgentName,
-  isChannelName,
-  isGoneAgentName,
-  isConversation,
   isInternetLevel,
-  isLibraryId,
   LIBRARY_LIMITS,
   saidOf,
   stricterLevel,
@@ -56,8 +52,6 @@ import {
   SUGGESTIONS_MAX,
   tileConversation,
   tileOfConversation,
-  WIDGET_NAME_PATTERN,
-  WIDGET_REF_PATTERN,
   type ChatMode,
   type InternetLevel,
   type Said,
@@ -76,11 +70,9 @@ import {
   type OfferCard,
   type PostMessageResponse,
   type RoutineRef,
-  type RunContents,
   type RunProposed,
   type RunErrorKind,
   type RunKind,
-  type RunAgentName,
   type RunOrigin,
   type RunStatus,
   runAgentLabel,
@@ -240,8 +232,6 @@ interface ChatHubOptions {
   proposals?(own: Records, run: string): number;
   /** Whether the user allowed this routine: a routine's run starts only then. */
   routineAllowed?(own: Records, routine: string, run: string): boolean;
-  /** Why the connected workspace cannot run this routine as it is meant, and it does not start; null when it can. */
-  routineBeyond?(own: Records, routine: string): Sentence | null;
   /** A routine's own level of internet, which its user allowed; null for the user's level for routines. */
   routineInternet?(own: Records, routine: string): InternetLevel | null;
   /** Why the agent may not run now (paused, or its time is up), or null. */
@@ -1042,8 +1032,6 @@ export class ChatHub {
     if (routine && this.#options.routineAllowed && !this.#options.routineAllowed(own, routine.id, run.id)) {
       return { status: 'cancelled', error: runError('cancelled', say('chat.routine_not_allowed')) };
     }
-    const beyond = routine ? (this.#options.routineBeyond?.(own, routine.id) ?? null) : null;
-    if (beyond) return { status: 'failed', error: runError('unavailable', beyond) };
     // The hub's own check before it starts a run: nothing that needs the model
     // starts while its agent is paused or its time is up, also a run that waited in the queue.
     // A run of an agent this hub does not offer ends; it never goes to another agent.

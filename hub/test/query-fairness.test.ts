@@ -10,8 +10,6 @@
 // on lists are counted apart per minute; the kept answers have a budget of their own, outside the
 // data's limit, and the owner's own sets of parameters are kept apart from visitors'.
 
-import fs from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { QUEUE_MAX, QueryHub, RUNNING_MAX, VISITOR_WIDGET_PER_MINUTE, VISITORS_PER_MINUTE, VISITORS_RUNNING_MAX, type QueryAsker } from '../src/queries.ts';
 import type { WidgetQuery } from '../src/shared/types.ts';
