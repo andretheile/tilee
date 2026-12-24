@@ -8,6 +8,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHub, type Hub } from '../src/hub.ts';
 import { runAgentLabel, type AgentsResponse, type ChatResponse } from '../src/shared/types.ts';
+import { aMessage, aRun, keptIn } from './chat-records.ts';
 import { boardFiles, readEvents, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { BASE, createWorld, REPORT, RUNS_WITH, type World } from './world.ts';
 
@@ -127,27 +128,29 @@ describe('more than one signed in', () => {
 
   it('a waiting run of an agent this hub does not offer ends with a sentence, and never goes to another agent', async () => {
     await report({ claude: agent(true) });
-    const db = world.hub.context.server!.db;
-    db.prepare("INSERT INTO chat_messages (id, user_id, role, text, at, conversation) VALUES ('msg_old', 'alice', 'user', 'From before', '2026-12-01T00:00:00.000Z', 'assistant')").run();
-    db.prepare("INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation) VALUES ('run_fromBefore', 'alice', 'queued', 'cursor', 'msg_old', 'cv_old', 0, '2026-12-01T00:00:00.000Z', 'assistant')").run();
+    const old = { at: '2026-12-01T00:00:00.000Z', id: 'msg_old', run: 'run_fromBefore' };
+    await keptIn(world).keep('alice', aRun(old.run, { agent: 'cursor', status: 'queued', message: old.id, takenAt: old.at, startedAt: null, endedAt: null }), [aMessage('From before', { ...old, role: 'user' })]);
+    // As a hub that starts finds it.
+    await world.hub.context.server!.chat.load();
     const res = await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'Hello', conversation: 'assistant' } });
     expect(res.status, res.text).toBe(202);
     const started = await waitFor(() => triggers('agent-run')[0]);
     expect(started).toMatchObject({ run: res.body.run.id, agent: 'claude' });
     expect(triggers('agent-run')).toHaveLength(1);
-    expect(db.prepare("SELECT status, error_kind, error_message, error_said FROM chat_runs WHERE id = 'run_fromBefore'").get()).toEqual({
+    expect((await keptIn(world).runs('alice', [old.run]))[0]).toMatchObject({
       status: 'failed',
-      error_kind: 'unavailable',
-      error_message: 'Cursor is not offered here, so this run did not finish. Choose another agent and send your message again.',
-      error_said: JSON.stringify({ code: 'chat.agent_not_offered', values: { agent: 'Cursor' } }),
+      error: {
+        kind: 'unavailable',
+        message: 'Cursor is not offered here, so this run did not finish. Choose another agent and send your message again.',
+        messageSaid: { code: 'chat.agent_not_offered', values: { agent: 'Cursor' } },
+      },
     });
   });
 
   it('a finished run of an agent that left is its own: the API names it, and nothing offers it for choosing', async () => {
     await report({ claude: agent(true) });
-    const db = world.hub.context.server!.db;
-    db.prepare("INSERT INTO chat_messages (id, user_id, role, text, at, conversation, client_key, run) VALUES ('msg_old', 'alice', 'user', 'From before', '2026-12-01T00:00:00.000Z', 'assistant', 'key-from-before', 'run_doneBefore')").run();
-    db.prepare("INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation) VALUES ('run_doneBefore', 'alice', 'done', 'cursor', 'msg_old', 'cv_old', 0, '2026-12-01T00:00:00.000Z', 'assistant')").run();
+    const said = aMessage('From before', { role: 'user', run: 'run_doneBefore' });
+    await keptIn(world).post('alice', said, 'key-from-before', aRun('run_doneBefore', { agent: 'cursor', message: said.id }), 'cv_old');
     // The same message sent again with its key: the hub answers with what it holds of it.
     const again = await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'From before', conversation: 'assistant', key: 'key-from-before' } });
     expect(again.body.run, again.text).toMatchObject({ id: 'run_doneBefore', agent: 'cursor', status: 'done' });

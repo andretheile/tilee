@@ -67,11 +67,11 @@ describe('what the runner says of a run', () => {
     // The agent's own words carry no code.
     expect(after.messages.find((m) => m.role === 'agent')).not.toHaveProperty('textSaid');
 
-    // Kept in hub.sqlite: a new hub on the same data reads them with their codes.
+    // Kept in the account's file: a new hub on the same data reads them with their codes.
     await world.close();
     const again = createHub(serverConfig(world.dataDir), { routineTickMs: 0 });
     try {
-      const stored = again.context.server!.chat.state('alice', 'assistant');
+      const stored = await again.context.server!.chat.state('alice', 'assistant');
       expect(notices(stored.messages).map((m) => m.textSaid)).toEqual([internet!.textSaid, failure.messageSaid]);
     } finally {
       await again.close();

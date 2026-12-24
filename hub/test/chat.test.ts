@@ -1,12 +1,14 @@
-// Chat: messages and runs in hub.sqlite, the queue of at most 5, the
+// Chat: messages and runs in the account's file, the queue of at most 5, the
 // agent-run and run-cancel triggers, run events passed on as chat events, the 5-minute rule, the
 // notice after an expired login, new conversations, and what another user must not see or do.
 // These tests use the builder conversation; the assistant beside it, run tokens and suggestions are
 // in conversations.test.ts, the chats of tiles in chat-tiles.test.ts.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ANSWER_MAX, MESSAGES_KEPT, RUN_STALE_MS } from '../src/chat.ts';
+import { MESSAGES_KEPT } from '../src/account-files.ts';
+import { ANSWER_MAX, RUN_STALE_MS } from '../src/chat.ts';
 import type { ChatEvent, ChatResponse, PostMessageResponse } from '../src/shared/types.ts';
+import { keptIn } from './chat-records.ts';
 import { removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -84,6 +86,37 @@ describe('a message', () => {
       { conversation: 'builder', message },
       { conversation: 'builder', run: expect.objectContaining({ id: run.id, status: 'running' }), queued: 0, queuedInMode: 0 },
     ]);
+  });
+
+  it('sent twice at once with one key is one message with one run, and both hear of that', async () => {
+    const page = await world.shell('alice');
+    const body = { text: 'Add a clock', conversation: 'builder', key: 'k'.repeat(24) };
+    const twice = await Promise.all([1, 2].map(() => world.api<PostMessageResponse>('POST', '/api/chat/messages', { as: 'alice', body })));
+    expect(twice.map((res) => res.status)).toEqual([202, 202]);
+    expect(twice[1]!.body.message.id).toBe(twice[0]!.body.message.id);
+    expect(twice[1]!.body.run.id).toBe(twice[0]!.body.run.id);
+    await events(twice[0]!.body.run.id, [{ type: 'end', ok: true, text: 'Added.', error: null, commit: null }]);
+    expect((await chat()).messages.map((m) => m.text)).toEqual(['Add a clock', 'Added.']);
+    expect(runTriggers()).toHaveLength(1);
+    expect(chatEvents(page).filter((e) => 'message' in e)).toHaveLength(2);
+  });
+
+  it('comes to an open page in the order the chat has it, whatever else is said and done at once', async () => {
+    const page = await world.shell('alice');
+    const first = (await send('one')).body.run;
+    await nextRun(1);
+    const [two, three] = await Promise.all([
+      send('two'),
+      send('three'),
+      events(first.id, [{ type: 'end', ok: false, text: '', error: { kind: 'crash', message: 'It broke.' }, commit: null }]),
+      send('/help'),
+      send('four'),
+    ]);
+    await Promise.all([world.api('POST', `/api/chat/runs/${three.body.run.id}/cancel`, { as: 'alice' }), send('five'), events(two.body.run.id, [{ type: 'text', text: 'Hm.' }])]);
+    const kept = (await chat()).messages.map((m) => m.id);
+    expect(kept.length).toBeGreaterThanOrEqual(9);
+    await waitFor(() => (chatEvents(page).filter((e) => 'message' in e).length >= kept.length ? true : undefined));
+    expect(chatEvents(page).flatMap((e) => ('message' in e ? [e.message.id] : []))).toEqual(kept);
   });
 
   it('is refused when empty, too long, or when there is nobody to answer it', async () => {
@@ -183,11 +216,13 @@ describe('run events', () => {
     // The user signs in again through the guided sign-in.
     const login = (await world.api<{ login: string }>('POST', '/api/agents/claude/login', { as: 'alice' })).body.login;
     await world.api('POST', `/api/workspace/logins/${login}/steps`, { token: 'alice', body: { step: 'done', ok: true, message: 'Signed in.' } });
-    const after = (await chat()).messages.at(-1)!;
-    expect(after).toMatchObject({ role: 'notice', notice: 'signed-in', text: expect.stringMatching(/Signed in to Claude Code again/) });
+    const after = await waitFor(async () => (await chat()).messages.find((m) => m.notice === 'signed-in'));
+    expect(after).toMatchObject({ role: 'notice', text: expect.stringMatching(/Signed in to Claude Code again/) });
     // A sign-in without an expired login before it adds nothing.
     const again = (await world.api<{ login: string }>('POST', '/api/agents/claude/login', { as: 'alice' })).body.login;
     await world.api('POST', `/api/workspace/logins/${again}/steps`, { token: 'alice', body: { step: 'done', ok: true } });
+    // The first answer comes after the hub looked for such a login; the second would have a notice.
+    await chat();
     expect((await chat()).messages.at(-1)?.id).toBe(after.id);
     expect(chatEvents(page).flatMap((e) => ('message' in e ? [e.message.notice] : []))).toEqual([
       undefined,
@@ -352,14 +387,12 @@ describe('conversations', () => {
 });
 
 describe('storage', () => {
-  it('keeps the last 500 messages per user and shows the last 100', async () => {
+  it('keeps the last 500 messages of a conversation and shows the last 100', async () => {
     runner.close();
     await waitFor(() => (world.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
     const chatHub = world.hub.context.server!.chat;
-    for (let i = 0; i < MESSAGES_KEPT + 20; i++) chatHub.post('alice', 'builder', `message ${i}`, 'claude');
-    const db = world.hub.context.server!.db;
-    const count = (db.prepare("SELECT COUNT(*) AS n FROM chat_messages WHERE user_id = 'alice'").get() as { n: number }).n;
-    expect(count).toBe(MESSAGES_KEPT);
+    await Promise.all(Array.from({ length: MESSAGES_KEPT + 20 }, (_, i) => chatHub.post('alice', 'builder', `message ${i}`, 'claude')));
+    expect(await keptIn(world).count('alice')).toBe(MESSAGES_KEPT);
     const state = await chat();
     expect(state.messages).toHaveLength(100);
     expect(state.messages.at(-1)?.text).toBe(`message ${MESSAGES_KEPT + 19}`);

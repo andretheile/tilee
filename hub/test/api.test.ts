@@ -14,7 +14,7 @@ beforeEach(async () => {
   const workspace = await copyFixture();
   dataDir = await tempDir('hub-data-');
   hub = createHub(testConfig(workspace, dataDir));
-  return () => hub.context.store.close();
+  return () => hub.context.accountFiles.close();
 });
 afterAll(removeTempDirs);
 
@@ -200,7 +200,7 @@ describe('everything else', () => {
     try {
       expect(await (await named.shellApp.request(`${BASE}/api/health`)).json()).toEqual({ ok: true, revision: commit });
     } finally {
-      await named.context.store.close();
+      await named.context.accountFiles.close();
     }
   });
 

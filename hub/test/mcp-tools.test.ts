@@ -11,6 +11,7 @@ import { MODERN_VERSION } from '../src/mcp-api.ts';
 import { ARGS_DEPTH_MAX, ASKS_PER_HOUR, HELD_BY_RUN, MAX_WAIT_SECONDS, PAUSED_BY_MANAGED_RUN, TOOLS } from '../src/mcp-tools.ts';
 import { ANSWER_CUT, ANSWER_MAX_CHARS, BOARD_DATA_NOTE, jsonChars, RESULT_MAX_CHARS } from '../src/mcp-text.ts';
 import { APP_PROPOSED, type AppScope, type ChatResponse, type Routine } from '../src/shared/types.ts';
+import { aRun, keptIn } from './chat-records.ts';
 import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { accessFor, createMcpWorld, oauthOf } from './mcp-world.ts';
 import { BASE, REPORT, type World } from './world.ts';
@@ -456,12 +457,6 @@ describe('Rule R, end to end', () => {
     const run = 'run_doesnotexist1';
     expect(errorOf(await tool('get_assistant_reply', { run, wait_seconds: 0 })).code).toBe('unknown_run');
     expect(server().accounts.createPageAccount('club', 'Club Example', 'alice', 5).ok).toBe(true);
-    const clubRun = (status: string) =>
-      server()
-        .db.prepare(
-          "INSERT OR REPLACE INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation, origin, routine_id) VALUES ('run_clubChat00001', 'club', ?, 'claude', 'msg_club', 'cv_club', 0, ?, 'assistant', 'chat', NULL)",
-        )
-        .run(status, new Date().toISOString());
     const calls: [string, Record<string, unknown>][] = [
       ['list_tiles', {}],
       ['read_tile_data', { tile: 'todo' }],
@@ -487,7 +482,10 @@ describe('Rule R, end to end', () => {
       expect(JSON.parse((await world.hub.context.store.get('alice', 'todo'))!.json)).toEqual({ a: 1 });
       expect(server().routines.list('alice').routines).toEqual([]);
     };
-    clubRun('running');
+    // A run of the club's that is running, as a hub that starts finds it.
+    const clubs = aRun('run_clubChat00001', { status: 'running', endedAt: null });
+    await keptIn(world).keep('club', clubs);
+    await server().chat.load();
     await held('a run');
     // The handshake and the list of tools are no call to the board.
     const rpc = async (method: string, params: Record<string, unknown>) => {
@@ -501,7 +499,7 @@ describe('Rule R, end to end', () => {
     };
     expect((await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'x', version: '1' } })).protocolVersion).toBe('2025-06-18');
     expect((await rpc('tools/list', {})).tools).toHaveLength(TOOLS.length);
-    clubRun('done');
+    expect(await server().chat.cancel('club', clubs.id)).toMatchObject({ ok: true, run: { status: 'cancelled' } });
     expect((await tool('read_tile_data', { tile: 'todo' })).isError).toBeUndefined();
     await world.runner('club');
     expect(server().checks.start('club', 'claude').ok).toBe(true);

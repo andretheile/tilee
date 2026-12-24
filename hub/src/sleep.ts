@@ -41,7 +41,7 @@ import type { RefreshWakes } from './refresh-wakes.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import type { TriggerHub } from './triggers.ts';
 import type { Notice } from './mail.ts';
-import type { SleepState, WorkspaceSleep } from './shared/types.ts';
+import type { RunOrigin, SleepState, WorkspaceSleep } from './shared/types.ts';
 import { heldNow, holdReason } from './workspace-hold.ts';
 
 export type { SleepState } from './shared/types.ts';
@@ -173,8 +173,10 @@ interface SleepHubOptions {
   triggers: TriggerHub;
   provisioning: ProvisionHub | null;
   times: Partial<SleepTimes> & Pick<SleepTimes, 'afterMs' | 'refreshEveryMs'>;
-  /** What only the running hub knows is in progress (busy.ts): sign-ins, connections, takes. */
-  inProgress(): InProgress[];
+  /** What the running hub knows is in progress (busy.ts): runs, sign-ins, connections, takes; `only`: the runs of one account. */
+  inProgress(only?: string): InProgress[];
+  /** What asked for the first run that waits in the account's queues: it needs the runner. Null when none waits. */
+  runWaits(user: string): RunOrigin | null;
   /** Whether a check of an agent is going: something runs. */
   checking(user: string): boolean;
   /** When the accounts' refresh scripts need their workspaces (refresh-wakes.ts). */
@@ -629,7 +631,7 @@ export class SleepHub {
         this.#wakeAfter.delete(user);
         // What came while the stop was under way wakes it at once: a request that waits, a page, a
         // run that waits in its queue (a routine that was due meanwhile).
-        const queued = this.#queuedRun(user);
+        const queued = this.#options.runWaits(user);
         if (after || this.#waiters.has(user) || this.#pages.has(user) || queued) this.#wake(user, after ?? queued ?? 'page');
         return;
       }
@@ -1005,7 +1007,7 @@ export class SleepHub {
    * open `start` out: a wake is no use of the workspace by itself, what it was for is.
    */
   #inUse(at: number, only?: string): (user: string, start?: boolean) => string[] {
-    const busy = busyRound(this.#db, at, this.#options.inProgress(), only);
+    const busy = busyRound(this.#db, at, this.#options.inProgress(only), only);
     const routines = this.#routinesDue(at, only);
     const jobs = this.#openJobs(only);
     return (user, start = true) => {
@@ -1039,12 +1041,6 @@ export class SleepHub {
   #openJobs(only?: string): Map<string, { id: string; type: string }> {
     const jobs = this.#db.prepare(`SELECT handle, id, type FROM workspace_jobs WHERE state NOT IN ('done', 'failed')${only === undefined ? '' : ' AND handle = ?'}`).all(...(only === undefined ? [] : [only]));
     return new Map((jobs as { handle: string; id: string; type: string }[]).map((job) => [job.handle, job]));
-  }
-
-  /** Whether a chat run of the account waits in its queue, and for what: it needs the runner. */
-  #queuedRun(user: string): WakeReason | null {
-    const row = this.#db.prepare("SELECT origin FROM chat_runs WHERE user_id = ? AND status = 'queued' ORDER BY seq LIMIT 1").get(user) as { origin: string } | undefined;
-    return row ? (row.origin === 'routine' ? 'routine' : 'chat') : null;
   }
 
   /**
@@ -1187,7 +1183,7 @@ export class SleepHub {
       // What is due wakes it: a run that waits in its queue (it needs the runner), a
       // routine a minute before its time, a refresh with whileAsleep and a refresh window; also
       // after a failed wake of any kind, then at most every 5 minutes.
-      const queued = this.#queuedRun(user);
+      const queued = this.#options.runWaits(user);
       const routine = this.#routinesDue(at, user).get(user);
       let due: WakeReason | null = queued ?? (routine !== undefined && routine - ROUTINE_EARLY_MS <= at ? 'routine' : null);
       if (!due && (await this.#refreshDue(current))) due = 'scheduled-refresh';

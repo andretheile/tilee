@@ -7,6 +7,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CONTEXT_LIMITS, excerpt } from '../src/chat-context.ts';
 import type { ChatResponse, PostMessageResponse } from '../src/shared/types.ts';
+import { allMessages, keptIn } from './chat-records.ts';
 import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -122,7 +123,7 @@ describe('a routine’s question and the person’s answer', () => {
     const coach = await routine('Coach');
     const run = await start(coach);
     await triggerOf(run);
-    for (const channel of ['telegram', 'device'] as const) server().chat.channelNotice('alice', 'told', channel, 'How is your knee?', run);
+    for (const channel of ['telegram', 'device'] as const) server().chat.told('alice', run, channel, 'How is your knee?', 'assistant');
     // Quiet: its answer leaves no message, and what it sent stands.
     await end(run, 'NOTHING');
     const prompt = await talk('Better');
@@ -133,7 +134,7 @@ describe('a routine’s question and the person’s answer', () => {
     expect(quotes(told)).toEqual(['How is your knee?', 'Better', 'Fine.']);
     expect(told).toContain('you sent to the user outside the board: "How is your knee?"');
     // What was said between the text and the answer of one run is no part of its report.
-    server().chat.channelNotice('alice', 'told', 'telegram', 'And your foot?', next);
+    server().chat.told('alice', next, 'telegram', 'And your foot?', 'assistant');
     const between = await send('Foot is fine');
     await end(next, 'I asked about the foot.');
     await triggerOf(between);
@@ -179,7 +180,8 @@ describe('a routine’s question and the person’s answer', () => {
     expect(quotes(await talk('Fine, I said'))).toEqual(['How is your knee?']);
     expect(await talk('Thanks')).toBe('Thanks');
     // The other agent has a session of its own, which saw nothing of it.
-    db().prepare("UPDATE chat_runs SET agent = 'codex' WHERE user_id = 'alice' AND origin = 'chat'").run();
+    const ids = (await allMessages(world, 'alice')).flatMap((m) => (m.run ? [m.run] : []));
+    for (const run of await keptIn(world).runs('alice', ids)) if (run.origin === 'chat') await keptIn(world).keep('alice', { ...run, agent: 'codex' });
     expect(quotes(await talk('Fine, once more'))).toEqual(['How is your knee?']);
   });
 
@@ -188,7 +190,7 @@ describe('a routine’s question and the person’s answer', () => {
     await runs(coach, 'How is your knee?');
     await talk('Fine');
     await runs(coach, 'And your foot?');
-    db().prepare("DELETE FROM chat_runs WHERE user_id = 'alice'").run();
+    await keptIn(world).import('alice', { messages: await allMessages(world, 'alice'), sessions: await keptIn(world).sessions('alice') });
     expect(quotes(await talk('Fine too'))).toEqual(['And your foot?']);
     expect(quotes(await runs(coach, 'Good.'))).toEqual(['And your foot?', 'Fine too', 'Fine.']);
   });

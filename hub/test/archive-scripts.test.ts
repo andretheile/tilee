@@ -11,6 +11,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { AccountStore, openHubDb } from '../src/accounts.ts';
 import { hashPassword } from '../src/secrets.ts';
 import { SecretReports } from '../src/secret-reports.ts';
+import { AccountFiles } from '../src/account-files.ts';
 import { DataStore } from '../src/store.ts';
 import { heldNow } from '../src/workspace-hold.ts';
 import { removeTempDirs, tempDir } from './helpers.ts';
@@ -89,14 +90,15 @@ async function workspace(m: Machine, handle: string, db: 'cluster' | 'none' | 'd
   if (db === 'damaged') write(path.join(v('db'), '17/base/1'), 'half a cluster');
   write(path.join(v('files'), 'garmin/2026-12-01.fit'), 'fit file');
   const db2 = openHubDb(m.hubData);
-  const store = new DataStore(m.hubData);
+  const files = new AccountFiles(m.hubData);
+  const store = new DataStore(files);
   try {
     await store.write(handle, 'runs', '{"km":[5,10]}', { by: handle });
     const secrets = new SecretReports(db2);
     secrets.setMarked(handle, true);
     secrets.report(handle, [{ name: 'API_KEY', updatedAt: '2026-12-01T12:00:00.000Z' }], { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' }, true);
   } finally {
-    await store.close();
+    await files.close();
     db2.close();
   }
 }
@@ -378,11 +380,12 @@ describe('scripts/import-workspace', () => {
     const m = await machine({ 'board-ws-alice': { running: true } });
     accounts(m, 'alice', 'bob');
     await workspace(m, 'alice', 'none');
-    const store = new DataStore(m.hubData);
+    const files = new AccountFiles(m.hubData);
+    const store = new DataStore(files);
     try {
       for (const w of ['big-a', 'big-b']) await store.write('alice', w, JSON.stringify({ pad: 'x'.repeat(700 * 1024) }), { by: 'alice' });
     } finally {
-      await store.close();
+      await files.close();
     }
     const archive = await aliceArchive(m);
     const before = calls(m).length;
@@ -416,11 +419,12 @@ describe('scripts/import-workspace', () => {
     const rows = log.findIndex((c) => c.includes('import-account bob --framed --opened-encrypted --keep-since'));
     expect(start).toBeGreaterThan(0);
     expect(rows).toBeGreaterThan(start);
-    const store = new DataStore(m.hubData);
+    const files = new AccountFiles(m.hubData);
+    const store = new DataStore(files);
     try {
       expect((await store.get('bob', 'runs'))?.json).toBe('{"km":[5,10]}');
     } finally {
-      await store.close();
+      await files.close();
     }
     expect(heldNow(m.hubData, 'bob')).toBeNull();
     expect(r.out.trim().split('\n').at(-1)).toBe('Imported the archive of "alice" into "bob".');
@@ -453,10 +457,10 @@ describe('scripts/import-workspace', () => {
     const db = openHubDb(m.hubData);
     try {
       expect(db.prepare("SELECT COUNT(*) AS n FROM pages WHERE user_id = 'victim'").get()).toEqual({ n: 0 });
-      expect(db.prepare("SELECT COUNT(*) AS n FROM chat_messages WHERE user_id = 'victim'").get()).toEqual({ n: 0 });
     } finally {
       db.close();
     }
+    expect(fs.existsSync(path.join(m.hubData, 'users', 'victim', 'data.sqlite'))).toBe(false);
     m.setState({ networkCreateFails: false });
     const again = run(m, 'import-workspace', [archive, '--as', 'victim'], 'victim\n');
     expect(again.status, again.out).toBe(0);

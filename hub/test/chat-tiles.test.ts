@@ -8,7 +8,10 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QUEUE_MAX } from '../src/chat.ts';
-import type { ChatResponse, PostMessageResponse, TileChatsResponse } from '../src/shared/types.ts';
+import { hashSecret } from '../src/secrets.ts';
+import type { ChatResponse, Conversation, PostMessageResponse, TileChatsResponse } from '../src/shared/types.ts';
+import { aMessage, aRun, keptIn } from './chat-records.ts';
+import { rowsIn } from './data-files.ts';
 import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -51,10 +54,11 @@ const nextRun = async (count: number) => {
   return runTriggers()[count - 1]!;
 };
 const db = () => server().db;
-const left = (table: string, conversation = 'assistant:todo') =>
-  (db().prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = 'alice' AND conversation = ?`).get(conversation) as { n: number }).n;
+/** How many messages, runs and sessions of a tile's chat the account's file has. */
+const left = (conversation = 'assistant:todo') =>
+  ['messages', 'runs', 'sessions'].map((table) => rowsIn<{ n: number }>(world.dataDir, 'alice', `SELECT COUNT(*) AS n FROM ${table} WHERE conversation = '${conversation}'`)[0]!.n);
 const PREAMBLE = 'This conversation is the chat of one';
-const ATTACHED = (id: string) => JSON.stringify([{ id, name: 'list.csv', size: 3, type: 'text/csv' }]);
+const ATTACHED = (id: string) => [{ id, name: 'list.csv', size: 3, type: 'text/csv' }];
 
 describe('opening a tile chat', () => {
   it('is for a widget or a folder of the person’s own board, once however often it is asked, with the name of its folder or the tile’s title, and only with a session', async () => {
@@ -167,13 +171,13 @@ describe('a tile chat', () => {
 
   it('runs the routines of the tiles of its folder, and of its tile; others run in the board’s', async () => {
     await open('todo');
-    const start = (id: string, widget: string | null) => server().chat.startRoutine('alice', { id, title: id, prompt: 'look', quiet: false, widget }, 'claude');
-    expect(start('r_1', 'todo').conversation).toBe('assistant:todo');
-    expect(start('r_2', 'extra').conversation).toBe('assistant:todo');
-    expect(start('r_3', null).conversation).toBe('assistant');
-    expect(start('r_4', 'notes').conversation).toBe('assistant');
+    const start = async (id: string, widget: string | null) => (await server().chat.startRoutine('alice', { id, title: id, prompt: 'look', quiet: false, widget }, 'claude').started).conversation;
+    expect(await start('r_1', 'todo')).toBe('assistant:todo');
+    expect(await start('r_2', 'extra')).toBe('assistant:todo');
+    expect(await start('r_3', null)).toBe('assistant');
+    expect(await start('r_4', 'notes')).toBe('assistant');
     await open('notes');
-    expect(start('r_5', 'notes').conversation).toBe('assistant:notes');
+    expect(await start('r_5', 'notes')).toBe('assistant:notes');
   });
 
   it('lets an assistant run of it pass a suggestion to the builder', async () => {
@@ -187,14 +191,11 @@ describe('a tile chat', () => {
   });
 
   it('a run token whose run names a conversation the hub does not know has the assistant’s rights, never the builder’s', async () => {
-    await open('todo');
-    const run = (await send('hello', 'assistant:todo')).body.run;
-    const trigger = await nextRun(1);
-    expect(server().chat.runToken(trigger.runToken)).toMatchObject({ run: run.id, mode: 'assistant' });
-    for (const stored of ['assistant:gone-tile', 'Builder', 'builder ', 'something']) {
-      db().prepare('UPDATE chat_runs SET conversation = ? WHERE id = ?').run(stored, run.id);
-      expect(server().chat.runToken(trigger.runToken)).toMatchObject({ run: run.id, mode: 'assistant' });
-    }
+    const known = ['assistant:gone-tile', 'Builder', 'builder ', 'something'].map((conversation, i) => ({ conversation: conversation as Conversation, id: `run_unknown${i}`, token: `br_${String(i).repeat(43)}` }));
+    for (const { conversation, id, token } of known) await keptIn(world).keep('alice', aRun(id, { conversation, status: 'running', endedAt: null, token: hashSecret(token) }));
+    // As a hub that starts finds them.
+    await server().chat.load();
+    for (const { id, token } of known) expect(server().chat.runToken(token)).toMatchObject({ run: id, mode: 'assistant' });
   });
 });
 
@@ -281,8 +282,7 @@ describe('removing a tile chat', () => {
     // The board's own waiting run goes on, never the removed chat's.
     const next = await nextRun(2);
     expect(next.run).toBe(board.id);
-    const left = (table: string) => (db().prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = 'alice' AND conversation = 'assistant:todo'`).get() as { n: number }).n;
-    expect([left('chat_messages'), left('chat_runs'), left('chat_sessions')]).toEqual([0, 0, 0]);
+    expect(left()).toEqual([0, 0, 0]);
     expect(await list()).toEqual([]);
     expect((await remove('todo')).status).toBe(404);
     await waitFor(() => (page.events.some((e) => e.event === 'tile-chats') ? true : undefined));
@@ -300,7 +300,7 @@ describe('removing a tile chat', () => {
   it('deletes the files its messages carried', async () => {
     await open('todo');
     const id = `up_${'a'.repeat(32)}`;
-    db().prepare("INSERT INTO chat_messages (id, user_id, role, text, at, conversation, attachments) VALUES ('m_tile', 'alice', 'user', 'see the file', '2026-12-01T10:00:00Z', 'assistant:todo', ?)").run(ATTACHED(id));
+    await keptIn(world).keep('alice', null, [aMessage('see the file', { role: 'user', conversation: 'assistant:todo', attachments: ATTACHED(id) })]);
     const deleted = vi.spyOn(server().uploads, 'delete');
     expect((await remove('todo')).status).toBe(200);
     expect(deleted).toHaveBeenCalledWith('alice', id);
@@ -320,7 +320,7 @@ describe('removing a tile chat', () => {
     } finally {
       sleep.awake = awake;
     }
-    expect([left('chat_messages'), left('chat_runs'), left('chat_sessions')]).toEqual([0, 0, 0]);
+    expect(left()).toEqual([0, 0, 0]);
     expect(runTriggers()).toEqual([]);
     await open('todo');
     await send('fresh?', 'assistant:todo');
@@ -334,14 +334,14 @@ describe('removing a tile chat', () => {
     const waiting = (await send('tile one', 'assistant:todo')).body.run;
     expect(waiting.status).toBe('queued');
     const id = `up_${'b'.repeat(32)}`;
-    db().prepare("UPDATE chat_messages SET attachments = ? WHERE user_id = 'alice' AND conversation = 'assistant:todo'").run(ATTACHED(id));
+    await keptIn(world).keep('alice', null, [aMessage('see the file', { role: 'user', conversation: 'assistant:todo', attachments: ATTACHED(id) })]);
     // Its row went while its run was on its way into the queue.
     db().prepare("DELETE FROM tile_chats WHERE user_id = 'alice' AND widget = 'todo'").run();
     const deleted = vi.spyOn(server().uploads, 'delete');
     await end(board.id, 'board answer');
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(runTriggers()).toHaveLength(1);
-    expect([left('chat_messages'), left('chat_runs'), left('chat_sessions')]).toEqual([0, 0, 0]);
+    expect(left()).toEqual([0, 0, 0]);
     expect(deleted).toHaveBeenCalledWith('alice', id);
   });
 

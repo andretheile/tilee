@@ -230,7 +230,7 @@ export function registerAgentRoutes(app: Hono<Env>, ctx: HubContext): void {
       } else if (state.signedIn === false && (server.access.stopCounting(user, name) || before[name]?.signedIn === true)) {
         server.triggers.send(user, { type: 'access-set', agent: name, ...server.access.runnerView(user, name) });
         // A sign-out ends the agent's sessions for the chat: the next sign-in starts fresh conversations.
-        if (server.agents.active(user) === name) for (const conversation of server.chat.conversations(user)) server.chat.newConversation(user, conversation);
+        if (server.agents.active(user) === name) await Promise.all(server.chat.conversations(user).map((conversation) => server.chat.newConversation(user, conversation)));
         changed = true;
       }
     }

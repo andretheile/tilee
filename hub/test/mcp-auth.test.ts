@@ -6,6 +6,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { actEnv, actOf, type McpAct } from '../src/mcp-act.ts';
 import { APP_PROPOSED, type AppScope, type Routine } from '../src/shared/types.ts';
+import { aRun, keptIn } from './chat-records.ts';
 import { boardFiles, removeTempDirs, waitFor } from './helpers.ts';
 import { createMcpWorld } from './mcp-world.ts';
 import { BASE, createWorld, REPORT, type World } from './world.ts';
@@ -252,13 +253,12 @@ describe('Rule R, while a run of the account\'s own agents is going', () => {
 });
 
 describe('Rule R, while a run of a page account the person manages is going', () => {
-  /** A routine's run of Alice's page account `club` that is running. */
-  const clubRun = (status = 'running') =>
-    server()
-      .db.prepare(
-        "INSERT INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation, origin, routine_id) VALUES ('run_clubRoutine01', 'club', ?, 'claude', 'msg_club', 'cv_club', 0, ?, 'assistant', 'routine', 'rt_club')",
-      )
-      .run(status, new Date().toISOString());
+  /** A routine's run of Alice's page account `club` that is running, as a hub that starts finds it. */
+  const clubRun = async (id: string) => {
+    await keptIn(world).keep('club', aRun(id, { origin: 'routine', routine: { id: 'rt_club', title: 'Club' }, status: 'running', endedAt: null }));
+    await server().chat.load();
+  };
+  const ended = async (id: string) => expect(await server().chat.cancel('club', id)).toMatchObject({ ok: true, run: { status: 'cancelled' } });
 
   beforeEach(() => {
     expect(server().accounts.createPageAccount('club', 'Club Example', 'alice', 5).ok).toBe(true);
@@ -286,12 +286,12 @@ describe('Rule R, while a run of a page account the person manages is going', ()
       }
       expect(await world.hub.context.store.get('alice', 'todo')).toBeNull();
     };
-    clubRun();
+    await clubRun('run_clubRoutine01');
     expect(server().chat.runningRuns('club')).toHaveLength(1);
     await held('a run');
     // Bob manages no page account: his app is not held by Alice's.
     expect((await call(act({ user: 'bob' }), 'GET', '/api/shared/alice/notes/data')).status).toBe(200);
-    server().db.prepare("UPDATE chat_runs SET status = 'done' WHERE id = 'run_clubRoutine01'").run();
+    await ended('run_clubRoutine01');
     expect((await call(act(), 'GET', '/api/data/todo')).status).toBe(200);
     await world.runner('club');
     expect(server().checks.start('club', 'claude').ok).toBe(true);
@@ -299,9 +299,10 @@ describe('Rule R, while a run of a page account the person manages is going', ()
   });
 
   it('holds nothing once the run has ended, nor for a page account she no longer manages', async () => {
-    clubRun('done');
+    await clubRun('run_clubRoutine01');
+    await ended('run_clubRoutine01');
     expect((await call(act(), 'PUT', '/api/data/notes?base=', { text: 'hi' })).status).toBe(200);
-    server().db.prepare("UPDATE chat_runs SET status = 'running' WHERE id = 'run_clubRoutine01'").run();
+    await clubRun('run_clubRoutine02');
     expect((await call(act(), 'GET', '/api/data/todo')).status).toBe(409);
     server().db.prepare("DELETE FROM page_managers WHERE account_id = 'club'").run();
     expect((await call(act(), 'GET', '/api/data/todo')).status).toBe(200);

@@ -207,7 +207,7 @@ describe('who learns of one', () => {
     await put({ as: 'alice' }, items('Milk'));
     await proposed(items('Milk', 'marmalade'));
     expect(JSON.stringify(await list())).toContain('marmalade');
-    const { archive } = await exportAccountArchive(world.hub.context.server!.db, world.hub.context.store, world.dataDir, 'alice', { withTokens: true, withLogins: true });
+    const { archive } = await exportAccountArchive(world.hub.context.server!.db, world.hub.context.accountFiles, world.dataDir, 'alice', { withTokens: true, withLogins: true });
     expect(JSON.stringify(archive)).not.toContain('marmalade');
     expect(JSON.stringify(archive)).not.toContain('plan.jpg');
     for (const res of [await world.api('GET', SHARED, { as: 'bob' }), await world.api('GET', '/api/shared', { as: 'bob' }), await world.api('GET', '/api/chat', { as: 'bob' })]) {
@@ -411,7 +411,7 @@ describe('for a tile somebody else shares', () => {
     await share('edit');
     await put({ as: 'alice' }, items('Milk'));
     await proposed(items('Milk', 'Eggs'), 'bob');
-    await world.hub.context.store.forgetWriter({ id: 'alice', handle: 'alice' }, [], true);
+    await world.hub.context.accountFiles.forgetPerson({ id: 'alice', handle: 'alice' }, [], true);
     expect(await list('bob')).toEqual([]);
   });
 });

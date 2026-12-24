@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { AccountFiles } from '../src/account-files.ts';
 import { sourceLine } from '../src/proposed-api.ts';
 import { PROPOSED_DAYS, PROPOSED_FROM_MAX } from '../src/shared/types.ts';
 import { DataStore, type NewProposal } from '../src/store.ts';
@@ -13,17 +14,21 @@ import { removeTempDirs, tempDir } from './helpers.ts';
 const DAY = 24 * 60 * 60_000;
 
 let dir: string;
+let files: AccountFiles;
 let store: DataStore;
 let now: number;
 
-const open = (options: ConstructorParameters<typeof DataStore>[1] = {}) => new DataStore(dir, { now: () => now, ...options });
+const open = (options: ConstructorParameters<typeof AccountFiles>[1] = {}) => {
+  files = new AccountFiles(dir, { now: () => now, ...options });
+  store = new DataStore(files);
+};
 
 beforeEach(async () => {
   dir = await tempDir('proposed-');
   now = Date.now();
-  store = open();
+  open();
 });
-afterEach(() => store.close());
+afterEach(() => files.close());
 afterAll(removeTempDirs);
 
 let runs = 0;
@@ -91,8 +96,8 @@ describe('how many wait', () => {
 
 describe('how much and how long', () => {
   it('the oldest go when all of them together are too large, never the newest', async () => {
-    await store.close();
-    store = open({ budgets: { proposed: 5000 } });
+    await files.close();
+    open({ budgets: { proposed: 5000 } });
     const made: number[] = [];
     for (const tile of ['a', 'b', 'c']) made.push((await propose({ text: tile.repeat(2000) }, { tile })).id);
     expect(await states()).toEqual([[made[2], 'open'], [made[1], 'open'], [made[0], 'gone']]);
@@ -102,8 +107,8 @@ describe('how much and how long', () => {
   });
 
   it('they do not count toward the data an account may store', async () => {
-    await store.close();
-    store = open({ limitBytes: 1000 });
+    await files.close();
+    open({ limitBytes: 1000 });
     await propose({ text: 'x'.repeat(5000) });
     const by = { by: 'alice', writer: { kind: 'person' as const, person: 'alice', run: null, dataVersion: 1 } };
     expect((await store.write('alice', 'list', '{"n":1}', by)).ok).toBe(true);
@@ -116,12 +121,12 @@ describe('how much and how long', () => {
     now += 1000;
     expect(await states()).toEqual([]);
     expect(await store.proposedContents('alice', id)).toBeNull();
-    await store.close();
-    store = open();
-    expect((await store.sweep()).gone).toBe(1);
-    await store.close();
+    await files.close();
+    open();
+    expect((await files.sweep()).gone).toBe(1);
+    await files.close();
     expect(onDisk('marmalade')).toBe(false);
-    store = open();
+    open();
   });
 
   it.each(['taken', 'no', 'again', 'gone'] as const)('the contents go with the answer (%s), from the disk too, and one that is answered is not answered again', async (answer) => {
@@ -148,7 +153,7 @@ describe('what goes with the rest', () => {
   it('what was proposed for the tiles of a deleted account goes, and nobody else’s', async () => {
     await propose({ n: 1 }, { tile: '@quentin/list' });
     const [like, own] = [await propose({ n: 2 }, { tile: '@quentin-b/list' }), await propose({ n: 3 })];
-    await store.forgetWriter({ id: 'quentin', handle: 'quentin' }, ['alice'], true);
+    await files.forgetPerson({ id: 'quentin', handle: 'quentin' }, ['alice'], true);
     expect(await states()).toEqual([[own.id, 'open'], [like.id, 'open']]);
   });
 });

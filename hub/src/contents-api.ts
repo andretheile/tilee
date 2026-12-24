@@ -202,7 +202,7 @@ export function registerContentsRoutes(app: Hono<Env>, ctx: HubContext, workspac
     if (refused) return refused;
     // Only what is there now, and only when the person's own assistant wrote it.
     const last = (await ctx.store.history(write.owner, write.widget)).present?.run ?? null;
-    if (last === null || !ctx.server?.chat.isAssistantRun(user, last)) {
+    if (last === null || !(await ctx.server?.chat.isAssistantRun(user, last))) {
       return apiError(c, 409, 'not_last', 'the last change of this tile was not made by this assistant, or is not known to be');
     }
     return undo(ctx, c, write, last, false);

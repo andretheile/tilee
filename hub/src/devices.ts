@@ -376,7 +376,7 @@ export class Devices {
     const done = () => this.#db.prepare('DELETE FROM device_outbox WHERE id = ?').run(row.id);
     const notSent = (why: 'refused' | 'gave_up') => {
       done();
-      if (row.notify === 1) this.#options.server().chat.channelNotice(row.user_id, 'channel', 'device', say(`channel.device.${why}`), null, queued.conversation);
+      if (row.notify === 1) this.#options.server().chat.channelNotice(row.user_id, 'device', say(`channel.device.${why}`), null, queued.conversation);
     };
     if ('status' in answer) {
       const { status } = answer;
@@ -389,7 +389,7 @@ export class Devices {
         // The subscription ended (the app was removed, the browser renewed it): the device goes.
         this.#db.prepare('DELETE FROM devices WHERE id = ?').run(device.id);
         this.#options.log(`device.gone @${row.user_id}: its push service answered ${status}`);
-        this.#options.server().chat.channelNotice(row.user_id, 'channel', 'device', say('channel.device.gone', { label: device.label || '?' }), null, 'assistant');
+        this.#options.server().chat.channelNotice(row.user_id, 'device', say('channel.device.gone', { label: device.label || '?' }));
         this.#afterGone(row.user_id);
         return;
       }
@@ -420,7 +420,7 @@ export class Devices {
       if (this.#db.prepare('DELETE FROM device_outbox WHERE id = ? AND sending = 0').run(old.id).changes !== 1) continue;
       this.#options.log(`device.dropped @${old.user_id}: not sent within an hour`);
       const queued = JSON.parse(old.body) as Queued;
-      if (old.notify === 1) this.#options.server().chat.channelNotice(old.user_id, 'channel', 'device', say('channel.device.gave_up'), null, queued.conversation);
+      if (old.notify === 1) this.#options.server().chat.channelNotice(old.user_id, 'device', say('channel.device.gave_up'), null, queued.conversation);
     }
   }
 

@@ -6,6 +6,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SIGN_IN_HOSTS } from '../src/logins.ts';
 import { OnboardingHub } from '../src/onboarding.ts';
+import { plain } from '../src/said.ts';
 import {
   AGENT_NAMES,
   ONBOARDING_AGENTS,
@@ -263,12 +264,14 @@ describe('the end of the first visit', () => {
     events.close();
   });
 
-  it('a notice carries at most 3 suggestions of at most 60 characters; nothing else carries any', () => {
+  it('a notice carries at most 3 suggestions of at most 60 characters; nothing else carries any', async () => {
     const long = 'x'.repeat(SUGGESTION_TEXT_MAX + 1);
-    const notice = server().chat.notice('olds', 'builder', 'Hello', 'welcome', ['a', long, 'b', 'c', 'd']);
-    expect(notice.suggestions).toEqual(['a', 'b', 'c']);
-    expect(server().chat.state('olds', 'builder').messages.at(-1)!.suggestions).toEqual(['a', 'b', 'c']);
-    expect(server().chat.notice('olds', 'builder', 'Plain', 'welcome').suggestions).toBeUndefined();
+    const last = async () => (await server().chat.state('olds', 'builder')).messages.at(-1)!;
+    server().chat.notice('olds', 'builder', plain('Hello'), 'welcome', ['a', long, 'b', 'c', 'd'].map(plain));
+    expect(await last()).toMatchObject({ text: 'Hello', suggestions: ['a', 'b', 'c'] });
+    server().chat.notice('olds', 'builder', plain('Plain'), 'welcome');
+    expect(await last()).toMatchObject({ text: 'Plain' });
+    expect(await last()).not.toHaveProperty('suggestions');
   });
 });
 

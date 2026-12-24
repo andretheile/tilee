@@ -41,7 +41,7 @@ import { siteHostCommand } from './site-hosts.ts';
 import { PasskeyStore, PASSKEY_ID, passkeyInfo } from './passkey-store.ts';
 import { DEFAULT_PASSKEY_ALGORITHMS, PASSKEY_ALGORITHMS } from './passkey-settings.ts';
 import { askedAnswer, askSleep, sleepListing } from './sleep.ts';
-import { DataStore } from './store.ts';
+import { AccountFiles } from './account-files.ts';
 import { archiveCounts, archiveTarget, exportAccountArchive, hubJsonMaxBytes, importAccountArchive, keptOnServer, loginsEnded, planAccountImport } from './workspace-archive.ts';
 import { ARCHIVE_MAC_ALGORITHM, ARCHIVE_MAC_KEY, archiveMac, HOLD_MAX_MS, heldNow, holdReason, holdWorkspace, releaseWorkspace } from './workspace-hold.ts';
 import { HandoverState, type LeftFile } from './handover-state.ts';
@@ -936,7 +936,7 @@ export async function runArchiveCommand(args: readonly string[], config: HubConf
     io.err(`Cannot open the account database in ${config.dataDir}: ${(error as Error).message}`);
     return 1;
   }
-  const store = new DataStore(config.dataDir, { limitBytes: config.dataLimitBytes, now });
+  const files = new AccountFiles(config.dataDir, { limitBytes: config.dataLimitBytes, now });
   try {
     switch (command) {
       case 'export-account': {
@@ -946,7 +946,7 @@ export async function runArchiveCommand(args: readonly string[], config: HubConf
         const flags = new Set(rest.filter((a) => a.startsWith('-')));
         for (const flag of flags) if (flag !== '--with-tokens' && flag !== '--with-logins') throw new UsageError(`export-account: unknown option "${flag}"`);
         const handle = singleHandle(rest.filter((a) => !a.startsWith('-')), 'export-account');
-        const { archive: rows, checked: archive } = await exportAccountArchive(db, store, config.dataDir, handle, { withTokens: flags.has('--with-tokens'), withLogins: flags.has('--with-logins'), now });
+        const { archive: rows, checked: archive } = await exportAccountArchive(db, files, config.dataDir, handle, { withTokens: flags.has('--with-tokens'), withLogins: flags.has('--with-logins'), now });
         io.out(JSON.stringify(rows));
         io.err(
           JSON.stringify({
@@ -968,7 +968,7 @@ export async function runArchiveCommand(args: readonly string[], config: HubConf
         // What an account here is, as JSON, for scripts/export-workspace and
         // scripts/import-workspace to show and judge.
         const handle = singleHandle(rest, 'archive-target');
-        const target = await archiveTarget(db, store, config.dataDir, handle);
+        const target = await archiveTarget(db, files, config.dataDir, handle);
         io.out(JSON.stringify({ ...target, hubJsonMaxBytes: hubJsonMaxBytes(target.dataLimitBytes) }));
         return 0;
       }
@@ -1011,10 +1011,10 @@ export async function runArchiveCommand(args: readonly string[], config: HubConf
         }
         const evidence = { manifest, mac, hubJson: framed ? hubJson : null, openedEncrypted };
         if (checkOnly) {
-          io.out(JSON.stringify((await planAccountImport(db, store, config.dataDir, handle, parsed, { replace, evidence })).plan));
+          io.out(JSON.stringify((await planAccountImport(db, files, config.dataDir, handle, parsed, { replace, evidence })).plan));
           return 0;
         }
-        const result = await importAccountArchive(db, store, config.dataDir, handle, parsed, { replace, keepSince, now, evidence });
+        const result = await importAccountArchive(db, files, config.dataDir, handle, parsed, { replace, keepSince, now, evidence });
         io.out(JSON.stringify({ ...result.plan, keptNewer: result.keptNewer }));
         return 0;
       }
@@ -1029,7 +1029,7 @@ export async function runArchiveCommand(args: readonly string[], config: HubConf
     io.err(`Failed: ${(error as Error).message}`);
     return 1;
   } finally {
-    await store.close();
+    await files.close();
     db.close();
   }
 }

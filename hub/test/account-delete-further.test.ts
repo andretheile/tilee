@@ -14,6 +14,7 @@ import { PAGE_ACCOUNTS_PER_DAY, RETIRED_KEEP_MS, retiredHandleKey } from '../src
 import { RETIRED_FILE } from '../src/deletions.ts';
 import type { HubOptions } from '../src/hub.ts';
 import { loadOrCreateSecret } from '../src/secrets.ts';
+import { AccountFiles } from '../src/account-files.ts';
 import { DataStore } from '../src/store.ts';
 import { boardFiles, freePort, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
@@ -252,21 +253,22 @@ describe('making and deleting page accounts in a loop', () => {
 
   it('the writer\'s name goes from other accounts\' data in pieces, the loop let run between them: 2,000 accounts', async () => {
     const dir = await tempDir('delete-further-writers-');
-    const store = new DataStore(dir);
+    const files = new AccountFiles(dir);
+    const store = new DataStore(files);
     for (let i = 0; i < 2000; i++) await store.write(`user${i}`, 'todo', '{"a":1}', { by: i % 2 === 0 ? 'quentin' : `user${i}` });
-    await store.close();
-    const fresh = new DataStore(dir);
+    await files.close();
+    const fresh = new AccountFiles(dir);
     // How late a timer of 5 ms comes while it runs: the loop's longest hold.
     const delay = monitorEventLoopDelay({ resolution: 5 });
     delay.enable();
     let ticks = 0;
     const ticker = setInterval(() => ticks++, 5);
     const started = performance.now();
-    const done = await fresh.forgetWriter({ id: 'quentin', handle: 'quentin' }, ['user4', 'user6'], true);
+    const done = await fresh.forgetPerson({ id: 'quentin', handle: 'quentin' }, ['user4', 'user6'], true);
     const ms = performance.now() - started;
     clearInterval(ticker);
     delay.disable();
-    const nobody = await fresh.forgetWriter({ id: 'nobodywrote', handle: 'nobodywrote' }, [], true);
+    const nobody = await fresh.forgetPerson({ id: 'nobodywrote', handle: 'nobodywrote' }, [], true);
     await fresh.close();
     console.log(
       `the writer's name out of 2,000 accounts' data files: ${done.changed} rows changed in ${ms.toFixed(0)} ms in all; the loop's longest delay ${(delay.max / 1e6).toFixed(1)} ms, ${ticks} timer ticks ran meanwhile`,
@@ -277,10 +279,11 @@ describe('making and deleting page accounts in a loop', () => {
     // (The bounds leave room for a machine that runs other suites beside this one: a piece of 10 ms was seen to take 220 ms there.)
     expect(delay.max / 1e6).toBeLessThan(1000);
     expect(ticks).toBeGreaterThan(100);
-    const check = new DataStore(dir);
+    const after = new AccountFiles(dir);
+    const check = new DataStore(after);
     expect((await check.get('user0', 'todo'))?.by).toBeNull();
     expect((await check.get('user1', 'todo'))?.by).toBe('user1');
-    await check.close();
+    await after.close();
   }, 300_000);
 });
 
