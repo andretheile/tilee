@@ -60,6 +60,7 @@ pub mod secrets;
 mod sent;
 pub mod settings;
 mod tuning;
+mod turns;
 mod work;
 
 use std::any::Any;
@@ -90,7 +91,8 @@ pub use sent::{Parts, Sent, read_json};
 pub use tilee_log::Log;
 pub use tilee_storage::{Account, Clock, DueRecord, Everyone, Own, Record, Time};
 pub use tuning::Tuning;
-pub use work::{Going, Round, Work};
+pub use turns::{Turn, Turns};
+pub use work::{Going, Round, Work, aside};
 
 /// What there is once in a hub.
 pub struct Kit {

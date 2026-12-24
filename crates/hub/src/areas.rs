@@ -53,7 +53,7 @@ impl Areas {
         let workbench = Workbench::new(kit, &workspaces, &boards);
         let chat = Chat::new(kit);
         // Before the sharing, which looks up on a board what an entry of Today names of others.
-        let day = Day::new(kit, &boards, &chat);
+        let day = Day::new(kit, &channels, &boards, &chat);
         let sharing = Sharing::new(kit, &boards, Arc::new(ForSharing));
         let areas = [channels.routes(), workspaces.routes(), boards.routes(), workbench.routes(), day.routes(), sharing.routes(), tilee_entry::routes(kit, env, &post)?];
         let board = areas.into_iter().fold(health(env)?, Routes::and);

@@ -10,6 +10,7 @@ use http_body_util::BodyExt as _;
 use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 use tilee_boards::Boards;
+use tilee_channels::Channels;
 use tilee_chat::Chat;
 use tilee_day::Day;
 use tilee_kit::settings::Env;
@@ -62,10 +63,12 @@ impl Hub {
             Log::new(Box::new(move |line: String| log.lock().unwrap().push(line)))
         };
         let kit = Kit::open(&env, Tuning::default(), clock.clone(), writes).unwrap();
-        let post = Post::open(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
+        let net = Net::new(Parts::default()).unwrap();
+        let post = Post::open(&kit, &env, &net).unwrap();
+        let channels = Channels::open(&kit, &env, &net, &post).unwrap();
         let boards = Boards::new(&kit, &env, &Workspaces::new(&kit, &env, &post).unwrap()).unwrap();
-        let day = Day::new(&kit, &boards, &Chat::new(&kit));
-        let router = boards.routes().and(day.routes()).and(tokens()).serve(&kit);
+        let day = Day::new(&kit, &channels, &boards, &Chat::new(&kit));
+        let router = boards.routes().and(channels.routes()).and(day.routes()).and(tokens()).serve(&kit);
         Self { kit, clock, log, router, _data: data }
     }
 
@@ -144,6 +147,19 @@ impl Hub {
 
     pub fn passes(&self, minutes: i64) {
         self.clock.move_by(minutes * 60_000);
+    }
+
+    /// So much time passes, and the hub looks whose rules are due.
+    pub async fn passes_with_a_look(&self, minutes: i64) {
+        self.passes(minutes);
+        assert!(self.kit.work.round("fits").await);
+        self.settles().await;
+    }
+
+    /// All that anybody was told of is done.
+    async fn settles(&self) {
+        self.kit.look_at_all(|_| Ok(())).await.unwrap();
+        self.kit.work.settled().await;
     }
 }
 
