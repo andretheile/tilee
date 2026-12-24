@@ -2,7 +2,9 @@
 //! person or an agent asks for it here; the runner does it by itself whenever it is time, and says how it went.
 
 mod status;
+mod waking;
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -14,17 +16,19 @@ use axum::routing::{get, post};
 use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tilee_boards::{Board, Boards, Part, Shown, To, View};
+use tilee_boards::{Board, Boards, Part, Shown, Stored, To, View};
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Answer, Caller, Kit, Own, Refusal, Routes, Sent, Who};
+use tilee_kit::{Account, Answer, Caller, Kit, Own, Refusal, Routes, Sent, Who};
 use tilee_rules::Language;
 use tilee_rules::names::TileName;
 use tilee_storage::Everyone;
-use tilee_workspaces::{Trigger, Workspaces};
+use tilee_workspaces::{Trigger, Why, Workspaces};
 
 use crate::connectors::{Connectors, itself};
+use crate::stands::Refreshed;
 use status::{Report, Statuses};
+use waking::Wakers;
 
 /// The refresh scripts of these tiles failed. What they said with their last contents may hold no longer.
 #[derive(Clone, Debug)]
@@ -40,19 +44,46 @@ pub(crate) struct Refreshes {
     connectors: Arc<Connectors>,
     /// Reports, by the account of a workspace or the id of a connector.
     reports: Rate<Arc<str>>,
+    wakers: Wakers,
 }
 
 const REPORTS_A_MINUTE: usize = 30;
 
 impl Refreshes {
     pub fn new(kit: &Arc<Kit>, workspaces: &Workspaces, boards: &Boards, connectors: &Arc<Connectors>) -> Arc<Self> {
-        Arc::new(Self {
+        let this = Arc::new(Self {
             kit: Arc::clone(kit),
             workspaces: workspaces.clone(),
             boards: boards.clone(),
             connectors: Arc::clone(connectors),
             reports: Rate::new(REPORTS_A_MINUTE, Duration::from_secs(60)).forgetting(),
-        })
+            wakers: Wakers::new(kit),
+        });
+        let weak = Arc::downgrade(&this);
+        kit.on(move |stored: &Stored| {
+            if let Some(this) = weak.upgrade().filter(|_| stored.view == View::Draft) {
+                this.forgets_gone(stored);
+            }
+        });
+        let weak = Arc::downgrade(&this);
+        workspaces.keeps_awake(move |only, _| {
+            let this = weak.upgrade();
+            async move { if let Some(this) = this { this.needs(only).await } else { Ok(Vec::new()) } }
+        });
+        this
+    }
+
+    /// How the scripts ran of tiles that left the draft is not kept.
+    fn forgets_gone(self: Arc<Self>, stored: &Stored) {
+        if stored.before.tiles.keys().all(|tile| stored.now.has(tile)) {
+            return;
+        }
+        let (work, account, draft) = (self.kit.work.clone(), Arc::clone(&stored.account), Arc::clone(&stored.now));
+        work.begin(async move {
+            if let Err(error) = self.kit.change(&account, move |own| status::forget(own, |tile| draft.has(tile))).await {
+                self.kit.log.warn("refresh.gone-not-forgotten", &[("account", &format_args!("@{account}")), ("error", &error)]);
+            }
+        });
     }
 }
 
@@ -79,13 +110,13 @@ async fn refresh(State(this): This, caller: Caller, Path(tile): Path<String>, Qu
     let account = &caller.account;
     let draft = this.boards.board(account, View::Draft).await?;
     if !draft.has(&tile) {
-        return Err(Refusal::missing("unknown_widget", format!("there is no widget \"{tile}\" in the workspace (widgets/{tile}/)")));
+        return Err(crate::no_tile(&tile));
     }
     let (asked, runner) = match this.connectors.stands(account).await?.get(&tile) {
         Some(stand) => (this.connectors.refresh(&tile, stand)?, format!("the connector \"{}\"", stand.connector)),
         None => {
             runs_in_workspace(&draft, &tile)?;
-            let trigger = Trigger::new("refresh").with("widget", &tile).for_pages(json!({ "widget": tile }));
+            let trigger = Trigger::new("refresh").with("widget", &tile).for_pages(json!({ "widget": tile })).wakes(Why::Refresh);
             (this.workspaces.ask(account, trigger).await?, "the workspace".to_owned())
         }
     };
@@ -217,6 +248,11 @@ impl Refreshes {
         });
         Ok(Json(kept.await?))
     }
+}
+
+/// How the scripts of the account's tiles did when they ran last.
+pub(crate) fn last_runs(own: &Account<'_>) -> Answer<BTreeMap<TileName, Refreshed>> {
+    Ok(status::all(own)?.into_iter().map(|(tile, status)| (tile, Refreshed { ok: status.ok, at: status.last_run })).collect())
 }
 
 /// What a board says of the refresh of its tiles: how each did, where one stands that runs at a connector, and what is

@@ -2554,6 +2554,8 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tilee-boards",
+ "tilee-channels",
+ "tilee-check",
  "tilee-disk",
  "tilee-kit",
  "tilee-mail",
@@ -2564,6 +2566,7 @@ dependencies = [
  "tilee-workspaces",
  "tokio",
  "tower-service",
+ "url",
 ]
 
 [[package]]

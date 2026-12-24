@@ -201,7 +201,7 @@ impl Queries {
         let failed = format!("Query “{name}” failed");
         match outcome {
             Ok(given) => {
-                if !given.stale {
+                if given.stale == Some(false) {
                     self.boards.works_again(&tile, right.view(), &failed);
                 }
                 Ok(given)
@@ -263,11 +263,10 @@ async fn database(State(this): This, caller: Caller) -> Answer<impl IntoResponse
         return Ok(Json(Database { present, reason: Some(Reason::Without(without)), ..shown }));
     }
     let shown = Database { available: true, ..shown };
-    let now = this.kit.clock.now();
-    this.limits.looks.take(Arc::clone(account), now).map_err(|wait| Refusal::too_many(wait, "try again in a minute"))?;
+    this.limits.looks.take(Arc::clone(account), this.kit.clock.now()).map_err(|wait| Refusal::too_many(wait, "try again in a minute"))?;
     let failed = match this.contents(account).await {
         Ok(Contents { tables, bytes, present }) => {
-            return Ok(Json(Database { present: Some(present), tables: Some(tables), bytes: present.then_some(bytes), as_of: Some(now), ..shown }));
+            return Ok(Json(Database { present: Some(present), tables: Some(tables), bytes: present.then_some(bytes), as_of: Some(this.kit.clock.now()), ..shown }));
         }
         Err(failure @ (Failure::Busy | Failure::TooOften)) => return Err(failure.for_owner()),
         Err(Failure::Offline) => "workspace_offline",
