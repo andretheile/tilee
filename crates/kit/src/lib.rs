@@ -272,7 +272,7 @@ impl Kit {
 
     /// Ends all work and closes what is stored, after what was asked before.
     pub async fn close(&self) {
-        self.work.end();
+        self.work.end().await;
         let (done, closed) = tokio::sync::oneshot::channel();
         self.store.close(move |end| _ = done.send(end));
         if let Ok(Err(error)) = closed.await {
