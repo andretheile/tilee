@@ -3,13 +3,14 @@
 
 use rusqlite::{OptionalExtension, Row, ToSql, params};
 use serde::{Deserialize, Serialize};
+use tilee_clock::Time;
 
 use super::Everyone;
 use super::accounts::Count;
 use super::people::{Named, Profile, WorkspaceMode};
 use super::refusal::{Outcome, Refusal};
 use crate::error::Result;
-use crate::time::{Text, Time};
+use crate::time::Text;
 
 const DAY: i64 = 24 * 60 * 60_000;
 /// How long an invitation can be used.

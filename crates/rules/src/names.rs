@@ -1,5 +1,6 @@
-//! What tiles, connectors and files that pass between a person and their workspace may be called. Such a name stands in paths, addresses and commands, so a name
-//! that came from outside is made one of these types before anything is done with it.
+//! What tiles, connectors and files that pass between a person and their workspace may be called. Such a name stands in
+//! paths, addresses and commands, so a name that came from outside is made one of these types before anything is done
+//! with it.
 
 use serde::{Deserialize, Serialize};
 
@@ -66,22 +67,22 @@ pub struct PublishedFrom {
 }
 
 impl TileName {
+    pub const MAX: usize = 40;
+
     /// The names for a new tile that is to be called so, one after another until one is free: the name itself,
     /// then `<name>-2` to `<name>-50`, each cut to a name's length.
     pub fn choices(&self) -> impl Iterator<Item = Self> {
         let numbered = (2..=50).map(|n| {
             let suffix = format!("-{n}");
-            let base = self.get(..TILE_MAX - suffix.len()).unwrap_or(self).trim_end_matches('-');
+            let base = self.get(..Self::MAX - suffix.len()).unwrap_or(self).trim_end_matches('-');
             Self(format!("{base}{suffix}"))
         });
         std::iter::once(self.clone()).chain(numbered)
     }
 }
 
-const TILE_MAX: usize = 40;
-
 fn check_tile(name: &str) -> Result<(), Not> {
-    word(name, TILE_MAX, |c| letter(c) || digit(c), |c| c == b'-').then_some(()).ok_or(Not("a tile's name"))
+    word(name, TileName::MAX, |c| letter(c) || digit(c), |c| c == b'-').then_some(()).ok_or(Not("a tile's name"))
 }
 
 fn check_connector(name: &str) -> Result<(), Not> {

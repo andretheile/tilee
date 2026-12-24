@@ -22,11 +22,11 @@ use std::path::Path;
 
 use rusqlite::{Connection, Params, Transaction, TransactionBehavior, params};
 use serde::Deserialize;
+use tilee_clock::{Clock, Time};
 
-use crate::clock::Clock;
 use crate::error::{Error, Result};
 use crate::pending::{After, Pending};
-use crate::time::{Text, Time};
+use crate::time::Text;
 use crate::worker::{Reply, Worker};
 
 pub use accounts::{Count, State};

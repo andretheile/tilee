@@ -44,6 +44,13 @@ macro_rules! checked_text {
             }
         }
 
+        // So that a map with such keys is asked with a `&str`.
+        impl std::borrow::Borrow<str> for $name {
+            fn borrow(&self) -> &str {
+                &self.0
+            }
+        }
+
         impl std::fmt::Display for $name {
             fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
                 f.pad(&self.0)
@@ -52,4 +59,40 @@ macro_rules! checked_text {
     };
 }
 
-pub(crate) use checked_text;
+/// Defines an enum of words: each variant is one word in JSON, in a database and in a command. `$what` is for the
+/// error of another word: "not a language of Tilee's".
+macro_rules! words {
+    ($(#[$about:meta])* $name:ident, $what:literal { $($(#[$one:meta])* $variant:ident = $word:literal),+ $(,)? }) => {
+        $(#[$about])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+        pub enum $name {
+            $($(#[$one])* #[serde(rename = $word)] $variant),+
+        }
+
+        impl $name {
+            pub const ALL: [Self; [$($word),+].len()] = [$(Self::$variant),+];
+
+            pub const fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $word),+
+                }
+            }
+        }
+
+        impl std::fmt::Display for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.pad(self.as_str())
+            }
+        }
+
+        impl std::str::FromStr for $name {
+            type Err = $crate::Not;
+
+            fn from_str(text: &str) -> Result<Self, $crate::Not> {
+                Self::ALL.into_iter().find(|word| word.as_str() == text).ok_or($crate::Not($what))
+            }
+        }
+    };
+}
+
+pub(crate) use {checked_text, words};

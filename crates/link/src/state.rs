@@ -11,9 +11,9 @@ use std::str::FromStr;
 use std::time::SystemTime;
 
 use anyhow::{Context, Result, anyhow, bail};
+use tilee_clock::Time;
 
 use crate::keys::{PublicKey, SecretKey};
-use tilee_log::iso;
 
 /// The name of a machine: 1 to 40 lowercase letters, digits, `_` and `-`, as the hub and the provisioner have it.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -105,7 +105,7 @@ impl HubState {
     pub fn add(&self, name: MachineName, key: PublicKey) -> Result<()> {
         let mut machines = self.machines()?;
         machines.retain(|machine| machine.name != name);
-        machines.push(Machine { name, key, since: iso(SystemTime::now()) });
+        machines.push(Machine { name, key, since: Time::from(SystemTime::now()).to_string() });
         self.keep(&machines)
     }
 

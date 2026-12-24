@@ -3,6 +3,7 @@ use std::ops::Deref;
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
+use tilee_clock::Time;
 
 use crate::chat;
 use crate::error::Result;
@@ -11,7 +12,6 @@ use crate::pending::After;
 use crate::records;
 use crate::store::Options;
 use crate::tiles;
-use crate::time::Time;
 
 /// What can be asked of one account, as JSON: `{"tiles":"usage"}`, or `{"tiles":{"get":{"tile":"todo"}}}`.
 #[derive(Debug, Deserialize)]

@@ -13,11 +13,11 @@ use serde::Deserialize;
 
 use crate::error::Result;
 use crate::question::{Account, Answer, holding, said};
-use crate::time::Time;
 use answers::{NewAnswer, Query};
 use contents::NewContents;
 use proposed::{NewProposal, ProposalAnswer};
 use shown::Copy;
+use tilee_clock::Time;
 use whole::Data;
 
 /// What can be asked of an account's tiles. A question's contents of a tile, and an answer's, are a text

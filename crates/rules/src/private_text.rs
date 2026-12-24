@@ -29,6 +29,16 @@ pub fn keys(text: &str) -> impl Iterator<Item = usize> {
     shaped.chain(LONG_RUN.find_iter(text).filter(is_token)).map(|found| found.start())
 }
 
+/// Whether a short text that a program said, such as a version or a sentence about a login, may tell something of the
+/// account: it has an email address in it, or something shaped like a key or a token. Such a text is shown to nobody.
+pub fn looks_private(text: &str) -> bool {
+    ADDRESS.is_match(text) || keys(text).next().is_some()
+}
+
+/// What may be an email address, of letters in any script: what is on both sides of an `@`, up to a space or
+/// the end of a line. Wider than `emails`, which leaves out what is ordinary in code.
+static ADDRESS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[^ \t-\r@]+@[^ \t-\r@]+\.[A-Za-z]{2,}").unwrap());
+
 /// A domain with a top level of letters; a package's version on a CDN (`chart.js@4.4.1`) has none.
 fn is_domain(text: &str) -> bool {
     let Some((names, top)) = text.rsplit_once('.') else { return false };
@@ -68,6 +78,16 @@ mod tests {
         assert_eq!(emails("a@example..org a@.example.org a@example.org-- a@example.o").collect::<Vec<_>>(), [30]);
         assert_eq!(emails(&format!("{}@example.org", "a".repeat(100))).collect::<Vec<_>>(), [36]);
         assert_eq!(emails(&"a@".repeat(100_000)).count(), 0);
+    }
+
+    #[test]
+    fn what_a_program_says_may_be_private() {
+        for private in ["signed in as änna@exämple.org", "a@b.co", "sk-12345678", "token a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6"] {
+            assert!(looks_private(private), "{private}");
+        }
+        for not in ["2.1.0 (Claude Code)", "npm i chart.js@4.4.1", "a @ b.co", "a@b", "openrouter/anthropic/claude-sonnet-4", &"a".repeat(40)] {
+            assert!(!looks_private(not), "{not}");
+        }
     }
 
     #[test]
