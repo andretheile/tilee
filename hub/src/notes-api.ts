@@ -33,7 +33,7 @@
 // - A wish is the person's text, and only their session writes it. An assistant gets it before its
 //   prompt, quoted (chat.ts, wishLine).
 
-import type { DatabaseSync } from 'node:sqlite';
+import type { Kind, Records } from './account-records.ts';
 import { PERSON_ADDRESS_MAX } from '@tilee/rules/addresses';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
@@ -208,41 +208,39 @@ const REFUSED = {
   unavailable: [502, 'notes_unavailable', 'the notes cannot be read now'],
 } as const satisfies Record<(typeof NOTE_REFUSALS)[number], readonly [number, string, string]>;
 
+/** How the person wishes their assistant to be: one for the board's, and one for each tile or folder that has notes of its own. */
+export const WISH: Kind<AssistantWish> = { name: 'wish', id: (wish) => wish.set ?? '' };
+
 /** The person's wishes, the questions to the runner on their way, and how often one may ask. */
 export class NotesHub {
   readonly answers = new RunnerAnswers();
   readonly limit: RateLimiter;
-  readonly #db: DatabaseSync;
   readonly #now: () => number;
 
-  constructor(options: { db: DatabaseSync; now?: () => number }) {
-    this.#db = options.db;
+  constructor(options: { now?: () => number } = {}) {
     this.#now = options.now ?? Date.now;
     // A person who goes through what is to be checked asks up to four times for each answer: the page as
     // it was, the change, and what is shown of it again.
     this.limit = new RateLimiter(240, 60_000, options.now);
   }
 
-  wishes(user: string): AssistantWish[] {
-    const rows = this.#db.prepare('SELECT notes_set, text, updated_at FROM assistant_wishes WHERE user_id = ? ORDER BY notes_set').all(user) as { notes_set: string; text: string; updated_at: string }[];
-    return rows.map((row) => ({ set: row.notes_set || null, text: row.text, at: row.updated_at }));
+  /** The board's first, then by the names of the tiles and folders. */
+  wishes(own: Records): AssistantWish[] {
+    return own.all(WISH).toSorted((a, b) => (a.set ?? '').localeCompare(b.set ?? ''));
   }
 
-  wish(user: string, set: SetKey): string | null {
-    const row = this.#db.prepare('SELECT text FROM assistant_wishes WHERE user_id = ? AND notes_set = ?').get(user, set ?? '') as { text: string } | undefined;
-    return row?.text ?? null;
+  wish(own: Records, set: SetKey): string | null {
+    return own.get(WISH, set ?? '')?.text ?? null;
   }
 
   /** Keeps a wish as `wishText` made it, an empty one taking it away; false when the account has as many as it can have. */
-  setWish(user: string, set: SetKey, text: string): boolean {
+  setWish(own: Records, set: SetKey, text: string): boolean {
     if (!text) {
-      this.#db.prepare('DELETE FROM assistant_wishes WHERE user_id = ? AND notes_set = ?').run(user, set ?? '');
+      own.delete(WISH, set ?? '');
       return true;
     }
-    if (this.wish(user, set) === null && this.wishes(user).length >= WISHES_MAX) return false;
-    this.#db
-      .prepare('INSERT INTO assistant_wishes (user_id, notes_set, text, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (user_id, notes_set) DO UPDATE SET text = excluded.text, updated_at = excluded.updated_at')
-      .run(user, set ?? '', text, new Date(this.#now()).toISOString());
+    if (this.wish(own, set) === null && own.all(WISH).length >= WISHES_MAX) return false;
+    own.put(WISH, { set, text, at: new Date(this.#now()).toISOString() });
     return true;
   }
 }
@@ -481,19 +479,20 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
     return trigger ? c.json({ trigger: trigger.id } satisfies MemoryTileResponse, 202) : workspaceOffline(c);
   });
 
-  app.get('/api/notes/wishes', (c) => refusedFor(c) ?? c.json({ wishes: server.notes.wishes(c.get('user')) } satisfies AssistantWishesResponse));
+  app.get('/api/notes/wishes', async (c) => refusedFor(c) ?? c.json({ wishes: server.notes.wishes(await server.accountRecords.of(c.get('user'))) } satisfies AssistantWishesResponse));
 
   app.put('/api/notes/wish', small, async (c) => {
     const refused = refusedFor(c);
     if (refused) return refused;
     const body = await readBody(c, wishBody);
     if (body instanceof Response) return body;
-    const user = c.get('user');
+    const own = await server.accountRecords.of(c.get('user'));
     const text = wishText(body.text);
     if ([...text].length > WISH_MAX) return apiError(c, 400, 'invalid_body', `at most ${WISH_MAX} characters`);
-    if (text && body.set !== null && !(await hasAssistant(server, user, body.set))) return apiError(c, 404, 'unknown_widget', `there is no tile or folder "${body.set}" on your board`);
-    if (!server.notes.setWish(user, body.set, text)) return apiError(c, 409, 'too_many_wishes', `at most ${WISHES_MAX} assistants can have words of their own`);
-    return c.json({ wishes: server.notes.wishes(user) } satisfies AssistantWishesResponse);
+    if (text && body.set !== null && !(await hasAssistant(server, own, body.set))) return apiError(c, 404, 'unknown_widget', `there is no tile or folder "${body.set}" on your board`);
+    if (!server.notes.setWish(own, body.set, text)) return apiError(c, 409, 'too_many_wishes', `at most ${WISHES_MAX} assistants can have words of their own`);
+    await own.saved();
+    return c.json({ wishes: server.notes.wishes(own) } satisfies AssistantWishesResponse);
   });
 
   app.post('/api/workspace/notes-answers/:id', bodyMax(ANSWER_MAX_BYTES, `an answer has at most ${ANSWER_MAX_BYTES} bytes`, 'too_large'), async (c) => {
@@ -511,8 +510,8 @@ export function registerNotesRoutes(app: Hono<Env>, ctx: HubContext): void {
 }
 
 /** Whether a tile or a folder of the board, or a tile chat that is open, has this key. */
-async function hasAssistant(server: ServerParts, user: string, key: string): Promise<boolean> {
-  if (server.tileChats.get(user, key)) return true;
-  const pinned = (await server.snapshots.get(user, 'draft'))?.snapshot.board.pinned ?? [];
+async function hasAssistant(server: ServerParts, own: Records, key: string): Promise<boolean> {
+  if (server.tileChats.get(own, key)) return true;
+  const pinned = (await server.snapshots.get(own.account, 'draft'))?.snapshot.board.pinned ?? [];
   return folderByKey(pinned, key) !== null || hasPinnedWidget(pinned, key);
 }

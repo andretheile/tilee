@@ -8,7 +8,9 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CONTEXT_LIMITS, excerpt } from '../src/chat-context.ts';
 import type { ChatResponse, PostMessageResponse } from '../src/shared/types.ts';
 import { allMessages, keptIn } from './chat-records.ts';
-import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, type EventStream, idFor, removeTempDirs, waitFor } from './helpers.ts';
+import { ROUTINE } from '../src/routines.ts';
+import { patchRecord } from './records.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -333,7 +335,7 @@ describe('buttons under a routine’s report', () => {
 
   it('say where else the report goes, which has none', async () => {
     const coach = await routine('Coach');
-    db().prepare(`UPDATE routines SET tell = '["telegram"]' WHERE id = ?`).run(coach);
+    await patchRecord(await world.records('alice'), ROUTINE, coach, { tell: ['telegram'] });
     const run = await start(coach);
     expect(await suggest(run, ['Knee is fine'])).toEqual({ shown: true, also: ['telegram'] });
     await end(run, 'How is your knee?');

@@ -23,17 +23,17 @@
 //   such a day only when nothing was open before: else a plan made week by week would call each morning.
 
 import { createHash, randomBytes } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
 import { checkFit, fitOther, fitTiles, type FitOutcome, type FitRule } from '@tilee/rules/fits';
 import { localDate, zonedTime } from '@tilee/rules/wall-clock';
 import { tileIn } from './account-ids.ts';
+import type { AccountRecords, Kind, Records } from './account-records.ts';
 import { NO_SNAPSHOT_MESSAGE } from './boards.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { noticesChanged } from './notice-events.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import { sharedWidget } from './shares.ts';
+import { tilePlace, TileReaders } from './tile-readers.ts';
 import { allPinnedWidgets, FIT_PROPOSALS_MAX, FIT_RULES_MAX, manifestTitle, NOW_LINE_TEXT_MAX, type FitResult, type FitRuleInfo, type FitTile, type Language, type NowLine } from './shared/types.ts';
-import { transaction } from './sqlite-db.ts';
 import { nextDaily } from './timezones.ts';
 
 const GATHER_MS = 5_000;
@@ -51,29 +51,11 @@ const NEWS_HOUR = 8;
 const UNDATED_MS = 30 * DAY_MS;
 /** The days a line names. */
 const DAYS_NAMED = 3;
-const RULE_ID = /^f_[A-Za-z0-9_-]{4,40}$/;
 
 const WORDS: Record<Language, { several: string }> = { en: { several: '{say}: {n} do not fit' }, de: { several: '{say}: {n} passen nicht' } };
 
-interface Row {
-  id: string;
-  user_id: string;
-  rule: string;
-  tiles: string;
-  watched: number;
-  enabled: number;
-  proposed_run: string | null;
-  replaces: string | null;
-  created_at: string;
-  result: string | null;
-  known: string | null;
-  hidden: string;
-  later: string | null;
-  news: string | null;
-}
-
-/** A tile a rule reads as stored: with the form of its data the rule was made for. */
-interface StoredTile extends FitTile {
+/** A tile a rule reads, with its title and its owner's name, and the form of its data (`dataVersion`) the rule was made for. */
+interface ReadTile extends FitTile {
   version: number;
 }
 
@@ -81,6 +63,44 @@ interface StoredTile extends FitTile {
 interface Known {
   day: string;
   keys: string[];
+}
+
+export interface FitRuleRecord {
+  id: string;
+  rule: FitRule;
+  tiles: ReadTile[];
+  /** False for an assistant's proposal, which the person has not allowed. */
+  watched: boolean;
+  /** The person's switch. */
+  on: boolean;
+  proposedRun: string | null;
+  /** The watched rule in whose place a proposal comes. */
+  replaces: string | null;
+  createdAt: string;
+  /** What its last check found; null before the first and while it is off. */
+  result: FitResult | null;
+  known: Known | null;
+  /** The entries the person hid, hashed. */
+  hidden: string[];
+  /** Until when they put its line off. */
+  later: string | null;
+  /** Since when its line has something new to tell. */
+  news: string | null;
+}
+
+/** When a watched rule that nothing was found for yet is due: before all others. */
+const NEVER_CHECKED = new Date(0).toISOString();
+
+/** Every rule is due from when it was made on, so that everyone who has one is found (#findPeople). */
+export const FIT_RULE: Kind<FitRuleRecord> = {
+  name: 'fit-rule',
+  id: (rule) => rule.id,
+  due: ({ watched, on, result, createdAt }) => (watched && on && result === null ? NEVER_CHECKED : createdAt),
+};
+
+/** A rule nothing was found for yet: an assistant's proposal, unless `fields` says otherwise. */
+export function newFitRule(rule: FitRule, tiles: ReadTile[], createdAt: string, fields: Partial<Pick<FitRuleRecord, 'watched' | 'on' | 'proposedRun' | 'replaces'>> = {}): FitRuleRecord {
+  return { id: `f_${randomBytes(9).toString('base64url')}`, rule, tiles, watched: false, on: true, proposedRun: null, replaces: null, createdAt, result: null, known: null, hidden: [], later: null, news: null, ...fields };
 }
 
 /** A person who has rules: when to look at them. */
@@ -93,46 +113,11 @@ interface Person {
 
 const dueAt = (person: Person): number => Math.min(person.midnight, person.changed?.at ?? Infinity);
 
-/**
- * Whose rules read which tiles, kept both ways: every write to any tile asks for its readers, who are few or
- * none, however many people have rules. A tile is `owner/widget`.
- */
-class Readers {
-  readonly #reads = new Map<string, ReadonlySet<string>>();
-  /** By tile, and by the owner alone. */
-  readonly #readers = new Map<string, Set<string>>();
-
-  /** What `user`'s rules read from now on, in place of what they read before; nothing when they have none. */
-  set(user: string, tiles: ReadonlySet<string>): void {
-    for (const key of this.#keys(this.#reads.get(user))) {
-      const readers = this.#readers.get(key)!;
-      readers.delete(user);
-      if (readers.size === 0) this.#readers.delete(key);
-    }
-    if (tiles.size > 0) this.#reads.set(user, tiles);
-    else this.#reads.delete(user);
-    for (const key of this.#keys(tiles)) {
-      const readers = this.#readers.get(key);
-      if (readers) readers.add(user);
-      else this.#readers.set(key, new Set([user]));
-    }
-  }
-
-  /** Whose rules read the tile `owner/widget`, or, for an owner alone, any tile of theirs. */
-  of(tileOrOwner: string): Iterable<string> {
-    return this.#readers.get(tileOrOwner) ?? [];
-  }
-
-  #keys(tiles: ReadonlySet<string> = new Set()): Set<string> {
-    return new Set([...tiles].flatMap((tile) => [tile, tile.slice(0, tile.indexOf('/'))]));
-  }
-}
-
 /** Why a rule is not taken, or not watched. */
 export type FitRefusal = { reason: 'unknown' | 'too_many' | 'already_watched' | 'unchecked'; detail?: string };
 
 export interface FitHubOptions {
-  db: DatabaseSync;
+  records: AccountRecords;
   context: () => HubContext;
   log: (line: string) => void;
   now?: () => number;
@@ -143,6 +128,7 @@ export interface FitHubOptions {
   timer?: boolean;
 }
 
+const sameData = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 const hashed = (key: string): string => createHash('sha256').update(key).digest('base64url').slice(0, 12);
 const cut = (text: string, max: number): string => {
   const chars = [...text];
@@ -170,13 +156,13 @@ export function fitLine(rule: FitRule, result: FitResult & { can: true }, langua
 }
 
 export class FitHub {
-  readonly #db: DatabaseSync;
+  readonly #records: AccountRecords;
   readonly #options: FitHubOptions;
   readonly #now: () => number;
   readonly #gatherMs: number;
   readonly #mostMs: number;
   readonly #people = new Map<string, Person>();
-  readonly #readers = new Readers();
+  readonly #readers = new TileReaders();
   /** Per person, the check that runs now (and those asked after it, in turn), and when the last whole one ended. */
   readonly #checking = new Map<string, Promise<void>>();
   readonly #checked = new Map<string, number>();
@@ -184,50 +170,50 @@ export class FitHub {
   readonly #rounds: Repeated;
   #closed = false;
   /** When #findPeople last looked. */
-  #known: number;
+  #known = 0;
   /** How many rules were held against their tiles (tests show by it that nothing is done without need). */
   checks = 0;
 
   constructor(options: FitHubOptions) {
-    this.#db = options.db;
+    this.#records = options.records;
     this.#options = options;
     this.#now = options.now ?? Date.now;
     this.#gatherMs = options.gatherMs ?? GATHER_MS;
     this.#mostMs = options.mostMs ?? MOST_MS;
-    this.#known = this.#now();
     // Its time is no interval but the next person's (#wake).
     this.#rounds = repeat({ name: 'rules.round', everyMs: 0, work: () => this.#round(), log: options.log });
-    this.#findPeople();
-    this.#wake();
+    // The first finds everyone.
+    void this.tick();
   }
 
   /**
-   * Everyone who has rules, as the database has them now: another process may have brought rules, put them
-   * in place of others or taken them away. Whoever is new here, or has a rule nothing was found for yet, is
-   * looked at soon.
+   * Everyone who has rules, as the accounts' files have them now: another process may have brought rules, put
+   * them in place of others or taken them away. Whoever is new here, or has a rule nothing was found for yet,
+   * is looked at soon.
    */
-  #findPeople(): void {
+  async #findPeople(): Promise<void> {
+    const known = [...this.#people.keys()];
     this.#known = this.#now();
-    const found = this.#db.prepare('SELECT user_id AS user, MAX(watched = 1 AND enabled = 1 AND result IS NULL) AS unseen FROM fit_rules GROUP BY user_id').all() as { user: string; unseen: number }[];
-    const users = new Set(found.map(({ user }) => user));
-    for (const user of [...this.#people.keys()]) if (!users.has(user)) this.forget(user);
+    const unseen = new Map<string, boolean>();
+    for (const { account, at } of await this.#records.due(FIT_RULE, this.#known)) unseen.set(account, unseen.get(account) === true || at === NEVER_CHECKED);
+    for (const user of known) if (!unseen.has(user) && (await this.#records.of(user)).all(FIT_RULE).length === 0) this.forget(user);
     let n = 0;
-    for (const { user, unseen } of found) {
-      const person = this.#people.get(user);
-      if (!person) {
-        this.#add(user, n++ * START_GAP_MS);
-        continue;
-      }
-      this.#readers.set(user, this.#readsOf(user));
-      if (unseen === 1) this.#soon(user, null);
+    for (const [user, soon] of unseen) {
+      if (this.#people.has(user) && !soon) continue;
+      const own = await this.#records.of(user);
+      if (this.#closed) return;
+      if (own.all(FIT_RULE).length === 0) continue;
+      if (!this.#people.has(user)) this.#add(own, n++ * START_GAP_MS);
+      this.#readers.set(user, this.#readsOf(own));
+      if (soon) this.#soon(user, null);
     }
   }
 
-  #add(user: string, afterMs: number): Person {
+  #add(own: Records, afterMs: number): Person {
     const now = this.#now();
     const person: Person = { midnight: Infinity, changed: { first: now, at: now + this.#gatherMs + afterMs, tiles: null } };
-    this.#people.set(user, person);
-    this.#readers.set(user, this.#readsOf(user));
+    this.#people.set(own.account, person);
+    this.#readers.set(own.account, this.#readsOf(own));
     return person;
   }
 
@@ -240,55 +226,32 @@ export class FitHub {
 
   // --- the rules -----------------------------------------------------------------------------
 
-  #rows(user: string): Row[] {
-    return this.#db.prepare('SELECT * FROM fit_rules WHERE user_id = ? ORDER BY rowid').all(user) as unknown as Row[];
-  }
-
-  #row(user: string, id: string): Row | null {
-    if (!RULE_ID.test(id)) return null;
-    return (this.#db.prepare('SELECT * FROM fit_rules WHERE id = ? AND user_id = ?').get(id, user) as Row | undefined) ?? null;
-  }
-
-  #info(row: Row): FitRuleInfo {
-    return {
-      id: row.id,
-      rule: JSON.parse(row.rule) as FitRule,
-      watched: row.watched === 1,
-      on: row.enabled === 1,
-      tiles: (JSON.parse(row.tiles) as StoredTile[]).map(({ tile, title, owner }) => ({ tile, title, ...(owner === undefined ? {} : { owner }) })),
-      result: row.result === null ? null : (JSON.parse(row.result) as FitResult),
-      proposedRun: row.proposed_run,
-      replaces: row.replaces,
-    };
+  #info({ id, rule, watched, on, tiles, result, proposedRun, replaces }: FitRuleRecord): FitRuleInfo {
+    return { id, rule, watched, on, tiles: tiles.map(({ version: _, ...tile }) => tile), result, proposedRun, replaces };
   }
 
   /** The person's rules and proposals as they are now, checked unless that was a moment ago. */
-  async list(user: string): Promise<FitRuleInfo[]> {
-    if (this.#rows(user).length === 0) return [];
-    const person = this.#people.get(user) ?? this.#add(user, 0);
+  async list(own: Records): Promise<FitRuleInfo[]> {
+    if (own.all(FIT_RULE).length === 0) return [];
+    const user = own.account;
+    const person = this.#people.get(user) ?? this.#add(own, 0);
     if (person.changed || this.#now() - (this.#checked.get(user) ?? 0) >= FRESH_MS) await this.check(user);
-    return this.#rows(user).map((row) => this.#info(row));
+    return own.all(FIT_RULE).map((rule) => this.#info(rule));
   }
 
-  /** The tiles `user`'s rules read, whether or not they may at the moment. */
-  #readsOf(user: string): Set<string> {
-    const reads = new Set<string>();
-    for (const row of this.#rows(user)) if (row.enabled === 1) for (const { tile } of JSON.parse(row.tiles) as StoredTile[]) reads.add(this.#place(user, tile));
-    return reads;
-  }
-
-  #place(user: string, tile: string): string {
-    const ref = tileIn(this.#db, tile);
-    return ref ? `${ref.owner}/${ref.name}` : `${user}/${tile}`;
+  /** The tiles the person's rules read, whether or not they may at the moment. */
+  #readsOf(own: Records): Set<string> {
+    return new Set(own.all(FIT_RULE).flatMap(({ on, tiles }) => (on ? tiles.map(({ tile }) => tilePlace(this.#server().db, own.account, tile)) : [])));
   }
 
   /** After a change to the person's rules: what they read, and the next midnight. */
-  #changedRules(user: string): void {
-    if (this.#rows(user).length === 0) this.forget(user);
+  #changedRules(own: Records): void {
+    const user = own.account;
+    if (own.all(FIT_RULE).length === 0) this.forget(user);
     else {
       const person = this.#people.get(user) ?? { midnight: this.#midnight(user), changed: null };
       this.#people.set(user, person);
-      this.#readers.set(user, this.#readsOf(user));
+      this.#readers.set(user, this.#readsOf(own));
       this.#wake(dueAt(person));
     }
     this.#publish(user);
@@ -302,17 +265,16 @@ export class FitHub {
    * An assistant's proposal, made in `run`: checked against the tiles as they are, and refused with what is
    * missing when it cannot be. Said again in the same run, it takes the place of the one before.
    */
-  async propose(user: string, rule: FitRule, run: string, replaces: string | null): Promise<{ info: FitRuleInfo } | { refused: FitRefusal }> {
-    const rows = this.#rows(user);
-    const old = replaces === null ? null : rows.find((row) => row.id === replaces && row.watched === 1);
-    if (old === undefined) return { refused: { reason: 'unknown' } };
-    const json = JSON.stringify(rule);
-    const watched = rows.filter((row) => row.watched === 1);
-    if (watched.some((row) => row.rule === json && row.id !== replaces)) return { refused: { reason: 'already_watched' } };
+  async propose(own: Records, rule: FitRule, run: string, replaces: string | null): Promise<{ info: FitRuleInfo } | { refused: FitRefusal }> {
+    const user = own.account;
+    const old = replaces === null ? null : own.get(FIT_RULE, replaces);
+    if (old !== null && !old?.watched) return { refused: { reason: 'unknown' } };
+    const watched = own.all(FIT_RULE).filter((one) => one.watched);
+    if (watched.some((one) => sameData(one.rule, rule) && one.id !== replaces)) return { refused: { reason: 'already_watched' } };
     if (old === null && watched.length >= FIT_RULES_MAX) return { refused: { reason: 'too_many' } };
     const board = await this.#board(user);
     if (!board) return { refused: { reason: 'unchecked', detail: 'the hub has no board of this account yet' } };
-    const tiles: StoredTile[] = [];
+    const tiles: ReadTile[] = [];
     for (const tile of fitTiles(rule)) {
       const found = await board.tile(tile);
       if (!found) return { refused: { reason: 'unchecked', detail: `"${tile}" is not on the board; the tiles there are ${listed(board.names)}` } };
@@ -324,65 +286,63 @@ export class FitHub {
     const outcome = checkFit(rule, contents.of, now, this.#zone(user));
     const wrong = refusedOf(rule, outcome, contents.of);
     if (wrong) return { refused: { reason: 'unchecked', detail: wrong } };
-    const id = `f_${randomBytes(9).toString('base64url')}`;
-    transaction(this.#db, () => {
-      for (const row of this.#rows(user)) if (row.watched === 0 && row.proposed_run === run && (JSON.parse(row.rule) as FitRule).say === rule.say) this.#db.prepare('DELETE FROM fit_rules WHERE id = ?').run(row.id);
-      const waiting = this.#rows(user).filter((row) => row.watched === 0);
-      for (const row of waiting.slice(0, Math.max(0, waiting.length - FIT_PROPOSALS_MAX + 1))) this.#db.prepare('DELETE FROM fit_rules WHERE id = ?').run(row.id);
-      this.#db
-        .prepare('INSERT INTO fit_rules (id, user_id, rule, tiles, watched, proposed_run, replaces, created_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?)')
-        .run(id, user, json, JSON.stringify(tiles), run, replaces, new Date(now).toISOString());
-      this.#held(user, this.#row(user, id)!, tiles, tiles, contents.of);
-    });
-    this.#changedRules(user);
-    return { info: this.#info(this.#row(user, id)!) };
+    const waiting = own.all(FIT_RULE).filter((one) => !one.watched);
+    const again = waiting.filter((one) => one.proposedRun === run && one.rule.say === rule.say);
+    const others = waiting.filter((one) => !again.includes(one));
+    for (const { id } of [...again, ...others.slice(0, Math.max(0, others.length - FIT_PROPOSALS_MAX + 1))]) own.delete(FIT_RULE, id);
+    const made = newFitRule(rule, tiles, new Date(now).toISOString(), { proposedRun: run, replaces });
+    own.put(FIT_RULE, made);
+    this.#held(own, made, tiles, contents.of);
+    this.#changedRules(own);
+    await own.saved();
+    return { info: this.#info(own.get(FIT_RULE, made.id) ?? made) };
   }
 
   /** The person's "Watch this". What does not fit now is a line at once, and no news to the phone: they have just read it. */
-  async watch(user: string, id: string): Promise<{ info: FitRuleInfo } | { refused: FitRefusal }> {
+  async watch(own: Records, id: string): Promise<{ info: FitRuleInfo } | { refused: FitRefusal }> {
     // As the tiles are at this moment.
-    await this.check(user);
-    const row = this.#row(user, id);
-    if (!row) return { refused: { reason: 'unknown' } };
-    if (row.watched === 1) return { info: this.#info(row) };
-    const info = this.#info(row);
-    if (info.result?.can !== true) return { refused: { reason: 'unchecked' } };
-    const others = this.#rows(user).filter((one) => one.watched === 1 && one.id !== row.replaces);
-    if (others.length >= FIT_RULES_MAX) return { refused: { reason: 'too_many' } };
-    transaction(this.#db, () => {
-      if (row.replaces !== null) this.#db.prepare('DELETE FROM fit_rules WHERE id = ? AND user_id = ? AND watched = 1').run(row.replaces, user);
-      this.#db.prepare('UPDATE fit_rules SET watched = 1, enabled = 1, replaces = NULL, news = NULL WHERE id = ? AND user_id = ?').run(id, user);
-    });
-    this.#changedRules(user);
+    await this.check(own.account);
+    const rule = own.get(FIT_RULE, id);
+    if (!rule) return { refused: { reason: 'unknown' } };
+    if (rule.watched) return { info: this.#info(rule) };
+    if (rule.result?.can !== true) return { refused: { reason: 'unchecked' } };
+    if (own.all(FIT_RULE).filter((one) => one.watched && one.id !== rule.replaces).length >= FIT_RULES_MAX) return { refused: { reason: 'too_many' } };
+    if (rule.replaces !== null && own.get(FIT_RULE, rule.replaces)?.watched) own.delete(FIT_RULE, rule.replaces);
+    const watched = { ...rule, watched: true, on: true, replaces: null, news: null };
+    own.put(FIT_RULE, watched);
+    this.#changedRules(own);
     // The rule it replaces may have been a notice, or had a line.
-    this.#said(user, info.rule.each.tile, true);
-    return { info: this.#info(this.#row(user, id)!) };
+    this.#said(own, rule.rule.each.tile, true);
+    await own.saved();
+    return { info: this.#info(watched) };
   }
 
   /** The person's switch of a rule they watch: off, it is not checked and says nothing; on, it is checked at once. */
-  async set(user: string, id: string, on: boolean): Promise<FitRuleInfo | null> {
-    const row = this.#row(user, id);
-    if (!row || row.watched === 0) return null;
-    if ((row.enabled === 1) !== on) {
-      this.#db.prepare("UPDATE fit_rules SET enabled = ?, result = NULL, known = NULL, hidden = '[]', later = NULL, news = NULL WHERE id = ? AND user_id = ?").run(on ? 1 : 0, id, user);
-      this.#changedRules(user);
-      if (on) await this.check(user);
-      this.#said(user, (JSON.parse(row.rule) as FitRule).each.tile, true);
+  async set(own: Records, id: string, on: boolean): Promise<FitRuleInfo | null> {
+    const rule = own.get(FIT_RULE, id);
+    if (!rule?.watched) return null;
+    if (rule.on !== on) {
+      own.put(FIT_RULE, { ...rule, on, result: null, known: null, hidden: [], later: null, news: null });
+      this.#changedRules(own);
+      if (on) await this.check(own.account);
+      this.#said(own, rule.rule.each.tile, true);
+      await own.saved();
     }
-    const after = this.#row(user, id);
-    return after && this.#info(after);
+    const after = own.get(FIT_RULE, id);
+    return after ? this.#info(after) : null;
   }
 
-  delete(user: string, id: string): boolean {
-    const row = this.#row(user, id);
-    if (!row) return false;
-    this.#db.prepare('DELETE FROM fit_rules WHERE id = ? AND user_id = ?').run(id, user);
-    this.#changedRules(user);
-    if (row.watched === 1) this.#said(user, (JSON.parse(row.rule) as FitRule).each.tile, true);
+  async delete(own: Records, id: string): Promise<boolean> {
+    const rule = own.get(FIT_RULE, id);
+    if (!rule) return false;
+    own.delete(FIT_RULE, id);
+    this.#changedRules(own);
+    if (rule.watched) this.#said(own, rule.rule.each.tile, true);
+    await own.saved();
     return true;
   }
 
-  /** The person has no rules any more: their account is gone and its rows with it, or another process took them away. */
+  /** The person has no rules any more: their account is gone, or another process took them away. */
   forget(user: string): void {
     this.#people.delete(user);
     this.#readers.set(user, new Set());
@@ -392,30 +352,28 @@ export class FitHub {
   // --- in Today, on the phone and in the notices ----------------------------------------------
 
   /** What does not fit by a rule that has a line. */
-  #gapsOf(row: Row): (FitResult & { can: true }) | null {
-    if (row.watched === 0 || row.enabled === 0 || row.result === null) return null;
-    const result = JSON.parse(row.result) as FitResult;
-    return result.can && result.count > 0 ? result : null;
+  #gapsOf({ watched, on, result }: FitRuleRecord): (FitResult & { can: true }) | null {
+    return watched && on && result?.can && result.count > 0 ? result : null;
   }
 
   /**
    * One line for each rule something does not fit, at the tile it is about, for the person's Today: only
    * while they may see every tile it reads (`access`). `midnight` is their next one.
    */
-  lines(user: string, access: (tile: string) => unknown, midnight: number): NowLine[] {
-    const rows = this.#rows(user);
-    if (rows.length === 0) return [];
-    const language = this.#server().accounts.language(user) ?? 'en';
-    const zone = this.#zone(user);
+  lines(own: Records, access: (tile: string) => unknown, midnight: number): NowLine[] {
+    const rules = own.all(FIT_RULE);
+    if (rules.length === 0) return [];
+    const language = this.#server().accounts.language(own.account) ?? 'en';
+    const zone = this.#zone(own.account);
     const now = this.#now();
     const today = localDate(now, zone);
     const out: NowLine[] = [];
-    for (const row of rows) {
-      const result = this.#gapsOf(row);
+    for (const kept of rules) {
+      const result = this.#gapsOf(kept);
       if (!result) continue;
-      const rule = JSON.parse(row.rule) as FitRule;
+      const { rule, known, hidden, later, news } = kept;
       if (fitTiles(rule).some((tile) => access(tile) === null)) continue;
-      const line: NowLine = { widget: rule.each.tile, text: fitLine(rule, result, language), until: new Date(now + UNDATED_MS).toISOString(), rule: row.id };
+      const line: NowLine = { widget: rule.each.tile, text: fitLine(rule, result, language), until: new Date(now + UNDATED_MS).toISOString(), rule: kept.id };
       const first = result.gaps[0]!.day;
       if (first !== null) {
         // To the end of the last day something does not fit on; as due as the first.
@@ -423,47 +381,44 @@ export class FitHub {
         line.due = first < today ? today : first;
       }
       if (first === null || first > today) line.tomorrow = new Date(midnight).toISOString();
-      if (row.later !== null && Date.parse(row.later) > now) line.later = row.later;
-      if (row.news !== null) line.news = row.news;
-      const hidden = new Set(JSON.parse(row.hidden) as string[]);
-      if ((JSON.parse(row.known!) as Known).keys.every((key) => hidden.has(key))) line.dismissed = true;
+      if (later !== null && Date.parse(later) > now) line.later = later;
+      if (news !== null) line.news = news;
+      if (known?.keys.every((key) => hidden.includes(key))) line.dismissed = true;
       out.push(line);
     }
     return out;
   }
 
   /** The person's rules whose line at `tile` reads `text`. */
-  #saying(user: string, tile: string, text: string): Row[] {
-    const ids = new Set(this.lines(user, () => true, this.#midnight(user)).flatMap((line) => (line.widget === tile && line.text === text ? [line.rule!] : [])));
-    return ids.size === 0 ? [] : this.#rows(user).filter((row) => ids.has(row.id));
+  #saying(own: Records, tile: string, text: string): FitRuleRecord[] {
+    const ids = new Set(this.lines(own, () => true, this.#midnight(own.account)).flatMap((line) => (line.widget === tile && line.text === text ? [line.rule!] : [])));
+    return own.all(FIT_RULE).filter(({ id }) => ids.has(id));
   }
 
   /** The person hid the line: these entries have been seen. Returns whether there was one. */
-  hide(user: string, tile: string, text: string): boolean {
-    const rows = this.#saying(user, tile, text);
-    for (const row of rows) this.#db.prepare('UPDATE fit_rules SET hidden = ? WHERE id = ?').run(JSON.stringify((JSON.parse(row.known!) as Known).keys), row.id);
-    return rows.length > 0;
+  hide(own: Records, tile: string, text: string): boolean {
+    const rules = this.#saying(own, tile, text);
+    for (const rule of rules) own.put(FIT_RULE, { ...rule, hidden: rule.known?.keys ?? [] });
+    return rules.length > 0;
   }
 
-  putOff(user: string, tile: string, text: string, until: string): boolean {
-    const rows = this.#saying(user, tile, text);
-    for (const row of rows) this.#db.prepare('UPDATE fit_rules SET later = ? WHERE id = ?').run(until, row.id);
-    return rows.length > 0;
+  putOff(own: Records, tile: string, text: string, until: string): void {
+    for (const rule of this.#saying(own, tile, text)) own.put(FIT_RULE, { ...rule, later: until });
   }
 
   /** The watched rules that cannot be checked, for the notices. */
-  unchecked(user: string): { id: string; say: string; tile: FitTile; why: (FitResult & { can: false })['why']; since: string }[] {
-    return this.#rows(user).flatMap((row) => {
-      const { result, rule, tiles } = this.#info(row);
-      if (row.watched === 0 || row.enabled === 0 || result === null || result.can) return [];
-      return [{ id: row.id, say: rule.say, tile: tiles.find((one) => one.tile === result.tile) ?? { tile: result.tile, title: result.tile }, why: result.why, since: result.since }];
+  unchecked(own: Records): { id: string; say: string; tile: FitTile; why: (FitResult & { can: false })['why']; since: string }[] {
+    return own.all(FIT_RULE).flatMap(({ id, rule, tiles, watched, on, result }) => {
+      if (!watched || !on || result === null || result.can) return [];
+      return [{ id, say: rule.say, tile: tiles.find((one) => one.tile === result.tile) ?? { tile: result.tile, title: result.tile }, why: result.why, since: result.since }];
     });
   }
 
   /** The person's Today may read differently, and with `notices` their notices too. */
-  #said(user: string, tile: string, notices: boolean): void {
+  #said(own: Records, tile: string, notices: boolean): void {
+    const user = own.account;
     const ctx = this.#options.context();
-    ctx.server?.lineTells.said(user, tile);
+    ctx.server?.lineTells.said(own, tile);
     ctx.bus.publish(user, { event: 'now', data: {} });
     if (notices) noticesChanged(ctx.bus, user);
   }
@@ -537,7 +492,7 @@ export class FitHub {
     if (this.#closed) return;
     try {
       const now = this.#now();
-      if (now - this.#known >= LOOK_MS || now < this.#known) this.#findPeople();
+      if (now - this.#known >= LOOK_MS || now < this.#known) await this.#findPeople();
       const due = [...this.#people].filter(([, person]) => dueAt(person) <= now).sort(([, a], [, b]) => dueAt(a) - dueAt(b));
       for (const [user] of due) {
         if (this.#closed) return;
@@ -589,93 +544,88 @@ export class FitHub {
     const board = await this.#board(user);
     // No board yet, or none that can be read now: nothing is known, and what was said stands.
     if (!board) return;
+    const own = await this.#records.of(user);
     const contents = this.#contents(user);
     let listChanged = false;
     let notices = false;
     const said = new Set<string>();
-    for (const { id, enabled, tiles } of this.#rows(user)) {
-      if (enabled === 0) continue;
-      const reads = JSON.parse(tiles) as StoredTile[];
-      if (places !== null && !reads.some(({ tile }) => places.has(this.#place(user, tile)))) continue;
+    for (const { id, on, tiles } of own.all(FIT_RULE)) {
+      if (!on) continue;
+      if (places !== null && !tiles.some(({ tile }) => places.has(tilePlace(this.#server().db, user, tile)))) continue;
       // The loop is given back before each: twenty rules over full lists take a while.
       await new Promise((resolve) => setImmediate(resolve));
-      const found: (StoredTile | null)[] = [];
-      for (const { tile } of reads) found.push(await board.tile(tile));
-      if (!found.includes(null)) await contents.read(reads);
+      const found: (ReadTile | null)[] = [];
+      for (const { tile } of tiles) found.push(await board.tile(tile));
+      if (!found.includes(null)) await contents.read(tiles);
       if (this.#closed) return;
       // From here on without waiting: the rule as it is now, and the contents the person may read now.
-      const row = this.#row(user, id);
-      if (!row || row.enabled === 0) continue;
-      const after = this.#held(user, row, reads, found, contents.of);
+      const rule = own.get(FIT_RULE, id);
+      if (!rule?.on) continue;
+      const after = this.#held(own, rule, found, contents.of);
       if (!after) continue;
       listChanged = true;
-      if (row.watched === 0) continue;
-      said.add((JSON.parse(row.rule) as FitRule).each.tile);
+      if (!rule.watched) continue;
+      said.add(rule.rule.each.tile);
       if (after.unchecked !== after.was) notices = true;
     }
     if (this.#closed) return;
     if (listChanged) this.#publish(user);
-    for (const tile of said) this.#said(user, tile, false);
+    for (const tile of said) this.#said(own, tile, false);
     if (notices) noticesChanged(this.#options.context().bus, user);
   }
 
-  /** Holds one rule against the tiles found and keeps what comes of it. Returns null when nothing changed. */
-  #held(user: string, row: Row, reads: readonly StoredTile[], found: readonly (StoredTile | null)[], contents: (tile: string) => unknown): { was: boolean; unchecked: boolean } | null {
+  /** Holds one rule against the tiles found, those it reads in their order, and keeps what comes of it. Returns null when nothing changed that anybody sees. */
+  #held(own: Records, kept: FitRuleRecord, found: readonly (ReadTile | null)[], contents: (tile: string) => unknown): { was: boolean; unchecked: boolean } | null {
     this.checks += 1;
     const now = this.#now();
-    const zone = this.#zone(user);
-    const before = row.result === null ? null : (JSON.parse(row.result) as FitResult);
-    const rule = JSON.parse(row.rule) as FitRule;
+    const zone = this.#zone(own.account);
+    const { rule, result: before, known: were } = kept;
     let outcome: FitOutcome | { can: false; why: 'tile' | 'version'; tile: string; name: string } | null = null;
-    const kept: StoredTile[] = [];
-    for (const [i, was] of reads.entries()) {
+    const tiles: ReadTile[] = [];
+    for (const [i, was] of kept.tiles.entries()) {
       const is = found[i];
-      kept.push(is ? { ...is, version: was.version } : was);
+      tiles.push(is ? { ...is, version: was.version } : was);
       if (outcome) continue;
       if (!is) outcome = { can: false, why: 'tile', tile: was.tile, name: '' };
       else if (is.version !== was.version) outcome = { can: false, why: 'version', tile: was.tile, name: '' };
     }
     outcome ??= checkFit(rule, contents, now, zone);
-    const result = resultOf(outcome, before, now);
-    const tiles = JSON.stringify(kept);
-    let { known, hidden, later, news } = row;
+    const after: FitRuleRecord = { ...kept, tiles, result: resultOf(outcome, before, now) };
     if (outcome.can) {
-      const were = known === null ? null : (JSON.parse(known) as Known);
       const day = localDate(now, zone);
       const keys = outcome.keys.map(hashed);
       // With `every` a key begins with its day: these were further ahead than the last check looked.
       const seenTo = were === null ? '' : new Date(Date.parse(`${were.day}T00:00:00Z`) + (rule.each.within ?? 0) * DAY_MS).toISOString().slice(0, 10);
       const cameIntoView = new Set(keys.filter((_, i) => outcome.keys[i]!.slice(0, 10) > seenTo));
-      const fresh = were === null || row.watched === 0 ? [] : keys.filter((key) => !were.keys.includes(key));
+      const fresh = were === null || !kept.watched ? [] : keys.filter((key) => !were.keys.includes(key));
       if (fresh.length > 0) {
-        later = null;
+        after.later = null;
         const onlyTheNextDay = rule.each.every !== undefined && were!.keys.length > 0 && fresh.every((key) => cameIntoView.has(key));
         // What a new day brought into view waits for the morning.
-        if (!onlyTheNextDay) news = new Date(were!.day === day ? now : Math.max(now, onDay(day, NEWS_HOUR, zone))).toISOString();
-      } else if (keys.length === 0) news = null;
-      known = JSON.stringify({ day, keys } satisfies Known);
+        if (!onlyTheNextDay) after.news = new Date(were!.day === day ? now : Math.max(now, onDay(day, NEWS_HOUR, zone))).toISOString();
+      } else if (keys.length === 0) after.news = null;
+      after.known = { day, keys };
       const still = new Set(keys);
-      hidden = JSON.stringify((JSON.parse(hidden) as string[]).filter((key) => still.has(key)));
+      after.hidden = kept.hidden.filter((key) => still.has(key));
     }
-    const json = JSON.stringify(result);
-    if (json === row.result && tiles === row.tiles && known === row.known && hidden === row.hidden && later === row.later && news === row.news) return null;
-    this.#db.prepare('UPDATE fit_rules SET result = ?, tiles = ?, known = ?, hidden = ?, later = ?, news = ? WHERE id = ?').run(json, tiles, known, hidden, later, news, row.id);
+    if (sameData(after, kept)) return null;
+    own.put(FIT_RULE, after);
     // Another day alone changes nothing anybody sees.
-    if (json === row.result && tiles === row.tiles && hidden === row.hidden && later === row.later && news === row.news) return null;
+    if (sameData({ ...after, known: were }, kept)) return null;
     return { was: before?.can === false, unchecked: !outcome.can };
   }
 
   /** The tiles on the person's board, asked for one by one, with the right they have then; null while the board is not known. */
-  async #board(user: string): Promise<{ names: string[]; tile: (tile: string) => Promise<StoredTile | null> } | null> {
+  async #board(user: string): Promise<{ names: string[]; tile: (tile: string) => Promise<ReadTile | null> } | null> {
     const ctx = this.#options.context();
     const { board, widgets, problems } = await ctx.boards.load(user, 'draft');
     if (problems.some((problem) => problem.message === NO_SNAPSHOT_MESSAGE)) return null;
     const names = allPinnedWidgets(board.pinned);
     const pinned = new Set(names);
     const language = this.#server().accounts.language(user) ?? 'en';
-    const tile = async (name: string): Promise<StoredTile | null> => {
+    const tile = async (name: string): Promise<ReadTile | null> => {
       if (!pinned.has(name)) return null;
-      const ref = tileIn(this.#db, name);
+      const ref = tileIn(this.#server().db, name);
       if (!ref) {
         const manifest = Object.hasOwn(widgets, name) ? widgets[name]!.manifest : null;
         return manifest && { tile: name, title: manifestTitle(manifest, language), version: manifest.dataVersion };
@@ -687,14 +637,14 @@ export class FitHub {
   }
 
   /** Tiles' contents as stored: each is read and parsed once, before a rule is held against it. */
-  #contents(user: string): { read(tiles: readonly Pick<StoredTile, 'tile'>[]): Promise<void>; of(tile: string): unknown } {
+  #contents(user: string): { read(tiles: readonly Pick<ReadTile, 'tile'>[]): Promise<void>; of(tile: string): unknown } {
     const { store } = this.#options.context();
     const contents = new Map<string, unknown>();
     return {
       read: async (tiles) => {
         for (const { tile } of tiles) {
           if (contents.has(tile)) continue;
-          const ref = tileIn(this.#db, tile);
+          const ref = tileIn(this.#server().db, tile);
           const stored = await (ref ? store.get(ref.owner, ref.name) : store.get(user, tile));
           contents.set(tile, stored ? (JSON.parse(stored.json) as unknown) : null);
         }

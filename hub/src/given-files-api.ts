@@ -245,7 +245,7 @@ export function registerGivenFileRoutes(app: Hono<Env>, ctx: HubContext): void {
     const found = store.get(user, id);
     if (found?.kind === 'widget' && found.widget && c.get('auth') === 'run' && !isEmptyAudience(server.sharing.audience(user, found.widget))) {
       const run = c.get('run');
-      const routine = run?.routine ? server.routines.get(user, run.routine) : null;
+      const routine = run?.routine ? server.routines.get(await server.accountRecords.of(user), run.routine) : null;
       if (!run || !runTokenMayWriteShared(run, routine, found.widget)) {
         return apiError(c, 403, 'shared_widget', `"${found.widget}" is shared, and the user has not let this routine write it, so it may not remove its pictures`);
       }

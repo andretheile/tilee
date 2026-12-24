@@ -52,7 +52,7 @@ describe('turns and lines', () => {
         return true;
       },
     } as unknown as TriggerHub;
-    hub = new QueryHub({ triggers, store, available: () => ({ ok: true }), now: () => clock, waitMs: 60_000 });
+    hub = new QueryHub({ triggers, store, available: async () => ({ ok: true }), now: () => clock, waitMs: 60_000 });
   });
   afterEach(async () => {
     hub.close();

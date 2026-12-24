@@ -41,6 +41,7 @@ import fs from 'node:fs';
 import { contentDispositionAttachment, GIVEN_FILE_PURPOSE, type StoredGivenFile } from './given-files.ts';
 import { allowedHosts, hostGuard } from './hosts.ts';
 import { handed } from './http.ts';
+import { projectStanding } from './projects.ts';
 import { GIVEN_FILE_REFUSALS_PER_MINUTE, givenFileLimiter, publicLimiter, ROBOTS } from './public-api.ts';
 import { BusyError } from './workers.ts';
 import { RateLimiter } from './limiter.ts';
@@ -525,7 +526,8 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
       // The owner's own copy, as the tile's Share dialog shows it: only while it is the copy it was sealed for.
       const prepared = library.prepared(viewer, id);
       const page = prepared?.files.find((f) => f.path === 'index.html');
-      if (prepared && page && readCopy(prepared.files, prepared.problems, id, (project) => server.projects.standing(viewer, project)).shown === version) {
+      const own = await server.accountRecords.of(viewer);
+      if (prepared && page && readCopy(prepared.files, prepared.problems, id, (project) => projectStanding(own, project)).shown === version) {
         html = page.content;
         name = id;
       }

@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encryptSecretValue } from '../../shell/src/login-crypto.ts';
+import { secretNames } from '../src/secret-reports.ts';
 import { SECRET_CIPHERTEXT_MAX_BYTES } from '../src/secrets-api.ts';
 import { MAX_SECRETS, SECRET_RESERVED_NAMES, SECRET_RESERVED_PREFIXES, type PostMessageResponse, type SecretsResponse } from '../src/shared/types.ts';
 import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
@@ -215,8 +216,7 @@ describe('who may set, delete and read a secret (refusals first)', () => {
       expect((await world.api('GET', '/api/workspace/secrets', { token: 'alice' })).body).toEqual({ available: false, secrets: [], wanted: expect.any(Array), connectors: [] });
     }
     // The hub stored no report: not the names either.
-    const rows = world.hub.context.server!.db.prepare('SELECT * FROM secret_reports').all();
-    expect(rows).toEqual([]);
+    expect(secretNames(await world.records('alice'))).toBeNull();
     expect(triggers('secret-set')).toEqual([]);
     expect(triggers('secret-delete')).toEqual([]);
     // A protected report, after an update, opens them.
@@ -225,7 +225,7 @@ describe('who may set, delete and read a secret (refusals first)', () => {
     // And a later report without it closes them again, and forgets the names.
     await report([{ name: 'WEATHER_API_KEY', updatedAt: AT }], {});
     expect((await world.api<SecretsResponse>('GET', '/api/secrets', { as: 'alice' })).body).toMatchObject({ available: false, reason: 'not_protected' });
-    expect(world.hub.context.server!.db.prepare('SELECT * FROM secret_reports').all()).toEqual([]);
+    expect(secretNames(await world.records('alice'))).toBeNull();
   });
 
   it('a workspace that never reported: offline means "start it", online means it needs an update', async () => {
@@ -256,7 +256,7 @@ describe("the runner's report", () => {
       expect(res.status, JSON.stringify(body).slice(0, 120)).toBe(400);
       expect(res.text).not.toContain(value);
     }
-    expect(world.hub.context.server!.db.prepare('SELECT * FROM secret_reports').all()).toEqual([]);
+    expect(secretNames(await world.records('alice'))).toBeNull();
   });
 
   it('is the runner’s: a session cannot send one', async () => {

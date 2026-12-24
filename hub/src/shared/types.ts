@@ -1052,7 +1052,7 @@ export interface ProjectSettingProposal {
   current: string;
   by: 'builder' | 'assistant';
   /** The run that proposed it, under whose answer the card stands. */
-  run: string | null;
+  run: string;
   at: string;
 }
 
@@ -1080,8 +1080,8 @@ interface PackagesProjectView extends ProjectStateView {
   purpose: string;
   /** The sha256 of the lock the runner last reported its environment built from. */
   stateLock: string | null;
-  /** Who offered the tile whose take made it (their display name then, the server's name once their account is deleted); null for a project the builder asked for. */
-  offeredBy: string | null;
+  /** Who offers the tile whose take made it, null when nobody does any more; null for a project the builder asked for. */
+  offered: { by: string | null } | null;
 }
 
 interface RequestViewBase {
@@ -1094,8 +1094,8 @@ interface RequestViewBase {
   purpose: string;
   /** The hub's word: this request replaced one of the same project that waited. */
   replaced?: boolean;
-  /** A request the hub made when the person took a tile of the library: the entry, its title and who offered it (the server's name once their account is deleted). */
-  take?: { entry: string; title: string; by: string };
+  /** A request the hub made when the person took a tile of the library: the entry, its title and who offers it, null when nobody does any more. */
+  take?: { entry: string; title: string; by: string | null };
   status: 'pending' | 'applying' | 'applied' | 'declined' | 'failed' | 'expired';
   message: string | null;
   requestedAt: string;
@@ -4442,6 +4442,7 @@ export const ROUTINE_TIMES_MAX = 12;
 
 /** Why a routine did not run when it was due; `unavailable`: its agent is paused or its time is up. */
 export type RoutineSkip = 'offline' | 'busy' | 'limit' | 'no_agent' | 'unavailable' | 'took_over';
+export const ROUTINE_SKIPS: readonly RoutineSkip[] = ['offline', 'busy', 'limit', 'no_agent', 'unavailable', 'took_over'];
 
 export interface RoutineLastRun {
   at: string;
@@ -4536,6 +4537,7 @@ export const ROUTINE_WAIT_MINUTES = 30;
 
 /** What asked for a routine's run: its schedule, the user (run now), or its widget's refresh script or job. */
 export type RoutineAsker = 'schedule' | 'user' | 'refresh' | 'job';
+export const ROUTINE_ASKERS: readonly RoutineAsker[] = ['schedule', 'user', 'refresh', 'job'];
 
 /** One of a routine's last runs. */
 export interface RoutineRunEntry {
@@ -4630,8 +4632,7 @@ export function eventKeyUnshown(key: string): boolean {
 export interface RoutineAllowed {
   title: string;
   prompt: string;
-  /** Null when the stored schedule cannot be read back. */
-  schedule: RoutineSchedule | null;
+  schedule: RoutineSchedule;
   quiet: boolean;
   widget: string | null;
   /** Its own level of internet; null for the user's level for routines. */

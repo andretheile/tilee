@@ -51,9 +51,6 @@ CREATE INDEX audience_lists_by_list ON audience_lists (list_id);
 -- index channel_links_by_chat on channel_links
 CREATE UNIQUE INDEX channel_links_by_chat ON channel_links (channel, chat_id) WHERE chat_id IS NOT NULL;
 
--- index chat_uploads_by_user on chat_uploads
-CREATE INDEX chat_uploads_by_user ON chat_uploads (user_id, created_at);
-
 -- index device_outbox_by_device on device_outbox
 CREATE INDEX device_outbox_by_device ON device_outbox (device);
 
@@ -68,9 +65,6 @@ CREATE INDEX entry_share_people_by_person ON entry_share_people (person_id);
 
 -- index entry_shares_by_person on entry_shares
 CREATE INDEX entry_shares_by_person ON entry_shares (person_id, owner_id);
-
--- index fit_rules_by_user on fit_rules
-CREATE INDEX fit_rules_by_user ON fit_rules (user_id);
 
 -- index gallery_proposals_by_entry on gallery_proposals
 CREATE INDEX gallery_proposals_by_entry ON gallery_proposals (entry_id);
@@ -98,15 +92,6 @@ CREATE INDEX invites_by_account ON invites (used_by) WHERE used_by IS NOT NULL;
 
 -- index invites_by_id on invites
 CREATE UNIQUE INDEX invites_by_id ON invites (id);
-
--- index job_requests_by_user on job_requests
-CREATE INDEX job_requests_by_user ON job_requests (user_id, created_at);
-
--- index jobs_by_user on jobs
-CREATE INDEX jobs_by_user ON jobs (user_id, widget, job, started_at);
-
--- index jobs_running on jobs
-CREATE INDEX jobs_running ON jobs (state) WHERE state = 'running';
 
 -- index library_log_by_user on library_log
 CREATE INDEX library_log_by_user ON library_log (user_id, kind, at);
@@ -153,35 +138,11 @@ CREATE INDEX people_marks_by_person ON people_marks (person_id);
 -- index person_shares_by_person on person_shares
 CREATE INDEX person_shares_by_person ON person_shares (person_id);
 
--- index project_requests_applying on project_requests
-CREATE INDEX project_requests_applying ON project_requests (user_id) WHERE status = 'applying';
-
--- index project_requests_user on project_requests
-CREATE INDEX project_requests_user ON project_requests (user_id, status, requested_at);
-
 -- index publish_log_by_source on publish_log
 CREATE INDEX publish_log_by_source ON publish_log (source_id, kind, at);
 
 -- index publish_log_by_user on publish_log
 CREATE INDEX publish_log_by_user ON publish_log (user_id, kind, at);
-
--- index routine_events_by_key on routine_events
-CREATE UNIQUE INDEX routine_events_by_key ON routine_events (user_id, routine_id, event_key) WHERE event_key IS NOT NULL;
-
--- index routine_events_by_routine on routine_events
-CREATE INDEX routine_events_by_routine ON routine_events (user_id, routine_id, at);
-
--- index routines_by_user on routines
-CREATE INDEX routines_by_user ON routines (user_id, created_at);
-
--- index routines_by_widget on routines
-CREATE UNIQUE INDEX routines_by_widget ON routines (user_id, widget) WHERE widget IS NOT NULL;
-
--- index routines_due on routines
-CREATE INDEX routines_due ON routines (next_run) WHERE enabled = 1 AND approved = 1 AND next_run IS NOT NULL;
-
--- index routines_waiting on routines
-CREATE INDEX routines_waiting ON routines (user_id) WHERE waiting_since IS NOT NULL;
 
 -- index sessions_acting on sessions
 CREATE INDEX sessions_acting ON sessions (acting_as) WHERE acting_as IS NOT NULL;
@@ -213,12 +174,6 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 
 -- index sqlite_autoindex_account_identities_3 on account_identities
 
--- index sqlite_autoindex_agent_access_1 on agent_access
-
--- index sqlite_autoindex_agent_checks_1 on agent_checks
-
--- index sqlite_autoindex_agent_state_1 on agent_state
-
 -- index sqlite_autoindex_ask_people_1 on ask_people
 
 -- index sqlite_autoindex_ask_person_stops_1 on ask_person_stops
@@ -239,12 +194,6 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 
 -- index sqlite_autoindex_asks_1 on asks
 
--- index sqlite_autoindex_assistant_db_grants_1 on assistant_db_grants
-
--- index sqlite_autoindex_assistant_db_versions_1 on assistant_db_versions
-
--- index sqlite_autoindex_assistant_wishes_1 on assistant_wishes
-
 -- index sqlite_autoindex_audience_lists_1 on audience_lists
 
 -- index sqlite_autoindex_channel_days_1 on channel_days
@@ -252,8 +201,6 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 -- index sqlite_autoindex_channel_links_1 on channel_links
 
 -- index sqlite_autoindex_channel_pairings_1 on channel_pairings
-
--- index sqlite_autoindex_chat_uploads_1 on chat_uploads
 
 -- index sqlite_autoindex_connector_secret_reports_1 on connector_secret_reports
 
@@ -274,8 +221,6 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 -- index sqlite_autoindex_entry_share_people_1 on entry_share_people
 
 -- index sqlite_autoindex_entry_shares_1 on entry_shares
-
--- index sqlite_autoindex_fit_rules_1 on fit_rules
 
 -- index sqlite_autoindex_gallery_ideas_1 on gallery_ideas
 
@@ -299,10 +244,6 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 
 -- index sqlite_autoindex_invites_1 on invites
 
--- index sqlite_autoindex_job_requests_1 on job_requests
-
--- index sqlite_autoindex_jobs_1 on jobs
-
 -- index sqlite_autoindex_library_entries_1 on library_entries
 
 -- index sqlite_autoindex_library_entries_2 on library_entries
@@ -322,8 +263,6 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 -- index sqlite_autoindex_lists_2 on lists
 
 -- index sqlite_autoindex_lists_3 on lists
-
--- index sqlite_autoindex_mailboxes_1 on mailboxes
 
 -- index sqlite_autoindex_managed_requests_1 on managed_requests
 
@@ -369,16 +308,6 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 
 -- index sqlite_autoindex_playbook_consents_1 on playbook_consents
 
--- index sqlite_autoindex_project_requests_1 on project_requests
-
--- index sqlite_autoindex_project_setting_proposals_1 on project_setting_proposals
-
--- index sqlite_autoindex_project_setting_proposals_2 on project_setting_proposals
-
--- index sqlite_autoindex_project_settings_1 on project_settings
-
--- index sqlite_autoindex_project_settings_versions_1 on project_settings_versions
-
 -- index sqlite_autoindex_provisioners_1 on provisioners
 
 -- index sqlite_autoindex_provisioners_2 on provisioners
@@ -397,15 +326,7 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 
 -- index sqlite_autoindex_push_addresses_2 on push_addresses
 
--- index sqlite_autoindex_refresh_status_1 on refresh_status
-
 -- index sqlite_autoindex_retired_handles_1 on retired_handles
-
--- index sqlite_autoindex_routine_days_1 on routine_days
-
--- index sqlite_autoindex_routines_1 on routines
-
--- index sqlite_autoindex_secret_reports_1 on secret_reports
 
 -- index sqlite_autoindex_separate_users_1 on separate_users
 
@@ -414,10 +335,6 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 -- index sqlite_autoindex_shared_titles_1 on shared_titles
 
 -- index sqlite_autoindex_taken_playbooks_1 on taken_playbooks
-
--- index sqlite_autoindex_tile_chats_1 on tile_chats
-
--- index sqlite_autoindex_tile_chats_2 on tile_chats
 
 -- index sqlite_autoindex_tile_library_days_1 on tile_library_days
 
@@ -433,8 +350,6 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 
 -- index sqlite_autoindex_tile_looks_1 on tile_looks
 
--- index sqlite_autoindex_tile_phone_1 on tile_phone
-
 -- index sqlite_autoindex_tile_run_approvals_1 on tile_run_approvals
 
 -- index sqlite_autoindex_tile_runs_1 on tile_runs
@@ -449,8 +364,6 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 
 -- index sqlite_autoindex_workspace_jobs_1 on workspace_jobs
 
--- index sqlite_autoindex_workspace_projects_1 on workspace_projects
-
 -- index sqlite_autoindex_workspace_removals_1 on workspace_removals
 
 -- index sqlite_autoindex_workspace_sleep_1 on workspace_sleep
@@ -461,13 +374,8 @@ CREATE INDEX shared_titles_by_owner ON shared_titles (owner_id);
 
 -- index sqlite_autoindex_workspace_tokens_2 on workspace_tokens
 
--- index sqlite_autoindex_workspace_usage_1 on workspace_usage
-
 -- index taken_playbooks_by_entry on taken_playbooks
 CREATE INDEX taken_playbooks_by_entry ON taken_playbooks (entry);
-
--- index tile_chats_by_thread on tile_chats
-CREATE UNIQUE INDEX tile_chats_by_thread ON tile_chats (user_id, telegram_thread_id) WHERE telegram_thread_id IS NOT NULL;
 
 -- index tile_library_files_by_hash on tile_library_files
 CREATE INDEX tile_library_files_by_hash ON tile_library_files (sha256);
@@ -483,12 +391,6 @@ CREATE INDEX tile_library_parts_by_path ON tile_library_parts (path);
 
 -- index tile_looks_by_tile on tile_looks
 CREATE INDEX tile_looks_by_tile ON tile_looks (owner_id, widget);
-
--- index tile_phone_by_widget on tile_phone
-CREATE INDEX tile_phone_by_widget ON tile_phone (widget);
-
--- index tile_phone_due on tile_phone
-CREATE INDEX tile_phone_due ON tile_phone (next_at) WHERE next_at IS NOT NULL;
 
 -- index users_suspended on users
 CREATE INDEX users_suspended ON users (suspended_at) WHERE suspended_at IS NOT NULL;
@@ -545,44 +447,6 @@ CREATE TABLE account_identities (
     last_used_at TEXT,
     UNIQUE (issuer, subject),
     UNIQUE (user_id, provider)
-  ) STRICT;
-
--- table agent_access on agent_access
-CREATE TABLE agent_access (
-    user_id         TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    agent           TEXT NOT NULL,
-    stay            TEXT NOT NULL DEFAULT 'always',
-    signed_in_until TEXT,
-    counting        INTEGER NOT NULL DEFAULT 0,
-    paused          INTEGER NOT NULL DEFAULT 0,
-    paused_until    TEXT,
-    PRIMARY KEY (user_id, agent)
-  ) STRICT;
-
--- table agent_checks on agent_checks
-CREATE TABLE agent_checks (
-    user_id        TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    agent          TEXT NOT NULL,
-    commands       TEXT NOT NULL,
-    tools          TEXT NOT NULL,
-    network        TEXT NOT NULL,
-    version        TEXT,
-    checked_at     TEXT NOT NULL,
-    steps          TEXT NOT NULL,
-    internet       TEXT,
-    separation_rev INTEGER,
-    PRIMARY KEY (user_id, agent)
-  ) STRICT;
-
--- table agent_state on agent_state
-CREATE TABLE agent_state (
-    user_id     TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
-    report      TEXT,
-    reported_at TEXT,
-    active      TEXT,
-    models      TEXT,
-    internet    TEXT,
-    chosen_by   TEXT
   ) STRICT;
 
 -- table ask_people on ask_people
@@ -672,43 +536,6 @@ CREATE TABLE asks (
     CHECK ((ended_at IS NULL) = (ending IS NULL))
   ) STRICT;
 
--- table assistant_db_grants on assistant_db_grants
-CREATE TABLE assistant_db_grants (
-    user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    table_name   TEXT NOT NULL,
-    table_oid    INTEGER,
-    privileges   TEXT NOT NULL DEFAULT '[]',
-    wants        TEXT,
-    wants_oid    INTEGER,
-    wants_facts  TEXT,
-    table_shape  TEXT,
-    allowed_facts TEXT,
-    previous_facts TEXT,
-    requested_at TEXT,
-    decided_at   TEXT,
-    held         INTEGER,
-    held_reason  TEXT,
-    held_detail  TEXT,
-    PRIMARY KEY (user_id, table_name)
-  ) STRICT;
-
--- table assistant_db_versions on assistant_db_versions
-CREATE TABLE assistant_db_versions (
-    user_id      TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
-    version      INTEGER NOT NULL,
-    confirmed    INTEGER NOT NULL DEFAULT -1,
-    confirmed_at TEXT
-  ) STRICT;
-
--- table assistant_wishes on assistant_wishes
-CREATE TABLE assistant_wishes (
-    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    notes_set  TEXT NOT NULL,
-    text       TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    PRIMARY KEY (user_id, notes_set)
-  ) STRICT;
-
 -- table audience_lists on audience_lists
 CREATE TABLE audience_lists (
     owner_id  TEXT NOT NULL,
@@ -746,17 +573,6 @@ CREATE TABLE channel_pairings (
     user_id    TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
     code_hash  BLOB NOT NULL,
     expires_at INTEGER NOT NULL
-  ) STRICT;
-
--- table chat_uploads on chat_uploads
-CREATE TABLE chat_uploads (
-    id         TEXT PRIMARY KEY,
-    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    name       TEXT NOT NULL,
-    size       INTEGER NOT NULL,
-    type       TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    message_id TEXT
   ) STRICT;
 
 -- table connector_secret_reports on connector_secret_reports
@@ -840,24 +656,6 @@ CREATE TABLE entry_shares (
     since     TEXT NOT NULL,
     PRIMARY KEY (owner_id, entry, person_id),
     CHECK (person_id <> owner_id)
-  ) STRICT;
-
--- table fit_rules on fit_rules
-CREATE TABLE fit_rules (
-    id           TEXT PRIMARY KEY,
-    user_id      TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    rule         TEXT NOT NULL,
-    tiles        TEXT NOT NULL,
-    watched      INTEGER NOT NULL CHECK (watched IN (0, 1)),
-    enabled      INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
-    proposed_run TEXT,
-    replaces     TEXT,
-    created_at   TEXT NOT NULL,
-    result       TEXT,
-    known        TEXT,
-    hidden       TEXT NOT NULL DEFAULT '[]',
-    later        TEXT,
-    news         TEXT
   ) STRICT;
 
 -- table gallery_account on gallery_account
@@ -1051,41 +849,6 @@ CREATE TABLE invites (
     withdrawn_at TEXT
   ) STRICT;
 
--- table job_requests on job_requests
-CREATE TABLE job_requests (
-    id         TEXT PRIMARY KEY,
-    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    run_id     TEXT NOT NULL,
-    widget     TEXT NOT NULL,
-    job        TEXT NOT NULL,
-    state      TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    digest     TEXT,
-    definition TEXT,
-    input      TEXT
-  ) STRICT;
-
--- table jobs on jobs
-CREATE TABLE jobs (
-    id             TEXT PRIMARY KEY,
-    user_id        TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    widget         TEXT NOT NULL,
-    job            TEXT NOT NULL,
-    state          TEXT NOT NULL,
-    progress       REAL,
-    note           TEXT,
-    message        TEXT,
-    started_at     TEXT NOT NULL,
-    ended_at       TEXT,
-    last_event_at  TEXT,
-    stop_requested INTEGER NOT NULL DEFAULT 0,
-    limit_ms       INTEGER NOT NULL,
-    code           TEXT,
-    message_said   TEXT,
-    input          TEXT,
-    put_away_at    TEXT
-  ) STRICT;
-
 -- table library_entries on library_entries
 CREATE TABLE library_entries (
     id          TEXT PRIMARY KEY,
@@ -1186,14 +949,6 @@ CREATE TABLE mail_waiting (
     queued_at  INTEGER NOT NULL,
     tries      INTEGER NOT NULL,
     delivering INTEGER NOT NULL
-  ) STRICT;
-
--- table mailboxes on mailboxes
-CREATE TABLE mailboxes (
-    user_id    TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
-    server     TEXT NOT NULL,
-    set_at     TEXT NOT NULL,
-    refused_at TEXT
   ) STRICT;
 
 -- table managed_requests on managed_requests
@@ -1413,62 +1168,6 @@ CREATE TABLE playbook_consents (
     PRIMARY KEY (user_id, widget)
   ) STRICT;
 
--- table project_requests on project_requests
-CREATE TABLE project_requests (
-    id               TEXT PRIMARY KEY,
-    user_id          TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    kind             TEXT NOT NULL CHECK (kind IN ('add', 'update')),
-    name             TEXT NOT NULL,
-    source           TEXT NOT NULL CHECK (source IN ('repository', 'packages')),
-    commit_id        TEXT,
-    from_commit      TEXT,
-    lock_sha256      TEXT,
-    from_lock_sha256 TEXT,
-    body             TEXT NOT NULL,
-    status           TEXT NOT NULL CHECK (status IN ('pending', 'applying', 'applied', 'declined', 'failed', 'expired')),
-    message          TEXT,
-    requested_at     INTEGER NOT NULL,
-    answered_at      INTEGER,
-    CHECK (CASE source
-      WHEN 'repository' THEN commit_id IS NOT NULL AND lock_sha256 IS NULL AND from_lock_sha256 IS NULL
-      ELSE lock_sha256 IS NOT NULL AND commit_id IS NULL AND from_commit IS NULL END)
-  ) STRICT;
-
--- table project_setting_proposals on project_setting_proposals
-CREATE TABLE project_setting_proposals (
-    id          TEXT PRIMARY KEY,
-    user_id     TEXT NOT NULL,
-    project     TEXT NOT NULL,
-    name        TEXT NOT NULL,
-    value       TEXT NOT NULL,
-    by_whom     TEXT NOT NULL CHECK (by_whom IN ('builder', 'assistant')),
-    run         TEXT,
-    proposed_at TEXT NOT NULL,
-    UNIQUE (user_id, project, name),
-    FOREIGN KEY (user_id, project) REFERENCES workspace_projects (user_id, name) ON DELETE CASCADE
-  ) STRICT;
-
--- table project_settings on project_settings
-CREATE TABLE project_settings (
-    user_id   TEXT NOT NULL,
-    project   TEXT NOT NULL,
-    name      TEXT NOT NULL,
-    value     TEXT,
-    declared  TEXT NOT NULL,
-    how       TEXT NOT NULL CHECK (how IN ('person', 'proposal:builder', 'proposal:assistant', 'reset')),
-    set_at    TEXT NOT NULL,
-    reset_for TEXT,
-    PRIMARY KEY (user_id, project, name),
-    FOREIGN KEY (user_id, project) REFERENCES workspace_projects (user_id, name) ON DELETE CASCADE,
-    CHECK ((how = 'reset') = (value IS NULL))
-  ) STRICT;
-
--- table project_settings_versions on project_settings_versions
-CREATE TABLE project_settings_versions (
-    user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
-    version INTEGER NOT NULL
-  ) STRICT;
-
 -- table provisioners on provisioners
 CREATE TABLE provisioners (
     machine     TEXT PRIMARY KEY,
@@ -1531,73 +1230,8 @@ CREATE TABLE push_addresses (
     PRIMARY KEY (owner_id, widget)
   ) STRICT;
 
--- table refresh_status on refresh_status
-CREATE TABLE refresh_status (
-    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    widget  TEXT NOT NULL,
-    status  TEXT NOT NULL,
-    PRIMARY KEY (user_id, widget)
-  ) STRICT;
-
 -- table retired_handles on retired_handles
 CREATE TABLE retired_handles (hash TEXT PRIMARY KEY, retired_at TEXT NOT NULL) STRICT;
-
--- table routine_days on routine_days
-CREATE TABLE routine_days (
-    user_id TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
-    day     TEXT NOT NULL,
-    runs    INTEGER NOT NULL
-  ) STRICT;
-
--- table routine_events on routine_events
-CREATE TABLE routine_events (
-    user_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    routine_id TEXT NOT NULL REFERENCES routines (id) ON DELETE CASCADE,
-    at         TEXT NOT NULL,
-    day        TEXT NOT NULL,
-    asked_by   TEXT NOT NULL,
-    event_key  TEXT,
-    run_id     TEXT NOT NULL,
-    ended_at   TEXT
-  ) STRICT;
-
--- table routines on routines
-CREATE TABLE routines (
-    id             TEXT PRIMARY KEY,
-    user_id        TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    title          TEXT NOT NULL,
-    prompt         TEXT NOT NULL,
-    schedule       TEXT NOT NULL,
-    enabled        INTEGER NOT NULL,
-    quiet          INTEGER NOT NULL,
-    next_run       TEXT,
-    last_run       TEXT,
-    created_at     TEXT NOT NULL,
-    widget         TEXT,
-    writes         TEXT NOT NULL DEFAULT '[]',
-    wants_writes   TEXT NOT NULL DEFAULT '[]',
-    orphaned       INTEGER NOT NULL DEFAULT 0,
-    approved       INTEGER NOT NULL DEFAULT 0,
-    proposed_run   TEXT,
-    allowed        TEXT,
-    internet       TEXT,
-    on_event       INTEGER NOT NULL DEFAULT 0,
-    wants_on_event INTEGER NOT NULL DEFAULT 0,
-    max_event_runs INTEGER NOT NULL DEFAULT 6,
-    recent_runs    TEXT NOT NULL DEFAULT '[]',
-    waiting_since  TEXT,
-    tell           TEXT NOT NULL DEFAULT '[]',
-    wants_tell     TEXT NOT NULL DEFAULT '[]',
-    arranges       INTEGER NOT NULL DEFAULT 0 CHECK (arranges IN (0, 1)),
-    tidies         INTEGER NOT NULL DEFAULT 0 CHECK (tidies IN (0, 1))
-  ) STRICT;
-
--- table secret_reports on secret_reports
-CREATE TABLE secret_reports (
-    user_id     TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
-    names       TEXT NOT NULL,
-    reported_at TEXT NOT NULL
-  ) STRICT;
 
 -- table separate_users on separate_users
 CREATE TABLE separate_users (
@@ -1695,19 +1329,6 @@ CREATE TABLE telegram_topic_ends (
     due_at    INTEGER NOT NULL
   ) STRICT;
 
--- table tile_chats on tile_chats
-CREATE TABLE tile_chats (
-    user_id            TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    widget             TEXT NOT NULL,
-    id                 TEXT NOT NULL UNIQUE,
-    title              TEXT NOT NULL,
-    created_at         TEXT NOT NULL,
-    telegram_thread_id INTEGER,
-    topic_after        INTEGER NOT NULL DEFAULT 0,
-    introduced_session TEXT,
-    PRIMARY KEY (user_id, widget)
-  ) STRICT;
-
 -- table tile_library_days on tile_library_days
 CREATE TABLE tile_library_days (
     user_id       TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
@@ -1771,19 +1392,6 @@ CREATE TABLE tile_looks (
     looked_at TEXT NOT NULL,
     quiet     INTEGER NOT NULL DEFAULT 0 CHECK (quiet IN (0, 1)),
     PRIMARY KEY (person_id, owner_id, widget)
-  ) STRICT;
-
--- table tile_phone on tile_phone
-CREATE TABLE tile_phone (
-    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    widget  TEXT NOT NULL,
-    since   TEXT NOT NULL,
-    next_at INTEGER,
-    seen    TEXT NOT NULL DEFAULT '[]',
-    day     TEXT NOT NULL DEFAULT '',
-    sent    INTEGER NOT NULL DEFAULT 0,
-    held    TEXT,
-    PRIMARY KEY (user_id, widget)
   ) STRICT;
 
 -- table tile_run_approvals on tile_run_approvals
@@ -1870,42 +1478,6 @@ CREATE TABLE workspace_jobs (
     ready_at   TEXT
   ) STRICT;
 
--- table workspace_projects on workspace_projects
-CREATE TABLE workspace_projects (
-    user_id       TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    name          TEXT NOT NULL,
-    source        TEXT NOT NULL CHECK (source IN ('repository', 'packages')),
-    url           TEXT,
-    commit_id     TEXT,
-    fetch_secret  TEXT,
-    fetch_host    TEXT,
-    licence       TEXT,
-    committed_at  TEXT,
-    package       TEXT,
-    lock          TEXT,
-    lock_sha256   TEXT,
-    hosts         TEXT NOT NULL,
-    purpose       TEXT NOT NULL,
-    agreed_at     INTEGER NOT NULL,
-    state         TEXT NOT NULL DEFAULT 'missing',
-    state_commit  TEXT,
-    state_lock    TEXT,
-    state_env     TEXT,
-    state_message TEXT,
-    state_at      INTEGER,
-    offered_by    TEXT,
-    offered_by_id TEXT,
-    contract_json         TEXT,
-    settings_json         TEXT,
-    commands_offered_json TEXT,
-    settings_saved_at     TEXT,
-    PRIMARY KEY (user_id, name),
-    CHECK (CASE source
-      WHEN 'repository' THEN url IS NOT NULL AND commit_id IS NOT NULL AND package IS NULL AND lock IS NULL AND lock_sha256 IS NULL AND state_lock IS NULL
-      ELSE package IS NOT NULL AND lock IS NOT NULL AND lock_sha256 IS NOT NULL AND url IS NULL AND commit_id IS NULL AND fetch_secret IS NULL
-        AND fetch_host IS NULL AND licence IS NULL AND committed_at IS NULL AND state_commit IS NULL END)
-  ) STRICT;
-
 -- table workspace_removals on workspace_removals
 CREATE TABLE workspace_removals (
     handle     TEXT PRIMARY KEY,
@@ -1938,8 +1510,7 @@ CREATE TABLE workspace_sleep (
 -- table workspace_state on workspace_state
 CREATE TABLE workspace_state (
     user_id      TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
-    last_seen_at TEXT,
-    history      TEXT
+    last_seen_at TEXT
   ) STRICT;
 
 -- table workspace_tokens on workspace_tokens
@@ -1949,17 +1520,6 @@ CREATE TABLE workspace_tokens (
     created_at TEXT NOT NULL,
     own           INTEGER NOT NULL DEFAULT 0,
     first_used_at TEXT
-  ) STRICT;
-
--- table workspace_usage on workspace_usage
-CREATE TABLE workspace_usage (
-    user_id     TEXT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
-    files       INTEGER NOT NULL,
-    database    INTEGER NOT NULL,
-    limit_bytes INTEGER NOT NULL,
-    over        INTEGER NOT NULL,
-    reported_at TEXT NOT NULL,
-    database_present INTEGER NOT NULL DEFAULT 1
   ) STRICT;
 
 -- table workspace_wakes on workspace_wakes

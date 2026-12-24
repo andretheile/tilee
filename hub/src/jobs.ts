@@ -22,12 +22,12 @@
 // request keeps; the person can change it before they start.
 
 import { oneLine } from '@tilee/rules/text';
-import { say, storedSaid, type Sentence } from './said.ts';
+import { say, type Sentence } from './said.ts';
 import { randomUUID } from 'node:crypto';
-import type { DatabaseSync } from 'node:sqlite';
+import type { AccountRecords, Kind, Records } from './account-records.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import type { TriggerHub } from './triggers.ts';
-import { isPlainObject, jobLimitMs } from './validate.ts';
+import { jobLimitMs } from './validate.ts';
 import { jobDigest as digestOf } from '@tilee/rules/job-digest';
 import type { JobDefinition, JobRequest, JobRun, JobState, Said, WidgetJob } from './shared/types.ts';
 
@@ -47,39 +47,23 @@ export const REQUEST_TTL_MS = 24 * 60 * 60 * 1000;
 const NOTE_MAX = 200;
 const MESSAGE_MAX = 500;
 
-interface Row {
-  id: string;
-  user_id: string;
-  widget: string;
-  job: string;
-  state: string;
-  progress: number | null;
-  note: string | null;
-  message: string | null;
-  message_said: string | null;
-  started_at: string;
-  ended_at: string | null;
-  last_event_at: string | null;
-  stop_requested: number;
-  limit_ms: number;
-  code: string | null;
-  input: string | null;
-  put_away_at: string | null;
+/** A run, as it is kept. */
+export interface JobRecord extends JobRun {
+  limitMs: number;
 }
 
-interface RequestRow {
-  id: string;
-  run_id: string;
-  widget: string;
-  job: string;
-  state: string;
-  created_at: string;
-  digest: string | null;
-  definition: string | null;
-  input: string | null;
+/** When a run that said nothing more counts as failed. */
+const endsBy = (run: JobRecord): string => new Date(Date.parse(run.startedAt) + run.limitMs + JOB_GRACE_MS).toISOString();
+
+export const JOB: Kind<JobRecord> = { name: 'job', id: (run) => run.id, due: (run) => (run.state === 'running' ? endsBy(run) : null) };
+
+/** A builder's request, as it is kept: its job's title is the draft's own. */
+interface JobRequestRecord extends Omit<JobRequest, 'title'> {
+  /** Of the definition the person is shown. */
+  digest: string;
 }
 
-const REQUEST_COLUMNS = 'id, run_id, widget, job, state, created_at, digest, definition, input';
+export const JOB_REQUEST: Kind<JobRequestRecord> = { name: 'job-request', id: (request) => request.id };
 
 export type JobEvent =
   | { progress?: number; note?: string }
@@ -100,14 +84,13 @@ export function jobDigest(definition: JobDefinition): string | null {
 }
 
 interface JobHubOptions {
-  db: DatabaseSync;
+  records: AccountRecords;
   triggers: TriggerHub;
   publish(user: string): void;
   /** What the notices panel lists changed: a run started or ended, was put away, a request came or ended; never a run's progress. */
   notices?(user: string): void;
   now?: () => number;
   sweepMs?: number;
-  graceMs?: number;
 }
 
 /** A job's last word as the runner reported it, cut to fit, with its code only when it came whole. */
@@ -123,52 +106,27 @@ const cut = (text: string | undefined, max: number): string | null => {
   return clean || null;
 };
 
-function toRun(row: Row): JobRun {
-  return {
-    id: row.id,
-    widget: row.widget,
-    job: row.job,
-    state: row.state as JobState,
-    progress: row.progress,
-    note: row.note,
-    message: row.message,
-    // The code of the runner's or the hub's sentence; a job's own words have none.
-    ...(row.message && storedSaid(row.message_said) ? { messageSaid: storedSaid(row.message_said)! } : {}),
-    startedAt: row.started_at,
-    endedAt: row.ended_at,
-    stopping: row.state === 'running' && row.stop_requested === 1,
-    input: row.input,
-    code: row.code === 'job_changed' ? 'job_changed' : null,
-    putAway: row.put_away_at !== null,
-  };
-}
+const shown = ({ limitMs: _, ...run }: JobRecord): JobRun => run;
 
 export class JobHub {
-  readonly #db: DatabaseSync;
   readonly #options: JobHubOptions;
   readonly #now: () => number;
-  readonly #graceMs: number;
   readonly #rounds: Repeated;
-  /** When each running job last reported progress, for the limit of once a second. */
-  readonly #lastProgress = new Map<string, number>();
+  /** When each account's running job last reported progress, for the limit of once a second. */
+  readonly #lastProgress = new Map<string, { run: string; at: number }>();
   /** The jobs each user's draft declared at the last upload, with their digests (definitionsSeen). */
   readonly #seenDefinitions = new Map<string, string>();
 
-  /**
-   * What memory holds of a deleted account's jobs (asked while its rows
-   * are still there, and again after).
-   */
-  forget(user: string): void {
-    this.#seenDefinitions.delete(user);
-    for (const row of this.#db.prepare('SELECT id FROM jobs WHERE user_id = ?').all(user) as { id: string }[]) this.#lastProgress.delete(row.id);
-  }
-
   constructor(options: JobHubOptions) {
-    this.#db = options.db;
     this.#options = options;
     this.#now = options.now ?? Date.now;
-    this.#graceMs = options.graceMs ?? JOB_GRACE_MS;
     this.#rounds = repeat({ name: 'jobs.sweep', everyMs: options.sweepMs ?? JOB_SWEEP_MS, work: () => this.sweep() });
+  }
+
+  /** What memory holds of a deleted account's jobs. */
+  forget(user: string): void {
+    this.#seenDefinitions.delete(user);
+    this.#lastProgress.delete(user);
   }
 
   /** The hub's time, by which an answer's `today` is taken. */
@@ -180,26 +138,16 @@ export class JobHub {
     return new Date(ms).toISOString();
   }
 
-  #row(id: string): Row | undefined {
-    return this.#db.prepare('SELECT * FROM jobs WHERE id = ?').get(id) as Row | undefined;
-  }
-
   /** The job that is going in the user's workspace, if any. */
-  running(user: string): JobRun | null {
-    const row = this.#db.prepare("SELECT * FROM jobs WHERE user_id = ? AND state = 'running' ORDER BY started_at DESC LIMIT 1").get(user) as Row | undefined;
-    return row ? toRun(row) : null;
+  running(own: Records): JobRun | null {
+    const run = own.all(JOB).findLast((r) => r.state === 'running');
+    return run ? shown(run) : null;
   }
 
   /** The run of a widget's job that is going, or the last one. */
-  last(user: string, widget: string, job: string): JobRun | null {
-    const row = this.#db.prepare('SELECT * FROM jobs WHERE user_id = ? AND widget = ? AND job = ? ORDER BY started_at DESC, rowid DESC LIMIT 1').get(user, widget, job) as Row | undefined;
-    return row ? toRun(row) : null;
-  }
-
-  /** One of the user's jobs, by id. */
-  get(user: string, id: string): JobRun | null {
-    const row = this.#row(id);
-    return row && row.user_id === user ? toRun(row) : null;
+  last(own: Records, widget: string, job: string): JobRun | null {
+    const run = own.all(JOB).findLast((r) => r.widget === widget && r.job === job);
+    return run ? shown(run) : null;
   }
 
   /**
@@ -207,107 +155,101 @@ export class JobHub {
    * jobs, and that `input` answers its question (null for a job that asks nothing). One at a time
    * per workspace: the check and the record are one step.
    */
-  start(user: string, widget: string, job: string, limitMs: number, digest: string, input: string | null = null): { ok: true; run: JobRun } | { ok: false; reason: 'job_running' | 'workspace_offline' } {
-    if (this.running(user)) return { ok: false, reason: 'job_running' };
-    if (!this.#options.triggers.isOnline(user)) return { ok: false, reason: 'workspace_offline' };
-    const id = randomUUID();
-    const now = this.#iso();
-    this.#db
-      .prepare("INSERT INTO jobs (id, user_id, widget, job, state, started_at, last_event_at, limit_ms, input) VALUES (?, ?, ?, ?, 'running', ?, ?, ?, ?)")
-      .run(id, user, widget, job, now, now, limitMs, input);
-    if (!this.#options.triggers.push(user, { type: 'job-start', id, widget, job, digest, ...(input !== null ? { input } : {}) })) {
-      this.#db.prepare('DELETE FROM jobs WHERE id = ?').run(id);
-      return { ok: false, reason: 'workspace_offline' };
-    }
-    this.#changed(user);
-    return { ok: true, run: toRun(this.#row(id)!) };
+  start(own: Records, widget: string, job: string, limitMs: number, digest: string, input: string | null = null): { ok: true; run: JobRun } | { ok: false; reason: 'job_running' | 'workspace_offline' } {
+    if (this.running(own)) return { ok: false, reason: 'job_running' };
+    const run: JobRecord = {
+      id: randomUUID(),
+      widget,
+      job,
+      state: 'running',
+      progress: null,
+      note: null,
+      message: null,
+      startedAt: this.#iso(),
+      endedAt: null,
+      stopping: false,
+      input,
+      code: null,
+      putAway: false,
+      limitMs,
+    };
+    if (!this.#options.triggers.push(own.account, { type: 'job-start', id: run.id, widget, job, digest, ...(input !== null ? { input } : {}) })) return { ok: false, reason: 'workspace_offline' };
+    own.put(JOB, run);
+    this.#changed(own.account);
+    return { ok: true, run: shown(run) };
   }
 
   /**
    * Asks the runner to stop a job. While the workspace is not connected there is nobody to ask: the
    * job then counts as stopped, and whatever it reports later is not taken.
    */
-  stop(user: string, id: string): { ok: true; run: JobRun } | { ok: false; reason: 'unknown_job' | 'not_running' } {
-    const row = this.#row(id);
-    if (!row || row.user_id !== user) return { ok: false, reason: 'unknown_job' };
-    if (row.state !== 'running') return { ok: false, reason: 'not_running' };
-    if (this.#options.triggers.push(user, { type: 'job-stop', id })) {
-      this.#db.prepare('UPDATE jobs SET stop_requested = 1 WHERE id = ?').run(id);
-    } else {
-      this.#end(row, 'stopped', say('jobs.stopped_offline'));
-    }
-    this.#changed(user);
-    return { ok: true, run: toRun(this.#row(id)!) };
+  stop(own: Records, id: string): { ok: true; run: JobRun } | { ok: false; reason: 'unknown_job' | 'not_running' } {
+    const run = own.get(JOB, id);
+    if (!run) return { ok: false, reason: 'unknown_job' };
+    if (run.state !== 'running') return { ok: false, reason: 'not_running' };
+    if (this.#options.triggers.push(own.account, { type: 'job-stop', id })) own.put(JOB, { ...run, stopping: true });
+    else this.#end(own, run, 'stopped', say('jobs.stopped_offline'));
+    this.#changed(own.account);
+    return { ok: true, run: shown(own.get(JOB, id)!) };
   }
 
   /**
    * Puts an ended run's result away on its tile, for every page of the account. A run put away
    * already stays as it is, and nobody hears of it again.
    */
-  putAway(user: string, id: string): { ok: true; run: JobRun } | { ok: false; reason: 'unknown_job' | 'not_ended' } {
-    const row = this.#row(id);
-    if (!row || row.user_id !== user) return { ok: false, reason: 'unknown_job' };
-    if (row.state === 'running') return { ok: false, reason: 'not_ended' };
-    if (row.put_away_at === null) {
-      this.#db.prepare('UPDATE jobs SET put_away_at = ? WHERE id = ? AND put_away_at IS NULL').run(this.#iso(), id);
-      this.#changed(user);
+  putAway(own: Records, id: string): { ok: true; run: JobRun } | { ok: false; reason: 'unknown_job' | 'not_ended' } {
+    const run = own.get(JOB, id);
+    if (!run) return { ok: false, reason: 'unknown_job' };
+    if (run.state === 'running') return { ok: false, reason: 'not_ended' };
+    if (!run.putAway) {
+      own.put(JOB, { ...run, putAway: true });
+      this.#changed(own.account);
     }
-    return { ok: true, run: toRun(this.#row(id)!) };
+    return { ok: true, run: shown(own.get(JOB, id)!) };
   }
 
   /** What the runner reports of a job (POST /api/workspace/jobs/:id/events). */
-  event(user: string, id: string, event: JobEvent): 'ok' | 'unknown' | 'ended' | 'too_fast' {
-    const row = this.#row(id);
-    if (!row || row.user_id !== user) return 'unknown';
-    if (row.state !== 'running') return 'ended';
-    const now = this.#now();
+  event(own: Records, id: string, event: JobEvent): 'ok' | 'unknown' | 'ended' | 'too_fast' {
+    const run = own.get(JOB, id);
+    if (!run) return 'unknown';
+    if (run.state !== 'running') return 'ended';
     if ('done' in event) {
       // The runner refused because the job was changed after it was shown.
       const code = !event.ok && event.code === 'job_changed' ? 'job_changed' : null;
-      this.#end(row, event.ok ? 'done' : 'failed', reportedJob(event.message, event.messageSaid), event.ok ? 1 : row.progress, code);
+      this.#end(own, { ...run, progress: event.ok ? 1 : run.progress, code }, event.ok ? 'done' : 'failed', reportedJob(event.message, event.messageSaid));
     } else if ('stopped' in event) {
-      this.#end(row, 'stopped', reportedJob(event.message, event.messageSaid) ?? say('jobs.stopped'));
+      this.#end(own, run, 'stopped', reportedJob(event.message, event.messageSaid) ?? say('jobs.stopped'));
     } else {
-      const last = this.#lastProgress.get(id);
-      if (last !== undefined && now - last < PROGRESS_MIN_INTERVAL_MS) return 'too_fast';
-      this.#lastProgress.set(id, now);
-      const note = event.note === undefined ? row.note : cut(event.note, NOTE_MAX);
-      const progress = event.progress === undefined ? row.progress : event.progress;
-      this.#db.prepare('UPDATE jobs SET progress = ?, note = ?, last_event_at = ? WHERE id = ?').run(progress, note, this.#iso(now), id);
-      this.#options.publish(user);
+      const now = this.#now();
+      const last = this.#lastProgress.get(own.account);
+      if (last?.run === id && now - last.at < PROGRESS_MIN_INTERVAL_MS) return 'too_fast';
+      this.#lastProgress.set(own.account, { run: id, at: now });
+      own.put(JOB, { ...run, note: event.note === undefined ? run.note : cut(event.note, NOTE_MAX), progress: event.progress ?? run.progress });
+      this.#options.publish(own.account);
       return 'ok';
     }
-    this.#changed(user);
+    this.#changed(own.account);
     return 'ok';
   }
 
-  #end(row: Row, state: Exclude<JobState, 'running'>, message: Sentence | null, progress: number | null = row.progress, code: 'job_changed' | null = null): void {
-    const now = this.#iso();
-    this.#db
-      .prepare('UPDATE jobs SET state = ?, message = ?, message_said = ?, progress = ?, ended_at = ?, last_event_at = ?, stop_requested = 0, code = ? WHERE id = ?')
-      .run(state, message?.text ?? null, message?.said ? JSON.stringify(message.said) : null, progress, now, now, code, row.id);
-    this.#lastProgress.delete(row.id);
+  #end(own: Records, run: JobRecord, state: Exclude<JobState, 'running'>, message: Sentence | null): void {
+    // The code of the runner's or the hub's sentence; a job's own words have none.
+    own.put(JOB, { ...run, state, message: message?.text ?? null, ...(message?.said ? { messageSaid: message.said } : {}), endedAt: this.#iso(), stopping: false });
+    this.#lastProgress.delete(own.account);
     // Of each widget's job, the last few runs stay.
-    this.#db
-      .prepare(
-        `DELETE FROM jobs WHERE id IN (
-           SELECT id FROM jobs WHERE user_id = ? AND widget = ? AND job = ? AND state != 'running' ORDER BY started_at DESC, rowid DESC LIMIT -1 OFFSET ?)`,
-      )
-      .run(row.user_id, row.widget, row.job, JOB_RUNS_KEPT);
+    for (const old of own.all(JOB).filter((r) => r.widget === run.widget && r.job === run.job && r.state !== 'running').slice(0, -JOB_RUNS_KEPT)) own.delete(JOB, old.id);
   }
 
   /** Jobs that outlived their limit and the grace time without reporting their end count as failed. */
-  sweep(): void {
-    const now = this.#now();
-    const rows = this.#db.prepare("SELECT * FROM jobs WHERE state = 'running'").all() as unknown as Row[];
-    const changed = new Set<string>();
-    for (const row of rows) {
-      if (Date.parse(row.started_at) + row.limit_ms + this.#graceMs > now) continue;
-      const hours = row.limit_ms / 3_600_000;
-      this.#end(row, 'failed', hours >= 1 && Number.isInteger(hours) ? say('jobs.no_end_hours', { n: hours }) : say('jobs.no_end_minutes', { n: Math.round(row.limit_ms / 60_000) }));
-      changed.add(row.user_id);
+  async sweep(): Promise<void> {
+    for (const { account, id } of await this.#options.records.due(JOB, this.#now())) {
+      const own = await this.#options.records.of(account);
+      const run = own.get(JOB, id);
+      if (run?.state !== 'running' || Date.parse(endsBy(run)) > this.#now()) continue;
+      const hours = run.limitMs / 3_600_000;
+      this.#end(own, run, 'failed', hours >= 1 && Number.isInteger(hours) ? say('jobs.no_end_hours', { n: hours }) : say('jobs.no_end_minutes', { n: Math.round(run.limitMs / 60_000) }));
+      this.#changed(account);
     }
-    for (const user of changed) this.#changed(user);
   }
 
   // --- a builder's requests --------------------------------------------------------------
@@ -319,56 +261,47 @@ export class JobHub {
    * another answer gives the waiting request that answer.
    */
   request(
-    user: string,
+    own: Records,
     run: string,
     widget: string,
     job: string,
     definition: JobDefinition,
     digest: string,
     input: string | null = null,
-  ): { ok: true; request: JobRequest; created: boolean } | { ok: false; reason: 'too_many' } {
-    const same = this.#db
-      .prepare(`SELECT ${REQUEST_COLUMNS} FROM job_requests WHERE user_id = ? AND run_id = ? AND widget = ? AND job = ? AND state = 'waiting' AND digest = ?`)
-      .get(user, run, widget, job, digest) as RequestRow | undefined;
+  ): { ok: true; request: string; created: boolean } | { ok: false; reason: 'too_many' } {
+    const requests = own.all(JOB_REQUEST).filter((r) => r.run === run);
+    const same = requests.find((r) => r.widget === widget && r.job === job && r.state === 'waiting' && r.digest === digest);
     if (same) {
       if (same.input !== input) {
-        this.#db.prepare('UPDATE job_requests SET input = ? WHERE id = ?').run(input, same.id);
-        this.#options.publish(user);
+        own.put(JOB_REQUEST, { ...same, input });
+        this.#options.publish(own.account);
       }
-      return { ok: true, request: this.#toRequest({ ...same, input }, ''), created: false };
+      return { ok: true, request: same.id, created: false };
     }
-    const count = (this.#db.prepare('SELECT COUNT(*) AS n FROM job_requests WHERE user_id = ? AND run_id = ?').get(user, run) as { n: number }).n;
-    if (count >= REQUESTS_PER_RUN) return { ok: false, reason: 'too_many' };
+    if (requests.length >= REQUESTS_PER_RUN) return { ok: false, reason: 'too_many' };
     const id = randomUUID();
-    const now = this.#iso();
-    const json = JSON.stringify(definition);
-    this.#db
-      .prepare("INSERT INTO job_requests (id, user_id, run_id, widget, job, state, created_at, digest, definition, input) VALUES (?, ?, ?, ?, ?, 'waiting', ?, ?, ?, ?)")
-      .run(id, user, run, widget, job, now, digest, json, input);
-    this.#db
-      .prepare('DELETE FROM job_requests WHERE id IN (SELECT id FROM job_requests WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET ?)')
-      .run(user, REQUESTS_KEPT);
-    this.#changed(user);
-    return { ok: true, request: this.#toRequest({ id, run_id: run, widget, job, state: 'waiting', created_at: now, digest, definition: json, input }, ''), created: true };
+    own.put(JOB_REQUEST, { id, run, widget, job, state: 'waiting', createdAt: this.#iso(), digest, definition, input });
+    for (const old of own.all(JOB_REQUEST).slice(0, -REQUESTS_KEPT)) own.delete(JOB_REQUEST, old.id);
+    this.#changed(own.account);
+    return { ok: true, request: id, created: true };
   }
 
   /**
    * Ends the requests that wait no longer: after 24 hours, and at once
    * when the job's definition is not the one the request was made with (`current` gives the digest
    * of the job as the draft declares it now, or null when it declares no such job). Publishes `jobs`
-   * when one ended, and says so.
+   * when one ended.
    */
-  endStaleRequests(user: string, current: (widget: string, job: string) => string | null): boolean {
-    const rows = this.#db.prepare(`SELECT ${REQUEST_COLUMNS} FROM job_requests WHERE user_id = ? AND state = 'waiting'`).all(user) as unknown as RequestRow[];
+  endStaleRequests(own: Records, current: (widget: string, job: string) => string | null): void {
     let changed = false;
-    for (const row of rows) {
-      const state = Date.parse(row.created_at) + REQUEST_TTL_MS <= this.#now() ? 'expired' : current(row.widget, row.job) !== row.digest ? 'changed' : null;
+    for (const request of own.all(JOB_REQUEST)) {
+      if (request.state !== 'waiting') continue;
+      const state = Date.parse(request.createdAt) + REQUEST_TTL_MS <= this.#now() ? 'expired' : current(request.widget, request.job) !== request.digest ? 'changed' : null;
       if (!state) continue;
-      this.#db.prepare("UPDATE job_requests SET state = ? WHERE id = ? AND state = 'waiting'").run(state, row.id);
+      own.put(JOB_REQUEST, { ...request, state });
       changed = true;
     }
-    if (changed) this.#changed(user);
-    return changed;
+    if (changed) this.#changed(own.account);
   }
 
   /**
@@ -384,39 +317,16 @@ export class JobHub {
   }
 
   /** The user's requests, newest last, each with its job's title as `titleOf` gives it. */
-  requests(user: string, titleOf: (widget: string, job: string) => string): JobRequest[] {
-    const rows = this.#db.prepare(`SELECT ${REQUEST_COLUMNS} FROM job_requests WHERE user_id = ? ORDER BY created_at, rowid`).all(user) as unknown as RequestRow[];
-    return rows.map((row) => this.#toRequest(row, titleOf(row.widget, row.job)));
+  requests(own: Records, titleOf: (widget: string, job: string) => string): JobRequest[] {
+    return own.all(JOB_REQUEST).map(({ digest: _, ...request }) => ({ ...request, title: titleOf(request.widget, request.job) }));
   }
 
-  /** One request of the user, or null. */
-  requestOf(user: string, id: string): (JobRequest & { digest: string }) | null {
-    const row = this.#db.prepare(`SELECT ${REQUEST_COLUMNS} FROM job_requests WHERE user_id = ? AND id = ?`).get(user, id) as RequestRow | undefined;
-    return row ? { ...this.#toRequest(row, ''), digest: row.digest! } : null;
-  }
-
-  /** The user answered a request: started (after the job started) or "Not now". */
-  answer(user: string, id: string, state: 'started' | 'declined'): void {
-    this.#db.prepare("UPDATE job_requests SET state = ? WHERE user_id = ? AND id = ? AND state = 'waiting'").run(state, user, id);
-    this.#changed(user);
-  }
-
-  /**
-   * A request as `request()` stored it: with its digest and its definition. One without either
-   * is not read: the error names it, and the row stays as it is.
-   */
-  #toRequest(row: RequestRow, title: string): JobRequest {
-    let definition: unknown = null;
-    try {
-      definition = row.definition === null ? null : JSON.parse(row.definition);
-    } catch {
-      definition = null;
-    }
-    if (!row.digest || !isPlainObject(definition) || typeof definition.command !== 'string' || !Array.isArray(definition.secrets) || typeof definition.limit !== 'string') {
-      const found = `${row.digest ? 'a digest' : 'no digest'} and ${row.definition === null ? 'no definition' : isPlainObject(definition) ? `a definition with the fields ${JSON.stringify(Object.keys(definition))}` : 'a definition that is not a JSON object'}`;
-      throw new Error(`job_requests ${row.id} (${row.widget}/${row.job}) has ${found}, not the digest and { command, secrets, limit } a request keeps; it was not changed`);
-    }
-    return { id: row.id, run: row.run_id, widget: row.widget, job: row.job, title, state: row.state as JobRequest['state'], createdAt: row.created_at, definition: definition as unknown as JobDefinition, input: row.input };
+  /** The user answered a request that waits: started (after the job started) or "Not now". */
+  answer(own: Records, id: string, state: 'started' | 'declined'): void {
+    const request = own.get(JOB_REQUEST, id);
+    if (request?.state !== 'waiting') return;
+    own.put(JOB_REQUEST, { ...request, state });
+    this.#changed(own.account);
   }
 
   /** The `jobs` event, and that the notices may have changed. */

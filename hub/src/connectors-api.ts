@@ -38,6 +38,7 @@ import type { HubContext, ServerParts } from './context.ts';
 import { apiError, readBody, bodyMax } from './http.ts';
 import { forgetLinesOfFailedRefreshes } from './now-api.ts';
 import { RateLimiter } from './limiter.ts';
+import { mergeRefreshStatus, refreshStatus } from './refresh-status.ts';
 import { problemOf, say, sentences, type Sentence } from './said.ts';
 import { declaredSecrets, reportSchema, SECRET_BODY_MAX, SECRET_LIMIT, wantedOf } from './secrets-api.ts';
 import {
@@ -589,7 +590,7 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.get('/api/connector/refresh-status', async (c) => {
     const here = new Set((await runsHere(c)).map((s) => s.widget));
-    const all = server.records.refreshStatus(c.get('user'));
+    const all = refreshStatus(await server.accountRecords.of(c.get('user')));
     return c.json({ widgets: Object.fromEntries(Object.entries(all).filter(([name]) => here.has(name))), timezone: server.routines.timezone(c.get('user')), language: server.accounts.language(c.get('user')) ?? 'en' });
   });
 
@@ -603,8 +604,11 @@ export function registerConnectorRoutes(app: Hono<Env>, ctx: HubContext): void {
     const user = c.get('user');
     const here = new Set((await runsHere(c)).map((s) => s.widget));
     const statuses = refreshStatuses(body.widgets, (name) => here.has(name));
-    const before = server.records.refreshStatus(user);
-    const updated = server.records.mergeRefreshStatus(user, statuses);
+    const own = await server.accountRecords.of(user);
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    const before = refreshStatus(own);
+    const updated = mergeRefreshStatus(own, statuses);
+    await own.saved();
     if (Object.keys(updated).length > 0) bus.publish(user, { event: 'refresh', data: { widgets: updated } });
     await forgetLinesOfFailedRefreshes(ctx, user, updated);
     // Only a tile whose refresh turns into a problem, or out of one, changes the notices.

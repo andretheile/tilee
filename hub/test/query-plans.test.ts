@@ -42,9 +42,7 @@ const ON_PURPOSE: Record<string, string> = {
   'FROM workspace_sleep GROUP BY state': 'the load report counts the workspaces this server made, of which a machine holds far fewer than accounts',
   'SELECT * FROM workspace_sleep ORDER BY user_id': 'the round of sleep.ts looks at each workspace this server made',
   'SELECT DISTINCT entry FROM taken_playbooks': 'one entry of a short index for each tile taken with instructions: 100 000 are read in milliseconds',
-  'FROM fit_rules GROUP BY user_id': 'every 10 minutes, for the list of all who have rules',
   "FROM channel_links l WHERE l.channel = 'device'": 'every 10 minutes, before each of the accounts it finds is looked at one by one',
-  'FROM chat_uploads WHERE (message_id IS NULL': 'every 5 minutes; an upload is kept a day at most',
   'DELETE FROM oauth_codes': 'every 10 minutes; a code lives for minutes',
   'DELETE FROM oauth_tokens': 'every 10 minutes; a few rows for each app that somebody let in',
   'FROM oauth_grants g WHERE NOT EXISTS': 'every 10 minutes; a row for each app that somebody let in',
@@ -156,8 +154,8 @@ function faults(statements: ReadonlySet<string>): string[] {
 
 describe('no table that grows with the accounts is read whole', () => {
   it('on a timer', () => {
-    // The clock did reach the timers, such as the round for the routines that are due.
-    expect([...asked.byTimers].some((sql) => sql.includes('next_run <= ?'))).toBe(true);
+    // The clock did reach the timers, such as the look for the accounts with a device.
+    expect([...asked.byTimers].some((sql) => sql.includes("FROM channel_links l WHERE l.channel = 'device'"))).toBe(true);
     expect(faults(asked.byTimers)).toEqual([]);
   });
 

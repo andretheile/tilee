@@ -14,6 +14,7 @@ import { runAdmin, runDeleteAccount } from '../src/admin-commands.ts';
 import { RETIRED_KEEP_MS } from '../src/accounts.ts';
 import { DELETION_STEPS, DELETION_TIMES, RETIRED_FILE, type DeletionTimes } from '../src/deletions.ts';
 import type { HubOptions } from '../src/hub.ts';
+import { PROJECT } from '../src/projects.ts';
 import { readTakedowns } from '../src/takedowns.ts';
 import { holdWorkspace } from '../src/workspace-hold.ts';
 import { whosePage } from '../src/people.ts';
@@ -63,7 +64,7 @@ export const NAMES_NO_ACCOUNT: Record<string, string> = {
 };
 
 /** Columns that name an account by their name, besides a foreign key to `users`. */
-const NAMES_AN_ACCOUNT = /^(user_id|owner_id|person_id|manager_id|account_id|created_by|made_by|offered_by|offered_by_id|author|author_id|used_by|handle|acting_as)$/;
+const NAMES_AN_ACCOUNT = /^(user_id|owner_id|person_id|manager_id|account_id|created_by|made_by|offered_by|author|author_id|used_by|handle|acting_as)$/;
 
 interface Column {
   name: string;
@@ -381,15 +382,8 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
   // He set one of that project's settings: the value and the mark that he saved go with the project.
   const saved = await w.api('PUT', '/api/projects/quentin_tally/settings', { ...as('quentin'), body: { values: { TALLY_KINDS: ['b'] } } });
   expect(saved.status, saved.text).toBe(200);
-  expect(db.prepare(`SELECT COUNT(*) AS n FROM project_settings WHERE user_id = '${idFor('quentin')}'`).get()).toEqual({ n: 1 });
-  // A value his assistant proposed for it waits, every column filled: it goes with the project.
-  db.prepare(
-    `INSERT INTO project_setting_proposals (id, user_id, project, name, value, by_whom, run, proposed_at) VALUES ('pq1', '${idFor('quentin')}', 'quentin_tally', 'TALLY_KINDS', 'a', 'assistant', 'run_quentinsrun1', '2026-12-16T10:00:00.000Z')`,
-  ).run();
   await project({ ...repository, kind: 'update', commit: '2'.repeat(40), fromCommit: '1'.repeat(40) }, false);
   await project({ ...packages, kind: 'update', lock: lock2, fromLock: lock1Sha }, false);
-  // A project a take makes names who offered the tile; quentin's names rosa, as one of hers would.
-  db.prepare(`UPDATE workspace_projects SET offered_by = 'Rosa', offered_by_id = '${idFor('rosa')}' WHERE user_id = '${idFor('quentin')}' AND name = 'quentin_tally'`).run();
   // The library: quentin offers his tile, which goes with his project of packages.
   const files = [
     { path: 'index.html', content: '<!doctype html><html><head><meta charset="utf-8"></head><body><p>tally</p></body></html>\n' },
@@ -401,17 +395,10 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
   const offered = await w.api<LibraryEntryFull>('POST', '/api/library', { ...as('quentin'), body: { widget: 'todo', consent: LIBRARY_CONSENT_VERSION, shown: shown.body.shown } });
   expect(offered.status, offered.text).toBe(201);
   expect(offered.body.project?.name).toBe('quentin_tally');
-  // Every column of his projects and requests holds a value in a row of his, so that the scan sees each go.
-  for (const table of ['workspace_projects', 'project_requests']) {
-    const rows = db.prepare(`SELECT * FROM ${table} WHERE user_id = '${idFor('quentin')}'`).all() as Record<string, unknown>[];
-    expect(new Set(rows.map((r) => r.source)), table).toEqual(new Set(['repository', 'packages']));
-    const empty = Object.keys(rows[0]!).filter((column) => rows.every((r) => r[column] === null));
-    expect(empty, `${table}: columns no row of quentin's fills`).toEqual([]);
-  }
   expect(db.prepare('SELECT project FROM library_versions WHERE entry_id = ?').get(offered.body.id)).toEqual({ project: expect.stringContaining('quentin-tally') });
   // rosa takes another tile of his, with its project, through the product: the offer, her take with
   // the project's packages seen, the project first and the tile after her runner's word. Her tile's
-  // origin, her project and her request of that take name him as who offered it.
+  // origin names him as who offered it; her project and her request of that take name the entry.
   const tapFiles = [
     { path: 'index.html', content: '<!doctype html><html><head><meta charset="utf-8"></head><body><p>taps</p></body></html>\n' },
     { path: 'widget.json', content: `${JSON.stringify({ version: 1, title: 'Tap count', description: 'Counts taps', size: { w: 2, h: 2 }, dataVersion: 1, project: 'tapcount' }, null, 2)}\n` },
@@ -432,7 +419,7 @@ async function fixture(w: MailWorld): Promise<{ token: string; rosaToken: string
   const tile = await rosaEvents.waitFor((e) => e.event === 'trigger' && (e.data as { type?: string }).type === 'library-take');
   expect((await w.api('POST', `/api/workspace/triggers/${(tile.data as { id: string }).id}/result`, { ...runner(rosaToken), body: { ok: true, message: '', widget: 'tapcount' } })).status).toBe(200);
   expect(db.prepare(`SELECT ref, author_name, author_id FROM widget_origins WHERE owner_id = '${idFor('rosa')}' AND widget = 'tapcount'`).get()).toEqual({ ref: tap.body.id, author_name: 'Quentin', author_id: idFor('quentin') });
-  expect(db.prepare(`SELECT offered_by, offered_by_id FROM workspace_projects WHERE user_id = '${idFor('rosa')}' AND name = 'tapcount'`).get()).toEqual({ offered_by: 'Quentin', offered_by_id: idFor('quentin') });
+  expect((await w.records('rosa')).get(PROJECT, 'tapcount')).toMatchObject({ offered: { entry: tap.body.id, gallery: null } });
   // Notes he shows to her, and one of hers, about him, that she shows to him alone.
   const notes = (id: string, title: string) => ({ path: 'x.md', sha: 'a'.repeat(64), id: `p-${id}`, head: { title, kind: 'person' as const, about: '' }, facts: [{ id: `f-${id}`, page: `p-${id}`, date: null, text: `A note of ${title}`, links: [], linksSha: 'b'.repeat(64) }] });
   expect(await server.entryShares.show(idFor('quentin'), idFor('rosa'), null, notes('quentins1', 'Quentin'), ['f-quentins1'])).toBe('ok');
@@ -489,7 +476,7 @@ describe('nothing is left', () => {
     // Their display names, which no row of anybody's may hold afterwards; rosa's rows of the tile she took hold his now.
     const names = (db.prepare(`SELECT name FROM users WHERE id IN ('${idFor('quentin')}', '${idFor('quentinclub')}')`).all() as { name: string }[]).map((u) => u.name).filter((n) => !others.some((o) => o.includes(n.toLowerCase())));
     expect(names).toEqual(expect.arrayContaining(['Quentin']));
-    expect(scanDatabase(db, ['Quentin'])).toEqual(expect.arrayContaining(['project_requests.body', 'widget_origins.author_name', 'workspace_projects.offered_by']));
+    expect(scanDatabase(db, ['Quentin'])).toEqual(expect.arrayContaining(['widget_origins.author_name']));
 
     const deleted = await w.api('DELETE', '/api/me', { as: 'quentin', body: { password: PASSWORD, handle: 'quentin', pageAccounts: ['quentinclub'] } });
     expect(deleted.status, deleted.text).toBe(202);
@@ -503,18 +490,15 @@ describe('nothing is left', () => {
     for (const name of names) expect(scanDatabase(db, [name]), name).toEqual([]);
     for (const { table, rowid } of filled) expect(db.prepare(`SELECT rowid FROM "${table}" WHERE rowid = ?`).get(rowid), `${table} row ${rowid}`).toBeUndefined();
     expect(scanFolder(w.dataDir, both('quentin'))).toEqual([]);
-    // rosa keeps every row that named her and not quentin, and every file. Her rows of the tile she
-    // took from him (the tile, its project and the request of the take) name the server as who offered it.
+    // rosa keeps every row that named her and not quentin, and every file. Her row of the tile she
+    // took from him names the server as who offered it.
     const butTheTake = (rows: Map<string, string[]>) => new Map([...rows].map(([table, list]) => [table, list.filter((row) => !row.includes('tapcount'))] as const).filter(([, list]) => list.length > 0));
     expect(butTheTake(rowsNaming(db, 'rosa', 'quentin'))).toEqual(butTheTake(rosaBefore));
     expect(db.prepare(`SELECT ref, author_name, author_id FROM widget_origins WHERE owner_id = '${idFor('rosa')}' AND widget = 'tapcount'`).get()).toEqual({ ref: tap, author_name: 'Example', author_id: null });
-    expect(db.prepare(`SELECT offered_by, offered_by_id FROM workspace_projects WHERE user_id = '${idFor('rosa')}' AND name = 'tapcount'`).get()).toEqual({ offered_by: 'Example', offered_by_id: null });
-    const request = db.prepare(`SELECT body FROM project_requests WHERE user_id = '${idFor('rosa')}' AND name = 'tapcount'`).get() as { body: string };
-    expect((JSON.parse(request.body) as { take: unknown }).take).toEqual({ entry: tap, version: 1, title: 'Tap count', by: 'Example' });
     // What she sees: her project and her request, and the author of the tile's page.
     const projects = (await w.api('GET', '/api/projects', { as: 'rosa' })).body as ProjectsResponse;
-    expect(projects.projects.find((p) => p.name === 'tapcount')).toMatchObject({ offeredBy: 'Example' });
-    expect(projects.requests.find((r) => r.name === 'tapcount')).toMatchObject({ take: { entry: tap, title: 'Tap count', by: 'Example' } });
+    expect(projects.projects.find((p) => p.name === 'tapcount')).toMatchObject({ offered: { by: null } });
+    expect(projects.requests.find((r) => r.name === 'tapcount')).toMatchObject({ take: { entry: tap, title: 'Tap count', by: null } });
     const manifest = { version: 1, title: 'Tap count', size: { w: 2, h: 2 }, from: { entry: tap, version: 1, by: 'Quentin' } } as unknown as WidgetManifest;
     expect(whosePage(w.hub.context, idFor('rosa'), 'tapcount', manifest).author).toEqual({ kind: 'gallery', name: 'Example' });
     expect(fs.readdirSync(path.join(w.dataDir, 'users', idFor('rosa')), { recursive: true }).map(String).sort()).toEqual(rosaFiles);

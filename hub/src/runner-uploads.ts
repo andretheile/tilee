@@ -15,8 +15,8 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
 import { isAccountId } from './account-ids.ts';
+import { historyBytes } from './history.ts';
 import { BOARD_VIEWS, type BoardView } from './shared/types.ts';
 
 /** At most this many of one account's runner uploads arrive at once. */
@@ -31,7 +31,6 @@ type UploadPart = { kind: 'snapshot'; view: BoardView } | { kind: 'site'; view: 
 
 interface RunnerUploadsOptions {
   dataDir: string;
-  db: DatabaseSync;
   /** UPLOADS_LIMIT_MB, in bytes. */
   limitBytes: number;
   /** The room for arriving bodies (tests make it small). */
@@ -99,8 +98,7 @@ export class RunnerUploads {
       }
       for (const name of names) if (!name.startsWith('.')) parts.set(`site ${view} ${name}`, await siteBytes(path.join(base, 'sites', view, name)));
     }
-    const row = this.#options.db.prepare('SELECT LENGTH(CAST(history AS BLOB)) AS n FROM workspace_state WHERE user_id = ?').get(user) as { n: number | null } | undefined;
-    parts.set('history', row?.n ?? 0);
+    parts.set('history', await historyBytes(this.#options.dataDir, user));
     // What a board on the hub keeps of its states counts as its uploads do.
     parts.set('hub-history', known.get('hub-history') ?? (await folderBytes(path.join(base, 'hub-history'))));
     // A tile's files for a connector (connectors.ts), all of the account's together.

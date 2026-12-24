@@ -450,7 +450,7 @@ describe('next steps under an answer (bin/board suggest)', () => {
     expect(await lastAnswer()).toMatchObject({ text: 'The day ahead.', next: ['Show me more'] });
 
     const count = runTriggers().length + 1;
-    const posted = await world.hub.context.server!.chat.post(idFor('alice'), 'assistant', 'What is on today?', 'claude', { channel: 'telegram' });
+    const posted = await world.hub.context.server!.chat.post(await world.records('alice'), 'assistant', 'What is on today?', 'claude', { channel: 'telegram' });
     const trigger = await nextRun(count);
     const run = posted.run!.id;
     expect(trigger.run).toBe(run);

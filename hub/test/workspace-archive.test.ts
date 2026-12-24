@@ -7,16 +7,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import type { FitRule } from '@tilee/rules/fits';
+import type { DeclaredSetting } from '@tilee/rules/project-settings';
 import { AccountFiles } from '../src/account-files.ts';
+import { AccountRecords } from '../src/account-records.ts';
 import { AccountStore, openHubDb } from '../src/accounts.ts';
-import { ARCHIVE_COMMANDS, runAdmin, runArchiveCommand } from '../src/admin-commands.ts';
-import { AgentStore } from '../src/agents.ts';
+import { runCommand } from '../src/admin-commands.ts';
+import { AGENT_ACCESS } from '../src/agent-access.ts';
+import { chooseAgent, chosenAgent } from '../src/agents.ts';
 import { ChatStore } from '../src/chat-store.ts';
 import { EntryShares } from '../src/entry-shares.ts';
+import { FIT_RULE, newFitRule, type FitRuleRecord } from '../src/fits.ts';
+import { INTERNET, internetSettings, runSettings, setInternet, setRunSettings } from '../src/models.ts';
 import { PageStore } from '../src/pages.ts';
+import { PROJECT_SETTINGS } from '../src/project-settings.ts';
+import { PROJECT, PROJECT_REQUEST } from '../src/projects.ts';
 import { hashPassword, hashSecret } from '../src/secrets.ts';
 import { SecretReports } from '../src/secret-reports.ts';
-import { AGENT_CHOSEN_BY, type ChatMessage } from '../src/shared/types.ts';
+import { AGENT_CHOSEN_BY, type ChatMessage, type AgentChosenBy, type AgentName } from '../src/shared/types.ts';
 import { SharingStore } from '../src/sharing.ts';
 import { checkSnapshotUpload, SnapshotStore } from '../src/snapshots.ts';
 import { DataStore } from '../src/store.ts';
@@ -25,6 +32,10 @@ import { archiveMac, heldNow, serverId } from '../src/workspace-hold.ts';
 import { allMessages, aMessage, inChatOf } from './chat-records.ts';
 import { boardFiles, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
+import { WISH } from '../src/notes-api.ts';
+import { ROUTINE } from '../src/routines.ts';
+import { newTileChat, TILE_CHAT } from '../src/tile-chats.ts';
+import { aProject, aProjectRequest, aRepositoryProject, aRoutine, putRecords, recordsIn } from './records.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -33,8 +44,7 @@ const PASSWORD = await hashPassword('correct-horse-battery-staple');
 async function admin(dataDir: string, args: string[], stdin?: string, config: Record<string, unknown> = {}) {
   const out: string[] = [];
   const err: string[] = [];
-  const run = ARCHIVE_COMMANDS.includes(args[0]!) ? runArchiveCommand : runAdmin;
-  const code = await run(args, { ...serverConfig(dataDir), ...config }, { out: (l) => out.push(l), err: (l) => err.push(l), ...(stdin !== undefined ? { in: () => stdin } : {}) });
+  const code = await runCommand(args, { ...serverConfig(dataDir), ...config }, { out: (l) => out.push(l), err: (l) => err.push(l), ...(stdin !== undefined ? { in: () => stdin } : {}) });
   return { code, out: out.join('\n'), err: err.join('\n') };
 }
 
@@ -99,19 +109,33 @@ async function aliceOnA(): Promise<{ dir: string; publicToken: string; pushToken
     new AccountStore(db).createWorkspaceToken(idFor('alice'));
     db.prepare('INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES (?, ?, ?, ?)').run(idFor('alice'), 'alice@example.com', 'alice@example.com', '2026-12-01T10:00:00.000Z');
     db.prepare('UPDATE users SET timezone = ?, language = ? WHERE id = ?').run('Europe/Berlin', 'de', idFor('alice'));
-    await store.write(idFor('alice'), 'tasks', JSON.stringify({ items: ['Ship archive'] }), { by: idFor('alice') });
-    await store.write(idFor('bob'), 'bobs', '{"private":true}', { by: idFor('bob') });
+    await store.write(idFor('alice'), 'tasks', JSON.stringify({ items: ['Ship archive'] }), { by: 'alice' });
+    await store.write(idFor('bob'), 'bobs', '{"private":true}', { by: 'bob' });
     await store.swapToday(idFor('alice'), { kind: 'entries', widget: '' }, null, JSON.stringify([{ widget: 'tasks', summary: '1 item' }]));
-    db.prepare(
-      `INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, next_run, last_run, created_at, widget, writes, wants_writes, orphaned, approved, allowed, internet,
-         on_event, wants_on_event, max_event_runs, recent_runs, tell, wants_tell)
-       VALUES ('r_alice', '${idFor('alice')}', 'Morning briefing', 'Summarize my tasks', ?, 1, 0, '2026-12-04T08:00:00.000Z', NULL, '2026-12-01T08:00:00.000Z', 'tasks', '["tasks"]', '[]', 0, 1, '{"title":"Morning briefing"}', 'open', 1, 0, 6, '[]', '["telegram"]', '[]')`,
-    ).run(JSON.stringify({ kind: 'daily', times: ['09:00'], days: ['mon', 'fri'] }));
+    const own = await new AccountRecords(files).of(idFor('alice'));
+    await putRecords(
+      own,
+      ROUTINE,
+      aRoutine({
+        id: 'r_alice',
+        title: 'Morning briefing',
+        prompt: 'Summarize my tasks',
+        schedule: { kind: 'daily', times: ['09:00'], days: ['mon', 'fri'] },
+        nextRun: '2026-12-04T08:00:00.000Z',
+        createdAt: '2026-12-01T08:00:00.000Z',
+        widget: 'tasks',
+        writes: ['tasks'],
+        allowed: { title: 'Morning briefing', prompt: 'Summarize my tasks', schedule: { kind: 'daily', times: ['09:00'] }, quiet: false, widget: 'tasks', internet: 'open' },
+        internet: 'open',
+        onEvent: true,
+        tell: ['telegram'],
+      }),
+    );
     await new ChatStore(files).import(idFor('alice'), { messages: SAID, sessions: [{ conversation: 'builder', session: 'sess-1', fresh: false }] });
     await new ChatStore(files).keep(idFor('bob'), null, [aMessage('Bob private')]);
     const secrets = new SecretReports(db);
     secrets.setMarked(idFor('alice'), true);
-    secrets.report(idFor('alice'), [{ name: 'API_KEY', updatedAt: '2026-12-01T12:00:00.000Z' }], { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' }, true);
+    secrets.report(own, [{ name: 'API_KEY', updatedAt: '2026-12-01T12:00:00.000Z' }], { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' }, true);
     const sharing = new SharingStore(db, Date.now, () => true);
     const list = sharing.createList(idFor('alice'), 'Family');
     if (!list.ok) throw new Error('list');
@@ -122,11 +146,12 @@ async function aliceOnA(): Promise<{ dir: string; publicToken: string; pushToken
     const pages = new PageStore(db, Date.now, () => true);
     pages.set(idFor('alice'), { enabled: true, about: 'Alice board', indexing: true, background: true, listed: true });
     pages.setEmbedHosts(idFor('alice'), ['example.com']);
-    db.prepare(`INSERT INTO agent_state (user_id, report, reported_at, active, models, internet, chosen_by) VALUES ('${idFor('alice')}', '{}', '2026-12-01T12:00:00.000Z', 'claude', ?, ?, 'user')`).run(
-      JSON.stringify({ claude: { builder: { model: 'sonnet' } } }),
-      JSON.stringify({ assistant: 'open', routine: 'search', sites: [] }),
-    );
-    db.prepare(`INSERT INTO agent_access (user_id, agent, stay, signed_in_until, counting, paused, paused_until) VALUES ('${idFor('alice')}', 'claude', '4', '2099-01-01T00:00:00.000Z', 1, 0, NULL), ('${idFor('alice')}', 'codex', '1', '2020-01-01T00:00:00.000Z', 1, 0, NULL)`).run();
+    chooseAgent(own, 'claude', 'user');
+    setRunSettings(own, 'claude', { builder: { model: 'sonnet', effort: null } });
+    setInternet(own, { assistant: 'open', routine: 'search' });
+    own.put(AGENT_ACCESS, { agent: 'claude', stay: 4, signedInUntil: '2099-01-01T00:00:00.000Z', counting: true, paused: false, pausedUntil: null });
+    own.put(AGENT_ACCESS, { agent: 'codex', stay: 1, signedInUntil: '2020-01-01T00:00:00.000Z', counting: true, paused: false, pausedUntil: null });
+    await own.saved();
     // Notes she shows to bob: an archive holds neither the words nor who sees them.
     const shares = new EntryShares({ db, store, accounts: new AccountStore(db), changed: () => {} });
     await shares.show(idFor('alice'), idFor('bob'), null, { path: 'x.md', sha: 'a'.repeat(64), id: 'p-shown001', head: { title: 'Shown page', kind: 'topic', about: '' }, facts: [{ id: 'f-shown001', page: 'p-shown001', date: null, text: 'Shown note', links: [], linksSha: 'b'.repeat(64) }] }, ['f-shown001']);
@@ -183,11 +208,10 @@ describe('a restore and a move', () => {
       expect(sharing.audience(idFor('alice'), 'tasks')).toMatchObject({ persons: [{ id: idFor('carol'), access: 'view' }], instance: 'view', page: true, public: { token: publicToken } });
       expect(new PageStore(db, Date.now, () => true).settings(idFor('alice'))).toMatchObject({ enabled: true, listed: true, indexing: true });
       expect(db.prepare('SELECT token FROM push_addresses WHERE owner_id = ?').get(idFor('alice'))).toEqual({ token: pushToken });
-      expect(db.prepare('SELECT approved, internet, on_event, writes, tell, next_run FROM routines WHERE user_id = ?').get(idFor('alice'))).toEqual({
-        approved: 1, internet: 'open', on_event: 1, writes: '["tasks"]', tell: '["telegram"]', next_run: '2026-12-04T08:00:00.000Z',
-      });
-      expect(db.prepare(`SELECT signed_in_until, counting FROM agent_access WHERE user_id = '${idFor('alice')}' AND agent = 'claude'`).get()).toEqual({ signed_in_until: '2099-01-01T00:00:00.000Z', counting: 1 });
-      const [routine] = db.prepare(`SELECT id FROM routines WHERE user_id = '${idFor('alice')}'`).all() as { id: string }[];
+      const [routine] = await recordsIn(dir, 'alice', (own) => own.all(ROUTINE));
+      expect(routine).toMatchObject({ approved: true, internet: 'open', onEvent: true, writes: ['tasks'], tell: ['telegram'], nextRun: '2026-12-04T08:00:00.000Z' });
+      expect(await recordsIn(dir, 'alice', (own) => own.get(AGENT_ACCESS, 'claude'))).toMatchObject({ signedInUntil: '2099-01-01T00:00:00.000Z', counting: true });
+      expect(await recordsIn(dir, 'alice', (own) => [runSettings(own).claude.builder, internetSettings(own)])).toEqual([{ model: 'sonnet', effort: null }, { assistant: 'open', routine: 'search', sites: [] }]);
       const { messages, sessions } = await inChatOf(dir, async (chat) => ({ messages: await chat.messages(idFor('alice'), null, 100), sessions: await chat.sessions(idFor('alice')) }));
       expect(sessions).toEqual([{ conversation: 'builder', session: 'sess-1', fresh: false }]);
       // Every message, but for the runs, which are in no archive, and what these did in tiles.
@@ -247,10 +271,10 @@ describe('a restore and a move', () => {
       expect(db.prepare(`SELECT COUNT(*) AS n FROM public_links WHERE owner_id = '${idFor('alice')}'`).get()).toEqual({ n: 0 });
       expect(db.prepare(`SELECT COUNT(*) AS n FROM push_addresses WHERE owner_id = '${idFor('alice')}'`).get()).toEqual({ n: 0 });
       expect(db.prepare(`SELECT COUNT(*) AS n FROM embed_hosts WHERE user_id = '${idFor('alice')}'`).get()).toEqual({ n: 0 });
-      expect(db.prepare(`SELECT approved, allowed, internet, on_event, wants_on_event, writes, wants_writes, tell, wants_tell FROM routines WHERE user_id = '${idFor('alice')}'`).get()).toEqual({
-        approved: 0, allowed: null, internet: null, on_event: 0, wants_on_event: 1, writes: '[]', wants_writes: '["tasks"]', tell: '[]', wants_tell: '["telegram"]',
-      });
-      expect(db.prepare(`SELECT internet FROM agent_state WHERE user_id = '${idFor('alice')}'`).get()).toEqual({ internet: null });
+      expect(await recordsIn(dirB, 'alice', (own) => own.all(ROUTINE))).toEqual([
+        expect.objectContaining({ approved: false, allowed: null, internet: null, onEvent: false, wantsOnEvent: true, writes: [], wantsWrites: ['tasks'], tell: [], wantsTell: ['telegram'] }),
+      ]);
+      expect(await recordsIn(dirB, 'alice', (own) => [runSettings(own).claude.builder, own.get(INTERNET, '')])).toEqual([{ model: 'sonnet', effort: null }, undefined]);
       // Every item left out is in the person's own log, not only two kinds.
       const log = (db.prepare(`SELECT widget, change FROM share_log WHERE owner_id = '${idFor('alice')}'`).all() as { widget: string; change: string }[]).filter((r) => r.change.startsWith('From an archive, left out:'));
       expect(log.map((r) => r.change.replace('From an archive, left out: ', ''))).toEqual(p.leftOut);
@@ -363,33 +387,26 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
     const { dir } = await aliceOnA();
     const archive = JSON.parse((await admin(dir, ['export-account', 'alice'])).out) as HubAccountArchive & { routines: Record<string, unknown>[] };
     for (const minutes of [1, 0, -5]) {
-      const json = JSON.stringify({ ...archive, routines: [{ ...archive.routines[0], schedule: JSON.stringify({ kind: 'every', minutes }) }] });
+      const json = JSON.stringify({ ...archive, routines: [{ ...archive.routines[0], schedule: { kind: 'every', minutes } }] });
       const r = await admin(dir, ['import-account', 'alice', '--replace', '--check-only'], json);
       expect(r.code, `every ${minutes} minutes`).toBe(1);
       expect(r.err).toMatch(/routines\.0\.schedule.*minutes must be at least 15/);
     }
     expect(() => validateAccountArchive({ ...archive, routines: [{ ...archive.routines[0], internet: 'everything' }] })).toThrow(/internet/);
-    expect(() => validateAccountArchive({ ...archive, routines: [{ ...archive.routines[0], schedule: JSON.stringify({ kind: 'daily' }) }] })).toThrow(/schedule/);
+    expect(() => validateAccountArchive({ ...archive, routines: [{ ...archive.routines[0], schedule: { kind: 'daily' } }] })).toThrow(/schedule/);
   });
 
-  it('the routine that goes through the notes keeps its mark, so that its runs still only look at them; an archive without one has no word of it', async () => {
+  it('the routine that goes through the notes keeps its mark, so that its runs still only look at them', async () => {
     const { dir } = await aliceOnA();
-    const without = (await admin(dir, ['export-account', 'alice'])).out;
-    expect(without).not.toContain('tidies');
-    const archive = JSON.parse(without) as HubAccountArchive & { routines: Record<string, unknown>[] };
-    const routine = { ...archive.routines[0], id: 'r_tidy', title: 'Tidy notes', widget: null, onEvent: false, schedule: JSON.stringify({ kind: 'monthly', day: 22, time: '10:00' }), tidies: true };
+    const archive = JSON.parse((await admin(dir, ['export-account', 'alice'])).out) as HubAccountArchive;
+    const routine = { ...archive.routines[0], id: 'r_tidy', title: 'Tidy notes', widget: null, onEvent: false, schedule: { kind: 'monthly', day: 22, time: '10:00' }, tidies: true };
     const json = JSON.stringify({ ...archive, routines: [archive.routines[0], routine, { ...routine, id: 'r_two', title: 'Another' }] });
     const done = await admin(dir, ['import-account', 'alice', '--replace', '--framed'], framed(json, dir));
     expect(done.code, done.err).toBe(0);
-    const db = openHubDb(dir);
-    try {
-      expect(db.prepare(`SELECT title, tidies FROM routines WHERE user_id = '${idFor('alice')}' ORDER BY rowid`).all()).toEqual([{ title: 'Morning briefing', tidies: 0 }, { title: 'Tidy notes', tidies: 1 }, { title: 'Another', tidies: 0 }]);
-    } finally {
-      db.close();
-    }
+    expect(await recordsIn(dir, 'alice', (own) => own.all(ROUTINE).map((r) => [r.title, r.tidies]))).toEqual([['Morning briefing', false], ['Tidy notes', true], ['Another', false]]);
     const again = await admin(dir, ['export-account', 'alice']);
     expect(again.code, again.err).toBe(0);
-    expect((JSON.parse(again.out) as HubAccountArchive).routines.map((r) => r.tidies)).toEqual([undefined, true, undefined]);
+    expect((JSON.parse(again.out) as HubAccountArchive).routines.map((r) => r.tidies)).toEqual([false, true, false]);
   });
 
   it('hostile hub.json: unknown fields, versions, duplicates, a list member that is no handle, a token without the archive saying so', async () => {
@@ -427,13 +444,10 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
 
   it('a tile chat travels with its messages and session; its Telegram topic stays behind, marked as removed; a removed one leaves nothing in the archive', async () => {
     const { dir } = await aliceOnA();
-    let db = openHubDb(dir);
-    try {
-      db.prepare(`INSERT INTO tile_chats (user_id, widget, id, title, created_at, telegram_thread_id) VALUES ('${idFor('alice')}', 'tasks', 'tc_aaaaaaaaa', 'My tasks', '2026-12-01T12:00:00.000Z', 77)`).run();
-      db.prepare(`INSERT INTO assistant_wishes (user_id, notes_set, text, updated_at) VALUES ('${idFor('alice')}', '', 'Short answers.', '2026-12-01T12:00:00.000Z'), ('${idFor('alice')}', 'tasks', 'No jokes.', '2026-12-02T12:00:00.000Z')`).run();
-    } finally {
-      db.close();
-    }
+    await recordsIn(dir, 'alice', async (own) => {
+      await putRecords(own, TILE_CHAT, { ...newTileChat('tasks', 'My tasks', '2026-12-01T12:00:00.000Z'), threadId: 77 });
+      await putRecords(own, WISH, { set: null, text: 'Short answers.', at: '2026-12-01T12:00:00.000Z' }, { set: 'tasks', text: 'No jokes.', at: '2026-12-02T12:00:00.000Z' });
+    });
     const conversation = 'assistant:tasks';
     await inChatOf(dir, (chat) =>
       chat.import(idFor('alice'), {
@@ -449,7 +463,7 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
     expect(json).not.toContain('Of a chat removed');
     expect(json).not.toContain('sess-gone');
     // Paired meanwhile: a text waits to go out for the tile chat, another for the chat itself.
-    db = openHubDb(dir);
+    let db = openHubDb(dir);
     try {
       db.prepare(`INSERT INTO channel_links (user_id, channel, chat_id, assistant, since) VALUES ('${idFor('alice')}', 'telegram', '70001', 0, '2026-12-01T12:00:00.000Z')`).run();
       db.prepare(`INSERT INTO telegram_outbox (user_id, chat_id, body, queued_at, due_at, notify, tile) VALUES ('${idFor('alice')}', '70001', 'for the tile', 0, 0, 1, 'tasks'), ('${idFor('alice')}', '70001', 'for the chat', 0, 0, 1, NULL)`).run();
@@ -460,8 +474,9 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
     expect(done.code, done.err).toBe(0);
     db = openHubDb(dir);
     try {
-      expect(db.prepare(`SELECT widget, title, telegram_thread_id FROM tile_chats WHERE user_id = '${idFor('alice')}'`).all()).toEqual([{ widget: 'tasks', title: 'My tasks', telegram_thread_id: null }]);
-      expect(db.prepare(`SELECT notes_set, text FROM assistant_wishes WHERE user_id = '${idFor('alice')}' ORDER BY notes_set`).all()).toEqual([{ notes_set: '', text: 'Short answers.' }, { notes_set: 'tasks', text: 'No jokes.' }]);
+      const [chats, wishes] = await recordsIn(dir, 'alice', (own) => [own.all(TILE_CHAT), own.all(WISH)] as const);
+      expect(chats).toEqual([expect.objectContaining({ widget: 'tasks', title: 'My tasks', threadId: null })]);
+      expect(wishes.map((w) => [w.set, w.text])).toEqual([[null, 'Short answers.'], ['tasks', 'No jokes.']]);
       // The topic of the replaced tile chat is marked as removed (alice reads German), and nothing goes into the imported one that was meant for the old.
       expect(db.prepare(`SELECT chat_id, thread_id, name FROM telegram_topic_ends WHERE user_id = '${idFor('alice')}'`).all()).toEqual([{ chat_id: '70001', thread_id: 77, name: 'My tasks (entfernt)' }]);
       expect(db.prepare(`SELECT body FROM telegram_outbox WHERE user_id = '${idFor('alice')}'`).all()).toEqual([{ body: 'for the chat' }]);
@@ -488,23 +503,15 @@ describe('the hub\'s own limits, not narrower and not wider', () => {
 describe('the rules of what must fit', () => {
   const rule = (say: string, tile: string) => ({ say, each: { tile: 'tasks', list: 'items', day: 'date', within: 14 }, must: { nothingIn: { tile, list: 'times', day: 'from', same: { who: 'who' } } }, gap: '{title}: away' });
   const tiles = (tile: string) => [{ tile: 'tasks', title: 'Tasks', version: 1 }, { tile, title: 'Away', ...(tile.startsWith('@') ? { owner: 'Bob' } : {}), version: 2 }];
-  const rulesIn = (dir: string) => {
-    const db = openHubDb(dir);
-    try {
-      return db.prepare(`SELECT json_extract(rule, '$.say') AS say, watched, enabled, result, hidden, tiles FROM fit_rules WHERE user_id = '${idFor('alice')}' ORDER BY rowid`).all().map((row) => ({ ...row }));
-    } finally {
-      db.close();
-    }
-  };
+  const rulesIn = (dir: string) =>
+    recordsIn(dir, 'alice', (own) => own.all(FIT_RULE).map(({ rule: { say }, watched, on, result, hidden, tiles }) => ({ say, watched, on, result, hidden, tiles })));
   async function withRules(): Promise<string> {
     const { dir } = await aliceOnA();
-    const db = openHubDb(dir);
-    const insert = db.prepare("INSERT INTO fit_rules (id, user_id, rule, tiles, watched, enabled, created_at, result, hidden) VALUES (?, ?, ?, ?, ?, ?, '2026-12-01T12:00:00.000Z', '{\"can\":true}', '[\"x\"]')");
-    insert.run('f_own', idFor('alice'), JSON.stringify(rule('Own', 'away')), JSON.stringify(tiles('away')), 1, 0);
-    insert.run('f_bobs', idFor('alice'), JSON.stringify(rule('With Bob', '@bob/away')), JSON.stringify(tiles('@bob/away')), 1, 1);
-    insert.run('f_asked', idFor('alice'), JSON.stringify(rule('Only proposed', 'away')), JSON.stringify(tiles('away')), 0, 1);
-    insert.run('f_not', idFor('bob'), JSON.stringify(rule('Bob’s', 'away')), JSON.stringify(tiles('away')), 1, 1);
-    db.close();
+    const found: Partial<FitRuleRecord> = { result: { can: true, looked: 1, count: 0, gaps: [], unread: 0 }, hidden: ['x'] };
+    const made = (say: string, tile: string, fields: Partial<FitRuleRecord>): FitRuleRecord => ({ ...newFitRule(rule(say, tile), tiles(tile), '2026-12-01T12:00:00.000Z'), ...found, ...fields });
+    await recordsIn(dir, 'alice', (own) =>
+      putRecords(own, FIT_RULE, made('Own', 'away', { watched: true, on: false }), made('With Bob', '@bob/away', { watched: true }), made('Only proposed', 'away', {})));
+    await recordsIn(dir, 'bob', (own) => putRecords(own, FIT_RULE, made('Bob’s', 'away', { watched: true })));
     return dir;
   }
 
@@ -513,9 +520,9 @@ describe('the rules of what must fit', () => {
     const json = (await admin(dir, ['export-account', 'alice'])).out;
     expect(json).not.toContain('Only proposed');
     expect(json).not.toContain('Bob’s');
-    const own = { say: 'Own', watched: 1, enabled: 0, result: null, hidden: '[]', tiles: JSON.stringify(tiles('away')) };
+    const own = { say: 'Own', watched: true, on: false, result: null, hidden: [], tiles: tiles('away') };
     expect((await admin(dir, ['import-account', 'alice', '--replace', '--framed'], framed(json, dir))).code).toBe(0);
-    expect(rulesIn(dir)).toEqual([own, { ...own, say: 'With Bob', enabled: 1, tiles: JSON.stringify(tiles('@bob/away')) }]);
+    expect(await rulesIn(dir)).toEqual([own, { ...own, say: 'With Bob', on: true, tiles: tiles('@bob/away') }]);
 
     const dirB = await tempDir('archive-rules-');
     const db = openHubDb(dirB);
@@ -524,7 +531,7 @@ describe('the rules of what must fit', () => {
     const moved = await admin(dirB, ['import-account', 'alice', '--framed'], framed(json, dir));
     expect(moved.code, moved.err).toBe(0);
     expect(plan(moved).leftOut).toContain('the rule "With Bob" is left out: it reads a tile somebody shared');
-    expect(rulesIn(dirB)).toEqual([own]);
+    expect(await rulesIn(dirB)).toEqual([own]);
   });
 
   it('are held to the form the API takes', async () => {
@@ -553,23 +560,25 @@ describe('what stays on this server with the account', () => {
     const db = openHubDb(dir);
     try {
       db.prepare(`INSERT INTO given_files (id, user_id, kind, name, size, picture, type, widget, pic_key, created_at) VALUES (?, '${idFor('alice')}', 'widget', 'route-0451.png', 29, 1, 'image/png', 'todo', 'map', ?)`).run(id, Date.parse('2026-12-01T10:00:00.000Z'));
-      db.prepare(`INSERT INTO people_switches (owner_id, widget, author, switched_at) VALUES ('${idFor('alice')}', 'todo', 'alice', '2026-12-01T10:00:00.000Z')`).run();
+      db.prepare(`INSERT INTO people_switches (owner_id, widget, author, switched_at) VALUES ('${idFor('alice')}', 'todo', '${idFor('alice')}', '2026-12-01T10:00:00.000Z')`).run();
       db.prepare(`INSERT INTO people_answers (owner_id, widget, person_id, answer, at) VALUES ('${idFor('alice')}', 'todo', '${idFor('bob')}', 'yes', '2026-12-01T10:00:00.000Z')`).run();
       db.prepare(`INSERT INTO widget_origins (owner_id, widget, kind, ref, author_name, at) VALUES ('${idFor('alice')}', 'todo', 'entry', 'entry-0451', 'Someone', '2026-12-01T10:00:00.000Z')`).run();
       db.prepare(`INSERT INTO passkeys (id, user_id, credential_id, public_key, algorithm, rp_id, origin, name, device_type, created_at) VALUES ('pk_0451aaaaaaaaaaaa', '${idFor('alice')}', 'credential-0451', x'00', -7, 'example.com', 'https://example.com', 'Laptop 0451', 'singleDevice', '2026-12-01T10:00:00.000Z')`).run();
-      // The projects the person agreed to, one of each kind, and a request of each kind that waits.
-      db.prepare(`INSERT INTO workspace_projects (user_id, name, source, url, commit_id, hosts, purpose, agreed_at) VALUES ('${idFor('alice')}', 'coach0451', 'repository', 'https://githost.test/alice/coach0451.git', ?, '[\"api0451.example\"]', 'purpose-0451', 0)`).run('1'.repeat(40));
-      db.prepare(
-        `INSERT INTO workspace_projects (user_id, name, source, package, lock, lock_sha256, hosts, purpose, agreed_at, state, state_lock, offered_by) VALUES ('${idFor('alice')}', 'tally0451', 'packages', 'tally0451', ?, ?, '[\"pypi0451.example\"]', 'counts-0451', 0, 'ready', ?, 'Offerer 0451')`,
-      ).run(`tally0451==1.0.0 --hash=sha256:${'a'.repeat(64)}\n`, '3'.repeat(64), '3'.repeat(64));
-      db.prepare(`INSERT INTO project_requests (id, user_id, kind, name, source, commit_id, body, status, requested_at) VALUES ('req0451', '${idFor('alice')}', 'add', 'other0451', 'repository', ?, '{}', 'pending', 0)`).run('2'.repeat(40));
-      db.prepare(`INSERT INTO project_requests (id, user_id, kind, name, source, lock_sha256, from_lock_sha256, body, status, requested_at) VALUES ('req0452', '${idFor('alice')}', 'update', 'tally0451', 'packages', ?, ?, '{}', 'pending', 0)`).run('4'.repeat(64), '3'.repeat(64));
-      // A value the person set for a setting of the project of packages, and one an update sent back to its default.
-      db.prepare(`INSERT INTO project_settings (user_id, project, name, value, declared, how, set_at) VALUES ('${idFor('alice')}', 'tally0451', 'TALLY_NAME', 'value-0451', '{}', 'person', '2026-12-01T10:00:00.000Z')`).run();
-      db.prepare(`INSERT INTO project_settings (user_id, project, name, value, declared, how, set_at, reset_for) VALUES ('${idFor('alice')}', 'tally0451', 'TALLY_SPORTS', NULL, '{}', 'reset', '2026-12-01T10:00:00.000Z', 'tally0451 1.0.0')`).run();
     } finally {
       db.close();
     }
+    // The projects the person agreed to, one of each kind, a request of each kind that waits, and a value the
+    // person set for a setting of the project of packages beside one that an update sent back to its default.
+    await recordsIn(dir, 'alice', async (own) => {
+      const [declared, at] = [{ env: 'TALLY_NAME', type: 'text' } as DeclaredSetting, '2026-12-01T10:00:00.000Z'];
+      await putRecords(own, PROJECT, aRepositoryProject({ name: 'coach0451', url: 'https://githost.test/alice/coach0451.git', hosts: ['api0451.example'], purpose: 'purpose-0451' }));
+      await putRecords(own, PROJECT, aProject({ name: 'tally0451', package: 'tally0451', lock: `tally0451==1.0.0 --hash=sha256:${'a'.repeat(64)}\n`, lockSha256: '3'.repeat(64), stateLock: '3'.repeat(64), hosts: ['pypi0451.example'], purpose: 'counts-0451', offered: { entry: 'e_0451', gallery: 'Offerer 0451' } }));
+      await putRecords(own, PROJECT_REQUEST, aProjectRequest({ id: 'req0451', name: 'other0451' }), aProjectRequest({ id: 'req0452', kind: 'update', name: 'tally0451', package: 'tally0451', lockSha256: '4'.repeat(64), fromLockSha256: '3'.repeat(64) }));
+      await putRecords(own, PROJECT_SETTINGS, {
+        ...{ project: 'tally0451', savedAt: at, proposals: {} },
+        values: { TALLY_NAME: { value: 'value-0451', declared, how: 'person', at }, TALLY_SPORTS: { value: null, declared, how: 'reset', at, package: 'tally0451 1.0.0' } },
+      });
+    });
     return { dir, id, snapshots };
   }
   const rows = (dir: string, sql: string) => {
@@ -604,19 +613,12 @@ describe('what stays on this server with the account', () => {
     expect(rows(dir, `SELECT ref FROM widget_origins WHERE owner_id = '${idFor('alice')}'`)).toEqual([{ ref: 'entry-0451' }]);
     expect(rows(dir, `SELECT id FROM passkeys WHERE user_id = '${idFor('alice')}'`)).toEqual([{ id: 'pk_0451aaaaaaaaaaaa' }]);
     // The person's yes stays; the workspace fetches the project again at its commit.
-    expect(rows(dir, `SELECT name, source, lock_sha256, state_lock, offered_by FROM workspace_projects WHERE user_id = '${idFor('alice')}' ORDER BY name`)).toEqual([
-      { name: 'coach0451', source: 'repository', lock_sha256: null, state_lock: null, offered_by: null },
-      { name: 'tally0451', source: 'packages', lock_sha256: '3'.repeat(64), state_lock: '3'.repeat(64), offered_by: 'Offerer 0451' },
-    ]);
-    expect(rows(dir, `SELECT id, source FROM project_requests WHERE user_id = '${idFor('alice')}' ORDER BY id`)).toEqual([
-      { id: 'req0451', source: 'repository' },
-      { id: 'req0452', source: 'packages' },
-    ]);
-    // The values of its settings stay with it, as they were.
-    expect(rows(dir, `SELECT name, value, how FROM project_settings WHERE user_id = '${idFor('alice')}' ORDER BY name`)).toEqual([
-      { name: 'TALLY_NAME', value: 'value-0451', how: 'person' },
-      { name: 'TALLY_SPORTS', value: null, how: 'reset' },
-    ]);
+    await recordsIn(dir, 'alice', (own) => {
+      expect(own.all(PROJECT)).toMatchObject([{ name: 'coach0451', source: 'repository' }, { name: 'tally0451', source: 'packages', lockSha256: '3'.repeat(64), stateLock: '3'.repeat(64) }]);
+      expect(own.all(PROJECT_REQUEST).map(({ id }) => id)).toEqual(['req0451', 'req0452']);
+      // The values of its settings stay with it, as they were.
+      expect(own.all(PROJECT_SETTINGS)).toMatchObject([{ project: 'tally0451', values: { TALLY_NAME: { value: 'value-0451', how: 'person' }, TALLY_SPORTS: { value: null, how: 'reset' } } }]);
+    });
     const view = await new SnapshotStore(dir).get(idFor('alice'), 'published');
     expect(view?.html.get('todo')).toBe('<p>only-in-the-view-0451</p>');
   });
@@ -638,7 +640,7 @@ describe('what stays on this server with the account', () => {
     expect(rows(dir, `SELECT id FROM given_files WHERE user_id = '${idFor('alice')}'`)).toEqual([{ id: 'e'.repeat(24) }]);
     for (const table of ['people_switches', 'people_answers', 'widget_origins']) expect(rows(dir, `SELECT 1 FROM ${table} WHERE owner_id = '${idFor('alice')}'`), table).toEqual([]);
     // The projects of the replaced workspace go with it; the person adds them again.
-    for (const table of ['workspace_projects', 'project_requests', 'project_settings']) expect(rows(dir, `SELECT 1 FROM ${table} WHERE user_id = '${idFor('alice')}'`), table).toEqual([]);
+    await recordsIn(dir, 'alice', (own) => expect([own.all(PROJECT), own.all(PROJECT_REQUEST), own.all(PROJECT_SETTINGS)]).toEqual([[], [], []]));
     expect(rows(dir, `SELECT id FROM passkeys WHERE user_id = '${idFor('alice')}'`)).toEqual([{ id: 'pk_0451aaaaaaaaaaaa' }]);
   });
 });
@@ -689,7 +691,7 @@ describe('accounts of the other kinds', () => {
     const after = openHubDb(dir);
     try {
       expect(after.prepare(`SELECT * FROM workspace_tokens WHERE user_id = '${idFor('bob')}'`).all()).toEqual(tokenBefore);
-      expect(after.prepare(`SELECT COUNT(*) AS n FROM routines WHERE user_id IN ('${idFor('bob')}', '${idFor('carol')}')`).get()).toEqual({ n: 0 });
+      for (const h of ['bob', 'carol']) expect(await recordsIn(dir, h, (own) => own.all(ROUTINE))).toEqual([]);
     } finally {
       after.close();
     }
@@ -830,7 +832,7 @@ describe('a restore is proved, not claimed', () => {
     try {
       expect((db.prepare(`SELECT token FROM public_links WHERE owner_id = '${idFor('alice')}'`).get() as { token: string }).token).not.toBe(publicToken);
       expect(await inChatOf(dir, (chat) => chat.sessions(idFor('alice')))).toEqual([]);
-      expect(db.prepare(`SELECT signed_in_until, counting FROM agent_access WHERE user_id = '${idFor('alice')}' AND agent = 'claude'`).get()).toEqual({ signed_in_until: null, counting: 0 });
+      expect(await recordsIn(dir, 'alice', (own) => own.get(AGENT_ACCESS, 'claude'))).toMatchObject({ signedInUntil: null, counting: false });
     } finally {
       db.close();
     }
@@ -880,7 +882,7 @@ describe('a restore is proved, not claimed', () => {
     const { dir } = await aliceOnA();
     let asked = 0;
     const err: string[] = [];
-    const code = await runArchiveCommand(['import-account', 'alice', '--check-only'], { ...serverConfig(dir), dataLimitBytes: 1024 }, {
+    const code = await runCommand(['import-account', 'alice', '--check-only'], { ...serverConfig(dir), dataLimitBytes: 1024 }, {
       out: () => {},
       err: (l) => err.push(l),
       inBytes: (max) => {
@@ -895,37 +897,35 @@ describe('a restore is proved, not claimed', () => {
 });
 
 describe('the agent that answers the chat, and how it was chosen', () => {
-  it('comes back chosen the same way, each way the hub writes; an archive that names the agent without how it was chosen is refused, saying so', async () => {
+  it('comes back chosen the same way, each way the hub writes; an archive that names the agent without how it was chosen is refused', async () => {
     const { dir } = await aliceOnA();
+    const choose = (agent: AgentName, by: AgentChosenBy) => recordsIn(dir, 'alice', (own) => (chooseAgent(own, agent, by), own.saved()));
     for (const by of AGENT_CHOSEN_BY) {
-      let db = openHubDb(dir);
-      db.prepare(`UPDATE agent_state SET chosen_by = ? WHERE user_id = '${idFor('alice')}'`).run(by);
-      db.close();
+      await choose('claude', by);
       const json = (await admin(dir, ['export-account', 'alice'])).out;
-      expect((JSON.parse(json) as HubAccountArchive).agents.state, by).toMatchObject({ active: 'claude', chosenBy: by });
-      db = openHubDb(dir);
-      db.prepare(`UPDATE agent_state SET chosen_by = NULL WHERE user_id = '${idFor('alice')}'`).run();
-      db.close();
+      await choose('codex', 'user');
       const done = await admin(dir, ['import-account', 'alice', '--replace', '--framed'], framed(json, dir));
       expect(done.code, done.err).toBe(0);
-      db = openHubDb(dir);
-      try {
-        expect(new AgentStore(db).chosenBy(idFor('alice')), by).toBe(by);
-      } finally {
-        db.close();
-      }
+      expect(await recordsIn(dir, 'alice', chosenAgent)).toEqual({ agent: 'claude', by });
     }
 
     const a = JSON.parse((await admin(dir, ['export-account', 'alice'])).out) as HubAccountArchive;
-    const withState = (state: Record<string, unknown>) => JSON.stringify({ ...a, agents: { ...a.agents, state: { ...a.agents.state, ...state } } });
-    const without = await admin(dir, ['import-account', 'alice', '--replace', '--check-only'], withState({ chosenBy: null }));
-    expect(without.code).toBe(1);
-    expect(without.err).toContain('hub.json: agents.state: names the agent that answers the chat (active) without how it was chosen (chosenBy)');
-    const unknown = await admin(dir, ['import-account', 'alice', '--replace', '--check-only'], withState({ chosenBy: 'auto' }));
-    expect(unknown.code).toBe(1);
-    expect(unknown.err).toMatch(/hub\.json: agents\.state\.chosenBy: /);
-    // Without a chosen agent there is nothing to say how it was chosen.
-    expect((await admin(dir, ['import-account', 'alice', '--replace', '--check-only'], withState({ active: null, chosenBy: null }))).code).toBe(0);
+    const check = (chosen: unknown) => admin(dir, ['import-account', 'alice', '--replace', '--check-only'], JSON.stringify({ ...a, agents: { ...a.agents, chosen } }));
+    for (const by of [null, 'auto']) {
+      const refused = await check({ agent: 'claude', by });
+      expect(refused.code).toBe(1);
+      expect(refused.err).toMatch(/hub\.json: agents\.chosen\.by: /);
+    }
+    expect((await check(null)).code).toBe(0);
+  });
+
+  it('a model or a thinking level that this hub does not know falls to the default', async () => {
+    const { dir } = await aliceOnA();
+    const a = JSON.parse((await admin(dir, ['export-account', 'alice'])).out) as HubAccountArchive;
+    const settings = [{ agent: 'claude', settings: { builder: { model: 'opus', effort: 'endless' }, assistant: { model: '--help me', effort: null }, routine: { model: 'sonnet', effort: 'low' } } }];
+    const done = await admin(dir, ['import-account', 'alice', '--replace'], JSON.stringify({ ...a, agents: { ...a.agents, settings } }));
+    expect(done.code, done.err).toBe(0);
+    expect((await recordsIn(dir, 'alice', runSettings)).claude).toEqual({ builder: { model: null, effort: null }, assistant: { model: null, effort: null }, routine: { model: 'sonnet', effort: 'low' } });
   });
 });
 

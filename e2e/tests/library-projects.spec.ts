@@ -117,5 +117,5 @@ test('a tile with a project of packages: offered with the record\'s project, tak
   await page.goto('/');
   await expect(page.locator(pinned(widget))).toBeVisible();
   const projects = await api(page, taker.origin, 'GET', '/api/projects');
-  expect(projects.body.projects).toEqual([expect.objectContaining({ name: 'garmin_sync', offeredBy: 'Ottilie Owner' })]);
+  expect(projects.body.projects).toEqual([expect.objectContaining({ name: 'garmin_sync', offered: { by: 'Ottilie Owner' } })]);
 });

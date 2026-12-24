@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkEncryptedCode } from '../src/agents-api.ts';
+import { agentReport } from '../src/agents.ts';
 import { LOGIN_LIMIT_MS } from '../src/logins.ts';
 import type { AgentsResponse, LoginEvent, PublicJwk } from '../src/shared/types.ts';
 import { idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
@@ -96,44 +97,6 @@ describe('the agents report', () => {
     expect((await agents('bob')).agents).toEqual({});
   });
 
-  it('reads the stored report with the route\'s schema: one the route would not take reads as none, named once in the log, until the next report', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { internetLevels: _, separationRev: __, ...without } = REPORT.agents.claude;
-    for (const [stored, found] of [
-      [JSON.stringify({ ...REPORT.agents, claude: without }), 'claude.internetLevels: internetLevels is a list of levels'],
-      [JSON.stringify({ ...REPORT.agents, codex: { ...REPORT.agents.codex, signedIn: 'yes' } }), 'codex.signedIn: signedIn must be true, false or null'],
-      [JSON.stringify([REPORT.agents.claude]), 'the report: agents must be an object keyed by agent name'],
-      ['{"claude":', 'it is not JSON'],
-    ] as const) {
-      expect((await report('alice')).status).toBe(200);
-      expect(Object.keys((await agents('alice')).agents).sort()).toEqual(['claude', 'codex', 'grok']);
-      server().db.prepare(`UPDATE agent_state SET report = ? WHERE user_id = '${idFor('alice')}'`).run(stored);
-      logged.mockClear();
-      expect((await agents('alice')).agents, found).toEqual({});
-      expect((await agents('alice')).active, found).toBe('claude');
-      expect(logged.mock.calls.map(([line]) => line), found).toEqual([`agents.stored @alice: the stored report is not one the runner's report takes (${found}); it reads as no report until the runner's next one`]);
-      expect((server().db.prepare(`SELECT report FROM agent_state WHERE user_id = '${idFor('alice')}'`).get() as { report: string }).report, found).toBe(stored);
-    }
-    expect((await report('alice')).status).toBe(200);
-    expect((await agents('alice')).agents.claude).toMatchObject({ internetLevels: REPORT.agents.claude.internetLevels, separationRev: 1 });
-  });
-
-  it('a chosen agent stored without how it was chosen says null, named once in the log, until the next choice', async () => {
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect((await report('alice')).status).toBe(200);
-    expect(await agents('alice')).toMatchObject({ active: 'claude', activeChosenBy: 'only' });
-    for (const value of [null, 'auto']) {
-      server().db.prepare(`UPDATE agent_state SET chosen_by = ? WHERE user_id = '${idFor('alice')}'`).run(value);
-      logged.mockClear();
-      expect(await agents('alice')).toMatchObject({ active: 'claude', activeChosenBy: null });
-      expect(await agents('alice')).toMatchObject({ active: 'claude', activeChosenBy: null });
-      expect(logged.mock.calls.map(([line]) => line)).toEqual([`agents.chosen-by @alice: claude is chosen, with chosen_by ${JSON.stringify(value)}, not one of user, only, takeover; how it was chosen reads as unknown until the next choice`]);
-      expect((server().db.prepare(`SELECT chosen_by FROM agent_state WHERE user_id = '${idFor('alice')}'`).get() as { chosen_by: string | null }).chosen_by).toBe(value);
-      expect((await world.api('PUT', '/api/agents/active', { as: 'alice', body: { agent: 'claude' } })).status).toBe(200);
-      expect(await agents('alice')).toMatchObject({ active: 'claude', activeChosenBy: 'user' });
-    }
-  });
-
   it('refuses malformed entries and names, and is for the runner only; an agent it does not know is left out', async () => {
     // A runner newer than the hub: the agent the hub does not know is left out, the rest counts.
     expect((await report('alice', { agents: { gemini: REPORT.agents.claude, claude: REPORT.agents.claude } })).status).toBe(200);
@@ -157,7 +120,7 @@ describe('the agents report', () => {
     const grok = { installed: true, version: '2.0.15', signedIn: false, method: null, expiresAt: null, detail: '', internetLevels: ['off', 'search', 'open'], separationRev: 1, models: [] };
     expect((await report('alice', { agents: { claude: REPORT.agents.claude, cursor: { ...REPORT.agents.claude, version: '2026.11.22' } } })).status).toBe(200);
     expect(Object.keys((await agents('alice')).agents)).toEqual(['claude']);
-    expect(Object.keys(JSON.parse((server().db.prepare(`SELECT report FROM agent_state WHERE user_id = '${idFor('alice')}'`).get() as { report: string }).report))).toEqual(['claude']);
+    expect(Object.keys(agentReport(await world.records('alice')))).toEqual(['claude']);
     expect((await report('alice', { agents: { claude: REPORT.agents.claude, cursor: REPORT.agents.claude, grok } })).status).toBe(200);
     const listed = (await agents('alice')).agents;
     expect(Object.keys(listed).sort()).toEqual(['claude', 'grok']);

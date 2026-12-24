@@ -12,6 +12,7 @@ import { AccountStore, openHubDb } from '../src/accounts.ts';
 import { hashPassword } from '../src/secrets.ts';
 import { SecretReports } from '../src/secret-reports.ts';
 import { AccountFiles } from '../src/account-files.ts';
+import { AccountRecords } from '../src/account-records.ts';
 import { DataStore } from '../src/store.ts';
 import { heldNow } from '../src/workspace-hold.ts';
 import { idFor, removeTempDirs, tempDir } from './helpers.ts';
@@ -96,7 +97,9 @@ async function workspace(m: Machine, handle: string, db: 'cluster' | 'none' | 'd
     await store.write(idFor(handle), 'runs', '{"km":[5,10]}', { by: idFor(handle) });
     const secrets = new SecretReports(db2);
     secrets.setMarked(idFor(handle), true);
-    secrets.report(idFor(handle), [{ name: 'API_KEY', updatedAt: '2026-12-01T12:00:00.000Z' }], { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' }, true);
+    const own = await new AccountRecords(files).of(idFor(handle));
+    secrets.report(own, [{ name: 'API_KEY', updatedAt: '2026-12-01T12:00:00.000Z' }], { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' }, true);
+    await own.saved();
   } finally {
     await files.close();
     db2.close();

@@ -13,6 +13,8 @@ import { ENTRIES_PER_PERSON, PEOPLE_PER_OWNER } from '../src/entry-shares.ts';
 import type { ChatRun, NotePageResponse, NoteReadersResponse, NotesFromOthersResponse, NotesListResponse, NoticesResponse, PostMessageResponse, ShownNotesResponse } from '../src/shared/types.ts';
 import { boardFiles, idFor, removeTempDirs, waitFor } from './helpers.ts';
 import { notePage, notesWorkspace, type NotesWorkspace } from './notes-workspace.ts';
+import { newTileChat, TILE_CHAT } from '../src/tile-chats.ts';
+import { putRecords } from './records.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -536,7 +538,7 @@ describe('the one who is shown something', () => {
       return answer;
     };
     expect(await read('assistant')).toMatchObject({ status: 200, body: { from: [{ owner: { handle: 'ann' }, pages: [{ id: 'p-lindau01' }] }] } });
-    server().db.prepare(`INSERT INTO tile_chats (user_id, widget, id, title, created_at) VALUES ('${idFor('nora')}', 'todo', 'tc_1', 'To do', '2026-12-22T00:00:00.000Z')`).run();
+    await putRecords(await world.records('nora'), TILE_CHAT, newTileChat('todo', 'To do', '2026-12-22T00:00:00.000Z'));
     for (const conversation of ['assistant:todo', 'builder']) {
       const refused = await read(conversation);
       expect([refused.status, refused.text.includes('Lindau')], conversation).toEqual([403, false]);

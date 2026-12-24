@@ -24,7 +24,7 @@ const status = (fields: Partial<RefreshStatus>): RefreshStatus => ({ ok: true, l
 /** The accounts' drafts, statuses and zones as the test sets them, and how often a draft was read. */
 function setUp(draft: (user: string) => Promise<{ snapshot: WorkspaceSnapshot; damaged?: string[] } | null>) {
   const world = { now: at('2026-12-14T00:00:00Z'), status: {} as Record<string, RefreshStatus>, timeZone: 'UTC', reads: 0 };
-  const wakes = new RefreshWakes({ draft: (user) => (world.reads++, draft(user)), status: () => world.status, timeZone: () => world.timeZone, now: () => world.now });
+  const wakes = new RefreshWakes({ draft: (user) => (world.reads++, draft(user)), status: async () => world.status, timeZone: () => world.timeZone, now: () => world.now });
   return { world, wakes, next: (asleepSince = world.now) => wakes.next(idFor('alice'), asleepSince, HOUR) };
 }
 

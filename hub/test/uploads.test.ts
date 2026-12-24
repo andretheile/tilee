@@ -14,9 +14,12 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createHub } from './test-hub.ts';
 import type { ChatResponse, UploadsResponse } from '../src/shared/types.ts';
-import { UNFETCHED_KEEP_MS, UNNAMED_KEEP_MS, UPLOAD_MAX_BYTES, UPLOADS_PER_MESSAGE, UPLOADS_WAITING_MAX_BYTES } from '../src/uploads.ts';
-import { boardFiles, idFor, removeTempDirs, serverConfig, waitFor, type EventStream } from './helpers.ts';
+import { UNFETCHED_KEEP_MS, UNNAMED_KEEP_MS, UPLOAD, UPLOAD_MAX_BYTES, UPLOADS_PER_MESSAGE, UPLOADS_WAITING_MAX_BYTES } from '../src/uploads.ts';
+import { boardFiles, type EventStream, idFor, removeTempDirs, serverConfig, waitFor } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
+import { AccountFiles } from '../src/account-files.ts';
+import { AccountRecords } from '../src/account-records.ts';
+import { patchRecord } from './records.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -187,7 +190,7 @@ describe('the way of a file', () => {
     await send('Both', [one, two]);
     // The first run takes more than a day: both files waited that long, and go.
     clock += UNFETCHED_KEEP_MS + 1000;
-    world.hub.context.server!.uploads.sweep();
+    await world.hub.context.server!.uploads.sweep();
     await world.answer('alice', first.id, true);
     await world.api('POST', `/api/workspace/runs/${first.run}/events`, { token: 'alice', body: { events: [{ type: 'end', ok: true, text: 'Done.', error: null, commit: null }] } });
     const next = await waitFor(() => triggers()[1]);
@@ -324,15 +327,15 @@ describe('the clean-up', () => {
     const named = (await upload(Buffer.from('n'))).body.id as string;
     await send('Keep this', [named]);
     clock += UNNAMED_KEEP_MS - 1000;
-    world.hub.context.server!.uploads.sweep();
+    await world.hub.context.server!.uploads.sweep();
     expect(fs.existsSync(fileOf('alice', unnamed))).toBe(true);
     clock += 2000;
-    world.hub.context.server!.uploads.sweep();
+    await world.hub.context.server!.uploads.sweep();
     expect(fs.existsSync(fileOf('alice', unnamed))).toBe(false);
     expect((await fetchAs(unnamed)).status).toBe(404);
     expect(fs.existsSync(fileOf('alice', named))).toBe(true);
     clock += UNFETCHED_KEEP_MS;
-    world.hub.context.server!.uploads.sweep();
+    await world.hub.context.server!.uploads.sweep();
     expect(fs.existsSync(fileOf('alice', named))).toBe(false);
     expect((await fetchAs(named)).status).toBe(404);
   });
@@ -345,20 +348,23 @@ describe('the clean-up', () => {
     // As a stop of the hub leaves them: a half of a file, a file whose row is gone.
     fs.writeFileSync(path.join(dir, `up_${'h'.repeat(32)}.part`), 'half');
     fs.writeFileSync(path.join(dir, `up_${'o'.repeat(32)}`), 'orphan');
-    // The account removed: its rows go with it (ON DELETE CASCADE), its files at the next start.
+    // The account removed: its files go at the next start.
     const bobs = (await upload(Buffer.from('bob'), 'b.txt', 'text/plain', { as: 'bob' })).body.id as string;
     const dataDir = world.dataDir;
     await world.close();
     const later = clock + UNNAMED_KEEP_MS + 1000;
+    const files = new AccountFiles(dataDir);
+    await patchRecord(await new AccountRecords(files).of(idFor('alice')), UPLOAD, fresh, { createdAt: new Date(later - 60_000).toISOString() });
+    await files.close();
     // `fresh` is uploaded later than `old` in this story: move its time on.
     const { DatabaseSync } = await import('node:sqlite');
     const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
-    db.prepare('UPDATE chat_uploads SET created_at = ? WHERE id = ?').run(new Date(later - 60_000).toISOString(), fresh);
     db.exec('PRAGMA foreign_keys = ON');
     db.prepare(`DELETE FROM users WHERE id = '${idFor('bob')}'`).run();
     db.close();
     const hub = createHub(serverConfig(dataDir), { now: () => later, routineTickMs: 0, uploadSweepMs: 0, log: () => {} });
     try {
+      await hub.context.server!.uploads.sweep();
       expect(fs.readdirSync(dir).sort()).toEqual([fresh]);
       expect(fs.existsSync(path.join(dataDir, 'uploads', idFor('bob'), bobs))).toBe(false);
       expect(old).not.toBe(fresh);

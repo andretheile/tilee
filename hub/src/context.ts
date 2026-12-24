@@ -2,11 +2,12 @@ import type { SourceStore } from './sources.ts';
 import type { PublishHub } from './publish.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import type { AccountFiles } from './account-files.ts';
+import type { AccountRecords, Records } from './account-records.ts';
 import type { AccountStore } from './accounts.ts';
 import type { ArrangedBoards } from './arranged.ts';
 import type { AskHub } from './asks.ts';
 import type { TileNewsHub } from './tile-news.ts';
-import type { AgentAccessStore } from './agent-access.ts';
+import type { AgentAccessHub } from './agent-access.ts';
 import type { CheckHub } from './checks.ts';
 import type { CodeHub } from './codes.ts';
 import type { MailHub } from './mail.ts';
@@ -16,14 +17,12 @@ import type { DeviceWaits } from './device-waits.ts';
 import type { AssetStore } from './assets.ts';
 import type { GivenFileStore } from './given-files.ts';
 import type { PictureLane } from './picture-lane.ts';
-import type { AgentStore } from './agents.ts';
 import type { BoardSource } from './boards.ts';
 import type { ChatStore } from './chat-store.ts';
 import type { ChatHub } from './chat.ts';
 import type { TileChatStore } from './tile-chats.ts';
 import type { ConnectHub } from './connects.ts';
 import type { LoginHub } from './logins.ts';
-import type { ModelSettings } from './models.ts';
 import type { NowLines, NowZone, TileLines } from './now.ts';
 import type { FinishedLines } from './now-done.ts';
 import type { InvitationHub } from './invitations.ts';
@@ -38,7 +37,6 @@ import type { UploadStore } from './uploads.ts';
 import type { NotesHub } from './notes-api.ts';
 import type { TablesAndKeptHub } from './tables-and-kept.ts';
 import type { QueryHub } from './queries.ts';
-import type { UsageStore } from './usage.ts';
 import type { LineTells } from './line-tells.ts';
 import type { FitHub } from './fits.ts';
 import type { RoutineHub } from './routines.ts';
@@ -55,7 +53,6 @@ import type { EventBus } from './events.ts';
 import type { ConcurrencyLimit, FailureLimiter, OpenCounts, RateLimiter } from './limiter.ts';
 import type { RuntimeErrorLog } from './runtime-errors.ts';
 import type { SecretReports } from './secret-reports.ts';
-import type { MailboxStore } from './mailboxes.ts';
 import type { SessionStreams } from './session-streams.ts';
 import type { LiveStreams } from './sse.ts';
 import type { Sealer, UrlSigner } from './secrets.ts';
@@ -68,7 +65,7 @@ import type { SnapshotStore } from './snapshots.ts';
 import type { DataStore } from './store.ts';
 import type { TriggerHub } from './triggers.ts';
 import type { ConnectorStore } from './connectors.ts';
-import type { WorkspaceRecords } from './workspace-records.ts';
+import type { RunnersSeen } from './runners-seen.ts';
 import type { HubWorkers } from './workers.ts';
 import type { SleepHub } from './sleep.ts';
 import type { LoadMonitor } from './load.ts';
@@ -80,7 +77,7 @@ import type { PairingNotices } from './pairing.ts';
 import type { RunnerUploads } from './runner-uploads.ts';
 import type { TileExports } from './export.ts';
 import type { ProjectHub } from './projects.ts';
-import type { ProjectSettingsStore } from './project-settings.ts';
+import type { ProjectSettingsHub } from './project-settings.ts';
 import type { NoticeStore } from './notices.ts';
 import type { TileLibraries } from './tile-libraries.ts';
 import type { OauthStore } from './oauth-store.ts';
@@ -100,12 +97,14 @@ export type PageSignal =
 /** The parts that exist only in server mode. */
 export interface ServerParts {
   db: DatabaseSync;
+  /** What each account has besides its tiles' contents and its chat (`of`): its routines, tile chats, wishes and waiting files. */
+  accountRecords: AccountRecords;
   accounts: AccountStore;
   /** Passkeys: their credentials, challenges and limits; null while PASSKEYS is off. */
   passkeys: Passkeys | null;
   /** Sign-in through identity providers: the providers, the identities, the flows' cookies and limits; null without OIDC_FILE. */
   identities: Identities | null;
-  records: WorkspaceRecords;
+  runnersSeen: RunnersSeen;
   snapshots: SnapshotStore;
   triggers: TriggerHub;
   /** The account's connectors: their tokens, the tiles' files for them, the person's yes, their secrets' names. */
@@ -135,12 +134,8 @@ export interface ServerParts {
   passwordChecks: ConcurrencyLimit;
   /** How often a connected runner's token is checked (the admin CLI revokes from another process). */
   tokenCheckMs: number;
-  /** The runner's agent reports and the agent that answers the chat. */
-  agents: AgentStore;
-  /** The model and thinking level per agent and kind of run. */
-  models: ModelSettings;
   /** How long each agent is available: "Stay signed in" and the pause. */
-  access: AgentAccessStore;
+  access: AgentAccessHub;
   /** "Check": whether each agent is kept from its own login. */
   checks: CheckHub;
   /** Guided sign-ins in progress, in memory only. */
@@ -175,14 +170,10 @@ export interface ServerParts {
   maxPageAccounts: number;
   /** The runners' reports of their secrets: names and times, and their keys. */
   secretReports: SecretReports;
-  /** The mailbox each person connected, as the hub keeps it (server's name and dates); null while MAILBOXES is off. */
-  mailboxes: MailboxStore | null;
   /** Connect scripts in progress, in memory only. */
   connects: ConnectHub;
   /** Push addresses. */
   push: PushStore;
-  /** The runners' reports of the file space and the database. */
-  usage: UsageStore;
   /** Widgets' queries and the owner's look at the database, asked of the runner. */
   queries: QueryHub;
   /** Tables an assistant's run may write, and the kept originals. */
@@ -258,7 +249,7 @@ export interface ServerParts {
   /** External repository projects and owner-approved update proposals. */
   projects: ProjectHub;
   /** The values of the projects' settings, the person's (project-settings.ts). */
-  projectSettings: ProjectSettingsStore;
+  projectSettings: ProjectSettingsHub;
   /** Accounts being deleted, from their mark on. Set once the hub's context exists. */
   deletions: AccountDeletions;
   /** What each account saw and dismissed of its notices, and their list (notices.ts). */
@@ -276,8 +267,8 @@ export interface ServerParts {
  * runner's report: only then does it have secrets, Connect,
  * "Check", a database for widgets and jobs.
  */
-export function isProtected(server: ServerParts, user: string): boolean {
-  return server.secretReports.state(user).available;
+export function isProtected(server: ServerParts, own: Records): boolean {
+  return server.secretReports.state(own).available;
 }
 
 /** Everything the two HTTP apps need. */
@@ -389,7 +380,7 @@ export function errorScope(user: string, view: BoardView): string {
 
 export function workspaceStatus(server: ServerParts, user: string): WorkspaceStatus {
   const online = server.triggers.isOnline(user);
-  const status: WorkspaceStatus = { online, lastSeen: online ? new Date().toISOString() : server.records.lastSeen(user) };
+  const status: WorkspaceStatus = { online, lastSeen: online ? new Date().toISOString() : server.runnersSeen.lastSeen(user) };
   // Only on a server with a provisioner, so that nothing changes elsewhere.
   const sleep = server.sleep?.status(user);
   if (sleep) status.sleep = sleep;

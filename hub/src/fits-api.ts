@@ -12,7 +12,7 @@
 import { fitRuleOf } from '@tilee/rules/fits';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
-import type { Env } from './auth.ts';
+import { authEnded, type Env } from './auth.ts';
 import type { HubContext } from './context.ts';
 import type { FitRefusal } from './fits.ts';
 import { apiError, bodyMax, readBody } from './http.ts';
@@ -36,7 +36,9 @@ export function registerFitRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
   };
 
-  app.get('/api/rules', async (c) => c.json({ rules: await server.fits.list(c.get('user')) } satisfies FitRulesResponse));
+  const ownOf = (c: Context<Env>) => server.accountRecords.of(c.get('user'));
+
+  app.get('/api/rules', async (c) => c.json({ rules: await server.fits.list(await ownOf(c)) } satisfies FitRulesResponse));
 
   app.post('/api/rules', limit, async (c) => {
     const run = c.get('run');
@@ -45,21 +47,28 @@ export function registerFitRoutes(app: Hono<Env>, ctx: HubContext): void {
     if (body instanceof Response) return body;
     const checked = fitRuleOf(body.rule);
     if ('error' in checked) return apiError(c, 400, 'invalid_rule', checked.error);
-    const made = await server.fits.propose(c.get('user'), checked.rule, run.id, body.replaces ?? null);
+    const own = await ownOf(c);
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    const made = await server.fits.propose(own, checked.rule, run.id, body.replaces ?? null);
     return 'refused' in made ? refused(c, made.refused) : c.json(made.info, 201);
   });
 
   app.patch('/api/rules/:id', limit, async (c) => {
     const body = await readBody(c, z.union([z.object({ watch: z.literal(true) }).strict(), z.object({ on: z.boolean() }).strict()], { error: 'the body is { "watch": true } or { "on": true or false }' }));
     if (body instanceof Response) return body;
-    const [user, id] = [c.get('user'), c.req.param('id')];
+    const [own, id] = [await ownOf(c), c.req.param('id')];
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
     if ('on' in body) {
-      const info = await server.fits.set(user, id, body.on);
+      const info = await server.fits.set(own, id, body.on);
       return info ? c.json(info) : refused(c, { reason: 'unknown' });
     }
-    const watched = await server.fits.watch(user, id);
+    const watched = await server.fits.watch(own, id);
     return 'refused' in watched ? refused(c, watched.refused) : c.json(watched.info);
   });
 
-  app.delete('/api/rules/:id', (c) => (server.fits.delete(c.get('user'), c.req.param('id')) ? c.json({}) : refused(c, { reason: 'unknown' })));
+  app.delete('/api/rules/:id', async (c) => {
+    const own = await ownOf(c);
+    if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
+    return (await server.fits.delete(own, c.req.param('id'))) ? c.json({}) : refused(c, { reason: 'unknown' });
+  });
 }

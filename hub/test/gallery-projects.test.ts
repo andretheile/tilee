@@ -18,6 +18,7 @@ import { isChildOf } from '../src/gallery-host.ts';
 import { PROPOSAL_LIMITS } from '../src/gallery-proposals.ts';
 import { galleryId, type GallerySetting } from '../src/gallery-settings.ts';
 import { seedHubBoard } from '../src/hub-board.ts';
+import { PROJECT } from '../src/projects.ts';
 import {
   GALLERY_PROJECT_PURPOSE_MAX,
   GALLERY_PROPOSAL_CONSENT_VERSION,
@@ -299,7 +300,7 @@ describe('taking a gallery\'s tile with a project', () => {
     const files = await s.w.api('GET', `/api/library/${s.id('example-sync')}`, { as });
     return s.w.api('POST', `/api/library/${s.id('example-sync')}/take`, { as, body: { version: 1, script: 'seen', project: shown?.project?.digest ?? H('1'), hash: files.body.hash ?? H('2'), ...over } });
   };
-  const records = (w: World, handle: string) => rows(w, 'SELECT name, source, lock_sha256, offered_by FROM workspace_projects WHERE user_id = ?', idFor(handle));
+  const projects = async (w: World, handle: string) => (await w.records(handle)).all(PROJECT);
 
   it('needs the yes to the lock shown and a workspace with separate users; the project is the gallery\'s, then the tile, whose from names the gallery, the idea and both versions', async () => {
     const s = await fetched();
@@ -322,7 +323,7 @@ describe('taking a gallery\'s tile with a project', () => {
     expect(apply.data).toMatchObject({ source: 'packages', kind: 'add', name: 'example_sync', package: 'example-sync', lock: LOCK1, lockSha256: sha(LOCK1), hosts: HOSTS, purpose: 'Fetches your runs from the service.' });
     expect(runner.events.some(isTrigger('library-take'))).toBe(false);
     expect((await s.w.api('POST', `/api/workspace/projects/requests/${(apply.data as { id: string }).id}/done`, { token: 'bob', body: { ok: true } })).status).toBe(200);
-    expect(records(s.w, 'bob')).toEqual([{ name: 'example_sync', source: 'packages', lock_sha256: sha(LOCK1), offered_by: 'gallery.test' }]);
+    expect(await projects(s.w, 'bob')).toMatchObject([{ name: 'example_sync', source: 'packages', lockSha256: sha(LOCK1), offered: { entry: s.id('example-sync'), gallery: 'gallery.test' } }]);
     const tileTrigger = await runner.waitFor(isTrigger('library-take'));
     const data = tileTrigger.data as { id: string; project: unknown; files: { path: string; content: string }[] };
     expect(data.project).toEqual({ name: 'example_sync', lockSha256: sha(LOCK1) });
@@ -364,7 +365,7 @@ describe('taking a gallery\'s tile with a project', () => {
     expect((await s.w.api('POST', `/api/workspace/projects/requests/${(apply.data as { id: string }).id}/done`, { token: 'bob', body: { ok: false, message: 'no index reachable' } })).status).toBe(200);
     const outcome = await page.waitFor((e) => e.event === 'trigger' && (e.data as { id?: string }).id === failed.body.trigger);
     expect(outcome.data).toMatchObject({ ok: false });
-    expect(records(s.w, 'bob')).toEqual([]);
+    expect(await projects(s.w, 'bob')).toEqual([]);
     expect(runner.events.some(isTrigger('library-take'))).toBe(false);
     // The person's own project of that name and lock: used as it is.
     const own = async (over: Record<string, unknown> = {}) => {
@@ -380,7 +381,7 @@ describe('taking a gallery\'s tile with a project', () => {
     expect(there.body).toEqual({ trigger: expect.any(String), project: 'there' });
     expect((await s.w.api('POST', `/api/workspace/triggers/${there.body.trigger}/result`, { token: 'bob', body: { ok: false, message: 'no' } })).status).toBe(200);
     await page.waitFor((e) => e.event === 'trigger' && (e.data as { id?: string }).id === there.body.trigger);
-    expect(records(s.w, 'bob')).toHaveLength(1);
+    expect(await projects(s.w, 'bob')).toHaveLength(1);
     expect((await s.w.api('DELETE', '/api/projects/example_sync', { as: 'bob' })).status).toBe(200);
     await own({ lock: LOCK2 });
     const inTheWay = await take(s);
@@ -404,7 +405,7 @@ describe('taking a gallery\'s tile with a project', () => {
     const refused = await take(s);
     expect(refused.status, refused.text).toBe(422);
     expect(refused.body.error.code).toBe('entry_refused');
-    expect(records(s.w, 'bob')).toEqual([]);
+    expect(await projects(s.w, 'bob')).toEqual([]);
     expect((await listed(s.w)).map((e) => e.widget)).toEqual(['tally']);
   });
 });

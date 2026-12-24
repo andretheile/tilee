@@ -180,7 +180,6 @@ describe('the workspace', () => {
     const hub = new OnboardingHub({
       db: server().db,
       accounts: server().accounts,
-      agents: server().agents,
       chat: server().chat,
       online: () => true,
       lastSeen: () => null,

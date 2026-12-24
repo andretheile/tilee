@@ -29,7 +29,7 @@ import {
   type ProvisionerRow,
 } from './provisioning.ts';
 import { SecretReports } from './secret-reports.ts';
-import { agentLines, busyReasons, busyRound, readInProgress } from './busy.ts';
+import { agentLines, busyNow } from './busy.ts';
 import { Gallery, LibraryStore } from './library.ts';
 import { visibleText } from './library-check.ts';
 import { GALLERY_ID_PATTERN, GALLERY_IDEA_ID_PATTERN, GALLERY_PROJECT_ID_PATTERN, isLibraryId, STARTER_ID_PATTERN, WIDGET_NAME_PATTERN } from './shared/types.ts';
@@ -43,6 +43,7 @@ import { PasskeyStore, PASSKEY_ID, passkeyInfo } from './passkey-store.ts';
 import { DEFAULT_PASSKEY_ALGORITHMS, PASSKEY_ALGORITHMS } from './passkey-settings.ts';
 import { askedAnswer, askSleep, sleepListing } from './sleep.ts';
 import { AccountFiles } from './account-files.ts';
+import { AccountRecords } from './account-records.ts';
 import { archiveCounts, archiveTarget, exportAccountArchive, hubJsonMaxBytes, importAccountArchive, keptOnServer, loginsEnded, planAccountImport } from './workspace-archive.ts';
 import { ARCHIVE_MAC_ALGORITHM, ARCHIVE_MAC_KEY, archiveMac, HOLD_MAX_MS, heldNow, holdReason, holdWorkspace, releaseWorkspace } from './workspace-hold.ts';
 import { HandoverState, type LeftFile } from './handover-state.ts';
@@ -480,27 +481,6 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
         }
         return 0;
       }
-      case 'busy':
-      case 'agents': {
-        // For scripts/update-workspaces (busy.ts): from the database and what the running hub wrote
-        // of what is in progress in its memory.
-        if (command === 'agents' || rest.length > 0) {
-          const user = accountOf(accounts, singleHandle(rest, command));
-          if (command === 'agents') {
-            for (const line of agentLines(db, user.id, now)) io.out(line);
-            return 0;
-          }
-          const reasons = busyReasons(db, config.dataDir, user.id, now());
-          for (const reason of reasons) io.out(reason);
-          return reasons.length > 0 ? 3 : 0;
-        }
-        const busy = busyRound(db, now(), readInProgress(config.dataDir));
-        for (const user of accounts.users()) {
-          const reasons = busy(user.id);
-          if (reasons.length > 0) io.out(`${user.handle}: ${reasons.join('; ')}`);
-        }
-        return 0;
-      }
       case 'library': {
         // What people offered and the starters, for an administrator.
         const [sub, id, ...more] = rest;
@@ -916,11 +896,39 @@ export function runAdmin(args: readonly string[], config: HubConfig, io: AdminIo
   }
 }
 
-/** The commands on an account's archive: they read and write what its tiles hold too, which takes a while. */
-export const ARCHIVE_COMMANDS: readonly string[] = ['export-account', 'archive-target', 'import-account'];
+/**
+ * Runs any command and gives its exit code. Some talk to the mail relay, wait for the running hub's answer or
+ * read the accounts' files; the rest is done at once (runAdmin).
+ */
+export async function runCommand(args: readonly string[], config: HubConfig, io: AdminIo, now: () => number = Date.now): Promise<number> {
+  const rest = args.slice(1);
+  switch (args[0]) {
+    case 'mail-test':
+      return runMailTest(rest, config, io, { now });
+    case 'remove-passkeys':
+      return runRemovePasskeys(rest, config, io, { now });
+    case 'sleep':
+    case 'wake':
+      return runSleepCommand(args, config, io, { now });
+    case 'end-handover':
+      return runEndHandover(rest, config, io, now);
+    case 'gc-snapshots':
+      return runGcSnapshotsCommand(rest, config, io);
+    case 'delete-account':
+      return runDeleteAccount(rest, config, io, { now });
+    case 'busy':
+    case 'agents':
+    case 'export-account':
+    case 'archive-target':
+    case 'import-account':
+      return runFileCommand(args, config, io, now);
+    default:
+      return runAdmin(args, config, io, now);
+  }
+}
 
-/** Runs one of ARCHIVE_COMMANDS (workspace-archive.ts). Returns the exit code. */
-export async function runArchiveCommand(args: readonly string[], config: HubConfig, io: AdminIo, now: () => number = Date.now): Promise<number> {
+/** Runs a command that reads or writes the accounts' files (account-files.ts): what is in use and what the agents reported (busy.ts), or one on an account's archive (workspace-archive.ts). */
+async function runFileCommand(args: readonly string[], config: HubConfig, io: AdminIo, now: () => number = Date.now): Promise<number> {
   const [command, ...rest] = args;
   let db;
   try {
@@ -933,6 +941,28 @@ export async function runArchiveCommand(args: readonly string[], config: HubConf
   const files = new AccountFiles(config.dataDir, { limitBytes: config.dataLimitBytes, now });
   try {
     switch (command) {
+      case 'busy': {
+        // For scripts/update-workspaces: from the database, the accounts' files and what the running hub
+        // wrote of what is in progress in its memory.
+        const records = new AccountRecords(files);
+        if (rest.length > 0) {
+          const { id } = accountOf(accounts, singleHandle(rest, command));
+          const reasons = (await busyNow(records, config.dataDir, now(), id))(id);
+          for (const reason of reasons) io.out(reason);
+          return reasons.length > 0 ? 3 : 0;
+        }
+        const busy = await busyNow(records, config.dataDir, now());
+        for (const user of accounts.users()) {
+          const reasons = busy(user.id);
+          if (reasons.length > 0) io.out(`${user.handle}: ${reasons.join('; ')}`);
+        }
+        return 0;
+      }
+      case 'agents': {
+        const { id } = accountOf(accounts, singleHandle(rest, command));
+        for (const line of agentLines(await new AccountRecords(files).of(id), now)) io.out(line);
+        return 0;
+      }
       case 'export-account': {
         // The account's rows as hub.json on standard output; a line
         // of JSON with its counts on standard error. Tokens only with --with-tokens (an encrypted
@@ -952,7 +982,7 @@ export async function runArchiveCommand(args: readonly string[], config: HubConf
               counts: archiveCounts(archive),
               secrets: archive.secrets.names.map((n) => n.name),
               loginsEnded: loginsEnded(archive, now()),
-              kept: keptOnServer(db, idOf(db, handle)),
+              kept: keptOnServer(db, await new AccountRecords(files).of(archive.account.id)),
             },
           }),
         );
