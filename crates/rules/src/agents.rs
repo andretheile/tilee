@@ -1,0 +1,277 @@
+//! The agents: which there are, which models each takes, and the words that the hub and a workspace's runner say to
+//! each other about them.
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::checked::{Not, checked_text, words};
+use crate::private_text::looks_private;
+use crate::text::units;
+
+words! {
+    /// An agent, in the order the page lists them. How each is run, the runner's adapters say.
+    Agent, "an agent" {
+        Claude = "claude",
+        Codex = "codex",
+        Grok = "grok",
+        Antigravity = "antigravity",
+        Copilot = "copilot",
+        Opencode = "opencode",
+    }
+}
+
+words! {
+    /// The three ways by which an agent could get at the login of its own CLI, each of which a check tries.
+    SeparationPoint, "a point of separation" {
+        Commands = "commands",
+        /// Its tools for files.
+        Tools = "tools",
+        /// Its own tools for the web.
+        Network = "network",
+    }
+}
+
+words! {
+    /// What an assistant's run may be allowed to do to a table, besides reading it.
+    TableRight, "a right to a table" {
+        Insert = "insert",
+        Update = "update",
+        Delete = "delete",
+    }
+}
+
+/// How long an agent stays signed in: always, or for some hours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "Value", into = "Value")]
+pub struct StaySignedIn(Option<u8>);
+
+checked_text! {
+    /// What a run shows to the hub, and its commands to the socket in the workspace: `br_`, which tells it from every
+    /// other token of the hub, and 32 random bytes in base64url.
+    RunToken, check_run_token, Not
+}
+
+/// The name of a model as one agent takes it ([`Agent::model`]). It is given to the agent's CLI after its own switch,
+/// and never reads as another one.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
+pub struct ModelName(String);
+
+/// Why a name is no model's for an agent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum NoModelName {
+    #[error("a model name has 1 to {} characters", ModelName::MAX)]
+    Length,
+    #[error(
+        r#"letters, digits, ".", "_", ":", "-", "[" and "]", each part starting with a letter or digit, at most {} parts with "/" between them, no ".." and no ":/""#,
+        ModelName::PARTS
+    )]
+    Form,
+    #[error(r#"this agent takes a model name without "/""#)]
+    Slash,
+    #[error(r#"Codex takes a "/" only for its local providers: ollama/<model> or lmstudio/<model>"#)]
+    SlashOfCodex,
+    #[error("OpenCode takes a model as provider/model, such as openrouter/anthropic/claude-sonnet-4")]
+    NoProvider,
+}
+
+/// The name of the product that did a run, for a text about it. A run stays named for an agent that is offered no more.
+pub fn label(agent: &str) -> Option<&'static str> {
+    match agent {
+        "cursor" => Some("Cursor"),
+        agent => agent.parse().ok().map(Agent::label),
+    }
+}
+
+impl Agent {
+    /// The most models of one agent that a runner reports.
+    const MODELS_MAX: usize = 64;
+
+    /// The name of the product.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Claude => "Claude Code",
+            Self::Codex => "Codex",
+            Self::Grok => "Grok Build",
+            Self::Antigravity => "Antigravity",
+            Self::Copilot => "GitHub Copilot CLI",
+            Self::Opencode => "OpenCode",
+        }
+    }
+
+    /// The model that a name stands for with this agent. A name such as `provider/model` is one only for OpenCode, which
+    /// takes no other, and for Codex with its two local providers.
+    pub fn model(self, name: &str) -> Result<ModelName, NoModelName> {
+        if !(1..=ModelName::MAX).contains(&units(name)) {
+            return Err(NoModelName::Length);
+        }
+        if name.split('/').count() > ModelName::PARTS || !name.split('/').all(ModelName::is_part) || name.contains("..") || name.contains(":/") {
+            return Err(NoModelName::Form);
+        }
+        match (self, name.split_once('/')) {
+            (Self::Opencode, None) => Err(NoModelName::NoProvider),
+            (Self::Opencode, Some(_)) | (Self::Codex, Some(("ollama" | "lmstudio", _))) | (_, None) => Ok(ModelName(name.to_owned())),
+            (Self::Codex, Some(_)) => Err(NoModelName::SlashOfCodex),
+            (_, Some(_)) => Err(NoModelName::Slash),
+        }
+    }
+
+    /// The models of those that its CLI listed for the account, each once and as many as a report has. The runner reads
+    /// them so before it reports them, and the hub again. What looks like an address or a token is left out: it is
+    /// the account's own, and not for the page.
+    pub fn models<'a>(self, listed: impl IntoIterator<Item = &'a str>) -> Vec<ModelName> {
+        let mut models = Vec::new();
+        for name in listed {
+            let Ok(model) = self.model(name) else { continue };
+            if models.len() < Self::MODELS_MAX && !looks_private(name) && !models.contains(&model) {
+                models.push(model);
+            }
+        }
+        models
+    }
+}
+
+impl ModelName {
+    /// In UTF-16 units.
+    const MAX: usize = 128;
+    /// `openrouter/anthropic/claude-sonnet-4` has three.
+    const PARTS: usize = 4;
+
+    /// A part never begins as an option does; the brackets are for names such as `sonnet[1m]`.
+    fn is_part(part: &str) -> bool {
+        part.starts_with(|c: char| c.is_ascii_alphanumeric()) && part.bytes().all(|b| b.is_ascii_alphanumeric() || b"._:[]-".contains(&b))
+    }
+}
+
+impl std::ops::Deref for ModelName {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl StaySignedIn {
+    /// The choices, as the page offers them.
+    pub const ALL: [Self; 5] = [Self(None), Self(Some(1)), Self(Some(4)), Self(Some(12)), Self(Some(24))];
+
+    /// For how many hours; none is for always.
+    pub fn hours(self) -> Option<u8> {
+        self.0
+    }
+}
+
+/// `"always"`, or the hours as a number.
+impl From<StaySignedIn> for Value {
+    fn from(stay: StaySignedIn) -> Self {
+        stay.0.map_or(json!("always"), |hours| json!(hours))
+    }
+}
+
+impl TryFrom<Value> for StaySignedIn {
+    type Error = Not;
+
+    fn try_from(value: Value) -> Result<Self, Not> {
+        StaySignedIn::ALL.into_iter().find(|stay| crate::json::same(&(*stay).into(), &value)).ok_or(Not("a time to stay signed in"))
+    }
+}
+
+impl RunToken {
+    pub const PREFIX: &str = "br_";
+}
+
+fn check_run_token(text: &str) -> Result<(), Not> {
+    let is_random = |random: &str| random.len() == 43 && random.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    if text.strip_prefix(RunToken::PREFIX).is_some_and(is_random) { Ok(()) } else { Err(Not("the token of a run")) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_run_is_named_for_an_agent_that_left_too() {
+        assert_eq!(["claude", "cursor", "Claude"].map(label), [Some("Claude Code"), Some("Cursor"), None]);
+        assert!("cursor".parse::<Agent>().is_err());
+    }
+
+    #[test]
+    fn only_some_agents_take_a_model_with_its_provider() {
+        let longest = format!("a/{}", "b".repeat(126));
+        for (agent, good) in [
+            (Agent::Opencode, "openrouter/anthropic/claude-sonnet-4"),
+            (Agent::Opencode, "ollama/qwen3.5:32b"),
+            (Agent::Opencode, &longest),
+            (Agent::Codex, "ollama/gpt-oss:20b"),
+            (Agent::Codex, "lmstudio/qwen/qwen3-coder"),
+            (Agent::Codex, "gpt-5.5"),
+        ] {
+            assert_eq!(agent.model(good).as_deref(), Ok(good));
+        }
+        assert_eq!(Agent::Opencode.model("claude-sonnet-4"), Err(NoModelName::NoProvider));
+        assert_eq!(Agent::Codex.model("openrouter/x"), Err(NoModelName::SlashOfCodex));
+        for agent in [Agent::Claude, Agent::Copilot, Agent::Grok, Agent::Antigravity] {
+            assert_eq!(agent.model("openrouter/anthropic/claude-sonnet-4"), Err(NoModelName::Slash), "{agent}");
+            assert!(agent.model("sonnet[1m]").is_ok(), "{agent}");
+        }
+        for bad in ["", &format!("{longest}b")] {
+            assert_eq!(Agent::Opencode.model(bad), Err(NoModelName::Length), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_model_is_never_an_option_a_path_or_an_address() {
+        for bad in [
+            "-x",
+            "--model",
+            "a/-x",
+            "..",
+            "a..b",
+            "ollama/..",
+            "ollama/a..b",
+            "/a",
+            "a/",
+            "a//b",
+            "a b",
+            "a\tb",
+            "a\nb",
+            "a\0b",
+            "a\x1bb",
+            "http://x",
+            "http:/evil.example",
+            "a:/b",
+            "a\\b",
+            "a/b/c/d/e",
+            ".hidden/x",
+            "x/.hidden",
+            "ä",
+        ] {
+            for agent in [Agent::Opencode, Agent::Codex, Agent::Claude] {
+                assert_eq!(agent.model(bad), Err(NoModelName::Form), "{agent} {bad:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_list_of_models_has_each_once_and_nothing_private() {
+        let listed = ["opus", "x y", "opus", "sk-ant-1234567890", "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7", "haiku"];
+        assert_eq!(serde_json::to_value(Agent::Claude.models(listed)).unwrap(), json!(["opus", "haiku"]));
+        let many: Vec<String> = (0..70).map(|i| format!("m{i}")).collect();
+        assert_eq!(Agent::Grok.models(many.iter().map(String::as_str)).len(), 64);
+    }
+
+    #[test]
+    fn an_agent_stays_signed_in_for_a_choice_of_hours() {
+        let read = |value: Value| serde_json::from_value::<StaySignedIn>(value).ok().map(StaySignedIn::hours);
+        assert_eq!([json!("always"), json!(12), json!(4.0)].map(read), [Some(None), Some(Some(12)), Some(Some(4))]);
+        for none in [json!(2), json!("12"), json!(null), json!(-1), json!(1.5)] {
+            assert_eq!(read(none.clone()), None, "{none}");
+        }
+        assert_eq!(serde_json::to_value(StaySignedIn::ALL).unwrap(), json!(["always", 1, 4, 12, 24]));
+    }
+
+    #[test]
+    fn a_runs_token_is_told_from_every_other() {
+        let token = |prefix: &str, length: usize| RunToken::try_from(format!("{prefix}{}", "a".repeat(length))).is_ok();
+        assert_eq!([token("br_", 43), token("bw_", 43), token("br_", 42), token("br_", 44), token("", 46)], [true, false, false, false, false]);
+    }
+}

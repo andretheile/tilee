@@ -30,6 +30,11 @@ pub fn stringify_indented(value: &Value) -> String {
     out
 }
 
+/// A text in quotation marks, as JSON writes it.
+pub(crate) fn quoted(text: &str) -> String {
+    stringify(&text.into())
+}
+
 /// A number as JavaScript writes it, in JSON and in a text.
 pub fn number(number: f64) -> String {
     ryu_js::Buffer::new().format(number).to_owned()
