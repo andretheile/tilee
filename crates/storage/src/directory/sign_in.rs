@@ -3,11 +3,12 @@
 
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use tilee_clock::Time;
 
 use super::Everyone;
 use super::people::Profile;
 use crate::error::Result;
-use crate::time::{Text, Time};
+use crate::time::Text;
 
 const HOUR: i64 = 60 * 60_000;
 /// A session ends this long after its last use.

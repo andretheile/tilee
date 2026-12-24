@@ -7,12 +7,12 @@
 
 use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
+use tilee_clock::Time;
 
 use super::changes::{Changes, Detail, changes};
 use crate::error::Result;
 use crate::json::Json;
 use crate::question::Account;
-use crate::time::Time;
 
 /// What a row takes besides its contents and what is told of them.
 const ROW_BYTES: usize = 200;

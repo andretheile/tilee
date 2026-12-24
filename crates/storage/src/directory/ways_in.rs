@@ -3,6 +3,7 @@
 
 use rusqlite::{OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
+use tilee_clock::Time;
 
 use super::Everyone;
 use super::joining::{NewAddress, NewIdentity};
@@ -10,7 +11,7 @@ use super::people::{Profile, WorkspaceMode};
 use super::refusal::{Outcome, Refusal};
 use super::workspaces::Moved;
 use crate::error::Result;
-use crate::time::{Text, Time};
+use crate::time::Text;
 
 /// How long a link for a new password can be used.
 const RESET: i64 = 24 * 60 * 60_000;

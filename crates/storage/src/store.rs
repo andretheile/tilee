@@ -14,16 +14,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use serde::{Deserialize, Serialize};
+use tilee_clock::{Clock, Time};
 
 use crate::chat::Underway;
-use crate::clock::Clock;
 use crate::error::{Error, Result};
 use crate::file::Scrubbed;
 use crate::pending::Pending;
 use crate::question::{Account, Answer, Own};
 use crate::records::Record;
 use crate::shards::{self, Shards};
-use crate::time::Time;
 use crate::worker::Reply;
 
 /// How much is kept, and for how long: what the hub's TypeScript says of it to people too, and so gives.

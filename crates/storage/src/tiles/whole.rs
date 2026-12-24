@@ -3,12 +3,12 @@
 
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use tilee_clock::Time;
 
 use super::contents::{Kind, row_bytes};
 use crate::error::{Error, Result};
 use crate::question::Account;
 use crate::store::Person;
-use crate::time::Time;
 
 /// An account's data as an archive holds it.
 #[derive(Debug, Default, Serialize, Deserialize)]

@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 use crate::error::Result;
 use crate::json::Json;
 use crate::question::{Account, Answer, said};
-use crate::time::Time;
 pub use runs::Underway;
+use tilee_clock::Time;
 use whole::Archive;
 
 /// What can be asked of an account's chat.
