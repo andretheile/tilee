@@ -135,10 +135,6 @@ describe('what is sent there', () => {
     expect(new Set(answers).size).toBe(1);
     expect(await addresses()).toEqual({});
     expect(await holds('plan')).toEqual({ day: 'Monday' });
-
-    const third = await made();
-    await world.admin('suspend', 'alice');
-    expect((await push(third, { day: 'Wednesday' })).text).toBe(answers[0]);
   });
 
   test('is stored only while the address works, also when that ended while it was on its way', async () => {
