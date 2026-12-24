@@ -300,6 +300,15 @@ mod tests {
     }
 
     #[test]
+    fn a_workspaces_database_takes_the_same_functions_from_the_role_that_asks_for_viewers() {
+        let revokes = include_str!("../../../../docker/postgres/board.sql");
+        for refused in [&RUNS, &ACTS] {
+            let pattern = refused.as_str().replace("(?-u)", "");
+            assert!(revokes.contains(&format!("p.proname::text OPERATOR(pg_catalog.~) '{pattern}'")), "{pattern}");
+        }
+    }
+
+    #[test]
     fn a_function_that_does_more_than_read_is_refused_however_it_is_written() {
         let names = [
             "ts_stat",
