@@ -182,7 +182,8 @@ describe('who learns of one', () => {
     await put({ as: 'alice' }, items('Milk'));
     const { events: heard } = await world.shell('alice');
     const id = await proposed(items('Milk', 'marmalade'), 'bob');
-    expect(heard.filter((e) => e.event !== 'hello')).toEqual([]);
+    // A server that has just started tells every page once it has read its gallery's ideas.
+    expect(heard.filter((e) => !['hello', 'library'].includes(e.event))).toEqual([]);
     expect(await list()).toEqual([]);
     for (const res of [await look(id), await answer(id, 'take'), await answer(id, 'close'), await answer(id, 'undo')]) expect([res.status, code(res)]).toEqual([404, 'not_kept']);
     const { token } = await chatRun('bob');
