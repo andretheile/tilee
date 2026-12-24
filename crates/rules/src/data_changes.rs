@@ -202,12 +202,12 @@ fn note(told: &mut Option<Told>, thing: &Thing) {
 }
 
 /// What a thing of a list is called; `None` when it has no name that can be shown.
-pub fn name_of(thing: &Thing) -> Option<String> {
+pub(crate) fn name_of(thing: &Thing) -> Option<String> {
     NAME_KEYS.iter().filter_map(|key| thing.get(*key)?.as_str()).map(short_name).find(|name| !name.is_empty())
 }
 
 /// A text as a name in a summary: one line of it, cut; empty when nothing of it can be shown.
-pub fn short_name(text: &str) -> String {
+pub(crate) fn short_name(text: &str) -> String {
     // White space, control and direction characters, and what stands for a broken character.
     let line = spaced(first_units(text, NAME_READ), |c| is_space(c) || is_control_or_bidi(c) || c == '\u{fffd}');
     let line = trim(&line);

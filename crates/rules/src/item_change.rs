@@ -25,21 +25,19 @@ use crate::json::{self, entries, same};
 use crate::text::{code_points, first_units, is_control_or_bidi};
 
 /// Plain values by their keys: none of them is a list or an object.
-pub type Values = Map<String, Value>;
+type Values = Map<String, Value>;
 
 /// A change, checked. It is written as the tile's author writes it, but for a number's `id`, which is a text.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(into = "Written", try_from = "Written")]
 pub struct ItemChange {
-    /// The list at the top of the tile's contents.
-    pub list: String,
-    /// The thing's `id` as text; one stored as a number is found by it as well.
-    pub id: String,
-    pub what: What,
+    list: String,
+    id: String,
+    what: What,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum What {
+enum What {
     Set(Values),
     /// One list inside the thing, the entry it gets, and which value of the entry no other entry there has.
     Add {
@@ -98,7 +96,7 @@ pub enum Word {
 impl Word {
     const ALL: [Self; 3] = [Self::Today, Self::Name, Self::Person];
 
-    pub fn text(self) -> &'static str {
+    fn text(self) -> &'static str {
         match self {
             Self::Today => "$today",
             Self::Name => "$name",
@@ -157,7 +155,7 @@ const EVERY_OBJECT_HAS: [&str; 13] = [
 ];
 
 /// Why a text cannot be a key in a tile's contents that a change or a rule names; `which` says which one it is.
-pub fn key_fault(name: &str, which: &str) -> Option<String> {
+pub(crate) fn key_fault(name: &str, which: &str) -> Option<String> {
     if !KEY.is_match(name) {
         return Some(format!("{which} must be a name of letters, digits, \"_\" and \"-\", at most 40 characters"));
     }
@@ -244,6 +242,30 @@ impl ItemChange {
         Ok(Self { list: list.to_owned(), id, what })
     }
 
+    /// The list at the top of the tile's contents.
+    pub fn list(&self) -> &str {
+        &self.list
+    }
+
+    /// The thing's `id` as text; one stored as a number is found by it as well.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// The values it gives, each with its key; one of an entry inside the thing has both keys (`done.by`).
+    pub fn values(&self) -> impl Iterator<Item = (String, &Value)> {
+        let (values, list) = match &self.what {
+            What::Set(values) => (values, None),
+            What::Add { key, entry, .. } => (entry, Some(key)),
+        };
+        entries(values).map(move |(key, value)| (list.map_or_else(|| key.clone(), |list| format!("{list}.{key}")), value))
+    }
+
+    /// Whether the hub fills in this word in it.
+    pub fn needs(&self, word: Word) -> bool {
+        self.values().any(|(_, value)| Word::of(value) == Some(word))
+    }
+
     /// The values that say whether the change is made already: those that no word stands for.
     fn fixed(&self) -> Vec<(&String, &Value)> {
         match &self.what {
@@ -280,25 +302,34 @@ impl ItemChange {
         if made && !fixed.is_empty() { State::Made } else { State::Open }
     }
 
-    /// What stands now where a change with `set` writes: its keys with their values, without those that have
-    /// none. `None` when the change cannot be made, and nothing for one with `add`, which writes over nothing.
-    pub fn place(&self, data: &Value) -> Option<Values> {
+    /// What stands now where the change writes, for one that is agreed on now and made later; `None` when it
+    /// cannot be made now.
+    pub fn place(&self, data: &Value) -> Option<Place> {
         let (_, item) = find(data, &self.list, &self.id)?;
-        if self.state_in(item) == State::Gone {
-            return None;
-        }
-        let What::Set(values) = &self.what else { return Some(Values::new()) };
-        Some(values.keys().filter_map(|key| Some((key.clone(), item.get(key)?.clone()))).collect())
+        (self.state_in(item) == State::Open).then(|| self.place_in(item))
     }
 
-    /// Makes the change in a tile's contents and says what taking it back needs. The contents stay as they were
-    /// where it is not made.
-    pub fn make(&self, data: &mut Value, words: Words) -> Result<MadeChange, NotMade> {
+    fn place_in(&self, item: &Map<String, Value>) -> Place {
+        match &self.what {
+            What::Set(values) => Place(values.keys().filter_map(|key| Some((key.clone(), item.get(key)?.clone()))).collect()),
+            // It writes over nothing.
+            What::Add { .. } => Place::default(),
+        }
+    }
+
+    /// Makes the change in a tile's contents and says what taking it back needs. With `agreed`, only where the
+    /// place still holds what it did then. The contents stay as they were where the change is not made.
+    pub fn make(&self, data: &mut Value, words: Words, agreed: Option<&Place>) -> Result<MadeChange, NotMade> {
         let (at, item) = find(data, &self.list, &self.id).ok_or(NotMade::Gone)?;
-        match self.state_in(item) {
-            State::Gone => return Err(NotMade::Gone),
-            State::Made => return Err(NotMade::Made),
-            State::Open => {}
+        let state = self.state_in(item);
+        if state == State::Gone {
+            return Err(NotMade::Gone);
+        }
+        if agreed.is_some_and(|agreed| *agreed != self.place_in(item)) {
+            return Err(NotMade::Changed);
+        }
+        if state == State::Made {
+            return Err(NotMade::Made);
         }
         let filled = |values: &Values| {
             let fill = |(key, value): (&String, &Value)| {
@@ -340,6 +371,17 @@ impl ItemChange {
     }
 }
 
+/// What stood where a change writes: its keys with their values, without those that had none. It is kept with
+/// what was agreed on.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Place(Values);
+
+impl PartialEq for Place {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.len() == other.0.len() && self.0.iter().all(|(key, value)| other.0.get(key).is_some_and(|theirs| same(value, theirs)))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
     /// It can be made.
@@ -356,6 +398,8 @@ pub enum NotMade {
     Gone,
     #[error("the change is made already")]
     Made,
+    #[error("something else stands where the change writes than when it was agreed on")]
+    Changed,
     #[error("there is nothing to fill in for {}", .0.text())]
     NoWord(Word),
 }
@@ -428,11 +472,6 @@ impl MadeChange {
     }
 }
 
-/// Whether two places ([`ItemChange::place`]) hold the same.
-pub fn same_place(a: &Values, b: &Values) -> bool {
-    a.len() == b.len() && a.iter().all(|(key, a)| b.get(key).is_some_and(|b| same(a, b)))
-}
-
 fn holds(item: &Map<String, Value>, values: &[(&String, &Value)]) -> bool {
     values.iter().all(|(key, value)| item.get(*key).is_some_and(|now| same(now, value)))
 }
@@ -480,7 +519,7 @@ mod tests {
 
     /// The contents with the change made in them, and what takes it back.
     fn made(mut data: Value, change: &ItemChange, words: Words) -> (Value, MadeChange) {
-        let made = change.make(&mut data, words).unwrap();
+        let made = change.make(&mut data, words, None).unwrap();
         (data, made)
     }
 
@@ -584,7 +623,7 @@ mod tests {
         let (data, change) = made(trip(), &tick(), Words::default());
         assert_eq!(data.to_string(), trip().to_string().replacen("\"done\":false", "\"done\":true", 1));
         assert_eq!(tick().state(&data), State::Made);
-        assert_eq!(tick().make(&mut data.clone(), Words::default()), Err(NotMade::Made));
+        assert_eq!(tick().make(&mut data.clone(), Words::default(), None), Err(NotMade::Made));
         assert_eq!(taken_back(data, &change), Some(trip()));
     }
 
@@ -636,7 +675,7 @@ mod tests {
         let empty = json!({ "chores": [{ "id": "c1", "done": [] }] });
         let (data, change) = made(empty.clone(), &turn(), Words { today: Some("2026-12-23"), ..Words::default() });
         assert_eq!(taken_back(data, &change), Some(empty));
-        assert_eq!(turn().make(&mut chores.clone(), Words::default()), Err(NotMade::NoWord(Word::Today)));
+        assert_eq!(turn().make(&mut chores.clone(), Words::default(), None), Err(NotMade::NoWord(Word::Today)));
     }
 
     #[test]
@@ -655,19 +694,37 @@ mod tests {
         ] {
             assert_eq!(tick().state(&data), State::Gone, "{data}");
             assert_eq!(tick().place(&data), None);
-            assert_eq!(tick().make(&mut data, Words::default()), Err(NotMade::Gone));
+            assert_eq!(tick().make(&mut data, Words::default(), None), Err(NotMade::Gone));
         }
         assert_eq!(turn().state(&json!({ "chores": [{ "id": "c1", "done": true }] })), State::Gone);
         assert_eq!(turn().state(&json!({ "chores": [{ "id": "c1", "done": null }] })), State::Open);
     }
 
     #[test]
-    fn says_what_stands_where_it_would_write() {
-        let who = change(json!({ "list": "days", "id": "thu", "set": { "who": "$name", "note": "by car" } }));
-        let place = |value: Value| value.as_object().unwrap().clone();
-        assert_eq!(who.place(&json!({ "days": [{ "id": "thu", "who": "" }] })), Some(place(json!({ "who": "" }))));
-        assert_eq!(turn().place(&json!({ "chores": [{ "id": "c1" }] })), Some(Values::new()));
-        assert!(same_place(&place(json!({ "a": 1, "b": null })), &place(json!({ "b": null, "a": 1.0 }))));
-        assert!(!same_place(&place(json!({ "a": null })), &place(json!({ "b": null }))));
+    fn is_made_only_where_what_was_agreed_on_still_stands() {
+        let who = change(json!({ "list": "days", "id": "thu", "set": { "who": "$name", "note": "by car", "seats": 4 } }));
+        let day = |who: &str, seats: Value| json!({ "days": [{ "id": "thu", "who": who, "seats": seats }] });
+        let agreed = who.place(&day("", json!(1))).unwrap();
+        assert_eq!(serde_json::to_value(&agreed).unwrap(), json!({ "who": "", "seats": 1 }));
+        let kept: Place = serde_json::from_str(r#"{"seats":1.0,"who":""}"#).unwrap();
+        let words = Words { name: Some("Mira"), ..Words::default() };
+        assert!(who.make(&mut day("", json!(1)), words, Some(&kept)).is_ok());
+        assert_eq!(who.make(&mut day("sam", json!(1)), words, Some(&kept)), Err(NotMade::Changed));
+        assert_eq!(who.make(&mut json!({ "days": [] }), words, Some(&kept)), Err(NotMade::Gone));
+        // Made by somebody else in the meantime: the place holds something else, and that is said.
+        let agreed = tick().place(&trip()).unwrap();
+        let (data, _) = made(trip(), &tick(), Words::default());
+        assert_eq!(tick().make(&mut data.clone(), Words::default(), Some(&agreed)), Err(NotMade::Changed));
+        assert_eq!(tick().place(&data), None);
+        // An entry writes over nothing.
+        assert_eq!(turn().place(&json!({ "chores": [{ "id": "c1" }] })), Some(Place::default()));
+    }
+
+    #[test]
+    fn says_what_it_gives_and_what_is_filled_in() {
+        let given: Vec<_> = turn().values().map(|(key, value)| (key, value.clone())).collect();
+        assert_eq!(given, [("done.period".to_owned(), json!("2026-12-21")), ("done.by".into(), json!("alex")), ("done.at".into(), json!("$today"))]);
+        assert_eq!((turn().list(), turn().id()), ("chores", "c1"));
+        assert!(turn().needs(Word::Today) && !turn().needs(Word::Name) && !tick().needs(Word::Today));
     }
 }

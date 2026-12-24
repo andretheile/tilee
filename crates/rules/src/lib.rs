@@ -7,6 +7,6 @@
 pub mod data_changes;
 pub mod item_change;
 pub mod json;
+pub mod names;
 pub mod private_text;
 pub mod text;
-pub mod tile_names;

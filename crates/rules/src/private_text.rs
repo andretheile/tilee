@@ -5,20 +5,28 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-/// Where an email address starts in a text, at most `max` of them: a local part, `@`, a domain with a top
-/// level of letters, not followed by a `/` (`npm/x@1.2.3-beta.ab/dist`). Found from each `@` outwards, at most
-/// 64 characters to the left and 253 to the right, so that a long run of letters cannot make it slow.
-pub fn email_offsets(text: &str, max: usize) -> Vec<usize> {
+/// Where each email address starts in a text, in order: a local part, `@`, a domain with a top level of
+/// letters, not followed by a `/` (`npm/x@1.2.3-beta.ab/dist`). It is searched as far as it is asked for.
+pub fn emails(text: &str) -> impl Iterator<Item = usize> {
     let bytes = text.as_bytes();
-    let found = text.match_indices('@').filter_map(|(at, _)| {
+    // Found from each `@` outwards, at most 64 characters to the left and 253 to the right, so that a long run
+    // of letters cannot make it slow.
+    text.match_indices('@').filter_map(move |(at, _)| {
         let local = bytes[..at].iter().rev().take(64).take_while(|c| c.is_ascii_alphanumeric() || b"._%+-".contains(c)).count();
         let run = bytes[at + 1..].iter().take(253).take_while(|c| c.is_ascii_alphanumeric() || b".-".contains(c)).count();
         // A full stop at the end is the sentence's, not the domain's.
         let domain = text[at + 1..at + 1 + run].trim_end_matches(['.', '-']);
         let after = bytes.get(at + 1 + domain.len());
         (local > 0 && is_domain(domain) && after != Some(&b'/')).then_some(at - local)
-    });
-    found.take(max).collect()
+    })
+}
+
+/// Where something shaped like a key or a token starts in a text: first the known shapes, one after another,
+/// then the long runs of letters and digits. One key may be found twice.
+pub fn keys(text: &str) -> impl Iterator<Item = usize> {
+    let shaped = SHAPES.iter().flat_map(move |shape| shape.find_iter(text));
+    let is_token = |run: &regex::Match| run.as_str().bytes().any(|c| c.is_ascii_digit()) && run.as_str().bytes().any(|c| c.is_ascii_alphabetic());
+    shaped.chain(LONG_RUN.find_iter(text).filter(is_token)).map(|found| found.start())
 }
 
 /// A domain with a top level of letters; a package's version on a CDN (`chart.js@4.4.1`) has none.
@@ -28,7 +36,7 @@ fn is_domain(text: &str) -> bool {
 }
 
 /// Shapes of keys and tokens that are not ordinary code.
-pub static KEY_SHAPES: LazyLock<Vec<Regex>> = LazyLock::new(|| {
+static SHAPES: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     let shapes = [
         r"\b(?:sk|rk|pk)-[A-Za-z0-9_-]{8,}",
         r"\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{10,}",
@@ -45,18 +53,8 @@ pub static KEY_SHAPES: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     shapes.map(|shape| Regex::new(&shape.replace(r"\b", r"(?-u:\b)")).unwrap()).into()
 });
 
-/// A long run of letters and digits; it is a token when [`is_token_run`] says so.
-pub static LONG_RUN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z0-9_\-+=]{32,}").unwrap());
-
-/// Whether a long run has both letters and digits in it, as a token does.
-pub fn is_token_run(run: &str) -> bool {
-    run.bytes().any(|c| c.is_ascii_digit()) && run.bytes().any(|c| c.is_ascii_alphabetic())
-}
-
-/// Whether a text holds a key or a token by its shape.
-pub fn holds_key(text: &str) -> bool {
-    KEY_SHAPES.iter().any(|shape| shape.is_match(text)) || LONG_RUN.find_iter(text).any(|run| is_token_run(run.as_str()))
-}
+/// A long run of letters and digits; it is a token when it has both.
+static LONG_RUN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[A-Za-z0-9_\-+=]{32,}").unwrap());
 
 #[cfg(test)]
 mod tests {
@@ -65,12 +63,11 @@ mod tests {
     #[test]
     fn finds_addresses_and_leaves_packages() {
         let text = "Ask ä.alex@example.org. Or mia%x@mail.example.co, not a@b, x@1.2.3, chart.js@4.4.1, npm/x@1.2.3-beta.ab/dist or @example.org";
-        let found: Vec<_> = email_offsets(text, 9).into_iter().map(|at| &text[at..at + 5]).collect();
+        let found: Vec<_> = emails(text).map(|at| &text[at..at + 5]).collect();
         assert_eq!(found, [".alex", "mia%x"]);
-        assert_eq!(email_offsets(text, 1).len(), 1);
-        assert_eq!(email_offsets("a@example..org a@.example.org a@example.org-- a@example.o", 9), [30]);
-        assert_eq!(email_offsets(&format!("{}@example.org", "a".repeat(100)), 9), [36]);
-        assert!(email_offsets(&"a@".repeat(100_000), 9).is_empty());
+        assert_eq!(emails("a@example..org a@.example.org a@example.org-- a@example.o").collect::<Vec<_>>(), [30]);
+        assert_eq!(emails(&format!("{}@example.org", "a".repeat(100))).collect::<Vec<_>>(), [36]);
+        assert_eq!(emails(&"a@".repeat(100_000)).count(), 0);
     }
 
     #[test]
@@ -89,10 +86,11 @@ mod tests {
             format!("Bearer  {letters}"),
             format!("x = {}1", &letters[..31]),
         ] {
-            assert!(holds_key(&key), "{key}");
+            assert!(keys(&key).next().is_some(), "{key}");
         }
         for text in ["task-12345678", "Bearer of news", "AKIAABCDEFGHIJKLMNOPQ", letters, "12345678901234567890123456789012", "a1"] {
-            assert!(!holds_key(text), "{text}");
+            assert!(keys(text).next().is_none(), "{text}");
         }
+        assert_eq!(keys(&format!("{letters}1 AKIAABCDEFGHIJKLMNOP")).collect::<Vec<_>>(), [54, 0]);
     }
 }
