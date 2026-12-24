@@ -14,13 +14,15 @@ const VALUE_LIMIT: usize = 600;
 const SELDOM: Duration = Duration::from_secs(60);
 
 type Fields<'a> = &'a [(&'a str, &'a dyn std::fmt::Display)];
-type Sink = Box<dyn Fn(String) + Send + Sync>;
+
+/// Where a line goes that is ready.
+pub type Write = Arc<dyn Fn(String) + Send + Sync>;
 
 #[derive(Clone)]
 pub struct Log(Arc<Inner>);
 
 struct Inner {
-    write: Sink,
+    write: Write,
     /// For each event written seldom: when it was written last, and how many were left out since.
     left_out: Mutex<HashMap<&'static str, (Instant, u64)>>,
 }
@@ -30,8 +32,15 @@ impl Log {
         Self::new(Box::new(|line| println!("{line}")))
     }
 
-    pub fn new(write: Sink) -> Self {
-        Self(Arc::new(Inner { write, left_out: Mutex::default() }))
+    pub fn new(write: Box<dyn Fn(String) + Send + Sync>) -> Self {
+        Self(Arc::new(Inner { write: write.into(), left_out: Mutex::default() }))
+    }
+
+    /// The same log, in which `with` sees to each line before it is written.
+    #[must_use]
+    pub fn through(&self, with: impl Fn(String, &Write) + Send + Sync + 'static) -> Self {
+        let write = Arc::clone(&self.0.write);
+        Self::new(Box::new(move |line| with(line, &write)))
     }
 
     pub fn info(&self, event: &str, fields: Fields<'_>) {

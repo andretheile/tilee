@@ -29,7 +29,7 @@ async fn world() -> World {
 
 fn leading_to(address: SocketAddr, certificate: &Certificate, reach: Reach) -> Net {
     let lookup = Lookup::new(move |_, _| async move { Ok(vec![address]) });
-    Net::new(Parts { reach, lookup, authorities: vec![certificate.pem()], patience: Duration::from_secs(5) }).unwrap()
+    Net::new(Parts { reach, lookup, authorities: vec![certificate.pem()], patience: Duration::from_secs(5), ..Parts::default() }).unwrap()
 }
 
 fn subscribed(device: &Device) -> Subscription {
