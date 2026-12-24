@@ -10,9 +10,9 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
-use rustix::fs::{Dir, Mode, OFlags};
+use rustix::fs::{Mode, OFlags};
 
-use crate::folder::{Folder, random_hex};
+use crate::folder::{EachName, Entry, Folder, random_hex};
 use crate::refusal::{Refusal, Result};
 
 const FOR_EVERYBODY: [&str; 3] = ["/tmp", "/var/tmp", "/dev/shm"];
@@ -24,6 +24,8 @@ const MAX_ENTRIES: usize = 500_000;
 /// It goes this many folders deep, and moves what lies deeper up to the top, for its next pass.
 const MAX_DEPTH: usize = 64;
 const PASSES: usize = 64;
+/// How the name of what was moved up begins.
+const MOVED: &str = ".board-clear-";
 
 /// What could not be removed, as text for a person.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -74,7 +76,7 @@ fn clear_home(home: &Path, uid: u32, left: &mut usize) -> Vec<String> {
         Ok(folder)
     });
     match opened {
-        Ok(folder) => empty(&folder, home, None, left),
+        Ok(folder) => empty(&folder, home, |_, _| true, left),
         Err(refusal) if refusal.is("ENOENT") => vec![format!("{} is missing", home.display())],
         Err(refusal) => vec![format!("{}: {refusal}", home.display())],
     }
@@ -82,25 +84,36 @@ fn clear_home(home: &Path, uid: u32, left: &mut usize) -> Vec<String> {
 
 fn clear_own(path: &Path, uid: u32, left: &mut usize) -> Vec<String> {
     match Folder::open(path) {
-        Ok(folder) => empty(&folder, path, Some(uid), left),
+        Ok(folder) => empty(&folder, path, |_, entry| entry.uid() == uid, left),
         Err(rustix::io::Errno::NOENT) => Vec::new(),
         Err(error) => vec![format!("{}: {}", path.display(), Refusal::from(error))],
     }
 }
 
-/// Removes every entry of a folder, or every one of `only` that user. Answers what is still there, and why.
-fn empty(folder: &Folder, path: &Path, only: Option<u32>, left: &mut usize) -> Vec<String> {
+/// Removes `name` in a folder of this process's user, whatever their programs made of it. None of them may run.
+pub(crate) fn remove_own(folder: &Folder, path: &Path, name: &str) -> Result<()> {
+    let is_it = |found: &OsStr, _: &Entry| found == name || found.as_bytes().starts_with(MOVED.as_bytes());
+    all_gone(empty(folder, path, is_it, &mut { MAX_ENTRIES }))
+}
+
+/// All is well when nothing is left.
+pub(super) fn all_gone(left: Vec<String>) -> Result<()> {
+    if left.is_empty() { Ok(()) } else { Err(Refusal::new("ENOTEMPTY", left.join("; "))) }
+}
+
+/// Removes the entries of a folder that `which` names. Answers what of them is still there, and why.
+fn empty(folder: &Folder, path: &Path, which: impl Fn(&OsStr, &Entry) -> bool, left: &mut usize) -> Vec<String> {
     let mut problems = Vec::new();
     for _ in 0..PASSES {
         problems.clear();
         let mut moved = false;
-        let names = match Names::of(folder) {
+        let names = match folder.each_name() {
             Ok(names) => names,
-            Err(refusal) => return vec![format!("{}: {refusal}", path.display())],
+            Err(error) => return vec![format!("{}: {}", path.display(), Refusal::from(error))],
         };
         for name in names {
-            let removed = name.and_then(|name| match folder.look(&name) {
-                Ok(Some(entry)) if only.is_none_or(|uid| entry.uid() == uid) => remove(folder, &name, left).map_err(|refusal| refusal.about(path.join(&name).display())),
+            let removed = name.map_err(Refusal::from).and_then(|name| match folder.look(&name) {
+                Ok(Some(entry)) if which(&name, &entry) => remove(folder, &name, left).map_err(|refusal| refusal.about(path.join(&name).display())),
                 Ok(_) => Ok(false),
                 Err(error) => Err(Refusal::from(error).about(path.join(&name).display())),
             });
@@ -124,41 +137,17 @@ fn empty(folder: &Folder, path: &Path, only: Option<u32>, left: &mut usize) -> V
     problems
 }
 
-/// The names in a folder, read a few at a time while it is emptied. That misses none: what is removed after it
-/// was read changes nothing about which of the others are read later.
-struct Names(Dir);
-
-impl Names {
-    fn of(folder: &Folder) -> Result<Self> {
-        Ok(Self(Dir::read_from(folder)?))
-    }
-}
-
-impl Iterator for Names {
-    type Item = Result<OsString>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        loop {
-            match self.0.next()? {
-                Ok(entry) if matches!(entry.file_name().to_bytes(), b"." | b"..") => {}
-                Ok(entry) => return Some(Ok(OsStr::from_bytes(entry.file_name().to_bytes()).to_owned())),
-                Err(error) => return Some(Err(error.into())),
-            }
-        }
-    }
-}
-
 /// A folder on the way down.
 struct Level {
     name: OsString,
     folder: Folder,
-    names: Names,
+    names: EachName,
 }
 
 impl Level {
     fn down(above: &Folder, name: OsString) -> Result<Self> {
         let folder = open_again(above, &name)?;
-        Ok(Self { name, names: Names::of(&folder)?, folder })
+        Ok(Self { name, names: folder.each_name()?, folder })
     }
 }
 
@@ -195,7 +184,7 @@ fn remove(top: &Folder, name: &OsStr, left: &mut usize) -> Result<bool> {
                     count()?;
                     levels.push(next);
                 } else if let Some(level) = levels.last() {
-                    level.folder.rename(&next.name, top, format!(".board-clear-{}", random_hex()?))?;
+                    level.folder.rename(&next.name, top, format!("{MOVED}{}", random_hex()?))?;
                     moved = true;
                 }
             }

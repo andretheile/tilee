@@ -1,5 +1,7 @@
 //! Which user reaches what over the network, in a workspace.
 
+use serde_json::json;
+
 use crate::container::Container;
 
 /// Whether the kernel has the newer internet protocol; some computers' have not.
@@ -62,6 +64,11 @@ fn the_mail_helper_reaches_mail_servers_of_the_public_network() {
         container.serve("root", address);
         let said = container.connect("imap", address);
         assert!(if reaches { said == "uid 0" } else { is_refused(&said, address) }, "{address}: {said}");
+    }
+    // The helper itself, with one that answers, though not as a mail server does, and with one that it does not reach.
+    for (address, why) in [("8.8.8.8", "tls"), ("10.0.0.1", "connect")] {
+        let mailbox = json!({ "op": "test", "address": address, "port": 993, "host": "imap.example.org", "user": "anna", "password": "x", "seconds": 5 });
+        assert_eq!(container.helper("imap", "board-mail", &mailbox), json!({ "ok": false, "error": why }), "{address}");
     }
 }
 
