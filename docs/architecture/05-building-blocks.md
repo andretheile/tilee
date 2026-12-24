@@ -78,12 +78,13 @@ flowchart TB
 
 ### Hub
 
-**Begun.** `crates/hub` is the program. `areas.rs` puts the areas together and is the one place that knows them all; `page.rs` fills the page's document for whoever opens it. `tilee-hub admin` is the operator's command line, a process of its own that works beside the running hub and also while that is stopped. What only an operator sees, such as numbers, load, export and import, is to come.
+**Begun.** `crates/hub` is the program. `areas.rs` puts the areas together and is the one place that knows them all; `page.rs` fills the page's document for whoever opens it. `tilee-hub admin` is the operator's command line, a process of its own that works beside the running hub and also while that is stopped. An account's archive is written and read here, but what of an account is in one, what is left out of it and what an import brings back says each area for its own part. The socket of the provisioner is to come.
 
 | Offers | Hides |
 |---|---|
 | `Hub::start`, `Hub::stop` | In which order the parts begin and end, and what is still said to who is connected |
 | `admin`: a command of an operator's | The commands, which each area gives as it gives its routes |
+| An account's archive, for the scripts that move or keep a workspace | How far an archive is believed: only what this server signed for the same account brings everything back as it was |
 
 **The trial** (`crates/trial`) is the same hub as a program for the [tests from outside](08-concepts.md#tests): it holds many hubs in one process, with a clock that can be set and rounds that can be asked for. No image has it.
 
@@ -93,7 +94,7 @@ flowchart TB
 
 | Area | What it is for |
 |---|---|
-| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators; the apps a person let in, and the authorization server for them. **There so far:** passkeys |
+| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators; the apps a person let in, and the authorization server for them. **There so far:** signing in by password or passkey, a new password with a code by mail or a link, a person's e-mail address |
 | **day** | Today, routines, and the rules of what must fit |
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, and tiles that know their people |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites |
@@ -163,7 +164,7 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 
 ### Mail
 
-**There**, and used by nobody yet. `crates/mail` is the one that writes the hub's mails. Whoever has something to say hands it to the `Post` in the very step that it tells of, so it goes out exactly when that step is kept.
+**There.** `crates/mail` is the one that writes the hub's mails. Whoever has something to say hands it to the `Post` in the very step that it tells of, so it goes out exactly when that step is kept.
 
 | Offers | Hides |
 |---|---|
@@ -304,7 +305,7 @@ As of 24 December 2026, on the branch where the server is moved.
 | boards | **Begun** | `hub/src/` |
 | workbench | **Begun** | `hub/src/` |
 | sharing | **Begun** | `hub/src/` |
-| chat | **Not built yet** | `hub/src/` |
+| chat | **Begun** | `hub/src/` |
 | tiles | **Not built yet** | `hub/src/` |
 | day | **Not built yet** | `hub/src/` |
 | channels | **Not built yet** | `hub/src/` |

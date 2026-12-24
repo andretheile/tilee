@@ -17,8 +17,10 @@ tilee-disk.workspace = true
 tilee-entry.workspace = true
 tilee-events.workspace = true
 tilee-kit.workspace = true
+tilee-mail.workspace = true
 tilee-net.workspace = true
 tilee-rules.workspace = true
+tilee-storage.workspace = true
 tilee-web.workspace = true
 tilee-workspaces.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "time"] }
