@@ -76,6 +76,8 @@ name! {
 }
 
 impl TileName {
+    pub const MAX: usize = 40;
+
     /// The name of the `n`-th tile called so: itself for the first, `<name>-<n>` after it, cut to a name's length.
     #[must_use]
     pub fn numbered(&self, n: u32) -> Self {
@@ -83,15 +85,13 @@ impl TileName {
             return self.clone();
         }
         let suffix = format!("-{n}");
-        let base = self.get(..TILE_MAX - suffix.len()).unwrap_or(self).trim_end_matches('-');
+        let base = self.get(..Self::MAX - suffix.len()).unwrap_or(self).trim_end_matches('-');
         Self(format!("{base}{suffix}"))
     }
 }
 
-const TILE_MAX: usize = 40;
-
 fn is_tile(name: &str) -> bool {
-    word(name, TILE_MAX, |c| letter(c) || digit(c), |c| c == b'-')
+    word(name, TileName::MAX, |c| letter(c) || digit(c), |c| c == b'-')
 }
 
 pub(crate) fn letter(c: u8) -> bool {
