@@ -165,8 +165,10 @@ describe('what is told', () => {
     expect((await anna.api('DELETE', '/api/me', { password: PASSWORD, handle: 'anna', pageAccounts: ['choir'] })).status).toBe(202);
     const last: Record<string, unknown>[] = [];
     await waitFor(async () => last.push(...(await events())) && last.filter((event) => event.kind === 'account.deleted').length === 2 ? true : undefined);
-    expect(last).toEqual([
-      { kind: 'account.made', account: 'choir', how: 'page' },
+    const [made, ...deleted] = last;
+    expect(made).toEqual({ kind: 'account.made', account: 'choir', how: 'page' });
+    // Each goes in its own time, so either may be the first.
+    expect(deleted.sort((a, b) => String(a.account).localeCompare(String(b.account)))).toEqual([
       { kind: 'account.deleted', account: 'anna' },
       { kind: 'account.deleted', account: 'choir' },
     ]);
