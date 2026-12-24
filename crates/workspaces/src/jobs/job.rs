@@ -1,7 +1,7 @@
 //! A job as it is kept, in the table `workspace_jobs`.
 
 use rusqlite::{Params, Row, params};
-use tilee_kit::{Answer, Everyone, Refusal, Time, secrets};
+use tilee_kit::{Answer, Everyone, Time, secrets};
 use tilee_storage::{Profile, Text, WorkspaceMode};
 
 use crate::machines::Placed;
@@ -52,6 +52,9 @@ const COLUMNS: &str = "id, handle, type, state, updated_at, step, code, message,
 
 /// Those that go on, and new workspaces whose runner has not come yet. The index `workspace_jobs_live` has these.
 const LIVE: &str = "state NOT IN ('done', 'failed') OR (state = 'done' AND type = 'create' AND ready_at IS NULL)";
+
+/// Those that made a workspace, and those that failed when some of it may have been there.
+pub(crate) const LEFT_SOMETHING: &str = "state = 'done' OR code IN ('docker_error', 'prepare_failed', 'start_failed', 'no_connect', 'timeout')";
 
 impl Job {
     fn read(row: &Row<'_>) -> rusqlite::Result<Self> {
@@ -117,32 +120,46 @@ impl Job {
         Ok([open, Self::found(everyone, "state IN ('done', 'failed') ORDER BY updated_at DESC, rowid DESC LIMIT ?", [most])?])
     }
 
+    pub fn new_id() -> String {
+        format!("pj_{}", secrets::random::<16>())
+    }
+
     /// Queues one that makes a workspace for the account; its id.
     pub fn queue(everyone: &Everyone<'_>, account: &Profile) -> Answer<String> {
-        let id = format!("pj_{}", secrets::random::<16>());
+        let id = Self::new_id();
         everyone.queue_create(&account.handle, &id)?;
         Ok(id)
     }
 
-    /// Queues one that starts or stops the workspace of `handle`; its id. Nothing else may go on with it.
-    pub fn queue_other(everyone: &Everyone<'_>, handle: &str, kind: Kind) -> Answer<String> {
-        let (id, now) = (format!("pj_{}", secrets::random::<16>()), Text(everyone.now()));
-        let mut queue = everyone.db().prepare_cached("INSERT INTO workspace_jobs (id, handle, type, state, created_at, updated_at) VALUES (?, ?, ?, 'queued', ?, ?)")?;
-        queue.execute(params![id, handle, kind, now, now])?;
+    /// Queues one that starts, stops or removes the workspace of `handle`; its id. Nothing else may go on with it.
+    /// `machine`: where it is, if no machine lists it.
+    pub fn queue_other(everyone: &Everyone<'_>, handle: &str, kind: Kind, machine: Option<&str>) -> Answer<String> {
+        let (id, now) = (Self::new_id(), Text(everyone.now()));
+        let queue = "INSERT INTO workspace_jobs (id, handle, type, state, machine, created_at, updated_at) VALUES (?1, ?2, ?3, 'queued', ?4, ?5, ?5)";
+        everyone.db().prepare_cached(queue)?.execute(params![id, handle, kind, machine, now])?;
         Ok(id)
     }
 
-    /// Queues one that tries again to make the workspace of an account: 409 `not_failed` when the last try is not over, or
-    /// did not fail.
-    pub fn queue_again(everyone: &Everyone<'_>, account: &Profile) -> Answer<String> {
+    /// Queues one that tries again to make the workspace of an account, if the last try failed and nothing goes on; its id.
+    pub fn queue_again(everyone: &Everyone<'_>, account: &Profile) -> Answer<Option<String>> {
         let last = Self::that_made(everyone, account)?.pop();
         // If its runner came after all, somebody made it by hand.
         let has_failed = last.is_some_and(|job| job.state == State::Failed && job.ready_at.is_none());
-        if has_failed && account.workspace_mode == WorkspaceMode::Provisioned && !Self::is_other(everyone, &account.handle, "")? {
-            return Self::queue(everyone, account);
-        }
-        let why = format!("the last try to make the workspace of \"{}\" has not failed: it is still going, it ended well, or there was none (see: jobs)", account.handle);
-        Err(Refusal::conflict("not_failed", why))
+        let is_wanted = has_failed && account.workspace_mode == WorkspaceMode::Provisioned && !Self::is_other(everyone, &account.handle, "")?;
+        is_wanted.then(|| Self::queue(everyone, account)).transpose()
+    }
+
+    /// The last one with which a provisioner began to make the workspace of `handle`.
+    pub fn that_began(everyone: &Everyone<'_>, handle: &str) -> Answer<Option<Self>> {
+        let which = format!("handle = ? AND type = 'create' AND (step IS NOT NULL OR ready_at IS NOT NULL OR {LEFT_SOMETHING}) ORDER BY created_at, rowid");
+        Ok(Self::found(everyone, &which, [handle])?.pop())
+    }
+
+    /// Forgets all jobs of a workspace that is no concern of the hub's any more, or whose account goes. A provisioner that
+    /// still says something of one hears that there is none, and forgets it as well.
+    pub fn forget(everyone: &Everyone<'_>, handle: &str) -> Answer<()> {
+        everyone.db().execute("DELETE FROM workspace_jobs WHERE handle = ?", [handle])?;
+        Ok(())
     }
 
     pub fn becomes(&mut self, state: State, now: Time) {

@@ -8,6 +8,7 @@
 //! - [`settle`] sorts what lies in it into its sets, and opens and closes these.
 
 use std::ffi::{OsStr, OsString};
+use std::path::Path;
 
 use rustix::io::Errno;
 use serde::{Deserialize, Serialize};
@@ -38,6 +39,16 @@ pub struct Owners {
 pub fn is_key(text: &str) -> bool {
     let plain = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit();
     matches!(text.as_bytes(), [first, rest @ ..] if plain(*first) && rest.len() < 40 && rest.iter().all(|c| plain(*c) || *c == b'-'))
+}
+
+/// Whether a path in the repository is `memory/` or one of the folders in it that this module opens and closes.
+pub fn is_place(path: &Path) -> bool {
+    let parts: Vec<_> = path.iter().collect();
+    match parts.as_slice() {
+        [memory] => *memory == MEMORY,
+        [memory, set] | [memory, set, _] if *memory == MEMORY => *set == TILES || (*set == BOARD && parts.len() == 2),
+        _ => false,
+    }
 }
 
 /// Which sets are open afterwards.

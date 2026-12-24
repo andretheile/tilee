@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-/// What kind of tile a `widget.json` makes: what the tile has, and how far it may go.
+/// What kind of tile a `widget.json` makes: what the tile has, and how far it may go. The page decides that too
+/// (`rules/tile-kinds.ts`); `docs/test-vectors/tile-kinds.json` has the cases for both.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
@@ -20,6 +21,7 @@ pub enum Kind {
 
 /// How far a tile may go.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(Deserialize), serde(rename_all = "lowercase"))]
 pub enum Reach {
     /// To the people, lists, links and pages that its owner chooses.
     Anyone,
@@ -53,6 +55,35 @@ impl Kind {
             Self::Widget | Self::Embed => Reach::Anyone,
             Self::Site => Reach::Page,
             Self::Memory | Self::Script => Reach::Owner,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Deserialize)]
+    struct Cases {
+        manifests: Vec<Case>,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Case {
+        manifest: Map<String, Value>,
+        kind: Kind,
+        own_page: bool,
+        refreshes: bool,
+        reach: Reach,
+    }
+
+    #[test]
+    fn a_manifest_makes_one_kind_of_tile() {
+        let cases: Cases = serde_json::from_str(include_str!("../../../../docs/test-vectors/tile-kinds.json")).unwrap();
+        for Case { manifest, kind, own_page, refreshes, reach } in cases.manifests {
+            let is = Kind::of(&manifest);
+            assert_eq!((is, is.has_own_page(), is.refreshes(), is.reach()), (kind, own_page, refreshes, reach), "{manifest:?}");
         }
     }
 }

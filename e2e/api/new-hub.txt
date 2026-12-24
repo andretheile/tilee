@@ -2,10 +2,12 @@ apps/endpoint.test.ts
 apps/known.test.ts
 apps/tokens.test.ts
 apps/vendors.test.ts
+boards/assets.test.ts
 boards/edits.test.ts
 boards/first.test.ts
 boards/phone-order.test.ts
 boards/tile-collapse.test.ts
+boards/widget-server.test.ts
 chat/chat.test.ts
 chat/opencode.test.ts
 day/first.test.ts
@@ -19,6 +21,7 @@ operator/archive.test.ts
 operator/monitoring.test.ts
 workbench/assistant-tables-asked.test.ts
 workbench/assistant-tables.test.ts
+workbench/connector-board.test.ts
 workbench/connector-refresh.test.ts
 workbench/connector-secrets.test.ts
 workbench/connector-tiles.test.ts

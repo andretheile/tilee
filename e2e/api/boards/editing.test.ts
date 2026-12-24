@@ -261,7 +261,8 @@ describe('what an editor may do', () => {
     // A script or an agent: the workspace token.
     await world.api('PUT', '/api/data/todo', { token: 'alice', body: { items: ['from a script'] } });
     expect((await ownData()).by).toBeNull();
-    expect(bob.at(-1)).toMatchObject({ event: 'shared-data', data: { by: null } });
+    // Beside it Bob may hear of something else, such as that the library was read again.
+    expect(bob.filter(({ event }) => event === 'shared-data').at(-1)).toMatchObject({ data: { by: null } });
     // The owner in the browser.
     const own = await world.api('PUT', '/api/data/todo', { as: 'alice', body: { items: ['from alice'] } });
     expect(own.body).toEqual({ updatedAt: expect.any(String), by: { id: 'alice', name: 'Alice Example' } });

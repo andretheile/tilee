@@ -15,6 +15,7 @@ use tilee_rules::board::TileRef;
 use tilee_rules::item_change::{MadeChange, NotMade, Words};
 
 use crate::Day;
+use crate::fits::{self, Kept};
 use crate::lines::{Lines, Says, Shown, Tick};
 use crate::said::Line;
 use crate::viewer::{Tile, Viewer};
@@ -73,10 +74,11 @@ impl Day {
     /// Finishes a line for whoever asks. The answer is what takes that back, or `None` when somebody else finished it at the
     /// same moment: it is done, and theirs to take back.
     pub(crate) async fn finish(&self, caller: &Caller, tile: &str, text: &str) -> Answer<Option<String>> {
-        let (Viewer { person, zone, mut tiles }, lines) = self.before(caller, tile, text).await?;
+        let (viewer, lines) = self.before(caller, tile, text).await?;
         // Two may read the same, such as two tasks of one name: the first that is still open.
         let line = lines.iter().find(|shown| shown.tick == Some(Tick::Open)).or_else(|| lines.iter().find(|shown| shown.line.done.is_some()));
-        let (Some(change), Some(tile)) = (line.and_then(|shown| shown.line.done.clone()), tiles.pop()) else { return Err(no_line()) };
+        let (Some(change), Some(tile)) = (line.and_then(|shown| shown.line.done.clone()), viewer.tile(tile).cloned()) else { return Err(no_line()) };
+        let Viewer { person, zone, .. } = viewer;
         let now = self.0.kit.clock.now();
         // As it stands before the change: the tile's page takes the line away as soon as it hears of that.
         let (name, viewer, text) = (tile.name.clone(), Arc::clone(&person), text.to_owned());
@@ -116,48 +118,74 @@ impl Day {
 
     /// Puts a line off until the person's next midnight, if something of it is left to be shown then.
     pub(crate) async fn put_off(&self, caller: &Caller, tile: &str, text: &str) -> Answer<Time> {
-        let (Viewer { tiles, .. }, lines) = self.before(caller, tile, text).await?;
-        let (Some(_), Some(tile)) = (lines.first(), tiles.first()) else { return Err(no_line()) };
+        let (viewer, lines) = self.before(caller, tile, text).await?;
+        let Some(name) = lines.first().map(|shown| shown.widget.clone()) else { return Err(no_line()) };
         let until = lines.iter().find_map(|shown| shown.tomorrow).ok_or_else(|| Refusal::conflict("last_day", "nothing of this line is left to show tomorrow"))?;
-        let text = text.to_owned();
-        self.mark(caller, &tile.name, Some(&tile.id), move |lines, person| lines.put_off(&text, person, until)).await?;
+        self.set_aside(caller, viewer, name, text, Aside::Until(until)).await?;
         Ok(until)
     }
 
     /// Hides a line from whoever asks, also one of a tile that is shared with them no longer.
-    pub(crate) async fn hide(&self, caller: &Caller, tile: TileRef, text: String) -> Answer<()> {
-        let there = self.viewer(&caller.account, [tile.clone()]).await?.tiles;
+    pub(crate) async fn hide(&self, caller: &Caller, tile: TileRef, text: &str) -> Answer<()> {
+        let viewer = self.viewer(&caller.account, [tile.clone()]).await?;
         let missing = Refusal::missing("not_in_now", format!("\"{tile}\" has no such line in Now"));
-        let is_hidden = self.mark(caller, &tile, there.first().map(|tile| &tile.id), move |lines, person| lines.hide(&text, person)).await?;
-        if is_hidden { Ok(()) } else { Err(missing) }
+        if self.set_aside(caller, viewer, tile, text, Aside::Hidden).await? { Ok(()) } else { Err(missing) }
     }
 
-    /// Does the same to what a tile's page said for whoever asks and to what its script says: they see both as one line where
-    /// they read alike. Whether either did something.
-    async fn mark(&self, caller: &Caller, name: &TileRef, tile: Option<&TileId>, mark: impl Fn(&mut Lines, &str) -> bool + Clone + Send + 'static) -> Answer<bool> {
-        let (day, person, name, marks) = (self.clone(), Arc::clone(&caller.account), name.clone(), mark.clone());
-        let page = self.0.kit.change_as(caller, move |own| {
+    /// Does the same to what a tile's page said for whoever asks, to what its script says, and to the rules of what must
+    /// fit that say something there: whoever sees them sees one line where they read alike. Whether any of it did something.
+    async fn set_aside(&self, caller: &Caller, viewer: Viewer, name: TileRef, text: &str, aside: Aside) -> Answer<bool> {
+        let (day, person, said, id) = (self.clone(), Arc::clone(&caller.account), text.to_owned(), viewer.tile(&name).map(|tile| tile.id.clone()));
+        let own = self.0.kit.change_as(caller, move |own| {
             day.tell(own);
-            Lines::change(own, Says::Page { tile: &name, person: &person }, |lines| marks(lines, &person))
+            let by_rules = fits::mark(own, &viewer, &name, &said, |rule| aside.of_rule(rule))?;
+            Ok(Lines::change(own, Says::Page { tile: &name, person: &person }, |lines| aside.of_tile(lines, &said, &person))? | by_rules)
         });
-        let page = page.await?;
-        let Some(TileId { owner, name }) = tile.cloned() else { return Ok(page) };
-        let person = Arc::clone(&caller.account);
-        let script = self.0.kit.change(&owner, move |own| Lines::change(own, Says::Script { tile: &name }, |lines| mark(lines, &person)));
-        Ok(page | script.await?)
+        let own = own.await?;
+        let Some(TileId { owner, name }) = id else { return Ok(own) };
+        let (person, said) = (Arc::clone(&caller.account), text.to_owned());
+        let script = self.0.kit.change(&owner, move |own| Lines::change(own, Says::Script { tile: &name }, |lines| aside.of_tile(lines, &said, &person)));
+        Ok(own | script.await?)
     }
 
-    /// The lines that read so and that whoever asks has before them now, and the tile.
+    /// The lines that read so and that whoever asks has before them now, with the person and the tile.
     async fn before(&self, caller: &Caller, tile: &str, text: &str) -> Answer<(Viewer, Vec<Shown>)> {
         let name = TileRef::try_from(tile).map_err(|_| no_line())?;
         if name.is_own() {
             self.0.boards.own(&caller.account, &name).await.map_err(|refusal| if refusal.code() == "unknown_widget" { no_line() } else { refusal })?;
         }
-        let viewer = self.viewer(&caller.account, [name]).await?;
+        let of = name.clone();
+        let mut names = self.0.kit.look(&caller.account, move |own| fits::tiles_beside(own, &of)).await?;
+        names.push(name.clone());
+        let viewer = self.viewer(&caller.account, names).await?;
         let now = self.0.kit.clock.now();
         let mut lines = self.lines(&viewer).await?;
-        lines.retain(|shown| shown.line.text == text && shown.is_there(now));
+        lines.retain(|shown| shown.widget == name && shown.line.text == text && shown.is_there(now));
         Ok((viewer, lines))
+    }
+}
+
+/// What a person does with a line without finishing its matter.
+#[derive(Clone, Copy)]
+enum Aside {
+    /// It is away until something else is said.
+    Hidden,
+    Until(Time),
+}
+
+impl Aside {
+    fn of_tile(self, lines: &mut Lines, text: &str, person: &str) -> bool {
+        match self {
+            Self::Hidden => lines.hide(text, person),
+            Self::Until(until) => lines.put_off(text, person, until),
+        }
+    }
+
+    fn of_rule(self, rule: &mut Kept) {
+        match self {
+            Self::Hidden => rule.hides(),
+            Self::Until(until) => rule.waits_until(until),
+        }
     }
 }
 

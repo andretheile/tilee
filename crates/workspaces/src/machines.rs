@@ -12,6 +12,8 @@ use tilee_kit::{Answer, Everyone, Refusal, Time, moment, secrets};
 use tilee_rules::addresses::Handle;
 use tilee_storage::Text;
 
+use crate::jobs::LEFT_SOMETHING;
+
 /// What one more workspace is counted with on a machine none of whose workspaces has a limit: what a provisioner gives it.
 const WORKSPACE: u64 = 1536 << 20;
 const WORKSPACES_MAX: usize = 1000;
@@ -38,8 +40,7 @@ pub(crate) struct Workspace {
     _is_managed: bool,
     memory: Option<Size>,
     /// When its files go, for one that is removed.
-    #[serde(rename = "deleteAt")]
-    _delete_at: Option<Time>,
+    delete_at: Option<Time>,
     /// Whether the provisioner starts and stops it.
     #[serde(default, rename = "sleep")]
     pub can_sleep: bool,
@@ -175,7 +176,7 @@ impl Machines {
         self.0.get_mut(name).is_some_and(|machine| machine.open.take_if(|open| open.place == place).is_some())
     }
 
-    fn line(&self, name: &str) -> Option<&Open> {
+    pub fn line(&self, name: &str) -> Option<&Open> {
         self.0.get(name)?.open.as_ref()
     }
 
@@ -193,6 +194,13 @@ impl Machines {
             return Ok(Some(if nobody { "no provisioner is connected" } else { "its machine's provisioner is not connected" }));
         };
         Ok(self.0[&name].is_paused.then_some("the provisioner holds what it is given for its pause"))
+    }
+
+    /// When the files go of the workspace of `handle`, which was removed `since` then, if its machine said so.
+    pub fn files_go(&self, handle: &str, since: Time) -> Option<Time> {
+        let said_since = |machine: &&Machine| machine.said_at.as_ref().and_then(|at| at.parse::<Time>().ok()).is_some_and(|at| at >= since);
+        let said = self.0.values().filter(said_since).filter_map(|machine| machine.inventory.as_ref());
+        said.flat_map(|inventory| &inventory.workspaces).filter(|workspace| *workspace.handle == *handle).find_map(|workspace| workspace.delete_at)
     }
 
     /// What each machine said last that it has.
@@ -238,11 +246,8 @@ impl Machines {
             return Ok(Some(name));
         }
         // Where its last create did something, whether or not that ended well.
-        let mut made = everyone.db().prepare_cached(
-            "SELECT machine FROM workspace_jobs WHERE handle = ? AND type = 'create'
-               AND (state = 'done' OR code IN ('docker_error', 'prepare_failed', 'start_failed', 'no_connect', 'timeout'))
-             ORDER BY created_at DESC, rowid DESC LIMIT 1",
-        )?;
+        let made = format!("SELECT machine FROM workspace_jobs WHERE handle = ? AND type = 'create' AND ({LEFT_SOMETHING}) ORDER BY created_at DESC, rowid DESC LIMIT 1");
+        let mut made = everyone.db().prepare_cached(&made)?;
         let made: Option<Option<String>> = made.query_one([job.handle], |row| row.get(0)).optional()?;
         Ok(made.flatten().and_then(|name| there(&name)).map(|(name, _)| name.as_str()))
     }
@@ -306,7 +311,7 @@ pub(crate) fn forget(everyone: &Everyone<'_>, name: &str) -> Answer<Kept> {
     if kept.said.is_none() {
         return Err(Refusal::conflict("nothing_said", format!("the machine \"{name}\" holds no inventory: nothing to forget")));
     }
-    if kept.said_at.as_ref().and_then(|at| at.parse::<Time>().ok()).is_some_and(|at| everyone.now() < at + SILENT) {
+    if is_recent(everyone, kept.said_at.as_deref()) {
         let why = format!(
             "the provisioner of the machine \"{name}\" reported {}, so it counts as connected: stop it first, and try again once {} minutes have passed without a report",
             moment(kept.said_at.as_deref()),
@@ -316,6 +321,11 @@ pub(crate) fn forget(everyone: &Everyone<'_>, name: &str) -> Answer<Kept> {
     }
     everyone.db().execute("UPDATE provisioners SET inventory = NULL, reported_at = NULL WHERE machine = ?", [name])?;
     Ok(kept)
+}
+
+/// Whether a provisioner that said something last then counts as connected for whoever cannot see its line.
+pub(crate) fn is_recent(everyone: &Everyone<'_>, said_at: Option<&str>) -> bool {
+    said_at.and_then(|at| at.parse::<Time>().ok()).is_some_and(|at| everyone.now() < at + SILENT)
 }
 
 pub(crate) fn is_name(name: &str) -> bool {

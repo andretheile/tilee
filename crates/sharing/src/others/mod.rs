@@ -1,0 +1,124 @@
+//! What others share with somebody: the list of it, what such a tile holds, what their board shows of it, and what their
+//! pages hear when it changes.
+//!
+//! Whether they have a tile is asked anew each time, by the one check of every area ([`tilee_boards::Board::seen`]).
+
+mod heard;
+mod on_board;
+mod routes;
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use tilee_boards::{Address, Board, TileId};
+use tilee_kit::{Answer, Everyone, Refusal};
+use tilee_rules::manifest::{Kind, Manifest};
+use tilee_rules::text::in_order;
+use tilee_storage::sharing::SharedTile;
+use tilee_storage::{Access, Named, Visitor, Way};
+
+use crate::needs::Look;
+use crate::people::{self, Knows};
+use crate::{Sharing, reference};
+
+pub(crate) use heard::begin;
+pub(crate) use on_board::OnBoard;
+pub(crate) use routes::routes;
+
+/// So many tiles are looked at in one step, so that others have their turn in between: on a large server many are shared
+/// with everybody.
+const AT_ONCE: usize = 50;
+
+/// A tile of somebody else's, for one person who has it.
+struct Theirs {
+    owner: Named,
+    /// Only what others may know of it.
+    manifest: Manifest,
+    look: Look,
+    via: Vec<Way>,
+    access: Access,
+    /// Whether they are told who changed it.
+    named: bool,
+    /// The tile knows its people, and they are one of them.
+    people: Option<Knows>,
+}
+
+impl Theirs {
+    /// `None` whatever the reason that they do not have it.
+    fn of(everyone: &Everyone<'_>, viewer: &str, tile: TileId, board: &Arc<Board>) -> Answer<Option<Self>> {
+        let visitor = Visitor::User { id: viewer.to_owned() };
+        let Some(seen) = board.seen(everyone, &visitor, &tile.owner, &tile.name)? else { return Ok(None) };
+        let Some(owner) = everyone.account(&tile.owner)? else { return Ok(None) };
+        let (manifest, revision) = (seen.tile().manifest.for_others(), seen.tile().revision.clone());
+        Ok(Some(Self {
+            owner: Named { handle: owner.handle, name: owner.name },
+            people: people::known_to(everyone, viewer, &tile, board)?,
+            look: Look::of(tile, revision, &manifest),
+            manifest,
+            via: seen.via,
+            access: seen.access,
+            named: seen.named,
+        }))
+    }
+
+    fn address(&self) -> String {
+        reference(&self.owner.handle, &self.look.tile.name)
+    }
+}
+
+impl Sharing {
+    /// Everything that others share with somebody in another way than on a page, by its owners' names and then its titles.
+    async fn shared_with(&self, viewer: &Arc<str>) -> Answer<Vec<Theirs>> {
+        let me = Arc::clone(viewer);
+        let (mut shared, language) = self.kit.look_at_all(move |everyone| Ok((everyone.shared_with(&me)?, everyone.language(&me)?))).await?;
+        let boards = Arc::new(self.all_published(shared.iter().map(|tile| tile.owner.clone())).await?);
+        let mut found = Vec::new();
+        while !shared.is_empty() {
+            let (some, boards, me) = (shared.split_off(shared.len().saturating_sub(AT_ONCE)), Arc::clone(&boards), Arc::clone(viewer));
+            let look = self.kit.look_at_all(move |everyone| {
+                let seen = some.into_iter().filter_map(|tile| theirs(everyone, &me, tile, &boards).transpose());
+                seen.collect::<Answer<Vec<_>>>()
+            });
+            found.extend(look.await?);
+        }
+        found.sort_by_cached_key(|tile| (in_order(&tile.owner.name), tile.owner.handle.clone(), in_order(tile.manifest.title_in(language)), tile.look.tile.name.to_string()));
+        self.complete(&mut found.iter_mut().map(|tile| &mut tile.look).collect::<Vec<_>>()).await?;
+        Ok(found)
+    }
+
+    /// Adds what the tiles' files do not say.
+    async fn complete(&self, looks: &mut [&mut Look]) -> Answer<()> {
+        if looks.is_empty() {
+            return Ok(());
+        }
+        let completed = self.needs.complete(looks.iter().map(|look| (**look).clone()).collect()).await?;
+        if completed.len() != looks.len() {
+            return Err(Refusal::impossible("not every tile was completed"));
+        }
+        for (look, completed) in looks.iter_mut().zip(completed) {
+            **look = completed;
+        }
+        Ok(())
+    }
+
+    /// Where the page of this viewer finds what the tile shows.
+    fn shows(&self, viewer: &Arc<str>, tile: &Theirs) -> String {
+        match (&tile.manifest.embed, &tile.look.site) {
+            (Some(embed), _) => embed.url.clone(),
+            (None, Some(site)) => site.address.clone().unwrap_or_default(),
+            (None, None) => self.boards.address(Address::Shared { tile: tile.look.tile.clone(), viewer: Arc::clone(viewer) }),
+        }
+    }
+}
+
+fn theirs(everyone: &Everyone<'_>, viewer: &str, SharedTile { owner, tile }: SharedTile, boards: &HashMap<String, Arc<Board>>) -> Answer<Option<Theirs>> {
+    let (Some(board), Ok(name)) = (boards.get(&owner), tile.try_into()) else { return Ok(None) };
+    Theirs::of(everyone, viewer, TileId { owner: owner.into(), name }, board)
+}
+
+impl Look {
+    fn of(tile: TileId, revision: String, manifest: &Manifest) -> Self {
+        let site = manifest.site.clone().filter(|_| manifest.kind == Kind::Site).map(|name| crate::needs::Site { name, address: None });
+        Self { tile, revision, site }
+    }
+}
