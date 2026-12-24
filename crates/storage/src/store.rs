@@ -246,32 +246,40 @@ impl Store {
 
     /// The runs that wait or go, of every account that has any.
     pub fn underway(&self, now: Time, done: impl FnOnce(Result<Vec<AccountRuns>>) + Send + 'static) {
-        self.walk(BTreeSet::new(), true, done, move |shards, account, found: &mut Vec<AccountRuns>| {
-            let runs = shards.passing(account, now, |account| account.underway())?.unwrap_or_default();
-            if !runs.is_empty() {
-                found.push(AccountRuns { account: account.to_owned(), runs });
+        self.of_all(now, done, move |shards| {
+            let mut found = Vec::new();
+            for account in shards.running()? {
+                match shards.passing(&account, now, |account| account.underway()) {
+                    Err(Error::Closed) => return Err(Error::Closed),
+                    Ok(Some(runs)) if !runs.is_empty() => found.push(AccountRuns { account, runs }),
+                    _ => {}
+                }
             }
-            Ok(())
+            found.sort_by(|a, b| a.account.cmp(&b.account));
+            Ok(found)
         });
     }
 
     /// The records of one kind, of all accounts, that are to be looked at by `until`; the one that waits longest is
-    /// the first. The first time this goes over all files, unless another pass did.
+    /// the first.
     pub fn due(&self, kind: String, until: Time, now: Time, done: impl FnOnce(Result<Vec<DueRecord>>) + Send + 'static) {
-        let shards = Arc::clone(&self.shards);
-        let find = move |()| {
+        self.of_all(now, done, move |shards| {
             let mut due: Vec<_> = shards.due(&kind, until)?.into_iter().map(|(account, due)| DueRecord { account, id: due.id, at: due.at }).collect();
             due.sort_by(|a, b| (a.at, &a.account, &a.id).cmp(&(b.at, &b.account, &b.id)));
             Ok(due)
-        };
-        let everywhere = !self.all_read.load(Ordering::Relaxed);
+        });
+    }
+
+    /// Has `find` say what the threads know of all accounts. They know it from the files they read, so the first time
+    /// this goes over all of them, unless another pass did. A file that cannot be read holds up no other.
+    fn of_all<T: 'static>(&self, now: Time, done: impl FnOnce(Result<T>) + Send + 'static, find: impl FnOnce(&Shards) -> Result<T> + Send + 'static) {
+        let shards = Arc::clone(&self.shards);
         self.walk(
             BTreeSet::new(),
-            everywhere,
-            move |read: Result<()>| done(read.and_then(find)),
+            !self.all_read.load(Ordering::Relaxed),
+            move |read: Result<()>| done(read.and_then(|()| find(&shards))),
             move |shards, account, ()| match shards.passing(account, now, |_| Ok(())) {
                 Err(Error::Closed) => Err(Error::Closed),
-                // A file that cannot be read holds up no other.
                 _ => Ok(()),
             },
         );

@@ -10,7 +10,7 @@ use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd, OwnedFd};
 use std::os::unix::ffi::OsStringExt as _;
 use std::path::Path;
 
-use rustix::fs::{self, AtFlags, Dir, FileType, Gid, Mode, OFlags, Stat, Uid};
+use rustix::fs::{self, AtFlags, Dir, FileType, Gid, Mode, OFlags, RenameFlags, Stat, Uid};
 use rustix::io::Errno;
 
 use crate::refusal::{Refusal, Result};
@@ -70,6 +70,11 @@ impl Entry {
         u64::try_from(self.0.st_size).unwrap_or_default()
     }
 
+    /// What it takes on the disk.
+    pub fn disk(&self) -> u64 {
+        u64::try_from(self.0.st_blocks).unwrap_or_default() * 512
+    }
+
     /// How many names it has.
     pub fn names(&self) -> u64 {
         self.0.st_nlink
@@ -113,6 +118,22 @@ impl OpenFile {
 pub struct Held(OwnedFd);
 
 impl Held {
+    /// What is at `path` below a folder that nobody else decides about, with no link on the way. EINVAL for a path
+    /// with an empty part, `.` or `..`.
+    pub fn below(root: &str, path: &str) -> Result<Self> {
+        let mut held = Self(fs::open(root, OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty())?);
+        for part in path.split('/') {
+            if matches!(part, "" | "." | "..") {
+                return Err(Errno::INVAL.into());
+            }
+            held = Self(fs::openat(&held.0, part, OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::empty())?);
+            if held.entry()?.kind() == Kind::Link {
+                return Err(Errno::LOOP.into());
+            }
+        }
+        Ok(held)
+    }
+
     pub fn entry(&self) -> Result<Entry, Errno> {
         fs::fstat(&self.0).map(Entry)
     }
@@ -129,6 +150,12 @@ impl Held {
     pub fn set_mode(&self, mode: u32) -> Result<(), Errno> {
         // There is no call for it that takes such a descriptor.
         fs::chmod(format!("/proc/self/fd/{}", self.0.as_raw_fd()), Mode::from_raw_mode(mode))
+    }
+}
+
+impl From<Held> for OwnedFd {
+    fn from(held: Held) -> Self {
+        held.0
     }
 }
 
@@ -225,6 +252,11 @@ impl Folder {
         Ok(names)
     }
 
+    /// The names in it, in no order and read a few at a time.
+    pub fn each_name(&self) -> Result<EachName, Errno> {
+        Dir::read_from(self).map(EachName)
+    }
+
     /// Opens `name` to read it, whatever it is but a link or a folder. What it is says its `entry`.
     pub fn open_file(&self, name: impl AsRef<OsStr>) -> Result<OpenFile, Errno> {
         let fd = fs::openat(self, name.as_ref(), FILE, Mode::empty())?;
@@ -257,6 +289,14 @@ impl Folder {
     /// itself, never what it names.
     pub fn rename(&self, name: impl AsRef<OsStr>, folder: &Self, to: impl AsRef<OsStr>) -> Result<(), Errno> {
         fs::renameat(self, name.as_ref(), folder, to.as_ref())
+    }
+
+    /// Puts `name` in the place of `other`, in one step. What was there, if anything, is `name` then.
+    pub fn exchange(&self, name: impl AsRef<OsStr>, other: impl AsRef<OsStr>) -> Result<(), Errno> {
+        if self.look(other.as_ref())?.is_none() {
+            return self.rename(name, self, other);
+        }
+        fs::renameat_with(self, name.as_ref(), self, other.as_ref(), RenameFlags::EXCHANGE)
     }
 
     /// Gives a file here a second name, which must be free.
@@ -350,6 +390,23 @@ impl Folder {
             }
         }
         Err(Refusal::new("EEXIST", format!("{base} and {base}-2 to {base}-999 are all taken; remove those that are no longer needed")))
+    }
+}
+
+/// The names in a folder that may change meanwhile. None is missed by removing those that were read.
+pub struct EachName(Dir);
+
+impl Iterator for EachName {
+    type Item = Result<OsString, Errno>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            match self.0.next()? {
+                Ok(entry) if matches!(entry.file_name().to_bytes(), b"." | b"..") => {}
+                Ok(entry) => return Some(Ok(OsString::from_vec(entry.file_name().to_bytes().to_vec()))),
+                Err(error) => return Some(Err(error)),
+            }
+        }
     }
 }
 
