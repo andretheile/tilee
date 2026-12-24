@@ -99,7 +99,7 @@ flowchart TB
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, and tiles that know their people |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites |
 | **gallery** | The library of tiles, ideas, copies, galleries elsewhere, search by meaning. **There so far:** the starters and ideas, and the check of a tile before others get it |
-| **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, which agent answers and for how long it may, models and internet, and the hub's own commands in the chat |
+| **chat** | Agents, conversations, runs, their sign-ins and models, playbooks. **There so far:** conversations and their runs, which agent answers and for how long it may, signing in to one, models and internet, and the hub's own commands in the chat |
 | **workbench** | What a workspace does at its person's wish: secrets, connectors, scripts, queries, jobs, projects, mailbox, publishing. **There so far:** secrets and connectors |
 | **boards** | What is on a board and what a tile holds. Its `write` is the only way a tile's contents change, whoever writes. Whether a board lives on the hub or in a workspace is known here alone |
 | **workspaces** | The connection to a workspace: asking it for something, whether it is there, sleeping and waking, making one, on which machine. **There so far:** whether one is there, what is asked of its runner and what comes back |
@@ -121,7 +121,7 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 
 ### Chat
 
-**Begun.** `crates/chat` has an account's agents do what a person writes or a routine wants, and keeps what comes of it. An account has one run of the assistant and one of the builder at a time; what comes meanwhile waits. Everything that a run is stands in the account's own database, so a hub that starts anew goes on with the runs that went.
+**Begun.** `crates/chat` has an account's agents do what a person writes or a routine wants, and keeps what comes of it. An account has one run of the assistant and one of the builder at a time; what comes meanwhile waits. Everything that a run is stands in the account's own database, so a hub that starts anew goes on with the runs that went. A sign-in is the one thing known in memory alone: it lives for minutes, and the code that a person hands back is encrypted for their workspace and kept nowhere.
 
 | Offers | Hides |
 |---|---|

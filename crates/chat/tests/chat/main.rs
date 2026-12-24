@@ -4,4 +4,5 @@ mod agents;
 mod hub;
 mod runs;
 mod settings;
+mod signing;
 mod waiting;

@@ -48,10 +48,11 @@ use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
 use tilee_storage::{Json, Posted};
-use tilee_workspaces::{Arrived, Workspaces};
+use tilee_workspaces::{Arrived, Left, Workspaces};
 use tokio::sync::OnceCell;
 use tokio::time::sleep;
 
+use agents::SignIns;
 use commands::Command;
 use ending::End;
 use going::{Going, Its};
@@ -72,6 +73,7 @@ pub struct Chat {
     going: Arc<Going>,
     /// Whether the runs that went when the hub stopped are among those that go.
     taken_up: Arc<OnceCell<()>>,
+    signing: Arc<SignIns>,
 }
 
 /// A routine to be done now.
@@ -128,14 +130,19 @@ enum Taken {
 impl Chat {
     #[must_use]
     pub fn new(kit: &Arc<Kit>, workspaces: &Workspaces) -> Self {
-        let chat = Self { kit: Arc::clone(kit), workspaces: workspaces.clone(), going: Arc::default(), taken_up: Arc::default() };
+        let chat = Self { kit: Arc::clone(kit), workspaces: workspaces.clone(), going: Arc::default(), taken_up: Arc::default(), signing: Arc::default() };
         let goes_on = chat.clone();
         kit.on(move |Arrived { account, .. }: &Arrived| {
             let (chat, account) = (goes_on.clone(), Arc::clone(account));
             goes_on.kit.work.begin(async move { chat.go_on(&account).await });
         });
-        let going = Arc::clone(&chat.going);
-        kit.on(move |Deleting { account }: &Deleting| going.forget(account));
+        let loses = chat.clone();
+        kit.on(move |Left { account }: &Left| loses.loses_sign_in(account));
+        let (going, signing) = (Arc::clone(&chat.going), Arc::clone(&chat.signing));
+        kit.on(move |Deleting { account }: &Deleting| {
+            going.forget(account);
+            signing.forget(account);
+        });
         let looks = chat.clone();
         kit.work.every("runs", Duration::from_secs(15), move || {
             let chat = looks.clone();
@@ -144,8 +151,9 @@ impl Chat {
         chat
     }
 
+    /// What pages and runners ask of the chat. A hub without accounts has no workspaces, and so no chat.
     pub fn routes(&self) -> Routes {
-        routes::of(self)
+        if self.kit.settings.is_local() { Routes::new() } else { routes::of(self) }
     }
 
     /// Has the assistant do a routine, as soon as no other run of it is in the way; or says why no agent can now.

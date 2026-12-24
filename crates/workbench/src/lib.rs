@@ -17,6 +17,7 @@ use tilee_workspaces::Workspaces;
 
 pub use connectors::NewConnector;
 pub use others::{Later, Others, View};
+pub use sealed::{Limit, PublicKey, Sealed};
 pub use tile::{Place, Refresh, RunsAt, Tile, Tiles};
 
 use connectors::Connectors;

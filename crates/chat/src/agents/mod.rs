@@ -3,6 +3,7 @@
 mod access;
 mod report;
 mod routes;
+mod signing;
 
 use std::sync::Arc;
 
@@ -23,6 +24,7 @@ use access::Access;
 pub(crate) use report::Report;
 
 pub(crate) use routes::of as routes;
+pub(crate) use signing::SignIns;
 
 /// Why no agent can take a run now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

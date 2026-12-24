@@ -281,7 +281,8 @@ impl Account<'_> {
         Ok(Some(Taken { message, answer, run }))
     }
 
-    fn last_notice(&self, conversation: &str, kinds: &[String]) -> Result<Option<String>> {
+    /// What the last notice of the conversation is about, of those that are about one of `kinds`.
+    pub fn last_notice(&self, conversation: &str, kinds: &[impl Serialize]) -> Result<Option<String>> {
         Ok(self
             .db()
             .prepare_cached("SELECT notice FROM messages WHERE conversation = ? AND notice IN (SELECT value FROM json_each(?)) ORDER BY seq DESC LIMIT 1")?

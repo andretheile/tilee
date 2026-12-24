@@ -72,7 +72,12 @@ pub fn said(state: &Value) -> Vec<(&str, &str)> {
 impl Hub {
     /// Claude answers Anna. She manages the page account `club`.
     pub async fn new() -> Self {
-        let hub = Self::on(Arc::new(tempfile::tempdir().unwrap()));
+        Self::with_waits(&[("trigger", 400)]).await
+    }
+
+    /// The same with its own waits, in milliseconds.
+    pub async fn with_waits(waits: &[(&str, u64)]) -> Self {
+        let hub = Self::on(Arc::new(tempfile::tempdir().unwrap()), waits);
         let session = secrets::hash("annas");
         let [annas, clubs] = ["bw_anna", "bw_club"].map(secrets::hash);
         let made = hub.kit.change_all(move |everyone| {
@@ -106,16 +111,16 @@ impl Hub {
     /// Another hub on what is stored, as after a new start. This one ends.
     pub async fn again(self) -> Self {
         self.kit.close().await;
-        Self::on(self.data)
+        Self::on(self.data, &[("trigger", 400)])
     }
 
-    fn on(data: Arc<TempDir>) -> Self {
+    fn on(data: Arc<TempDir>, waits: &[(&str, u64)]) -> Self {
         let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE)].into_iter().collect();
         let clock = Clock::new();
         clock.set(Some(NOW.parse().unwrap()));
         let log = Arc::new(Mutex::new(Vec::new()));
         let writes = Arc::clone(&log);
-        let waits = [("trigger".to_owned(), Duration::from_millis(400))].into();
+        let waits = waits.iter().map(|&(name, wait)| (name.to_owned(), Duration::from_millis(wait))).collect();
         let kit = Kit::open(&env, Tuning::trial([].into(), waits, [].into()), clock, Log::new(Box::new(move |line| writes.lock().unwrap().push(line)))).unwrap();
         let workspaces = Workspaces::new(&kit);
         let chat = Chat::new(&kit, &workspaces);
@@ -226,9 +231,14 @@ impl Hub {
         self.log.lock().unwrap().clone()
     }
 
-    /// A page of Anna's that is open from now on.
+    /// A page of Anna's that is open from now on, and hears of the chat.
     pub fn page(&self) -> Page {
-        Page(self.kit.live.open().hearing(Topic::Account("anna".into())).into_response().into_body(), "chat")
+        self.page_of("chat")
+    }
+
+    /// One that hears of something else.
+    pub fn page_of(&self, what: &'static str) -> Page {
+        Page(self.kit.live.open().hearing(Topic::Account("anna".into())).into_response().into_body(), what)
     }
 
     /// The names of what an open page of Anna's hears while something is done.

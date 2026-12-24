@@ -1757,9 +1757,11 @@ dependencies = [
  "tilee-kit",
  "tilee-rules",
  "tilee-storage",
+ "tilee-workbench",
  "tilee-workspaces",
  "tokio",
  "tower-service",
+ "url",
 ]
 
 [[package]]

@@ -14,8 +14,10 @@ thiserror.workspace = true
 tilee-kit.workspace = true
 tilee-rules.workspace = true
 tilee-storage.workspace = true
+tilee-workbench.workspace = true
 tilee-workspaces.workspace = true
 tokio = { workspace = true, features = ["sync", "time"] }
+url.workspace = true
 
 [dev-dependencies]
 http-body-util.workspace = true
