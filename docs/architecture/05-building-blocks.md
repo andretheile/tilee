@@ -93,7 +93,7 @@ flowchart TB
 
 | Area | What it is for |
 |---|---|
-| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators; the apps a person let in, and the authorization server for them. **There so far:** passkeys |
+| **entry** | Who somebody is: signing in by password, passkey, identity provider or code; accounts from the first visit to their deletion, page accounts, administrators; the apps a person let in, and the authorization server for them. **There so far:** signing in by password or passkey, a new password with a code by mail or a link, a person's e-mail address |
 | **day** | Today, routines, and the rules of what must fit |
 | **sharing** | Who sees what of whom: lists, links, pages, notes shown to others, questions to the people a tile is shared with, tiles between servers. **There so far:** lists, whom a tile is shared with, public links, and tiles that know their people |
 | **tiles** | All that is served at the tiles' origin: their documents, pictures and libraries, files people gave, published sites |
@@ -176,7 +176,7 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 
 ### Mail
 
-**There**, and used by nobody yet. `crates/mail` is the one that writes the hub's mails. Whoever has something to say hands it to the `Post` in the very step that it tells of, so it goes out exactly when that step is kept.
+**There.** `crates/mail` is the one that writes the hub's mails. Whoever has something to say hands it to the `Post` in the very step that it tells of, so it goes out exactly when that step is kept.
 
 | Offers | Hides |
 |---|---|
@@ -220,7 +220,7 @@ Who may see or change a tile is asked of [storage](#storage) and not of another 
 
 | Crate | What it is for | |
 |---|---|---|
-| **rules** | What Tilee decides by rule alone: no file, no clock, no network. The hub, the runner and the provisioner ask the same crate. Types that hold only what is valid, so that nobody has to remember a check | **Begun:** names and addresses, texts and mails, times, jobs, changes to a tile's data, agents and their models, what a run may ask for, a tile's `widget.json`, a board with its folders and its page, a board's look, snapshots, tiles that are taken, sites |
+| **rules** | What Tilee decides by rule alone: no file, no clock, no network. The hub, the runner and the provisioner ask the same crate. Types that hold only what is valid, so that nobody has to remember a check | **Begun:** names and addresses, texts and mails, times, jobs, changes to a tile's data, agents and their models, what a run may ask for, a tile's `widget.json`, its reader of files and a person's own scripts, a board with its folders and its page, a board's look, snapshots, tiles that are taken, sites |
 | **clock** | A moment, as every program counts and writes it, and a clock that a test can set | There |
 | **disk** | Files that are never reached through a link, and folders replaced as a whole | There |
 | **sqlite** | Opens a part's own database and takes it, step by step, to the form the part knows | There |

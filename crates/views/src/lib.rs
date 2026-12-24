@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use tilee_disk::{NewFolder, Place, account_folder, below, dir_is_real, make_real_dirs, regular_file, sha256, write_new};
+use tilee_disk::{NewFolder, Place, account_folder, below, dir_is_real, folder_size, make_real_dirs, regular_file, sha256, write_new};
 
 use record::RECORD;
 pub use record::{Head, Recorded, size_on_disk};
@@ -56,6 +56,14 @@ impl View {
 
     pub fn named(name: &str) -> Option<Self> {
         Self::BOTH.into_iter().find(|view| view.name() == name)
+    }
+
+    #[must_use]
+    pub const fn other(self) -> Self {
+        match self {
+            Self::Draft => Self::Published,
+            Self::Published => Self::Draft,
+        }
     }
 
     fn name(self) -> &'static str {
@@ -149,7 +157,7 @@ impl Views {
         // The record is on the disk before the swap: it is what finds a file that a power cut damaged.
         let text = record::text(head, recorded.iter().map(|(path, file)| (path.as_str(), file)))?;
         write_new(&folder.path().join(RECORD), text.as_bytes(), true)?;
-        Ok(NewView { folder, files: recorded })
+        Ok(NewView { folder, files: recorded, _home: Home(home) })
     }
 
     /// A view, each of its files checked. None when there is none.
@@ -177,6 +185,11 @@ impl Views {
     pub fn record_size(&self, account: &str, view: View) -> Result<u64> {
         let folder = self.home(account)?.join(view.name());
         Ok(regular_file(&folder, RECORD).map_or(0, |(_, meta)| meta.len()))
+    }
+
+    /// What a view takes on the disk, with its record; 0 when there is none.
+    pub fn size(&self, account: &str, view: View) -> Result<u64> {
+        Ok(folder_size(&self.home(account)?.join(view.name()))?)
     }
 
     /// Every account with a folder.
@@ -229,6 +242,23 @@ impl Views {
 pub struct NewView {
     folder: NewFolder,
     files: Vec<(String, Recorded)>,
+    /// It goes after the folder.
+    _home: Home,
+}
+
+/// The folder that has an account's views. With the last of them it goes, and that of the account when nothing else is in
+/// it: an upload that was on its way while its account was deleted leaves nothing behind.
+struct Home(PathBuf);
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        // A folder with something in it stays.
+        if fs::remove_dir(&self.0).is_ok()
+            && let Some(account) = self.0.parent()
+        {
+            let _ = fs::remove_dir(account);
+        }
+    }
 }
 
 impl NewView {

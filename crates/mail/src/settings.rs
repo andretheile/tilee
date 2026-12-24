@@ -3,7 +3,8 @@ use std::path::PathBuf;
 
 use tilee_kit::Kit;
 use tilee_kit::settings::{Env, Wrong};
-use tilee_net::{MailAddress, Net, Relay, RelaySettings, RelayTls, Sender, Url};
+use tilee_net::{Net, Relay, RelaySettings, RelayTls, Sender, Url};
+use tilee_rules::email::EmailAddress;
 
 /// How the operator set mail up.
 pub struct Settings {
@@ -12,7 +13,7 @@ pub struct Settings {
     pub at: String,
     pub per_hour: usize,
     /// Who hears of what goes wrong on the server.
-    pub admin: Option<MailAddress>,
+    pub admin: Option<EmailAddress>,
 }
 
 /// These four belong together.
@@ -63,7 +64,7 @@ impl Settings {
                 "SMTP_PASSWORD_FILE {file} cannot be read by the hub's user ({why}): it holds the relay's password and must be readable by the user the hub runs as (docker/README.md, \"Mail\")"
             ))
         };
-        let admin = env.get("ADMIN_MAIL").map(|address| MailAddress::parse(address).ok_or_else(|| Wrong(format!("ADMIN_MAIL must be an e-mail address, got \"{address}\""))));
+        let admin = env.get("ADMIN_MAIL").map(|address| EmailAddress::read(address).ok_or_else(|| Wrong(format!("ADMIN_MAIL must be an e-mail address, got \"{address}\""))));
         Ok(Some(Self {
             relay: Relay::new(relay, net.clone()).map_err(unreadable)?,
             at: format!("{host}:{port} {word}"),

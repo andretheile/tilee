@@ -1,2 +1,3 @@
 entry/first.test.ts
+entry/forgotten-password.test.ts
 operator/monitoring.test.ts
