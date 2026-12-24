@@ -1,0 +1,217 @@
+use serde::Serialize;
+
+use super::colour::{Colour, Toward, WHITE};
+use super::looks::Setting;
+use super::{Background, Density, Font, FontSize, Mode, Scheme, Style, Theme, Variant};
+
+/// What a tile is given of its board's look, for light and for dark, so that its document is drawn right before anybody
+/// says which of the two it is.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Tokens {
+    mode: Mode,
+    light: Shown,
+    dark: Shown,
+}
+
+/// The look in one of the two. These fields and no others: every tile can read them, so nothing here says more of the
+/// person than what the board looks like.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Shown {
+    mode: Scheme,
+    style: Style,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    variant: Option<Variant>,
+    bg: Colour,
+    surface: Colour,
+    #[serde(flatten)]
+    text: Text,
+    border: Colour,
+    /// Pixels.
+    radius: f64,
+    /// As CSS writes a `font-family`.
+    font: &'static str,
+    /// Pixels between two tiles.
+    gap: u8,
+    density: Density,
+    font_size: FontSize,
+    zoom: f64,
+    shadow: &'static str,
+    glow: String,
+    /// Below 1 only over a background.
+    tile_opacity: f64,
+}
+
+/// The colours that are read.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Text {
+    fg: Colour,
+    muted: Colour,
+    accent: Colour,
+    /// What is written on the accent.
+    accent_fg: Colour,
+    danger: Colour,
+    warning: Colour,
+    success: Colour,
+}
+
+/// The contrast of text on what may be behind it, where a style asks for none of its own (WCAG AA).
+pub(super) const READABLE: f64 = 4.5;
+
+const INK: Colour = Colour(0x0b0b10);
+/// The ink on a light accent of `clean`.
+const CLEAN_INK: Colour = Colour(0x111113);
+
+impl Tokens {
+    pub(super) fn of(theme: &Theme) -> Self {
+        let mode = if theme.mode == Mode::Auto && theme.preset().glows { Mode::Dark } else { theme.mode };
+        let shown = |scheme| Shown::of(theme, scheme);
+        match mode {
+            Mode::Auto => Self { mode, light: shown(Scheme::Light), dark: shown(Scheme::Dark) },
+            Mode::Light => Self { mode, light: shown(Scheme::Light), dark: shown(Scheme::Light) },
+            Mode::Dark => Self { mode, light: shown(Scheme::Dark), dark: shown(Scheme::Dark) },
+        }
+    }
+
+    /// The CSS that the look has for its tiles; empty for one that has none.
+    pub fn tile_css(&self) -> String {
+        let look = self.light.style.look();
+        // A look that is printed says today in its red, or in the accent the person chose.
+        let second = look.prints && self.light.text.accent != self.light.text.fg;
+        format!("{}{}", look.tile, if second { "\n@layer board { :root { --t-second: var(--board-accent); } }" } else { "" })
+    }
+}
+
+#[cfg(test)]
+impl Tokens {
+    /// Panics when a text of either reads worse than `least` on something that may be behind it.
+    pub(super) fn check_contrast(&self, least: f64) {
+        for shown in [&self.light, &self.dark] {
+            let text = &shown.text;
+            let behind = shown.surface.over_grey(shown.tile_opacity, shown.mode.worst_behind_tile());
+            for colour in [text.fg, text.muted, text.accent, text.danger, text.warning, text.success] {
+                for ground in [shown.surface, shown.bg, behind] {
+                    assert!(colour.contrast(ground) >= least, "{colour} on {ground}: {shown:?}");
+                }
+            }
+            assert!(text.accent_fg.contrast(text.accent) >= least, "{shown:?}");
+        }
+    }
+}
+
+impl Shown {
+    fn of(theme: &Theme, scheme: Scheme) -> Self {
+        let (look, preset) = (theme.style.look(), theme.preset());
+        // What the look brings itself hides what the file holds of it.
+        let free = |setting: Setting| !look.brings.contains(&setting);
+        let plate = theme.palette.filter(|_| free(Setting::Palette));
+        let palette = plate.map_or(&preset.palette, |plate| plate.palette()).get(scheme);
+        let accent = theme.accent.filter(|_| free(Setting::Accent)).unwrap_or(*preset.accent.get(scheme));
+        let font = theme.font.filter(|_| free(Setting::Font));
+        let density = if free(Setting::Density) { theme.density } else { Density::Comfortable };
+        let tile_opacity = if theme.background != Background::None && free(Setting::Background) { theme.tile_opacity } else { 1.0 };
+
+        // What text stands on: the tiles and the page, and the worst that shows through a tile that is not solid.
+        let mut grounds = vec![palette.surface, palette.bg];
+        if tile_opacity < 1.0 {
+            grounds.push(palette.surface.over_grey(tile_opacity, scheme.worst_behind_tile()));
+        }
+        let toward = scheme.toward_ink();
+        let text = match preset.contrast {
+            None if plate.is_none() => {
+                let neutral = |colour: Colour| if tile_opacity < 1.0 { colour.readable_on(&grounds, READABLE, toward) } else { colour };
+                Text {
+                    fg: neutral(palette.fg),
+                    muted: neutral(palette.muted),
+                    accent,
+                    // White as long as it keeps 3:1, which is what people expect on a colour.
+                    accent_fg: if WHITE.contrast(accent) >= 3.0 { WHITE } else { CLEAN_INK },
+                    danger: palette.danger,
+                    warning: palette.warning,
+                    success: palette.success,
+                }
+            }
+            contrast => {
+                let contrast = contrast.unwrap_or(READABLE);
+                let read = |colour: Colour| colour.readable_on(&grounds, contrast, toward);
+                let accent = read(accent);
+                let (accent_fg, away) = if WHITE.contrast(accent) >= INK.contrast(accent) { (WHITE, Toward::Dark) } else { (INK, Toward::Light) };
+                Text {
+                    fg: read(palette.fg),
+                    muted: read(palette.muted),
+                    accent: accent.readable_on(&[accent_fg], contrast, away),
+                    accent_fg,
+                    danger: read(palette.danger),
+                    warning: read(palette.warning),
+                    success: read(palette.success),
+                }
+            }
+        };
+        let glow = |line: f64, far: &str, light: f64| format!("0 0 0 1px {}, {far} {}", text.accent.with_alpha(line), text.accent.with_alpha(light));
+        Self {
+            mode: scheme,
+            style: theme.style,
+            variant: theme.variant,
+            bg: palette.bg,
+            surface: palette.surface,
+            border: palette.border,
+            radius: theme.radius.filter(|_| free(Setting::Radius)).unwrap_or(preset.radius),
+            font: font.map(Font::stack).or(look.font).unwrap_or(preset.font.stack()),
+            gap: match density {
+                Density::Comfortable => 16,
+                Density::Compact => 10,
+            },
+            density,
+            font_size: theme.font_size,
+            zoom: match theme.font_size {
+                FontSize::Small => 0.9,
+                FontSize::Medium => 1.0,
+                FontSize::Large => 1.12,
+                FontSize::Xlarge => 1.25,
+            },
+            shadow: palette.shadow,
+            glow: match scheme {
+                _ if !preset.glows => "none".into(),
+                Scheme::Light => glow(0.22, "0 10px 26px -12px", 0.5),
+                Scheme::Dark => glow(0.32, "0 0 24px -6px", 0.55),
+            },
+            tile_opacity,
+            text,
+        }
+    }
+}
+
+impl Scheme {
+    /// Text moves away from the page: darker on a light one.
+    fn toward_ink(self) -> Toward {
+        match self {
+            Self::Light => Toward::Dark,
+            Self::Dark => Toward::Light,
+        }
+    }
+
+    /// The grey, from 0 to 1, that reads worst behind a tile which is not solid. The page squeezes whatever is there
+    /// into a band near its own lightness (`TILE_BACKDROP` in `hub/src/shared/theme.ts`): 0.406 to 0.994 in light, 0.174 to 0.426 in dark.
+    fn worst_behind_tile(self) -> f64 {
+        match self {
+            Self::Light => 0.406,
+            Self::Dark => 0.426,
+        }
+    }
+}
+
+impl Font {
+    /// Fonts that the person has: none is loaded from anywhere.
+    const fn stack(self) -> &'static str {
+        match self {
+            Self::Atelier => r#""Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif"#,
+            Self::System => r#"ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif"#,
+            Self::Serif => r#"ui-serif, "New York", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif"#,
+            Self::Mono => r#"ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace"#,
+            Self::Rounded => {
+                r#"ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", Quicksand, Comfortaa, Manjari, "Arial Rounded MT", "Arial Rounded MT Bold", Calibri, source-sans-pro, sans-serif"#
+            }
+        }
+    }
+}
