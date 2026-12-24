@@ -31,6 +31,7 @@ chat/chat-context.test.ts
 chat/chat-tiles.test.ts
 chat/chat.test.ts
 chat/checks.test.ts
+chat/conversations.test.ts
 chat/copilot.test.ts
 chat/internet.test.ts
 chat/models.test.ts

@@ -116,6 +116,8 @@ struct Asks {
     settled: OnceLock<Box<AsksSettled>>,
     ideas: OnceLock<Box<AsksIdeas>>,
     offered: OnceLock<Box<AsksOffered>>,
+    /// Where the tools for apps from outside are.
+    apps_tools: OnceLock<String>,
 }
 
 type AsksRoutines = dyn Fn(&Account<'_>, &str) -> Answer<Option<Standing>> + Send + Sync;
@@ -265,6 +267,13 @@ impl Chat {
     /// Says once how the chat learns what came of the questions that an account asked other people, the newest first.
     pub fn asks_settled(&self, how: impl Fn(&Everyone<'_>, &str, &SettledSince) -> Answer<Vec<Settled>> + Send + Sync + 'static) {
         _ = self.asks.settled.set(Box::new(how));
+    }
+
+    /// Says once where apps from outside find this server's tools. A person may have added those to the very account that an
+    /// agent is signed in with. It would use the board through them with the rights of an app instead of those of its run, so
+    /// each run says where they are and its agent is kept from them.
+    pub fn keeps_from(&self, apps_tools: String) {
+        _ = self.asks.apps_tools.set(apps_tools);
     }
 
     /// Says once whether a tile of an account is in the gallery, so that a person hears it when their builder changed it.

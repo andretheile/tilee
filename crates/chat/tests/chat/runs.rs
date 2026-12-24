@@ -136,6 +136,7 @@ async fn what_a_workspace_says_is_checked_and_is_of_its_own_runs() {
 #[tokio::test]
 async fn one_goes_after_the_other_and_the_builder_beside_the_assistant() {
     let hub = Hub::new().await;
+    hub.chat.keeps_from("https://tilee.example/api/mcp".into());
     let mut runner = hub.runner().await;
     let first = hub.run("assistant", "one").await;
     let builds = hub.run("builder", "a clock").await;
@@ -154,6 +155,7 @@ async fn one_goes_after_the_other_and_the_builder_beside_the_assistant() {
     let is = json!({
         "id": goes["id"], "runToken": goes["runToken"], "type": "agent-run", "run": does.id, "agent": "claude", "prompt": "Which plants need water?",
         "conversation": "routine:r1", "newConversation": true, "mode": "assistant", "origin": "routine", "model": "haiku", "effort": null, "internet": "off",
+        "ownMcp": "https://tilee.example/api/mcp",
         "notes": { "own": null, "read": "all", "make": [] }, "routine": { "id": "r1", "title": "Plants", "quiet": false }
     });
     assert_eq!(goes, is);

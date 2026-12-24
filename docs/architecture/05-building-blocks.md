@@ -237,6 +237,7 @@ What a run changed in tiles, and what it proposed for them, stands under its ans
 | `notice`, `notice_of`, `welcomes`: a line of the hub's own in a conversation | |
 | `offers`: ideas of the gallery under an answer of the builder | |
 | `signs_out`: has an account's workspace sign all agents out, if it is there | Which are signed in, and waiting until it did |
+| `keeps_from`: where apps from outside find the server's tools, which are not for the agents here | How an agent could come by them, and that every run says it to its workspace |
 | `lets_build`: lets a person's agent build for them, or no longer | In which accounts it does, and that what it still builds ends |
 | `playbook_came`, `playbook_of`, `asks_ideas`, `ideas_changed`: the playbooks that come with an idea of the gallery | What their person said to one, which are off, and that one goes off when its idea is gone or hidden |
 | `asks_offered`: where the gallery says whether a tile is in it | Which tiles the builder changed, and how many of them an answer names |
