@@ -2,11 +2,11 @@
 
 use rusqlite::{OptionalExtension, Row, ToSql, params};
 use serde::Serialize;
+use tilee_clock::Time;
 
 use crate::error::Result;
 use crate::json::Json;
 use crate::question::Account;
-use crate::time::Time;
 
 /// A message among those of every conversation, with its run when that is kept.
 #[derive(Debug, Serialize)]

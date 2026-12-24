@@ -11,6 +11,7 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 | `crates/events` | What happens on a server, as a monitoring program may read it: which events there are, what is in them, and the last week of them ([What happens on a server](events.md)) |
 | `crates/front` | The web front: the program that answers on the hub's two ports, sends the page's own files, compresses the tiles' documents, sends the files the hub hands out, passes requests on to the hub and holds the live connections |
 | `crates/link` | The link between the hub and the other machines that workspaces run on. A program, both ends of it in one image (`docker/link.Dockerfile`) |
+| `crates/clock` | A moment, as every program counts and writes it, and the clock that a test can set |
 | `crates/log` | The log of every Rust program: one line per event, in the form the provisioner and the runner write |
 | `crates/views` | The files of every board on the hub's disk: an account's two views, each replaced whole and read back checked, and one copy of what boards have in common |
 | `crates/sites` | The files of the sites that workspaces publish, each site replaced whole |
@@ -26,6 +27,7 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 | `crates/servers` | What this server is to other ones: its key, the servers it knows, signed messages and the tiles shared between them ([Between servers](between-servers.md)) |
 | `crates/sqlite` | Opening the one database file of a part (`crates/events`, `crates/servers`) and bringing it up to date |
 | `crates/storage` | What the hub keeps for each account in a file of its own: what the tiles hold (asked through `DataStore`, `hub/src/store.ts`), the chat (`ChatStore`, `hub/src/chat-store.ts`) and its small things, such as its routines (`AccountRecords`, `hub/src/account-records.ts`) |
+| `crates/workspace` | What a workspace's container is made of: one program, `tilee-workspace`, called by many names, each of which does one thing as one of the workspace's users. It takes the place of `runner/exec` once all of it is there |
 
 `rustup` installs the toolchain that `rust-toolchain.toml` names by itself, with the first `cargo` command in the repository. The hub needs it, because parts of it are written in Rust: `pnpm dev`, `pnpm build` and `pnpm test` build them first. Nobody needs Rust to work on the page, the runner or the provisioner.
 

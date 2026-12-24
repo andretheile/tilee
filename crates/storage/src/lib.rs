@@ -3,7 +3,6 @@
 //! is between them, such as who is signed in ([`Directory`]).
 
 mod chat;
-mod clock;
 mod directory;
 mod error;
 mod file;
@@ -17,7 +16,6 @@ mod tiles;
 mod time;
 mod worker;
 
-pub use clock::Clock;
 pub use directory::{
     Access, Acts, Admission, Count, Directory, Everyone, Kind, LOCAL, Profile, RetiredKey, SESSION, Settings, SignedIn, State, Tables, TokenOf, Visitor, Way, WorkspaceMode,
     open as open_directory,
@@ -28,4 +26,5 @@ pub use pending::Pending;
 pub use question::{Account, Answer, Own};
 pub use records::Record;
 pub use store::{AccountRuns, Asked, Budgets, DueRecord, Forgotten, LargeFile, Options, Person, Store, Swept};
-pub use time::{Text, Time};
+pub use tilee_clock::{Clock, Time};
+pub use time::Text;
