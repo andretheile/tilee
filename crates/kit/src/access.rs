@@ -253,7 +253,7 @@ impl Gate {
         }
         if who.has(Who::LIMITED) {
             let client = request.extensions.get().copied().unwrap_or(Client::Unknown);
-            kit.strangers.take(client, kit.clock.now()).map_err(|wait| Refusal::too_many(wait, "too many requests; try again in a minute"))?;
+            kit.count_stranger(client)?;
         }
         if who.has(Who::SERVICE) {
             return Ok(Admitted { by: None, cookie: None });

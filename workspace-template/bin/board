@@ -4034,7 +4034,7 @@ const LOCAL_SECRETS = 'This board is local: secrets and the runner that runs scr
 /**
  * Text from outside, such as what a script printed of a service's answer: one line, nothing in it
  * that is not shown, plain quotation marks, and quoted as JSON, so that nothing in it can end the
- * quotation or start a line of its own (hub/src/shared/types.ts, cleanEventNote, does the same).
+ * quotation or start a line of its own (shell/src/shared/types.ts, cleanEventNote, does the same).
  */
 function quoteOutside(text) {
   return JSON.stringify(String(text == null ? '' : text)

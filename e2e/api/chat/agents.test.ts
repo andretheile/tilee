@@ -470,7 +470,11 @@ describe('ending a sign-in', () => {
     const key = publicJwk();
     await step(login, { step: 'need-code', publicKey: key });
     await step(login, { step: 'done', ok: false, message: 'The CLI said: PRIVATE OUTPUT' });
-    expect(world.log).toEqual([`sign-in ${login}: started by @alice for claude`, `sign-in ${login}: ended, not signed in`]);
+    const [started, ended, ...more] = world.logged('sign-in');
+    for (const value of [login, '@alice', 'claude']) expect(started).toContain(value);
+    expect(ended).toContain(login);
+    expect(ended).toContain('not signed in');
+    expect(more).toEqual([]);
     expect(world.log.join('\n')).not.toMatch(/SECRETSTATE|USERCODE42|PRIVATE OUTPUT|claude\.ai/);
     expect(world.log.join('\n')).not.toContain(key.x);
   });

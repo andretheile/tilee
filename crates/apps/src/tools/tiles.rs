@@ -195,8 +195,7 @@ async fn list(call: Call) -> Done {
     let filled = call.apps.kit.look(call.account(), |own| Ok(own.tiles_with_data()?)).await?;
     // What the assistant knows is for the person alone, so an app does not learn that there is a tile for it.
     let mut own: Vec<_> = board.tiles.iter().filter(|(_, tile)| tile.manifest.kind.reach() != Reach::Owner).collect();
-    // The layout comes with the rest of the boards.
-    let place = |_: &TileName| None::<usize>;
+    let place = |name: &TileName| board.layout.tiles().position(|on_it| *on_it.name == **name);
     own.sort_by_key(|(name, _)| place(name).unwrap_or(usize::MAX));
     let own = own.into_iter().map(|(name, tile)| {
         let (title, description) = words(Some(&tile.manifest), language).unwrap_or_default();

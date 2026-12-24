@@ -1,4 +1,4 @@
-// `lines` inside the tiles: what the SDK's base (hub/src/sdk/widget-sdk.js) looks like in it. Two
+// `lines` inside the tiles: what the SDK's base (crates/document/src/sdk/widget-sdk.js) looks like in it. Two
 // colours and a large, open text, made to be read from a step away. No colour says a state, so what is
 // urgent is a bold word with a line under it.
 

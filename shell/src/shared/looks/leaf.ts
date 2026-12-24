@@ -1,4 +1,4 @@
-// `leaf` inside the tiles: what the SDK's base (hub/src/sdk/widget-sdk.js) looks like in it. Printed
+// `leaf` inside the tiles: what the SDK's base (crates/document/src/sdk/widget-sdk.js) looks like in it. Printed
 // matter: titles and figures in a slab serif, rules in place of boxes, one ink and one red. The red
 // says today or overdue and nothing else, so a warning is a bold word in the ink.
 

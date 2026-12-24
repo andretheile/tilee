@@ -1,4 +1,4 @@
-// `terminal` inside the tiles: what the SDK's base (hub/src/sdk/widget-sdk.js) looks like in it. Signs
+// `terminal` inside the tiles: what the SDK's base (crates/document/src/sdk/widget-sdk.js) looks like in it. Signs
 // stand for drawings, `[x]` for a tick and blocks for a bar; reverse video is what counts now; a colour
 // says only that something is overdue, a warning or done.
 //

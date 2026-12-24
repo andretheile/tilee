@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // The product's gallery of shared ideas, from the command line. A gallery's folder holds its ideas
 // in tiles/<name>/, the projects of packages they name in projects/<name>/ and, at its top, nothing
 // else but its own files (GALLERY_OWN). It judges ideas and projects with the hub's own code
@@ -6,26 +5,8 @@
 // hub lists and what a hub would leave out it fails. It only reads and parses their files: nothing
 // of them is ever run. It has no network code: every path is a folder here.
 //
-//   node gallery/shared.mjs check                       the copy in gallery/shared: every idea, its
-//                                                       index.json current, its source.json well formed;
-//                                                       and a note for each starter's cover that wants a look
-//   node gallery/shared.mjs check --dir <folder>        a checkout of the gallery's repository (or a
-//                                                       proposed change to it): every idea, nothing at
-//                                                       its top but the repository's own, and no
-//                                                       index.json, which is made when it is published
-//   node gallery/shared.mjs check --dir <folder> --published
-//                                                       a published gallery: its index.json current
-//   node gallery/shared.mjs index <folder> [--out <folder>]
-//                                                       checks the ideas and projects and writes
-//                                                       index.json; with --out, they and index.json go there
-//   node gallery/shared.mjs pull <checkout> [--into <folder>] [--repository <address>]
-//                                                       renews the copy (gallery/shared) from a clean
-//                                                       checkout of the gallery's repository at its
-//                                                       commit: checks it, replaces the ideas and
-//                                                       projects, writes index.json and source.json
-//
-// `pnpm gallery:check`, `pnpm gallery:index` and `pnpm gallery:pull` run these. Exit 0 when all is
-// well, 1 on a fault (each on a line of its own), 2 on a wrong call.
+// What runs it from the command line is crates/gallery now (pnpm gallery:check, gallery:index and gallery:pull). This
+// module stays for the tests of the hub in TypeScript, and goes with them.
 //
 // An idea may bring instructions for the assistant, tiles/<name>/playbook.md (judged by the form of a
 // playbook, rules/playbook.ts; anywhere else it is a fault like any unknown file). check prints a
@@ -40,8 +21,6 @@ import { fileURLToPath } from 'node:url';
 import { checkGalleryFolder, INDEX_JSON, SOURCE_JSON, TILES_DIR } from '../hub/src/gallery-idea.ts';
 import { PLAYBOOK_FILE } from '../shell/src/shared/types.ts';
 import { PROJECTS_DIR } from '../hub/src/gallery-project.ts';
-import { coverWarnings } from '../hub/src/cover-check.ts';
-import { listStarters, loadStarter, renderStarter } from './render.mjs';
 
 export const GALLERY_DIR = path.dirname(fileURLToPath(import.meta.url));
 /** The copy of the product's gallery that every build carries. */
@@ -72,21 +51,6 @@ export function topFaults(dir, mode) {
   return faults;
 }
 class UsageError extends Error {}
-
-/**
- * What the starters are told about their covers, as an idea is (a field outside t-detail, a large
- * default size): notes, which stop nothing. Their pages are read as rendered in English.
- */
-export function starterNotes() {
-  const notes = [];
-  for (const name of listStarters()) {
-    const starter = loadStarter(name);
-    for (const w of coverWarnings(renderStarter(name, 'en', { starter }), starter.manifest.size, 'index.html', 'starter.json')) {
-      notes.push(`starters/${name}/${w.file}${w.line === null ? '' : `:${w.line}`}: ${w.message}`);
-    }
-  }
-  return notes;
-}
 
 /** At most this many names that look like commands are listed in one idea's notice. */
 const COMMANDS_LISTED = 20;
@@ -251,58 +215,4 @@ export function pull(checkout, { into = SHARED_DIR, repository } = {}) {
   fs.writeFileSync(path.join(into, INDEX_JSON), checked.index);
   fs.writeFileSync(path.join(into, SOURCE_JSON), sourceText(source));
   return { ...checked, commit, faults: [] };
-}
-
-function main(argv) {
-  const [command, ...rest] = argv;
-  const flags = new Map();
-  const positional = [];
-  for (let i = 0; i < rest.length; i++) {
-    const arg = rest[i];
-    if (arg === '--published') flags.set(arg, true);
-    else if (arg === '--dir' || arg === '--out' || arg === '--into' || arg === '--repository') {
-      if (rest[i + 1] === undefined) throw new UsageError(`${arg} needs a value`);
-      flags.set(arg, rest[++i]);
-    } else if (arg.startsWith('--')) throw new UsageError(`unknown option ${arg}`);
-    else positional.push(arg);
-  }
-  const report = (result, done) => {
-    for (const note of result.notes ?? []) process.stderr.write(`note: ${note}\n`);
-    if (result.faults.length > 0) {
-      process.stderr.write(`${result.faults.join('\n')}\n`);
-      return 1;
-    }
-    process.stdout.write(`${done}\n`);
-    return 0;
-  };
-  if (command === 'check') {
-    if (positional.length > 0) throw new UsageError('check takes no folder of its own: give it with --dir');
-    const dir = flags.get('--dir');
-    const mode = dir === undefined ? 'copy' : flags.get('--published') ? 'published' : 'checkout';
-    const result = checkFolder(dir ?? SHARED_DIR, mode);
-    if (dir === undefined) result.notes = [...(result.notes ?? []), ...starterNotes()];
-    for (const notice of playbookNotices(result)) process.stdout.write(`${notice}\n`);
-    return report(result, `${result.ideas.length} shared ${result.ideas.length === 1 ? 'idea' : 'ideas'} and ${result.projects.length} ${result.projects.length === 1 ? 'project' : 'projects'} in ${path.relative(process.cwd(), dir ?? SHARED_DIR) || '.'}: no faults`);
-  }
-  if (command === 'index') {
-    if (positional.length !== 1) throw new UsageError('index needs the folder of the ideas');
-    const result = writeIndex(positional[0], flags.get('--out') ?? positional[0]);
-    return report(result, `wrote ${path.join(flags.get('--out') ?? positional[0], INDEX_JSON)} with ${result.ideas.length} ${result.ideas.length === 1 ? 'idea' : 'ideas'} and ${result.projects.length} ${result.projects.length === 1 ? 'project' : 'projects'}`);
-  }
-  if (command === 'pull') {
-    if (positional.length !== 1) throw new UsageError('pull needs the path of a checkout of the gallery\'s repository');
-    const result = pull(positional[0], { into: flags.get('--into') ?? SHARED_DIR, repository: flags.get('--repository') });
-    return report(result, `the copy in ${flags.get('--into') ?? 'gallery/shared'} is now the gallery at ${result.commit}, ${result.ideas?.length ?? 0} ideas, ${result.projects?.length ?? 0} projects`);
-  }
-  throw new UsageError('usage: node gallery/shared.mjs check [--dir <folder> [--published]] | index <folder> [--out <folder>] | pull <checkout> [--into <folder>] [--repository <address>]');
-}
-
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    process.exitCode = main(process.argv.slice(2));
-  } catch (error) {
-    if (!(error instanceof UsageError)) throw error;
-    process.stderr.write(`${error.message}\n`);
-    process.exitCode = 2;
-  }
 }

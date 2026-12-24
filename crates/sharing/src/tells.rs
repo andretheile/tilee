@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use tilee_kit::Everyone;
-use tilee_kit::live::{Event, Topic};
+use tilee_kit::live::{Event, Line, Topic};
 
 use crate::Sharing;
 
@@ -13,7 +13,9 @@ use crate::Sharing;
 pub(crate) struct Tells {
     /// Whose pages ask for something again, and for what.
     again: BTreeSet<(&'static str, String)>,
-    events: Vec<(String, Event)>,
+    events: Vec<(Topic, Event)>,
+    /// What one of those hears who have a page open.
+    lines: Vec<(Line, Event)>,
     /// Public links that ended, by their hash.
     links: Vec<String>,
     /// People who are no longer to be found as the writers of a tile, each with the tile.
@@ -22,7 +24,13 @@ pub(crate) struct Tells {
     phones: Vec<(String, String)>,
     /// Questions that ended by themselves.
     over: Vec<String>,
-    page: bool,
+    page: Option<Page>,
+}
+
+/// What became of the owner's page.
+enum Page {
+    Changed,
+    Ended,
 }
 
 impl Tells {
@@ -41,12 +49,27 @@ impl Tells {
     }
 
     pub fn event(&mut self, account: &str, event: Event) {
-        self.events.push((account.to_owned(), event));
+        self.events.push((Topic::Account(account.into()), event));
+    }
+
+    /// Whoever has the public link with this hash open hears it.
+    pub fn link(&mut self, hash: String, event: Event) {
+        self.events.push((Topic::Link(hash.into()), event));
+    }
+
+    /// This one connection hears it.
+    pub fn line(&mut self, line: Line, event: Event) {
+        self.lines.push((line, event));
     }
 
     /// Whoever looks at the owner's page may see something else there.
     pub fn page(&mut self) {
-        self.page = true;
+        self.page.get_or_insert(Page::Changed);
+    }
+
+    /// The owner has no page any more, also where it is open.
+    pub fn page_ended(&mut self) {
+        self.page = Some(Page::Ended);
     }
 
     /// A public link shows nothing any more, also where it is open.
@@ -81,14 +104,21 @@ impl Tells {
                 // It is done before anything that is asked of the account from now on.
                 drop(kit.change(&owner, move |own| Ok(own.forget_writers(&tile, &persons)?)));
             }
-            for (what, account) in self.again {
+            // So the lists of what is shared (`shares`, `shared`) come before what follows from them (`notices`, `asks`).
+            for (what, account) in self.again.into_iter().rev() {
                 kit.live.tell(&Topic::Account(account.into()), &Event::changed(what));
             }
-            for (account, event) in self.events {
-                kit.live.tell(&Topic::Account(account.into()), &event);
+            for (topic, event) in self.events {
+                kit.live.tell(&topic, &event);
             }
-            if self.page {
-                kit.live.tell(&Topic::Page(owner.as_str().into()), &Event::changed("page"));
+            for (line, event) in self.lines {
+                line.tell(&event);
+            }
+            let page = Topic::Page(owner.as_str().into());
+            match self.page {
+                Some(Page::Changed) => kit.live.tell(&page, &Event::changed("page")),
+                Some(Page::Ended) => kit.live.end(&page),
+                None => (),
             }
             for link in self.links {
                 kit.live.end(&Topic::Link(link.into()));

@@ -36,6 +36,7 @@ pub(crate) struct Areas {
     pub tiles: Router,
     /// What the page's document needs to know of whoever opens it.
     pub boards: Boards,
+    pub sharing: Arc<Sharing>,
     pub workspaces: Workspaces,
 }
 
@@ -57,7 +58,7 @@ impl Areas {
         let tiles = Tiles::new(kit, &boards, &scripts);
         // Before the sharing, which looks up on a board what an entry of Today names of others.
         let day = Day::new(kit, &channels, &boards, &chat);
-        let sharing = Sharing::new(kit, &boards, Arc::new(ForSharing));
+        let sharing = Sharing::new(kit, env, &boards, Arc::new(ForSharing(SaysBuild::new(page, kit))))?;
         let areas = [
             channels.routes(),
             workspaces.routes(),
@@ -73,7 +74,7 @@ impl Areas {
         // The names of sites come with the next part of the tiles.
         let on = tilee_apps::On { kit, net, boards: &boards, assistant: Arc::new(ForApps::new(kit, chat)), is_site: Box::new(|_| false), board: &board };
         let apps = tilee_apps::routes(env, on)?;
-        Ok(Self { routes: board.and(apps), tiles: tiles.serve(Routes::new()), boards, workspaces })
+        Ok(Self { routes: board.and(apps), tiles: tiles.serve(Routes::new()), boards, sharing, workspaces })
     }
 }
 

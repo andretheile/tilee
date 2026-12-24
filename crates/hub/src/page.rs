@@ -4,20 +4,23 @@
 //! exactly the hosts that the tiles on it embed. The page finds them in the document too (`board-frame-hosts`), so it knows
 //! when it needs another one, and loads itself again.
 
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::{Request, State};
+use axum::extract::{Query, Request, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, Uri, header};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use serde_json::json;
 use tilee_boards::{Boards, Part};
+use tilee_kit::clients::Client;
 use tilee_kit::live::{Event, Stream};
 use tilee_kit::settings::{Env, Settings, Wrong};
 use tilee_kit::{Answer, Caller, Kit, Routes, Who};
 use tilee_rules::addresses::Handle;
+use tilee_sharing::{Document as Shown, Sharing};
 use tilee_web::{Build, Document};
 
 const ROBOTS: HeaderName = HeaderName::from_static("x-robots-tag");
@@ -29,23 +32,30 @@ pub(crate) struct Page {
 
 /// What a document shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Shows {
-    /// Something of one person's to anyone: their page, or what a link of theirs leads to. On a phone's home screen it
-    /// opens that again, under its own name.
-    OneOf,
+enum Shows<'a> {
+    /// An account's page, by its handle.
+    Page(&'a str),
+    /// What a public link leads to, by its secret.
+    Link(&'a str),
     /// The board, and all else that is for who is signed in.
     App,
 }
 
-impl Shows {
-    fn at(path: &str) -> Self {
+impl<'a> Shows<'a> {
+    fn at(path: &'a str) -> Self {
         let place = path.strip_prefix('/').unwrap_or_default();
         let place = place.strip_suffix('/').unwrap_or(place);
-        let is_link = place
-            .strip_prefix("p/")
-            .is_some_and(|secret| (1..=100).contains(&secret.len()) && secret.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')));
-        let is_page = Handle::try_from(place).is_ok_and(|handle| !handle.is_reserved());
-        if is_link || is_page { Self::OneOf } else { Self::App }
+        let is_secret = |text: &&str| (1..=100).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'));
+        match place.strip_prefix("p/").filter(is_secret) {
+            Some(secret) => Self::Link(secret),
+            None if Handle::try_from(place).is_ok_and(|handle| !handle.is_reserved()) => Self::Page(place),
+            None => Self::App,
+        }
+    }
+
+    /// It is something of one person's to anyone. On a phone's home screen it opens that again, under its own name.
+    fn is_for_anyone(self) -> bool {
+        self != Self::App
     }
 }
 
@@ -57,30 +67,29 @@ impl Page {
 
     /// The hub's own routes with the page around them. A file of the build is answered before anything asks who somebody
     /// is: it is the same for everybody.
-    pub fn around(self: &Arc<Self>, routes: Routes, boards: &Boards, kit: &Arc<Kit>) -> Router {
-        let filled = State((Arc::clone(self), boards.clone()));
+    pub fn around(self: &Arc<Self>, routes: Routes, boards: &Boards, sharing: &Arc<Sharing>, kit: &Arc<Kit>) -> Router {
+        let filled = State(Filled { page: Arc::clone(self), boards: boards.clone(), sharing: Arc::clone(sharing), kit: Arc::clone(kit) });
         // What a link leads to is found by trying secrets, so strangers ask for it only so often.
         let page = Routes::new()
             .at("/p/{*rest}", Who::STRANGERS, get(document).with_state(filled.0.clone()))
-            .otherwise(Who::ANYBODY, move |caller: Option<Caller>, uri: Uri| document(filled, caller, uri));
+            .otherwise(Who::ANYBODY, move |caller: Option<Caller>, client: Client, asked: Asked, uri: Uri| document(filled, caller, client, asked, uri));
         routes.and(page).serve(kit).layer(from_fn_with_state(Arc::clone(self), file))
     }
 
-    /// The headers of all that is the page's.
-    fn headers(&self, frames: &[String]) -> HeaderMap {
+    /// The headers of all that is the page's. No page of a board is for search engines.
+    fn headers(&self, frames: &BTreeSet<String>) -> HeaderMap {
         let mut headers = HeaderMap::new();
         if let Ok(policy) = HeaderValue::try_from(self.policy(frames)) {
             headers.insert(header::CONTENT_SECURITY_POLICY, policy);
         }
         headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
         headers.insert(header::REFERRER_POLICY, HeaderValue::from_static("same-origin"));
-        // No page of a board is for search engines, unless its owner says so.
         headers.insert(ROBOTS, HeaderValue::from_static("noindex, nofollow"));
         headers
     }
 
     /// The page loads nothing from anybody else, and the browser sees to that.
-    fn policy(&self, frames: &[String]) -> String {
+    fn policy(&self, frames: &BTreeSet<String>) -> String {
         let tiles = &self.settings.tiles;
         let frames: String = frames.iter().map(|host| format!(" https://{host}")).collect();
         [
@@ -103,7 +112,7 @@ impl Page {
 
 async fn file(State(page): State<Arc<Page>>, request: Request, next: Next) -> Response {
     let (head, body) = request.into_parts();
-    match page.build.file(&head, &page.headers(&[])).await {
+    match page.build.file(&head, &page.headers(&BTreeSet::new())).await {
         Some(file) => file,
         None => next.run(Request::from_parts(head, body)).await,
     }
@@ -120,10 +129,8 @@ impl SaysBuild {
     pub fn new(page: &Arc<Page>, kit: &Arc<Kit>) -> Self {
         Self { page: Arc::clone(page), kit: Arc::clone(kit) }
     }
-}
 
-impl Part for SaysBuild {
-    fn opens(&self, _: &Caller, stream: Stream) -> Stream {
+    pub fn greets(&self, stream: Stream) -> Stream {
         let (page, line) = (Arc::clone(&self.page), stream.line());
         self.kit.work.begin(async move {
             // While there is no page there is nothing to say.
@@ -135,34 +142,63 @@ impl Part for SaysBuild {
     }
 }
 
-async fn document(State((page, boards)): State<(Arc<Page>, Boards)>, caller: Option<Caller>, uri: Uri) -> Answer<Response> {
+impl Part for SaysBuild {
+    fn opens(&self, _: &Caller, stream: Stream) -> Stream {
+        self.greets(stream)
+    }
+}
+
+/// What a document is filled with.
+#[derive(Clone)]
+struct Filled {
+    page: Arc<Page>,
+    boards: Boards,
+    sharing: Arc<Sharing>,
+    kit: Arc<Kit>,
+}
+
+type Asked = Query<HashMap<String, String>>;
+
+async fn document(State(Filled { page, boards, sharing, kit }): State<Filled>, caller: Option<Caller>, client: Client, Query(asked): Asked, uri: Uri) -> Answer<Response> {
     let kept_by_nobody = [(header::CACHE_CONTROL, "no-store")];
     let name = uri.path().trim_end_matches('/').rsplit('/').next().unwrap_or_default();
     // What has a file's name and is none is not found: a page that was built anew has other files.
     if name.rfind('.').is_some_and(|at| at > 0) {
-        return Ok((StatusCode::NOT_FOUND, page.headers(&[]), kept_by_nobody, "Not found").into_response());
+        return Ok((StatusCode::NOT_FOUND, page.headers(&BTreeSet::new()), kept_by_nobody, "Not found").into_response());
     }
     let Some(document) = page.build.document().await? else {
         let missing = format!("The page is not built yet ({}). Run \"pnpm build\".", page.build.folder().display());
-        return Ok((StatusCode::SERVICE_UNAVAILABLE, page.headers(&[]), kept_by_nobody, missing).into_response());
+        return Ok((StatusCode::SERVICE_UNAVAILABLE, page.headers(&BTreeSet::new()), kept_by_nobody, missing).into_response());
     };
     let shows = Shows::at(uri.path());
-    let frames = match caller.filter(|caller| shows == Shows::App && caller.person().is_some()) {
-        Some(caller) => boards.frames(caller).await?.into_iter().collect(),
-        None => Vec::new(),
+    let Shown { frames, is_findable } = match (shows, caller) {
+        (Shows::Page(handle), caller) => {
+            kit.count_stranger(client)?;
+            sharing.page_document(handle, caller.as_ref(), asked.get("as").map(String::as_str)).await?
+        }
+        (Shows::Link(secret), _) => sharing.link_document(secret).await?,
+        (Shows::App, Some(caller)) if caller.person().is_some() => Shown { frames: boards.frames(caller).await?, is_findable: false },
+        (Shows::App, _) => Shown::default(),
     };
-    let html = fill(&document, &page.settings.name, shows, &frames);
-    Ok((page.headers(&frames), kept_by_nobody, axum::response::Html(html)).into_response())
+    let mut headers = page.headers(&frames);
+    if is_findable {
+        headers.remove(ROBOTS);
+    }
+    let html = fill(&document, &page.settings.name, shows, &frames, is_findable);
+    Ok((headers, kept_by_nobody, axum::response::Html(html)).into_response())
 }
 
 /// The document as `shell/index.html` has it, with what only the hub knows.
-fn fill(Document { html, build }: &Document, name: &str, shows: Shows, frames: &[String]) -> String {
+fn fill(Document { html, build }: &Document, name: &str, shows: Shows<'_>, frames: &BTreeSet<String>, is_findable: bool) -> String {
+    let frames: Vec<&str> = frames.iter().map(String::as_str).collect();
     let metas = format!("<head>\n    <meta name=\"board-frame-hosts\" content=\"{}\" />\n    <meta name=\"page-build\" content=\"{build}\" />", frames.join(" "));
     let html = html.replacen("<head>", &metas, 1);
+    let html = if is_findable { change_tag(&html, r#"<meta name="robots" "#, r#"<meta name="robots" content="all" />"#) } else { html };
     let title = r#"<meta name="apple-mobile-web-app-title" "#;
-    match shows {
-        Shows::App => change_tag(&html, title, &format!("{title}content=\"{}\" />", escaped(name))),
-        Shows::OneOf => change_tag(&change_tag(&html, title, ""), r#"<link rel="manifest" "#, ""),
+    if shows.is_for_anyone() {
+        change_tag(&change_tag(&html, title, ""), r#"<link rel="manifest" "#, "")
+    } else {
+        change_tag(&html, title, &format!("{title}content=\"{}\" />", escaped(name)))
     }
 }
 
@@ -207,8 +243,8 @@ mod tests {
 
     #[test]
     fn a_page_and_a_link_are_somebodys_and_the_rest_is_the_app() {
-        for path in ["/ann", "/ann/", "/p/aB_-1", "/p/a/"] {
-            assert_eq!(Shows::at(path), Shows::OneOf, "{path}");
+        for (path, shows) in [("/ann", Shows::Page("ann")), ("/ann/", Shows::Page("ann")), ("/p/aB_-1", Shows::Link("aB_-1")), ("/p/a/", Shows::Link("a"))] {
+            assert_eq!(Shows::at(path), shows);
         }
         for path in ["/", "/settings", "/ab", "/Ann", "/ann/x", "/p/", "/p/a/b", "/p/a%20b", "/invite/aB1"] {
             assert_eq!(Shows::at(path), Shows::App, "{path}");
@@ -218,24 +254,24 @@ mod tests {
     #[test]
     fn a_document_says_what_only_the_hub_knows() {
         let html = concat!(
-            "<html>\n  <head>\n    <meta charset=\"utf-8\" />\n    <link rel=\"manifest\" href=\"/manifest.webmanifest\" />\n",
+            "<html>\n  <head>\n    <meta charset=\"utf-8\" />\n    <meta name=\"robots\" content=\"noindex, nofollow\" />\n    <link rel=\"manifest\" href=\"/manifest.webmanifest\" />\n",
             "    <meta name=\"apple-mobile-web-app-title\" content=\"Tilee\" />\n    <title>Tilee</title>\n  </head>\n"
         );
         let document = Document { html: html.into(), build: "aB1".into() };
-        let frames = ["a.example".to_owned(), "b.example:8443".to_owned()];
+        let frames = ["a.example", "b.example:8443"].map(str::to_owned).into();
         assert_eq!(
-            fill(&document, "Ann's \"<board>\"", Shows::App, &frames),
+            fill(&document, "Ann's \"<board>\"", Shows::App, &frames, false),
             concat!(
                 "<html>\n  <head>\n    <meta name=\"board-frame-hosts\" content=\"a.example b.example:8443\" />\n    <meta name=\"page-build\" content=\"aB1\" />\n",
-                "    <meta charset=\"utf-8\" />\n    <link rel=\"manifest\" href=\"/manifest.webmanifest\" />\n",
+                "    <meta charset=\"utf-8\" />\n    <meta name=\"robots\" content=\"noindex, nofollow\" />\n    <link rel=\"manifest\" href=\"/manifest.webmanifest\" />\n",
                 "    <meta name=\"apple-mobile-web-app-title\" content=\"Ann's &quot;&lt;board&gt;&quot;\" />\n    <title>Tilee</title>\n  </head>\n"
             )
         );
         assert_eq!(
-            fill(&document, "Tilee", Shows::OneOf, &[]),
+            fill(&document, "Tilee", Shows::Page("ann"), &BTreeSet::new(), true),
             concat!(
                 "<html>\n  <head>\n    <meta name=\"board-frame-hosts\" content=\"\" />\n    <meta name=\"page-build\" content=\"aB1\" />\n",
-                "    <meta charset=\"utf-8\" />\n    <title>Tilee</title>\n  </head>\n"
+                "    <meta charset=\"utf-8\" />\n    <meta name=\"robots\" content=\"all\" />\n    <title>Tilee</title>\n  </head>\n"
             )
         );
     }
@@ -244,9 +280,10 @@ mod tests {
     fn the_page_itself_has_what_is_filled() {
         let html = include_str!("../../../shell/index.html");
         let document = Document { html: html.into(), build: "aB1".into() };
-        let (app, one) = (fill(&document, "Boards", Shows::App, &[]), fill(&document, "Boards", Shows::OneOf, &[]));
+        let (app, one) = (fill(&document, "Boards", Shows::App, &BTreeSet::new(), false), fill(&document, "Boards", Shows::Link("a"), &BTreeSet::new(), true));
         assert!(app.contains(r#"<meta name="apple-mobile-web-app-title" content="Boards" />"#) && app.contains(r#"rel="manifest""#));
         assert!(!one.contains("apple-mobile-web-app-title\" content") && !one.contains(r#"rel="manifest""#));
+        assert!(app.contains(r#"<meta name="robots" content="noindex, nofollow" />"#) && one.contains(r#"<meta name="robots" content="all" />"#));
         assert!(app.contains(r#"name="page-build" content="aB1""#));
     }
 }

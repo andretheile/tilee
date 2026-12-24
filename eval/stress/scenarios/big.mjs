@@ -9,27 +9,25 @@ import { Recorder } from '../../load/stats.mjs';
 import { addressOf } from '../../load/seed.mjs';
 import { HubError } from '../../lib/hub.mjs';
 import { againstBaseline, verdict } from '../verdicts.mjs';
-import { BASELINE_FACTOR, BASELINE_FLOOR_MS } from './bounds.mjs';
+import { BASELINE_FACTOR, BASELINE_FLOOR_MS, WAIT_LONGEST_MS } from './bounds.mjs';
 import { sleep } from '../world.mjs';
 
-/** The tiles a board may have (BOARD_MAX_WIDGETS in rules/board-rules.ts). */
+/** The tiles a board may have (TILES_MAX in crates/rules/src/board/mod.rs). */
 const BOARD_MAX_WIDGETS = 200;
-/** A board's files together, and one file (SNAPSHOT_MAX_BYTES, SNAPSHOT_MAX_FILE_BYTES in rules/snapshot.ts). */
+/** A board's files together, and one file (MAX_BYTES, FILE_MAX_BYTES in crates/rules/src/snapshot.rs). */
 const SNAPSHOT_MAX_BYTES = 8 * 1024 * 1024;
-/** One tile's data (MAX_DATA_BYTES in hub/src/http.ts). */
+/** One tile's data (Contents::MOST in crates/boards/src/contents.rs). */
 const MAX_DATA_BYTES = 1024 * 1024;
-/** An account's data together (DATA_LIMIT_MB, 200 by default, hub/src/config.ts), of which this fills three quarters. */
+/** An account's data together (DATA_LIMIT_MB, 200 by default), of which this fills three quarters. */
 const DATA_LIMIT_BYTES = 200 * 1024 * 1024;
 const DATA_SHARE = 0.75;
-/** The history the hub keeps (MAX_HISTORY_COMMITS, MAX_WIDGET_COMMITS in hub/src/history.ts). */
+/** The history the hub keeps, of a board and of a tile (crates/boards/src/commits.rs). */
 const MAX_HISTORY_COMMITS = 200;
 const MAX_WIDGET_COMMITS = 50;
-/** The messages the hub keeps of a conversation (MESSAGES_KEPT in hub/src/chat.ts): half the person's, half the answers. */
+/** The messages the hub keeps of a conversation (messages_per_conversation in crates/storage/src/store.rs): half the person's, half the answers. */
 const MESSAGES_KEPT = 500;
 /** The big account's runs are short: the chat is filled, not measured. */
 const FILL_RUN_MS = 200;
-/** No single action may hold the main loop longer than the pause the hub itself calls slow (SLOW_PAUSE_MS in hub/src/load.ts). */
-const SLOW_PAUSE_MS = 200;
 
 const sha = (n) => n.toString(16).padStart(40, '0');
 
@@ -95,7 +93,7 @@ export default {
   minutes: (o) => (2 * o.seconds + 240) / 60,
   key: (entry) => {
     const n = entry.numbers;
-    return `longest pause ${n.longestPauseMs} ms; ${Object.entries(n.big).map(([k, v]) => `${k} ${v.median} ms`).join(', ')}`;
+    return `longest wait ${n.longestWaitMs} ms; ${Object.entries(n.big).map(([k, v]) => `${k} ${v.median} ms`).join(', ')}`;
   },
   async run(world, o) {
     await world.start();
@@ -176,13 +174,13 @@ export default {
     }
     await world.stopActivity(activity);
     const stage = meter.finish({ big: big.summary() });
-    const longest = stage.loop?.max ?? null;
+    const longest = stage.wait?.max ?? null;
     const compared = againstBaseline(baseline.requests, stage.requests, { factor: BASELINE_FACTOR, floorMs: BASELINE_FLOOR_MS, minCount: 10, kinds: /^(page|runner)\./ });
     const worse = compared.filter((c) => !c.ok);
     if (compared.length === 0) notes.push('too few requests per kind of the others to compare with the baseline');
     const bigKinds = Object.fromEntries(Object.entries(stage.big).filter(([k]) => k.startsWith('big.')).map(([k, v]) => [k, { count: v.count, failed: v.failed, median: v.median, max: v.max, failures: v.failures }]));
     const verdicts = [
-      verdict(`no single action holds the main loop longer than ${SLOW_PAUSE_MS} ms, the pause the hub calls slow`, longest !== null && longest <= SLOW_PAUSE_MS, { longestMs: longest, p99: stage.loop?.p99 ?? null }, { ms: SLOW_PAUSE_MS }),
+      verdict(`no single action has others wait longer than ${WAIT_LONGEST_MS} ms, which the hub calls slow`, longest !== null && longest <= WAIT_LONGEST_MS, { longestMs: longest, p99: stage.wait?.p99 ?? null }, { ms: WAIT_LONGEST_MS }),
       verdict(
         `the others' 99th of 100 per kind of request stays within ${BASELINE_FACTOR} times the baseline's or ${BASELINE_FLOOR_MS} ms above it`,
         compared.length > 0 && worse.length === 0,
@@ -190,6 +188,6 @@ export default {
         { factor: BASELINE_FACTOR, floorMs: BASELINE_FLOOR_MS },
       ),
     ];
-    return { verdicts, notes, stages: [baseline, stage], numbers: { tiles: board.names.length, snapshotBytes, dataEntries: written, runs, longestPauseMs: longest, baselineLongestMs: baseline.loop?.max ?? null, big: bigKinds } };
+    return { verdicts, notes, stages: [baseline, stage], numbers: { tiles: board.names.length, snapshotBytes, dataEntries: written, runs, longestWaitMs: longest, baselineLongestMs: baseline.wait?.max ?? null, big: bigKinds } };
   },
 };

@@ -1,4 +1,4 @@
-The WOFF2 files in this directory come with the looks that name them (hub/src/shared/looks.ts). The
+The WOFF2 files in this directory come with the looks that name them (shell/src/shared/looks.ts). The
 page loads them from here and from no other site.
 
 - iosevka-tilee-400.woff2 and iosevka-tilee-700.woff2: Iosevka Tilee, a changed copy of Iosevka from

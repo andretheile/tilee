@@ -1,4 +1,4 @@
-// `glaze` inside the tiles: what the SDK's base (hub/src/sdk/widget-sdk.js) looks like in it. Large
+// `glaze` inside the tiles: what the SDK's base (crates/document/src/sdk/widget-sdk.js) looks like in it. Large
 // figures, full bars, square corners, and yellow only for what is today or needs a look. A tile the
 // page colours whole (tones.ts, glowTokens) has the yellow as its surface, and a card for today in it
 // has no edge of its own.

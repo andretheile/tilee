@@ -1,4 +1,4 @@
-// `day` inside the tiles: what the SDK's base (hub/src/sdk/widget-sdk.js) looks like in it. One size for
+// `day` inside the tiles: what the SDK's base (crates/document/src/sdk/widget-sdk.js) looks like in it. One size for
 // every lead figure and one for every lead line, quiet lines, content right under the title, and a
 // warning in amber instead of a tint of its dark brown text.
 

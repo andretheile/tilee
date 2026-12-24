@@ -277,6 +277,12 @@ impl Kit {
         self.events.as_ref()
     }
 
+    /// Counts a request of somebody who may be a stranger, and refuses it after too many of the last minute. It is for what
+    /// is found at a route where that depends on more than the route, which else says [`Who::STRANGERS`].
+    pub fn count_stranger(&self, client: clients::Client) -> Answer<()> {
+        self.strangers.take(client, self.clock.now()).map_err(|wait| Refusal::too_many(wait, "too many requests; try again in a minute"))
+    }
+
     /// Ends all work and closes what is stored, after what was asked before.
     pub async fn close(&self) {
         self.work.end().await;
