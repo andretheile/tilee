@@ -7,11 +7,11 @@ What the page's gallery (`/gallery`) shows that the product brings itself. The p
 | `starters/<name>/` | The starters: tiles in both languages that come with the product (below), read by `render.mjs`. Edited here. |
 | `ideas.json` | Ideas in words, without code: a request to ask the builder for. Edited here. |
 | `shared/` | A copy of the product's gallery of shared tile ideas (`shared/tiles/<name>/`, the projects of packages they name in `shared/projects/<name>/`, with `index.json` beside), as it stood at the commit `shared/source.json` names. Every build carries it. **Not edited here**: ideas are proposed to the gallery's own repository, and the copy is renewed from it in one step (below). |
-| `render.mjs` | Makes what a take of a starter writes, and its page as it is served in a language; `--check` checks the starters and `ideas.json`. |
-| `shared.mjs` | Checks a gallery's folder with the hub's own judgment (`hub/src/gallery-idea.ts`), writes `index.json`, and renews the copy. It reads and parses ideas, never runs them, and has no network code. |
+| `render.mjs` | Makes what a take of a starter writes, and its page as it is served in a language, for the tests and the hub in TypeScript. |
+| `shared.mjs` | The check of a gallery's folder for the tests of the hub in TypeScript. |
 | `test/` | The starters in a browser, as the board shows them (needs Playwright's Chromium; skipped without it). |
 
-Commands, from the repository's root:
+Commands, from the repository's root. The program is `tilee-gallery` ([`crates/gallery`](../crates/gallery/src/bin/tilee-gallery/main.rs)). It judges as the hub does, by the same code (`crates/check`): it reads what others wrote, runs nothing of it, and never uses the network.
 
 ```sh
 pnpm gallery:check                      # the starters, ideas.json, and the copy in shared/ (index.json current, source.json); notes on covers
