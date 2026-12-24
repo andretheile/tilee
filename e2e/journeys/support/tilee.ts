@@ -135,8 +135,8 @@ export class Tilee {
     const unpack = (volume: string) =>
       `docker run --rm --network none --user 0 --entrypoint tar -v ${volume}:/target -v /srv/restore:/backup:ro board-hub:latest -xzf /backup/${volume}.tar.gz -C /target`;
     await this.machine.run(`docker compose rm --stop --force hub && docker volume rm board-hub-data && docker volume create board-hub-data && ${unpack('board-hub-data')}`);
-    await this.up();
-    await this.machine.run('scripts/start-provisioner --no-build --new-token');
+    await this.machine.run('docker compose up --detach --wait && scripts/connect-hub && scripts/start-provisioner --no-build --new-token');
+    await this.#reachable();
     for (const handle of handles) {
       const repo = `board-ws-${handle}-repo`;
       await this.machine.run(`docker volume create --label board.workspace=${handle} --label board.provisioned=main ${repo} && ${unpack(repo)} && scripts/add-workspace ${handle} --managed main`);
