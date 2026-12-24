@@ -6,6 +6,9 @@ boards/edits.test.ts
 boards/first.test.ts
 boards/phone-order.test.ts
 boards/tile-collapse.test.ts
+chat/chat.test.ts
+chat/opencode.test.ts
+day/first.test.ts
 entry/codes-limits.test.ts
 entry/codes-many.test.ts
 entry/first.test.ts
