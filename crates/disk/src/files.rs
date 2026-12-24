@@ -2,7 +2,7 @@
 
 use std::fs::{self, Metadata};
 use std::io::{self, ErrorKind, Write as _};
-use std::os::unix::fs::OpenOptionsExt as _;
+use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
 
@@ -96,6 +96,12 @@ impl NewFile {
         let mut new = tempfile::Builder::new().prefix(".incoming-").tempfile_in(folder)?;
         new.write_all(bytes)?;
         Ok(Self { new, place: file.to_owned() })
+    }
+
+    /// Lets every user of this machine read it, and not only the one it is written by.
+    pub fn for_all_to_read(self) -> io::Result<Self> {
+        self.new.as_file().set_permissions(fs::Permissions::from_mode(0o644))?;
+        Ok(self)
     }
 
     /// Puts it in its place: one rename and nothing else, so that a caller can do it in the same step as its last look at

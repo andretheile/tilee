@@ -2512,6 +2512,8 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "crc32fast",
+ "futures-util",
+ "percent-encoding",
  "regex",
  "serde",
  "serde_json",
@@ -2525,6 +2527,7 @@ dependencies = [
  "tilee-net",
  "tilee-rules",
  "tilee-scripts",
+ "tilee-sites",
  "tilee-storage",
  "tilee-views",
  "tilee-web",
