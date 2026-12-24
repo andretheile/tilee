@@ -1,12 +1,14 @@
 //! What a workspace does at its person's wish.
 //!
-//! So far: refreshing tiles, the secrets that their scripts get, and connectors, which run some of these scripts at the
-//! person's home.
+//! So far: refreshing tiles, the secrets that their scripts get, connectors, which run some of these scripts at the
+//! person's home, and what tiles ask the workspace's database.
 
 mod connectors;
+mod queries;
 mod refresh;
 mod sealed;
 mod secrets;
+mod usage;
 
 use std::sync::Arc;
 
@@ -19,6 +21,7 @@ pub use connectors::NewConnector;
 pub use refresh::RefreshFailed;
 
 use connectors::Connectors;
+use queries::Queries;
 use refresh::Refreshes;
 use secrets::Secrets;
 
@@ -26,6 +29,8 @@ pub struct Workbench {
     secrets: Arc<Secrets>,
     connectors: Arc<Connectors>,
     refreshes: Arc<Refreshes>,
+    queries: Arc<Queries>,
+    kit: Arc<Kit>,
     is_local: bool,
 }
 
@@ -39,7 +44,9 @@ impl Workbench {
             boards.judges(connectors::may);
             boards.adds(refresh::OnBoard(Arc::downgrade(&refreshes)));
         }
-        Self { secrets: Secrets::new(kit, workspaces, boards), connectors, refreshes, is_local }
+        let secrets = Secrets::new(kit, workspaces, boards);
+        let queries = Queries::new(kit, workspaces, boards, &secrets);
+        Self { kit: Arc::clone(kit), secrets, connectors, refreshes, queries, is_local }
     }
 
     /// Whether the account's workspace keeps things from its agents, because each script and agent there runs as a user of
@@ -56,7 +63,8 @@ impl Workbench {
             return Routes::new();
         }
         let connectors = Arc::clone(&self.connectors);
-        let routes = secrets::routes(&self.secrets).and(connectors::routes(&self.connectors)).and(refresh::routes(&self.refreshes));
+        let routes = [connectors::routes(&self.connectors), refresh::routes(&self.refreshes), queries::routes(&self.queries), usage::routes(&self.kit, &self.secrets)];
+        let routes = routes.into_iter().fold(secrets::routes(&self.secrets), Routes::and);
         routes.takes(connectors::TOKEN, move |token| {
             let connectors = Arc::clone(&connectors);
             async move { connectors.bearer(token).await }

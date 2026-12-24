@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tilee_rules::json;
 use tokio::time::{Instant, sleep, sleep_until};
@@ -55,8 +56,8 @@ pub struct FromPerson {
     pub something_else: bool,
 }
 
-/// A file that a person sent, for [`Bot::fetch`].
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A file that a person sent, for [`Bot::fetch`]. It can be kept until then.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TheirFile {
     pub id: String,
     /// What Telegram says of it. Nothing depends on its truth.
