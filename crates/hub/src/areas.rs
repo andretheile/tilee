@@ -64,7 +64,7 @@ impl Areas {
         let chat = Chat::new(kit, &workspaces, &boards, &channels, &workbench);
         let tiles = Arc::new(Tiles::new(kit, env, &channels, &boards, &scripts)?);
         // Before the sharing, which looks up on a board what an entry of Today names of others.
-        let day = Day::new(kit, &channels, &boards, &workspaces, &chat);
+        let day = Day::new(kit, &channels, &boards, &workspaces, &workbench, &chat);
         let for_sharing = ForSharing { says_build: SaysBuild::new(page, kit), boards: boards.clone(), tiles: Arc::clone(&tiles), day: day.clone() };
         let sharing = Sharing::new(env, tilee_sharing::On { kit, net, workspaces: &workspaces, boards: &boards, channels: &channels, chat: &chat, needs: Arc::new(for_sharing) })?;
         let areas = [
@@ -76,7 +76,7 @@ impl Areas {
             tiles.routes(),
             day.routes(),
             sharing.routes(),
-            tilee_entry::routes(kit, env, &post, &workspaces, &boards)?,
+            tilee_entry::routes(kit, env, net, &post, &workspaces, &boards)?,
         ];
         let board = areas.into_iter().fold(health(env)?, Routes::and);
         let on = tilee_apps::On { kit, net, boards: &boards, assistant: Arc::new(ForApps::new(kit, chat)), is_site: Box::new(tiles.is_name_of_a_site()), board: &board };

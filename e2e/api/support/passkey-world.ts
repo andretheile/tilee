@@ -33,7 +33,10 @@ export async function createPasskeyWorld({ env, ...options }: MailWorldOptions =
     startsAdding: (browser: Browser, body: Record<string, unknown> = { password: PASSWORD }) => browser.api('POST', '/api/passkeys/registration', body),
     async adds(browser: Browser, device: SoftAuthenticator, sent: RegisterOverrides = {}, name = 'My phone') {
       const { options: asked } = fine(await extended.startsAdding(browser));
-      return browser.api('POST', '/api/passkeys', { name, response: device.register(asked, sent) });
+      const answer = await browser.api('POST', '/api/passkeys', { name, response: device.register(asked, sent) });
+      // Its mail has gone: many go at once, and so a later one could arrive before it.
+      await world.settled();
+      return answer;
     },
     async signsIn(device: SoftAuthenticator, sent: SignInOverrides = {}, { browser = world.browser(), credential }: { browser?: Browser; credential?: SoftCredential } = {}) {
       const { options: asked } = fine(await browser.api('POST', '/api/signin/passkey/options'));

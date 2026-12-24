@@ -32,6 +32,7 @@ async function begunIn(minutes: number): Promise<number> {
   const before = agents.asked('alice');
   await world.pass(minutes * MINUTE + 1000);
   await world.round('routines');
+  await world.settled();
   return agents.asked('alice') - before;
 }
 
