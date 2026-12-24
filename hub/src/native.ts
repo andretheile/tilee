@@ -388,7 +388,7 @@ function load(): Native {
     return createRequire(import.meta.url)('../native/tilee.node') as Native;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'MODULE_NOT_FOUND') throw error;
-    throw new Error('hub/native/tilee.node is missing, the parts of the hub written in Rust: `pnpm native` builds it (docs/rust.md)', { cause: error });
+    throw new Error('hub/native/tilee.node is missing, the parts of the hub written in Rust: `pnpm native` builds it (docs/architecture/08-concepts.md)', { cause: error });
   }
 }
 

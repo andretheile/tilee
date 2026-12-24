@@ -1,4 +1,4 @@
-# The three checks of the parts written in Rust (docs/rust.md), with the crates of others kept compiled
+# The three checks of the parts written in Rust (docs/architecture/08-concepts.md), with the crates of others kept compiled
 # between runs: compiling those is most of the work, and they change only with Cargo.lock.
 #
 # Only a push keeps them, for the pull requests to the branch it was pushed to: a pull request reads the
