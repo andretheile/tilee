@@ -22,8 +22,13 @@ const { request: httpsRequest } = https;
 /** What stands on this machine for an address and a port, for all hubs here. */
 const stands = new Map<string, string>();
 https.request = ((options: https.RequestOptions, answered: (response: http.IncomingMessage) => void) => {
-  const stand = stands.get(`${options.host}:${options.port || 443}`)?.split(':');
-  return httpsRequest(stand ? { ...options, host: stand[0], port: Number(stand[1]) } : options, answered);
+  // Some name the address, and others a name with a `lookup` that has found the address for it before.
+  let address = options.host;
+  options.lookup?.(options.hostname!, {}, (_, found) => (address = String(found)));
+  const [host, port] = stands.get(`${address}:${options.port || 443}`)?.split(':') ?? [];
+  if (!host) return httpsRequest(options, answered);
+  const there = { ...options, port: Number(port) };
+  return httpsRequest(options.lookup ? { ...there, lookup: (_name, { all }, found) => (all ? found(null, [{ address: host, family: 4 }]) : found(null, host, 4)) } : { ...there, host }, answered);
 }) as typeof https.request;
 syncBuiltinESMExports();
 

@@ -64,10 +64,10 @@ impl Hub {
         let ports = Ports::read(env, &kit.settings)?;
         let monitoring = Monitoring::read(env)?;
         let page = Page::read(env, &kit.settings)?;
-        let Areas { routes, tiles, workspaces } = Areas::make(&kit, env, &net, &page)?;
+        let Areas { routes, tiles, boards, workspaces } = Areas::make(&kit, env, &net, &page)?;
         let of_ports = ports.settings();
         let (listening, for_monitoring) = (ports.listen().await?, monitoring.listen().await?);
-        let serving = listening.serve(&kit, page.around(routes, &kit), tiles, |_| false);
+        let serving = listening.serve(&kit, page.around(routes, &boards, &kit), tiles, |_| false);
         monitoring.begin(&kit, &serving, for_monitoring);
         let (env, clock) = (env.clone(), kit.clock.clone());
         // The scripts on a machine without a hub give their commands on the line that its provisioner has to this one.
@@ -156,5 +156,6 @@ impl Console for Printer {
 pub async fn admin(env: &Env, words: &[String], clock: Clock, console: Arc<dyn Console>) -> u8 {
     let says = Arc::clone(&console);
     let log = Log::new(Box::new(move |line| says.say(line)));
-    areas::commands().run(words, env, console, || Kit::open(env, Tuning::default(), clock, log)).await
+    let net = Net::new(tilee_net::Parts::default()).expect("the authorities that everybody trusts are there");
+    areas::commands(&net).run(words, env, console, || Kit::open(env, Tuning::default(), clock, log)).await
 }

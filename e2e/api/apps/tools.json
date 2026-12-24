@@ -1,0 +1,436 @@
+[
+  {
+    "name": "list_tiles",
+    "title": "List tiles",
+    "description": "The tiles of the person's board: their own (name, title, description, kind, whether it is on the board, whether it holds data, and with whom it is shared) and those other people share with them (as \"@owner/name\", with what they may do).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "List tiles",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "read_tile_data",
+    "title": "Read a tile's data",
+    "description": "A tile's data, with its title, description and notes on its data's shape, its updated_at (pass it as base when you write) and who changed it. Large data: read a part with pointer (RFC 6901), and offset and limit for a list.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tile": {
+          "type": "string",
+          "pattern": "^(?:[a-z0-9][a-z0-9-]{0,39}|@([a-z0-9][a-z0-9_-]{0,39}(?:@[a-z0-9_.-]{1,253}(?::[1-9][0-9]{0,4})?)?)\\/([a-z0-9][a-z0-9-]{0,39}))$",
+          "description": "a tile of the person's own by its name, such as \"todo\", or one another person shares, as \"@owner/name\""
+        },
+        "pointer": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "a JSON Pointer (RFC 6901) to a part of the data, such as /items"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "the first item, key or character of the part to return"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "at most this many items, keys or characters"
+        }
+      },
+      "required": [
+        "tile"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Read a tile's data",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "write_tile_data",
+    "title": "Replace a tile's data",
+    "description": "Replaces a tile's whole data. Read it first; keep its shape exactly and change only what the person asked for; pass the updated_at you read as base (null when the tile had no data). When someone changed it meanwhile, nothing is written and the current data comes back: apply the change to it and try again.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tile": {
+          "type": "string",
+          "pattern": "^(?:[a-z0-9][a-z0-9-]{0,39}|@([a-z0-9][a-z0-9_-]{0,39}(?:@[a-z0-9_.-]{1,253}(?::[1-9][0-9]{0,4})?)?)\\/([a-z0-9][a-z0-9-]{0,39}))$",
+          "description": "a tile of the person's own by its name, such as \"todo\", or one another person shares, as \"@owner/name\""
+        },
+        "data": {
+          "description": "the tile's new data, whole: any JSON value of at most 1 MB"
+        },
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 40,
+          "description": "the updated_at of the data this change is based on, or null when the tile had none"
+        }
+      },
+      "required": [
+        "tile",
+        "data",
+        "base"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Replace a tile's data",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "read_today",
+    "title": "Read Today",
+    "description": "The person's Today strip: the tiles placed in it (with a reason, until when, and who placed them), the assistant's note at the top, and the short lines the tiles say.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Read Today",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "set_today_entry",
+    "title": "Put a tile in Today",
+    "description": "Places a tile in the person's Today strip with a short reason, until a time. A tile already there is replaced; Today holds at most 4. first puts it at the front.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tile": {
+          "type": "string",
+          "pattern": "^(?:[a-z0-9][a-z0-9-]{0,39}|@([a-z0-9][a-z0-9_-]{0,39}(?:@[a-z0-9_.-]{1,253}(?::[1-9][0-9]{0,4})?)?)\\/([a-z0-9][a-z0-9-]{0,39}))$",
+          "description": "a tile of the person's own by its name, such as \"todo\", or one another person shares, as \"@owner/name\""
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "why it is in Today, in a few words"
+        },
+        "until": {
+          "type": "string",
+          "format": "date-time",
+          "description": "when it leaves Today: a date and time with its offset"
+        },
+        "first": {
+          "type": "boolean",
+          "description": "put it at the front"
+        }
+      },
+      "required": [
+        "tile",
+        "reason",
+        "until"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Put a tile in Today",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "remove_today_entry",
+    "title": "Take a tile out of Today",
+    "description": "Takes a tile out of the person's Today strip.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "tile": {
+          "type": "string",
+          "pattern": "^(?:[a-z0-9][a-z0-9-]{0,39}|@([a-z0-9][a-z0-9_-]{0,39}(?:@[a-z0-9_.-]{1,253}(?::[1-9][0-9]{0,4})?)?)\\/([a-z0-9][a-z0-9-]{0,39}))$",
+          "description": "a tile of the person's own by its name, such as \"todo\", or one another person shares, as \"@owner/name\""
+        }
+      },
+      "required": [
+        "tile"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Take a tile out of Today",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "set_today_note",
+    "title": "Write the note in Today",
+    "description": "Writes the assistant's one-line note at the top of the person's Today strip (at most 120 characters of plain text), until a time; it replaces the note before.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "one line of plain text"
+        },
+        "until": {
+          "type": "string",
+          "format": "date-time",
+          "description": "when it goes: a date and time with its offset, at most 30 days ahead"
+        }
+      },
+      "required": [
+        "text",
+        "until"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Write the note in Today",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "remove_today_note",
+    "title": "Remove the note in Today",
+    "description": "Removes the assistant's note at the top of the person's Today strip.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Remove the note in Today",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_routines",
+    "title": "List routines",
+    "description": "The person's routines: what each asks the assistant, when it runs, whether it is on and allowed, its tile, its next and last run; and how many routine runs today has and may have.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "List routines",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "propose_routine",
+    "title": "Propose a routine",
+    "description": "Proposes a routine: a prompt the person's own assistant runs on a schedule, daily at times (in the person's time zone) or every so many minutes. It runs only after the person allows it on the board. tile names the tile it keeps current; wants_write the shared tiles it asks to write.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "what the assistant is asked at every run"
+        },
+        "schedule": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "daily"
+                },
+                "times": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^([01][0-9]|2[0-3]):([0-5][0-9])$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 12,
+                  "description": "times of the day as HH:MM"
+                },
+                "days": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "fri",
+                      "mon",
+                      "sat",
+                      "sun",
+                      "thu",
+                      "tue",
+                      "wed"
+                    ]
+                  },
+                  "minItems": 1,
+                  "maxItems": 7,
+                  "description": "the days it runs; left out, every day"
+                }
+              },
+              "required": [
+                "kind",
+                "times"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "every"
+                },
+                "minutes": {
+                  "type": "integer",
+                  "minimum": 15,
+                  "maximum": 10080
+                }
+              },
+              "required": [
+                "kind",
+                "minutes"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "tile": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+          "description": "the tile of the person's own it keeps current"
+        },
+        "wants_write": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+          },
+          "maxItems": 50,
+          "description": "shared tiles of the person's own it asks to write"
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "an answer of nothing new stores no message (the default)"
+        }
+      },
+      "required": [
+        "title",
+        "prompt",
+        "schedule"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Propose a routine",
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "ask_assistant",
+    "title": "Ask the board's assistant",
+    "description": "Hands a request to the person's own assistant on their board, which can reach more of the board than these tools (files, its database, the web as the person set it). It takes seconds to minutes: this waits up to wait_seconds, and get_assistant_reply reads the answer later. A key makes a retry safe: the same key returns the same run.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8000,
+          "description": "the request, in the person's words"
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,40}$",
+          "description": "8 to 40 letters, digits, \"-\" and \"_\": the same key again returns the same run"
+        },
+        "wait_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 55,
+          "description": "seconds to wait for the answer, at most 55 (default 45)"
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Ask the board's assistant",
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "get_assistant_reply",
+    "title": "Get the assistant's answer",
+    "description": "The status of a request ask_assistant handed to the board's assistant, and once it has ended its answer; waits up to wait_seconds for the end.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "type": "string",
+          "pattern": "^run_[A-Za-z0-9_-]{8,64}$",
+          "description": "the run ask_assistant returned"
+        },
+        "wait_seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 55,
+          "description": "seconds to wait for the answer, at most 55 (default 45)"
+        }
+      },
+      "required": [
+        "run"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "title": "Get the assistant's answer",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  }
+]

@@ -11,6 +11,7 @@
 //! - [`Boards::judges`]: what they know that forbids a request the contents of a tile.
 //! - The news [`Written`], and [`Stored`] for a whole board.
 
+mod addresses;
 mod board;
 mod commits;
 mod contents;
@@ -35,6 +36,7 @@ use tilee_kit::{Answer, Deleted, Everyone, Kit, Refusal, Routes};
 use tilee_rules::names::TileName;
 use tilee_workspaces::Workspaces;
 
+pub use addresses::Address;
 pub use board::{Board, Playbook, Tile};
 pub use contents::{Attempt, Base, Data, Held, NotChanged, Rest, Writer, WritingRun, Written};
 pub use seen::Seen;

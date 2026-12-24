@@ -1,5 +1,7 @@
 //! What an operator does about workspaces on the server itself.
 
+mod sleeping;
+
 use serde_json::Value;
 use tilee_kit::{Commands, Failed, Order, Refusal, Time, moment};
 use tilee_rules::text;
@@ -48,6 +50,7 @@ pub fn commands() -> Commands {
              within the last 15 minutes). Its token stays.",
             forget_inventory,
         )
+        .and(sleeping::commands())
 }
 
 async fn make_token(order: Order) -> Result<(), Failed> {
