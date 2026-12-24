@@ -260,7 +260,8 @@ As of 24 December 2026, on the branch where the server is moved.
 | net | **There**, for the areas to come | `hub/src/` |
 | web, hub, trial | **Not built yet** | `hub/src/`, `crates/front` |
 | gallery | **Begun** | `hub/src/` |
-| entry, boards, workspaces, chat, day, sharing, channels | **Not built yet** | `hub/src/` |
+| entry | **Begun** | `hub/src/` |
+| boards, workspaces, chat, day, sharing, channels | **Not built yet** | `hub/src/` |
 | provisioner | **Not built yet** | `provisioner/` |
 | workspace | **Begun** | `runner/exec/` |
 | runner | **Not built yet** | `runner/src/` |

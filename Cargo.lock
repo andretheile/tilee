@@ -935,6 +935,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d5848f5a9e8117cf94f2f90faac24a87ff81600ff8628c1e3deaab572e76bfa1"
 
 [[package]]
+name = "minicbor"
+version = "2.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e7244eafd1e09e7c4e33043881997aa6ab6dffff3ed2cee3395a278980481d6e"
+
+[[package]]
 name = "minimal-lexical"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1597,6 +1603,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-entry"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aws-lc-rs",
+ "base64 0.22.1",
+ "minicbor",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tilee-events",
+ "tilee-kit",
+ "tilee-log",
+ "tilee-storage",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "tilee-events"
 version = "0.1.0"
 dependencies = [
@@ -1716,12 +1743,19 @@ dependencies = [
 name = "tilee-net"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
+ "base64 0.22.1",
  "bytes",
  "http-body-util",
  "hyper",
  "hyper-util",
  "if-addrs",
+ "jiff",
+ "serde_json",
+ "tempfile",
  "thiserror",
+ "tilee-log",
+ "tilee-rules",
  "tilee-stand-ins",
  "tokio",
  "tokio-rustls",
@@ -1836,7 +1870,10 @@ dependencies = [
 name = "tilee-stand-ins"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
+ "base64 0.22.1",
  "rcgen",
+ "serde_json",
  "tokio",
  "tokio-rustls",
 ]
