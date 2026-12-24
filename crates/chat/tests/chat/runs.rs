@@ -1,11 +1,21 @@
 //! What is asked of the agents goes to the workspace, and comes back as an answer.
 
+use std::convert::Infallible;
+use std::pin::pin;
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::http::{Request, header};
+use futures_util::future::select;
+use futures_util::stream::once;
 use serde_json::{Value, json};
 use tilee_chat::{Conversation, Notice, OfferCard, Routine, Standing, Status};
 use tilee_kit::{By, Caller, RunKind};
 use tilee_rules::internet::Level;
 use tilee_rules::say;
 use tilee_storage::Json;
+use tokio::sync::oneshot;
+use tokio::time::timeout;
 
 use crate::hub::{Agents, Chosen, Hub, Internet, NOW, Page, Settings, access, routine, said};
 
@@ -260,6 +270,25 @@ async fn an_answer_says_which_changed_tiles_are_in_the_gallery() {
     let answer = state["messages"].as_array().unwrap().last().unwrap();
     // Not the tile whose copy for others was made anew.
     assert_eq!((&answer["prepared"], &answer["changedOffered"]), (&json!(["todo"]), &json!(["a", "b", "c"])));
+}
+
+#[tokio::test]
+async fn what_a_workspace_says_is_taken_in_its_order_also_when_it_arrives_slowly() {
+    let hub = Hub::new().await;
+    let _runner = hub.runner().await;
+    let run = hub.run("assistant", "Hi").await;
+    let (arrives, arrived) = oneshot::channel::<()>();
+    let slow = async move {
+        arrived.await.unwrap();
+        Ok::<_, Infallible>(json!({ "events": [{ "type": "text", "text": "One, " }] }).to_string())
+    };
+    let slow = Request::post(format!("/api/workspace/runs/{run}/events")).header(header::AUTHORIZATION, "Bearer bw_anna").body(Body::from_stream(once(slow)));
+    let (mut first, mut second) = (pin!(hub.call(slow.unwrap())), pin!(hub.says(&run, json!([{ "type": "text", "text": "two." }]))));
+    // The second is here in whole, and waits for the first.
+    assert!(timeout(Duration::from_millis(100), select(&mut first, &mut second)).await.is_err());
+    arrives.send(()).unwrap();
+    assert_eq!((first.await.0, second.await.0), (200, 200));
+    assert_eq!(hub.reads("assistant").await["run"]["text"], "One, two.");
 }
 
 #[tokio::test]

@@ -57,7 +57,7 @@ use serde_json::{Value, json};
 use tilee_boards::{Board, Boards, Stored};
 use tilee_channels::Channels;
 use tilee_kit::live::{Event, Topic};
-use tilee_kit::{Account, Answer, By, Caller, Deleting, Everyone, Kit, Own, Refusal, Routes, RunKind, Time};
+use tilee_kit::{Account, Answer, By, Caller, Deleting, Everyone, Kit, Own, Refusal, Routes, RunKind, Time, Turns};
 use tilee_rules::agents::Agent;
 use tilee_rules::internet::Level;
 use tilee_rules::names::TileName;
@@ -99,6 +99,8 @@ pub struct Chat {
     files: Arc<Files>,
     asks: Arc<Asks>,
     going: Arc<Going>,
+    /// What a workspace says of a run is taken in the order in which it comes.
+    says: Arc<Turns>,
     /// Whether the runs that went when the hub stopped are among those that go.
     taken_up: Arc<OnceCell<()>>,
     signing: Arc<SignIns>,
@@ -195,6 +197,7 @@ impl Chat {
             files: Files::new(kit, workbench),
             asks: Arc::default(),
             going: Arc::default(),
+            says: Arc::default(),
             taken_up: Arc::default(),
             signing: Arc::default(),
             checks: Arc::default(),

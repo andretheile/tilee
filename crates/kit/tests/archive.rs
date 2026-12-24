@@ -183,5 +183,5 @@ fn a_file_that_no_export_wrote_is_refused() {
     assert_eq!(why(|file| file["more"] = 1.into()), "it has \"more\", which no export writes");
     assert_eq!(why(|file| file["wishes"][0]["text"] = "".into()), "wishes: one is empty");
     let unknown = why(|file| file["wishes"][0]["by"] = "me".into());
-    assert!(unknown.starts_with("wishes: unknown field `by`"), "{unknown}");
+    assert!(unknown.starts_with("wishes.0.by: unknown field `by`"), "{unknown}");
 }

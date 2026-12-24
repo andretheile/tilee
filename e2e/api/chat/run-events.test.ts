@@ -38,13 +38,15 @@ const post = (w: World, run: string, body: unknown, token = 'alice') =>
   w.api('POST', `/api/workspace/runs/${run}/events`, { token, ...(typeof body === 'string' ? { raw: body, headers: { 'content-type': 'application/json' } } : { body }) });
 
 /** Posts one after the other on connections of their own, so close that none waits for the answer to the one before. */
-const closeTogether = (w: World, run: string, bodies: unknown[]) =>
-  Promise.all(
-    bodies.map(async (body, i) => {
-      await new Promise((resolve) => setTimeout(resolve, i * 15));
-      return post(w, run, body);
-    }),
-  );
+async function closeTogether(w: World, run: string, bodies: unknown[]) {
+  const answers = [];
+  for (const body of bodies) {
+    answers.push(post(w, run, body));
+    // Once this has its answer, the one before has left here, however busy the machine is.
+    await w.api('GET', '/api/health');
+  }
+  return Promise.all(answers);
+}
 
 /** What a page shows of the chat events it got, without ids and times. */
 function shown(page: EventStream): unknown[] {

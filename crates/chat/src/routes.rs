@@ -246,8 +246,9 @@ pub(crate) fn gone(own: &Account<'_>, run: &str) -> Answer<Refusal> {
 }
 
 async fn events(State(chat): State<Chat>, caller: Caller, Path(run): Path<String>, sent: Sent) -> Answer<Json<Value>> {
+    let _turn = chat.says.at(&format!("{} {run}", caller.account).into()).await;
     chat.take_up().await?;
-    let mut said = Batch::read(sent).await?;
+    let mut said: Batch = sent.json(2 * 1024 * 1024).await?;
     let (kit, account, asks) = (chat.kit.clone(), Arc::clone(&caller.account), Arc::clone(&chat.asks));
     let hears = kit.change_if(
         &account,

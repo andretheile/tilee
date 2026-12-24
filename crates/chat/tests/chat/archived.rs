@@ -148,21 +148,22 @@ async fn what_no_hub_writes_is_refused() {
     };
     let picture = json!([{ "id": "up_1", "name": "x.png", "size": 1, "type": "image/png", "preview": "data:text/html;base64,PGI+" }]);
     for (name, value, why) in [
-        ("notice", json!("other"), "unknown variant `other`"),
-        ("textSaid", json!({ "code": "no code" }), "it has the code of no text"),
-        ("attachments", picture, "it has a file that is none, or too many"),
+        ("notice", json!("other"), "chat.messages.0.notice: unknown variant `other`"),
+        ("textSaid", json!({ "code": "no code" }), "it has what is not the code of a text"),
+        ("attachments", picture, "it has what is not a preview the page makes"),
         ("offers", json!([{ "entry": "../x", "sentence": "" }]), "it offers what is not an entry of a library"),
-        ("prepared", json!(["../x"]), "not a tile's name"),
-        ("next", json!(["two\nlines"]), "a next step is none"),
-        ("next", json!(["a", "b", "c", "d"]), "a next step is none"),
+        ("prepared", json!(["../x"]), "not a widget name"),
+        ("next", json!(["two\nlines"]), "it has what is not a next step"),
+        ("next", json!(["a", "b", "c", "d"]), "it has what is not a next step"),
         ("suggestion", json!({ "request": "x".repeat(2001) }), "its suggestion for the builder is too long"),
         ("text", json!("x".repeat(100_001)), "its text is too long"),
         ("conversation", json!("assistant:Bad Name"), "conversation is"),
         ("conversation", json!("assistant:gone"), "the chat names the tile chat of \"gone\", which is not in it"),
-        ("contents", json!([{ "tile": "todo", "changes": null }]), "a message has \"contents\", which no export writes"),
-        ("proposed", json!([{ "id": 1, "tile": "todo" }]), "a message has \"proposed\", which no export writes"),
-        ("id", json!("msg_1"), "a message has \"id\", which no export writes"),
-        ("run", json!("run_1"), "a message has \"run\", which no export writes"),
+        ("contents", json!([{ "tile": "todo", "changes": null }]), "chat.messages.0: it has \"contents\", which no export writes"),
+        ("proposed", json!([{ "id": 1, "tile": "todo" }]), "chat.messages.0: it has \"proposed\", which no export writes"),
+        ("id", json!("msg_1"), "chat.messages.0: it has \"id\", which no export writes"),
+        ("contents", json!([]), "chat.messages.0: it has \"contents\", which no export writes"),
+        ("run", json!("run_1"), "chat.messages.0: it has \"run\", which no export writes"),
     ] {
         let said = wrong(&file, "/chat/messages", with(name, value));
         assert!(said.contains(why), "{name}: {said}");
@@ -188,12 +189,12 @@ async fn what_no_hub_writes_is_refused() {
         ("/chat/wishes/0/text", json!("Short.\n\n\nAnswers."), "not words on how an assistant should be"),
         ("/chat/wishes/0/text", json!("Short\u{202e}."), "not words on how an assistant should be"),
         ("/agents/chosen/agent", json!("cursor"), "agents.chosen.agent: not an agent"),
-        ("/agents/chosen/by", json!("auto"), "unknown variant `auto`"),
-        ("/agents/chosen/by", Value::Null, "agents: "),
+        ("/agents/chosen/by", json!("auto"), "agents.chosen.by: unknown variant `auto`"),
+        ("/agents/chosen/by", Value::Null, "agents.chosen.by: "),
         ("/agents/settings", twice(&agents["settings"]), "the settings of the agent \"claude\" twice"),
         ("/agents/access", twice(&agents["access"]), "the access of the agent \"claude\" twice"),
         ("/agents/access/0/stay", json!(2), "a time to stay signed in"),
-        ("/agents/internet/assistant", json!("everything"), "agents: "),
+        ("/agents/internet/assistant", json!("everything"), "agents.internet.assistant: "),
         ("/agents/internet/sites", json!(["https://tilee.example"]), "is an address"),
         ("/agents/internet/sites", json!(vec!["tilee.example"; 51]), "agents.internet.sites: more than 50"),
     ] {

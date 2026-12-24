@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
-use tilee_kit::{Answer, Own, Refusal, Sent, read_part};
+use tilee_kit::{Answer, Own, read_part};
 use tilee_rules::internet::Level;
 use tilee_rules::said::Said;
 use tilee_rules::say;
@@ -21,8 +21,13 @@ const LINE: usize = 120;
 const NOTE: usize = 200;
 
 /// What is said at once, in its order.
-pub(crate) struct Batch(Vec<Event>);
+#[derive(Deserialize)]
+pub(crate) struct Batch {
+    events: UpTo<Event, 1000>,
+}
 
+#[derive(Deserialize)]
+#[serde(try_from = "Value")]
 enum Event {
     Start(Start),
     Text(Text),
@@ -55,29 +60,24 @@ struct Activity {
     label_said: Option<Said>,
 }
 
-impl Batch {
-    pub async fn read(sent: Sent) -> Answer<Self> {
-        #[derive(Deserialize)]
-        struct Body {
-            events: UpTo<Value, 1000>,
-        }
-        let Body { events: UpTo(events) } = sent.json(2 * 1024 * 1024).await?;
-        let read = |(at, event): (usize, Value)| {
-            let place = format!("events.{at}");
-            Ok(match event["type"].as_str() {
-                Some("start") => Event::Start(read_part(event, &place)?),
-                Some("text") => Event::Text(read_part(event, &place)?),
-                Some("activity") => Event::Activity(read_part(event, &place)?),
-                Some("end") => Event::End(read_part(event, &place)?),
-                _ => return Err(Refusal::invalid("invalid_body", format!("{place}: an event has the type \"start\", \"text\", \"activity\" or \"end\""))),
-            })
-        };
-        events.into_iter().enumerate().map(read).collect::<Answer<_>>().map(Self)
-    }
+impl TryFrom<Value> for Event {
+    type Error = String;
 
+    fn try_from(event: Value) -> Result<Self, String> {
+        match event["type"].as_str() {
+            Some("start") => read_part(event).map(Self::Start),
+            Some("text") => read_part(event).map(Self::Text),
+            Some("activity") => read_part(event).map(Self::Activity),
+            Some("end") => read_part(event).map(Self::End),
+            _ => Err("an event has the type \"start\", \"text\", \"activity\" or \"end\"".into()),
+        }
+    }
+}
+
+impl Batch {
     /// How the run ended, if that is among it.
     pub fn end(&mut self) -> Option<&mut End> {
-        self.0.iter_mut().find_map(|event| if let Event::End(end) = event { Some(&mut **end) } else { None })
+        self.events.0.iter_mut().find_map(|event| if let Event::End(end) = event { Some(&mut **end) } else { None })
     }
 }
 
@@ -132,7 +132,7 @@ pub(crate) fn from_outside<'de, D: Deserializer<'de>>(said: D) -> Result<Option<
 
 impl Chat {
     /// Takes what the workspace says of a run.
-    pub(crate) fn hear(&self, own: &Own<'_>, run: &str, Batch(events): Batch) -> Answer<()> {
+    pub(crate) fn hear(&self, own: &Own<'_>, run: &str, Batch { events: UpTo(events) }: Batch) -> Answer<()> {
         let Some((mut kept, _)) = Underway::of(own)?.take_going(run) else {
             return Err(gone(own, run)?);
         };

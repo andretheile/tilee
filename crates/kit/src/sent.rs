@@ -105,22 +105,32 @@ impl Parts {
 pub fn read_json<T: DeserializeOwned>(bytes: &[u8], wrong: &str) -> Answer<T> {
     let not_json = || Refusal::invalid("invalid_json", "the body must be JSON");
     let mut json = serde_json::Deserializer::from_slice(bytes);
-    let read = serde_path_to_error::deserialize(&mut json).map_err(|error| if error.inner().is_data() { misfit(error, None, wrong) } else { not_json() })?;
+    let read = serde_path_to_error::deserialize(&mut json).map_err(|error| if error.inner().is_data() { Refusal::invalid(wrong, misfit(error)) } else { not_json() })?;
     json.end().map_err(|_| not_json())?;
     Ok(read)
 }
 
-/// The part of such a JSON that stands at `place` in it (`events.3`), for one whose form depends on what is in it.
-pub fn read_part<T: DeserializeOwned>(part: Value, place: &str) -> Answer<T> {
-    serde_path_to_error::deserialize(part).map_err(|error| misfit(error, Some(place), "invalid_body"))
+/// Reads a part of a JSON whose form depends on what is in it, for the `TryFrom<Value>` of its type. The error says where
+/// inside of the part it is, and begins with a dot then: [`misfit`] puts it behind the place of the part.
+pub fn read_part<T: DeserializeOwned>(part: Value) -> Result<T, String> {
+    serde_path_to_error::deserialize(part).map_err(|error| {
+        let (place, what) = place_and_what(error);
+        if place.is_empty() { what } else { format!(".{place}: {what}") }
+    })
 }
 
-fn misfit(error: serde_path_to_error::Error<serde_json::Error>, inside: Option<&str>, wrong: &str) -> Refusal {
+/// What is wrong with a JSON, and where: `things.1.count: it is missing`.
+pub(crate) fn misfit(error: serde_path_to_error::Error<serde_json::Error>) -> String {
+    let (place, what) = place_and_what(error);
+    if place.is_empty() || what.starts_with('.') { place + &what } else { format!("{place}: {what}") }
+}
+
+fn place_and_what(error: serde_path_to_error::Error<serde_json::Error>) -> (String, String) {
     let place = error.path().iter().map(|part| match part {
         Segment::Seq { index } => index.to_string(),
         other => other.to_string(),
     });
-    let mut place = inside.map(str::to_owned).into_iter().chain(place).collect::<Vec<_>>();
+    let mut place = place.collect::<Vec<_>>();
     // Where in the text it stands says nothing to somebody who made it with a program.
     let what = error.into_inner().to_string();
     let mut what = what.rsplit_once(" at line ").map_or(what.as_str(), |(what, _)| what);
@@ -128,7 +138,7 @@ fn misfit(error: serde_path_to_error::Error<serde_json::Error>, inside: Option<&
         place.push(field.to_owned());
         what = "it is missing";
     }
-    Refusal::invalid(wrong, if place.is_empty() { what.to_owned() } else { format!("{}: {what}", place.join(".")) })
+    (place.join("."), what.to_owned())
 }
 
 fn too_large(most: usize) -> Refusal {
@@ -185,10 +195,35 @@ mod tests {
         assert_eq!(sent("{}").await.refused_as("invalid_list").json::<List>(100).await.unwrap_err().to_string(), "invalid_list: title: it is missing");
         assert_eq!(refused(r#"{"title":"Milk","things":[{"count":2},{"count":"two"}]}"#, 100).await, "invalid_body: things.1.count: invalid type: string \"two\", expected u8");
         assert_eq!(refused(r#"{"title":"Milk","things":[{"count":2},{}]}"#, 100).await, "invalid_body: things.1.count: it is missing");
-        let part = |json| read_part::<Thing>(json, "things.1").map_err(|refusal| refusal.to_string());
-        assert_eq!(part(json!({ "count": 2 })), Ok(Thing { count: 2 }));
-        assert_eq!(part(json!({ "count": "two" })), Err("invalid_body: things.1.count: invalid type: string \"two\", expected u8".into()));
-        assert_eq!(part(json!(["a"])).unwrap_err().split(": ").nth(1), Some("things.1.0"));
+    }
+
+    /// What it is depends on what is in it.
+    #[derive(Debug, Deserialize, PartialEq)]
+    #[serde(try_from = "Value")]
+    enum Either {
+        Thing(Thing),
+        Nothing,
+    }
+
+    impl TryFrom<Value> for Either {
+        type Error = String;
+
+        fn try_from(one: Value) -> Result<Self, String> {
+            match one["kind"].as_str() {
+                Some("thing") => read_part(one).map(Self::Thing),
+                Some("nothing") => Ok(Self::Nothing),
+                _ => Err("no kind".into()),
+            }
+        }
+    }
+
+    #[test]
+    fn a_part_that_is_read_by_itself_is_named_by_its_place_in_the_whole() {
+        let read = |json: Value| read_json::<Vec<Either>>(json.to_string().as_bytes(), "wrong").map_err(|refusal| refusal.to_string());
+        assert_eq!(read(json!([{ "kind": "nothing" }, { "kind": "thing", "count": 2 }])), Ok(vec![Either::Nothing, Either::Thing(Thing { count: 2 })]));
+        assert_eq!(read(json!([{ "kind": "thing", "count": "two" }])), Err("wrong: 0.count: invalid type: string \"two\", expected u8".into()));
+        assert_eq!(read(json!([{ "kind": "nothing" }, { "kind": "thing" }])), Err("wrong: 1.count: it is missing".into()));
+        assert_eq!(read(json!([{ "kind": "else" }])), Err("wrong: 0: no kind".into()));
     }
 
     #[tokio::test]
