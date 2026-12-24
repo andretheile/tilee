@@ -253,9 +253,6 @@ export function moment(): Moment {
   return { at: performance.now(), waited };
 }
 
-/** SHA-256 of a text, as the names in the store of the boards' files are. */
-export const hashOf = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
-
 /** The body of a site's upload, as the runner makes it. */
 export function siteUploadBody(upload: { commit: string | null; hash: string; manifestText: string; files: { path: string; bytes: Uint8Array }[] }): Buffer {
   const header = JSON.stringify({ version: 1, commit: upload.commit ?? '', hash: upload.hash, site: upload.manifestText, files: upload.files.map((f) => ({ path: f.path, size: f.bytes.length })) });

@@ -2,7 +2,8 @@
 // is in a header that this network sets (CLIENT_ADDRESS_HEADER) and that the proxy before the server passes on.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { closeWorlds, createWorld, type World } from '../support/world.ts';
+import { publish } from '../support/board.ts';
+import { closeWorlds, createWorld, type RequestInit, type World } from '../support/world.ts';
 
 /** The network's own machine, which the proxy names as where every visitor comes from. */
 const EDGE = '162.158.1.1';
@@ -83,5 +84,37 @@ describe('a visitor', () => {
       expect(new Set(first)).toEqual(new Set([allowed]));
       expect([await ask(`${net}::ffff`), await ask(`2001:db8:6:${i}::1`), await ask('203.0.113.1')]).toEqual([429, allowed, allowed]);
     }
+  });
+
+  it('has as many for the pages of people, the ones to look at and what they are made of together', async () => {
+    await start();
+    await world.addUsers('alice');
+    await world.api('PUT', '/api/me/page', { as: 'alice', body: { enabled: true } });
+    const from = '198.51.100.7';
+    const looks = async (path: string, more: RequestInit = {}) => (await world.request('GET', path, { from, ...more })).status;
+    const all = await Promise.all(Array.from({ length: 120 }, (_, i) => looks(i % 2 ? '/alice' : '/api/pages/alice')));
+    expect(all).not.toContain(429);
+    expect([await looks('/alice'), await looks('/api/pages/alice')]).toEqual([429, 429]);
+    // The board is no such page, and somebody else is somebody else.
+    expect([await looks('/api/board', { as: 'alice' }), await looks('/api/pages/alice', { from: '198.51.100.8' })]).toEqual([200, 200]);
+  });
+
+  it('is let in, also when ten thousand others have been there in the last minute', { timeout: 60_000 }, async () => {
+    await start();
+    await world.addUsers('alice');
+    await publish(world, 'alice');
+    const address = (await world.api('POST', '/api/widgets/notes/push-address', { as: 'alice' })).body.url as string;
+    // Over connections that stay open.
+    const looks = async (from: string) => {
+      const res = await fetch(`${world.origin}/api/public/${'A'.repeat(43)}`, { headers: { 'x-forwarded-for': from } });
+      await res.arrayBuffer();
+      return res.status;
+    };
+    const others = Array.from({ length: 10_100 }, (_, i) => `10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`);
+    const answers = new Set<number>();
+    for (let i = 0; i < others.length; i += 50) for (const status of await Promise.all(others.slice(i, i + 50).map(looks))) answers.add(status);
+    expect([...answers]).toEqual([404]);
+    expect(await looks('198.51.100.7')).toBe(404);
+    expect((await world.api('POST', new URL(address).pathname, { from: '198.51.100.8', noOrigin: true, body: { n: 1 } })).status).toBe(204);
   });
 });
