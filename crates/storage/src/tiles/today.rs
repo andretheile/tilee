@@ -95,6 +95,17 @@ impl Account<'_> {
         Ok(entries.query_one([], |row| Ok(ArchivedEntries { entries: row.get(0)?, updated_at: row.get(1)? })).optional()?)
     }
 
+    /// Puts the entries of an archive in the place of those that are there, unless they were changed since `keep_since`. The
+    /// board's order for a day goes: it is that of the board that was there.
+    pub fn import_entries(&self, archived: Option<&ArchivedEntries>, keep_since: Option<Time>) -> Result<()> {
+        let db = self.db();
+        db.execute("DELETE FROM today WHERE kind = 'order' OR (kind = 'entries' AND updated_at < ?)", [keep_since.unwrap_or(Time(i64::MAX))])?;
+        if let Some(ArchivedEntries { entries, updated_at }) = archived {
+            db.execute("INSERT OR IGNORE INTO today (kind, tile, updated_at, text) VALUES ('entries', '', ?, ?)", params![updated_at, entries])?;
+        }
+        Ok(())
+    }
+
     /// Puts `is` in place of `was`, the text it was made from. False, and nothing changed, when another one
     /// stands there by now.
     pub fn swap_today(&self, kind: &str, tile: &str, was: Option<&str>, is: Option<&str>) -> Result<bool> {
@@ -122,17 +133,6 @@ impl Own<'_> {
     /// Keeps a text of Today in the place of the one that is there, or none.
     pub fn set_today(&self, which: TodayText<'_>, text: Option<&str>) -> Result<()> {
         self.put_today(which.key(), text)
-    }
-
-    /// Puts the entries of an archive in the place of those that are there, unless they were changed since `keep_since`. The
-    /// board's order for a day goes: it is that of the board that was there.
-    pub fn import_entries(&self, archived: Option<&ArchivedEntries>, keep_since: Option<Time>) -> Result<()> {
-        let db = self.db();
-        db.execute("DELETE FROM today WHERE kind = 'order' OR (kind = 'entries' AND updated_at < ?)", [keep_since.unwrap_or(Time(i64::MAX))])?;
-        if let Some(ArchivedEntries { entries, updated_at }) = archived {
-            db.execute("INSERT OR IGNORE INTO today (kind, tile, updated_at, text) VALUES ('entries', '', ?, ?)", params![updated_at, entries])?;
-        }
-        Ok(())
     }
 }
 
