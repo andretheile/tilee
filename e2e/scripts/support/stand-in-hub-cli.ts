@@ -11,10 +11,10 @@
 //   GET  /control/online/<handle>            -> { online } whether that workspace's runner is connected
 //   GET  /control/inventories                -> what the provisioner sent
 //
-//   node /work/provisioner/test/stand-in-hub-cli.ts      (SOCKET, default /run/board-provision/hub.sock)
+//   node /work/e2e/scripts/support/stand-in-hub-cli.ts      (SOCKET, default /run/board-provision/hub.sock)
 
 import http from 'node:http';
-import { MockHub } from '../../runner/test/mock-hub.ts';
+import { MockHub } from '../../../runner/test/mock-hub.ts';
 import { newProvisionerToken, StandInHub } from './stand-in-hub.ts';
 
 const log = (line: string) => console.log(`${new Date().toISOString()} ${line}`);

@@ -4,7 +4,7 @@
 // decide. Only an empty folder that is a mount counts as no database; everything else is copied, or
 // nothing is removed.
 //
-//   pnpm --filter @tilee/provisioner exec vitest run test/lazy-database-presence.test.ts
+//   pnpm scripts:test lazy-database-presence
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';

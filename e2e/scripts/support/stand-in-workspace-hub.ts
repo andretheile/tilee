@@ -15,10 +15,10 @@
 //                                               its container, as the provisioner would)
 //   GET  /control/wakes                      -> { handles } the wakes asked for, in order
 //
-//   node /work/provisioner/test/stand-in-workspace-hub.ts
+//   node /work/e2e/scripts/support/stand-in-workspace-hub.ts
 
 import http from 'node:http';
-import { MockHub } from '../../runner/test/mock-hub.ts';
+import { MockHub } from '../../../runner/test/mock-hub.ts';
 
 const mock = new MockHub({ host: '0.0.0.0', port: 4400, log: () => {} });
 await mock.listen();

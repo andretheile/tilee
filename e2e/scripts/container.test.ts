@@ -4,7 +4,7 @@
 // runs: the workspace's runner talks to the runner's mock hub. Opt-in, because it builds images and
 // starts containers:
 //
-//   BOARD_CONTAINER_TEST=1 pnpm --filter @tilee/provisioner exec vitest run test/container.test.ts
+//   BOARD_CONTAINER_TEST=1 pnpm scripts:test container
 //
 // Every Docker object it makes is named board-prov-<pid>-..., or, for the workspaces the scripts
 // make, board-ws-prov-<pid>-..., and all of them are removed at the end; it touches nothing else.
@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ROOT, sleep, tmpDir, until } from './helpers.ts';
+import { ROOT, sleep, tmpDir, until } from './support/docker.ts';
 
 const ON = process.env.BOARD_CONTAINER_TEST === '1';
 const P = `board-prov-${process.pid}`;
@@ -94,10 +94,10 @@ describe.skipIf(!ON)('the provisioner on a real Docker', () => {
     made.containers.add(HUB);
     must([
       'run', '-d', '--name', HUB, '--network', HUB_NET, '--user', '1000:1000', '-p', '127.0.0.1::4499',
-      '-v', `${path.join(ROOT, 'provisioner')}:/work/provisioner:ro`, '-v', `${path.join(ROOT, 'runner')}:/work/runner:ro`, '-v', `${path.join(ROOT, 'rules')}:/work/rules:ro`, '-v', `${stub}:/stub:ro`, '-w', '/stub',
+      '-v', `${path.join(ROOT, 'e2e')}:/work/e2e:ro`, '-v', `${path.join(ROOT, 'runner')}:/work/runner:ro`, '-v', `${path.join(ROOT, 'rules')}:/work/rules:ro`, '-v', `${stub}:/stub:ro`, '-w', '/stub',
       // As the provisioner mounts it: the image's own empty folder must not give the volume its owner.
       '--mount', `type=volume,source=${VOLUMES.provision},target=/run/board-provision,volume-nocopy`,
-      '--entrypoint', 'node', PROVISIONER_IMAGE, '/work/provisioner/test/stand-in-hub-cli.ts',
+      '--entrypoint', 'node', PROVISIONER_IMAGE, '/work/e2e/scripts/support/stand-in-hub-cli.ts',
     ]);
     const port = must(['port', HUB, '4499']).trim().split('\n')[0]!.split(':').pop();
     control = `http://127.0.0.1:${port}`;

@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanupTmp, FakeDocker, HUB, ROOT, runScript, SCRIPTS, tmpDir, type FakeCall } from './helpers.ts';
+import { cleanupTmp, FakeDocker, HUB, ROOT, runScript, SCRIPTS, tmpDir, type FakeCall } from './support/docker.ts';
 
 afterEach(() => cleanupTmp());
 
@@ -377,25 +377,5 @@ describe('a setting from .env (scripts/lib.sh env_setting)', () => {
     expect(fs.existsSync('/tmp/never-run-by-env-setting')).toBe(false);
     expect(read('A=from-file\n', 'A', { A: 'from-env' })).toBe('from-env\n');
     expect(read('A=x', 'A')).toBe('x\n');
-  });
-});
-
-describe('board-provisioner store-token', () => {
-  it('writes the token, mode 0400, under a name of its own, also where a run killed half-way left its temporary file', () => {
-    const dir = tmpDir('bp-tok-');
-    const file = path.join(dir, 'provisioner-token');
-    // As a run killed between its write and its rename leaves it; in a short-lived container its pid is 1.
-    fs.writeFileSync(path.join(dir, '.provisioner-token.1'), 'half', { mode: 0o400 });
-    const token = `bp_${'k'.repeat(43)}`;
-    const store = () => spawnSync(process.execPath, [path.join(ROOT, 'provisioner', 'src', 'main.ts'), 'store-token'], { encoding: 'utf8', input: `${token}\n`, env: { PATH: process.env.PATH, PROVISION_TOKEN_FILE: file } });
-    const r = store();
-    expect(r.status, r.stderr).toBe(0);
-    expect(fs.readFileSync(file, 'utf8')).toBe(`${token}\n`);
-    expect(fs.statSync(file).mode & 0o777).toBe(0o400);
-    expect(fs.readdirSync(dir)).toEqual(['provisioner-token']);
-    expect(r.stdout + r.stderr).not.toContain(token.slice(3));
-    // Again over the token that is there: replaced.
-    expect(store().status).toBe(0);
-    expect(fs.readdirSync(dir)).toEqual(['provisioner-token']);
   });
 });

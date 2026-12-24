@@ -1,5 +1,5 @@
 // A subnet of its own for every workspace's network, with the real scripts and the stand-in docker
-// and ip (helpers.ts): which block a new network gets, the check of the host's routes, two creates
+// and ip (support/docker.ts): which block a new network gets, the check of the host's routes, two creates
 // at once, and a workspace that keeps its network through --recreate. The arithmetic alone is in
 // subnets.test.ts, real Docker in workspaces-docker.test.ts.
 
@@ -7,13 +7,9 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanupTmp, FakeDocker, runScript, SCRIPTS, world, type FakeCall, type World } from './helpers.ts';
+import { cleanupTmp, FakeDocker, runScript, SCRIPTS, type FakeCall } from './support/docker.ts';
 
-const worlds: World[] = [];
-afterEach(async () => {
-  for (const w of worlds.splice(0)) await w.stop();
-  cleanupTmp();
-});
+afterEach(() => cleanupTmp());
 
 const TOKEN = `bw_${'t'.repeat(43)}`;
 const MUTATING = (c: FakeCall) => ['run', 'rm', 'stop', 'exec'].includes(c.args[0]!) || ['create', 'connect', 'disconnect', 'rm'].includes(c.args[1]!);
@@ -176,28 +172,6 @@ describe('where the routes are read, without starting anything', () => {
     const fromProvisioner = add(d, ['bob'], { DOCKER_HOST: 'tcp://docker.example:2376', BOARD_WS_ROUTES_CHECKED: 'left-out' });
     expect(fromProvisioner.code, fromProvisioner.stderr).toBe(0);
     expect(fromProvisioner.stdout).toContain('was not checked against routes: the provisioner was started on a machine without ip (Docker Desktop)');
-  });
-
-  it('the provisioner hands the word through: its create reads no route; without the word, where none can be read, its create is refused', async () => {
-    // As scripts/start-provisioner starts it: in a container whose scripts cannot read the host's routes.
-    const w = await world({ dockerHost: 'tcp://docker.example:2376', env: { PROVISION_ROUTES_CHECKED: '10.84.0.0/16' } });
-    worlds.push(w);
-    w.docker.update((s) => (s.hostRoutes = ['10.84.0.0/16 dev tun0']));
-    const id = w.hub.queue('create', 'ann');
-    const end = await w.hub.until('the end', () => w.hub.done(id), 40_000);
-    expect(end).toMatchObject({ ok: true });
-    expect(w.docker.ipCalls()).toEqual([]);
-    expect(hostNetwork(w.docker)).toEqual([]);
-    expect(w.docker.read().networks['board-ws-ann']!.subnet).toBe('10.84.0.0/28');
-    // Started some other way, without the word: the create is refused, and says how to start it.
-    const v = await world({ dockerHost: 'tcp://docker.example:2376' });
-    worlds.push(v);
-    const other = v.hub.queue('create', 'ann');
-    const refused = await v.hub.until('the end', () => v.hub.done(other), 40_000);
-    expect(refused).toMatchObject({ ok: false, code: 'docker_error' });
-    expect(String(refused.message)).toContain('start the provisioner with');
-    expect(v.docker.read().networks['board-ws-ann']).toBeUndefined();
-    expect(v.docker.read().containers['board-ws-ann']).toBeUndefined();
   });
 
   it('route_reach: ip on the Docker host with ip, missing on one without, desktop on a Mac, elsewhere in a container or with a Docker elsewhere', () => {

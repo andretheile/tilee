@@ -17,7 +17,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
-import { redact } from '../src/checks.ts';
 
 export const STEPS = ['accepted', 'network', 'volumes', 'prepare', 'start'];
 export const CODES = ['invalid_job', 'busy', 'exists_unmanaged', 'not_managed', 'full', 'memory_budget', 'image_missing', 'hub_missing', 'prepare_failed', 'start_failed', 'docker_error', 'no_connect', 'timeout'];
@@ -27,7 +26,7 @@ const urlSafe = (n: number) => crypto.randomBytes(n).toString('base64url').slice
 export const newJobId = (): string => {
   for (;;) {
     const id = `pj_${urlSafe(22)}`;
-    if (redact(id) === id) return id;
+    if (!/b[a-z]_[A-Za-z0-9_-]{16}/.test(id)) return id;
   }
 };
 export const newWorkspaceToken = () => `bw_${urlSafe(43)}`;

@@ -7,7 +7,7 @@
 // every workspace network as `hub`, and whose stand-in admin CLI answers them. Opt-in, because it
 // builds an image and starts containers:
 //
-//   BOARD_CONTAINER_TEST=1 pnpm --filter @tilee/provisioner exec vitest run test/workspaces-docker.test.ts
+//   BOARD_CONTAINER_TEST=1 pnpm scripts:test workspaces-docker
 //
 // Every Docker object it makes is named board-up-<pid>-... or, for the workspaces, board-ws-up-<pid>-...
 // (board-prep-up-<pid>-...), and all of them are removed at the end; it touches nothing else.
@@ -16,7 +16,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ROOT, tmpDir, until } from './helpers.ts';
+import { ROOT, tmpDir, until } from './support/docker.ts';
 
 const ON = process.env.BOARD_CONTAINER_TEST === '1';
 const P = `board-up-${process.pid}`;
@@ -256,8 +256,8 @@ const base = 'http://127.0.0.1:4499/control';
     must([
       // As this test's own user, which can read the checkout and the stand-in's folder (mode 0700).
       'run', '-d', '--name', HUB, '--network', HUB_NET, '--user', `${process.getuid!()}:${process.getgid!()}`, '-p', '127.0.0.1::4499',
-      '-v', `${path.join(ROOT, 'provisioner')}:/work/provisioner:ro`, '-v', `${path.join(ROOT, 'runner')}:/work/runner:ro`, '-v', `${path.join(ROOT, 'rules')}:/work/rules:ro`, '-v', `${stub}:/stub:ro`, '-w', '/stub',
-      '--entrypoint', 'node', IMAGE, '/work/provisioner/test/stand-in-workspace-hub.ts',
+      '-v', `${path.join(ROOT, 'e2e')}:/work/e2e:ro`, '-v', `${path.join(ROOT, 'runner')}:/work/runner:ro`, '-v', `${path.join(ROOT, 'rules')}:/work/rules:ro`, '-v', `${stub}:/stub:ro`, '-w', '/stub',
+      '--entrypoint', 'node', IMAGE, '/work/e2e/scripts/support/stand-in-workspace-hub.ts',
     ]);
     const port = must(['port', HUB, '4499']).trim().split('\n')[0]!.split(':').pop();
     control = `http://127.0.0.1:${port}`;

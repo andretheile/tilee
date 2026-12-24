@@ -4,7 +4,7 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SCRIPTS } from './helpers.ts';
+import { SCRIPTS } from './support/docker.ts';
 
 /** Runs one function of scripts/subnets.sh with its arguments and standard input. */
 function fn(name: string, args: string[], input = '') {
