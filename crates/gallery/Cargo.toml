@@ -1,19 +1,19 @@
 [package]
 name = "tilee-gallery"
-description = "What tiles are made from and handed on by: the gallery's starters, the document that shows a tile, and the scripts that tiles name at the code hosts"
+description = "What tiles are made from and handed on by: the gallery's starters and ideas, and the check of a tile before others get it"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [dependencies]
-aws-lc-rs.workspace = true
+aho-corasick = "1"
 indexmap = { workspace = true, features = ["serde"] }
 jiff.workspace = true
 regex.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["preserve_order"] }
-thiserror.workspace = true
+tilee-document.workspace = true
 tilee-rules.workspace = true
 
 [dev-dependencies]

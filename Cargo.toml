@@ -33,6 +33,7 @@ thiserror = "2"
 tilee-chat = { path = "crates/chat" }
 tilee-clock = { path = "crates/clock" }
 tilee-disk = { path = "crates/disk" }
+tilee-document = { path = "crates/document" }
 tilee-events = { path = "crates/events" }
 tilee-kit = { path = "crates/kit" }
 tilee-log = { path = "crates/log" }
