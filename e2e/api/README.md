@@ -41,6 +41,12 @@ Around it stand those a server has to do with, each in a file of its own. What t
 | `page-world.ts` | a page of a handle, with a tile shared in each way beside the one on it |
 | `shown-notes.ts` | Ann's notes, with Nora and Ben to whom she shows some of them |
 | `from-others.ts` | a tile taken from the library or published by a program, on its way to a workspace |
+| `library.ts` | the library: a copy that a workspace prepared, its offer, what others see of it and their take |
+| `galleries.ts` | galleries of tiles that a server follows, and the ideas and projects in them |
+| `projects.ts` | the projects of packages that a tile brings, from the ask to what a workspace has installed |
+| `gallery-account.ts` | the way of a tile into the gallery for everyone: the server's account at the host, and what it sends there |
+| `tile-libraries.ts` | tiles that load scripts from the hosts of code, which `code-hosts.ts` are |
+| `searching.ts` | tiles to be looked for; `search-service.ts` is the service that turns their texts into vectors |
 | `people-world.ts` | a tile that knows its people: Alice's chores, with her list Family |
 | `asks-world.ts` | questions to the people who have a tile: Alice's rides, and Bob, Carol, Dave and Erin |
 | `archives.ts` | archives of an account, as the scripts for them write, send and read them |
