@@ -5,6 +5,8 @@ use serde::Serialize;
 use tilee_kit::{Answer, Everyone, Refusal, Time};
 use tilee_storage::WorkspaceMode;
 
+use crate::Sleeping;
+
 /// How a workspace stands, as pages are told it (`workspace` in many answers, and the event of that name).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -15,12 +17,15 @@ pub struct Status {
     /// It runs on its person's own computer, and not on the server.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub own_machine: bool,
+    /// How it sleeps, on a server that has machines for workspaces.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sleep: Option<Sleeping>,
 }
 
 impl Status {
-    pub(crate) fn of(everyone: &Everyone<'_>, account: &str, online: bool) -> Answer<Self> {
+    pub(crate) fn of(everyone: &Everyone<'_>, account: &str, online: bool, sleep: Option<Sleeping>) -> Answer<Self> {
         let last_seen = if online { Some(everyone.now()) } else { last_seen(everyone, account)? };
-        Ok(Self { online, last_seen, own_machine: mode(everyone, account)? == Some(WorkspaceMode::Byo) })
+        Ok(Self { online, last_seen, own_machine: mode(everyone, account)? == Some(WorkspaceMode::Byo), sleep })
     }
 }
 

@@ -1,54 +1,23 @@
 //! A job as it is kept, in the table `workspace_jobs`.
 
-use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ValueRef};
-use rusqlite::{Params, Row, ToSql, params};
+use rusqlite::{Params, Row, params};
 use tilee_kit::{Answer, Everyone, Refusal, Time, secrets};
 use tilee_storage::{Profile, Text, WorkspaceMode};
 
 use crate::machines::Placed;
+use crate::words::words;
 
 /// How much of a job's token the one who accepts it names: so many hexadecimal characters of its hash.
 const TOKEN_NAMED: usize = 16;
 
-/// The words that a kind of things has in the database.
-macro_rules! words {
-    ($($(#[$meta:meta])* $name:ident { $($(#[$one_meta:meta])* $one:ident = $word:literal),+ $(,)? })+) => {$(
-        $(#[$meta])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-        pub(crate) enum $name { $($(#[$one_meta])* $one),+ }
-
-        impl $name {
-            pub const fn word(self) -> &'static str {
-                match self { $(Self::$one => $word),+ }
-            }
-
-            pub fn of(word: &str) -> Option<Self> {
-                [$(Self::$one),+].into_iter().find(|one| one.word() == word)
-            }
-        }
-
-        impl ToSql for $name {
-            fn to_sql(&self, to: Assign<'_>) -> rusqlite::Result<()> {
-                self.word().to_sql(to)
-            }
-        }
-
-        impl FromSql for $name {
-            fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
-                Self::of(value.as_str()?).ok_or(FromSqlError::InvalidType)
-            }
-        }
-    )+};
-}
-
 words! {
     /// What is to be done with a workspace.
-    Kind { Create = "create", Remove = "remove", Start = "start", Stop = "stop" }
+    pub(crate) enum Kind { Create = "create", Remove = "remove", Start = "start", Stop = "stop" }
 
-    State { Queued = "queued", Sent = "sent", Held = "held", Accepted = "accepted", Done = "done", Failed = "failed" }
+    pub(crate) enum State { Queued = "queued", Sent = "sent", Held = "held", Accepted = "accepted", Done = "done", Failed = "failed" }
 
     /// How far a provisioner is with a job.
-    Step { Accepted = "accepted", Network = "network", Volumes = "volumes", Prepare = "prepare", Start = "start" }
+    pub(crate) enum Step { Accepted = "accepted", Network = "network", Volumes = "volumes", Prepare = "prepare", Start = "start" }
 }
 
 #[derive(Clone, Debug)]
@@ -121,9 +90,20 @@ impl Job {
         Self::found(everyone, "handle = ? AND type = 'create' AND created_at >= ? ORDER BY created_at, rowid", [&account.handle, &account.created_at])
     }
 
-    /// Whether another job than `than` goes on about the workspace of `handle`, of which there is one at a time.
+    /// The one that goes on about the workspace of `handle`, of which there is one at a time.
+    pub fn open(everyone: &Everyone<'_>, handle: &str) -> Answer<Option<Self>> {
+        Ok(Self::found(everyone, "handle = ? AND state NOT IN ('done', 'failed')", [handle])?.pop())
+    }
+
+    /// Whether another one than `than` goes on about it.
     pub fn is_other(everyone: &Everyone<'_>, handle: &str, than: &str) -> Answer<bool> {
-        Ok(!Self::found(everyone, "handle = ? AND id <> ? AND state NOT IN ('done', 'failed')", [handle, than])?.is_empty())
+        Ok(Self::open(everyone, handle)?.is_some_and(|job| job.id != than))
+    }
+
+    /// How often the workspace of `handle` was stopped since then.
+    pub fn stops(everyone: &Everyone<'_>, handle: &str, since: Time) -> Answer<u32> {
+        let mut stops = everyone.db().prepare_cached("SELECT COUNT(*) FROM workspace_jobs WHERE handle = ? AND type = 'stop' AND state = 'done' AND updated_at > ?")?;
+        Ok(stops.query_one((handle, Text(since)), |row| row.get(0))?)
     }
 
     /// The one with this id.
@@ -141,6 +121,14 @@ impl Job {
     pub fn queue(everyone: &Everyone<'_>, account: &Profile) -> Answer<String> {
         let id = format!("pj_{}", secrets::random::<16>());
         everyone.queue_create(&account.handle, &id)?;
+        Ok(id)
+    }
+
+    /// Queues one that starts or stops the workspace of `handle`; its id. Nothing else may go on with it.
+    pub fn queue_other(everyone: &Everyone<'_>, handle: &str, kind: Kind) -> Answer<String> {
+        let (id, now) = (format!("pj_{}", secrets::random::<16>()), Text(everyone.now()));
+        let mut queue = everyone.db().prepare_cached("INSERT INTO workspace_jobs (id, handle, type, state, created_at, updated_at) VALUES (?, ?, ?, 'queued', ?, ?)")?;
+        queue.execute(params![id, handle, kind, now, now])?;
         Ok(id)
     }
 

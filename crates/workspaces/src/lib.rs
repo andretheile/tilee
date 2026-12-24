@@ -22,20 +22,27 @@ mod holds;
 mod jobs;
 mod lines;
 mod machines;
+mod needs;
+mod running;
+mod sleep;
 mod socket;
 mod stand;
 mod tokens;
 mod trigger;
+mod words;
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
-use axum::routing::{get, post};
+use axum::http::StatusCode;
+use axum::routing::{get, patch, post};
+use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tilee_kit::live::{Event, Stream, Topic};
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Answer, By, Caller, Everyone, Kit, Refusal, Routes, Sent, Time, Token, Who, secrets};
@@ -44,11 +51,16 @@ use tilee_rules::abilities::{Abilities, Ability};
 use tilee_storage::{Back, Profile, WorkspaceMode};
 
 use jobs::Jobs;
+use needs::Needs;
+use running::Question;
+use sleep::Sleep;
 use tokens::Tokens;
 
 pub use commands::commands;
 pub use jobs::{Setup, SetupState};
 pub use lines::{Heard, How, Lines};
+pub use needs::{Need, When};
+pub use sleep::{PageOpen, SleepState, Sleeping, Trouble, Why};
 pub use socket::Printed;
 pub use stand::Status;
 pub use tokens::Trusted;
@@ -87,11 +99,15 @@ pub struct MovedToHub {
     pub back: Back,
 }
 
+/// What is due within this time counts as a use of the workspace for an operator who wants to stop it for a moment.
+const BUSY: Duration = Duration::from_secs(2 * 60);
+
 /// The workspaces of all accounts. Clones are the same ones.
 #[derive(Clone)]
 pub struct Workspaces {
     kit: Arc<Kit>,
     lines: Lines,
+    needs: Needs,
     /// The server's own machines, if it has any to make workspaces on.
     machines: Option<Machines>,
 }
@@ -99,15 +115,16 @@ pub struct Workspaces {
 #[derive(Clone)]
 struct Machines {
     jobs: Jobs,
+    sleep: Sleep,
     socket: PathBuf,
 }
 
 impl Workspaces {
     pub fn new(kit: &Arc<Kit>, env: &Env, post: &Post) -> Result<Self, Wrong> {
         let socket = if kit.settings.is_local() { None } else { socket::place(env)? };
-        // The lines tell the jobs who came, and the jobs end lines.
-        let hears_who_came: Arc<OnceLock<Jobs>> = Arc::default();
-        let jobs = Arc::clone(&hears_who_came);
+        // The lines tell the machines who came, and those end lines.
+        let hears_who_came: Arc<OnceLock<Machines>> = Arc::default();
+        let machines = Arc::clone(&hears_who_came);
         let tells = Arc::downgrade(kit);
         let lines = Lines::new(kit, "runners-seen", move |everyone, heard| {
             let first = stand::seen(everyone, heard.account)?;
@@ -118,10 +135,13 @@ impl Workspaces {
                 How::Came | How::Again => true,
                 How::Left => false,
             };
-            if let Some(jobs) = jobs.get().filter(|_| online) {
+            let machines = machines.get();
+            if let Some(Machines { jobs, sleep, .. }) = machines.filter(|_| online) {
                 jobs.runner_came(everyone, &account)?;
+                sleep.runner_came(everyone, &account)?;
             }
-            let status = (heard.how != How::Again).then(|| Status::of(everyone, &account, online)).transpose()?;
+            let sleep = machines.map(|machines| machines.sleep.status(everyone, &account)).transpose()?.flatten();
+            let status = (heard.how != How::Again).then(|| Status::of(everyone, &account, online, sleep)).transpose()?;
             everyone.after(move || {
                 if let Some(status) = status {
                     kit.live.tell(&Topic::Account(Arc::clone(&account)), &Event::new("workspace", &status));
@@ -130,28 +150,51 @@ impl Workspaces {
             });
             Ok(())
         });
-        let machines = socket.map(|socket| {
-            let jobs = Jobs::new(kit, &lines, &Tokens::new(kit, &lines), post);
-            Machines { jobs: hears_who_came.get_or_init(|| jobs).clone(), socket }
-        });
-        Ok(Self { kit: Arc::clone(kit), lines, machines })
+        let needs = Needs::new(&kit.log);
+        let machines = match socket {
+            Some(socket) => {
+                let jobs = Jobs::new(kit, &lines, &Tokens::new(kit, &lines), post);
+                let sleep = Sleep::new(kit, env, &lines, &jobs, post, &needs)?;
+                Some(hears_who_came.get_or_init(|| Machines { jobs, sleep, socket }).clone())
+            }
+            None => None,
+        };
+        Ok(Self { kit: Arc::clone(kit), lines, needs, machines })
     }
 
-    /// Has the provisioners of the server's machines reach the hub, if it has machines. `commands` is an administrator's
-    /// command, of which the scripts on such a machine may use a few, for the workspaces that are there.
+    /// Has the provisioners of the server's machines reach the hub, if it has machines, and the commands of an operator on
+    /// this one. `commands` are the latter, of which the scripts on such a machine may use a few, for the workspaces that
+    /// are there.
     pub async fn listen<F>(&self, commands: impl Fn(Vec<String>) -> F + Send + Sync + 'static) -> Result<(), Wrong>
     where
         F: Future<Output = Printed> + Send + 'static,
     {
+        if !self.kit.settings.is_local() {
+            let all = self.clone();
+            running::listen(&self.kit, move |question| all.clone().tells_operator(question));
+        }
         match &self.machines {
-            Some(Machines { jobs, socket }) => socket::serve(socket, &self.kit, jobs, commands).await,
+            Some(Machines { jobs, socket, .. }) => socket::serve(socket, &self.kit, jobs, commands).await,
             None => Ok(()),
         }
     }
 
+    /// Answers a command that asks the running hub.
+    async fn tells_operator(self, question: Question) -> Result<Vec<String>, String> {
+        let no_machines = || "this server has no provisioner (PROVISIONER_SOCKET is not set), so its workspaces neither sleep nor wake".to_owned();
+        let sleep = self.machines.as_ref().map(|machines| &machines.sleep);
+        match question {
+            Question::Busy { account } => Ok(self.busy(account.map(Into::into).as_ref()).await),
+            Question::Sleep { account, anyway } => sleep.ok_or_else(no_machines)?.put_to_sleep(&account.into(), anyway).await.map(|()| Vec::new()),
+            Question::Wake { account } => sleep.ok_or_else(no_machines)?.wake_up(&account.into()).await.map(|()| Vec::new()),
+        }
+    }
+
     /// Has the account's workspace do something: 409 `workspace_offline` when it is not there. The answer is there once it
-    /// was asked; how it goes is heard with [`Asked::outcome`].
+    /// was asked; how it goes is heard with [`Asked::outcome`]. A workspace that sleeps is woken first if the trigger
+    /// [says so](Trigger::wakes).
     pub async fn ask(&self, account: &str, trigger: Trigger) -> Answer<Asked> {
+        self.awake_for(account, &trigger).await;
         self.lines.ask(account, trigger).ok_or_else(Refusal::workspace_offline)
     }
 
@@ -160,7 +203,80 @@ impl Workspaces {
     ///
     /// A runner answers at `/api/workspace/{notes,assistant,kept,db}-answers/{id}`, whichever its kind is told.
     pub async fn ask_for<T: DeserializeOwned + Send + 'static>(&self, account: &str, trigger: Trigger) -> Result<T, Unanswered> {
+        self.awake_for(account, &trigger).await;
         self.lines.ask_for(account, trigger).await
+    }
+
+    async fn awake_for(&self, account: &str, trigger: &Trigger) {
+        if let Some(why) = trigger.wakes {
+            self.wake(account, why).await;
+        }
+    }
+
+    /// Wakes the account's workspace if it sleeps, and waits until it is there: whether it is. That takes a minute at the
+    /// longest. Whoever gives up before drops this, and the workspace goes on to wake.
+    ///
+    /// For somebody else than its account ([`Why::Viewer`], [`Why::Publish`]) one is woken every 10 minutes at most, and
+    /// this is `false` in between.
+    pub async fn wake(&self, account: &str, why: Why) -> bool {
+        match &self.machines {
+            Some(machines) => machines.sleep.wake(account, why).await.is_ok(),
+            None => self.is_there(account),
+        }
+    }
+
+    /// Whether the account's workspace sleeps at times. What it finds out for a tile is then worth keeping for when it does.
+    #[must_use]
+    pub fn may_sleep(&self, account: &str) -> bool {
+        self.machines.as_ref().is_some_and(|machines| machines.sleep.is_possible(account))
+    }
+
+    /// A page of the account is open for as long as this is kept. It wakes the workspace, which does not sleep meanwhile.
+    #[must_use]
+    pub fn page(&self, account: &Arc<str>) -> Option<PageOpen> {
+        self.machines.as_ref().map(|machines| machines.sleep.page(account))
+    }
+
+    /// Has an area say what accounts need their workspaces for, so that none is stopped while it is used, and one that
+    /// sleeps is woken in time. `says` is asked every few seconds for all accounts, and often for one: what each needs now
+    /// or until the given time. It may say more than that.
+    ///
+    /// ```
+    /// # use tilee_kit::Refusal;
+    /// use tilee_workspaces::{Need, When, Why, Workspaces};
+    ///
+    /// fn routines(workspaces: &Workspaces) {
+    ///     workspaces.keeps_awake(|only, until| async move {
+    ///         // Those that are due until then, of all accounts or of only one.
+    ///         let due = vec![Need { account: "42".into(), when: When::Due(until, Why::Routine), what: format!("a routine is due at {until} (rt_1)") }];
+    ///         Ok(due.into_iter().filter(|need| only.as_ref().is_none_or(|only| *only == need.account)).collect())
+    ///     });
+    /// }
+    /// ```
+    pub fn keeps_awake<F>(&self, says: impl Fn(Option<Arc<str>>, Time) -> F + Send + Sync + 'static)
+    where
+        F: Future<Output = Answer<Vec<Need>>> + Send + 'static,
+    {
+        self.needs.add(says);
+    }
+
+    /// What workspaces are used for now or in the next minutes, for an operator: of one a line for each use, and of all a
+    /// line for each account.
+    async fn busy(&self, account: Option<&Arc<str>>) -> Vec<String> {
+        let until = self.kit.clock.now() + BUSY;
+        let needed = self.needs.ask(account, until).await;
+        if let Some(account) = account {
+            return needed.uses(account, until).map(ToOwned::to_owned).collect();
+        }
+        let accounts: Vec<_> = needed.accounts().cloned().collect();
+        let handles = self.kit.look_at_all(move |everyone| {
+            let handle = |account: Arc<str>| Ok(everyone.account(&account)?.map(|found| (found.handle, account)));
+            accounts.into_iter().filter_map(|account| handle(account).transpose()).collect::<Answer<Vec<_>>>()
+        });
+        let mut handles = handles.await.unwrap_or_default();
+        handles.sort();
+        let uses = |account: &Arc<str>| needed.uses(account, until).collect::<Vec<_>>().join("; ");
+        handles.iter().map(|(handle, account)| (handle, uses(account))).filter(|(_, uses)| !uses.is_empty()).map(|(handle, uses)| format!("{handle}: {uses}")).collect()
     }
 
     /// Tells the workspace something, and waits for nothing. `false` when it is not there.
@@ -182,7 +298,8 @@ impl Workspaces {
 
     /// How the account's workspace stands, for its pages.
     pub fn status(&self, everyone: &Everyone<'_>, account: &str) -> Answer<Status> {
-        Status::of(everyone, account, self.is_there(account))
+        let sleep = self.machines.as_ref().map(|machines| machines.sleep.status(everyone, account)).transpose()?.flatten();
+        Status::of(everyone, account, self.is_there(account), sleep)
     }
 
     /// Has the server make a workspace for the account, whose board is to be in one that the server makes. It is told about
@@ -219,6 +336,8 @@ impl Workspaces {
             .at("/api/workspace/triggers", Who::WORKSPACE, get(line).with_state(self.clone()))
             .at("/api/workspace/triggers/{trigger}/result", Who::LEAVING_WORKSPACE, post(outcome).with_state(self.clone()))
             .and(answers::routes(&self.lines))
+            .at("/api/wake", Who::PERSON, post(try_again).with_state(self.clone()))
+            .at("/api/account", Who::PERSON, patch(allow_sleep).with_state(self.clone()))
             .takes("bw_", move |token| signed_in(Arc::clone(&kit), token))
     }
 }
@@ -232,6 +351,36 @@ async fn line(State(workspaces): State<Workspaces>, caller: Caller, headers: Hea
 
 async fn outcome(State(workspaces): State<Workspaces>, caller: Caller, Path(trigger): Path<String>, sent: Sent) -> Answer<Json<Value>> {
     workspaces.lines.take_outcome(&caller.account, &trigger, sent).await
+}
+
+/// "Try again", after the workspace did not wake. The page hears the rest as events.
+async fn try_again(State(workspaces): State<Workspaces>, caller: Caller) -> Answer<(StatusCode, Json<Value>)> {
+    let workspace = workspaces.kit.clone().change_all(move |everyone| {
+        if let Some(machines) = &workspaces.machines {
+            machines.sleep.try_again(everyone, &caller.account)?;
+        }
+        workspaces.status(everyone, &caller.account)
+    });
+    Ok((StatusCode::ACCEPTED, Json(json!({ "workspace": workspace.await? }))))
+}
+
+/// The account lets its workspace sleep, or no longer.
+async fn allow_sleep(State(workspaces): State<Workspaces>, caller: Caller, sent: Sent) -> Answer<Json<Value>> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Settings {
+        sleep: bool,
+    }
+    let Settings { sleep: on } = sent.json(1024).await?;
+    let workspace = workspaces.kit.clone().change_all(move |everyone| {
+        match &workspaces.machines {
+            Some(machines) => machines.sleep.allow(everyone, &caller.account, on)?,
+            // It is kept for when there are some.
+            None => sleep::allow(everyone, &caller.account, on)?,
+        }
+        workspaces.status(everyone, &caller.account)
+    });
+    Ok(Json(json!({ "sleep": on, "workspace": workspace.await? })))
 }
 
 async fn signed_in(kit: Arc<Kit>, Token { secret, route }: Token) -> Answer<Caller> {
