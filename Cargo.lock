@@ -2338,6 +2338,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tilee-boards",
+ "tilee-channels",
  "tilee-disk",
  "tilee-kit",
  "tilee-mail",

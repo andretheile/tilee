@@ -41,9 +41,10 @@ use tilee_workspaces::{Trigger, Unanswered, Why, Workspaces};
 use tokio::sync::oneshot;
 use tokio::time::Instant;
 
+use crate::reply::Reply;
 use crate::secrets::Secrets;
 use crate::usage::{OtherDatabase, Usage};
-use answer::{Contents, Failed, Given, ROWS, Reply};
+use answer::{Contents, Failed, Given, ROWS};
 use fresh::Fresh;
 use turns::{Lane, Turns};
 
@@ -318,7 +319,7 @@ impl Queries {
         let turn = self.turns.take(account, question.asker.lane()).await.ok_or(Failure::Busy)?;
         let allowed = Allowed { ms: RUNS.as_millis(), rows: ROWS, bytes: 1024 * 1024 };
         let trigger = Trigger::new("db-query").with("sql", &question.sql).with("params", &question.values).with("limits", allowed);
-        let reply = self.workspaces.ask_for::<Reply<_>>(account, trigger.only_asks().within(until - Instant::now())).await;
+        let reply = self.workspaces.ask_for::<Reply<_, _>>(account, trigger.only_asks().within(until - Instant::now())).await;
         drop(turn);
         let rows = match reply {
             Ok(Reply(rows)) => Arc::new(rows.map_err(Failure::Database)?),
@@ -368,7 +369,7 @@ impl Queries {
             return Err(Failure::Offline);
         }
         let _turn = self.turns.take(account, Lane::Owner).await.ok_or(Failure::Busy)?;
-        match self.workspaces.ask_for::<Reply<_>>(account, Trigger::new("db-info").only_asks().within(self.waits)).await {
+        match self.workspaces.ask_for::<Reply<_, _>>(account, Trigger::new("db-info").only_asks().within(self.waits)).await {
             Ok(Reply(contents)) => contents.map_err(Failure::Database),
             Err(Unanswered::Away) => Err(Failure::Offline),
             Err(Unanswered::TooSlow) => Err(Failure::NoAnswer),

@@ -9,6 +9,7 @@ import { Database, refusal, reportUsage, ROWS, separates, upload } from '../supp
 import { fakeEncrypted } from '../support/runner-key.ts';
 import { Machine, SLEEP_AFTER_MS } from '../support/machine.ts';
 import { packages } from '../support/projects-world.ts';
+import { PLANS } from '../support/tables-world.ts';
 import { waitFor } from '../support/wait.ts';
 import { closeWorlds, type Answer, type World } from '../support/world.ts';
 
@@ -85,6 +86,28 @@ test('so does a look into the database', async () => {
   const { id } = await waitFor(() => asked('db-info')[0]);
   expect((await world.api('POST', `/api/workspace/db-answers/${id}`, { token: 'alice', body: { tables: [], bytes: 0 } })).status).toBe(200);
   expect((await look).body).toMatchObject({ available: true, reason: null, tables: [], asOf: '2026-12-14T08:30:01.000Z' });
+  await machine.disconnect();
+});
+
+test('so do the rights that an assistant gets, and a look at the kept originals', async () => {
+  const grants = '/api/db/assistant-grants';
+  const asks = alice('POST', grants, { table: 'plans', privileges: ['insert'] });
+  const { id } = await waitFor(() => asked('db-assistant-table')[0]);
+  expect((await world.api('POST', `/api/workspace/assistant-answers/${id}`, { token: 'alice', body: { table: PLANS } })).status).toBe(200);
+  const { wants, wantsOid, wantsDigest } = (await asks).body.grant;
+  await machine.fallAsleep('alice');
+  const yes = alice('POST', `${grants}/plans/approve`, { privileges: wants, oid: wantsOid, digest: wantsDigest });
+  await machine.wake('alice');
+  const { version } = await waitFor(() => asked('db-assistant-grants').at(-1));
+  expect((await world.api('PUT', '/api/workspace/assistant-grants', { token: 'alice', body: { version, results: [{ table: 'plans', oid: wantsOid, held: true }] } })).body.taken).toBe(true);
+  expect((await yes).body).toMatchObject({ synced: true, grant: { held: true } });
+
+  await machine.fallAsleep('alice');
+  const look = alice('GET', '/api/kept');
+  await machine.wake('alice');
+  const kept = await waitFor(() => asked('kept-list')[0]);
+  expect((await world.api('POST', `/api/workspace/kept-answers/${kept.id}`, { token: 'alice', body: { files: [], total: 0, bytes: 0, unrecorded: 0, verifying: false } })).status).toBe(200);
+  expect((await look).body).toMatchObject({ available: true, files: [] });
   await machine.disconnect();
 });
 

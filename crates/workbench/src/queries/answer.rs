@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::response::{IntoResponse, Response};
-use serde::de::{DeserializeOwned, Error as _, IgnoredAny};
+use serde::de::IgnoredAny;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::value::RawValue;
 use tilee_rules::text::{one_line, units};
@@ -146,9 +146,6 @@ impl IntoResponse for Given {
     }
 }
 
-/// What a runner answers: a `T`, or `{ "error": { "code", "message" } }`.
-pub(crate) struct Reply<T>(pub Result<T, Failed>);
-
 /// Why the database gave no answer.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "code", rename_all = "snake_case")]
@@ -167,21 +164,6 @@ pub(crate) enum Failed {
 fn message<'de, D: Deserializer<'de>>(from: D) -> Result<String, D::Error> {
     let said = serde_json::Value::deserialize(from)?;
     Ok(one_line(said.as_str().unwrap_or_default(), MESSAGE))
-}
-
-impl<'de, T: DeserializeOwned> Deserialize<'de> for Reply<T> {
-    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Error {
-            error: Failed,
-        }
-        let said = Box::<RawValue>::deserialize(from)?;
-        if let Ok(Error { error }) = serde_json::from_str(said.get()) {
-            return Ok(Self(Err(error)));
-        }
-        serde_json::from_str(said.get()).map(|answer| Self(Ok(answer))).map_err(D::Error::custom)
-    }
 }
 
 /// What is in the database, for its owner.
@@ -248,10 +230,11 @@ impl TryFrom<SaidContents> for Contents {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::reply::Reply;
     use serde_json::{Value, json};
 
     fn rows(answer: &Value) -> Option<Rows> {
-        let reply: Reply<Rows> = serde_json::from_str(&answer.to_string()).ok()?;
+        let reply: Reply<Rows, Failed> = serde_json::from_str(&answer.to_string()).ok()?;
         Some(reply.0.unwrap())
     }
 
@@ -287,12 +270,12 @@ mod tests {
 
     #[test]
     fn an_error_has_a_code_and_the_databases_words_on_one_line() {
-        let error = |error: Value| serde_json::from_str::<Reply<Rows>>(&json!({ "error": error }).to_string()).ok().map(|reply| reply.0.unwrap_err());
+        let error = |error: Value| serde_json::from_str::<Reply<Rows, Failed>>(&json!({ "error": error }).to_string()).ok().map(|reply| reply.0.unwrap_err());
         assert!(matches!(error(json!({ "code": "sql_error", "message": "no such\ntable" })), Some(Failed::SqlError { message }) if message == "no such table"));
         assert!(matches!(error(json!({ "code": "sql_error" })), Some(Failed::SqlError { message }) if message.is_empty()));
         assert!(matches!(error(json!({ "code": "timeout", "message": 7 })), Some(Failed::Timeout)));
         assert!(error(json!({ "code": "other" })).is_none() && error(json!("timeout")).is_none());
-        assert!(serde_json::from_str::<Reply<Rows>>(r#"{"error":{"code":"timeout"},"rows":[]}"#).is_err());
+        assert!(serde_json::from_str::<Reply<Rows, Failed>>(r#"{"error":{"code":"timeout"},"rows":[]}"#).is_err());
     }
 
     #[test]

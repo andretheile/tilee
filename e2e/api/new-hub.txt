@@ -15,6 +15,7 @@ entry/passkeys-refused.test.ts
 entry/workspace-tokens.test.ts
 operator/archive.test.ts
 operator/monitoring.test.ts
+workbench/assistant-tables.test.ts
 workbench/connector-refresh.test.ts
 workbench/connector-secrets.test.ts
 workbench/connector-tiles.test.ts
@@ -22,6 +23,7 @@ workbench/connectors.test.ts
 workbench/connects.test.ts
 workbench/database.test.ts
 workbench/jobs.test.ts
+workbench/kept.test.ts
 workbench/mailbox.test.ts
 workbench/project-settings.test.ts
 workbench/projects.test.ts
@@ -31,6 +33,7 @@ workbench/refresh-asleep.test.ts
 workbench/refresh.test.ts
 workbench/scripts.test.ts
 workbench/secrets.test.ts
+workbench/wishes.test.ts
 workbench/woken.test.ts
 workspaces/making.test.ts
 workspaces/sleeping.test.ts

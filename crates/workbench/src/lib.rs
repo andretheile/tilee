@@ -1,26 +1,32 @@
 //! What a workspace does at its person's wish.
 //!
 //! So far: refreshing tiles, the secrets that their scripts get, connecting a service, connectors, which run some of these
-//! scripts at the person's home, a person's own scripts, what tiles ask the workspace's database, jobs, the mailbox that the
-//! assistant reads, and projects of others.
+//! scripts at the person's home, a person's own scripts, what tiles ask the workspace's database and which of its tables the
+//! assistant may write, the originals that tiles keep, jobs, the mailbox that the assistant reads, how a person wishes their
+//! assistants to be, and projects of others.
 
 mod connectors;
 mod connects;
 mod guided;
 mod jobs;
+mod kept;
 mod mailbox;
+mod notes;
 mod projects;
 mod queries;
 mod refresh;
+mod reply;
 mod scripts;
 mod sealed;
 mod secrets;
 mod stands;
+mod tables;
 mod usage;
 
 use std::sync::Arc;
 
 use tilee_boards::Boards;
+use tilee_kit::limits::Wait;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::secrets::random_id;
 use tilee_kit::{Answer, Everyone, Kit, Own, Refusal, Routes, Time, moment};
@@ -35,12 +41,15 @@ pub use stands::{Refreshed, Stand};
 use connectors::Connectors;
 use connects::Connects;
 use jobs::Jobs;
+use kept::Kept;
 use mailbox::Mailboxes;
+use notes::Notes;
 use projects::Projects;
 use queries::Queries;
 use refresh::Refreshes;
 use scripts::Scripts;
 use secrets::Secrets;
+use tables::Tables;
 
 pub struct Workbench {
     secrets: Arc<Secrets>,
@@ -52,6 +61,9 @@ pub struct Workbench {
     scripts: Arc<Scripts>,
     mailboxes: Arc<Mailboxes>,
     projects: Arc<Projects>,
+    tables: Arc<Tables>,
+    kept: Arc<Kept>,
+    notes: Arc<Notes>,
     kit: Arc<Kit>,
     is_local: bool,
 }
@@ -73,7 +85,10 @@ impl Workbench {
         let scripts = Scripts::new(kit, workspaces);
         let mailboxes = Mailboxes::new(kit, workspaces, &secrets);
         let projects = Projects::new(kit, workspaces);
-        Self { kit: Arc::clone(kit), secrets, connectors, refreshes, queries, jobs, connects, scripts, mailboxes, projects, is_local }
+        let tables = Tables::new(kit, workspaces, &secrets);
+        let kept = Kept::new(kit, workspaces, &secrets);
+        let notes = Notes::new(kit, workspaces, boards);
+        Self { kit: Arc::clone(kit), secrets, connectors, refreshes, queries, jobs, connects, scripts, mailboxes, projects, tables, kept, notes, is_local }
     }
 
     /// Whether the account's workspace keeps things from its agents, because each script and agent there runs as a user of
@@ -99,6 +114,9 @@ impl Workbench {
             scripts::routes(&self.scripts),
             mailbox::routes(&self.mailboxes),
             projects::routes(&self.projects),
+            tables::routes(&self.tables),
+            kept::routes(&self.kept),
+            notes::routes(&self.notes),
             usage::routes(&self.kit, &self.secrets),
         ];
         let routes = routes.into_iter().fold(secrets::routes(&self.secrets), Routes::and);
@@ -149,6 +167,11 @@ fn tells(workspaces: &Workspaces, own: &Own<'_>, trigger: Trigger) {
 fn has_news(kit: &Arc<Kit>, own: &Own<'_>, of: &'static [&'static str]) {
     let (kit, page) = (Arc::clone(kit), Topic::Account(own.id().into()));
     own.after(move || of.iter().for_each(|what| kit.live.tell(&page, &Event::changed(what))));
+}
+
+/// Somebody looks at something, or asks for it, more often than a person does.
+fn too_often(wait: Wait) -> Refusal {
+    Refusal::too_many(wait, "asked often just now; try again in a minute")
 }
 
 /// Has the workspaces stay awake for what is under way there: for the records of a kind that are due when they are over at
