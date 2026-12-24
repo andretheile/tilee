@@ -17,6 +17,7 @@
 //! ```
 
 mod answers;
+mod commands;
 mod lines;
 mod stand;
 mod trigger;
@@ -33,6 +34,7 @@ use tilee_kit::live::{Event, Stream, Topic};
 use tilee_kit::{Answer, By, Caller, Everyone, Kit, Refusal, Routes, Sent, Time, Token, Who, secrets};
 use tilee_rules::abilities::{Abilities, Ability};
 
+pub use commands::commands;
 pub use lines::{Heard, How, Lines};
 pub use stand::Status;
 pub use trigger::{Asked, Outcome, Trigger, Unanswered};

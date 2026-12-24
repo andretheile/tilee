@@ -1,5 +1,6 @@
 //! One connection to another machine: its name looked up, its addresses judged, and TLS.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::future::Future;
 use std::io;
@@ -31,7 +32,8 @@ impl Lookup {
         Self::new(|host, port| async move { Ok(tokio::net::lookup_host((host, port)).await?.collect()) })
     }
 
-    /// Another way, for a test: it may lead a real name and port to a stand-in, with nobody else the wiser.
+    /// Another way, for a test: it may lead a real name and port to a stand-in, with nobody else the wiser. [`Parts::stands`]
+    /// does so for an address.
     pub fn new<F: Future<Output = io::Result<Vec<SocketAddr>>> + Send + 'static>(find: impl Fn(String, u16) -> F + Send + Sync + 'static) -> Self {
         Self(Arc::new(move |host, port| Box::pin(find(host, port))))
     }
@@ -53,6 +55,9 @@ impl Lookup {
 pub struct Parts {
     pub reach: Reach,
     pub lookup: Lookup,
+    /// What answers for an address, for a test in which only public ones may be reached: a stand-in on its own machine. It is
+    /// asked last, so whatever is decided by the address is decided by the one out there. A server has none.
+    pub stands: HashMap<SocketAddr, SocketAddr>,
     /// Authorities to trust beside the public ones, each file with one certificate or several in PEM.
     pub authorities: Vec<Vec<u8>>,
     /// How long a mail relay, a push service or Telegram may take for one answer. The other times that they
@@ -62,7 +67,7 @@ pub struct Parts {
 
 impl Default for Parts {
     fn default() -> Self {
-        Self { reach: Reach::public(), lookup: Lookup::system(), authorities: Vec::new(), patience: Duration::from_secs(20) }
+        Self { reach: Reach::public(), lookup: Lookup::system(), stands: HashMap::new(), authorities: Vec::new(), patience: Duration::from_secs(20) }
     }
 }
 
@@ -75,6 +80,7 @@ pub struct NotAnAuthority;
 pub struct Net {
     reach: Reach,
     lookup: Lookup,
+    stands: Arc<HashMap<SocketAddr, SocketAddr>>,
     tls: TlsConnector,
     pub(crate) patience: Duration,
 }
@@ -113,7 +119,7 @@ impl Net {
             .expect("the provider has the cipher suites of both versions")
             .with_root_certificates(roots)
             .with_no_client_auth();
-        Ok(Self { reach: parts.reach, lookup: parts.lookup, tls: Arc::new(config).into(), patience: parts.patience })
+        Ok(Self { reach: parts.reach, lookup: parts.lookup, stands: Arc::new(parts.stands), tls: Arc::new(config).into(), patience: parts.patience })
     }
 
     /// So many seconds, or less for a test that has less patience than a server.
@@ -123,12 +129,15 @@ impl Net {
 
     /// Connects to `host`; with `guarded`, only where all of its addresses may be reached.
     pub(crate) async fn connect(&self, host: &str, port: u16, guarded: bool) -> Result<TcpStream, Unconnected> {
-        let addresses = self.lookup.addresses(host, port).await.map_err(|_| Unconnected::Lookup)?;
+        let mut addresses = self.lookup.addresses(host, port).await.map_err(|_| Unconnected::Lookup)?;
         if addresses.is_empty() {
             return Err(Unconnected::Lookup);
         }
         if guarded && !self.reach.allows(&addresses.iter().map(SocketAddr::ip).collect::<Vec<_>>()) {
             return Err(Unconnected::NotPublic);
+        }
+        for address in &mut addresses {
+            *address = self.stands.get(address).copied().unwrap_or(*address);
         }
         TcpStream::connect(&addresses[..]).await.map_err(|error| Unconnected::Refused(code_of(&error)))
     }

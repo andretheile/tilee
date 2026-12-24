@@ -131,6 +131,21 @@ async fn a_name_is_looked_up_once_and_the_connection_goes_where_that_said() {
 }
 
 #[tokio::test]
+async fn a_stand_in_answers_for_an_address_that_is_judged_as_the_one_out_there() {
+    let certificate = Certificate::of(&["out.test", "93.184.215.14"]);
+    let web = Web::start(Some(&certificate), answer).await;
+    let out = "93.184.215.14:443".parse().unwrap();
+    let lookup = Lookup::new(move |host, port| async move { Ok(vec![if host == "out.test" { out } else { (HERE, port).into() }]) });
+    let net = Net::new(Parts { lookup, stands: [(out, web.address)].into(), authorities: vec![certificate.pem()], ..Parts::default() }).unwrap();
+    for url in ["https://out.test/file", "https://93.184.215.14/file"] {
+        assert_eq!(&net.file(&url.parse().unwrap(), &FILE).await.unwrap()[..], b"what it holds", "{url}");
+    }
+    // Where it stands itself is as closed as ever.
+    let here = format!("https://here.test:{}/file", web.address.port()).parse().unwrap();
+    assert_eq!(net.file(&here, &FILE).await, Err(Failure::NotPublic("here.test".into())));
+}
+
+#[tokio::test]
 async fn nothing_inside_is_reached_for_somebody_else() {
     let world = world().await;
     let port = world.web.address.port();
