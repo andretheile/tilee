@@ -142,17 +142,18 @@ export async function readEvents(res: Response, controller: AbortController): Pr
   };
 }
 
-/** A body of which the server has the first part, and gets the rest at `end`. */
-export function heldBody(text: string): { body: ReadableStream<Uint8Array>; end(): void } {
-  const bytes = Buffer.from(text);
+/** A body of which the server has the first part, and gets the rest at `end`; or never, when its sender goes away. */
+export function heldBody(whole: string | Uint8Array, first = 20): { body: ReadableStream<Uint8Array>; end(): void; cut(): void } {
+  const bytes = Buffer.from(whole);
   let held!: ReadableStreamDefaultController<Uint8Array>;
   const body = new ReadableStream<Uint8Array>({ start: (controller) => void (held = controller) });
-  held.enqueue(bytes.subarray(0, 20));
+  held.enqueue(bytes.subarray(0, first));
   return {
     body,
     end() {
-      held.enqueue(bytes.subarray(20));
+      held.enqueue(bytes.subarray(first));
       held.close();
     },
+    cut: () => held.error(new Error('the sender went away')),
   };
 }

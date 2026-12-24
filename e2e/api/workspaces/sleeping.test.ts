@@ -52,12 +52,6 @@ async function looking<T>(world: World, what: Promise<T>): Promise<T> {
   return ends;
 }
 
-/** The machine could not start the workspace. */
-async function cannotStart(machine: Machine, handle: string, code: string, count: number): Promise<void> {
-  const start = await waitFor(() => machine.jobs('start', handle)[count - 1]);
-  expect((await machine.provisioner.done(start.id, false, code, 'it did not go')).status).toBe(200);
-}
-
 test('a workspace sleeps when nobody needed it for a while, and wakes for a page of its person', async () => {
   const { world, machine } = await peopled('alice', 'bob');
   const first = await world.shell('alice');
@@ -88,14 +82,14 @@ test('what does not wake is told to its person, and once to those who run the se
   let machine = await Machine.connect(world, 'alice');
   await machine.fallAsleep('alice');
   const page = await world.shell('alice');
-  await cannotStart(machine, 'alice', 'start_failed', 1);
+  await machine.cannotStart('alice', 'start_failed');
   await waitFor(() => told(page).at(-1) === 'asleep start');
   expect((await world.mailsTo('ops@example.org')).map(({ subject }) => subject)).toEqual(['Example: the workspace of @alice could not be woken']);
 
   // "Try again", when the server is full.
   const again = await world.api<{ workspace: WorkspaceStatus }>('POST', '/api/wake', { as: 'alice' });
   expect([again.status, again.body.workspace.sleep]).toMatchObject([202, { state: 'waking', failed: null }]);
-  await cannotStart(machine, 'alice', 'memory_budget', 2);
+  await machine.cannotStart('alice', 'memory_budget');
   await waitFor(() => told(page).at(-1) === 'asleep full');
   // And after a restart of the server.
   await machine.disconnect();
@@ -104,7 +98,7 @@ test('what does not wake is told to its person, and once to those who run the se
   machine = await Machine.connect(world);
   await machine.has([{ handle: 'alice', running: false }]);
   await world.api('POST', '/api/wake', { as: 'alice' });
-  await cannotStart(machine, 'alice', 'start_failed', 1);
+  await machine.cannotStart('alice', 'start_failed');
   await waitFor(async () => (await machine.status('alice')).sleep?.failed === 'start');
   expect(await world.mailsTo('ops@example.org')).toHaveLength(1);
 
@@ -142,7 +136,7 @@ test('on a full machine the one sleeps first whose person has been gone for long
   await closes(world, await world.shell('carol'));
 
   const page = await world.shell('alice');
-  await cannotStart(machine, 'alice', 'memory_budget', 1);
+  await machine.cannotStart('alice', 'memory_budget');
   const question = await waitFor(() => asked(machine.stream('bob'))[1]);
   expect(asked(machine.stream('carol'))).toHaveLength(1);
   expect(await world.answer('bob', question.id, true)).toBe(200);

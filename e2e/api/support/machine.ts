@@ -90,6 +90,13 @@ export class Machine {
     return job;
   }
 
+  /** The next start is refused, or fails. */
+  async cannotStart(handle: string, code: string): Promise<void> {
+    const job = await this.nextJob('start', handle);
+    this.#carriedOut.add(job.id);
+    expect((await this.provisioner.done(job.id, false, code, 'it did not go')).status).toBe(200);
+  }
+
   /** The time before falling asleep passes with nothing to do: once to start the clock, once after it. */
   async idle(ms = SLEEP_AFTER_MS + 1000): Promise<void> {
     await this.#world.round('sleep');
