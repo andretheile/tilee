@@ -39,6 +39,11 @@ pub fn first(text: &str, max: usize) -> &str {
     text.char_indices().nth(max).map_or(text, |(at, _)| &text[..at])
 }
 
+/// A text of at most `max` code points: a longer one ends in `…`.
+pub fn cut(text: &str, max: usize) -> Cow<'_, str> {
+    if first(text, max) == text { text.into() } else { format!("{}…", first(text, max.saturating_sub(1).max(1)).trim_end_matches(is_space)).into() }
+}
+
 /// Whether each accented letter that there is as one character is written as one (NFC).
 pub fn is_composed(text: &str) -> bool {
     ComposingNormalizerBorrowed::new_nfc().is_normalized(text)
@@ -150,6 +155,11 @@ pub fn in_order(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_text_is_cut_with_a_sign_that_it_goes_on() {
+        assert_eq!([cut("Anna", 4), cut("Annas", 4), cut("An  nas", 5), cut("Annas", 0)], ["Anna", "Ann…", "An…", "A…"]);
+    }
 
     /// The characters a class has, as ranges.
     fn ranges(class: impl Fn(char) -> bool) -> Vec<(u32, u32)> {
