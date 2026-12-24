@@ -49,6 +49,7 @@ Around it stand those a server has to do with, each in a file of its own. What t
 | `searching.ts` | tiles to be looked for; `search-service.ts` is the service that turns their texts into vectors |
 | `people-world.ts` | a tile that knows its people: Alice's chores, with her list Family |
 | `asks-world.ts` | questions to the people who have a tile: Alice's rides, and Bob, Carol, Dave and Erin |
+| `monitoring.ts` | the port at which whoever runs a server reads its numbers and what happened on it |
 | `archives.ts` | archives of an account, as the scripts for them write, send and read them |
 
 ## What a test may use
