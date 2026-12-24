@@ -4,12 +4,13 @@
 
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use tilee_clock::Time;
 
 use super::Everyone;
 use super::people::WorkspaceMode;
 use super::refusal::{Outcome, Refusal};
 use crate::error::Result;
-use crate::time::{Text, Time};
+use crate::time::Text;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", rename_all_fields = "camelCase", deny_unknown_fields)]

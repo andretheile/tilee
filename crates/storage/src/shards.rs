@@ -5,13 +5,13 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use rusqlite::ErrorCode;
+use tilee_clock::Time;
 
 use crate::error::{Error, Result};
 use crate::file::File;
 use crate::question::{Account, Answer, Own, Question, said};
 use crate::records::Due;
 use crate::store::{Asked, Options};
-use crate::time::Time;
 use crate::worker::{Reply, Worker};
 
 /// The threads that have the files: each account is one of theirs.

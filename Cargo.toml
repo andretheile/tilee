@@ -24,10 +24,12 @@ hyper-util = "0.1"
 indexmap = "2"
 regex = "1"
 rusqlite = { version = "0.44", default-features = false, features = ["bundled", "cache"] }
+rustix = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 tempfile = "3"
 thiserror = "2"
+tilee-clock = { path = "crates/clock" }
 tilee-disk = { path = "crates/disk" }
 tilee-events = { path = "crates/events" }
 tilee-kit = { path = "crates/kit" }
