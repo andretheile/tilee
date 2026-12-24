@@ -21,6 +21,7 @@ import path from 'node:path';
 import * as zlib from 'node:zlib';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { aMessage, keptIn } from './chat-records.ts';
 import { boardFiles, idFor, removeTempDirs, tempDir } from './helpers.ts';
 import { BASE, createWorld, type World } from './world.ts';
 
@@ -110,9 +111,7 @@ beforeAll(async () => {
   REAL.widgets['a given picture: a viewer\'s of a shared tile (/f/)']!.push(await pictureOf(REAL.widgets['a widget document: shared (/s/)']![0]!));
   REAL.widgets['a given picture: a page\'s visitor\'s (/f/)']!.push(await pictureOf((await world.api('GET', '/api/pages/alice')).body.widgets.todo.url));
   REAL.widgets['a given picture: a public link\'s (/f/)']!.push(await pictureOf((await world.api('GET', `/api/public/${publicToken}`)).body.url));
-  world.hub.context
-    .server!.db.prepare('INSERT INTO chat_messages (id, user_id, conversation, role, text, at, run) VALUES (?, ?, ?, ?, ?, ?, NULL)')
-    .run('msg-c105-file', idFor('alice'), 'assistant', 'agent', `Here: ${file.body.ref}`, new Date().toISOString());
+  await keptIn(world).keep(idFor('alice'), null, [aMessage(`Here: ${file.body.ref}`)]);
   const chat = (await world.api('GET', '/api/chat?conversation=assistant', { as: 'alice' })).body;
   const download = chat.messages.flatMap((m: { files?: { id: string; url: string | null }[] }) => m.files ?? []).find((f: { id: string }) => f.id === file.body.id);
   REAL.widgets['a given file: a download of the chat (/f/)']!.push(new URL(download.url).pathname);

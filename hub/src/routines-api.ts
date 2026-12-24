@@ -465,8 +465,8 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
 
   app.delete('/api/routines/:id', (c) => (routines.delete(c.get('user'), c.req.param('id') ?? '') ? c.json({ ok: true }) : unknown(c)));
 
-  app.post('/api/routines/:id/run', (c) => {
-    const result = routines.runNow(c.get('user'), c.req.param('id') ?? '');
+  app.post('/api/routines/:id/run', async (c) => {
+    const result = await routines.runNow(c.get('user'), c.req.param('id') ?? '');
     if (result.ok) return c.json({ run: result.run }, 202);
     switch (result.reason) {
       case 'not_found':
@@ -502,7 +502,7 @@ export function registerRoutineRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await readBody(c, eventSchema);
     if (body instanceof Response) return body;
     if (!c.get('stillAuthorized')()) return authEnded(ctx, c);
-    const result = routines.askedByWidget(c.get('user'), { widget: body.widget, by: body.by, key: body.key ?? null, note: body.note ?? null });
+    const result = await routines.askedByWidget(c.get('user'), { widget: body.widget, by: body.by, key: body.key ?? null, note: body.note ?? null });
     if (result.ok) {
       const answer: RoutineEventResponse = { started: true, run: result.run.id, eventRunsToday: result.routine.eventRunsToday, maxEventRuns: result.routine.maxEventRuns };
       return c.json(answer, 202);

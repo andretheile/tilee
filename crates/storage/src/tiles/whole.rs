@@ -4,16 +4,16 @@
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use super::Person;
 use super::contents::{Kind, row_bytes};
-use super::question::Account;
 use crate::error::{Error, Result};
+use crate::question::Account;
+use crate::store::Person;
 use crate::time::Time;
 
 /// An account's data as an archive holds it.
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct Data {
+pub struct Data {
     widgets: Vec<Contents>,
     now_zone: Option<Entries>,
 }
@@ -37,7 +37,7 @@ struct Entries {
 }
 
 #[derive(Serialize)]
-pub(super) struct Imported {
+pub struct Imported {
     /// The tiles whose own contents stayed.
     kept: Vec<String>,
 }
@@ -100,7 +100,7 @@ impl Account<'_> {
         self.file.change(|| {
             let (last, earlier) = self.forget_names(std::slice::from_ref(&person.id), None)?;
             let proposed = self.db().prepare_cached("DELETE FROM proposed WHERE substr(tile, 1, length(?1)) = ?1")?.execute([format!("@{}/", person.handle)])?;
-            Ok(last + earlier + proposed)
+            Ok(last + earlier + proposed + self.forget_sender(&person.id)?)
         })
     }
 }

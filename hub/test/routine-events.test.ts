@@ -4,7 +4,7 @@
 // at all, and what the routines answer shows of it.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { busyReasons } from '../src/busy.ts';
+import { busyReasons, readInProgress } from '../src/busy.ts';
 import type { Hub } from '../src/hub.ts';
 import { createHub } from './test-hub.ts';
 import { DAILY_LIMIT } from '../src/routines.ts';
@@ -146,14 +146,18 @@ describe('a widget asks for its routine', () => {
 describe('a workspace that sleeps', () => {
   it('the run a script asked for keeps its workspace in use, as any run does, until it ends', async () => {
     await create({ onEvent: true });
-    const reasons = () => busyReasons(server().db, world.dataDir, idFor('alice'), clock, []);
-    expect(reasons()).toEqual([]);
+    /** As the admin CLI finds them, once the hub wrote down what it has in progress. */
+    const reasons = async () => {
+      await new Promise((resolve) => setImmediate(resolve));
+      return busyReasons(server().db, world.dataDir, idFor('alice'), clock, readInProgress(world.dataDir));
+    };
+    expect(await reasons()).toEqual([]);
     const res = await ask({ key: 'k' });
     expect(res.status).toBe(202);
-    expect(reasons()).toEqual([expect.stringMatching(new RegExp(`^an agent run (runs|waits) \\(${res.body.run}, a routine's run, since `))]);
+    expect(await reasons()).toEqual([expect.stringMatching(new RegExp(`^an agent run (runs|waits) \\(${res.body.run}, a routine's run, since `))]);
     await world.answer('alice', (await triggerOf(res.body.run!)).id, true);
     await end(res.body.run!);
-    expect(reasons()).toEqual([]);
+    expect(await reasons()).toEqual([]);
   });
 });
 
@@ -316,6 +320,7 @@ describe('limits kept by the hub', () => {
     // A new hub on the same data, as after an update; its runner connects again.
     const hub: Hub = createHub({ ...serverConfig(world.dataDir) }, { now: () => clock, routineTickMs: 0, triggerTimeoutMs: 60_000 });
     try {
+      await hub.context.server!.chat.load();
       const accounts = hub.context.server!.accounts;
       const token = accounts.createWorkspaceToken(idFor('alice'));
       const call = async (body: Record<string, unknown>) => {
@@ -473,6 +478,7 @@ describe('what a script asks for does not push out what the person scheduled', (
     closed = true;
     const hub: Hub = createHub({ ...serverConfig(world.dataDir) }, { now: () => clock, routineTickMs: 0, triggerTimeoutMs: 60_000 });
     try {
+      await hub.context.server!.chat.load();
       const token = hub.context.server!.accounts.createWorkspaceToken(idFor('alice'));
       const controller = new AbortController();
       const stream = await readEvents(await hub.shellApp.request(`${BASE}/api/workspace/triggers`, { headers: { authorization: `Bearer ${token}` }, signal: controller.signal }), controller);
@@ -668,7 +674,17 @@ describe('what a script learns from asking', () => {
 });
 
 describe('a routine that waits for its turn', () => {
-  const flush = () => new Promise((r) => setTimeout(r, 30));
+  /**
+   * Waits for what the hub does by itself: every step of it asks the account's file, which answers in the
+   * order it is asked. Then for the runner to know of every run that goes.
+   */
+  const flush = async () => {
+    for (let step = 0; step < 20; step++) {
+      await world.hub.context.store.get(idFor('alice'), 'todo');
+      await new Promise((r) => setImmediate(r));
+    }
+    for (const run of server().chat.runningRuns(idFor('alice'))) await runner.waitFor((e) => e.event === 'trigger' && (e.data as { run?: string }).run === run.id);
+  };
   const triggersOf = (id: string) => runner.events.filter((e) => e.event === 'trigger' && (e.data as Record<string, any>).routine?.id === id).map((e) => e.data as Record<string, any>);
 
   it('a routine does not wait for a run of its own: one whose runs take longer than its interval is skipped as busy, not run back to back', async () => {
@@ -751,6 +767,7 @@ describe('a routine that waits for its turn', () => {
     clock = Date.parse('2026-11-25T10:50:00Z');
     const hub: Hub = createHub({ ...serverConfig(world.dataDir) }, { now: () => clock, routineTickMs: 0, triggerTimeoutMs: 60_000 });
     try {
+      await hub.context.server!.chat.load();
       const token = hub.context.server!.accounts.createWorkspaceToken(idFor('alice'));
       const controller = new AbortController();
       const stream = await readEvents(await hub.shellApp.request(`${BASE}/api/workspace/triggers`, { headers: { authorization: `Bearer ${token}` }, signal: controller.signal }), controller);

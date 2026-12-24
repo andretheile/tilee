@@ -210,6 +210,8 @@ interface ChatOptions {
   socketPath?: () => string;
   sessions: SessionStore;
   timings: ChatTimings;
+  /** Brings the board as it is in the workspace to the hub, and waits for that a limited time. */
+  uploadBoard: () => Promise<void>;
   /** A run ended and may have moved HEAD. */
   afterRun: () => void;
   /** The folders of the projects' own commands, appended to an assistant run's search path. */
@@ -1008,7 +1010,12 @@ export class Chat {
     try {
       await this.checking; // an assistant run that just ended finishes its check first
       const headBefore = await this.opts.git.head().catch(() => null);
-      await this.runAgent(current, text, conversation, fresh, async (result) => ({ ...(await this.commitAfter(text, headBefore, current.run)), result }));
+      await this.runAgent(current, text, conversation, fresh, async (result) => {
+        const committed = await this.commitAfter(text, headBefore, current.run);
+        // Before the hub hears that the run is over: a tile that the answer speaks of is there for whoever comes next.
+        await this.opts.uploadBoard();
+        return { ...committed, result };
+      });
     } finally {
       this.writers -= 1;
       this.epoch += 1;

@@ -1115,7 +1115,7 @@ export class ChannelHub {
   /** Whenever a chat leaves an account, by whatever way, that account's board says so, and its tiles' lines go to the phone no more. */
   #left(user: string, how: 'replaced' | 'unpaired' | 'unpaired_by_chat'): void {
     if (!this.phoneReachable(user)) this.#options.server().lineTells.forget(user);
-    this.#options.server().chat.channelNotice(user, 'channel', 'telegram', say(`channel.telegram.${how}`));
+    this.#options.server().chat.channelNotice(user, 'telegram', say(`channel.telegram.${how}`));
   }
 
   /** A message straight to a chat the hub does not know, outside the outbox: nothing of it is stored. */
@@ -1203,14 +1203,14 @@ export class ChannelHub {
     const language = this.#language(user);
     const words = BOT_TEXT[language];
     const done = () => this.#forgetIn(row);
+    const key = `telegram_${row.update_id}`;
+    if (await server.chat.byKey(user, key)) return done();
     const link = this.#link(user, 'telegram');
     // Unpaired, or paired with another chat, since it came: nothing of it goes on.
     if (!link || link.chatId !== row.chat_id) return done();
     const payload = JSON.parse(row.message) as InPayload;
     const thread = isThread(payload.thread) ? payload.thread : null;
     const reply = (text: string) => this.#reply(user, row.chat_id, text, thread);
-    const key = `telegram_${row.update_id}`;
-    if (server.chat.byKey(user, key)) return done();
     if (row.received_at - payload.date * 1000 > LATE_MS) {
       const time = new Date(payload.date * 1000).toISOString().slice(11, 16);
       reply(fill(words.late!, { time, app: this.#options.appName }));
@@ -1366,10 +1366,10 @@ export class ChannelHub {
       return this.#options.mail !== null;
     });
     if (channels.length === 0) return 'no_channel';
-    const told = (this.#db.prepare("SELECT COUNT(*) AS n FROM chat_messages WHERE user_id = ? AND run = ? AND notice = 'told'").get(user, run) as { n: number }).n;
-    if (told >= CHANNEL_LIMITS.tellsPerRun) return 'tell_limit';
+    const { chat } = this.#options.server();
+    if (chat.toldBy(user, run) >= CHANNEL_LIMITS.tellsPerRun) return 'tell_limit';
     // It goes as from the conversation of its run: a tile chat's into its topic, or with its title.
-    const conversation = this.#options.server().chat.runConversation(user, run) ?? 'assistant';
+    const conversation = chat.runConversation(user, run) ?? 'assistant';
     const tile = this.#tileOf(user, conversation) ?? null;
     // The told notice names its files as an answer does, so that the board shows them under it.
     const suffix = fileIds.length > 0 ? `\n\n${fileIds.map((id) => `file:${id}`).join(' ')}` : '';
@@ -1377,7 +1377,7 @@ export class ChannelHub {
       told: channels.map((channel) => {
         const outcome = this.#deliver(user, channel, text, null, run, fileIds, tile);
         if (outcome.queued) {
-          this.#options.server().chat.channelNotice(user, 'told', channel, cutForChannel(text, this.#language(user)) + suffix, run, tile ? tileConversation(tile.widget) : 'assistant');
+          chat.told(user, run, channel, cutForChannel(text, this.#language(user)) + suffix, tile ? tileConversation(tile.widget) : 'assistant');
           return { channel, sent: true, ...(outcome.filesNotSent.length > 0 ? { filesNotSent: outcome.filesNotSent.map((id) => ({ ref: `file:${id}`, reason: 'daily_limit' as const })) } : {}) };
         }
         return { channel, sent: false, reason: outcome.why === 'off' ? 'not_available' : outcome.why };
@@ -1496,7 +1496,7 @@ export class ChannelHub {
     run: string | null = null,
     conversation: Conversation = 'assistant',
   ): void {
-    this.#options.server().chat.channelNotice(user, 'channel', channel, say(`channel.${channel}.${why}` as HubCode, { n: CHANNEL_LIMITS.perDay }), run, conversation);
+    this.#options.server().chat.channelNotice(user, channel, say(`channel.${channel}.${why}` as HubCode, { n: CHANNEL_LIMITS.perDay }), run, conversation);
   }
 
   /** The board says which file of a message did not go to Telegram, and why, in the conversation the message came from. */
@@ -1509,7 +1509,7 @@ export class ChannelHub {
     const name = (row.file && this.#options.server().givenFiles.get(row.user_id, row.file)?.name) || 'file';
     this.#options
       .server()
-      .chat.channelNotice(row.user_id, 'channel', 'telegram', say(`channel.telegram.${why}` as HubCode, { name, n: CHANNEL_LIMITS.perDay, reason: reason || 'no reason given' }), run, this.#conversationOf(row));
+      .chat.channelNotice(row.user_id, 'telegram', say(`channel.telegram.${why}` as HubCode, { name, n: CHANNEL_LIMITS.perDay, reason: reason || 'no reason given' }), run, this.#conversationOf(row));
   }
 
   /**

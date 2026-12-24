@@ -3,9 +3,10 @@
 // recreates a workspace.
 //
 // The admin CLI runs as a process of its own beside the running hub and reads what is on disk.
-// Agent runs, jobs and routines are in hub.sqlite. Sign-ins and connections in progress and takes
-// that wait live in the running hub's memory alone (logins.ts, connects.ts, library-api.ts): the hub
-// writes them to {DATA_DIR}/busy-now.json whenever one starts or ends (BusyNowFile), as it writes
+// Jobs and routines are in hub.sqlite. The agents' runs that wait or go, sign-ins and connections in
+// progress and takes that wait are in the running hub's memory (chat-runs.ts, logins.ts, connects.ts,
+// library-api.ts): the hub writes them to {DATA_DIR}/busy-now.json whenever one starts or ends
+// (BusyNowFile), as it writes
 // mail-status.json, and the admin CLI reads that file. The file names the hub's process; when that
 // process is gone (the hub stopped, or was killed and left the file behind), nothing it held is in
 // progress any more, and the file is not believed.
@@ -15,18 +16,19 @@ import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { AgentAccessStore } from './agent-access.ts';
 import { AgentStore } from './agents.ts';
-import { AGENT_NAMES } from './shared/types.ts';
+import type { StoredRun } from './chat-store.ts';
+import { AGENT_NAMES, tileOfConversation } from './shared/types.ts';
 import { writeFileAtomic } from './files.ts';
 
 export const BUSY_FILE = 'busy-now.json';
 /** A routine due within this time makes its workspace busy. */
 const ROUTINE_SOON_MS = 2 * 60_000;
 
-/** What only the running hub's memory knows: a sign-in, a connection or a take of an account, since when. */
+/** What the running hub's memory knows of an account: an agent's run that goes or waits, a sign-in, a connection or a take, since when. */
 export interface InProgress {
   user: string;
-  kind: 'sign-in' | 'connection' | 'take' | 'publish';
-  /** The agent of a sign-in, the widget of a connection, the entry of a take, the widget or site of a publish. */
+  kind: 'run' | 'waiting-run' | 'sign-in' | 'connection' | 'take' | 'publish';
+  /** A run with whose it is (runInProgress), the agent of a sign-in, the widget of a connection, the entry of a take, the widget or site of a publish. */
   what: string;
   since: string | null;
 }
@@ -39,7 +41,7 @@ interface FileContent {
 
 /**
  * The hub's side: writes what is in progress to {DATA_DIR}/busy-now.json, once at its start and
- * after every turn of its loop in which a sign-in, a connection or a take began or ended, and removes
+ * after every turn of its loop in which one of them began or ended, and removes
  * the file when it closes. Whole or not at all (a temporary file, renamed), readable by the hub's
  * own user alone, as mail-status.json.
  */
@@ -91,6 +93,13 @@ export class BusyNowFile {
   }
 }
 
+/** A run that goes or waits, as what is in progress. */
+export function runInProgress(user: string, { id, status, conversation, origin, startedAt, takenAt }: StoredRun): InProgress {
+  const tile = tileOfConversation(conversation);
+  const whose = origin === 'routine' ? "a routine's run" : tile ? `a tile chat's run, of ${tile}` : `the ${conversation}'s run`;
+  return { user, kind: status === 'running' ? 'run' : 'waiting-run', what: `${id}, ${whose}`, since: status === 'running' ? startedAt : takenAt };
+}
+
 /** Whether a process of that id runs here. */
 function alive(pid: number): boolean {
   try {
@@ -119,9 +128,9 @@ function at(iso: string | null): string {
 
 /**
  * Why workspaces are in use now, read once for a round over the accounts: what is returned says it of one
- * account, one sentence each, and nothing of one that is not in use. From the database: an agent run that
- * waits or runs, a job that runs, a routine due within the next 2 minutes (switched on and allowed, so that
- * it will run); from the running hub: a sign-in or a connection in progress, a take that waits. Ids and
+ * account, one sentence each, and nothing of one that is not in use. From the database: a job that runs, a
+ * routine due within the next 2 minutes (switched on and allowed, so that it will run); from the running
+ * hub: an agent run that waits or runs, a sign-in or a connection in progress, a take that waits. Ids and
  * names of the hub's own, never what a person wrote.
  *
  * One statement for each of them however many accounts there are, `only` narrows them to one account. None
@@ -138,20 +147,15 @@ export function busyRound(db: DatabaseSync, now: number, inProgress: readonly In
   const rows = <T>(from: string, order: string, ...params: string[]): Array<T & { user_id: string }> =>
     db.prepare(`${from}${only === undefined ? '' : ' AND user_id = ?'} ORDER BY ${order}`).all(...params, ...(only === undefined ? [] : [only])) as Array<T & { user_id: string }>;
 
-  for (const run of rows<{ id: string; status: string; conversation: string; origin: string; created_at: string; started_at: string | null }>(
-    "SELECT id, user_id, status, conversation, origin, created_at, started_at FROM chat_runs WHERE status IN ('queued', 'running')",
-    'seq',
-  )) {
-    const kind = run.origin === 'routine' ? 'a routine\'s run' : run.conversation.startsWith('assistant:') ? `a tile chat's run, of ${run.conversation.slice('assistant:'.length)}` : `the ${run.conversation}'s run`;
-    say(run.user_id, run.status === 'running' ? `an agent run runs (${run.id}, ${kind}, since ${at(run.started_at)})` : `an agent run waits (${run.id}, ${kind}, since ${at(run.created_at)})`);
-  }
   for (const job of rows<{ id: string; started_at: string }>("SELECT id, user_id, started_at FROM jobs WHERE state = 'running'", 'started_at')) say(job.user_id, `a job runs (${job.id}, since ${at(job.started_at)})`);
   // A change of a project the person agreed to, being carried out.
   for (const p of rows<{ name: string; answered_at: number | null }>("SELECT user_id, name, answered_at FROM project_requests WHERE status = 'applying'", 'answered_at')) {
     say(p.user_id, `a project is being changed (${p.name}, since ${p.answered_at ? new Date(p.answered_at).toISOString() : 'just now'})`);
   }
   for (const entry of inProgress) {
-    if (entry.kind === 'sign-in') say(entry.user, `a sign-in is in progress (${entry.what}, since ${at(entry.since)})`);
+    if (entry.kind === 'run') say(entry.user, `an agent run runs (${entry.what}, since ${at(entry.since)})`);
+    else if (entry.kind === 'waiting-run') say(entry.user, `an agent run waits (${entry.what}, since ${at(entry.since)})`);
+    else if (entry.kind === 'sign-in') say(entry.user, `a sign-in is in progress (${entry.what}, since ${at(entry.since)})`);
     else if (entry.kind === 'connection') say(entry.user, `a connection is in progress (widget ${entry.what}, since ${at(entry.since)})`);
     else if (entry.kind === 'take') say(entry.user, `a take waits for the workspace's answer (${entry.what}, since ${at(entry.since)})`);
     else if (entry.kind === 'publish') say(entry.user, `a publish waits for the workspace (${entry.what}, since ${at(entry.since)})`);

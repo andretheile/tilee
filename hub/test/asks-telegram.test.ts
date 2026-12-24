@@ -9,6 +9,7 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { askMessage, askPress, preparedMessage } from '../src/ask-telegram.ts';
 import type { Ask, AsksResponse, ChannelsResponse, PreparedAsk, TelegramPairingResponse } from '../src/shared/types.ts';
+import { allMessages } from './chat-records.ts';
 import { boardFiles, idFor, removeTempDirs, tempDir, type EventStream } from './helpers.ts';
 import { STAND_IN_TOKEN, TelegramStandIn, type SentMessage } from './telegram-stand-in.ts';
 import { createWorld, REPORT, type World } from './world.ts';
@@ -107,8 +108,9 @@ describe('a question to somebody whose chat is paired', () => {
     await telegram.saidAfter(telegram.press(CHAT.bob, got, 'Yes'));
     await telegram.waitFor(() => got.text.includes('This is settled.'));
     expect(awake).not.toHaveBeenCalled();
-    for (const table of ['chat_runs', 'telegram_inbox', 'telegram_outbox']) expect(server().db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get(), table).toEqual({ n: 0 });
-    expect(server().db.prepare("SELECT COUNT(*) AS n FROM chat_messages WHERE role = 'user'").get()).toEqual({ n: 0 });
+    for (const table of ['telegram_inbox', 'telegram_outbox']) expect(server().db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get(), table).toEqual({ n: 0 });
+    expect([...server().chat.underway()]).toEqual([]);
+    for (const who of ['alice', 'bob']) expect((await allMessages(world, idFor(who))).filter((m) => m.role === 'user')).toEqual([]);
   });
 
   it('somebody else’s yes settles it: a late press hears that, and the message has no buttons any more', async () => {

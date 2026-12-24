@@ -277,12 +277,12 @@ const keyPrefix = (act: McpAct): string => `mcp-${act.grant.slice(-8)}-`;
  */
 async function replyOf(env: ToolEnv, run: string, ms: number): Promise<ToolResult> {
   const { server, act } = env;
-  let report = server.chat.runReport(act.user, run);
+  let report = await server.chat.runReport(act.user, run);
   if (!report || report.app === null || !report.key?.startsWith(keyPrefix(act))) return refused('unknown_run', 'there is no run of a message this app sent with this id');
   const ended = (status: string) => status === 'done' || status === 'failed' || status === 'cancelled';
   if (!ended(report.run.status) && ms > 0 && server.mcpWaits) {
     await server.mcpWaits.wait(act.user, run, Math.min(ms, MAX_WAIT_SECONDS * 1000), env.signal);
-    report = server.chat.runReport(act.user, run) ?? report;
+    report = (await server.chat.runReport(act.user, run)) ?? report;
   }
   if (!act.still()) return refused('invalid_token', ACCESS_ENDED);
   const { status } = report.run;
@@ -718,7 +718,7 @@ export const TOOLS: readonly Tool[] = [
       if (text.startsWith('/')) return refused('commands_on_board_only', 'a message that starts with "/" is a command of the board, which the person gives on the board itself');
       const prefix = keyPrefix(act);
       // The same key again: the run it started, whatever goes on now.
-      const taken = args.key ? server.chat.byKey(user, prefix + args.key) : null;
+      const taken = args.key ? await server.chat.byKey(user, prefix + args.key) : null;
       if (taken?.run) return replyOf(env, taken.run.id, Math.min(wait, left()));
       if (server.accounts.user(user)?.workspaceMode === 'hub') return refused('no_workspace', 'this board has no workspace of its own, so no assistant answers there; its data and Today still work');
       if (server.chat.runningRuns(user).length > 0 || server.checks.going(user)) {

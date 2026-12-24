@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BUILDER_OFF_MESSAGE, setBuilder } from '../src/builder-switch.ts';
 import { NO_BUILDER_LINE } from '../src/chat.ts';
 import type { ChatResponse, PostMessageResponse } from '../src/shared/types.ts';
+import { allMessages, keptIn } from './chat-records.ts';
 import { idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { BASE, createWorld, REPORT, type World } from './world.ts';
 
@@ -38,7 +39,7 @@ const nextRun = async (count: number, stream = runner) => {
 const end = (run: string, token = 'alice', error: { kind: string; message: string } | null = null) =>
   world.api('POST', `/api/workspace/runs/${run}/events`, { token, body: { events: [{ type: 'end', ok: error === null, text: error ? '' : 'Done.', error, commit: null }] } });
 const withRun = (method: string, path: string, runToken: string, body?: unknown) => world.api(method, path, { headers: { authorization: `Bearer ${runToken}` }, body });
-const status = (run: string) => (server().db.prepare('SELECT status FROM chat_runs WHERE id = ?').get(run) as { status: string }).status;
+const status = async (run: string, user = 'alice') => (await keptIn(world).runs(idFor(user), [run]))[0]!.status;
 const REFUSED = { status: 403, body: { error: { code: 'builder_off', message: BUILDER_OFF_MESSAGE } } };
 
 /** A session of its own for `handle`, acting for the page account `account`. */
@@ -102,7 +103,7 @@ describe('a person without the builder', () => {
     // Bob's workspace is not connected: the refusal comes first, nothing is woken.
     switchBuilder('bob', false);
     expect(await send('Add a widget', 'builder', 'bob')).toMatchObject(REFUSED);
-    expect(server().db.prepare("SELECT COUNT(*) AS n FROM chat_messages WHERE conversation = 'builder'").get()).toEqual({ n: 0 });
+    for (const who of ['alice', 'bob']) expect((await allMessages(world, idFor(who))).filter((m) => m.conversation === 'builder')).toEqual([]);
     expect(triggers('agent-run')).toEqual([]);
   });
 
@@ -149,13 +150,13 @@ describe('switching the builder off while it works', () => {
 
     expect(switchBuilder('alice', false)).toEqual({ ok: true, changed: true });
     await waitFor(() => (triggers('run-cancel').some((t) => t.run === first.id) ? true : undefined));
-    expect([status(second.id), status(third.id)]).toEqual(['cancelled', 'cancelled']);
+    expect([await status(second.id), await status(third.id)]).toEqual(['cancelled', 'cancelled']);
     expect((await chat()).queued).toBe(0);
     await page.waitFor((e) => e.event === 'builder');
     expect((await world.api('GET', '/api/me', { as: 'alice' })).body.noBuilder).toBe(true);
     // The runner stops it; nothing that waited starts after it.
     await end(first.id, 'alice', { kind: 'cancelled', message: 'The run was stopped.' });
-    expect(status(first.id)).toBe('cancelled');
+    expect(await status(first.id)).toBe('cancelled');
     expect(triggers('agent-run')).toHaveLength(1);
 
     expect(switchBuilder('alice', true)).toEqual({ ok: true, changed: true });
@@ -173,7 +174,7 @@ describe('switching the builder off while it works', () => {
     const second = (await send('Build two')).body.run;
     expect(server().accounts.setBuilderOff(idFor('alice'), true)).toBe('changed');
     await end(first.id);
-    expect(status(second.id)).toBe('cancelled');
+    expect(await status(second.id)).toBe('cancelled');
     expect(triggers('agent-run')).toHaveLength(1);
     expect((await chat()).messages.at(-1)).toMatchObject({ role: 'notice', notice: 'cancelled' });
   });
@@ -197,7 +198,7 @@ describe('a page account', () => {
 
     switchBuilder('alice', false);
     await waitFor(() => (triggers('run-cancel', project).some((t) => t.run === mine.body.run.id) ? true : undefined));
-    expect(status(bobs.body.run.id)).toBe('queued');
+    expect(await status(bobs.body.run.id, 'projectx')).toBe('queued');
     expect((await call(alice, 'GET', '/api/me')).body).toMatchObject({ user: { handle: 'projectx' }, actor: { handle: 'alice' }, noBuilder: true });
     expect((await call(bob, 'GET', '/api/me')).body.noBuilder).toBeUndefined();
     expect(await call(alice, 'POST', '/api/chat/messages', { text: 'Once more', conversation: 'builder' })).toMatchObject(REFUSED);

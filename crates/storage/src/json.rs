@@ -6,7 +6,7 @@ use serde_json::value::RawValue;
 /// JSON that a file holds and an answer passes on, as it was given.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(transparent)]
-pub(super) struct Json(Box<RawValue>);
+pub struct Json(Box<RawValue>);
 
 impl Json {
     pub fn text(&self) -> &str {
