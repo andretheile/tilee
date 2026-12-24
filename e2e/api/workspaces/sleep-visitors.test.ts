@@ -165,7 +165,7 @@ describe('their wake', () => {
       await world.pass(10 * MINUTE + 1000);
     }
     await world.settled();
-    expect(world.logged('mail.not-set-up').filter((line) => line.includes('workspace-wake-failed @alice'))).toHaveLength(1);
+    expect(world.logged('mail.not-set-up').filter((line) => /workspace-wake-failed .*@alice\b/.test(line))).toHaveLength(1);
   });
 
   test('becomes that of its person who opens a page meanwhile, and room is made for it', async () => {

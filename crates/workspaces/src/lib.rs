@@ -39,11 +39,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::routing::{get, patch, post};
+use axum::{Json, Router};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -54,6 +54,7 @@ use tilee_kit::{Answer, By, Caller, Everyone, Kit, Refusal, Routes, Sent, Time, 
 use tilee_mail::Post;
 use tilee_rules::abilities::{Abilities, Ability};
 use tilee_storage::{Back, Profile, WorkspaceMode};
+use tokio::net::UnixListener;
 
 use jobs::Jobs;
 use needs::Needs;
@@ -219,10 +220,10 @@ impl Workspaces {
         });
     }
 
-    /// Has the provisioners of the server's machines reach the hub, if it has machines, and the commands of an operator on
-    /// this one. `commands` are the latter, of which the scripts on such a machine may use a few, for the workspaces that
-    /// are there.
-    pub async fn listen<F>(&self, commands: impl Fn(Vec<String>) -> F + Send + Sync + 'static) -> Result<(), Wrong>
+    /// Hears the commands of an operator on this machine. If the server has machines, this is also the socket on which their
+    /// provisioners reach the hub, with what answers there: of `commands`, which are those of the operator, the scripts on
+    /// such a machine may use a few, for the workspaces that are there.
+    pub async fn listen<F>(&self, commands: impl Fn(Vec<String>) -> F + Send + Sync + 'static) -> Result<Option<(UnixListener, Router)>, Wrong>
     where
         F: Future<Output = Printed> + Send + 'static,
     {
@@ -231,8 +232,8 @@ impl Workspaces {
             running::listen(&self.kit, move |question| all.clone().tells_operator(question));
         }
         match &self.machines {
-            Some(Machines { jobs, socket, .. }) => socket::serve(socket, &self.kit, jobs, commands).await,
-            None => Ok(()),
+            Some(Machines { jobs, socket, .. }) => socket::open(socket, &self.kit, jobs, commands).await.map(Some),
+            None => Ok(None),
         }
     }
 
@@ -278,6 +279,15 @@ impl Workspaces {
     pub async fn wake(&self, account: &str, why: Why) -> bool {
         match &self.machines {
             Some(machines) => machines.sleep.wake(account, why).await.is_ok(),
+            None => self.is_there(account),
+        }
+    }
+
+    /// The same for whoever does not wait until it woke, and goes on when it [arrived](Arrived): whether it is there now.
+    /// One that was about to sleep is, and stays.
+    pub async fn is_awake_for(&self, account: &str, why: Why) -> bool {
+        match &self.machines {
+            Some(machines) => machines.sleep.is_awake_for(account, why).await,
             None => self.is_there(account),
         }
     }
@@ -440,6 +450,7 @@ impl Workspaces {
             .and(answers::routes(&self.lines))
             .at("/api/wake", Who::PERSON, post(try_again).with_state(self.clone()))
             .at("/api/account", Who::PERSON, patch(allow_sleep).with_state(self.clone()))
+            .at("/api/admin/workspaces/{handle}/retry", Who::OPERATOR, post(make_again).with_state(self.clone()))
             .and(own::routes(self))
             .takes("bw_", move |token| signs_in.clone().signed_in(token))
     }
@@ -465,6 +476,22 @@ async fn try_again(State(workspaces): State<Workspaces>, caller: Caller) -> Answ
         workspaces.status(everyone, &caller.account)
     });
     Ok((StatusCode::ACCEPTED, Json(json!({ "workspace": workspace.await? }))))
+}
+
+/// Whoever runs the server has a workspace made again that could not be made.
+async fn make_again(State(workspaces): State<Workspaces>, Path(handle): Path<String>) -> Answer<(StatusCode, Json<Value>)> {
+    let queued = workspaces.kit.clone().change_all(move |everyone| {
+        let handle = handle.trim().to_lowercase();
+        let unknown = || Refusal::missing("unknown_account", format!("there is no account \"{}\"", handle.chars().take(40).collect::<String>()));
+        let account = everyone.called(&handle)?.ok_or_else(unknown)?;
+        let Some(machines) = &workspaces.machines else {
+            let why = format!("this server has no provisioner (PROVISIONER_SOCKET is not set): make the workspace on the server with scripts/add-workspace {handle}");
+            return Err(Refusal::conflict("no_provisioner", why));
+        };
+        let failed = "the last try to make this workspace has not failed: it is still going, it ended well, or there was none";
+        machines.jobs.make_again(everyone, &account)?.ok_or_else(|| Refusal::conflict("not_failed", failed))
+    });
+    Ok((StatusCode::ACCEPTED, Json(json!({ "job": queued.await? }))))
 }
 
 /// The account lets its workspace sleep, or no longer.
