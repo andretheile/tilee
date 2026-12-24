@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use tilee_log::Log;
@@ -97,10 +97,9 @@ impl Work {
         N: Future<Output = Answer<Vec<T>>> + Send + 'static,
         F: Future<Output = ()> + Send + 'static,
     {
-        let (of, each, free, again) = (self.clone(), Arc::new(each), Arc::new(Semaphore::new(places)), Arc::new(OnceLock::<Round>::new()));
-        let rounds = Arc::clone(&again);
-        let round = self.every(name, often, move || {
-            let (of, each, free, again) = (of.clone(), Arc::clone(&each), Arc::clone(&free), Arc::clone(&rounds));
+        let (of, each, free) = (self.clone(), Arc::new(each), Arc::new(Semaphore::new(places)));
+        self.every(name, often, move || {
+            let (of, each, free) = (of.clone(), Arc::clone(&each), Arc::clone(&free));
             // Only a round fills places, and there is one at a time.
             let places = free.available_permits();
             let next = (places > 0).then(|| next(places));
@@ -108,31 +107,33 @@ impl Work {
                 let Some(next) = next else { return Ok(()) };
                 for one in next.await? {
                     let place = Arc::clone(&free).try_acquire_owned();
-                    let (work, again) = (each(one), Arc::clone(&again));
+                    let (work, again) = (each(one), of.clone());
                     of.begin(async move {
                         work.await;
                         drop(place);
-                        if let Some(round) = again.get() {
+                        if let Some(round) = again.named(name) {
                             round.soon();
                         }
                     });
                 }
                 Ok(())
             }
-        });
-        again.get_or_init(|| round).clone()
+        })
     }
 
     /// One round of the work with this name, which is over when this returns; `false` when there is none.
     pub async fn round(&self, name: &str) -> bool {
-        let round = self.0.rounds.lock().unwrap_or_else(PoisonError::into_inner).get(name).cloned();
-        match round {
+        match self.named(name) {
             Some(round) => {
                 round.now().await;
                 true
             }
             None => false,
         }
+    }
+
+    fn named(&self, name: &str) -> Option<Round> {
+        self.0.rounds.lock().unwrap_or_else(PoisonError::into_inner).get(name).cloned()
     }
 
     /// Waits until nothing goes on, which is so too when all of it ended.
@@ -144,9 +145,11 @@ impl Work {
         }
     }
 
-    /// Ends all of it, at whatever it waits for.
+    /// Ends all of it, at whatever it waits for. Nothing of what it was done with is kept.
     pub fn end(&self) {
         self.0.ends.send_replace(true);
+        let rounds = std::mem::take(&mut *self.0.rounds.lock().unwrap_or_else(PoisonError::into_inner));
+        drop(rounds);
     }
 }
 
@@ -327,6 +330,29 @@ mod tests {
         waiting.lock().unwrap().push(1);
         sleep(Duration::from_secs(60)).await;
         assert_eq!(over.lock().unwrap().len(), 6);
+    }
+
+    #[tokio::test]
+    async fn once_it_ends_nothing_is_left_of_it() {
+        let (work, _) = work(Tuning::default());
+        let (inner, kept) = (Arc::downgrade(&work.0), Arc::new(()));
+        let held = Arc::clone(&kept);
+        let next = |_| std::future::ready(Ok(vec![()]));
+        let queue = work.queue("sends", Duration::from_secs(60), 2, next, move |()| {
+            let held = Arc::clone(&held);
+            async move {
+                sleep(Duration::from_secs(60)).await;
+                drop(held);
+            }
+        });
+        queue.now().await;
+        assert!(Arc::strong_count(&kept) > 2);
+        drop(queue);
+        work.end();
+        drop(work);
+        while inner.strong_count() + Arc::strong_count(&kept) > 1 {
+            tokio::task::yield_now().await;
+        }
     }
 
     #[tokio::test]

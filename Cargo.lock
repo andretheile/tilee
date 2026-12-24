@@ -1718,6 +1718,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-boards"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "futures-util",
+ "http-body-util",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tilee-disk",
+ "tilee-kit",
+ "tilee-rules",
+ "tilee-storage",
+ "tilee-views",
+ "tokio",
+ "tower-service",
+ "url",
+]
+
+[[package]]
 name = "tilee-clock"
 version = "0.1.0"
 dependencies = [
@@ -1838,6 +1860,24 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tilee-disk",
+]
+
+[[package]]
+name = "tilee-hub"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tilee-boards",
+ "tilee-entry",
+ "tilee-kit",
+ "tilee-net",
+ "tilee-rules",
+ "tilee-web",
+ "tilee-workspaces",
+ "tokio",
 ]
 
 [[package]]
@@ -2058,6 +2098,22 @@ dependencies = [
  "tilee-clock",
  "tilee-rules",
  "tilee-sqlite",
+ "tokio",
+]
+
+[[package]]
+name = "tilee-trial"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "scrypt",
+ "serde",
+ "serde_json",
+ "tilee-hub",
+ "tilee-kit",
+ "tilee-net",
+ "tilee-storage",
  "tokio",
 ]
 

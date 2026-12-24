@@ -1,5 +1,6 @@
 //! Whose address a request comes from, where proxies stand before the hub.
 
+use std::fmt;
 use std::net::IpAddr;
 
 use axum::http::{HeaderMap, HeaderName};
@@ -21,6 +22,13 @@ pub(crate) struct Proxies {
 struct Range {
     first: IpAddr,
     bits: u8,
+}
+
+impl fmt::Display for Range {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let one = if self.first.is_ipv4() { 32 } else { 128 };
+        if self.bits == one { write!(f, "{}", self.first) } else { write!(f, "{}/{}", self.first, self.bits) }
+    }
 }
 
 impl Range {
@@ -60,6 +68,13 @@ impl Proxies {
             return Err(Wrong("CLIENT_ADDRESS_HEADER is believed only from TRUSTED_PROXIES; set TRUSTED_PROXIES to the address of the proxy that passes it on".into()));
         }
         Ok(Self { trusted, header: Some(header) })
+    }
+
+    pub fn settings(&self) -> Vec<(&'static str, String)> {
+        let trusted: Vec<_> = self.trusted.iter().map(Range::to_string).collect();
+        let proxies = (!trusted.is_empty()).then(|| ("Proxies", trusted.join(", ")));
+        let header = self.header.as_ref().map(|header| ("Client", format!("address from {header}, from those proxies only")));
+        proxies.into_iter().chain(header).collect()
     }
 
     /// Whom a request is counted under that came over a connection from `peer`.

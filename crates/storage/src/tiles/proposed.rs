@@ -20,46 +20,46 @@ const ROW_BYTES: usize = 200;
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NewProposal {
-    tile: String,
+    pub tile: String,
     /// The version they were made from, and what it holds.
-    base: Option<Time>,
-    before: Option<String>,
+    pub base: Option<Time>,
+    pub before: Option<String>,
     /// What they came from, such as a file's name.
-    from: String,
-    run: String,
-    routine: Option<String>,
-    conversation: String,
-    data_version: Option<i64>,
+    pub from: String,
+    pub run: String,
+    pub routine: Option<String>,
+    pub conversation: String,
+    pub data_version: Option<i64>,
     /// What the tile's own reader said of the file it read.
-    read: Option<Json>,
+    pub read: Option<Json>,
 }
 
 /// A proposal without its contents.
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Proposal {
-    id: i64,
-    tile: String,
-    at: Time,
-    base: Option<Time>,
-    from: String,
-    run: String,
-    routine: Option<String>,
-    conversation: String,
-    data_version: Option<i64>,
+    pub id: i64,
+    pub tile: String,
+    pub at: Time,
+    pub base: Option<Time>,
+    pub from: String,
+    pub run: String,
+    pub routine: Option<String>,
+    pub conversation: String,
+    pub data_version: Option<i64>,
     /// `open` while it waits; then what became of it.
-    state: String,
-    taken: Option<Taken>,
+    pub state: String,
+    pub taken: Option<Taken>,
     /// What taking it over changes, or changed; `None` when that cannot be told, and once the answer was no.
-    changes: Option<Json>,
-    read: Option<Json>,
+    pub changes: Option<Json>,
+    pub read: Option<Json>,
 }
 
 /// The version that taking a proposal over stored, and the earlier contents with what was there before.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Taken {
-    at: Time,
-    earlier: Option<i64>,
+    pub at: Time,
+    pub earlier: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -75,12 +75,13 @@ pub enum ProposalAnswer {
     Back,
 }
 
-#[derive(Serialize)]
+/// What was kept of a new proposal.
+#[derive(Debug, Serialize)]
 pub struct Proposed {
-    id: i64,
+    pub id: i64,
     /// How many that waited it took the place of.
-    replaced: usize,
-    changes: Option<Changes>,
+    pub replaced: usize,
+    pub changes: Option<Changes>,
 }
 
 impl Proposal {
