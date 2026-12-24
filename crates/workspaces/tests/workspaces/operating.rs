@@ -74,15 +74,20 @@ async fn what_a_machine_said_is_forgotten_once_it_is_gone() {
 async fn a_workspace_gets_another_token_and_loses_it() {
     let hub = hub().await;
     let runner = hub.connects("bw_ben", "").await.unwrap();
+    hub.news().await;
     let made = hub.admin(&["workspace-token", "@Ben"]).await;
+    assert_eq!(hub.news().await, ["ben trusted"], "the running hub hears of it");
     assert_eq!((made.code, made.out.len(), made.err.len()), (0, 1, 4), "{made:?}");
     // As the hub does every other second.
     hub.kit.end_those_who_may_not(None).await;
     assert!(runner.ends().await);
     let _runner = hub.connects(&made.out[0], "").await.unwrap();
     assert_eq!(hub.status("ben").await["ownMachine"], serde_json::Value::Null, "the server runs it now");
+    hub.news().await;
     assert_eq!(hub.admin(&["revoke-token", "ben"]).await.err, ["Revoked the workspace token of \"ben\". A connected runner is disconnected within a few seconds."]);
+    assert_eq!(hub.news().await, ["ben trusted"]);
     assert_eq!(hub.admin(&["revoke-token", "ben"]).await.err, ["\"ben\" has no workspace token; nothing to revoke."]);
+    assert_eq!(hub.news().await, [""; 0]);
     assert_eq!(hub.connects(&made.out[0], "").await.err(), Some(401));
 }
 
@@ -94,8 +99,11 @@ async fn a_workspace_is_marked_as_one_with_separate_users() {
         (printed.code, printed.out.into_iter().chain(printed.err).next().unwrap())
     };
     assert_eq!(marks(&[]).await, (0, "No workspace is marked as running with separate users.".to_owned()));
+    hub.news().await;
     assert_eq!(marks(&["anna", "on"]).await.0, 0);
+    assert_eq!(hub.news().await, ["anna trusted"], "the running hub hears of it");
     assert_eq!(marks(&["anna", "on"]).await, (0, "The workspace of \"anna\" was marked already.".to_owned()));
+    assert_eq!(hub.news().await, [""; 0]);
     assert_eq!(marks(&[]).await, (0, "anna  2026-06-01 12:00:00Z".to_owned()));
     assert_eq!(marks(&["anna", "off"]).await, (0, "Took the mark away from the workspace of \"anna\": it offers no secrets, Connect or Check.".to_owned()));
     assert_eq!(marks(&["anna", "off"]).await, (0, "The workspace of \"anna\" was not marked.".to_owned()));

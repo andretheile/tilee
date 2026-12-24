@@ -2,6 +2,8 @@
 
 mod sleeping;
 
+use std::time::Duration;
+
 use serde_json::Value;
 use tilee_kit::{Commands, Failed, Order, Refusal, Time, moment};
 use tilee_rules::text;
@@ -9,6 +11,7 @@ use tilee_storage::WorkspaceMode;
 
 use crate::jobs::{Job, Kind, State, Step};
 use crate::machines::{self, Kept};
+use crate::running::{self, Question};
 use crate::socket;
 use crate::tokens::{self, Whose};
 
@@ -16,6 +19,8 @@ use crate::tokens::{self, Whose};
 const ENDED: u32 = 20;
 /// The machine that is meant when none is named: a server has one, as a rule.
 const MAIN: &str = "main";
+/// How long the running hub may take to hear of something.
+const HEARS: Duration = Duration::from_secs(5);
 
 pub fn commands() -> Commands {
     Commands::new()
@@ -57,7 +62,7 @@ pub fn commands() -> Commands {
 async fn make_token(order: Order) -> Result<(), Failed> {
     let account = order.account().await?;
     let (handle, was) = (&account.handle, account.workspace_mode);
-    let id = account.id;
+    let id = account.id.clone();
     let made = order.kit.change_all(move |everyone| {
         let before = everyone.workspace_token(&id)?;
         let token = tokens::make(everyone, &id, Whose::Servers)?;
@@ -66,6 +71,7 @@ async fn make_token(order: Order) -> Result<(), Failed> {
         Ok((token, before.is_some_and(|before| before.own)))
     });
     let (token, ended_their_own) = made.await?;
+    is_news(&order, account.id).await;
     order.out(token);
     order.say(format!("New workspace token for \"{handle}\". It is shown only this once; the previous token no longer works."));
     if ended_their_own {
@@ -87,14 +93,17 @@ async fn revoke_token(order: Order) -> Result<(), Failed> {
     let handle = order.handle()?;
     let of = handle.clone();
     let revoked = order.kit.change_all(move |everyone| match everyone.called(&of)? {
-        Some(account) => Ok(Some(everyone.end_workspace_token(&account.id, None)?)),
+        Some(account) => Ok(Some((everyone.end_workspace_token(&account.id, None)?, account.id))),
         // scripts/remove-workspace revokes the token also of an account that was deleted.
         None if everyone.was_deleted(&of)? => Ok(None),
         None => Err(Refusal::missing("not_found", format!("there is no user \"{of}\""))),
     });
     order.say(match revoked.await? {
-        Some(true) => format!("Revoked the workspace token of \"{handle}\". A connected runner is disconnected within a few seconds."),
-        Some(false) => format!("\"{handle}\" has no workspace token; nothing to revoke."),
+        Some((true, account)) => {
+            is_news(&order, account).await;
+            format!("Revoked the workspace token of \"{handle}\". A connected runner is disconnected within a few seconds.")
+        }
+        Some((false, _)) => format!("\"{handle}\" has no workspace token; nothing to revoke."),
         None => format!("\"{handle}\" was deleted; its workspace token ended with it, nothing to revoke."),
     });
     Ok(())
@@ -123,14 +132,24 @@ async fn separate_users(order: Order) -> Result<(), Failed> {
         _ => return Err(Failed::Misgiven("it is given a handle, and on or off".into())),
     };
     let account = order.account_of(handle).await?;
-    let changed = order.kit.change_all(move |everyone| tokens::mark(everyone, &account.id, on));
-    order.say(match (on, changed.await?) {
+    let id = account.id.clone();
+    let changed = order.kit.change_all(move |everyone| tokens::mark(everyone, &id, on)).await?;
+    if changed {
+        is_news(&order, account.id).await;
+    }
+    order.say(match (on, changed) {
         (true, true) => format!("Marked the workspace of \"{handle}\" as running with separate users. Secrets, Connect and Check open once its runner reports the same."),
         (true, false) => format!("The workspace of \"{handle}\" was marked already."),
         (false, true) => format!("Took the mark away from the workspace of \"{handle}\": it offers no secrets, Connect or Check."),
         (false, false) => format!("The workspace of \"{handle}\" was not marked."),
     });
     Ok(())
+}
+
+/// Tells the running hub that it may believe the account's workspace now, or no longer. One that does not run has nobody
+/// to tell.
+async fn is_news(order: &Order, account: String) {
+    _ = running::ask(&order.kit, &Question::Trusted { account }, HEARS).await;
 }
 
 /// The running hub sees the new job within seconds.

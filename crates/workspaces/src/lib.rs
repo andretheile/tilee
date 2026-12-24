@@ -245,6 +245,10 @@ impl Workspaces {
             Question::Busy { account } => Ok(self.busy(account.map(Into::into).as_ref()).await),
             Question::Sleep { account, anyway } => sleep.ok_or_else(no_machines)?.put_to_sleep(&account.into(), anyway).await.map(|()| Vec::new()),
             Question::Wake { account } => sleep.ok_or_else(no_machines)?.wake_up(&account.into()).await.map(|()| Vec::new()),
+            Question::Trusted { account } => {
+                self.kit.tell(&Trusted { account: account.into() });
+                Ok(Vec::new())
+            }
         }
     }
 

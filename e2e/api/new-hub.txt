@@ -89,7 +89,16 @@ workbench/wishes.test.ts
 workbench/woken.test.ts
 workspaces/asked-for.test.ts
 workspaces/full-machine.test.ts
+workspaces/machine-socket.test.ts
+workspaces/making-mails.test.ts
 workspaces/making.test.ts
+workspaces/needed-meanwhile.test.ts
+workspaces/provisioner.test.ts
+workspaces/runner.test.ts
 workspaces/sleep-operator.test.ts
+workspaces/sleep-visitors.test.ts
 workspaces/sleeping.test.ts
+workspaces/staying-awake.test.ts
 workspaces/stopping.test.ts
+workspaces/uploads.test.ts
+workspaces/waking.test.ts
