@@ -200,6 +200,34 @@ describe('bin/board notes and rules/note-pages.ts', () => {
     }
   });
 
+  it('are held to the cases of the server in Rust', () => {
+    interface PageCase {
+      file: string;
+      page: boolean;
+      id: string | null;
+      title: string;
+      kind: string;
+      about: string;
+      facts: Omit<rules.NoteFact, 'raw'>[];
+      corrected: string;
+    }
+    const cases = JSON.parse(fs.readFileSync(new URL('../../docs/test-vectors/notes.json', import.meta.url), 'utf8')) as { sources: [string, boolean, tiles.TileAddress | null][]; far: [string, { owner: string; entry: string } | null][]; pages: PageCase[] };
+    for (const [far, note] of cases.far) expect(rules.farIn(far), far).toEqual(note);
+    for (const r of [{ ...rules, ...tiles }, repeated]) {
+      for (const [source, is, tile] of cases.sources) {
+        expect(r.isSource(source), source).toBe(is);
+        expect(r.tileIn(source), source).toEqual(tile);
+      }
+      for (const { file, corrected, ...read } of cases.pages) {
+        const page = r.parsePage(file);
+        const facts = r.factsOf(page).map(({ raw: _, ...fact }) => fact);
+        expect({ page: page.isPage, id: page.id, title: r.titleOf(page, 'people/old_notes'), kind: page.kind, about: r.aboutOf(page), facts }, file).toEqual(read);
+        const now = page.parts.reduce((now, part, at) => ('fact' in part && part.fact.id !== null ? r.withChange(now, at, { text: 'Other words', source: 'corrected', run: null, other: false }) : now), page);
+        expect(r.pageText(now), file).toBe(corrected);
+      }
+    }
+  });
+
   it('take a page back exactly as it was written, and no text for a head or a mark', () => {
     expect(rules.pageText(rules.parsePage(EMIL))).toBe(EMIL);
     const odd = rules.parsePage(FILES[13]!);
