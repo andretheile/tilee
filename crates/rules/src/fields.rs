@@ -38,6 +38,11 @@ pub(crate) fn object(value: Option<&Value>) -> Result<&Map<String, Value>, Strin
     some(value)?.as_object().ok_or_else(|| "must be an object".into())
 }
 
+/// A field that is there and right; what is wrong with it goes to the others.
+pub(crate) fn keep<T>(faults: &mut Vec<String>, field: &str, read: Option<Result<T, String>>) -> Option<T> {
+    read?.map_err(|what| faults.push(format!("{field} {what}"))).ok()
+}
+
 /// `"a", "b" or "c"`.
 pub(crate) fn one_of(words: impl IntoIterator<Item: std::fmt::Display>) -> String {
     let mut words: Vec<_> = words.into_iter().map(|word| format!("\"{word}\"")).collect();

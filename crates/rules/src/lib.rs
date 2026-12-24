@@ -7,6 +7,7 @@
 pub mod abilities;
 pub mod addresses;
 pub mod agents;
+pub mod board;
 mod checked;
 pub mod clock;
 pub mod data_changes;
@@ -35,6 +36,7 @@ pub mod secrets;
 pub mod site;
 pub mod snapshot;
 pub mod taken;
+pub mod telegram;
 pub mod text;
 pub mod theme;
 pub mod tile_files;

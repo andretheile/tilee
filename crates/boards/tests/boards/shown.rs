@@ -15,10 +15,10 @@ use crate::hub::{Hub, store, tile};
 const BOARD: &[(&str, &str)] = &[
     ("board.json", "{}"),
     ("theme.json", "{}"),
-    ("widgets/todo/widget.json", r#"{ "title": "T", "dataVersion": 2 }"#),
+    ("widgets/todo/widget.json", r#"{ "version": 1, "title": "T", "dataVersion": 2 }"#),
     ("widgets/todo/index.html", "<p>"),
-    ("widgets/pageless/widget.json", r#"{ "title": "T" }"#),
-    ("widgets/radio/widget.json", r#"{ "title": "R", "kind": "embed", "embed": { "url": "https://radio.example/live" } }"#),
+    ("widgets/pageless/widget.json", r#"{ "version": 1, "title": "T" }"#),
+    ("widgets/radio/widget.json", r#"{ "version": 1, "title": "R", "kind": "embed", "embed": { "url": "https://radio.example/live" } }"#),
 ];
 
 #[tokio::test]
@@ -26,7 +26,7 @@ async fn a_board_is_what_its_files_say() {
     let hub = Hub::with_people().await;
     store(hub.data(), "anna", View::Draft, BOARD, r#"[{ "level": "warning", "file": "widgets/big/index.html", "message": "left out" }]"#);
     let board = hub.boards.board("anna", View::Draft).await.unwrap();
-    let tiles: Vec<_> = board.tiles.iter().map(|(name, tile)| (&**name, tile.data_version, tile.revision.as_str(), tile.page())).collect();
+    let tiles: Vec<_> = board.tiles.iter().map(|(name, tile)| (&**name, tile.manifest.data_version, tile.revision.as_str(), tile.page())).collect();
     // The same revisions as ever: a page that is open knows its tiles by them.
     assert_eq!(tiles, [("radio", 1, "b92d303e1b85", None), ("todo", 2, "33f279946717", Some("<p>"))]);
     assert!(board.has("pageless") && !board.has("other"));
@@ -39,6 +39,32 @@ async fn a_board_is_what_its_files_say() {
     let never_sent = hub.boards.board("ben", View::Draft).await.unwrap();
     assert!(never_sent.tiles.is_empty());
     assert_eq!(never_sent.problems[0].message, "nothing has been uploaded yet: the board appears once the workspace has started");
+}
+
+#[tokio::test]
+async fn a_board_has_what_the_assistant_knows_once_and_only_so_many_hours_of_windows() {
+    let hub = Hub::with_people().await;
+    let knows = r#"{ "version": 1, "title": "K", "kind": "memory" }"#;
+    let refresh = |from: &str, until: &str| {
+        let refresh = json!({ "command": "./refresh.mjs", "every": "1h", "window": { "from": from, "until": until, "every": "5m" } });
+        json!({ "version": 1, "title": "R", "refresh": refresh }).to_string()
+    };
+    let (morning, evening) = (refresh("06:00", "12:00"), refresh("16:00", "20:00"));
+    let files = [
+        ("widgets/knows/widget.json", knows),
+        ("widgets/knows-too/widget.json", knows),
+        ("widgets/a/widget.json", &morning),
+        ("widgets/a/index.html", "<p>"),
+        ("widgets/b/widget.json", &evening),
+        ("widgets/b/index.html", "<p>"),
+    ];
+    hub.has("anna", View::Draft, &files);
+    let board = hub.boards.board("anna", View::Draft).await.unwrap();
+    let windows: Vec<_> = board.tiles.iter().map(|(name, tile)| (&**name, tile.manifest.refresh.as_ref().map(|refresh| refresh.window.is_some()))).collect();
+    assert_eq!(windows, [("a", Some(true)), ("b", Some(false)), ("knows", None)]);
+    let problems: Vec<_> = board.problems.iter().filter(|problem| problem.file.starts_with("widgets/")).map(|problem| (problem.file.as_str(), problem.message.as_str())).collect();
+    assert_eq!(problems.iter().map(|(file, _)| *file).collect::<Vec<_>>(), ["widgets/knows-too/widget.json", "widgets/b/widget.json"]);
+    assert!(problems[1].1.starts_with("its \"refresh.window\" is not used"), "{problems:?}");
 }
 
 #[tokio::test]
@@ -107,9 +133,9 @@ async fn whoever_builds_it_is_told_what_is_wrong() {
     let hub = Hub::with_people().await;
     let from_outside = [
         ("theme.json", "{}"),
-        ("widgets/todo/widget.json", r#"{ "title": "T" }"#),
+        ("widgets/todo/widget.json", r#"{ "version": 1, "title": "T" }"#),
         ("widgets/todo/index.html", "<p>"),
-        ("widgets/news/widget.json", r#"{ "title": "N", "published": { "source": "press", "version": "v1" } }"#),
+        ("widgets/news/widget.json", r#"{ "version": 1, "title": "N", "from": { "source": "press", "version": "v1" } }"#),
         ("widgets/news/index.html", "<p>"),
     ];
     hub.has("anna", View::Draft, &from_outside);

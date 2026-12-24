@@ -3,10 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use serde::Deserialize;
 use tilee_disk::sha256;
-use tilee_rules::manifest::Kind;
-use tilee_rules::names::{PublishedFrom, TileName};
+use tilee_rules::manifest::{Kind, Manifest, windows_over_limit};
+use tilee_rules::names::TileName;
 use tilee_rules::problems::{Problem, Problems};
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
@@ -31,15 +30,9 @@ pub struct Board {
 }
 
 pub struct Tile {
-    pub kind: Kind,
-    /// The form of the contents that its page reads.
-    pub data_version: i64,
-    /// The source that publishes it from outside. What goes wrong in its page is that source's, and not told.
-    pub published: Option<PublishedFrom>,
+    pub manifest: Manifest,
     /// Another one whenever the page shows something else.
     pub revision: String,
-    /// The host of the site that it shows in a frame.
-    pub(crate) shows_host: Option<String>,
     page: Option<Arc<Page>>,
 }
 
@@ -91,7 +84,7 @@ impl Board {
                 Theme::default()
             }
         };
-        let tiles = files.folders.iter().filter_map(|name| Some((name.clone(), Tile::of(&files, name, &mut problems)?))).collect();
+        let tiles = tiles(&files, &mut problems);
         // Its pages count by themselves, once for all boards that have them.
         let described = files.texts.iter().filter(|(path, _)| !matches!(path, Path::Tile(_, TileFile::Page))).map(|(_, file)| file.text().len()).sum::<usize>();
         let problems = problems.list().into_iter().chain(files.problems).collect();
@@ -105,68 +98,64 @@ impl Board {
     }
 }
 
-/// What of a `widget.json` is needed here.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Described {
-    #[serde(default)]
-    kind: Kind,
-    #[serde(default = "first")]
-    data_version: i64,
-    embed: Option<Embed>,
-    site: Option<String>,
-    published: Option<PublishedFrom>,
-}
-
-#[derive(Deserialize)]
-struct Embed {
-    url: String,
-}
-
-fn first() -> i64 {
-    1
-}
-
 impl Tile {
     /// The tile that its files make, if it can be shown.
     fn of(files: &Files, name: &TileName, problems: &mut Problems) -> Option<Self> {
-        let (manifest, page) = (Path::Tile(name.clone(), TileFile::Manifest), Path::Tile(name.clone(), TileFile::Page));
-        let described: Option<Described> = files.get(&manifest, problems).and_then(|text| serde_json::from_str(text.text()).ok());
-        let has_own_page = described.as_ref().is_none_or(|described| described.kind.has_own_page());
-        let own_page = if has_own_page { files.get(&page, problems) } else { None };
-        let described = described?;
-        // Whatever else it shows, its page is ignored.
-        if !has_own_page && files.texts.contains_key(&page) {
-            let ignored = match described.kind {
-                Kind::Embed => say!("problem.embed_html"),
-                Kind::Site => say!("problem.site_html", name = described.site.as_deref().unwrap_or_default()),
-                Kind::Script => say!("problem.script_html"),
-                Kind::Memory | Kind::Widget => say!("problem.memory_html"),
-            };
-            problems.warning(&page.to_string(), ignored, "");
-        }
-        let mut shows_host = None;
-        let revision = match described.kind {
-            Kind::Widget => revision(own_page?.sha256()),
-            Kind::Embed => {
-                let url = &described.embed.as_ref()?.url;
-                shows_host = host(url);
-                revision(&sha256(format!("embed\n{url}").as_bytes()))
-            }
-            Kind::Site => revision(&sha256(format!("site\n{}", described.site.as_ref()?).as_bytes())),
-            Kind::Memory => revision(&sha256(b"memory")),
-            Kind::Script => revision(&sha256(b"script")),
+        let (described, page) = (Path::Tile(name.clone(), TileFile::Manifest), Path::Tile(name.clone(), TileFile::Page));
+        let manifest = files.get(&described, problems).and_then(|text| Manifest::read(text.text(), &described.to_string(), problems));
+        let Some(manifest) = manifest else {
+            // Whoever mends the one file learns of the other at once.
+            files.get(&page, problems);
+            return None;
         };
-        Some(Self { kind: described.kind, data_version: described.data_version, published: described.published, revision, shows_host, page: own_page.cloned() })
+        let (shows, page_ignored) = match manifest.kind {
+            Kind::Widget => {
+                let page = files.get(&page, problems)?;
+                return Some(Self { manifest, revision: revision(page.sha256()), page: Some(Arc::clone(page)) });
+            }
+            Kind::Embed => (format!("embed\n{}", manifest.embed.as_ref()?.url), say!("problem.embed_html")),
+            Kind::Site => {
+                let site: &str = manifest.site.as_ref()?;
+                (format!("site\n{site}"), say!("problem.site_html", name = site))
+            }
+            Kind::Script => ("script".to_owned(), say!("problem.script_html")),
+            Kind::Memory => ("memory".to_owned(), say!("problem.memory_html")),
+        };
+        if files.texts.contains_key(&page) {
+            problems.warning(&page.to_string(), page_ignored, "");
+        }
+        Some(Self { manifest, revision: revision(&sha256(shows.as_bytes())), page: None })
     }
+}
+
+/// The tiles of a board, by what each of them says and by what a board has only so much of.
+fn tiles(files: &Files, problems: &mut Problems) -> BTreeMap<TileName, Tile> {
+    let mut tiles: BTreeMap<TileName, Tile> = BTreeMap::new();
+    for name in &files.folders {
+        let Some(tile) = Tile::of(files, name, problems) else { continue };
+        let memory = |tile: &Tile| tile.manifest.kind == Kind::Memory;
+        match tiles.iter().find(|(_, other)| memory(&tile) && memory(other)) {
+            Some((first, _)) => problems.error(&described(name), say!("problem.memory_twice", name = &**first), ""),
+            None => _ = tiles.insert(name.clone(), tile),
+        }
+    }
+    // One that runs at a connector keeps no workspace awake.
+    let here = tiles.iter().filter(|(_, tile)| tile.manifest.runs_at.is_none());
+    let windows = here.filter_map(|(name, tile)| Some((&**name, tile.manifest.refresh.as_ref()?.window.as_ref()?)));
+    let over: Vec<_> = windows_over_limit(windows).into_iter().map(|(name, why)| (name.to_owned(), why)).collect();
+    for (name, why) in over {
+        problems.error(&described(&name), Sentence::plain(why), "");
+        if let Some(refresh) = tiles.get_mut(name.as_str()).and_then(|tile| tile.manifest.refresh.as_mut()) {
+            refresh.window = None;
+        }
+    }
+    tiles
+}
+
+fn described(tile: &str) -> String {
+    format!("widgets/{tile}/widget.json")
 }
 
 fn revision(sha256: &str) -> String {
     sha256[..12].to_owned()
-}
-
-fn host(url: &str) -> Option<String> {
-    let url = url::Url::parse(url).ok()?;
-    let host = url.host_str()?;
-    Some(url.port().map_or_else(|| host.to_owned(), |port| format!("{host}:{port}")))
 }
