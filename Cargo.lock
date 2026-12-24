@@ -1718,6 +1718,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-apps"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "axum",
+ "base64 0.22.1",
+ "futures-util",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tilee-kit",
+ "tilee-net",
+ "tilee-storage",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "tilee-boards"
 version = "0.1.0"
 dependencies = [
