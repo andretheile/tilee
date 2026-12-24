@@ -1,20 +1,30 @@
 //! The person's repository: the board, its tiles and what the agents work by.
 
+mod commits;
 mod files;
 mod git;
 mod hand_over;
+mod past;
+mod place;
 mod tooling;
+mod turn;
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde_json::{Map, Value};
 use tilee_log::Log;
 use tilee_workspace::refusal::Result;
 use tilee_workspace::repo::Read;
 
-use files::{Files, Write};
+pub use commits::{CHANGED, Edit};
+use files::Files;
+pub use files::Write;
 use git::{Git, IDENTITY};
 pub use hand_over::Held;
+pub use past::{Commit, Past, Version};
+pub use place::Place;
+pub use turn::{NO_FILE, Turn};
 
 /// What is in the folder before there is a workspace in it: what the runner itself keeps there, the notes, whose folder is
 /// made with the volumes, and what a file system has.
@@ -29,18 +39,29 @@ pub struct Repository {
     files: Files,
     git: Git,
     folder: PathBuf,
+    /// Whoever holds it is the one who changes the repository.
+    alone: tokio::sync::Mutex<()>,
+    /// What is known of the commits so far.
+    past: tokio::sync::Mutex<Option<Arc<Past>>>,
     log: Log,
 }
 
 impl Repository {
     pub fn new(users: crate::users::Users, folder: PathBuf, home: &Path, log: Log) -> Self {
         let files = Files::new(users.clone(), folder.clone());
-        Self { git: Git::new(users, files.clone(), folder.clone(), home), files, folder, log }
+        let git = Git::new(users, files.clone(), folder.clone(), home);
+        Self { git, files, folder, alone: tokio::sync::Mutex::default(), past: tokio::sync::Mutex::default(), log }
+    }
+
+    pub fn folder(&self) -> &Path {
+        &self.folder
     }
 
     /// Makes the folder a workspace, or brings one that it is up to date: with the tools and manuals of this image, and
     /// with the board that the hub held for it. Everything else in it stays as it is.
-    pub async fn prepare(&self, template: &Path, hub: &str, held: Option<&Held>) -> Result<()> {
+    ///
+    /// Returns the commit that has the hub's board, if there was one.
+    pub async fn prepare(&self, template: &Path, hub: &str, held: Option<&Held>) -> Result<Option<String>> {
         let is_new = self.files.list(".").await?.iter().all(|entry| NOT_YET.contains(&entry.name.as_str()));
         if is_new {
             let start = tooling::start_of(template).await?;
@@ -59,10 +80,10 @@ impl Repository {
             self.exclude_notes().await?;
             self.commit_tooling(brought).await;
         }
-        if let Some(held) = held {
-            held.take(&self.files, &self.git, &self.log).await?;
+        match held {
+            Some(held) => self.turn().await.take_over(held).await,
+            None => Ok(None),
         }
-        Ok(())
     }
 
     /// Makes the repository, with everything that is in the folder as its first commit. A start that was cut off before
@@ -120,8 +141,8 @@ impl Repository {
         let commit = async || -> Result<()> {
             let lacking = self.git.lacking(brought).await?;
             if !lacking.is_empty() {
-                self.git.commit_files(&lacking, "Update the board tooling").await?;
-                let files: Vec<_> = lacking.iter().map(|file| file.path.as_str()).collect();
+                let files: Vec<_> = lacking.iter().map(|file| file.path.clone()).collect();
+                self.git.commit_as_is(&lacking.into_iter().map(Edit::Write).collect::<Vec<_>>(), "Update the board tooling").await?;
                 self.log.info("tooling.committed", &[("files", &files.join(","))]);
             }
             Ok(())
@@ -150,7 +171,7 @@ fn with_line(text: &str, line: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt as _;
     use std::process::Command;
@@ -165,14 +186,14 @@ mod tests {
     const TEMPLATE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../workspace-template");
 
     /// A workspace's folder, and the home of the one who works in it.
-    struct Workspace {
+    pub struct Workspace {
         place: tempfile::TempDir,
-        repository: Repository,
+        pub repository: Arc<Repository>,
         said: Arc<Mutex<Vec<String>>>,
     }
 
     impl Workspace {
-        fn new() -> Self {
+        pub fn new() -> Self {
             let place = tempfile::tempdir().unwrap();
             for folder in ["repo", "home"] {
                 fs::create_dir(place.path().join(folder)).unwrap();
@@ -180,46 +201,52 @@ mod tests {
             let said = Arc::<Mutex<Vec<_>>>::default();
             let lines = Arc::clone(&said);
             let log = Log::new(Box::new(move |line| lines.lock().unwrap().push(line)));
-            let repository = Repository::new(Users::together(), place.path().join("repo"), &place.path().join("home"), log);
+            let repository = Arc::new(Repository::new(Users::together(), place.path().join("repo"), &place.path().join("home"), log));
             Self { place, repository, said }
         }
 
-        async fn prepare(&self, held: Option<&Held>) {
+        pub async fn prepare(&self, held: Option<&Held>) {
             self.repository.prepare(Path::new(TEMPLATE), "https://hub.test", held).await.unwrap();
         }
 
-        fn path(&self, path: &str) -> PathBuf {
+        /// Commits everything that is in the folder, as an agent does.
+        pub fn commit(&self, message: &str) {
+            self.git(&["add", "--all"]);
+            self.git(&["commit", "--quiet", "--allow-empty", "-m", message]);
+        }
+
+        pub fn path(&self, path: &str) -> PathBuf {
             self.place.path().join("repo").join(path)
         }
 
-        fn read(&self, path: &str) -> String {
+        pub fn read(&self, path: &str) -> String {
             fs::read_to_string(self.path(path)).unwrap()
         }
 
-        fn write(&self, path: &str, text: &str) {
+        pub fn write(&self, path: &str, text: &str) {
             fs::create_dir_all(self.path(path).parent().unwrap()).unwrap();
             fs::write(self.path(path), text).unwrap();
         }
 
         /// Git as the agents use it.
-        fn git(&self, args: &[&str]) -> String {
+        pub fn git(&self, args: &[&str]) -> String {
             let mut git = Command::new("git");
             let output = git.args(args).current_dir(self.path("")).env("HOME", self.place.path().join("home")).env("GIT_CONFIG_NOSYSTEM", "1").output().unwrap();
             assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
             String::from_utf8(output.stdout).unwrap()
         }
 
-        fn commits(&self) -> Vec<String> {
+        pub fn commits(&self) -> Vec<String> {
             self.git(&["log", "--format=%s"]).lines().map(str::to_owned).collect()
         }
 
-        fn has_said(&self, event: &str) -> usize {
+        pub fn has_said(&self, event: &str) -> usize {
             self.said.lock().unwrap().iter().filter(|line| line.contains(event)).count()
         }
     }
 
     /// What the hub holds, as the runner gets it.
-    async fn held(id: char, files: serde_json::Value) -> Held {
+    pub async fn held(id: char, files: serde_json::Value) -> Held {
         let answer = json!({ "handover": { "id": id.to_string().repeat(40), "files": files, "fromOthers": ["taken"] } }).to_string();
         let (_web, hub) = crate::hub::tests::hub(move |_| std::future::ready(Reply::ok(answer.clone()))).await;
         Held::on(&hub, &Log::new(Box::new(drop))).await.unwrap()
@@ -371,10 +398,12 @@ mod tests {
         workspace.write("widgets/a/index.html", "newer");
         git.says(&["diff"]).await.unwrap();
         git.says(&["status"]).await.unwrap();
-        git.commit_files(&[Write::shared("widgets/a/index.html", "newest")], "two").await.unwrap();
+        let edit = |text: &str| [Edit::Write(Write::shared("widgets/a/index.html", text))];
+        git.commit_as_is(&edit("newer"), "two").await.unwrap().unwrap();
+        git.commit_and_make(&edit("newest"), "test", "three").await.unwrap().unwrap();
         assert_eq!(fs::read_to_string(format!("{trap}.ran")).ok(), None);
         // The agent's own git runs them.
-        workspace.git(&["-c", "core.fsmonitor=false", "-c", "commit.gpgSign=false", "commit", "--quiet", "--allow-empty", "-m", "three"]);
+        workspace.git(&["-c", "core.fsmonitor=false", "-c", "commit.gpgSign=false", "commit", "--quiet", "--allow-empty", "-m", "four"]);
         assert!(fs::read_to_string(format!("{trap}.ran")).is_ok());
     }
 
@@ -385,18 +414,98 @@ mod tests {
         let git = &workspace.repository.git;
         let odd = "widgets/\"a\\\n b/ü.html";
         let bytes = [&b"\0\r\n\ndone\n"[..], &[255, 10]].concat();
-        let made = git.commit_files(&[Write::shared(odd, bytes.clone()), Write::shared("x", "").executable()], "With an \u{fc}\nand a second line").await.unwrap();
+        let edits = [Edit::Write(Write::shared(odd, bytes.clone())), Edit::Write(Write::shared("x", "").executable())];
+        let made = git.commit_as_is(&edits, "With an \u{fc}\nand a second line").await.unwrap().unwrap();
         let held = git.held(&made).await.unwrap();
         let odd = held.iter().find(|held| held.path == odd).unwrap();
-        assert_eq!((git.contents([odd]).await.unwrap().remove(&odd.object), odd.size, odd.mode.as_str()), (Some(bytes), 11, "100644"));
-        assert_eq!(held.iter().find(|held| held.path == "x").unwrap().mode, "100755");
+        assert_eq!((git.contents([odd.mark.as_str()]).await.unwrap().remove(&odd.mark), odd.size, odd.executable), (Some(bytes), 11, false));
+        assert!(held.iter().find(|held| held.path == "x").unwrap().executable);
         assert_eq!(
             workspace.git(&["log", "-1", "--format=%B|%P|%cn"]).trim(),
             format!("With an ü\nand a second line\n|{}|Board workspace", workspace.git(&["rev-parse", "HEAD~"]).trim())
         );
         assert_eq!(git.commit("HEAD").await.unwrap(), Some(made));
+        assert_eq!(git.commit_as_is(&edits, "The same").await.unwrap(), None, "nothing is changed by it");
+        assert_eq!(workspace.git(&["for-each-ref", "--format=%(refname)"]), "refs/heads/main\n");
         assert_eq!((git.commit("--all").await.unwrap(), git.commit("nothing").await.unwrap()), (None, None));
         let failed = git.says(&["ls-tree", "nothing"]).await.unwrap_err();
         assert!(failed.message.starts_with("git ls-tree failed (exit 128): "), "{failed}");
+    }
+
+    #[tokio::test]
+    async fn a_change_is_committed_and_made_in_the_folder() {
+        let workspace = Workspace::new();
+        workspace.prepare(None).await;
+        workspace.write("widgets/a/widget.json", "a");
+        workspace.write("widgets/a/pictures/1.png", "1");
+        workspace.commit("a");
+        let old = workspace.git(&["rev-parse", "HEAD:widgets/a"]).trim().to_owned();
+        workspace.write("notes.txt", "not committed");
+        let turn = workspace.repository.turn().await;
+        let edits = [Edit::Remove("widgets/a".into()), Edit::Write(Write::shared("widgets/a/widget.json", "b")), Edit::Folder { path: "widgets/b".into(), tree: old.clone() }];
+        let made = turn.commit(&edits, "library", "Change it").await.unwrap().unwrap();
+        assert_eq!((workspace.git(&["rev-parse", "HEAD"]).trim(), workspace.commits()[0].as_str()), (made.as_str(), "Change it"));
+        assert_eq!(workspace.git(&["reflog", "-1", "--format=%gs"]), "library: Change it\n");
+        assert_eq!((workspace.read("widgets/a/widget.json"), workspace.read("widgets/b/pictures/1.png")), ("b".into(), "1".into()));
+        assert!(!workspace.path("widgets/a/pictures").exists());
+        assert_eq!(workspace.git(&["status", "--porcelain"]), "?? notes.txt\n");
+        assert_eq!(turn.commit(&[Edit::Folder { path: "widgets/b".into(), tree: old }], "library", "Again").await.unwrap(), None);
+
+        // What somebody did meanwhile is not replaced, committed before or not.
+        for (path, there) in [("widgets/a/widget.json", "mine"), ("widgets/c/widget.json", "mine too")] {
+            workspace.write(path, there);
+            let refusal = turn.commit(&[Edit::Write(Write::shared(path, "theirs"))], "library", "No").await.unwrap_err();
+            assert!(refusal.is(CHANGED), "{refusal}");
+            assert_eq!((workspace.read(path).as_str(), workspace.commits()[0].as_str()), (there, "Change it"));
+        }
+        // The whole of an earlier commit.
+        turn.save("Save it").await.unwrap();
+        let tree = workspace.git(&["rev-parse", &format!("{made}^{{tree}}")]).trim().to_owned();
+        turn.commit(&[Edit::Folder { path: String::new(), tree }], "restore", "Back").await.unwrap().unwrap();
+        assert_eq!((workspace.git(&["diff", &made, "HEAD"]), workspace.path("notes.txt").exists(), workspace.path("widgets/c").exists()), (String::new(), false, false));
+        assert_eq!(workspace.commits()[..3], ["Back", "Save it", "Change it"]);
+    }
+
+    #[tokio::test]
+    async fn one_file_is_committed_alone() {
+        let workspace = Workspace::new();
+        workspace.prepare(None).await;
+        workspace.write("board.json", "{}");
+        workspace.write("theme.json", "{}");
+        let turn = workspace.repository.turn().await;
+        turn.commit_file("board.json", "The board").await.unwrap().unwrap();
+        assert_eq!(
+            (workspace.git(&["show", "--format=%s", "--name-only"]), workspace.git(&["status", "--porcelain"])),
+            ("The board\n\nboard.json\n".into(), " M theme.json\n".into())
+        );
+        assert_eq!(turn.commit_file("board.json", "Again").await.unwrap(), None);
+        fs::remove_file(workspace.path("board.json")).unwrap();
+        turn.commit_file("board.json", "It is gone").await.unwrap().unwrap();
+        assert_eq!(workspace.git(&["ls-files", "board.json"]), "");
+        assert_eq!(turn.commit_file("board.json", "Still").await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn the_folder_and_a_commit_are_asked_in_the_same_words() {
+        let workspace = Workspace::new();
+        workspace.prepare(None).await;
+        workspace.write("widgets/a/refresh.sh", "ls");
+        fs::set_permissions(workspace.path("widgets/a/refresh.sh"), fs::Permissions::from_mode(0o755)).unwrap();
+        workspace.write("widgets/a/widget.json", "{}");
+        std::os::unix::fs::symlink("widget.json", workspace.path("widgets/a/link")).unwrap();
+        workspace.commit("a");
+        workspace.write("widgets/a/widget.json", "{ }");
+        let repository = &workspace.repository;
+        let head = repository.latest().await.unwrap().unwrap();
+        for (place, manifest) in [(Place::Folder, "{ }"), (Place::Commit(&head), "{}")] {
+            let found = repository.find(place, &["widgets/a/*", "nothing"]).await.unwrap();
+            let shown: Vec<_> = found.iter().map(|found| (found.name(), found.is_file(), found.executable, found.size)).collect();
+            assert_eq!(shown, [("link", false, false, 11), ("refresh.sh", true, true, 2), ("widget.json", true, false, manifest.len() as u64)], "{place:?}");
+            let read = repository.read(place, &found, 2).await.unwrap();
+            assert_eq!(read.contains_key("widgets/a/widget.json"), manifest.len() == 2, "no more than it may have");
+            assert!(read.contains_key("widgets/a/refresh.sh") && !read.contains_key("widgets/a/link"));
+            assert_eq!(repository.text(place, "widgets/a/widget.json", 10).await.unwrap().as_deref(), Some(manifest));
+            assert_eq!(repository.text(place, "widgets/a", 10).await.unwrap(), None);
+        }
     }
 }

@@ -128,7 +128,8 @@ fn shown(path: &str) -> String {
     json::quoted(first_units(path, 200))
 }
 
-fn endings() -> String {
+/// The endings of the names that a site's files may have.
+pub fn endings() -> String {
     TYPES.map(|(ending, _)| ending).join(", ")
 }
 

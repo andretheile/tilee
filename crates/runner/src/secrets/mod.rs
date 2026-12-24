@@ -4,6 +4,7 @@
 //! runner keeps the values in its own home, and tells the hub their names alone. No value is ever logged or sent.
 
 mod sealed;
+mod values;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -23,6 +24,7 @@ use crate::reports::{Kind, Report, Reports, Whole};
 use crate::said::say;
 use crate::triggers::{Answer, Kinds, aside};
 use sealed::{Key, Purpose, Sealed};
+pub use values::Values;
 
 /// A copy of it is the same one.
 #[derive(Clone)]
@@ -88,6 +90,11 @@ impl Secrets {
             let this = this.clone();
             aside(move || this.delete(&name))
         });
+    }
+
+    /// Their values as they are now, to be looked for in what leaves the workspace.
+    pub fn values(&self) -> Values {
+        Values::of(self.kept().secrets.iter().map(|(name, secret)| (name, secret.value.as_str())))
     }
 
     /// Which there are, and the key that the page seals a value with.
