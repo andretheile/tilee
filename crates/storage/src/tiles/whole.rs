@@ -1,11 +1,12 @@
 //! What is done to all of an account's file: its data as an archive holds it, what is too old in it, and a
 //! person who is deleted.
 
-use rusqlite::{OptionalExtension, params};
+use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use tilee_clock::Time;
 
 use super::contents::{Kind, row_bytes};
+use super::today::ArchivedEntries;
 use crate::error::{Error, Result};
 use crate::question::Account;
 use crate::store::Person;
@@ -15,7 +16,7 @@ use crate::store::Person;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Data {
     widgets: Vec<Archived>,
-    now_zone: Option<Entries>,
+    now_zone: Option<ArchivedEntries>,
 }
 
 /// What a tile holds, as an archive has it.
@@ -39,13 +40,6 @@ impl Archived {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Entries {
-    entries: String,
-    updated_at: Time,
-}
-
 #[derive(Serialize)]
 pub struct Imported {
     /// The tiles whose own contents stayed.
@@ -58,8 +52,7 @@ impl Account<'_> {
     }
 
     pub fn export(&self) -> Result<Data> {
-        let mut entries = self.db().prepare_cached("SELECT text, updated_at FROM today WHERE kind = 'entries'")?;
-        Ok(Data { widgets: self.export_contents()?, now_zone: entries.query_one([], |row| Ok(Entries { entries: row.get(0)?, updated_at: row.get(1)? })).optional()? })
+        Ok(Data { widgets: self.export_contents()?, now_zone: self.export_entries()? })
     }
 
     /// What all tiles hold, for an archive.
@@ -75,11 +68,7 @@ impl Account<'_> {
     /// written since `keep_since` stays over the archive's.
     pub fn import(&self, Data { widgets, now_zone }: &Data, keep_since: Option<Time>) -> Result<Imported> {
         self.file.change(|| {
-            let (db, since) = (self.db(), keep_since.unwrap_or(Time(i64::MAX)));
-            db.execute("DELETE FROM today WHERE kind = 'order' OR (kind = 'entries' AND updated_at < ?)", [since])?;
-            if let Some(Entries { entries, updated_at }) = now_zone {
-                db.execute("INSERT OR IGNORE INTO today (kind, tile, updated_at, text) VALUES ('entries', '', ?, ?)", params![updated_at, entries])?;
-            }
+            self.import_entries(now_zone.as_ref(), keep_since)?;
             Ok(Imported { kept: self.import_contents(widgets, keep_since)? })
         })
     }

@@ -1,5 +1,6 @@
 //! Today as the page, a workspace, a run and an app meet it.
 
+mod archived;
 mod finish;
 mod fits;
 mod hub;

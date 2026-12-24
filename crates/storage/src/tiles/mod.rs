@@ -20,7 +20,7 @@ pub use earlier::{Change, ChangeSince, ChangesSince, Earlier, History, PresentWr
 pub use proposed::{NewProposal, Proposal, ProposalAnswer, Proposed, Taken};
 use shown::Copy;
 use tilee_clock::Time;
-pub use today::{Today, TodayText};
+pub use today::{ArchivedEntries, Today, TodayText};
 pub use whole::Archived;
 use whole::Data;
 
