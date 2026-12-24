@@ -179,18 +179,21 @@ impl Jobs {
         let waits = Waits { sent: wait("job-sent", 2 * 60), accepted: wait("job-accepted", 10 * 60), connect: wait("job-connect", 3 * 60), again: wait("job-retry", 60) };
         let inner = Inner { kit: Arc::clone(kit), lines: lines.clone(), tokens: tokens.clone(), post: post.clone(), waits, memory: Mutex::default(), next: AtomicU64::new(0) };
         let jobs = Self(Arc::new(inner));
-        jobs.later(|jobs, everyone| jobs.at(everyone).memory.machines.look(everyone));
+        // What was due while no hub was there is done at once.
+        jobs.later(Self::look);
         let all = jobs.clone();
         kit.work.every("provisioning", LOOKS, move || {
             let (all, kit) = (all.clone(), Arc::clone(&all.0.kit));
-            let looks = move |everyone: &Everyone<'_>| {
-                let mut now = all.at(everyone);
-                now.memory.machines.look(everyone)?;
-                now.go_on()
-            };
-            async move { kit.change_all(looks).await }
+            async move { kit.change_all(move |everyone| all.look(everyone)).await }
         });
         jobs
+    }
+
+    /// Looks what an operator's command, another process, did to the machines, and does whatever is due.
+    fn look(&self, everyone: &Everyone<'_>) -> Answer<()> {
+        let mut now = self.at(everyone);
+        now.memory.machines.look(everyone)?;
+        now.go_on()
     }
 
     /// Has a workspace made for an account whose workspace is the server's to make.
@@ -206,6 +209,13 @@ impl Jobs {
             return Ok(Err(why));
         }
         self.queued(everyone, person, &job).map(Ok)
+    }
+
+    /// Tries again to make the workspace of an account; the id of the job. `None` when the last try has not failed.
+    pub fn make_again(&self, everyone: &Everyone<'_>, account: &Profile) -> Answer<Option<String>> {
+        let Some(job) = Job::queue_again(everyone, account)? else { return Ok(None) };
+        self.queued(everyone, account, &job)?;
+        Ok(Some(job))
     }
 
     fn queued(&self, everyone: &Everyone<'_>, account: &Profile, job: &str) -> Answer<()> {

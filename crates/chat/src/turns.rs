@@ -86,8 +86,9 @@ impl Chat {
         let chat = self.clone();
         let next = move |own: &Account<'_>| Ok(chat.turn(own, mode)?.map(|(kept, _)| kept.wakes_for()));
         let Some(why) = self.kit.look(account, next).await? else { return Ok(false) };
-        // One that sleeps is woken, and one that falls asleep keeps awake: its runner takes nothing any more.
-        if !self.workspaces.wake(account, why).await {
+        // One that falls asleep stays awake: its runner took nothing any more. One that sleeps is woken, and has it when it
+        // came.
+        if !self.workspaces.is_awake_for(account, why).await {
             return Ok(false);
         }
         let board = self.boards.board(account, View::Draft).await?;
