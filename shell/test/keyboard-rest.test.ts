@@ -5,10 +5,7 @@
 // keyboard; and a press in another frame after a rest is still seen as one in it, so that its mark is
 // taken. The browser is played by a few stand-ins for what the module reads of it.
 
-import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-
-const GUARD = path.resolve(import.meta.dirname, '..', '..', 'shell', 'src', 'focus-guard.ts');
 
 class FakeElement {
   readonly isConnected = true;
@@ -100,7 +97,7 @@ beforeEach(async () => {
   vi.stubGlobal('requestAnimationFrame', () => 0);
   vi.stubGlobal('navigator', { userActivation: activation });
   vi.spyOn(performance, 'now').mockImplementation(() => clock);
-  guard = (await import(GUARD)) as Guard;
+  guard = (await import('../src/focus-guard.ts')) as unknown as Guard;
   one = new FakeFrame();
   two = new FakeFrame();
 });
