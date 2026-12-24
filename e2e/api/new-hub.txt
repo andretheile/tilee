@@ -10,6 +10,7 @@ boards/history.test.ts
 boards/local-folder.test.ts
 boards/phone-order.test.ts
 boards/tile-collapse.test.ts
+boards/tile-documents.test.ts
 boards/widget-server.test.ts
 chat/archive.test.ts
 chat/chat.test.ts

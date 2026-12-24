@@ -91,7 +91,7 @@ pub fn said(state: &Value) -> Vec<(&str, &str)> {
 impl Hub {
     /// Claude answers Anna. She manages the page account `club`, as Ben does.
     pub async fn new() -> Self {
-        Self::with_waits(&[("trigger", 400)]).await
+        Self::with_waits(&[]).await
     }
 
     /// The same with its own waits, in milliseconds.
@@ -131,7 +131,7 @@ impl Hub {
     /// Another hub on what is stored, as after a new start. This one ends.
     pub async fn again(self) -> Self {
         self.kit.close().await;
-        Self::on(self.data, &[("trigger", 400)])
+        Self::on(self.data, &[])
     }
 
     fn on(data: Arc<TempDir>, waits: &[(&str, u64)]) -> Self {
@@ -140,7 +140,8 @@ impl Hub {
         clock.set(Some(NOW.parse().unwrap()));
         let log = Arc::new(Mutex::new(Vec::new()));
         let writes = Arc::clone(&log);
-        let waits = waits.iter().map(|&(name, wait)| (name.to_owned(), Duration::from_millis(wait))).collect();
+        // Whatever goes on is over soon, also the look at what there is to tell somebody's devices.
+        let waits = waits.iter().chain(&[("device-waits-gather", 5)]).map(|&(name, wait)| (name.to_owned(), Duration::from_millis(wait))).collect();
         // A file has 1 MB at the most, and three wait.
         let most = [("upload-bytes", 1 << 20), ("uploads-waiting-bytes", 3 << 20)].map(|(name, most)| (name.to_owned(), most)).into();
         let kit = Kit::open(&env, Tuning::trial([].into(), waits, most), clock, Log::new(Box::new(move |line| writes.lock().unwrap().push(line)))).unwrap();
@@ -265,6 +266,8 @@ impl Hub {
     }
 
     pub async fn runner_of(&self, account: &str) -> Page {
+        // What was for one that is not there is not for this one.
+        self.kit.work.settled().await;
         let request = Request::get("/api/workspace/triggers").header(header::AUTHORIZATION, format!("Bearer bw_{account}")).body(Body::empty());
         let response = self.answer(request.unwrap()).await;
         assert_eq!(response.status(), 200);

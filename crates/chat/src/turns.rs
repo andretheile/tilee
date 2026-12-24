@@ -234,11 +234,7 @@ impl Chat {
         let origin = if origin == Origin::Routine { "routine" } else { "chat" };
         self.kit.log.info("chat.dispatched", &[("run", &id), ("agent", &run.agent), ("mode", &mode), ("origin", &origin), ("ms", &waited)]);
         let (chat, whose) = (self.clone(), Arc::clone(account));
-        self.kit.work.stay(async move {
-            let outcome = asked.outcome().await;
-            let _going = chat.kit.work.going();
-            chat.answered(&whose, &id, outcome).await;
-        });
+        asked.then(async move |outcome| chat.answered(&whose, &id, outcome).await);
         if left_out.is_empty() {
             return Ok(());
         }

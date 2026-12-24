@@ -16,7 +16,7 @@ const TODO: &str = "/api/playbooks/todo";
 /// Anna's board with instructions for her tile `todo`, and her workspace, which is there.
 async fn world() -> (Hub, Page) {
     // Nobody waits for an answer to a trigger in vain here.
-    let hub = Hub::with_waits(&[("trigger", 60_000)]).await;
+    let hub = Hub::new().await;
     hub.has_board(json!([]), &["todo"]).await;
     let runner = hub.runner().await;
     (hub, runner)
