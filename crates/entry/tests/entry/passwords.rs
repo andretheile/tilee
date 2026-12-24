@@ -11,7 +11,7 @@ const WRONG: &str = "wrong horse battery";
 const MINUTE: Duration = Duration::from_secs(60);
 
 impl Browser {
-    async fn signs_in_as(&self, login: &str, password: &str) -> Answered {
+    pub async fn signs_in_as(&self, login: &str, password: &str) -> Answered {
         self.asks("POST", "/api/session", json!({ "login": login, "password": password })).await
     }
 
@@ -30,7 +30,6 @@ impl Browser {
 #[tokio::test]
 async fn a_handle_or_an_address_signs_in_with_the_password() {
     let world = World::new().await;
-    world.has_address("1", "Anna@example.org");
     for login in ["anna", " Anna ", "@anna", "anna@example.org", " ANNA@EXAMPLE.ORG ", "anna@tilee.example", "@Anna@Tilee.example", "anna@tilee.example:443"] {
         let browser = world.browser();
         assert_eq!(browser.becomes(login, PASSWORD).await, "anna", "{login}");
@@ -124,7 +123,6 @@ async fn a_suspended_account_is_told_so_to_whoever_knows_its_password() {
 #[tokio::test]
 async fn five_failures_with_a_login_are_all_for_a_quarter_of_an_hour() {
     let world = World::new().await;
-    world.has_address("1", "anna@example.org");
     let browser = world.browser();
     // Each of these is one login, however it is typed, and whether there is an account or not.
     for (at, spellings) in
@@ -206,7 +204,6 @@ async fn two_are_hashed_at_once() {
 #[tokio::test]
 async fn whoever_is_signed_in_is_told_who_they_are() {
     let world = World::new().await;
-    world.has_address("1", "Anna@example.org");
     world.does(
         "UPDATE users SET timezone = 'Europe/Berlin', language = 'de' WHERE id = '1'; 
          INSERT INTO onboarding (user_id, state, created_at) SELECT id, iif(id = '1', 'agent', 'done'), created_at FROM users WHERE id IN ('1', '2')",
