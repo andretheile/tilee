@@ -52,9 +52,16 @@ entry/passkeys-refused.test.ts
 entry/sameness.test.ts
 entry/signup.test.ts
 entry/workspace-tokens.test.ts
+gallery/builder.test.ts
+gallery/covers.test.ts
+gallery/for-everyone.test.ts
+gallery/instructions.test.ts
+gallery/proposals-projects.test.ts
+gallery/told.test.ts
 operator/agents.test.ts
 operator/archive.test.ts
 operator/monitoring.test.ts
+search/words.test.ts
 sharing/audiences.test.ts
 sharing/links.test.ts
 sharing/lists.test.ts

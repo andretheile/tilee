@@ -264,8 +264,9 @@ impl Everyone<'_> {
         Ok(())
     }
 
-    /// Suspending an account ends its sessions, and that others act for it. Nothing else of it is deleted.
-    fn suspend(&self, account: &str, suspended: bool) -> Result<bool> {
+    /// Suspending an account ends its sessions, and that others act for it. Nothing else of it is deleted. False when it
+    /// was so already, or there is no such account.
+    pub fn suspend(&self, account: &str, suspended: bool) -> Result<bool> {
         self.change(|| {
             if !suspended {
                 return Ok(self.db.execute("UPDATE users SET suspended_at = NULL WHERE id = ? AND suspended_at IS NOT NULL", [account])? > 0);

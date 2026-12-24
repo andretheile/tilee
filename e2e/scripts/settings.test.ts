@@ -64,12 +64,12 @@ const FIXED_IN_IMAGE = ['PORT', 'WIDGET_PORT', 'SHELL_DIST_DIR', 'GALLERY_DIR', 
 /** Read by the hub, but passed by no file here: local mode's workspace, the tests' stand-ins for Telegram and the gallery's host, and an operator's own certificate authorities, which a file of theirs mounts. */
 const NOT_PASSED = ['WORKSPACE_DIR', 'TELEGRAM_API_URL', 'GALLERY_API_URL', 'EXTRA_CA_FILE'];
 /** Words in the hub's sources that are written as settings are, and are none. */
-const NO_SETTINGS = ['GET', 'METRICS_TOKEN', 'EVENTS_TOKEN', 'TELEGRAM_TOKEN', 'TELEGRAM_BOT_TOKEN'];
+const NO_SETTINGS = ['GET', 'METRICS_TOKEN', 'EVENTS_TOKEN', 'TELEGRAM_TOKEN', 'TELEGRAM_BOT_TOKEN', 'GALLERY_APP_KEY', 'GALLERY_TOKEN', 'GITHUB_TOKEN'];
 /** Of areas that are not in the new hub yet. Empty at the swap, and gone with it. */
 const NOT_YET = [
-  'ACCOUNTS_LEFT_SHOWN', 'BUILD_RELEASE', 'BUILD_SOURCE', 'EXPLORE', 'GALLERIES', 'GALLERY_API_URL', 'GALLERY_APP_ID', 'GALLERY_APP_KEY_FILE', 'GALLERY_DIR',
-  'GALLERY_PROPOSE_REPOSITORY', 'GIVEN_FILES_ARRIVING_MB', 'GIVEN_FILES_MB_PER_DAY', 'HUB_IMAGE', 'MAILBOXES', 'MAX_ACCOUNTS', 'MAX_PAGE_ACCOUNTS', 'MAX_PEOPLE',
-  'MAX_SIGNUPS_PER_DAY', 'MAX_WORKSPACES', 'OIDC_FILE', 'PRODUCT_GALLERY_URL', 'PUBLISH_ARRIVING_MB', 'PUBLISH_MB_PER_DAY', 'REGISTRATION', 'WORKSPACE_MODE',
+  'ACCOUNTS_LEFT_SHOWN', 'BUILD_RELEASE', 'BUILD_SOURCE', 'EXPLORE',
+  'GIVEN_FILES_ARRIVING_MB', 'GIVEN_FILES_MB_PER_DAY', 'HUB_IMAGE', 'MAILBOXES', 'MAX_ACCOUNTS', 'MAX_PAGE_ACCOUNTS', 'MAX_PEOPLE',
+  'MAX_SIGNUPS_PER_DAY', 'MAX_WORKSPACES', 'OIDC_FILE', 'PUBLISH_ARRIVING_MB', 'PUBLISH_MB_PER_DAY', 'WORKSPACE_MODE',
 ];
 
 /** Other programs than the hub, with an environment of their own. */
