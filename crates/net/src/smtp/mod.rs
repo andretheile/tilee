@@ -5,7 +5,7 @@
 //!   something before TLS began, is left before the login: somebody in between could have written it.
 //! - Each step has a time, and a reply has bounds, so that a relay can neither hold up nor fill the hub.
 
-mod address;
+mod sender;
 mod message;
 mod talk;
 
@@ -18,7 +18,7 @@ use base64::engine::general_purpose::STANDARD;
 use tokio::time::{Instant, sleep_until, timeout};
 
 use crate::connect::{Net, Unconnected, code_of};
-pub use address::{MailAddress, Sender};
+pub use sender::Sender;
 pub use message::Mail;
 use talk::{Step, Talk};
 

@@ -17,8 +17,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use tilee_kit::secrets::Key;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Everyone, Kit};
-use tilee_net::{MailAddress, Net};
+use tilee_net::Net;
 use tilee_rules::Language;
+use tilee_rules::email::EmailAddress;
 use tilee_rules::mails::{Letter, Mail, Report};
 use tilee_storage::{Result, State};
 
@@ -40,7 +41,7 @@ struct Inner {
 struct Way {
     sending: Arc<Sending>,
     hour: Arc<Mutex<Hour>>,
-    admin: Option<MailAddress>,
+    admin: Option<EmailAddress>,
 }
 
 /// What became of a mail.
@@ -88,7 +89,7 @@ impl Post {
         if (is_told || matches!(mail, Mail::WorkspaceReady { .. })) && everyone.state(person)? != State::Served {
             return Ok(Posted::NoAddress);
         }
-        let Some((address, language)) = everyone.mailbox(person)?.and_then(|(address, language)| Some((MailAddress::parse(&address)?, language))) else {
+        let Some((address, language)) = everyone.mailbox(person)?.and_then(|(address, language)| Some((EmailAddress::read(&address)?, language))) else {
             self.log("mail.no-address", mail.kind());
             return Ok(Posted::NoAddress);
         };
@@ -100,13 +101,13 @@ impl Post {
     }
 
     /// Writes to an address that is not the account's, or no longer.
-    pub fn send(&self, everyone: &Everyone<'_>, to: &MailAddress, language: Language, mail: &Mail<'_>) -> Result<Posted> {
+    pub fn send(&self, everyone: &Everyone<'_>, to: &EmailAddress, language: Language, mail: &Mail<'_>) -> Result<Posted> {
         self.write(everyone, Share::Rest, to, mail.kind(), Some(mail.letter(self.app(), language)))
     }
 
     /// Answers somebody who wants a code sent to an address: with the code, with a mail that says why there is none, or
     /// with nothing, which nobody can tell from the other two. [`Posted::NotNow`] has nothing to do with the address.
-    pub fn answer(&self, everyone: &Everyone<'_>, to: &MailAddress, language: Language, what: CodeFor, mail: Option<&Mail<'_>>) -> Result<Posted> {
+    pub fn answer(&self, everyone: &Everyone<'_>, to: &EmailAddress, language: Language, what: CodeFor, mail: Option<&Mail<'_>>) -> Result<Posted> {
         let share = match what {
             CodeFor::NewPassword => Share::NewPassword,
             CodeFor::OpenSignUp => Share::OpenSignUp,
@@ -132,8 +133,16 @@ impl Post {
 
     /// Deletes what waits for the address of an account that goes, but not what is for whoever runs the server, who may
     /// have the same one.
-    pub fn forget(&self, everyone: &Everyone<'_>, address: &MailAddress) -> Result<()> {
-        sending::forget(everyone, address.as_str(), &Report::KINDS)
+    pub fn forget(&self, everyone: &Everyone<'_>, address: &EmailAddress) -> Result<()> {
+        sending::forget(everyone, &address.to_string(), &Report::KINDS)
+    }
+
+    /// What the log calls an address.
+    #[must_use]
+    pub fn reference(&self, address: &EmailAddress) -> String {
+        let mut reference = self.0.references.sign_hex(&address.lookup());
+        reference.truncate(8);
+        reference
     }
 
     fn app(&self) -> &str {
@@ -154,14 +163,14 @@ impl Post {
     }
 
     /// `letter` is what stands in it, or `None` when it goes to nobody.
-    fn write(&self, everyone: &Everyone<'_>, share: Share, to: &MailAddress, kind: &str, letter: Option<Letter>) -> Result<Posted> {
+    fn write(&self, everyone: &Everyone<'_>, share: Share, to: &EmailAddress, kind: &str, letter: Option<Letter>) -> Result<Posted> {
         let Some(way) = &self.0.way else { return self.not_set_up(kind) };
-        let reference = self.0.references.sign_hex(&to.as_str().to_ascii_lowercase());
+        let (reference, to) = (self.reference(to), to.to_string());
         let (to, Letter { subject, text }) = match letter {
-            Some(letter) => (Some(to.as_str()), letter),
+            Some(letter) => (Some(&*to), letter),
             None => (None, Letter { subject: String::new(), text: String::new() }),
         };
-        Asked { kind, is_code: kind == CODE, to, reference: &reference[..8], subject: &subject, text: &text }.wait(everyone)?;
+        Asked { kind, is_code: kind == CODE, to, reference: &reference, subject: &subject, text: &text }.wait(everyone)?;
         let (sending, hour, now) = (Arc::clone(&way.sending), Arc::clone(&way.hour), everyone.now());
         everyone.after(move || {
             hour.lock().unwrap_or_else(PoisonError::into_inner).count(now, share);

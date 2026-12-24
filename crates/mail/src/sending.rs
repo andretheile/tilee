@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use rusqlite::{Row, params};
 use tilee_kit::{Answer, Everyone, Going, Kit, Round, Time};
-use tilee_net::{Against, Mail, MailAddress, MailFailure, Relay, RelayAnswer};
+use tilee_net::{Against, Mail, MailFailure, Relay, RelayAnswer};
+use tilee_rules::email::EmailAddress;
 use tilee_storage::Result;
 use tokio::select;
 use tokio::sync::mpsc;
@@ -205,7 +206,7 @@ impl Sending {
     }
 
     async fn attempt(&self, mail: &Waiting) {
-        let result = match mail.to.as_deref().map(MailAddress::parse) {
+        let result = match mail.to.as_deref().map(EmailAddress::read) {
             None => self.relay.send_nothing().await.map(|()| RelayAnswer { code: "ok".into(), words: Vec::new() }),
             Some(Some(to)) => {
                 // Its date is when it was asked for: a later one would say how long the relay was busy with others.

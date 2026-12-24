@@ -13,8 +13,9 @@ use tempfile::TempDir;
 use tilee_kit::settings::Env;
 use tilee_kit::{Answer, Clock, Everyone, Kit, Log, Refusal, Time, Tuning};
 use tilee_mail::{CodeFor, Post, Posted};
-use tilee_net::{MailAddress, Net, Parts};
+use tilee_net::{Net, Parts};
 use tilee_rules::Language;
+use tilee_rules::email::EmailAddress;
 use tilee_rules::mails::{Mail, Purpose, Report};
 use tilee_stand_ins::{Certificate, Fault, RELAY_PASSWORD, RELAY_USER, Received, RelayStandIn};
 
@@ -148,8 +149,8 @@ impl Hub {
     }
 }
 
-fn address(of: &str) -> MailAddress {
-    MailAddress::parse(of).unwrap()
+fn address(of: &str) -> EmailAddress {
+    EmailAddress::read(of).unwrap()
 }
 
 /// The lines with their references hidden, which all have eight digits.
