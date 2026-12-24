@@ -10,7 +10,7 @@ import { listStarters, renderTolerant } from '../../gallery/render.mjs';
 import { runAdmin } from '../src/admin-commands.ts';
 import { answerPartsJson, answerPartsOf, withoutContents } from '../src/chat.ts';
 import { isReservedHandle, LIBRARY_CONSENT_VERSION, RESERVED_HANDLES, type LibraryEntry, type LibraryEntryFull, type PreparedOffer } from '../src/shared/types.ts';
-import { removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -197,7 +197,7 @@ describe('who may do what', () => {
     const made = await offer('clubhouse', 'tally', files(), 'alice');
     expect(made).toMatchObject({ by: { name: 'The Clubhouse' }, mine: true });
     // The consent is recorded with the person who saw it.
-    expect(rows('SELECT offered_by, consent FROM library_versions')).toEqual([{ offered_by: 'alice', consent: LIBRARY_CONSENT_VERSION }]);
+    expect(rows('SELECT offered_by, consent FROM library_versions')).toEqual([{ offered_by: idFor('alice'), consent: LIBRARY_CONSENT_VERSION }]);
     expect((await world.api('DELETE', `/api/library/${made.id}`, { as: 'alice' })).status).toBe(200);
   });
 });
@@ -314,7 +314,7 @@ describe('offering', () => {
     expect(made.files.map((f) => f.path)).toEqual(['index.html', 'widget.json', 'refresh.mjs']);
     expect(made.example).toEqual({ count: 3 });
     const [version] = rows('SELECT consent, offered_by, offered_at, shown FROM library_versions');
-    expect(version).toMatchObject({ consent: LIBRARY_CONSENT_VERSION, offered_by: 'alice' });
+    expect(version).toMatchObject({ consent: LIBRARY_CONSENT_VERSION, offered_by: idFor('alice') });
     expect(Date.parse(version!.offered_at)).toBeGreaterThan(Date.now() - 60_000);
     // Bob sees it, with alice's name, not as his.
     const seen = await world.api<LibraryEntryFull>('GET', `/api/library/${made.id}`, { as: 'bob' });
@@ -474,7 +474,7 @@ describe('withdrawing and removing', () => {
     const made = await offer('alice', 'tally');
     await upload('alice', 'other');
     const library = world.hub.context.server!.library;
-    expect(library.withdrawAll('alice')).toEqual([made.id]);
+    expect(library.withdrawAll(idFor('alice'))).toEqual([made.id]);
     expect((await world.api('GET', `/api/library/${made.id}`, { as: 'bob' })).status).toBe(404);
     expect(rows('SELECT * FROM library_prepared')).toEqual([]);
     expect(rows('SELECT * FROM library_versions')).toEqual([]);
@@ -488,7 +488,7 @@ describe('taking', () => {
     const runner = await world.runner('bob');
     const events = await world.shell('bob');
     // Bob still has data of a widget "tally" that is gone: a copy never gets it.
-    await world.hub.context.store.write('bob', 'tally', '{"old":true}');
+    await world.hub.context.store.write(idFor('bob'), 'tally', '{"old":true}');
     const taken = await world.api('POST', `/api/library/${made.id}/take`, { as: 'bob', body: { as: null, version: made.version } });
     expect(taken.status).toBe(202);
     const trigger = await waitFor(() => runner.events.map((e) => e.data as Record<string, any>).find((t) => t?.type === 'library-take'));
@@ -501,8 +501,8 @@ describe('taking', () => {
     expect(outcome.data).toMatchObject({ id: trigger.id, ok: true, entry: made.id, widget: 'tally-2' });
     expect((await world.api<LibraryEntry>('GET', `/api/library/${made.id}`, { as: 'alice' })).body.taken).toBe(1);
     // The example is the gallery's preview only: the copy has no data, and the old widget's stays its own.
-    expect(await world.hub.context.store.get('bob', 'tally-2')).toBeNull();
-    expect(JSON.parse((await world.hub.context.store.get('bob', 'tally'))!.json)).toEqual({ old: true });
+    expect(await world.hub.context.store.get(idFor('bob'), 'tally-2')).toBeNull();
+    expect(JSON.parse((await world.hub.context.store.get(idFor('bob'), 'tally'))!.json)).toEqual({ old: true });
   });
 
   it('another person\'s script is taken only once the page showed it; a starter and one\'s own need no such step', async () => {
@@ -571,7 +571,7 @@ describe('taking', () => {
     expect(offline.body.error.code).toBe('workspace_offline');
     // The runner's answer names a widget only for a take, and only a widget's name.
     expect((await world.api('POST', `/api/workspace/triggers/${trigger.id}/result`, { token: 'bob', body: { ok: true, widget: '../../etc' } })).status).toBe(200);
-    expect(await world.hub.context.store.widgetsWithData('bob')).toEqual([]);
+    expect(await world.hub.context.store.widgetsWithData(idFor('bob'))).toEqual([]);
   });
 });
 

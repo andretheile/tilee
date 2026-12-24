@@ -194,19 +194,19 @@ describe('the pages that others show', () => {
   const page = (id: string, links: string[] = [], dates: (string | null)[] = ['2026-12-01']): Theirs[number]['pages'][number] => ({
     id, title: id, kind: 'plan', about: '', facts: dates.map((date, index) => ({ id: `f-${id.slice(2)}${index}`, date, text: 'A note.', links: index === 0 ? links.map((to) => ({ to, why: 'why', needs: true })) : [] })),
   });
-  const jonas = (...pages: Theirs[number]['pages']): Theirs => [{ owner: { id: 'jonas', name: 'Jonas' }, pages }];
+  const jonas = (...pages: Theirs[number]['pages']): Theirs => [{ owner: { handle: 'jonas', name: 'Jonas' }, pages }];
   const their = (id: string) => othersKey('jonas', id);
 
   it('are dots of their own graph, linked where their owner did, and with the person’s by the person’s lines alone', () => {
     const own = board(entry('lindau', [['@jonas/p-trip', 'his plan', true], ['@jonas/f-trip1', 'his plan'], ['@jonas/p-gone', 'a secret'], ['@mira/p-trip', 'not shown'], ['emil']]), entry('emil'));
     const all = withOthers(own, jonas(page('p-trip', ['p-house', 'p-gone'], ['2026-12-01', '2026-12-09', null]), page('p-house')));
-    expect([...all.values()].map((one) => [one.path, one.of?.id])).toEqual([['lindau', undefined], ['emil', undefined], ['p-trip', 'jonas'], ['p-house', 'jonas']]);
+    expect([...all.values()].map((one) => [one.path, one.of?.handle])).toEqual([['lindau', undefined], ['emil', undefined], ['p-trip', 'jonas'], ['p-house', 'jonas']]);
     expect(all.get(their('p-trip'))).toMatchObject({ facts: 3, newest: '2026-12-09', others: 0 });
     // Once, whether it is by the page or by a note on it; what is not shown is no link and leaves no sign of one.
     expect(all.get(key('lindau'))!.links).toEqual([{ to: their('p-trip'), why: ['his plan'], needs: 'it' }, { to: key('emil'), why: [], needs: null }]);
     expect(all.get(their('p-trip'))!.links).toEqual([{ to: key('lindau'), why: ['his plan'], needs: 'this' }, { to: their('p-house'), why: ['why'], needs: 'it' }]);
-    expect(linksByGraph(all, all.get(key('lindau'))!).map(({ of, same, links }) => [of?.id ?? null, same, links.length])).toEqual([[null, true, 1], ['jonas', false, 1]]);
-    expect(linksByGraph(all, all.get(their('p-trip'))!).map(({ of, same, links }) => [of?.id ?? null, same, links.length])).toEqual([['jonas', true, 1], [null, false, 1]]);
+    expect(linksByGraph(all, all.get(key('lindau'))!).map(({ of, same, links }) => [of?.handle ?? null, same, links.length])).toEqual([[null, true, 1], ['jonas', false, 1]]);
+    expect(linksByGraph(all, all.get(their('p-trip'))!).map(({ of, same, links }) => [of?.handle ?? null, same, links.length])).toEqual([['jonas', true, 1], [null, false, 1]]);
     // The person's own are as they were, and without anything shown it is the same picture.
     expect(own.get(key('lindau'))!.links).toEqual([{ to: key('emil'), why: [], needs: null }]);
     expect(withOthers(own, [])).toBe(own);
@@ -215,8 +215,8 @@ describe('the pages that others show', () => {
   });
 
   const beside = (count: number, theirs: number, people = 1) => {
-    const from = Array.from({ length: people }, (_, n): Theirs[number] => ({ owner: { id: `who${n}`, name: `Who ${n}` }, pages: Array.from({ length: theirs }, (_, i) => page(`p-page${n}${i}`)) }));
-    const far = from.flatMap(({ owner, pages }) => pages.map((one): Link => [`@${owner.id}/${one.id}`]));
+    const from = Array.from({ length: people }, (_, n): Theirs[number] => ({ owner: { handle: `who${n}`, name: `Who ${n}` }, pages: Array.from({ length: theirs }, (_, i) => page(`p-page${n}${i}`)) }));
+    const far = from.flatMap(({ owner, pages }) => pages.map((one): Link => [`@${owner.handle}/${one.id}`]));
     const own = board(entry('home', [...Array.from({ length: count }, (_, i): Link => [`n${i}`]), ...far]), ...Array.from({ length: count }, (_, i) => entry(`n${i}`, [['x']])), entry('x'));
     return withOthers(own, from);
   };
@@ -291,15 +291,15 @@ describe('the pages that others show', () => {
   });
 
   it('with everything at once each has a field below the person’s own, or at the top where there are none', () => {
-    const all = withOthers(many(30), [...jonas(...Array.from({ length: 9 }, (_, i) => page(`p-page${i}`))), { owner: { id: 'mira', name: 'Mira' }, pages: [page('p-page0')] }]);
+    const all = withOthers(many(30), [...jonas(...Array.from({ length: 9 }, (_, i) => page(`p-page${i}`))), { owner: { handle: 'mira', name: 'Mira' }, pages: [page('p-page0')] }]);
     for (const [width, height] of [[344, 420], [1100, 620]] as const) {
       const { stars, fields, height: high } = skies(all, width, height);
       expect(stars).toHaveLength(40);
-      expect(fields.map((field) => field.of.id)).toEqual(['jonas', 'mira']);
+      expect(fields.map((field) => field.of.handle)).toEqual(['jonas', 'mira']);
       expect(fields[1]!.y).toBeGreaterThan(fields[0]!.y + fields[0]!.height);
       expect(fields[1]!.y + fields[1]!.height).toBeLessThanOrEqual(high);
       for (const star of stars) {
-        const field = fields.find((one) => one.of.id === star.page.of?.id);
+        const field = fields.find((one) => one.of.handle === star.page.of?.handle);
         if (field) expect(star.y > field.y + 34 && star.y < field.y + field.height && star.x > 8 && star.x < width - 8).toBe(true);
         else expect(star.y).toBeLessThan(fields[0]!.y);
       }

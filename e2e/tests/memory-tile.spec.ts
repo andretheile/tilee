@@ -437,7 +437,7 @@ test('its menu leads nowhere out of the board, and a folder is shared without it
   await (await tileMenuEntry(page.locator('.topbar-title-row'), 'Share', { exact: true })).click();
   const share = page.getByTestId('folder-share');
   await expect(share.getByTestId('folder-share-own').locator('li')).toHaveText(['Coach']);
-  await expect(share.getByTestId('folder-share-left').locator('li')).toHaveText(['Memory It shows what your assistant knows, for you alone.']);
+  await expect(share.getByTestId('folder-share-left').locator('li')).toHaveText(['Memory It is for you alone.']);
 });
 
 test('not on a wall, where everybody in the room reads', async ({ world }) => {

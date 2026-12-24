@@ -15,11 +15,12 @@
 import { randomBytes } from 'node:crypto';
 import type { MadeChange } from '@tilee/rules/item-change';
 import { localDate } from '@tilee/rules/wall-clock';
+import { tileIn } from './account-ids.ts';
 import type { HubContext } from './context.ts';
 import { changeItem, takeBackItem, type ItemTile, type ItemWriter, type NotChanged } from './item-write.ts';
 import { boardNowLines, isShown, timeZoneOf } from './now.ts';
 import { othersTile } from './shares.ts';
-import { isFarOwner, parseWidgetRef, type NowLine, type NowLineInput, type PinnedEntry, type ShareAccess } from './shared/types.ts';
+import { isFarOwner, type NowLine, type NowLineInput, type PinnedEntry, type ShareAccess } from './shared/types.ts';
 
 /** How long a line finished from Today can be taken back: longer than the page offers it. */
 const UNDO_MS = 10 * 60_000;
@@ -70,8 +71,8 @@ export class FinishedLines {
   }
 }
 
-const tileOf = (user: string, widget: string): ItemTile => {
-  const ref = parseWidgetRef(widget);
+const tileOf = (ctx: HubContext, user: string, widget: string): ItemTile => {
+  const ref = tileIn(ctx.server?.db, widget);
   return ref ? { owner: ref.owner, widget: ref.name } : { owner: user, widget };
 };
 
@@ -80,7 +81,7 @@ const inputOf = ({ text, from, until, due, done }: NowLine): NowLineInput => ({ 
 
 /** The lines of one tile as its person sees them in Today; none when the tile is not theirs to see. */
 async function linesOf(ctx: HubContext, user: string, widget: string): Promise<NowLine[]> {
-  const ref = parseWidgetRef(widget);
+  const ref = tileIn(ctx.server?.db, widget);
   let access: ShareAccess | null;
   if (ref) access = (await othersTile(ctx, user, ref))?.access ?? null;
   else access = (await ctx.boards.widgetExists(user, widget)) ? 'edit' : null;
@@ -100,7 +101,7 @@ export async function finishLine(ctx: HubContext, who: ItemWriter, widget: strin
   // Two lines may read the same (two tasks of one name): the first that is still open.
   const line = lines.find((one) => one.tick === 'open') ?? lines.find((one) => one.done);
   if (!line?.done) return { ok: false, reason: 'no_line' };
-  const tile = tileOf(who.person, widget);
+  const tile = tileOf(ctx, who.person, widget);
   // As it stands before the change: the tile's page takes the line away as soon as it hears of it.
   const own = ctx.nowLines.list(await ctx.store.today(who.person), [widget]);
   const at = own.findIndex((one) => one.text === text);
@@ -129,7 +130,7 @@ export async function putLineOff(ctx: HubContext, user: string, widget: string, 
   if (lines.length === 0) return 'no_line';
   const until = lines.find((line) => line.tomorrow !== undefined)?.tomorrow;
   if (until === undefined) return 'last_day';
-  const tile = tileOf(user, widget);
+  const tile = tileOf(ctx, user, widget);
   // The page's line and the script's with that text alike, as when the person hides one.
   await ctx.nowLines.putOff(user, widget, text, until);
   if (!isFarOwner(tile.owner)) await ctx.tileLines.putOff(tile.owner, tile.widget, user, text, until);

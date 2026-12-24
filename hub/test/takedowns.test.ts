@@ -8,7 +8,7 @@ import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { noteTakedowns, readTakedowns, TAKEDOWNS_FILE, TAKEDOWNS_MAX_BYTES, TAKEDOWNS_REMEDY, type Takedown } from '../src/takedowns.ts';
-import { removeTempDirs, tempDir } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 const worlds: World[] = [];
@@ -61,7 +61,7 @@ interface Kind {
 }
 
 const KINDS: Kind[] = [
-  { name: 'account', take: ['suspend', 'alice'], lift: ['unsuspend', 'alice'], down: (w) => w.hub.context.server!.accounts.suspended('alice') },
+  { name: 'account', take: ['suspend', 'alice'], lift: ['unsuspend', 'alice'], down: (w) => w.hub.context.server!.accounts.suspended(idFor('alice')) },
   {
     name: 'mirror',
     take: ['mirror', 'block', FILE],
@@ -111,27 +111,27 @@ describe('the record of takedowns', () => {
     const backup = await backupOf(w);
     expect(admin(w, 'unsuspend', 'alice').code).toBe(0);
     w = await restored(w, backup);
-    expect(w.hub.context.server!.accounts.suspended('alice')).toBe(true);
-    expect(w.log.find((line) => line.startsWith('takedown.lifted-but-down account alice:'))).toContain('lift it again with unsuspend alice');
+    expect(w.hub.context.server!.accounts.suspended(idFor('alice'))).toBe(true);
+    expect(w.log.find((line) => line.startsWith('takedown.lifted-but-down account @alice:'))).toContain('lift it again with unsuspend alice');
     // The record keeps the administrator's latest word.
-    expect(readTakedowns(w.dataDir).entries.get('account alice')?.down).toBe(false);
+    expect(readTakedowns(w.dataDir).entries.get(`account ${idFor('alice')}`)?.down).toBe(false);
   });
 
   it('notes at the start what the database has taken down and the record does not name', async () => {
     let w = await started();
     w.addUser('alice');
     // As before the record was kept: the database alone has it.
-    w.hub.context.server!.accounts.setSuspended('alice', true);
+    w.hub.context.server!.accounts.setSuspended(idFor('alice'), true);
     expect(fs.existsSync(path.join(w.dataDir, TAKEDOWNS_FILE))).toBe(false);
     w = await restarted(w);
-    expect(readTakedowns(w.dataDir).entries.get('account alice')).toMatchObject({ kind: 'account', subject: 'alice', down: true });
+    expect(readTakedowns(w.dataDir).entries.get(`account ${idFor('alice')}`)).toMatchObject({ kind: 'account', subject: idFor('alice'), down: true });
     expect(fs.statSync(path.join(w.dataDir, TAKEDOWNS_FILE)).mode & 0o777).toBe(0o600);
   });
 
   it('skips a subject the restored database does not have, and an account made after the suspension; blocks a file the database does not have, with its bytes', async () => {
     let w = await started();
     w.addUser('bob');
-    const made = w.hub.context.server!.accounts.user('bob')!.createdAt;
+    const made = w.hub.context.server!.accounts.user(idFor('bob'))!.createdAt;
     const sha = 'b'.repeat(64);
     const before = new Date(Date.parse(made) - 60_000).toISOString();
     const lines: Takedown[] = [
@@ -145,8 +145,8 @@ describe('the record of takedowns', () => {
     fs.writeFileSync(path.join(w.dataDir, TAKEDOWNS_FILE), `${lines.map((l) => JSON.stringify(l)).join('\n')}\nnot json\n{"kind":"account","subject":"x"}\n`);
     w = await restarted(w);
     const server = w.hub.context.server!;
-    expect(server.accounts.user('ghost')).toBeNull();
-    expect(server.accounts.suspended('bob')).toBe(false);
+    expect(server.accounts.user(idFor('ghost'))).toBeNull();
+    expect(server.accounts.suspended(idFor('bob'))).toBe(false);
     expect(server.db.prepare('SELECT state, sha256 FROM tile_library_files WHERE path = ?').get(FILE)).toEqual({ state: 'blocked', sha256: sha });
     expect(w.log.filter((line) => line.startsWith('takedown.'))).toEqual([
       'takedown.file-lines-skipped: 2 lines of takedowns did not read and are left out',
@@ -175,17 +175,17 @@ describe('the record of takedowns', () => {
     expect(refused.code).toBe(1);
     expect(refused.text).toContain(`could not note it in ${file} (`);
     expect(refused.text).toContain(`so nothing was lifted. ${TAKEDOWNS_REMEDY} Then lift it again.`);
-    expect(w.hub.context.server!.accounts.suspended('alice')).toBe(true);
+    expect(w.hub.context.server!.accounts.suspended(idFor('alice'))).toBe(true);
     w.addUser('bob');
     const taken = admin(w, 'suspend', 'bob');
     expect(taken.code).toBe(0);
     expect(taken.text).toContain(`Could not note it in ${file}`);
-    expect(w.hub.context.server!.accounts.suspended('bob')).toBe(true);
+    expect(w.hub.context.server!.accounts.suspended(idFor('bob'))).toBe(true);
     // As the message says: moved aside, the lifting goes through, and the next start notes the rest.
     fs.renameSync(file, `${file}.aside`);
     expect(admin(w, 'unsuspend', 'alice').code).toBe(0);
     w = await restarted(w);
-    expect(readTakedowns(w.dataDir).entries.get('account bob')?.down).toBe(true);
+    expect(readTakedowns(w.dataDir).entries.get(`account ${idFor('bob')}`)?.down).toBe(true);
   });
 
   it('writes at most TAKEDOWNS_MAX_BYTES and reads all of it again: past it, the lifted ones go first, then the oldest taken down', async () => {

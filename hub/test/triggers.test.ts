@@ -2,11 +2,14 @@
 // with the outcome: ids only, by kind, never what a request carries.
 
 import { describe, expect, it } from 'vitest';
+import type { TileScript } from '@tilee/rules/tile-script';
 import { TriggerHub } from '../src/triggers.ts';
+import { idFor } from './helpers.ts';
 
 type Sent = Parameters<TriggerHub['send']>[1];
 
 const code = { ephemeralKey: { kty: 'EC', crv: 'P-256', x: 'CARRIED-x', y: 'CARRIED-y' }, iv: 'CARRIED-iv', ciphertext: 'CARRIED-ciphertext' } as const;
+const SCRIPT = { title: 'CARRIED', language: 'python', code: 'CARRIED', every: '1h', whileAsleep: true, secrets: ['CARRIED'] } as const satisfies TileScript;
 
 /** Each kind with everything it can carry, what is kept of it, and what of that the page is not told. */
 const KINDS: { [T in Sent['type']]: Array<{ sent: Extract<Sent, { type: T }>; kept: object; untold?: string[] }> } = {
@@ -61,6 +64,11 @@ const KINDS: { [T in Sent['type']]: Array<{ sent: Extract<Sent, { type: T }>; ke
       kept: { entry: 'e1' },
     },
   ],
+  'script-write': [
+    { sent: { type: 'script-write', script: SCRIPT, avoid: ['CARRIED'] }, kept: {} },
+    { sent: { type: 'script-write', script: SCRIPT, widget: 'notes', base: 'CARRIED' }, kept: { widget: 'notes' } },
+  ],
+  'script-read': [{ sent: { type: 'script-read', widget: 'notes' }, kept: { widget: 'notes' } }],
   'memory-tile': [{ sent: { type: 'memory-tile', avoid: ['CARRIED'] }, kept: {} }],
   'library-update-check': [{ sent: { type: 'library-update-check', widget: 'notes', entry: 'e1' }, kept: { widget: 'notes', entry: 'e1' } }],
   'library-update': [
@@ -84,16 +92,47 @@ describe('what the hub keeps of a request to a runner', () => {
         const written: unknown[] = [];
         const ended: Array<{ outcome: object; record: object }> = [];
         const triggers = new TriggerHub({ onOutcome: (_user, outcome, record) => void ended.push({ outcome, record }), onPresence: () => {} });
-        triggers.connect('ann', { send: (trigger) => void written.push(trigger), close: () => {} });
-        const { id } = triggers.send('ann', sent)!;
+        triggers.connect(idFor('ann'), { send: (trigger) => void written.push(trigger), close: () => {} });
+        const { id } = triggers.send(idFor('ann'), sent)!;
         expect(written).toEqual([{ ...sent, id }]);
-        const waiting = triggers.pending('ann');
+        const waiting = triggers.pending(idFor('ann'));
         expect(waiting).toStrictEqual([{ id, type, ...kept }]);
         expect(JSON.stringify(waiting)).not.toContain('CARRIED');
-        triggers.answer('ann', id, true, '');
+        triggers.answer(idFor('ann'), id, true, '');
         const told = Object.fromEntries(Object.entries(kept).filter(([key]) => !untold.includes(key)));
         expect(ended).toStrictEqual([{ outcome: { id, type, ok: true, message: '', ...told }, record: { id, type, ...kept } }]);
       }
     });
   }
+});
+
+describe('a runner that comes back while the hub waits for its answer', () => {
+  const connected = (triggers: TriggerHub, user = 'ann') => {
+    const written: Array<{ id: string; type: string }> = [];
+    triggers.connect(user, { send: (trigger) => void written.push(trigger as never), close: () => {} });
+    return written;
+  };
+
+  it('is asked again what it was only asked, as what was sent may have gone into a dead connection', async () => {
+    const triggers = new TriggerHub({ onOutcome: () => {}, onPresence: () => {} });
+    connected(triggers);
+    const { id } = triggers.send('ann', { type: 'script-read', widget: 'notes' })!;
+    const answered = triggers.settled('ann', id)!;
+    expect(connected(triggers)).toEqual([{ id, type: 'script-read', widget: 'notes' }]);
+    expect(triggers.answer('ann', id, true, 'here it is')).toBe(true);
+    expect(await answered).toMatchObject({ timedOut: false, outcome: { id, ok: true } });
+    expect(connected(triggers), 'answered: not asked again').toEqual([]);
+    triggers.close();
+  });
+
+  it('is not sent again what changes something, nor what another person’s was asked', () => {
+    const triggers = new TriggerHub({ onOutcome: () => {}, onPresence: () => {} });
+    connected(triggers);
+    connected(triggers, 'ben');
+    triggers.send('ann', { type: 'script-write', script: SCRIPT, widget: 'notes', base: 'b' });
+    triggers.send('ann', { type: 'refresh', widget: 'notes' });
+    triggers.send('ben', { type: 'script-read', widget: 'notes' });
+    expect(connected(triggers)).toEqual([]);
+    triggers.close();
+  });
 });

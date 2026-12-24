@@ -11,8 +11,9 @@
 // its text. A change is made from the text that is there and written only over that one (changeToday).
 
 import { itemState } from '@tilee/rules/item-change';
+import { tileIn } from './account-ids.ts';
 import type { HubContext } from './context.ts';
-import { allPinnedWidgets, isDueDay, isFarOwner, lineDoneOf, NOW_BY, NOW_LINES_MAX, NOW_NOTE_BY, nowLinesOf, nowNoteOf, parseWidgetRef, type NowBy, type NowEntry, type NowItem, type NowLine, type NowLineInput, type NowNote, type PinnedEntry, type ShareAccess } from './shared/types.ts';
+import { allPinnedWidgets, isDueDay, isFarOwner, lineDoneOf, NOW_BY, NOW_LINES_MAX, NOW_NOTE_BY, nowLinesOf, nowNoteOf, type NowBy, type NowEntry, type NowItem, type NowLine, type NowLineInput, type NowNote, type PinnedEntry, type ShareAccess } from './shared/types.ts';
 import type { DataStore, TodayPlace, TodayTexts } from './store.ts';
 import { nextDaily } from './timezones.ts';
 
@@ -391,7 +392,7 @@ export async function boardNowLines(ctx: HubContext, user: string, today: TodayT
   if (draft) await ctx.nowLines.dropOthers(user, today, widgets);
   const said = ctx.nowLines.list(today, widgets);
   // What a tile's script says stays on its server.
-  const others = new Set(widgets.flatMap((widget) => parseWidgetRef(widget)?.owner ?? []).filter((owner) => !isFarOwner(owner)));
+  const others = new Set(widgets.flatMap((widget) => tileIn(ctx.server?.db, widget)?.owner ?? []).filter((owner) => !isFarOwner(owner)));
   const todays = new Map([[user, today], ...(await Promise.all([...others].map(async (owner) => [owner, await ctx.store.today(owner)] as const)))]);
   const now = ctx.nowLines.time();
   const midnight = nextDaily(now, '00:00', undefined, timeZoneOf(ctx, user));
@@ -399,7 +400,7 @@ export async function boardNowLines(ctx: HubContext, user: string, today: TodayT
   const ruled = ctx.server?.fits.lines(user, access, midnight) ?? [];
   const out: NowLine[] = [];
   for (const widget of widgets) {
-    const ref = parseWidgetRef(widget);
+    const ref = tileIn(ctx.server?.db, widget);
     const [owner, name] = ref ? [ref.owner, ref.name] : [user, widget];
     const lines = said.filter((line) => line.widget === widget);
     const texts = todays.get(owner);

@@ -72,8 +72,8 @@ export function ExploreView() {
       ) : (
         <ul className="explore-list">
           {state.pages.map((page) => (
-            <li key={page.id}>
-              <a className="explore-card" href={`/${page.id}`} onClick={(event) => (event.preventDefault(), loadPage(`/${page.id}`))}>
+            <li key={page.handle}>
+              <a className="explore-card" href={`/${page.handle}`} onClick={(event) => (event.preventDefault(), loadPage(`/${page.handle}`))}>
                 <span className={page.kind === 'page' ? 'avatar avatar-square' : 'avatar'} aria-hidden="true">
                   {initials(page.name)}
                 </span>
@@ -82,7 +82,7 @@ export function ExploreView() {
                     {page.name}
                     {page.kind === 'page' && <FlagIcon size={11} />}
                   </span>
-                  <span className="explore-handle">@{page.id}</span>
+                  <span className="explore-handle">@{page.handle}</span>
                   {page.about && <span className="explore-about">{page.about}</span>}
                 </span>
               </a>

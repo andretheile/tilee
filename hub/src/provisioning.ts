@@ -33,6 +33,7 @@
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { handleOf, idOf } from './account-ids.ts';
 import { transaction, type AccountStore, type WorkspaceMove } from './accounts.ts';
 import { Machines, type ProvisionerInventory } from './machines.ts';
 import { workspaceFailedNotice, workspaceReadyNotice, type Notice } from './mail.ts';
@@ -152,12 +153,12 @@ export function insertCreateJob(db: DatabaseSync, handle: string, now: string): 
 }
 
 /** The account's `create` jobs, oldest first: only those since it was made, as a handle can be had again. */
-function createsOf(db: DatabaseSync, accounts: AccountStore, handle: string): JobRow[] {
-  const account = accounts.user(handle);
+function createsOf(db: DatabaseSync, accounts: AccountStore, user: string): JobRow[] {
+  const account = accounts.user(user);
   if (!account) return [];
   return db
     .prepare("SELECT * FROM workspace_jobs WHERE handle = ? AND type = 'create' AND created_at >= ? ORDER BY created_at, rowid")
-    .all(handle, account.createdAt) as unknown as JobRow[];
+    .all(account.handle, account.createdAt) as unknown as JobRow[];
 }
 
 type RetryResult = { ok: true; job: string } | { ok: false; reason: 'unknown_account' | 'not_failed' };
@@ -168,16 +169,17 @@ type RetryResult = { ok: true; job: string } | { ok: false; reason: 'unknown_acc
  * one; a last create that failed and whose runner connected since (the workspace was made by hand)
  * counts as ended well.
  */
-export function queueRetry(db: DatabaseSync, accounts: AccountStore, handle: string, now: string): RetryResult {
-  if (!accounts.user(handle)) return { ok: false, reason: 'unknown_account' };
+export function queueRetry(db: DatabaseSync, accounts: AccountStore, user: string, now: string): RetryResult {
+  const account = accounts.user(user);
+  if (!account) return { ok: false, reason: 'unknown_account' };
   try {
     return transaction(db, () => {
-      const latest = createsOf(db, accounts, handle).at(-1);
+      const latest = createsOf(db, accounts, user).at(-1);
       if (!latest || latest.state !== 'failed' || latest.ready_at !== null) return { ok: false, reason: 'not_failed' } as const;
       // An account whose requested workspace failed is a board on the
       // hub again, and asks anew itself; only a managed account is made again here.
-      if (accounts.user(handle)?.workspaceMode !== 'provisioned') return { ok: false, reason: 'not_failed' } as const;
-      return { ok: true, job: insertCreateJob(db, handle, now) } as const;
+      if (accounts.user(user)?.workspaceMode !== 'provisioned') return { ok: false, reason: 'not_failed' } as const;
+      return { ok: true, job: insertCreateJob(db, account.handle, now) } as const;
     });
   } catch (error) {
     // Another job of the handle is open (a removal): the unique index says no.
@@ -293,13 +295,13 @@ interface ProvisionHubOptions {
   appName: string;
   publicOrigin: string;
   /** The account's workspace may be somewhere else now (onboarding.workspaceChanged). */
-  changed(handle: string): void;
+  changed(user: string): void;
   /** The account's last create failed for good, or one after such a failure was queued or ended well: whether its workspace could not be made changed. */
-  failedChanged?(handle: string): void;
+  failedChanged?(user: string): void;
   /** Marks the account's workspace as running with separate users. */
-  mark(handle: string): void;
+  mark(user: string): void;
   /** Whether the account's runner holds its trigger stream right now. */
-  online(handle: string): boolean;
+  online(user: string): boolean;
   /** Tells the administrators, or the person (mail.ts). */
   notify(notice: Notice): void;
   log(line: string): void;
@@ -308,20 +310,20 @@ interface ProvisionHubOptions {
   /** How often to look for changes from the admin CLI; 0 starts no timer (tests call sync()). */
   syncMs?: number;
   /** A `start` or `stop` ended, well or not (sleep.ts). */
-  sleepJobEnded?(row: JobRow, ok: boolean, code: string | null): void;
+  sleepJobEnded?(user: string, row: JobRow, ok: boolean, code: string | null): void;
   /** A provisioner's inventory arrived, checked already. */
   inventoryArrived?(machine: string, inventory: ProvisionerInventory): void;
   /**
-   * Why the workspace of `handle` is held while its archive is written or read, or null.
+   * Why the workspace of `user` is held while its archive is written or read, or null.
    * No job of it goes to a provisioner meanwhile; it waits and goes when the hold ends.
    */
-  held?(handle: string): string | null;
+  held?(user: string): string | null;
   /**
    * A person's request for a managed workspace ended without one (its create failed for good, or
    * its time was over while the create still waited); the account is a board on the hub again, and
    * its person is told.
    */
-  requestEnded?(handle: string, why: 'failed' | 'expired', move: WorkspaceMove): void;
+  requestEnded?(user: string, why: 'failed' | 'expired', move: WorkspaceMove): void;
   /** A `remove` ended, well or not (deletions.ts). */
   removeEnded?(row: JobRow, ok: boolean, code: string | null): void;
 }
@@ -481,7 +483,7 @@ export class ProvisionHub {
 
   /** Whether the workspace of `row` is held while its archive is written or read: its job waits, logged once. */
   #held(row: JobRow): boolean {
-    const held = this.#options.held?.(row.handle) ?? null;
+    const held = this.#options.held?.(this.#userOf(row)) ?? null;
     if (held === null) {
       this.#heldLogged.delete(row.id);
       return false;
@@ -512,16 +514,16 @@ export class ProvisionHub {
       let wire: WireJob;
       let tokenHash: string | null = null;
       if (row.type === 'create') {
-        const account = this.#options.accounts.user(row.handle);
+        const account = this.#options.accounts.byHandle(row.handle);
         if (!account) return 'gone';
         // Nothing makes a workspace for an account that is not managed now.
         if (account.workspaceMode !== 'provisioned') return 'unmanaged';
-        const token = this.#options.accounts.createWorkspaceToken(row.handle);
+        const token = this.#options.accounts.createWorkspaceToken(account.id);
         tokenHash = hashSecret(token);
         wire = { id: row.id, type: 'create', handle: row.handle, token };
       } else {
         // A start or a stop of an account that is gone has nothing to act on.
-        if (isSleepJob(row.type) && !this.#options.accounts.user(row.handle)) return 'gone';
+        if (isSleepJob(row.type) && !this.#options.accounts.byHandle(row.handle)) return 'gone';
         wire = { id: row.id, type: row.type as 'remove' | 'start' | 'stop', handle: row.handle };
       }
       this.#db
@@ -611,13 +613,14 @@ export class ProvisionHub {
     if (report.kind === 'done' && row.type === 'create') {
       // The administrator's mark that the workspace runs with separate users, set by the hub
       // as scripts/add-workspace does by hand; then the hub waits for the runner.
-      this.#options.mark(row.handle);
-      if (this.#options.online(row.handle)) this.#ready(id);
+      const user = this.#userOf(row);
+      this.#options.mark(user);
+      if (this.#options.online(user)) this.#ready(id);
     }
     this.#changed(row.handle);
     this.#schedule();
     // What a start or a stop did is the sleeping workspaces' to act on.
-    if (report.kind === 'done' && isSleepJob(row.type)) this.#options.sleepJobEnded?.(this.#row(id) ?? row, true, null);
+    if (report.kind === 'done' && isSleepJob(row.type)) this.#options.sleepJobEnded?.(this.#userOf(row), this.#row(id) ?? row, true, null);
     // A removal that ended well.
     if (report.kind === 'done' && row.type === 'remove') this.#options.removeEnded?.(this.#row(id) ?? row, true, null);
     return 'ok';
@@ -636,7 +639,7 @@ export class ProvisionHub {
       if (!row || row.state === 'failed' || (row.state === 'done' && (row.type !== 'create' || row.ready_at !== null))) return null;
       // A create is queued again only for an account that is managed at this moment; any other fails
       // for good here.
-      const managed = this.#options.accounts.user(row.handle)?.workspaceMode === 'provisioned';
+      const managed = this.#options.accounts.byHandle(row.handle)?.workspaceMode === 'provisioned';
       if (row.type === 'create' && NO_ROOM.has(code) && managed && this.#roomElsewhere(row)) {
         this.#db
           .prepare("UPDATE workspace_jobs SET state = 'queued', machine = NULL, code = ?, message = ?, step = NULL, held_until = NULL, updated_at = ? WHERE id = ?")
@@ -659,29 +662,28 @@ export class ProvisionHub {
       this.#db
         .prepare("UPDATE workspace_jobs SET state = 'failed', attempts = attempts + 1, code = ?, message = ?, image = COALESCE(?, image), held_until = NULL, updated_at = ? WHERE id = ?")
         .run(code, message, image, now, id);
-      if (row.type === 'create' && row.token_hash !== null && this.#options.accounts.user(row.handle)) {
-        this.#options.accounts.revokeWorkspaceTokenIf(row.handle, row.token_hash);
-      }
+      if (row.type === 'create' && row.token_hash !== null) this.#options.accounts.revokeWorkspaceTokenIf(this.#userOf(row), row.token_hash);
       return 'failed';
     });
     if (outcome === null) return;
     this.#unanswered.delete(id);
     const row = this.#row(id)!;
+    const user = this.#userOf(row);
     this.#options.log(`provision.failed ${id} ${row.type} @${row.handle} ${code}${{ again: ', tried again in a moment', elsewhere: ', tried on another machine', failed: ', for good' }[outcome]}`);
     if (outcome === 'failed') this.#hadNoRoom.delete(id);
     if (outcome === 'failed' && row.type === 'create') this.#options.notify(workspaceFailedNotice(this.#options.appName, row.handle, code, message));
     // A requested workspace that failed for good leaves no account in a mode it
     // cannot leave: it is a board on the hub again, and its place is free.
-    const ended = outcome === 'failed' && row.type === 'create' ? this.#options.accounts.endManagedRequest(row.handle) : null;
+    const ended = outcome === 'failed' && row.type === 'create' ? this.#options.accounts.endManagedRequest(user) : null;
     if (ended) {
       this.#options.log(`provision.request-ended @${row.handle}: its create failed for good`);
-      this.#options.requestEnded?.(row.handle, 'failed', ended);
+      this.#options.requestEnded?.(user, 'failed', ended);
     }
     this.#changed(row.handle);
-    if (outcome === 'failed' && row.type === 'create') this.#options.failedChanged?.(row.handle);
+    if (outcome === 'failed' && row.type === 'create') this.#options.failedChanged?.(user);
     if (outcome === 'elsewhere') this.#dispatch();
     this.#schedule();
-    if (isSleepJob(row.type)) this.#options.sleepJobEnded?.(row, false, code);
+    if (isSleepJob(row.type)) this.#options.sleepJobEnded?.(user, row, false, code);
     // A removal the provisioner did not do (`invalid_job` while its removals are off).
     if (row.type === 'remove') this.#options.removeEnded?.(row, false, code);
   }
@@ -701,17 +703,18 @@ export class ProvisionHub {
     if (!row || row.ready_at !== null) return;
     if (this.#db.prepare('UPDATE workspace_jobs SET ready_at = ? WHERE id = ? AND ready_at IS NULL').run(this.#iso(), id).changes === 0) return;
     this.#options.log(`provision.ready ${id} @${row.handle}`);
+    const user = this.#userOf(row);
     // A request is over once its workspace is there.
-    this.#options.accounts.fulfilManagedRequest(row.handle);
+    this.#options.accounts.fulfilManagedRequest(user);
     // A later try that succeeded after one failed for good: the person is told. So is one
     // whose workspace took longer than the 2 minutes after which its page says "we'll e-mail you
     // when it's ready".
-    const creates = createsOf(this.#db, this.#options.accounts, row.handle);
+    const creates = createsOf(this.#db, this.#options.accounts, user);
     const earlier = creates.some((job) => job.id !== id && job.state === 'failed' && job.ready_at === null);
     const slow = creates.length > 0 && Date.parse(this.#iso()) - Date.parse(creates[0]!.created_at) >= SLOW_READY_MS;
     if ((earlier || slow) && row.state === 'done') this.#options.notify(workspaceReadyNotice(this.#options.appName, row.handle, this.#options.publicOrigin));
     this.#changed(row.handle);
-    if (earlier) this.#options.failedChanged?.(row.handle);
+    if (earlier) this.#options.failedChanged?.(user);
     this.#schedule();
   }
 
@@ -719,8 +722,8 @@ export class ProvisionHub {
    * The account's runner connected. After a create that ended well, the workspace is
    * ready; after one that failed for good, it was made by hand, and is ready too.
    */
-  runnerConnected(handle: string): void {
-    const latest = createsOf(this.#db, this.#options.accounts, handle).at(-1);
+  runnerConnected(user: string): void {
+    const latest = createsOf(this.#db, this.#options.accounts, user).at(-1);
     if (latest && latest.ready_at === null && (latest.state === 'done' || latest.state === 'failed')) this.#ready(latest.id);
   }
 
@@ -844,7 +847,7 @@ export class ProvisionHub {
    * one that runs goes on to its end. Only for a handle that has no account.
    */
   endRemove(handle: string): void {
-    if (this.#options.accounts.user(handle)) return;
+    if (this.#options.accounts.byHandle(handle)) return;
     const now = this.#iso();
     const ended = this.#db
       .prepare("UPDATE workspace_jobs SET state = 'failed', code = 'not_needed', message = 'the administrator removed the workspace', held_until = NULL, updated_at = ? WHERE handle = ? AND type = 'remove' AND state IN ('queued', 'sent', 'held') RETURNING id")
@@ -856,8 +859,9 @@ export class ProvisionHub {
 
   // --- queueing ---------------------------------------------------------------------------
 
-  /** A create was queued for `handle` in another transaction (accepting an invitation): it goes out. */
-  queued(handle: string): void {
+  /** A create was queued for `user` in another transaction (accepting an invitation): it goes out. */
+  queued(user: string): void {
+    const handle = handleOf(this.#db, user);
     for (const row of this.#open()) if (row.handle === handle) this.#options.log(`provision.queued ${row.id} ${row.type} @${handle}`);
     this.#changed(handle);
     this.#dispatch();
@@ -865,18 +869,18 @@ export class ProvisionHub {
   }
 
   /** The administrators' retry path: a new create for an account whose last one failed for good. */
-  retry(handle: string): RetryResult {
-    const result = queueRetry(this.#db, this.#options.accounts, handle, this.#iso());
+  retry(user: string): RetryResult {
+    const result = queueRetry(this.#db, this.#options.accounts, user, this.#iso());
     if (result.ok) {
-      this.queued(handle);
-      this.#options.failedChanged?.(handle);
+      this.queued(user);
+      this.#options.failedChanged?.(user);
     }
     return result;
   }
 
   /** Where the account's workspace is, or null when it has no create. */
-  setup(handle: string): WorkspaceSetup | null {
-    return workspaceFromJobs(createsOf(this.#db, this.#options.accounts, handle), this.#options.appName);
+  setup(user: string): WorkspaceSetup | null {
+    return workspaceFromJobs(createsOf(this.#db, this.#options.accounts, user), this.#options.appName);
   }
 
   // --- the times --------------------------------------------------------------------------
@@ -916,7 +920,7 @@ export class ProvisionHub {
         this.#fail(row.id, 'timeout', `the provisioner reported no end within ${Math.round(this.#times.acceptedMs / 60_000)} minutes after it accepted the job`);
       } else if (row.state === 'done') {
         // The runner may have connected while nobody looked.
-        if (this.#options.online(row.handle)) this.#ready(row.id);
+        if (this.#options.online(this.#userOf(row))) this.#ready(row.id);
         else this.#fail(row.id, 'no_connect', `the workspace's runner did not connect within ${Math.round(this.#times.connectMs / 60_000)} minutes after it was made`);
       }
     }
@@ -933,17 +937,18 @@ export class ProvisionHub {
    * comes within the job's own times.
    */
   #endRequests(): void {
-    for (const handle of this.#options.accounts.endedManagedRequests(this.#now())) {
+    for (const user of this.#options.accounts.endedManagedRequests(this.#now())) {
+      const handle = handleOf(this.#db, user);
       // By time only while the create still waits; once the provisioner has
       // accepted it (and while a create that is done waits for its runner) it runs to its own end,
       // which makes the workspace ready (the request is fulfilled) or fails it (the request ends).
       // The request's own create: the newest since the request, on this hub's clock.
-      const since = this.#options.accounts.managedRequest(handle)?.requestedAt ?? '';
+      const since = this.#options.accounts.managedRequest(user)?.requestedAt ?? '';
       const latest = this.#db
         .prepare("SELECT * FROM workspace_jobs WHERE handle = ? AND type = 'create' AND created_at >= ? ORDER BY created_at DESC, rowid DESC LIMIT 1")
         .get(handle, since) as JobRow | undefined;
       if (latest && latest.ready_at !== null) {
-        this.#options.accounts.fulfilManagedRequest(handle);
+        this.#options.accounts.fulfilManagedRequest(user);
         continue;
       }
       if (latest && (latest.state === 'accepted' || latest.state === 'done')) continue;
@@ -952,15 +957,15 @@ export class ProvisionHub {
         this.#db
           .prepare("UPDATE workspace_jobs SET state = 'failed', code = 'expired', message = 'the request for a managed workspace ended before the workspace could be made', held_until = NULL, updated_at = ? WHERE id = ? AND state IN ('queued', 'sent', 'held')")
           .run(this.#iso(), open.id);
-        if (open.token_hash !== null) this.#options.accounts.revokeWorkspaceTokenIf(handle, open.token_hash);
+        if (open.token_hash !== null) this.#options.accounts.revokeWorkspaceTokenIf(user, open.token_hash);
         this.#unanswered.delete(open.id);
         this.#seen.delete(open.id);
         this.#options.log(`provision.failed ${open.id} create @${handle} expired, taken back`);
       }
-      const ended = this.#options.accounts.endManagedRequest(handle);
+      const ended = this.#options.accounts.endManagedRequest(user);
       if (ended) {
         this.#options.log(`provision.request-ended @${handle}: its time was over`);
-        this.#options.requestEnded?.(handle, 'expired', ended);
+        this.#options.requestEnded?.(user, 'expired', ended);
         this.#changed(handle);
       }
     }
@@ -971,9 +976,9 @@ export class ProvisionHub {
    * account becomes managed and its create is queued in one step, and the request ends by itself
    * after MANAGED_REQUEST_TTL_MS if its create still waits then.
    */
-  request(handle: string, total: number): ReturnType<AccountStore['requestManagedWorkspace']> {
-    const result = this.#options.accounts.requestManagedWorkspace(handle, { total, queue: insertCreateJob, ttlMs: MANAGED_REQUEST_TTL_MS, now: this.#now() });
-    if (result.ok) this.queued(handle);
+  request(user: string, total: number): ReturnType<AccountStore['requestManagedWorkspace']> {
+    const result = this.#options.accounts.requestManagedWorkspace(user, { total, queue: insertCreateJob, ttlMs: MANAGED_REQUEST_TTL_MS, now: this.#now() });
+    if (result.ok) this.queued(user);
     return result;
   }
 
@@ -1010,7 +1015,7 @@ export class ProvisionHub {
       if (known === signature(row)) continue;
       if (known === undefined && row.state === 'queued') this.#options.log(`provision.queued ${row.id} ${row.type} @${row.handle}`);
       this.#seen.set(row.id, signature(row));
-      this.#options.changed(row.handle);
+      this.#options.changed(this.#userOf(row));
     }
     for (const known of [this.#seen, this.#hadNoRoom]) for (const id of known.keys()) if (!ids.has(id)) known.delete(id);
     this.tick();
@@ -1019,7 +1024,12 @@ export class ProvisionHub {
   /** Tells the pages that the account's workspace may be somewhere else, and remembers what it told. */
   #changed(handle: string): void {
     for (const row of this.#live()) if (row.handle === handle) this.#seen.set(row.id, signature(row));
-    this.#options.changed(handle);
+    this.#options.changed(idOf(this.#db, handle));
+  }
+
+  /** The account a job is for: a job names its workspace, by the handle the provisioner's machine knows. NOBODY once it is deleted. */
+  #userOf(row: Pick<JobRow, 'handle'>): string {
+    return idOf(this.#db, row.handle);
   }
 
   close(): void {

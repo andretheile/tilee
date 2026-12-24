@@ -10,10 +10,11 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { migrate, openHubDb } from '../src/accounts.ts';
 import { runAdmin } from '../src/admin-commands.ts';
-import { createHub, type Hub } from '../src/hub.ts';
+import type { Hub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { LOWEST_SCHEMA_VERSION, MIGRATIONS, SCHEMA_VERSION } from '../src/schema.ts';
 import type { PostMessageResponse } from '../src/shared/types.ts';
-import { readEvents, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
+import { idFor, readEvents, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
 import { BASE, createWorld, REPORT, type World } from './world.ts';
 
 let hub: Hub | null = null;
@@ -106,11 +107,11 @@ describe('the schema version', () => {
     const dataDir = await tempDir('hub-version-steps-');
     let db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
     migrate(db, []);
-    db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES ('alice', 'alice', 'Alice Example', 'x', '2026-12-01T00:00:00Z')").run();
+    db.prepare(`INSERT INTO users (id, handle, name, password, created_at) VALUES ('${idFor('alice')}', 'alice', 'Alice Example', 'x', '2026-12-01T00:00:00Z')`).run();
     migrate(db, steps);
     migrate(db, steps);
     expect(db.prepare('PRAGMA user_version').get()).toEqual({ user_version: LOWEST_SCHEMA_VERSION + 2 });
-    expect(db.prepare('SELECT id, made_up_one FROM users').all().map((r) => ({ ...r }))).toEqual([{ id: 'alice', made_up_one: 'two' }]);
+    expect(db.prepare('SELECT id, made_up_one FROM users').all().map((r) => ({ ...r }))).toEqual([{ id: idFor('alice'), made_up_one: 'two' }]);
     expect(() => migrate(db, steps.slice(0, 1))).toThrow(`hub.sqlite has schema version ${LOWEST_SCHEMA_VERSION + 2}, newer than this hub (${LOWEST_SCHEMA_VERSION + 1}); update the hub`);
     db.close();
 
@@ -128,7 +129,7 @@ describe('the schema version', () => {
   it('two accounts never have the same handle at the same time, nor is one without', async () => {
     const db = openHubDb(await tempDir('hub-version-handles-'));
     try {
-      const add = db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES (?, ?, 'Somebody', 'x', '2026-12-01T00:00:00Z')");
+      const add = db.prepare(`INSERT INTO users (id, handle, name, password, created_at) VALUES (?, ?, 'Somebody', 'x', '2026-12-01T00:00:00Z')`);
       add.run('1', 'alice');
       expect(() => add.run('2', 'alice')).toThrow(/UNIQUE/);
       expect(() => add.run('2', null)).toThrow(/NOT NULL/);
@@ -157,9 +158,9 @@ describe('the schema version', () => {
     const dataDir = await tempDir('hub-version-again-');
     hub = createHub(serverConfig(dataDir), { routineTickMs: 0 });
     const accounts = hub.context.server!.accounts;
-    expect(accounts.acceptInvite(accounts.createInvite(null), { id: 'alice', name: 'Alice Example', password: 'a made-up password' }).ok).toBe(true);
-    accounts.createSession('alice');
-    accounts.createWorkspaceToken('alice');
+    expect(accounts.acceptInvite(accounts.createInvite(null), { handle: 'alice', name: 'Alice Example', password: 'a made-up password' }).ok).toBe(true);
+    accounts.createSession(idFor('alice'));
+    accounts.createWorkspaceToken(idFor('alice'));
     await hub.close();
     hub = null;
     const after = snapshotOf(dataDir);
@@ -178,10 +179,10 @@ describe('a project is a repository or packages from PyPI', () => {
     const dataDir = await tempDir('hub-step-42-check-');
     const db = openHubDb(dataDir);
     try {
-      db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES ('alice', 'alice', 'Alice Example', 'x', '2026-12-01T00:00:00Z')").run();
+      db.prepare(`INSERT INTO users (id, handle, name, password, created_at) VALUES ('${idFor('alice')}', 'alice', 'Alice Example', 'x', '2026-12-01T00:00:00Z')`).run();
       const project = (source: string, url: string | null, commit: string | null, lock: string | null) =>
         db
-          .prepare("INSERT INTO workspace_projects (user_id, name, source, url, commit_id, package, lock, lock_sha256, hosts, purpose, agreed_at) VALUES ('alice', ?, ?, ?, ?, ?, ?, ?, '[]', 'x', 1)")
+          .prepare(`INSERT INTO workspace_projects (user_id, name, source, url, commit_id, package, lock, lock_sha256, hosts, purpose, agreed_at) VALUES ('${idFor('alice')}', ?, ?, ?, ?, ?, ?, ?, '[]', 'x', 1)`)
           .run(`p${Math.random().toString(36).slice(2, 8)}`, source, url, commit, lock ? 'tool' : null, lock, lock ? 'a'.repeat(64) : null);
       expect(() => project('repository', 'https://githost.test/a/b', '1'.repeat(40), null)).not.toThrow();
       expect(() => project('packages', null, null, 'tool==1.0 --hash=sha256:' + 'a'.repeat(64))).not.toThrow();
@@ -191,7 +192,7 @@ describe('a project is a repository or packages from PyPI', () => {
       expect(() => project('other', null, null, null)).toThrow(/CHECK/);
       const request = (source: string, commit: string | null, lock: string | null) =>
         db
-          .prepare("INSERT INTO project_requests (id, user_id, kind, name, source, commit_id, lock_sha256, body, status, requested_at) VALUES (?, 'alice', 'add', 'x', ?, ?, ?, '{}', 'pending', 1)")
+          .prepare(`INSERT INTO project_requests (id, user_id, kind, name, source, commit_id, lock_sha256, body, status, requested_at) VALUES (?, '${idFor('alice')}', 'add', 'x', ?, ?, ?, '{}', 'pending', 1)`)
           .run(Math.random().toString(36), source, commit, lock);
       expect(() => request('repository', '1'.repeat(40), null)).not.toThrow();
       expect(() => request('packages', null, 'a'.repeat(64))).not.toThrow();
@@ -249,6 +250,6 @@ describe('a run going and one waiting when the hub stops', () => {
       runToken: expect.stringMatching(/^br_[A-Za-z0-9_-]{43}$/),
     });
     again.close();
-    await waitFor(() => (second.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
+    await waitFor(() => (second.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
   });
 });

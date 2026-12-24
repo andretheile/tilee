@@ -163,7 +163,7 @@ test('a widget shared with a list appears live for the member, read-only, and di
   // what matters is that nothing of Alice's is there, once the view has loaded.
   await expect(carol.page.locator('.owner-group, .empty').first()).toBeVisible();
   await expect(carol.page.locator(`.owner-group[data-owner="${alice.handle}"]`)).toHaveCount(0);
-  expect((await carol.page.request.get('/api/shared').then((r) => r.json())).widgets.filter((w: { owner: { id: string } }) => w.owner.id === alice.handle)).toEqual([]);
+  expect((await carol.page.request.get('/api/shared').then((r) => r.json())).widgets.filter((w: { owner: { handle: string } }) => w.owner.handle === alice.handle)).toEqual([]);
   expect((await carol.page.request.get(`/api/shared/${alice.handle}/echo/data`)).status()).toBe(404);
 
   // Alice takes Bob off the list: his tile says it is no longer shared, without a reload.

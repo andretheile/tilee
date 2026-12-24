@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
 import { runAdmin } from '../src/admin-commands.ts';
 import { loadConfig } from '../src/config.ts';
-import { boardFiles, readEvents, tempDir } from './helpers.ts';
+import { boardFiles, idFor, readEvents, tempDir } from './helpers.ts';
 import { Browser, codeIn, createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
 import { BASE } from './world.ts';
 
@@ -47,8 +47,9 @@ async function ownToken(browser: Browser): Promise<string> {
   // are about the limits of an open hub, so the hand-over is taken as done here.
   const me = await browser.api('GET', '/api/me');
   const accounts = world!.hub.context.server!.accounts;
-  const mark = accounts.boardHandover(me.body.user.id);
-  if (mark) accounts.boardHandedOver(me.body.user.id, mark);
+  const account = idFor(me.body.user.handle);
+  const mark = accounts.boardHandover(account);
+  if (mark) accounts.boardHandedOver(account, mark);
   return made.body.token as string;
 }
 
@@ -72,7 +73,7 @@ describe('the workspace token paths are a person’s own', () => {
       expect(res.status, `${method} ${url}`).toBe(403);
       expect(res.body.error.code).toBe('acting_for_another');
     }
-    expect(server.accounts.workspaceTokenInfo('bobpage').hasToken).toBe(false);
+    expect(server.accounts.workspaceTokenInfo(idFor('bobpage')).hasToken).toBe(false);
     expect(server.accounts.places(8)).toEqual(before);
   });
 
@@ -122,11 +123,11 @@ describe('invitations on a byo server, and the administrator’s token', () => {
     const code = codeIn((await world.mailsTo('zoe@example.org')).at(-1));
     expect((await zoe.api('POST', '/api/codes/current/verify', { code })).status).toBe(200);
     expect((await zoe.api('POST', '/api/signup', { handle: 'zoe', name: 'Zoe', password: PASSWORD })).status).toBe(201);
-    expect(server.accounts.user('zoe')?.workspaceMode).toBe('hub');
+    expect(server.accounts.user(idFor('zoe'))?.workspaceMode).toBe('hub');
     expect(server.accounts.places(2)).toMatchObject({ used: 0, held: 0, left: 2 });
     expect((await zoe.api('GET', '/api/onboarding')).body.workspace.state).toBe('ready');
     await ownToken(zoe);
-    expect(server.accounts.user('zoe')?.workspaceMode).toBe('byo');
+    expect(server.accounts.user(idFor('zoe'))?.workspaceMode).toBe('byo');
   });
 
   it('not set, WORKSPACE_MODE is provisioned, with or without a provisioner: an invitation makes a managed account', async () => {
@@ -138,7 +139,7 @@ describe('invitations on a byo server, and the administrator’s token', () => {
     const code = codeIn((await world.mailsTo('ann@example.org')).at(-1));
     expect((await ann.api('POST', '/api/codes/current/verify', { code })).status).toBe(200);
     expect((await ann.api('POST', '/api/signup', { handle: 'ann', name: 'Ann', password: PASSWORD })).status).toBe(201);
-    expect(server.accounts.user('ann')?.workspaceMode).toBe('provisioned');
+    expect(server.accounts.user(idFor('ann'))?.workspaceMode).toBe('provisioned');
     expect((await ann.api('GET', '/api/me/workspace')).status).toBe(404);
   });
 
@@ -153,8 +154,8 @@ describe('invitations on a byo server, and the administrator’s token', () => {
     expect(err.join('\n')).toContain('It ends the token "alice" made for a workspace of their own');
     expect(err.join('\n')).toContain('it is managed now');
     const server = world.hub.context.server!;
-    expect(server.accounts.user('alice')?.workspaceMode).toBe('provisioned');
-    expect(server.accounts.workspaceTokenInfo('alice')).toMatchObject({ hasToken: true, own: false });
+    expect(server.accounts.user(idFor('alice'))?.workspaceMode).toBe('provisioned');
+    expect(server.accounts.workspaceTokenInfo(idFor('alice'))).toMatchObject({ hasToken: true, own: false });
     expect((await world.request('GET', '/api/check', { headers: bearer(own) })).status).toBe(401);
     expect((await world.request('GET', '/api/check', { headers: bearer(out[0]!) })).status).toBe(200);
     // Managed now, the account makes no token of its own.
@@ -167,14 +168,14 @@ describe('a token made here clears the administrator’s mark and the report of 
     world = await createMailWorld({ config: { registration: 'open', workspaceMode: 'byo' } });
     const alice = await openSignUp(world, 'alice@example.org', 'alice');
     const server = world.hub.context.server!;
-    server.secretReports.setMarked('alice', true);
+    server.secretReports.setMarked(idFor('alice'), true);
     const key = { kty: 'EC', crv: 'P-256', x: 'A'.repeat(43), y: 'B'.repeat(43) } as const;
-    server.secretReports.report('alice', [{ name: 'API_KEY', updatedAt: '2026-12-01T00:00:00.000Z' }], key, true);
-    expect(server.secretReports.state('alice').available).toBe(true);
+    server.secretReports.report(idFor('alice'), [{ name: 'API_KEY', updatedAt: '2026-12-01T00:00:00.000Z' }], key, true);
+    expect(server.secretReports.state(idFor('alice')).available).toBe(true);
     await ownToken(alice);
-    expect(server.secretReports.marked('alice')).toBe(false);
-    expect(server.secretReports.names('alice')).toBeNull();
-    expect(server.secretReports.state('alice').available).toBe(false);
+    expect(server.secretReports.marked(idFor('alice'))).toBe(false);
+    expect(server.secretReports.names(idFor('alice'))).toBeNull();
+    expect(server.secretReports.state(idFor('alice')).available).toBe(false);
   });
 });
 
@@ -183,7 +184,7 @@ describe('an account whose workspace the server made gets no token of its own', 
     const sockDir = await tempDir('open-hub-sock');
     world = await createMailWorld({ config: { registration: 'invite', provisionerSocket: path.join(sockDir, 'hub.sock') } });
     await world.person('dave');
-    const provisioners = world.hub.context.server!.accounts.createWorkspaceToken('dave');
+    const provisioners = world.hub.context.server!.accounts.createWorkspaceToken(idFor('dave'));
     const dave = await world.signedIn('dave');
     for (const [method, url] of [
       ['GET', '/api/me/workspace'],
@@ -201,7 +202,7 @@ describe('an account whose workspace the server made gets no token of its own', 
     const sockDir = await tempDir('open-hub-sock');
     world = await createMailWorld({ config: { registration: 'invite', workspaceMode: 'hybrid', provisionerSocket: path.join(sockDir, 'hub.sock') } });
     await world.person('dave');
-    const provisioners = world.hub.context.server!.accounts.createWorkspaceToken('dave');
+    const provisioners = world.hub.context.server!.accounts.createWorkspaceToken(idFor('dave'));
     const dave = await world.signedIn('dave');
     expect((await dave.api('GET', '/api/me/workspace')).body).toMatchObject({ mode: 'provisioned', hasToken: true, ownToken: false });
     for (const method of ['POST', 'DELETE'] as const) {
@@ -222,7 +223,7 @@ describe('a stolen session alone makes no token, a new password ends one, and th
     const minted = await thief.api('POST', '/api/me/workspace/token', {});
     expect(minted.status).toBe(400);
     expect(minted.body.error.code).toBe('password_required');
-    expect(world.hub.context.server!.accounts.workspaceTokenInfo('alice').hasToken).toBe(false);
+    expect(world.hub.context.server!.accounts.workspaceTokenInfo(idFor('alice')).hasToken).toBe(false);
   });
 
   it('a new password set with a code ends the person’s own token, and the board is on the hub again', async () => {
@@ -237,7 +238,7 @@ describe('a stolen session alone makes no token, a new password ends one, and th
     expect((await reset.api('POST', '/api/codes/current/verify', { code })).status).toBe(200);
     expect((await reset.api('POST', '/api/password-reset', { password: 'another long password 2' })).status).toBe(200);
     expect((await world.request('GET', '/api/check', { headers: bearer(token) })).status).toBe(401);
-    expect(world.hub.context.server!.accounts.user('alice')?.workspaceMode).toBe('hub');
+    expect(world.hub.context.server!.accounts.user(idFor('alice'))?.workspaceMode).toBe('hub');
   });
 
   it('a new password from the administrator’s link ends it too; a token the server made stays', async () => {
@@ -245,13 +246,13 @@ describe('a stolen session alone makes no token, a new password ends one, and th
     const alice = await openSignUp(world, 'alice@example.org', 'alice');
     const token = await ownToken(alice);
     const server = world.hub.context.server!;
-    const link = server.accounts.createPasswordReset('alice');
+    const link = server.accounts.createPasswordReset(idFor('alice'));
     expect((await world.browser().api('POST', `/api/password-resets/${link}`, { password: 'another long password 2' })).status).toBe(200);
     expect((await world.request('GET', '/api/check', { headers: bearer(token) })).status).toBe(401);
     // An account whose token the administrator or the provisioner made keeps it.
     await world.person('carl');
-    const made = server.accounts.createWorkspaceToken('carl');
-    expect((await world.browser().api('POST', `/api/password-resets/${server.accounts.createPasswordReset('carl')}`, { password: 'another long password 2' })).status).toBe(200);
+    const made = server.accounts.createWorkspaceToken(idFor('carl'));
+    expect((await world.browser().api('POST', `/api/password-resets/${server.accounts.createPasswordReset(idFor('carl'))}`, { password: 'another long password 2' })).status).toBe(200);
     expect((await world.request('GET', '/api/check', { headers: bearer(made) })).status).toBe(200);
   });
 
@@ -358,7 +359,7 @@ describe('a runner’s refresh status is bounded', () => {
     for (let i = 0; i < 198; i++) widgets[`w${i}`] = ran;
     expect((await world.request('PUT', '/api/workspace/refresh-status', { headers: json(token), body: JSON.stringify({ widgets }) })).status).toBe(200);
     const db = new DatabaseSync(path.join(world.dataDir, 'hub.sqlite'), { readOnly: true });
-    const count = () => (db.prepare("SELECT COUNT(*) AS n FROM refresh_status WHERE user_id = 'alice'").get() as { n: number }).n;
+    const count = () => (db.prepare(`SELECT COUNT(*) AS n FROM refresh_status WHERE user_id = '${idFor('alice')}'`).get() as { n: number }).n;
     expect(count()).toBe(2);
     // The draft without notes: its row goes.
     const files = boardFiles();
@@ -404,7 +405,7 @@ describe('the administrator suspends an account', () => {
     const token = await ownToken(alice);
     expect((await world.request('GET', '/api/check', { headers: bearer(token) })).status).toBe(200);
     const server = world.hub.context.server!;
-    server.pages.set('alice', { ...server.pages.settings('alice'), enabled: true });
+    server.pages.set(idFor('alice'), { ...server.pages.settings(idFor('alice')), enabled: true });
     expect((await world.browser().api('GET', '/api/pages/alice')).status).toBe(200);
 
     expect(admin(world, 'suspend', 'alice').code).toBe(0);
@@ -434,18 +435,18 @@ describe('the administrator suspends an account', () => {
     const bob = await world.signedIn('bob');
     expect((await bob.api('POST', '/api/page-accounts', { handle: 'bobclub', name: 'Club' })).status).toBe(201);
     const server = world.hub.context.server!;
-    server.pages.set('bobclub', { ...server.pages.settings('bobclub'), enabled: true });
-    const clubToken = server.accounts.createWorkspaceToken('bobclub');
+    server.pages.set(idFor('bobclub'), { ...server.pages.settings(idFor('bobclub')), enabled: true });
+    const clubToken = server.accounts.createWorkspaceToken(idFor('bobclub'));
     expect(admin(world, 'suspend', 'bob').code).toBe(0);
     expect((await world.browser().api('GET', '/api/pages/bobclub')).status).toBe(404);
     expect((await world.request('GET', '/api/check', { headers: bearer(clubToken) })).status).toBe(401);
-    expect(server.accounts.suspended('bobclub')).toBe(true);
+    expect(server.accounts.suspended(idFor('bobclub'))).toBe(true);
     // With a manager who is not suspended, the page account is not.
     expect(admin(world, 'unsuspend', 'bob').code).toBe(0);
     expect((await (await world.signedIn('bob')).api('PUT', '/api/page-accounts/bobclub/managers/carol')).status).toBe(200);
     expect(admin(world, 'suspend', 'bob').code).toBe(0);
     expect((await world.browser().api('GET', '/api/pages/bobclub')).status).toBe(200);
-    expect(server.accounts.suspended('bobclub')).toBe(false);
+    expect(server.accounts.suspended(idFor('bobclub'))).toBe(false);
   });
 
   it('a connected runner is disconnected within the token check', async () => {
@@ -455,11 +456,11 @@ describe('the administrator suspends an account', () => {
     const controller = new AbortController();
     const res = await world.hub.shellApp.request(`${BASE}/api/workspace/triggers`, { headers: bearer(token), signal: controller.signal });
     const stream = await readEvents(res, controller);
-    expect(world.hub.context.server!.triggers.isOnline('alice')).toBe(true);
+    expect(world.hub.context.server!.triggers.isOnline(idFor('alice'))).toBe(true);
     admin(world, 'suspend', 'alice');
     const deadline = Date.now() + 3000;
-    while (world.hub.context.server!.triggers.isOnline('alice') && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
-    expect(world.hub.context.server!.triggers.isOnline('alice')).toBe(false);
+    while (world.hub.context.server!.triggers.isOnline(idFor('alice')) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+    expect(world.hub.context.server!.triggers.isOnline(idFor('alice'))).toBe(false);
     stream.close();
   });
 });
@@ -497,7 +498,7 @@ describe('an account above UPLOADS_LIMIT_MB can shrink, and a refusal is told', 
     const put = async (kb: number) => (await world!.request('PUT', '/api/workspace/snapshot/published', { headers: json(token), body: files(kb) })).status;
     expect(await put(150)).toBe(200);
     // What it holds beyond the limit already: an old site of 150 KB beside it, 300 KB in all.
-    const site = path.join(world.dataDir, 'users', 'alice', 'sites', 'published', 'old');
+    const site = path.join(world.dataDir, 'users', idFor('alice'), 'sites', 'published', 'old');
     fs.mkdirSync(path.join(site, 'files'), { recursive: true });
     fs.writeFileSync(path.join(site, 'files', 'index.html'), 'x'.repeat(150 * 1024));
     const told = async () =>
@@ -603,7 +604,7 @@ describe('a request for a managed workspace ends, and never leaves an account st
     server.provisioning!.connect('main', { send: (job) => jobs.push(job), close: () => {} });
     expect(jobs).toHaveLength(1);
     expect(server.provisioning!.report('main', jobs[0]!.id, { kind: 'done', ok: false, code: 'full', message: 'the machine is full', image: null })).toBe('ok');
-    expect(server.accounts.user('alice')?.workspaceMode).toBe('hub');
+    expect(server.accounts.user(idFor('alice'))?.workspaceMode).toBe('hub');
     expect(server.accounts.places(1).left).toBe(1);
     expect((await alice.api('GET', '/api/me/workspace')).body).toMatchObject({ mode: 'hub', request: null });
     const chat = await alice.api('GET', '/api/chat?conversation=assistant');
@@ -624,14 +625,14 @@ describe('a request for a managed workspace ends, and never leaves an account st
     world!.clock.advance(90_000);
     server.provisioning!.tick();
     // The day is over, but the create is done and waits for its runner: the request does not end.
-    expect(server.accounts.user('alice')?.workspaceMode).toBe('provisioned');
+    expect(server.accounts.user(idFor('alice'))?.workspaceMode).toBe('provisioned');
     const controller = new AbortController();
     const res = await world!.hub.shellApp.request(`${BASE}/api/workspace/triggers`, { headers: bearer(job.token), signal: controller.signal });
     const stream = await readEvents(res, controller);
-    expect(server.triggers.isOnline('alice')).toBe(true);
+    expect(server.triggers.isOnline(idFor('alice'))).toBe(true);
     // Ready: the request is over and the account is managed, with its place.
-    expect(server.accounts.managedRequest('alice')).toBeNull();
-    expect(server.accounts.user('alice')?.workspaceMode).toBe('provisioned');
+    expect(server.accounts.managedRequest(idFor('alice'))).toBeNull();
+    expect(server.accounts.user(idFor('alice'))?.workspaceMode).toBe('provisioned');
     expect(server.accounts.places(1).left).toBe(0);
     const bob = await openSignUp(world!, 'bob@example.org', 'bob');
     expect((await bob.api('POST', '/api/me/workspace/request-managed', {})).body.error.code).toBe('no_places_left');
@@ -663,7 +664,7 @@ describe('a request for a managed workspace ends, and never leaves an account st
       }
     };
     expect(open('alice')).toEqual([]);
-    expect(server.accounts.user('alice')?.workspaceMode).toBe('hub');
+    expect(server.accounts.user(idFor('alice'))?.workspaceMode).toBe('hub');
     expect(server.accounts.places(1).left).toBe(1);
     // And directly: a create of an account that is no longer managed is neither tried again nor written.
     const bob = await openSignUp(world!, 'bob@example.org', 'bob');
@@ -673,7 +674,7 @@ describe('a request for a managed workspace ends, and never leaves an account st
     expect(bobs.handle).toBe('bob');
     server.provisioning!.report('main', bobs.id, { kind: 'step', step: 'accepted', token: createHash('sha256').update(bobs.token).digest('hex').slice(0, 16) });
     server.provisioning!.report('main', bobs.id, { kind: 'done', ok: true, code: null, message: '', image: 'board-workspace:1' });
-    server.accounts.setWorkspaceMode('bob', 'hub');
+    server.accounts.setWorkspaceMode(idFor('bob'), 'hub');
     world!.clock.advance(4 * 60_000);
     server.provisioning!.tick();
     expect(open('bob')).toEqual([]);
@@ -690,13 +691,13 @@ describe('a request for a managed workspace ends, and never leaves an account st
     expect((await alice.api('GET', '/api/me/workspace')).body).toMatchObject({ mode: 'provisioned', request: { endsAt: expect.any(String) } });
     world!.clock.advance(24 * 60 * 60_000 + 1000);
     server.provisioning!.tick();
-    expect(server.accounts.user('alice')?.workspaceMode).toBe('hub');
+    expect(server.accounts.user(idFor('alice'))?.workspaceMode).toBe('hub');
     const db = new DatabaseSync(path.join(world!.dataDir, 'hub.sqlite'), { readOnly: true });
     expect(db.prepare("SELECT state, code FROM workspace_jobs WHERE handle = 'alice'").get()).toEqual({ state: 'failed', code: 'expired' });
     db.close();
     expect(server.accounts.places(1).left).toBe(1);
     // The administrator's retry does not make a workspace for a board on the hub.
-    expect(server.provisioning!.retry('alice')).toEqual({ ok: false, reason: 'not_failed' });
+    expect(server.provisioning!.retry(idFor('alice'))).toEqual({ ok: false, reason: 'not_failed' });
   });
 });
 

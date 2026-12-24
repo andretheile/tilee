@@ -194,8 +194,8 @@ export function TermsMissing({ terms }: { terms: NonNullable<AdminAccountsRespon
       {terms.people.length > 0 && (
         <ul className="terms-missing-list">
           {terms.people.map((person) => (
-            <li key={person.id}>
-              <span className="terms-missing-name">{person.name}</span> <span className="terms-missing-handle">@{person.id}</span>
+            <li key={person.handle}>
+              <span className="terms-missing-name">{person.name}</span> <span className="terms-missing-handle">@{person.handle}</span>
             </li>
           ))}
         </ul>

@@ -10,7 +10,7 @@ import { PUBLIC_REQUESTS_PER_MINUTE } from '../src/public-api.ts';
 import { widgetCsp, WIDGET_PERMISSIONS_POLICY } from '../src/widget-server.ts';
 import { LIBRARY_CONSENT_VERSION, type LibraryEntryFull, type PreparedOffer, type VisitorGalleryResponse } from '../src/shared/types.ts';
 import type { HubConfig } from '../src/config.ts';
-import { removeTempDirs } from './helpers.ts';
+import { idFor, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 let world: World;

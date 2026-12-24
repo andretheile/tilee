@@ -7,13 +7,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { renderMarkdown } from '../../shell/src/markdown-render.ts';
-import { createHub, PASSWORD_CHECKS, SIGN_IN_ATTEMPTS } from '../src/hub.ts';
+import { PASSWORD_CHECKS, SIGN_IN_ATTEMPTS } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { ConcurrencyLimit, FailureLimiter, RateLimiter } from '../src/limiter.ts';
 import { allowedSignInLink, SIGN_IN_HOSTS } from '../src/logins.ts';
 import { addressKey } from '../src/proxies.ts';
 import { checkDisplayName, cleanDisplayName } from '../src/shared/names.ts';
 import type { ChatResponse, Routine, RoutinesResponse } from '../src/shared/types.ts';
-import { boardFiles, freePort, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, freePort, idFor, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, RUNS_WITH, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -241,7 +242,7 @@ describe('signing in', { timeout: 90_000 }, () => {
     // Invites and password resets share the limit: with two checks running, both are refused at once.
     const server = hub.context.server!;
     await signUp('carol');
-    const reset = server.accounts.createPasswordReset('carol');
+    const reset = server.accounts.createPasswordReset(idFor('carol'));
     const code = server.accounts.createInvite(null);
     const post = (url: string, body: unknown) =>
       hub.shellApp.request(`http://localhost:4400${url}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost:4400' }, body: JSON.stringify(body) });
@@ -542,7 +543,7 @@ describe('widget documents', () => {
     expect((await world.api('PUT', '/api/me/page', { as: 'alice', body: { enabled: true, background: true } })).status).toBe(200);
     const link = await world.api('POST', '/api/shares/notes/public-link', { as: 'alice' });
     const token = new URL(link.body.url).pathname.split('/').at(-1);
-    await server.assets.put('alice', 'background', fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'images', 'small.png')), 'image/png');
+    await server.assets.put(idFor('alice'), 'background', fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'images', 'small.png')), 'image/png');
     const urls = {
       own: (await world.api('GET', '/api/board', { as: 'alice' })).body.widgets.todo.url as string,
       shared: ((await world.api('GET', '/api/shared', { as: 'bob' })).body.widgets as { url: string }[])[0]!.url,
@@ -567,7 +568,7 @@ describe('widget documents', () => {
     }
     // Even an address that only redirects, or one that is not valid, is no page.
     expect((await get(urls.own.replace(/\/\?/, '?'), 'document')).status).toBe(403);
-    expect((await get(`${new URL(urls.own).origin}/w/alice/todo/`, 'document')).status).toBe(403);
+    expect((await get(`${new URL(urls.own).origin}/w/${idFor('alice')}/todo/`, 'document')).status).toBe(403);
     // The background picture is an image, not a document: it keeps loading.
     expect((await get(picture, 'image')).status).toBe(200);
     expect((await get(picture, 'document')).status).toBe(403);
@@ -622,7 +623,7 @@ describe('display names', () => {
     expect((await world.api('POST', '/api/page-accounts', { as: 'alice', body: { handle: 'club', name: SPOOF } })).status).toBe(400);
     expect((await world.api('POST', '/api/page-accounts', { as: 'alice', body: { handle: 'club', name: 'Chess  club' } })).body.name).toBe('Chess club');
     expect((await world.api('PATCH', '/api/page-accounts/club', { as: 'alice', body: { name: 'Bob (@bob)' } })).status).toBe(400);
-    expect(() => world.hub.context.server!.accounts.rename('club', SPOOF)).toThrow(/not a valid display name/);
+    expect(() => world.hub.context.server!.accounts.rename(idFor('club'), SPOOF)).toThrow(/not a valid display name/);
   });
 
   it('cleans a stored name to the same rules', () => {

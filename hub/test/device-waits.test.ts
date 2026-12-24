@@ -13,7 +13,7 @@ import { NOTICE_WAITING_KINDS } from '../src/shared/types.ts';
 import { de } from '../../shell/src/i18n/de.ts';
 import { noticesChanged } from '../src/notice-events.ts';
 import type { ChannelsResponse, DeviceAllowedResponse, NoticesResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs } from './helpers.ts';
 import { decryptAsDevice, makeDevice, pushStandIn, type PushStandIn } from './push-stand-in.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -79,18 +79,18 @@ const got = (device: Awaited<ReturnType<typeof allow>>) =>
   push.pushed.filter((p) => p.path === device.path).map((p) => JSON.parse(decryptAsDevice(p.body, device).toString()) as { notification: { title: string; body: string; navigate: string; lang: string }; app_badge: string });
 
 /** The switch's state as kept: 1 until the first look after it came on. */
-const switchOf = (handle = 'alice') => (server().db.prepare("SELECT waits FROM channel_links WHERE user_id = ? AND channel = 'device'").get(handle) as { waits: number } | undefined)?.waits;
+const switchOf = (handle = 'alice') => (server().db.prepare(`SELECT waits FROM channel_links WHERE user_id = ? AND channel = 'device'`).get(idFor(handle)) as { waits: number } | undefined)?.waits;
 
 /** A routine proposed by a run: it waits for the person's yes. */
 function propose(id: string, widget: string | null = null, handle = 'alice'): void {
   server()
     .db.prepare(`INSERT INTO routines (id, user_id, title, prompt, schedule, enabled, quiet, created_at, approved, widget) VALUES (?, ?, ?, 'p', '{"kind":"daily","times":["07:00"]}', 1, 0, ?, 0, ?)`)
-    .run(id, handle, id === 'rt_morning000000' ? 'Morning' : `Routine ${id.slice(3, 8)}`, new Date().toISOString(), widget);
-  noticesChanged(world.hub.context.bus, handle);
+    .run(id, idFor(handle), id === 'rt_morning000000' ? 'Morning' : `Routine ${id.slice(3, 8)}`, new Date().toISOString(), widget);
+  noticesChanged(world.hub.context.bus, idFor(handle));
 }
 function answer(id: string, handle = 'alice'): void {
   server().db.prepare('DELETE FROM routines WHERE id = ?').run(id);
-  noticesChanged(world.hub.context.bus, handle);
+  noticesChanged(world.hub.context.bus, idFor(handle));
 }
 /** The look an event asked for has run. */
 async function settled(): Promise<void> {
@@ -99,7 +99,7 @@ async function settled(): Promise<void> {
 /** The clock moves on, and the account is looked at again, as its timer would. */
 async function later(ms: number, handle = 'alice'): Promise<void> {
   skew += ms;
-  await waits().check(handle);
+  await waits().check(idFor(handle));
   await server().devices!.pump();
 }
 /** What reached the push service, once nothing is on its way any more. */
@@ -133,14 +133,14 @@ describe('a new waiting entry', () => {
     const dataDir = world.dataDir;
     await world.close();
     world = await startWorld(dataDir);
-    await waits().check('alice');
+    await waits().check(idFor('alice'));
     await later(WAIT_BOUND_MS);
     expect(await pushedNow()).toBe(1);
     // It stops waiting, and waits again later: one more.
     answer('rt_morning000000');
     await settled();
-    await waits().check('alice');
-    expect(server().db.prepare("SELECT COUNT(*) AS n FROM device_waits WHERE user_id = 'alice'").get()).toEqual({ n: 0 });
+    await waits().check(idFor('alice'));
+    expect(server().db.prepare(`SELECT COUNT(*) AS n FROM device_waits WHERE user_id = '${idFor('alice')}'`).get()).toEqual({ n: 0 });
     propose('rt_morning000000', 'todo');
     await settled();
     await later(WAIT_BOUND_MS);
@@ -171,7 +171,7 @@ describe('a new waiting entry', () => {
     expect(got(phone)[0]!.notification).toMatchObject({ title: 'Ada’s board', body: '3 things wait for you', navigate: 'http://localhost:4400/' });
     expect(got(phone)[0]!.app_badge).toBe('3');
     // One alone, in German.
-    server().accounts.setLanguage('alice', 'de');
+    server().accounts.setLanguage(idFor('alice'), 'de');
     propose('rt_four000000000');
     await settled();
     await later(WAIT_BOUND_MS);
@@ -189,8 +189,8 @@ describe('a new waiting entry', () => {
     await allow('alice', 'w3b');
     await settled();
     world.addUser('ben');
-    vi.spyOn(server().entryShares, 'offers').mockResolvedValue([{ owner: { id: 'ben', name: 'Ben' }, pages: 2, at: new Date().toISOString() }]);
-    noticesChanged(world.hub.context.bus, 'alice');
+    vi.spyOn(server().entryShares, 'offers').mockResolvedValue([{ owner: { handle: 'ben', name: 'Ben' }, pages: 2, at: new Date().toISOString() }]);
+    noticesChanged(world.hub.context.bus, idFor('alice'));
     await settled();
     await later(WAIT_BOUND_MS);
     await later(WAIT_BOUND_MS);
@@ -228,8 +228,8 @@ describe('no work where nothing is told', () => {
     await ready('bob');
     propose('rt_bob0000000000', null, 'bob');
     await settled();
-    await waits().check('alice');
-    await waits().check('bob');
+    await waits().check(idFor('alice'));
+    await waits().check(idFor('bob'));
     await waits().look();
     expect(waits().checks).toBe(before);
     expect(entries).not.toHaveBeenCalled();
@@ -250,7 +250,7 @@ describe('questions from people', () => {
 
   it('have a switch of their own, on with the first device, and the reminder is told as something new', async () => {
     await ready('bob');
-    server().accounts.setTimezone('alice', 'Europe/Berlin');
+    server().accounts.setTimezone(idFor('alice'), 'Europe/Berlin');
     await world.api('PUT', '/api/shares/todo/people/alice', { as: 'bob', body: { access: 'view' } });
     const device = await allow('alice', 'w9');
     await settled();
@@ -305,7 +305,7 @@ describe('what begins by time alone', () => {
     // Not yet within three days: nothing waits. Two minutes on, it does, without any event.
     skew += 2 * 60_000;
     await waits().look();
-    expect(server().db.prepare("SELECT key, told FROM device_waits WHERE user_id = 'alice'").all()).toEqual([{ key: `signin:claude:${ends}`, told: 0 }]);
+    expect(server().db.prepare(`SELECT key, told FROM device_waits WHERE user_id = '${idFor('alice')}'`).all()).toEqual([{ key: `signin:claude:${ends}`, told: 0 }]);
     skew += WAIT_BOUND_MS;
     await waits().look();
     await server().devices!.pump();
@@ -320,13 +320,13 @@ describe('limits', () => {
     await settled();
     propose('rt_capped0000000');
     await settled();
-    server().db.prepare("INSERT INTO channel_days (user_id, channel, day, sent) VALUES ('alice', 'device', ?, 40) ON CONFLICT (user_id, channel) DO UPDATE SET day = excluded.day, sent = 40").run(
+    server().db.prepare(`INSERT INTO channel_days (user_id, channel, day, sent) VALUES ('${idFor('alice')}', 'device', ?, 40) ON CONFLICT (user_id, channel) DO UPDATE SET day = excluded.day, sent = 40`).run(
       new Date(Date.now() + skew + WAIT_BOUND_MS).toISOString().slice(0, 10),
     );
     await later(WAIT_BOUND_MS);
     expect(await pushedNow()).toBe(0);
     expect(world.log.some((line) => line.startsWith('device.waits-not-sent @alice'))).toBe(true);
-    server().db.prepare("DELETE FROM channel_days WHERE user_id = 'alice'").run();
+    server().db.prepare(`DELETE FROM channel_days WHERE user_id = '${idFor('alice')}'`).run();
     await later(WAIT_BOUND_MS);
     expect(await pushedNow()).toBe(0);
   });

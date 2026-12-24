@@ -12,6 +12,7 @@
 //
 // Nothing a path answers says whether an address has an account, before the right code: codes.ts.
 
+import { handleOf } from './account-ids.ts';
 import { noticesChanged } from './notice-events.ts';
 import type { Context, Hono, MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
@@ -476,7 +477,7 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
       const hashed = await passwordHash();
       if (hashed instanceof Response) return hashed;
       const result = server.accounts.createOpenAccount(
-        { id: handle, name: name.name, password: hashed, language: chosenLang, timezone },
+        { handle, name: name.name, password: hashed, language: chosenLang, timezone },
         { registration: config.registration, ...limits, address, terms, ...withIt },
       );
       if (!result.ok) {
@@ -519,7 +520,7 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
     const provisioning = server.provisioning;
     const result = server.accounts.acceptInvite(
       invite,
-      { id: handle, name: name.name, password: hashed, language: chosenLang, timezone },
+      { handle, name: name.name, password: hashed, language: chosenLang, timezone },
       { total: config.maxWorkspaces, registration: config.registration, onboarding: true, queue: provisioning ? insertCreateJob : undefined, address, workspaceMode: mode, terms, ...withIt },
     );
     if (!result.ok) {
@@ -588,7 +589,7 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
     server.identities?.confirmations.forgetPerson(user.id);
     const address = server.accounts.address(user.id);
     const notice = passwordNotice('code', { passkeys: set.passkeysRemoved, identities: set.identitiesRemoved });
-    if (address && notice) server.mail?.queueNotice(notice, address, server.accounts.language(user.id) ?? challenge.language, { handle: user.id });
+    if (address && notice) server.mail?.queueNotice(notice, address, server.accounts.language(user.id) ?? challenge.language, { handle: user.handle });
     return c.json(options.me(user));
   });
 
@@ -658,7 +659,7 @@ export function registerCodeRoutes(app: Hono<Env>, ctx: HubContext, options: Cod
     // The earlier address hears of the change, with the new one hidden.
     const previous = stored.previous;
     if (previous && previous.lookup !== address.lookup) {
-      server.mail?.queueNotice('address-changed', previous, server.accounts.language(found.person) ?? found.challenge.language, { handle: found.person, masked: maskAddress(address.display) });
+      server.mail?.queueNotice('address-changed', previous, server.accounts.language(found.person) ?? found.challenge.language, { handle: handleOf(server.db, found.person), masked: maskAddress(address.display) });
     }
     return c.json({ address: address.display });
   });

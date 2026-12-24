@@ -34,7 +34,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { assertAccountStands } from './account-stands.ts';
-import { USER_ID_PATTERN } from './config.ts';
+import { isAccountId } from './account-ids.ts';
 import type { SourceRecord } from './sources.ts';
 import type { DirectTrigger, TriggerHub } from './triggers.ts';
 
@@ -221,7 +221,7 @@ export class PublishHub {
    * and never for an account that is deleted or being deleted.
    */
   folder(user: string): string {
-    if (!USER_ID_PATTERN.test(user)) throw new Error('invalid user id');
+    if (!isAccountId(user)) throw new Error('invalid user id');
     assertAccountStands(this.#options.dataDir, user);
     const dir = path.join(this.#dir, user);
     try {
@@ -241,7 +241,7 @@ export class PublishHub {
   }
 
   #paths(pending: Pending): { part: string; whole: string; data: string } {
-    if (!USER_ID_PATTERN.test(pending.user)) throw new Error('invalid user id');
+    if (!isAccountId(pending.user)) throw new Error('invalid user id');
     const dir = path.join(this.#dir, pending.user);
     return { part: path.join(dir, `${pending.id}.part`), whole: path.join(dir, pending.id), data: path.join(dir, `${pending.id}.data`) };
   }
@@ -269,7 +269,7 @@ export class PublishHub {
       dropped++;
       void this.end(pending.user, pending.id, { ok: false, code: 'source_ended', message: 'its account was deleted' });
     }
-    if (USER_ID_PATTERN.test(user)) fs.rmSync(path.join(this.#dir, user), { recursive: true, force: true });
+    if (isAccountId(user)) fs.rmSync(path.join(this.#dir, user), { recursive: true, force: true });
     return dropped;
   }
 

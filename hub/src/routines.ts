@@ -472,7 +472,7 @@ export class RoutineHub {
       this.#db
         .prepare('UPDATE routines SET enabled = 0, next_run = NULL, orphaned = 1, on_event = 0, wants_on_event = 0, waiting_since = NULL WHERE id = ? AND user_id = ?')
         .run(row.id, user);
-      this.#options.log?.(`routine ${row.id} of ${user}: its widget ${row.widget} left the draft; switched off`);
+      this.#options.log?.(`routine ${row.id} of @${user}: its widget ${row.widget} left the draft; switched off`);
       if (row.arranges === 1) this.#options.arrangeEnded?.(user);
       changed = true;
     }
@@ -873,7 +873,7 @@ export class RoutineHub {
         this.#db.prepare('UPDATE routines SET next_run = ?, waiting_since = COALESCE(waiting_since, ?) WHERE id = ? AND user_id = ?').run(next, schedule ? this.#iso(now) : null, row.id, user);
         changed.add(user);
       } catch (error) {
-        this.#options.log?.(`routine ${row.id} of ${user}: ${(error as Error).message}`);
+        this.#options.log?.(`routine ${row.id} of @${user}: ${(error as Error).message}`);
       }
     }
     for (const user of this.#serveAll(now)) changed.add(user);
@@ -941,7 +941,7 @@ export class RoutineHub {
           if (check.reason === 'busy') continue;
           skip(check.reason === 'not_signed_in' || check.reason === 'no_active_agent' ? 'no_agent' : check.reason, check.skipped);
         } catch (error) {
-          this.#options.log?.(`routine ${row.id} of ${user}: ${(error as Error).message}`);
+          this.#options.log?.(`routine ${row.id} of @${user}: ${(error as Error).message}`);
         }
       }
       return changed;

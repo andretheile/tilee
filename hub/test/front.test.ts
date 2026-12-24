@@ -4,8 +4,9 @@
 import { spawnSync } from 'node:child_process';
 import net from 'node:net';
 import { afterAll, afterEach, expect, it } from 'vitest';
-import { createHub, type Hub } from '../src/hub.ts';
-import { freePort, openEvents, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
+import type { Hub } from '../src/hub.ts';
+import { freePort, idFor, openEvents, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
+import { createHub } from './test-hub.ts';
 
 let running: Hub | null = null;
 const log: string[] = [];
@@ -33,22 +34,22 @@ it('a front that ends by itself is started again; its live connections end, and 
   const { config, context } = hub;
   await hub.start();
   const { accounts, triggers } = context.server!;
-  expect(accounts.acceptInvite(accounts.createInvite(null), { id: 'alice', name: 'Alice', password: 'not used' }).ok).toBe(true);
-  const connect = () => openEvents(`${config.publicOrigin}/api/workspace/triggers`, { authorization: `Bearer ${accounts.createWorkspaceToken('alice')}` });
+  expect(accounts.acceptInvite(accounts.createInvite(null), { handle: 'alice', name: 'Alice', password: 'not used' }).ok).toBe(true);
+  const connect = () => openEvents(`${config.publicOrigin}/api/workspace/triggers`, { authorization: `Bearer ${accounts.createWorkspaceToken(idFor('alice'))}` });
   const runner = await connect();
-  await waitFor(() => (triggers.isOnline('alice') ? true : undefined));
+  await waitFor(() => (triggers.isOnline(idFor('alice')) ? true : undefined));
   for (let round = 1; round <= 2; round++) {
     killFront();
     await waitFor(() => (log.filter((line) => line.startsWith('front.ended: ended by SIGKILL')).length === round ? true : undefined));
     expect(context.live.size).toBe(0);
-    expect(triggers.isOnline('alice')).toBe(false);
+    expect(triggers.isOnline(idFor('alice'))).toBe(false);
     await waitFor(() => fetch(`${config.publicOrigin}/api/health`).then((res) => (res.ok ? true : undefined), () => undefined));
   }
   await runner.ended;
   const again = await connect();
-  await waitFor(() => (triggers.isOnline('alice') ? true : undefined));
+  await waitFor(() => (triggers.isOnline(idFor('alice')) ? true : undefined));
   again.close();
-  await waitFor(() => (triggers.isOnline('alice') ? undefined : true));
+  await waitFor(() => (triggers.isOnline(idFor('alice')) ? undefined : true));
 });
 
 it('the hub does not start without the front, and says what is missing', async () => {
@@ -73,8 +74,8 @@ it('a request that follows one whose body the hub did not read is answered', asy
   const { config, context } = hub;
   await hub.start();
   const { accounts } = context.server!;
-  expect(accounts.acceptInvite(accounts.createInvite(null), { id: 'alice', name: 'Alice', password: 'not used' }).ok).toBe(true);
-  const token = accounts.createWorkspaceToken('alice');
+  expect(accounts.acceptInvite(accounts.createInvite(null), { handle: 'alice', name: 'Alice', password: 'not used' }).ok).toBe(true);
+  const token = accounts.createWorkspaceToken(idFor('alice'));
   const large = JSON.stringify({ lockDiff: 'x'.repeat(300 * 1024) });
   const statuses = new Set<number>();
   for (let round = 0; round < 60; round++) {

@@ -6,7 +6,7 @@
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import type { HubConfig } from '../src/config.ts';
 import type { OidcProvider } from '../src/oidc-settings.ts';
-import { removeTempDirs } from './helpers.ts';
+import { idFor, removeTempDirs } from './helpers.ts';
 import { createMailWorld, PASSWORD, type Browser, type MailWorld } from './mail-world.ts';
 import { DISCOVERY_PATH, OidcStandIn } from './oidc-stand-in.ts';
 import { BASE } from './world.ts';
@@ -99,11 +99,11 @@ describe('a further way into an account', () => {
     const listed = await browser.api('GET', '/api/me/identities');
     expect(listed.body).toEqual({ identities: [{ id: expect.stringMatching(/^oi_[A-Za-z0-9_-]{16}$/), provider: 'example', name: 'Example ID', createdAt: expect.any(String), lastUsedAt: null, available: true }] });
     // Stored by the issuer and the subject, and nothing else of the provider's.
-    expect(server().db.prepare('SELECT user_id, provider, issuer, subject FROM account_identities').all().map((r) => ({ ...r }))).toEqual([{ user_id: 'anna', provider: 'example', issuer: standIn.issuer, subject: 'subject-of-anna' }]);
+    expect(server().db.prepare('SELECT user_id, provider, issuer, subject FROM account_identities').all().map((r) => ({ ...r }))).toEqual([{ user_id: idFor('anna'), provider: 'example', issuer: standIn.issuer, subject: 'subject-of-anna' }]);
 
     const signedIn = await signInWith(standIn);
     expect(where(signedIn)).toEqual({ status: 302, location: '/' });
-    expect((await signedIn.browser.api('GET', '/api/me')).body.user.id).toBe('anna');
+    expect((await signedIn.browser.api('GET', '/api/me')).body.user.handle).toBe('anna');
     expect((await browser.api('GET', '/api/me/identities')).body.identities[0].lastUsedAt).toEqual(expect.any(String));
     // The password still signs in.
     expect((await w().browser().api('POST', '/api/session', { login: 'anna', password: PASSWORD })).status).toBe(200);
@@ -116,7 +116,7 @@ describe('a further way into an account', () => {
     for (let i = 0; i < 5; i++) expect((await startLink(browser, { password: 'not the password' })).body.error.code).toBe('bad_credentials');
     expect((await startLink(browser)).status).toBe(429);
     expect(flowCookie(browser)).toBeUndefined();
-    expect(server().identities!.store.forUser('anna')).toEqual([]);
+    expect(server().identities!.store.forUser(idFor('anna'))).toEqual([]);
   });
 
   it('an account has one per provider; adding a second is refused before the provider is asked', async () => {
@@ -240,7 +240,7 @@ describe('by purpose', () => {
     const standIn = await setUp();
     expect(where(await link(await person('anna'), standIn, 'subject-shared'))).toEqual({ status: 302, location: '/settings/sign-ins' });
     expect(where(await link(await person('bert'), standIn, 'subject-shared'))).toEqual(failed('oidc_taken'));
-    expect(server().identities!.store.forUser('bert')).toEqual([]);
+    expect(server().identities!.store.forUser(idFor('bert'))).toEqual([]);
   });
 
   it('adding, when the session at the callback is another account\'s, or no session at all, adds nothing', async () => {
@@ -268,21 +268,21 @@ describe('by purpose', () => {
     await anna3.api('DELETE', '/api/session');
     anna3.cookies.set(sessionName, kept);
     expect(where(await callback(anna3, back3))).toEqual(failed('oidc_failed'));
-    expect(server().identities!.store.forUser('anna')).toEqual([]);
-    expect(server().identities!.store.forUser('bert')).toEqual([]);
+    expect(server().identities!.store.forUser(idFor('anna'))).toEqual([]);
+    expect(server().identities!.store.forUser(idFor('bert'))).toEqual([]);
   });
 
   it('a suspended account does not sign in; one being deleted is answered as unknown', async () => {
     const standIn = await setUp();
     expect(where(await link(await person('anna'), standIn))).toEqual({ status: 302, location: '/settings/sign-ins' });
-    server().accounts.setSuspended('anna', true);
+    server().accounts.setSuspended(idFor('anna'), true);
     expect(where(await signInWith(standIn))).toEqual(failed('oidc_suspended'));
-    server().accounts.setSuspended('anna', false);
+    server().accounts.setSuspended(idFor('anna'), false);
     expect(where(await signInWith(standIn))).toEqual({ status: 302, location: '/' });
     // Marked for deletion, held by another process so that this hub does not take the steps now.
     const now = new Date().toISOString();
     server()
-      .db.prepare("INSERT INTO account_deletions (user_id, kind, workspace, by_whom, started_at, step, step_at, lease_owner, lease_until) VALUES ('anna', 'person', 'provisioned', 'person', ?, 'marked', ?, 'another process', ?)")
+      .db.prepare(`INSERT INTO account_deletions (user_id, handle, kind, workspace, by_whom, started_at, step, step_at, lease_owner, lease_until) VALUES ('${idFor('anna')}', 'anna', 'person', 'provisioned', 'person', ?, 'marked', ?, 'another process', ?)`)
       .run(now, now, Date.now() + 3_600_000);
     expect(where(await signInWith(standIn))).toEqual(failed('oidc_unknown'));
   });
@@ -296,14 +296,14 @@ describe('by purpose', () => {
     expect(mails[0]!.text).toContain('Sign-in with Example ID was added to the Example board @anna just now.');
     const id = (await browser.api('GET', '/api/me/identities')).body.identities[0].id as string;
     // As an account without a password: its last available way in stays.
-    const hash = (server().db.prepare("SELECT password FROM users WHERE id = 'anna'").get() as { password: string }).password;
-    server().db.prepare("UPDATE users SET password = '' WHERE id = 'anna'").run();
+    const hash = (server().db.prepare(`SELECT password FROM users WHERE id = '${idFor('anna')}'`).get() as { password: string }).password;
+    server().db.prepare(`UPDATE users SET password = '' WHERE id = '${idFor('anna')}'`).run();
     const refused = await browser.api('DELETE', `/api/me/identities/${id}`);
     expect([refused.status, refused.body.error.code]).toEqual([409, 'last_sign_in']);
     expect((await w().browser().api('POST', '/api/session', { login: 'anna', password: '' })).body.error.code).toBe('bad_credentials');
     expect((await w().browser().api('POST', '/api/session', { login: 'anna', password: 'anything at all' })).body.error.code).toBe('bad_credentials');
     // With a password again, it goes, and the person is told.
-    server().db.prepare("UPDATE users SET password = ? WHERE id = 'anna'").run(hash);
+    server().db.prepare(`UPDATE users SET password = ? WHERE id = '${idFor('anna')}'`).run(hash);
     expect((await browser.api('DELETE', `/api/me/identities/${id}`)).status).toBe(200);
     expect((await browser.api('DELETE', `/api/me/identities/${id}`)).status).toBe(404);
     mails = await w().mailsTo('anna@example.org');
@@ -315,9 +315,9 @@ describe('by purpose', () => {
     const standIn = await setUp();
     const browser = await person('anna', 'anna@example.org');
     expect(where(await link(browser, standIn))).toEqual({ status: 302, location: '/settings/sign-ins' });
-    const code = server().accounts.createPasswordReset('anna');
+    const code = server().accounts.createPasswordReset(idFor('anna'));
     expect((await w().browser().api('POST', `/api/password-resets/${code}`, { password: 'a new password for anna' })).status).toBe(200);
-    expect(server().identities!.store.forUser('anna')).toEqual([]);
+    expect(server().identities!.store.forUser(idFor('anna'))).toEqual([]);
     const mails = await w().mailsTo('anna@example.org');
     expect(mails.at(-1)!.subject).toBe('Your Example password was set anew');
     expect(mails.at(-1)!.text).toContain('Its sign-ins with other services were removed with it');
@@ -452,7 +452,7 @@ describe('the cookie, the limits and the proxy', () => {
     expect((await send('GET', '/api/signin/oidc/example/callback?code=x&state=y', '172.30.4.2')).status).toBe(403);
     // A session's own paths too: anna's session cookie, sent from elsewhere than the proxy.
     await w().person('anna');
-    const session = server().accounts.createSession('anna');
+    const session = server().accounts.createSession(idFor('anna'));
     expect((await send('GET', '/api/me/identities', '172.30.4.2', undefined, `board_session=${session}`)).status).toBe(403);
     expect((await send('GET', '/api/me/identities', '10.9.0.2', undefined, `board_session=${session}`)).status).toBe(200);
     const through = await send('POST', '/api/signin/oidc/example', '10.9.0.2', { purpose: 'signin' });

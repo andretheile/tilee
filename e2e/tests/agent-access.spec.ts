@@ -52,7 +52,7 @@ function timeIsUp(server: ServerHub, handle: string, agentName: string, at: numb
   const db = new DatabaseSync(path.join(server.dataDir, 'hub.sqlite'));
   try {
     db.exec('PRAGMA busy_timeout = 5000');
-    db.prepare('UPDATE agent_access SET signed_in_until = ? WHERE user_id = ? AND agent = ?').run(new Date(at).toISOString(), handle, agentName);
+    db.prepare('UPDATE agent_access SET signed_in_until = ? WHERE user_id = (SELECT id FROM users WHERE handle = ?) AND agent = ?').run(new Date(at).toISOString(), handle, agentName);
   } finally {
     db.close();
   }

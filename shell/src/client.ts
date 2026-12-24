@@ -111,6 +111,9 @@ import {
   type NotePageResponse,
   type NoteReadersResponse,
   type MemoryTileResponse,
+  type ScriptWrittenResponse,
+  type ShownScript,
+  type TileScript,
   type NotePageShown,
   type NotesFromOthersResponse,
   type NotesListResponse,
@@ -213,7 +216,7 @@ import { EncryptionError, encryptLoginCode, encryptMailbox, encryptSecretValue }
 import { readReports, reportsKey, writeReports, type KeptReports } from './chat-reports.ts';
 import { heardPageBuild } from './page-build.ts';
 import { hubDown, hubFetch, hubFetchWatched, hubGet, reconnectPause, UnreachableError, whenBack } from './reach.ts';
-import { askQuery, errorFrom, HubError, send } from './request.ts';
+import { askQuery, errorFrom, HubError, RefusedError, send } from './request.ts';
 import { askSigninOptions } from './signin-options.ts';
 import { shownConnect, shownTitle } from './tile-names.ts';
 import { TileWrites, type WriteAnswer, type WritesClient } from './tile-writes.ts';
@@ -309,17 +312,6 @@ export interface ConnectView {
   message: string;
   /** The code of `message`. */
   messageSaid?: Said | null;
-}
-
-/** The workspace did not store a secret, or did not delete it, and said why. */
-class RefusedError extends Error {
-  /** The code of the workspace's reason. */
-  readonly said: Said | null;
-
-  constructor(message: string, said: Said | null = null) {
-    super(message);
-    this.said = said;
-  }
 }
 
 /** One conversation of the chat as the panel shows it. */
@@ -2189,7 +2181,7 @@ export class BoardClient implements DataSource {
   /** This browser's device of the signed-in account, removed at the hub and in the browser; the icon's number cleared. Never throws. */
   async #forgetThisDevice(): Promise<void> {
     try {
-      for (const account of new Set([this.#state.board?.user, this.#state.me?.id].filter((a): a is string => Boolean(a)))) {
+      for (const account of new Set([this.#state.board?.user, this.#state.me?.handle].filter((a): a is string => Boolean(a)))) {
         const id = thisDevice(account);
         if (id === null) continue;
         try {
@@ -2960,7 +2952,7 @@ export class BoardClient implements DataSource {
   }
 
   /** Shares several of one's own tiles with the same people, lists (and everyone on the server) in one go, each besides what it has; a folder's Share. */
-  async shareTiles(names: string[], to: { lists: { id: string; access: ShareAccess }[]; persons: { id: string; access: ShareAccess }[]; instance: false | ShareAccess }): Promise<void> {
+  async shareTiles(names: string[], to: { lists: { id: string; access: ShareAccess }[]; persons: { handle: string; access: ShareAccess }[]; instance: false | ShareAccess }): Promise<void> {
     const { widgets } = await this.#call<SharesResponse>('POST', '/api/shares', { widgets: names, ...to });
     for (const [name, audience] of Object.entries(widgets)) this.#setAudience(name, audience);
   }
@@ -4277,6 +4269,29 @@ export class BoardClient implements DataSource {
     return outcome.widget;
   }
 
+  /** Puts a script of the person's own on the board: the name of its tile, once the workspace wrote it. */
+  addScript(script: TileScript): Promise<string> {
+    return this.#writeScript('POST', '/api/scripts', { script });
+  }
+
+  /** The script of a tile as it is in the workspace now, to change it. */
+  readScript(widget: string): Promise<ShownScript> {
+    return this.#call<ShownScript>('GET', `/api/scripts/${encodeURIComponent(widget)}`);
+  }
+
+  /** `script` in place of the one that came with `base`; refused when that changed meanwhile. */
+  async changeScript(widget: string, script: TileScript, base: string): Promise<void> {
+    await this.#writeScript('PUT', `/api/scripts/${encodeURIComponent(widget)}`, { script, base });
+  }
+
+  async #writeScript(method: 'POST' | 'PUT', path: string, body: { script: TileScript; base?: string }): Promise<string> {
+    const { trigger } = await this.#call<ScriptWrittenResponse>(method, path, body);
+    const outcome = await this.#outcomeOf(trigger, 75_000, () => ({ id: trigger, type: 'script-write', ok: false, message: t('The workspace did not answer. Copy what you wrote, and look at the board: the script may be there in a moment.') }));
+    if (!outcome.ok || !outcome.widget) throw new RefusedError(outcome.message || t('The script could not be saved.'), outcome.message ? (outcome.messageSaid ?? null) : null);
+    await this.refreshBoard();
+    return outcome.widget;
+  }
+
   async loadWishes(): Promise<AssistantWish[]> {
     return (await this.#call<AssistantWishesResponse>('GET', '/api/notes/wishes')).wishes;
   }
@@ -5346,7 +5361,7 @@ export class BoardClient implements DataSource {
     if (account === null) return true;
     try {
       const res = await hubFetch('/api/me', { headers: { Accept: 'application/json' } });
-      if (res.ok) return ((await res.json()) as MeResponse).user.id === account;
+      if (res.ok) return ((await res.json()) as MeResponse).user.handle === account;
       if (res.status === 401) return false;
     } catch {
       // As after any other answer that says nothing about the account.

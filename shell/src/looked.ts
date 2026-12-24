@@ -83,7 +83,7 @@ export function useLooked(client: BoardClient, key: string, tile: RefObject<HTML
     wait();
     observer.observe(element);
     const stop = client.subscribeData(key, (entry) => {
-      if (entry.by?.id !== client.getState().me?.id) wait();
+      if (entry.by?.id !== client.getState().me?.handle) wait();
     });
     return () => {
       stop();

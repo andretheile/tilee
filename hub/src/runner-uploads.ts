@@ -16,7 +16,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { USER_ID_PATTERN } from './config.ts';
+import { isAccountId } from './account-ids.ts';
 import { BOARD_VIEWS, type BoardView } from './shared/types.ts';
 
 /** At most this many of one account's runner uploads arrive at once. */
@@ -85,7 +85,7 @@ export class RunnerUploads {
    * which are then not read from disk.
    */
   async usage(user: string, known: ReadonlyMap<UploadPart['kind'] | string, number> = new Map()): Promise<{ total: number; of: (part: UploadPart) => number }> {
-    if (!USER_ID_PATTERN.test(user)) return { total: 0, of: () => 0 };
+    if (!isAccountId(user)) return { total: 0, of: () => 0 };
     const parts = new Map<string, number>();
     const base = path.join(this.#options.dataDir, 'users', user);
     for (const view of BOARD_VIEWS) {

@@ -253,6 +253,9 @@ export const HUB_SAID = {
   'problem.site_no_data': 'a site has no data, so its refresh, connect, queries and jobs are ignored',
   'problem.memory_no_data': 'a tile of what the assistant knows has no data and no script; all it needs beside "kind" is its title and size, and the rest is ignored',
   'problem.memory_html': 'this tile shows what the assistant knows, not a document; this file is ignored',
+  'problem.script_none': '"kind": "script" needs "refresh", which names the script and says how often it runs',
+  'problem.script_ignored': 'the tile of a script shows what it prints; all it has beside "kind" is its title, size and "refresh", and the rest is ignored',
+  'problem.script_html': 'this tile shows what its script printed, not a document; this file is ignored',
   'problem.memory_twice': 'a board has one tile of what the assistant knows, and "{name}" is it; this one is not shown',
   // The manifest's word that the tile is made to know its people.
   'problem.people_not_true': '"people" is true (the tile is made to know the people it is shared with; its owner switches that on in the share dialog) or left out; it is ignored',
@@ -382,6 +385,7 @@ export const HUB_SAID = {
   'library.problem.embed': 'An embed shows another site and has no page of its own, so it cannot be offered.',
   'library.problem.site': 'A site of an account shows its own files and has no page of its own, so it cannot be offered.',
   'library.problem.memory': 'A tile of what the assistant knows is for its owner alone, so it cannot be offered.',
+  'library.problem.script_tile': 'A tile of your own script shows what the script printed and has no page of its own, so it cannot be offered.',
   'library.problem.jobs': 'A tile with jobs can be offered only when it runs a project of packages of your workspace that is ready.',
   'library.problem.script_missing': 'widget.json names {command}, which is not in this offer.',
   'library.problem.not_named': 'widget.json does not name this script; an offer holds only the scripts its widget.json names.',

@@ -26,7 +26,8 @@ export { GIVEN_FILE_MAX_BYTES, KEPT_NAME_PATTERN, KEPT_REF_PATTERN, PICTURE_KEY_
 import { secretNameFault } from '@tilee/rules/secret-names';
 
 import type { TileKind } from '@tilee/rules/tile-kinds';
-export { hasOwnPage, tileKind, tileReach, type TileKind, type TileReach } from '@tilee/rules/tile-kinds';
+export { hasOwnPage, refreshes, tileKind, tileReach, type TileKind, type TileReach } from '@tilee/rules/tile-kinds';
+export { SCRIPT_CODE_MAX, SCRIPT_LANGUAGES, SCRIPT_TIMES, SCRIPT_TITLE_MAX, type ScriptLanguage, type ShownScript, type TileScript } from '@tilee/rules/tile-script';
 
 export type { CheckedNote, NoteChange, NoteCheck as NoteQuestion, NoteChecks, NoteEntry, NoteFactShown, NoteLeft, NoteLinkShown, NotePageShown, NoteRefusal, NotesOutline, PageKind, ShownHead } from '@tilee/rules/note-types';
 export { farIn } from '@tilee/rules/note-types';
@@ -1524,6 +1525,8 @@ export interface RefreshStatus {
   message: string;
   /** The code of `message` when it is the runner's own sentence, not the script's output. */
   messageSaid?: Said;
+  /** The end of what the last run printed, of a script whose tile shows it (`"kind": "script"`); left out otherwise. */
+  output?: string;
   /** Declared secrets that were not set for the last run; left out when none. */
   missingSecrets?: string[];
   /** When the script last ended its refresh window for the day (`bin/board window end`); left out when never. */
@@ -1755,6 +1758,7 @@ export interface BoardResponse {
   appName: string;
   /** Which kind of hub answered. The shell shows the account interface only in server mode. */
   mode: HubMode;
+  /** The handle of the account whose board it is; `local` in local mode. */
   user: string;
   widgetOrigin: string;
   board: BoardFile;
@@ -1878,7 +1882,7 @@ export interface PhoneState {
 }
 
 export interface AccountUser {
-  id: string;
+  handle: string;
   name: string;
 }
 
@@ -2486,6 +2490,11 @@ export interface MemoryTileResponse {
   trigger: string;
 }
 
+/** `POST /api/scripts` and `PUT /api/scripts/:widget`: the id under which the workspace's answer comes as a `trigger` event. */
+export interface ScriptWrittenResponse {
+  trigger: string;
+}
+
 /** The run that wrote a note: the conversation it was in, its answer while the chat still shows it, and the routine's title for a routine's. */
 export interface NoteRun {
   conversation: Conversation;
@@ -2504,7 +2513,7 @@ export interface NotePageResponse {
 
 /** Somebody the person shows a page to, and what they see of it. */
 export interface NoteReader {
-  id: string;
+  handle: string;
   name: string;
   /** The title, kind and first words they still see, where the page has others by now; null: as it is. */
   head: ShownHead | null;
@@ -2519,7 +2528,7 @@ export interface NoteReadersResponse {
 
 /** Somebody the person shows notes to, with the pages: what the hub knows without asking the workspace. */
 export interface ShownToPerson {
-  id: string;
+  handle: string;
   name: string;
   pages: { id: string; set: string | null; title: string; kind: PageKind; facts: number }[];
 }
@@ -2953,11 +2962,12 @@ export interface TriggerOutcome {
 }
 
 /**
- * Who changed a widget's data last: a person in a browser. Null for a write
+ * Who changed a widget's data last, as the tile is told of people: a person in a browser. `id` is their
+ * handle, or the tile's own id for them where the tile knows its people (TilePerson). Null for a write
  * by a script or an agent, before the first write, and always on a public link and for a visitor
  * who is not signed in.
  */
-export type DataBy = AccountUser | null;
+export type DataBy = { id: string; name: string } | null;
 
 /** `GET /api/data/:widget`, and the data of a shared, public or page widget. */
 export interface DataResponse {
@@ -3266,7 +3276,7 @@ interface PublicLinkInfo {
 export interface Audience {
   lists: { id: string; name: string; access: ShareAccess }[];
   /** The people it is shared with one by one, without a list; left out where there are none. */
-  persons?: { id: string; name: string; access: ShareAccess }[];
+  persons?: { handle: string; name: string; access: ShareAccess }[];
   /** All users of this instance, and what they may do; false when it is not shared with them. */
   instance: false | ShareAccess;
   /** Always view-only. */
@@ -4788,14 +4798,14 @@ export interface PageView {
 /** Who looks at a page. */
 export type PageViewer =
   | { kind: 'anonymous' }
-  | { kind: 'user'; id: string }
+  | { kind: 'user'; handle: string }
   /** The owner, looking as `as` would. */
   | { kind: 'owner'; as: string; views: PageView[] };
 
 /** `GET /api/pages/:handle`: what this visitor may see. */
 export interface PageResponse {
   appName: string;
-  owner: { id: string; name: string; about: string; kind: AccountKind };
+  owner: { handle: string; name: string; about: string; kind: AccountKind };
   /** The owner's look; a picture only when the owner shows it on the page. */
   theme: ThemeFile;
   /** The owner's order with the tiles this visitor does not see taken out, moved up. */
@@ -4811,12 +4821,12 @@ export interface PageResponse {
 
 /** `GET /api/explore` */
 export interface ExploreResponse {
-  pages: { id: string; name: string; about: string; kind: AccountKind }[];
+  pages: { handle: string; name: string; about: string; kind: AccountKind }[];
 }
 
 /** One of the page accounts a user manages. */
 export interface PageAccount {
-  id: string;
+  handle: string;
   name: string;
   /** The longest-standing manager first: its owner. */
   managers: AccountUser[];
@@ -4925,9 +4935,9 @@ export type NoticeFacts =
   /** `changed`: the failing began shortly after a change of the tile, which its history can take back; said only once its repair is offered. */
   | { kind: 'refresh-failed'; tile: NoticeTile; failed: boolean; missingSecrets: string[]; changed?: true }
   // New.
-  | { kind: 'share'; ref: string; owner: { id: string; name: string }; tile: NoticeTile }
+  | { kind: 'share'; ref: string; owner: { handle: string; name: string }; tile: NoticeTile }
   /** Several tiles shared with the account in one go by one person; `folder` names the owner's folder that holds them all, null when none does. */
-  | { kind: 'shares'; owner: { id: string; name: string }; tiles: { ref: string; widget: string; title: string }[]; folder: string | null }
+  | { kind: 'shares'; owner: { handle: string; name: string }; tiles: { ref: string; widget: string; title: string }[]; folder: string | null }
   | { kind: 'proposal'; proposal: string; title: string; version: number; state: 'merged' | 'closed' | 'declined' | 'refused'; reason: string | null }
   /** A send of the person's proposal failed: the gallery has version `has` of the idea already. `tile` is the entry's tile on the board, null when it is not there. */
   | { kind: 'proposal-failed'; proposal: string; title: string; has: number; tile: NoticeTile | null }
@@ -6049,7 +6059,7 @@ export interface PublishSource {
   ended: boolean;
   createdAt: string;
   /** The person who made it (a manager, for a page account). */
-  createdBy: { id: string; name: string } | null;
+  createdBy: { handle: string; name: string } | null;
   last: SourcePublish | null;
 }
 

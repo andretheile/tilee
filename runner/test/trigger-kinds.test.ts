@@ -45,6 +45,8 @@ const KINDS: Record<Kind, [answered: 'result' | 'own', counts: 'work' | 'setting
   'job-stop': ['own', 'work'],
   'library-take': ['result', 'work'],
   'memory-tile': ['result', 'work'],
+  'script-write': ['result', 'work'],
+  'script-read': ['result', 'look'],
   'library-update-check': ['result', 'work'],
   'library-update': ['result', 'work'],
   'playbook-set': ['result', 'work'],

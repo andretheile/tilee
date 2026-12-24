@@ -309,7 +309,7 @@ export class CheckHub {
       this.#drop(id);
       return { ok: false, reason: 'offline' };
     }
-    this.#log(`check ${id}: started by ${user} for ${agent}`);
+    this.#log(`check ${id}: started by @${user} for ${agent}`);
     this.#options.changed(user, false);
     return { ok: true, check: id };
   }

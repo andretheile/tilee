@@ -125,11 +125,11 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
   const title = t('Shared with me');
   const sheet = parseWidgetRef(useHeldSheet(asked && `@${asked.owner}/${asked.name}`, state.waitingTiles) ?? '');
   const sheetOpen = asked !== null;
-  const opened = sheet ? state.shared?.widgets.find((w) => w.owner.id === sheet.owner && w.name === sheet.name) : undefined;
+  const opened = sheet ? state.shared?.widgets.find((w) => w.owner.handle === sheet.owner && w.name === sheet.name) : undefined;
   // Not shared any more, but on the person's board while it was: its last title.
   const ended = sheet && !opened ? board.ended?.[`@${sheet.owner}/${sheet.name}`] : undefined;
   useEffect(() => {
-    document.title = (opened && sheetOpen ? [shownTitle(opened.manifest), `${opened.owner.name} (@${opened.owner.id})`, board.appName] : [title, board.appName]).join(' · ');
+    document.title = (opened && sheetOpen ? [shownTitle(opened.manifest), `${opened.owner.name} (@${opened.owner.handle})`, board.appName] : [title, board.appName]).join(' · ');
   }, [title, opened, sheetOpen, board.appName]);
   const sheetTitleId = useId();
   const closeTile = useCallback(() => closeSheet('/shared'), []);
@@ -140,7 +140,7 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
   const widgets = state.shared?.widgets ?? null;
   const groups: { owner: SharedWidget['owner']; widgets: SharedWidget[] }[] = [];
   for (const widget of widgets ?? []) {
-    const group = groups.find((g) => g.owner.id === widget.owner.id);
+    const group = groups.find((g) => g.owner.handle === widget.owner.handle);
     if (group) group.widgets.push(widget);
     else groups.push({ owner: widget.owner, widgets: [widget] });
   }
@@ -223,14 +223,14 @@ export function SharedView({ board, tokens, state, client, sheet: asked }: Share
         </div>
       ) : (
         groups.map(({ owner, widgets: owned }) => (
-          <section key={owner.id} className="owner-group" aria-label={t('Shared by {name}', { name: owner.name })} data-owner={owner.id}>
+          <section key={owner.handle} className="owner-group" aria-label={t('Shared by {name}', { name: owner.name })} data-owner={owner.handle}>
             <header className="owner-head">
               <span className="avatar" aria-hidden="true">
                 {initials(owner.name)}
               </span>
               <div className="owner-names">
                 <h2 className="owner-name">{owner.name}</h2>
-                <p className={isFarOwner(owner.id) ? 'owner-handle far-address' : 'owner-handle'}>@{owner.id}</p>
+                <p className={isFarOwner(owner.handle) ? 'owner-handle far-address' : 'owner-handle'}>@{owner.handle}</p>
               </div>
               <span className="owner-count">{t('{n} tile|{n} tiles', { n: owned.length })}</span>
             </header>
@@ -328,7 +328,7 @@ export function ListsView({ board, tokens, state, client }: ListsProps) {
         {lists && lists.memberOf.length > 0 && (
           <ul className="rows">
             {lists.memberOf.map((way) => (
-              <MemberOfRow key={way.id ?? `@${way.owner.id}`} way={way} me={state.me?.id ?? board.user} client={client} />
+              <MemberOfRow key={way.id ?? `@${way.owner.handle}`} way={way} me={state.me?.handle ?? board.user} client={client} />
             ))}
           </ul>
         )}
@@ -468,13 +468,13 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
       {count > 0 && (
         <ul className="members">
           {list.members.map((member) => (
-            <li key={member.id} className="member">
+            <li key={member.handle} className="member">
               <span className="avatar avatar-sm" aria-hidden="true">
                 {initials(member.name)}
               </span>
               <span className="member-names">
                 <span className="member-name">{member.name}</span>
-                <span className="member-handle">@{member.id}</span>
+                <span className="member-handle">@{member.handle}</span>
               </span>
               <button
                 type="button"
@@ -482,9 +482,9 @@ function ListCard({ list, board, shares, client }: { list: OwnedList; board: Boa
                 aria-label={t('Remove {person} from {list}', { person: member.name, list: list.name })}
                 title={t('Remove from the list')}
                 disabled={busy !== null}
-                onClick={() => void run(() => client.removeMember(list.id, member.id), `remove:${member.id}`)}
+                onClick={() => void run(() => client.removeMember(list.id, member.handle), `remove:${member.handle}`)}
               >
-                {busy === `remove:${member.id}` ? <SpinnerIcon size={12} /> : <CloseIcon size={12} />}
+                {busy === `remove:${member.handle}` ? <SpinnerIcon size={12} /> : <CloseIcon size={12} />}
               </button>
             </li>
           ))}
@@ -530,19 +530,19 @@ function MemberOfRow({ way, me, client }: { way: MemberOf; me: string; client: B
   const { busy, error, run } = useAction(messageFor);
   const what = tiles.length > 0 ? joinAnd(tiles.map((tile) => t('“{title}”', { title: tile.title }))) : t('No tile now');
   return (
-    <li className="row" data-owner={owner.id} data-list-id={id ?? undefined}>
+    <li className="row" data-owner={owner.handle} data-list-id={id ?? undefined}>
       <span className="row-icon" aria-hidden="true">
         <UsersIcon size={14} />
       </span>
       <span className="row-text">
         <span className="row-title">
-          <span className="row-owner">{owner.name}</span> <span className="row-handle">@{owner.id}</span>
+          <span className="row-owner">{owner.name}</span> <span className="row-handle">@{owner.handle}</span>
         </span>
         <span className="row-meta">{id === null ? t('With you alone: {tiles}', { tiles: what }) : t('Through a list: {tiles}', { tiles: what })}</span>
       </span>
       {confirming ? (
         <span className="row-actions">
-          <button type="button" className="button button-small button-danger" disabled={busy !== null} onClick={() => void run(() => (id === null ? client.leaveOwner(owner.id) : client.removeMember(id, me)), 'leave')}>
+          <button type="button" className="button button-small button-danger" disabled={busy !== null} onClick={() => void run(() => (id === null ? client.leaveOwner(owner.handle) : client.removeMember(id, me)), 'leave')}>
             {busy && <SpinnerIcon size={12} />}
             {t('Leave')}
           </button>

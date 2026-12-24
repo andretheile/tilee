@@ -65,6 +65,8 @@ export interface RefreshState {
   message: string;
   /** The code of `message` when it is the runner's own sentence, not the script's output. */
   messageSaid?: Said;
+  /** The end of what the last run printed, of a script whose tile shows it; left out otherwise. */
+  output?: string;
   /** Declared secrets that were not set for the last run; left out when none. */
   missingSecrets?: string[];
   /** When the script last ended its refresh window (`bin/board window end`); left out when never, or without a window. */
@@ -219,7 +221,7 @@ export class HubClient {
   handover: string | null = null;
 
   /** What this runner knows, said when it connects (`X-Board-Knows`): the hub asks nothing else of one that does not say it. */
-  readonly knows = new Set<Ability>(['folders', 'memory', 'notes', 'notes-entries', 'notes-look']);
+  readonly knows = new Set<Ability>(['folders', 'memory', 'notes', 'notes-entries', 'notes-look', 'scripts']);
 
   /**
    * The board the hub holds for this workspace to take over, or null when there is none

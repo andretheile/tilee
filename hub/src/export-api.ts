@@ -11,6 +11,7 @@
 
 import type { Hono } from 'hono';
 import { z } from 'zod';
+import { handleOf } from './account-ids.ts';
 import { authEnded, type Env } from './auth.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import { EXPORT_FILES_MAX_BYTES, EXPORT_HEADER_MAX_BYTES, EXPORT_LEFT_MAX, exportPathProblem } from '@tilee/rules/export-names';
@@ -164,11 +165,12 @@ export function registerExportRoutes(app: Hono<Env>, ctx: HubContext): void {
         return busy('the server sends as many downloads as it can at once; try again in a moment');
       }
       const day = exportDay(Date.now(), server.accounts.timezone(user));
-      const name = exportName(user, day);
+      const handle = handleOf(server.db, user);
+      const name = exportName(handle, day);
       const readme = exportReadme({
         appName: ctx.config.appName,
         host: hostOf(ctx.config.publicOrigin),
-        handle: user,
+        handle,
         day,
         source,
         left,

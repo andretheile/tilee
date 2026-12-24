@@ -37,7 +37,7 @@ function sortTiles(folder: PinnedFolder, board: BoardResponse, state: ClientStat
     }
     const manifest = board.widgets[widget]?.manifest;
     const title = shownTitle(manifest) ?? widget;
-    if (tileReach(manifest) === 'owner') out.left.push({ widget, title, why: t('It shows what your assistant knows, for you alone.') });
+    if (tileReach(manifest) === 'owner') out.left.push({ widget, title, why: t('It is for you alone.') });
     else if (tileReach(manifest) === 'page') out.left.push({ widget, title, why: t('A site is shown to others only on your page.') });
     else if (published !== null && !published.has(widget)) out.left.push({ widget, title, why: t('Your agent has not committed it yet.') });
     else out.own.push({ widget, title });
@@ -51,7 +51,7 @@ export function FolderShareDialog({ folder, name, board, state, client, onClose 
   const titleId = useId();
   const [published, setPublished] = useState<Set<string> | null>(null);
   const [chosen, setChosen] = useState<{ id: string; access: ShareAccess }[]>([]);
-  const [persons, setPersons] = useState<{ id: string; name: string; access: ShareAccess }[]>([]);
+  const [persons, setPersons] = useState<{ handle: string; name: string; access: ShareAccess }[]>([]);
   const [instance, setInstance] = useState<false | ShareAccess>(false);
   const personField = useRef<HTMLInputElement>(null);
   const known = knownPeople(state);
@@ -81,7 +81,7 @@ export function FolderShareDialog({ folder, name, board, state, client, onClose 
     try {
       await client.shareTiles(
         own.map((tile) => tile.widget),
-        { lists: chosen, persons: persons.map(({ id, access }) => ({ id, access })), instance },
+        { lists: chosen, persons: persons.map(({ handle, access }) => ({ handle, access })), instance },
       );
       setShared(own.length);
     } catch (failure) {
@@ -101,19 +101,19 @@ export function FolderShareDialog({ folder, name, board, state, client, onClose 
             <PersonField
               field={personField}
               known={known}
-              suggest={known.filter((person) => !persons.some((p) => p.id === person.id))}
+              suggest={known.filter((person) => !persons.some((p) => p.handle === person.handle))}
               serverName={state.server}
               disabled={busy}
               action={t('Add')}
-              onShare={async (id, access) => setPersons([...persons.filter((p) => p.id !== id), { id, name: known.find((p) => p.id === id)?.name ?? `@${id}`, access }])}
+              onShare={async (handle, access) => setPersons([...persons.filter((p) => p.handle !== handle), { handle, name: known.find((p) => p.handle === handle)?.name ?? `@${handle}`, access }])}
             />
           )}
           <PersonRows
             persons={persons}
             disabled={busy || shared !== null}
-            onAccess={(id, access) => setPersons(persons.map((p) => (p.id === id ? { ...p, access } : p)))}
-            onStop={(id) => {
-              setPersons(persons.filter((p) => p.id !== id));
+            onAccess={(handle, access) => setPersons(persons.map((p) => (p.handle === handle ? { ...p, access } : p)))}
+            onStop={(handle) => {
+              setPersons(persons.filter((p) => p.handle !== handle));
               personField.current?.focus();
             }}
           />
@@ -234,8 +234,9 @@ type SharedAlike = Pick<Audience, 'lists' | 'persons' | 'instance'>;
 
 /** One tile's sharing as a key: its people and lists with what each may do, and everyone on the server. */
 function shareKey(audience: SharedAlike): string {
-  const parts = (all: { id: string; access: ShareAccess }[]) => all.map((one) => `${one.id}:${one.access}`).sort();
-  return JSON.stringify([parts(audience.persons ?? []), parts(audience.lists), audience.instance]);
+  const persons = (audience.persons ?? []).map((one) => `${one.handle}:${one.access}`).sort();
+  const lists = audience.lists.map((one) => `${one.id}:${one.access}`).sort();
+  return JSON.stringify([persons, lists, audience.instance]);
 }
 
 /**
@@ -255,7 +256,7 @@ export function folderAudience(folder: PinnedFolder, added: string, board: Board
   if (audiences.some((a) => shareKey(a) !== shareKey(first))) return null;
   const has = shares.widgets[added] ?? nobody;
   const covered =
-    persons.every((p) => (has.persons ?? []).some((h) => h.id === p.id && h.access === p.access)) &&
+    persons.every((p) => (has.persons ?? []).some((h) => h.handle === p.handle && h.access === p.access)) &&
     first.lists.every((l) => has.lists.some((h) => h.id === l.id && h.access === l.access)) &&
     (first.instance === false || has.instance === first.instance);
   return covered ? null : { lists: first.lists, persons, instance: first.instance };
@@ -289,7 +290,7 @@ export function ShareLikeFolderDialog({
     try {
       await client.shareTiles([widget], {
         lists: audience.lists.map((l) => ({ id: l.id, access: l.access })),
-        persons: persons.map((p) => ({ id: p.id, access: p.access })),
+        persons: persons.map((p) => ({ handle: p.handle, access: p.access })),
         instance: audience.instance,
       });
       onClose();

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import type { HubConfig } from '../src/config.ts';
-import { removeTempDirs, tempDir } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir } from './helpers.ts';
 import { Browser, codeIn, PASSWORD, type MailWorld } from './mail-world.ts';
 import { callback, createOidcWorld, failed, PENDING_COOKIE, sayAddress, signInWith, where } from './oidc-world.ts';
 import type { OidcStandIn } from './oidc-stand-in.ts';
@@ -27,8 +27,8 @@ async function setUp(options: { mailProven?: boolean; config?: Partial<HubConfig
   return opened.standIn;
 }
 
-const row = (handle: string) => server().db.prepare('SELECT password FROM users WHERE id = ?').get(handle) as { password: string } | undefined;
-const identitiesOf = (handle: string) => server().identities!.store.forUser(handle).map((identity) => identity.subject);
+const row = (handle: string) => server().db.prepare('SELECT password FROM users WHERE id = ?').get(idFor(handle)) as { password: string } | undefined;
+const identitiesOf = (handle: string) => server().identities!.store.forUser(idFor(handle)).map((identity) => identity.subject);
 const signUp = (browser: Browser, more: Record<string, unknown> = {}) => browser.api('POST', '/api/signup', { handle: 'anna', name: 'Anna', language: 'en', ...more });
 
 /** An unknown identity arrives with a proven address, and waits at the sign-up. */
@@ -58,18 +58,18 @@ describe('an open sign-up through a provider', () => {
     expect((await browser.api('GET', '/api/signup/handle?handle=anna')).body).toMatchObject({ handle: 'anna', available: true });
     const made = await signUp(browser);
     expect(made.status, JSON.stringify(made.body)).toBe(201);
-    expect(made.body).toMatchObject({ user: { id: 'anna', name: 'Anna' }, address: 'Anna@example.org', noPassword: true });
+    expect(made.body).toMatchObject({ user: { handle: 'anna', name: 'Anna' }, address: 'Anna@example.org', noPassword: true });
     expect(browser.cookies.has(PENDING_COOKIE)).toBe(false);
     expect(await w().mailsTo('Anna@example.org')).toEqual([]);
     expect(row('anna')!.password).toBe('');
-    expect(server().accounts.address('anna')?.display).toBe('Anna@example.org');
+    expect(server().accounts.address(idFor('anna'))?.display).toBe('Anna@example.org');
     expect(identitiesOf('anna')).toEqual(['subject-of-anna']);
     expect((await browser.api('GET', '/api/me')).body.noPassword).toBe(true);
     expect((await browser.api('GET', '/api/signup/identity')).status).toBe(404);
     // Signing in again through the provider.
     const again = w().browser();
     expect(where(await signInWith(standIn, again, 'subject-of-anna'))).toEqual({ status: 302, location: '/' });
-    expect((await again.api('GET', '/api/me')).body.user.id).toBe('anna');
+    expect((await again.api('GET', '/api/me')).body.user.handle).toBe('anna');
     // Any password answers as an unknown login does, through the same check of the dummy hash.
     const accounts = server().accounts;
     const real = accounts.unknownUserHash.bind(accounts);
@@ -92,7 +92,7 @@ describe('an open sign-up through a provider', () => {
     await code(browser, 'anna.code@example.org');
     const made = await signUp(browser);
     expect(made.status, JSON.stringify(made.body)).toBe(201);
-    expect(server().accounts.address('anna')?.display).toBe('anna.code@example.org');
+    expect(server().accounts.address(idFor('anna'))?.display).toBe('anna.code@example.org');
     expect(row('anna')!.password).toBe('');
     expect(identitiesOf('anna')).toEqual(['subject-of-anna']);
     expect(browser.cookies.has(PENDING_COOKIE)).toBe(false);
@@ -196,7 +196,7 @@ describe('an open sign-up through a provider', () => {
     const standIn = await setUp({ mailProven: true });
     const browser = await arriveProven(standIn);
     await w().person('bert');
-    expect(server().identities!.store.add({ userId: 'bert', provider: 'example', issuer: standIn.issuer, subject: 'subject-of-anna' }).ok).toBe(true);
+    expect(server().identities!.store.add({ userId: idFor('bert'), provider: 'example', issuer: standIn.issuer, subject: 'subject-of-anna' }).ok).toBe(true);
     const refused = await signUp(browser);
     expect([refused.status, refused.body.error.code]).toEqual([409, 'identity_taken']);
     expect(row('anna')).toBeUndefined();
@@ -251,7 +251,7 @@ describe('an invitation through a provider', () => {
     expect(made.body.noPassword).toBe(true);
     expect(row('anna')!.password).toBe('');
     expect(identitiesOf('anna')).toEqual(['subject-of-anna']);
-    expect(server().accounts.address('anna')).toBeNull();
+    expect(server().accounts.address(idFor('anna'))).toBeNull();
     expect(server().accounts.invite(invite)).toBeNull();
     expect(browser.cookies.has(PENDING_COOKIE)).toBe(false);
     expect(where(await signInWith(standIn, w().browser(), 'subject-of-anna'))).toEqual({ status: 302, location: '/' });
@@ -272,7 +272,7 @@ describe('an invitation through a provider', () => {
     expect(made.status, JSON.stringify(made.body)).toBe(201);
     expect(row('anna')!.password).toBe('');
     expect(identitiesOf('anna')).toEqual(['subject-of-anna']);
-    expect(server().accounts.address('anna')?.display).toBe('anna@example.org');
+    expect(server().accounts.address(idFor('anna'))?.display).toBe('anna@example.org');
     expect(server().accounts.invite(invite)).toBeNull();
   });
 
@@ -296,11 +296,11 @@ describe('an invitation through a provider', () => {
   it('a known identity with an invitation in the body just signs in, and leaves the invitation alone', async () => {
     const standIn = await invited();
     await w().person('anna');
-    server().identities!.store.add({ userId: 'anna', provider: 'example', issuer: standIn.issuer, subject: 'subject-of-anna' });
+    server().identities!.store.add({ userId: idFor('anna'), provider: 'example', issuer: standIn.issuer, subject: 'subject-of-anna' });
     const invite = server().accounts.createInvite(null);
     const browser = w().browser();
     expect(where(await signInWith(standIn, browser, 'subject-of-anna', { purpose: 'signin', invite }))).toEqual({ status: 302, location: '/' });
-    expect((await browser.api('GET', '/api/me')).body.user.id).toBe('anna');
+    expect((await browser.api('GET', '/api/me')).body.user.handle).toBe('anna');
     expect(server().accounts.invite(invite)).not.toBeNull();
     expect(browser.cookies.has(PENDING_COOKIE)).toBe(false);
   });

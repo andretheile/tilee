@@ -5,9 +5,10 @@ import path from 'node:path';
 import * as zlib from 'node:zlib';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { etagFor, matchesIfNoneMatch } from '../src/etag.ts';
-import { createHub, type Hub } from '../src/hub.ts';
+import type { Hub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import type { BoardResponse } from '../src/shared/types.ts';
-import { boardFiles, cookiesFrom, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
+import { boardFiles, cookiesFrom, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
 
 const BASE = 'http://localhost:4400';
 const WIDGETS = 'http://localhost:4401';
@@ -212,7 +213,7 @@ describe('widget document compression and ETag/304 revalidation', () => {
       body: JSON.stringify({ handle: 'alice', name: 'Alice', password: 'correct horse battery' }),
     });
     const { cookie } = cookiesFrom(signUp);
-    const wsToken = hub.context.server!.accounts.createWorkspaceToken('alice');
+    const wsToken = hub.context.server!.accounts.createWorkspaceToken(idFor('alice'));
 
     const bigHtml = `<!doctype html><p>${'Widget content line. '.repeat(120)}</p>`;
     const put = await hub.shellApp.request(`${BASE}/api/workspace/snapshot/published`, {
@@ -269,7 +270,7 @@ describe('widget document compression and ETag/304 revalidation', () => {
     expect(decompress(new Uint8Array(await p1.arrayBuffer()), 'gzip')).toContain('Widget content line.');
 
     // Error responses on widget origin remain `no-store`.
-    const bad = await hub.widgetApp.request(`${WIDGETS}/w/alice/todo/?v=published&t=0.invalid`);
+    const bad = await hub.widgetApp.request(`${WIDGETS}/w/${idFor('alice')}/todo/?v=published&t=0.invalid`);
     expect(bad.status).toBe(403);
     expect(bad.headers.get('cache-control')).toBe('no-store');
   });

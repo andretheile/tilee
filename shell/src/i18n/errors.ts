@@ -8,6 +8,9 @@
 // handle, a limit, a widget), the page says it without them.
 
 import {
+  MAX_SECRETS,
+  SCRIPT_CODE_MAX,
+  SCRIPT_TITLE_MAX,
   ASK_ANSWERS_MAX,
   ASK_ANSWERS_MIN,
   ASK_DAYS_MAX,
@@ -22,7 +25,7 @@ import {
   SECRET_RESERVED_NAMES,
   SECRET_RESERVED_PREFIXES,
 } from '@tilee/hub/shared';
-import { t } from './index.ts';
+import { formatNumber, t } from './index.ts';
 import { settingsPlace } from '../settings-place.ts';
 
 /**
@@ -274,8 +277,16 @@ export const ERROR_SENTENCES: Partial<Record<string, () => string>> = {
   not_published: () => t('This tile is not in your published board yet. It can be shared once your agent has committed it.'),
   pages_off: () => t('This server has no pages.'),
   memory_there: () => t('This tile is on your board already, or it waits under + among the tiles taken off the board.'),
+  // A script of the person's own.
+  script_title: () => t('A script has a name of 1 to {max} characters.', { max: SCRIPT_TITLE_MAX }),
+  script_language: () => t('This page is out of date. Copy what you wrote, then load it again.'),
+  script_code: () => t('Write the script first.'),
+  script_code_long: () => t('The script is too long: it can have at most {max} characters.', { max: formatNumber(SCRIPT_CODE_MAX) }),
+  script_every: () => t('This page is out of date. Copy what you wrote, then load it again.'),
+  script_secrets: () => t('A script gets at most {max} secrets, each by its name.', { max: MAX_SECRETS }),
+  runner_before_scripts: () => t('Your own scripts run once your workspace has the current version; a workspace on your own computer takes it once you update it there.'),
   runner_before_memory: () => t('This tile can be added once your workspace runs the current version; a workspace on your own computer takes it once you update it there.'),
-  owner_only: () => t('This tile shows what your assistant knows. It is for you alone and cannot be shared.'),
+  owner_only: () => t('This tile is for you alone and cannot be shared.'),
   site_page_only: () => t('A site is shown to others only on your page, at its own address. Put it on your page instead.'),
   invalid_host: () => t('That is not a host name such as example.org or example.org:8443.'),
   no_data: () => t('This tile shows another site and has no data, so it cannot have a push address.'),

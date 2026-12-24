@@ -30,7 +30,7 @@ Tilee is a board of **tiles**. A tile is a small app made for one situation in y
 ### Tiles
 
 - **Ready-made or your own.** The gallery has starters (weather, calendar, to-do, shopping, budget, chores, birthdays, contracts, a photo slideshow and more), tiles that people on your server offered, and tiles from the [shared gallery](https://github.com/andretheile/tilee-gallery). Try one before you take it, use it as it is, or have your agent change it. Taking one needs no AI.
-- **Current without AI.** A small script fetches a tile's fresh data on a schedule and uses no AI model.
+- **Current without AI.** A small script fetches a tile's fresh data on a schedule and uses no AI model. You can write one yourself on the page, in Python, JavaScript or for the shell, and its tile shows what it prints.
 - **Files.** Give a tile a spreadsheet, a photo or a duty roster. You see what would change, and nothing is written until you say so.
 - **A way back.** Undo a change to a tile's contents for up to 30 days. Every version of a tile and of the board is in its history.
 - **Larger things.** A tile can stand on a program from PyPI, a long import that runs as a job, and a PostgreSQL database of your own.

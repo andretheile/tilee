@@ -94,7 +94,7 @@ export function travels(manifest: WidgetManifest | undefined): manifest is Widge
 }
 
 /** The owner of a received tile as the page names them. */
-export const farOwner = (share: ReceivedShare): AccountUser => ({ id: personAddress(share.owner.handle, share.server), name: share.owner.name });
+export const farOwner = (share: ReceivedShare): AccountUser => ({ handle: personAddress(share.owner.handle, share.server), name: share.owner.name });
 
 const iso = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());
 
@@ -402,7 +402,7 @@ export class OtherServers {
   /** Every tile somebody took and that can be shown. */
   async tiles(person: string): Promise<ReceivedTile[]> {
     const taken = (await this.received(person)).filter((share) => share.state === 'accepted');
-    const looked = await Promise.all(taken.map((share) => this.tile(person, farOwner(share).id, share.widget)));
+    const looked = await Promise.all(taken.map((share) => this.tile(person, farOwner(share).handle, share.widget)));
     return looked.filter((tile) => tile !== null);
   }
 
@@ -472,7 +472,7 @@ export class OtherServers {
           break;
         case 'outdated':
           // Fetched at once for somebody who has their board open; otherwise when they open it.
-          if (this.#ctx.bus.count(item.share.person) > 0) this.#record(() => this.#look(item.share.person, farOwner(item.share).id, item.share.widget));
+          if (this.#ctx.bus.count(item.share.person) > 0) this.#record(() => this.#look(item.share.person, farOwner(item.share).handle, item.share.widget));
           break;
         case 'changed':
           this.#record(() => this.#changed(item.share, item.parts));

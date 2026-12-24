@@ -45,7 +45,7 @@ test('a list for somebody on another server: taken, seen live and while a server
   await south.unplug();
   await mira.live();
   const window = await mira.sharing('todo', 'Todo');
-  await window.getByRole('button', { name: `Stop sharing with Theo (@${theo.address})` }).click();
+  await window.getByRole('button', { name: `Stop sharing with Theo (@${theo.fullAddress})` }).click();
   await expect(window.locator('.share-person-row')).toHaveCount(0);
   await south.plugIn();
   await theo.live();
@@ -66,7 +66,7 @@ test('somebody else at a server’s old name gets nothing before an operator has
   await before.close();
   const south = await journey.anotherTilee('south', SHARING);
   const eve = await journey.arrives('Eve', { at: south });
-  const window = await mira.shareWith(eve.address, 'todo', 'Todo');
+  const window = await mira.shareWith(eve.fullAddress, 'todo', 'Todo');
   await expect(window.getByRole('alert')).toHaveText('That server shows another key than before. The administrator of this server has to look at it first.');
   await window.getByRole('button', { name: 'Done' }).click();
   // Nor does anything of theirs come through.
@@ -102,8 +102,8 @@ test('a changed Tilee works for its own people and shares with nobody else’s',
   await theo.share('todo', 'Todo', noah, 'Can look');
   await noah.takeShared('todo', 'Todo', theo);
 
-  const here = await theo.shareWith(mira.address, 'todo', 'Todo');
+  const here = await theo.shareWith(mira.fullAddress, 'todo', 'Todo');
   await expect(here.getByRole('alert')).toHaveText('This server runs a changed Tilee, and those cannot share with others.');
-  const there = await mira.shareWith(theo.address, 'todo', 'Todo');
+  const there = await mira.shareWith(theo.fullAddress, 'todo', 'Todo');
   await expect(there.getByRole('alert')).toHaveText('That server says it runs a changed Tilee, and those cannot share with others.');
 });

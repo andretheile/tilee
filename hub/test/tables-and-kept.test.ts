@@ -3,7 +3,7 @@
 // list, apart from the database.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -150,7 +150,7 @@ describe('tables an assistant may write', () => {
     await reportLast(runner);
     expect((await pending).body.synced).toBe(true);
     runner.close();
-    await waitFor(() => !world.hub.context.server!.triggers.isOnline('alice') || undefined);
+    await waitFor(() => !world.hub.context.server!.triggers.isOnline(idFor('alice')) || undefined);
     const revoked = await world.api('DELETE', '/api/db/assistant-grants/plans', { as: 'alice' });
     expect(revoked.status).toBe(200);
     expect(revoked.body.synced).toBe(false);
@@ -225,11 +225,11 @@ describe('the yes covers exactly what was shown', () => {
     await waitFor(() => triggersOf(runner, 'db-assistant-grants')[0]);
     expect((await pending).body.synced).toBe(false);
     const tablesAndKept = world.hub.context.server!.tablesAndKept;
-    expect(tablesAndKept.waiting('alice')).toBe(0);
-    const waits = Array.from({ length: 12 }, () => tablesAndKept.confirmed('alice', 200));
-    expect(tablesAndKept.waiting('alice')).toBe(8);
+    expect(tablesAndKept.waiting(idFor('alice'))).toBe(0);
+    const waits = Array.from({ length: 12 }, () => tablesAndKept.confirmed(idFor('alice'), 200));
+    expect(tablesAndKept.waiting(idFor('alice'))).toBe(8);
     expect(await Promise.all(waits)).toEqual(Array(12).fill(false));
-    expect(tablesAndKept.waiting('alice')).toBe(0);
+    expect(tablesAndKept.waiting(idFor('alice'))).toBe(0);
   });
 });
 
@@ -259,7 +259,7 @@ describe('kept originals, apart from the database', () => {
     expect((await world.api('POST', '/api/kept/remove', { token: 'alice', body: { refs: ['watch/a.fit'] } })).status).toBe(403);
     // Offline: said so.
     runner.close();
-    await waitFor(() => !world.hub.context.server!.triggers.isOnline('alice') || undefined);
+    await waitFor(() => !world.hub.context.server!.triggers.isOnline(idFor('alice')) || undefined);
     expect((await world.api('GET', '/api/kept', { as: 'alice' })).body).toMatchObject({ available: false, reason: 'workspace_offline' });
   });
 

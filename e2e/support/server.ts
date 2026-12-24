@@ -168,7 +168,7 @@ export function skipFirstVisit(hub: Pick<ServerHub, 'dataDir' | 'skipFirstVisit'
   const db = new DatabaseSync(file);
   try {
     db.exec('PRAGMA busy_timeout = 5000');
-    db.prepare('DELETE FROM onboarding WHERE user_id = ?').run(handle);
+    db.prepare('DELETE FROM onboarding WHERE user_id = (SELECT id FROM users WHERE handle = ?)').run(handle);
   } finally {
     db.close();
   }

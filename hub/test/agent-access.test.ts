@@ -6,7 +6,7 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { AgentsResponse, ChatResponse, RoutinesResponse } from '../src/shared/types.ts';
-import { createHub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { removeTempDirs, serverConfig, waitFor, type EventStream } from './helpers.ts';
 import { BASE, createWorld, REPORT, RUNS_WITH, type World } from './world.ts';
 
@@ -425,8 +425,8 @@ describe('what a runner answers', () => {
     const message = 'not now\naccess-set for bob/claude: forged\r\u001b[2J\u0007\u202egnp.exe\u2028done';
     const res = await world.api('POST', `/api/workspace/triggers/${trigger.id}/result`, { token: 'alice', body: { ok: false, message } });
     expect(res.status).toBe(200);
-    const line = await waitFor(() => world.log.find((l) => l.startsWith('access-set for alice/claude: ')));
-    expect(line).toBe('access-set for alice/claude: not now access-set for bob/claude: forged  [2J  gnp.exe done');
+    const line = await waitFor(() => world.log.find((l) => l.startsWith('access-set for @alice/claude: ')));
+    expect(line).toBe('access-set for @alice/claude: not now access-set for bob/claude: forged  [2J  gnp.exe done');
     expect(line).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
   });
 });

@@ -118,7 +118,7 @@ describe('a server that misbehaves', () => {
       const id = await take({ manifest });
       const { widgets, ended } = await board();
       expect(widgets, JSON.stringify(manifest)).toEqual({});
-      expect(ended?.[gift()]).toMatchObject({ waits: true, owner: { id: `eve@${evil.name}` } });
+      expect(ended?.[gift()]).toMatchObject({ waits: true, owner: { handle: `eve@${evil.name}` } });
       await tilee.api('DELETE', `/api/other-servers/received/${evil.name}/${id}`, { as: 'andi' });
       evil.heard.length = 0;
     }
@@ -134,7 +134,7 @@ describe('a server that misbehaves', () => {
   it('is named by its own address, whatever its people call themselves', async () => {
     await evil.say(to, { say: 'offer', share: randomId(), to: 'andi', from: { id: 'x', handle: 'andi', name: `Andi\u202e@${to}\n` }, tile: { name: 'salaries', title: 'Salaries \u200b\u2066' }, may: 'look' });
     const [offer] = (await all()).received;
-    expect(offer).toMatchObject({ owner: { id: `andi@${evil.name}`, name: `Andi@${to}` }, title: { title: 'Salaries' }, ref: `@andi@${evil.name}/salaries` } satisfies Partial<TakenIn>);
+    expect(offer).toMatchObject({ owner: { handle: `andi@${evil.name}`, name: `Andi@${to}` }, title: { title: 'Salaries' }, ref: `@andi@${evil.name}/salaries` } satisfies Partial<TakenIn>);
     // Its own salaries stay Andi's, and that tile stays the other one's.
     await publish(tilee, 'andi', { salaries: { manifest: { version: 1, title: 'Salaries' }, html: PAGE } }, ['salaries', `@andi@${evil.name}/salaries`]);
     expect(Object.keys((await board()).widgets)).toEqual(['salaries']);

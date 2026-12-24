@@ -7,6 +7,7 @@ import { TILE_ADDRESS_MAX } from '@tilee/rules/addresses';
 import { ASCII_CONTROL } from '@tilee/rules/text';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
+import { tileIn } from './account-ids.ts';
 import { authEnded, writerOfRequest, type Env } from './auth.ts';
 import type { HubContext } from './context.ts';
 import { connectorMayData } from './connectors-api.ts';
@@ -25,7 +26,6 @@ import {
   NOW_LINE_TEXT_MAX,
   NOW_MAX_ENTRIES,
   NOW_REASON_MAX,
-  parseWidgetRef,
   type RefreshStatus,
   WIDGET_NAME_PATTERN,
   WIDGET_REF_PATTERN,
@@ -147,7 +147,7 @@ export async function todayOf(ctx: HubContext, user: string): Promise<{ texts: T
   // Named in the account's language: what the phone is told, and what a run reads.
   const lang = ctx.server?.accounts.language(user) ?? 'en';
   for (const widget of allPinnedWidgets(board.pinned)) {
-    const ref = parseWidgetRef(widget);
+    const ref = tileIn(ctx.server?.db, widget);
     if (!ref) {
       const own = widgets[widget];
       if (own) tiles.set(widget, { title: manifestTitle(own.manifest, lang) });
@@ -254,7 +254,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
     const refused = notFromPage(c);
     if (refused) return refused;
     const user = c.get('user');
-    const ref = parseWidgetRef(widget);
+    const ref = tileIn(ctx.server?.db, widget);
     if (ref) {
       return (await othersTile(ctx, user, ref)) ? widget : apiError(c, 404, 'unknown_widget', `"${widget}" is not shared with you`);
     }
@@ -295,7 +295,7 @@ export function registerNowRoutes(app: Hono<Env>, ctx: HubContext): void {
     }
     const fromPage = await nowLines.dismiss(user, body.widget, body.text);
     // The script's lines are kept in the owner's file: written there only while the tile is shared with the person.
-    const ref = parseWidgetRef(body.widget);
+    const ref = tileIn(ctx.server?.db, body.widget);
     const owner = ref ? (ref.owner !== user && (await sharedWidget(ctx, user, ref.owner, ref.name)) !== null ? ref.owner : null) : user;
     const fromScript = owner !== null && (await ctx.tileLines.dismiss(owner, ref ? ref.name : body.widget, user, body.text));
     const fromRule = ctx.server?.fits.hide(user, body.widget, body.text) ?? false;

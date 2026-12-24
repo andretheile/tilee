@@ -27,10 +27,9 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { leftoversOf } from './account-stands.ts';
 import { secureDelete, transaction, type AccountStore, type DeletionRecord, type UserRecord } from './accounts.ts';
 import { parseAddress } from './addresses.ts';
-import { USER_ID_PATTERN } from './config.ts';
+import { isAccountId } from './account-ids.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import type { JobRow } from './provisioning.ts';
 import { accountDeletedMail, ADMIN_MAILS, adminMail } from './mail-texts.ts';
@@ -61,15 +60,15 @@ export function removeCommand(handle: string): string {
  * last manager it is, which go with it only when they are named (the command's --with-page-accounts).
  */
 export function adminDeletionCheck(
-  accounts: Pick<AccountStore, 'user' | 'beingDeleted' | 'lastManagerOf'>,
+  accounts: Pick<AccountStore, 'byHandle' | 'beingDeleted' | 'lastManagerOf'>,
   admins: readonly string[],
   handle: string,
 ): { ok: true; user: UserRecord; pageAccounts: string[] } | { ok: false; code: 'unknown_account' | 'deleting' | 'administrator'; message: string } {
-  const user = accounts.user(handle);
+  const user = accounts.byHandle(handle);
   if (!user) return { ok: false, code: 'unknown_account', message: `Failed: there is no account "${handle}"` };
-  if (accounts.beingDeleted(handle)) return { ok: false, code: 'deleting', message: `"${handle}" is being deleted already; the running hub finishes it (users shows it as [being deleted] until then).` };
+  if (accounts.beingDeleted(user.id)) return { ok: false, code: 'deleting', message: `"${handle}" is being deleted already; the running hub finishes it (users shows it as [being deleted] until then).` };
   if (admins.includes(handle)) return { ok: false, code: 'administrator', message: `Refused: "${handle}" is named in ADMINS. Take it out of ADMINS and restart the hub first.` };
-  return { ok: true, user, pageAccounts: user.kind === 'person' ? accounts.lastManagerOf(handle) : [] };
+  return { ok: true, user, pageAccounts: user.kind === 'person' ? accounts.lastManagerOf(user.id).map((page) => page.handle) : [] };
 }
 
 /** The refusal of a last manager whose page accounts were not named to go with it. */
@@ -343,12 +342,12 @@ export class AccountDeletions {
    */
   removeEnded(row: JobRow, ok: boolean, code: string | null): void {
     const accounts = this.#server.accounts;
-    const mark = accounts.deletion(row.handle);
+    const mark = accounts.deletions().find((one) => one.handle === row.handle);
     if (mark && stepIndex(mark.step) < stepIndex('workspace')) return;
     // A `remove` of an account that is not being deleted, and whose workspace waits for nobody, is the
     // provisioning's alone.
     if (!mark && !accounts.workspaceRemovals().some((removal) => removal.handle === row.handle)) return;
-    if (ok) accounts.deletionJob(row.handle, REMOVED);
+    if (ok && mark) accounts.deletionJob(mark.user, REMOVED);
     if (ok && accounts.endWorkspaceRemoval(row.handle)) {
       this.#options.log(`account.workspace-removed @${row.handle}: the provisioner removed it after all`);
       this.#server.invitations.changed();
@@ -368,9 +367,10 @@ export class AccountDeletions {
     const listing = accounts.inventoryListing(handle);
     if (listing !== null) return { listed: listing.machine, reportedAt: listing.reportedAt };
     if (!accounts.endWorkspaceRemoval(handle)) return 'unknown';
-    accounts.deletionJob(handle, REMOVED);
+    const mark = accounts.deletions().find((one) => one.handle === handle);
+    if (mark) accounts.deletionJob(mark.user, REMOVED);
     this.#server.provisioning?.endRemove(handle);
-    this.#options.log(`account.workspace-removed @${handle} by ${by}`);
+    this.#options.log(`account.workspace-removed @${handle} by @${by}`);
     this.#server.invitations.changed();
     return 'removed';
   }
@@ -388,8 +388,8 @@ export class AccountDeletions {
   }
 
   /**
-   * After the mark went. The account's folders go once more, unless an account of that handle stands:
-   * a write that arrived after the disk step may have brought a folder back. The database's log is
+   * After the mark went. The account's folders go once more: a write that arrived after the disk step
+   * may have brought a folder back. The database's log is
    * written into it and emptied, so that the files hold none of the rows the deletion wrote over
    * (#truncateLog).
    */
@@ -399,10 +399,9 @@ export class AccountDeletions {
   }
 
   #removeFolders(user: string): void {
-    if (!USER_ID_PATTERN.test(user) || this.#server.accounts.user(user)) return;
+    if (!isAccountId(user)) return;
     const dataDir = this.#ctx.config.dataDir;
-    // And what an account of this handle moved aside when it was made.
-    for (const dir of [path.join(dataDir, 'users', user), path.join(dataDir, 'uploads', user), path.join(dataDir, 'publish', user), ...leftoversOf(dataDir, user)]) {
+    for (const dir of [path.join(dataDir, 'users', user), path.join(dataDir, 'uploads', user), path.join(dataDir, 'publish', user)]) {
       try {
         fs.rmSync(dir, { recursive: true, force: true });
       } catch (error) {
@@ -541,7 +540,7 @@ export class AccountDeletions {
           // Every step is done: the mark goes once every process has had time to see it.
           if (Date.now() - Date.parse(mark.stepAt) < this.#times.keepMs) return;
           if (!accounts.endDeletion(user, this.#owner)) return;
-          this.#options.log(`account.deleted @${user}`);
+          this.#options.log(`account.deleted @${mark.handle}`);
           this.#server.events?.tell('account.deleted', { account: user });
           this.#ended(mark);
           return;
@@ -585,7 +584,7 @@ export class AccountDeletions {
       case 'database':
         return this.#database(mark, signal);
       case 'disk':
-        await this.#disk(mark.user);
+        await this.#disk(mark);
         return true;
       case 'memory':
         await this.#forget(mark.user);
@@ -674,12 +673,12 @@ export class AccountDeletions {
       return true;
     }
     const provisioning = this.#server.provisioning;
-    const made = this.#workspaceMade(mark.user);
+    const made = this.#workspaceMade(mark);
     if (!provisioning) {
       accounts.deletionJob(mark.user, made ? NO_PROVISIONER : NO_WORKSPACE);
       return true;
     }
-    const queued = provisioning.queueRemove(mark.user, made);
+    const queued = provisioning.queueRemove(mark.handle, made);
     if (queued === 'busy') return false;
     accounts.deletionJob(mark.user, queued ?? NO_WORKSPACE);
     if (queued) this.#options.log(`account.remove @${mark.user} queued ${queued}`);
@@ -690,10 +689,10 @@ export class AccountDeletions {
    * Whether the server made a workspace for the account: a create the provisioner accepted, or a runner
    * that was ever heard from (a workspace made by hand, without the provisioner).
    */
-  #workspaceMade(user: string): boolean {
+  #workspaceMade(mark: DeletionRecord): boolean {
     const db = this.#server.db;
-    const accepted = db.prepare("SELECT 1 FROM workspace_jobs WHERE handle = ? AND type = 'create' AND (step IS NOT NULL OR ready_at IS NOT NULL OR state = 'done')").get(user);
-    return Boolean(accepted) || this.#server.records.lastSeen(user) !== null;
+    const accepted = db.prepare("SELECT 1 FROM workspace_jobs WHERE handle = ? AND type = 'create' AND (step IS NOT NULL OR ready_at IS NOT NULL OR state = 'done')").get(mark.handle);
+    return Boolean(accepted) || this.#server.records.lastSeen(mark.user) !== null;
   }
 
   /**
@@ -707,7 +706,7 @@ export class AccountDeletions {
     const server = this.#server;
     const db = server.db;
     const user = mark.user;
-    this.#scrubbed(await this.#ctx.store.forgetWriter({ id: user, handle: user }, this.#couldWrite(user), false));
+    this.#scrubbed(await this.#ctx.store.forgetWriter({ id: user, handle: mark.handle }, this.#couldWrite(user), false));
     if (signal.aborted) return false;
     // What memory holds of rows that go, read before they go: the library's entries (and their vectors
     // in every process's index), the waiting mails to the account's address.
@@ -717,7 +716,7 @@ export class AccountDeletions {
     // Only the account's own mails, not one to the administrator that shares its address.
     if (mark.mailTo) server.mail?.forgetTo(mark.mailTo, ADMIN_MAIL_KINDS);
     const job = mark.job !== null && mark.job.startsWith('pj_') ? mark.job : '';
-    const jobs = (db.prepare('SELECT id FROM workspace_jobs WHERE handle = ? AND id != ?').all(user, job) as { id: string }[]).map((r) => r.id);
+    const jobs = (db.prepare('SELECT id FROM workspace_jobs WHERE handle = ? AND id != ?').all(mark.handle, job) as { id: string }[]).map((r) => r.id);
     // Its questions and answers go with its row; those they concern hear of it once they are gone.
     const askedLeft = server.asks.leaving(user);
     // So do the rights to notes it showed or was shown; the copies that only it saw go right after.
@@ -728,7 +727,7 @@ export class AccountDeletions {
       // one it made names no maker; one still open for its handle is withdrawn.
       db.prepare('UPDATE invites SET used_by = NULL, handle = NULL WHERE used_by = ?').run(user);
       db.prepare('UPDATE invites SET made_by = NULL WHERE made_by = ?').run(user);
-      db.prepare('UPDATE invites SET handle = NULL, withdrawn_at = COALESCE(withdrawn_at, ?) WHERE handle = ?').run(new Date().toISOString(), user);
+      db.prepare('UPDATE invites SET handle = NULL, withdrawn_at = COALESCE(withdrawn_at, ?) WHERE handle = ?').run(new Date().toISOString(), mark.handle);
       // Columns without a foreign key that name a person who acted for a page account that stays: the
       // page account itself is named instead (its entry, its proposal, its tile).
       db.prepare('UPDATE library_versions SET offered_by = (SELECT e.user_id FROM library_entries e WHERE e.id = library_versions.entry_id) WHERE offered_by = ?').run(user);
@@ -752,10 +751,10 @@ export class AccountDeletions {
          WHERE CASE WHEN json_valid(body) THEN json_extract(body, '$.take.user') END = ?`,
       ).run(appName, user);
       // The workspace's other jobs (the remove step ended every one); the `remove` stays until it ends.
-      db.prepare('DELETE FROM workspace_jobs WHERE handle = ? AND id != ?').run(user, job);
+      db.prepare('DELETE FROM workspace_jobs WHERE handle = ? AND id != ?').run(mark.handle, job);
       db.prepare('DELETE FROM mail_waiting WHERE lower(recipient) = lower(?) AND kind NOT IN (SELECT value FROM json_each(?))').run(mark.mailTo ?? '', JSON.stringify(ADMIN_MAIL_KINDS));
       // What the logs of others say of sharing with it, by name and handle.
-      db.prepare("DELETE FROM share_log WHERE CASE WHEN json_valid(said) THEN json_extract(said, '$.values.handle') END = ?").run(user);
+      db.prepare("DELETE FROM share_log WHERE CASE WHEN json_valid(said) THEN json_extract(said, '$.values.handle') END = ?").run(mark.handle);
       // Everything else refers to the account by a foreign key, and goes with its row.
       db.prepare('DELETE FROM users WHERE id = ?').run(user);
     }));
@@ -788,14 +787,14 @@ export class AccountDeletions {
    * data; and the snapshots' files only it used (collected by the snapshot store's collector, which lets
    * the loop run between its pieces).
    */
-  async #disk(user: string): Promise<void> {
-    if (!USER_ID_PATTERN.test(user)) return;
+  async #disk({ user, handle }: DeletionRecord): Promise<void> {
+    if (!isAccountId(user)) return;
     const server = this.#server;
     const dataDir = this.#ctx.config.dataDir;
     await this.#ctx.store.forgetAccount(user);
     // In pieces, the loop let run between them; also where a share that ended earlier let the person
     // write.
-    this.#scrubbed(await this.#ctx.store.forgetWriter({ id: user, handle: user }, [], true));
+    this.#scrubbed(await this.#ctx.store.forgetWriter({ id: user, handle }, [], true));
     server.snapshots.forget(user);
     server.sites.store.forget(user);
     await server.hubBoards.history.clear(user);
@@ -804,17 +803,15 @@ export class AccountDeletions {
     releaseWorkspace(dataDir, user, null);
     // The running hub reads the file again once it changed (site-hosts.ts).
     removeSiteHostsOf(dataDir, user);
-    // Its suspension goes from the record of takedowns: the record keeps no handle of a deleted account.
+    // Its suspension goes from the record of takedowns: the record keeps nothing of a deleted account.
     try {
       forgetTakedowns(dataDir, [{ kind: 'account', subject: user }]);
     } catch (error) {
-      this.#options.log(`takedown.file-failed: ${path.join(dataDir, TAKEDOWNS_FILE)} keeps ${user}'s suspension (${(error as Error).message}). ${TAKEDOWNS_REMEDY}`);
+      this.#options.log(`takedown.file-failed: ${path.join(dataDir, TAKEDOWNS_FILE)} keeps the suspension of @${user} (${(error as Error).message}). ${TAKEDOWNS_REMEDY}`);
     }
     await fs.promises.rm(path.join(dataDir, 'users', user), { recursive: true, force: true });
     await fs.promises.rm(path.join(dataDir, 'uploads', user), { recursive: true, force: true });
     await fs.promises.rm(path.join(dataDir, 'publish', user), { recursive: true, force: true });
-    // What was moved aside when an account of this handle was made.
-    for (const dir of leftoversOf(dataDir, user)) await fs.promises.rm(dir, { recursive: true, force: true });
     // The files of the snapshots that only this account's views linked.
     await server.snapshots.collect();
   }
@@ -856,7 +853,7 @@ export class AccountDeletions {
     // What a late request of this process wrote after the disk's step (a file arriving when its token
     // ended) goes too: the account's row is gone, so nothing of the folder is anyone's.
     await ctx.store.forgetAccount(user);
-    if (USER_ID_PATTERN.test(user) && !server.accounts.user(user)) {
+    if (isAccountId(user) && !server.accounts.user(user)) {
       const dataDir = this.#ctx.config.dataDir;
       for (const dir of [path.join(dataDir, 'users', user), path.join(dataDir, 'uploads', user), path.join(dataDir, 'publish', user)]) fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -893,7 +890,7 @@ export class AccountDeletions {
       this.#waitsForAdministrator(mark, 'no_provisioner');
       return true;
     }
-    const deleteAt = this.#deleteAt(mark.user, row.updated_at, row.message);
+    const deleteAt = this.#deleteAt(mark.handle, row.updated_at, row.message);
     if (deleteAt === 'wait') return false;
     const days = deleteAt === null ? ADMIN_REMOVE_DAYS : Math.max(1, Math.ceil((deleteAt - Date.parse(row.updated_at)) / 86_400_000));
     if (deleteAt === null) this.#options.log(`account.remove-days @${mark.user}: the provisioner did not say when the volumes go; the mail says ${ADMIN_REMOVE_DAYS} days`);
@@ -926,15 +923,15 @@ export class AccountDeletions {
     const server = this.#server;
     const until = new Date(Date.parse(mark.startedAt) + ADMIN_REMOVE_DAYS * 86_400_000).toISOString();
     server.accounts.deletionDays(mark.user, ADMIN_REMOVE_DAYS);
-    if (!server.accounts.addWorkspaceRemoval({ handle: mark.user, deletedAt: mark.startedAt, until, reason })) return;
+    if (!server.accounts.addWorkspaceRemoval({ handle: mark.handle, deletedAt: mark.startedAt, until, reason })) return;
     server.invitations.changed();
-    this.#options.log(`account.workspace-waits @${mark.user} ${reason}: remove it by hand by ${until.slice(0, 10)} (${removeCommand(mark.user)}), then say so in the administrators' list`);
+    this.#options.log(`account.workspace-waits @${mark.user} ${reason}: remove it by hand by ${until.slice(0, 10)} (${removeCommand(mark.handle)}), then say so in the administrators' list`);
     const mail = server.mail;
     if (mail?.settings.adminMail) {
       mail.queueText(
         'workspace-removal',
         mail.settings.adminMail,
-        adminMail('workspace-removal', { app: this.#ctx.config.appName, handle: mark.user, until: until.slice(0, 10), command: removeCommand(mark.user), reason }),
+        adminMail('workspace-removal', { app: this.#ctx.config.appName, handle: mark.handle, until: until.slice(0, 10), command: removeCommand(mark.handle), reason }),
       );
     } else this.#options.log(`mail.no-admin-mail workspace-removal @${mark.user}`);
   }
@@ -954,7 +951,7 @@ export class AccountDeletions {
       mail.queueText(
         'account-deleted',
         to,
-        accountDeletedMail(mark.language ?? 'en', { app: this.#ctx.config.appName, handle: mark.user, by: mark.by, workspace, days: String(mark.days ?? ADMIN_REMOVE_DAYS) }),
+        accountDeletedMail(mark.language ?? 'en', { app: this.#ctx.config.appName, handle: mark.handle, by: mark.by, workspace, days: String(mark.days ?? ADMIN_REMOVE_DAYS) }),
       );
       return true;
     });

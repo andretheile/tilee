@@ -11,7 +11,7 @@ import sharp from 'sharp';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { photoFits } from '../src/channels.ts';
 import type { ChatMessage, ChatResponse, TelegramPairingResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, tempDir, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, tempDir, type EventStream } from './helpers.ts';
 import { createMailWorld, type MailWorld } from './mail-world.ts';
 import { STAND_IN_BOT, STAND_IN_TOKEN, TelegramStandIn } from './telegram-stand-in.ts';
 import { createWorld, REPORT, type World } from './world.ts';
@@ -48,7 +48,7 @@ async function pairedAccount(handle: string, chat: number): Promise<void> {
   await world.api('PUT', '/api/agents/active', { as: handle, body: { agent: 'claude' } });
   await world.api('PUT', '/api/workspace/snapshot/draft', { token: handle, body: { commit: 'abc1234', files: boardFiles() } });
   runners.set(handle, await world.runner(handle));
-  await vi.waitFor(() => expect(server().channels.state(handle).telegram?.bot).toBe(STAND_IN_BOT), { timeout: 3000 });
+  await vi.waitFor(() => expect(server().channels.state(idFor(handle)).telegram?.bot).toBe(STAND_IN_BOT), { timeout: 3000 });
   const { code } = (await world.api<TelegramPairingResponse>('POST', '/api/channels/telegram/pairing', { as: handle })).body;
   telegram.text(chat, code);
   await telegram.waitFor(() => telegram.to(chat).find((m) => m.text.includes(`paired with @${handle}`)));
@@ -106,7 +106,7 @@ describe('files through Telegram', () => {
     // The text after it, its files after the text: in that order, and three messages of the day.
     const order = telegram.seen.filter((s) => ['sendMessage', 'sendPhoto', 'sendDocument'].includes(s.method) && String(s.body.chat_id) === '81001').map((s) => s.method);
     expect(order.slice(-3)).toEqual(['sendMessage', 'sendPhoto', 'sendDocument']);
-    expect(server().channels.state('alice').telegram?.sentToday).toBe(1 + 3);
+    expect(server().channels.state(idFor('alice')).telegram?.sentToday).toBe(1 + 3);
     // The board shows the told text with its files under it, and no raw reference stays in the channel's text.
     const notice = (await board()).find((m) => m.notice === 'told')!;
     expect(notice.files?.map((f) => f.name)).toEqual(['chart.png', 'route.gpx']);
@@ -169,11 +169,11 @@ describe('files through Telegram', () => {
     const run = await assistantRun('alice');
     const one = await give('alice', await png(), 'one.png');
     const two = await give('alice', await png(), 'two.png');
-    const day = server().db.prepare("SELECT day FROM channel_days WHERE user_id = 'alice' AND channel = 'telegram'").get() as { day: string };
-    server().db.prepare("UPDATE channel_days SET sent = 38 WHERE user_id = 'alice' AND channel = 'telegram' AND day = ?").run(day.day);
+    const day = server().db.prepare(`SELECT day FROM channel_days WHERE user_id = '${idFor('alice')}' AND channel = 'telegram'`).get() as { day: string };
+    server().db.prepare(`UPDATE channel_days SET sent = 38 WHERE user_id = '${idFor('alice')}' AND channel = 'telegram' AND day = ?`).run(day.day);
     const told = await tell(run, 'Two files.', [one.ref, two.ref]);
     expect(told.body).toEqual({ told: [{ channel: 'telegram', sent: true, filesNotSent: [{ ref: two.ref, reason: 'daily_limit' }] }] });
-    expect(server().channels.state('alice').telegram?.sentToday).toBe(40);
+    expect(server().channels.state(idFor('alice')).telegram?.sentToday).toBe(40);
     await telegram.waitFor(() => telegram.filesTo(81005).length === 1);
     expect(telegram.filesTo(81005)[0]!.name).toBe('one.png');
     expect((await board()).find((m) => m.notice === 'channel')?.text).toBe('The file two.png was not sent to Telegram: 40 messages went there today, the most a day, and each file is one of them. It is here on the board.');
@@ -204,7 +204,7 @@ describe('files through Telegram', () => {
   it('an answer to a message from Telegram that names a file sends the file after it, its reference read as the file\'s name', async () => {
     await pairedAccount('alice', 81008);
     const chart = await give('alice', await png(), 'chart.png');
-    server().channels.runEnded('alice', { id: 'run_t1', conversation: 'assistant', routine: null, status: 'done', seconds: 1, error: null, internet: null, answer: `Done: ${chart.ref}`, failure: null, via: 'telegram' });
+    server().channels.runEnded(idFor('alice'), { id: 'run_t1', conversation: 'assistant', routine: null, status: 'done', seconds: 1, error: null, internet: null, answer: `Done: ${chart.ref}`, failure: null, via: 'telegram' });
     await telegram.waitFor(() => telegram.filesTo(81008).length === 1);
     expect(texts(81008, 'Done: [chart.png]')).toHaveLength(1);
     expect(texts(81008, 'file:')).toHaveLength(0);
@@ -218,14 +218,14 @@ describe('files through Telegram', () => {
     telegram.hostile('sendMessage', { kind: 'refuse', status: 429, retryAfter: 1 });
     expect((await tell(run, 'Your chart.', [chart.ref])).body).toEqual({ told: [{ channel: 'telegram', sent: true }] });
     await telegram.waitFor(() => telegram.count('sendMessage') >= 1);
-    expect(server().accounts.setSuspended('alice', true)).toBe(true);
+    expect(server().accounts.setSuspended(idFor('alice'), true)).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 1800));
     expect(texts(81009, 'Your chart.')).toHaveLength(0);
     expect(telegram.filesTo(81009)).toHaveLength(0);
-    expect(server().db.prepare("SELECT COUNT(*) AS n FROM telegram_outbox WHERE user_id = 'alice'").get()).toEqual({ n: 0 });
+    expect(server().db.prepare(`SELECT COUNT(*) AS n FROM telegram_outbox WHERE user_id = '${idFor('alice')}'`).get()).toEqual({ n: 0 });
     // An answer that names a file, while suspended: nothing is queued.
-    server().channels.runEnded('alice', { id: 'run_t2', conversation: 'assistant', routine: null, status: 'done', seconds: 1, error: null, internet: null, answer: `Done: ${chart.ref}`, failure: null, via: 'telegram' });
-    expect(server().db.prepare("SELECT COUNT(*) AS n FROM telegram_outbox WHERE user_id = 'alice'").get()).toEqual({ n: 0 });
+    server().channels.runEnded(idFor('alice'), { id: 'run_t2', conversation: 'assistant', routine: null, status: 'done', seconds: 1, error: null, internet: null, answer: `Done: ${chart.ref}`, failure: null, via: 'telegram' });
+    expect(server().db.prepare(`SELECT COUNT(*) AS n FROM telegram_outbox WHERE user_id = '${idFor('alice')}'`).get()).toEqual({ n: 0 });
   });
 });
 

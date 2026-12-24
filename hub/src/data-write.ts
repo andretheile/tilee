@@ -19,12 +19,13 @@
 // refusals are data, for a write that answers none (item-write.ts).
 
 import type { Context } from 'hono';
+import { refOf } from './account-ids.ts';
 import { authEnded, type Env } from './auth.ts';
 import type { HubContext } from './context.ts';
 import { apiError, changedAnswer, MAX_DATA_BYTES, readCapped } from './http.ts';
 import { dataBody, dataChanged, sharedWidget, sharedWidgetNow } from './shares.ts';
 import { writerOf } from './people.ts';
-import { widgetRef, type BoardView, type DataBy, type PutDataResponse } from './shared/types.ts';
+import { type BoardView, type DataBy, type PutDataResponse } from './shared/types.ts';
 import type { DataWriter, RunChanges, StoredData, WriteResult } from './store.ts';
 
 /** A write as every one of them needs it. `R` is what a right that no longer holds says. */
@@ -87,7 +88,7 @@ export async function editorsWrite(ctx: HubContext, c: Context<Env>, owner: stri
   const target = await sharedWidget(ctx, editor, owner, widget);
   if (!target) return null;
   return {
-    owner: target.owner.id,
+    owner: target.ownerId,
     widget: target.name,
     by: editor,
     named: target.named,
@@ -98,7 +99,7 @@ export async function editorsWrite(ctx: HubContext, c: Context<Env>, owner: stri
       if (!now) return notShared(c);
       return now.access === 'edit' ? null : apiError(c, 403, 'read_only', `${now.owner.name} shares this widget with you to view, not to change`);
     },
-    snapshot: { user: target.owner.id, view: 'published' },
+    snapshot: { user: target.ownerId, view: 'published' },
     full: ({ limit }) => `${target.owner.name}'s widgets have reached the ${megabytes(limit)} this server keeps for them, so this change was not saved; ${target.owner.name} has to make room first`,
   };
 }
@@ -169,7 +170,7 @@ async function store(ctx: HubContext, c: Context, write: DataWrite, data: unknow
     if (run !== null && ctx.server) {
       const user = c.get('user') as string;
       const own = write.owner === user;
-      if (own || written.stored !== null) ctx.server.chat.wroteContents(user, run, own ? write.widget : widgetRef(write.owner, write.widget), written.changed);
+      if (own || written.stored !== null) ctx.server.chat.wroteContents(user, run, own ? write.widget : refOf(ctx.server.db, write.owner, write.widget), written.changed);
     }
     return { answer: { updatedAt: written.updatedAt, by: written.by }, replaced: written.replaced };
   }
@@ -228,7 +229,7 @@ export async function writeWithout<R>(ctx: HubContext, write: ValueWrite<R>, dat
   if (!result.ok) return result;
   // A person's own change that the hub keeps without their name would be told to them as someone else's:
   // it counts as a look at the tile (tile-news.ts).
-  if (ctx.server && write.by !== null && writer.store === null && kind.kind === 'person') ctx.server.tileNews.looked(write.by, [widgetRef(write.owner, write.widget)], result.updatedAt);
+  if (ctx.server && write.by !== null && writer.store === null && kind.kind === 'person') ctx.server.tileNews.looked(write.by, [refOf(ctx.server.db, write.owner, write.widget)], result.updatedAt);
   // The owner's pages, viewers of a shared widget and its public page follow along.
   await dataChanged(ctx, write.owner, write.widget, data, result.updatedAt, writer.tell);
   return { ok: true, updatedAt: result.updatedAt, by: writer.tell, stored: writer.store, replaced: result.replaced, changed: result.changed };

@@ -435,7 +435,7 @@ export class CodeHub {
     const sendsLeft = isOpen(challenge) ? 0 : Math.max(0, MAX_SENDS - challenge.sends);
     let handle: string | null = null;
     if (challenge.state === 'verified') {
-      handle = challenge.purpose === 'signup' ? (challenge.invite ? (this.#options.accounts.invite(challenge.invite)?.handle ?? null) : null) : challenge.person;
+      handle = challenge.purpose === 'signup' ? (challenge.invite ? (this.#options.accounts.invite(challenge.invite)?.handle ?? null) : null) : challenge.person && (this.#options.accounts.user(challenge.person)?.handle ?? null);
     }
     return {
       purpose: challenge.purpose,

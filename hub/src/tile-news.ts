@@ -19,11 +19,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { DataChanges } from '@tilee/rules/data-changes';
 import { hasOwnPage } from '@tilee/rules/tile-kinds';
+import { tileIn } from './account-ids.ts';
 import type { HubContext, ServerParts } from './context.ts';
 import type { ChangeSince } from './store.ts';
 import { writerOf } from './people.ts';
 import { asUser, namesTold } from './sharing.ts';
-import { parseWidgetRef, widgetRef, type TileNews, type WidgetInfo } from './shared/types.ts';
+import { type TileNews, type WidgetInfo } from './shared/types.ts';
 import { transaction } from './sqlite-db.ts';
 
 /** At most this many people are named; whoever else changed something is "and others". */
@@ -74,19 +75,19 @@ export class TileNewsHub {
     const editable = this.#server.sharing.editedByOthers(person);
     const tiles = Object.entries(widgets).flatMap(([key, info]) => {
       if (!hasOwnPage(info.manifest)) return [];
-      const ref = parseWidgetRef(key);
+      const ref = tileIn(this.#db, key);
       // What changes on another server is not told as news: only the tile as it is comes from there.
       if (ref ? !info.shared || info.shared.server : !editable.has(key)) return [];
       return [{ info, owner: ref?.owner ?? person, widget: ref?.name ?? key, named: ref ? namesTold(info.shared!.via) : true }];
     });
     if (tiles.length === 0) return;
     const rows = new Map(
-      (this.#db.prepare('SELECT owner_id, widget, looked_at, quiet FROM tile_looks WHERE person_id = ?').all(person) as unknown as LookRow[]).map((row) => [widgetRef(row.owner_id, row.widget), row]),
+      (this.#db.prepare('SELECT owner_id, widget, looked_at, quiet FROM tile_looks WHERE person_id = ?').all(person) as unknown as LookRow[]).map((row) => [`${row.owner_id}/${row.widget}`, row]),
     );
-    this.#begin(person, tiles.filter(({ owner, widget }) => !rows.has(widgetRef(owner, widget))));
+    this.#begin(person, tiles.filter(({ owner, widget }) => !rows.has(`${owner}/${widget}`)));
     await Promise.all(
       tiles.map(async ({ info, owner, widget, named }) => {
-        const row = rows.get(widgetRef(owner, widget));
+        const row = rows.get(`${owner}/${widget}`);
         const on = row?.quiet !== 1;
         const line = visit && on && row ? await this.#line(person, owner, widget, named, row.looked_at) : null;
         info.news = line ? { on, line } : { on };
@@ -128,7 +129,7 @@ export class TileNewsHub {
     // A write's own time can be a moment ahead of the clock (store.ts).
     const time = at !== undefined && at > now ? at : now;
     const update = this.#db.prepare('UPDATE tile_looks SET looked_at = ? WHERE person_id = ? AND owner_id = ? AND widget = ? AND looked_at < ?');
-    const all = tiles.map((tile) => parseWidgetRef(tile) ?? { owner: person, name: tile });
+    const all = tiles.map((tile) => tileIn(this.#db, tile) ?? { owner: person, name: tile });
     transaction(this.#db, () => {
       for (const { owner, name } of all) update.run(time, person, owner, name, time);
     });
@@ -136,7 +137,7 @@ export class TileNewsHub {
 
   /** The person's own switch for a tile. Switched on again, it begins anew. False when the tile has no news for them. */
   setOn(person: string, tile: string, on: boolean): boolean {
-    const { owner, name } = parseWidgetRef(tile) ?? { owner: person, name: tile };
+    const { owner, name } = tileIn(this.#db, tile) ?? { owner: person, name: tile };
     return transaction(this.#db, () => {
       if (!this.#has(person, owner, name)) return false;
       this.#db

@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runTokenMay } from '@tilee/rules/run-paths';
 import { hashSecret } from '../src/secrets.ts';
 import type { ChatResponse, PostMessageResponse, Routine } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -84,11 +84,11 @@ describe("what a builder's run token may not do (refusals first)", () => {
     }
     // Nothing reached the hub: the run is still going, and no trigger stream was opened with it.
     expect((await chat('builder')).run?.id).toBe(run);
-    expect(world.hub.context.server!.triggers.isOnline('alice')).toBe(true);
+    expect(world.hub.context.server!.triggers.isOnline(idFor('alice'))).toBe(true);
     runner.close();
-    await waitFor(() => (world.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
+    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
     expect((await withRun(token, 'GET', '/api/workspace/triggers')).status).toBe(403);
-    expect(world.hub.context.server!.triggers.isOnline('alice')).toBe(false);
+    expect(world.hub.context.server!.triggers.isOnline(idFor('alice'))).toBe(false);
   });
 
   it('nothing a session does: chat, account, agents, sharing, layout, history, running a routine, secrets values', async () => {
@@ -189,7 +189,7 @@ describe("what a builder's run token may not do (refusals first)", () => {
     // Stopped while the workspace is away, which the hub does at once.
     const three = await running('builder');
     runner.close();
-    await waitFor(() => (world.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
+    await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
     expect((await withRun(three.token, 'GET', '/api/now')).status).toBe(200);
     expect((await world.api('POST', `/api/chat/runs/${three.run}/cancel`, { as: 'alice' })).body).toMatchObject({ run: { status: 'cancelled' } });
     expect((await withRun(three.token, 'GET', '/api/now')).status).toBe(401);
@@ -252,8 +252,8 @@ describe("what a builder's run token may do", () => {
     const stored = db.prepare('SELECT hash, user_id, run_id FROM run_tokens ORDER BY run_id').all();
     expect(stored).toEqual(
       [
-        { hash: hashSecret(builder.token), user_id: 'alice', run_id: builder.run },
-        { hash: hashSecret(assistant.token), user_id: 'alice', run_id: assistant.run },
+        { hash: hashSecret(builder.token), user_id: idFor('alice'), run_id: builder.run },
+        { hash: hashSecret(assistant.token), user_id: idFor('alice'), run_id: assistant.run },
       ].sort((a, b) => (a.run_id < b.run_id ? -1 : 1)),
     );
     expect(JSON.stringify(db.prepare('SELECT * FROM chat_runs').all())).not.toContain(builder.token.slice(3));
@@ -418,8 +418,8 @@ describe('the list, in one place', () => {
 
 describe('one builder run and one assistant-or-routine run at a time', () => {
   const runningNow = () =>
-    world.hub.context.server!.db.prepare("SELECT conversation, origin FROM chat_runs WHERE user_id = 'alice' AND status = 'running' ORDER BY conversation").all();
-  const liveTokens = () => (world.hub.context.server!.db.prepare("SELECT COUNT(*) AS n FROM run_tokens WHERE user_id = 'alice'").get() as { n: number }).n;
+    world.hub.context.server!.db.prepare(`SELECT conversation, origin FROM chat_runs WHERE user_id = '${idFor('alice')}' AND status = 'running' ORDER BY conversation`).all();
+  const liveTokens = () => (world.hub.context.server!.db.prepare(`SELECT COUNT(*) AS n FROM run_tokens WHERE user_id = '${idFor('alice')}'`).get() as { n: number }).n;
 
   it('a second builder run waits for the first, with a token of its own once it starts', async () => {
     const first = await running('builder');

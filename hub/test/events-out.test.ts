@@ -12,7 +12,7 @@ import { readEvents } from '../src/events-out.ts';
 import type { EventPage } from '../src/native.ts';
 import { DEFAULT_PASSKEY_ALGORITHMS } from '../src/passkey-settings.ts';
 import { LIBRARY_CONSENT_VERSION, type ShareProposal } from '../src/shared/types.ts';
-import { removeTempDirs, tempDir, waitFor } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir, waitFor } from './helpers.ts';
 import { codeIn, createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
 import { signInWith } from './oidc-world.ts';
 import { OidcStandIn } from './oidc-stand-in.ts';
@@ -47,8 +47,8 @@ async function tokenFile(text: string): Promise<string> {
 /** Every kind that some test here saw. */
 const seen = new Set<string>();
 
-/** What was told since the last look, each account by its id again (null for one that is none of `ids`). */
-function told(world: World, ids: readonly string[]): () => Promise<Record<string, unknown>[]> {
+/** What was told since the last look, each account by its handle (null for one that is none of `handles`). */
+function told(world: World, handles: readonly string[]): () => Promise<Record<string, unknown>[]> {
   let last: string | null = null;
   return async () => {
     const page: EventPage = await world.hub.context.server!.events!.after(last)!;
@@ -56,7 +56,7 @@ function told(world: World, ids: readonly string[]): () => Promise<Record<string
     const names = readEvents(world.dataDir)!;
     return page.events.map(({ id: _id, at: _at, ...event }) => {
       seen.add(event.kind);
-      return 'account' in event ? { ...event, account: ids.find((id) => names.account(id) === event.account) ?? null } : event;
+      return 'account' in event ? { ...event, account: handles.find((handle) => names.account(idFor(handle)) === event.account) ?? null } : event;
     });
   };
 }
@@ -103,7 +103,7 @@ describe('who may read them', () => {
 
     const none = JSON.parse((await get()).body);
     expect(none).toEqual({ events: [], next: '0', missed: false });
-    world.hub.context.server!.events!.tell('library.offered', { account: 'anna' });
+    world.hub.context.server!.events!.tell('library.offered', { account: idFor('anna') });
     const one = JSON.parse((await get(`?after=${none.next}`)).body);
     expect(one).toEqual({ events: [{ id: one.next, at: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/), kind: 'library.offered', account: expect.stringMatching(/^acc_[\w-]{16}$/) }], next: expect.stringMatching(/^\d+$/), missed: false });
     expect(JSON.parse((await get(`?after=${one.next}`)).body).events).toEqual([]);
@@ -150,9 +150,9 @@ describe('what is told', () => {
     const passkey = async (response: (options: any) => unknown) => phone.api('POST', '/api/signin/passkey', { response: response((await phone.api('POST', '/api/signin/passkey/options')).body.options) });
     expect((await passkey((options) => device.signIn(options, device.credentials[0], { signWith: makePasskeyKey() }))).status).toBe(401);
     expect((await passkey((options) => device.signIn(options, device.credentials[0]))).status).toBe(200);
-    identities!.store.add({ provider: 'example', issuer: standIn.provider().issuer, subject: 'ben-there', userId: 'ben' });
+    identities!.store.add({ provider: 'example', issuer: standIn.provider().issuer, subject: 'ben-there', userId: idFor('ben') });
     expect((await signInWith(standIn, world.browser(), 'ben-there')).location).toBe('/');
-    expect((await world.browser().api('POST', `/api/password-resets/${accounts.createPasswordReset('ben')}`, { password: 'another long password' })).status).toBe(200);
+    expect((await world.browser().api('POST', `/api/password-resets/${accounts.createPasswordReset(idFor('ben'))}`, { password: 'another long password' })).status).toBe(200);
     const ways = await events();
     expect(ways).toContainEqual({ kind: 'signin.refused', account: null, how: 'passkey', count: 1 });
     expect(ways.filter((event) => event.kind !== 'signin.refused')).toEqual([
@@ -245,6 +245,7 @@ describe('what is told', () => {
       return page.filter((event) => event.kind === 'run.ended').length === 2 ? page : undefined;
     });
     expect(JSON.stringify(got)).not.toMatch(/anna|zitronenkuchen|cake/i);
+    expect(JSON.stringify(got)).not.toContain(idFor('anna'));
     expect((await events()).sort((a, b) => String(a.outcome).localeCompare(String(b.outcome)))).toEqual([
       { kind: 'run.ended', account: 'anna', cause: 'chat', outcome: 'cancelled', seconds: expect.any(Number) },
       { kind: 'run.ended', account: 'anna', cause: 'chat', outcome: 'done', seconds: expect.any(Number) },
@@ -320,7 +321,7 @@ describe('hub admin event-account', () => {
       return { code, out: out.join('\n'), err: err.join('\n') };
     };
     const { code, out: name } = admin('anna');
-    expect([code, name]).toEqual([0, readEvents(world.dataDir)!.account('anna')]);
+    expect([code, name]).toEqual([0, readEvents(world.dataDir)!.account(idFor('anna'))]);
     expect(admin(name)).toMatchObject({ code: 0, out: 'anna' });
     expect(admin('acc_AAAAAAAAAAAAAAAA')).toMatchObject({ code: 1, out: '', err: expect.stringContaining('may have been deleted') });
     expect(admin('nobody')).toMatchObject({ code: 1, err: expect.stringContaining('there is no user "nobody"') });

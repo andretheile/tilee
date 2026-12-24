@@ -28,6 +28,7 @@ import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { CONTROL_OR_INVISIBLE } from '@tilee/rules/text';
 import { hasOwnPage } from '@tilee/rules/tile-kinds';
+import { tileIn } from './account-ids.ts';
 import { writerOfRequest, type Env } from './auth.ts';
 import { ownWrite, putBack } from './contents-api.ts';
 import type { HubContext } from './context.ts';
@@ -75,7 +76,7 @@ export async function proposedTo(ctx: HubContext, user: string): Promise<Propose
   /** Per tile, its version if the person may still change it: asked once for all its proposals. */
   const tiles = new Map<string, Promise<{ updatedAt: string | null; dataVersion: number | null } | null>>();
   const tileNow = async (tile: string): Promise<{ updatedAt: string | null; dataVersion: number | null } | null> => {
-    const ref = parseWidgetRef(tile);
+    const ref = tileIn(ctx.server?.db, tile);
     const may = ref ? (await sharedWidget(ctx, user, ref.owner, ref.name))?.access === 'edit' : await ctx.boards.widgetExists(user, tile);
     if (!may) return null;
     const [owner, name] = ref ? [ref.owner, ref.name] : [user, tile];
@@ -110,7 +111,7 @@ function proposedMoved(ctx: HubContext, user: string): void {
 
 /** The write of `tile` that the request's account may make now, or the refusal. */
 async function proposedWrite(ctx: HubContext, c: Context<Env>, tile: string): Promise<Omit<DataWrite, 'writer' | 'base'> | Response> {
-  const ref = parseWidgetRef(tile);
+  const ref = tileIn(ctx.server?.db, tile);
   let write: Omit<DataWrite, 'writer' | 'base'>;
   if (ref) {
     const editors = await editorsWrite(ctx, c, ref.owner, ref.name);

@@ -51,7 +51,7 @@ test('a site with modules, a style sheet, a font, a picture and its own JSON wor
   // The page frames it with the site's own sandbox, from the widget origin, at the owner's address.
   const frameElement = tile.locator('iframe');
   expect(await frameElement.getAttribute('sandbox')).toBe(SITE_FRAME_SANDBOX);
-  expect(await frameElement.getAttribute('src')).toMatch(new RegExp(`^${server.widgetOrigin}/site/${user.handle}/shop/draft/`));
+  expect(await frameElement.getAttribute('src')).toMatch(new RegExp(`^${server.widgetOrigin}/site/\\d{15}/shop/draft/`));
   // Not public yet: no address to open it at.
   await expect(await tileMenuEntry(tile, 'Open as a page')).toHaveCount(0);
   await page.keyboard.press('Escape');
@@ -344,7 +344,7 @@ test('a built site with the root as its base, its files named from the root of i
     expect(res.headers()['content-type']).toBe('text/javascript; charset=utf-8');
     expect(res.headers()['content-security-policy']).toContain(`script-src http://${host}/ 'unsafe-inline'`);
     // Nothing of the widget origin answers there.
-    expect((await visitor.goto(`http://${host}/w/${user.handle}/echo/`))?.status()).toBe(404);
+    expect((await visitor.goto(`http://${host}/sites/${user.handle}/example/`))?.status()).toBe(404);
   } finally {
     await browser.close();
     server.admin('site-host', '--remove', host);

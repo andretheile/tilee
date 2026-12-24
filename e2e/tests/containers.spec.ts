@@ -70,7 +70,7 @@ const SKIP_FIRST_VISIT = [
   "const file = '/data/hub.sqlite';",
   "if (!fs.existsSync(file)) throw new Error(file + ' is missing');",
   'const db = new DatabaseSync(file);',
-  "try { db.exec('PRAGMA busy_timeout = 5000'); db.prepare('DELETE FROM onboarding WHERE user_id = ?').run(process.argv[1]); } finally { db.close(); }",
+  "try { db.exec('PRAGMA busy_timeout = 5000'); db.prepare('DELETE FROM onboarding WHERE user_id = (SELECT id FROM users WHERE handle = ?)').run(process.argv[1]); } finally { db.close(); }",
 ].join('\n');
 
 const made = newMade();

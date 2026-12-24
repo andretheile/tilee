@@ -9,7 +9,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QUEUE_MAX } from '../src/chat.ts';
 import type { ChatResponse, PostMessageResponse, TileChatsResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -52,7 +52,7 @@ const nextRun = async (count: number) => {
 };
 const db = () => server().db;
 const left = (table: string, conversation = 'assistant:todo') =>
-  (db().prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = 'alice' AND conversation = ?`).get(conversation) as { n: number }).n;
+  (db().prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = '${idFor('alice')}' AND conversation = ?`).get(conversation) as { n: number }).n;
 const PREAMBLE = 'This conversation is the chat of one';
 const ATTACHED = (id: string) => JSON.stringify([{ id, name: 'list.csv', size: 3, type: 'text/csv' }]);
 
@@ -86,7 +86,7 @@ describe('opening a tile chat', () => {
   });
 
   it('at most 32 per account', async () => {
-    for (let i = 0; i < 32; i++) db().prepare("INSERT INTO tile_chats (user_id, widget, id, title, created_at) VALUES ('alice', ?, ?, 'x', '2026-12-01T00:00:00Z')").run(`w${i}`, `tc_${i}`);
+    for (let i = 0; i < 32; i++) db().prepare(`INSERT INTO tile_chats (user_id, widget, id, title, created_at) VALUES ('${idFor('alice')}', ?, ?, 'x', '2026-12-01T00:00:00Z')`).run(`w${i}`, `tc_${i}`);
     expect((await open('todo')).body).toMatchObject({ error: { code: 'too_many_tile_chats' } });
   });
 });
@@ -144,7 +144,7 @@ describe('a tile chat', () => {
       statuses.push((await send(`waiting ${i}`, conversation)).status);
     }
     expect(statuses).toEqual([202, 202, 202, 202, 202, 429, 429]);
-    expect(server().chat.queuedInMode('alice', 'assistant')).toBe(QUEUE_MAX);
+    expect(server().chat.queuedInMode(idFor('alice'), 'assistant')).toBe(QUEUE_MAX);
     // The builder has a queue of its own and runs beside them.
     expect((await send('add a clock', 'builder')).body.run.status).toBe('running');
     // The oldest waiting one goes next, whichever chat it is in.
@@ -167,7 +167,7 @@ describe('a tile chat', () => {
 
   it('runs the routines of the tiles of its folder, and of its tile; others run in the board’s', async () => {
     await open('todo');
-    const start = (id: string, widget: string | null) => server().chat.startRoutine('alice', { id, title: id, prompt: 'look', quiet: false, widget }, 'claude');
+    const start = (id: string, widget: string | null) => server().chat.startRoutine(idFor('alice'), { id, title: id, prompt: 'look', quiet: false, widget }, 'claude');
     expect(start('r_1', 'todo').conversation).toBe('assistant:todo');
     expect(start('r_2', 'extra').conversation).toBe('assistant:todo');
     expect(start('r_3', null).conversation).toBe('assistant');
@@ -281,7 +281,7 @@ describe('removing a tile chat', () => {
     // The board's own waiting run goes on, never the removed chat's.
     const next = await nextRun(2);
     expect(next.run).toBe(board.id);
-    const left = (table: string) => (db().prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = 'alice' AND conversation = 'assistant:todo'`).get() as { n: number }).n;
+    const left = (table: string) => (db().prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = '${idFor('alice')}' AND conversation = 'assistant:todo'`).get() as { n: number }).n;
     expect([left('chat_messages'), left('chat_runs'), left('chat_sessions')]).toEqual([0, 0, 0]);
     expect(await list()).toEqual([]);
     expect((await remove('todo')).status).toBe(404);
@@ -300,10 +300,10 @@ describe('removing a tile chat', () => {
   it('deletes the files its messages carried', async () => {
     await open('todo');
     const id = `up_${'a'.repeat(32)}`;
-    db().prepare("INSERT INTO chat_messages (id, user_id, role, text, at, conversation, attachments) VALUES ('m_tile', 'alice', 'user', 'see the file', '2026-12-01T10:00:00Z', 'assistant:todo', ?)").run(ATTACHED(id));
+    db().prepare(`INSERT INTO chat_messages (id, user_id, role, text, at, conversation, attachments) VALUES ('m_tile', '${idFor('alice')}', 'user', 'see the file', '2026-12-01T10:00:00Z', 'assistant:todo', ?)`).run(ATTACHED(id));
     const deleted = vi.spyOn(server().uploads, 'delete');
     expect((await remove('todo')).status).toBe(200);
-    expect(deleted).toHaveBeenCalledWith('alice', id);
+    expect(deleted).toHaveBeenCalledWith(idFor('alice'), id);
   });
 
   it('while a message to it waits for the workspace’s wake: the message is refused after the wait, and nothing of it is stored', async () => {
@@ -334,15 +334,15 @@ describe('removing a tile chat', () => {
     const waiting = (await send('tile one', 'assistant:todo')).body.run;
     expect(waiting.status).toBe('queued');
     const id = `up_${'b'.repeat(32)}`;
-    db().prepare("UPDATE chat_messages SET attachments = ? WHERE user_id = 'alice' AND conversation = 'assistant:todo'").run(ATTACHED(id));
+    db().prepare(`UPDATE chat_messages SET attachments = ? WHERE user_id = '${idFor('alice')}' AND conversation = 'assistant:todo'`).run(ATTACHED(id));
     // Its row went while its run was on its way into the queue.
-    db().prepare("DELETE FROM tile_chats WHERE user_id = 'alice' AND widget = 'todo'").run();
+    db().prepare(`DELETE FROM tile_chats WHERE user_id = '${idFor('alice')}' AND widget = 'todo'`).run();
     const deleted = vi.spyOn(server().uploads, 'delete');
     await end(board.id, 'board answer');
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(runTriggers()).toHaveLength(1);
     expect([left('chat_messages'), left('chat_runs'), left('chat_sessions')]).toEqual([0, 0, 0]);
-    expect(deleted).toHaveBeenCalledWith('alice', id);
+    expect(deleted).toHaveBeenCalledWith(idFor('alice'), id);
   });
 
   it('another person cannot remove one', async () => {

@@ -44,6 +44,7 @@
 
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { handleOf } from './account-ids.ts';
 import type { AccountStore } from './accounts.ts';
 import { askPress, pressSaid, type AskMessage, type AskPress } from './ask-telegram.ts';
 import type { EndedRun } from './chat.ts';
@@ -1055,7 +1056,7 @@ export class ChannelHub {
     if (linkedUser !== null && match !== linkedUser) {
       // The code stays open for its account; this chat is not moved.
       const words = BOT_TEXT[this.#language(linkedUser)];
-      this.#queueTelegram(linkedUser, chatId, fill(words.occupied!, { handle: `@${linkedUser}`, app: this.#options.appName }), false);
+      this.#queueTelegram(linkedUser, chatId, fill(words.occupied!, { handle: this.#name(linkedUser), app: this.#options.appName }), false);
       after.push(() => this.#options.log(`telegram.pairing-refused @${match}: the chat is paired with another account`));
       return 'other';
     }
@@ -1077,7 +1078,7 @@ export class ChannelHub {
     this.#db
       .prepare("INSERT INTO channel_links (user_id, channel, chat_id, assistant, asks, since) VALUES (?, 'telegram', ?, ?, ?, ?)")
       .run(user, chatId, previous?.assistant ? 1 : 0, previous?.asks === false ? 0 : 1, this.#iso());
-    this.#queueTelegram(user, chatId, fill(BOT_TEXT[this.#language(user)].paired!, { handle: `@${user}`, app: this.#options.appName }), false);
+    this.#queueTelegram(user, chatId, fill(BOT_TEXT[this.#language(user)].paired!, { handle: this.#name(user), app: this.#options.appName }), false);
     const replaced = previous?.chatId != null && previous.chatId !== chatId;
     // Topics belong to the chat they were made in: the account's chat before keeps its own, and this one gets new ones.
     if (previous?.chatId !== chatId) this.#forgetTopics(user);
@@ -1103,7 +1104,7 @@ export class ChannelHub {
     this.#db.prepare('DELETE FROM telegram_outbox WHERE user_id = ? AND chat_id = ?').run(user, chatId);
     this.#forgetTopics(user);
     this.#left(user, 'unpaired_by_chat');
-    const text = fill(BOT_TEXT[this.#language(user)].unpaired!, { handle: `@${user}`, app: this.#options.appName });
+    const text = fill(BOT_TEXT[this.#language(user)].unpaired!, { handle: this.#name(user), app: this.#options.appName });
     after.push(() => {
       this.#options.log(`telegram.unpaired @${user}: by the chat itself`);
       this.#options.publish(user);
@@ -1180,6 +1181,11 @@ export class ChannelHub {
     this.#queueTelegram(user, chatId, text, false, null, { thread });
   }
 
+  /** The account as its person's chat is told of it: `@anna`. */
+  #name(user: string): string {
+    return `@${handleOf(this.#db, user)}`;
+  }
+
   #refusalText(user: string, code: string, values: Record<string, string | number> = {}): string {
     const language = this.#language(user);
     const reason = REASONS[language][code] ?? REASONS[language].other!;
@@ -1217,7 +1223,7 @@ export class ChannelHub {
     const text = payload.text.trim();
     const command = /^\/([a-z]+)(?:@\w+)?(?:\s|$)/i.exec(text)?.[1]?.toLowerCase();
     if (command === 'start') {
-      reply(fill(words.start!, { handle: `@${user}`, app: this.#options.appName }));
+      reply(fill(words.start!, { handle: this.#name(user), app: this.#options.appName }));
       return done();
     }
     if (command && BOARD_ONLY_COMMANDS.has(`/${command}`)) {

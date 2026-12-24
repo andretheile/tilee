@@ -238,7 +238,7 @@ function FarRowText({ share }: { share: TakenIn }) {
       <span className="row-text">
         <span className="row-title">{sharedTitle(share.title)}</span>
         <span className="row-meta">
-          {share.owner.name} <span className="row-handle far-address">@{share.owner.id}</span> <UnprovenMark server={share.server} />
+          {share.owner.name} <span className="row-handle far-address">@{share.owner.handle}</span> <UnprovenMark server={share.server} />
         </span>
       </span>
     </>
@@ -311,7 +311,7 @@ export function FarRecord({ state }: { state: ClientState }) {
     ...received.map((share) => ({
       share,
       given: false,
-      sentence: tx('{title} from {person}', { title: <strong>{sharedTitle(share.title)}</strong>, person: t('{name} (@{handle})', { name: share.owner.name, handle: share.owner.id }) }),
+      sentence: tx('{title} from {person}', { title: <strong>{sharedTitle(share.title)}</strong>, person: t('{name} (@{handle})', { name: share.owner.name, handle: share.owner.handle }) }),
     })),
   ].sort((a, b) => b.share.offeredAt.localeCompare(a.share.offeredAt));
   return (

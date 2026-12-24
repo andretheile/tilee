@@ -6,12 +6,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { createHub, type HubOptions } from '../src/hub.ts';
+import type { HubOptions } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { openLocalLibraryDb, TileLibraries } from '../src/tile-libraries.ts';
 import { widgetCsp } from '../src/widget-server.ts';
 import type { LibraryBounds, LibraryFetch } from '../src/tile-libraries.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
-import { boardFiles, copyFixture, freePort, removeTempDirs, tempDir, testConfig } from './helpers.ts';
+import { boardFiles, copyFixture, freePort, idFor, removeTempDirs, tempDir, testConfig } from './helpers.ts';
 import { BASE, createWorld, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -164,21 +165,21 @@ describe('only what a tile here names', () => {
     await upload(w, 'alice', pageNaming(`https://cdn.jsdelivr.net${CLASSIC}`));
     const db = w.hub.context.server!.db;
     const libraries = w.hub.context.libraries;
-    expect(db.prepare("SELECT path FROM tile_library_names WHERE user_id = 'alice'").all()).toEqual([{ path: CLASSIC }]);
+    expect(db.prepare(`SELECT path FROM tile_library_names WHERE user_id = '${idFor('alice')}'`).all()).toEqual([{ path: CLASSIC }]);
     await upload(w, 'alice', pageNaming(`https://cdn.jsdelivr.net${MODULE}`));
-    expect(db.prepare("SELECT path FROM tile_library_names WHERE user_id = 'alice'").all()).toEqual([{ path: MODULE }]);
+    expect(db.prepare(`SELECT path FROM tile_library_names WHERE user_id = '${idFor('alice')}'`).all()).toEqual([{ path: MODULE }]);
     for (const table of ['tile_library_names', 'tile_library_views', 'tile_library_days', 'tile_library_hub_days', 'tile_library_files', 'tile_library_parts']) {
       const sql = (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as { sql: string }).sql;
       expect(sql, table).toMatch(/STRICT\s*$/);
     }
     // An account with names of each view and counts of a day, then gone.
-    db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES ('old', 'old', 'Old', 'x', '2026-11-01T00:00:00Z')").run();
-    libraries.board('old', 'draft', 'one', new Map([['todo', pageNaming(`https://cdnjs.cloudflare.com${CDNJS}`)]]));
-    libraries.shown('old', pageNaming(`https://cdn.jsdelivr.net${MODULE}`));
+    db.prepare(`INSERT INTO users (id, handle, name, password, created_at) VALUES ('${idFor('old')}', 'old', 'Old', 'x', '2026-11-01T00:00:00Z')`).run();
+    libraries.board(idFor('old'), 'draft', 'one', new Map([['todo', pageNaming(`https://cdnjs.cloudflare.com${CDNJS}`)]]));
+    libraries.shown(idFor('old'), pageNaming(`https://cdn.jsdelivr.net${MODULE}`));
     await libraries.settled();
-    const count = (table: string) => db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = 'old'`).get();
+    const count = (table: string) => db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = '${idFor('old')}'`).get();
     for (const table of ['tile_library_names', 'tile_library_views', 'tile_library_days']) expect(count(table), table).not.toEqual({ n: 0 });
-    db.prepare("DELETE FROM users WHERE id = 'old'").run();
+    db.prepare(`DELETE FROM users WHERE id = '${idFor('old')}'`).run();
     for (const table of ['tile_library_names', 'tile_library_views', 'tile_library_days']) expect(count(table), table).toEqual({ n: 0 });
   });
 
@@ -186,7 +187,7 @@ describe('only what a tile here names', () => {
     const w = await start();
     const libraries = w.hub.context.libraries;
     await upload(w, 'alice', pageNaming(`https://cdn.jsdelivr.net${CLASSIC}`));
-    libraries.shown('bob', pageNaming(`https://cdnjs.cloudflare.com${CDNJS}`));
+    libraries.shown(idFor('bob'), pageNaming(`https://cdnjs.cloudflare.com${CDNJS}`));
     await libraries.settled();
     const db = w.hub.context.server!.db;
     const dir = path.join(w.dataDir, 'tile-libraries');
@@ -217,8 +218,8 @@ describe('only what a tile here names', () => {
     const held = new Promise<void>((resolve) => (release = resolve));
     standIn!.answers.set(CLASSIC, (_req, res) => void held.then(() => res.writeHead(200).end('window.once = 1;')));
     const page = new Map([['todo', pageNaming(`https://cdn.jsdelivr.net${CLASSIC}`)]]);
-    w.hub.context.libraries.board('alice', 'draft', 'one', page);
-    second.board('bob', 'draft', 'two', page);
+    w.hub.context.libraries.board(idFor('alice'), 'draft', 'one', page);
+    second.board(idFor('bob'), 'draft', 'two', page);
     // The other process's request waits for the file the first one fetches.
     const waiting = second.answer(CLASSIC);
     release();
@@ -241,18 +242,18 @@ describe('an account that is deleted', () => {
     await upload(w, 'alice', pageNaming(`https://cdn.jsdelivr.net${CLASSIC}`, `https://cdnjs.cloudflare.com${CDNJS}`));
     await upload(w, 'alice', pageNaming(`https://cdn.jsdelivr.net${CLASSIC}`), 'published');
     await upload(w, 'bob', pageNaming(`https://cdnjs.cloudflare.com${CDNJS}`));
-    libraries.shown('alice', pageNaming(`https://cdn.jsdelivr.net${MODULE}`));
+    libraries.shown(idFor('alice'), pageNaming(`https://cdn.jsdelivr.net${MODULE}`));
     await libraries.settled();
-    const count = (table: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = 'alice'`).get() as { n: number }).n;
+    const count = (table: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = '${idFor('alice')}'`).get() as { n: number }).n;
     for (const table of ['tile_library_names', 'tile_library_views', 'tile_library_days']) expect(count(table), table).toBeGreaterThan(0);
     const shaOf = (p: string) => (db.prepare("SELECT sha256 FROM tile_library_files WHERE path = ? AND state = 'kept'").get(p) as { sha256: string } | undefined)?.sha256;
     const dir = path.join(w.dataDir, 'tile-libraries');
     const alone = [CLASSIC, MODULE, PART].map((p) => shaOf(p)!);
     for (const sha of alone) expect(fs.existsSync(path.join(dir, sha))).toBe(true);
 
-    expect(server.deletions.begin('alice', { by: 'admin', pageAccounts: 'all' }).ok).toBe(true);
+    expect(server.deletions.begin(idFor('alice'), { by: 'admin', pageAccounts: 'all' }).ok).toBe(true);
     await server.deletions.settled();
-    expect(server.accounts.user('alice')).toBeNull();
+    expect(server.accounts.user(idFor('alice'))).toBeNull();
     // At once: nothing that names the account.
     for (const table of ['tile_library_names', 'tile_library_views', 'tile_library_days']) expect(count(table), table).toBe(0);
     expect(JSON.stringify(db.prepare('SELECT * FROM tile_library_files').all())).not.toContain('alice');
@@ -283,8 +284,8 @@ describe('an account that is deleted', () => {
     expect(put.status, put.text).toBe(200);
     expect(db.prepare("SELECT path FROM tile_library_files WHERE state = 'fetching' ORDER BY path").all()).toEqual([{ path: CDNJS }, { path: CLASSIC }]);
     // The mark: alice is being deleted (and stays so here: the deletion stops after its first step).
-    expect(server.deletions.begin('alice', { by: 'admin', pageAccounts: 'all' }).ok).toBe(true);
-    expect(server.accounts.suspended('alice')).toBe(true);
+    expect(server.deletions.begin(idFor('alice'), { by: 'admin', pageAccounts: 'all' }).ok).toBe(true);
+    expect(server.accounts.suspended(idFor('alice'))).toBe(true);
     release();
     await libraries.settled();
     // The one under way ended and is kept; the waiting one was let go, never asked for.
@@ -295,9 +296,9 @@ describe('an account that is deleted', () => {
     // Nothing of hers makes the hub fetch: her board, a preview, a view stored, the collector's retries.
     const other = '/npm/other@1.0.0/x.js';
     standIn!.answers.set(other, 'window.other = 1;');
-    libraries.board('alice', 'draft', 'later', new Map([['todo', pageNaming(`https://cdn.jsdelivr.net${other}`)]]));
-    libraries.stored('alice', 'published', 'later', new Map([['todo', pageNaming(`https://cdn.jsdelivr.net${other}`)]]));
-    libraries.shown('alice', pageNaming(`https://cdn.jsdelivr.net${other}`));
+    libraries.board(idFor('alice'), 'draft', 'later', new Map([['todo', pageNaming(`https://cdn.jsdelivr.net${other}`)]]));
+    libraries.stored(idFor('alice'), 'published', 'later', new Map([['todo', pageNaming(`https://cdn.jsdelivr.net${other}`)]]));
+    libraries.shown(idFor('alice'), pageNaming(`https://cdn.jsdelivr.net${other}`));
     await libraries.collect();
     await libraries.settled();
     expect(requested(other)).toBe(0);
@@ -432,7 +433,7 @@ describe('every bound', () => {
     expect(scripts.map(requested)).toEqual([1, 1, 0]);
     const problems = libraryProblems((await w.api('GET', '/api/board', { as: 'alice' })).body.problems);
     expect(problems.map((p) => p.message)).toEqual([`https://cdn.jsdelivr.net${scripts[2]} is not fetched for now, so the tile is shown without it: this account's tiles already name as much as the hub keeps for one account (64 MB)`]);
-    expect(w.log).toContain('library.bound account account=alice');
+    expect(w.log).toContain('library.bound account account=@alice');
   });
 
   it('one account: what a day fetches for it, in files and in bytes', async () => {
@@ -480,7 +481,7 @@ describe('every bound', () => {
     const w = await start({ bounds: { viewPaths: 2, waiters: 0 } });
     serveAll();
     await upload(w, 'alice', naming);
-    expect(w.hub.context.server!.db.prepare("SELECT COUNT(*) AS n FROM tile_library_names WHERE user_id = 'alice'").get()).toEqual({ n: 2 });
+    expect(w.hub.context.server!.db.prepare(`SELECT COUNT(*) AS n FROM tile_library_names WHERE user_id = '${idFor('alice')}'`).get()).toEqual({ n: 2 });
     let release: () => void = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     standIn!.answers.set(CLASSIC, (_req, res) => void held.then(() => res.writeHead(200).end('1')));

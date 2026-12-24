@@ -17,7 +17,7 @@ import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { AccountGone, accountStands, assertAccountStands } from './account-stands.ts';
 import { transaction } from './accounts.ts';
-import { USER_ID_PATTERN } from './config.ts';
+import { isAccountId } from './account-ids.ts';
 import { repeat, type Repeated } from './repeat.ts';
 import type { Sealer } from './secrets.ts';
 import { revisionOf } from './workspace.ts';
@@ -273,7 +273,7 @@ export class GivenFileStore {
   }
 
   #userDir(user: string): string {
-    if (!USER_ID_PATTERN.test(user)) throw new Error('invalid user id');
+    if (!isAccountId(user)) throw new Error('invalid user id');
     return path.join(this.#dataDir, 'users', user, 'given');
   }
 
@@ -293,7 +293,7 @@ export class GivenFileStore {
     }
     const known = this.#db.prepare('SELECT 1 FROM given_files WHERE id = ? AND user_id = ?');
     for (const user of names) {
-      if (!USER_ID_PATTERN.test(user)) continue;
+      if (!isAccountId(user)) continue;
       let files: string[];
       try {
         files = fs.readdirSync(path.join(users, user, 'given'));
@@ -476,7 +476,7 @@ export class GivenFileStore {
     user: string,
     file: { kind: 'chat' | 'widget'; name: string; from: string; size: number; picture: KeptPicture | null; widget?: string; key?: string },
   ): Promise<{ ok: true; file: StoredGivenFile; replaced: string | null } | GiveRefusal> {
-    if (!USER_ID_PATTERN.test(user)) throw new Error('invalid user id');
+    if (!isAccountId(user)) throw new Error('invalid user id');
     if (file.kind === 'widget' && (!file.widget || !WIDGET_NAME_PATTERN.test(file.widget) || !file.key || !PICTURE_KEY_PATTERN.test(file.key) || !file.picture)) {
       throw new Error('a widget keeps pictures only, under a widget name and a key');
     }
@@ -550,21 +550,21 @@ export class GivenFileStore {
 
   /** One given file of `user`. */
   get(user: string, id: string): StoredGivenFile | null {
-    if (!USER_ID_PATTERN.test(user) || !GIVEN_FILE_ID_PATTERN.test(id)) return null;
+    if (!isAccountId(user) || !GIVEN_FILE_ID_PATTERN.test(id)) return null;
     const row = this.#db.prepare('SELECT * FROM given_files WHERE id = ? AND user_id = ?').get(id, user) as GivenFileRow | undefined;
     return row ? this.#toStored(row) : null;
   }
 
   /** A widget's picture by its key. */
   getWidgetPicture(user: string, widget: string, key: string): StoredGivenFile | null {
-    if (!USER_ID_PATTERN.test(user) || !WIDGET_NAME_PATTERN.test(widget) || !PICTURE_KEY_PATTERN.test(key)) return null;
+    if (!isAccountId(user) || !WIDGET_NAME_PATTERN.test(widget) || !PICTURE_KEY_PATTERN.test(key)) return null;
     const row = this.#widgetRow(user, widget, key);
     return row ? this.#toStored(row) : null;
   }
 
   /** A widget's pictures: each key with the id of the file it holds now. */
   widgetPictures(user: string, widget: string): { key: string; id: string }[] {
-    if (!USER_ID_PATTERN.test(user) || !WIDGET_NAME_PATTERN.test(widget)) return [];
+    if (!isAccountId(user) || !WIDGET_NAME_PATTERN.test(widget)) return [];
     return (
       this.#db.prepare("SELECT pic_key, id FROM given_files WHERE user_id = ? AND kind = 'widget' AND widget = ? ORDER BY pic_key ASC").all(user, widget) as {
         pic_key: string;
@@ -585,7 +585,7 @@ export class GivenFileStore {
 
   /** Where a file that is not expired lies, with what is known of it; null when it is missing or expired. */
   file(user: string, id: string): { file: StoredGivenFile; path: string } | null {
-    if (!USER_ID_PATTERN.test(user) || !GIVEN_FILE_ID_PATTERN.test(id)) return null;
+    if (!isAccountId(user) || !GIVEN_FILE_ID_PATTERN.test(id)) return null;
     const row = this.#db.prepare('SELECT * FROM given_files WHERE id = ? AND user_id = ?').get(id, user) as GivenFileRow | undefined;
     if (!row || this.#isExpired(row)) return null;
     return { file: this.#toStored(row), path: this.#filePath(user, id) };
@@ -635,7 +635,7 @@ export class GivenFileStore {
 
   /** Deletes one given file of `user` (the page, `bin/board file remove`); its row and its bytes. */
   async remove(user: string, id: string): Promise<StoredGivenFile | null> {
-    if (!USER_ID_PATTERN.test(user) || !GIVEN_FILE_ID_PATTERN.test(id)) return null;
+    if (!isAccountId(user) || !GIVEN_FILE_ID_PATTERN.test(id)) return null;
     const row = this.#db.prepare('SELECT * FROM given_files WHERE id = ? AND user_id = ?').get(id, user) as GivenFileRow | undefined;
     if (!row) return null;
     this.#db.prepare('DELETE FROM given_files WHERE id = ? AND user_id = ?').run(id, user);
@@ -645,7 +645,7 @@ export class GivenFileStore {
 
   /** A widget's pictures go with the widget, when it is in neither snapshot. The widgets that lost pictures. */
   pruneRemovedWidgets(user: string, keepWidgets: Iterable<string>): string[] {
-    if (!USER_ID_PATTERN.test(user)) return [];
+    if (!isAccountId(user)) return [];
     const keep = new Set(keepWidgets);
     const rows = this.#db.prepare("SELECT id, widget FROM given_files WHERE user_id = ? AND kind = 'widget'").all(user) as { id: string; widget: string | null }[];
     const gone = new Set<string>();

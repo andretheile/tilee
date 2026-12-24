@@ -26,6 +26,7 @@
 
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
+import { tileIn } from './account-ids.ts';
 import { authEnded, writerOfRequest, type Env } from './auth.ts';
 import type { HubContext } from './context.ts';
 import { dataVersionOf, editorsWrite, notShared, ownerFull, rightNow, writeValue, type DataWrite } from './data-write.ts';
@@ -33,7 +34,7 @@ import type { EarlierRecord } from './store.ts';
 import { apiError, bodyMax, readBody } from './http.ts';
 import { writerOf } from './people.ts';
 import { sharedWidget } from './shares.ts';
-import { parseWidgetRef, WIDGET_NAME_PATTERN, type ChatMessage, type ContentsWriter, type EarlierContentsResponse, type RunContents } from './shared/types.ts';
+import { WIDGET_NAME_PATTERN, type ChatMessage, type ContentsWriter, type EarlierContentsResponse, type RunContents } from './shared/types.ts';
 
 const MAX_BODY_BYTES = 16 * 1024;
 
@@ -91,14 +92,14 @@ export async function withStanding(ctx: HubContext, user: string, messages: read
   /** Per tile, whether the person may still put something back there: asked once for all messages. */
   const may = new Map<string, Promise<boolean>>();
   const mayChange = (tile: string): Promise<boolean> => {
-    const ref = parseWidgetRef(tile);
+    const ref = tileIn(ctx.server?.db, tile);
     const answer = may.get(tile) ?? (ref ? sharedWidget(ctx, user, ref.owner, ref.name).then((target) => target?.access === 'edit') : ctx.boards.widgetExists(user, tile));
     may.set(tile, answer);
     return answer;
   };
   const standing = async ({ tile, changes }: RunContents, run: string): Promise<RunContents> => {
     if (!(await mayChange(tile))) return { tile, changes, stands: 'gone' };
-    const ref = parseWidgetRef(tile);
+    const ref = tileIn(ctx.server?.db, tile);
     const change = await (ref ? ctx.store.runChange(ref.owner, ref.name, run, user) : ctx.store.runChange(user, tile, run, null));
     return { tile, changes, ...(!change ? { stands: 'gone' } : change.back ? { stands: 'back' } : {}) };
   };
@@ -187,7 +188,7 @@ export function registerContentsRoutes(app: Hono<Env>, ctx: HubContext, workspac
     const body = await readBody(c, undoLastSchema);
     if (body instanceof Response) return body;
     const user = c.get('user');
-    const ref = parseWidgetRef(body.widget);
+    const ref = tileIn(ctx.server?.db, body.widget);
     let write: Omit<DataWrite, 'writer' | 'base'>;
     if (ref) {
       const editors = await editorsWrite(ctx, c, ref.owner, ref.name);

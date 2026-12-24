@@ -5,7 +5,7 @@
 
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { runAdmin, runDeleteAccount } from '../src/admin-commands.ts';
-import { removeTempDirs } from './helpers.ts';
+import { idFor, removeTempDirs } from './helpers.ts';
 import { createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
 
 const TIMES = { logoutMs: 300, syncMs: 50, keepMs: 0, removeWaitMs: 60_000, inventoryWaitMs: 0, checkpointMs: 50 };
@@ -32,8 +32,8 @@ async function pageWorld(people: string[], options: { maxPageAccounts?: number; 
 }
 
 const accountsOf = (w: MailWorld) => w.hub.context.server!.accounts;
-const managersOf = (w: MailWorld, account: string) => accountsOf(w).managers(account).map((m) => m.id);
-const pagesOf = (w: MailWorld, person: string) => accountsOf(w).managedBy(person).map((a) => a.id).sort();
+const managersOf = (w: MailWorld, account: string) => accountsOf(w).managers(idFor(account)).map((m) => m.id);
+const pagesOf = (w: MailWorld, person: string) => accountsOf(w).managedBy(idFor(person)).map((a) => a.handle).sort();
 const make = async (w: MailWorld, by: string, handle: string) => expect((await w.api('POST', '/api/page-accounts', { as: by, body: { handle, name: 'A page' } })).status).toBe(201);
 const add = async (w: MailWorld, by: string, handle: string, who: string) => expect((await w.api('PUT', `/api/page-accounts/${handle}/managers/${who}`, { as: by })).status).toBe(200);
 const remove = (w: MailWorld, by: string, handle: string, who: string) => w.api('DELETE', `/api/page-accounts/${handle}/managers/${who}`, { as: by });
@@ -43,11 +43,11 @@ const answer = (res: { status: number; body: any }) => [res.status, res.body.err
 /** The owner as the list of the person's page accounts says it. */
 const listedOwner = async (w: MailWorld, as: string, account: string) => {
   const list = await w.api('GET', '/api/page-accounts', { as });
-  return (list.body.accounts as { id: string; owner?: string; managers: { id: string }[] }[]).find((a) => a.id === account);
+  return (list.body.accounts as { handle: string; owner?: string; managers: { handle: string }[] }[]).find((a) => a.handle === account);
 };
 /** Moves `who`'s start on `account` back by `days`, as if they had managed it that long. */
 const managedFor = (w: MailWorld, account: string, who: string, days: number) =>
-  w.hub.context.server!.db.prepare('UPDATE page_managers SET added_at = ? WHERE account_id = ? AND manager_id = ?').run(new Date(Date.now() - days * DAY).toISOString(), account, who);
+  w.hub.context.server!.db.prepare('UPDATE page_managers SET added_at = ? WHERE account_id = ? AND manager_id = ?').run(new Date(Date.now() - days * DAY).toISOString(), idFor(account), idFor(who));
 /** Every mail to a person, and the log's lines of mails about managers, which the hub never sends. */
 const subjectsTo = async (w: MailWorld, person: string) => (await w.mailsTo(`${person}@example.org`)).map((m) => m.subject);
 const managerMailLines = (w: MailWorld) => w.log.filter((line) => line.includes('manager-') || line.includes('handed-back'));
@@ -60,22 +60,22 @@ describe('the owner is the longest-standing manager', () => {
     await make(w, 'rosa', 'club');
     await add(w, 'rosa', 'club', 'quentin');
     await add(w, 'quentin', 'club', 'anna');
-    expect(accountsOf(w).ownerOf('club')).toBe('rosa');
+    expect(accountsOf(w).ownerOf(idFor('club'))).toBe(idFor('rosa'));
     // The list says it, to every manager, and puts the owner first.
-    expect(await listedOwner(w, 'anna', 'club')).toMatchObject({ owner: 'rosa', managers: [{ id: 'rosa' }, { id: 'quentin' }, { id: 'anna' }] });
+    expect(await listedOwner(w, 'anna', 'club')).toMatchObject({ owner: 'rosa', managers: [{ handle: 'rosa' }, { handle: 'quentin' }, { handle: 'anna' }] });
     // rosa leaves: quentin, added before anna, is the owner.
     expect((await remove(w, 'rosa', 'club', 'rosa')).status).toBe(200);
-    expect(accountsOf(w).ownerOf('club')).toBe('quentin');
+    expect(accountsOf(w).ownerOf(idFor('club'))).toBe(idFor('quentin'));
     // quentin adds rosa again: she counts from now, behind anna.
     await add(w, 'quentin', 'club', 'rosa');
-    expect(await listedOwner(w, 'rosa', 'club')).toMatchObject({ owner: 'quentin', managers: [{ id: 'quentin' }, { id: 'anna' }, { id: 'rosa' }] });
+    expect(await listedOwner(w, 'rosa', 'club')).toMatchObject({ owner: 'quentin', managers: [{ handle: 'quentin' }, { handle: 'anna' }, { handle: 'rosa' }] });
     // The same start: the earlier row wins; an earlier start wins outright.
     const db = w.hub.context.server!.db;
-    const quentinsStart = (db.prepare("SELECT added_at FROM page_managers WHERE account_id = 'club' AND manager_id = 'quentin'").get() as { added_at: string }).added_at;
-    db.prepare("UPDATE page_managers SET added_at = ? WHERE account_id = 'club' AND manager_id = 'anna'").run(quentinsStart);
-    expect(accountsOf(w).ownerOf('club')).toBe('quentin');
+    const quentinsStart = (db.prepare(`SELECT added_at FROM page_managers WHERE account_id = '${idFor('club')}' AND manager_id = '${idFor('quentin')}'`).get() as { added_at: string }).added_at;
+    db.prepare(`UPDATE page_managers SET added_at = ? WHERE account_id = '${idFor('club')}' AND manager_id = '${idFor('anna')}'`).run(quentinsStart);
+    expect(accountsOf(w).ownerOf(idFor('club'))).toBe(idFor('quentin'));
     managedFor(w, 'club', 'anna', 30);
-    expect(accountsOf(w).ownerOf('club')).toBe('anna');
+    expect(accountsOf(w).ownerOf(idFor('club'))).toBe(idFor('anna'));
   });
 
   it('a person\'s deletion takes them off at once, and the next manager owns it; a suspended owner stays the owner', async () => {
@@ -84,19 +84,19 @@ describe('the owner is the longest-standing manager', () => {
     await add(w, 'rosa', 'club', 'quentin');
     // rosa's own deletion: club has another manager, so it is not hers to name; she is off it in the mark's step.
     expect((await deleteOwn(w, 'rosa')).status).toBe(202);
-    expect(managersOf(w, 'club')).toEqual(['quentin']);
-    expect(accountsOf(w).ownerOf('club')).toBe('quentin');
+    expect(managersOf(w, 'club')).toEqual([idFor('quentin')]);
+    expect(accountsOf(w).ownerOf(idFor('club'))).toBe(idFor('quentin'));
     await w.hub.context.server!.deletions.settled();
-    expect(await listedOwner(w, 'quentin', 'club')).toMatchObject({ owner: 'quentin', managers: [{ id: 'quentin' }] });
+    expect(await listedOwner(w, 'quentin', 'club')).toMatchObject({ owner: 'quentin', managers: [{ handle: 'quentin' }] });
     // A suspended owner stays the owner: the others leave, and remove or delete nothing.
     await make(w, 'sam', 'samsclub');
     await add(w, 'sam', 'samsclub', 'bob');
-    accountsOf(w).setSuspended('sam', true);
-    expect(accountsOf(w).ownerOf('samsclub')).toBe('sam');
+    accountsOf(w).setSuspended(idFor('sam'), true);
+    expect(accountsOf(w).ownerOf(idFor('samsclub'))).toBe(idFor('sam'));
     expect(answer(await remove(w, 'bob', 'samsclub', 'sam'))).toEqual([403, 'not_owner']);
     expect(answer(await deleteAlone(w, 'bob', 'samsclub'))).toEqual([403, 'not_owner']);
     expect((await remove(w, 'bob', 'samsclub', 'bob')).status).toBe(200);
-    expect(managersOf(w, 'samsclub')).toEqual(['sam']);
+    expect(managersOf(w, 'samsclub')).toEqual([idFor('sam')]);
   });
 });
 
@@ -114,7 +114,7 @@ describe('only the owner removes another manager or deletes the page account', (
     expect(refused.body.error.message).toContain('only the owner');
     expect(answer(await remove(w, 'quentin', 'club', 'rosa'))).toEqual([403, 'not_owner']);
     expect(answer(await deleteAlone(w, 'quentin', 'club'))).toEqual([403, 'not_owner']);
-    expect(managersOf(w, 'club')).toEqual(['rosa', 'quentin', 'anna']);
+    expect(managersOf(w, 'club')).toEqual([idFor('rosa'), idFor('quentin'), idFor('anna')]);
     // He leaves; the owner removes anna; with others there she does not delete it; alone she does.
     expect((await remove(w, 'quentin', 'club', 'quentin')).status).toBe(200);
     expect(answer(await deleteAlone(w, 'rosa', 'club'))).toEqual([409, 'other_managers']);
@@ -122,7 +122,7 @@ describe('only the owner removes another manager or deletes the page account', (
     expect(answer(await remove(w, 'rosa', 'club', 'rosa'))).toEqual([409, 'last_manager']);
     expect((await deleteAlone(w, 'rosa', 'club')).status).toBe(202);
     await w.hub.context.server!.deletions.settled();
-    expect(accountsOf(w).user('club')).toBeNull();
+    expect(accountsOf(w).user(idFor('club'))).toBeNull();
     // Nobody was mailed about any of it.
     await w.settle();
     for (const who of ['quentin', 'anna']) expect(await subjectsTo(w, who)).toEqual([]);
@@ -133,11 +133,11 @@ describe('only the owner removes another manager or deletes the page account', (
     const w = await pageWorld(['rosa', 'quentin']);
     await make(w, 'rosa', 'club');
     expect(runAdmin(['page-account', 'club', '--manager', 'quentin'], w.hub.config, { out: () => {}, err: () => {} })).toBe(0);
-    expect(managersOf(w, 'club')).toEqual(['rosa', 'quentin']);
+    expect(managersOf(w, 'club')).toEqual([idFor('rosa'), idFor('quentin')]);
     const code = await runDeleteAccount(['club'], w.hub.config, { out: () => {}, err: () => {}, in: () => 'club\n' }, { waitMs: 5_000, pollMs: 20 });
     expect(code).toBe(0);
     await w.hub.context.server!.deletions.settled();
-    expect(accountsOf(w).user('club')).toBeNull();
+    expect(accountsOf(w).user(idFor('club'))).toBeNull();
   });
 });
 
@@ -151,7 +151,7 @@ describe('a manager against the owner, mails by adding and removing, a page acco
     expect(answer(await remove(w, 'quentin', 'rosasshop', 'rosa'))).toEqual([403, 'not_owner']);
     expect(answer(await remove(w, 'quentin', 'rosasshop', 'anna'))).toEqual([403, 'not_owner']);
     expect(answer(await deleteAlone(w, 'quentin', 'rosasshop'))).toEqual([403, 'not_owner']);
-    expect(managersOf(w, 'rosasshop')).toEqual(['rosa', 'quentin', 'anna']);
+    expect(managersOf(w, 'rosasshop')).toEqual([idFor('rosa'), idFor('quentin'), idFor('anna')]);
     expect(accountsOf(w).deletions()).toEqual([]);
     await w.settle();
     for (const who of ['rosa', 'anna']) expect(await subjectsTo(w, who)).toEqual([]);
@@ -182,14 +182,14 @@ describe('a manager against the owner, mails by adding and removing, a page acco
     // Alone, at once.
     expect((await deleteAlone(w, 'quentin', 'trap')).status).toBe(202);
     await w.hub.context.server!.deletions.settled();
-    expect(accountsOf(w).user('trap')).toBeNull();
+    expect(accountsOf(w).user(idFor('trap'))).toBeNull();
     // A second trap goes with his own account when he names it.
     await make(w, 'eve', 'traptwo');
     await add(w, 'eve', 'traptwo', 'quentin');
     expect((await remove(w, 'eve', 'traptwo', 'eve')).status).toBe(200);
     expect((await deleteOwn(w, 'quentin', ['traptwo'])).status).toBe(202);
     await w.hub.context.server!.deletions.settled();
-    expect(accountsOf(w).user('traptwo')).toBeNull();
+    expect(accountsOf(w).user(idFor('traptwo'))).toBeNull();
     expect(pagesOf(w, 'eve')).toEqual([]);
   });
 });
@@ -245,7 +245,7 @@ describe('page accounts made to tie others down or to take them, against the own
     await make(w, 'eve', 'fillerone');
     expect((await w.api('PUT', '/api/page-accounts/fillerone/managers/rosa', { as: 'eve' })).status).toBe(409);
     expect((await deleteOwn(w, 'eve', ['fillerone'])).status).toBe(202);
-    expect(managersOf(w, 'rosaandeve')).toEqual(['rosa']);
+    expect(managersOf(w, 'rosaandeve')).toEqual([idFor('rosa')]);
     await w.hub.context.server!.deletions.settled();
     expect(pagesOf(w, 'rosa')).toEqual(['rosaandeve', 'rosasown']);
     await w.settle();
@@ -257,12 +257,12 @@ describe('page accounts made to tie others down or to take them, against the own
     await make(w, 'sam', 'samsclub');
     await add(w, 'sam', 'samsclub', 'eve');
     expect(answer(await remove(w, 'eve', 'samsclub', 'sam'))).toEqual([403, 'not_owner']);
-    accountsOf(w).setSuspended('sam', true);
-    expect(accountsOf(w).ownerOf('samsclub')).toBe('sam');
+    accountsOf(w).setSuspended(idFor('sam'), true);
+    expect(accountsOf(w).ownerOf(idFor('samsclub'))).toBe(idFor('sam'));
     expect(answer(await deleteAlone(w, 'eve', 'samsclub'))).toEqual([403, 'not_owner']);
     expect((await deleteOwn(w, 'eve')).status).toBe(202);
     await w.hub.context.server!.deletions.settled();
-    expect(managersOf(w, 'samsclub')).toEqual(['sam']);
+    expect(managersOf(w, 'samsclub')).toEqual([idFor('sam')]);
   });
 });
 
@@ -276,13 +276,13 @@ describe('managers who act together, or remove and add someone again, against th
     expect(answer(await remove(w, 'eve', 'trap', 'evetwo'))).toEqual([403, 'not_owner']);
     // The others leave instead: then vera, its last manager, is its owner.
     expect((await remove(w, 'evetwo', 'trap', 'evetwo')).status).toBe(200);
-    expect(accountsOf(w).ownerOf('trap')).toBe('eve');
+    expect(accountsOf(w).ownerOf(idFor('trap'))).toBe(idFor('eve'));
     expect((await remove(w, 'eve', 'trap', 'eve')).status).toBe(200);
-    expect(await listedOwner(w, 'vera', 'trap')).toMatchObject({ owner: 'vera', managers: [{ id: 'vera' }] });
+    expect(await listedOwner(w, 'vera', 'trap')).toMatchObject({ owner: 'vera', managers: [{ handle: 'vera' }] });
     expect(answer(await remove(w, 'vera', 'trap', 'vera'))).toEqual([409, 'last_manager']);
     expect((await deleteAlone(w, 'vera', 'trap')).status).toBe(202);
     await w.hub.context.server!.deletions.settled();
-    expect(accountsOf(w).user('trap')).toBeNull();
+    expect(accountsOf(w).user(idFor('trap'))).toBeNull();
   });
 
   it('eve removes rosa from three page accounts of her own: no mail; from the one rosa made she cannot', async () => {
@@ -322,13 +322,13 @@ describe('managers who act together, or remove and add someone again, against th
     await add(w, 'eve', 'rosasown', 'evetwo');
     managedFor(w, 'rosasown', 'evetwo', 8);
     managedFor(w, 'rosasown', 'rosa', 9);
-    expect(accountsOf(w).ownerOf('rosasown')).toBe('rosa');
+    expect(accountsOf(w).ownerOf(idFor('rosasown'))).toBe(idFor('rosa'));
     expect(answer(await remove(w, 'eve', 'rosasown', 'rosa'))).toEqual([403, 'not_owner']);
     expect(answer(await remove(w, 'eve', 'rosasown', 'evetwo'))).toEqual([403, 'not_owner']);
     expect(answer(await remove(w, 'evetwo', 'rosasown', 'rosa'))).toEqual([403, 'not_owner']);
     expect((await deleteOwn(w, 'eve')).status).toBe(202);
     await w.hub.context.server!.deletions.settled();
-    expect(managersOf(w, 'rosasown')).toEqual(['rosa', 'evetwo']);
+    expect(managersOf(w, 'rosasown')).toEqual([idFor('rosa'), idFor('evetwo')]);
     expect(answer(await deleteAlone(w, 'evetwo', 'rosasown'))).toEqual([403, 'not_owner']);
   });
 });

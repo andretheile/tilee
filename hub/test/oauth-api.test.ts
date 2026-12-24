@@ -9,7 +9,7 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CLIENTS_MAX, GRANTS_PER_ACCOUNT, REFRESH_GRACE_MS } from '../src/oauth-store.ts';
 import { hashPassword } from '../src/secrets.ts';
-import { removeTempDirs } from './helpers.ts';
+import { idFor, removeTempDirs } from './helpers.ts';
 import { accessFor, APP_REDIRECT, createMcpWorld, oauthOf, pkce } from './mcp-world.ts';
 import { BASE, createWorld, type World } from './world.ts';
 
@@ -35,7 +35,7 @@ afterEach(async () => {
 /** An account whose password is PASSWORD. */
 function addUser(handle: string): void {
   world.addUser(handle);
-  world.hub.context.server!.db.prepare('UPDATE users SET password = ? WHERE id = ?').run(HASH, handle);
+  world.hub.context.server!.db.prepare('UPDATE users SET password = ? WHERE id = ?').run(HASH, idFor(handle));
 }
 
 /** A form POST to the token or revocation endpoint, as an app's server sends it. */
@@ -280,7 +280,7 @@ describe('registration', () => {
     const db = world.hub.context.server!.db;
     const now = Date.now();
     const insertClient = db.prepare("INSERT INTO oauth_clients (id, kind, name, redirect_uris, auth_method, secret_hash, metadata_hash, fetched_at, created_at, last_used_at) VALUES (?, 'registered', ?, ?, 'none', NULL, NULL, NULL, ?, ?)");
-    const insertGrant = db.prepare("INSERT INTO oauth_grants (id, user_id, client_id, client_name, redirect_host, scope, rotates, created_at, last_used_at) VALUES (?, 'ann', ?, ?, 'claude.ai', 'board:read', 1, ?, NULL)");
+    const insertGrant = db.prepare(`INSERT INTO oauth_grants (id, user_id, client_id, client_name, redirect_host, scope, rotates, created_at, last_used_at) VALUES (?, '${idFor('ann')}', ?, ?, 'claude.ai', 'board:read', 1, ?, NULL)`);
     db.exec('BEGIN');
     for (let i = 0; i < CLIENTS_MAX; i++) {
       insertClient.run(`mc_filler${i}`, `Filler ${i}`, JSON.stringify([APP_REDIRECT]), now, now - i);
@@ -335,7 +335,7 @@ describe('the authorization the page looks at and decides', () => {
   it("refuses an app whose address is on the hub's own hosts, where any account can publish a file", async () => {
     const { challenge } = pkce();
     const dataDir = world.hub.context.config.dataDir;
-    fs.writeFileSync(path.join(dataDir, 'site-hosts.json'), JSON.stringify({ version: 1, hosts: [{ host: 'notes.example.org:8443', handle: 'ann', site: 'notes', since: '' }] }));
+    fs.writeFileSync(path.join(dataDir, 'site-hosts.json'), JSON.stringify({ version: 1, hosts: [{ host: 'notes.example.org:8443', user: idFor('ann'), site: 'notes', since: '' }] }));
     const tiles = new URL(world.hub.context.config.widgetOrigin).hostname;
     for (const id of [`https://${tiles}/sites/ann/notes/client.json`, `https://${tiles}.:9999/client.json`, 'https://notes.example.org/client.json', 'https://notes.example.org.:8443/client.json']) {
       const res = await look('ann', request(id, challenge));
@@ -397,7 +397,7 @@ describe('the authorization the page looks at and decides', () => {
     // A right the app did not ask for is not the person's to give.
     const beyond = await decide('ann', { query, allow: true, password: PASSWORD, scopes: ['board:read', 'board:assistant'] });
     expect([beyond.status, beyond.body.error.code]).toEqual([400, 'invalid_body']);
-    expect((world.hub.context.server!.db.prepare("SELECT COUNT(*) AS n FROM oauth_codes WHERE user_id = 'ann'").get() as { n: number }).n).toBe(0);
+    expect((world.hub.context.server!.db.prepare(`SELECT COUNT(*) AS n FROM oauth_codes WHERE user_id = '${idFor('ann')}'`).get() as { n: number }).n).toBe(0);
     const allowed = await decide('ann', { query: `?${query}`, allow: true, password: PASSWORD, scopes: ['board:read'] });
     expect(allowed.status).toBe(200);
     const back = new URL(allowed.body.back);
@@ -435,12 +435,12 @@ describe('the authorization the page looks at and decides', () => {
     expect([foreign.status, foreign.body.error.code]).toEqual([403, 'forbidden_origin']);
     const denied = await world.api('POST', '/api/oauth/authorization', { as: 'ann', body: { query, allow: false }, noOrigin: true });
     expect(denied.status).toBe(403);
-    expect((world.hub.context.server!.db.prepare("SELECT COUNT(*) AS n FROM oauth_codes WHERE user_id = 'ann'").get() as { n: number }).n).toBe(0);
+    expect((world.hub.context.server!.db.prepare(`SELECT COUNT(*) AS n FROM oauth_codes WHERE user_id = '${idFor('ann')}'`).get() as { n: number }).n).toBe(0);
   });
 
   it('asks an account without a password to confirm through its provider, whatever password it sends', async () => {
     world.addUser('cleo');
-    world.hub.context.server!.db.prepare("UPDATE users SET password = '' WHERE id = ?").run('cleo');
+    world.hub.context.server!.db.prepare("UPDATE users SET password = '' WHERE id = ?").run(idFor('cleo'));
     const client = await publicApp();
     const query = request(client, pkce().challenge);
     expect((await look('cleo', query)).body.ok).toBe(true);
@@ -450,7 +450,7 @@ describe('the authorization the page looks at and decides', () => {
     }
     // Saying no needs no confirmation.
     expect(paramsOf((await decide('cleo', { query, allow: false })).body.back).error).toBe('access_denied');
-    expect((world.hub.context.server!.db.prepare("SELECT COUNT(*) AS n FROM oauth_codes WHERE user_id = 'cleo'").get() as { n: number }).n).toBe(0);
+    expect((world.hub.context.server!.db.prepare(`SELECT COUNT(*) AS n FROM oauth_codes WHERE user_id = '${idFor('cleo')}'`).get() as { n: number }).n).toBe(0);
   });
 
   it('refuses a page account\'s session and an account with ten apps, and limits looks per account', async () => {
@@ -458,7 +458,7 @@ describe('the authorization the page looks at and decides', () => {
     const { challenge } = pkce();
     const query = request(client, challenge);
     const server = world.hub.context.server!;
-    expect(server.accounts.createPageAccount('annclub', 'Ann Club', 'ann', 5).ok).toBe(true);
+    expect(server.accounts.createPageAccount('annclub', 'Ann Club', idFor('ann'), 5).ok).toBe(true);
     expect((await world.api('POST', '/api/session/act-as', { as: 'ann', body: { handle: 'annclub' } })).status).toBe(200);
     const acting = await look('ann', query);
     expect(acting.body).toMatchObject({ ok: false, problem: 'page_account' });
@@ -595,12 +595,12 @@ describe('the token endpoint', () => {
     expect(retry.status).toBe(200);
     expect(retry.body.refresh_token).not.toBe(second.body.refresh_token);
     shift += REFRESH_GRACE_MS + 1_000;
-    const grant = oauthOf(world).grants('ann')[0]!.id;
+    const grant = oauthOf(world).grants(idFor('ann'))[0]!.id;
     const reuse = await refresh(first.body.refresh_token);
     expect([reuse.status, reuse.body.error]).toEqual([400, 'invalid_grant']);
     expect(world.log).toContain(`oauth.reuse grant=${grant} via=refresh_token`);
     expect((await refresh(second.body.refresh_token)).body.error).toBe('invalid_grant');
-    expect(oauthOf(world).grants('ann')).toEqual([]);
+    expect(oauthOf(world).grants(idFor('ann'))).toEqual([]);
   });
 
   it('keeps an app\'s refresh token when it has a secret', async () => {
@@ -643,6 +643,6 @@ describe('revocation', () => {
     const second = await consent('ann', client);
     const access = (await form('/api/oauth/token', { grant_type: 'authorization_code', code: second.code, code_verifier: second.verifier, client_id: client })).body.access_token;
     expect((await revoke({ token: access, client_id: client })).status).toBe(200);
-    expect(oauthOf(world).grants('ann')).toEqual([]);
+    expect(oauthOf(world).grants(idFor('ann'))).toEqual([]);
   });
 });

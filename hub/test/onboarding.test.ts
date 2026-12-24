@@ -15,7 +15,7 @@ import {
   type OnboardingResponse,
   type WorkspaceSetup,
 } from '../src/shared/types.ts';
-import { cookiesFrom, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { cookiesFrom, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -68,7 +68,7 @@ const READY: WorkspaceSetup = { state: 'ready', step: null, requestedAt: null, s
 describe('the onboarding record', () => {
   it('is made with an account an invitation makes: the first visit is ahead', async () => {
     const pia = await invited('pia');
-    const created = server().accounts.user('pia')!.createdAt;
+    const created = server().accounts.user(idFor('pia'))!.createdAt;
     expect((await call(pia, 'GET', '/api/onboarding')).body).toEqual({ state: 'agent', agent: null, skipped: false, first: true, workspace: NONE(created) });
     expect((await call(pia, 'GET', '/api/me')).body).toMatchObject({ onboarding: 'agent', admin: false });
   });
@@ -87,7 +87,7 @@ describe('the onboarding record', () => {
     expect((await call(pia, 'POST', '/api/page-accounts', { handle: 'piapage', name: 'Pia page' })).status).toBe(201);
     expect((await call(pia, 'POST', '/api/session/act-as', { handle: 'piapage' })).status).toBe(200);
     expect((await call(pia, 'GET', '/api/onboarding')).body).toMatchObject({ state: 'done', first: false });
-    expect((await call(pia, 'GET', '/api/me')).body).toMatchObject({ user: { id: 'piapage' }, onboarding: 'done' });
+    expect((await call(pia, 'GET', '/api/me')).body).toMatchObject({ user: { handle: 'piapage' }, onboarding: 'done' });
   });
 });
 
@@ -169,7 +169,7 @@ describe('the workspace', () => {
     expect((await call(pia, 'GET', '/api/onboarding')).body.workspace).toEqual(READY);
     // It stays ready while the runner is away.
     runner.close();
-    await waitFor(() => (server().triggers.isOnline('pia') ? undefined : true));
+    await waitFor(() => (server().triggers.isOnline(idFor('pia')) ? undefined : true));
     expect((await call(pia, 'GET', '/api/onboarding')).body.workspace).toEqual(READY);
     events.close();
   });
@@ -185,10 +185,10 @@ describe('the workspace', () => {
       lastSeen: () => null,
       publish: () => {},
       invitationsChanged: () => {},
-      setup: (user) => (user === 'olds' ? failed : null),
+      setup: (user) => (user === idFor('olds') ? failed : null),
     });
-    expect(hub.workspace('olds')).toEqual(failed);
-    expect(hub.workspace('root')).toEqual(READY);
+    expect(hub.workspace(idFor('olds'))).toEqual(failed);
+    expect(hub.workspace(idFor('root'))).toEqual(READY);
   });
 });
 
@@ -237,7 +237,7 @@ describe('the end of the first visit', () => {
     await signIn(pia, 'pia', runner, 'claude', true);
     expect((await call<ChatResponse>(pia, 'GET', '/api/chat?conversation=builder')).body.messages).toEqual([]);
     const olds = await world.runner('olds');
-    const cookie = `board_session=${server().accounts.createSession('olds')}`;
+    const cookie = `board_session=${server().accounts.createSession(idFor('olds'))}`;
     await signIn(cookie, 'olds', olds, 'claude', true);
     expect((await world.api<ChatResponse>('GET', '/api/chat?conversation=builder', { as: 'olds' })).body.messages).toEqual([]);
   });
@@ -265,10 +265,10 @@ describe('the end of the first visit', () => {
 
   it('a notice carries at most 3 suggestions of at most 60 characters; nothing else carries any', () => {
     const long = 'x'.repeat(SUGGESTION_TEXT_MAX + 1);
-    const notice = server().chat.notice('olds', 'builder', 'Hello', 'welcome', ['a', long, 'b', 'c', 'd']);
+    const notice = server().chat.notice(idFor('olds'), 'builder', 'Hello', 'welcome', ['a', long, 'b', 'c', 'd']);
     expect(notice.suggestions).toEqual(['a', 'b', 'c']);
-    expect(server().chat.state('olds', 'builder').messages.at(-1)!.suggestions).toEqual(['a', 'b', 'c']);
-    expect(server().chat.notice('olds', 'builder', 'Plain', 'welcome').suggestions).toBeUndefined();
+    expect(server().chat.state(idFor('olds'), 'builder').messages.at(-1)!.suggestions).toEqual(['a', 'b', 'c']);
+    expect(server().chat.notice(idFor('olds'), 'builder', 'Plain', 'welcome').suggestions).toBeUndefined();
   });
 });
 

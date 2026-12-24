@@ -9,7 +9,7 @@ import { chromium, type Browser } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sessionCookieName } from '../src/auth.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
-import { boardFiles, freePort, removeTempDirs } from './helpers.ts';
+import { boardFiles, freePort, idFor, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 const CLASSIC = '/npm/chart.js@4.4.1/dist/chart.umd.min.js';
@@ -87,7 +87,7 @@ document.getElementById('module').textContent = d3.ok;
     });
     expect(put.status, await put.text()).toBe(200);
     await world.hub.context.libraries.settled();
-    const cookie = `${sessionCookieName(world.hub.config)}=${world.hub.context.server!.accounts.createSession('alice')}`;
+    const cookie = `${sessionCookieName(world.hub.config)}=${world.hub.context.server!.accounts.createSession(idFor('alice'))}`;
     const board = (await (await fetch(`${publicOrigin}/api/board`, { headers: { cookie } })).json()) as { widgets: Record<string, { url: string }> };
     const url = board.widgets.todo!.url;
     expect(url.startsWith(widgetOrigin)).toBe(true);

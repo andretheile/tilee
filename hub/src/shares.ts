@@ -26,11 +26,11 @@
 // sending; a share that ends therefore ends its events at once.
 
 import { hasOwnPage, tileReach } from '@tilee/rules/tile-kinds';
+import { isAccountId, refOf, tileIn, toldOf } from './account-ids.ts';
 import { noticesChanged } from './notice-events.ts';
 import { problemOf, say, type Sentence } from './said.ts';
 import { shownRevision } from './given-files.ts';
 import { assetUrl, pageWidgetUrl, sharedWidgetUrl, type HubContext, type ServerParts } from './context.ts';
-import { USER_ID_PATTERN } from './config.ts';
 import { boardNow } from './now.ts';
 import { embedHost } from './pages.ts';
 import { asUser, isEmptyAudience, VIA_PAGE, type Visitor } from './sharing.ts';
@@ -70,6 +70,8 @@ import { othersSiteInfo } from './site-server.ts';
 
 export interface SharedTarget {
   ref: string;
+  /** Whose it is: the account's id, and how it is named. */
+  ownerId: string;
   owner: AccountUser;
   name: string;
   via: string[];
@@ -121,7 +123,7 @@ export function embedInfo(server: ServerParts, owner: string, manifest: WidgetMa
 export async function sharedWidget(ctx: HubContext, visitor: Visitor | string, owner: string, name: string): Promise<SharedTarget | null> {
   const server = ctx.server;
   if (!server || visitor === '') return null;
-  if (!USER_ID_PATTERN.test(owner) || !WIDGET_NAME_PATTERN.test(name)) return null;
+  if (!isAccountId(owner) || !WIDGET_NAME_PATTERN.test(name)) return null;
   // Read from disk if the hub does not hold it, and held for the check below.
   const release = await server.snapshots.hold(owner, 'published');
   try {
@@ -140,7 +142,7 @@ export function sharedWidgetNow(ctx: HubContext, visitor: Visitor | string, owne
   const server = ctx.server;
   if (!server || visitor === '') return null;
   const who: Visitor = typeof visitor === 'string' ? asUser(visitor) : visitor;
-  if (!USER_ID_PATTERN.test(owner) || !WIDGET_NAME_PATTERN.test(name)) return null;
+  if (!isAccountId(owner) || !WIDGET_NAME_PATTERN.test(name)) return null;
   // What a suspended account shares is shown to nobody.
   if (server.accounts.suspended(owner)) return null;
   const admission = server.sharing.admission(who, owner, name);
@@ -154,8 +156,9 @@ export function sharedWidgetNow(ctx: HubContext, visitor: Visitor | string, owne
   const ownerRecord = server.accounts.user(owner);
   if (!ownerRecord) return null;
   return {
-    ref: widgetRef(owner, name),
-    owner: { id: ownerRecord.id, name: ownerRecord.name },
+    ref: widgetRef(ownerRecord.handle, name),
+    ownerId: owner,
+    owner: toldOf(ownerRecord),
     name,
     via: admission.via,
     manifest: viewerManifest(widget.manifest),
@@ -171,7 +174,7 @@ export function sharedWidgetNow(ctx: HubContext, visitor: Visitor | string, owne
 function byOf(ctx: HubContext, id: string | null): DataBy {
   if (!id || !ctx.server) return null;
   const user = ctx.server.accounts.user(id);
-  return user ? { id: user.id, name: user.name } : null;
+  return user ? { id: user.handle, name: user.name } : null;
 }
 
 /**
@@ -216,7 +219,7 @@ export async function sharedWithMe(ctx: HubContext, viewer: string): Promise<Sha
   return out.sort(
     (a, b) =>
       a.owner.name.localeCompare(b.owner.name) ||
-      a.owner.id.localeCompare(b.owner.id) ||
+      a.owner.handle.localeCompare(b.owner.handle) ||
       manifestTitle(a.manifest, lang).localeCompare(manifestTitle(b.manifest, lang)) ||
       a.name.localeCompare(b.name),
   );
@@ -236,7 +239,7 @@ async function receivedBody(ctx: HubContext, others: OtherServers, viewer: strin
     owner,
     manifest,
     revision,
-    url: sharedWidgetUrl(ctx.server as ServerParts, ctx.config, viewer, owner.id, share.widget),
+    url: sharedWidgetUrl(ctx.server as ServerParts, ctx.config, viewer, owner.handle, share.widget),
     via: ['server'],
     access: 'view' as const,
     server: { name: share.server, standing: await others.standing(share.server) },
@@ -251,7 +254,7 @@ export function sharedWidgetBody(ctx: HubContext, viewer: string, target: Shared
     name: target.name,
     manifest: target.manifest,
     revision: target.revision,
-    url: target.manifest.kind === 'embed' ? (target.manifest.embed?.url ?? '') : sharedWidgetUrl(server, ctx.config, viewer, target.owner.id, target.name),
+    url: target.manifest.kind === 'embed' ? (target.manifest.embed?.url ?? '') : sharedWidgetUrl(server, ctx.config, viewer, target.ownerId, target.name),
     via: target.via,
     access: target.access,
     ...peopleOf(ctx, viewer, target),
@@ -260,7 +263,7 @@ export function sharedWidgetBody(ctx: HubContext, viewer: string, target: Shared
 
 /** `people` for a viewer who is one of the tile's people, while it knows them. */
 function peopleOf(ctx: HubContext, viewer: string, target: SharedTarget): { people?: TilePeople } {
-  const people = peopleInfo(ctx, target.owner.id, target.name, viewer);
+  const people = peopleInfo(ctx, target.ownerId, target.name, viewer);
   return people ? { people } : {};
 }
 
@@ -282,7 +285,7 @@ export async function resolveReferences(
   const refs = new Set([...allPinnedWidgets(board.pinned), ...board.now.map((e) => e.widget)].filter((w) => w.startsWith('@')));
   ctx.server?.sharing.keepTitles(user, refs);
   for (const ref of refs) {
-    const parsed = parseWidgetRef(ref);
+    const parsed = tileIn(ctx.server?.db, ref);
     if (!parsed) continue;
     if (!ctx.server) {
       problems.push(problemOf('warning', 'board.json', say('problem.not_shared_local', { ref })));
@@ -298,10 +301,10 @@ export async function resolveReferences(
       widgets[ref] = { manifest, revision, url, shared };
       continue;
     }
-    const absent = await ctx.server.others?.absent(user, parsed.owner, parsed.name);
-    if (absent) {
-      problems.push(problemOf('warning', 'board.json', say(absent.waits ? 'problem.server_waits' : 'problem.not_shared', { ref })));
-      ended[ref] = absent;
+    if (isFarOwner(parsed.owner)) {
+      const absent = await ctx.server.others?.absent(user, parsed.owner, parsed.name);
+      problems.push(problemOf('warning', 'board.json', say(absent?.waits ? 'problem.server_waits' : 'problem.not_shared', { ref })));
+      if (absent) ended[ref] = absent;
       continue;
     }
     const target = await sharedWidget(ctx, user, parsed.owner, parsed.name);
@@ -312,16 +315,16 @@ export async function resolveReferences(
       continue;
     }
     ctx.server.sharing.noteTitle(user, parsed.owner, parsed.name, titleOnly(target.manifest));
-    const embed = embedInfo(ctx.server, target.owner.id, target.manifest);
+    const embed = embedInfo(ctx.server, target.ownerId, target.manifest);
     widgets[ref] = {
       manifest: target.manifest,
       revision: target.revision,
-      url: embed ? embed.url : sharedWidgetUrl(ctx.server, ctx.config, user, target.owner.id, target.name),
+      url: embed ? embed.url : sharedWidgetUrl(ctx.server, ctx.config, user, target.ownerId, target.name),
       shared: { owner: target.owner, via: target.via, access: target.access },
       ...peopleOf(ctx, user, target),
       ...(embed ? { embed } : {}),
       // Someone else's site, put on this board from their page: its public address.
-      ...(target.manifest.kind === 'site' ? await othersSiteInfo(ctx, target.owner.id, target.manifest, target.revision) : {}),
+      ...(target.manifest.kind === 'site' ? await othersSiteInfo(ctx, target.ownerId, target.manifest, target.revision) : {}),
     };
   }
   return { widgets, problems, ended };
@@ -355,12 +358,15 @@ export async function boardFrameHosts(ctx: HubContext, user: string): Promise<st
     for (const widget of allPinnedWidgets(snapshot?.board.pinned ?? [])) refs.add(widget);
   }
   for (const entry of boardNow(ctx, await ctx.store.today(user))) refs.add(entry.widget);
-  for (const { owner, widget } of server.sharing.sharedWith(user)) refs.add(widgetRef(owner, widget));
-  const others = [...refs].flatMap((ref) => parseWidgetRef(ref) ?? []).filter(({ owner }) => owner !== user);
+  const others = new Map(
+    [...[...refs].flatMap((ref) => tileIn(server.db, ref) ?? []), ...server.sharing.sharedWith(user).map(({ owner, widget }) => ({ owner, name: widget }))]
+      .filter(({ owner }) => owner !== user)
+      .map((tile) => [`${tile.owner}/${tile.name}`, tile]),
+  );
   // The check reads the owner's published board, for each tile. An owner who allows no host has no embed
   // that the check admits, and most owners of what is shared with everyone on the server allow none.
-  const allowing = server.pages.allowingHosts(others.map(({ owner }) => owner));
-  for (const { owner, name } of others) {
+  const allowing = server.pages.allowingHosts([...others.values()].map(({ owner }) => owner));
+  for (const { owner, name } of others.values()) {
     if (!allowing.has(owner)) continue;
     const target = await sharedWidget(ctx, user, owner, name);
     const embed = target && embedInfo(server, owner, target.manifest);
@@ -415,7 +421,7 @@ export async function dataChanged(ctx: HubContext, owner: string, widget: string
   const server = ctx.server;
   server?.others?.tileChanged(owner, widget);
   if (!server || !(await inPublished(server, owner, widget))) return;
-  const ref = widgetRef(owner, widget);
+  const ref = refOf(server.db, owner, widget);
   // Two events for all viewers, not one each: every stream then sends the same bytes (sse.ts).
   const named = { event: 'shared-data' as const, data: { ref, data, updatedAt, by } };
   const unnamed = { event: 'shared-data' as const, data: { ref, data, updatedAt, by: null } };
@@ -517,7 +523,7 @@ export function afterPublishedUpload(ctx: HubContext, owner: string, previous: W
       if (!before || (['en', 'de'] as const).some((lang) => manifestTitle(before.manifest, lang) !== manifestTitle(after.manifest, lang))) notifySharedNotices(ctx, viewers);
       else notifyShared(ctx, viewers);
     } else if (revisionChanged) {
-      const ref = widgetRef(owner, widget);
+      const ref = refOf(server.db, owner, widget);
       for (const viewer of audienceViewers(ctx, owner, widget)) ctx.bus.publish(viewer, { event: 'shared-widget', data: { ref, revision: shown } });
     }
     if (audience.public && (manifestChanged || revisionChanged || themeChanged)) {
@@ -560,7 +566,7 @@ export async function pageFor(
   viewer: PageViewer,
 ): Promise<{ page: PageResponse; fingerprint: string } | null> {
   const server = ctx.server;
-  if (!server || !USER_ID_PATTERN.test(owner)) return null;
+  if (!server || !isAccountId(owner)) return null;
   const account = server.accounts.user(owner);
   if (!account || !server.pages.isOn(owner)) return null;
   const settings = server.pages.settings(owner);
@@ -599,7 +605,7 @@ export async function pageFor(
   const frameHosts = [...new Set(Object.values(widgets).flatMap((w) => (w.embed ? [w.embed.host] : [])))].sort();
   const page: PageResponse = {
     appName: ctx.config.appName,
-    owner: { id: account.id, name: account.name, about: settings.about, kind: account.kind },
+    owner: { handle: account.handle, name: account.name, about: settings.about, kind: account.kind },
     theme,
     layout,
     widgets,

@@ -144,7 +144,7 @@ export class ConnectHub {
       this.#drop(id);
       return { ok: false, reason: 'offline' };
     }
-    this.#log(`connect ${id}: started by ${user} for ${widget}`);
+    this.#log(`connect ${id}: started by @${user} for ${widget}`);
     return { ok: true, connect: id };
   }
 

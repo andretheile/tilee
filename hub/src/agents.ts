@@ -9,6 +9,7 @@ import { oneLine } from '@tilee/rules/text';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { cleanModelList, looksPrivate, MODEL_LIST_MAX } from '@tilee/rules/model-names';
+import { handleOf } from './account-ids.ts';
 import { AGENT_CHOSEN_BY, AGENT_NAMES, AGENT_NAMES_TEXT, INTERNET_LEVELS, isAgentName, saidOf, type AgentChosenBy, type AgentName, type AgentState, type Said } from './shared/types.ts';
 
 const DETAIL_MAX = 200;
@@ -130,7 +131,7 @@ export class AgentStore {
         this.#unread.add(user);
         const issue = checked.error.issues[0];
         const found = parsed === undefined ? 'it is not JSON' : `${issue?.path.slice(1).map(String).join('.') || 'the report'}: ${issue?.message ?? 'not a report'}`;
-        console.error(`agents.stored @${user}: the stored report is not one the runner's report takes (${found}); it reads as no report until the runner's next one`);
+        console.error(`agents.stored @${handleOf(this.#db, user)}: the stored report is not one the runner's report takes (${found}); it reads as no report until the runner's next one`);
       }
       return {};
     }
@@ -175,7 +176,7 @@ export class AgentStore {
     if ((AGENT_CHOSEN_BY as readonly string[]).includes(row.chosen_by ?? '')) return row.chosen_by as AgentChosenBy;
     if (!this.#unknownChoice.has(user)) {
       this.#unknownChoice.add(user);
-      console.error(`agents.chosen-by @${user}: ${row.active} is chosen, with chosen_by ${JSON.stringify(row.chosen_by)}, not one of ${AGENT_CHOSEN_BY.join(', ')}; how it was chosen reads as unknown until the next choice`);
+      console.error(`agents.chosen-by @${handleOf(this.#db, user)}: ${row.active} is chosen, with chosen_by ${JSON.stringify(row.chosen_by)}, not one of ${AGENT_CHOSEN_BY.join(', ')}; how it was chosen reads as unknown until the next choice`);
     }
     return null;
   }

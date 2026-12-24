@@ -38,7 +38,7 @@ flowchart LR
     Browser["Browser"] -->|HTTPS| Proxy["Proxy (Caddy or Traefik)"]
     Proxy --> Front["Web front in the hub's container<br/>:4400 page and API<br/>:4401 tile documents, sites"]
     Front -->|"Unix sockets"| Hub["Hub"]
-    Hub --- Data[("hub.sqlite,<br/>users/&lt;handle&gt;/")]
+    Hub --- Data[("hub.sqlite,<br/>users/&lt;number&gt;/")]
     Runner["Runner in a workspace<br/>(on the server or the person's computer)"] -->|"HTTPS, or http://hub:4400 on its own network"| Front
     Provisioner["Provisioner"] -->|Unix socket| Hub
     Provisioner -->|Docker socket| Docker["Docker"]
@@ -65,13 +65,15 @@ flowchart LR
 | Accounts, lists and shares, chat, routines, questions about a tile with their answers, rules of what must fit, a person's words on how their assistants should be, the library, tokens (as hashes) | `hub.sqlite` in the hub's data folder; its schema version and migrations are in `hub/src/schema.ts` |
 | This server's key for other servers; the servers it knows, what is shared with people on them, and the copies of tiles from there | `server-key` and `servers.sqlite` in the hub's data folder, opened by `crates/servers` alone |
 | The last week's events for a monitoring program | `events.sqlite` in the hub's data folder, opened by `crates/events` alone |
-| A tile's data, what it was before its last changes, the contents proposed for it that wait for the person's yes, the last answers of its queries, the texts of the person's Today, and copies of the notes they show to others | `users/<handle>/data.sqlite`, one file per account. The hub asks `DataStore` (`hub/src/store.ts`), which passes the question to the store in Rust (`crates/storage`); nothing else opens these files, and their form stands in `crates/storage/src/tiles/file.rs` |
-| The board's files as the hub serves them | `users/<handle>/snapshots/` (a draft and the last commit), files shared between boards by content in `snapshots/blobs/` |
-| A board the hub keeps for an account without a workspace | `users/<handle>/hub-history/` and the snapshots |
+| A tile's data, what it was before its last changes, the contents proposed for it that wait for the person's yes, the last answers of its queries, the texts of the person's Today, and copies of the notes they show to others | `users/<number>/data.sqlite`, one file per account. The hub asks `DataStore` (`hub/src/store.ts`), which passes the question to the store in Rust (`crates/storage`); nothing else opens these files, and their form stands in `crates/storage/src/tiles/file.rs` |
+| The board's files as the hub serves them | `users/<number>/snapshots/` (a draft and the last commit), files shared between boards by content in `snapshots/blobs/` |
+| A board the hub keeps for an account without a workspace | `users/<number>/hub-history/` and the snapshots |
 | The board's source and its history | The workspace's git repository (volume `board-ws-<handle>-repo`) |
 | What the assistants noted about the person | The workspace's `memory/`, in the same volume as the repository and never committed; the hub only passes it on to its owner's page |
 | Agents' sign-ins, secrets for tiles' scripts | The workspace's home volume, never the hub |
 | The workspace's own tables and big files | Its database volume and file space |
+
+**Numbers.** Every account has a number of 15 digits, drawn at random when it is made and never changed, out of so many that no second account gets it (`hub/src/account-ids.ts`). The hub keeps everything of an account under its number: each row, each right, each folder. The handle is only a name, held once, in the account's own row. Whatever comes in names a handle, and the hub looks up the number once, at the edge; whatever goes out, to a person, an app, a workspace, a mail or a log, names the handle again. A number is no secret, but nobody is told one, so that nothing outside the hub comes to depend on it; it stands only inside signed addresses and keys that the hub alone reads. A deleted account's handle may be taken again after 12 months, by an account with another number, which finds nothing of the one before. Workspaces go by the handle, because their containers and volumes are what an operator sees.
 
 Every question to the store of tiles' data is answered with a promise, on a thread of the store's own, and what is asked of one account takes effect in the order it was asked. So whoever writes checks the right in the same step as the call, with nothing awaited between the two (`hub/src/data-write.ts`), and a read asked after a write sees it. Where a change follows from what was read, it is written only over exactly that: a tile's data with the version it was made from (`base`), a text of Today over the text that was there (`changeToday` in `hub/src/now.ts`).
 
@@ -150,6 +152,8 @@ A person can show single notes to others. Who sees which is decided in one place
 The runner starts a tile's `refresh.mjs` on the schedule in its `widget.json` (`runner/src/scheduler.ts`), as the user `script`, with only the secrets that tile declares. The script fetches what it needs and writes the tile's data through `bin/board`, which talks to the runner's socket (`runner/src/board-socket.ts`); the runner passes the write on to the hub with the workspace token, which never leaves it, and the hub sends the new data to every page that may see the tile. No AI model is involved.
 
 The runner also counts how often in a row a script failed and since when (`failing` in the status it sends to the hub), and takes the count back from the hub when it starts. From that and the script's error the notices say what is probably the matter and what helps first (`hub/src/shared/refresh-trouble.ts`), and after a few failures offer a request to the builder, which only the person sends.
+
+A person can write such a script themselves, on the page and without an AI: a tile of `"kind": "script"`, which shows the end of what its last run printed and has no page and no data of its own. What may be in one, and how it lies in the tile's folder, is in one place (`rules/tile-script.ts`). The page sends it to the hub (`hub/src/scripts-api.ts`), which checks it, hands it to the workspace and keeps nothing of it; the runner writes it as one commit (`runner/src/script-tile.ts`), and from then on it is a refresh script like any other. What it printed comes with the status of its runs, without the values of its secrets. Such a tile is for its owner alone.
 
 ### A rule of what must fit
 

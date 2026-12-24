@@ -5,6 +5,7 @@ import {
   isFarOwner,
   isFolder,
   parseWidgetRef,
+  refreshes,
   type AccountUser,
   type Audience,
   type BoardResponse,
@@ -55,6 +56,7 @@ import { chatAboutRun } from './Chat.tsx';
 import { WidgetFrame } from './WidgetFrame.tsx';
 import { saidText } from '../i18n/said.ts';
 import { WidgetHistoryDialog } from './WidgetHistory.tsx';
+import { ScriptBody, ScriptDialog } from './Script.tsx';
 import { assistantName, hasAssistantHere, KnowsDialog, notesOfTile } from './Knows.tsx';
 import { MemoryLine, MemoryOpen, MemoryRest } from './Memory.tsx';
 import { waitingWord } from './Waking.tsx';
@@ -299,7 +301,7 @@ export function tileStrips({ info, board, onHub, runsAt, jobRunning, routineErro
     // On a board that lives on the hub, a tile whose script, query or job only a workspace runs stays as
     // it is and shows what it last had; it says so.
     needsWorkspace:
-      server && onHub && !canReach(board.workspace) && page && (info.manifest.refresh !== undefined || info.manifest.connect !== undefined || info.manifest.jobs !== undefined || info.manifest.queries !== undefined),
+      server && onHub && !canReach(board.workspace) && (page || refreshes(info.manifest)) && (info.manifest.refresh !== undefined || info.manifest.connect !== undefined || info.manifest.jobs !== undefined || info.manifest.queries !== undefined),
     // Jobs are offered on the owner's draft board only.
     job: jobRunning && server && (board.view ?? 'draft') === 'draft' && page && info.manifest.jobs !== undefined,
     routineError,
@@ -486,6 +488,8 @@ function OwnTile({
   const [updateOpen, setUpdateOpen] = useState(false);
   // What its assistant knows, from the tile's menu.
   const [knowsOpen, setKnowsOpen] = useState(false);
+  // The person's own script, to change it.
+  const [scriptOpen, setScriptOpen] = useState(false);
   const [fault, setFault] = useState<{ revision: string; message: string } | null>(null);
   const [runtimeError, setRuntimeError] = useState<{ revision: string; message: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -611,6 +615,7 @@ function OwnTile({
   const embed = info.embed;
   // A site of the account: no document and no data of its own.
   const site = info.manifest.kind === 'site' ? (info.site ?? { name: info.manifest.site ?? '', public: null }) : undefined;
+  const script = info.manifest.kind === 'script';
   const server = board.mode === 'server';
   // A sleeping workspace is woken for what is sent for it (a job's start, a
   // refresh, a routine run now, a connection, a restore), which waits for it meanwhile and says so.
@@ -642,6 +647,8 @@ function OwnTile({
   const notes = [routineShown?.label ?? refreshShown?.label, refreshWords, windowShown, shared ? audienceTitle(audience, away) : null].filter((note): note is string => Boolean(note));
   // A script that runs at the connector runs when the connector is there and has the yes.
   const refreshOnline = runsAt ? runsAt.state === 'approved' && runsAt.online : reachable;
+  // A script of the person's own is changed in its form, where the builder may change a tile too.
+  const change = changeTile(board, client, name, onHub === true);
   // Something of it is wrong: one mark in its bar; the notices say what.
   const wrong = tileWrong(board, name, triggers, currentFault !== null || currentError !== null) || folderCover?.wrong === true;
 
@@ -701,8 +708,9 @@ function OwnTile({
               }
               onChat={chatAbout(board, client, name, displayTitle)}
               onFile={files?.choose}
-              onChange={changeTile(board, client, name, onHub === true)}
-              onShare={onShare ? () => onShare(name) : undefined}
+              onChange={script ? undefined : change}
+              onScript={script && change ? { disabled: !reachable, title: reachable ? undefined : t('Your workspace is offline'), run: () => setScriptOpen(true) } : undefined}
+              onShare={onShare && !script ? () => onShare(name) : undefined}
               onAsk={mayAsk ? () => setAsking({ from: 'menu' }) : undefined}
               phone={phoneSwitch(board, name, client, !hasOwnPage(info.manifest))}
               news={newsSwitch(board, name, client)}
@@ -764,6 +772,8 @@ function OwnTile({
             ) : (
               <TileError heading={t('Sites need a hub in server mode')} details={[{ text: t('This tile would show the site in sites/{name}/.', { name: site.name }) }]} />
             )
+          ) : script ? (
+            <ScriptBody status={info.refresh} />
           ) : currentFault ? (
             <FaultNotice
               message={currentFault}
@@ -825,6 +835,7 @@ function OwnTile({
       {jobsFrom && <JobsWindow anchor={jobsFrom} widget={name} title={title} client={client} online={reachable} onClose={() => setJobsFrom(null)} />}
       {knowsOpen && <KnowsDialog set={notesOfTile(board, name)} client={client} onClose={() => setKnowsOpen(false)} />}
       {updateOpen && <TileUpdateDialog client={client} widget={name} title={title} onClose={() => setUpdateOpen(false)} />}
+      {scriptOpen && <ScriptDialog client={client} widget={name} title={title} onClose={() => setScriptOpen(false)} />}
     </article>
   );
 }
@@ -1005,14 +1016,14 @@ export function SharedTile({
       data-widget={dataKey}
       data-zone={zone}
       data-state={currentFault ? 'error' : 'ok'}
-      data-owner={owner.id}
+      data-owner={owner.handle}
       data-access={editable ? 'edit' : 'view'}
       data-collapsed={collapsed ? '' : undefined}
       data-line={line === undefined ? undefined : ''}
       aria-label={
         editable
-          ? t('{title}, shared by {name} (@{handle}). You can tick and add', { title, name: owner.name, handle: owner.id })
-          : t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })
+          ? t('{title}, shared by {name} (@{handle}). You can tick and add', { title, name: owner.name, handle: owner.handle })
+          : t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.handle })
       }
     >
       <TileBar
@@ -1042,9 +1053,9 @@ export function SharedTile({
       {folderCover ? folderCover.news : zone === 'pinned' && <TileNewsLine client={client} dataKey={dataKey} title={title} onOpen={onOpen} />}
       <div className="tile-body" ref={fit.ref} data-fit={zone === 'pinned' ? bodyFit : undefined} inert={collapsed}>
           {embed ? (
-            <EmbedBody key={`${dataKey}:${revision}`} embed={embed} title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })} owner={false} />
+            <EmbedBody key={`${dataKey}:${revision}`} embed={embed} title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.handle })} owner={false} />
           ) : site ? (
-            <SiteBody key={`${dataKey}:${revision}`} url={url} site={site} title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })} owner={false} />
+            <SiteBody key={`${dataKey}:${revision}`} url={url} site={site} title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.handle })} owner={false} />
           ) : currentFault ? (
             <FaultNotice
               message={currentFault}
@@ -1065,7 +1076,7 @@ export function SharedTile({
               dataKey={dataKey}
               url={url}
               view={zone === 'full' ? 'open' : 'cover'}
-              title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.id })}
+              title={t('{title}, shared by {name} (@{handle})', { title, name: owner.name, handle: owner.handle })}
               tokens={frameTokens}
               source={source}
               // Another account's widget: in use only after a press on its tile.
@@ -1314,8 +1325,8 @@ function TileBar({
 /** Who shares someone else's tile with the user, and whether they may change its data. */
 function ownerSentence(owner: AccountUser, editable: boolean): string {
   return editable
-    ? t('Shared with you by {name} (@{handle}). You can change its data.', { name: owner.name, handle: owner.id })
-    : t('Shared with you by {name} (@{handle}). Read-only.', { name: owner.name, handle: owner.id });
+    ? t('Shared with you by {name} (@{handle}). You can change its data.', { name: owner.name, handle: owner.handle })
+    : t('Shared with you by {name} (@{handle}). Read-only.', { name: owner.name, handle: owner.handle });
 }
 
 /**
@@ -1331,7 +1342,7 @@ function OwnerMark({ owner, editable = false }: { owner: AccountUser; editable?:
         {initials(owner.name)}
       </span>
       <span className="tile-owner-name">{owner.name}</span>
-      <span className={isFarOwner(owner.id) ? 'tile-owner-handle far-address' : 'tile-owner-handle'}>@{owner.id}</span>
+      <span className={isFarOwner(owner.handle) ? 'tile-owner-handle far-address' : 'tile-owner-handle'}>@{owner.handle}</span>
     </span>
   );
 }

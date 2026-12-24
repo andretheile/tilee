@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.ts';
 import { seedHubBoard } from '../src/hub-board.ts';
 import type { BoardResponse, DataResponse, GivenAway, NoticesResponse, OtherServersResponse, ShareProposal, SharedResponse, TakenIn } from '../src/shared/types.ts';
-import { removeTempDirs, waitFor } from './helpers.ts';
+import { idFor, removeTempDirs, waitFor } from './helpers.ts';
 import { publish, startServers, type Servers } from './servers-world.ts';
 import type { World } from './world.ts';
 
@@ -117,7 +117,7 @@ describe('sharing with somebody on another server', () => {
 describe('an offer', () => {
   it('waits for an answer and changes nothing on the board', async () => {
     const share = await offer();
-    expect(share).toMatchObject({ title: { title: 'Budget' }, owner: { id: andi(), name: 'Andi' }, server: { name: servers.name('tilee'), standing: 'unproven' }, state: 'offered' });
+    expect(share).toMatchObject({ title: { title: 'Budget' }, owner: { handle: andi(), name: 'Andi' }, server: { name: servers.name('tilee'), standing: 'unproven' }, state: 'offered' });
     const { body } = await mira.api<NoticesResponse>('GET', '/api/notices', { as: 'mira' });
     expect(body.notices.filter((n) => n.kind === 'tile-offer')).toMatchObject([{ group: 'waiting', offer: { share: share.share } }]);
     expect((await mira.api<SharedResponse>('GET', '/api/shared', { as: 'mira' })).body.widgets).toEqual([]);
@@ -151,7 +151,7 @@ describe('a tile from another server', () => {
     await taken();
     const tile = (await board()).widgets[ref()]!;
     expect(tile.manifest).toEqual({ version: 1, title: 'Budget', de: { title: 'Haushalt' }, description: 'What is left this month', size: { w: 4, h: 3 }, dataVersion: 1 });
-    expect(tile.shared).toEqual({ owner: { id: andi(), name: 'Andi' }, via: ['server'], access: 'view', server: { name: servers.name('tilee'), standing: 'unproven' } });
+    expect(tile.shared).toEqual({ owner: { handle: andi(), name: 'Andi' }, via: ['server'], access: 'view', server: { name: servers.name('tilee'), standing: 'unproven' } });
     const page = await mira.hub.widgetApp.request(tile.url, { headers: { host: new URL(mira.hub.config.widgetOrigin).host } });
     expect(page.status).toBe(200);
     expect(await page.text()).toContain('budget v1');
@@ -166,8 +166,8 @@ describe('a tile from another server', () => {
 
   it('is put on a board that the server keeps, once it is taken, and only by whoever took it', async () => {
     mira.addUser('zoe', 'Zoe');
-    mira.hub.context.server!.accounts.moveWorkspace('zoe', 'hub');
-    await seedHubBoard(mira.hub.context, 'zoe', 'en');
+    mira.hub.context.server!.accounts.moveWorkspace(idFor('zoe'), 'hub');
+    await seedHubBoard(mira.hub.context, idFor('zoe'), 'en');
     const place = () => mira.api('PUT', '/api/layout', { as: 'zoe', body: { pinned: [{ widget: ref(), x: 0, y: 0, w: 4, h: 3 }] } });
     const share = await offer('budget', 'zoe');
     expect(await place()).toMatchObject({ status: 400, body: { error: { code: 'invalid_layout' } } });
@@ -185,7 +185,7 @@ describe('a tile from another server', () => {
     expect((await mira.api('POST', '/api/now-lines/dismiss', { as: 'mira', body: { widget: ref(), text: '240 left' } })).status).toBe(200);
     expect((await mira.api('GET', '/api/now', { as: 'mira' })).body.lines).toMatchObject([{ widget: ref(), dismissed: true }]);
     const { widgets } = (await mira.api('GET', '/api/workspace/shared-with-me', { token: 'mira' })).body;
-    expect(widgets).toMatchObject([{ ref: ref(), owner: { id: andi(), name: 'Andi' }, name: 'budget', via: ['server'], access: 'view' }]);
+    expect(widgets).toMatchObject([{ ref: ref(), owner: { handle: andi(), name: 'Andi' }, name: 'budget', via: ['server'], access: 'view' }]);
     // None of it went to Andi's server.
     expect(servers.requests.some((r) => r.body.includes('240 left'))).toBe(false);
   });
@@ -228,7 +228,7 @@ describe('a tile from another server', () => {
     await page.waitFor((e) => e.event === 'shared');
     const now = await board();
     expect(now.widgets).toEqual({});
-    expect(now.ended).toEqual({ [ref()]: { owner: { id: andi(), name: 'Andi' }, title: { title: 'Budget', de: { title: 'Haushalt' } } } });
+    expect(now.ended).toEqual({ [ref()]: { owner: { handle: andi(), name: 'Andi' }, title: { title: 'Budget', de: { title: 'Haushalt' } } } });
     expect((await mira.hub.widgetApp.request(url, { headers: { host: new URL(mira.hub.config.widgetOrigin).host } })).status).toBe(404);
     expect((await mira.api('GET', `/api/shared/${andi()}/budget/data`, { as: 'mira' })).status).toBe(404);
   });
@@ -248,11 +248,11 @@ describe('a tile from another server', () => {
 
   it('goes with the account of either side', async () => {
     const share = await taken();
-    mira.hub.context.server!.deletions.begin('mira', { by: 'person', pageAccounts: [] });
+    mira.hub.context.server!.deletions.begin(idFor('mira'), { by: 'person', pageAccounts: [] });
     expect(await waitFor(async () => (await given()).find((s) => s.share === share.share && s.state === 'ended'), 15_000)).toMatchObject({ why: 'left' });
     const second = await offer('plans', 'noah');
     await answer(second, 'noah');
-    tilee.hub.context.server!.deletions.begin('andi', { by: 'person', pageAccounts: [] });
+    tilee.hub.context.server!.deletions.begin(idFor('andi'), { by: 'person', pageAccounts: [] });
     expect(await waitFor(async () => (await received('noah')).find((s) => s.state === 'ended'), 15_000)).toMatchObject({ why: 'stopped' });
   }, 40_000);
 

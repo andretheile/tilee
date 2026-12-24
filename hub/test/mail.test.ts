@@ -10,10 +10,10 @@ import { parseAddress, parseMailbox } from '../src/addresses.ts';
 import { runAdmin, runMailTest } from '../src/admin-commands.ts';
 import { openHubDb } from '../src/accounts.ts';
 import { loadConfig, type HubConfig } from '../src/config.ts';
-import { createHub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { MAIL_STATUS_FILE, MailHub, mailNotices, workspaceFailedNotice, workspaceReadyNotice, type MailSettings, type MailTimes } from '../src/mail.ts';
 import { ADMIN_MAILS, CODE_MAIL, FOOTER, NOTICE_MAILS } from '../src/mail-texts.ts';
-import { freePort, memoryDir, moment, removeTempDirs, serverConfig, tempDir, waitFor, type Moment } from './helpers.ts';
+import { freePort, idFor, memoryDir, moment, removeTempDirs, serverConfig, tempDir, waitFor, type Moment } from './helpers.ts';
 import { createMailWorld, type MailWorld } from './mail-world.ts';
 import { RELAY_PASSWORD, RELAY_USER, StandInRelay } from './smtp-stand-in.ts';
 
@@ -399,7 +399,7 @@ describe('the notices about making a workspace', () => {
     world = await createMailWorld();
     const server = world.hub.context.server!;
     await world.person('pia', 'pia@example.org');
-    server.accounts.setLanguage('pia', 'de');
+    server.accounts.setLanguage(idFor('pia'), 'de');
     const log: string[] = [];
     const notify = mailNotices((l) => log.push(l), server.mail, server.accounts);
     notify(workspaceReadyNotice('Example', 'pia', 'https://board.example.org'));

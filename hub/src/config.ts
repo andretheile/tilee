@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { serverNameOf } from '@tilee/rules/addresses';
+import { HANDLE_PATTERN, serverNameOf } from '@tilee/rules/addresses';
 import { parseAddress, parseMailbox } from './addresses.ts';
 import { readPasswordFile, type MailSettings } from './mail.ts';
 import { parseMcpSettings, type McpSettings } from './mcp-settings.ts';
@@ -21,12 +21,10 @@ import { MAX_WORKERS } from './workers.ts';
 
 
 /**
- * The only user in local mode. Every layer takes a user id all the same, so that both modes run the
- * same code.
+ * The only account in local mode, its id and its handle alike. Every layer takes an account's id all the
+ * same, so that both modes run the same code.
  */
 export const LOCAL_USER = 'local';
-
-export const USER_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 
 export interface HubConfig {
   appName: string;
@@ -634,7 +632,7 @@ function parseAdmins(value: string | undefined): string[] {
   for (const raw of (value ?? '').split(',')) {
     const handle = raw.trim().toLowerCase();
     if (!handle) continue;
-    if (!USER_ID_PATTERN.test(handle)) throw new Error(`ADMINS names handles separated by commas, such as ADMINS=ann; "${raw.trim()}" is not a handle`);
+    if (!HANDLE_PATTERN.test(handle)) throw new Error(`ADMINS names handles separated by commas, such as ADMINS=ann; "${raw.trim()}" is not a handle`);
     if (!admins.includes(handle)) admins.push(handle);
   }
   return admins;

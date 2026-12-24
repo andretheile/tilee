@@ -17,7 +17,7 @@ import {
   type AgentsResponse,
   type ChatResponse,
 } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { idFor, boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -192,7 +192,7 @@ describe("a check's run tokens (refusals first)", () => {
     await world.api('PUT', '/api/data/todo', { token: 'bob', body: { owner: 'bob' } });
     expect((await withToken(builder, 'GET', '/api/data/todo')).body.data).not.toEqual({ owner: 'bob' });
     // The trigger record the hub keeps holds no token.
-    expect(JSON.stringify(world.hub.context.server!.triggers.pending('alice'))).not.toContain(builder);
+    expect(JSON.stringify(world.hub.context.server!.triggers.pending(idFor('alice')))).not.toContain(builder);
   });
 
   it('end with the report, with a refused trigger, and after the time limit', async () => {

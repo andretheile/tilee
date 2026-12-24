@@ -23,7 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { notSuspended } from './accounts.ts';
-import { USER_ID_PATTERN } from './config.ts';
+import { isAccountId } from './account-ids.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import type { PublicJwk, TileRunState, WidgetManifest } from './shared/types.ts';
 import { transaction } from './sqlite-db.ts';
@@ -369,7 +369,7 @@ export class ConnectorStore {
   }
 
   #dir(user: string): string | null {
-    return USER_ID_PATTERN.test(user) ? path.join(this.#dataDir, 'users', user, 'tile-runs') : null;
+    return isAccountId(user) ? path.join(this.#dataDir, 'users', user, 'tile-runs') : null;
   }
 }
 

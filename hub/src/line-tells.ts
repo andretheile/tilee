@@ -25,6 +25,7 @@
 // - One timer for all accounts: one indexed query a tick; a file is read only for a tile that is due.
 
 import type { DatabaseSync } from 'node:sqlite';
+import { refOf } from './account-ids.ts';
 import { LATE_MS } from './channels.ts';
 import type { HubContext } from './context.ts';
 import { todayOf, type TodayTile } from './now-api.ts';
@@ -223,7 +224,7 @@ export class LineTells {
     const now = this.#now();
     this.#db
       .prepare('UPDATE tile_phone SET next_at = ? WHERE ((user_id = ? AND widget = ?) OR widget = ?) AND (next_at IS NULL OR next_at > ?)')
-      .run(now, owner, widget, `@${owner}/${widget}`, now);
+      .run(now, owner, widget, refOf(this.#db, owner, widget), now);
   }
 
   /** Sends what is due, for all accounts. */

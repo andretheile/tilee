@@ -7,7 +7,7 @@
 // its MAC (archiveMac), whose key is drawn from the hub's own secret (DATA_DIR/secret) for this purpose
 // alone and never leaves the server.
 //
-// A hold: DATA_DIR/holds/<handle>.json, written by the admin CLI (`hub admin hold`) with an owner (a
+// A hold: DATA_DIR/holds/<account's id>.json, written by the admin CLI (`hub admin hold`) with an owner (a
 // random word the script that holds keeps) and a short time, which that script renews while it works
 // and removes when it ends, however it ends; a hold that nobody renews ends by itself. While a
 // workspace is held, the running hub neither starts nor stops it and gives the
@@ -18,13 +18,13 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { isAccountId } from './account-ids.ts';
 import { loadOrCreateSecret } from './secrets.ts';
 import { writeFileAtomic } from './files.ts';
 
 export const SERVER_ID_PATTERN = /^[0-9a-f]{32}$/;
 /** The longest a hold lasts without being renewed. */
 export const HOLD_MAX_MS = 60 * 60_000;
-const HANDLE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 const OWNER = /^[A-Za-z0-9_-]{16,64}$/;
 
 /** This server's id, drawn once and kept in the hub's data folder. */
@@ -69,9 +69,9 @@ export function archiveMacValid(dataDir: string, manifest: Buffer, mac: string):
   return timingSafeEqual(Buffer.from(archiveMac(dataDir, manifest), 'hex'), Buffer.from(mac, 'hex'));
 }
 
-function holdFile(dataDir: string, handle: string): string {
-  if (!HANDLE.test(handle)) throw new Error(`"${handle}" is not a handle`);
-  return path.join(dataDir, 'holds', `${handle}.json`);
+function holdFile(dataDir: string, user: string): string {
+  if (!isAccountId(user)) throw new Error(`"${user}" is not an account's id`);
+  return path.join(dataDir, 'holds', `${user}.json`);
 }
 
 interface Hold {
@@ -81,10 +81,10 @@ interface Hold {
   owner: string;
 }
 
-/** The hold on the workspace of `handle` that is in force now, or null. Never throws. */
-export function heldNow(dataDir: string, handle: string, now = Date.now()): Hold | null {
+/** The hold on the workspace of `user` that is in force now, or null. Never throws. */
+export function heldNow(dataDir: string, user: string, now = Date.now()): Hold | null {
   try {
-    const hold = JSON.parse(fs.readFileSync(holdFile(dataDir, handle), 'utf8')) as Partial<Hold>;
+    const hold = JSON.parse(fs.readFileSync(holdFile(dataDir, user), 'utf8')) as Partial<Hold>;
     const until = typeof hold.until === 'string' ? Date.parse(hold.until) : NaN;
     if (!Number.isFinite(until) || until <= now || until > now + HOLD_MAX_MS + 60_000) return null;
     return { since: String(hold.since ?? ''), until: hold.until!, why: String(hold.why ?? ''), owner: String(hold.owner ?? '') };
@@ -99,12 +99,12 @@ export function holdReason(hold: Hold): string {
 }
 
 /**
- * Runs `fn` while this process alone may look at and change the hold of `handle`, so that two
+ * Runs `fn` while this process alone may look at and change the hold of `user`, so that two
  * that ask in the same moment are never both told yes. The lock is a file
  * made exclusively; one left by a process that died is taken over after 10 seconds.
  */
-function exclusively<T>(dataDir: string, handle: string, fn: () => T): T {
-  const lock = `${holdFile(dataDir, handle)}.lock`;
+function exclusively<T>(dataDir: string, user: string, fn: () => T): T {
+  const lock = `${holdFile(dataDir, user)}.lock`;
   fs.mkdirSync(path.dirname(lock), { recursive: true, mode: 0o700 });
   const wait = new Int32Array(new SharedArrayBuffer(4));
   for (let tries = 0; ; tries++) {
@@ -118,7 +118,7 @@ function exclusively<T>(dataDir: string, handle: string, fn: () => T): T {
       } catch {
         // gone meanwhile
       }
-      if (tries > 1000) throw new Error(`the hold of "${handle}" is being changed by another process; try again`);
+      if (tries > 1000) throw new Error(`the hold of this workspace is being changed by another process; try again`);
       Atomics.wait(wait, 0, 0, 5);
     }
   }
@@ -130,14 +130,14 @@ function exclusively<T>(dataDir: string, handle: string, fn: () => T): T {
 }
 
 /**
- * Holds the workspace of `handle` for `ms` (at most HOLD_MAX_MS), for `owner`; renews a hold of the
+ * Holds the workspace of `user` for `ms` (at most HOLD_MAX_MS), for `owner`; renews a hold of the
  * same owner. Refused while another owner holds it: of two that ask at once, one is told yes. With
  * `renew`, only a hold that `owner` has now is renewed: one that was released by hand or
  * has ended is not taken again by its old holder's renewer.
  */
 export function holdWorkspace(
   dataDir: string,
-  handle: string,
+  user: string,
   why: string,
   ms: number,
   owner: string,
@@ -145,9 +145,9 @@ export function holdWorkspace(
   opts: { renew?: boolean } = {},
 ): { ok: true; hold: Hold } | { ok: false; hold: Hold | null } {
   if (!OWNER.test(owner)) throw new Error('the owner of a hold is 16 to 64 letters, digits, - and _');
-  const file = holdFile(dataDir, handle);
-  return exclusively(dataDir, handle, () => {
-    const current = heldNow(dataDir, handle, now);
+  const file = holdFile(dataDir, user);
+  return exclusively(dataDir, user, () => {
+    const current = heldNow(dataDir, user, now);
     if (current && current.owner !== owner) return { ok: false as const, hold: current };
     if (opts.renew && !current) return { ok: false as const, hold: null };
     const hold: Hold = {
@@ -162,12 +162,12 @@ export function holdWorkspace(
 }
 
 /** Ends a hold of `owner` (or any, without one); whether there was one to end. */
-export function releaseWorkspace(dataDir: string, handle: string, owner: string | null): boolean {
-  return exclusively(dataDir, handle, () => {
-    const current = heldNow(dataDir, handle);
+export function releaseWorkspace(dataDir: string, user: string, owner: string | null): boolean {
+  return exclusively(dataDir, user, () => {
+    const current = heldNow(dataDir, user);
     if (current && owner !== null && current.owner !== owner) return false;
     try {
-      fs.unlinkSync(holdFile(dataDir, handle));
+      fs.unlinkSync(holdFile(dataDir, user));
       return current !== null;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
