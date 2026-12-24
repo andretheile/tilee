@@ -2,17 +2,22 @@
 //! on or goes to.
 
 use std::collections::{BTreeMap, HashSet};
+use std::time::Duration;
 
 use rusqlite::OptionalExtension as _;
 use serde::Deserialize;
+use serde_json::Value;
 use tilee_kit::live::Line;
-use tilee_kit::{Answer, Everyone, Refusal, Time, secrets};
+use tilee_kit::{Answer, Everyone, Refusal, Time, moment, secrets};
 use tilee_rules::addresses::Handle;
 use tilee_storage::Text;
 
 /// What one more workspace is counted with on a machine none of whose workspaces has a limit: what a provisioner gives it.
 const WORKSPACE: u64 = 1536 << 20;
 const WORKSPACES_MAX: usize = 1000;
+/// A provisioner that is connected says every 5 minutes what its machine has. One that said nothing for this long counts as
+/// gone for whoever cannot see its line.
+const SILENT: Duration = Duration::from_secs(15 * 60);
 
 /// What a machine's provisioner says of it, now and then and whenever something changed.
 #[derive(Clone, Debug, Deserialize)]
@@ -118,6 +123,8 @@ pub(crate) struct Placed<'a> {
 pub(crate) struct Open {
     /// Which of all lines it is.
     pub place: u64,
+    /// The hash of the token that it came with.
+    pub token: String,
     pub line: Line,
 }
 
@@ -125,6 +132,8 @@ pub(crate) struct Open {
 struct Machine {
     open: Option<Open>,
     inventory: Option<Inventory>,
+    /// When it said that, as it is kept.
+    said_at: Option<String>,
 }
 
 /// The machines by their names. All of it is only used on the directory's thread.
@@ -132,11 +141,24 @@ struct Machine {
 pub(crate) struct Machines(BTreeMap<String, Machine>);
 
 impl Machines {
-    /// What they said before the hub started, which holds until they say it again.
-    pub fn read(everyone: &Everyone<'_>) -> Answer<Self> {
-        let mut said = everyone.db().prepare("SELECT machine, inventory FROM provisioners WHERE inventory IS NOT NULL")?;
-        let said = said.query_map([], |row| Ok((row.get(0)?, row.get::<_, String>(1)?)))?.collect::<Result<Vec<_>, _>>()?;
-        Ok(Self(said.into_iter().map(|(name, said)| (name, Machine { open: None, inventory: Inventory::read(said.as_bytes()) })).collect()))
+    /// Takes in what is kept of the machines: what they said before the hub started, which holds until they say it again,
+    /// and what an operator's command, another process, did to them since it was looked last.
+    pub fn look(&mut self, everyone: &Everyone<'_>) -> Answer<()> {
+        let mut kept = everyone.db().prepare_cached("SELECT machine, token_hash, reported_at FROM provisioners")?;
+        let kept = kept.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?.collect::<Result<Vec<(String, String, Option<String>)>, _>>()?;
+        for (name, token, said_at) in kept {
+            let machine = self.0.entry(name.clone()).or_default();
+            if let Some(open) = machine.open.take_if(|open| open.token != token) {
+                open.line.end();
+            }
+            if machine.said_at != said_at {
+                let mut said = everyone.db().prepare_cached("SELECT inventory FROM provisioners WHERE machine = ?")?;
+                let said: Option<String> = said.query_one([&name], |row| row.get(0))?;
+                machine.inventory = said.and_then(|said| Inventory::read(said.as_bytes()));
+                machine.said_at = said_at;
+            }
+        }
+        Ok(())
     }
 
     /// Its provisioner holds this line from now on; the line that is over by that.
@@ -155,23 +177,10 @@ impl Machines {
 
     /// Takes what a machine says it has; `said` is that as it was sent.
     pub fn has(&mut self, everyone: &Everyone<'_>, inventory: Inventory, said: &str) -> Answer<()> {
-        let mut keep = everyone.db().prepare_cached("UPDATE provisioners SET inventory = ?, reported_at = ? WHERE machine = ?")?;
-        keep.execute((said, Text(everyone.now()), &inventory.machine))?;
+        let now = everyone.now().to_string();
+        everyone.db().prepare_cached("UPDATE provisioners SET inventory = ?, reported_at = ? WHERE machine = ?")?.execute((said, &now, &inventory.machine))?;
         let machine = self.0.entry(inventory.machine.clone()).or_default();
-        machine.inventory = Some(inventory);
-        Ok(())
-    }
-
-    /// Forgets what a machine said that is gone for good, so that nothing waits for it. 404 `unknown_machine`, or 409
-    /// `machine_connected` when it is there after all.
-    pub fn forget(&mut self, everyone: &Everyone<'_>, name: &str) -> Answer<()> {
-        if self.line(name).is_some() {
-            return Err(Refusal::conflict("machine_connected", format!("the provisioner of {name} is connected")));
-        }
-        if everyone.db().execute("UPDATE provisioners SET inventory = NULL, reported_at = NULL WHERE machine = ?", [name])? == 0 {
-            return Err(Refusal::missing("unknown_machine", format!("there is no machine {name}")));
-        }
-        self.0.remove(name);
+        (machine.inventory, machine.said_at) = (Some(inventory), Some(now));
         Ok(())
     }
 
@@ -228,11 +237,34 @@ pub(crate) fn with_token(everyone: &Everyone<'_>, hash: &str) -> Answer<Option<S
     Ok(everyone.db().prepare_cached("SELECT machine FROM provisioners WHERE token_hash = ?")?.query_one([hash], |row| row.get(0)).optional()?)
 }
 
+/// A machine as it is kept, for whoever runs the server.
+pub(crate) struct Kept {
+    pub name: String,
+    /// When its provisioner got the token that it has.
+    pub let_in_at: String,
+    /// What it said last, if that is known, and when.
+    pub said: Option<Value>,
+    pub said_at: Option<String>,
+}
+
+impl Kept {
+    pub fn all(everyone: &Everyone<'_>) -> Answer<Vec<Self>> {
+        let mut all = everyone.db().prepare("SELECT machine, created_at, inventory, reported_at FROM provisioners ORDER BY machine")?;
+        let all = all.query_map([], |row| {
+            let said = row.get::<_, Option<String>>(2)?.map(|said| serde_json::from_str(&said).unwrap_or_default());
+            Ok(Self { name: row.get(0)?, let_in_at: row.get(1)?, said, said_at: row.get(3)? })
+        })?;
+        Ok(all.collect::<Result<_, _>>()?)
+    }
+
+    /// How many workspaces it said that it has.
+    pub fn workspaces(&self) -> usize {
+        self.said.as_ref().and_then(|said| said["workspaces"].as_array()).map_or(0, Vec::len)
+    }
+}
+
 /// Makes a token for the provisioner of a machine of this name, in the place of the one it has.
 pub(crate) fn make_token(everyone: &Everyone<'_>, name: &str) -> Answer<String> {
-    if !is_name(name) {
-        return Err(Refusal::invalid("invalid_machine", format!("\"{name}\" is not a machine's name: 1 to 40 lowercase letters, digits, \"_\" and \"-\"")));
-    }
     let token = format!("bp_{}", secrets::random_secret());
     let mut keep = everyone.db().prepare_cached(
         "INSERT INTO provisioners (machine, token_hash, created_at) VALUES (?, ?, ?)
@@ -242,7 +274,26 @@ pub(crate) fn make_token(everyone: &Everyone<'_>, name: &str) -> Answer<String> 
     Ok(token)
 }
 
-fn is_name(name: &str) -> bool {
+/// Forgets what a machine said that is gone for good, so that nothing waits for it any more; what that was.
+pub(crate) fn forget(everyone: &Everyone<'_>, name: &str) -> Answer<Kept> {
+    let kept = Kept::all(everyone)?.into_iter().find(|machine| machine.name == name);
+    let kept = kept.ok_or_else(|| Refusal::missing("unknown_machine", format!("no provisioner of the machine \"{name}\" has a token here (see: jobs)")))?;
+    if kept.said.is_none() {
+        return Err(Refusal::conflict("nothing_said", format!("the machine \"{name}\" holds no inventory: nothing to forget")));
+    }
+    if kept.said_at.as_ref().and_then(|at| at.parse::<Time>().ok()).is_some_and(|at| everyone.now() < at + SILENT) {
+        let why = format!(
+            "the provisioner of the machine \"{name}\" reported {}, so it counts as connected: stop it first, and try again once {} minutes have passed without a report",
+            moment(kept.said_at.as_deref()),
+            SILENT.as_secs() / 60
+        );
+        return Err(Refusal::conflict("machine_connected", why));
+    }
+    everyone.db().execute("UPDATE provisioners SET inventory = NULL, reported_at = NULL WHERE machine = ?", [name])?;
+    Ok(kept)
+}
+
+pub(crate) fn is_name(name: &str) -> bool {
     let is_first = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
     name.len() <= 40 && name.bytes().next().is_some_and(is_first) && name.bytes().all(|byte| is_first(byte) || matches!(byte, b'_' | b'-'))
 }
@@ -258,7 +309,7 @@ pub(crate) fn made(everyone: &Everyone<'_>, name: &str, handle: &str) -> Answer<
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     use super::*;
 

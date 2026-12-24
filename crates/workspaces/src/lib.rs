@@ -17,6 +17,7 @@
 //! ```
 
 mod answers;
+mod commands;
 mod holds;
 mod jobs;
 mod lines;
@@ -45,6 +46,7 @@ use tilee_storage::{Back, Profile, WorkspaceMode};
 use jobs::Jobs;
 use tokens::Tokens;
 
+pub use commands::commands;
 pub use jobs::{Setup, SetupState};
 pub use lines::{Heard, How, Lines};
 pub use socket::Printed;
@@ -186,13 +188,7 @@ impl Workspaces {
     /// Has the server make a workspace for the account, whose board is to be in one that the server makes. It is told about
     /// with [`SetupChanged`], and in the end with [`Arrived`]. Without machines, an administrator makes it by hand.
     pub fn make(&self, everyone: &Everyone<'_>, account: &Profile) -> Answer<()> {
-        self.machines.as_ref().map_or(Ok(()), |machines| machines.jobs.make(everyone, account).map(drop))
-    }
-
-    /// Tries once more to make a workspace that could not be made; the id of what is done for it. 409 `not_failed` when that
-    /// is not how it stands, and 409 `no_provisioner` without machines.
-    pub fn make_again(&self, everyone: &Everyone<'_>, account: &Profile) -> Answer<String> {
-        self.jobs(&format!(": make the workspace on the server with scripts/add-workspace {}", account.handle))?.make_again(everyone, account)
+        self.machines.as_ref().map_or(Ok(()), |machines| machines.jobs.make(everyone, account))
     }
 
     /// Where the workspace of an account is on its way, from nothing to one that is ready.
@@ -203,22 +199,6 @@ impl Workspaces {
         // Its board is on the hub, or somebody made one by hand.
         let is_ready = account.workspace_mode == WorkspaceMode::Hub || self.is_there(&account.id) || stand::last_seen(everyone, &account.id)?.is_some();
         Ok(if is_ready { SetupState::Ready.since(None) } else { SetupState::None.since(Some(account.created_at.parse().map_err(Refusal::broken)?)) })
-    }
-
-    /// Makes a token for the provisioner of the machine of this name, which lets it in. The one it has counts no more.
-    pub fn let_in(&self, everyone: &Everyone<'_>, machine: &str) -> Answer<String> {
-        self.jobs("")?.let_in(everyone, machine)
-    }
-
-    /// Nothing waits any more for a machine that is gone for good: 409 `machine_connected` when it is there.
-    pub fn forget_machine(&self, everyone: &Everyone<'_>, machine: &str) -> Answer<()> {
-        self.jobs("")?.forget(everyone, machine)
-    }
-
-    /// `otherwise`: what can be done without machines.
-    fn jobs(&self, otherwise: &str) -> Answer<&Jobs> {
-        let without = || Refusal::conflict("no_provisioner", format!("this server has no provisioner (PROVISIONER_SOCKET is not set){otherwise}"));
-        self.machines.as_ref().map(|machines| &machines.jobs).ok_or_else(without)
     }
 
     /// Since when it is believed when the account's workspace itself says that it runs with separate users: since it has the

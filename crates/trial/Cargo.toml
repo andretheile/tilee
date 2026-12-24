@@ -1,0 +1,22 @@
+[package]
+name = "tilee-trial"
+description = "Hubs for the tests from outside (e2e/api), many in one program: with a clock that is set and rounds that are asked for"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+base64.workspace = true
+scrypt.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tilee-hub.workspace = true
+tilee-kit.workspace = true
+tilee-net.workspace = true
+tilee-storage.workspace = true
+tokio = { workspace = true, features = ["io-std", "io-util", "macros", "net", "rt-multi-thread"] }
+
+[lints]
+workspace = true

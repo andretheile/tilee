@@ -14,12 +14,12 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tilee_kit::live::Topic;
 use tilee_kit::settings::Env;
-use tilee_kit::{Answer, Clock, Everyone, Kit, Log, Time, Tuning, secrets};
+use tilee_kit::{Answer, Clock, Console, Everyone, Kit, Log, Time, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
 use tilee_stand_ins::{Certificate, RELAY_PASSWORD, RELAY_USER, Received, RelayStandIn};
 use tilee_storage::Profile;
-use tilee_workspaces::{Arrived, Left, MovedToHub, Paired, Printed, Trusted, Workspaces};
+use tilee_workspaces::{Arrived, Left, MovedToHub, Paired, Printed, Trusted, Workspaces, commands};
 use tokio::time::timeout;
 use tower_service::Service as _;
 
@@ -31,6 +31,7 @@ pub struct Hub {
     pub workspaces: Workspaces,
     router: Router,
     news: Arc<Mutex<Vec<String>>>,
+    log: Arc<Mutex<Vec<String>>>,
     world: World,
 }
 
@@ -93,8 +94,13 @@ impl Hub {
         clock.set(Some(at));
         // No round comes by itself.
         let tuning = Tuning::trial(HashMap::new(), HashMap::new(), HashMap::new());
-        let log = Log::new(Box::new(|line| assert!(line.contains(" info "), "{line}")));
-        let kit = Kit::open(&env, tuning, clock, log).unwrap();
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let writes = Arc::clone(&log);
+        let writes = move |line: String| {
+            assert!(line.contains(" info "), "{line}");
+            writes.lock().unwrap().push(line);
+        };
+        let kit = Kit::open(&env, tuning, clock, Log::new(Box::new(writes))).unwrap();
         let news = Arc::new(Mutex::new(Vec::new()));
         let hears = |news: &Arc<Mutex<Vec<String>>>| {
             let news = Arc::clone(news);
@@ -114,7 +120,7 @@ impl Hub {
             Printed { code: 0, out, err: Vec::new() }
         };
         workspaces.listen(commands).await.unwrap();
-        Self { router: workspaces.routes().serve(&kit), kit, workspaces, news, world }
+        Self { router: workspaces.routes().serve(&kit), kit, workspaces, news, log, world }
     }
 
     /// The same one after a restart.
@@ -126,6 +132,25 @@ impl Hub {
 
     pub fn socket(&self) -> PathBuf {
         self.world.data.path().join("hub.sock")
+    }
+
+    /// Waits until the log has a line with this in it.
+    pub async fn logs(&self, what: &str) {
+        let is_there = || self.log.lock().unwrap().iter().any(|line| line.contains(what));
+        while !is_there() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
+    /// Gives an operator's command, which another process does.
+    pub async fn admin(&self, words: &[&str]) -> Printed {
+        let words: Vec<_> = words.iter().map(|word| (*word).to_owned()).collect();
+        let (env, clock, console) = (self.world.env(), self.kit.clock.clone(), Arc::new(Terminal::default()));
+        let open = || Kit::open(&env, Tuning::default(), clock, Log::new(Box::new(|line| panic!("{line}"))));
+        let shown: Arc<dyn Console> = Arc::<Terminal>::clone(&console);
+        let code = commands().run(&words, &env, shown, open).await;
+        let [out, err] = [&console.out, &console.err].map(|lines| lines.lock().unwrap().clone());
+        Printed { code, out, err }
     }
 
     pub async fn sql(&self, sql: &str) {
@@ -200,6 +225,27 @@ impl Hub {
         let mut reader = Reader(self.kit.live.open().hearing(Topic::Account(account.into())).into_response().into_body());
         reader.frame().await.unwrap();
         reader
+    }
+}
+
+/// Where an operator gives a command.
+#[derive(Default)]
+struct Terminal {
+    out: Mutex<Vec<String>>,
+    err: Mutex<Vec<String>>,
+}
+
+impl Console for Terminal {
+    fn out(&self, line: String) {
+        self.out.lock().unwrap().push(line);
+    }
+
+    fn say(&self, line: String) {
+        self.err.lock().unwrap().push(line);
+    }
+
+    fn read(&self, _: u64) -> std::io::Result<Vec<u8>> {
+        Ok(Vec::new())
     }
 }
 

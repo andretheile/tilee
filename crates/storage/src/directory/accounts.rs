@@ -153,7 +153,8 @@ impl Everyone<'_> {
         Ok(account.query_one([handle], |row| Profile::read(row, 0)).optional()?)
     }
 
-    fn handle(&self, id: &str) -> Result<Option<String>> {
+    /// What an account is called, also while it is being deleted.
+    pub fn handle(&self, id: &str) -> Result<Option<String>> {
         let mut handle = self.db.prepare_cached("SELECT handle FROM users WHERE id = ?1 UNION ALL SELECT handle FROM account_deletions WHERE user_id = ?1 LIMIT 1")?;
         Ok(handle.query_one([id], |row| row.get(0)).optional()?)
     }

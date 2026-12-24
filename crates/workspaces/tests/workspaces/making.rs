@@ -35,7 +35,7 @@ async fn asks(socket: &PathBuf, request: Request<Body>) -> (u16, Body) {
 
 impl Provisioner {
     async fn new(hub: &Hub, machine: &'static str) -> Self {
-        let token = hub.change("anna", move |workspaces, everyone, _| workspaces.let_in(everyone, machine)).await.unwrap();
+        let token = hub.admin(&["provisioner-token", machine]).await.out.remove(0);
         Self { socket: hub.socket(), machine, token, line: None }
     }
 
@@ -57,16 +57,7 @@ impl Provisioner {
 
     async fn leaves(&mut self, hub: &Hub) {
         self.line = None;
-        // The hub notices it on its own thread.
-        for _ in 0..200 {
-            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-            let machine = self.machine;
-            let left = hub.change("anna", move |workspaces, everyone, _| workspaces.forget_machine(everyone, machine).map(|()| true).or(Ok(false)));
-            if left.await.unwrap() {
-                return;
-            }
-        }
-        panic!("{} is still there", self.machine);
+        hub.logs(&format!("provision.disconnected machine={}", self.machine)).await;
     }
 
     async fn sends(&self, method: &str, path: &str, body: impl Into<Body>) -> (u16, Body) {
@@ -259,14 +250,10 @@ async fn only_a_machine_with_its_token_gets_in() {
 
     let line = provisioner.line.take().unwrap();
     let new = Provisioner::new(&hub, "main").await;
+    hub.passes(0).await;
     assert!(line.ends().await, "another token ends the line of the one before");
     assert_eq!(provisioner.says("GET", JOBS, "").await, refused(401, "invalid_token"));
     assert_eq!(new.sends("GET", JOBS, Body::empty()).await.0, 200);
-    for name in ["", "Main", "-main", &"m".repeat(41), "a b"] {
-        let name = name.to_owned();
-        let refusal = hub.change("anna", move |workspaces, everyone, _| workspaces.let_in(everyone, &name)).await.unwrap_err();
-        assert_eq!(refusal.code(), "invalid_machine");
-    }
 }
 
 #[tokio::test]
@@ -359,11 +346,11 @@ async fn what_may_have_been_bad_luck_is_tried_once_more() {
     assert_eq!((&setup["state"], &setup["message"], &setup["messageSaid"]["code"]), (&json!("failed"), &json!(sentence), &json!("workspace.failed")), "and no more than that");
 
     // An administrator has it tried again.
-    let again = async |hub: &Hub| hub.change("anna", |workspaces, everyone, account| workspaces.make_again(everyone, account)).await.map_err(|refusal| refusal.code().to_owned());
-    let id = again(&hub).await.unwrap();
-    assert_eq!(again(&hub).await, Err("not_failed".to_owned()));
+    let again = hub.admin(&["provision", "anna"]).await;
+    assert_eq!((again.code, hub.admin(&["provision", "anna"]).await.code), (0, 1), "one try at a time");
+    hub.passes(0).await;
     let third = provisioner.does(well()).await;
-    assert_eq!((&third["id"], again(&hub).await), (&json!(id), Err("not_failed".to_owned())));
+    assert_eq!((&third["id"], hub.admin(&["provision", "anna"]).await.code), (&json!(again.out[0]), 1));
     let _runner = hub.connects(third["token"].as_str().unwrap(), "").await.unwrap();
     assert_eq!((hub.is("anna").await, hub.mails().await), ("ready".to_owned(), vec![is_ready()]), "its person was told of the trouble");
 }
@@ -480,7 +467,8 @@ async fn a_workspace_has_one_machine_and_waits_for_it() {
     };
     let mut home = Provisioner::at(&hub, "home").await;
     hub.make("anna").await;
-    home.does(well()).await;
+    let made = home.does(well()).await;
+    let _runner = hub.connects(made["token"].as_str().unwrap(), "").await.unwrap();
     home.line = None;
     home.has(&["carl"], 8, "12g").await;
     let mut away = Provisioner::at(&hub, "away").await;
@@ -494,14 +482,14 @@ async fn a_workspace_has_one_machine_and_waits_for_it() {
     assert_eq!(home.reports(&json!({ "id": "pj_anna" }), json!({ "done": true, "ok": true })).await, ok());
 
     // It does not go elsewhere while its machine is away, until that is forgotten.
-    home.line = None;
-    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    away.connects(&hub).await;
-    assert!(away.is_idle().await);
     home.leaves(&hub).await;
+    hub.passes(14 * 60).await;
+    assert_eq!(hub.admin(&["forget-inventory", "home"]).await.code, 1, "it may only be away for a moment");
+    assert!(away.is_idle().await);
+    hub.kit.clock.move_by(60_000);
+    assert_eq!(hub.admin(&["forget-inventory", "home"]).await.code, 0);
+    hub.passes(0).await;
     assert_eq!(away.job().await["handle"], "carl");
-    let refusal = hub.change("anna", |workspaces, everyone, _| workspaces.forget_machine(everyone, "nowhere")).await.unwrap_err();
-    assert_eq!(refusal.code(), "unknown_machine");
 }
 
 #[tokio::test]

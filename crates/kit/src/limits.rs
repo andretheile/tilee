@@ -249,6 +249,8 @@ impl Asker for Client {
 
 impl Asker for String {}
 
+impl Asker for Arc<str> {}
+
 /// Something of an account, for each client that asks for it.
 impl Asker for (String, Client) {
     fn client(&self) -> Option<Client> {

@@ -15,32 +15,32 @@
 //! A new workspace gets its token at the moment at which its job is sent, and another one each time that is sent again. So
 //! a job is never sent again once it was accepted, and only the one who has the newest token can accept it.
 
+mod job;
+
 use std::collections::{HashMap, HashSet};
 use std::fmt::Display;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ValueRef};
-use rusqlite::{Params, Row, ToSql, params};
 use serde::Serialize;
 use serde_json::json;
 use tilee_kit::live::{Event, Line, Stream};
 use tilee_kit::{Answer, Everyone, Kit, Refusal, Time, secrets};
 use tilee_mail::Post;
 use tilee_rules::mails::{Mail, Report};
-use tilee_storage::{Profile, Text, WorkspaceMode};
+use tilee_storage::{Profile, WorkspaceMode};
 
 use crate::machines::{self, Inventory, Machines, Open, Placed};
 use crate::tokens::Tokens;
 use crate::{Lines, MovedToHub, SetupChanged, holds};
 
+pub(crate) use job::{Job, Kind, State, Step};
+
 /// How often it is looked whether something is due.
 const LOOKS: Duration = Duration::from_secs(5);
 /// A workspace that took longer than this is mailed about, as its person was told that it would be.
 const LONG: Duration = Duration::from_secs(2 * 60);
-/// How much of a job's token the one who accepts it names: so many hexadecimal characters of its hash.
-const TOKEN_NAMED: usize = 16;
 
 /// All jobs. Clones are the same ones.
 #[derive(Clone)]
@@ -82,150 +82,6 @@ struct Remembered {
     without: HashSet<String>,
     /// It was said that it waits for its workspace's archive.
     is_held: bool,
-}
-
-/// The words that a kind of things has in the database.
-macro_rules! words {
-    ($($(#[$meta:meta])* $name:ident { $($(#[$one_meta:meta])* $one:ident = $word:literal),+ $(,)? })+) => {$(
-        $(#[$meta])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-        pub(crate) enum $name { $($(#[$one_meta])* $one),+ }
-
-        impl $name {
-            pub const fn word(self) -> &'static str {
-                match self { $(Self::$one => $word),+ }
-            }
-
-            pub fn of(word: &str) -> Option<Self> {
-                [$(Self::$one),+].into_iter().find(|one| one.word() == word)
-            }
-        }
-
-        impl ToSql for $name {
-            fn to_sql(&self, to: Assign<'_>) -> rusqlite::Result<()> {
-                self.word().to_sql(to)
-            }
-        }
-
-        impl FromSql for $name {
-            fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
-                Self::of(value.as_str()?).ok_or(FromSqlError::InvalidType)
-            }
-        }
-    )+};
-}
-
-words! {
-    /// What is to be done with a workspace.
-    Kind { Create = "create", Remove = "remove", Start = "start", Stop = "stop" }
-
-    State { Queued = "queued", Sent = "sent", Held = "held", Accepted = "accepted", Done = "done", Failed = "failed" }
-
-    /// How far a provisioner is with a job.
-    Step { Accepted = "accepted", Network = "network", Volumes = "volumes", Prepare = "prepare", Start = "start" }
-}
-
-#[derive(Clone, Debug)]
-struct Job {
-    id: String,
-    /// Whose workspace: the machines know it by this name.
-    handle: String,
-    kind: Kind,
-    state: State,
-    /// When it became what it is.
-    since: Time,
-    step: Option<Step>,
-    /// Why it failed, the last time.
-    code: Option<String>,
-    /// What the provisioner said, which is only for those who run the server.
-    message: Option<String>,
-    image: Option<String>,
-    /// The machine that it was sent to last.
-    machine: Option<String>,
-    /// How many times it failed.
-    attempts: i64,
-    /// It waits until then.
-    until: Option<Time>,
-    created_at: Time,
-    /// The hash of the token that it brings.
-    token: Option<String>,
-    /// When the runner of the workspace that it made connected.
-    ready_at: Option<Time>,
-}
-
-const COLUMNS: &str = "id, handle, type, state, updated_at, step, code, message, image, machine, attempts, held_until, created_at, token_hash, ready_at";
-
-/// Those that go on, and new workspaces whose runner has not come yet. The index `workspace_jobs_live` has these.
-const LIVE: &str = "state NOT IN ('done', 'failed') OR (state = 'done' AND type = 'create' AND ready_at IS NULL)";
-
-impl Job {
-    fn read(row: &Row<'_>) -> rusqlite::Result<Self> {
-        let time = |at: usize| row.get::<_, Option<Text>>(at).map(|text| text.map(|Text(time)| time));
-        Ok(Self {
-            id: row.get(0)?,
-            handle: row.get(1)?,
-            kind: row.get(2)?,
-            state: row.get(3)?,
-            since: row.get::<_, Text>(4)?.0,
-            step: row.get(5)?,
-            code: row.get(6)?,
-            message: row.get(7)?,
-            image: row.get(8)?,
-            machine: row.get(9)?,
-            attempts: row.get(10)?,
-            until: time(11)?,
-            created_at: row.get::<_, Text>(12)?.0,
-            token: row.get(13)?,
-            ready_at: time(14)?,
-        })
-    }
-
-    fn found(everyone: &Everyone<'_>, which: &str, with: impl Params) -> Answer<Vec<Self>> {
-        let mut jobs = everyone.db().prepare_cached(&format!("SELECT {COLUMNS} FROM workspace_jobs WHERE {which}"))?;
-        Ok(jobs.query_map(with, Self::read)?.collect::<Result<_, _>>()?)
-    }
-
-    fn live(everyone: &Everyone<'_>) -> Answer<Vec<Self>> {
-        Self::found(everyone, &format!("{LIVE} ORDER BY created_at, rowid"), [])
-    }
-
-    /// The jobs that made a workspace for the account, or were to, the oldest first; not those from before there was the
-    /// account, as somebody else may have had its handle.
-    fn that_made(everyone: &Everyone<'_>, account: &Profile) -> Answer<Vec<Self>> {
-        Self::found(everyone, "handle = ? AND type = 'create' AND created_at >= ? ORDER BY created_at, rowid", [&account.handle, &account.created_at])
-    }
-
-    fn becomes(&mut self, state: State, now: Time) {
-        (self.state, self.since, self.until) = (state, now, None);
-    }
-
-    fn keep(&self, everyone: &Everyone<'_>) -> Answer<()> {
-        let mut keep = everyone.db().prepare_cached(
-            "UPDATE workspace_jobs SET state = ?, updated_at = ?, step = ?, code = ?, message = ?, image = ?, machine = ?, attempts = ?, held_until = ?,
-               token_hash = ?, ready_at = ? WHERE id = ?",
-        )?;
-        let Self { id, state, since, step, code, message, image, machine, attempts, until, token, ready_at, .. } = self;
-        keep.execute(params![state, Text(*since), step, code, message, image, machine, attempts, until.map(Text), token, ready_at.map(Text), id])?;
-        Ok(())
-    }
-
-    fn placed(&self) -> Placed<'_> {
-        Placed { handle: &self.handle, machine: self.machine.as_deref(), is_new: self.kind == Kind::Create }
-    }
-
-    fn is_open(&self) -> bool {
-        !matches!(self.state, State::Done | State::Failed)
-    }
-
-    /// Whether whoever accepts it has the token that it was sent with last, by the first characters of its hash. A job that
-    /// brings none is accepted without.
-    fn is_named_by(&self, token: Option<&str>) -> bool {
-        match (self.kind, token) {
-            (Kind::Create, Some(named)) => self.token.as_ref().is_some_and(|token| secrets::is_same(&named.to_ascii_lowercase(), &token[..TOKEN_NAMED])),
-            (Kind::Create, None) => false,
-            (_, token) => token.is_none(),
-        }
-    }
 }
 
 /// What a provisioner says of a job.
@@ -292,38 +148,27 @@ impl Jobs {
         let waits = Waits { sent: wait("job-sent", 2 * 60), accepted: wait("job-accepted", 10 * 60), connect: wait("job-connect", 3 * 60), again: wait("job-retry", 60) };
         let inner = Inner { kit: Arc::clone(kit), lines: lines.clone(), tokens: tokens.clone(), post: post.clone(), waits, memory: Mutex::default(), next: AtomicU64::new(0) };
         let jobs = Self(Arc::new(inner));
-        jobs.later(|jobs, everyone| {
-            jobs.at(everyone).memory.machines = Machines::read(everyone)?;
-            Ok(())
-        });
+        jobs.later(|jobs, everyone| jobs.at(everyone).memory.machines.look(everyone));
         let all = jobs.clone();
         kit.work.every("provisioning", LOOKS, move || {
-            let all = all.clone();
-            async move { all.0.kit.clone().change_all(move |everyone| all.at(everyone).go_on()).await }
+            let (all, kit) = (all.clone(), Arc::clone(&all.0.kit));
+            let looks = move |everyone: &Everyone<'_>| {
+                let mut now = all.at(everyone);
+                now.memory.machines.look(everyone)?;
+                now.go_on()
+            };
+            async move { kit.change_all(looks).await }
         });
         jobs
     }
 
-    /// Has a workspace made for an account whose workspace is the server's to make; the id of the job.
-    pub fn make(&self, everyone: &Everyone<'_>, account: &Profile) -> Answer<String> {
-        let job = format!("pj_{}", secrets::random::<16>());
-        everyone.queue_create(&account.handle, &job)?;
-        self.0.kit.log.info("provision.queued", &[("job", &job), ("handle", &account.handle)]);
+    /// Has a workspace made for an account whose workspace is the server's to make.
+    pub fn make(&self, everyone: &Everyone<'_>, account: &Profile) -> Answer<()> {
+        let job = Job::queue(everyone, account)?;
+        self.0.kit.log.info("provision.queued", &[("job", &job), ("account", &format_args!("@{}", account.handle))]);
         let mut now = self.at(everyone);
         now.changed(&account.handle)?;
-        now.go_on()?;
-        Ok(job)
-    }
-
-    /// Tries again to make one that could not be made: 409 `not_failed` when that is not how it stands.
-    pub fn make_again(&self, everyone: &Everyone<'_>, account: &Profile) -> Answer<String> {
-        let last = Job::that_made(everyone, account)?.pop();
-        // If its runner came after all, somebody made it by hand.
-        let has_failed = last.is_some_and(|job| job.state == State::Failed && job.ready_at.is_none());
-        if !has_failed || account.workspace_mode != WorkspaceMode::Provisioned || has_other(everyone, &account.handle, "")? {
-            return Err(Refusal::conflict("not_failed", "the last try to make this workspace has not failed: it is still going, it ended well, or there was none"));
-        }
-        self.make(everyone, account)
+        now.go_on()
     }
 
     /// Where the workspace of an account is, if the hub ever was to have one made for it.
@@ -372,22 +217,13 @@ impl Jobs {
                 return Ok(());
             }
             let mut now = jobs.at(everyone);
-            if let Some(before) = now.memory.machines.connected(&machine, Open { place, line }) {
+            if let Some(before) = now.memory.machines.connected(&machine, Open { place, token, line }) {
                 before.line.end();
             }
             jobs.0.kit.log.info("provision.connected", &[("machine", &machine)]);
             now.go_on()
         });
         stream
-    }
-
-    /// Makes a token for the provisioner of a machine, which ends the one it has.
-    pub fn let_in(&self, everyone: &Everyone<'_>, machine: &str) -> Answer<String> {
-        let token = machines::make_token(everyone, machine)?;
-        if let Some(Open { line, .. }) = self.at(everyone).memory.machines.line(machine).cloned() {
-            everyone.after(move || line.end());
-        }
-        Ok(token)
     }
 
     /// Takes what a machine says it has; `said` is that as it was sent.
@@ -397,16 +233,9 @@ impl Jobs {
         now.go_on()
     }
 
-    /// Nothing waits any more for a machine that is gone.
-    pub fn forget(&self, everyone: &Everyone<'_>, machine: &str) -> Answer<()> {
-        let mut now = self.at(everyone);
-        now.memory.machines.forget(everyone, machine)?;
-        now.go_on()
-    }
-
     /// Takes what the provisioner of a machine says of a job.
     pub fn take(&self, everyone: &Everyone<'_>, machine: &str, job: &str, said: Said) -> Answer<()> {
-        let job = Job::found(everyone, "id = ?", [job])?.pop().filter(|job| job.machine.as_deref() == Some(machine));
+        let job = Job::with_id(everyone, job)?.filter(|job| job.machine.as_deref() == Some(machine));
         let job = job.ok_or_else(|| Refusal::missing("unknown_job", "there is no such job for this provisioner"))?;
         let mut now = self.at(everyone);
         now.take(job, said)?;
@@ -482,7 +311,7 @@ impl Now<'_> {
             if let Some(why) = &hold
                 && !remembered.is_held
             {
-                self.of.kit.log.info("provision.waits", &[("job", &job.id), ("handle", &job.handle), ("why", why)]);
+                self.of.kit.log.info("provision.waits", &[("job", &job.id), ("account", &format_args!("@{}", job.handle)), ("why", why)]);
             }
             remembered.is_held = hold.is_some();
             if hold.is_none() {
@@ -569,7 +398,9 @@ impl Now<'_> {
         (job.code, job.message) = (Some(code.to_owned()), Some(message));
         match code {
             "full" | "memory_budget" if is_wanted && self.has_room_elsewhere(&job)? => (job.machine, job.step) = (None, None),
-            "docker_error" | "prepare_failed" | "start_failed" | "no_connect" | "timeout" if is_wanted && job.attempts == 0 && !has_other(self.everyone, &job.handle, &job.id)? => {
+            "docker_error" | "prepare_failed" | "start_failed" | "no_connect" | "timeout"
+                if is_wanted && job.attempts == 0 && !Job::is_other(self.everyone, &job.handle, &job.id)? =>
+            {
                 (job.attempts, job.step, job.until) = (1, None, Some(self.everyone.now() + self.of.waits.again));
             }
             _ => {
@@ -661,7 +492,7 @@ impl Now<'_> {
         let [step, code, machine] = [job.step.map(Step::word), job.code.as_deref(), job.machine.as_deref()].map(Option::unwrap_or_default);
         let state = if job.ready_at.is_some() { "ready" } else { job.state.word() };
         let fields: [(&str, &dyn Display); 7] =
-            [("job", &job.id), ("type", &job.kind.word()), ("handle", &job.handle), ("is", &state), ("step", &step), ("code", &code), ("machine", &machine)];
+            [("job", &job.id), ("type", &job.kind.word()), ("account", &format_args!("@{}", job.handle)), ("is", &state), ("step", &step), ("code", &code), ("machine", &machine)];
         self.of.kit.log.info("provision.job", &fields);
         self.changed(&job.handle)
     }
@@ -675,11 +506,6 @@ impl Now<'_> {
         }
         Ok(())
     }
-}
-
-/// Whether another job goes on about the workspace of `handle`, of which there is one at a time.
-fn has_other(everyone: &Everyone<'_>, handle: &str, than: &str) -> Answer<bool> {
-    Ok(!Job::found(everyone, "handle = ? AND id <> ? AND state NOT IN ('done', 'failed')", [handle, than])?.is_empty())
 }
 
 const fn minutes(wait: Duration) -> u64 {
