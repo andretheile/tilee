@@ -42,6 +42,8 @@ describe('accounts and sign-ins', () => {
     const world = await createPasskeyWorld({ ...DELETES_AT_ONCE, env: monitoring.env });
     await world.person('anna', 'anna@example.org');
     await world.person('ben');
+    // The page tells its people that it is so.
+    expect((await world.api('GET', '/api/signin/options')).body.events).toBe(true);
     // Made with the operator's own hands, not by somebody who came.
     expect(await next(world, 0)).toEqual([]);
 
