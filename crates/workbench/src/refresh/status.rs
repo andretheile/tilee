@@ -19,33 +19,33 @@ use tilee_storage::{Account, Record, Time};
 pub(super) struct Status {
     /// Whether it went well; `None` while it has not run.
     pub ok: Option<bool>,
-    last_run: Option<Time>,
-    last_success: Option<Time>,
-    next_run: Option<Time>,
+    pub last_run: Option<Time>,
+    pub last_success: Option<Time>,
+    pub next_run: Option<Time>,
     /// The end of what it said when it failed.
-    message: String,
+    pub message: String,
     /// The message's code, when it is the runner's own sentence and not the script's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    message_said: Option<Said>,
+    pub message_said: Option<Said>,
     /// The end of what it printed, for a tile that shows it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    output: Option<String>,
+    pub output: Option<String>,
     /// The secrets it wants that were not set.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    missing_secrets: Vec<SecretName>,
+    pub missing_secrets: Vec<SecretName>,
     /// When it ended its window for the day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    window_ended: Option<Time>,
+    pub window_ended: Option<Time>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    failing: Option<Failing>,
+    pub failing: Option<Failing>,
     /// It runs again, because its person entered a secret that it wants.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    retrying: bool,
+    pub retrying: bool,
 }
 
 /// How often in a row it failed.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-struct Failing {
+pub(super) struct Failing {
     times: NonZeroU32,
     since: Time,
 }
