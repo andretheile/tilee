@@ -501,18 +501,18 @@ describe('common helpers', () => {
     expect(classifyText('429 Too Many Requests')).toBe('rate_limit');
     expect(classifyText('quota exceeded for this model')).toBe('rate_limit');
     expect(classifyText('segfault')).toBeNull();
-    expect(describeTool('Write', { file_path: '/workspace/a/b.html' }, '/workspace')).toBe('Editing a/b.html');
-    expect(describeTool('Read', { file_path: '/etc/hosts' }, '/workspace')).toBe('Reading /etc/hosts');
-    expect(describeTool('mcp__gmail__search', {}, '/workspace')).toBe('Using gmail (search)');
-    expect(describeTool('mcp__claude_ai_Google_Calendar__list_events', {}, '/workspace')).toBe('Using Google Calendar (list_events)');
-    expect(describeTool('Bash', { command: 'x'.repeat(300) }, '/w')).toHaveLength(120);
+    expect(describeTool('Write', { file_path: '/workspace/a/b.html' }, '/workspace').text).toBe('Editing a/b.html');
+    expect(describeTool('Read', { file_path: '/etc/hosts' }, '/workspace').text).toBe('Reading /etc/hosts');
+    expect(describeTool('mcp__gmail__search', {}, '/workspace').text).toBe('Using gmail (search)');
+    expect(describeTool('mcp__claude_ai_Google_Calendar__list_events', {}, '/workspace').text).toBe('Using Google Calendar (list_events)');
+    expect(describeTool('Bash', { command: 'x'.repeat(300) }, '/w').text).toHaveLength(120);
   });
 
   it('activity labels: paths outside the workspace keep their last two segments', () => {
-    expect(describeTool('Read', { file_path: '/home/agent/.claude/settings.json' }, '/workspace')).toBe('Reading …/.claude/settings.json');
-    expect(describeTool('Edit', { file_path: '/workspace-old/widgets/a/index.html' }, '/workspace')).toBe('Editing …/a/index.html');
-    expect(describeTool('Read', { file_path: '/workspace' }, '/workspace')).toBe('Reading /workspace');
-    expect(describeTool('Read', { file_path: 'widgets/a/index.html' }, '/workspace')).toBe('Reading widgets/a/index.html');
+    expect(describeTool('Read', { file_path: '/home/agent/.claude/settings.json' }, '/workspace').text).toBe('Reading …/.claude/settings.json');
+    expect(describeTool('Edit', { file_path: '/workspace-old/widgets/a/index.html' }, '/workspace').text).toBe('Editing …/a/index.html');
+    expect(describeTool('Read', { file_path: '/workspace' }, '/workspace').text).toBe('Reading /workspace');
+    expect(describeTool('Read', { file_path: 'widgets/a/index.html' }, '/workspace').text).toBe('Reading widgets/a/index.html');
   });
 
   describe('activity labels with a workspace reached through a symlink', () => {
@@ -531,30 +531,30 @@ describe('common helpers', () => {
     afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
     it('the agent reports the real path, the runner knows the linked one', () => {
-      expect(describeTool('Edit', { file_path: path.join(real, 'widgets', 'notes', 'index.html') }, linked)).toBe(
+      expect(describeTool('Edit', { file_path: path.join(real, 'widgets', 'notes', 'index.html') }, linked).text).toBe(
         `Editing ${path.join('widgets', 'notes', 'index.html')}`,
       );
     });
 
     it('the agent reports the linked path, the runner knows the real one', () => {
-      expect(describeTool('Read', { file_path: path.join(linked, 'widgets', 'notes', 'index.html') }, real)).toBe(
+      expect(describeTool('Read', { file_path: path.join(linked, 'widgets', 'notes', 'index.html') }, real).text).toBe(
         `Reading ${path.join('widgets', 'notes', 'index.html')}`,
       );
     });
 
     it('a file that does not exist yet, in a folder that does not exist yet', () => {
-      expect(describeTool('Write', { file_path: path.join(real, 'widgets', 'todo', 'widget.json') }, linked)).toBe(
+      expect(describeTool('Write', { file_path: path.join(real, 'widgets', 'todo', 'widget.json') }, linked).text).toBe(
         `Editing ${path.join('widgets', 'todo', 'widget.json')}`,
       );
     });
 
     it('a path outside the workspace stays as it was given, shortened', () => {
-      expect(describeTool('Read', { file_path: path.join(root, 'real', 'other', 'notes.txt') }, linked)).toBe(
+      expect(describeTool('Read', { file_path: path.join(root, 'real', 'other', 'notes.txt') }, linked).text).toBe(
         `Reading …${path.sep}${path.join('other', 'notes.txt')}`,
       );
       // A sibling folder whose name starts with the workspace's is outside it too.
       fs.mkdirSync(path.join(root, 'real', 'ws-old'), { recursive: true });
-      expect(describeTool('Read', { file_path: path.join(root, 'link', 'ws-old', 'a.html') }, real)).toBe(
+      expect(describeTool('Read', { file_path: path.join(root, 'link', 'ws-old', 'a.html') }, real).text).toBe(
         `Reading …${path.sep}${path.join('ws-old', 'a.html')}`,
       );
     });

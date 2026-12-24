@@ -89,9 +89,9 @@ describe('the outline of a set and one page', () => {
     // A link by a page's id leads to it as one by its file's name does; one to nowhere is there, without a page.
     expect(outline.entries[2]!.links.map((l) => [l.to, l.page, l.needs])).toEqual([['p-emil0001', 'emil.md', true], ['gone', null, false]]);
     const board = await s.list(null);
-    expect(board).toEqual({ entries: [], left: [], more: 0, sets: [{ key: 'coach', files: 3 }, { key: 'savings', files: 1 }] });
+    expect(board).toMatchObject({ entries: [], left: [], more: 0, sets: [{ key: 'coach', files: 3 }, { key: 'savings', files: 1 }] });
     // A tile without notes yet has an empty set, not a mistake.
-    expect(await s.list('meals')).toEqual({ entries: [], left: [], more: 0, sets: null });
+    expect(await s.list('meals')).toEqual({ entries: [], left: [], more: 0, sets: null, check: { items: [], more: 0, noOffer: false } });
 
     const page = await s.page('coach', 'emil.md');
     expect(page).toMatchObject({ title: 'Emil', about: 'Your son, five years old.', sha: noteHash(EMIL), text: EMIL });
@@ -288,9 +288,8 @@ describe('a change', () => {
     fs.writeFileSync(path.join(s.dir, 'memory/board/shifts.md'), LATE);
     for (const stamp of ['5E6F7A8B', '5e6f7a8b9', '', 'x -->', 7, undefined]) expect((await still('f-late0001', stamp)).error?.code, String(stamp)).toBe('invalid');
     expect(s.read('board/shifts.md')).toBe(LATE);
-    // The outline counts what comes from each tile, for a hub that asks for it.
-    expect((await s.ask('notes-list', null, { tiles: true })).outline!.entries.map((entry) => [entry.path, entry.tiles])).toEqual([['shifts.md', [{ tile: '@nora/shifts', facts: 1 }, { tile: 'shifts', facts: 1 }]], ['swimming.md', []]]);
-    expect((await s.list(null)).entries[0]).not.toHaveProperty('tiles');
+    // The outline counts what comes from each tile.
+    expect((await s.list(null)).entries.map((entry) => [entry.path, entry.tiles])).toEqual([['shifts.md', [{ tile: '@nora/shifts', facts: 1 }, { tile: 'shifts', facts: 1 }]], ['swimming.md', []]]);
   });
 
   it('leaves an older note its form, and puts a page right', async () => {
@@ -359,13 +358,12 @@ describe('what the person has to decide', () => {
     { id: 'c-gone0002', why: 'over', of: [{ page: 'nowhere', sha: null }], says: 'Not there', kept: false },
   ];
   const files = { 'board/emil.md': EMIL, 'board/swimming.md': SWIMMING, 'board/train.md': TRAIN, 'board/.check.json': marksText({ marks: MARKS, noOffer: false }) };
-  const checks = async (s: ReturnType<typeof setup>, set: string | null = null) => (await s.ask('notes-list', set, { check: true })).outline!.check as NoteChecks;
+  const checks = async (s: ReturnType<typeof setup>, set: string | null = null) => (await s.ask('notes-list', set)).outline!.check;
   const short = (check: NoteChecks) => check.items.map((item) => [item.why, item.notes.map((note) => note.fact?.text ?? note.title)]);
 
   it('are clashes, then the other suggestions, then what somebody else wrote; only while the notes are what they were', async () => {
     const s = setup(files);
-    // A hub from before does not ask for it, and would refuse an answer that has it. The file is no note.
-    expect(await s.list(null)).not.toHaveProperty('check');
+    // The file with the answers is no note.
     expect((await s.list(null)).left).toEqual([]);
     const check = await checks(s);
     expect(check).toMatchObject({ more: 0, noOffer: false });
@@ -382,7 +380,7 @@ describe('what the person has to decide', () => {
     });
     // What a tile said that others may change too is theirs as well.
     write(s.dir, 'memory/tiles/coach/list.md', PAGE('p-list0001', 'List', 'topic', '- Milk. <!-- f-list0001 tile:shopping -->', '- Tea. <!-- f-list0002 tile:mine -->'));
-    expect(short((await s.ask('notes-list', 'coach', { check: true, theirs: ['shopping'] })).outline!.check!)).toEqual([['other', ['Milk.']]]);
+    expect(short((await s.ask('notes-list', 'coach', { theirs: ['shopping'] })).outline!.check)).toEqual([['other', ['Milk.']]]);
     expect(short(await checks(s, 'coach'))).toEqual([]);
     fs.rmSync(path.join(s.dir, 'memory/tiles/coach/list.md'));
     // Broken, or only that file: no suggestions, and no assistant with notes.
