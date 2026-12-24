@@ -16,7 +16,7 @@ use axum::routing::{get, post};
 use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tilee_boards::{Board, Boards, Part, Shown, To, View};
+use tilee_boards::{Board, Boards, Part, Shown, Stored, To, View};
 use tilee_kit::limits::Rate;
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Account, Answer, Caller, Kit, Own, Refusal, Routes, Sent, Who};
@@ -60,11 +60,30 @@ impl Refreshes {
             wakers: Wakers::new(kit),
         });
         let weak = Arc::downgrade(&this);
+        kit.on(move |stored: &Stored| {
+            if let Some(this) = weak.upgrade().filter(|_| stored.view == View::Draft) {
+                this.forgets_gone(stored);
+            }
+        });
+        let weak = Arc::downgrade(&this);
         workspaces.keeps_awake(move |only, _| {
             let this = weak.upgrade();
             async move { if let Some(this) = this { this.needs(only).await } else { Ok(Vec::new()) } }
         });
         this
+    }
+
+    /// How the scripts ran of tiles that left the draft is not kept.
+    fn forgets_gone(self: Arc<Self>, stored: &Stored) {
+        if stored.before.tiles.keys().all(|tile| stored.now.has(tile)) {
+            return;
+        }
+        let (work, account, draft) = (self.kit.work.clone(), Arc::clone(&stored.account), Arc::clone(&stored.now));
+        work.begin(async move {
+            if let Err(error) = self.kit.change(&account, move |own| status::forget(own, |tile| draft.has(tile))).await {
+                self.kit.log.warn("refresh.gone-not-forgotten", &[("account", &format_args!("@{account}")), ("error", &error)]);
+            }
+        });
     }
 }
 
