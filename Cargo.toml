@@ -23,6 +23,7 @@ hyper = "1"
 hyper-util = "0.1"
 indexmap = "2"
 jiff = { version = "1", default-features = false, features = ["std"] }
+percent-encoding = "2"
 regex = "1"
 rusqlite = { version = "0.44", default-features = false, features = ["bundled", "cache"] }
 rustix = "1"
@@ -59,6 +60,7 @@ tilee-tiles = { path = "crates/tiles" }
 tilee-views = { path = "crates/views" }
 tilee-web = { path = "crates/web" }
 tilee-workbench = { path = "crates/workbench" }
+tilee-workspace = { path = "crates/workspace" }
 tilee-workspaces = { path = "crates/workspaces" }
 tokio = "1"
 url = "2"

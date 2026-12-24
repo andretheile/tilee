@@ -1,11 +1,11 @@
 //! A board that goes from the hub into a workspace, and back.
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 use tilee_boards::origins::Origin;
-use tilee_boards::{Edit, Take, View, commands};
-use tilee_kit::{Console, secrets};
+use tilee_boards::{Edit, Take, View};
+use tilee_kit::secrets;
 use tilee_rules::taken::File;
 use tilee_storage::{Back, WorkspaceMode};
 use tilee_workspaces::MovedToHub;
@@ -310,40 +310,17 @@ async fn an_upload_on_its_way_when_the_workspace_goes_is_not_kept() {
     assert_eq!(code(&refused), (401, "invalid_token"));
 }
 
-/// Where a command is given, in a test.
-#[derive(Default)]
-struct Terminal(Mutex<Vec<String>>);
-
-impl Console for Terminal {
-    fn out(&self, line: String) {
-        self.0.lock().unwrap().push(line);
-    }
-    fn say(&self, line: String) {
-        self.0.lock().unwrap().push(line);
-    }
-    fn read(&self, _: u64) -> std::io::Result<Vec<u8>> {
-        Ok(Vec::new())
-    }
-}
-
 #[tokio::test]
 async fn an_operator_ends_a_wait_that_does_not_end_by_itself() {
     let hub = with_notes().await;
     pairs(&hub).await;
-    let end = async |words: &[&str]| {
-        let terminal = Arc::new(Terminal::default());
-        let words: Vec<_> = ["end-handover"].iter().chain(words).map(|word| (*word).to_owned()).collect();
-        let code = commands().run(&words, &hub.env(), Arc::<Terminal>::clone(&terminal), || Ok(hub.open())).await;
-        let said = terminal.0.lock().unwrap().join("\n");
-        (code, said)
-    };
-    let (code, said) = end(&["cara"]).await;
+    let (code, said) = hub.admin(&["end-handover", "cara"]).await;
     assert!(code == 0 && said.contains("Ended the hand-over of \"cara\"") && said.contains("(3 files) is kept for \"cara\" until 20"), "{said}");
     assert_eq!(hub.asks("cara", "GET", "/api/board", "").await.1["widgets"].as_object().unwrap().len(), 1);
     let left = hub.asks("cara", "GET", "/api/me/workspace/left", "").await.1;
     assert_eq!((&left["by"], left["files"].as_array().unwrap().len()), (&json!("administrator"), 3));
     assert_eq!(sends(&hub, PUBLISHED, &json!({}), &Value::Null, json!([])).await.0, 200);
-    let (code, said) = end(&["cara"]).await;
+    let (code, said) = hub.admin(&["end-handover", "cara"]).await;
     assert!(code == 0 && said.contains("nothing to end"), "{said}");
-    assert_eq!((end(&["nobody"]).await.0, end(&[]).await.0), (1, 2));
+    assert_eq!((hub.admin(&["end-handover", "nobody"]).await.0, hub.admin(&["end-handover"]).await.0), (1, 2));
 }

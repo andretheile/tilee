@@ -95,7 +95,7 @@ fn is_not(flag: &bool) -> bool {
     !flag
 }
 
-const OPEN: &str = "open";
+pub(crate) const OPEN: &str = "open";
 const CHANGED: &str = "changed";
 const TAKEN: &str = "taken";
 const GONE: &str = "gone";
@@ -302,11 +302,11 @@ fn is_other_form(then: Option<i64>, now: Option<i64>) -> bool {
 }
 
 /// What was proposed for a tile is kept by the name that was right then.
-fn tile_ref(kept: &str) -> Answer<TileRef> {
+pub(crate) fn tile_ref(kept: &str) -> Answer<TileRef> {
     TileRef::try_from(kept).map_err(|_| Refusal::impossible("a proposal is kept for something that names no tile"))
 }
 
-fn not_kept() -> Refusal {
+pub(crate) fn not_kept() -> Refusal {
     Refusal::missing("not_kept", "this proposed change is no longer kept")
 }
 

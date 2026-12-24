@@ -15,7 +15,7 @@ use super::NoAgent;
 const HOUR: Duration = Duration::from_secs(60 * 60);
 
 /// What the person allows an agent, and where that stands.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Access {
     pub agent: Agent,
@@ -75,7 +75,7 @@ impl Access {
 
     /// Why nothing of the agent may begin now.
     pub fn holds_back(&self, now: Time) -> Option<NoAgent> {
-        if self.signed_in_until.is_some_and(|until| until <= now) {
+        if self.is_time_up(now) {
             return Some(NoAgent::TimeUp(self.agent));
         }
         self.is_paused(now).then_some(NoAgent::Paused(self.agent))
@@ -109,6 +109,16 @@ impl Access {
 
     pub fn is_signed_in(&self) -> bool {
         self.counting
+    }
+
+    /// Whether the time is over for which it was to stay signed in.
+    pub fn is_time_up(&self, now: Time) -> bool {
+        self.signed_in_until.is_some_and(|until| until <= now)
+    }
+
+    /// The same where nobody is signed in to it.
+    pub fn of_nobody(self) -> Self {
+        Self { signed_in_until: None, counting: false, ..self }
     }
 
     /// Pauses it, for a while or until it is resumed.

@@ -111,11 +111,15 @@ pub fn read_json<T: DeserializeOwned>(bytes: &[u8], wrong: &str) -> Answer<T> {
             Segment::Seq { index } => index.to_string(),
             other => other.to_string(),
         });
-        let place = place.collect::<Vec<_>>().join(".");
+        let mut place = place.collect::<Vec<_>>();
         // Where in the text it stands says nothing to somebody who made it with a program.
         let what = error.into_inner().to_string();
-        let what = what.rsplit_once(" at line ").map_or(what.as_str(), |(what, _)| what);
-        Refusal::invalid(wrong, if place.is_empty() { what.to_owned() } else { format!("{place}: {what}") })
+        let mut what = what.rsplit_once(" at line ").map_or(what.as_str(), |(what, _)| what);
+        if let Some(field) = what.strip_prefix("missing field `").and_then(|field| field.strip_suffix('`')) {
+            place.push(field.to_owned());
+            what = "it is missing";
+        }
+        Refusal::invalid(wrong, if place.is_empty() { what.to_owned() } else { format!("{}: {what}", place.join(".")) })
     })?;
     json.end().map_err(|_| Refusal::invalid("invalid_json", "the body must be JSON"))?;
     Ok(read)
@@ -170,9 +174,10 @@ mod tests {
         assert_eq!(refused("", 100).await, "invalid_json: the body must be JSON");
         assert_eq!(refused(r#"{"title":"Milk","things":[]} {}"#, 100).await, "invalid_json: the body must be JSON");
         assert_eq!(refused("[]", 100).await, "invalid_body: invalid length 0, expected struct List with 2 elements");
-        assert_eq!(refused(r#"{"title":"Milk"}"#, 100).await, "invalid_body: missing field `things`");
-        assert_eq!(sent("{}").await.refused_as("invalid_list").json::<List>(100).await.unwrap_err().to_string(), "invalid_list: missing field `title`");
+        assert_eq!(refused(r#"{"title":"Milk"}"#, 100).await, "invalid_body: things: it is missing");
+        assert_eq!(sent("{}").await.refused_as("invalid_list").json::<List>(100).await.unwrap_err().to_string(), "invalid_list: title: it is missing");
         assert_eq!(refused(r#"{"title":"Milk","things":[{"count":2},{"count":"two"}]}"#, 100).await, "invalid_body: things.1.count: invalid type: string \"two\", expected u8");
+        assert_eq!(refused(r#"{"title":"Milk","things":[{"count":2},{}]}"#, 100).await, "invalid_body: things.1.count: it is missing");
     }
 
     #[tokio::test]

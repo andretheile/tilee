@@ -17,7 +17,7 @@ use crate::question::{Account, Answer, Own, said};
 pub use heard::Placed;
 pub use runs::Underway;
 use tilee_clock::Time;
-use whole::Archive;
+pub use whole::{ArchivedChat, ArchivedSession};
 
 /// What can be asked of an account's chat.
 #[derive(Debug, Deserialize)]
@@ -63,7 +63,7 @@ pub enum Question {
     /// How many messages there are.
     Count,
     /// Replaces everything by an archive's.
-    Import(Archive),
+    Import(ArchivedChat),
 }
 
 impl Question {
@@ -156,7 +156,7 @@ impl Account<'_> {
             Question::SinceRun { conversation, run, after, newest } => said(self.since_run(&conversation, &run, after, newest)?),
             Question::Sessions => said(self.sessions()?),
             Question::Count => said(self.count_messages()?),
-            Question::Import(archive) => said(self.import_chat(&archive)?),
+            Question::Import(chat) => said(self.import_chat(&chat)?),
         }
     }
 
