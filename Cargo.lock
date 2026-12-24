@@ -1873,6 +1873,7 @@ dependencies = [
  "tilee-boards",
  "tilee-entry",
  "tilee-kit",
+ "tilee-mail",
  "tilee-net",
  "tilee-rules",
  "tilee-web",

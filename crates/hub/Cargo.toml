@@ -13,6 +13,7 @@ thiserror.workspace = true
 tilee-boards.workspace = true
 tilee-entry.workspace = true
 tilee-kit.workspace = true
+tilee-mail.workspace = true
 tilee-net.workspace = true
 tilee-rules.workspace = true
 tilee-web.workspace = true
