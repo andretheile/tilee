@@ -68,6 +68,9 @@ describe('OpenCode hub registration and model IDs', () => {
     for (const bad of ['-flag', '/leading-slash', 'trailing-slash/', 'ollama//double-slash', '../etc/passwd', 'ollama/..', 'ollama/a..b', 'has space', 'a/b/c/d/e', 'line\nbreak']) {
       expect(await taken('opencode', bad), `should reject ${bad}`).toBe(false);
     }
+    // Of the others, Codex takes models of the person's own computer, and Claude Code none of another provider.
+    expect(await taken('codex', 'ollama/gpt-oss:20b')).toBe(true);
+    for (const [agent, bad] of [['codex', 'openrouter/x'], ['claude', 'openrouter/anthropic/claude-sonnet-4'], ['copilot', 'a/b/c/d']] as const) expect(await taken(agent, bad), `${agent}: ${bad}`).toBe(false);
   });
 
   it('stores provider/model choices, accepts /model and /effort commands, and dispatches opencode runs', async () => {

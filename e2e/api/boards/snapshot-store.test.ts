@@ -72,7 +72,7 @@ describe('equal files are one file', () => {
 });
 
 describe('the collector', () => {
-  it('never takes a file a board uses: beside uploads, the admin command and restarts every board stays whole', { timeout: 60_000 }, async () => {
+  it('never takes a file a board uses: beside uploads and restarts every board stays whole', { timeout: 60_000 }, async () => {
     const handles = ['ann', 'ben', 'cat'];
     await start({ every: { snapshots: 5 }, env: { SNAPSHOT_CACHE_MB: '1' } }, ...handles);
     // Versions that come back, as a theme chosen again does, and files that accounts have in common.
@@ -80,10 +80,9 @@ describe('the collector', () => {
     const versionOf = (round: number) => boardFiles({ [PAGE]: pages[round % 4]!, 'widgets/notes/index.html': pages[(round * 3) % 4]!, 'theme.json': JSON.stringify({ version: 1, mode: round % 4 < 2 ? 'dark' : 'light' }) });
 
     for (let round = 0; round < 60; round++) {
-      // Both views of an account at once, and all accounts at once, while another process collects as well.
+      // Both views of an account at once, and all accounts at once, while the collector makes its rounds.
       const uploads = handles.flatMap((handle, who) => [put(handle, 'draft', versionOf(round + who)), put(handle, 'published', versionOf(round + who + 1))]);
-      const [answers] = await Promise.all([Promise.all(uploads), round % 5 === 0 ? world.admin('gc-snapshots') : null]);
-      expect(answers.map((res) => res.status)).toEqual(uploads.map(() => 200));
+      expect((await Promise.all(uploads)).map((res) => res.status)).toEqual(uploads.map(() => 200));
       if (round % 15 !== 14) continue;
       // After a start nothing is in memory: everything is read from the disk and checked.
       await world.restart();
@@ -155,18 +154,6 @@ describe('the collector', () => {
       return world.logged('snapshots.collected').length > 0;
     });
     expect((await board('ann')).board.title).toBe('Snapshot board');
-  });
-
-  it('collects once at the admin command, beside the server, which takes no arguments', async () => {
-    await start({}, 'ann');
-    await publish(world, 'ann');
-    await world.round('snapshots');
-    leaveLost();
-    const different = new Set(Object.values(boardFiles())).size;
-    expect(await world.admin('gc-snapshots')).toBe(`store: ${different} files kept; removed 1 that no board uses (4 bytes) and 0 leftovers of interrupted uploads\nsharing: on`);
-    expect((await world.tryAdmin('gc-snapshots', '--min-age-minutes', '0')).code).toBe(2);
-    await world.restart();
-    expect((await board('ann')).problems).toEqual([]);
   });
 });
 

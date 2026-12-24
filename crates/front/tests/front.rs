@@ -49,10 +49,18 @@ async fn start(page: u16, tiles: u16) -> World {
     World { folder, link, page: ([127, 0, 0, 1], page).into(), tiles: ([127, 0, 0, 1], tiles).into(), front }
 }
 
+/// A front that listens. Another test may take a port before the front has it, so it is asked again with two others.
 async fn world() -> World {
-    let mut world = start(free_port().await, free_port().await).await;
-    assert_eq!(world.report().await, (1, vec![]));
-    world
+    for _ in 0..10 {
+        let mut world = start(free_port().await, free_port().await).await;
+        let (kind, body) = world.report().await;
+        let body = String::from_utf8(body).unwrap();
+        if kind == 1 && body.is_empty() {
+            return world;
+        }
+        assert!(kind == 2 && body.contains(r#""code":"EADDRINUSE""#), "{kind}: {body}");
+    }
+    panic!("no two ports were free")
 }
 
 async fn order(link: &mut UnixStream, kind: u8, body: &[u8]) {
