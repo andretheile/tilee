@@ -14,7 +14,17 @@ boards/phone-order.test.ts
 boards/tile-collapse.test.ts
 boards/tile-documents.test.ts
 boards/widget-server.test.ts
+channels/mail-abuse.test.ts
+channels/mail-hostile.test.ts
+channels/mail-invitations.test.ts
+channels/mail-restart.test.ts
+channels/mail-setup.test.ts
+channels/mail.test.ts
+channels/pairing.test.ts
+channels/telegram-away.test.ts
+channels/telling.test.ts
 chat/archive.test.ts
+chat/chat-context.test.ts
 chat/chat.test.ts
 chat/copilot.test.ts
 chat/opencode.test.ts

@@ -16,7 +16,6 @@ use tilee_rules::passed_files::ATTACHED_PER_MESSAGE;
 use tilee_rules::text::{code_points, trim};
 use tilee_storage::{Json as Stored, State as Stands};
 
-use crate::Chat;
 use crate::coming::{Brought, Post, Received};
 use crate::conversation::{Conversation, NoConversation};
 use crate::files::Preview;
@@ -24,6 +23,7 @@ use crate::going::Its;
 use crate::heard::Batch;
 use crate::message::{REQUEST, Suggestion, UNDER, no_next_step};
 use crate::run::{Status, Underway};
+use crate::{Chat, Standing};
 
 /// How long a message may be, as a person counts.
 const TEXT: usize = 8000;
@@ -35,6 +35,7 @@ pub(crate) fn of(chat: &Chat) -> Routes {
         .and(crate::settings::routes(chat))
         .and(crate::tile_chats::routes(chat))
         .and(crate::files::routes(chat))
+        .and(crate::elsewhere::routes(chat))
         .and(crate::playbooks::routes(chat))
         .at("/api/chat", Who::PERSON, get(read).with_state(chat.clone()))
         .at("/api/chat/messages", Who::PERSON, post(send).with_state(chat.clone()))
@@ -268,6 +269,7 @@ async fn next(State(chat): State<Chat>, caller: Caller, Path(run): Path<String>,
             return Err(Refusal::invalid("invalid_suggestion", why));
         }
     }
+    let of = chat.clone();
     let change = chat.kit.change_as(&caller, move |own| {
         let Some((mut kept, message)) = Underway::of(own)?.take_going(&run) else { return Err(gone(own, &run)?) };
         // Nobody could press them there.
@@ -276,7 +278,13 @@ async fn next(State(chat): State<Chat>, caller: Caller, Path(run): Path<String>,
         }
         kept.under.next = texts;
         own.keep_run(Some(&Stored::of(&kept)?), &[])?;
-        Ok(json!({ "shown": true }))
+        let mut answer = json!({ "shown": true });
+        // What a routine says may go there as well, without them.
+        let routine = kept.run.routine.map(|routine| of.standing(own, &routine.id)).transpose()?.flatten();
+        if let Some(Standing { tells, .. }) = routine.filter(|routine| !routine.tells.is_empty()) {
+            answer["also"] = json!(tells);
+        }
+        Ok(answer)
     });
     change.await.map(Json)
 }
@@ -332,7 +340,7 @@ async fn propose(State(chat): State<Chat>, caller: Caller, Path(run): Path<Strin
 }
 
 /// A run says something of itself alone, and nobody else does.
-fn is_its_own(caller: &Caller, run: &str, needed: &'static str) -> Answer<()> {
+pub(crate) fn is_its_own(caller: &Caller, run: &str, needed: &'static str) -> Answer<()> {
     match &caller.by {
         By::Run(tilee_kit::Run { id, .. }) if **id == *run => Ok(()),
         By::Run(_) => Err(Refusal::missing("unknown_run", "there is no such run")),

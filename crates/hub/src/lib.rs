@@ -77,9 +77,9 @@ impl Hub {
         let (env, clock) = (env.clone(), kit.clock.clone());
         // The scripts on a machine without a hub give their commands on the line that its provisioner has to this one.
         let commands = move |words: Vec<String>| {
-            let (env, clock, printer) = (env.clone(), clock.clone(), Arc::new(Printer::default()));
+            let (env, clock, net, printer) = (env.clone(), clock.clone(), net.clone(), Arc::new(Printer::default()));
             async move {
-                let code = admin(&env, &words, clock, Arc::<Printer>::clone(&printer)).await;
+                let code = command(&env, &words, clock, &net, Arc::<Printer>::clone(&printer)).await;
                 Printed { code, ..std::mem::take(&mut *printer.printed()) }
             }
         };
@@ -172,16 +172,19 @@ fn way_out(env: &Env, mut parts: tilee_net::Parts) -> Result<Net, Wrong> {
 }
 
 /// Has an operator's command done, whether a hub runs beside it or not, and gives the exit code. `words` are the command
-/// and what it was given.
-pub async fn admin(env: &Env, words: &[String], clock: Clock, console: Arc<dyn Console>) -> u8 {
-    let says = Arc::clone(&console);
-    let log = Log::new(Box::new(move |line| says.say(line)));
-    let net = match way_out(env, tilee_net::Parts::default()) {
-        Ok(net) => net,
+/// and what it was given, `net` its way out to other machines.
+pub async fn admin(env: &Env, words: &[String], clock: Clock, net: tilee_net::Parts, console: Arc<dyn Console>) -> u8 {
+    match way_out(env, net) {
+        Ok(net) => command(env, words, clock, &net, console).await,
         Err(wrong) => {
             console.say(format!("Configuration error: {wrong}"));
-            return 1;
+            1
         }
-    };
-    areas::commands(&net).run(words, env, console, || Kit::open(env, Tuning::default(), clock, log)).await
+    }
+}
+
+async fn command(env: &Env, words: &[String], clock: Clock, net: &Net, console: Arc<dyn Console>) -> u8 {
+    let says = Arc::clone(&console);
+    let log = Log::new(Box::new(move |line| says.say(line)));
+    areas::commands(net).run(words, env, console, || Kit::open(env, Tuning::default(), clock, log)).await
 }
