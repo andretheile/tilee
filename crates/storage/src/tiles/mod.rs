@@ -18,7 +18,7 @@ pub use answers::{Asker, KeptAnswer, NewAnswer, Query};
 pub use contents::{Contents, Kind, NewContents, Writer, Written};
 pub use earlier::{Change, ChangeSince, ChangesSince, Earlier, History, PresentWriter, RunChange, RunChanges, Undo};
 pub use proposed::{NewProposal, Proposal, ProposalAnswer, Proposed, Taken};
-use shown::Copy;
+pub use shown::NoteCopy;
 use tilee_clock::Time;
 pub use today::{ArchivedEntries, Today, TodayText};
 pub use whole::Archived;
@@ -80,7 +80,7 @@ pub enum Question {
     Shown,
     /// Keeps these copies, and of all only those that `wanted` names (`<entry> <sha>`).
     SetShown {
-        copies: Vec<Copy>,
+        copies: Vec<NoteCopy>,
         wanted: Vec<String>,
     },
     /// Persons whose yes to a tile ended are no longer named as its writers.

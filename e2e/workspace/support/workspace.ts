@@ -1,0 +1,110 @@
+// A person's workspace for a test: a real runner on a real server (../../api/support/world.ts), which knows
+// nothing of being tested. Which runner, TILEE_RUNNER says:
+//
+//   old     the runner in TypeScript, as the user who runs the tests (unset means this one)
+//   new     the runner in Rust, in a workspace's container with the image's users. It needs root.
+
+import { waitFor } from '../../api/support/wait.ts';
+import type { World } from '../../api/support/world.ts';
+import { runAlone } from './alone.ts';
+import { runInContainer } from './container.ts';
+
+export const RUNNER: 'old' | 'new' = process.env.TILEE_RUNNER === 'new' ? 'new' : 'old';
+/** Whether agents, scripts and the runner are users of their own. Without that a workspace keeps no secrets. */
+export const APART = RUNNER === 'new';
+
+/** One start of a workspace. What it keeps stays for the next. */
+export interface Running {
+  /** Every line that the runner logged. */
+  log: string[];
+  /** Runs a shell script in the repository, as the user whose it is; what it wrote. */
+  sh(script: string): Promise<string>;
+  /** The same as root, who sees everything of it. */
+  asRoot(script: string): Promise<string>;
+  /** Tells it to stop, as an update does; its exit code. */
+  stop(): Promise<number | null>;
+  /** Once it has ended, by itself or not. */
+  ended: Promise<number | null>;
+}
+
+/** What a workspace is started with. */
+export interface Setting {
+  hub: string;
+  token: string;
+}
+
+export class Workspace {
+  readonly #world: World;
+  readonly #handle: string;
+  readonly #start: (setting: Setting) => Promise<Running>;
+  #running: Running | null = null;
+
+  constructor(world: World, handle: string, start: (setting: Setting) => Promise<Running>) {
+    this.#world = world;
+    this.#handle = handle;
+    this.#start = start;
+  }
+
+  /** Starts it with this token, or with the account's; back once the server has it on its line. */
+  async start(token?: string): Promise<void> {
+    await this.begin(token);
+    await waitFor(() => this.logged('triggers.connected').length > 0 && this.#world.online(this.#handle), 20_000).catch(() => {
+      throw new Error(`the workspace is not connected:\n${this.log.join('\n')}`);
+    });
+  }
+
+  /** The same without waiting for the server. */
+  async begin(token?: string): Promise<void> {
+    this.#running = await this.#start({ hub: this.#world.origin, token: token ?? (await this.#world.tokenFor(this.#handle)) });
+  }
+
+  get log(): string[] {
+    return this.#now.log;
+  }
+
+  /** The lines of one event, or of those that begin so (`trigger.`). */
+  logged(event: string): string[] {
+    return this.log.filter((line) => (event.endsWith('.') ? line.includes(` ${event}`) : line.split(' ').includes(event)));
+  }
+
+  sh(script: string): Promise<string> {
+    return this.#now.sh(script);
+  }
+
+  asRoot(script: string): Promise<string> {
+    return this.#now.asRoot(script);
+  }
+
+  async stop(): Promise<number | null> {
+    const running = this.#now;
+    this.#running = null;
+    return running.stop();
+  }
+
+  get ended(): Promise<number | null> {
+    return this.#now.ended;
+  }
+
+  async close(): Promise<void> {
+    if (this.#running) await this.stop();
+  }
+
+  get #now(): Running {
+    if (!this.#running) throw new Error('the workspace does not run');
+    return this.#running;
+  }
+}
+
+const open: Workspace[] = [];
+
+/** The workspace of this person, which has never been started. */
+export async function newWorkspace(world: World, handle: string): Promise<Workspace> {
+  const workspace = new Workspace(world, handle, await (RUNNER === 'new' ? runInContainer() : runAlone()));
+  open.push(workspace);
+  return workspace;
+}
+
+/** Stops every workspace that a test left running. */
+export async function closeWorkspaces(): Promise<void> {
+  await Promise.all(open.splice(0).map((workspace) => workspace.close()));
+}

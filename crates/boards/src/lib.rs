@@ -16,6 +16,7 @@
 mod addresses;
 mod archive;
 mod board;
+mod commands;
 mod commits;
 mod contents;
 mod earlier;
@@ -29,6 +30,7 @@ mod own;
 mod past;
 mod proposed;
 mod read;
+mod reading;
 mod routes;
 mod seen;
 mod shelf;
@@ -54,12 +56,13 @@ use tilee_workspaces::{MovedToHub, Workspaces};
 pub use addresses::Address;
 pub use archive::archive;
 pub use board::{Board, Playbook, Tile};
+pub use commands::commands;
 pub use contents::{Attempt, Base, Data, Held, NotChanged, Rest, Writer, WritingRun, Written};
 pub use earlier::Standing;
 pub use edit::{Edit, Take};
-pub use handover::commands;
 pub use own::Changed;
 pub use proposed::{Proposal, Proposed, Proposer, Read, Waiting};
+pub use reading::{Attached, Made, Reading, Source};
 pub use seen::Seen;
 pub use shown::{Fields, Part, Shown, To};
 pub use space::{Notice, Space};
@@ -97,6 +100,7 @@ struct Inner {
     /// What a workspace said of its commits.
     commits: Rate<Arc<str>>,
     faults: faults::Faults,
+    readings: reading::Readings,
     writes: Rate<Arc<str>>,
     parts: RwLock<Vec<Arc<dyn Part>>>,
     judges: RwLock<Vec<contents::Judge>>,
@@ -160,6 +164,7 @@ impl Boards {
             uploads: Rate::new(UPLOADS_A_MINUTE, Duration::from_secs(60)).forgetting(),
             commits: Rate::new(COMMITS_A_MINUTE, Duration::from_secs(60)).forgetting(),
             faults: faults::Faults::default(),
+            readings: reading::Readings::default(),
             writes: Rate::new(WRITES_A_MINUTE, Duration::from_secs(60)).forgetting(),
             parts: RwLock::default(),
             judges: RwLock::default(),
@@ -170,6 +175,7 @@ impl Boards {
             if let Some(boards) = weak.upgrade() {
                 boards.shelf.forget(account);
                 boards.faults.forget(account);
+                boards.readings.forget(account);
                 boards.space.forget(account);
                 boards.placed.forget(account);
             }

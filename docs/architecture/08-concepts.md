@@ -204,6 +204,7 @@ A program is built in a stage of its Dockerfile from the official Rust image, fi
 | In a crate, beside the code or in `tests/` | Rules, forms, decisions. They need neither Docker nor the network |
 | `crates/workspace/tests/machine/` | Who reaches what in a workspace's container: the real start, users and packet filter, in a container that the tests make themselves. They need root |
 | [`e2e/api/`](../../e2e/api/README.md) | The hub from outside, over HTTP, as a page, a runner, a stranger and an operator meet it. They know nothing of its inside, and are the measure of the new hub against the old one |
+| [`e2e/workspace/`](../../e2e/workspace/README.md) | A real workspace on a real hub: what a person asks for on their page, what the runner makes of it, and what is in the repository then. The runner in Rust runs in the container that `crates/workspace/tests/machine/` makes |
 | `shell/test/` | What the page works out by itself, without a browser and without a server |
 | `e2e/tests/` | The page in a browser, with a runner that plays its part |
 | `e2e/scripts/` | The operator's scripts, run for real against a stand-in for Docker |

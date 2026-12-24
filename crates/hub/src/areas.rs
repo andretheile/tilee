@@ -46,6 +46,8 @@ impl Areas {
         let post = Post::open(kit, env, net)?;
         let channels = Channels::open(kit, env, net, &post)?;
         let workspaces = Workspaces::new(kit, env, &post)?;
+        let of_workspaces = workspaces.clone();
+        channels.lists(move |asker| of_workspaces.clone().notices(asker));
         let boards = Boards::new(kit, env, &workspaces)?;
         boards.adds(SaysBuild::new(page, kit));
         let scripts = Scripts::new(kit, env, net.clone())?;
@@ -54,12 +56,12 @@ impl Areas {
         let of_boards = boards.clone();
         channels.titles(move |account, tile, language| title(of_boards.clone(), account, tile, language));
         let workbench = Arc::new(Workbench::new(kit, env, &channels, &workspaces, &boards)?);
-        let chat = Chat::new(kit, &workspaces, &boards, &channels);
+        let chat = Chat::new(kit, &workspaces, &boards, &channels, &workbench);
         let tiles = Tiles::new(kit, &boards, &scripts);
         // Before the sharing, which looks up on a board what an entry of Today names of others.
-        let day = Day::new(kit, &channels, &boards, &chat);
+        let day = Day::new(kit, &channels, &boards, &workspaces, &chat);
         let for_sharing = ForSharing { build: SaysBuild::new(page, kit), workbench: Arc::clone(&workbench) };
-        let sharing = Sharing::new(kit, env, &boards, Arc::new(for_sharing))?;
+        let sharing = Sharing::new(kit, env, &workspaces, &boards, Arc::new(for_sharing))?;
         let areas = [
             channels.routes(),
             workspaces.routes(),
@@ -86,7 +88,7 @@ pub(crate) fn commands(net: &Net) -> Commands {
 
 /// What the areas have in an account's archive.
 pub(crate) fn archive() -> Archive {
-    tilee_channels::archive().and(tilee_boards::archive()).and(tilee_day::archive())
+    tilee_channels::archive().and(tilee_boards::archive()).and(tilee_chat::archive()).and(tilee_day::archive())
 }
 
 /// What a tile of an account is called on its board, or the board itself when somebody gave it a title.

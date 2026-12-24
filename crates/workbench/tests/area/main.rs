@@ -12,4 +12,5 @@ mod queries;
 mod refresh;
 mod secrets;
 mod stands;
+mod usage;
 mod world;

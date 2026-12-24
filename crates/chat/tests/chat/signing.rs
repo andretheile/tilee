@@ -252,6 +252,9 @@ async fn a_workspace_that_cannot_ends_it() {
         assert!(said.is_object() || end["message"] == message, "{end}");
     }
     // It says nothing at all, which does not matter once a step came.
+    let hub = Hub::with_waits(&[("trigger", 1000)]).await;
+    let (mut runner, mut page) = (hub.runner().await, hub.page_of("login"));
+    let starts = async || hub.asks("POST", "/api/agents/claude/login", Value::Null).await;
     assert_eq!(starts().await.0, 202);
     runner.hears().await;
     assert_eq!(page.hears().await["messageSaid"]["code"], "trigger.timeout");
@@ -259,7 +262,7 @@ async fn a_workspace_that_cannot_ends_it() {
     runner.hears().await;
     assert_eq!(step(&hub, body["login"].as_str().unwrap(), json!({ "step": "link", "url": LINK })).await, TAKEN);
     assert_eq!(page.hears().await["step"], "link");
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
     assert_eq!(now(&hub).await["login"]["id"], body["login"]);
     // It goes away.
     drop(runner);
@@ -268,7 +271,7 @@ async fn a_workspace_that_cannot_ends_it() {
 
 #[tokio::test]
 async fn one_that_nobody_ends_ends_by_itself() {
-    let hub = Hub::with_waits(&[("trigger", 400), ("login", 30), ("login-grace", 20)]).await;
+    let hub = Hub::with_waits(&[("login", 30), ("login-grace", 20)]).await;
     let (mut runner, mut page) = (hub.runner().await, hub.page_of("login"));
     let login = begins(&hub, &mut runner, "claude").await;
     let end = page.hears().await;
