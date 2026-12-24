@@ -241,6 +241,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: pnpm exec playwright install --with-deps chromium
+      # Otherwise every container that starts breaks off what the browsers are asking for just then
+      # (e2e/journeys/README.md, "Running them").
+      - run: sudo sysctl net.ipv6.conf.default.disable_ipv6=1
       - run: pnpm journeys
         env:
           JOURNEYS_HUB: tilee-hub:journeys
@@ -480,6 +483,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: pnpm exec playwright install --with-deps chromium
+      # Otherwise every container that starts breaks off what the browsers are asking for just then
+      # (e2e/journeys/README.md, "Running them").
+      - run: sudo sysctl net.ipv6.conf.default.disable_ipv6=1
       # From a hub built here, as an operator has one before.
       - name: A running Tilee is brought over to it
         run: pnpm journeys official

@@ -16,6 +16,8 @@ const SLOW = 90_000;
 /** A browser with a line of its own, and what went wrong in it. */
 export class Visitor {
   readonly problems: string[] = [];
+  /** What the browser broke off because this computer had a new network address (README.md, "Running them"). */
+  readonly brokenOff: string[] = [];
   readonly line: Line;
   readonly page: Page;
   protected readonly browser: Browser;
@@ -25,6 +27,9 @@ export class Visitor {
     this.line = line;
     this.page = page;
     page.on('pageerror', (error) => this.problems.push(`an error in the page: ${error.stack ?? error.message}`));
+    page.on('console', (message) => {
+      if (message.text().includes('ERR_NETWORK_CHANGED')) this.brokenOff.push(message.location().url);
+    });
   }
 
   protected static async browse(browser: Browser, options: BrowserContextOptions): Promise<{ line: Line; page: Page }> {
@@ -72,8 +77,7 @@ export class Person extends Visitor {
     await this.page.getByRole('textbox', { name: /^Your handle/ }).fill(this.handle);
     await this.page.getByLabel('Password').fill(PASSWORD);
     await this.page.getByRole('button', { name: 'Create my board' }).click();
-    // Another Tilee may be setting up on this computer just then, and the new account is written to its disk.
-    await expect(this.page).toHaveURL(`${this.tilee.url}/welcome`, { timeout: SLOW });
+    await expect(this.page).toHaveURL(`${this.tilee.url}/welcome`);
   }
 
   /** From the welcome page to the board: the workspace is ready, and their AI is signed in there. */

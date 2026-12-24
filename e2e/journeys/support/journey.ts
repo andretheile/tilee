@@ -91,6 +91,8 @@ export const test = base.extend<{ journey: Journey; tilee: Tilee }, { shared: ()
         }
       }
     }
+    const brokenOff = visitors.flatMap((visitor) => visitor.brokenOff);
+    if (brokenOff.length > 0) console.log(`${test.title}: this computer got a new network address, and the browser broke off ${brokenOff.join(', ')} (e2e/journeys/README.md, "Running them")`);
     for (const visitor of visitors) await visitor.leave();
     for (const another of own) await another.close();
     expect(visitors.flatMap((visitor) => visitor.problems), 'what went wrong in the pages unseen').toEqual([]);
