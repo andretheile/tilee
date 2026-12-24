@@ -20,6 +20,7 @@ channels/mail-setup.test.ts
 channels/mail.test.ts
 channels/pairing.test.ts
 channels/telegram-away.test.ts
+channels/telling.test.ts
 chat/archive.test.ts
 chat/chat.test.ts
 chat/copilot.test.ts

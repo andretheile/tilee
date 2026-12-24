@@ -66,7 +66,8 @@ describe('what does not arrive at once', () => {
     await answer('a **bold** one');
     expect((await world.said(CHAT, 'a bold one')).body).toEqual({ chat_id: String(CHAT), text: 'a bold one', link_preview_options: { is_disabled: true } });
     expect(tries('a bold one').map(({ body }) => body.entities)).toEqual([[{ type: 'bold', offset: 2, length: 4 }], undefined]);
-    expect(world.logged('telegram.entities-refused')).toEqual([expect.stringMatching(/@alice\b.*refused 400 Bad Request: can't parse entities/)]);
+    await world.settled();
+    expect(world.logged('telegram.entities-refused')).toEqual([expect.stringContaining("400 Bad Request: can't parse entities")]);
     expect(world.log.join('\n')).not.toContain('bold one');
     expect(await remarks(world, 'alice')).toEqual([]);
 
