@@ -4,7 +4,7 @@
 // hash that `accepted` names.
 
 import { describe, expect, it } from 'vitest';
-import { USER_ID_PATTERN } from '../../hub/src/config.ts';
+import { HANDLE_PATTERN as HUB_HANDLE } from '../../rules/addresses.ts';
 import { DEFAULT_MACHINE, JOB_ID_PATTERN as HUB_JOB_ID, JOB_STEPS, MACHINE_PATTERN as HUB_MACHINE, PROVISIONER_CODES, PROVISIONER_TOKEN_PATTERN as HUB_TOKEN, TOKEN_PREFIX_LENGTH } from '../../hub/src/provisioning.ts';
 import { hashSecret } from '../../hub/src/secrets.ts';
 import { isReservedHandle as hubReserved, RESERVED_HANDLES as HUB_RESERVED, SERVER_HANDLES as HUB_SERVER } from '../../hub/src/shared/types.ts';
@@ -28,7 +28,7 @@ describe('the provisioner reads what the hub reads', () => {
   });
 
   it('the same patterns of a handle, a provisioner\'s token, a job\'s id and a machine\'s name', () => {
-    expect(HANDLE_PATTERN.source).toBe(USER_ID_PATTERN.source);
+    expect(HANDLE_PATTERN.source).toBe(HUB_HANDLE.source);
     expect(PROVISIONER_TOKEN_PATTERN.source).toBe(HUB_TOKEN.source);
     expect(JOB_ID_PATTERN.source).toBe(HUB_JOB_ID.source);
     expect(MACHINE_PATTERN.source).toBe(HUB_MACHINE.source);

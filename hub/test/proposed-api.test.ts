@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { actEnv } from '../src/mcp-act.ts';
 import type { ChatMessage, ChatResponse, EarlierContentsResponse, HubEvent, NoticesResponse, PostMessageResponse, ProposedContents, ProposedResponse, PutDataResponse, Routine } from '../src/shared/types.ts';
 import { exportAccountArchive } from '../src/workspace-archive.ts';
-import { boardFiles, removeTempDirs, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, type EventStream } from './helpers.ts';
 import { BASE, createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -79,7 +79,7 @@ const propose = (at: Run, data: unknown, more: Record<string, unknown> = {}, run
 /** Proposes `data` for Alice's list over what it holds now, in a chat of `handle` that then ends. */
 async function proposed(data: unknown, handle = 'alice', more: Record<string, unknown> = {}): Promise<number> {
   const at = await chatRun(handle);
-  const base = (await world.hub.context.store.get('alice', 'todo'))?.updatedAt ?? null;
+  const base = (await world.hub.context.store.get(idFor('alice'), 'todo'))?.updatedAt ?? null;
   const res = await propose(at, data, { base, ...(handle === 'alice' ? {} : { widget: '@alice/todo' }), ...more });
   expect(res.status, res.text).toBe(201);
   await end(at.run, handle);
@@ -103,7 +103,7 @@ describe('who may propose', () => {
     const body = { widget: 'todo', base: null, from: 'plan.jpg', data: items('Milk') };
     expect((await world.api('POST', at, { body })).status).toBe(401);
     for (const init of [{ token: 'alice' }, { as: 'alice' }]) expect((await world.api('POST', at, { ...init, body })).status).toBe(403);
-    const app = actEnv({ user: 'alice', grant: 'g', client: 'c', scopes: ['board:read', 'board:write'], still: () => true });
+    const app = actEnv({ user: idFor('alice'), grant: 'g', client: 'c', scopes: ['board:read', 'board:write'], still: () => true });
     expect((await world.hub.shellApp.request(`${BASE}${at}`, { method: 'POST', body: JSON.stringify(body) }, app)).status).toBe(403);
     const builder = await chatRun('alice', 'builder');
     expect(code(await propose(builder, items('Milk')))).toBe('token_not_allowed');
@@ -182,13 +182,13 @@ describe('who learns of one', () => {
     await share('edit');
     await put({ as: 'alice' }, items('Milk'));
     const heard: HubEvent[] = [];
-    world.hub.context.bus.subscribe('alice', (event) => heard.push(event));
+    world.hub.context.bus.subscribe(idFor('alice'), (event) => heard.push(event));
     const id = await proposed(items('Milk', 'marmalade'), 'bob');
     expect(heard).toEqual([]);
     expect(await list()).toEqual([]);
     for (const res of [await look(id), await answer(id, 'take'), await answer(id, 'close'), await answer(id, 'undo')]) expect([res.status, code(res)]).toEqual([404, 'not_kept']);
     const { token } = await chatRun('bob');
-    const app = actEnv({ user: 'bob', grant: 'g', client: 'c', scopes: ['board:read', 'board:write'], still: () => true });
+    const app = actEnv({ user: idFor('bob'), grant: 'g', client: 'c', scopes: ['board:read', 'board:write'], still: () => true });
     for (const [method, at] of [['GET', '/api/proposed'], ['GET', `/api/proposed/${id}`], ['POST', `/api/proposed/${id}/take`], ['POST', `/api/proposed/${id}/close`], ['POST', `/api/proposed/${id}/undo`]] as const) {
       expect((await world.api(method, at)).status, `nobody ${at}`).toBe(401);
       for (const init of [{ token: 'bob' }, bearer(token)]) {
@@ -207,7 +207,7 @@ describe('who learns of one', () => {
     await put({ as: 'alice' }, items('Milk'));
     await proposed(items('Milk', 'marmalade'));
     expect(JSON.stringify(await list())).toContain('marmalade');
-    const { archive } = await exportAccountArchive(world.hub.context.server!.db, world.hub.context.store, world.dataDir, 'alice', { withTokens: true, withLogins: true });
+    const { archive } = await exportAccountArchive(world.hub.context.server!.db, world.hub.context.store, world.dataDir, idFor('alice'), { withTokens: true, withLogins: true });
     expect(JSON.stringify(archive)).not.toContain('marmalade');
     expect(JSON.stringify(archive)).not.toContain('plan.jpg');
     for (const res of [await world.api('GET', SHARED, { as: 'bob' }), await world.api('GET', '/api/shared', { as: 'bob' }), await world.api('GET', '/api/chat', { as: 'bob' })]) {
@@ -221,7 +221,7 @@ describe('what the person sees before anything is written', () => {
   it('a card under the answer, an entry that waits in the bell, and the tile as it was', async () => {
     await put({ as: 'alice' }, items('Milk', 'Flour'));
     const heard: HubEvent[] = [];
-    world.hub.context.bus.subscribe('alice', (event) => heard.push(event));
+    world.hub.context.bus.subscribe(idFor('alice'), (event) => heard.push(event));
     const mine = await chatRun();
     const base = (await now()).updatedAt;
     const res = await propose(mine, items('Milk', 'Eggs', 'Rice'), { base });
@@ -275,7 +275,7 @@ describe('"Take it over"', () => {
     await put({ as: 'alice' }, items('Milk'));
     const id = await proposed(items('Milk', 'Eggs'));
     const heard: HubEvent[] = [];
-    for (const who of ['alice', 'bob']) world.hub.context.bus.subscribe(who, (event) => heard.push(event));
+    for (const who of ['alice', 'bob']) world.hub.context.bus.subscribe(idFor(who), (event) => heard.push(event));
     const res = await answer(id, 'take');
     expect(res.status, res.text).toBe(200);
     expect(res.body.proposed).toMatchObject([{ id, state: 'taken', undo: true, changes: { lists: [{ added: { count: 1, names: ['Eggs'] } }] } }]);
@@ -411,7 +411,7 @@ describe('for a tile somebody else shares', () => {
     await share('edit');
     await put({ as: 'alice' }, items('Milk'));
     await proposed(items('Milk', 'Eggs'), 'bob');
-    await world.hub.context.store.forgetWriter({ id: 'alice', handle: 'alice' }, [], true);
+    await world.hub.context.store.forgetWriter({ id: idFor('alice'), handle: 'alice' }, [], true);
     expect(await list('bob')).toEqual([]);
   });
 });

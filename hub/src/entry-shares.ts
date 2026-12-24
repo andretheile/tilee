@@ -30,6 +30,7 @@ import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { CONTROL_OR_BIDI } from '@tilee/rules/text';
 import { NOTE_LIMITS, type EntryFact, type PageEntries, type ShownFact, type ShownHead } from '@tilee/rules/note-types';
+import { toldOf, type KnownAccount } from './account-ids.ts';
 import type { AccountStore } from './accounts.ts';
 import { InTurn } from './in-turn.ts';
 import type { AccountUser, NoteReader, ShownNotePage, ShownOffer, ShownToPerson } from './shared/types.ts';
@@ -192,16 +193,16 @@ export class EntryShares {
 
   /** Everybody whose notes `reader` sees, with their pages. */
   async shownTo(reader: string): Promise<{ owner: AccountUser; pages: ShownNotePage[] }[]> {
-    const all = await Promise.all(this.#owners(reader, 'yes').map(async ({ owner }) => ({ owner, pages: await this.pagesFor(reader, owner.id) })));
+    const all = await Promise.all(this.#owners(reader, 'yes').map(async ({ id, owner }) => ({ owner, pages: await this.pagesFor(reader, id) })));
     return all.filter(({ pages }) => pages.length > 0);
   }
 
   /** Who wants to show `reader` notes and has no answer yet, with how many pages: nothing of what is on them. */
   async offers(reader: string): Promise<ShownOffer[]> {
     const all = await Promise.all(
-      this.#owners(reader, 'asked').map(async ({ owner, at }) => {
-        const copies = await this.#copiesOf(owner.id);
-        const shown = this.#both(owner.id, reader) ? this.#entries(owner.id, reader).filter((entry) => isPage(entry) && this.#copyFor(copies, owner.id, reader, entry) !== null) : [];
+      this.#owners(reader, 'asked').map(async ({ id, owner, at }) => {
+        const copies = await this.#copiesOf(id);
+        const shown = this.#both(id, reader) ? this.#entries(id, reader).filter((entry) => isPage(entry) && this.#copyFor(copies, id, reader, entry) !== null) : [];
         return { owner, pages: shown.length, at };
       }),
     );
@@ -213,11 +214,11 @@ export class EntryShares {
     return this.#owners(reader, 'never').map(({ owner }) => owner);
   }
 
-  #owners(reader: string, answer: 'asked' | 'yes' | 'never'): { owner: AccountUser; at: string }[] {
-    return this.#db
-      .prepare('SELECT u.id, u.name, p.asked_at AS at FROM entry_share_people p JOIN users u ON u.id = p.owner_id WHERE p.person_id = ? AND p.answer = ? ORDER BY u.name COLLATE NOCASE, u.id')
-      .all(reader, answer)
-      .map((row) => ({ owner: { id: String(row['id']), name: String(row['name']) }, at: String(row['at']) }));
+  #owners(reader: string, answer: 'asked' | 'yes' | 'never'): { id: string; owner: AccountUser; at: string }[] {
+    const rows = this.#db
+      .prepare('SELECT u.id, u.handle, u.name, p.asked_at AS at FROM entry_share_people p JOIN users u ON u.id = p.owner_id WHERE p.person_id = ? AND p.answer = ? ORDER BY u.name COLLATE NOCASE, u.handle')
+      .all(reader, answer) as unknown as (KnownAccount & { at: string })[];
+    return rows.map((row) => ({ id: row.id, owner: toldOf(row), at: row.at }));
   }
 
   /**
@@ -258,11 +259,10 @@ export class EntryShares {
     return [...new Set((await this.#store.shownCopies(owner)).filter((copy) => copy.set === set).map((copy) => copy.entry))];
   }
 
-  #people(owner: string): AccountUser[] {
+  #people(owner: string): KnownAccount[] {
     return this.#db
-      .prepare('SELECT DISTINCT u.id, u.name FROM entry_shares s JOIN users u ON u.id = s.person_id WHERE s.owner_id = ? ORDER BY u.name COLLATE NOCASE, u.id')
-      .all(owner)
-      .map((row) => ({ id: String(row['id']), name: String(row['name']) }));
+      .prepare('SELECT DISTINCT u.id, u.handle, u.name FROM entry_shares s JOIN users u ON u.id = s.person_id WHERE s.owner_id = ? ORDER BY u.name COLLATE NOCASE, u.handle')
+      .all(owner) as unknown as KnownAccount[];
   }
 
   /** Whether `owner` shows `person` anything: they know the handle, so naming it again tells nothing. */
@@ -273,13 +273,13 @@ export class EntryShares {
   /** Everybody the owner shows anything to, and which pages: from the copies alone, so that it can be ended without a workspace. */
   async overview(owner: string): Promise<ShownToPerson[]> {
     const all = await this.#copiesOf(owner);
-    return this.#people(owner).flatMap(({ id, name }) => {
+    return this.#people(owner).flatMap(({ id, handle, name }) => {
       const copies = this.#copies(all, owner, id);
       const pages = copies.filter((copy) => isPage(copy.entry)).map(({ entry, set, words }) => {
         const { title, kind } = JSON.parse(words) as ShownHead;
         return { id: entry, set, title, kind, facts: copies.filter((copy) => copy.page === entry && copy.entry !== entry).length };
       });
-      return pages.length > 0 ? [{ id, name, pages }] : [];
+      return pages.length > 0 ? [{ handle, name, pages }] : [];
     });
   }
 
@@ -290,7 +290,7 @@ export class EntryShares {
 
   #readersIn(copies: Copies, owner: string, set: SetKey, page: PageEntries): NoteReader[] {
     const now = new Map(copiesOf(set, page).map((copy) => [copy.entry, copy]));
-    return this.#people(owner).flatMap(({ id, name }): NoteReader[] => {
+    return this.#people(owner).flatMap(({ id, handle, name }): NoteReader[] => {
       const head = this.#copyFor(copies, owner, id, page.id);
       if (!head || head.set !== set) return [];
       const facts: NoteReader['facts'] = {};
@@ -298,7 +298,7 @@ export class EntryShares {
         const copy = this.#copyFor(copies, owner, id, fact);
         if (copy && copy.set === set && copy.page === page.id) facts[fact] = this.#sameTo(copies, owner, id, copy, now.get(fact)!) ? null : (JSON.parse(copy.words) as ShownFact).text;
       }
-      return [{ id, name, head: head.sha === now.get(page.id)!.sha ? null : (JSON.parse(head.words) as ShownHead), facts }];
+      return [{ handle, name, head: head.sha === now.get(page.id)!.sha ? null : (JSON.parse(head.words) as ShownHead), facts }];
     });
   }
 

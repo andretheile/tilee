@@ -9,7 +9,7 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { lineMessage, linksInTelegram } from '../src/line-tells.ts';
 import type { BoardResponse, TelegramPairingResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, tempDir } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, tempDir } from './helpers.ts';
 import { STAND_IN_BOT, STAND_IN_TOKEN, TelegramStandIn } from './telegram-stand-in.ts';
 import { createWorld, type World } from './world.ts';
 
@@ -60,7 +60,7 @@ beforeEach(async () => {
   world.hub.context.server!.channels.start();
   world.addUser('alice');
   await upload('alice');
-  await vi.waitFor(() => expect(server().channels.state('alice').telegram?.bot).toBe(STAND_IN_BOT), { timeout: 3000 });
+  await vi.waitFor(() => expect(server().channels.state(idFor('alice')).telegram?.bot).toBe(STAND_IN_BOT), { timeout: 3000 });
 });
 afterEach(async () => {
   await world.close();
@@ -228,7 +228,7 @@ describe('when a line goes', () => {
   });
 
   it('in German for a person who chose it', async () => {
-    server().accounts.setLanguage('alice', 'de');
+    server().accounts.setLanguage(idFor('alice'), 'de');
     await paired(81013);
     expect((await phone('todo')).status).toBe(200);
     await pageSays('todo', [{ text: 'Falten um 15:49', until: iso(now() + 30 * MINUTE) }]);
@@ -239,7 +239,7 @@ describe('when a line goes', () => {
   it("names the tile by its title in the person's language where its widget.json gives one", async () => {
     const plan = JSON.stringify({ version: 1, title: 'Plan', de: { title: 'Wochenplan' } });
     await upload('alice', { ...files(), 'widgets/plan/widget.json': plan });
-    server().accounts.setLanguage('alice', 'de');
+    server().accounts.setLanguage(idFor('alice'), 'de');
     await paired(81014);
     expect((await phone('plan')).status).toBe(200);
     await pageSays('plan', [{ text: 'Einkaufen um 17:00', until: iso(now() + 30 * MINUTE) }]);
@@ -272,7 +272,7 @@ describe('a hostile tile', () => {
     expect(sent).toHaveLength(20);
     expect((await board()).phone).toEqual({ on: ['notes', 'plan', 'todo'], held: ['notes', 'plan', 'todo'] });
     // Telegram's own day for the person (40) keeps room for the assistant.
-    expect(server().channels.state('alice').telegram?.sentToday).toBe(21);
+    expect(server().channels.state(idFor('alice')).telegram?.sentToday).toBe(21);
   });
 
   it('frames every line itself: a title cannot close the quotes or break the line', () => {
@@ -308,7 +308,7 @@ describe('a shared tile', () => {
     await world.api('PUT', '/api/tile-lines/todo', { token: 'alice', body: { lines: [{ text: 'Bake at 17:00', until: iso(now() + 60 * MINUTE) }] } });
     await tick();
     expect(await toPhone(81031)).toHaveLength(1);
-    expect(server().lineTells.state('bob').on).toEqual([]);
+    expect(server().lineTells.state(idFor('bob')).on).toEqual([]);
   });
 });
 
@@ -318,7 +318,7 @@ describe('the line of a person’s rule about the tile', () => {
   const entry = (name: string, date: string) => ({ title: name, date, who: '' });
   const store = async (days: unknown[]) => {
     expect((await world.api('PUT', '/api/data/plan', { as: 'alice', body: { days } })).status).toBe(200);
-    await server().fits.check('alice');
+    await server().fits.check(idFor('alice'));
     await tick();
   };
   /** The lines, without the tile's name and the days. */
@@ -332,9 +332,9 @@ describe('the line of a person’s rule about the tile', () => {
     await phone('plan');
     await store([entry('A', day(1)), entry('B', day(2))]);
     const rule = { say: 'Every day has somebody', each: { tile: 'plan', list: 'days', day: 'date', within: 5 }, must: { filled: ['who'] }, gap: '{title}: nobody yet', gaps: '{n} days: nobody yet' };
-    const made = await server().fits.propose('alice', rule, 'run_1', null);
+    const made = await server().fits.propose(idFor('alice'), rule, 'run_1', null);
     if ('refused' in made) throw new Error(made.refused.detail);
-    await server().fits.watch('alice', made.info.id);
+    await server().fits.watch(idFor('alice'), made.info.id);
     await tick();
     expect((await board()).nowLines).toHaveLength(1);
     // What the person has just read is no news.
@@ -349,7 +349,7 @@ describe('the line of a person’s rule about the tile', () => {
     await store([...known.slice(0, 2), entry('F', day(6))]);
     expect(await told(81050)).toEqual(['3 days: nobody yet', '2 days: nobody yet']);
     skew += 12 * HOUR;
-    await server().fits.check('alice');
+    await server().fits.check(idFor('alice'));
     await tick();
     skew += 7.9 * HOUR;
     await tick();

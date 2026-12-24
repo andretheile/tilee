@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { TileScript } from '@tilee/rules/tile-script';
 import type { BoardResponse, Problem, RefreshStatus, ScriptWrittenResponse } from '../src/shared/types.ts';
 import { validateManifest } from '../src/validate.ts';
-import { boardFiles, removeTempDirs } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs } from './helpers.ts';
 import { accessFor, createMcpWorld } from './mcp-world.ts';
 import type { World } from './world.ts';
 
@@ -38,7 +38,7 @@ describe('writing one', () => {
   it('goes to the workspace as it was written, and the page hears which tile it became', async () => {
     const page = await world.shell('alice');
     const runner = await world.runner('alice', KNOWS);
-    await world.hub.context.store.write('alice', 'files-2', '{}');
+    await world.hub.context.store.write(idFor('alice'), 'files-2', '{}');
     const sent = await write({ ...SCRIPT, more: 'left out' });
     expect(sent.status, sent.text).toBe(202);
     const trigger = (await runner.waitFor((e) => e.event === 'trigger')).data as Record<string, unknown>;
@@ -72,7 +72,7 @@ describe('writing one', () => {
     expect((await write(SCRIPT, { token: 'alice' })).status).toBe(403);
     const app = accessFor(world, 'alice', ['board:read', 'board:write', 'board:assistant']).accessToken;
     expect([401, 403]).toContain((await write(SCRIPT, { headers: { authorization: `Bearer ${app}` } })).status);
-    world.hub.context.server!.accounts.setBuilderOff('alice', true);
+    world.hub.context.server!.accounts.setBuilderOff(idFor('alice'), true);
     expect(code(await write(SCRIPT))).toEqual([403, 'builder_off']);
     expect(runner.events.filter((e) => e.event === 'trigger')).toEqual([]);
   });
@@ -122,8 +122,9 @@ describe('its tile', () => {
 
   it('can be shared with nobody', async () => {
     await report({ files: run });
-    const shared = await world.api('PUT', '/api/shares/files', { as: 'alice', body: { users: [{ user: 'bob', access: 'view' }], instance: false, public: false } });
-    expect(shared.status).toBeGreaterThanOrEqual(400);
+    const refused = { status: 409, body: { error: { code: 'owner_only' } } };
+    expect(await world.api('PUT', '/api/shares/files', { as: 'alice', body: { lists: [], instance: 'view' } })).toMatchObject(refused);
+    expect(await world.api('PUT', '/api/shares/files/people/bob', { as: 'alice', body: { access: 'view' } })).toMatchObject(refused);
     expect(JSON.stringify((await world.api('GET', '/api/board', { as: 'bob' })).body)).not.toContain(SECRET);
   });
 

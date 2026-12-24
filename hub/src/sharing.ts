@@ -24,6 +24,7 @@
 
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import { toldOf, type KnownAccount } from './account-ids.ts';
 import { transaction } from './accounts.ts';
 import { hashSecret, randomSecret } from './secrets.ts';
 import { say, storedSaid, type Sentence } from './said.ts';
@@ -86,7 +87,7 @@ export interface PublicLinkRecord {
 export interface AudienceRecord {
   lists: { id: string; name: string; access: ShareAccess }[];
   /** The people it is shared with one by one, by name. */
-  persons: { id: string; name: string; access: ShareAccess }[];
+  persons: (KnownAccount & { access: ShareAccess })[];
   /** Everyone on this server, and what they may do; false when it is not shared with them. */
   instance: false | ShareAccess;
   /** Always view-only, like "on my page". */
@@ -162,8 +163,8 @@ interface AudiencePerson {
   access: ShareAccess;
 }
 
-/** Why a share did not change: a list that is not the owner's, a handle nobody has (named), the owner's own, or too many people. */
-type SetAudienceResult = { ok: true } | { ok: false; reason: 'unknown_list' | 'self' | 'too_many' } | { ok: false; reason: 'unknown_user'; handle: string };
+/** Why a share did not change: a list that is not the owner's, an account that is not there (its id), the owner's own, or too many people. */
+type SetAudienceResult = { ok: true } | { ok: false; reason: 'unknown_list' | 'self' | 'too_many' } | { ok: false; reason: 'unknown_user'; person: string };
 type SharePersonResult = 'ok' | 'unknown_user' | 'self' | 'too_many';
 type AddMemberResult = 'added' | 'already' | 'not_found' | 'unknown_user' | 'self' | 'full';
 
@@ -205,37 +206,37 @@ export class SharingStore {
   // --- lists ------------------------------------------------------------------
 
   /** The user's own lists with their members, and whose lists the user is a member of (never what those are called). */
-  lists(user: string): { owned: OwnedList[]; memberOf: { id: string; owner: AccountUser }[] } {
+  lists(user: string): { owned: OwnedList[]; memberOf: { id: string; owner: KnownAccount }[] } {
     const owned = this.#db
       .prepare('SELECT id, name FROM lists WHERE owner_id = ? ORDER BY name COLLATE NOCASE, id')
       .all(user) as { id: string; name: string }[];
     const members = this.#db
       .prepare(
-        `SELECT m.list_id, u.id, u.name
+        `SELECT m.list_id, u.handle, u.name
          FROM list_members m
          JOIN lists l ON l.id = m.list_id
          JOIN users u ON u.id = m.user_id
          WHERE l.owner_id = ?
-         ORDER BY u.name COLLATE NOCASE, u.id`,
+         ORDER BY u.name COLLATE NOCASE, u.handle`,
       )
-      .all(user) as { list_id: string; id: string; name: string }[];
+      .all(user) as { list_id: string; handle: string; name: string }[];
     const memberOf = this.#db
       .prepare(
-        `SELECT l.id, o.id AS owner_id, o.name AS owner_name
+        `SELECT l.id, o.id AS owner_id, o.handle, o.name
          FROM list_members m
          JOIN lists l ON l.id = m.list_id
          JOIN users o ON o.id = l.owner_id
          WHERE m.user_id = ?
-         ORDER BY o.name COLLATE NOCASE, o.id, m.added_at, l.id`,
+         ORDER BY o.name COLLATE NOCASE, o.handle, m.added_at, l.id`,
       )
-      .all(user) as { id: string; owner_id: string; owner_name: string }[];
+      .all(user) as { id: string; owner_id: string; handle: string; name: string }[];
     return {
       owned: owned.map((list) => ({
         id: list.id,
         name: list.name,
-        members: members.filter((m) => m.list_id === list.id).map((m) => ({ id: m.id, name: m.name })),
+        members: members.filter((m) => m.list_id === list.id).map(toldOf),
       })),
-      memberOf: memberOf.map((row) => ({ id: row.id, owner: { id: row.owner_id, name: row.owner_name } })),
+      memberOf: memberOf.map((row) => ({ id: row.id, owner: { id: row.owner_id, handle: row.handle, name: row.name } })),
     };
   }
 
@@ -320,18 +321,17 @@ export class SharingStore {
   known(owner: string): AccountUser[] {
     return this.#db
       .prepare(
-        `SELECT id, name FROM users WHERE kind = 'person' AND id IN (
+        `SELECT handle, name FROM users WHERE kind = 'person' AND id IN (
            SELECT person_id FROM person_shares WHERE owner_id = ?1
            UNION SELECT m.user_id FROM list_members m JOIN lists l ON l.id = m.list_id WHERE l.owner_id = ?1 AND m.user_id <> ?1)
-         ORDER BY name COLLATE NOCASE, id`,
+         ORDER BY name COLLATE NOCASE, handle`,
       )
-      .all(owner)
-      .map((row) => ({ id: String(row['id']), name: String(row['name']) }));
+      .all(owner) as unknown as AccountUser[];
   }
 
-  /** Whether an account has this handle. */
-  #exists(handle: string): boolean {
-    return Boolean(this.#db.prepare('SELECT 1 FROM users WHERE id = ?').get(handle));
+  /** Whether there is an account with this id. */
+  #exists(id: string): boolean {
+    return Boolean(this.#db.prepare('SELECT 1 FROM users WHERE id = ?').get(id));
   }
 
   addMember(owner: string, id: string, member: string): AddMemberResult {
@@ -398,11 +398,11 @@ export class SharingStore {
     for (const row of lists) entry(row.widget).lists.push({ id: row.id, name: row.name, access: accessOf(row.access) });
     const persons = this.#db
       .prepare(
-        `SELECT s.widget, u.id, u.name, s.access FROM person_shares s JOIN users u ON u.id = s.person_id
-         WHERE s.owner_id = ?${filter('s.widget')} ORDER BY u.name COLLATE NOCASE, u.id`,
+        `SELECT s.widget, u.id, u.handle, u.name, s.access FROM person_shares s JOIN users u ON u.id = s.person_id
+         WHERE s.owner_id = ?${filter('s.widget')} ORDER BY u.name COLLATE NOCASE, u.handle`,
       )
-      .all(...args) as { widget: string; id: string; name: string; access: string }[];
-    for (const row of persons) entry(row.widget).persons.push({ id: row.id, name: row.name, access: accessOf(row.access) });
+      .all(...args) as { widget: string; id: string; handle: string; name: string; access: string }[];
+    for (const { widget, access, ...person } of persons) entry(widget).persons.push({ ...person, access: accessOf(access) });
     const instance = this.#db.prepare(`SELECT widget, access FROM instance_shares WHERE owner_id = ?${filter('widget')}`).all(...args) as {
       widget: string;
       access: string;
@@ -449,7 +449,7 @@ export class SharingStore {
     return transaction(this.#db, () => {
       if (lists.some((l) => !this.ownedList(owner, l.id))) return { ok: false, reason: 'unknown_list' };
       const unknown = persons.find((p) => !this.#exists(p.id));
-      if (unknown) return { ok: false, reason: 'unknown_user', handle: unknown.id };
+      if (unknown) return { ok: false, reason: 'unknown_user', person: unknown.id };
       if (persons.some((p) => p.id === owner)) return { ok: false, reason: 'self' };
       const audiences = this.audiences(owner);
       for (const widget of widgets) {
@@ -467,8 +467,8 @@ export class SharingStore {
   }
 
   /**
-   * Shares `widget` with the account that has exactly this handle, or changes what they may do. Whom
-   * else it is shared with stays. A handle nobody has is `unknown_user`, as for a list's member.
+   * Shares `widget` with one account, or changes what they may do. Whom else it is shared with stays.
+   * An account that is not there is `unknown_user`, as for a list's member.
    */
   sharePerson(owner: string, widget: string, person: string, access: ShareAccess): SharePersonResult {
     return transaction(this.#db, () => {
@@ -522,17 +522,16 @@ export class SharingStore {
   }
 
   /** Who shares something with `person` without a list, by name. */
-  personOwners(person: string): AccountUser[] {
+  personOwners(person: string): KnownAccount[] {
     return this.#db
-      .prepare('SELECT DISTINCT u.id, u.name FROM person_shares s JOIN users u ON u.id = s.owner_id WHERE s.person_id = ? ORDER BY u.name COLLATE NOCASE, u.id')
-      .all(person)
-      .map((row) => ({ id: String(row['id']), name: String(row['name']) }));
+      .prepare('SELECT DISTINCT u.id, u.handle, u.name FROM person_shares s JOIN users u ON u.id = s.owner_id WHERE s.person_id = ? ORDER BY u.name COLLATE NOCASE, u.handle')
+      .all(person) as unknown as KnownAccount[];
   }
 
   /** A person as the owner's log names them; deletions.ts finds such an entry by `handle`. */
   #personValues(person: string): { name: string; handle: string } {
-    const row = this.#db.prepare('SELECT name FROM users WHERE id = ?').get(person) as { name: string } | undefined;
-    return { name: row?.name ?? person, handle: person };
+    const row = this.#db.prepare('SELECT handle, name FROM users WHERE id = ?').get(person) as { handle: string; name: string } | undefined;
+    return { name: row?.name ?? person, handle: row?.handle ?? person };
   }
 
   // --- the titles of tiles that were shared ---------------------------------------------------------
@@ -553,16 +552,16 @@ export class SharingStore {
   /** What `viewer`'s board last showed of a tile, with who shared it, by the name they have now; null when it never did. */
   keptTitle(viewer: string, owner: string, widget: string): EndedShare | null {
     const row = this.#db
-      .prepare('SELECT t.title, u.id, u.name FROM shared_titles t JOIN users u ON u.id = t.owner_id WHERE t.viewer_id = ? AND t.owner_id = ? AND t.widget = ?')
-      .get(viewer, owner, widget) as { title: string; id: string; name: string } | undefined;
-    return row ? { owner: { id: row.id, name: row.name }, title: JSON.parse(row.title) as SharedTitle } : null;
+      .prepare('SELECT t.title, u.handle, u.name FROM shared_titles t JOIN users u ON u.id = t.owner_id WHERE t.viewer_id = ? AND t.owner_id = ? AND t.widget = ?')
+      .get(viewer, owner, widget) as { title: string; handle: string; name: string } | undefined;
+    return row ? { owner: { handle: row.handle, name: row.name }, title: JSON.parse(row.title) as SharedTitle } : null;
   }
 
   /** Forgets the titles of the tiles that are not on `viewer`'s board (`refs`, `@owner/name`). */
   keepTitles(viewer: string, refs: ReadonlySet<string>): void {
-    const rows = this.#db.prepare('SELECT owner_id, widget FROM shared_titles WHERE viewer_id = ?').all(viewer) as { owner_id: string; widget: string }[];
+    const rows = this.#db.prepare('SELECT t.owner_id, t.widget, u.handle FROM shared_titles t JOIN users u ON u.id = t.owner_id WHERE t.viewer_id = ?').all(viewer) as { owner_id: string; widget: string; handle: string }[];
     for (const row of rows) {
-      if (refs.has(widgetRef(row.owner_id, row.widget))) continue;
+      if (refs.has(widgetRef(row.handle, row.widget))) continue;
       this.#db.prepare('DELETE FROM shared_titles WHERE viewer_id = ? AND owner_id = ? AND widget = ?').run(viewer, row.owner_id, row.widget);
     }
   }
@@ -788,12 +787,11 @@ export class SharingStore {
 
   /** On the owner's page, and the page is on (a reserved handle never has one). */
   #onPage(owner: string, widget: string): boolean {
-    if (!this.#pages() || isReservedHandle(owner)) return false;
-    return Boolean(
-      this.#db
-        .prepare('SELECT 1 FROM page_shares s JOIN pages p ON p.user_id = s.owner_id AND p.enabled = 1 WHERE s.owner_id = ? AND s.widget = ?')
-        .get(owner, widget),
-    );
+    if (!this.#pages()) return false;
+    const on = this.#db
+      .prepare('SELECT u.handle FROM page_shares s JOIN pages p ON p.user_id = s.owner_id AND p.enabled = 1 JOIN users u ON u.id = s.owner_id WHERE s.owner_id = ? AND s.widget = ?')
+      .get(owner, widget) as { handle: string } | undefined;
+    return on !== undefined && !isReservedHandle(on.handle);
   }
 
   /**

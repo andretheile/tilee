@@ -325,7 +325,7 @@ export class EmbedIndex {
       }
       this.#widgets.keep(user, (widget) => keep.has(widget));
     } catch (error) {
-      this.#log(`embed.delete-failed ${user} ${(error as Error).name}`);
+      this.#log(`embed.delete-failed @${user} ${(error as Error).name}`);
     }
     this.#mark(user);
     // At once, also when only the look every 10 minutes is waiting; a round that is going takes it.
@@ -493,7 +493,7 @@ export class EmbedIndex {
         if (error instanceof EmbedError && (error.status === 400 || error.status === 413)) {
           text.refused = prepared.hash;
           // The account and the code only: a widget's name can say what it is about too.
-          this.#log(`embed.refused ${user} ${error.code}`);
+          this.#log(`embed.refused @${user} ${error.code}`);
           continue;
         }
         throw error;
@@ -534,7 +534,7 @@ export class EmbedIndex {
     } catch (error) {
       // The account was deleted meanwhile (the foreign key refuses), or the database is busy: the
       // next upload or start looks again.
-      this.#log(`embed.store-failed ${user} ${(error as Error).name}`);
+      this.#log(`embed.store-failed @${user} ${(error as Error).name}`);
     }
   }
 

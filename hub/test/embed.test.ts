@@ -10,11 +10,12 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { openHubDb } from '../src/accounts.ts';
 import { blobVector, EMBED_DIM, HASH_RULE, MODEL_RULE, RETRY_FIRST_MS, RETRY_MAX_MS, SEARCH_WAIT_MS, type EmbedIndex } from '../src/embed.ts';
 import { SEARCHES_PER_MINUTE } from '../src/embed-api.ts';
-import { createHub, type Hub } from '../src/hub.ts';
+import type { Hub } from '../src/hub.ts';
 import { native } from '../src/native.ts';
+import { createHub } from './test-hub.ts';
 import type { PostMessageResponse } from '../src/shared/types.ts';
 import { standIn, type StandIn } from './embed-stand-in.ts';
-import { removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { idFor, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 const EMBED_URL = 'http://board-embed:8080';
@@ -75,7 +76,7 @@ const rows = (w: World, sql: string, ...params: (string | number)[]) => {
     db.close();
   }
 };
-const vectorsOf = (w: World, user: string) => rows(w, 'SELECT widget, part, text_hash, model, vector FROM widget_vectors WHERE user_id = ? ORDER BY widget, part', user);
+const vectorsOf = (w: World, user: string) => rows(w, 'SELECT widget, part, text_hash, model, vector FROM widget_vectors WHERE user_id = ? ORDER BY widget, part', idFor(user));
 
 // ---------------------------------------------------------------------------------------------
 
@@ -109,7 +110,7 @@ describe('the table widget_vectors', () => {
     await index().tick();
     expect(vectorsOf(w, 'alice').length).toBeGreaterThan(0);
     const db = openHubDb(w.dataDir);
-    db.prepare("DELETE FROM users WHERE id = 'alice'").run();
+    db.prepare(`DELETE FROM users WHERE id = '${idFor('alice')}'`).run();
     db.close();
     expect(vectorsOf(w, 'alice')).toEqual([]);
     expect(vectorsOf(w, 'bob').length).toBeGreaterThan(0);
@@ -190,7 +191,7 @@ describe('the queue that keeps the vectors current', () => {
       return sent() - before;
     };
     expect(await publishAnd('alice', { todo: TODO })).toBe(1);
-    expect([index().refusedNow('alice', 'todo'), index().refusedNow('bob', 'todo')]).toEqual([true, false]);
+    expect([index().refusedNow(idFor('alice'), 'todo'), index().refusedNow(idFor('bob'), 'todo')]).toEqual([true, false]);
     // Another widget comes and goes: nothing is sent of this one.
     expect(await publishAnd('alice', { todo: TODO, weather: WEATHER })).toBe(0);
     expect(await publishAnd('alice', { todo: TODO })).toBe(0);
@@ -198,7 +199,7 @@ describe('the queue that keeps the vectors current', () => {
     expect(await publishAnd('alice', { todo: { ...TODO, description: 'Tasks and errands' } })).toBe(1);
     // Alice's leaves the board: Bob's stays known.
     expect(await publishAnd('alice', { weather: WEATHER })).toBe(0);
-    expect([index().refusedNow('alice', 'todo'), index().refusedNow('bob', 'todo')]).toEqual([false, true]);
+    expect([index().refusedNow(idFor('alice'), 'todo'), index().refusedNow(idFor('bob'), 'todo')]).toEqual([false, true]);
     expect(await publishAnd('alice', { todo: { ...TODO, description: 'Tasks and errands' } })).toBe(1);
     expect(await publishAnd('bob', { todo: TODO })).toBe(0);
   });

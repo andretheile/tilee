@@ -8,6 +8,7 @@ import { parseMcpSettings } from '../src/mcp-settings.ts';
 import type { OauthStore } from '../src/oauth-store.ts';
 import type { AppScope } from '../src/shared/types.ts';
 import { BASE, createWorld, type World } from './world.ts';
+import { idFor } from './helpers.ts';
 
 /** Where the test apps send a person back. */
 export const APP_REDIRECT = 'https://claude.ai/api/mcp/auth_callback';
@@ -47,7 +48,7 @@ export function accessFor(
   const registered = store.register({ name, redirectUris: [APP_REDIRECT], authMethod: rotates ? 'none' : 'client_secret_post' });
   if (registered === 'full') throw new Error('the hub has no room for another app');
   const { verifier, challenge } = pkce();
-  const code = store.createCode({ client: registered.client, user: handle, redirectUri: APP_REDIRECT, redirectHost: new URL(APP_REDIRECT).host, challenge, scope: scopes.join(' ') });
+  const code = store.createCode({ client: registered.client, user: idFor(handle), redirectUri: APP_REDIRECT, redirectHost: new URL(APP_REDIRECT).host, challenge, scope: scopes.join(' ') });
   if (code === 'too_many') throw new Error(`${handle} has as many apps as allowed`);
   const redeemed = store.redeemCode(code, { client: registered.client.id, redirectUri: APP_REDIRECT, verifier });
   if (!redeemed.ok) throw new Error(`the code for ${handle} was ${redeemed.reason}`);

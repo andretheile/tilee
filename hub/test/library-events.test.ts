@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ADMIN_STREAM } from '../src/invitations.ts';
 import { libraryChanged } from '../src/library-events.ts';
 import { LIBRARY_CONSENT_VERSION, type HubEvent, type LibraryEntryFull, type NoticesResponse, type PreparedOffer } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 /**
@@ -25,11 +25,11 @@ beforeEach(async () => {
   for (const handle of [...PEOPLE, 'eve']) {
     world.addUser(handle);
     heard.set(handle, []);
-    world.hub.context.bus.subscribe(handle, (event: HubEvent) => heard.get(handle)!.push(event.event));
+    world.hub.context.bus.subscribe(idFor(handle), (event: HubEvent) => heard.get(handle)!.push(event.event));
   }
   heard.set('administrators', []);
   server().adminBus.subscribe(ADMIN_STREAM, (event) => heard.get('administrators')!.push(event.event));
-  await server().snapshots.get('finn', 'draft');
+  await server().snapshots.get(idFor('finn'), 'draft');
 });
 afterEach(async () => {
   await world.close();

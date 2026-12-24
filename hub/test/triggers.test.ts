@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TileScript } from '@tilee/rules/tile-script';
 import { TriggerHub } from '../src/triggers.ts';
+import { idFor } from './helpers.ts';
 
 type Sent = Parameters<TriggerHub['send']>[1];
 
@@ -91,13 +92,13 @@ describe('what the hub keeps of a request to a runner', () => {
         const written: unknown[] = [];
         const ended: Array<{ outcome: object; record: object }> = [];
         const triggers = new TriggerHub({ onOutcome: (_user, outcome, record) => void ended.push({ outcome, record }), onPresence: () => {} });
-        triggers.connect('ann', { send: (trigger) => void written.push(trigger), close: () => {} });
-        const { id } = triggers.send('ann', sent)!;
+        triggers.connect(idFor('ann'), { send: (trigger) => void written.push(trigger), close: () => {} });
+        const { id } = triggers.send(idFor('ann'), sent)!;
         expect(written).toEqual([{ ...sent, id }]);
-        const waiting = triggers.pending('ann');
+        const waiting = triggers.pending(idFor('ann'));
         expect(waiting).toStrictEqual([{ id, type, ...kept }]);
         expect(JSON.stringify(waiting)).not.toContain('CARRIED');
-        triggers.answer('ann', id, true, '');
+        triggers.answer(idFor('ann'), id, true, '');
         const told = Object.fromEntries(Object.entries(kept).filter(([key]) => !untold.includes(key)));
         expect(ended).toStrictEqual([{ outcome: { id, type, ok: true, message: '', ...told }, record: { id, type, ...kept } }]);
       }

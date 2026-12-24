@@ -25,7 +25,7 @@ export function ActingBanner({ state, client }: { state: ClientState; client: Bo
       <p>
         {tx('You are working on {name} {handle}, a page account, as {actor}.', {
           name: <strong>{state.me.name}</strong>,
-          handle: <span className="acting-handle">@{state.me.id}</span>,
+          handle: <span className="acting-handle">@{state.me.handle}</span>,
           actor: state.actor.name,
         })}
       </p>
@@ -70,12 +70,12 @@ export function PageAccountsPanel({ state, client }: { state: ClientState; clien
           <ul className="page-account-list">
             {data.accounts.map((account) => (
               <PageAccountCard
-                key={account.id}
+                key={account.handle}
                 account={account}
                 me={me}
-                acting={state.me?.id === account.id}
+                acting={state.me?.handle === account.handle}
                 // Its only manager, its owner, deletes it alone, from their own session.
-                deletable={state.actor === null && account.owner === me?.id && account.managers.length === 1}
+                deletable={state.actor === null && account.owner === me?.handle && account.managers.length === 1}
                 busy={busy}
                 run={run}
                 client={client}
@@ -152,24 +152,24 @@ interface CardProps {
 
 function PageAccountCard({ account, me, acting, deletable, busy, run, client }: CardProps) {
   const [manager, setManager] = useState('');
-  const owner = account.owner === me?.id;
+  const owner = account.owner === me?.handle;
   // What removing a manager also ended, and what still works.
   const [removed, setRemoved] = useState<{ name: string; sources: string[]; pushAddresses: string[] } | null>(null);
   return (
-    <li className="page-account" data-account={account.id}>
+    <li className="page-account" data-account={account.handle}>
       <div className="page-account-head">
         <span className="avatar avatar-square" aria-hidden="true">
           {initials(account.name)}
         </span>
         <div className="page-account-names">
           <p className="page-account-name">{account.name}</p>
-          <p className="page-account-handle">@{account.id}</p>
+          <p className="page-account-handle">@{account.handle}</p>
         </div>
         {acting ? (
           <span className="page-account-open">{t('Open now')}</span>
         ) : (
-          <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void run(() => client.actAs(account.id), `switch:${account.id}`)}>
-            {busy === `switch:${account.id}` ? <SpinnerIcon size={12} /> : <SwitchIcon size={12} />}
+          <button type="button" className="button button-small" disabled={busy !== null} onClick={() => void run(() => client.actAs(account.handle), `switch:${account.handle}`)}>
+            {busy === `switch:${account.handle}` ? <SpinnerIcon size={12} /> : <SwitchIcon size={12} />}
             {t('Switch to {name}', { name: account.name })}
           </button>
         )}
@@ -177,12 +177,12 @@ function PageAccountCard({ account, me, acting, deletable, busy, run, client }: 
       <p className="page-account-label">{t('Managed by')}</p>
       <ul className="page-account-managers">
         {account.managers.map((m) => (
-          <li key={m.id} className="chip">
-            <span className="chip-name">{m.id === me?.id ? t('{name} (you)', { name: m.name }) : m.name}</span>
-            <span className="chip-handle">@{m.id}</span>
-            {m.id === account.owner && <span className="chip-owner">{t('Owner')}</span>}
+          <li key={m.handle} className="chip">
+            <span className="chip-name">{m.handle === me?.handle ? t('{name} (you)', { name: m.name }) : m.name}</span>
+            <span className="chip-handle">@{m.handle}</span>
+            {m.handle === account.owner && <span className="chip-owner">{t('Owner')}</span>}
             {/* Any manager leaves; only the owner removes another. */}
-            {account.managers.length > 1 && (owner || m.id === me?.id) && (
+            {account.managers.length > 1 && (owner || m.handle === me?.handle) && (
               <button
                 type="button"
                 className="chip-remove"
@@ -190,9 +190,9 @@ function PageAccountCard({ account, me, acting, deletable, busy, run, client }: 
                 disabled={busy !== null}
                 onClick={() =>
                   void run(async () => {
-                    const what = await client.removePageManager(account.id, m.id);
+                    const what = await client.removePageManager(account.handle, m.handle);
                     setRemoved({ name: m.name, ...what });
-                  }, `remove:${account.id}:${m.id}`)
+                  }, `remove:${account.handle}:${m.handle}`)
                 }
               >
                 <TrashIcon size={11} />
@@ -219,7 +219,7 @@ function PageAccountCard({ account, me, acting, deletable, busy, run, client }: 
         onSubmit={(event) => {
           event.preventDefault();
           if (!manager.trim()) return;
-          void run(() => client.addPageManager(account.id, manager), `add:${account.id}`).then((ok) => ok && setManager(''));
+          void run(() => client.addPageManager(account.handle, manager), `add:${account.handle}`).then((ok) => ok && setManager(''));
         }}
       >
         <input

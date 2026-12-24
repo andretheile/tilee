@@ -33,9 +33,9 @@
 
 import { Hono, type Context } from 'hono';
 import { hasOwnPage } from '@tilee/rules/tile-kinds';
+import { isAccountId } from './account-ids.ts';
 import { boardTokenGuard, clientKey, sourceTokenGuard } from './auth.ts';
 import { DocumentVersions, matchesIfNoneMatch } from './etag.ts';
-import { USER_ID_PATTERN } from './config.ts';
 import { visitorFromCode, type HubContext, type ServerParts } from './context.ts';
 import fs from 'node:fs';
 import { contentDispositionAttachment, GIVEN_FILE_PURPOSE, type StoredGivenFile } from './given-files.ts';
@@ -372,7 +372,7 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
   app.get('/w/:user/:name', (c) => {
     const user = c.req.param('user');
     const name = c.req.param('name');
-    if (!USER_ID_PATTERN.test(user) || !WIDGET_NAME_PATTERN.test(name)) return notFound(c);
+    if (!isAccountId(user) || !WIDGET_NAME_PATTERN.test(name)) return notFound(c);
     const search = new URL(c.req.url).search;
     return c.redirect(`/w/${user}/${name}/${search}`, 308);
   });
@@ -386,7 +386,7 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
   app.get('/w/:user/:name/', async (c) => {
     const user = c.req.param('user');
     const name = c.req.param('name');
-    if (!USER_ID_PATTERN.test(user) || !WIDGET_NAME_PATTERN.test(name)) return notFound(c);
+    if (!isAccountId(user) || !WIDGET_NAME_PATTERN.test(name)) return notFound(c);
     let view: BoardView = 'draft';
     if (ctx.server) {
       // Checked before anything is looked up, so an invalid address reveals nothing.
@@ -438,11 +438,11 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
     if (refused) return refused;
     const target = await sharedWidget(ctx, fields.u, fields.o, fields.w);
     if (!target) return notFound(c);
-    const loaded = await server.snapshots.get(target.owner.id, 'published');
+    const loaded = await server.snapshots.get(target.ownerId, 'published');
     const html = documentOf(loaded, target.name);
     if (html === null) return notFound(c);
-    const pictures = server.givenFiles.sealWidgetPictures(target.owner.id, target.name, server.sealer, config.widgetOrigin, { kind: 'shared', viewer: fields.u });
-    return serve(c, html, target.name, themeForAnotherAccount(await ctx.boards.theme(fields.u, 'draft')), target.owner.id, `published:${loaded!.digest}`, pictures);
+    const pictures = server.givenFiles.sealWidgetPictures(target.ownerId, target.name, server.sealer, config.widgetOrigin, { kind: 'shared', viewer: fields.u });
+    return serve(c, html, target.name, themeForAnotherAccount(await ctx.boards.theme(fields.u, 'draft')), target.ownerId, `published:${loaded!.digest}`, pictures);
   });
 
   // The owner's background picture: only at an address signed for its owner,
@@ -452,7 +452,7 @@ export function createWidgetApp(ctx: HubContext): WidgetApp {
     const name = c.req.param('name');
     const version = c.req.query('v') ?? '';
     const token = c.req.query('t') ?? '';
-    if (!USER_ID_PATTERN.test(user) || name !== 'background' || !/^[A-Za-z0-9_-]{1,40}$/.test(version) || !server.signer.verifyAsset(token, user, name, version)) {
+    if (!isAccountId(user) || name !== 'background' || !/^[A-Za-z0-9_-]{1,40}$/.test(version) || !server.signer.verifyAsset(token, user, name, version)) {
       return forbidden(c);
     }
     // A deleted account's picture is not served, whatever is still on the disk.

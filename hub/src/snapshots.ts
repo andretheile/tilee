@@ -15,7 +15,7 @@ import { oneLine } from '@tilee/rules/text';
 import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { assertAccountStands, putInPlace } from './account-stands.ts';
-import { USER_ID_PATTERN } from './config.ts';
+import { isAccountId, NOBODY } from './account-ids.ts';
 import { native, type NativeViews, type StoredView, type ViewHead } from './native.ts';
 import { problemOf, say } from './said.ts';
 import { BOARD_MAX_WIDGETS, BOARD_VIEWS, type BoardView, type Problem } from './shared/types.ts';
@@ -546,7 +546,7 @@ export class SnapshotStore {
     const share = options.share === true && this.#cannotShare === null;
     for (const user of await this.#views.accounts()) {
       if (options.signal?.aborted) return result;
-      if (!USER_ID_PATTERN.test(user)) continue;
+      if (!isAccountId(user)) continue;
       const tidied = await this.#serial(user, () => this.#views.tidy(user, share));
       result.leftovers += tidied.leftovers;
       result.shared += tidied.shared;
@@ -594,6 +594,7 @@ export class SnapshotStore {
   }
 
   async #cachedOrLoaded(user: string, view: BoardView): Promise<LoadedSnapshot | null> {
+    if (user === NOBODY) return null;
     const key = keyOf(user, view);
     const hit = this.#cache.get(key);
     if (hit) {

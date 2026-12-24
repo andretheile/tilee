@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.ts';
 import { codeIn } from './mail-world.ts';
 import { createMailWorld, PASSWORD, type Browser, type MailWorld } from './mail-world.ts';
-import { tempDir } from './helpers.ts';
+import { idFor, tempDir } from './helpers.ts';
 
 let world: MailWorld | null = null;
 
@@ -57,7 +57,7 @@ describe('open registration and Hub-native boards', () => {
     const alice = await openSignUp(world, { address: 'alice@example.org', handle: 'alice', name: 'Alice', language: 'en' });
     const me = await alice.api('GET', '/api/me');
     expect(me.status).toBe(200);
-    expect(me.body).toMatchObject({ user: { id: 'alice', name: 'Alice' }, workspaceMode: 'hub', onboarding: 'done' });
+    expect(me.body).toMatchObject({ user: { handle: 'alice', name: 'Alice' }, workspaceMode: 'hub', onboarding: 'done' });
 
     // Hub-native board is immediately ready, and empty: the person takes the tiles they want.
     const onboarding = await alice.api('GET', '/api/onboarding');
@@ -164,13 +164,13 @@ describe('self-service BYO workspace pairing and hybrid managed workspace reques
 
     // Simulate an active runner connected on triggers stream.
     let disconnected = false;
-    world.hub.context.server!.triggers.connect('alice', {
+    world.hub.context.server!.triggers.connect(idFor('alice'), {
       send: () => {},
       close: () => {
         disconnected = true;
       },
     });
-    expect(world.hub.context.server!.triggers.isOnline('alice')).toBe(true);
+    expect(world.hub.context.server!.triggers.isOnline(idFor('alice'))).toBe(true);
 
     // Rotating requires current password.
     expect((await alice.api('POST', '/api/me/workspace/token', {})).body.error.code).toBe('password_required');
@@ -180,7 +180,7 @@ describe('self-service BYO workspace pairing and hybrid managed workspace reques
     expect(rotated.status).toBe(201);
     expect(rotated.body.token).not.toBe(token1);
     expect(disconnected).toBe(true);
-    expect(world.hub.context.server!.triggers.isOnline('alice')).toBe(false);
+    expect(world.hub.context.server!.triggers.isOnline(idFor('alice'))).toBe(false);
     expect((await world.request('GET', '/api/check', { headers: { authorization: `Bearer ${token1}` } })).status).toBe(401);
     expect((await world.request('GET', '/api/check', { headers: { authorization: `Bearer ${rotated.body.token}` } })).status).toBe(200);
 

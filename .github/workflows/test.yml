@@ -261,6 +261,9 @@ jobs:
           provenance: false
           cache-from: type=gha,scope=link-amd64
           cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max,scope=link-amd64' || '' }}
+      # Otherwise every container that starts breaks off what the browsers are asking for just then
+      # (e2e/journeys/README.md, "Running them").
+      - run: sudo sysctl net.ipv6.conf.default.disable_ipv6=1
       - run: pnpm journeys
         env:
           JOURNEYS_LINK: tilee-link:journeys

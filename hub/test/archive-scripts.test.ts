@@ -13,7 +13,7 @@ import { hashPassword } from '../src/secrets.ts';
 import { SecretReports } from '../src/secret-reports.ts';
 import { DataStore } from '../src/store.ts';
 import { heldNow } from '../src/workspace-hold.ts';
-import { removeTempDirs, tempDir } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir } from './helpers.ts';
 
 afterAll(removeTempDirs);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -66,8 +66,8 @@ function write(file: string, text: string): void {
 function accounts(m: Machine, ...handles: string[]): void {
   const db = openHubDb(m.hubData);
   try {
-    const store = new AccountStore(db);
-    for (const h of handles) store.acceptInvite(store.createInvite(h), { id: h, name: h, password: PASSWORD });
+    const store = new AccountStore(db, Date.now, null, idFor);
+    for (const h of handles) store.acceptInvite(store.createInvite(h), { handle: h, name: h, password: PASSWORD });
   } finally {
     db.close();
   }
@@ -91,10 +91,10 @@ async function workspace(m: Machine, handle: string, db: 'cluster' | 'none' | 'd
   const db2 = openHubDb(m.hubData);
   const store = new DataStore(m.hubData);
   try {
-    await store.write(handle, 'runs', '{"km":[5,10]}', { by: handle });
+    await store.write(idFor(handle), 'runs', '{"km":[5,10]}', { by: idFor(handle) });
     const secrets = new SecretReports(db2);
-    secrets.setMarked(handle, true);
-    secrets.report(handle, [{ name: 'API_KEY', updatedAt: '2026-12-01T12:00:00.000Z' }], { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' }, true);
+    secrets.setMarked(idFor(handle), true);
+    secrets.report(idFor(handle), [{ name: 'API_KEY', updatedAt: '2026-12-01T12:00:00.000Z' }], { kty: 'EC', crv: 'P-256', x: 'x', y: 'y' }, true);
   } finally {
     await store.close();
     db2.close();
@@ -153,7 +153,7 @@ describe('scripts/export-workspace', () => {
     // Held meanwhile (with its owner, renewed), released at the end, and started again.
     expect(log.findIndex((c) => /hold alice --owner \S+ --minutes 10 --why export/.test(c))).toBeLessThan(stop);
     expect(log.some((c) => /hold alice --release --owner/.test(c))).toBe(true);
-    expect(heldNow(m.hubData, 'alice')).toBeNull();
+    expect(heldNow(m.hubData, idFor('alice'))).toBeNull();
     expect(m.state().containers['board-ws-alice'].running).toBe(true);
     expect(fs.statSync(out).mode & 0o777).toBe(0o600);
     // The export checked its own archive with the import's checker; its staging folder is gone.
@@ -243,7 +243,7 @@ describe('scripts/export-workspace', () => {
     const m = await machine();
     accounts(m, 'bob');
     const db = openHubDb(m.hubData);
-    db.prepare("UPDATE users SET workspace_mode = 'byo' WHERE id = 'bob'").run();
+    db.prepare(`UPDATE users SET workspace_mode = 'byo' WHERE id = '${idFor('bob')}'`).run();
     db.close();
     const r = run(m, 'export-workspace', ['bob', path.join(m.root, 'bob.tar')]);
     expect(r.status).toBe(1);
@@ -255,8 +255,8 @@ describe('scripts/export-workspace', () => {
     accounts(m, 'alice', 'carol');
     await workspace(m, 'alice', 'none');
     const db = openHubDb(m.hubData);
-    db.prepare("UPDATE users SET workspace_mode = 'hub' WHERE id = 'carol'").run();
-    db.prepare("UPDATE users SET board_handover = ? WHERE id = 'alice'").run('cd'.repeat(20));
+    db.prepare(`UPDATE users SET workspace_mode = 'hub' WHERE id = '${idFor('carol')}'`).run();
+    db.prepare(`UPDATE users SET board_handover = ? WHERE id = '${idFor('alice')}'`).run('cd'.repeat(20));
     db.close();
     const hub = run(m, 'export-workspace', ['carol', path.join(m.root, 'carol.tar')]);
     expect(hub.status).toBe(1);
@@ -380,7 +380,7 @@ describe('scripts/import-workspace', () => {
     await workspace(m, 'alice', 'none');
     const store = new DataStore(m.hubData);
     try {
-      for (const w of ['big-a', 'big-b']) await store.write('alice', w, JSON.stringify({ pad: 'x'.repeat(700 * 1024) }), { by: 'alice' });
+      for (const w of ['big-a', 'big-b']) await store.write(idFor('alice'), w, JSON.stringify({ pad: 'x'.repeat(700 * 1024) }), { by: idFor('alice') });
     } finally {
       await store.close();
     }
@@ -418,11 +418,11 @@ describe('scripts/import-workspace', () => {
     expect(rows).toBeGreaterThan(start);
     const store = new DataStore(m.hubData);
     try {
-      expect((await store.get('bob', 'runs'))?.json).toBe('{"km":[5,10]}');
+      expect((await store.get(idFor('bob'), 'runs'))?.json).toBe('{"km":[5,10]}');
     } finally {
       await store.close();
     }
-    expect(heldNow(m.hubData, 'bob')).toBeNull();
+    expect(heldNow(m.hubData, idFor('bob'))).toBeNull();
     expect(r.out.trim().split('\n').at(-1)).toBe('Imported the archive of "alice" into "bob".');
   }, 120_000);
 
@@ -452,8 +452,8 @@ describe('scripts/import-workspace', () => {
     for (const k of ['repo', 'home', 'db', 'files']) expect(fs.existsSync(m.vol(`board-ws-victim-${k}`))).toBe(false);
     const db = openHubDb(m.hubData);
     try {
-      expect(db.prepare("SELECT COUNT(*) AS n FROM pages WHERE user_id = 'victim'").get()).toEqual({ n: 0 });
-      expect(db.prepare("SELECT COUNT(*) AS n FROM chat_messages WHERE user_id = 'victim'").get()).toEqual({ n: 0 });
+      expect(db.prepare(`SELECT COUNT(*) AS n FROM pages WHERE user_id = '${idFor('victim')}'`).get()).toEqual({ n: 0 });
+      expect(db.prepare(`SELECT COUNT(*) AS n FROM chat_messages WHERE user_id = '${idFor('victim')}'`).get()).toEqual({ n: 0 });
     } finally {
       db.close();
     }
@@ -675,7 +675,7 @@ describe('scripts/import-workspace', () => {
     await workspace(m, 'alice', 'none');
     const archive = await aliceArchive(m);
     const db = openHubDb(m.hubData);
-    db.prepare("UPDATE users SET board_handover = ? WHERE id = 'bob'").run('ef'.repeat(20));
+    db.prepare(`UPDATE users SET board_handover = ? WHERE id = '${idFor('bob')}'`).run('ef'.repeat(20));
     db.close();
     const before = calls(m).length;
     const r = run(m, 'import-workspace', [archive, '--as', 'bob'], 'bob\n');
@@ -708,9 +708,9 @@ describe('scripts/import-workspace', () => {
     await workspace(m, 'bob', 'none');
     const db = openHubDb(m.hubData);
     for (const [user, id] of [['alice', 'a'.repeat(24)], ['bob', 'b'.repeat(24)]] as [string, string][]) {
-      db.prepare("INSERT INTO given_files (id, user_id, kind, name, size, picture, type, widget, pic_key, created_at) VALUES (?, ?, 'widget', 'map.png', 3, 1, 'image/png', 'runs', 'map', 1)").run(id, user);
+      db.prepare("INSERT INTO given_files (id, user_id, kind, name, size, picture, type, widget, pic_key, created_at) VALUES (?, ?, 'widget', 'map.png', 3, 1, 'image/png', 'runs', 'map', 1)").run(id, idFor(user));
     }
-    db.prepare("INSERT INTO people_switches (owner_id, widget, author, switched_at) VALUES ('bob', 'runs', 'bob', '2026-12-01T10:00:00.000Z')").run();
+    db.prepare(`INSERT INTO people_switches (owner_id, widget, author, switched_at) VALUES ('${idFor('bob')}', 'runs', 'bob', '2026-12-01T10:00:00.000Z')`).run();
     db.close();
     const out = path.join(m.root, 'alice.tar');
     const exported = run(m, 'export-workspace', ['alice', out]);
@@ -721,9 +721,9 @@ describe('scripts/import-workspace', () => {
     expect(r.out).toMatch(/Removed with what the import replaces, since they belong to the workspace it replaces: 1 file\(s\) and picture\(s\) its workspace gave and the people of 1 tile\(s\) of "bob"/);
     const after = openHubDb(m.hubData);
     try {
-      expect(after.prepare("SELECT id FROM given_files WHERE user_id = 'bob'").all()).toEqual([]);
-      expect(after.prepare("SELECT 1 FROM people_switches WHERE owner_id = 'bob'").all()).toEqual([]);
-      expect(after.prepare("SELECT id FROM given_files WHERE user_id = 'alice'").all()).toEqual([{ id: 'a'.repeat(24) }]);
+      expect(after.prepare(`SELECT id FROM given_files WHERE user_id = '${idFor('bob')}'`).all()).toEqual([]);
+      expect(after.prepare(`SELECT 1 FROM people_switches WHERE owner_id = '${idFor('bob')}'`).all()).toEqual([]);
+      expect(after.prepare(`SELECT id FROM given_files WHERE user_id = '${idFor('alice')}'`).all()).toEqual([{ id: 'a'.repeat(24) }]);
     } finally {
       after.close();
     }
@@ -735,7 +735,7 @@ describe('scripts/import-workspace', () => {
     await workspace(m, 'alice', 'none');
     const archive = await aliceArchive(m);
     const db = openHubDb(m.hubData);
-    db.prepare("UPDATE users SET workspace_mode = 'byo' WHERE id = 'bob'").run();
+    db.prepare(`UPDATE users SET workspace_mode = 'byo' WHERE id = '${idFor('bob')}'`).run();
     db.close();
     const before = calls(m).length;
     const r = run(m, 'import-workspace', [archive, '--as', 'bob', '--replace'], 'bob\n');
@@ -776,7 +776,7 @@ describe('the hold, for everything that changes a workspace', () => {
     const child = spawn('bash', ['-c', script], { env: m.env, stdio: 'ignore' });
     for (let i = 0; i < 200 && !fs.existsSync(keeperFile); i++) await sleep(100);
     const keeper = Number(fs.readFileSync(keeperFile, 'utf8'));
-    expect(heldNow(m.hubData, 'alice')?.why).toBe('import');
+    expect(heldNow(m.hubData, idFor('alice'))?.why).toBe('import');
     child.kill('SIGKILL');
     const lives = () => {
       try {
@@ -794,12 +794,12 @@ describe('the hold, for everything that changes a workspace', () => {
     }
     const admin = (...args: string[]) => spawnSync(process.execPath, [path.join(ROOT, 'hub/src/admin.ts'), ...args], { env: { ...m.env, DATA_DIR: m.hubData, MODE: 'server' }, encoding: 'utf8' });
     expect(admin('hold', 'alice', '--release').status).toBe(0);
-    expect(heldNow(m.hubData, 'alice')).toBeNull();
+    expect(heldNow(m.hubData, idFor('alice'))).toBeNull();
     // A renewal is only of a hold its owner has now: the old holder does not take it again.
     const renewed = admin('hold', 'alice', '--renew', '--owner', 'an-owner-whose-hold-was-released', '--why', 'import');
     expect(renewed.status).toBe(3);
     expect(renewed.stderr).toMatch(/not held by you any more \(released, or ended\); not renewed/);
-    expect(heldNow(m.hubData, 'alice')).toBeNull();
+    expect(heldNow(m.hubData, idFor('alice'))).toBeNull();
   }, 60_000);
 
   it('of two that ask for the hold in the same moment, exactly one is told yes', async () => {
@@ -808,7 +808,7 @@ describe('the hold, for everything that changes a workspace', () => {
       import { holdWorkspace } from ${JSON.stringify(path.join(ROOT, 'hub/src/workspace-hold.ts'))};
       const [dataDir, owner, at] = process.argv.slice(1);
       while (Date.now() < Number(at)) {}
-      process.stdout.write(holdWorkspace(dataDir, 'alice', 'import', 600000, owner).ok ? 'yes' : 'no');
+      process.stdout.write(holdWorkspace(dataDir, '${idFor('alice')}', 'import', 600000, owner).ok ? 'yes' : 'no');
     `;
     const ask = (owner: string, at: string) =>
       new Promise<string>((resolve) => {

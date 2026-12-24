@@ -9,6 +9,7 @@
 // 5 failures in 15 minutes per login (a handle, or an address in the form that finds its account) and address.
 // There is no limit per handle from every address: it let anyone lock a known handle.
 
+import { handleOf, idOf, toldOf } from './account-ids.ts';
 import { noticesChanged } from './notice-events.ts';
 import { parsePersonAddress, personAddress } from '@tilee/rules/addresses';
 import type { Context, Hono } from 'hono';
@@ -146,7 +147,8 @@ export async function checkActorPassword(c: Context<Env>, ctx: HubContext, rawPa
     retryAfter(server.signInAttempts.retryAfterMs(client));
     return apiError(c, 429, 'too_many_attempts', 'too many sign-in attempts from your address; try again in 15 minutes');
   }
-  const key = `${actorId}\n${client}`;
+  // The same count as the sign-in's with this handle.
+  const key = `${handleOf(server.db, actorId)}\n${client}`;
   if (server.signInFailures.blocked(key, client)) {
     retryAfter(server.signInFailures.retryAfterMs(key, client));
     return apiError(c, 429, 'too_many_attempts', 'too many failed sign-ins; try again in 15 minutes');
@@ -175,13 +177,13 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     // The language is the person's who signed in, also while the session acts
     // for a page account, as being an administrator is.
     const body: MeResponse = {
-      user: { id: user.id, name: user.name },
+      user: toldOf(user),
       timezone: ctx.server?.accounts.timezone(user.id) ?? null,
       language: ctx.server?.accounts.language(actor || user.id) ?? null,
     };
     if (person) {
       body.kind = user.kind;
-      body.actor = { id: person.id, name: person.name };
+      body.actor = toldOf(person);
     }
     if (ctx.server) {
       // Being an administrator belongs to the person who signed in, also while
@@ -209,7 +211,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
   };
 
   app.get('/api/me', (c) => {
-    if (!ctx.server) return c.json({ user: { id: LOCAL_USER, name: LOCAL_USER }, timezone: null, language: null } satisfies MeResponse);
+    if (!ctx.server) return c.json({ user: { handle: LOCAL_USER, name: LOCAL_USER }, timezone: null, language: null } satisfies MeResponse);
     const user = ctx.server.accounts.user(c.get('user'));
     if (!user) return apiError(c, 401, 'not_signed_in', 'sign in first');
     return c.json(me(user, c.get('actor')));
@@ -320,7 +322,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
       return apiError(c, 429, 'too_many_attempts', 'too many failed sign-ins; try again in 15 minutes');
     }
     // An address finds the account whose confirmed address it is, before the person whose full address it is.
-    const named = (lookup && server.accounts.userByAddress(lookup)) ?? here;
+    const named = (lookup && server.accounts.userByAddress(lookup)) ?? (here === null ? null : idOf(server.db, here));
     // An account being deleted is answered as one that does not exist, and so is one without a
     // password (`''`), which signs in only through an identity provider.
     const found = named && !server.accounts.beingDeleted(named) ? server.accounts.userWithPassword(named) : null;
@@ -420,7 +422,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     const provisioning = server.provisioning;
     const result = server.accounts.acceptInvite(
       code,
-      { id: handle, name: body.name, password: passwordHash, language },
+      { handle, name: body.name, password: passwordHash, language },
       {
         total: config.maxWorkspaces,
         registration: config.registration,
@@ -488,7 +490,7 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
   app.get('/api/password-resets/:code', (c) => {
     const code = inviteCode(c);
     const reset = code ? server.accounts.passwordReset(code) : null;
-    const body: LinkInfo = reset ? { valid: true, handle: reset.userId } : { valid: false, handle: null };
+    const body: LinkInfo = reset ? { valid: true, handle: handleOf(server.db, reset.userId) } : { valid: false, handle: null };
     return c.json(body);
   });
 
@@ -674,8 +676,8 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
     const body = await optionalJson(c);
     const pageAccounts = namedHandles(body.pageAccounts);
     if (pageAccounts === null) return apiError(c, 400, 'invalid_body', 'pageAccounts must be a list of handles');
-    if (typeof body.handle !== 'string' || normalizeHandle(body.handle) !== actor) return apiError(c, 400, 'handle_mismatch', 'type your own handle to delete your account');
-    if (config.admins.includes(actor)) {
+    if (typeof body.handle !== 'string' || normalizeHandle(body.handle) !== user.handle) return apiError(c, 400, 'handle_mismatch', 'type your own handle to delete your account');
+    if (config.admins.includes(user.handle)) {
       return apiError(c, 409, 'administrator', 'an administrator of this server is not deleted from the page: whoever runs the server takes the handle out of ADMINS first, or uses the admin CLI');
     }
     const refused = await verifyActorPassword(c, body.password, 'account');
@@ -704,19 +706,19 @@ export function registerAccountRoutes(app: Hono<Env>, ctx: HubContext): void {
   // is not gets `not_owner`, before anything else is asked.
   app.delete('/api/page-accounts/:handle', limit, async (c) => {
     const actor = c.get('actor');
-    const handle = normalizeHandle(c.req.param('handle') ?? '');
+    const account = server.accounts.byHandle(normalizeHandle(c.req.param('handle') ?? ''));
     if (!server.accounts.person(actor)) return apiError(c, 401, 'not_signed_in', 'sign in first');
-    if (!server.accounts.manages(actor, handle) || server.accounts.beingDeleted(handle)) return apiError(c, 404, 'unknown_page_account', 'you manage no page account with this handle');
+    if (!account || !server.accounts.manages(actor, account.id) || server.accounts.beingDeleted(account.id)) return apiError(c, 404, 'unknown_page_account', 'you manage no page account with this handle');
     if (c.get('user') !== actor) return apiError(c, 409, 'acting_as_page', 'you are acting for a page account: stop acting for it first, then delete the page account');
-    if (server.accounts.ownerOf(handle) !== actor) return apiError(c, 403, 'not_owner', NOT_OWNER_MESSAGE);
-    if (!server.accounts.lastManagerOf(actor).includes(handle)) {
+    if (server.accounts.ownerOf(account.id) !== actor) return apiError(c, 403, 'not_owner', NOT_OWNER_MESSAGE);
+    if (!server.accounts.lastManagerOf(actor).some((page) => page.id === account.id)) {
       return apiError(c, 409, 'other_managers', 'this page account has other managers: it is deleted only by its last manager; remove yourself from its managers instead');
     }
     const body = await optionalJson(c);
-    if (typeof body.handle !== 'string' || normalizeHandle(body.handle) !== handle) return apiError(c, 400, 'handle_mismatch', 'type the page account’s handle to delete it');
+    if (typeof body.handle !== 'string' || normalizeHandle(body.handle) !== account.handle) return apiError(c, 400, 'handle_mismatch', 'type the page account’s handle to delete it');
     const refused = await verifyActorPassword(c, body.password, 'page-accounts');
     if (refused) return refused;
-    const result = server.deletions.begin(handle, { by: 'person', pageAccounts: [] });
+    const result = server.deletions.begin(account.id, { by: 'person', pageAccounts: [] });
     if (!result.ok) return apiError(c, 409, 'deleting', 'this page account is being deleted already');
     return c.json({ deleted: true }, 202);
   });
@@ -762,5 +764,5 @@ function signInWaysEnded(server: ServerParts, user: UserRecord, removed: { passk
   server.identities?.confirmations.forgetPerson(user.id);
   const notice = passwordNotice('link', removed);
   const address = server.accounts.address(user.id);
-  if (address && notice) server.mail?.queueNotice(notice, address, server.accounts.language(user.id) ?? 'en', { handle: user.id });
+  if (address && notice) server.mail?.queueNotice(notice, address, server.accounts.language(user.id) ?? 'en', { handle: user.handle });
 }

@@ -37,11 +37,12 @@ export class PairingNotices {
     const { accounts } = this.#options;
     this.#options.log(`workspace.own-token-first-use @${user}`);
     this.#options.chat().notice(user, 'assistant', say('workspace.connected'), 'workspace');
+    const account = accounts.user(user);
     const address = accounts.address(user);
     const mail = this.#options.mail();
-    if (!address || !mail || accounts.suspended(user)) return;
+    if (!account || !address || !mail || accounts.suspended(user)) return;
     const time = new Date(this.#now()).toISOString().replace('T', ' ').replace(/\.\d+Z$/, '');
-    mail.queueNotice('workspace-connected', address, accounts.language(user) ?? 'en', { handle: user, time });
+    mail.queueNotice('workspace-connected', address, accounts.language(user) ?? 'en', { handle: account.handle, time });
   }
 
   /** A connector's token was used for the first time: the board says so (no mail: the connector sees no chat). */

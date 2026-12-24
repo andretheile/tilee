@@ -21,7 +21,7 @@ import { helpDe } from '../../shell/src/i18n/help/de.ts';
 import { helpEn } from '../../shell/src/i18n/help/en.ts';
 import { loadGerman, setLanguage } from '../../shell/src/i18n/index.ts';
 import type { SigninOptions } from '../src/shared/types.ts';
-import { freePort, removeTempDirs, tempDir } from './helpers.ts';
+import { freePort, idFor, removeTempDirs, tempDir } from './helpers.ts';
 import { codeIn, createMailWorld, PASSWORD, type Browser, type MailWorld } from './mail-world.ts';
 import { createWorld, type World } from './world.ts';
 
@@ -57,11 +57,11 @@ async function start(config: Partial<HubConfig> = {}, dataDir?: string): Promise
 
 const server = () => world!.hub.context.server!;
 
-/** The row of `id` as the database has it. */
-function row(dataDir: string, id: string): { terms_hash: string | null; terms_accepted_at: string | null } | undefined {
+/** The row of the account with this handle, as the database has it. */
+function row(dataDir: string, handle: string): { terms_hash: string | null; terms_accepted_at: string | null } | undefined {
   const db = new DatabaseSync(path.join(dataDir, 'hub.sqlite'));
   try {
-    return db.prepare('SELECT terms_hash, terms_accepted_at FROM users WHERE id = ?').get(id) as { terms_hash: string | null; terms_accepted_at: string | null } | undefined;
+    return db.prepare('SELECT terms_hash, terms_accepted_at FROM users WHERE handle = ?').get(handle) as { terms_hash: string | null; terms_accepted_at: string | null } | undefined;
   } finally {
     db.close();
   }
@@ -169,7 +169,7 @@ describe('an invitation without mail', () => {
       expect(res.status, JSON.stringify(terms)).toBe(400);
       expect(res.body.error.code).toBe('terms_required');
     }
-    expect(server().accounts.user('anna')).toBeNull();
+    expect(server().accounts.user(idFor('anna'))).toBeNull();
     const made = await accept(code, { terms: ACCEPT, language: 'de' });
     expect(made.status).toBe(201);
     expect(row(world!.dataDir, 'anna')).toEqual({ terms_hash: sha256(TERMS), terms_accepted_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) });
@@ -243,7 +243,7 @@ describe('an invitation with mail and an open sign-up', () => {
           expect(res.status, `${handle} ${String(terms)}`).toBe(400);
           expect(res.body.error.code).toBe('terms_required');
         }
-        expect(mail.hub.context.server!.accounts.user(handle)).toBeNull();
+        expect(mail.hub.context.server!.accounts.user(idFor(handle))).toBeNull();
         // The proven address waits: the same browser makes the account once the box is ticked.
         const made = await signUp(browser, { handle, language, terms: ACCEPT });
         expect(made.status, handle).toBe(201);
@@ -302,7 +302,7 @@ describe('a text that came later or changed', () => {
     expect((await first.api('GET', '/api/me', { as: 'anna' })).body.terms).toBe('new');
     const accepted = await first.api('POST', '/api/me/terms', { as: 'anna', body: { terms: ACCEPT } });
     expect(accepted.status).toBe(200);
-    expect(accepted.body.user).toEqual({ id: 'anna', name: 'Anna Example' });
+    expect(accepted.body.user).toEqual({ handle: 'anna', name: 'Anna Example' });
     expect(accepted.body).not.toHaveProperty('terms');
     expect((await first.api('GET', '/api/me', { as: 'anna' })).body).not.toHaveProperty('terms');
     const kept = row(first.dataDir, 'anna');
@@ -339,15 +339,15 @@ describe('a text that came later or changed', () => {
     expect(runAdmin(['page-account', 'crew', '--manager', 'anna'], world!.hub.config, { out: () => {}, err: (line) => errors.push(line) }), errors.join('\n')).toBe(0);
     expect((await world!.api('POST', '/api/session/act-as', { as: 'anna', body: { handle: 'club' } })).status).toBe(200);
     const acting = await world!.api('GET', '/api/me', { as: 'anna' });
-    expect(acting.body).toMatchObject({ user: { id: 'club' }, actor: { id: 'anna' }, terms: 'new' });
+    expect(acting.body).toMatchObject({ user: { handle: 'club' }, actor: { handle: 'anna' }, terms: 'new' });
     const accepted = await world!.api('POST', '/api/me/terms', { as: 'anna', body: { terms: ACCEPT } });
     expect(accepted.status).toBe(200);
-    expect(accepted.body).toMatchObject({ user: { id: 'club' }, actor: { id: 'anna' } });
+    expect(accepted.body).toMatchObject({ user: { handle: 'club' }, actor: { handle: 'anna' } });
     expect(accepted.body).not.toHaveProperty('terms');
     expect(row(world!.dataDir, 'anna')?.terms_hash).toBe(sha256(TERMS));
     for (const page of ['club', 'crew']) expect(row(world!.dataDir, page)).toEqual({ terms_hash: null, terms_accepted_at: null });
-    expect(server().accounts.termsAccepted('club')).toBeNull();
-    expect(server().accounts.acceptTerms('club', sha256(TERMS))).toBe(false);
+    expect(server().accounts.termsAccepted(idFor('club'))).toBeNull();
+    expect(server().accounts.acceptTerms(idFor('club'), sha256(TERMS))).toBe(false);
   });
 
   it('the administrators\' list: who has not accepted the current text, persons only, the suspended left out', async () => {
@@ -360,20 +360,20 @@ describe('a text that came later or changed', () => {
     world!.session('root');
     world!.session('bob');
     expect((await world!.api('POST', '/api/page-accounts', { as: 'bob', body: { handle: 'club', name: 'Club' } })).status).toBe(201);
-    server().accounts.setSuspended('dora', true);
+    server().accounts.setSuspended(idFor('dora'), true);
     const list = async () => (await world!.api('GET', '/api/admin/accounts', { as: 'root' })).body.terms;
     expect(await list()).toEqual({
       count: 3,
       people: [
-        { id: 'bob', name: 'Bob Example' },
-        { id: 'cleo', name: 'Cleo Example' },
-        { id: 'root', name: 'Root Example' },
+        { handle: 'bob', name: 'Bob Example' },
+        { handle: 'cleo', name: 'Cleo Example' },
+        { handle: 'root', name: 'Root Example' },
       ],
     });
     expect((await world!.api('POST', '/api/me/terms', { as: 'bob', body: { terms: ACCEPT } })).status).toBe(200);
-    expect(await list()).toEqual({ count: 2, people: [{ id: 'cleo', name: 'Cleo Example' }, { id: 'root', name: 'Root Example' }] });
+    expect(await list()).toEqual({ count: 2, people: [{ handle: 'cleo', name: 'Cleo Example' }, { handle: 'root', name: 'Root Example' }] });
     // Small: the first ones by handle, and how many in all.
-    expect(server().accounts.personsWithoutTerms(sha256(TERMS), 1)).toEqual({ count: 2, people: [{ id: 'cleo', name: 'Cleo Example' }] });
+    expect(server().accounts.personsWithoutTerms(sha256(TERMS), 1)).toEqual({ count: 2, people: [{ handle: 'cleo', name: 'Cleo Example' }] });
     expect(TERMS_LIST_SHOWN).toBeLessThanOrEqual(50);
     // Not an administrator: not shown.
     expect((await world!.api('GET', '/api/admin/accounts', { as: 'bob' })).status).toBe(403);
@@ -404,7 +404,7 @@ describe('the text the person was shown', () => {
     const accept = (terms: unknown) => second.api('POST', `/api/invites/${code}/accept`, { body: { handle: 'anna', name: 'Anna', password: PASSWORD, terms } });
     const refused = await accept(SHOWN.hash);
     expect([refused.status, refused.body.error?.code]).toEqual([409, 'terms_changed']);
-    expect(server().accounts.user('anna')).toBeNull();
+    expect(server().accounts.user(idFor('anna'))).toBeNull();
     expect(server().accounts.invite(code)).toBeTruthy();
     for (const terms of [true, 'TRUE', NOW.hash.toUpperCase(), `${NOW.hash} `]) expect((await accept(terms)).body.error?.code, String(terms)).toBe('terms_required');
     expect((await second.api('GET', '/api/terms')).body).toEqual(NOW);
@@ -430,7 +430,7 @@ describe('the text the person was shown', () => {
       const signUp = (terms: unknown) => browser.api('POST', '/api/signup', { handle: 'anna', name: 'Anna Berg', password: PASSWORD, language: 'en', terms });
       const refused = await signUp(SHOWN.hash);
       expect([refused.status, refused.body.error?.code]).toEqual([409, 'terms_changed']);
-      expect(hub.accounts.user('anna')).toBeNull();
+      expect(hub.accounts.user(idFor('anna'))).toBeNull();
       expect((await signUp(true)).body.error?.code).toBe('terms_required');
       expect((await browser.api('GET', '/api/terms')).body).toEqual(NOW);
       expect((await signUp(NOW.hash)).status).toBe(201);
@@ -493,7 +493,7 @@ describe('the start says what the operator is to know', () => {
 
   it('an account made before with one of the addresses as its handle keeps it, and every start names it', async () => {
     const first = await start();
-    first.hub.context.server!.db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES ('terms', 'terms', 'Terms From Before', 'x', '2026-11-01T00:00:00Z')").run();
+    first.hub.context.server!.db.prepare(`INSERT INTO users (id, handle, name, password, created_at) VALUES ('${idFor('terms')}', 'terms', 'Terms From Before', 'x', '2026-11-01T00:00:00Z')`).run();
     await first.close();
     world = null;
     const again = await start({ termsFile: await fileOf(TERMS) }, first.dataDir);

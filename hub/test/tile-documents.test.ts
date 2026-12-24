@@ -4,11 +4,12 @@
 
 import { randomBytes } from 'node:crypto';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { createHub, type Hub } from '../src/hub.ts';
+import type { Hub } from '../src/hub.ts';
 import type { BoardResponse } from '../src/shared/types.ts';
 import { SNAPSHOT_MAX_FILE_BYTES } from '@tilee/rules/snapshot';
 import { DOCUMENT_REQUESTS_PER_MINUTE, type WidgetApp } from '../src/widget-server.ts';
-import { boardFiles, cookiesFrom, freePort, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
+import { boardFiles, cookiesFrom, freePort, idFor, removeTempDirs, serverConfig, tempDir, waitFor } from './helpers.ts';
+import { createHub } from './test-hub.ts';
 
 let hub: Hub | null = null;
 afterEach(async () => {
@@ -38,7 +39,7 @@ async function ownerWithWidget(html: string, ports?: { port: number; widgetPort:
   });
   const { cookie } = cookiesFrom(signUp);
   const upload = async (page: string) => {
-    const wsToken = hub!.context.server!.accounts.createWorkspaceToken('mallory');
+    const wsToken = hub!.context.server!.accounts.createWorkspaceToken(idFor('mallory'));
     const put = await hub!.shellApp.request(`${base}/api/workspace/snapshot/published`, {
       method: 'PUT',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${wsToken}` },
@@ -167,8 +168,8 @@ describe('a revalidation costs next to nothing', () => {
     expect(await changed.text()).toContain('second.');
 
     // Shared with bob: his own theme goes into the document he sees.
-    server.accounts.acceptInvite(server.accounts.createInvite(null), { id: 'bob', name: 'Bob', password: 'not used here' });
-    const bobToken = server.accounts.createWorkspaceToken('bob');
+    server.accounts.acceptInvite(server.accounts.createInvite(null), { handle: 'bob', name: 'Bob', password: 'not used here' });
+    const bobToken = server.accounts.createWorkspaceToken(idFor('bob'));
     const bobTheme = async (mode: string) => {
       const put = await hub!.shellApp.request(`${hub!.context.config.publicOrigin}/api/workspace/snapshot/draft`, {
         method: 'PUT',
@@ -181,10 +182,10 @@ describe('a revalidation costs next to nothing', () => {
     const { sessionCookieName } = await import('../src/auth.ts');
     await hub!.shellApp.request(`${hub!.context.config.publicOrigin}/api/shares/todo`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json', origin: hub!.context.config.publicOrigin, cookie: `${sessionCookieName(hub!.config)}=${server.accounts.createSession('mallory')}` },
+      headers: { 'content-type': 'application/json', origin: hub!.context.config.publicOrigin, cookie: `${sessionCookieName(hub!.config)}=${server.accounts.createSession(idFor('mallory'))}` },
       body: JSON.stringify({ lists: [], instance: 'view' }),
     });
-    const shared = `${hub!.context.config.widgetOrigin}/s/${server.sealer.seal('shared', { o: 'mallory', w: 'todo', u: 'bob' })}/`;
+    const shared = `${hub!.context.config.widgetOrigin}/s/${server.sealer.seal('shared', { o: idFor('mallory'), w: 'todo', u: idFor('bob') })}/`;
     const dark = await hub!.widgetApp.request(shared);
     const darkTag = dark.headers.get('etag')!;
     expect((await hub!.widgetApp.request(shared, { headers: { 'if-none-match': darkTag } })).status).toBe(304);
@@ -198,7 +199,7 @@ describe('a revalidation costs next to nothing', () => {
 describe('the limit of an account\'s own documents', () => {
   it('an account asks for its own widget documents at most DOCUMENT_REQUESTS_PER_MINUTE times a minute; another account is not touched', async () => {
     const { url } = await ownerWithWidget('<!doctype html><p>small</p>');
-    hub!.context.server!.accounts.acceptInvite(hub!.context.server!.accounts.createInvite(null), { id: 'bob', name: 'Bob', password: 'not used here' });
+    hub!.context.server!.accounts.acceptInvite(hub!.context.server!.accounts.createInvite(null), { handle: 'bob', name: 'Bob', password: 'not used here' });
     let ok = 0;
     for (let i = 0; i < DOCUMENT_REQUESTS_PER_MINUTE; i++) {
       const res = await hub!.widgetApp.request(url);
@@ -215,10 +216,10 @@ describe('the limit of an account\'s own documents', () => {
     // What is shared with bob counts against bob, not against mallory.
     await hub!.shellApp.request(`${hub!.context.config.publicOrigin}/api/shares/todo`, {
       method: 'PUT',
-      headers: { 'content-type': 'application/json', origin: hub!.context.config.publicOrigin, cookie: `${(await import('../src/auth.ts')).sessionCookieName(hub!.config)}=${hub!.context.server!.accounts.createSession('mallory')}` },
+      headers: { 'content-type': 'application/json', origin: hub!.context.config.publicOrigin, cookie: `${(await import('../src/auth.ts')).sessionCookieName(hub!.config)}=${hub!.context.server!.accounts.createSession(idFor('mallory'))}` },
       body: JSON.stringify({ lists: [], instance: 'view' }),
     });
-    const sealed = hub!.context.server!.sealer.seal('shared', { o: 'mallory', w: 'todo', u: 'bob' });
+    const sealed = hub!.context.server!.sealer.seal('shared', { o: idFor('mallory'), w: 'todo', u: idFor('bob') });
     expect((await hub!.widgetApp.request(`${hub!.context.config.widgetOrigin}/s/${sealed}/`)).status).toBe(200);
     // A forged or tampered address is refused before it counts.
     expect((await hub!.widgetApp.request(url.replace(/t=[^&]+/, 't=0.forged'))).status).toBe(403);

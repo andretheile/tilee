@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NOTE_LIMITS } from '@tilee/rules/note-pages';
 import { ENTRIES_PER_PERSON, PEOPLE_PER_OWNER } from '../src/entry-shares.ts';
 import type { ChatRun, NotePageResponse, NoteReadersResponse, NotesFromOthersResponse, NotesListResponse, NoticesResponse, PostMessageResponse, ShownNotesResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor } from './helpers.ts';
 import { notePage, notesWorkspace, type NotesWorkspace } from './notes-workspace.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -66,7 +66,7 @@ const unshow = (person: string, entry: string | null) => world.api('POST', '/api
 const shownTo = async (as: string) => (await world.api<NotesFromOthersResponse>('GET', '/api/shown-notes', { as })).body;
 const say = async (as: string, answer: string, owner = 'ann') => (await world.api<NotesFromOthersResponse>('PUT', `/api/shown-notes/${owner}`, { as, body: { answer } })).body;
 /** What somebody sees of Ann's notes: each page's title with the words of its facts. */
-const sees = async (as: string, owner = 'ann') => Object.fromEntries((await shownTo(as)).from.filter((from) => from.owner.id === owner).flatMap(({ pages }) => pages.map((p) => [p.title, p.facts.map((fact) => fact.text)])));
+const sees = async (as: string, owner = 'ann') => Object.fromEntries((await shownTo(as)).from.filter((from) => from.owner.handle === owner).flatMap(({ pages }) => pages.map((p) => [p.title, p.facts.map((fact) => fact.text)])));
 /** An assistant changes a file, as a run does, and the run ends. */
 async function assistant(edit: () => void, handle = 'ann') {
   const { run } = (await world.api<PostMessageResponse>('POST', '/api/chat/messages', { as: handle, body: { text: 'go on', conversation: 'assistant' } })).body as { run: ChatRun };
@@ -74,7 +74,7 @@ async function assistant(edit: () => void, handle = 'ann') {
   edit();
   const before = its.asked('notes-entries').length;
   expect((await world.api('POST', `/api/workspace/runs/${run.id}/events`, { token: handle, body: { events: [{ type: 'end', ok: true, text: 'done', error: null, commit: null }] } })).status).toBe(200);
-  if (await server().entryShares.shows(handle)) await waitFor(() => its.asked('notes-entries')[before]);
+  if (await server().entryShares.shows(idFor(handle))) await waitFor(() => its.asked('notes-entries')[before]);
   await new Promise((resolve) => setTimeout(resolve, 30));
 }
 const edit = (file: string, from: string | RegExp, to: string) => {
@@ -93,7 +93,7 @@ async function everythingFor(handle: string): Promise<string> {
 
 describe('the five rules', () => {
   it('1: without a right only the owner sees an entry: of four facts Nora sees the two she was shown, and what is new on the page stays the owner\'s', async () => {
-    expect((await show('nora', ['f-train001', 'f-sledge01'])).body).toEqual({ readers: [{ id: 'nora', name: 'Nora Example', head: null, facts: { 'f-train001': null, 'f-sledge01': null } }] });
+    expect((await show('nora', ['f-train001', 'f-sledge01'])).body).toEqual({ readers: [{ handle: 'nora', name: 'Nora Example', head: null, facts: { 'f-train001': null, 'f-sledge01': null } }] });
     await say('nora', 'look');
     expect(await sees('nora')).toEqual({ 'Christmas in Lindau': ['The train leaves at nine.', 'Bring the red sledge.'] });
     const all = await everythingFor('nora');
@@ -111,7 +111,7 @@ describe('the five rules', () => {
     const { page: now } = await page();
     expect((await change({ do: 'text', path: 'lindau.md', sha: now!.sha, text: `${now!.text}- 2026-12-22: BOOKS for Nora. <!-- f-books001 you -->\n` })).status).toBe(200);
     expect(await everythingFor('nora')).not.toMatch(/SOCKS|BOOKS/);
-    expect((await page()).readers).toEqual([{ id: 'nora', name: 'Nora Example', head: null, facts: { 'f-train001': null, 'f-sledge01': null } }]);
+    expect((await page()).readers).toEqual([{ handle: 'nora', name: 'Nora Example', head: null, facts: { 'f-train001': null, 'f-sledge01': null } }]);
   });
 
   it('2: a right never follows a link: a page that a shown note links to stays closed until it is shown itself', async () => {
@@ -136,7 +136,7 @@ describe('the five rules', () => {
     expect(await sees('nora')).toEqual({ 'Christmas in Lindau': ['The train leaves at nine.', 'Bring the red sledge.'] });
     // Ann is told on the page, and that there is one.
     expect((await page()).readers).toEqual([
-      { id: 'nora', name: 'Nora Example', head: { title: 'Christmas in Lindau', kind: 'plan', about: 'Three days by the lake.' }, facts: { 'f-train001': 'The train leaves at nine.', 'f-sledge01': null } },
+      { handle: 'nora', name: 'Nora Example', head: { title: 'Christmas in Lindau', kind: 'plan', about: 'Three days by the lake.' }, facts: { 'f-train001': 'The train leaves at nine.', 'f-sledge01': null } },
     ]);
     const list = await world.api<NotesListResponse>('POST', '/api/notes/list', { as: 'ann', body: { set: null } });
     expect(list.body.outline.older).toEqual(['lindau.md']);
@@ -201,7 +201,7 @@ describe('the five rules', () => {
   });
 
   it('5: only to look, and only for named people: no page account, not oneself, no way to change or pass on', async () => {
-    const founded = server().accounts.createPageAccount('club', 'The club', 'nora', 5);
+    const founded = server().accounts.createPageAccount('club', 'The club', idFor('nora'), 5);
     expect(founded.ok).toBe(true);
     const nobody = await show('nobody', ['f-train001']);
     expect([nobody.status, (nobody.body as any).error.code]).toEqual([404, 'unknown_user']);
@@ -260,8 +260,8 @@ describe('what the person does with what they show', () => {
     const stream = await world.shell('nora');
     const answer = await change({ do: 'change', path: 'lindau.md', fact: { id: fact.id, sha: fact.sha }, text: 'The train leaves at ten.' });
     expect(answer.body.readers).toEqual([
-      { id: 'ben', name: 'Ben Example', head: null, facts: { 'f-sledge01': 'Bring the red sledge.' } },
-      { id: 'nora', name: 'Nora Example', head: null, facts: { 'f-train001': null, 'f-sledge01': 'Bring the red sledge.' } },
+      { handle: 'ben', name: 'Ben Example', head: null, facts: { 'f-sledge01': 'Bring the red sledge.' } },
+      { handle: 'nora', name: 'Nora Example', head: null, facts: { 'f-train001': null, 'f-sledge01': 'Bring the red sledge.' } },
     ]);
     expect(await sees('nora')).toEqual({ 'Christmas in Lindau': ['Bring the red sledge.', 'The train leaves at ten.'] });
     expect(await sees('ben')).toEqual({ 'Christmas in Lindau': ['Bring the red sledge.'] });
@@ -299,7 +299,7 @@ describe('what the person does with what they show', () => {
     await say('ben', 'look');
     expect((await change({ do: 'text', path: 'hut.md', sha: null, text: hut })).status).toBe(200);
     expect([(await train()).text, (await train('ben')).text]).toEqual(['The train leaves at nine.', 'Eva is ILL again.']);
-    const readers = async () => Object.fromEntries((await page()).readers!.map((reader) => [reader.id, reader.facts['f-train001']]));
+    const readers = async () => Object.fromEntries((await page()).readers!.map((reader) => [reader.handle, reader.facts['f-train001']]));
     expect(await readers()).toEqual({ ben: null, nora: 'The train leaves at nine.' });
     // The link was there when each was shown the note, so both have it once they see where it leads.
     for (const person of ['nora', 'ben']) await show(person, ['f-hut00001'], HUT);
@@ -340,7 +340,7 @@ describe('what the person does with what they show', () => {
       edit(LINDAU, 'title: Christmas in Lindau', 'title: SURPRISE');
     });
     expect((await show('nora', ['f-flu00001'], LINDAU, 'ann', { head: false })).body.readers[0]).toEqual({
-      id: 'nora', name: 'Nora Example', head: { title: 'Christmas in Lindau', kind: 'plan', about: 'Three days by the lake.' }, facts: { 'f-train001': null, 'f-sledge01': 'Bring the red sledge.', 'f-flu00001': null },
+      handle: 'nora', name: 'Nora Example', head: { title: 'Christmas in Lindau', kind: 'plan', about: 'Three days by the lake.' }, facts: { 'f-train001': null, 'f-sledge01': 'Bring the red sledge.', 'f-flu00001': null },
     });
     expect(await sees('nora')).toEqual({ 'Christmas in Lindau': ['The train leaves at nine.', 'Bring the red sledge.', 'Aunt Eva has the FLU.'] });
     await show('nora', ['f-sledge01'], LINDAU, 'ann', { head: false });
@@ -371,7 +371,7 @@ describe('what the person does with what they show', () => {
     expect(await sees('nora')).toEqual({ 'Christmas in Lindau': ['Bring the red sledge.'] });
     await assistant(() => ann.files.set('memory/board/trip.md', ann.files.get('memory/board/trip.md')!.replace(/^- 2026-12-02.*\n/m, '')));
     expect(await shownTo('nora')).toEqual({ offers: [], from: [], never: [] });
-    expect(await world.hub.context.store.shownCopies('ann')).toEqual([]);
+    expect(await world.hub.context.store.shownCopies(idFor('ann'))).toEqual([]);
 
     // Her page, and everything, deleted by Ann.
     for (const wipe of [async () => change({ do: 'delete', path: 'hotel.md', sha: (await page('hotel.md')).page!.sha }), () => change({ do: 'clear' })]) {
@@ -403,8 +403,8 @@ describe('what the person does with what they show', () => {
     await show('ben', ['f-train001']);
     await say('ben', 'look');
     ann.close();
-    await waitFor(() => !server().triggers.isOnline('ann') || undefined);
-    const overview = async () => (await world.api<ShownNotesResponse>('GET', '/api/notes/shown', { as: 'ann' })).body.shown.map(({ id, pages }) => [id, ...pages.map((p) => `${p.title}: ${p.facts}`)]);
+    await waitFor(() => !server().triggers.isOnline(idFor('ann')) || undefined);
+    const overview = async () => (await world.api<ShownNotesResponse>('GET', '/api/notes/shown', { as: 'ann' })).body.shown.map(({ handle: id, pages }) => [id, ...pages.map((p) => `${p.title}: ${p.facts}`)]);
     expect(await overview()).toEqual([['ben', 'Christmas in Lindau: 1'], ['nora', 'Christmas in Lindau: 2', 'Hotel SEEHOF: 1']]);
     // She still sees them while the workspace sleeps.
     expect(Object.keys(await sees('nora'))).toEqual(['Christmas in Lindau', 'Hotel SEEHOF']);
@@ -416,7 +416,7 @@ describe('what the person does with what they show', () => {
     expect(await sees('nora')).toEqual({});
     expect(await sees('ben')).toEqual({ 'Christmas in Lindau': ['The train leaves at nine.'] });
     await unshow('ben', 'f-train001');
-    expect([await overview(), await world.hub.context.store.shownCopies('ann')]).toEqual([[], []]);
+    expect([await overview(), await world.hub.context.store.shownCopies(idFor('ann'))]).toEqual([[], []]);
     // Whoever is named, it is answered alike.
     expect((await unshow('nobody', null)).text).toBe((await unshow('nora', null)).text);
     // Showing needs the workspace: its words are only there.
@@ -425,17 +425,17 @@ describe('what the person does with what they show', () => {
 
   it('what a sleeping workspace lost meanwhile goes when it is back; one that never comes back takes nothing', async () => {
     ann.close();
-    await waitFor(() => !server().triggers.isOnline('ann') || undefined);
+    await waitFor(() => !server().triggers.isOnline(idFor('ann')) || undefined);
     ann.files.set(LINDAU, ann.files.get(LINDAU)!.replace(/^- 2026-12-02.*\n/m, ''));
     expect((await sees('nora'))['Christmas in Lindau']).toHaveLength(2);
     workspaces.push((ann = await notesWorkspace(world, 'ann', ann.files)));
-    await waitFor(async () => (await world.hub.context.store.shownCopies('ann')).length === 2 || undefined);
+    await waitFor(async () => (await world.hub.context.store.shownCopies(idFor('ann'))).length === 2 || undefined);
     expect(await sees('nora')).toEqual({ 'Christmas in Lindau': ['The train leaves at nine.'] });
   });
 
   it('an older workspace is not asked: showing says that it needs an update, and everything else works', async () => {
     ann.close();
-    await waitFor(() => !server().triggers.isOnline('ann') || undefined);
+    await waitFor(() => !server().triggers.isOnline(idFor('ann')) || undefined);
     workspaces.push((ann = await notesWorkspace(world, 'ann', ann.files, 'folders, notes, notes-look')));
     expect((await show('ben', ['f-train001'])).body).toMatchObject({ error: { code: 'runner_before_shown' } });
     expect(ann.asked('notes-entries')).toEqual([]);
@@ -471,14 +471,14 @@ describe('the one who is shown something', () => {
     await show('nora', ['f-hotel001'], 'hotel.md');
     const [asked, ...more] = await notices('nora');
     expect(more).toEqual([]);
-    expect(asked).toMatchObject({ group: 'waiting', kind: 'shown-notes', owner: { id: 'ann', name: 'Ann Example' }, pages: 2, dismissable: false });
+    expect(asked).toMatchObject({ group: 'waiting', kind: 'shown-notes', owner: { handle: 'ann', name: 'Ann Example' }, pages: 2, dismissable: false });
     const all = await everythingFor('nora');
     for (const word of ['Lindau', 'train', 'SEEHOF', '412', 'p-lindau01']) expect(all, word).not.toContain(word);
     expect((await shownTo('nora')).from).toEqual([]);
     expect(await notices('ben')).toEqual([]);
     // No is an answer: nothing is shown, and Ann may ask again.
     await say('nora', 'stop');
-    expect([await notices('nora'), await world.hub.context.store.shownCopies('ann')]).toEqual([[], []]);
+    expect([await notices('nora'), await world.hub.context.store.shownCopies(idFor('ann'))]).toEqual([[], []]);
     await show('nora', ['f-train001']);
     expect((await notices('nora'))[0]).toMatchObject({ pages: 1 });
     await say('nora', 'look');
@@ -495,10 +495,10 @@ describe('the one who is shown something', () => {
 
   it('can refuse everything from one person, who is told so, and allow them to ask again', async () => {
     await show('nora', ['f-train001']);
-    expect(await say('nora', 'never')).toEqual({ offers: [], from: [], never: [{ id: 'ann', name: 'Ann Example' }] });
+    expect(await say('nora', 'never')).toEqual({ offers: [], from: [], never: [{ handle: 'ann', name: 'Ann Example' }] });
     const refused = await show('nora', ['f-train001']);
     expect([refused.status, (refused.body as any).error.code]).toEqual([409, 'not_wanted']);
-    expect(await world.hub.context.store.shownCopies('ann')).toEqual([]);
+    expect(await world.hub.context.store.shownCopies(idFor('ann'))).toEqual([]);
     for (const answer of ['look', 'stop', 'never']) expect((await say('nora', answer)).never).toHaveLength(1);
     expect(await say('nora', 'again')).toEqual({ offers: [], from: [], never: [] });
     expect((await show('nora', ['f-train001'])).status).toBe(200);
@@ -515,13 +515,13 @@ describe('the one who is shown something', () => {
   it('a suspended person shows nothing and is shown nothing, until they are back', async () => {
     await show('nora', ['f-train001']);
     await say('nora', 'look');
-    server().db.prepare("UPDATE users SET suspended_at = '2026-12-22T00:00:00.000Z' WHERE id = 'ann'").run();
+    server().db.prepare(`UPDATE users SET suspended_at = '2026-12-22T00:00:00.000Z' WHERE id = '${idFor('ann')}'`).run();
     expect((await shownTo('nora')).from).toEqual([]);
-    server().db.prepare("UPDATE users SET suspended_at = NULL WHERE id = 'ann'").run();
+    server().db.prepare(`UPDATE users SET suspended_at = NULL WHERE id = '${idFor('ann')}'`).run();
     expect(await sees('nora')).toEqual({ 'Christmas in Lindau': ['The train leaves at nine.'] });
-    server().db.prepare("UPDATE users SET suspended_at = '2026-12-22T00:00:00.000Z' WHERE id = 'nora'").run();
-    expect(await server().entryShares.shownTo('nora')).toEqual([]);
-    expect(await server().entryShares.sees('nora', 'ann', 'f-train001')).toBeNull();
+    server().db.prepare(`UPDATE users SET suspended_at = '2026-12-22T00:00:00.000Z' WHERE id = '${idFor('nora')}'`).run();
+    expect(await server().entryShares.shownTo(idFor('nora'))).toEqual([]);
+    expect(await server().entryShares.sees(idFor('nora'), idFor('ann'), 'f-train001')).toBeNull();
   });
 
   it('her board\'s assistant reads it, and no tile\'s chat, routine, builder or workspace does', async () => {
@@ -535,8 +535,8 @@ describe('the one who is shown something', () => {
       await world.api('POST', `/api/workspace/runs/${run.id}/events`, { token: 'nora', body: { events: [{ type: 'end', ok: true, text: 'done', error: null, commit: null }] } });
       return answer;
     };
-    expect(await read('assistant')).toMatchObject({ status: 200, body: { from: [{ owner: { id: 'ann' }, pages: [{ id: 'p-lindau01' }] }] } });
-    server().db.prepare("INSERT INTO tile_chats (user_id, widget, id, title, created_at) VALUES ('nora', 'todo', 'tc_1', 'To do', '2026-12-22T00:00:00.000Z')").run();
+    expect(await read('assistant')).toMatchObject({ status: 200, body: { from: [{ owner: { handle: 'ann' }, pages: [{ id: 'p-lindau01' }] }] } });
+    server().db.prepare(`INSERT INTO tile_chats (user_id, widget, id, title, created_at) VALUES ('${idFor('nora')}', 'todo', 'tc_1', 'To do', '2026-12-22T00:00:00.000Z')`).run();
     for (const conversation of ['assistant:todo', 'builder']) {
       const refused = await read(conversation);
       expect([refused.status, refused.text.includes('Lindau')], conversation).toEqual([403, false]);
@@ -614,7 +614,7 @@ describe('what is kept, and for how long', () => {
   it('only what is shown, in the owner\'s own data file, and no longer than it is shown: not a byte of it, nor a word in a log', async () => {
     await show('nora', ['f-train001', 'f-gift0001']);
     await say('nora', 'look');
-    expect(filesWith('at nine').filter((file) => !file.startsWith('users/ann/'))).toEqual([]);
+    expect(filesWith('at nine').filter((file) => !file.startsWith(`users/${idFor('ann')}/`))).toEqual([]);
     expect(filesWith('at nine')).not.toEqual([]);
     // The hub's own database says who sees which entry, without a word of it.
     expect(filesWith('FLU', 'SEEHOF', 'red sledge')).toEqual([]);
@@ -629,16 +629,16 @@ describe('what is kept, and for how long', () => {
     await show('nora', ['f-train001', 'f-sledge01']);
     await say('nora', 'look');
     const { store } = world.hub.context;
-    const copies = await store.shownCopies('ann');
+    const copies = await store.shownCopies(idFor('ann'));
     const other = { ...copies.find((copy) => copy.entry === 'f-train001')!, words: JSON.stringify({ page: 'p-lindau01', date: null, text: 'FORGED', links: [] }) };
-    await store.setShownCopies('ann', [], copies.filter((copy) => copy.entry !== 'f-train001').map((copy) => `${copy.entry} ${copy.sha}`));
+    await store.setShownCopies(idFor('ann'), [], copies.filter((copy) => copy.entry !== 'f-train001').map((copy) => `${copy.entry} ${copy.sha}`));
     expect(await sees('nora')).toEqual({ 'Christmas in Lindau': ['Bring the red sledge.'] });
-    await store.setShownCopies('ann', [other], [...copies.map((copy) => `${copy.entry} ${copy.sha}`)]);
+    await store.setShownCopies(idFor('ann'), [other], [...copies.map((copy) => `${copy.entry} ${copy.sha}`)]);
     expect(await sees('nora')).toEqual({ 'Christmas in Lindau': ['Bring the red sledge.'] });
-    await store.setShownCopies('ann', [{ ...other, entry: 'f-orphan01' }], [...copies.map((copy) => `${copy.entry} ${copy.sha}`), `f-orphan01 ${other.sha}`]);
+    await store.setShownCopies(idFor('ann'), [{ ...other, entry: 'f-orphan01' }], [...copies.map((copy) => `${copy.entry} ${copy.sha}`), `f-orphan01 ${other.sha}`]);
     expect(filesWith('FORGED')).not.toEqual([]);
     for (const owner of (await store.sweep()).showing) await server().entryShares.sweep(owner);
-    expect((await store.shownCopies('ann')).map((copy) => copy.entry)).not.toContain('f-orphan01');
+    expect((await store.shownCopies(idFor('ann'))).map((copy) => copy.entry)).not.toContain('f-orphan01');
   });
 
   it('an account\'s deletion takes what it showed and what only it was shown, to the last byte; two that show each other leave nothing', async () => {
@@ -651,8 +651,8 @@ describe('what is kept, and for how long', () => {
     await say('ben', 'look');
     const gone = async (handle: string) => {
       workspaces.find((one) => one === (handle === 'ann' ? ann : nora))!.close();
-      server().deletions.begin(handle, { by: 'admin', pageAccounts: 'all' });
-      await waitFor(() => server().accounts.user(handle) === null || undefined, 20_000);
+      server().deletions.begin(idFor(handle), { by: 'admin', pageAccounts: 'all' });
+      await waitFor(() => server().accounts.user(idFor(handle)) === null || undefined, 20_000);
       await server().deletions.settled();
     };
     // While it is being deleted already, nobody sees anything of it, nor it of anybody.

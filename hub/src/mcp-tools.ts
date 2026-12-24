@@ -46,6 +46,7 @@ import { randomBytes } from 'node:crypto';
 import { tileReach } from '@tilee/rules/tile-kinds';
 import type { Hono } from 'hono';
 import { z } from 'zod';
+import { handleOf } from './account-ids.ts';
 import { MANAGED_RUN_HELD, managedRunGoing, type Env } from './auth.ts';
 import { submitMessage } from './chat-api.ts';
 import { RUN_ID_PATTERN } from './chat.ts';
@@ -207,10 +208,10 @@ function refusedBy(answer: Answer): ToolResult {
 type TileRef = { own: string } | { owner: string; name: string };
 
 /** `@<the person>/name` is the person's own tile `name`. */
-function tileOf(user: string, tile: string): TileRef {
+function tileOf({ server, act }: Pick<ToolEnv, 'server' | 'act'>, tile: string): TileRef {
   const ref = parseWidgetRef(tile);
   if (!ref) return { own: tile };
-  return ref.owner === user ? { own: ref.name } : { owner: ref.owner, name: ref.name };
+  return ref.owner === handleOf(server.db, act.user) ? { own: ref.name } : { owner: ref.owner, name: ref.name };
 }
 
 const tileName = (ref: TileRef): string => ('own' in ref ? ref.own : `@${ref.owner}/${ref.name}`);
@@ -347,11 +348,11 @@ export const TOOLS: readonly Tool[] = [
           shared: sharedOf((shares.body?.widgets as Record<string, ShareView> | undefined)?.[name]),
         };
       });
-      const theirs = ((others.body?.widgets ?? []) as { ref: string; owner: { id: string; name: string }; manifest: WidgetManifest; access: string }[]).map((w) => ({
+      const theirs = ((others.body?.widgets ?? []) as { ref: string; owner: { handle: string; name: string }; manifest: WidgetManifest; access: string }[]).map((w) => ({
         tile: w.ref,
         title: manifestTitle(w.manifest, lang),
         description: describe(w.manifest, lang),
-        owner: { handle: w.owner.id, name: w.owner.name },
+        owner: { handle: w.owner.handle, name: w.owner.name },
         access: w.access,
       }));
       const all = [...tiles, ...theirs];
@@ -386,7 +387,7 @@ export const TOOLS: readonly Tool[] = [
     }),
     async run(env, args) {
       const { ctx, server, act } = env;
-      const ref = tileOf(act.user, args.tile);
+      const ref = tileOf(env, args.tile);
       const read = await hubCall(env, 'GET', dataPath(ref));
       if (read.status !== 200) return refusedBy(read);
       const lang = server.accounts.language(act.user) ?? 'en';
@@ -440,7 +441,7 @@ export const TOOLS: readonly Tool[] = [
     },
     args: z.strictObject({ tile: tileArg, data: z.json(), base: z.string().max(40).nullable() }),
     async run(env, args) {
-      const ref = tileOf(env.act.user, args.tile);
+      const ref = tileOf(env, args.tile);
       const put = await hubCall(env, 'PUT', `${dataPath(ref)}?base=${encodeURIComponent(args.base ?? '')}`, args.data);
       if (put.status === 409 && put.body?.error?.code === 'changed') {
         const current = { updated_at: (put.body.updatedAt as string | null | undefined) ?? null, data: put.body.data ?? null };
@@ -507,7 +508,7 @@ export const TOOLS: readonly Tool[] = [
     },
     args: z.strictObject({ tile: tileArg, reason: z.string().max(NOW_REASON_MAX), until: dateTimeArg, first: z.boolean().optional() }),
     async run(env, args) {
-      const tile = tileName(tileOf(env.act.user, args.tile));
+      const tile = tileName(tileOf(env, args.tile));
       const now = await hubCall(env, 'GET', '/api/now');
       if (now.status !== 200) return refusedBy(now);
       const others = ((now.body?.entries ?? []) as NowItemView[]).filter((e) => e.widget !== tile).map((e) => ({ widget: e.widget, reason: e.reason, until: e.until }));
@@ -528,7 +529,7 @@ export const TOOLS: readonly Tool[] = [
     inputSchema: { type: 'object', properties: { tile: TILE_SCHEMA }, required: ['tile'], additionalProperties: false },
     args: z.strictObject({ tile: tileArg }),
     async run(env, args) {
-      const tile = tileName(tileOf(env.act.user, args.tile));
+      const tile = tileName(tileOf(env, args.tile));
       const removed = await hubCall(env, 'DELETE', `/api/now/${encodeURIComponent(tile)}`);
       if (removed.status !== 200) return refusedBy(removed);
       return marked({ entries: ((removed.body?.entries ?? []) as NowItemView[]).map(entryOf) });

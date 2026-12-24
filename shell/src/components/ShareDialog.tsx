@@ -208,7 +208,7 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
     setTold(null);
     try {
       const now = await client.sharePerson(name, handle, access);
-      const person = now.persons?.find((p) => p.id === handle);
+      const person = now.persons?.find((p) => p.handle === handle);
       setTold(t('Shared with {name} (@{handle}).', { name: person?.name ?? handle, handle }));
     } catch (failure) {
       if (failure instanceof HubError && failure.code === 'not_published') setPublished(false);
@@ -222,7 +222,7 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
     void run('persons', () => client.sharePerson(name, handle, access));
   };
   const stopPerson = (handle: string) => {
-    const person = persons.find((p) => p.id === handle);
+    const person = persons.find((p) => p.handle === handle);
     setTold(null);
     void run('persons', async () => {
       await client.stopPerson(name, handle);
@@ -238,7 +238,7 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
   // The switch, offered only for a tile made to know its people.
   const madeForPeople = peopleOffer !== undefined && !site;
   const peopleOn = pending?.people ?? audience.people === true;
-  const named = new Set([...persons.map((p) => p.id), ...chosen.flatMap((choice) => lists?.find((l) => l.id === choice.id)?.members.map((m) => m.id) ?? [])]);
+  const named = new Set([...persons.map((p) => p.handle), ...chosen.flatMap((choice) => lists?.find((l) => l.id === choice.id)?.members.map((m) => m.handle) ?? [])]);
   const setPeople = (on: boolean) => update('people', { lists: chosen, instance, page: onPage, people: on });
 
   const copy = async (url: string) => {
@@ -368,7 +368,7 @@ function ShareDialog({ name, title, state, client, tokens, copies, onClose, onPa
           <PersonField
             field={personField}
             known={known}
-            suggest={known.filter((person) => !persons.some((p) => p.id === person.id))}
+            suggest={known.filter((person) => !persons.some((p) => p.handle === person.handle))}
             serverName={state.server}
             disabled={blocked}
             action={t('Share')}

@@ -70,8 +70,8 @@ describe('bin/board shares', () => {
 describe('bin/board shared', () => {
   it('lists what others share, with the reference and a board.json entry to place it', async () => {
     hosted.user('ann').sharedWithMe = [
-      { ref: '@alex/shopping', owner: { id: 'alex', name: 'Alex' }, name: 'shopping', manifest: { title: 'Shopping', size: { w: 3, h: 4 } }, revision: 'r1', via: ['list:Family', 'instance'] },
-      { ref: '@bea/garden', owner: { id: 'bea', name: 'Bea' }, name: 'garden', manifest: { title: 'Garden' }, revision: 'r2', via: ['instance'] },
+      { ref: '@alex/shopping', owner: { handle: 'alex', name: 'Alex' }, name: 'shopping', manifest: { title: 'Shopping', size: { w: 3, h: 4 } }, revision: 'r1', via: ['list:Family', 'instance'] },
+      { ref: '@bea/garden', owner: { handle: 'bea', name: 'Bea' }, name: 'garden', manifest: { title: 'Garden' }, revision: 'r2', via: ['instance'] },
     ];
     const out = await onHosted(['shared']);
     expect(out.status, out.stderr).toBe(0);
@@ -85,8 +85,8 @@ describe('bin/board shared', () => {
 
   it('says which of them the user can edit, and that the assistant can too in a chat', async () => {
     hosted.user('ann').sharedWithMe = [
-      { ref: '@alex/shopping', owner: { id: 'alex', name: 'Alex' }, name: 'shopping', manifest: { title: 'Shopping' }, revision: 'r1', via: ['list:Family'], access: 'edit' },
-      { ref: '@bea/garden', owner: { id: 'bea', name: 'Bea' }, name: 'garden', manifest: { title: 'Garden' }, revision: 'r2', via: ['instance'], access: 'view' },
+      { ref: '@alex/shopping', owner: { handle: 'alex', name: 'Alex' }, name: 'shopping', manifest: { title: 'Shopping' }, revision: 'r1', via: ['list:Family'], access: 'edit' },
+      { ref: '@bea/garden', owner: { handle: 'bea', name: 'Bea' }, name: 'garden', manifest: { title: 'Garden' }, revision: 'r2', via: ['instance'], access: 'view' },
     ];
     const out = await onHosted(['shared']);
     expect(out.status, out.stderr).toBe(0);
@@ -108,8 +108,8 @@ describe('bin/board shared', () => {
 });
 
 describe('bin/board data get and set @owner/name', () => {
-  const shopping = () => ({ ref: '@alex/shopping', owner: { id: 'alex', name: 'Alex' }, name: 'shopping', manifest: { title: 'Shopping' }, revision: 'r1', via: ['list:Family'], access: 'edit' as const, data: { items: ['bread'] } });
-  const garden = () => ({ ref: '@bea/garden', owner: { id: 'bea', name: 'Bea' }, name: 'garden', manifest: { title: 'Garden' }, revision: 'r2', via: ['instance'], access: 'view' as const, data: { beds: 2 } });
+  const shopping = () => ({ ref: '@alex/shopping', owner: { handle: 'alex', name: 'Alex' }, name: 'shopping', manifest: { title: 'Shopping' }, revision: 'r1', via: ['list:Family'], access: 'edit' as const, data: { items: ['bread'] } });
+  const garden = () => ({ ref: '@bea/garden', owner: { handle: 'bea', name: 'Bea' }, name: 'garden', manifest: { title: 'Garden' }, revision: 'r2', via: ['instance'], access: 'view' as const, data: { beds: 2 } });
 
   it('the assistant in a chat reads and changes one shared to edit, recorded as the user', async () => {
     hosted.user('ann').sharedWithMe = [shopping(), garden()];

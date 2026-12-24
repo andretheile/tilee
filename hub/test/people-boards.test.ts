@@ -6,7 +6,7 @@
 
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { seedHubBoard } from '../src/hub-board.ts';
-import { removeTempDirs, waitFor } from './helpers.ts';
+import { idFor, removeTempDirs, waitFor } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 const STARTER = 'st_who-does-what';
@@ -23,8 +23,8 @@ const server = (w: World) => w.hub.context.server!;
 
 async function hubAccount(w: World, handle: string): Promise<void> {
   w.addUser(handle);
-  server(w).accounts.setWorkspaceMode(handle, 'hub');
-  await seedHubBoard(w.hub.context, handle, 'en');
+  server(w).accounts.setWorkspaceMode(idFor(handle), 'hub');
+  await seedHubBoard(w.hub.context, idFor(handle), 'en');
 }
 
 const starterVersion = async (w: World, handle: string) => (await w.api('GET', `/api/library/${STARTER}?lang=en`, { as: handle })).body.version as number;
@@ -57,7 +57,7 @@ describe('the record of whose page it is comes before the switch can be turned o
         ...options,
         beforeSwap: () => {
           options.beforeSwap?.();
-          seen.push(server(world!).people.origin('alice', NAME)?.ref ?? null);
+          seen.push(server(world!).people.origin(idFor('alice'), NAME)?.ref ?? null);
         },
       }),
     );
@@ -69,7 +69,7 @@ describe('the record of whose page it is comes before the switch can be turned o
     // And so the switch is on for the starter's page at once, and stays.
     const list = await family(world);
     expect((await share(world, list, true)).status).toBe(200);
-    expect(server(world).people.switched('alice', NAME)?.author).toBe(`starter:${STARTER}`);
+    expect(server(world).people.switched(idFor('alice'), NAME)?.author).toBe(`starter:${STARTER}`);
   });
 
   it('on a workspace\'s board, the switch waits while the take waits for the runner, then holds; it does not end by itself', async () => {
@@ -94,15 +94,15 @@ describe('the record of whose page it is comes before the switch can be turned o
     const early = await share(world, list, true);
     expect(early.status).toBe(409);
     expect(early.body.error.code).toBe('people_wait');
-    expect(server(world).people.switched('alice', NAME)).toBeNull();
+    expect(server(world).people.switched(idFor('alice'), NAME)).toBeNull();
     // The answer lands, and with it the record, in the same turn.
     expect((await world.api('POST', `/api/workspace/triggers/${trigger.id}/result`, { token: 'alice', body: { ok: true, widget: NAME } })).status).toBe(200);
-    expect(server(world).people.origin('alice', NAME)?.ref).toBe(STARTER);
+    expect(server(world).people.origin(idFor('alice'), NAME)?.ref).toBe(STARTER);
     expect((await share(world, list, true)).status).toBe(200);
-    expect(server(world).people.switched('alice', NAME)?.author).toBe(`starter:${STARTER}`);
+    expect(server(world).people.switched(idFor('alice'), NAME)?.author).toBe(`starter:${STARTER}`);
     // The runner's next upload of the same page keeps it on.
     await upload();
-    expect(server(world).people.switched('alice', NAME)).not.toBeNull();
+    expect(server(world).people.switched(idFor('alice'), NAME)).not.toBeNull();
   });
 });
 
@@ -127,10 +127,10 @@ describe('a suspended account is among nobody\'s people, and nothing of it is de
     for (const person of ['bob', 'carol']) expect((await answer(world, person, 'yes')).status).toBe(200);
     expect((await world.api('PUT', `/api/people/alice/${NAME}/marks`, { as: 'bob', body: { key: 'bins', value: { text: 'Bins' } } })).status).toBe(200);
     expect((await world.api('PUT', `/api/shared/alice/${NAME}/data`, { as: 'bob', body: { items: ['bins'] } })).status).toBe(200);
-    const bobId = server(world).people.answers('alice', NAME).get('bob')!.tileId;
+    const bobId = server(world).people.answers(idFor('alice'), NAME).get(idFor('bob'))!.tileId;
     expect((await tile(world, 'carol')).body.people.map((p: { name: string }) => p.name)).toContain('Bob Example');
 
-    server(world).accounts.setSuspended('bob', true);
+    server(world).accounts.setSuspended(idFor('bob'), true);
     const seen = (await tile(world, 'carol')).body;
     expect(seen.people.map((p: { name: string }) => p.name)).toEqual(['Carol Example']);
     expect(seen.marks).toEqual({});
@@ -138,10 +138,10 @@ describe('a suspended account is among nobody\'s people, and nothing of it is de
     expect((await world.api('GET', '/api/board', { as: 'alice' })).body.widgets[NAME].people.others).toBe(1);
     // A change of the audience meanwhile deletes nothing of Bob's.
     expect((await share(world, list)).status).toBe(200);
-    expect(server(world).people.answer('alice', NAME, 'bob')).toBe('yes');
-    expect(server(world).people.marks('alice', NAME, undefined, 'bob')).toHaveLength(1);
+    expect(server(world).people.answer(idFor('alice'), NAME, idFor('bob'))).toBe('yes');
+    expect(server(world).people.marks(idFor('alice'), NAME, undefined, idFor('bob'))).toHaveLength(1);
 
-    server(world).accounts.setSuspended('bob', false);
+    server(world).accounts.setSuspended(idFor('bob'), false);
     world.session('bob');
     const back = (await tile(world, 'carol')).body;
     expect(back.people.map((p: { id: string; name: string }) => [p.name, p.id])).toContainEqual(['Bob Example', bobId]);
@@ -153,14 +153,14 @@ describe('a suspended account is among nobody\'s people, and nothing of it is de
     world = await createWorld();
     await chores(world);
     expect((await answer(world, 'bob', 'yes')).status).toBe(200);
-    server(world).accounts.setSuspended('alice', true);
+    server(world).accounts.setSuspended(idFor('alice'), true);
     expect((await tile(world, 'bob')).status).toBe(404);
     expect((await answer(world, 'carol', 'yes')).status).toBe(404);
     expect((await world.api('PUT', `/api/people/alice/${NAME}/marks`, { as: 'bob', body: { key: 'k' } })).status).toBe(404);
     expect((await world.api('GET', '/api/me/people', { as: 'bob' })).body.answers).toEqual([]);
     expect(JSON.stringify((await world.api('GET', '/api/shared', { as: 'carol' })).body)).not.toContain(NAME);
     // Nothing deleted: lifted, it is as it was.
-    server(world).accounts.setSuspended('alice', false);
+    server(world).accounts.setSuspended(idFor('alice'), false);
     expect((await world.api('GET', '/api/me/people', { as: 'bob' })).body.answers).toHaveLength(1);
     expect((await tile(world, 'bob')).body.me).not.toBeNull();
   });
@@ -176,7 +176,7 @@ describe('a tile that knows its people on a board that lives on the hub', () => 
     expect((await answer(w, 'bob', 'yes')).status).toBe(200);
     expect((await w.api('PUT', `/api/people/alice/${NAME}/marks`, { as: 'bob', body: { key: 'bins' } })).status).toBe(200);
     expect((await w.api('PUT', `/api/shared/alice/${NAME}/data`, { as: 'bob', body: { items: ['bins'] } })).status).toBe(200);
-    expect((await w.hub.context.store.get('alice', NAME))?.by).toBe('bob');
+    expect((await w.hub.context.store.get(idFor('alice'), NAME))?.by).toBe(idFor('bob'));
     return list;
   }
 
@@ -194,17 +194,17 @@ describe('a tile that knows its people on a board that lives on the hub', () => 
     world = await createWorld();
     const list = await takenAndShared(world);
     expect((await world.api('DELETE', `/api/widgets/${NAME}`, { as: 'alice' })).status).toBe(202);
-    expect(server(world).people.switched('alice', NAME)).toBeNull();
-    expect(server(world).people.answersOf('bob')).toEqual([]);
+    expect(server(world).people.switched(idFor('alice'), NAME)).toBeNull();
+    expect(server(world).people.answersOf(idFor('bob'))).toEqual([]);
     // Its data stays 7 days, without Bob's name.
-    expect((await world.hub.context.store.get('alice', NAME))?.json).toContain('bins');
-    expect((await world.hub.context.store.get('alice', NAME))?.by).toBeNull();
+    expect((await world.hub.context.store.get(idFor('alice'), NAME))?.json).toContain('bins');
+    expect((await world.hub.context.store.get(idFor('alice'), NAME))?.by).toBeNull();
     const history = (await world.api('GET', '/api/history', { as: 'alice' })).body;
     expect((await world.api('POST', `/api/widgets/${NAME}/history/restore`, { as: 'alice', body: { sha: history.removedWidgets[NAME].removed } })).status).toBe(202);
-    expect(server(world).people.switched('alice', NAME)).toBeNull();
+    expect(server(world).people.switched(idFor('alice'), NAME)).toBeNull();
     expect((await world.api('GET', '/api/board', { as: 'alice' })).body.widgets[NAME].peopleOffer).toEqual({});
     expect((await share(world, list, true)).status).toBe(200);
-    expect(server(world).people.switched('alice', NAME)?.author).toBe(`starter:${STARTER}`);
+    expect(server(world).people.switched(idFor('alice'), NAME)?.author).toBe(`starter:${STARTER}`);
   });
 
   it('a kept state restored: the same page keeps its switch; a state without the tile ends it and leaves no name', async () => {
@@ -216,11 +216,11 @@ describe('a tile that knows its people on a board that lives on the hub', () => 
     const theme = { version: 1, mode: 'dark', style: 'soft', accent: '#2f9e44', radius: 16, font: 'rounded', fontSize: 'medium', density: 'comfortable' };
     expect((await world.api('PUT', '/api/theme', { as: 'alice', body: theme })).status).toBe(202);
     expect((await world.api('POST', '/api/history/restore', { as: 'alice', body: { sha: taken!.sha } })).status).toBe(202);
-    expect(server(world).people.switched('alice', NAME)?.author).toBe(`starter:${STARTER}`);
-    expect((await world.hub.context.store.get('alice', NAME))?.by).toBe('bob');
+    expect(server(world).people.switched(idFor('alice'), NAME)?.author).toBe(`starter:${STARTER}`);
+    expect((await world.hub.context.store.get(idFor('alice'), NAME))?.by).toBe(idFor('bob'));
     expect((await world.api('POST', '/api/history/restore', { as: 'alice', body: { sha: initial!.sha } })).status).toBe(202);
-    expect(server(world).people.switched('alice', NAME)).toBeNull();
-    expect((await world.hub.context.store.get('alice', NAME))?.by).toBeNull();
+    expect(server(world).people.switched(idFor('alice'), NAME)).toBeNull();
+    expect((await world.hub.context.store.get(idFor('alice'), NAME))?.by).toBeNull();
   });
 });
 
@@ -263,7 +263,7 @@ describe('a tile in a folder knows its people as any tile does', () => {
     expect((await world.api('PUT', `/api/people/alice/${NAME}/marks`, { as: 'bob', body: { key: 'bins' } })).status).toBe(200);
     for (const mode of ['page-made', 'board', 'cover'] as const) {
       await upload(world, mode);
-      expect(server(world).people.switched('alice', NAME), mode).not.toBeNull();
+      expect(server(world).people.switched(idFor('alice'), NAME), mode).not.toBeNull();
       expect((await board()).widgets[NAME].people, mode).toMatchObject({ answer: 'yes', others: 2 });
       expect(Object.keys((await tile(world, 'carol')).body.marks), mode).toEqual(['bins']);
     }

@@ -131,7 +131,7 @@ const json = { headers: { Accept: 'application/json' } };
 async function ownPageOff(handle: string): Promise<OwnPage | null> {
   try {
     const me = await hubGet('/api/me', json);
-    if (!me.ok || ((await me.json()) as MeResponse).user.id !== handle) return null;
+    if (!me.ok || ((await me.json()) as MeResponse).user.handle !== handle) return null;
     const settings = await hubGet('/api/me/page', json);
     if (!settings.ok) return null;
     const page = (await settings.json()) as PageSettingsResponse;
@@ -248,7 +248,7 @@ export function PageView({ handle }: { handle: string }) {
     };
   }, [gone, handle]);
 
-  const title = page ? `${page.owner.name} (@${page.owner.id})` : gone && own ? t('Your page is off') : gone ? t('No page here') : t('Page');
+  const title = page ? `${page.owner.name} (@${page.owner.handle})` : gone && own ? t('Your page is off') : gone ? t('No page here') : t('Page');
   useEffect(() => {
     document.title = title;
   }, [title]);
@@ -305,7 +305,7 @@ export function PageView({ handle }: { handle: string }) {
                   place={
                     signedIn && visitor ? (
                       <visitor.PutOnBoard
-                        widgetRef={`@${page.owner.id}/${entry.widget}`}
+                        widgetRef={`@${page.owner.handle}/${entry.widget}`}
                         title={shownTitle(page.widgets[entry.widget]?.manifest) ?? entry.widget}
                         ownerName={page.owner.name}
                         size={page.widgets[entry.widget]?.manifest.size ?? { w: entry.w, h: entry.h }}
@@ -345,7 +345,7 @@ function PageHeader({ page, full, connection }: { page: PageResponse; full: bool
       </span>
       <div className="page-heading">
         <h1 className="page-name">
-          {owner.name} <span className="page-handle">@{owner.id}</span>
+          {owner.name} <span className="page-handle">@{owner.handle}</span>
           {owner.kind === 'page' && (
             <span className="page-kind" title={t('This page stands for a thing, managed by people on this server')}>
               <FlagIcon size={11} />
@@ -426,7 +426,7 @@ function ViewAsBar({ page }: { page: PageResponse }) {
           className="input"
           value={as}
           aria-label={t('View as')}
-          onChange={(event) => loadPage(`/${page.owner.id}${event.target.value === 'public' ? '' : `?as=${encodeURIComponent(event.target.value)}`}`)}
+          onChange={(event) => loadPage(`/${page.owner.handle}${event.target.value === 'public' ? '' : `?as=${encodeURIComponent(event.target.value)}`}`)}
         >
           {views.map((view) => (
             <option key={view.id} value={view.id}>
@@ -483,7 +483,7 @@ function PageCell({ entry, order, widget, page, tokens, source, place }: CellPro
               key={widget.revision}
               url={widget.url}
               site={widget.site}
-              title={t('{title}, by {name} (@{handle})', { title, name: page.owner.name, handle: page.owner.id })}
+              title={t('{title}, by {name} (@{handle})', { title, name: page.owner.name, handle: page.owner.handle })}
               owner={false}
               foreign={page.viewer.kind !== 'owner'}
             />
@@ -491,7 +491,7 @@ function PageCell({ entry, order, widget, page, tokens, source, place }: CellPro
             <EmbedBody
               key={widget.revision}
               embed={widget.embed}
-              title={t('{title}, by {name} (@{handle})', { title, name: page.owner.name, handle: page.owner.id })}
+              title={t('{title}, by {name} (@{handle})', { title, name: page.owner.name, handle: page.owner.handle })}
               owner={false}
               foreign={page.viewer.kind !== 'owner'}
             />
@@ -523,12 +523,12 @@ function PageCell({ entry, order, widget, page, tokens, source, place }: CellPro
               url={widget.url}
               // A page has no way to open a tile: each shows the whole of itself in its place.
               view="open"
-              title={t('{title}, by {name} (@{handle})', { title, name: page.owner.name, handle: page.owner.id })}
+              title={t('{title}, by {name} (@{handle})', { title, name: page.owner.name, handle: page.owner.handle })}
               tokens={tokens}
               source={source}
               write={null}
               writesNeedGesture={false}
-              viewer={page.viewer.kind === 'user' ? page.viewer.id : null}
+              viewer={page.viewer.kind === 'user' ? page.viewer.handle : null}
               // The page's owner's widget, for anyone else who looks: in use only after a press on its
               // tile, also for a visitor without an account.
               foreign={page.viewer.kind !== 'owner'}

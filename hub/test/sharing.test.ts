@@ -6,7 +6,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createHub, type Hub } from '../src/hub.ts';
+import type { Hub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { Sealer } from '../src/secrets.ts';
 import { STYLE_PRESETS, themeBase, themeTokenSet } from '../src/shared/theme.ts';
 import { validateTheme } from '../src/validate.ts';
@@ -24,7 +25,7 @@ import type {
   WorkspaceSharesResponse,
 } from '../src/shared/types.ts';
 import { entryKey } from '../src/shared/types.ts';
-import { boardFiles, readEvents, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, readEvents, removeTempDirs, serverConfig, tempDir, waitFor, type EventStream } from './helpers.ts';
 
 const BASE = 'http://localhost:4400';
 const WIDGETS = 'http://localhost:4401';
@@ -40,15 +41,15 @@ const server = () => hub.context.server!;
 /** A user without the cost of scrypt; signed in with a session of their own. */
 function addUser(handle: string, name = `${handle[0]!.toUpperCase()}${handle.slice(1)} Example`): void {
   const accounts = server().accounts;
-  const result = accounts.acceptInvite(accounts.createInvite(null), { id: handle, name, password: 'not used in these tests' });
+  const result = accounts.acceptInvite(accounts.createInvite(null), { handle, name, password: 'not used in these tests' });
   if (!result.ok) throw new Error(`could not create ${handle}`);
-  cookies.set(handle, `board_session=${accounts.createSession(handle)}`);
+  cookies.set(handle, `board_session=${accounts.createSession(idFor(handle))}`);
 }
 
 function tokenFor(handle: string): string {
   let token = tokens.get(handle);
   if (!token) {
-    token = server().accounts.createWorkspaceToken(handle);
+    token = server().accounts.createWorkspaceToken(idFor(handle));
     tokens.set(handle, token);
   }
   return token;
@@ -135,7 +136,7 @@ async function familyWithBob(): Promise<string> {
 
 function listen(handle: string): HubEvent[] {
   const events: HubEvent[] = [];
-  hub.context.bus.subscribe(handle, (event) => events.push(event));
+  hub.context.bus.subscribe(idFor(handle), (event) => events.push(event));
   return events;
 }
 
@@ -212,14 +213,14 @@ describe('lists', () => {
     expect(unknown.body).toMatchObject({ error: { code: 'unknown_user' } });
     expect((await addMember('alice', list, 'alice')).status).toBe(400);
     const lists = (await api<ListsResponse>('GET', '/api/lists', { as: 'alice' })).body;
-    expect(lists.owned[0]?.members).toEqual([{ id: 'bob', name: 'Bob Example' }]);
+    expect(lists.owned[0]?.members).toEqual([{ handle: 'bob', name: 'Bob Example' }]);
   });
 
   it('show their members and their name to the owner only; a member sees whose list it is and what it shows them', async () => {
     const list = await createList('alice', 'Family');
     await addMember('alice', list, 'bob');
     await addMember('alice', list, 'carol');
-    const owner = { id: 'alice', name: 'Alice Example' };
+    const owner = { handle: 'alice', name: 'Alice Example' };
     const bob = await api<ListsResponse>('GET', '/api/lists', { as: 'bob' });
     expect(bob.body).toEqual({ owned: [], memberOf: [{ id: list, owner, tiles: [] }] });
     expect(bob.text).not.toContain('carol');
@@ -251,7 +252,7 @@ describe('lists', () => {
     }
     // Nothing changed.
     const lists = (await api<ListsResponse>('GET', '/api/lists', { as: 'alice' })).body;
-    expect(lists.owned).toEqual([{ id: list, name: 'Family', members: [{ id: 'carol', name: 'Carol Example' }] }]);
+    expect(lists.owned).toEqual([{ id: list, name: 'Family', members: [{ handle: 'carol', name: 'Carol Example' }] }]);
     expect((await api<SharesResponse>('GET', '/api/shares', { as: 'bob' })).body.widgets).toEqual({});
   });
 
@@ -458,7 +459,7 @@ describe('audiences', () => {
     expect(notices).toEqual([
       expect.objectContaining({
         kind: 'shares',
-        owner: { id: 'alice', name: 'Alice Example' },
+        owner: { handle: 'alice', name: 'Alice Example' },
         tiles: expect.arrayContaining([
           { ref: '@alice/todo', widget: 'todo', title: 'Todo' },
           { ref: '@alice/notes', widget: 'notes', title: 'Notes' },
@@ -530,7 +531,7 @@ describe('audiences', () => {
     const log = (await api<ShareLogEntry[]>('GET', '/api/shares/log', { as: 'alice' })).body;
     expect(log).toHaveLength(200);
     expect(log[0]?.change).toBe('Stopped sharing with everyone on this server');
-    const rows = server().db.prepare("SELECT COUNT(*) AS n FROM share_log WHERE owner_id = 'alice'").get() as { n: number };
+    const rows = server().db.prepare(`SELECT COUNT(*) AS n FROM share_log WHERE owner_id = '${idFor('alice')}'`).get() as { n: number };
     expect(rows.n).toBe(200);
   });
 });
@@ -549,7 +550,7 @@ describe('what others share', () => {
       ['@alice/todo', ['list']],
     ]);
     const todo = bob[1]!;
-    expect(todo).toMatchObject({ owner: { id: 'alice', name: 'Alice Example' }, name: 'todo', manifest: { title: 'Todo' } });
+    expect(todo).toMatchObject({ owner: { handle: 'alice', name: 'Alice Example' }, name: 'todo', manifest: { title: 'Todo' } });
     expect(todo.url).toMatch(/^http:\/\/localhost:4401\/s\/[A-Za-z0-9_-]{60,}\/$/);
     expect(todo.url).not.toContain('bob');
     expect(todo.revision).toBe((await api<BoardResponse>('GET', '/api/board?view=published', { as: 'alice' })).body.widgets.todo?.revision);
@@ -569,7 +570,7 @@ describe('what others share', () => {
     expect(res.body.widgets).toEqual([
       {
         ref: '@alice/todo',
-        owner: { id: 'alice', name: 'Alice Example' },
+        owner: { handle: 'alice', name: 'Alice Example' },
         name: 'todo',
         manifest: expect.objectContaining({ title: 'Todo' }),
         revision: expect.any(String),
@@ -693,13 +694,13 @@ describe('what others share', () => {
       `${WIDGETS}/s/x/`,
       // Not an address for a public page, nor a signed owner's address.
       `${WIDGETS}/p/${sealed}/`,
-      `${WIDGETS}/w/alice/todo/?v=published&t=${sealed}`,
+      `${WIDGETS}/w/${idFor('alice')}/todo/?v=published&t=${sealed}`,
       // Bob's own signed address for his own "todo" does not open Alice's.
-      `${WIDGETS}/w/alice/todo/?v=published&t=${new URL((await api<BoardResponse>('GET', '/api/board?view=published', { as: 'bob' })).body.widgets.todo!.url).searchParams.get('t')}`,
+      `${WIDGETS}/w/${idFor('alice')}/todo/?v=published&t=${new URL((await api<BoardResponse>('GET', '/api/board?view=published', { as: 'bob' })).body.widgets.todo!.url).searchParams.get('t')}`,
       // Sealed with another secret, or expired.
-      `${WIDGETS}/s/${new Sealer(Buffer.alloc(32, 9)).seal('shared', { o: 'alice', w: 'todo', u: 'bob' })}/`,
-      `${WIDGETS}/s/${new Sealer(secret, hours(-13)).seal('shared', { o: 'alice', w: 'todo', u: 'bob' })}/`,
-      `${WIDGETS}/s/${new Sealer(secret).seal('public', { o: 'alice', w: 'todo', u: 'bob' })}/`,
+      `${WIDGETS}/s/${new Sealer(Buffer.alloc(32, 9)).seal('shared', { o: idFor('alice'), w: 'todo', u: idFor('bob') })}/`,
+      `${WIDGETS}/s/${new Sealer(secret, hours(-13)).seal('shared', { o: idFor('alice'), w: 'todo', u: idFor('bob') })}/`,
+      `${WIDGETS}/s/${new Sealer(secret).seal('public', { o: idFor('alice'), w: 'todo', u: idFor('bob') })}/`,
     ];
     for (const candidate of forbidden) {
       const res = await doc(candidate);
@@ -707,15 +708,15 @@ describe('what others share', () => {
       expect(await res.text()).not.toContain('todo v1');
     }
     expect((await doc(url.href)).status).toBe(200);
-    expect((await doc(`${WIDGETS}/s/${new Sealer(secret, hours(-11)).seal('shared', { o: 'alice', w: 'todo', u: 'bob' })}/`)).status).toBe(200);
+    expect((await doc(`${WIDGETS}/s/${new Sealer(secret, hours(-11)).seal('shared', { o: idFor('alice'), w: 'todo', u: idFor('bob') })}/`)).status).toBe(200);
 
     // Even a genuine address names one viewer, and that viewer's access is checked every time:
     // made for Carol, who is not on the list, or for a widget not shared, it opens nothing.
     for (const fields of [
-      { o: 'alice', w: 'todo', u: 'carol' },
-      { o: 'alice', w: 'notes', u: 'bob' },
-      { o: 'alice', w: 'todo', u: 'alice' },
-      { o: 'bob', w: 'todo', u: 'alice' },
+      { o: idFor('alice'), w: 'todo', u: idFor('carol') },
+      { o: idFor('alice'), w: 'notes', u: idFor('bob') },
+      { o: idFor('alice'), w: 'todo', u: idFor('alice') },
+      { o: idFor('bob'), w: 'todo', u: idFor('alice') },
     ]) {
       const res = await doc(`${WIDGETS}/s/${new Sealer(secret).seal('shared', fields)}/`);
       expect(res.status, JSON.stringify(fields)).toBe(404);
@@ -803,7 +804,7 @@ describe('references on a board', () => {
       manifest: expect.objectContaining({ title: 'Todo' }),
       revision: expect.any(String),
       url: expect.stringMatching(/^http:\/\/localhost:4401\/s\/[A-Za-z0-9_-]+\/$/),
-      shared: { owner: { id: 'alice', name: 'Alice Example' }, via: ['list'], access: 'view' },
+      shared: { owner: { handle: 'alice', name: 'Alice Example' }, via: ['list'], access: 'view' },
       news: { on: true },
     });
     expect(shared?.refresh).toBeUndefined();
@@ -1127,9 +1128,9 @@ describe('edge cases', () => {
     }
     expect(server().publicBus.count()).toBe(0);
     expect((await request('HEAD', '/api/events', { as: 'bob' })).status).toBe(200);
-    expect(hub.context.bus.count('bob')).toBe(0);
+    expect(hub.context.bus.count(idFor('bob'))).toBe(0);
     expect((await request('HEAD', '/api/workspace/triggers', { token: 'alice' })).status).toBe(200);
-    expect(server().triggers.isOnline('alice')).toBe(false);
+    expect(server().triggers.isOnline(idFor('alice'))).toBe(false);
     expect((await request('HEAD', `/api/public/${'x'.repeat(43)}/events`)).status).toBe(404);
   });
 

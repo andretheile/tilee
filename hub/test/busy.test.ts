@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runAdmin } from '../src/admin-commands.ts';
 import { BUSY_FILE, busyReasons, busyRound, readInProgress } from '../src/busy.ts';
-import { removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, RUNS_WITH, type World } from './world.ts';
 
 let world: World;
@@ -60,7 +60,7 @@ describe('busy <handle>', () => {
   });
 
   it('a job that runs', () => {
-    const started = server().jobs.start('alice', 'garmin', 'import', 60_000, 'digest');
+    const started = server().jobs.start(idFor('alice'), 'garmin', 'import', 60_000, 'digest');
     expect(started.ok).toBe(true);
     const busy = admin('busy', 'alice');
     expect(busy.code).toBe(3);
@@ -78,26 +78,26 @@ describe('busy <handle>', () => {
   });
 
   it('a connection in progress and a take that waits, from the running hub\'s memory', async () => {
-    expect(server().connects.start('alice', 'strava')).toMatchObject({ ok: true });
-    server().takes.add('trigger-1', { user: 'alice', entry: 'st_weather', version: 1, lang: 'en' });
+    expect(server().connects.start(idFor('alice'), 'strava')).toMatchObject({ ok: true });
+    server().takes.add('trigger-1', { user: idFor('alice'), entry: 'st_weather', version: 1, lang: 'en' });
     await settled();
     const busy = admin('busy', 'alice');
     expect(busy.code).toBe(3);
     expect(busy.out).toEqual([expect.stringMatching(/^a connection is in progress \(widget strava, since /), expect.stringMatching(/^a take waits for the workspace's answer \(st_weather, since /)]);
-    server().takes.answered('alice', { id: 'trigger-1', ok: true, message: '' } as never);
-    world.hub.context.server!.connects.workspaceOffline('alice');
+    server().takes.answered(idFor('alice'), { id: 'trigger-1', ok: true, message: '' } as never);
+    world.hub.context.server!.connects.workspaceOffline(idFor('alice'));
     await settled();
     expect(admin('busy', 'alice').code).toBe(0);
   });
 
   it('a routine due within the next 2 minutes, when it is switched on and allowed', () => {
     const fields = { title: 'Morning', prompt: 'Say hello', quiet: false, widget: null, writes: [], wantsWrites: [], proposedRun: null, internet: null };
-    const later = server().routines.create('alice', { ...fields, schedule: { kind: 'every', minutes: 5 }, enabled: true, approved: true })!;
+    const later = server().routines.create(idFor('alice'), { ...fields, schedule: { kind: 'every', minutes: 5 }, enabled: true, approved: true })!;
     expect(admin('busy', 'alice').code).toBe(0);
-    server().routines.create('alice', { ...fields, schedule: { kind: 'every', minutes: 1 }, enabled: false, approved: true });
-    server().routines.create('alice', { ...fields, schedule: { kind: 'every', minutes: 1 }, enabled: true, approved: false });
+    server().routines.create(idFor('alice'), { ...fields, schedule: { kind: 'every', minutes: 1 }, enabled: false, approved: true });
+    server().routines.create(idFor('alice'), { ...fields, schedule: { kind: 'every', minutes: 1 }, enabled: true, approved: false });
     expect(admin('busy', 'alice').code).toBe(0);
-    const soon = server().routines.create('alice', { ...fields, schedule: { kind: 'every', minutes: 1 }, enabled: true, approved: true })!;
+    const soon = server().routines.create(idFor('alice'), { ...fields, schedule: { kind: 'every', minutes: 1 }, enabled: true, approved: true })!;
     const busy = admin('busy', 'alice');
     expect(busy).toMatchObject({ code: 3, out: [expect.stringMatching(new RegExp(`^a routine is due at \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\dZ \\(${soon.id}\\)$`))] });
     expect(busy.out.join()).not.toContain(later.id);
@@ -107,9 +107,9 @@ describe('busy <handle>', () => {
 
   it('without a handle: one line for each account that is in use', async () => {
     expect(admin('busy')).toEqual({ code: 0, out: [], err: '' });
-    server().jobs.start('alice', 'garmin', 'import', 60_000, 'digest');
+    server().jobs.start(idFor('alice'), 'garmin', 'import', 60_000, 'digest');
     await world.runner('bob');
-    expect(server().connects.start('bob', 'strava')).toMatchObject({ ok: true });
+    expect(server().connects.start(idFor('bob'), 'strava')).toMatchObject({ ok: true });
     await settled();
     const all = admin('busy');
     expect(all.code).toBe(0);
@@ -121,14 +121,14 @@ describe('busy <handle>', () => {
     for (const text of ['Add a widget', 'And another']) expect((await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text, conversation: 'builder' } })).status).toBe(202);
     await world.runner('bob');
     for (const handle of ['alice', 'bob']) {
-      expect(jobs.start(handle, 'garmin', 'import', 60_000, 'digest').ok).toBe(true);
-      expect(connects.start(handle, 'strava')).toMatchObject({ ok: true });
+      expect(jobs.start(idFor(handle), 'garmin', 'import', 60_000, 'digest').ok).toBe(true);
+      expect(connects.start(idFor(handle), 'strava')).toMatchObject({ ok: true });
       db.prepare(
         "INSERT INTO project_requests (id, user_id, kind, name, source, commit_id, body, status, requested_at, answered_at) VALUES (?, ?, 'add', 'shop', 'repository', 'abc', '{}', 'applying', 1, 1765000000000)",
-      ).run(`pr_${handle}`, handle);
+      ).run(`pr_${handle}`, idFor(handle));
       const fields = { title: 'Morning', prompt: 'Say hello', quiet: false, widget: null, writes: [], wantsWrites: [], proposedRun: null, internet: null, enabled: true, approved: true };
-      routines.create(handle, { ...fields, schedule: { kind: 'every', minutes: 1 } });
-      const waits = routines.create(handle, { ...fields, schedule: { kind: 'every', minutes: 600 } })!;
+      routines.create(idFor(handle), { ...fields, schedule: { kind: 'every', minutes: 1 } });
+      const waits = routines.create(idFor(handle), { ...fields, schedule: { kind: 'every', minutes: 600 } })!;
       db.prepare('UPDATE routines SET waiting_since = ? WHERE id = ?').run(new Date().toISOString(), waits.id);
     }
     world.addUser('carol');
@@ -139,11 +139,11 @@ describe('busy <handle>', () => {
     const counted = { prepare: (sql: string) => (statements++, db.prepare(sql)) } as unknown as typeof db;
     const busy = busyRound(counted, now, inProgress);
     expect(statements).toBe(5);
-    for (const handle of ['alice', 'bob', 'carol']) expect(busy(handle)).toEqual(busyReasons(db, world.dataDir, handle, now, inProgress));
-    const kinds = (handle: string) => busy(handle).map((reason) => reason.replace(/ \(.*| at \d.*| since \d.*/, ''));
+    for (const handle of ['alice', 'bob', 'carol']) expect(busy(idFor(handle))).toEqual(busyReasons(db, world.dataDir, idFor(handle), now, inProgress));
+    const kinds = (handle: string) => busy(idFor(handle)).map((reason) => reason.replace(/ \(.*| at \d.*| since \d.*/, ''));
     expect(kinds('alice')).toEqual(['an agent run runs', 'an agent run waits', 'a job runs', 'a project is being changed', 'a connection is in progress', 'a routine is due', 'a routine waits for its turn']);
     expect(kinds('bob')).toEqual(['a job runs', 'a project is being changed', 'a connection is in progress', 'a routine is due', 'a routine waits for its turn']);
-    expect(busy('carol')).toEqual([]);
+    expect(busy(idFor('carol'))).toEqual([]);
   });
 
   it('refuses an account that does not exist, and more than one handle', () => {
@@ -157,9 +157,9 @@ describe('the file of what is in progress', () => {
     const file = path.join(world.dataDir, BUSY_FILE);
     expect(fs.statSync(file).mode & 0o777).toBe(0o600);
     expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toMatchObject({ pid: process.pid, inProgress: [] });
-    expect(server().connects.start('alice', 'strava')).toMatchObject({ ok: true });
+    expect(server().connects.start(idFor('alice'), 'strava')).toMatchObject({ ok: true });
     await settled();
-    expect(JSON.parse(fs.readFileSync(file, 'utf8')).inProgress).toEqual([{ user: 'alice', kind: 'connection', what: 'strava', since: expect.any(String) }]);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).inProgress).toEqual([{ user: idFor('alice'), kind: 'connection', what: 'strava', since: expect.any(String) }]);
     await world.close();
     expect(fs.existsSync(file)).toBe(false);
     // For afterEach, which closes the world of each test.
@@ -167,7 +167,7 @@ describe('the file of what is in progress', () => {
   });
 
   it('is not believed when the process that wrote it is gone', async () => {
-    expect(server().connects.start('alice', 'strava')).toMatchObject({ ok: true });
+    expect(server().connects.start(idFor('alice'), 'strava')).toMatchObject({ ok: true });
     await settled();
     expect(admin('busy', 'alice').code).toBe(3);
     // As a hub that was killed leaves it: the same file, of a process that ended.
@@ -179,7 +179,7 @@ describe('the file of what is in progress', () => {
   });
 
   it('the admin CLI as its own process reads it, as `docker exec` runs it beside the hub', async () => {
-    expect(server().connects.start('alice', 'strava')).toMatchObject({ ok: true });
+    expect(server().connects.start(idFor('alice'), 'strava')).toMatchObject({ ok: true });
     await settled();
     const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'admin.ts');
     const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', cli, 'busy', 'alice'], { encoding: 'utf8', env: { PATH: process.env.PATH, MODE: 'server', DATA_DIR: world.dataDir } });
@@ -204,7 +204,7 @@ describe('agents <handle>', () => {
     expect(admin('agents', 'alice').out).toContain('claude signed-in paused');
     expect((await world.api('POST', '/api/agents/claude/resume', { as: 'alice' })).status).toBe(200);
     // A sign-in whose time ended a moment ago, as the hub keeps it.
-    world.hub.context.server!.db.prepare("UPDATE agent_access SET signed_in_until = ?, counting = 1 WHERE user_id = 'alice' AND agent = 'claude'").run(new Date(Date.now() - 1000).toISOString());
+    world.hub.context.server!.db.prepare(`UPDATE agent_access SET signed_in_until = ?, counting = 1 WHERE user_id = '${idFor('alice')}' AND agent = 'claude'`).run(new Date(Date.now() - 1000).toISOString());
     expect(admin('agents', 'alice').out).toContain('claude signed-in time-up');
   });
 

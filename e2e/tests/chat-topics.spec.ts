@@ -15,10 +15,10 @@ const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true,
 
 const LONG = Array.from({ length: 6 }, (_, i) => `Paragraph ${i + 1} of the answer, long enough to take a few lines of the chat so that the log has to scroll.`).join('\n\n');
 
-/** Made-up conversations: each message `minutes` before now. */
-function conversations() {
+/** Made-up conversations: each message `minutes` before `now`. */
+function conversations(now: Date) {
   let n = 0;
-  const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const at = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
   const user = (conversation: Conversation, text: string, minutes: number): ChatMessage => {
     n += 1;
     return { id: `m${n}`, conversation, role: 'user', text, at: at(minutes), run: `r${n}` };
@@ -63,7 +63,11 @@ async function chatPage(world: World, origin: string, options: { viewport: { wid
   const { page, runner } = await world.user('topics', { name: 'Ada Example', viewport: options.viewport, touch: options.touch });
   await runner.connect();
   await runner.reportAgents({ claude: agent });
-  const chats = conversations();
+  // At noon on the page's clock: at any other hour "9 minutes ago" may be yesterday.
+  const noon = new Date();
+  noon.setHours(12, 0, 0, 0);
+  await page.clock.setFixedTime(noon);
+  const chats = conversations(noon);
   await page.route(
     (url) => url.pathname === '/api/chat',
     async (route) => {

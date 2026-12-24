@@ -19,7 +19,7 @@ import { G } from '../support/german.ts';
 const agent: AgentState = { installed: true, version: '2.1.326', signedIn: true, method: 'subscription', expiresAt: null, detail: '' };
 
 /** The account behind a page, as the hub has it. */
-async function me(page: Page): Promise<{ user: { id: string }; language: string | null }> {
+async function me(page: Page): Promise<{ user: { handle: string }; language: string | null }> {
   return page.evaluate(async () => (await fetch('/api/me', { headers: { Accept: 'application/json' } })).json());
 }
 

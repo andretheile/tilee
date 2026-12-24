@@ -5,7 +5,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
 import { openHubDb } from '../src/accounts.ts';
-import { removeTempDirs, tempDir } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir } from './helpers.ts';
 
 afterAll(removeTempDirs);
 
@@ -22,14 +22,14 @@ describe('account_addresses', () => {
         { name: 'verified_at', notnull: 1, pk: 0 },
       ]);
       db.exec('PRAGMA foreign_keys = ON');
-      const user = db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES (?1, ?1, ?, 'not used', '2026-11-27T12:00:00.000Z')");
-      user.run('anna', 'Anna Example');
-      user.run('ben', 'Ben Example');
+      const user = db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES (?, ?, ?, 'not used', '2026-11-27T12:00:00.000Z')");
+      user.run(idFor('anna'), 'anna', 'Anna Example');
+      user.run(idFor('ben'), 'ben', 'Ben Example');
       const insert = db.prepare("INSERT INTO account_addresses (user_id, address, display, verified_at) VALUES (?, ?, ?, '2026-11-27T12:00:00.000Z')");
-      insert.run('anna', 'anna@example.org', 'Anna@example.org');
-      expect(() => insert.run('ben', 'anna@example.org', 'anna@example.org')).toThrow(/UNIQUE/);
-      expect(() => insert.run('nobody', 'n@example.org', 'n@example.org')).toThrow(/FOREIGN KEY/);
-      db.prepare("DELETE FROM users WHERE id = 'anna'").run();
+      insert.run(idFor('anna'), 'anna@example.org', 'Anna@example.org');
+      expect(() => insert.run(idFor('ben'), 'anna@example.org', 'anna@example.org')).toThrow(/UNIQUE/);
+      expect(() => insert.run(idFor('nobody'), 'n@example.org', 'n@example.org')).toThrow(/FOREIGN KEY/);
+      db.prepare(`DELETE FROM users WHERE id = '${idFor('anna')}'`).run();
       expect(db.prepare('SELECT COUNT(*) AS n FROM account_addresses').get()).toEqual({ n: 0 });
     } finally {
       db.close();

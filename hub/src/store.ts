@@ -11,6 +11,7 @@
 // written goes nowhere. Whether it stands is asked in the same step as the question (account-stands.ts).
 
 import type { DataChanges } from '@tilee/rules/data-changes';
+import { isAccountId } from './account-ids.ts';
 import { accountStands } from './account-stands.ts';
 import { native, type NativeTiles } from './native.ts';
 import {
@@ -249,7 +250,7 @@ export class DataStore {
    */
   async #ask<T>(user: string, question: string, about?: object, contents?: string): Promise<{ said: T; contents: string | null }> {
     const asked = JSON.stringify(about ? { [question]: about } : question);
-    const answer = await this.#tiles.ask(user, accountStands(this.#dataDir, user), this.#now(), asked, contents);
+    const answer = await this.#tiles.ask(known(user), accountStands(this.#dataDir, user), this.#now(), asked, contents);
     return { said: JSON.parse(answer.said) as T, contents: answer.contents ?? null };
   }
 
@@ -479,7 +480,7 @@ export class DataStore {
    * tried again.
    */
   async forgetWriter(person: { id: string; handle: string }, owners: readonly string[], everywhere: boolean): Promise<{ changed: number; held: string[]; large: LargeFile[] }> {
-    return JSON.parse(await this.#tiles.forgetPerson(person, [...owners], everywhere, this.#now())) as { changed: number; held: string[]; large: LargeFile[] };
+    return JSON.parse(await this.#tiles.forgetPerson({ ...person, id: known(person.id) }, owners.map(known), everywhere, this.#now())) as { changed: number; held: string[]; large: LargeFile[] };
   }
 
   /**
@@ -494,6 +495,12 @@ export class DataStore {
   close(): Promise<void> {
     return this.#tiles.close();
   }
+}
+
+/** An account's id, which it has to be: a handle in its place would find nothing and say nothing. */
+function known(user: string): string {
+  if (!isAccountId(user)) throw new Error(`invalid user id: ${JSON.stringify(user)}`);
+  return user;
 }
 
 /** A widget's name, which it has to be. */

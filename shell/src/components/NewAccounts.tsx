@@ -400,14 +400,14 @@ function UsedRow({ invitation, now }: { invitation: Invitation; now: number }) {
     );
   }
   return (
-    <li className="inv" data-state="used" data-account={account.id}>
+    <li className="inv" data-state="used" data-account={account.handle}>
       <span className="avatar" aria-hidden="true">
         {initials(account.name)}
       </span>
       <span className="inv-text">
         <span className="inv-name">
           <span className="inv-person">{account.name}</span>
-          <span className="inv-handle">@{account.id}</span>
+          <span className="inv-handle">@{account.handle}</span>
         </span>
         <span className="inv-sub">
           {invitation.note ? `${t('“{note}”', { note: invitation.note })} · ` : ''}

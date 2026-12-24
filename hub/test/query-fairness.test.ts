@@ -18,7 +18,7 @@ import type { WidgetQuery } from '../src/shared/types.ts';
 import { DataStore } from '../src/store.ts';
 import { keptAnswers } from './data-files.ts';
 import type { TriggerHub } from '../src/triggers.ts';
-import { boardFiles, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, tempDir, waitFor, type EventStream } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -45,7 +45,7 @@ describe('turns and lines', () => {
       isOnline: () => true,
       push: (_owner: string, trigger: Trigger) => {
         pushed.push(trigger);
-        if (auto) queueMicrotask(() => hub.answer('alice', trigger.id, ROWS));
+        if (auto) queueMicrotask(() => hub.answer(idFor('alice'), trigger.id, ROWS));
         return true;
       },
     } as unknown as TriggerHub;
@@ -56,7 +56,7 @@ describe('turns and lines', () => {
     await store.close();
   });
 
-  const ask = (asker: QueryAsker, i: number, widget = 'runs') => hub.ask({ owner: 'alice', widget, query: 'weeks', spec: SPEC, params: [day(i)], asker });
+  const ask = (asker: QueryAsker, i: number, widget = 'runs') => hub.ask({ owner: idFor('alice'), widget, query: 'weeks', spec: SPEC, params: [day(i)], asker });
   const settle = () => new Promise((r) => setTimeout(r, 10));
 
   it('a stranger keeps four slow questions going, and the owner\'s board still gets its turn at once', async () => {
@@ -64,7 +64,7 @@ describe('turns and lines', () => {
     await settle();
     // Visitors hold at most 2 of the 4; the other two wait in their own line.
     expect(pushed).toHaveLength(VISITORS_RUNNING_MAX);
-    expect(hub.running('alice')).toBe(VISITORS_RUNNING_MAX);
+    expect(hub.running(idFor('alice'))).toBe(VISITORS_RUNNING_MAX);
     const owner = [100, 101].map((i) => ask('owner', i));
     await settle();
     expect(pushed).toHaveLength(RUNNING_MAX);
@@ -73,19 +73,19 @@ describe('turns and lines', () => {
     const third = ask('owner', 102);
     await settle();
     expect(pushed).toHaveLength(RUNNING_MAX);
-    expect(hub.answer('alice', pushed[0]!.id, ROWS)).toEqual({ ok: true });
+    expect(hub.answer(idFor('alice'), pushed[0]!.id, ROWS)).toEqual({ ok: true });
     await settle();
     expect(pushed.at(-1)!.params[0]).toBe(day(102));
     // Only when the owner's line is empty does a visitor's next one go.
-    expect(hub.answer('alice', pushed[1]!.id, ROWS)).toEqual({ ok: true });
+    expect(hub.answer(idFor('alice'), pushed[1]!.id, ROWS)).toEqual({ ok: true });
     await settle();
     expect(pushed.at(-1)!.params[0]).toBe(day(2));
-    for (const trigger of [...pushed]) hub.answer('alice', trigger.id, ROWS);
+    for (const trigger of [...pushed]) hub.answer(idFor('alice'), trigger.id, ROWS);
     await settle();
-    for (const trigger of [...pushed]) hub.answer('alice', trigger.id, ROWS);
+    for (const trigger of [...pushed]) hub.answer(idFor('alice'), trigger.id, ROWS);
     const outcomes = await Promise.all([...stranger, ...owner, third]);
     expect(outcomes.every((o) => o.ok)).toBe(true);
-    expect(hub.running('alice')).toBe(0);
+    expect(hub.running(idFor('alice'))).toBe(0);
   });
 
   it('the visitors\' line holds 16; beyond it a visitor is refused while the owner still asks', async () => {
@@ -99,7 +99,7 @@ describe('turns and lines', () => {
     await settle();
     expect(pushed.at(-1)!.params[0]).toBe(day(500));
     auto = true;
-    for (const trigger of [...pushed]) hub.answer('alice', trigger.id, ROWS);
+    for (const trigger of [...pushed]) hub.answer(idFor('alice'), trigger.id, ROWS);
     expect((await owner).ok).toBe(true);
     await Promise.all(waiting);
   });
@@ -130,16 +130,16 @@ describe('kept answers are a cache', () => {
     const store = new DataStore(dir, { limitBytes: 64 * 1024 });
     try {
       const answer = (marker: string) => JSON.stringify({ ...ROWS, rows: [[marker, 'x'.repeat(10_000)]] });
-      expect(await store.keepAnswer('alice', 'runs', 'one', 'own-key', 'h', answer('own'), '2026-11-27T10:00:00.000Z', 'owner')).toBe(true);
-      for (let i = 0; i < 12; i++) expect(await store.keepAnswer('alice', 'runs', 'one', `v${i}`, 'h', answer(`visitor-${i}`), `2026-11-27T10:00:${String(i + 1).padStart(2, '0')}.000Z`, 'visitor')).toBe(true);
+      expect(await store.keepAnswer(idFor('alice'), 'runs', 'one', 'own-key', 'h', answer('own'), '2026-11-27T10:00:00.000Z', 'owner')).toBe(true);
+      for (let i = 0; i < 12; i++) expect(await store.keepAnswer(idFor('alice'), 'runs', 'one', `v${i}`, 'h', answer(`visitor-${i}`), `2026-11-27T10:00:${String(i + 1).padStart(2, '0')}.000Z`, 'visitor')).toBe(true);
       // The limit of 64 KB is for data alone: kept answers of about 120 KB leave it untouched.
-      expect((await store.usage('alice')).used).toBe(0);
-      expect((await store.write('alice', 'notes', JSON.stringify({ text: 'y'.repeat(60_000) }), {})).ok).toBe(true);
+      expect((await store.usage(idFor('alice'))).used).toBe(0);
+      expect((await store.write(idFor('alice'), 'notes', JSON.stringify({ text: 'y'.repeat(60_000) }), {})).ok).toBe(true);
       // Visitors' twelve sets kept their ten newest; the owner's own is still there.
-      expect(keptAnswers(dir, 'alice')).toMatchObject({ count: 11, owner: 1 });
-      expect((await store.lastAnswer('alice', 'runs', 'one', 'own-key', 'h'))?.json).toContain('own');
-      expect(await store.lastAnswer('alice', 'runs', 'one', 'v0', 'h')).toBeNull();
-      expect((await store.lastAnswer('alice', 'runs', 'one', 'v11', 'h'))?.json).toContain('visitor-11');
+      expect(keptAnswers(dir, idFor('alice'))).toMatchObject({ count: 11, owner: 1 });
+      expect((await store.lastAnswer(idFor('alice'), 'runs', 'one', 'own-key', 'h'))?.json).toContain('own');
+      expect(await store.lastAnswer(idFor('alice'), 'runs', 'one', 'v0', 'h')).toBeNull();
+      expect((await store.lastAnswer(idFor('alice'), 'runs', 'one', 'v11', 'h'))?.json).toContain('visitor-11');
     } finally {
       await store.close();
     }
@@ -152,22 +152,22 @@ describe('kept answers are a cache', () => {
       const answer = (marker: string) => JSON.stringify({ ...ROWS, rows: [[marker, 'x'.repeat(30_000)]] });
       let second = 0;
       const at = () => `2026-11-27T10:00:${String(++second).padStart(2, '0')}.000Z`;
-      await store.keepAnswer('alice', 'runs', 'one', 'own-1', 'h', answer('own-1'), at(), 'owner');
-      await store.keepAnswer('alice', 'runs', 'two', 'own-2', 'h', answer('own-2'), at(), 'owner');
-      for (let i = 0; i < 5; i++) await store.keepAnswer('alice', 'runs', 'one', `v${i}`, 'h', answer(`visitor-${i}`), at(), 'visitor');
-      const usage = keptAnswers(dir, 'alice');
+      await store.keepAnswer(idFor('alice'), 'runs', 'one', 'own-1', 'h', answer('own-1'), at(), 'owner');
+      await store.keepAnswer(idFor('alice'), 'runs', 'two', 'own-2', 'h', answer('own-2'), at(), 'owner');
+      for (let i = 0; i < 5; i++) await store.keepAnswer(idFor('alice'), 'runs', 'one', `v${i}`, 'h', answer(`visitor-${i}`), at(), 'visitor');
+      const usage = keptAnswers(dir, idFor('alice'));
       expect(usage.bytes).toBeLessThanOrEqual(100_000);
       // Visitors' oldest went; the owner's two stay.
       expect(usage.owner).toBe(2);
-      expect(await store.lastAnswer('alice', 'runs', 'one', 'v4', 'h')).not.toBeNull();
-      expect(await store.lastAnswer('alice', 'runs', 'one', 'v0', 'h')).toBeNull();
+      expect(await store.lastAnswer(idFor('alice'), 'runs', 'one', 'v4', 'h')).not.toBeNull();
+      expect(await store.lastAnswer(idFor('alice'), 'runs', 'one', 'v0', 'h')).toBeNull();
       // The owner's own alone over the budget: the owner's oldest go.
-      for (let i = 3; i <= 5; i++) await store.keepAnswer('alice', 'runs', 'one', `own-${i}`, 'h', answer(`own-${i}`), at(), 'owner');
-      expect(keptAnswers(dir, 'alice').bytes).toBeLessThanOrEqual(100_000);
-      expect(await store.lastAnswer('alice', 'runs', 'one', 'own-5', 'h')).not.toBeNull();
-      expect(await store.lastAnswer('alice', 'runs', 'one', 'own-1', 'h')).toBeNull();
+      for (let i = 3; i <= 5; i++) await store.keepAnswer(idFor('alice'), 'runs', 'one', `own-${i}`, 'h', answer(`own-${i}`), at(), 'owner');
+      expect(keptAnswers(dir, idFor('alice')).bytes).toBeLessThanOrEqual(100_000);
+      expect(await store.lastAnswer(idFor('alice'), 'runs', 'one', 'own-5', 'h')).not.toBeNull();
+      expect(await store.lastAnswer(idFor('alice'), 'runs', 'one', 'own-1', 'h')).toBeNull();
       // An answer larger than the whole budget is not kept.
-      expect(await store.keepAnswer('alice', 'runs', 'one', 'huge', 'h', JSON.stringify({ rows: ['z'.repeat(120_000)] }), at(), 'owner')).toBe(false);
+      expect(await store.keepAnswer(idFor('alice'), 'runs', 'one', 'huge', 'h', JSON.stringify({ rows: ['z'.repeat(120_000)] }), at(), 'owner')).toBe(false);
     } finally {
       await store.close();
     }
@@ -224,10 +224,10 @@ describe('the kept answers under a stranger\'s load, through the hub', () => {
       expect(grow.status, grow.text).toBe(200);
       expect((await world.api('PUT', '/api/data/notes', { token: 'alice', body: { fetched: 'z'.repeat(300 * 1024) } })).status).toBe(200);
       const store = world.hub.context.store;
-      expect(keptAnswers(world.dataDir, 'alice').bytes + (await store.usage('alice')).used).toBeGreaterThan(3 * MB);
+      expect(keptAnswers(world.dataDir, idFor('alice')).bytes + (await store.usage(idFor('alice'))).used).toBeGreaterThan(3 * MB);
       // The workspace restarts: the owner's board gets its own last answer, marked stale.
       runner.close();
-      await waitFor(() => (world.hub.context.server!.triggers.isOnline('alice') ? undefined : true));
+      await waitFor(() => (world.hub.context.server!.triggers.isOnline(idFor('alice')) ? undefined : true));
       clock += 11_000;
       const after = await world.api('POST', '/api/queries/runs/one', { as: 'alice', body: { params: [4242] } });
       expect(after.status).toBe(200);

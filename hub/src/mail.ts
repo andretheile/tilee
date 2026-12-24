@@ -722,13 +722,14 @@ export function mailNotices(log: (line: string) => void, mail: MailHub | null = 
       else log(`mail.no-admin-mail ${notice.kind} @${notice.handle}`);
       return;
     }
-    const address = accounts.address(notice.handle);
+    const account = accounts.byHandle(notice.handle);
+    const address = account && accounts.address(account.id);
     if (!address) {
       log(`mail.no-address ${notice.kind} @${notice.handle}`);
       return;
     }
     // A suspended account gets no mail.
-    if (accounts.suspended(notice.handle)) return;
-    mail.queueNotice('workspace-ready', address, accounts.language(notice.handle) ?? 'en');
+    if (accounts.suspended(account.id)) return;
+    mail.queueNotice('workspace-ready', address, accounts.language(account.id) ?? 'en');
   };
 }

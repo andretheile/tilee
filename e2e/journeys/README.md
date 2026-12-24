@@ -14,6 +14,8 @@ pnpm journeys -g "power cut"      # by title
 
 They need Docker with the right to start privileged containers, about 3 GB of memory and 6 GB of disk for each worker (`--workers=1` for a small computer) and `pnpm exec playwright install chromium` once. Runs do not disturb each other, nor a Tilee on the same computer; everything a run made goes with it. Only `official.spec.ts` needs the internet, for GitHub's registry and Sigstore's keys. A run that was killed leaves containers and a network with the label `tilee.journeys=<run>`.
 
+On a Linux computer, switch IPv6 off for new network interfaces first: `sudo sysctl net.ipv6.conf.default.disable_ipv6=1`, until the next restart. Otherwise each container that starts gives the computer an address, and Chromium then breaks off every request that is running, also those of a person in another journey: their page says that the server cannot be reached. The run says so when it happened.
+
 A failed journey keeps a trace of each page and the log of every container in `e2e/journeys/test-results/`.
 
 | Variable | What it does |

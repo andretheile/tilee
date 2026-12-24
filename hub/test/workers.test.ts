@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { scanCopy } from '../src/library-check.ts';
 import { BusyError, HubWorkers, TaskError, workerUrl, type HubWorkersOptions } from '../src/workers.ts';
-import { removeTempDirs, tempDir, waitFor } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir, waitFor } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 const POOL_WORKER = new URL('./pool-worker.ts', import.meta.url);
@@ -278,7 +278,7 @@ describe('the hub with its workers', () => {
     world.addUser('bob');
     // A copy and data that take the scan longer than a millisecond (the judgment's budget allows a tenth of a second).
     const starts = Array.from({ length: 20_000 }, (_, i) => `k${i.toString(36).padStart(11, '0')}`);
-    await world.hub.context.store.write('alice', 'slow', JSON.stringify({ list: starts.map((s) => `${s}~`) }));
+    await world.hub.context.store.write(idFor('alice'), 'slow', JSON.stringify({ list: starts.map((s) => `${s}~`) }));
     const up = await world.api('PUT', '/api/workspace/offers/slow', { token: 'alice', body: { commit: 'abc1234', files: copy(starts.join('').slice(0, 240_000)), problems: [], hash: 'a'.repeat(64) } });
     expect(up.status).toBe(200);
     const judged = await world.api('GET', '/api/library/prepared/slow', { as: 'alice' });

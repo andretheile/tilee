@@ -11,7 +11,7 @@ import { MODERN_VERSION } from '../src/mcp-api.ts';
 import { ARGS_DEPTH_MAX, ASKS_PER_HOUR, HELD_BY_RUN, MAX_WAIT_SECONDS, PAUSED_BY_MANAGED_RUN, TOOLS } from '../src/mcp-tools.ts';
 import { ANSWER_CUT, ANSWER_MAX_CHARS, BOARD_DATA_NOTE, jsonChars, RESULT_MAX_CHARS } from '../src/mcp-text.ts';
 import { APP_PROPOSED, type AppScope, type ChatResponse, type Routine } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { accessFor, createMcpWorld, oauthOf } from './mcp-world.ts';
 import { BASE, REPORT, type World } from './world.ts';
 
@@ -123,7 +123,7 @@ describe('list_tiles', () => {
     });
     expect(shared_with_me).toEqual([{ tile: '@bob/shop', title: 'Shop', description: 'Bob\'s list', owner: { handle: 'bob', name: 'Bob Example' }, access: 'edit' }]);
     // In the account's language.
-    server().db.prepare("UPDATE users SET language = 'de' WHERE id = 'alice'").run();
+    server().db.prepare(`UPDATE users SET language = 'de' WHERE id = '${idFor('alice')}'`).run();
     expect((await tool('list_tiles')).structuredContent.tiles[0].title).toBe('Aufgaben');
   });
 });
@@ -165,7 +165,7 @@ describe('read_tile_data', () => {
 
   it('1 MB of data comes as its outline, and a part of it as data', async () => {
     const items = Array.from({ length: 4500 }, (_, i) => ({ id: i, text: 't'.repeat(200) }));
-    await world.hub.context.store.write('alice', 'todo', JSON.stringify({ items, owner: 'alice' }));
+    await world.hub.context.store.write(idFor('alice'), 'todo', JSON.stringify({ items, owner: 'alice' }));
     const read = await tool('read_tile_data', { tile: 'todo' });
     expect(read.structuredContent.data).toBeUndefined();
     expect(read.structuredContent.too_large).toMatchObject({
@@ -196,17 +196,17 @@ describe('write_tile_data', () => {
     expect(between(stale)).toEqual(stale.structuredContent);
     const again = await tool('write_tile_data', { tile: 'todo', data: { items: ['a', 'b', 'c'] }, base: stale.structuredContent.current.updated_at });
     expect(again.isError).toBeUndefined();
-    expect(JSON.parse((await world.hub.context.store.get('alice', 'todo'))!.json)).toEqual({ items: ['a', 'b', 'c'] });
+    expect(JSON.parse((await world.hub.context.store.get(idFor('alice'), 'todo'))!.json)).toEqual({ items: ['a', 'b', 'c'] });
     expect(errorOf(await tool('write_tile_data', { tile: 'todo', data: 1, base: 'yesterday' })).code).toBe('invalid_base');
     expect(errorOf(await tool('write_tile_data', { tile: 'todo', base: null })).code).toBe('invalid_arguments');
   });
 
   it('writes a tile shared to edit, and not one shared to view', async () => {
     expect((await tool('write_tile_data', { tile: '@bob/shop', data: { list: ['milk'] }, base: null })).structuredContent).toEqual({ tile: '@bob/shop', updated_at: expect.any(String) });
-    expect(JSON.parse((await world.hub.context.store.get('bob', 'shop'))!.json)).toEqual({ list: ['milk'] });
+    expect(JSON.parse((await world.hub.context.store.get(idFor('bob'), 'shop'))!.json)).toEqual({ list: ['milk'] });
     const view = errorOf(await tool('write_tile_data', { tile: '@alice/notes', data: { text: 'x' }, base: null }, bob));
     expect(view.code).toBe('read_only');
-    expect(await world.hub.context.store.get('alice', 'notes')).toBeNull();
+    expect(await world.hub.context.store.get(idFor('alice'), 'notes')).toBeNull();
   });
 });
 
@@ -352,7 +352,7 @@ describe('the assistant', () => {
     expect(errorOf(await tool('ask_assistant', { message: '   ' })).code).toBe('empty_message');
     // Bob's workspace is not connected.
     expect(errorOf(await tool('ask_assistant', { message: 'hi', wait_seconds: 0 }, bob)).code).toBe('workspace_offline');
-    server().db.prepare("UPDATE users SET workspace_mode = 'hub' WHERE id = 'bob'").run();
+    server().db.prepare(`UPDATE users SET workspace_mode = 'hub' WHERE id = '${idFor('bob')}'`).run();
     expect(errorOf(await tool('ask_assistant', { message: 'hi', wait_seconds: 0 }, bob)).code).toBe('no_workspace');
     // A message the person typed on the board is not the app's to read.
     const typed = await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'hello', conversation: 'assistant' } });
@@ -375,7 +375,7 @@ describe('the assistant', () => {
     const own = accessFor(world, 'alice', ALL);
     const pending = tool('ask_assistant', { message: 'Tell me a secret', wait_seconds: 20 }, own.accessToken);
     const trigger = await nextRun(1);
-    expect(oauthOf(world).removeGrant('alice', own.grant)).toBe(true);
+    expect(oauthOf(world).removeGrant(idFor('alice'), own.grant)).toBe(true);
     expect((await end(trigger.run, 'The secret.')).status).toBe(200);
     const result = await pending;
     expect(errorOf(result).code).toBe('invalid_token');
@@ -438,8 +438,8 @@ describe('Rule R, end to end', () => {
 
   it('a routine\'s run holds a shared own tile and a tile others share, not Today', async () => {
     const made = await world.api<Routine>('POST', '/api/routines', { as: 'alice', body: { title: 'Morning', prompt: 'Look.', schedule: { kind: 'daily', times: ['07:00'] } } });
-    server().chat.startRoutine('alice', { id: made.body.id, title: 'Morning', prompt: 'Look.', quiet: true }, 'claude');
-    await waitFor(() => (server().chat.runningRuns('alice').length > 0 ? true : undefined));
+    server().chat.startRoutine(idFor('alice'), { id: made.body.id, title: 'Morning', prompt: 'Look.', quiet: true }, 'claude');
+    await waitFor(() => (server().chat.runningRuns(idFor('alice')).length > 0 ? true : undefined));
     const shared = await tool('write_tile_data', { tile: 'notes', data: { text: 'hi' }, base: null });
     expect(errorOf(shared).code).toBe('held_by_run');
     expect(shared.content[0]!.text).toBe(`${HELD_BY_RUN} [held_by_run]`);
@@ -455,11 +455,11 @@ describe('Rule R, end to end', () => {
     // Without a run of the club's, this is no run of this grant's.
     const run = 'run_doesnotexist1';
     expect(errorOf(await tool('get_assistant_reply', { run, wait_seconds: 0 })).code).toBe('unknown_run');
-    expect(server().accounts.createPageAccount('club', 'Club Example', 'alice', 5).ok).toBe(true);
+    expect(server().accounts.createPageAccount('club', 'Club Example', idFor('alice'), 5).ok).toBe(true);
     const clubRun = (status: string) =>
       server()
         .db.prepare(
-          "INSERT OR REPLACE INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation, origin, routine_id) VALUES ('run_clubChat00001', 'club', ?, 'claude', 'msg_club', 'cv_club', 0, ?, 'assistant', 'chat', NULL)",
+          `INSERT OR REPLACE INTO chat_runs (id, user_id, status, agent, message_id, session, new_conversation, created_at, conversation, origin, routine_id) VALUES ('run_clubChat00001', '${idFor('club')}', ?, 'claude', 'msg_club', 'cv_club', 0, ?, 'assistant', 'chat', NULL)`,
         )
         .run(status, new Date().toISOString());
     const calls: [string, Record<string, unknown>][] = [
@@ -478,14 +478,14 @@ describe('Rule R, end to end', () => {
     ];
     expect(new Set(calls.map(([name]) => name)).size).toBe(TOOLS.length);
     const held = async (what: string) => {
-      expect(server().chat.runningRuns('alice')).toEqual([]);
+      expect(server().chat.runningRuns(idFor('alice'))).toEqual([]);
       for (const [name, args] of calls) {
         const result = await tool(name, args);
         expect(errorOf(result).code, `${what}: ${name}`).toBe('held_by_run');
         expect(result.content[0]!.text).toBe(`${PAUSED_BY_MANAGED_RUN} [held_by_run]`);
       }
-      expect(JSON.parse((await world.hub.context.store.get('alice', 'todo'))!.json)).toEqual({ a: 1 });
-      expect(server().routines.list('alice').routines).toEqual([]);
+      expect(JSON.parse((await world.hub.context.store.get(idFor('alice'), 'todo'))!.json)).toEqual({ a: 1 });
+      expect(server().routines.list(idFor('alice')).routines).toEqual([]);
     };
     clubRun('running');
     await held('a run');
@@ -504,13 +504,13 @@ describe('Rule R, end to end', () => {
     clubRun('done');
     expect((await tool('read_tile_data', { tile: 'todo' })).isError).toBeUndefined();
     await world.runner('club');
-    expect(server().checks.start('club', 'claude').ok).toBe(true);
+    expect(server().checks.start(idFor('club'), 'claude').ok).toBe(true);
     await held('a "Check"');
   });
 
   it('a builder\'s run holds the note and a tile others share', async () => {
     expect((await world.api('POST', '/api/chat/messages', { as: 'alice', body: { text: 'Build a clock', conversation: 'builder' } })).status).toBe(202);
-    await waitFor(() => (server().chat.runningRuns('alice').length > 0 ? true : undefined));
+    await waitFor(() => (server().chat.runningRuns(idFor('alice')).length > 0 ? true : undefined));
     expect(errorOf(await tool('set_today_note', { text: 'x', until: until() })).code).toBe('held_by_run');
     expect(errorOf(await tool('write_tile_data', { tile: '@bob/shop', data: {}, base: null })).code).toBe('held_by_run');
     expect((await tool('write_tile_data', { tile: 'notes', data: { text: 'hi' }, base: null })).isError).toBeUndefined();
@@ -523,7 +523,7 @@ describe('arguments nested too deep', () => {
     const depth = 200_000;
     const deep = await tool('write_tile_data', {}, alice, `{"tile":"todo","base":null,"data":${'['.repeat(depth)}1${']'.repeat(depth)}}`);
     expect(errorOf(deep).code).toBe('invalid_arguments');
-    expect(await world.hub.context.store.get('alice', 'todo')).toBeNull();
+    expect(await world.hub.context.store.get(idFor('alice'), 'todo')).toBeNull();
     // The arguments are a level, so data may have one fewer.
     const over = ARGS_DEPTH_MAX;
     expect(errorOf(await tool('write_tile_data', {}, alice, `{"tile":"todo","base":null,"data":${'['.repeat(over)}1${']'.repeat(over)}}`)).code).toBe('invalid_arguments');

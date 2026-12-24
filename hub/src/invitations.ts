@@ -36,7 +36,8 @@ export class InvitationHub {
 
   /** Whether `person`, who signed in, is an administrator: named in ADMINS, and a person. */
   isAdmin(person: string): boolean {
-    return person !== '' && this.#options.admins.includes(person) && this.#options.accounts.person(person) !== null;
+    const known = this.#options.accounts.person(person);
+    return known !== null && this.#options.admins.includes(known.handle);
   }
 
   /** Something on the administrators' list changed: they hear it, and the timer follows. */

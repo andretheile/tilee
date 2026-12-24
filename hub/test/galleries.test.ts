@@ -21,7 +21,7 @@ import type { GalleryFetchOptions } from '../src/galleries.ts';
 import { PUBLIC_ONLY } from '../src/net-guard.ts';
 import { GALLERY_IDEA_ID_PATTERN, type LibraryEntry, type LibraryEntryFull } from '../src/shared/types.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
-import { removeTempDirs, tempDir, waitFor } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir, waitFor } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 let world: World | null = null;
@@ -291,7 +291,7 @@ describe('a gallery served by a stand-in', () => {
     expect((await s.world.api('POST', `/api/workspace/triggers/${trigger.id}/result`, { token: 'bob', body: { ok: true, message: '', widget: 'plant-round' } })).status).toBe(200);
     await waitFor(async () => ((await listed(s.world)).find((e) => e.id === plant)!.taken === 1 ? true : undefined));
     // Its example is the gallery's preview only: the copy starts without data.
-    expect(await s.world.hub.context.store.get('bob', 'plant-round')).toBeNull();
+    expect(await s.world.hub.context.store.get(idFor('bob'), 'plant-round')).toBeNull();
     // An idea with a script: only once the page showed it.
     const rain = s.id(s.stranger, 'rain-today');
     const unseen = await s.world.api('POST', `/api/library/${rain}/take`, { as: 'bob', body: { version: 1 } });
@@ -346,8 +346,8 @@ describe('a gallery served by a stand-in', () => {
     const s = await setUp();
     await galleries(s.world).round();
     const accounts = s.world.hub.context.server!.accounts;
-    accounts.moveWorkspace('alice', 'hub');
-    await seedHubBoard(s.world.hub.context, 'alice', 'en');
+    accounts.moveWorkspace(idFor('alice'), 'hub');
+    await seedHubBoard(s.world.hub.context, idFor('alice'), 'en');
     const plant = s.id(s.stranger, 'plant-round');
     const taken = await s.world.api('POST', `/api/library/${plant}/take`, { as: 'alice', body: { version: 1 } });
     expect(taken.status, taken.text).toBe(202);

@@ -5,11 +5,12 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { busyReasons } from '../src/busy.ts';
-import { createHub, type Hub } from '../src/hub.ts';
+import type { Hub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { DAILY_LIMIT } from '../src/routines.ts';
 import { askedLine } from '../src/chat.ts';
 import { cleanEventNote, eventKeyUnshown, type Routine, type RoutinesResponse } from '../src/shared/types.ts';
-import { boardFiles, readEvents, removeTempDirs, serverConfig, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, readEvents, removeTempDirs, serverConfig, type EventStream } from './helpers.ts';
 import { BASE, createWorld, REPORT, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -145,7 +146,7 @@ describe('a widget asks for its routine', () => {
 describe('a workspace that sleeps', () => {
   it('the run a script asked for keeps its workspace in use, as any run does, until it ends', async () => {
     await create({ onEvent: true });
-    const reasons = () => busyReasons(server().db, world.dataDir, 'alice', clock, []);
+    const reasons = () => busyReasons(server().db, world.dataDir, idFor('alice'), clock, []);
     expect(reasons()).toEqual([]);
     const res = await ask({ key: 'k' });
     expect(res.status).toBe(202);
@@ -274,8 +275,8 @@ describe('limits kept by the hub', () => {
   it('the account’s daily limit for routine runs, over all', async () => {
     await create({ onEvent: true });
     // The day's count as the hub keeps it, at the limit.
-    server().db.prepare('INSERT INTO routine_days (user_id, day, runs) VALUES (?, ?, ?)').run('alice', '2026-11-25', DAILY_LIMIT);
-    expect(server().routines.runsToday('alice')).toBe(DAILY_LIMIT);
+    server().db.prepare('INSERT INTO routine_days (user_id, day, runs) VALUES (?, ?, ?)').run(idFor('alice'), '2026-11-25', DAILY_LIMIT);
+    expect(server().routines.runsToday(idFor('alice'))).toBe(DAILY_LIMIT);
     const res = await ask({});
     expect(res.status).toBe(429);
     expect(res.body.error).toMatchObject({ code: 'event_limit', limit: 'daily_limit', opensAt: '2026-11-26T00:00:00.000Z' });
@@ -316,7 +317,7 @@ describe('limits kept by the hub', () => {
     const hub: Hub = createHub({ ...serverConfig(world.dataDir) }, { now: () => clock, routineTickMs: 0, triggerTimeoutMs: 60_000 });
     try {
       const accounts = hub.context.server!.accounts;
-      const token = accounts.createWorkspaceToken('alice');
+      const token = accounts.createWorkspaceToken(idFor('alice'));
       const call = async (body: Record<string, unknown>) => {
         const res = await hub.shellApp.request(`${BASE}/api/workspace/routines/run`, {
           method: 'POST',
@@ -472,12 +473,12 @@ describe('what a script asks for does not push out what the person scheduled', (
     closed = true;
     const hub: Hub = createHub({ ...serverConfig(world.dataDir) }, { now: () => clock, routineTickMs: 0, triggerTimeoutMs: 60_000 });
     try {
-      const token = hub.context.server!.accounts.createWorkspaceToken('alice');
+      const token = hub.context.server!.accounts.createWorkspaceToken(idFor('alice'));
       const controller = new AbortController();
       const stream = await readEvents(await hub.shellApp.request(`${BASE}/api/workspace/triggers`, { headers: { authorization: `Bearer ${token}` }, signal: controller.signal }), controller);
       clock += 2 * MINUTE;
       hub.context.server!.routines.tick();
-      const waiting = hub.context.server!.routines.get('alice', morning.id)!;
+      const waiting = hub.context.server!.routines.get(idFor('alice'), morning.id)!;
       expect(waiting).toMatchObject({ waitingSince: '2026-11-25T10:05:00.000Z', nextRun: '2026-11-26T10:05:00.000Z' });
       // The asked-for run ends, as its runner reports it to the new hub: the routine's turn.
       await hub.shellApp.request(`${BASE}/api/workspace/runs/${asked.body.run}/events`, {
@@ -486,7 +487,7 @@ describe('what a script asks for does not push out what the person scheduled', (
         body: JSON.stringify({ events: [{ type: 'end', ok: true, text: 'NOTHING', error: null, commit: null }] }),
       });
       await stream.waitFor((e) => e.event === 'trigger' && (e.data as Record<string, any>).routine?.id === morning.id);
-      expect(hub.context.server!.routines.get('alice', morning.id)!.waitingSince).toBeNull();
+      expect(hub.context.server!.routines.get(idFor('alice'), morning.id)!.waitingSince).toBeNull();
       stream.close();
     } finally {
       await hub.close();
@@ -505,7 +506,7 @@ describe('what a script asks for does not push out what the person scheduled', (
       await askedAndEnded({ widget: 'notes' });
       clock += 6 * MINUTE;
     }
-    expect(server().routines.runsToday('alice')).toBe(DAILY_LIMIT / 2);
+    expect(server().routines.runsToday(idFor('alice'))).toBe(DAILY_LIMIT / 2);
     expect((await ask({ widget: 'todo' })).body.error).toMatchObject({ code: 'event_limit', limit: 'daily_event_limit', opensAt: '2026-11-26T00:00:00.000Z' });
     expect((await ask({ widget: 'notes' })).body.error).toMatchObject({ code: 'event_limit', limit: 'daily_event_limit' });
     clock = Date.parse('2026-11-25T18:00:00Z');
@@ -562,13 +563,13 @@ describe('a run that waits is looked at again before it starts', () => {
     const res = await ask({ key: 'queued-1', note: 'queued' });
     expect(res.status).toBe(202);
     expect(await routineOf(routine.id)).toMatchObject({ eventRunsToday: 1 });
-    expect(server().routines.runsToday('alice')).toBe(1);
+    expect(server().routines.runsToday(idFor('alice'))).toBe(1);
     expect((await patch(routine.id, { onEvent: false })).body.onEvent).toBe(false);
     await end(chat.run);
     await new Promise((r) => setTimeout(r, 50));
     expect(agentRuns().filter((r) => r.run === res.body.run)).toEqual([]);
     expect(await routineOf(routine.id)).toMatchObject({ eventRunsToday: 0, recentRuns: [] });
-    expect(server().routines.runsToday('alice')).toBe(0);
+    expect(server().routines.runsToday(idFor('alice'))).toBe(0);
     // Its key is not used up, and no 10 minutes hold the next one back.
     expect((await patch(routine.id, { onEvent: true })).body.onEvent).toBe(true);
     expect((await ask({ key: 'queued-1' })).status).toBe(202);
@@ -750,7 +751,7 @@ describe('a routine that waits for its turn', () => {
     clock = Date.parse('2026-11-25T10:50:00Z');
     const hub: Hub = createHub({ ...serverConfig(world.dataDir) }, { now: () => clock, routineTickMs: 0, triggerTimeoutMs: 60_000 });
     try {
-      const token = hub.context.server!.accounts.createWorkspaceToken('alice');
+      const token = hub.context.server!.accounts.createWorkspaceToken(idFor('alice'));
       const controller = new AbortController();
       const stream = await readEvents(await hub.shellApp.request(`${BASE}/api/workspace/triggers`, { headers: { authorization: `Bearer ${token}` }, signal: controller.signal }), controller);
       await hub.shellApp.request(`${BASE}/api/workspace/runs/${run.run}/events`, {
@@ -760,7 +761,7 @@ describe('a routine that waits for its turn', () => {
       });
       await new Promise((r) => setTimeout(r, 50));
       expect(stream.events.filter((e) => e.event === 'trigger' && (e.data as Record<string, any>).routine?.id === morning.id)).toEqual([]);
-      expect(hub.context.server!.routines.get('alice', morning.id)).toMatchObject({
+      expect(hub.context.server!.routines.get(idFor('alice'), morning.id)).toMatchObject({
         waitingSince: null,
         nextRun: '2026-11-26T10:05:00.000Z',
         lastRun: { at: iso(clock), ok: false, run: null, skipped: 'busy' },

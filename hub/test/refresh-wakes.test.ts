@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { RefreshWakes } from '../src/refresh-wakes.ts';
 import type { RefreshStatus } from '../src/shared/types.ts';
 import { emptySnapshot, type WorkspaceSnapshot } from '../src/workspace.ts';
+import { idFor } from './helpers.ts';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -24,14 +25,14 @@ const status = (fields: Partial<RefreshStatus>): RefreshStatus => ({ ok: true, l
 function setUp(draft: (user: string) => Promise<{ snapshot: WorkspaceSnapshot; damaged: string[] } | null>) {
   const world = { now: at('2026-12-14T00:00:00Z'), status: {} as Record<string, RefreshStatus>, timeZone: 'UTC', reads: 0 };
   const wakes = new RefreshWakes({ draft: (user) => (world.reads++, draft(user)), status: () => world.status, timeZone: () => world.timeZone, now: () => world.now });
-  return { world, wakes, next: (asleepSince = world.now) => wakes.next('alice', asleepSince, HOUR) };
+  return { world, wakes, next: (asleepSince = world.now) => wakes.next(idFor('alice'), asleepSince, HOUR) };
 }
 
 describe('the refresh scripts that wake a workspace', () => {
   it('a draft without any, or with one that runs at a connector, wakes nothing, and is read once', async () => {
     const { world, next, wakes } = setUp(async () => draftOf({ plain: {}, often: refresh({}), away: { ...refresh({ whileAsleep: true, window: WINDOW }), runsAt: 'mac' } }));
     for (let i = 0; i < 3; i++) expect(await next()).toBeNull();
-    expect(await wakes.openWindow('alice')).toBeNull();
+    expect(await wakes.openWindow(idFor('alice'))).toBeNull();
     expect(world.reads).toBe(1);
   });
 
@@ -56,10 +57,10 @@ describe('the refresh scripts that wake a workspace', () => {
     expect(await next()).toBe(at('2026-12-14T04:00:00Z'));
     world.now = at('2026-12-14T04:30:00Z');
     expect(await next()).toBe(world.now);
-    expect(await wakes.openWindow('alice')).toEqual({ widget: 'night', until: at('2026-12-14T09:00:00Z') });
+    expect(await wakes.openWindow(idFor('alice'))).toEqual({ widget: 'night', until: at('2026-12-14T09:00:00Z') });
     world.status = { night: status({ windowEnded: '2026-12-14T04:20:00Z' }) };
     expect(await next()).toBe(at('2026-12-15T04:00:00Z'));
-    expect(await wakes.openWindow('alice')).toBeNull();
+    expect(await wakes.openWindow(idFor('alice'))).toBeNull();
     expect(world.reads).toBe(1);
   });
 });
@@ -75,7 +76,7 @@ describe('what is kept of a draft', () => {
     });
     const before = next();
     stored = draftOf({ steps: refresh({ whileAsleep: true }) });
-    wakes.forget('alice');
+    wakes.forget(idFor('alice'));
     release();
     expect(await before).toBeNull();
     expect(await next(world.now)).toBe(world.now + HOUR);

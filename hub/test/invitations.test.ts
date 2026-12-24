@@ -11,7 +11,7 @@ import { runAdmin } from '../src/admin-commands.ts';
 import { loadConfig, serverName } from '../src/config.ts';
 import type { HubConfig } from '../src/config.ts';
 import type { AdminAccountsResponse, NewAccountsResponse, NewInvitationResponse } from '../src/shared/types.ts';
-import { cookiesFrom, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { cookiesFrom, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { BASE, createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -100,8 +100,8 @@ describe('the settings', () => {
     expect((await world.api('POST', '/api/page-accounts', { as: 'alice', body: { handle: 'club', name: 'Club' } })).status).toBe(201);
     await restart({});
     expect(world.log.filter((line) => line.includes('"club"'))).toEqual(['ADMINS names "club", a page account: ignored, only persons are administrators']);
-    expect(server().invitations.isAdmin('club')).toBe(false);
-    expect(server().invitations.isAdmin('root')).toBe(true);
+    expect(server().invitations.isAdmin(idFor('club'))).toBe(false);
+    expect(server().invitations.isAdmin(idFor('root'))).toBe(true);
   });
 });
 
@@ -135,9 +135,9 @@ describe('who may use the paths', () => {
   it('a page account gets nothing, even one named in ADMINS: being an administrator is the person’s', async () => {
     // alice manages "club", which ADMINS names; acting for it she is still not an administrator.
     expect((await world.api('POST', '/api/page-accounts', { as: 'alice', body: { handle: 'club', name: 'Club' } })).status).toBe(201);
-    const cookie = `board_session=${server().accounts.createSession('alice')}`;
+    const cookie = `board_session=${server().accounts.createSession(idFor('alice'))}`;
     expect((await withCookie(cookie, 'POST', '/api/session/act-as', { handle: 'club' })).status).toBe(200);
-    expect((await withCookie(cookie, 'GET', '/api/me')).body).toMatchObject({ user: { id: 'club' }, admin: false });
+    expect((await withCookie(cookie, 'GET', '/api/me')).body).toMatchObject({ user: { handle: 'club' }, admin: false });
     for (const [method, url] of paths) {
       const res = await withCookie(cookie, method, url, method === 'GET' ? undefined : {});
       expect(res.status, `${method} ${url}`).toBe(403);
@@ -145,9 +145,9 @@ describe('who may use the paths', () => {
     }
     // An administrator acting for a page account stays one.
     expect((await world.api('POST', '/api/page-accounts', { as: 'root', body: { handle: 'rootpage', name: 'Root page' } })).status).toBe(201);
-    const rootCookie = `board_session=${server().accounts.createSession('root')}`;
+    const rootCookie = `board_session=${server().accounts.createSession(idFor('root'))}`;
     expect((await withCookie(rootCookie, 'POST', '/api/session/act-as', { handle: 'rootpage' })).status).toBe(200);
-    expect((await withCookie(rootCookie, 'GET', '/api/me')).body).toMatchObject({ user: { id: 'rootpage' }, admin: true, onboarding: 'done' });
+    expect((await withCookie(rootCookie, 'GET', '/api/me')).body).toMatchObject({ user: { handle: 'rootpage' }, admin: true, onboarding: 'done' });
     const made = await withCookie(rootCookie, 'POST', '/api/admin/invitations', { note: 'From the page account' });
     expect(made.status).toBe(201);
     expect(made.body.invitation.madeBy).toBe('root');
@@ -267,10 +267,10 @@ describe('making an invitation', () => {
     const refused = await accept(codeOf(open.link), 'newbie');
     expect(refused.status).toBe(409);
     expect(refused.body.error.code).toBe('registration_closed');
-    expect(server().accounts.user('newbie')).toBeNull();
+    expect(server().accounts.user(idFor('newbie'))).toBeNull();
     expect((await withdraw(open.invitation.id)).status).toBe(200);
     // Existing accounts still sign in.
-    const reset = server().accounts.createPasswordReset('alice');
+    const reset = server().accounts.createPasswordReset(idFor('alice'));
     expect((await world.request('POST', `/api/password-resets/${reset}`, { body: { password: PASSWORD } })).status).toBe(200);
     const signIn = await world.request('POST', '/api/session', { body: { login: 'alice', password: PASSWORD } });
     expect(signIn.status).toBe(200);
@@ -306,7 +306,7 @@ describe('the places', () => {
     const invitation = (await make('gone later')).body;
     expect((await accept(codeOf(invitation.link), 'erin')).status).toBe(201);
     world.tokenFor('erin');
-    server().accounts.revokeWorkspaceToken('erin');
+    server().accounts.revokeWorkspaceToken(idFor('erin'));
     expect((await list()).places.used).toBe(4);
     age(invitation.invitation.id, INVITATION_KEEP_MS + 60_000);
     const listed = await list();
@@ -325,7 +325,7 @@ describe('the places', () => {
     const refused = await accept(codeOf(first.link), 'frank');
     expect(refused.status).toBe(409);
     expect(refused.body.error.code).toBe('no_places_left');
-    expect(server().accounts.user('frank')).toBeNull();
+    expect(server().accounts.user(idFor('frank'))).toBeNull();
     // Still open: raised again, it works.
     await restart({ maxWorkspaces: 4 });
     expect((await accept(codeOf(first.link), 'frank')).status).toBe(201);
@@ -363,7 +363,7 @@ describe('the list', () => {
     const hana = await accept(codeOf(invitation.link), 'hana', 'Hana Example');
     expect(hana.status).toBe(201);
     const shown = (await list()).invitations[0]!;
-    expect(shown).toMatchObject({ state: 'used', endedAt: expect.any(String), account: { id: 'hana', name: 'Hana Example' } });
+    expect(shown).toMatchObject({ state: 'used', endedAt: expect.any(String), account: { handle: 'hana', name: 'Hana Example' } });
     expect(shown).not.toHaveProperty('workspace');
     const row = async () => (await world.api<AdminAccountsResponse>('GET', '/api/admin/accounts', { as: 'root' })).body.accounts.find((a) => a.handle === 'hana')!.workspace;
     expect(await row()).toMatchObject({ setup: { state: 'none', step: null, requestedAt: null, since: expect.any(String), message: null }, agentConnected: false });
@@ -418,7 +418,7 @@ describe('whether new accounts get the builder', () => {
 
     const nora = await accept(codeOf((await make('Nora')).body.link), 'nora', 'Nora');
     expect(nora.status).toBe(201);
-    expect((await withCookie(nora.cookie, 'GET', '/api/me')).body).toMatchObject({ user: { id: 'nora' }, noBuilder: true });
+    expect((await withCookie(nora.cookie, 'GET', '/api/me')).body).toMatchObject({ user: { handle: 'nora' }, noBuilder: true });
     // Those made before keep what they have.
     expect((await world.api('GET', '/api/me', { as: 'alice' })).body).not.toHaveProperty('noBuilder');
 
@@ -486,8 +486,8 @@ describe('accepting an invitation', () => {
     const made = (await make('Nora')).body;
     const res = await accept(codeOf(made.link), 'nora', 'Nora');
     expect(res.status).toBe(201);
-    expect(res.body).toEqual({ user: { id: 'nora', name: 'Nora' }, server: serverName(world.hub.config), timezone: null, language: null, admin: false, onboarding: 'agent', address: null, workspaceMode: 'provisioned' });
-    expect((await list()).invitations[0]).toMatchObject({ id: made.invitation.id, state: 'used', account: { id: 'nora', name: 'Nora' } });
+    expect(res.body).toEqual({ user: { handle: 'nora', name: 'Nora' }, server: serverName(world.hub.config), timezone: null, language: null, admin: false, onboarding: 'agent', address: null, workspaceMode: 'provisioned' });
+    expect((await list()).invitations[0]).toMatchObject({ id: made.invitation.id, state: 'used', account: { handle: 'nora', name: 'Nora' } });
     expect((await world.api('GET', `/api/invites/${codeOf(made.link)}`)).body).toEqual({ valid: false, handle: null, address: false });
   });
 
@@ -510,12 +510,12 @@ describe('accepting an invitation', () => {
     // One made before the rule: written into the database as the hub made accounts then.
     const db = new DatabaseSync(path.join(world.dataDir, 'hub.sqlite'));
     try {
-      db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES ('board', 'board', 'Board From Before', 'x', ?)").run(new Date().toISOString());
+      db.prepare(`INSERT INTO users (id, handle, name, password, created_at) VALUES ('${idFor('board')}', 'board', 'Board From Before', 'x', ?)`).run(new Date().toISOString());
     } finally {
       db.close();
     }
     world.session('board');
-    expect((await world.api('GET', '/api/me', { as: 'board' })).body.user).toEqual({ id: 'board', name: 'Board From Before' });
+    expect((await world.api('GET', '/api/me', { as: 'board' })).body.user).toEqual({ handle: 'board', name: 'Board From Before' });
   });
 });
 

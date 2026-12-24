@@ -1,17 +1,15 @@
 // Deleting an account, more edges: a gone machine's last report, a handle that only an inventory
-// names, a checkpoint that a reader holds back, the data files of other accounts, a folder that is
-// there when an account is made. The look at the raw bytes of every account's data file is in
-// account-delete.test.ts.
+// names, a checkpoint that a reader holds back, the data files of other accounts. The look at the raw
+// bytes of every account's data file is in account-delete.test.ts.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { parseAddress } from '../src/addresses.ts';
 import { runAdmin, runDeleteAccount } from '../src/admin-commands.ts';
-import type { HubOptions } from '../src/hub.ts';
 import { readerOf } from './data-files.ts';
-import { freePort, removeTempDirs, tempDir, waitFor } from './helpers.ts';
+import { freePort, idFor, removeTempDirs, tempDir, waitFor } from './helpers.ts';
 import { codeIn, createMailWorld, PASSWORD, type MailWorld } from './mail-world.ts';
 import { inventoryOf, StandInProvisioner } from './stand-in-provisioner.ts';
 
@@ -42,7 +40,7 @@ async function provisioned(maxWorkspaces: number): Promise<{ w: MailWorld; stand
   expect(await stand.connect()).toBe(200);
   await w.person('root');
   w.session('root');
-  w.hub.context.server!.accounts.moveWorkspace('root', 'hub');
+  w.hub.context.server!.accounts.moveWorkspace(idFor('root'), 'hub');
   return { w, stand };
 }
 
@@ -67,7 +65,7 @@ function rawBytes(dataDir: string, files: readonly string[], needles: readonly s
   return found;
 }
 const HUB_FILES = ['hub.sqlite', 'hub.sqlite-wal', 'hub.sqlite-shm'];
-const dataFiles = (user: string) => ['', '-wal', '-shm'].map((suffix) => path.join('users', user, `data.sqlite${suffix}`));
+const dataFiles = (user: string) => ['', '-wal', '-shm'].map((suffix) => path.join('users', idFor(user), `data.sqlite${suffix}`));
 
 // --- a gone machine -----------------------------------------------------------------------------
 
@@ -77,7 +75,7 @@ describe('a gone machine\'s last report can be forgotten, by the administrator',
     const server = w.hub.context.server!;
     await w.person('pia', 'pia@example.org');
     w.session('pia');
-    server.accounts.moveWorkspace('pia', 'hub');
+    server.accounts.moveWorkspace(idFor('pia'), 'hub');
     expect((await w.api('POST', '/api/me/workspace/request-managed', { as: 'pia' })).status).toBe(202);
     const create = await stand.waitForJob((job) => job.handle === 'pia' && job.type === 'create', 4000);
     await stand.steps(create.id);
@@ -86,7 +84,7 @@ describe('a gone machine\'s last report can be forgotten, by the administrator',
     expect((await w.api('DELETE', '/api/me', { as: 'pia', body: { password: PASSWORD, handle: 'pia' } })).status).toBe(202);
     const remove = await stand.waitForJob((job) => job.handle === 'pia' && job.type === 'remove', 4000);
     expect((await stand.done(remove.id, false, 'invalid_job', 'Removals are off (PROVISION_REMOVE).')).status).toBe(200);
-    await waitFor(() => (server.accounts.deletion('pia') === null ? true : undefined), 4000);
+    await waitFor(() => (server.accounts.deletion(idFor('pia')) === null ? true : undefined), 4000);
     const reportedAt = (server.db.prepare("SELECT reported_at FROM provisioners WHERE machine = 'main'").get() as { reported_at: string }).reported_at;
     // Connected: the refusal names the machine and its report, and no command.
     const connected = await w.api('DELETE', '/api/admin/workspace-removals/pia', { as: 'root' });
@@ -148,9 +146,9 @@ describe('a handle that only an inventory names', () => {
     const code = invited.out[0]!.split('/').at(-1)!;
     // Its own invitation takes the handle; nobody else's does.
     expect(server.accounts.handleProblem('pia', { exceptInvite: code })).toBeNull();
-    expect(server.accounts.acceptInvite(server.accounts.createInvite(null), { id: 'pia', name: 'Not Pia', password: 'x' }, { registration: 'invite' })).toMatchObject({ ok: false, reason: 'taken' });
-    expect(server.accounts.acceptInvite(code, { id: 'pia', name: 'Pia', password: 'x' }, { registration: 'invite', workspaceMode: 'hub' })).toMatchObject({ ok: true });
-    expect(server.accounts.user('pia')?.name).toBe('Pia');
+    expect(server.accounts.acceptInvite(server.accounts.createInvite(null), { handle: 'pia', name: 'Not Pia', password: 'x' }, { registration: 'invite' })).toMatchObject({ ok: false, reason: 'taken' });
+    expect(server.accounts.acceptInvite(code, { handle: 'pia', name: 'Pia', password: 'x' }, { registration: 'invite', workspaceMode: 'hub' })).toMatchObject({ ok: true });
+    expect(server.accounts.user(idFor('pia'))?.name).toBe('Pia');
   });
 
   it('the public answers (the handle check, the open sign-up, an invitation\'s sign-up, making a page account) say only that the handle is taken: no machine, no listing', async () => {
@@ -193,7 +191,7 @@ describe('a handle that only an inventory names', () => {
     expect(page.status).toBe(409);
     expect(page.body).toEqual({ error: { code: 'handle_taken', message: expect.any(String) } });
     quiet(page.body);
-    expect(server.accounts.user('pia')).toBeNull();
+    expect(server.accounts.user(idFor('pia'))).toBeNull();
   });
 
   it('page-account takes it with --take-listed; a handle that is retired or waits in the administrators\' list stays taken with it', async () => {
@@ -203,7 +201,7 @@ describe('a handle that only an inventory names', () => {
     expect(admin(w, ['page-account', 'club', '--manager', 'root']).err.join(' ')).toMatch(/the provisioner of the machine "main" lists a workspace of that name/);
     const made = admin(w, ['page-account', 'club', '--take-listed', '--manager', 'root']);
     expect(made.code, made.err.join('\n')).toBe(0);
-    expect(server.accounts.user('club')?.kind).toBe('page');
+    expect(server.accounts.users().find((user) => user.handle === 'club')?.kind).toBe('page');
     // olga's workspace waits in the administrators' list: not only the inventory takes it.
     server.accounts.addWorkspaceRemoval({ handle: 'olga', deletedAt: new Date().toISOString(), until: new Date().toISOString(), reason: 'invalid_job' });
     expect(server.accounts.listedOnly('olga')).toBeNull();
@@ -223,7 +221,7 @@ describe('a checkpoint that a reader holds back never holds the hub', () => {
     await w.person('quintessa', 'Quintessa.Forensic@example.org');
     await w.person('rosa', 'rosa@example.org');
     w.session('quintessa');
-    const { password } = server.db.prepare("SELECT password FROM users WHERE id = 'quintessa'").get() as { password: string };
+    const { password } = server.db.prepare(`SELECT password FROM users WHERE id = '${idFor('quintessa')}'`).get() as { password: string };
     // Another process's connection (a second hub, a backup) in a read transaction.
     const reader = new DatabaseSync(path.join(w.dataDir, 'hub.sqlite'), { readOnly: true });
     reader.exec('BEGIN');
@@ -250,23 +248,23 @@ describe('a checkpoint that a reader holds back never holds the hub', () => {
       reader.close();
     }
     await waitFor(() => (w.log.includes(CHECKPOINTED) ? true : undefined), 10_000);
-    expect(rawBytes(w.dataDir, HUB_FILES, ['quintessa', 'Quintessa.Forensic@example.org', password])).toEqual([]);
+    expect(rawBytes(w.dataDir, HUB_FILES, ['quintessa', idFor('quintessa'), 'Quintessa.Forensic@example.org', password])).toEqual([]);
   }, 30_000);
 });
 
 // --- the data files of other accounts ------------------------------------------------------------
 
-describe('the data files of other accounts hold the deleted handle no more', () => {
+describe('the data files of other accounts hold the deleted account\'s number no more', () => {
   /** quintessa writes rosa's data: some rows twice (a longer first version, freed), one that rosa writes over later. */
   const written = async (w: MailWorld) => {
     const store = w.hub.context.store;
-    for (let i = 0; i < 5; i++) expect((await store.write('rosa', `todo${i}`, JSON.stringify({ item: i, note: 'a first, much longer version of the item'.repeat(i + 1) }), { by: 'quintessa' })).ok).toBe(true);
-    for (let i = 0; i < 5; i++) expect((await store.write('rosa', `todo${i}`, JSON.stringify({ item: i }), { by: 'quintessa' })).ok).toBe(true);
-    expect((await store.write('rosa', 'todo4', JSON.stringify({ item: 4, mine: true }), { by: 'rosa' })).ok).toBe(true);
-    expect((await store.get('rosa', 'todo0'))?.by).toBe('quintessa');
+    for (let i = 0; i < 5; i++) expect((await store.write(idFor('rosa'), `todo${i}`, JSON.stringify({ item: i, note: 'a first, much longer version of the item'.repeat(i + 1) }), { by: idFor('quintessa') })).ok).toBe(true);
+    for (let i = 0; i < 5; i++) expect((await store.write(idFor('rosa'), `todo${i}`, JSON.stringify({ item: i }), { by: idFor('quintessa') })).ok).toBe(true);
+    expect((await store.write(idFor('rosa'), 'todo4', JSON.stringify({ item: 4, mine: true }), { by: idFor('rosa') })).ok).toBe(true);
+    expect((await store.get(idFor('rosa'), 'todo0'))?.by).toBe(idFor('quintessa'));
   };
 
-  it('rosa\'s data.sqlite, -wal and -shm hold "quintessa" nowhere once the deletion is done, also not in the bytes her earlier rows left; her data stays', async () => {
+  it('rosa\'s data.sqlite, -wal and -shm hold quintessa\'s number nowhere once the deletion is done, also not in the bytes her earlier rows left; her data stays', async () => {
     const w = await createMailWorld({ config: { registration: 'invite' }, hub: { deletionTimes: { ...TIMES, checkpointMs: 50 } } });
     worlds.push(w);
     const server = w.hub.context.server!;
@@ -274,18 +272,18 @@ describe('the data files of other accounts hold the deleted handle no more', () 
     await w.person('rosa', 'rosa@example.org');
     w.session('quintessa');
     await written(w);
-    expect(rawBytes(w.dataDir, dataFiles('rosa'), ['quintessa']).length).toBeGreaterThan(0);
+    expect(rawBytes(w.dataDir, dataFiles('rosa'), [idFor('quintessa')]).length).toBeGreaterThan(0);
     expect((await w.api('DELETE', '/api/me', { as: 'quintessa', body: { password: PASSWORD, handle: 'quintessa' } })).status).toBe(202);
     await server.deletions.settled();
     await w.settle();
     await waitFor(() => (w.log.includes(CHECKPOINTED) ? true : undefined), 10_000);
     const store = w.hub.context.store;
-    expect(await store.get('rosa', 'todo0')).toMatchObject({ json: JSON.stringify({ item: 0 }), by: null });
-    expect(await store.get('rosa', 'todo4')).toMatchObject({ json: JSON.stringify({ item: 4, mine: true }), by: 'rosa' });
-    expect(rawBytes(w.dataDir, dataFiles('rosa'), ['quintessa'])).toEqual([]);
+    expect(await store.get(idFor('rosa'), 'todo0')).toMatchObject({ json: JSON.stringify({ item: 0 }), by: null });
+    expect(await store.get(idFor('rosa'), 'todo4')).toMatchObject({ json: JSON.stringify({ item: 4, mine: true }), by: idFor('rosa') });
+    expect(rawBytes(w.dataDir, dataFiles('rosa'), [idFor('quintessa')])).toEqual([]);
     // Her file still takes writes.
-    expect((await store.write('rosa', 'todo5', '{"later":true}', { by: 'rosa' })).ok).toBe(true);
-    expect((await store.get('rosa', 'todo5'))?.json).toBe('{"later":true}');
+    expect((await store.write(idFor('rosa'), 'todo5', '{"later":true}', { by: idFor('rosa') })).ok).toBe(true);
+    expect((await store.get(idFor('rosa'), 'todo5'))?.json).toBe('{"later":true}');
   }, 30_000);
 
   it('a file that another connection holds is tried again with the log, and scrubbed once it is let go', async () => {
@@ -297,17 +295,17 @@ describe('the data files of other accounts hold the deleted handle no more', () 
     w.session('quintessa');
     await written(w);
     // Another process reads rosa's file and keeps its snapshot.
-    const reader = await readerOf(w.dataDir, 'rosa');
+    const reader = await readerOf(w.dataDir, idFor('rosa'));
     try {
       expect((await w.api('DELETE', '/api/me', { as: 'quintessa', body: { password: PASSWORD, handle: 'quintessa' } })).status).toBe(202);
       await server.deletions.settled();
       await new Promise((resolve) => setTimeout(resolve, 500));
       // Her rows name nobody at once; the bytes wait for the reader.
-      expect((await w.hub.context.store.get('rosa', 'todo0'))?.by).toBeNull();
+      expect((await w.hub.context.store.get(idFor('rosa'), 'todo0'))?.by).toBeNull();
     } finally {
       await reader.letGo();
     }
-    await waitFor(() => (rawBytes(w.dataDir, dataFiles('rosa'), ['quintessa']).length === 0 ? true : undefined), 10_000);
+    await waitFor(() => (rawBytes(w.dataDir, dataFiles('rosa'), [idFor('quintessa')]).length === 0 ? true : undefined), 10_000);
     expect(w.log.filter((line) => line.startsWith('account.scrub'))).toEqual([]);
   }, 30_000);
 
@@ -319,7 +317,7 @@ describe('the data files of other accounts hold the deleted handle no more', () 
     await w.person('rosa', 'rosa@example.org');
     await w.person('zed', 'zed@example.org');
     await written(w);
-    const reader = await readerOf(w.dataDir, 'rosa');
+    const reader = await readerOf(w.dataDir, idFor('rosa'));
     try {
       w.session('quintessa');
       expect((await w.api('DELETE', '/api/me', { as: 'quintessa', body: { password: PASSWORD, handle: 'quintessa' } })).status).toBe(202);
@@ -329,109 +327,12 @@ describe('the data files of other accounts hold the deleted handle no more', () 
       await reader.letGo();
     }
     await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(rawBytes(w.dataDir, dataFiles('rosa'), ['quintessa']).length).toBeGreaterThan(0);
+    expect(rawBytes(w.dataDir, dataFiles('rosa'), [idFor('quintessa')]).length).toBeGreaterThan(0);
     w.session('zed');
     expect((await w.api('DELETE', '/api/me', { as: 'zed', body: { password: PASSWORD, handle: 'zed' } })).status).toBe(202);
     await server.deletions.settled();
-    await waitFor(() => (rawBytes(w.dataDir, dataFiles('rosa'), ['quintessa']).length === 0 ? true : undefined), 10_000);
+    await waitFor(() => (rawBytes(w.dataDir, dataFiles('rosa'), [idFor('quintessa')]).length === 0 ? true : undefined), 10_000);
   }, 60_000);
-});
-
-// --- a folder that is there --------------------------------------------------------------------
-
-describe('a folder that is there when an account is made is moved aside in the step, and removed after it', () => {
-  const PARTS = ['users', 'uploads', 'publish'];
-  /** What stands aside for `handle` in the data folder, as `<part>/<name>`. */
-  const leftovers = (dataDir: string, handle: string) =>
-    PARTS.flatMap((part) =>
-      (fs.existsSync(path.join(dataDir, part)) ? fs.readdirSync(path.join(dataDir, part)) : [])
-        .filter((name) => name.startsWith(`.leftover-${handle}-`))
-        .map((name) => `${part}/${name}`),
-    );
-  /** Folders of `handle` that are there before its account: someone else's background in users/. */
-  const plant = (dataDir: string, handle: string) => {
-    for (const part of PARTS) fs.mkdirSync(path.join(dataDir, part, handle, 'deep'), { recursive: true });
-    fs.writeFileSync(path.join(dataDir, 'users', handle, 'deep', 'background'), 'someone else\'s');
-  };
-
-  it('the step that makes carol only renames: right after it her old folders stand aside, whole; then they go', async () => {
-    const w = await createMailWorld({ config: { registration: 'invite' }, hub: { deletionTimes: TIMES } });
-    worlds.push(w);
-    plant(w.dataDir, 'carol');
-    const accounts = w.hub.context.server!.accounts;
-    expect(accounts.acceptInvite(accounts.createInvite(null), { id: 'carol', name: 'Carol', password: 'x' }).ok).toBe(true);
-    // In the same turn of the loop as the step: moved, nothing removed yet.
-    const aside = leftovers(w.dataDir, 'carol');
-    expect(aside.map((name) => name.split('/')[0]).sort()).toEqual(['publish', 'uploads', 'users']);
-    expect(fs.readFileSync(path.join(w.dataDir, aside.find((name) => name.startsWith('users/'))!, 'deep', 'background'), 'utf8')).toBe('someone else\'s');
-    for (const part of PARTS) expect(fs.existsSync(path.join(w.dataDir, part, 'carol')), part).toBe(false);
-    expect(w.log.filter((line) => line.startsWith('account.leftover'))).toEqual(
-      PARTS.map((part) => `account.leftover-folder @carol: ${part}/carol was there before the account was made; it is moved aside and removed`),
-    );
-    await waitFor(() => (leftovers(w.dataDir, 'carol').length === 0 ? true : undefined), 5000);
-    expect(accounts.user('carol')?.id).toBe('carol');
-  });
-
-  it('when one cannot be moved aside, carol\'s account is not made: the sign-up\'s server-fault answer, one line with the handle and the code, and the folders as they were', async () => {
-    const w = await createMailWorld({ config: { registration: 'open', workspaceMode: 'byo' } });
-    worlds.push(w);
-    const server = w.hub.context.server!;
-    plant(w.dataDir, 'carol');
-    // Injected, as a read-only folder does not hold for a suite that runs as root: uploads/carol cannot
-    // be moved (users/carol, moved before it, is moved back).
-    const uploads = path.join(w.dataDir, 'uploads', 'carol');
-    const realRename = fs.renameSync;
-    const refused = Object.assign(new Error('EBUSY: resource busy or locked (injected)'), { code: 'EBUSY' });
-    const rename = vi.spyOn(fs, 'renameSync').mockImplementation((from: fs.PathLike, to: fs.PathLike) => {
-      if (String(from) === uploads) throw refused;
-      realRename(from, to);
-    });
-    const browser = w.browser();
-    try {
-      expect((await browser.api('POST', '/api/codes', { purpose: 'signup', address: 'carol@example.org', language: 'en' })).status).toBe(202);
-      const code = codeIn((await w.mailsTo('carol@example.org')).at(-1));
-      expect((await browser.api('POST', '/api/codes/current/verify', { code })).status).toBe(200);
-      const created = await browser.api('POST', '/api/signup', { handle: 'carol', name: 'Carol', password: PASSWORD, language: 'en' });
-      expect(created.status, JSON.stringify(created.body)).toBe(500);
-      expect(created.body.error.code).toBe('internal_error');
-      expect(rename.mock.calls.some(([from]) => String(from) === uploads)).toBe(true);
-    } finally {
-      rename.mockRestore();
-    }
-    expect(server.accounts.user('carol')).toBeNull();
-    expect(server.db.prepare("SELECT COUNT(*) AS n FROM account_addresses WHERE address LIKE 'carol%'").get()).toEqual({ n: 0 });
-    expect(w.log.filter((line) => line.startsWith('account.leftover'))).toEqual(['account.leftover-folder @carol: uploads/carol could not be moved aside (EBUSY); the account is not made']);
-    for (const part of PARTS) expect(fs.existsSync(path.join(w.dataDir, part, 'carol', 'deep')), part).toBe(true);
-    expect(fs.readFileSync(path.join(w.dataDir, 'users', 'carol', 'deep', 'background'), 'utf8')).toBe('someone else\'s');
-    expect(leftovers(w.dataDir, 'carol')).toEqual([]);
-  });
-
-  it('a start removes what is still aside (a stop came between the step and the removal), and nothing else', async () => {
-    const dataDir = await tempDir('delete-leftovers-sweep-');
-    for (const part of PARTS) fs.mkdirSync(path.join(dataDir, part, '.leftover-carol-1765000000000abcd1234', 'deep'), { recursive: true });
-    fs.writeFileSync(path.join(dataDir, 'users', '.leftover-carol-1765000000000abcd1234', 'deep', 'background'), 'someone else\'s');
-    fs.mkdirSync(path.join(dataDir, 'users', '.kept'), { recursive: true });
-    const w = await createMailWorld({ config: { registration: 'invite' }, hub: { deletionTimes: TIMES, dataDir } as HubOptions });
-    worlds.push(w);
-    await waitFor(() => (leftovers(dataDir, 'carol').length === 0 ? true : undefined), 5000);
-    expect(fs.existsSync(path.join(dataDir, 'users', '.kept'))).toBe(true);
-  });
-
-  it('the deletion of carol removes what still stands aside under her handle, and not what stands aside for carola', async () => {
-    const w = await createMailWorld({ config: { registration: 'invite' }, hub: { deletionTimes: TIMES } });
-    worlds.push(w);
-    const server = w.hub.context.server!;
-    await w.person('carol', 'carol@example.org');
-    await w.person('carola', 'carola@example.org');
-    // As a stop between a step and its removal leaves them (the start that sweeps has not come yet).
-    for (const part of ['users', 'publish']) fs.mkdirSync(path.join(w.dataDir, part, '.leftover-carol-1765000000000abcd1234', 'deep'), { recursive: true });
-    fs.mkdirSync(path.join(w.dataDir, 'users', '.leftover-carola-1765000000000abcd1234'), { recursive: true });
-    w.session('carol');
-    expect((await w.api('DELETE', '/api/me', { as: 'carol', body: { password: PASSWORD, handle: 'carol' } })).status).toBe(202);
-    await server.deletions.settled();
-    await waitFor(() => (server.accounts.deletion('carol') === null && leftovers(w.dataDir, 'carol').length === 0 ? true : undefined), 10_000);
-    expect(leftovers(w.dataDir, 'carola')).toEqual(['users/.leftover-carola-1765000000000abcd1234']);
-  }, 30_000);
 });
 
 // --- small things -------------------------------------------------------------------------------
@@ -441,7 +342,7 @@ describe('what the admin CLI says of the places a deletion frees', () => {
     const w = await createMailWorld({ config: { registration: 'invite', pages: true }, hub: { deletionTimes: { ...TIMES, syncMs: 0 } } });
     worlds.push(w);
     await w.person('pia', 'pia@example.org');
-    expect(w.hub.context.server!.accounts.user('pia')?.workspaceMode).toBe('provisioned');
+    expect(w.hub.context.server!.accounts.user(idFor('pia'))?.workspaceMode).toBe('provisioned');
     const out: string[] = [];
     const code = await runDeleteAccount(['pia'], w.hub.config, { out: (line) => out.push(line), err: () => {}, in: () => 'pia\n' }, { waitMs: 200, pollMs: 20 });
     expect(code).toBe(0);
@@ -457,13 +358,13 @@ describe('the hour of downloads meets a deletion', () => {
     worlds.push(w);
     const server = w.hub.context.server!;
     await w.person('quentin', 'quentin@example.org');
-    expect(server.tileExports.perHour.take('quentin')).toBe(true);
-    expect(server.tileExports.holds('quentin')).toBe(true);
+    expect(server.tileExports.perHour.take(idFor('quentin'))).toBe(true);
+    expect(server.tileExports.holds(idFor('quentin'))).toBe(true);
     w.session('quentin');
     expect((await w.api('DELETE', '/api/me', { as: 'quentin', body: { password: PASSWORD, handle: 'quentin' } })).status).toBe(202);
     await server.deletions.settled();
-    await waitFor(() => (server.accounts.deletion('quentin') === null ? true : undefined), 10_000);
-    expect(server.tileExports.perHour.holds('quentin')).toBe(false);
-    expect(server.tileExports.holds('quentin')).toBe(false);
+    await waitFor(() => (server.accounts.deletion(idFor('quentin')) === null ? true : undefined), 10_000);
+    expect(server.tileExports.perHour.holds(idFor('quentin'))).toBe(false);
+    expect(server.tileExports.holds(idFor('quentin'))).toBe(false);
   });
 });

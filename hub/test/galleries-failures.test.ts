@@ -22,7 +22,7 @@ import { GALLERY_PROPOSAL_CONSENT_VERSION, LIBRARY_CONSENT_VERSION, type Library
 import { BusyError, type HubWorkers } from '../src/workers.ts';
 import { allowOnly, galleryStandIn, testLookup, type GalleryStandIn } from './gallery-stand-in.ts';
 import { standInAccount, type GitHubStandIn } from './github-stand-in.ts';
-import { removeTempDirs, tempDir } from './helpers.ts';
+import { idFor, removeTempDirs, tempDir } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 let world: World | null = null;
@@ -272,7 +272,7 @@ describe('the take’s check comes last, and counts', () => {
       const r = await s.world.api('POST', `/api/library/${s.id('plant')}/take`, { as: 'bob', body: { version: 1 } });
       expect(r.body.error.code).toBe('workspace_offline');
     }
-    for (let i = 0; i < 60; i++) s.world.hub.context.server!.library.noteTake('bob');
+    for (let i = 0; i < 60; i++) s.world.hub.context.server!.library.noteTake(idFor('bob'));
     for (let i = 0; i < 5; i++) expect((await s.world.api('POST', `/api/library/${s.id('plant')}/take`, { as: 'bob', body: { version: 1 } })).body.error.code).toBe('too_many_takes');
     expect(done() - before).toBe(0);
   });
@@ -291,15 +291,15 @@ describe('the take’s check comes last, and counts', () => {
     await s.world.runner('alice');
     expect((await s.world.api('POST', `/api/library/${s.id('plant')}/take`, { as: 'alice', body: { version: 1 } })).status).toBe(202);
     // The judgments of a minute: after them, a take of an idea is refused as rate_limited before any judgment.
-    for (let i = 0; i < 20; i++) s.world.hub.context.server!.judge.allowJudgment('carol-x');
-    expect(s.world.hub.context.server!.judge.allowJudgment('carol-x')).toBe(false);
+    for (let i = 0; i < 20; i++) s.world.hub.context.server!.judge.allowJudgment(idFor('carol-x'));
+    expect(s.world.hub.context.server!.judge.allowJudgment(idFor('carol-x'))).toBe(false);
   });
 
   it('the take of an idea counts against the account’s judgments of a minute', async () => {
     const s = await setUp({ plant: idea('Plant') });
     await galleries(s.world).round();
     await s.world.runner('bob');
-    for (let i = 0; i < 20; i++) expect(s.world.hub.context.server!.judge.allowJudgment('bob')).toBe(true);
+    for (let i = 0; i < 20; i++) expect(s.world.hub.context.server!.judge.allowJudgment(idFor('bob'))).toBe(true);
     const refused = await s.world.api('POST', `/api/library/${s.id('plant')}/take`, { as: 'bob', body: { version: 1 } });
     expect(refused.status).toBe(429);
     expect(refused.body.error.code).toBe('rate_limited');

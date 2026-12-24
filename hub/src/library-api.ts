@@ -29,6 +29,7 @@
 // project away again, and a project whose take no longer waits is taken away when it is done. A preview's address is sealed for one signed-in
 // viewer and their session (widget-server.ts checks both again on every request).
 
+import { withHandles } from './account-ids.ts';
 import { coverWarnings } from './cover-check.ts';
 import { noticesChanged } from './notice-events.ts';
 import type { Context, Hono } from 'hono';
@@ -986,7 +987,7 @@ export function registerLibraryRoutes(app: Hono<Env>, ctx: HubContext): void {
       if (outcome.ok && outcome.widget && wait && !wait.update && WIDGET_NAME_PATTERN.test(outcome.widget)) noteTaken(server, wait.entry, user);
     } catch (error) {
       // The hub is closing, or the account went meanwhile: the take is done, its count is not.
-      console.error(`library.take-answer ${user}: ${(error as Error).name}`);
+      console.error(withHandles(server.db, `library.take-answer @${user}: ${(error as Error).name}`));
     }
     ctx.bus.publish(user, { event: 'trigger', data: outcome });
   });

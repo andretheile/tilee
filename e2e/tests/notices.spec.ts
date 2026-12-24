@@ -350,7 +350,7 @@ test.describe('with terms of use and an administrator', () => {
     const db = new DatabaseSync(path.join(hub.dataDir, 'hub.sqlite'));
     try {
       db.exec('PRAGMA busy_timeout = 5000');
-      db.prepare('UPDATE users SET terms_hash = NULL, terms_accepted_at = NULL WHERE id = ?').run(handle);
+      db.prepare('UPDATE users SET terms_hash = NULL, terms_accepted_at = NULL WHERE handle = ?').run(handle);
     } finally {
       db.close();
     }
@@ -361,7 +361,7 @@ test.describe('with terms of use and an administrator', () => {
     const db = new DatabaseSync(path.join(hub.dataDir, 'hub.sqlite'));
     try {
       db.exec('PRAGMA busy_timeout = 5000');
-      db.prepare("UPDATE users SET workspace_mode = 'byo' WHERE id = ?").run(handle);
+      db.prepare("UPDATE users SET workspace_mode = 'byo' WHERE handle = ?").run(handle);
     } finally {
       db.close();
     }

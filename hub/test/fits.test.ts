@@ -5,7 +5,7 @@
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardResponse, FitRuleInfo, FitRulesResponse, NoticesResponse, NowRead } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -241,7 +241,7 @@ describe('when it is checked', () => {
 
   it('for rules another process brought back (hub admin import-account), without a start', async () => {
     const { db } = world.hub.context.server!;
-    db.prepare('INSERT INTO fit_rules (id, user_id, rule, tiles, watched, created_at) VALUES (?, ?, ?, ?, 1, ?)').run('f_back', 'alice', JSON.stringify(CARS), JSON.stringify([{ tile: 'football', title: 'Football', version: 1 }]), new Date(clock).toISOString());
+    db.prepare('INSERT INTO fit_rules (id, user_id, rule, tiles, watched, created_at) VALUES (?, ?, ?, ?, 1, ?)').run('f_back', idFor('alice'), JSON.stringify(CARS), JSON.stringify([{ tile: 'football', title: 'Football', version: 1 }]), new Date(clock).toISOString());
     await settle();
     expect(await lines()).toEqual([]);
     await settle(10 * 60_000);
@@ -256,7 +256,7 @@ describe('when it is checked', () => {
     const { db } = world.hub.context.server!;
     const rule = { say: 'Somebody stands in', each: { tile: 'away', list: 'times', day: 'from', within: 14 }, must: { filled: ['by'] }, gap: '{who} has nobody' };
     db.prepare('DELETE FROM fit_rules WHERE id = ?').run(old);
-    db.prepare('INSERT INTO fit_rules (id, user_id, rule, tiles, watched, created_at) VALUES (?, ?, ?, ?, 1, ?)').run('f_new1', 'alice', JSON.stringify({ ...rule, must: { filled: ['who'] } }), JSON.stringify([{ tile: 'away', title: 'Who is away', version: 1 }]), new Date(clock).toISOString());
+    db.prepare('INSERT INTO fit_rules (id, user_id, rule, tiles, watched, created_at) VALUES (?, ?, ?, ?, 1, ?)').run('f_new1', idFor('alice'), JSON.stringify({ ...rule, must: { filled: ['who'] } }), JSON.stringify([{ tile: 'away', title: 'Who is away', version: 1 }]), new Date(clock).toISOString());
     await settle(10 * 60_000);
     await settle();
     expect(db.prepare('SELECT result FROM fit_rules WHERE id = ?').get('f_new1')).toMatchObject({ result: expect.stringContaining('"looked":1') as string });
@@ -429,7 +429,7 @@ describe('the line in Today', () => {
 describe('a rule that asks for an entry on each day', () => {
   const DAILY = { say: 'Every weekday somebody collects', each: { tile: 'football', list: 'days', day: 'date', within: 3, every: ['mon', 'tue', 'wed', 'thu', 'fri'], except: { tile: 'away', list: 'closed', day: 'from', until: 'to' } }, must: { filled: ['collect'] }, gap: 'Nobody collects' };
   const on = (...days: number[]) => ({ days: days.map((day) => ({ date: `2027-01-${String(day).padStart(2, '0')}`, collect: 'kim' })) });
-  const news = () => fits().lines('alice', () => true, clock)[0]?.news;
+  const news = () => fits().lines(idFor('alice'), () => true, clock)[0]?.news;
   beforeEach(async () => {
     await store('away', { times: [], closed: [] });
   });
@@ -454,7 +454,7 @@ describe('a rule that asks for an entry on each day', () => {
     expect(await lines()).toEqual([]);
     // The tile with the closed days is gone from the board: the rule says so, and never asks for all of them.
     await upload('alice', [tile('football', 0)]);
-    fits().changed('alice');
+    fits().changed(idFor('alice'));
     await settle();
     expect((await rules())[0]!.result).toMatchObject({ can: false, why: 'tile', tile: 'away' });
     expect(await problems()).toHaveLength(1);
@@ -559,7 +559,7 @@ describe('a rule that cannot be checked any more', () => {
   it('a board the hub does not have (yet) says nothing about it', async () => {
     await watched();
     world.hub.context.boards.load = async () => ({ board: { version: 1, title: 'x', pinned: [] }, theme: { version: 1 }, widgets: {}, widgetDirs: [], problems: [{ level: 'warning', file: '.', message: (await import('../src/boards.ts')).NO_SNAPSHOT_MESSAGE }] }) as never;
-    await fits().check('alice');
+    await fits().check(idFor('alice'));
     expect(world.hub.context.server!.db.prepare('SELECT json_extract(result, \'$.can\') AS can FROM fit_rules').all()).toEqual([{ can: 1 }]);
   });
 });
@@ -612,8 +612,8 @@ describe('with a tile somebody shares', () => {
 
   it('a deleted account takes its rules with it', async () => {
     await watched(AWAY);
-    world.hub.context.server!.db.prepare("DELETE FROM users WHERE id = 'alice'").run();
-    fits().forget('alice');
+    world.hub.context.server!.db.prepare(`DELETE FROM users WHERE id = '${idFor('alice')}'`).run();
+    fits().forget(idFor('alice'));
     expect(world.hub.context.server!.db.prepare('SELECT COUNT(*) AS n FROM fit_rules').get()).toEqual({ n: 0 });
     await store('away', { times: [] }, 'bob');
     await settle();

@@ -60,8 +60,8 @@ export function PeopleStep({ title, owner, myName, info, onAnswer }: StepProps) 
           <p className="people-step-text">
             {owner
               ? rest > 0
-                ? t('This tile is {owner}’s (@{handle}). It would show your name to {owner} and the other person it is shared with.|This tile is {owner}’s (@{handle}). It would show your name to {owner} and the {n} others it is shared with.', { owner: owner.name, handle: owner.id, n: rest })
-                : t('This tile is {owner}’s (@{handle}). It would show your name to {owner}.', { owner: owner.name, handle: owner.id })
+                ? t('This tile is {owner}’s (@{handle}). It would show your name to {owner} and the other person it is shared with.|This tile is {owner}’s (@{handle}). It would show your name to {owner} and the {n} others it is shared with.', { owner: owner.name, handle: owner.handle, n: rest })
+                : t('This tile is {owner}’s (@{handle}). It would show your name to {owner}.', { owner: owner.name, handle: owner.handle })
               : rest > 0
                 ? t('This is your tile. It would show your name to the one person you share it with.|This is your tile. It would show your name to the {n} people you share it with.', { n: rest })
                 : t('This is your tile. It would show your name to the people you share it with by name.')}{' '}
@@ -173,7 +173,7 @@ export function PeopleSettings({ state, client }: { state: ClientState; client: 
         ) : (
           <ul className="secret-rows people-rows">
             {answers.map((row) => (
-              <AnswerRow key={`${row.owner.id}/${row.widget}`} row={row} own={row.owner.id === state.board?.user} client={client} />
+              <AnswerRow key={`${row.owner.handle}/${row.widget}`} row={row} own={row.owner.handle === state.board?.user} client={client} />
             ))}
           </ul>
         )}
@@ -245,7 +245,7 @@ function AnswerRow({ row, own, client }: { row: NonNullable<ClientState['peopleA
   const { busy, error, run } = useAction();
   const yes = row.answer === 'yes';
   return (
-    <li className="secret-row people-row" data-owner={row.owner.id} data-widget={row.widget} data-answer={row.answer}>
+    <li className="secret-row people-row" data-owner={row.owner.handle} data-widget={row.widget} data-answer={row.answer}>
       <div className="secret-head">
         <span className="secret-name">{row.title}</span>
         <span className="secret-actions">
@@ -253,13 +253,13 @@ function AnswerRow({ row, own, client }: { row: NonNullable<ClientState['peopleA
             type="button"
             className="button button-small"
             disabled={busy !== null}
-            onClick={() => void run(() => client.answerPeople(client.peopleKey(row.owner.id, row.widget), yes ? 'no' : 'yes'), 'answer')}
+            onClick={() => void run(() => client.answerPeople(client.peopleKey(row.owner.handle, row.widget), yes ? 'no' : 'yes'), 'answer')}
           >
             {busy === 'answer' ? <SpinnerIcon size={12} /> : null} {yes ? t('Use it without my name') : t('Show my name')}
           </button>
         </span>
       </div>
-      <p className="secret-meta">{own ? t('Your own tile') : t('{name}’s (@{handle})', { name: row.owner.name, handle: row.owner.id })}</p>
+      <p className="secret-meta">{own ? t('Your own tile') : t('{name}’s (@{handle})', { name: row.owner.name, handle: row.owner.handle })}</p>
       <p className="secret-meta" title={fullTime(row.at)}>
         {yes ? t('It shows your name.') : t('It does not show your name.')}
       </p>
@@ -277,7 +277,7 @@ function AnswerRow({ row, own, client }: { row: NonNullable<ClientState['peopleA
                   className="link-button"
                   disabled={busy !== null}
                   aria-label={t('Clear your mark “{text}”', { text: valueText(mark.value) })}
-                  onClick={() => void run(() => client.clearOwnMarks(row.owner.id, row.widget, [mark.key]), mark.key)}
+                  onClick={() => void run(() => client.clearOwnMarks(row.owner.handle, row.widget, [mark.key]), mark.key)}
                 >
                   {t('Clear')}
                 </button>
@@ -289,7 +289,7 @@ function AnswerRow({ row, own, client }: { row: NonNullable<ClientState['peopleA
               type="button"
               className="button button-small"
               disabled={busy !== null}
-              onClick={() => void run(() => client.clearOwnMarks(row.owner.id, row.widget, row.marks.map((m) => m.key)), 'all')}
+              onClick={() => void run(() => client.clearOwnMarks(row.owner.handle, row.widget, row.marks.map((m) => m.key)), 'all')}
             >
               {busy === 'all' ? <SpinnerIcon size={12} /> : null} {t('Clear all my marks here')}
             </button>

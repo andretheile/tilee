@@ -11,7 +11,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { LANE_PER_ACCOUNT, LANE_WAITING, LaneBusyError, PictureLane } from '../src/picture-lane.ts';
 import { HubWorkers, TASK_KINDS } from '../src/workers.ts';
 import type { PictureOutcome } from '../src/picture-rules.ts';
-import { PICTURE_PROGRAM, removeTempDirs, tempDir } from './helpers.ts';
+import { idFor, PICTURE_PROGRAM, removeTempDirs, tempDir } from './helpers.ts';
 
 afterAll(removeTempDirs);
 
@@ -25,7 +25,7 @@ async function lane(options: { program?: string; atOnce?: number; timeoutMs?: nu
   const draw = (user: string, given: string | Buffer) => {
     const input = path.join(dir, `in-${++n}`);
     fs.writeFileSync(input, given);
-    return made.draw(user, { input, output: path.join(dir, `out-${n}`), kind: 'png', maxBytes: 20 * 1024 * 1024 });
+    return made.draw(idFor(user), { input, output: path.join(dir, `out-${n}`), kind: 'png', maxBytes: 20 * 1024 * 1024 });
   };
   return { lane: made, log, draw };
 }

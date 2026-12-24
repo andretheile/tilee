@@ -2,7 +2,7 @@
 // as a `board-edit` trigger, checked like board.json and theme.json, and only from a session.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createHub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { DEFAULT_THEME } from '../src/shared/theme.ts';
 import { boardFiles, copyFixture, removeTempDirs, tempDir, testConfig } from './helpers.ts';
 import { BASE, createWorld, type World } from './world.ts';

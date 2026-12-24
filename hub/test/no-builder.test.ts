@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BUILDER_OFF_MESSAGE, setBuilder } from '../src/builder-switch.ts';
 import { NO_BUILDER_LINE } from '../src/chat.ts';
 import type { ChatResponse, PostMessageResponse } from '../src/shared/types.ts';
-import { removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { BASE, createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -27,7 +27,7 @@ afterAll(removeTempDirs);
 type Trigger = Record<string, any>;
 
 const server = () => world.hub.context.server!;
-const switchBuilder = (handle: string, on: boolean) => setBuilder(server(), world.hub.context.bus, handle, on);
+const switchBuilder = (handle: string, on: boolean) => setBuilder(server(), world.hub.context.bus, idFor(handle), on);
 const chat = async (conversation = 'builder', as = 'alice') => (await world.api<ChatResponse>('GET', `/api/chat?conversation=${conversation}`, { as })).body;
 const send = (text: string, conversation = 'builder', as = 'alice') => world.api<PostMessageResponse>('POST', '/api/chat/messages', { as, body: { text, conversation } });
 const triggers = (type: string, stream = runner) => stream.events.filter((e) => e.event === 'trigger' && (e.data as Trigger).type === type).map((e) => e.data as Trigger);
@@ -43,7 +43,7 @@ const REFUSED = { status: 403, body: { error: { code: 'builder_off', message: BU
 
 /** A session of its own for `handle`, acting for the page account `account`. */
 async function actingCookie(handle: string, account: string): Promise<string> {
-  const cookie = `board_session=${server().accounts.createSession(handle)}`;
+  const cookie = `board_session=${server().accounts.createSession(idFor(handle))}`;
   expect((await call(cookie, 'POST', '/api/session/act-as', { handle: account })).status).toBe(200);
   return cookie;
 }
@@ -60,34 +60,34 @@ describe('the default for new accounts', () => {
   it('every account until now keeps the builder; with the default off, a person made by an invitation or by open registration starts without it; a page account has no switch', async () => {
     const accounts = server().accounts;
     expect(accounts.newAccountsWithoutBuilder()).toBe(false);
-    expect(accounts.hasBuilder('alice')).toBe(true);
+    expect(accounts.hasBuilder(idFor('alice'))).toBe(true);
     expect((await world.api('GET', '/api/me', { as: 'alice' })).body.noBuilder).toBeUndefined();
 
     accounts.setNewAccountsWithoutBuilder(true);
     expect(accounts.newAccountsWithoutBuilder()).toBe(true);
     world.addUser('carol');
-    expect(accounts.hasBuilder('carol')).toBe(false);
-    expect((server().db.prepare("SELECT builder_off_at FROM users WHERE id = 'carol'").get() as { builder_off_at: string }).builder_off_at).toMatch(/^\d{4}-\d\d-\d\dT/);
-    expect((await world.api('GET', '/api/me', { as: 'carol' })).body).toMatchObject({ user: { id: 'carol' }, noBuilder: true });
-    const open = accounts.createOpenAccount({ id: 'dave', name: 'Dave Example', password: 'x' }, { registration: 'open', maxAccounts: 100, address: { lookup: 'dave@example.com', display: 'dave@example.com' } });
+    expect(accounts.hasBuilder(idFor('carol'))).toBe(false);
+    expect((server().db.prepare(`SELECT builder_off_at FROM users WHERE id = '${idFor('carol')}'`).get() as { builder_off_at: string }).builder_off_at).toMatch(/^\d{4}-\d\d-\d\dT/);
+    expect((await world.api('GET', '/api/me', { as: 'carol' })).body).toMatchObject({ user: { handle: 'carol' }, noBuilder: true });
+    const open = accounts.createOpenAccount({ handle: 'dave', name: 'Dave Example', password: 'x' }, { registration: 'open', maxAccounts: 100, address: { lookup: 'dave@example.com', display: 'dave@example.com' } });
     expect(open.ok).toBe(true);
-    expect(accounts.hasBuilder('dave')).toBe(false);
+    expect(accounts.hasBuilder(idFor('dave'))).toBe(false);
     // Those made before keep what they had.
-    expect(accounts.hasBuilder('alice')).toBe(true);
+    expect(accounts.hasBuilder(idFor('alice'))).toBe(true);
 
     accounts.setNewAccountsWithoutBuilder(false);
     world.addUser('erin');
-    expect(accounts.hasBuilder('erin')).toBe(true);
-    expect(accounts.hasBuilder('carol')).toBe(false);
+    expect(accounts.hasBuilder(idFor('erin'))).toBe(true);
+    expect(accounts.hasBuilder(idFor('carol'))).toBe(false);
 
     // A page account gets no value and has no switch; what counts there is the person acting.
     expect((await world.api('POST', '/api/page-accounts', { as: 'alice', body: { handle: 'projectx', name: 'Project X' } })).status).toBe(201);
-    expect(server().db.prepare("SELECT builder_off_at FROM users WHERE id = 'projectx'").get()).toEqual({ builder_off_at: null });
+    expect(server().db.prepare(`SELECT builder_off_at FROM users WHERE id = '${idFor('projectx')}'`).get()).toEqual({ builder_off_at: null });
     expect(switchBuilder('projectx', false)).toEqual({ ok: false, reason: 'not_a_person' });
     expect(switchBuilder('nobody', false)).toEqual({ ok: false, reason: 'not_found' });
     expect(switchBuilder('carol', false)).toEqual({ ok: true, changed: false });
     expect(switchBuilder('carol', true)).toEqual({ ok: true, changed: true });
-    expect(accounts.hasBuilder('carol')).toBe(true);
+    expect(accounts.hasBuilder(idFor('carol'))).toBe(true);
   });
 });
 
@@ -171,7 +171,7 @@ describe('switching the builder off while it works', () => {
     const first = (await send('Build one')).body.run;
     await nextRun(1);
     const second = (await send('Build two')).body.run;
-    expect(server().accounts.setBuilderOff('alice', true)).toBe('changed');
+    expect(server().accounts.setBuilderOff(idFor('alice'), true)).toBe('changed');
     await end(first.id);
     expect(status(second.id)).toBe('cancelled');
     expect(triggers('agent-run')).toHaveLength(1);
@@ -182,7 +182,7 @@ describe('switching the builder off while it works', () => {
 describe('a page account', () => {
   it('a person without the builder cannot build for it, and their builder run there stops; another manager’s goes on', async () => {
     expect((await world.api('POST', '/api/page-accounts', { as: 'alice', body: { handle: 'projectx', name: 'Project X' } })).status).toBe(201);
-    expect(server().accounts.addManager('projectx', 'bob', 5)).toBe('added');
+    expect(server().accounts.addManager(idFor('projectx'), idFor('bob'), 5)).toBe('added');
     expect((await world.api('PUT', '/api/workspace/agents', { token: 'projectx', body: REPORT })).status).toBe(200);
     const alice = await actingCookie('alice', 'projectx');
     const bob = await actingCookie('bob', 'projectx');
@@ -198,7 +198,7 @@ describe('a page account', () => {
     switchBuilder('alice', false);
     await waitFor(() => (triggers('run-cancel', project).some((t) => t.run === mine.body.run.id) ? true : undefined));
     expect(status(bobs.body.run.id)).toBe('queued');
-    expect((await call(alice, 'GET', '/api/me')).body).toMatchObject({ user: { id: 'projectx' }, actor: { id: 'alice' }, noBuilder: true });
+    expect((await call(alice, 'GET', '/api/me')).body).toMatchObject({ user: { handle: 'projectx' }, actor: { handle: 'alice' }, noBuilder: true });
     expect((await call(bob, 'GET', '/api/me')).body.noBuilder).toBeUndefined();
     expect(await call(alice, 'POST', '/api/chat/messages', { text: 'Once more', conversation: 'builder' })).toMatchObject(REFUSED);
     expect(await call(alice, 'POST', '/api/chat/new', { conversation: 'builder' })).toMatchObject(REFUSED);

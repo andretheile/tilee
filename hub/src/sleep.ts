@@ -34,6 +34,7 @@
 
 import type { DatabaseSync } from 'node:sqlite';
 import { setImmediate as yieldToLoop } from 'node:timers/promises';
+import { handleOf, idOf, NOBODY } from './account-ids.ts';
 import { busyRound, type InProgress } from './busy.ts';
 import type { ProvisionerInventory } from './machines.ts';
 import { cleanJobMessage, type JobRow, type ProvisionHub } from './provisioning.ts';
@@ -205,11 +206,11 @@ interface SleepListing {
 
 /** `hub admin workspaces`, from the database alone (the admin CLI's own process). */
 export function sleepListing(db: DatabaseSync, now: number): SleepListing[] {
-  const rows = db.prepare('SELECT * FROM workspace_sleep ORDER BY user_id').all() as unknown as Row[];
+  const rows = db.prepare('SELECT s.*, u.handle FROM workspace_sleep s JOIN users u ON u.id = s.user_id ORDER BY u.handle').all() as unknown as (Row & { handle: string })[];
   const since = new Date(now - DAY_MS).toISOString();
   const count = db.prepare('SELECT COUNT(*) AS n FROM workspace_wakes WHERE user_id = ? AND at > ?');
   return rows.map((row) => ({
-    handle: row.user_id,
+    handle: row.handle,
     state: row.state,
     since: row.since,
     wokeFor: row.woke_for,
@@ -221,17 +222,17 @@ export function sleepListing(db: DatabaseSync, now: number): SleepListing[] {
 }
 
 /** `hub admin sleep` and `wake`: written for the running hub, which looks every few seconds (tick). */
-export function askSleep(db: DatabaseSync, handle: string, asked: AdminAsk, now: number): void {
+export function askSleep(db: DatabaseSync, user: string, asked: AdminAsk, now: number): void {
   const at = new Date(now).toISOString();
   db.prepare(
     `INSERT INTO workspace_sleep (user_id, state, since, asked, asked_at, answer) VALUES (?, 'awake', ?, ?, ?, NULL)
      ON CONFLICT (user_id) DO UPDATE SET asked = excluded.asked, asked_at = excluded.asked_at, answer = NULL`,
-  ).run(handle, at, asked, at);
+  ).run(user, at, asked, at);
 }
 
 /** What the running hub answered the admin CLI's `sleep` or `wake`, once it has; the state as it is now. */
-export function askedAnswer(db: DatabaseSync, handle: string): { state: SleepState | null; asked: string | null; answer: string | null } {
-  const row = db.prepare('SELECT state, asked, answer FROM workspace_sleep WHERE user_id = ?').get(handle) as { state: SleepState; asked: string | null; answer: string | null } | undefined;
+export function askedAnswer(db: DatabaseSync, user: string): { state: SleepState | null; asked: string | null; answer: string | null } {
+  const row = db.prepare('SELECT state, asked, answer FROM workspace_sleep WHERE user_id = ?').get(user) as { state: SleepState; asked: string | null; answer: string | null } | undefined;
   return { state: row?.state ?? null, asked: row?.asked ?? null, answer: row?.answer ?? null };
 }
 
@@ -309,11 +310,12 @@ export class SleepHub {
     for (const stop of stops) {
       if (!provisioning.takeBack(stop.id)) continue;
       this.#options.log(`sleep.stop-taken-back @${stop.handle}: the hub restarted before the provisioner accepted it`);
-      const row = this.#row(stop.handle);
+      const user = idOf(this.#db, stop.handle);
+      const row = this.#row(user);
       if (row.state !== 'falling_asleep' || row.job !== stop.id) continue;
-      this.#notBefore.set(stop.handle, this.#now() + this.#times.retryMs);
-      this.#set(stop.handle, 'awake', { job: null });
-      if (asksSleep(row.asked) && !row.answer) this.#answerAdmin(stop.handle, 'not asleep: the hub restarted before the provisioner accepted its stop');
+      this.#notBefore.set(user, this.#now() + this.#times.retryMs);
+      this.#set(user, 'awake', { job: null });
+      if (asksSleep(row.asked) && !row.answer) this.#answerAdmin(user, 'not asleep: the hub restarted before the provisioner accepted its stop');
     }
   }
 
@@ -333,7 +335,7 @@ export class SleepHub {
     return { user_id: user, state: 'awake', since: this.#iso(), woke_for: null, woke_at: null, failed: null, job: null, wake_started: null, page_closed_at: null, viewer_wake_at: null, allowed: 1, asked: null, asked_at: null, answer: null, mailed_at: null };
   }
 
-  /** Whether an account exists for the handle: a row is kept only for one (its foreign key). */
+  /** Whether the account exists: a row is kept only for one that does (its foreign key). */
   #exists(user: string): boolean {
     return this.#db.prepare('SELECT 1 FROM users WHERE id = ?').get(user) !== undefined;
   }
@@ -558,7 +560,7 @@ export class SleepHub {
     // A stop that no provisioner would take now (none connected, or one that holds a stop for its pause) would only wait.
     const away = this.#noStopOf(user);
     if (away) return back(away);
-    const queued = this.#options.provisioning?.queueSleepJob(user, 'stop');
+    const queued = this.#options.provisioning?.queueSleepJob(handleOf(this.#db, user), 'stop');
     if (!queued?.ok) return back(queued ? `a ${queued.open.type} job of this workspace is open (${queued.open.id})` : 'there is no provisioner');
     this.#set(user, 'falling_asleep', { job: queued.id });
     this.#armStop(user);
@@ -567,7 +569,7 @@ export class SleepHub {
   /** Why the runner of `user` is not asked now, or null: its machine's provisioner would not take the stop. */
   #noStopOf(user: string): string | null {
     const { provisioning } = this.#options;
-    return provisioning ? provisioning.noStopOf(user) : 'no provisioner is connected';
+    return provisioning ? provisioning.noStopOf(handleOf(this.#db, user)) : 'no provisioner is connected';
   }
 
   /** The stop's 90 seconds from the runner's yes (the stop's queueing), looked at again by every round too. */
@@ -608,8 +610,7 @@ export class SleepHub {
   }
 
   /** A `start` or `stop` ended (provisioning.ts). */
-  jobEnded(job: JobRow, ok: boolean, code: string | null): void {
-    const user = job.handle;
+  jobEnded(user: string, job: JobRow, ok: boolean, code: string | null): void {
     const row = this.#row(user);
     if (row.job !== job.id) {
       // An earlier job that the state no longer waits for (taken back, replaced): nothing to do,
@@ -662,32 +663,35 @@ export class SleepHub {
     this.#remember(machine, inventory, this.#now());
     const now = this.#now();
     for (const w of inventory.workspaces) {
-      if (!this.#exists(w.handle)) continue;
-      const row = this.#row(w.handle);
-      const online = this.#options.triggers.isOnline(w.handle);
+      const user = idOf(this.#db, w.handle);
+      if (user === NOBODY) continue;
+      const row = this.#row(user);
+      const online = this.#options.triggers.isOnline(user);
       // A wake that waited because the provisioner did not start this workspace goes on once it does.
-      const waiting = this.#unstartable.get(w.handle);
+      const waiting = this.#unstartable.get(user);
       if (waiting && w.sleep === true && !online && row.state === 'asleep') {
-        this.#start(w.handle, waiting.reason);
+        this.#start(user, waiting.reason);
         continue;
       }
       // An inventory made while a job ran can come after its end: only a settled state is corrected.
       if (row.job || online || now - Date.parse(row.since) < SETTLED_MS) continue;
       if (!w.running && (row.state === 'awake' || row.state === 'falling_asleep' || row.state === 'waking') && w.sleep === true) {
-        this.#options.log(`sleep.corrected @${w.handle}: its container is not running (it was ${row.state})`);
-        this.#set(w.handle, 'asleep', { job: null, wake_started: null });
-        if (this.#waiters.has(w.handle) || this.#pages.has(w.handle)) this.#wake(w.handle, 'retry');
+        this.#options.log(`sleep.corrected @${user}: its container is not running (it was ${row.state})`);
+        this.#set(user, 'asleep', { job: null, wake_started: null });
+        if (this.#waiters.has(user) || this.#pages.has(user)) this.#wake(user, 'retry');
       } else if (w.running && row.state === 'asleep') {
-        this.#options.log(`sleep.corrected @${w.handle}: its container runs (it was asleep)`);
-        this.#set(w.handle, 'awake', { failed: null });
+        this.#options.log(`sleep.corrected @${user}: its container runs (it was asleep)`);
+        this.#set(user, 'awake', { failed: null });
       }
     }
   }
 
   #remember(machine: string, inventory: ProvisionerInventory, at: number): void {
-    const named = new Set(inventory.workspaces.map((w) => w.handle));
-    for (const [handle, known] of this.#inventory) if (known.machine === machine && !named.has(handle)) this.#inventory.delete(handle);
-    for (const w of inventory.workspaces) this.#inventory.set(w.handle, { machine, sleep: w.sleep === true, running: w.running, at });
+    // A workspace whose account is gone waits for its removal: it neither sleeps nor wakes.
+    const named = new Map(inventory.workspaces.map((w) => [idOf(this.#db, w.handle), w]));
+    named.delete(NOBODY);
+    for (const [user, known] of this.#inventory) if (known.machine === machine && !named.has(user)) this.#inventory.delete(user);
+    for (const [user, w] of named) this.#inventory.set(user, { machine, sleep: w.sleep === true, running: w.running, at });
   }
 
   // --- waking -----------------------------------------------------------------------
@@ -847,7 +851,7 @@ export class SleepHub {
     if (!provisioning) return;
     if (!this.#startable(user) || this.#held(user)) return this.#cannotStart(user, reason);
     this.#clearUnstartable(user);
-    const queued = provisioning.queueSleepJob(user, 'start');
+    const queued = provisioning.queueSleepJob(handleOf(this.#db, user), 'start');
     let job: string;
     if (queued.ok) job = queued.id;
     else if (queued.open.type === 'start') job = queued.open.id;
@@ -950,7 +954,7 @@ export class SleepHub {
     if (row.mailed_at === null && this.#exists(user)) {
       this.#ensure(user);
       this.#db.prepare('UPDATE workspace_sleep SET mailed_at = ? WHERE user_id = ?').run(this.#iso(), user);
-      this.#options.notify(this.#options.wakeFailedNotice(user, kind === 'full' ? 'full' : 'start_failed', why));
+      this.#options.notify(this.#options.wakeFailedNotice(handleOf(this.#db, user), kind === 'full' ? 'full' : 'start_failed', why));
     }
     if (quiet) {
       // A wake nobody of the account asked for fails quietly and changes nothing for the
@@ -994,7 +998,7 @@ export class SleepHub {
     const user = this.#making.get(victim);
     if (user === undefined) return;
     this.#making.delete(victim);
-    this.#failed(user, 'full', `@${victim} could not be put to sleep to make room`);
+    this.#failed(user, 'full', `@${handleOf(this.#db, victim)} could not be put to sleep to make room`);
   }
 
   // --- falling asleep ----------------------------------------------------------------
@@ -1035,10 +1039,10 @@ export class SleepHub {
     return reasons;
   }
 
-  /** The provisioner's jobs that are open, by handle (at most one is, of each). */
+  /** The provisioner's jobs that are open, by account (at most one is, of each). */
   #openJobs(only?: string): Map<string, { id: string; type: string }> {
-    const jobs = this.#db.prepare(`SELECT handle, id, type FROM workspace_jobs WHERE state NOT IN ('done', 'failed')${only === undefined ? '' : ' AND handle = ?'}`).all(...(only === undefined ? [] : [only]));
-    return new Map((jobs as { handle: string; id: string; type: string }[]).map((job) => [job.handle, job]));
+    const jobs = this.#db.prepare(`SELECT u.id AS user_id, j.id, j.type FROM workspace_jobs j JOIN users u ON u.handle = j.handle WHERE j.state NOT IN ('done', 'failed')${only === undefined ? '' : ' AND u.id = ?'}`).all(...(only === undefined ? [] : [only]));
+    return new Map((jobs as { user_id: string; id: string; type: string }[]).map((job) => [job.user_id, job]));
   }
 
   /** Whether a chat run of the account waits in its queue, and for what: it needs the runner. */
@@ -1086,7 +1090,7 @@ export class SleepHub {
     if (!byHand && (connected === undefined || at - connected < this.#times.youngMs)) return 'its runner connected less than two minutes ago';
     const stops = this.#db
       .prepare("SELECT COUNT(*) AS n FROM workspace_jobs WHERE handle = ? AND type = 'stop' AND state = 'done' AND updated_at > ?")
-      .get(user, this.#iso(at - 60 * 60_000)) as { n: number };
+      .get(handleOf(this.#db, user), this.#iso(at - 60 * 60_000)) as { n: number };
     if (!byHand && stops.n >= STOPS_PER_HOUR) return `it was stopped ${stops.n} times in the last hour`;
     return null;
   }
@@ -1223,7 +1227,7 @@ export class SleepHub {
     if (this.#held(user)) return this.#answerAdmin(user, `not asleep: ${holdReason(heldNow(this.#options.dataDir, user, this.#now())!)}`);
     // The account's own choice holds also for the administrator, unless they say otherwise.
     if (row.allowed !== 1 && row.asked !== 'sleep-anyway') {
-      return this.#answerAdmin(user, `not asleep: its account switched sleeping off (hub admin sleep ${user} --anyway puts it to sleep all the same)`);
+      return this.#answerAdmin(user, `not asleep: its account switched sleeping off (hub admin sleep ${handleOf(this.#db, user)} --anyway puts it to sleep all the same)`);
     }
     const reasons = this.#reasons(user, true);
     if (reasons.length > 0) return this.#answerAdmin(user, `not asleep: ${reasons.join('; ')}`);
@@ -1248,13 +1252,13 @@ export class SleepHub {
     if (row.state === 'falling_asleep') {
       // The runner's answer was in this process's memory; a stop that is queued or under way goes on.
       if (!row.job) return this.#set(user, 'awake');
-      if (ended && job) return this.jobEnded(job, job.state === 'done', job.code);
+      if (ended && job) return this.jobEnded(user, job, job.state === 'done', job.code);
       if (ended) return this.#set(user, 'awake', { job: null });
       return;
     }
     if (row.state === 'waking') {
       if (row.job && ended && job) {
-        if (job.state === 'failed') return this.jobEnded(job, false, job.code);
+        if (job.state === 'failed') return this.jobEnded(user, job, false, job.code);
       }
       if (!row.wake_started) return this.#set(user, 'asleep', { job: ended ? null : row.job });
       // The 60 seconds count from the hub's start: its runner may have been on its way while

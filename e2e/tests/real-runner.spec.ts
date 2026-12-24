@@ -294,8 +294,10 @@ test('the real runner gives the files of its newest commit for the download of o
     // A change that is not committed is not in it.
     fs.writeFileSync(path.join(ws.dir, 'widgets/weather/draft.txt'), 'not committed\n');
 
-    const res = await page.request.post('/api/me/export', { headers: { origin: server.url }, data: {} });
-    expect(res.status(), await res.text().catch(() => '')).toBe(200);
+    // A workspace that was never there is not told of as offline: the runner may still be connecting.
+    const download = () => page.request.post('/api/me/export', { headers: { origin: server.url }, data: {} });
+    let res = await download();
+    await expect.poll(async () => (res.ok() ? 200 : (res = await download()).status()), { timeout: 30_000 }).toBe(200);
     expect(res.headers()['x-export-from']).toBe('workspace');
     const top = /filename="([^"]+)\.zip"/.exec(res.headers()['content-disposition'] ?? '')![1]!;
     const entries = readZip(new Uint8Array(await res.body()));

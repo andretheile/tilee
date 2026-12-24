@@ -15,7 +15,7 @@ import * as zlib from 'node:zlib';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { boardCameToHub, seedHubBoard } from '../src/hub-board.ts';
 import { loadSnapshot } from '../src/snapshots.ts';
-import { removeTempDirs } from './helpers.ts';
+import { idFor, removeTempDirs } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 afterAll(removeTempDirs);
@@ -38,8 +38,8 @@ async function setUp(): Promise<{ widget: string; addresses: () => Promise<Recor
   const accounts = world.hub.context.server!.accounts;
   world.addUser('alice');
   world.addUser('bob');
-  accounts.moveWorkspace('alice', 'hub');
-  await seedHubBoard(world.hub.context, 'alice', 'en');
+  accounts.moveWorkspace(idFor('alice'), 'hub');
+  await seedHubBoard(world.hub.context, idFor('alice'), 'en');
   // A new board has no tile: alice takes the gallery's to-do list.
   const version = (await world.api('GET', '/api/library/st_todo?lang=en', { as: 'alice' })).body.version;
   expect((await world.api('POST', '/api/library/st_todo/take?lang=en', { as: 'alice', body: { version, place: true } })).status).toBe(202);
@@ -54,7 +54,7 @@ async function setUp(): Promise<{ widget: string; addresses: () => Promise<Recor
     const page = (await world.api('GET', '/api/pages/alice')).body;
     const publicDoc = (await world.api('GET', `/api/public/${publicToken}`)).body;
     const out: Record<string, string> = {
-      shared: `${world.hub.config.widgetOrigin}/s/${world.hub.context.server!.sealer.seal('shared', { o: 'alice', w: widget, u: 'bob' })}/`,
+      shared: `${world.hub.config.widgetOrigin}/s/${world.hub.context.server!.sealer.seal('shared', { o: idFor('alice'), w: widget, u: idFor('bob') })}/`,
     };
     if (now.widgets[widget]?.url) out.owner = now.widgets[widget].url;
     if (page.widgets?.[widget]?.url) out.page = page.widgets[widget].url;
@@ -71,8 +71,8 @@ async function setUp(): Promise<{ widget: string; addresses: () => Promise<Recor
 async function check(step: string, urls: Record<string, string>, held: Record<string, Held | null>): Promise<Record<string, Held | null>> {
   // The digest the versions are remembered by is the digest of the files as they are stored, in both views.
   for (const view of ['published', 'draft'] as const) {
-    const stored = await loadSnapshot({ dataDir: world.dataDir, user: 'alice', view });
-    expect(world.hub.context.server!.snapshots.current('alice', view)?.digest, `${step}: the ${view} view's digest`).toBe(stored?.digest);
+    const stored = await loadSnapshot({ dataDir: world.dataDir, user: idFor('alice'), view });
+    expect(world.hub.context.server!.snapshots.current(idFor('alice'), view)?.digest, `${step}: the ${view} view's digest`).toBe(stored?.digest);
   }
   const now: Record<string, Held | null> = {};
   for (const kind of ['owner', 'shared', 'publicLink', 'page']) {
@@ -178,8 +178,8 @@ describe('a board handed between the hub and a workspace', () => {
 
     // The workspace takes the board over as the hub hands it (the documents are the same), then
     // commits its own page for the tile.
-    accounts.moveWorkspace('alice', 'byo');
-    const token = accounts.createWorkspaceToken('alice');
+    accounts.moveWorkspace(idFor('alice'), 'byo');
+    const token = accounts.createWorkspaceToken(idFor('alice'));
     const handover = ((await (await world.request('GET', '/api/workspace/handover', { headers: { authorization: `Bearer ${token}` } })).json()) as { handover: { id: string; files: Record<string, string> } }).handover;
     const put = async (files: Record<string, string>, id?: string) => {
       for (const view of ['draft', 'published'] as const) {
@@ -191,7 +191,7 @@ describe('a board handed between the hub and a workspace', () => {
       }
     };
     await put(handover.files, handover.id);
-    expect(accounts.boardHandover('alice')).toBeNull();
+    expect(accounts.boardHandover(idFor('alice'))).toBeNull();
     let next = await check('taken over', await addresses(), held);
     expect(changed(held, next)).toEqual([]);
     held = next;
@@ -202,8 +202,8 @@ describe('a board handed between the hub and a workspace', () => {
     held = next;
 
     // Back to the hub: the board as the workspace published it.
-    accounts.revokeWorkspaceToken('alice');
-    await boardCameToHub(world.hub.context, 'alice', accounts.moveWorkspace('alice', 'hub'));
+    accounts.revokeWorkspaceToken(idFor('alice'));
+    await boardCameToHub(world.hub.context, idFor('alice'), accounts.moveWorkspace(idFor('alice'), 'hub'));
     next = await check('came back', await addresses(), held);
     expect(next.owner!.body).toContain('the workspace wrote this page.');
     held = next;

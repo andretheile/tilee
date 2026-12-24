@@ -8,7 +8,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { visitorCode } from '../src/context.ts';
 import type { PageResponse, SharesResponse, WorkspaceSharesResponse } from '../src/shared/types.ts';
-import { boardFiles, readEvents, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { boardFiles, idFor, readEvents, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { BASE, createWorld, type World } from './world.ts';
 
 const WIDGETS = 'http://localhost:4401';
@@ -103,7 +103,7 @@ async function pageEvents(handle: string, as?: string, query = ''): Promise<Even
 function cookieOf(handle: string): string {
   const server = world.hub.context.server!;
   // A second session of the same user is as good as the first for reading.
-  return `board_session=${server.accounts.createSession(handle)}`;
+  return `board_session=${server.accounts.createSession(idFor(handle))}`;
 }
 
 /** Everything about an answer except the date: status, headers and body. */
@@ -154,7 +154,7 @@ describe('a page for a stranger', () => {
     const res = await page('alice');
     expect(res.status).toBe(200);
     expect(names(res.body)).toEqual(['todo']);
-    expect(res.body.owner).toEqual({ id: 'alice', name: 'Alice Example', about: 'Things I share', kind: 'person' });
+    expect(res.body.owner).toEqual({ handle: 'alice', name: 'Alice Example', about: 'Things I share', kind: 'person' });
     expect(res.body.viewer).toEqual({ kind: 'anonymous' });
     expect(res.body.theme.mode).toBe('dark');
     // The owner's order, the hidden tiles out and the rest moved up.
@@ -177,13 +177,13 @@ describe('a page for a stranger', () => {
     // A document address for something else cannot be made without the hub's secret, and one the
     // hub made is checked again: even sealed for a stranger, a list widget is not served.
     const sealer = world.hub.context.server!.sealer;
-    const forged = sealer.seal('page', { o: 'alice', w: 'notes', v: visitorCode({ kind: 'anonymous' }) });
+    const forged = sealer.seal('page', { o: idFor('alice'), w: 'notes', v: visitorCode({ kind: 'anonymous' }) });
     expect((await world.hub.widgetApp.request(`${WIDGETS}/v/${forged}/`)).status).toBe(404);
     const todo = (await page('alice')).body.widgets.todo!.url;
     expect((await world.hub.widgetApp.request(todo)).status).toBe(200);
     expect((await world.hub.widgetApp.request(todo.replace(/\/v\/(.{8})/, '/v/AAAAAAAA'))).status).toBe(403);
     // A shared or public sealed value does not open a page document, nor the other way round.
-    const sharedSeal = sealer.seal('shared', { o: 'alice', w: 'todo', u: 'bob' });
+    const sharedSeal = sealer.seal('shared', { o: idFor('alice'), w: 'todo', u: idFor('bob') });
     expect((await world.hub.widgetApp.request(`${WIDGETS}/v/${sharedSeal}/`)).status).toBe(403);
 
     // Events: the stranger hears the page widget's data, and nothing about the others.
@@ -263,7 +263,7 @@ describe('a page for a stranger', () => {
 describe('a page for people who are signed in', () => {
   it('shows a list member more, and another user only what is shared with everyone', async () => {
     expect(names((await page('alice', 'bob')).body)).toEqual(['clock', 'notes', 'todo']);
-    expect((await page('alice', 'bob')).body.viewer).toEqual({ kind: 'user', id: 'bob' });
+    expect((await page('alice', 'bob')).body.viewer).toEqual({ kind: 'user', handle: 'bob' });
     expect(names((await page('alice', 'carol')).body)).toEqual(['clock', 'todo']);
     expect((await pageData('alice', 'notes', 'bob')).body.data).toEqual({ text: 'for the family' });
     expect((await pageData('alice', 'notes', 'carol')).status).toBe(404);
@@ -334,8 +334,8 @@ describe('switching the page off', () => {
   it('is refused for a handle that is a path of the shell, which keeps working otherwise', async () => {
     const server = world.hub.context.server!;
     // Written directly: no way of making an account allows such a handle, but a stored one may hold it.
-    server.db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES ('ab', 'ab', 'Short', '', '2026-01-01T00:00:00Z')").run();
-    const cookie = `board_session=${server.accounts.createSession('ab')}`;
+    server.db.prepare(`INSERT INTO users (id, handle, name, password, created_at) VALUES ('${idFor('ab')}', 'ab', 'Short', '', '2026-01-01T00:00:00Z')`).run();
+    const cookie = `board_session=${server.accounts.createSession(idFor('ab'))}`;
     const res = await world.hub.shellApp.request(`${BASE}/api/me/page`, { method: 'PUT', headers: { cookie, origin: BASE, 'content-type': 'application/json' }, body: JSON.stringify({ enabled: true }) });
     expect(res.status).toBe(409);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe('reserved_handle');
@@ -454,7 +454,7 @@ describe('explore', () => {
     expect((await world.api('GET', '/api/explore')).body).toEqual({ pages: [] });
     expect((await setPage('alice', { listed: true })).status).toBe(200);
     expect((await setPage('bob', { listed: true, enabled: false })).status).toBe(200);
-    expect((await world.api('GET', '/api/explore')).body).toEqual({ pages: [{ id: 'alice', name: 'Alice Example', about: 'Things I share', kind: 'person' }] });
+    expect((await world.api('GET', '/api/explore')).body).toEqual({ pages: [{ handle: 'alice', name: 'Alice Example', about: 'Things I share', kind: 'person' }] });
   });
 });
 

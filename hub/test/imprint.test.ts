@@ -8,7 +8,7 @@ import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { loadConfig, OPERATOR_FILE_MAX_BYTES, type HubConfig } from '../src/config.ts';
 import { IMPRINT_ADDRESSES, isReservedHandle, RESERVED_HANDLES } from '../src/shared/types.ts';
-import { freePort, removeTempDirs, tempDir } from './helpers.ts';
+import { freePort, idFor, removeTempDirs, tempDir } from './helpers.ts';
 import { createWorld, type World } from './world.ts';
 
 const MAIN = path.join(import.meta.dirname, '..', 'src', 'main.ts');
@@ -192,7 +192,7 @@ describe('the addresses are the texts\'', () => {
   it('an account that already has such a handle keeps it; the address is the text\'s, and every start names the account', async () => {
     const first = await start();
     // Written directly, as no way of making an account allows such a handle.
-    first.hub.context.server!.db.prepare("INSERT INTO users (id, handle, name, password, created_at) VALUES ('imprint', 'imprint', 'Imprint From Before', 'x', '2026-11-01T00:00:00Z')").run();
+    first.hub.context.server!.db.prepare(`INSERT INTO users (id, handle, name, password, created_at) VALUES ('${idFor('imprint')}', 'imprint', 'Imprint From Before', 'x', '2026-11-01T00:00:00Z')`).run();
     await first.close();
     world = null;
     const again = await start({ imprintFile: await fileOf(IMPRINT) }, first.dataDir);
@@ -200,7 +200,7 @@ describe('the addresses are the texts\'', () => {
     expect(again.log.filter((line) => line.startsWith('imprint.handle'))).toHaveLength(1);
     // The account still signs in and works; its page cannot be switched on.
     again.session('imprint');
-    expect((await again.api('GET', '/api/me', { as: 'imprint' })).body.user).toEqual({ id: 'imprint', name: 'Imprint From Before' });
+    expect((await again.api('GET', '/api/me', { as: 'imprint' })).body.user).toEqual({ handle: 'imprint', name: 'Imprint From Before' });
     const page = await again.api('PUT', '/api/me/page', { as: 'imprint', body: { enabled: true } });
     expect(page.status).toBe(409);
     expect(page.body.error.code).toBe('reserved_handle');

@@ -6,6 +6,7 @@ import { isTrustedProxy, normalizeAddress, parseTrustedProxies, resolveClientAdd
 import { RuntimeErrorLog } from '../src/runtime-errors.ts';
 import { Sealer } from '../src/secrets.ts';
 import { accentForeground, DEFAULT_THEME, resolveTheme, themeCssVariables } from '../src/shared/theme.ts';
+import { idFor } from './helpers.ts';
 
 describe('RuntimeErrorLog', () => {
   it('keeps errors for 10 minutes', () => {
@@ -17,7 +18,7 @@ describe('RuntimeErrorLog', () => {
     expect(log.list('local').map((e) => e.message)).toEqual(['one', 'two']);
     now += 2 * 60_000;
     expect(log.list('local')).toEqual([{ widget: 'b', message: 'two', stack: 's', at: '2026-11-25T12:09:00.000Z' }]);
-    expect(log.list('someone-else')).toEqual([]);
+    expect(log.list(idFor('someone-else'))).toEqual([]);
   });
 
   it('collapses repeats and caps each widget', () => {
@@ -176,16 +177,16 @@ describe('Sealer', () => {
   it('opens only what it sealed, for the same purpose, before it expires', () => {
     let now = Date.parse('2026-11-25T12:00:00Z');
     const sealer = new Sealer(Buffer.alloc(32, 3), () => now);
-    const sealed = sealer.seal('shared', { o: 'alice', w: 'todo', u: 'bob' });
+    const sealed = sealer.seal('shared', { o: idFor('alice'), w: 'todo', u: idFor('bob') });
     expect(sealed).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(sealed).not.toContain('alice');
-    expect(sealer.open('shared', sealed)).toEqual({ o: 'alice', w: 'todo', u: 'bob' });
+    expect(sealer.open('shared', sealed)).toEqual({ o: idFor('alice'), w: 'todo', u: idFor('bob') });
     expect(sealer.open('public', sealed)).toBeNull();
     expect(new Sealer(Buffer.alloc(32, 4), () => now).open('shared', sealed)).toBeNull();
     expect(sealer.open('shared', `${sealed.slice(0, 20)}${sealed[20] === 'A' ? 'B' : 'A'}${sealed.slice(21)}`)).toBeNull();
     expect(sealer.open('shared', 'x'.repeat(100))).toBeNull();
     // Two seals of the same fields differ, so an address says nothing about another one.
-    expect(sealer.seal('shared', { o: 'alice', w: 'todo', u: 'bob' })).not.toBe(sealed);
+    expect(sealer.seal('shared', { o: idFor('alice'), w: 'todo', u: idFor('bob') })).not.toBe(sealed);
     now += 12 * 3600_000 + 1000;
     expect(sealer.open('shared', sealed)).toBeNull();
   });

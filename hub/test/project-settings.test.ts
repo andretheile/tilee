@@ -8,7 +8,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readSettings } from '@tilee/rules/project-settings';
-import { removeTempDirs, waitFor, type EventStream } from './helpers.ts';
+import { idFor, removeTempDirs, waitFor, type EventStream } from './helpers.ts';
 import { runnerKey } from './runner-key.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
@@ -303,7 +303,7 @@ describe('what an event does to the values', () => {
     expect(await waitFor(() => lists(again)[0])).toMatchObject({ version: 1, projects: [{ name: 'coach_tool', values: { COACH_NAME: 'Kai' } }] });
     const db = new DatabaseSync(path.join(world.dataDir, 'hub.sqlite'));
     db.exec('PRAGMA foreign_keys = ON;');
-    db.prepare("INSERT INTO project_setting_proposals (id, user_id, project, name, value, by_whom, proposed_at) VALUES ('p1', 'alice', 'coach_tool', 'COACH_HOME', 'Porto', 'assistant', '2026-12-16T10:00:00.000Z')").run();
+    db.prepare(`INSERT INTO project_setting_proposals (id, user_id, project, name, value, by_whom, proposed_at) VALUES ('p1', '${idFor('alice')}', 'coach_tool', 'COACH_HOME', 'Porto', 'assistant', '2026-12-16T10:00:00.000Z')`).run();
     db.close();
     expect((await world.api('DELETE', '/api/projects/coach_tool', { as: 'alice' })).status).toBe(200);
     expect(rows('SELECT 1 FROM project_settings')).toEqual([]);
@@ -449,7 +449,7 @@ describe('a run proposes a value, the person sets it', () => {
     const name = (await propose(assistant, 'COACH_NAME', 'Kaiser')).body.proposal as string;
     // The hub's record moves on (as a contract read again would leave it, before the pruning).
     const db = new DatabaseSync(path.join(world.dataDir, 'hub.sqlite'));
-    db.prepare("UPDATE workspace_projects SET settings_json = ? WHERE user_id = 'alice' AND name = 'coach_tool'").run(JSON.stringify(normal(DECLARED2)));
+    db.prepare(`UPDATE workspace_projects SET settings_json = ? WHERE user_id = '${idFor('alice')}' AND name = 'coach_tool'`).run(JSON.stringify(normal(DECLARED2)));
     db.close();
     const unfit = await setIt(name);
     expect(unfit.status).toBe(409);

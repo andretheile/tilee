@@ -12,7 +12,7 @@ import { judgeCopy } from '../src/library-check.ts';
 import { MODERN_VERSION } from '../src/mcp-api.ts';
 import { checkPublishedWidget } from '../src/publish-check.ts';
 import type { BoardResponse, MemoryTileResponse } from '../src/shared/types.ts';
-import { boardFiles, removeTempDirs, waitFor } from './helpers.ts';
+import { boardFiles, idFor, removeTempDirs, waitFor } from './helpers.ts';
 import { accessFor, createMcpWorld } from './mcp-world.ts';
 import { BASE, REPORT, type World } from './world.ts';
 
@@ -78,7 +78,7 @@ describe('the kind', () => {
     expect(widgets.memory!.url).toBe('');
     expect(problems.map((p) => [p.level, p.messageSaid?.code]).sort()).toEqual([['warning', 'problem.memory_html'], ['warning', 'problem.memory_no_data']]);
     // Whatever address somebody makes up for it, the origin of the tiles has nothing there.
-    for (const path of ['/w/alice/memory/', '/w/alice/memory/?view=draft']) {
+    for (const path of [`/w/${idFor('alice')}/memory/`, `/w/${idFor('alice')}/memory/?view=draft`]) {
       const res = await widget(path);
       expect(res.status, path).not.toBe(200);
       expect(await res.text(), path).not.toContain(NOTE);
@@ -100,7 +100,7 @@ describe('it never leaves the board', () => {
     expect(code(await share({ lists: [{ id: family, access: 'view' }] }))).toEqual(refused);
     expect(code(await share({ instance: 'view' }))).toEqual(refused);
     expect(code(await share({ page: true }))).toEqual(refused);
-    expect(code(await world.api('POST', '/api/shares', { as: 'alice', body: { widgets: ['todo', 'memory'], lists: [], persons: [{ id: 'bob', access: 'view' }], instance: false } }))).toEqual(refused);
+    expect(code(await world.api('POST', '/api/shares', { as: 'alice', body: { widgets: ['todo', 'memory'], lists: [], persons: [{ handle: 'bob', access: 'view' }], instance: false } }))).toEqual(refused);
     expect(code(await world.api('POST', '/api/shares/memory/public-link', { as: 'alice' }))).toEqual(refused);
     // Nothing of it was kept, for the other tile of the same request neither.
     expect((await world.api('GET', '/api/shared', { as: 'bob' })).text).not.toContain('memory');
@@ -196,7 +196,7 @@ describe('it never leaves the board', () => {
     expect(JSON.stringify(known).replaceAll('memory', 'nothing')).toBe(JSON.stringify(never));
     const written = await tool('write_tile_data', { tile: 'memory', data: { text: NOTE }, base: null });
     expect(written.isError).toBe(true);
-    expect(await world.hub.context.store.get('alice', 'memory')).toBeNull();
+    expect(await world.hub.context.store.get(idFor('alice'), 'memory')).toBeNull();
   });
 });
 
@@ -211,7 +211,7 @@ describe('putting it on the board', () => {
     const page = await world.shell('alice');
     expect(code(await add())).toEqual([409, 'workspace_offline']);
     const runner = await world.runner('alice', 'folders, notes, memory');
-    await world.hub.context.store.write('alice', 'memory', JSON.stringify({ text: 'kept from an old tile' }));
+    await world.hub.context.store.write(idFor('alice'), 'memory', JSON.stringify({ text: 'kept from an old tile' }));
     const sent = await add();
     expect(sent.status, sent.text).toBe(202);
     const trigger = (await runner.waitFor((e) => e.event === 'trigger')).data as Record<string, unknown>;
@@ -228,7 +228,7 @@ describe('putting it on the board', () => {
     const old = await world.runner('alice', 'folders, notes');
     expect(code(await add())).toEqual([409, 'runner_before_memory']);
     old.close();
-    await waitFor(() => !server().triggers.isOnline('alice'));
+    await waitFor(() => !server().triggers.isOnline(idFor('alice')));
     const runner = await world.runner('alice', 'folders, notes, memory');
     await upload('alice', boardFiles({ 'widgets/what-i-know/widget.json': TILE }));
     expect(code(await add())).toEqual([409, 'memory_there']);
@@ -242,8 +242,8 @@ describe('putting it on the board', () => {
     const app = accessFor(world, 'alice', ['board:read', 'board:write', 'board:assistant']).accessToken;
     expect([401, 403]).toContain((await add({ headers: { authorization: `Bearer ${app}` } })).status);
     world.addUser('carol');
-    server().accounts.moveWorkspace('carol', 'hub');
-    await seedHubBoard(world.hub.context, 'carol', 'en');
+    server().accounts.moveWorkspace(idFor('carol'), 'hub');
+    await seedHubBoard(world.hub.context, idFor('carol'), 'en');
     expect(code(await add({ as: 'carol' }))).toEqual([404, 'no_notes']);
     expect(runner.events.filter((e) => e.event === 'trigger')).toEqual([]);
   });

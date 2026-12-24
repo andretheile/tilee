@@ -6,7 +6,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { removeTempDirs } from './helpers.ts';
+import { idFor, removeTempDirs } from './helpers.ts';
 import { createMailWorld, PASSWORD, type Browser, type MailWorld } from './mail-world.ts';
 import { makeKey, SoftAuthenticator } from './soft-authenticator.ts';
 
@@ -49,7 +49,7 @@ describe('alike in time', () => {
     const anna = await add('anna');
     const ben = await add('ben');
     // A suspended account fails like the others.
-    server.accounts.setSuspended('ben', true);
+    server.accounts.setSuspended(idFor('ben'), true);
     const stranger = new SoftAuthenticator(world.hub.config.publicOrigin);
     stranger.register({ challenge: 'x', rp: { id: 'localhost' } });
 

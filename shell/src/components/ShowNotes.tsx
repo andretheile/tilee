@@ -30,7 +30,7 @@ export const seesFact = (reader: NoteReader, fact: Pick<NoteFactShown, 'id'>): b
 
 /** People by their names; two of one name with their handles, as everyone chooses their own name. */
 export function namesOf(people: readonly AccountUser[], among: readonly AccountUser[] = people): string {
-  return joinAnd(people.map((one) => (among.some((other) => other.id !== one.id && other.name === one.name) ? `${one.name} (@${one.id})` : one.name)));
+  return joinAnd(people.map((one) => (among.some((other) => other.handle !== one.handle && other.name === one.name) ? `${one.name} (@${one.handle})` : one.name)));
 }
 
 /** "Nora sees 2 of 4 notes on this page." */
@@ -60,7 +60,7 @@ async function showTo(client: BoardClient, set: SetKey, shown: ShownPage, person
 /** The page as it is once somebody sees a note no more, or null for all of it: until it is read again. */
 function without({ readers = [], ...shown }: ShownPage, people: readonly string[], entry: string | null): NotePageResponse {
   const left = readers.flatMap((reader) => {
-    if (!people.includes(reader.id)) return [reader];
+    if (!people.includes(reader.handle)) return [reader];
     const facts = Object.fromEntries(Object.entries(reader.facts).filter(([id]) => entry !== null && id !== entry));
     return Object.keys(facts).length > 0 ? [{ ...reader, facts }] : [];
   });
@@ -153,8 +153,8 @@ export function FactReaders({ fact, place, ...props }: PartProps & { fact: NoteF
             aria-label={seen.length > 0 ? t('Stop showing: {title}', about) : t('Show {name}: {title}', { name: namesOf(others, readers), ...about })}
             onClick={() => {
               if (busy) return;
-              if (seen.length > 0) act(() => stopShowing(client, set, shown, seen.map((reader) => reader.id), fact.id));
-              else act(() => showTo(client, set, shown, others[0]!.id, [place], { head: false }));
+              if (seen.length > 0) act(() => stopShowing(client, set, shown, seen.map((reader) => reader.handle), fact.id));
+              else act(() => showTo(client, set, shown, others[0]!.handle, [place], { head: false }));
             }}
           >
             {seen.length > 0 ? t('Stop showing') : t('Show {name}', { name: namesOf(others, readers) })}
@@ -175,7 +175,7 @@ function OlderWords({ old, now, busy, onShow, onStop }: { old: readonly { reader
   const kinds = [...new Set(old.map(({ words }) => words))];
   return kinds.map((words) => {
     const people = old.filter((one) => one.words === words).map(({ reader }) => reader);
-    const [ids, one, names] = [people.map(({ id }) => id), people.length === 1, { names: namesOf(people, old.map(({ reader }) => reader)) }];
+    const [ids, one, names] = [people.map(({ handle: id }) => id), people.length === 1, { names: namesOf(people, old.map(({ reader }) => reader)) }];
     return (
       <div key={words} className="knows-now knows-tile-says" data-testid="older-words" role="group" aria-label={one ? t('{names} still sees what stood here before', names) : t('{names} still see what stood here before', names)}>
         <p className="field-hint">
@@ -245,7 +245,7 @@ export function ShowDialog({ client, state, set, shown: first, place, onShown, o
   useEffect(() => {
     let here = true;
     client.loadShownNotes().then(
-      ({ shown: already, known: others }) => here && setKnown([...already.map(({ id, name }) => ({ id, name })), ...others]),
+      ({ shown: already, known: others }) => here && setKnown([...already.map(({ handle, name }) => ({ handle, name })), ...others]),
       // Nobody is suggested then; a handle is as good.
       () => here && setKnown([]),
     );
@@ -255,13 +255,13 @@ export function ShowDialog({ client, state, set, shown: first, place, onShown, o
   }, [client]);
   const { page, readers = [] } = shown;
   const facts = factsOf(page);
-  const reader = readers.find((one) => one.id === person?.id);
+  const reader = readers.find((one) => one.handle === person?.handle);
   const chosen = facts.flatMap((fact, index) => (ticked.has(fact.sha) ? [index] : []));
 
   const choose = (handle: string) => {
-    const sees = readers.find((one) => one.id === handle);
-    const who = sees ?? known?.find((one) => one.id === handle);
-    setPerson({ id: handle, name: who?.name ?? `@${handle}` });
+    const sees = readers.find((one) => one.handle === handle);
+    const who = sees ?? known?.find((one) => one.handle === handle);
+    setPerson({ handle: handle, name: who?.name ?? `@${handle}` });
     setTicked(new Set(facts.filter((fact, index) => (sees ? seesFact(sees, fact) : place === null && tickedFirst(fact)) || index === place).map((fact) => fact.sha)));
     setError(null);
     window.requestAnimationFrame(() => heading.current?.focus());
@@ -275,7 +275,7 @@ export function ShowDialog({ client, state, set, shown: first, place, onShown, o
     setBusy(true);
     setError(null);
     try {
-      if (chosen.length === 0) onShown(await stopShowing(client, set, shown, [person!.id], null));
+      if (chosen.length === 0) onShown(await stopShowing(client, set, shown, [person!.handle], null));
       else {
         const formed = await inForm(client, set, shown);
         // Should the next step fail, the notes ticked here are found again.
@@ -284,7 +284,7 @@ export function ShowDialog({ client, state, set, shown: first, place, onShown, o
           setTicked(new Set(chosen.map((index) => factsOf(formed.page)[index]!.sha)));
           onShown(formed);
         }
-        onShown(await showTo(client, set, formed, person!.id, chosen));
+        onShown(await showTo(client, set, formed, person!.handle, chosen));
       }
       onClose();
     } catch (failure) {
@@ -315,17 +315,17 @@ export function ShowDialog({ client, state, set, shown: first, place, onShown, o
                 </h3>
                 <ul className="share-options share-persons">
                   {readers.map((one) => (
-                    <li key={one.id} className="share-row share-person-row" data-handle={one.id}>
+                    <li key={one.handle} className="share-row share-person-row" data-handle={one.handle}>
                       <span className="avatar avatar-sm" aria-hidden="true">
                         {initials(one.name)}
                       </span>
                       <span className="member-names">
                         <span className="member-name">{one.name}</span>
                         <span className="member-handle">
-                          @{one.id} · {t('{n} of {all} notes', { n: facts.filter((fact) => seesFact(one, fact)).length, all: facts.length })}
+                          @{one.handle} · {t('{n} of {all} notes', { n: facts.filter((fact) => seesFact(one, fact)).length, all: facts.length })}
                         </span>
                       </span>
-                      <button type="button" className="button button-small" aria-label={t('Choose what {name} sees', { name: one.name })} onClick={() => choose(one.id)}>
+                      <button type="button" className="button button-small" aria-label={t('Choose what {name} sees', { name: one.name })} onClick={() => choose(one.handle)}>
                         {t('Choose…')}
                       </button>
                     </li>
@@ -333,7 +333,7 @@ export function ShowDialog({ client, state, set, shown: first, place, onShown, o
                 </ul>
               </section>
             )}
-            {known === null ? <Loading /> : <PersonField field={field} known={known} suggest={known.filter((one) => !readers.some(({ id }) => id === one.id))} serverName={state.server} disabled={false} action={t('Next')} only="view" onShare={async (handle) => choose(handle)} />}
+            {known === null ? <Loading /> : <PersonField field={field} known={known} suggest={known.filter((one) => !readers.some(({ handle: id }) => id === one.handle))} serverName={state.server} disabled={false} action={t('Next')} only="view" onShare={async (handle) => choose(handle)} />}
           </>
         ) : (
           <>
@@ -342,7 +342,7 @@ export function ShowDialog({ client, state, set, shown: first, place, onShown, o
                 <h3 id={`${titleId}-notes`} ref={heading} tabIndex={-1} dir="auto">
                   {t('What {name} sees', { name: person.name })}
                 </h3>
-                <span className="member-handle">@{person.id}</span>
+                <span className="member-handle">@{person.handle}</span>
                 <button type="button" className="button button-small" disabled={busy} onClick={back}>
                   {t('Somebody else')}
                 </button>

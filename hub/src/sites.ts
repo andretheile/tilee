@@ -10,7 +10,7 @@
 // that order. Binary files go as they are, and nothing has to be decoded.
 
 import { assertAccountStands, putInPlace } from './account-stands.ts';
-import { USER_ID_PATTERN } from './config.ts';
+import { isAccountId } from './account-ids.ts';
 import { native, type NativeSites } from './native.ts';
 import { Recent } from './recent.ts';
 import { BOARD_VIEWS, type BoardView } from './shared/types.ts';
@@ -184,7 +184,7 @@ export class SiteStore {
 
   /** The sites of a view: from memory, or read in their turn, after the writes that wait. */
   #sites(user: string, view: BoardView): Promise<ReadonlyMap<string, SiteIndex>> | ReadonlyMap<string, SiteIndex> {
-    if (!USER_ID_PATTERN.test(user)) return new Map();
+    if (!isAccountId(user)) return new Map();
     return this.#recent.get(keyOf(user, view)) ?? this.#serial(user, view, () => this.#held(user, view));
   }
 

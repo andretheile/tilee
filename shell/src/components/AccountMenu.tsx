@@ -206,7 +206,7 @@ function AccountPopover({ ref, name, user, serverName, actor, groups, onClose, o
               {personAddress(user, serverName)}
             </p>
           )}
-          {actor && <p className="menu-actor">{tx('You are {name} {handle}', { name: actor.name, handle: <span className="menu-actor-handle">@{actor.id}</span> })}</p>}
+          {actor && <p className="menu-actor">{tx('You are {name} {handle}', { name: actor.name, handle: <span className="menu-actor-handle">@{actor.handle}</span> })}</p>}
         </div>
       )}
     </MenuPopover>

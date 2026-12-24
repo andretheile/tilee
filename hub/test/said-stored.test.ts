@@ -4,10 +4,10 @@
 // vouch for is left out, and the English text stays.
 
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createHub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 
 import type { ChatMessage, ChatResponse, PostMessageResponse } from '../src/shared/types.ts';
-import { removeTempDirs, serverConfig, waitFor, type EventStream } from './helpers.ts';
+import { idFor, removeTempDirs, serverConfig, waitFor, type EventStream } from './helpers.ts';
 import { createWorld, REPORT, type World } from './world.ts';
 
 let world: World;
@@ -71,7 +71,7 @@ describe('what the runner says of a run', () => {
     await world.close();
     const again = createHub(serverConfig(world.dataDir), { routineTickMs: 0 });
     try {
-      const stored = again.context.server!.chat.state('alice', 'assistant');
+      const stored = again.context.server!.chat.state(idFor('alice'), 'assistant');
       expect(notices(stored.messages).map((m) => m.textSaid)).toEqual([internet!.textSaid, failure.messageSaid]);
     } finally {
       await again.close();
@@ -111,7 +111,7 @@ describe('the share log', () => {
     await world.close();
     const again = createHub(serverConfig(world.dataDir), { routineTickMs: 0 });
     try {
-      expect(again.context.server!.sharing.log('alice')[0]).toMatchObject({ changeSaid: { code: 'share.instance_shared_edit' } });
+      expect(again.context.server!.sharing.log(idFor('alice'))[0]).toMatchObject({ changeSaid: { code: 'share.instance_shared_edit' } });
     } finally {
       await again.close();
     }

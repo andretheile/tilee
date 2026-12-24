@@ -8,10 +8,11 @@ import { DatabaseSync, StatementSync } from 'node:sqlite';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../src/config.ts';
 import { seedHubBoard } from '../src/hub-board.ts';
-import { createHub, type Hub } from '../src/hub.ts';
+import type { Hub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
 import { LABEL_VALUES, PROMETHEUS_CONTENT_TYPE } from '../src/metrics.ts';
 import { TASK_KINDS } from '../src/workers.ts';
-import { boardFiles, cookiesFrom, freePort, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
+import { boardFiles, cookiesFrom, freePort, idFor, removeTempDirs, serverConfig, tempDir } from './helpers.ts';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const TOKEN = 'm'.repeat(20) + '0123456789abcdefghij';
@@ -225,7 +226,7 @@ describe('the listener', () => {
     expect(signUp.status).toBe(201);
     expect(cookiesFrom(signUp).cookie).toBeTruthy();
 
-    const wsToken = hub.context.server!.accounts.createWorkspaceToken('secretperson99');
+    const wsToken = hub.context.server!.accounts.createWorkspaceToken(idFor('secretperson99'));
     const files = boardFiles({
       'widgets/privatewidget99/widget.json': JSON.stringify({ version: 1, title: 'Private Widget', size: { w: 4, h: 4 } }),
       'widgets/privatewidget99/index.html': '<!doctype html><p>secret</p>',
@@ -237,7 +238,7 @@ describe('the listener', () => {
     });
     expect(upload.status).toBe(200);
 
-    const unsubscribe = hub.context.bus.subscribe('secretperson99', () => {});
+    const unsubscribe = hub.context.bus.subscribe(idFor('secretperson99'), () => {});
     hub.metrics.recordHttpResponse('shell', 200);
     hub.metrics.recordHttpResponse('shell', 429);
 
@@ -296,9 +297,9 @@ describe('boards on the hub', () => {
     activeHub = hub;
     const server = hub.context.server!;
     expect(hub.metrics.render()).toContain('tilee_hub_boards_kept 0');
-    server.accounts.acceptInvite(server.accounts.createInvite(null), { id: 'carol', name: 'Carol', password: 'not used here' });
-    server.accounts.moveWorkspace('carol', 'hub');
-    await seedHubBoard(hub.context, 'carol', 'en');
+    server.accounts.acceptInvite(server.accounts.createInvite(null), { handle: 'carol', name: 'Carol', password: 'not used here' });
+    server.accounts.moveWorkspace(idFor('carol'), 'hub');
+    await seedHubBoard(hub.context, idFor('carol'), 'en');
     const text = hub.metrics.render();
     expect(text).toContain('tilee_hub_boards_kept 1');
     expect(Number(/^tilee_hub_boards_kept_chars (\d+)$/m.exec(text)?.[1])).toBeGreaterThan(100);

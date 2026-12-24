@@ -3,7 +3,7 @@
 // (runner/test/fixtures/fake-cli) does what a marker in the message says instead of thinking about it.
 
 import { expect, type Browser, type BrowserContextOptions, type FrameLocator, type Locator, type Page } from '@playwright/test';
-import { noticeOf, openNotices, tileMenuEntry } from '../../support/menu.ts';
+import { accountMenu, noticeOf, openNotices, tileMenuEntry } from '../../support/menu.ts';
 import { Line } from './internet.ts';
 import type { Tilee } from './tilee.ts';
 
@@ -16,6 +16,8 @@ const SLOW = 90_000;
 /** A browser with a line of its own, and what went wrong in it. */
 export class Visitor {
   readonly problems: string[] = [];
+  /** What the browser broke off because this computer had a new network address (README.md, "Running them"). */
+  readonly brokenOff: string[] = [];
   readonly line: Line;
   readonly page: Page;
   protected readonly browser: Browser;
@@ -25,6 +27,9 @@ export class Visitor {
     this.line = line;
     this.page = page;
     page.on('pageerror', (error) => this.problems.push(`an error in the page: ${error.stack ?? error.message}`));
+    page.on('console', (message) => {
+      if (message.text().includes('ERR_NETWORK_CHANGED')) this.brokenOff.push(message.location().url);
+    });
   }
 
   protected static async browse(browser: Browser, options: BrowserContextOptions): Promise<{ line: Line; page: Page }> {
@@ -106,20 +111,28 @@ export class Person extends Visitor {
     await this.page.getByRole('region', { name: 'First steps' }).getByRole('button', { name: 'Hide' }).click();
   }
 
-  /** The same person at another device, signed in there with their password. */
-  async onAnotherDevice(options: BrowserContextOptions = {}): Promise<Person> {
+  /** The same person at another device, signed in there with their password; `as` is what they type for their name. */
+  async onAnotherDevice(options: BrowserContextOptions = {}, as?: string): Promise<Person> {
     const { line, page } = await Visitor.browse(this.browser, options);
     const device = new Person(this.browser, line, page, this.tilee, this.name, this.handle);
     await page.goto(this.tilee.url);
-    await device.signIn();
+    await device.signIn(as);
     return device;
   }
 
-  async signIn(): Promise<void> {
-    await this.page.getByLabel(/^(E-mail address or handle|Handle)$/).fill(this.handle);
+  async signIn(as = this.handle): Promise<void> {
+    await this.page.getByLabel(/^(E-mail address or handle|Handle)$/).fill(as);
     await this.page.getByLabel('Password', { exact: true }).fill(PASSWORD);
     await this.page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(this.page.locator('.account-button')).toBeVisible();
+  }
+
+  /** Their full address, as their account menu tells it. */
+  async address(): Promise<string> {
+    const menu = await accountMenu(this.page);
+    const address = (await menu.locator('.menu-address').textContent()) ?? '';
+    await this.page.keyboard.press('Escape');
+    return address;
   }
 
   /** The page hears of every change at once, and says so. */
@@ -225,9 +238,10 @@ export class Person extends Visitor {
     return window;
   }
 
-  async share(name: string, title: string, other: Person, right: 'Can look' | 'Can tick and add'): Promise<void> {
+  /** Shares a tile with another person; `as` is what is typed for them. */
+  async share(name: string, title: string, other: Person, right: 'Can look' | 'Can tick and add', as = `@${other.handle}`): Promise<void> {
     const window = await this.sharing(name, title);
-    await window.getByRole('textbox', { name: 'Name or handle' }).fill(`@${other.handle}`);
+    await window.getByRole('textbox', { name: 'Name or handle' }).fill(as);
     await window.getByRole('radio', { name: right }).check({ force: true });
     await window.getByRole('button', { name: 'Share', exact: true }).click();
     await expect(window.locator('.share-told')).toContainText(other.name);

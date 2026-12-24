@@ -6,8 +6,9 @@
 
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.ts';
-import { createHub, type Hub } from '../src/hub.ts';
-import { boardFiles, readEvents, removeTempDirs, serverConfig, tempDir, type EventStream } from './helpers.ts';
+import type { Hub } from '../src/hub.ts';
+import { createHub } from './test-hub.ts';
+import { boardFiles, idFor, readEvents, removeTempDirs, serverConfig, tempDir, type EventStream } from './helpers.ts';
 import { BASE } from './world.ts';
 
 const WIDGETS = 'http://localhost:4401';
@@ -62,8 +63,8 @@ async function setUp(hub: Hub) {
   const accounts = hub.context.server!.accounts;
   const users: Record<string, { cookie: string; token: string }> = {};
   for (const id of ['alice', 'carol']) {
-    expect(accounts.acceptInvite(accounts.createInvite(null), { id, name: `${id} Example`, password: 'not used' }).ok).toBe(true);
-    users[id] = { cookie: `board_session=${accounts.createSession(id)}`, token: accounts.createWorkspaceToken(id) };
+    expect(accounts.acceptInvite(accounts.createInvite(null), { handle: id, name: `${id} Example`, password: 'not used' }).ok).toBe(true);
+    users[id] = { cookie: `board_session=${accounts.createSession(idFor(id))}`, token: accounts.createWorkspaceToken(idFor(id)) };
   }
   const alice = users.alice!;
   const carol = users.carol!;
@@ -152,15 +153,15 @@ describe('switching pages off on a hub with pages in use', () => {
     // Events of its data reach nobody through a page: there is no page stream to open.
     expect((await call(hub, 'GET', '/api/pages/alice/events')).status).toBe(404);
     // The flag itself stays stored.
-    expect(hub.context.server!.db.prepare("SELECT widget FROM page_shares WHERE owner_id = 'alice'").all()).toEqual([{ widget: 'todo' }]);
+    expect(hub.context.server!.db.prepare(`SELECT widget FROM page_shares WHERE owner_id = '${idFor('alice')}'`).all()).toEqual([{ widget: 'todo' }]);
 
     // A stored flag of a widget that leaves the published board goes, even while it counts for nothing.
     const files = boardFiles();
     delete files['widgets/notes/index.html'];
     await call(hub, 'PUT', '/api/shares/notes', { cookie: alice.cookie, body: { lists: [], instance: false } });
-    hub.context.server!.db.prepare("INSERT INTO page_shares (owner_id, widget) VALUES ('alice', 'notes')").run();
+    hub.context.server!.db.prepare(`INSERT INTO page_shares (owner_id, widget) VALUES ('${idFor('alice')}', 'notes')`).run();
     expect((await call(hub, 'PUT', '/api/workspace/snapshot/published', { token: alice.token, body: { commit: 'abc1235', files } })).status).toBe(200);
-    expect(hub.context.server!.db.prepare("SELECT widget FROM page_shares WHERE owner_id = 'alice' ORDER BY widget").all()).toEqual([{ widget: 'todo' }]);
+    expect(hub.context.server!.db.prepare(`SELECT widget FROM page_shares WHERE owner_id = '${idFor('alice')}' ORDER BY widget`).all()).toEqual([{ widget: 'todo' }]);
 
     // On again: the page is back as it was.
     await stopAll();
