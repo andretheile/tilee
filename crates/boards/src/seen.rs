@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
-use tilee_kit::{Answer, Everyone};
+use tilee_kit::{Answer, Caller, Everyone};
+use tilee_rules::addresses::{self, Server};
+use tilee_rules::board::TileRef;
 use tilee_rules::manifest::Reach;
 use tilee_rules::names::TileName;
 use tilee_storage::{Access, Admission, Visitor, Way};
@@ -37,6 +39,22 @@ impl Boards {
         let (boards, tile) = (self.clone(), tile.clone());
         let look = self.0.kit.look_at_all(move |everyone| boards.here(&tile.owner, View::Published).unwrap_or(board).seen(everyone, &visitor, &tile.owner, &tile.name));
         look.await
+    }
+
+    /// Whether an account may put this tile of somebody else on its board.
+    pub(crate) async fn is_shared_with(&self, caller: &Caller, tile: &TileRef) -> Answer<bool> {
+        let Some(tile) = Server::at(self.0.kit.settings.origin.as_str()).ok().and_then(|here| addresses::Tile::read(tile, &here)) else { return Ok(false) };
+        if tile.owner.server.is_some() {
+            for part in self.parts() {
+                if part.is_shared(caller, &tile).await? {
+                    return Ok(true);
+                }
+            }
+            return Ok(false);
+        }
+        let Some(owner) = self.0.kit.look_at_all(move |everyone| Ok(everyone.called(&tile.owner.handle)?)).await? else { return Ok(false) };
+        let visitor = Visitor::User { id: caller.account.to_string() };
+        Ok(self.seen(visitor, &TileId { owner: owner.id.into(), name: tile.name }).await?.is_some())
     }
 }
 

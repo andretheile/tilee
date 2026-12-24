@@ -292,9 +292,9 @@ export class Trial {
     return new TrialHub(this, id);
   }
 
-  /** The admin CLI, for the data folder that `env` names; `input` is what stands on its standard input. */
-  admin(env: Record<string, string>, args: readonly string[], input = ''): Promise<AdminRun> {
-    return this.ask('/admin', { env, args, input });
+  /** The admin CLI, for the data folder that `env` names and in the network of `reach`; `input` is what stands on its standard input. */
+  admin(env: Record<string, string>, args: readonly string[], input = '', reach?: Reach): Promise<AdminRun> {
+    return this.ask('/admin', { env, args, input, reach });
   }
 
   /**

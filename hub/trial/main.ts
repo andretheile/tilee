@@ -12,7 +12,7 @@ import https from 'node:https';
 import { syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
 import { asleep, moveClock } from './clock.ts';
-import type { AdminRun, NewPerson, Round, TrialSettings, WorkspaceMode } from '../../e2e/api/support/trial.ts';
+import type { AdminRun, NewPerson, Reach, Round, TrialSettings, WorkspaceMode } from '../../e2e/api/support/trial.ts';
 
 // Before the hub is loaded: its passwords cost no work, since every test makes people, and its requests to
 // others go where the hub's settings of the network say (Net, below).
@@ -323,7 +323,7 @@ function known(hub: Hub, handle: string): string {
   return account.id;
 }
 
-async function admin(env: Record<string, string>, args: string[], input: string): Promise<AdminRun> {
+async function admin(env: Record<string, string>, args: string[], input: string, reach?: Reach): Promise<AdminRun> {
   const out: string[] = [];
   const err: string[] = [];
   let config;
@@ -332,18 +332,19 @@ async function admin(env: Record<string, string>, args: string[], input: string)
   } catch (error) {
     return { code: 1, out, err: [`Configuration error: ${(error as Error).message}`] };
   }
-  const code = await runCommand(args, config, {
-    out: (line) => out.push(line),
-    err: (line) => err.push(line),
+  const io = {
+    out: (line: string) => out.push(line),
+    err: (line: string) => err.push(line),
     in: () => input,
-    inBytes: (max) => Buffer.from(input).subarray(0, max),
-  });
+    inBytes: (max: number) => Buffer.from(input).subarray(0, max),
+  };
+  const code = await runCommand(args, config, io, undefined, reach?.authority);
   return { code, out, err };
 }
 
 async function answer(url: string, body: any): Promise<object> {
   if (url === '/hubs') return start(body.env, body.settings);
-  if (url === '/admin') return admin(body.env, body.args, body.input);
+  if (url === '/admin') return admin(body.env, body.args, body.input, body.reach);
   if (url === '/clock') return { now: moveClock(body) };
   const [, id = '', move = ''] = /^\/hubs\/(\d+)\/(\w+)$/.exec(url) ?? [];
   const running = hubs.get(id);
