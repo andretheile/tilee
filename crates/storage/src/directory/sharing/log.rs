@@ -29,11 +29,11 @@ impl Said {
 
 #[derive(Debug, Serialize)]
 pub struct Line {
-    at: String,
-    tile: String,
+    pub at: String,
+    pub tile: String,
     /// What it says in English, where no code does.
-    text: String,
-    said: Option<Value>,
+    pub text: String,
+    pub said: Option<Value>,
 }
 
 /// What a change of the sharing answers, with the codes of the lines it wrote in the owner's log.
@@ -44,7 +44,8 @@ struct Logged<T> {
 }
 
 impl Everyone<'_> {
-    pub(super) fn log(&self, owner: &str) -> Result<Vec<Line>> {
+    /// The newest lines about the owner's sharing, the last one first.
+    pub fn log(&self, owner: &str) -> Result<Vec<Line>> {
         let mut lines = self.db.prepare_cached("SELECT at, widget, change, said FROM share_log WHERE owner_id = ? ORDER BY id DESC LIMIT ?")?;
         let lines = lines.query_map(params![owner, LINES], |row| {
             let said: Option<String> = row.get(3)?;
@@ -64,9 +65,20 @@ impl Everyone<'_> {
         Ok(())
     }
 
+    /// Adds a line about something that is kept elsewhere, such as the switch that lets a tile know its people. `code` is
+    /// that of a sentence of the hub's.
+    pub fn log_share(&self, owner: &str, tile: &str, code: &str) -> Result<()> {
+        self.change(|| self.note(owner, tile, &Said::code(code)))
+    }
+
+    /// The codes of the lines that were written since this was asked last, for the server's monitoring.
+    pub fn logged(&self) -> Vec<String> {
+        self.logged.take()
+    }
+
     /// The answer of a question that may have written such lines.
     pub(super) fn with_logged<T: Serialize>(&self, answer: T) -> serde_json::Result<String> {
-        serde_json::to_string(&Logged { answer, logged: self.logged.take() })
+        serde_json::to_string(&Logged { answer, logged: self.logged() })
     }
 
     /// A person as such a line names them. It goes with their account, by the handle.
