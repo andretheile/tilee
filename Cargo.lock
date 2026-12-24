@@ -1940,6 +1940,7 @@ dependencies = [
  "tilee-mail",
  "tilee-net",
  "tilee-rules",
+ "tilee-stand-ins",
  "tilee-storage",
  "tilee-web",
  "tilee-workbench",

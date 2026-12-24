@@ -515,7 +515,7 @@ async fn a_topic_that_cannot_be_made_is_tried_again() {
     hub.log();
     slow();
     hub.later(61 * MINUTE).await;
-    assert_eq!(hub.log(), ["telegram.topic-not-ended account=@bo reason=\"refused 429 Too Many Requests\""]);
+    assert_eq!(hub.log(), ["telegram.topic-not-renamed account=@bo reason=\"refused 429 Too Many Requests\""]);
     assert_eq!(world.telegram.asked("editForumTopic").len(), 4);
 }
 
