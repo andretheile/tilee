@@ -80,6 +80,8 @@ describe('the end', () => {
     const told = ['Tile "Rides": Carol said yes: Who can drive on Thursday?'];
     expect(await asking.phone()).toEqual(told);
 
+    // Its end is later than that of the first, by which the bell puts them in order.
+    await world.pass(1000);
     const no = await asking.ask('alice', ['bob']);
     await asking.answer('bob', no, 1);
     told.push('Tile "Rides": Nobody yet: 1 said no. “Who can drive on Thursday?”');
