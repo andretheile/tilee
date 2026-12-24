@@ -7,13 +7,13 @@ use serde_json::json;
 use tilee_kit::{Answer, Own};
 use tilee_rules::agents::{Agent, label};
 use tilee_rules::names::TileName;
-use tilee_rules::said::{HUB, Part, Said, Sentence};
+use tilee_rules::said::{Part, Said, Sentence};
 use tilee_rules::say;
 use tilee_rules::text::{first_units, spaced, trim, units};
 
 use crate::going::ANSWER;
 use crate::heard::{UpTo, from_outside};
-use crate::message::{Message, Notice, Under};
+use crate::message::{Message, Notice, Under, one_of};
 use crate::run::{ErrorKind, Internet, Kept, Origin, Run, RunError, Status};
 use crate::settings::Kind;
 use crate::{Chat, Ended};
@@ -216,11 +216,7 @@ fn about_setting(told: &mut Told<'_>, kept: &Kept, end: &End, has_answer: bool) 
     {
         told.notice(Notice::Internet, other_internet(internet, name));
     }
-    let kind = match Kind::of(&kept.run) {
-        Kind::Builder => "builder",
-        Kind::Assistant => "assistant",
-        Kind::Routine => "routine",
-    };
+    let kind = Kind::of(&kept.run).as_str();
     let (model, effort) = (kept.setting.model.as_deref(), kept.setting.effort.as_deref());
     if let Some(effort) = effort.filter(|_| end.effort_ignored) {
         told.notice(Notice::Model, one_of("chat.effort_ignored", kind, [("agent", name.into()), ("effort", effort.into())]));
@@ -256,11 +252,6 @@ fn other_internet(Internet { asked, given, note, note_said }: &Internet, agent: 
         Some(note) => one_of("chat.internet.more_note", given.as_str(), [asked_for, ("note", note.into())]),
         None => one_of("chat.internet.more", given.as_str(), [asked_for]),
     }
-}
-
-/// Of several sentences that are alike, the one whose code ends in `which`.
-fn one_of<const N: usize>(code: &str, which: &str, values: [(&str, Part); N]) -> Sentence {
-    HUB.code(&format!("{code}.{which}")).expect("there is one for each").say(values)
 }
 
 fn about_files(told: &mut Told<'_>, end: &End) {

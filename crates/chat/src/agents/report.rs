@@ -42,7 +42,7 @@ pub(crate) struct State {
     #[serde(skip_serializing_if = "Option::is_none")]
     detail_said: Option<Said>,
     /// How much of the internet it can be given here.
-    internet_levels: Vec<Level>,
+    pub internet_levels: Vec<Level>,
     /// The number of the way in which the runner runs it. What a check found counts for that alone.
     separation_rev: u32,
     /// Those that its CLI listed for the account that is signed in.

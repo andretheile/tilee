@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use tilee_kit::Time;
 use tilee_kit::secrets::random;
 use tilee_rules::names::TileName;
-use tilee_rules::said::{Said, Sentence};
+use tilee_rules::said::{HUB, Part, Said, Sentence};
 
 use crate::conversation::Conversation;
 use crate::run::{RoutineRef, Run};
@@ -72,6 +72,8 @@ pub(crate) struct Suggestion {
 pub enum Notice {
     /// A new conversation begins here.
     Conversation,
+    /// What came of a command that the hub answers itself.
+    Command,
     /// The run ended before its answer, because somebody wanted it so.
     Cancelled,
     Failed,
@@ -92,8 +94,9 @@ pub enum Notice {
 }
 
 impl Message {
-    pub fn by_person(conversation: Conversation, text: String, run: String, now: Time) -> Self {
-        Self { run: Some(run), ..Self::of(Role::User, conversation, Sentence::plain(text), now) }
+    /// `run` answers it, or the hub itself does.
+    pub fn by_person(conversation: Conversation, text: String, run: Option<String>, now: Time) -> Self {
+        Self { run, ..Self::of(Role::User, conversation, Sentence::plain(text), now) }
     }
 
     pub fn notice(conversation: Conversation, about: Notice, sentence: Sentence, now: Time) -> Self {
@@ -126,6 +129,11 @@ impl Message {
             under: Under::default(),
         }
     }
+}
+
+/// Of several sentences that are alike, the one whose code ends in `which`.
+pub(crate) fn one_of<const N: usize>(code: &str, which: &str, values: [(&str, Part); N]) -> Sentence {
+    HUB.code(&format!("{code}.{which}")).expect("there is one for each").say(values)
 }
 
 fn new_id() -> String {

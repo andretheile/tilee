@@ -18,7 +18,7 @@ use crate::message::Notice;
 use crate::tile_chats::TileChat;
 
 use access::Access;
-use report::Report;
+pub(crate) use report::Report;
 
 pub(crate) use routes::of as routes;
 
@@ -153,9 +153,14 @@ fn conversations(own: &Account<'_>) -> Answer<impl Iterator<Item = Conversation>
 }
 
 /// Which agents there are, for whoever named another.
-fn names() -> String {
+pub(crate) fn names() -> String {
     let [first @ .., last] = Agent::ALL.map(|agent| format!("\"{agent}\""));
     format!("agents are {} and {last}", first.join(", "))
+}
+
+/// The agent that was chosen for the chat, whether it can answer now or not.
+pub(crate) fn chosen_agent(own: &Account<'_>) -> Answer<Option<Agent>> {
+    Ok(Chosen::of(own)?.map(|(agent, _)| agent))
 }
 
 /// The agent that a message goes to now.

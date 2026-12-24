@@ -25,6 +25,7 @@
 //! Whoever wants to know how a run ended hears [`Ended`].
 
 mod agents;
+mod commands;
 mod conversation;
 mod ending;
 mod going;
@@ -51,6 +52,7 @@ use tilee_workspaces::{Arrived, Workspaces};
 use tokio::sync::OnceCell;
 use tokio::time::sleep;
 
+use commands::Command;
 use ending::End;
 use going::{Going, Its};
 use message::Message;
@@ -115,8 +117,8 @@ struct Post {
 
 /// What came of that.
 enum Taken {
-    /// It was taken before, and this is what came of it then.
-    Before(Value),
+    /// The hub answered it itself, or it was taken before, and this is what came of it.
+    Answered(Value),
     Now {
         message: Box<Message>,
         run: String,
@@ -268,9 +270,19 @@ impl Chat {
         look.await
     }
 
-    /// Takes a person's message, to be answered as soon as it is its turn.
+    /// Takes a person's message, to be answered as soon as it is its turn. A command of the hub's is answered at once, also
+    /// while the workspace is away.
     fn post(&self, own: &Own<'_>, Post { conversation, text, key, sent_by }: Post) -> Answer<Taken> {
         self.is_there(own, &conversation)?;
+        if let Some(command) = Command::of(&text) {
+            let message = Message::by_person(conversation, text, None, own.now());
+            if let Posted::Taken(taken) = own.post(&Json::of(&message)?, key.as_deref(), None, "")? {
+                return routes::taken_before(&taken).map(Taken::Answered);
+            }
+            self.show(own, &json!({ "conversation": message.conversation, "message": message }));
+            let notice = self.obeys(own, &message.conversation, &command)?;
+            return Ok(Taken::Answered(json!({ "message": message, "notice": notice, "run": null })));
+        }
         if !self.workspaces.is_there(own.id()) {
             return Err(Refusal::workspace_offline());
         }
@@ -280,10 +292,10 @@ impl Chat {
             return Err(Refusal::new(StatusCode::TOO_MANY_REQUESTS, "queue_full", full));
         }
         let run = run::new_id();
-        let message = Message::by_person(conversation, text, run.clone(), own.now());
+        let message = Message::by_person(conversation, text, Some(run.clone()), own.now());
         let kept = Kept::answering(&message, run, agent.as_str(), sent_by);
         if let Posted::Taken(taken) = own.post(&Json::of(&message)?, key.as_deref(), Some(&Json::of(&kept)?), &new_session())? {
-            return routes::taken_before(&taken).map(Taken::Before);
+            return routes::taken_before(&taken).map(Taken::Answered);
         }
         self.show(own, &json!({ "conversation": message.conversation, "message": message }));
         Ok(Taken::Now { message: Box::new(message), run: kept.run.id })

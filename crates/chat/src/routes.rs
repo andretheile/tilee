@@ -31,6 +31,7 @@ const SUGGESTION: usize = 2000;
 
 pub(crate) fn of(chat: &Chat) -> Routes {
     crate::agents::routes(chat)
+        .and(crate::settings::routes(chat))
         .at("/api/chat", Who::PERSON, get(read).with_state(chat.clone()))
         .at("/api/chat/messages", Who::PERSON, post(send).with_state(chat.clone()))
         .at("/api/chat/new", Who::PERSON, post(anew).with_state(chat.clone()))
@@ -133,14 +134,14 @@ async fn send(State(chat): State<Chat>, caller: Caller, sent: Sent) -> Answer<(S
         move |own, has_builder| {
             // Sent again, as the page did not hear what came of it.
             if let Some(taken) = key.as_deref().map(|key| own.taken(key)).transpose()?.flatten() {
-                return taken_before(&taken).map(Taken::Before);
+                return taken_before(&taken).map(Taken::Answered);
             }
             may_write(&conversation, has_builder)?;
             posts.post(own, Post { conversation, text, key, sent_by })
         },
     );
     let answer = match change.await? {
-        Taken::Before(answer) => answer,
+        Taken::Answered(answer) => answer,
         Taken::Now { message, run } => json!({ "message": message, "run": chat.comes(&caller.account, run).await? }),
     };
     // What the hub answered itself has no run.
