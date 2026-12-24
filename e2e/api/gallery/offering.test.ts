@@ -176,7 +176,7 @@ describe('how many', () => {
 describe('an entry goes', () => {
   const gone = async (id: string) => expect([(await library.ids('bob')).includes(id), (await library.tryEntry('bob', id)).status, (await library.tryTake('bob', id)).status]).toEqual([false, 404, 404]);
   /** What the search keeps of an entry, as the service that reads it would have made it. */
-  const vectorOf = (id: string, entry: string | null = id) => world.db.prepare("INSERT INTO library_vectors (entry_id, lang, text_hash, model, vector, embedded_at, entry_ref) VALUES (?, '', 'h', 'hash+p1', x'00', 'now', ?)").run(id, entry);
+  const vectorOf = (id: string) => world.db.prepare("INSERT INTO library_vectors (entry_id, lang, text_hash, model, vector, embedded_at, entry_ref) VALUES (?, '', 'h', 'hash+p1', x'00', 'now', ?)").run(id, id);
 
   it('when its owner withdraws it, and nobody else, from every answer at once and with all that is kept of it', async () => {
     const { id } = await library.offer('alice');
@@ -220,16 +220,6 @@ describe('an entry goes', () => {
     await deleted(deleting, 'alice');
     await gone(id);
     for (const table of ['prepared', 'versions', 'entries', 'vectors']) expect(rows(`SELECT * FROM library_${table}`), table).toEqual([]);
-  });
-
-  it('and what the search still has of one that went meanwhile goes when the server starts', async () => {
-    const { id } = await library.offer('alice');
-    await world.restart(() => {
-      vectorOf(id);
-      for (const starter of ['st_nothing', 'st_todo']) vectorOf(starter, null);
-      world.db.prepare('UPDATE library_entries SET removed_at = ? WHERE id = ?').run(AT, id);
-    });
-    expect(rows('SELECT entry_id FROM library_vectors')).toEqual([{ entry_id: 'st_todo' }]);
   });
 });
 

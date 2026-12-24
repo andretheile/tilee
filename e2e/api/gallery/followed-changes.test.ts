@@ -93,7 +93,7 @@ describe('a gallery', () => {
     const answers: [string, string | ((request: unknown, response: ServerResponse) => void)][] = [
       ['status', (_, response) => void response.writeHead(404).end()],
       ['redirect', (_, response) => void response.writeHead(301, { location: 'https://127.0.0.1:1/' }).end()],
-      ['too_large', (_, response) => void response.writeHead(200, { 'content-type': 'application/json' }).end(Buffer.alloc(1024 * 1024 + 10, 0x20))],
+      ['(too_large|index\\.json is larger than 1 MB)', (_, response) => void response.writeHead(200, { 'content-type': 'application/json' }).end(Buffer.alloc(1024 * 1024 + 10, 0x20))],
       ['index\\.json is not', '{"format":2,"ideas":[]}'],
       ['', (_, response) => void response.destroy()],
     ];

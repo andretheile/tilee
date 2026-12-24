@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import path from 'node:path';
+import { setTimeout as later } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { codeOf } from '../support/asks-world.ts';
 import { ForEveryone } from '../support/gallery-account.ts';
@@ -18,7 +19,7 @@ const MINUTE = 60_000;
 let here: ForEveryone;
 let host: GitHubStandIn;
 beforeEach(async () => {
-  here = await ForEveryone.start({ waits: { 'gallery-host': 400 }, most: { 'gallery-host-answer-bytes': 64 * 1024 } });
+  here = await ForEveryone.start({ waits: { 'gallery-host': 400, patience: 400 }, most: { 'gallery-host-answer-bytes': 64 * 1024 } });
   ({ host } = here);
 });
 afterEach(() => here.close());
@@ -40,9 +41,9 @@ describe('a send that fails', () => {
     ['the App may not write', (host) => (host.permissions = { contents: 'read', pull_requests: 'read', metadata: 'read' }), 'token', 403],
     ['the repository is not there', (host) => (host.repositoryThere = false), 'repository', 404],
     ['the App is not installed', (host) => (host.installed = false), 'repository', 404],
-    ['the host sends it elsewhere', (host) => host.hostile((_, path) => path === '/app', says(302, {}, { location: `${host.url}/elsewhere` })), 'redirect', 302],
+    ['the host sends it elsewhere', (host) => host.hostile((_, path) => path.endsWith('/installation'), says(302, {}, { location: `${host.url}/elsewhere` })), 'redirect', 302],
     ['the host does not answer', (host) => host.hostile((method, path) => method === 'POST' && path.endsWith('/git/commits'), never), 'timeout'],
-    ['the answer is too large', (host) => host.hostile(main, says(200, { object: { sha: 'a'.repeat(40) }, more: 'x'.repeat(200 * 1024) })), 'too_large', 200],
+    ['the answer is too large', (host) => host.hostile(main, says(200, { object: { sha: 'a'.repeat(40) }, more: 'x'.repeat(1200 * 1024) })), 'too_large', 200],
     ['the answer is a page', (host) => host.hostile(main, says(200, '<html>')), 'invalid'],
   ])('waits again, as %s, and goes through the next time', async (_, fails, code, status) => {
     const proposal = await proposed();
@@ -107,8 +108,11 @@ describe('a send that fails', () => {
   });
 
   it('that takes longer than three minutes in all stops, and nothing more is written', async () => {
+    await here.close();
+    here = await ForEveryone.start({ waits: { 'gallery-send': 500 } });
+    ({ host } = here);
     const proposal = await proposed();
-    host.hostile(main, (_, response) => void here.passes(3 * MINUTE + 1000).then(() => says(200, { object: { sha: host.refs.get('main') } })(_, response)));
+    host.hostile(main, (_, response) => void Promise.all([here.passes(3 * MINUTE + 1000), later(1000)]).then(() => says(200, { object: { sha: host.refs.get('main') } })(_, response)));
     expect((await here.trySend(proposal)).body).toMatchObject({ failure: { code: 'send_time' }, proposal: { state: 'waiting' } });
     expect(host.writes()).toEqual([]);
   });

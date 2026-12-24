@@ -19,6 +19,12 @@ export function pageWith(...scripts: string[]): string {
   return `<!doctype html><html><head><meta charset="utf-8">${tags.join('\n')}</head><body><p>a tile</p></body></html>\n`;
 }
 
+/** The files of one more tile of a board, whose page loads these. */
+export const tileWith = (name: string, ...scripts: string[]): Record<string, string> => ({
+  [`widgets/${name}/index.html`]: pageWith(...scripts),
+  [`widgets/${name}/widget.json`]: JSON.stringify({ version: 1, title: name }),
+});
+
 /** What a board says of a script that its tile goes without. */
 export interface Missing {
   level: string;
