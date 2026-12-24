@@ -23,7 +23,9 @@ use std::path::Path;
 use rusqlite::{Connection, Params, Transaction, TransactionBehavior};
 use serde::Deserialize;
 
-use crate::error::Result;
+use crate::clock::Clock;
+use crate::error::{Error, Result};
+use crate::pending::{After, Pending};
 use crate::time::Time;
 use crate::worker::{Reply, Worker};
 
@@ -72,6 +74,7 @@ pub struct Settings {
 pub struct Directory {
     worker: Worker<Connection>,
     settings: Settings,
+    clock: Clock,
 }
 
 /// What an answer takes from other tables again and again, as views of this connection alone.
@@ -114,8 +117,41 @@ pub fn open(data_dir: &Path) -> Result<Connection> {
 
 impl Directory {
     /// Opens the file of this data folder ([`open`]).
-    pub fn open(data_dir: &Path, settings: Settings) -> Result<Self> {
-        Ok(Self { worker: Worker::start(open(data_dir)?, |_| ()), settings })
+    pub fn open(data_dir: &Path, settings: Settings, clock: Clock) -> Result<Self> {
+        Ok(Self { worker: Worker::start(open(data_dir)?, |_| ()), settings, clock })
+    }
+
+    /// Has `work` find something, after all that was asked before.
+    pub fn look<T, E>(&self, work: impl FnOnce(&Everyone<'_>) -> std::result::Result<T, E> + Send + 'static) -> Pending<T, E>
+    where
+        T: Send + 'static,
+        E: From<Error> + Send + 'static,
+    {
+        let (settings, clock) = (self.settings, self.clock.clone());
+        Pending::of(move |done| {
+            let reply = Reply::new(done);
+            self.worker.give(move |db| reply.with(work(&Everyone::at(db, clock.now(), settings))));
+        })
+    }
+
+    /// Has `work` change something, after all that was asked before: all of it, or nothing when it fails.
+    pub fn change<T, E>(&self, work: impl FnOnce(&Everyone<'_>) -> std::result::Result<T, E> + Send + 'static) -> Pending<T, E>
+    where
+        T: Send + 'static,
+        E: From<Error> + Send + 'static,
+    {
+        let (settings, clock) = (self.settings, self.clock.clone());
+        Pending::of(move |done| {
+            let reply = Reply::new(done);
+            self.worker.give(move |db| {
+                let everyone = Everyone::at(db, clock.now(), settings);
+                let made = everyone.whole(|| work(&everyone));
+                if made.is_ok() {
+                    everyone.after.happen();
+                }
+                reply.with(made);
+            });
+        })
     }
 
     /// Has `work` find or change something, after all that was asked before. `done` is called with the answer on
@@ -146,13 +182,31 @@ pub struct Everyone<'a> {
     settings: Settings,
     /// The codes of the lines that the question wrote in the owner's log of shares.
     logged: RefCell<Vec<String>>,
+    after: After,
 }
 
 impl<'a> Everyone<'a> {
     /// As this connection ([`open`]) sees them, within its transaction if it is in one.
     #[must_use]
     pub fn at(db: &'a Connection, now: Time, settings: Settings) -> Self {
-        Self { db, now, settings, logged: RefCell::default() }
+        Self { db, now, settings, logged: RefCell::default(), after: After::default() }
+    }
+
+    /// The file, for a part that has tables of its own in it.
+    #[must_use]
+    pub fn db(&self) -> &Connection {
+        self.db
+    }
+
+    #[must_use]
+    pub fn now(&self) -> Time {
+        self.now
+    }
+
+    /// Has something happen once what [`Directory::change`] does is kept, such as a mail that is sent or a page that is
+    /// told, and not at all when it is not. It is done on the directory's thread, and so has to be quick.
+    pub fn after(&self, what: impl FnOnce() + Send + 'static) {
+        self.after.add(what);
     }
 
     /// Answers in JSON what is asked in JSON.
@@ -190,13 +244,18 @@ impl<'a> Everyone<'a> {
     /// Makes a change of several steps, of which nothing stays when one fails. It begins as a writer, so that
     /// nothing that another connection writes comes between what it reads and what it writes. Within a transaction
     /// that is going on it is a part of that.
-    fn change<T>(&self, steps: impl FnOnce() -> Result<T>) -> Result<T> {
+    pub fn change<T>(&self, steps: impl FnOnce() -> Result<T>) -> Result<T> {
+        self.whole(steps)
+    }
+
+    /// The same, for steps that may fail for other reasons than the store's.
+    fn whole<T, E: From<Error>>(&self, steps: impl FnOnce() -> std::result::Result<T, E>) -> std::result::Result<T, E> {
         if !self.db.is_autocommit() {
             return steps();
         }
-        let change = Transaction::new_unchecked(self.db, TransactionBehavior::Immediate)?;
+        let change = Transaction::new_unchecked(self.db, TransactionBehavior::Immediate).map_err(Error::from)?;
         let made = steps()?;
-        change.commit()?;
+        change.commit().map_err(Error::from)?;
         Ok(made)
     }
 

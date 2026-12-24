@@ -1216,6 +1216,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "ryu-js"
+version = "1.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1f232fd0249f55adbe7f15bee58bbbd3d40708000b84e6482066d2ba599e08a9"
+
+[[package]]
 name = "serde"
 version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1462,6 +1468,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-kit"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "base64",
+ "tempfile",
+ "tilee-storage",
+]
+
+[[package]]
 name = "tilee-link"
 version = "0.1.0"
 dependencies = [
@@ -1538,6 +1554,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-rules"
+version = "0.1.0"
+dependencies = [
+ "ryu-js",
+ "serde_json",
+]
+
+[[package]]
 name = "tilee-search"
 version = "0.1.0"
 dependencies = [
@@ -1602,6 +1626,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "tokio",
 ]
 
 [[package]]

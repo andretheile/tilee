@@ -20,6 +20,7 @@ One Cargo workspace for the whole repository: `Cargo.toml`, `Cargo.lock` and `ru
 | `crates/stand-ins` | What the tests reach in place of the servers outside, each on this machine. No program has it |
 | `crates/pictures` | Draws a picture that somebody gave anew, from its pixels alone. A program that the hub starts for each one |
 | `crates/search` | Finds what answers a request by meaning: it prepares the texts of the tiles for a model that makes vectors of them, and compares the vectors |
+| `crates/rules` | What Tilee decides by rule alone, for every program of it: no file, no clock and no network |
 | `crates/zip` | The archive of a download, made in parts and sent while it is made |
 | `crates/node` | What the hub's Node process loads: one addon, `hub/native/tilee.node`, for all of the hub's parts written in Rust |
 | `crates/servers` | What this server is to other ones: its key, the servers it knows, signed messages and the tiles shared between them ([Between servers](between-servers.md)) |

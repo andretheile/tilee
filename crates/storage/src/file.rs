@@ -266,10 +266,19 @@ impl File {
         self.path.is_none()
     }
 
-    /// Does `work` in one transaction: all of it, or none when it fails.
+    /// Does `work` in one transaction: all of it, or none when it fails. Within a transaction that is going on it
+    /// is a part of that.
     pub fn change<T>(&self, work: impl FnOnce() -> Result<T>) -> Result<T> {
-        let transaction = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
-        let done = work().and_then(|done| Ok(transaction.commit().map(|()| done)?));
+        self.whole(work)
+    }
+
+    /// The same, for work that may fail for other reasons than the store's.
+    pub fn whole<T, E: From<Error>>(&self, work: impl FnOnce() -> std::result::Result<T, E>) -> std::result::Result<T, E> {
+        if !self.db.is_autocommit() {
+            return work();
+        }
+        let transaction = Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate).map_err(Error::from)?;
+        let done = work().and_then(|done| Ok(transaction.commit().map(|()| done).map_err(Error::from)?));
         if done.is_err() {
             // What was noted beside the file may be of the change that did not happen.
             self.used.set(None);

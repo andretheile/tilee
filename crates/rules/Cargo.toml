@@ -1,0 +1,16 @@
+[package]
+name = "tilee-rules"
+description = "What Tilee decides by rule alone: no file, no clock and no network"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ryu-js = "1"
+# What a text holds is compared with what JavaScript makes of the same text: in the order it is written,
+# and with every number read to the nearest one there is.
+serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
+
+[lints]
+workspace = true
