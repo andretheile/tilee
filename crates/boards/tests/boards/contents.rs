@@ -58,7 +58,7 @@ async fn is_replaced_only_when_it_is_what_the_change_was_made_from() {
 #[tokio::test]
 async fn is_json_of_at_most_a_megabyte_for_a_tile_that_is_there() {
     let hub = Hub::with_people().await;
-    hub.has("anna", View::Draft, &[("widgets/knows/widget.json", r#"{ "title": "K", "kind": "memory" }"#), ("widgets/broken/index.html", "")]);
+    hub.has("anna", View::Draft, &[("widgets/knows/widget.json", r#"{ "version": 1, "title": "K", "kind": "memory" }"#), ("widgets/broken/index.html", "")]);
     hub.has("anna", View::Published, &[("widgets/old/index.html", "")]);
     let text = |length| format!("\"{}\"", "x".repeat(length - 2));
     let most = Data::MOST;
