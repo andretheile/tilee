@@ -9,6 +9,7 @@
 //! this crate changes something there: it has the owner's published board at hand, does what follows from the change
 //! (`follow`), and tells pages once all of it is kept.
 
+mod asks;
 mod looks;
 mod naming;
 mod needs;
@@ -20,6 +21,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use futures_util::future::try_join_all;
+use tilee_boards::{Board, Boards, Stored, View};
 use tilee_kit::{Answer, Caller, Everyone, Kit, Refusal, Routes};
 use tilee_storage::Admission;
 
@@ -27,25 +29,84 @@ use naming::Naming;
 use people::Marking;
 use tells::Tells;
 
-pub use needs::{Needs, Published, Tile, WhosePage};
+pub use asks::{Ask, Button, Came, Message, Outcome, Prepared, Pressed, Waits};
+pub use needs::{Later, Line, Needs};
 
 /// This area. The hub has it once.
 pub struct Sharing {
     kit: Arc<Kit>,
+    boards: Boards,
     needs: Arc<dyn Needs>,
     naming: Naming,
     marking: Marking,
+    asking: asks::Asking,
+}
+
+/// Fails once somebody may no longer do what they do.
+type Check = dyn Fn(&Everyone<'_>) -> Answer<()> + Send + Sync;
+
+/// Who does something. Whether they still may is asked in the step that does it.
+#[derive(Clone)]
+enum Actor {
+    Caller(Caller),
+    /// A person in their chat in Telegram, for as long as it is theirs.
+    Chat(Arc<Check>),
+    /// The hub, which does what follows from something.
+    Hub,
+}
+
+impl Actor {
+    fn still(&self, everyone: &Everyone<'_>) -> Answer<()> {
+        match self {
+            Self::Caller(caller) => caller.still(everyone),
+            Self::Chat(holds) => holds(everyone),
+            Self::Hub => Ok(()),
+        }
+    }
+}
+
+impl From<&Caller> for Actor {
+    fn from(caller: &Caller) -> Self {
+        Self::Caller(caller.clone())
+    }
 }
 
 impl Sharing {
     #[must_use]
-    pub fn new(kit: &Arc<Kit>, needs: Arc<dyn Needs>) -> Arc<Self> {
-        Arc::new(Self { kit: Arc::clone(kit), needs, naming: Naming::new(&kit.settings.origin), marking: Marking::default() })
+    pub fn new(kit: &Arc<Kit>, boards: &Boards, needs: Arc<dyn Needs>) -> Arc<Self> {
+        let asking = asks::Asking::default();
+        let this = Arc::new(Self { kit: Arc::clone(kit), boards: boards.clone(), needs, naming: Naming::new(&kit.settings.origin), marking: Marking::default(), asking });
+        if kit.settings.is_local() {
+            return this;
+        }
+        let weak = Arc::downgrade(&this);
+        kit.on(move |stored: &Stored| {
+            if let Some(this) = weak.upgrade().filter(|_| stored.view == View::Published) {
+                let account = Arc::clone(&stored.account);
+                this.clone().aside("shares.settle-failed", async move { this.settle(&account).await });
+            }
+        });
+        asks::begin(&this);
+        this
     }
 
+    /// None on a person's own computer, where nobody else is.
     #[must_use]
     pub fn routes(self: &Arc<Self>) -> Routes {
-        own::routes(self).and(people::routes(self))
+        if self.kit.settings.is_local() {
+            return Routes::new();
+        }
+        own::routes(self).and(people::routes(self)).and(asks::routes(self))
+    }
+
+    /// Does something that nobody waits for. When it fails, the log says so.
+    fn aside(&self, failed: &'static str, work: impl Future<Output = Answer<()>> + Send + 'static) {
+        let log = self.kit.log.clone();
+        self.kit.work.begin(async move {
+            if let Err(why) = work.await {
+                log.warn(failed, &[("error", &why)]);
+            }
+        });
     }
 
     /// Has `work` change something about the tiles of `owner`: all of it, or nothing when it refuses. `work` is given the
@@ -55,63 +116,53 @@ impl Sharing {
         self: &Arc<Self>,
         caller: &Caller,
         owner: &str,
-        work: impl FnOnce(&Everyone<'_>, &Published, &mut Tells) -> Answer<T> + Send + 'static,
+        work: impl FnOnce(&Everyone<'_>, &Arc<Board>, &mut Tells) -> Answer<T> + Send + 'static,
     ) -> Answer<T> {
-        let board = self.needs.published(owner).await?;
         let (this, account) = (Arc::clone(self), owner.to_owned());
-        let made = self.write(caller, owner, &board, move |everyone, board, tells| {
+        let made = self.write(caller, owner, move |everyone, board, tells| {
             let made = work(everyone, board, tells)?;
             this.follow(everyone, &account, board, tells)?;
             Ok(made)
         });
-        let made = made.await?;
-        // A board that was published meanwhile was looked at before this change was there.
-        let now = self.needs.published(owner).await?;
-        if !Arc::ptr_eq(&now, &board) {
-            self.follow_board(owner, now).await?;
-        }
-        Ok(made)
+        made.await
     }
 
     /// The same for a change from which nothing follows, as it concerns neither whom a tile is shared with nor its people.
     async fn write<T: Send + 'static>(
         self: &Arc<Self>,
-        caller: &Caller,
+        by: impl Into<Actor>,
         owner: &str,
-        board: &Arc<Published>,
-        work: impl FnOnce(&Everyone<'_>, &Published, &mut Tells) -> Answer<T> + Send + 'static,
+        work: impl FnOnce(&Everyone<'_>, &Arc<Board>, &mut Tells) -> Answer<T> + Send + 'static,
     ) -> Answer<T> {
-        let (this, caller, board, account) = (Arc::clone(self), caller.clone(), Arc::clone(board), owner.to_owned());
+        let board = self.published(owner).await?;
+        let (this, by, account) = (Arc::clone(self), by.into(), owner.to_owned());
         let made = self.kit.change_all(move |everyone| {
-            caller.still(everyone)?;
+            by.still(everyone)?;
+            // Another one may have been published meanwhile, and none is while this goes on.
+            let board = this.boards.here(&account, View::Published).unwrap_or(board);
             let mut tells = Tells::default();
             let made = work(everyone, &board, &mut tells)?;
-            tells.once_kept(everyone, &this.kit, &account);
+            tells.once_kept(everyone, &this, &account);
             Ok(made)
         });
         made.await
     }
 
     /// Does what follows from the board that `owner` has published now.
-    async fn follow_board(self: &Arc<Self>, owner: &str, board: Arc<Published>) -> Answer<()> {
+    async fn settle(self: &Arc<Self>, owner: &str) -> Answer<()> {
         let (this, account) = (Arc::clone(self), owner.to_owned());
-        let follow = self.kit.change_all(move |everyone| {
-            let mut tells = Tells::default();
-            this.follow(everyone, &account, &board, &mut tells)?;
-            tells.once_kept(everyone, &this.kit, &account);
-            Ok(())
-        });
-        follow.await
+        self.write(Actor::Hub, owner, move |everyone, board, tells| this.follow(everyone, &account, board, tells)).await
     }
 
     /// What follows from the shares and the published board of `owner` as they are now, whatever changed them. It may be
     /// done again at any time.
-    fn follow(&self, everyone: &Everyone<'_>, owner: &str, board: &Published, tells: &mut Tells) -> Answer<()> {
-        if !board.is_there {
+    fn follow(&self, everyone: &Everyone<'_>, owner: &str, board: &Arc<Board>, tells: &mut Tells) -> Answer<()> {
+        if !board.is_sent() {
             return Ok(());
         }
         own::follow(self, everyone, owner, board, tells)?;
-        people::follow(self, everyone, owner, board, tells)?;
+        people::follow(everyone, owner, board, tells)?;
+        asks::follow(everyone, owner, board, tells)?;
         looks::follow(everyone, owner)
     }
 
@@ -140,14 +191,15 @@ impl Sharing {
         self.kit.look_at_all(move |everyone| Ok(everyone.called(&handle)?.map(|account| account.id))).await
     }
 
-    /// The published boards of these accounts.
-    async fn boards(&self, owners: impl IntoIterator<Item = String>) -> Answer<HashMap<String, Arc<Published>>> {
+    /// The boards that these accounts have published.
+    async fn all_published(&self, owners: impl IntoIterator<Item = String>) -> Answer<HashMap<String, Arc<Board>>> {
         let owners: BTreeSet<String> = owners.into_iter().collect();
-        let boards = owners.into_iter().map(|owner| {
-            let board = self.needs.published(&owner);
-            async move { board.await.map(|board| (owner, board)) }
-        });
-        Ok(try_join_all(boards).await?.into_iter().collect())
+        let boards = owners.into_iter().map(async |owner| Ok::<_, Refusal>((self.published(&owner).await?, owner)));
+        Ok(try_join_all(boards).await?.into_iter().map(|(board, owner)| (owner, board)).collect())
+    }
+
+    async fn published(&self, owner: &str) -> Answer<Arc<Board>> {
+        self.boards.board(owner, View::Published).await
     }
 }
 
@@ -158,5 +210,5 @@ fn address(viewer: &str, owner: &str, handle: &str, tile: &str) -> String {
 
 /// The handle of an account that is there.
 fn handle_of(everyone: &Everyone<'_>, account: &str) -> Answer<String> {
-    Ok(everyone.account(account)?.ok_or_else(|| Refusal::impossible("an account whose tile changed is not there"))?.handle)
+    everyone.handle(account)?.ok_or_else(|| Refusal::impossible("an account whose tile changed is not there"))
 }
