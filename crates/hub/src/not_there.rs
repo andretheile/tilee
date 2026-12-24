@@ -1,0 +1,28 @@
+//! What the areas are told of others that are not in the hub yet: the answers of a hub where nobody uses those. Each goes
+//! when its area comes.
+
+use std::future::ready;
+
+use tilee_kit::{Answer, Everyone};
+use tilee_sharing::{Later, Line};
+
+/// `workbench`, `gallery`, `channels` and `day`, as sharing knows them.
+pub(crate) struct ForSharing;
+
+impl tilee_sharing::Needs for ForSharing {
+    fn is_arriving(&self, _: &Everyone<'_>, _: &str, _: &str) -> Answer<bool> {
+        Ok(false)
+    }
+
+    fn pushed(&self, _: &Everyone<'_>, _: &str) -> Answer<Vec<String>> {
+        Ok(Vec::new())
+    }
+
+    fn asks_on_phone(&self, _: &str, _: &str) {}
+
+    fn tells(&self, _: &str, _: Line) {}
+
+    fn routine(&self, _: &str, _: &str) -> Later<Option<String>> {
+        Box::pin(ready(Ok(None)))
+    }
+}
