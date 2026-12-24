@@ -10,7 +10,7 @@
 //
 // A server's name is the host of its public address as a URL has it: lower case, umlauts in their
 // `xn--` form, with `:port` unless it is 443. docs/test-vectors/addresses.json holds the cases that every
-// program reading an address is held to, this file by hub/test/full-addresses.test.ts. Nothing here is
+// program reading an address is held to, this file by shell/test/addresses.test.ts. Nothing here is
 // an e-mail address, though one looks alike.
 
 import { WIDGET_NAME_PATTERN } from './board-rules.ts';

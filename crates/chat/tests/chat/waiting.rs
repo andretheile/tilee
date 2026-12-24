@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use tilee_chat::{Conversation, NoAgent, Notice, Origin, Routine, Run, Standing, Status};
 use tilee_rules::agents::Agent;
 use tilee_rules::say;
+use tilee_storage::Refusal;
 
 use crate::hub::{Agents, Chosen, Hub, NOW, access, routine, said, tile_chat};
 
@@ -193,16 +194,54 @@ async fn a_new_conversation_begins_once() {
 #[tokio::test]
 async fn whose_builder_is_switched_off_writes_to_the_assistant() {
     let (hub, _busy) = Hub::busy().await;
-    let off = hub.kit.change_all(|everyone| Ok(everyone.db().execute("UPDATE users SET builder_off_at = 'x' WHERE id = 'anna'", [])?));
-    off.await.unwrap();
+    assert_eq!(hub.lets_build("anna", false).await, Ok(true));
     let body = json!({ "text": "Hi", "conversation": "builder" });
     for path in ["/api/chat/messages", "/api/chat/new"] {
         assert_eq!(hub.refused("POST", path, body.clone()).await, (403, "builder_off".into()));
     }
     hub.writes("assistant", "Hi").await;
     // It is hers, whichever account she acts for.
-    hub.kit.change_all(|everyone| Ok(everyone.db().execute("UPDATE sessions SET acting_as = 'club'", [])?)).await.unwrap();
+    hub.acts_for("club").await;
     assert_eq!(hub.refused("POST", "/api/chat/messages", body).await, (403, "builder_off".into()));
     hub.writes("assistant", "Hi, club").await;
     assert_eq!(said(&hub.reads("assistant").await), [("user", "Hi, club")]);
+}
+
+#[tokio::test]
+async fn what_the_builder_still_does_for_somebody_ends_when_it_is_switched_off() {
+    let hub = Hub::new().await;
+    let (mut annas, mut clubs) = (hub.runner().await, hub.runner_of("club").await);
+    let builds = hub.run("builder", "one").await;
+    annas.hears().await;
+    hub.run("builder", "two").await;
+    hub.run("assistant", "one").await;
+    annas.hears().await;
+    hub.acts_for("club").await;
+    let clubs_build = hub.run("builder", "one").await;
+    clubs.hears().await;
+    // Another manager of the club builds there, too.
+    hub.kit.change_all(|everyone| Ok(everyone.db().execute("UPDATE sessions SET user_id = 'ben'", [])?)).await.unwrap();
+    let bens = hub.run("builder", "two").await;
+
+    let mut page = hub.page_of("builder");
+    assert_eq!(hub.lets_build("anna", false).await, Ok(true));
+    for (runner, run) in [(&mut annas, &builds), (&mut clubs, &clubs_build)] {
+        let stop = runner.hears().await;
+        assert_eq!((&stop["type"], &stop["run"]), (&json!("run-cancel"), &json!(run)));
+    }
+    let left = |hub: &Hub, account: &str| {
+        let chat = hub.chat.clone();
+        hub.kit.look(account, move |own| Ok(chat.underway(own)?.into_iter().map(|run| (run.conversation, run.status)).collect::<Vec<_>>()))
+    };
+    assert_eq!(left(&hub, "anna").await.unwrap(), [(Conversation::Builder, Status::Running), (Conversation::Assistant, Status::Running)]);
+    assert_eq!(hub.says_for("club", &clubs_build, json!([{ "type": "end", "ok": true, "text": "" }])).await.0, 200);
+    assert_eq!(clubs.hears().await["run"], json!(bens));
+
+    // The pages hear of it when it changes.
+    assert_eq!(page.heard().await, [json!({})]);
+    assert_eq!(hub.lets_build("anna", false).await, Ok(false));
+    assert!(page.heard().await.is_empty());
+    assert_eq!(hub.lets_build("anna", true).await, Ok(true));
+    assert_eq!(page.heard().await, [json!({})]);
+    assert_eq!((hub.lets_build("club", false).await, hub.lets_build("nobody", false).await), (Err(Refusal::NotAPerson), Err(Refusal::NotFound)));
 }

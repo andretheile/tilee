@@ -242,7 +242,8 @@ impl Everyone<'_> {
         Ok(accept.execute(params![terms, Text(self.now), person])? > 0)
     }
 
-    fn set_builder(&self, person: &str, on: bool) -> Result<Outcome<bool>> {
+    /// Whether a person's agents may build for them. The answer says whether that was otherwise before.
+    pub fn set_builder(&self, person: &str, on: bool) -> Result<Outcome<bool>> {
         self.change(|| {
             let Some(account) = self.account(person)? else { return Ok(Err(Refusal::NotFound)) };
             if !account.is_person() {

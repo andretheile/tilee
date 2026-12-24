@@ -1,17 +1,16 @@
-// The rules of a board's files are one text (rules/board-rules.ts), which the hub and the runner
-// both import; this holds the runner's use of it and its agreement with the hub's shared types.
+// The rules of a board's files as the runner applies them are one text with the page's (rules/board-rules.ts); the hub
+// has them in Rust (crates/rules). This holds the runner's use of them, and what they allow.
 
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as rules from '@tilee/rules/board-rules';
-import { WIDGET_NAME_PATTERN, GRID_COLUMNS } from '../src/shared/types.ts';
-import { formatJson as runnerFormat, mergePinned as runnerMerge } from '../../runner/src/board-edit.ts';
-import { withTile as runnerWithTile } from '../../runner/src/restore.ts';
-import { candidate as runnerCandidate, entryShapeProblem as runnerShape, parseTake } from '../../runner/src/take.ts';
-import { WIDGET_NAME } from '../../runner/src/limits.ts';
+import { formatJson as runnerFormat, mergePinned as runnerMerge } from '../src/board-edit.ts';
+import { withTile as runnerWithTile } from '../src/restore.ts';
+import { candidate as runnerCandidate, entryShapeProblem as runnerShape, parseTake } from '../src/take.ts';
+import { WIDGET_NAME } from '../src/limits.ts';
 
-describe('one text for the hub and the runner', () => {
-  it('rules/ imports only its own files and Node\'s modules, so that its files run as they are in the hub\'s image and in a workspace\'s', () => {
+describe('one text for the page and the runner', () => {
+  it('rules/ imports only its own files and Node\'s modules, so that its files run as they are in a workspace\'s image', () => {
     const folder = new URL('../../rules/', import.meta.url);
     const files = fs.readdirSync(folder).filter((name) => name.endsWith('.ts'));
     expect(files).toContain('board-rules.ts');
@@ -32,14 +31,12 @@ describe('one text for the hub and the runner', () => {
     expect(runnerShape).toBe(rules.entryShapeProblem);
   });
 
-  it('the shared types and the runner take the board\'s names and sizes from it', () => {
-    expect(WIDGET_NAME_PATTERN).toBe(rules.WIDGET_NAME_PATTERN);
+  it('the runner takes the names of tiles from it', () => {
     expect(WIDGET_NAME).toBe(rules.WIDGET_NAME_PATTERN);
-    expect(GRID_COLUMNS).toBe(rules.GRID_COLUMNS);
   });
 });
 
-describe('what a take may bring: the hub and the runner judge alike', () => {
+describe('what a take may bring: the rules and the runner that reads it judge alike', () => {
   const html = { path: 'index.html', content: '<p>x</p>' };
   const manifest = (m: Record<string, unknown>) => ({ path: 'widget.json', content: JSON.stringify({ version: 1, title: 'X', ...m }) });
   const cases: Array<{ name: string; files: { path: string; content: string }[]; ok: boolean }> = [
