@@ -66,7 +66,12 @@ impl Trigger {
         Self { within: Some(wait), ..self }
     }
 
-    /// As it goes out. `id` is there when the hub waits for an answer to it.
+    /// Whether it carries an id of its own, which is that of what it is about (`job-stop`).
+    pub(crate) fn names_itself(&self) -> bool {
+        self.carries.contains_key("id")
+    }
+
+    /// As it goes out. `id` is there when it has none of its own.
     pub(crate) fn event(&self, id: Option<&str>) -> Event {
         #[derive(Serialize)]
         struct Out<'a> {

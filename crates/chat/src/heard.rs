@@ -95,7 +95,7 @@ impl Chat {
                         && self.begins_with(own, &mut kept, given, note_said)?
                     {
                         let (workspaces, account, cancel) = (self.workspaces.clone(), own.id().to_owned(), stop(run));
-                        own.after(move || _ = workspaces.tell(&account, &cancel));
+                        own.after(move || _ = workspaces.tell(&account, cancel));
                         let why = RunError::new(ErrorKind::Cancelled, say!("chat.internet_stopped"));
                         return self.end(own, kept, Some(why), End::default()).map(drop);
                     }

@@ -223,7 +223,7 @@ impl Chat {
         let limit = self.kit.tuning.wait("run", SILENT);
         for (account, run) in self.going.silent_since(self.kit.clock.now() - limit) {
             // Whatever the agent still does there is waited for no longer.
-            self.workspaces.tell(&account, &turns::stop(&run));
+            self.workspaces.tell(&account, turns::stop(&run));
             let minutes = limit.as_secs().div_ceil(60);
             self.give_up(&account, &run, RunError::new(ErrorKind::Timeout, say!("chat.stale", n = minutes))).await;
         }

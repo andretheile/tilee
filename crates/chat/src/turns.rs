@@ -155,7 +155,7 @@ impl Chat {
         };
         if !self.going.is_sent(&id) {
             // Whoever stopped it meanwhile could not ask the workspace for that yet.
-            self.workspaces.tell(account, &stop(&id));
+            self.workspaces.tell(account, stop(&id));
         }
         let (mode, origin) = match run.conversation {
             Conversation::Builder => ("builder", run.origin),

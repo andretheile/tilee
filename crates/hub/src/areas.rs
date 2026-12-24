@@ -6,6 +6,7 @@ use axum::Router;
 use axum::routing::{any, get};
 use serde_json::json;
 use tilee_boards::Boards;
+use tilee_chat::Chat;
 use tilee_kit::settings::{Env, Wrong};
 use tilee_kit::{Commands, Kit, Refusal, Routes, Who};
 use tilee_net::Net;
@@ -27,7 +28,8 @@ impl Areas {
         let workspaces = Workspaces::new(kit);
         let boards = Boards::new(kit, env)?;
         boards.adds(SaysBuild::new(page, kit));
-        let routes = health(env)?.and(workspaces.routes()).and(boards.routes()).and(tilee_entry::routes(kit, env, None)?);
+        let chat = Chat::new(kit, &workspaces);
+        let routes = health(env)?.and(workspaces.routes()).and(boards.routes()).and(chat.routes()).and(tilee_entry::routes(kit, env, None)?);
         Ok(Self { routes, tiles: Router::new() })
     }
 }

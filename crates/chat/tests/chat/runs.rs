@@ -273,7 +273,8 @@ async fn a_run_of_which_nothing_is_heard_is_given_up() {
     assert_eq!(hub.reads("assistant").await["run"]["id"], json!(run));
     hub.kit.clock.move_by(2_000);
     hub.kit.work.round("runs").await;
-    assert_eq!(runner.hears().await, json!({ "type": "run-cancel", "run": run }));
+    let stop = runner.hears().await;
+    assert_eq!(stop, json!({ "id": stop["id"], "type": "run-cancel", "run": run }));
     let state = hub.reads("assistant").await;
     assert_eq!(said(&state)[1], ("failed", "No word from the workspace for 5 minutes, so the run was given up."));
     assert_eq!(hub.ended()[0].run.error.as_ref().unwrap().message_said.as_ref().unwrap().code, "chat.stale");
@@ -356,7 +357,8 @@ async fn a_run_never_has_more_internet_than_its_person_chose() {
     let token = next_run(&mut runner).await["runToken"].as_str().unwrap().to_owned();
     let more = json!([start("open", "")[0], { "type": "text", "text": "I found it all" }]);
     assert_eq!(hub.says(&run, more).await.0, 200);
-    assert_eq!(runner.hears().await, json!({ "type": "run-cancel", "run": run }));
+    let stop = runner.hears().await;
+    assert_eq!(stop, json!({ "id": stop["id"], "type": "run-cancel", "run": run }));
     let state = hub.reads("assistant").await;
     assert_eq!((said(&state).len(), state["messages"][4]["textSaid"]["code"].as_str().unwrap(), &state["run"]), (5, "chat.internet.more.open", &Value::Null));
     assert_eq!(hub.posts(&token, &format!("/api/workspace/runs/{run}/next"), json!({ "texts": ["Hm"] })).await.0, 401);

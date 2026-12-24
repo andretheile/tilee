@@ -106,7 +106,7 @@ impl Workspaces {
     }
 
     /// Tells the workspace something, and waits for nothing. `false` when it is not there.
-    pub fn tell(&self, account: &str, trigger: &Trigger) -> bool {
+    pub fn tell(&self, account: &str, trigger: Trigger) -> bool {
         self.lines.tell(account, trigger)
     }
 

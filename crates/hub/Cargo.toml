@@ -11,6 +11,7 @@ axum.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tilee-boards.workspace = true
+tilee-chat.workspace = true
 tilee-entry.workspace = true
 tilee-kit.workspace = true
 tilee-net.workspace = true
