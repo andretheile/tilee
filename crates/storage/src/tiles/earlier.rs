@@ -34,26 +34,28 @@ const NOTHING: &str = "null";
 const ROW_BYTES: i64 = 200;
 
 /// Earlier contents, without the contents.
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Earlier {
-    id: i64,
-    stored_at: Time,
-    writer: Writer,
-    data_version: Option<i64>,
-    change: Change,
+    pub id: i64,
+    pub stored_at: Time,
+    pub writer: Writer,
+    /// The form the contents have; `None` for contents from before the hub kept it.
+    pub data_version: Option<i64>,
+    pub change: Change,
 }
 
 /// The change that replaced them.
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Change {
-    at: Time,
-    until: Time,
-    writer: Writer,
-    put_back: Option<Time>,
+pub struct Change {
+    pub at: Time,
+    pub until: Time,
+    pub writer: Writer,
+    /// It put earlier contents back: when those had been stored.
+    pub put_back: Option<Time>,
     /// `None` when it cannot be told.
-    changes: Option<Json>,
+    pub changes: Option<Json>,
 }
 
 impl Earlier {
@@ -80,56 +82,58 @@ impl Earlier {
     }
 }
 
-#[derive(Serialize)]
+/// Who wrote what a tile holds, and what it held before, the newest first.
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct History {
-    updated_at: Option<Time>,
+    pub updated_at: Option<Time>,
     /// `None` when it is not known who wrote what is there.
-    present: Option<PresentWriter>,
-    earlier: Vec<Earlier>,
+    pub present: Option<PresentWriter>,
+    pub earlier: Vec<Earlier>,
 }
 
-#[derive(Serialize)]
-struct PresentWriter {
-    writer: Writer,
-    run: Option<String>,
+#[derive(Debug, Serialize)]
+pub struct PresentWriter {
+    pub writer: Writer,
+    pub run: Option<String>,
     /// The earlier contents that were replaced by what is there.
-    replaced: Option<i64>,
+    pub replaced: Option<i64>,
 }
 
-#[derive(Default, Serialize)]
+#[derive(Debug, Default, Serialize)]
 pub struct ChangesSince {
-    changes: Vec<ChangeSince>,
+    pub changes: Vec<ChangeSince>,
     /// A change that counts is no longer kept, or may not be, so that these are not all.
-    gone: bool,
+    pub gone: bool,
 }
 
-#[derive(Serialize)]
-struct ChangeSince {
-    by: Option<String>,
-    changes: Option<Json>,
+#[derive(Debug, Serialize)]
+pub struct ChangeSince {
+    pub by: Option<String>,
+    pub changes: Option<Json>,
 }
 
 /// What a run changed in a tile so far; `changes` is `None` when that cannot be told in one, as when
 /// somebody else's change stands between two of its.
-#[derive(Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct RunChanges {
-    changes: Option<Json>,
+    pub changes: Option<Json>,
 }
 
-#[derive(Serialize)]
+/// How a run's change of a tile stands.
+#[derive(Debug, Serialize)]
 pub struct RunChange {
     /// What was there before was put back, and nothing changed since.
-    back: bool,
+    pub back: bool,
     /// The earlier contents that undoing it puts back and the version they replace; `None` when somebody
     /// changed the tile since, as that would go with it.
-    undo: Option<Undo>,
+    pub undo: Option<Undo>,
 }
 
-#[derive(Serialize)]
-struct Undo {
-    id: i64,
-    base: Time,
+#[derive(Debug, Serialize)]
+pub struct Undo {
+    pub id: i64,
+    pub base: Time,
 }
 
 /// A run's kept changes of a tile (?1, ?2), of all or only those recorded as a person's (?3), the first first.

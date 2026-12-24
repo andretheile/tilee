@@ -12,7 +12,8 @@ mod question;
 mod records;
 mod shards;
 mod store;
-mod tiles;
+/// What tiles hold: their contents now and before, and what is proposed for them ([`Account`], [`Own`]).
+pub mod tiles;
 mod time;
 mod worker;
 
