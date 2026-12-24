@@ -222,6 +222,21 @@ describe('whether it keeps its agents apart from its secrets', () => {
     await world.separateUsers('bob');
     expect((await secrets('bob')).available).toBe(true);
   });
+
+  it('an open page hears of it when the operator takes back what they said, also right after the runner said its part', async () => {
+    await start({ WORKSPACE_MODE: 'hybrid' }, 'bob');
+    await world.workspace('bob', 'provisioned');
+    await world.separateUsers('bob');
+    await world.runner('bob');
+    const page = await world.shell('bob');
+    const heard = () => page.events.filter(({ event }) => event === 'agents').length;
+    expect((await agents('bob')).separateUsers).toBe(false);
+    await report(await world.tokenFor('bob'), true);
+    expect([heard(), (await agents('bob')).separateUsers]).toEqual([1, true]);
+    await world.separateUsers('bob', false);
+    await waitFor(() => heard() === 2);
+    expect((await agents('bob')).separateUsers).toBe(false);
+  });
 });
 
 it('a board that comes back leaves nothing connected', async () => {

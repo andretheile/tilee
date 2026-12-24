@@ -12,22 +12,25 @@ use tempfile::TempDir;
 use tilee_boards::{Address, Boards, TileId, View};
 use tilee_kit::clients::Client;
 use tilee_kit::settings::Env;
-use tilee_kit::{Clock, Kit, Log, Routes, Tuning, secrets};
+use tilee_kit::{By, Caller, Clock, Kit, Log, Routes, Token, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::Net;
 use tilee_scripts::Scripts;
+use tilee_storage::State;
 use tilee_tiles::Tiles;
 use tilee_views::{File, Head, Views};
 use tilee_workspaces::Workspaces;
 use tower_service::Service as _;
 
-const PAGE: &str = "https://tilee.example";
-const TILES: &str = "https://tiles.example";
+pub const PAGE: &str = "https://tilee.example";
+pub const TILES: &str = "https://tiles.example";
 
 pub struct Hub {
     pub kit: Arc<Kit>,
     pub boards: Boards,
     pub clock: Clock,
+    /// What the hub's program calls of the area.
+    pub area: Tiles,
     page: Router,
     tiles: Router,
     log: Arc<Mutex<Vec<String>>>,
@@ -43,7 +46,12 @@ pub struct Got {
 impl Hub {
     /// Anna and Ben, signed in with sessions of their names.
     pub async fn with_people() -> Self {
-        let hub = Self::new(&[("MODE", "server"), ("WIDGET_ORIGIN", TILES), ("PAGES", "true")]);
+        Self::with(&[]).await
+    }
+
+    /// The same with more settings.
+    pub async fn with(more: &[(&str, &str)]) -> Self {
+        let hub = Self::new(&[&[("MODE", "server"), ("WIDGET_ORIGIN", TILES), ("PAGES", "true")], more].concat());
         let sessions = ["anna", "ben"].map(|who| format!("('{}', '{who}', '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z')", secrets::hash(who))).join(",");
         hub.sql(&format!(
             "INSERT INTO users (id, handle, name, password, created_at) VALUES
@@ -69,7 +77,8 @@ impl Hub {
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let scripts = Scripts::new(&kit, &env, net).unwrap();
         let tiles = Tiles::new(&kit, &boards, &scripts);
-        Self { page: tiles.routes().serve(&kit), tiles: tiles.serve(Routes::new()), kit, boards, clock, log, data }
+        let page = tiles.routes().and(boards.routes()).and(tokens()).serve(&kit);
+        Self { page, tiles: tiles.serve(Routes::new()), area: tiles, kit, boards, clock, log, data }
     }
 
     pub async fn sql(&self, sql: &str) {
@@ -84,6 +93,11 @@ impl Hub {
             files.push(File { path: format!("widgets/{tile}/widget.json"), text: r#"{ "version": 1, "title": "T" }"#.into() });
             files.push(File { path: format!("widgets/{tile}/index.html"), text: (*page).into() });
         }
+        self.has_files(account, view, files);
+    }
+
+    /// The same with these files.
+    pub fn has_files(&self, account: &str, view: View, mut files: Vec<File>) {
         files.sort_by(|a, b| a.path.cmp(&b.path));
         let head = Head { commit: None, uploaded_at: "2026-01-01T00:00:00.000Z".into(), problems: "[]".into() };
         std::fs::create_dir_all(self.data().join("users")).unwrap();
@@ -112,13 +126,49 @@ impl Hub {
         Got::of(&self.tiles, request.body(Body::empty()).unwrap()).await
     }
 
-    /// The status and the JSON of what a person asks for at the page's address.
+    /// What comes when `method` is asked for under another host.
+    pub async fn asks_host(&self, host: &str, method: &str, path: &str) -> Got {
+        self.sends(Request::builder().method(method).uri(path).header(header::HOST, host).body(Body::empty()).unwrap()).await
+    }
+
+    pub async fn sends(&self, request: Request<Body>) -> Got {
+        Got::of(&self.tiles, request).await
+    }
+
+    /// Whether the tiles' port answers under this host because of a site.
+    pub fn is_site(&self, host: &str) -> bool {
+        self.area.is_host_of_a_site()(host)
+    }
+
+    /// The status and the JSON of what is asked for at the page's address by a person, or by their workspace (`bw_anna`).
     pub async fn asks(&self, who: &str, method: &str, path: &str, body: impl Into<Body>) -> (u16, Value) {
-        let request = Request::builder().method(method).uri(path).header(header::HOST, "tilee.example").header(header::ORIGIN, HeaderValue::from_static(PAGE));
-        let request = if who.is_empty() { request } else { request.header(header::COOKIE, format!("__Host-board_session={who}")) };
-        let got = Got::of(&self.page, request.body(body.into()).unwrap()).await;
+        let got = self.answers(who, method, path, body).await;
         (got.status, serde_json::from_slice(&got.body).unwrap_or_else(|_| got.text().into()))
     }
+
+    pub async fn answers(&self, who: &str, method: &str, path: &str, body: impl Into<Body>) -> Got {
+        let request = Request::builder().method(method).uri(path).header(header::HOST, "tilee.example").header(header::ORIGIN, HeaderValue::from_static(PAGE));
+        let request = match who {
+            "" => request,
+            token if token.starts_with("bw_") => request.header(header::AUTHORIZATION, format!("Bearer {token}")),
+            session => request.header(header::COOKIE, format!("__Host-board_session={session}")),
+        };
+        Got::of(&self.page, request.body(body.into()).unwrap()).await
+    }
+
+    /// What the log says since it was asked last.
+    pub fn log(&self) -> Vec<String> {
+        std::mem::take(&mut self.log.lock().unwrap())
+    }
+}
+
+/// The workspaces of everybody, each as long as its person is there.
+fn tokens() -> Routes {
+    Routes::new().takes("bw_", |Token { secret, .. }| async move {
+        let account: Arc<str> = secret["bw_".len()..].into();
+        let of = Arc::clone(&account);
+        Ok(Caller::new(account, By::Workspace { token: "w".into() }, move |everyone| Ok(everyone.state(&of)? == State::Served)))
+    })
 }
 
 impl Got {
@@ -159,7 +209,7 @@ impl Got {
 impl Drop for Hub {
     fn drop(&mut self) {
         if !std::thread::panicking() {
-            assert_eq!(*self.log.lock().unwrap(), Vec::<String>::new());
+            assert_eq!(self.log(), Vec::<String>::new());
         }
     }
 }

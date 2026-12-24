@@ -7,7 +7,7 @@ import { createMailWorld, PASSWORD, type MailWorld, type MailWorldOptions } from
 import type { ReceivedMail } from './smtp-stand-in.ts';
 import { waitFor } from './wait.ts';
 import type { EventStream } from './wire.ts';
-import type { Answer, WorldOptions } from './world.ts';
+import type { Answer, World, WorldOptions } from './world.ts';
 
 /** A server that deletes accounts without the waits of a real one, and finds by itself what the operator marked. */
 export const DELETES_AT_ONCE = {
@@ -28,7 +28,7 @@ export function createDeletingWorld({ waits, every, ...options }: MailWorldOptio
 export const deletesOwn = (world: MailWorld, handle: string, pageAccounts?: string[]): Promise<Answer<any>> => world.api('DELETE', '/api/me', { as: handle, body: { password: PASSWORD, handle, pageAccounts } });
 
 /** Waits until the accounts are gone and nothing is left to do for them, the mail that tells of it included. */
-export async function gone(world: MailWorld, ...handles: string[]): Promise<void> {
+export async function gone(world: World, ...handles: string[]): Promise<void> {
   const going = (table: string) => (world.db.prepare(`SELECT handle FROM ${table}`).all() as { handle: string }[]).some(({ handle }) => handles.includes(handle));
   await waitFor(() => !going('users') && !going('account_deletions'), 15_000);
   await world.settled();

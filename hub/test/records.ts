@@ -2,7 +2,6 @@
 
 import { AccountFiles } from '../src/account-files.ts';
 import { AccountRecords, type Kind, type Records } from '../src/account-records.ts';
-import type { JobRecord } from '../src/jobs.ts';
 import type { PackagesProject, PackagesRequest, RepositoryProject } from '../src/projects.ts';
 import type { RoutineRecord } from '../src/routines.ts';
 import { idFor } from './helpers.ts';
@@ -60,11 +59,6 @@ export function aProjectRequest(fields: Partial<PackagesRequest> & Pick<Packages
   };
 }
 
-/** A run of the job `sync` of the tile `todo` that goes, as it is kept, with what the test says of it. */
-export function aJob(fields: Partial<JobRecord> & Pick<JobRecord, 'id'>): JobRecord {
-  return { widget: 'todo', job: 'sync', state: 'running', progress: null, note: null, message: null, startedAt: new Date().toISOString(), endedAt: null, stopping: false, input: null, code: null, putAway: false, limitMs: 60_000, ...fields };
-}
-
 export async function putRecords<T>(own: Records, kind: Kind<T>, ...records: T[]): Promise<void> {
   for (const record of records) own.put(kind, record);
   await own.saved();
@@ -85,9 +79,4 @@ export async function recordsIn<T>(dataDir: string, handle: string, look: (own: 
   } finally {
     await files.close();
   }
-}
-
-export async function removeRecord<T>(own: Records, kind: Kind<T>, id: string): Promise<void> {
-  own.delete(kind, id);
-  await own.saved();
 }

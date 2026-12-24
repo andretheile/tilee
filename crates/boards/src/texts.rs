@@ -12,12 +12,12 @@ use tilee_rules::json::file_text;
 use tilee_rules::manifest::Manifest;
 use tilee_rules::names::TileName;
 use tilee_rules::problems::Problems;
-use tilee_rules::snapshot::{Path, TileFile};
+use tilee_rules::snapshot::{Path, TILES_MAX, TileFile};
 use tilee_rules::theme::Theme;
 use tilee_views::{View, Views};
 
 use crate::Both;
-use crate::upload::{TILES, too_large};
+use crate::upload::too_large;
 
 #[derive(Clone, Default, PartialEq)]
 pub(crate) struct Texts {
@@ -146,7 +146,7 @@ impl Texts {
         let size = manifest.map(|manifest| manifest.size).unwrap_or_default();
         let placed = self.arrange(|board| (board.add(tile, size), board.is_full()));
         match placed {
-            Ok((false, true)) => Err(too_large("board_full", format!("A board has at most {TILES} tiles. Take one off first."))),
+            Ok((false, true)) => Err(too_large("board_full", format!("A board has at most {TILES_MAX} tiles. Take one off first."))),
             Ok((is_there, _)) => Ok(is_there),
             Err(_) => Ok(false),
         }

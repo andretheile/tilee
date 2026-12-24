@@ -3,6 +3,7 @@
 
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { boardFiles, boardOf, publish, shownTo } from '../support/board.ts';
+import { ENCODED } from '../support/pictures.ts';
 import { Sharing } from '../support/shares.ts';
 import type { BoardResponse, PublicResponse } from '../support/types.ts';
 import { closeWorlds, createWorld, idFor, type World } from '../support/world.ts';
@@ -100,4 +101,50 @@ it('is asked for its person every time: each address ends with the right of its 
   expect((await world.widget(bobs)).status).toBe(200);
   await world.admin('suspend', 'alice');
   expect((await world.widget(bobs)).status).toBe(404);
+});
+
+/** The addresses of tiles of Alice's as they are given out: on her own board, to somebody who sees it, by a link and on her page. */
+async function givenOut(): Promise<{ own: string; shared: string; link: string; page: string }> {
+  await sharing.share('alice', { lists: [list], page: true });
+  await world.api('PUT', '/api/me/page', { as: 'alice', body: { enabled: true, background: true } });
+  const token = await sharing.link('alice', 'notes');
+  return {
+    own: (await world.api<BoardResponse>('GET', '/api/board', { as: 'alice' })).body.widgets.todo!.url,
+    shared: await addressFor('bob'),
+    link: (await world.api<PublicResponse>('GET', `/api/public/${token}`)).body.url,
+    page: (await world.api('GET', '/api/pages/alice')).body.widgets.todo.url,
+  };
+}
+
+it('is no page of its own, whoever it is given to: only a frame of the board gets it, and it is always in its sandbox', async () => {
+  const asks = (address: string, kind?: string) => world.widget(address, { headers: kind ? { 'sec-fetch-dest': kind } : {} });
+  const addresses = Object.entries(await givenOut());
+  for (const [way, address] of addresses) {
+    const opened = await asks(address, 'document');
+    expect([way, opened.status, (await opened.text()).includes('<p>')]).toEqual([way, 403, false]);
+    for (const kind of ['iframe', undefined]) {
+      const framed = await asks(address, kind);
+      expect([way, kind, framed.status]).toEqual([way, kind, 200]);
+      expect(framed.headers.get('content-security-policy'), way).toMatch(/; sandbox allow-scripts allow-forms$/);
+    }
+  }
+  // Nor an address that would only lead on.
+  const own = new URL(addresses[0]![1]);
+  expect((await asks(`${own.origin}/w/${idFor('alice')}/todo/`, 'document')).status).toBe(403);
+  // A picture is none of these.
+  expect((await world.api('PUT', '/api/assets/background', { as: 'alice', headers: { 'content-type': 'image/png' }, raw: new Uint8Array(ENCODED.png) })).status).toBe(200);
+  const picture = (await world.api('GET', '/api/assets', { as: 'alice' })).body.background.url as string;
+  expect([(await asks(picture, 'image')).status, (await asks(picture, 'document')).status]).toEqual([200, 403]);
+});
+
+it('has an address of one length, so that a tile cannot tell from it who looks', async () => {
+  const names = ['abe', 'alexandra', 'x'.repeat(30)];
+  await world.addUsers(...names);
+  for (const name of names) await sharing.tryAdd('alice', list, name);
+  const { shared, link, page } = await givenOut();
+  const on = async (as?: string) => (await world.api('GET', '/api/pages/alice', { as })).body.widgets.todo.url as string;
+  const all = [shared, link, page, await on('bob')];
+  for (const name of names) all.push(await addressFor(name), await on(name));
+  const lengths = all.map((address) => new URL(address).pathname.split('/')[2]!.length);
+  expect(new Set(lengths).size, String(lengths)).toBe(1);
 });

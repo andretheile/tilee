@@ -5,7 +5,7 @@ import { haveClaude } from './board.ts';
 import type { Conversation } from './types.ts';
 import { waitFor } from './wait.ts';
 import type { EventStream } from './wire.ts';
-import type { World } from './world.ts';
+import type { Answer, World } from './world.ts';
 
 export interface AgentRun {
   run: string;
@@ -88,9 +88,13 @@ export class Agents {
     return { run, token: runToken, prompt };
   }
 
-  /** The run ends well, with this answer. */
-  async end(handle: string, { run }: Pick<AgentRun, 'run'>, text = 'Done.'): Promise<void> {
-    const ended = await this.#world.api('POST', `/api/workspace/runs/${run}/events`, { token: handle, body: { events: [{ type: 'end', ok: true, text, error: null, commit: null }] } });
+  /** The run ends well, with this answer; `more` of what a runner says of an end, such as the tiles it changed. */
+  async end(handle: string, run: Pick<AgentRun, 'run'>, text = 'Done.', more: Record<string, unknown> = {}): Promise<void> {
+    const ended = await this.tryEnd(handle, run, { ok: true, text, error: null, commit: null, ...more });
     if (ended.status !== 200) throw new Error(`the end was refused: ${ended.text}`);
+  }
+
+  tryEnd(handle: string, { run }: Pick<AgentRun, 'run'>, said: Record<string, unknown>): Promise<Answer<any>> {
+    return this.#world.api('POST', `/api/workspace/runs/${run}/events`, { token: handle, body: { events: [{ type: 'end', ...said }] } });
   }
 }

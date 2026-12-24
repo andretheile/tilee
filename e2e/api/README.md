@@ -21,14 +21,16 @@ Around it stand those a server has to do with, each in a file of its own. What t
 | `hub-board.ts` | a board that lives on the server, its way to a workspace and back, and its files on the disk |
 | `local-world.ts` | the server without accounts, whose board is a folder |
 | `mcp-world.ts` | an AI app of a person's own, which they let use their board |
-| `mail-world.ts` | people with a mail address, and a browser that keeps its cookies |
+| `mail-world.ts` | people with a mail address, a relay that takes or refuses their mail, and a browser that keeps its cookies |
 | `passkey-world.ts` | people who sign in with passkeys, and the device that keeps them |
 | `oidc-world.ts` | providers of identities, at which people sign in |
-| `sign-up.ts` | the way to an account: an invitation, a proven address, the sign-up |
+| `sign-up.ts` | the way to an account: an invitation, a proven address, the sign-up; and a new password |
 | `new-accounts.ts` | an administrator who invites people |
 | `deletions.ts` | a server that deletes accounts at once, or stands still while it does |
 | `one-of-everything.ts` | somebody of whom the server keeps one of everything, and `traces.ts` what is left of them |
 | `telegram-world.ts` | a chat in Telegram |
+| `device-world.ts` | a person's browser that takes notifications, and the push service behind it |
+| `assistant.ts` | an assistant that answers, and tells its person something by itself |
 | `agents.ts` | workspaces in which agents run: a run of a chat or a routine, its token and its end |
 | `proposals.ts` | contents that an agent proposed and that wait for the person's yes |
 | `notes-workspace.ts` | a workspace that answers for its notes |
@@ -41,8 +43,15 @@ Around it stand those a server has to do with, each in a file of its own. What t
 | `page-world.ts` | a page of a handle, with a tile shared in each way beside the one on it |
 | `shown-notes.ts` | Ann's notes, with Nora and Ben to whom she shows some of them |
 | `from-others.ts` | a tile taken from the library or published by a program, on its way to a workspace |
+| `library.ts` | the library: a copy that a workspace prepared, its offer, what others see of it and their take |
+| `galleries.ts` | galleries of tiles that a server follows, and the ideas and projects in them |
+| `projects.ts` | the projects of packages that a tile brings, from the ask to what a workspace has installed |
+| `gallery-account.ts` | the way of a tile into the gallery for everyone: the server's account at the host, and what it sends there |
+| `tile-libraries.ts` | tiles that load scripts from the hosts of code, which `code-hosts.ts` are |
+| `searching.ts` | tiles to be looked for; `search-service.ts` is the service that turns their texts into vectors |
 | `people-world.ts` | a tile that knows its people: Alice's chores, with her list Family |
 | `asks-world.ts` | questions to the people who have a tile: Alice's rides, and Bob, Carol, Dave and Erin |
+| `monitoring.ts` | the port at which whoever runs a server reads its numbers and what happened on it |
 | `archives.ts` | archives of an account, as the scripts for them write, send and read them |
 
 ## What a test may use
