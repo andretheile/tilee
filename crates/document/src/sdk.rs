@@ -15,7 +15,7 @@ const SETTINGS: &str = "__BOARD_SDK_CONFIG__";
 
 /// The script before and after its settings. Every tile carries it, so it goes out without its comment lines.
 static SCRIPT: LazyLock<(String, String)> = LazyLock::new(|| {
-    let script = without_comment_lines(include_str!("../../../hub/src/sdk/widget-sdk.js"));
+    let script = without_comment_lines(include_str!("sdk/widget-sdk.js"));
     let (before, after) = script.split_once(SETTINGS).expect("the SDK has a place for its settings");
     (before.to_owned(), after.to_owned())
 });
@@ -218,7 +218,7 @@ fn is_of_a_word(b: u8) -> bool {
 mod tests {
     use super::*;
 
-    const SOURCE: &str = include_str!("../../../hub/src/sdk/widget-sdk.js");
+    const SOURCE: &str = include_str!("sdk/widget-sdk.js");
 
     fn with(page: &str) -> String {
         let (before, after) = &*SCRIPT;

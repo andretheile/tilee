@@ -74,6 +74,12 @@ lto = true
 codegen-units = 1
 strip = true
 
+# What the tests start (`pnpm native`): as quick as a release, and built in less than half the time.
+[profile.trial]
+inherits = "release"
+lto = false
+codegen-units = 16
+
 # Hashing a password is to take long, but in the tests it would take a second without this.
 [profile.dev.package.scrypt]
 opt-level = 3

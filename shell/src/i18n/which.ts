@@ -8,7 +8,7 @@ import type { Language } from '../shared/index.ts';
 const STORAGE_KEY = 'board-language';
 
 /**
- * The languages, as @tilee/hub/shared knows them. Not imported from there: its module is large, and
+ * The languages, as ../shared knows them. Not imported from there: its module is large, and
  * the script that uses this one must stay small. A language added there fails to typecheck here.
  */
 const KNOWN: Record<Language, true> = { en: true, de: true };
