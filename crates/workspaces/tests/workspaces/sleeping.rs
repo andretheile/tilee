@@ -198,6 +198,21 @@ async fn something_is_needed_while_it_falls_asleep() {
 }
 
 #[tokio::test]
+async fn whoever_does_not_wait_hears_at_once_whether_it_is_there() {
+    let mut place = Place::with(&["anna"]).await;
+    let is_awake = async |place: &Place| place.hub.workspaces.is_awake_for("anna", Why::Routine).await;
+    assert!(is_awake(&place).await);
+    place.idles().await;
+    place.may_stop("anna").await;
+    assert!(is_awake(&place).await, "the stop is taken back");
+    place.falls_asleep("anna").await;
+    assert!(!is_awake(&place).await);
+    place.is_started("anna").await;
+    assert!(is_awake(&place).await);
+    assert_eq!(place.woke_for("anna").await, ["routine"]);
+}
+
+#[tokio::test]
 async fn a_page_of_its_account_wakes_it() {
     let mut place = Place::asleep().await;
     let page = place.opens("anna").await;

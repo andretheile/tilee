@@ -97,6 +97,8 @@ export interface Received {
 
 export interface EventStream {
   events: Received[];
+  /** After how many milliseconds a browser is to come back when the stream ends, each time the server said it. */
+  comesBackAfter: number[];
   /** Resolves when the stream ends, from either side. */
   ended: Promise<void>;
   close(): void;
@@ -109,6 +111,7 @@ export async function readEvents(res: Response, controller: AbortController): Pr
     throw new Error(`not an event stream: ${res.status} ${await res.text()}`);
   }
   const events: Received[] = [];
+  const comesBackAfter: number[] = [];
   const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = '';
   const ended = (async () => {
@@ -126,6 +129,7 @@ export async function readEvents(res: Response, controller: AbortController): Pr
           for (const line of block.split('\n')) {
             if (line.startsWith('event: ')) event = line.slice(7);
             else if (line.startsWith('data: ')) data += line.slice(6);
+            else if (line.startsWith('retry: ')) comesBackAfter.push(Number(line.slice(7)));
           }
           if (data) events.push({ event, data: JSON.parse(data) });
         }
@@ -136,6 +140,7 @@ export async function readEvents(res: Response, controller: AbortController): Pr
   })();
   return {
     events,
+    comesBackAfter,
     ended,
     close: () => controller.abort(),
     waitFor: (predicate, timeoutMs = 4000) => waitFor(() => events.find(predicate), timeoutMs),

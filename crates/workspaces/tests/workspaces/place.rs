@@ -54,11 +54,7 @@ impl Place {
             ))
             .await;
         }
-        hub.sql(&format!(
-            "INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES ('{}', 'anna', '{TIME}', '2099-01-01T00:00:00.000Z')",
-            tilee_kit::secrets::hash("anna")
-        ))
-        .await;
+        hub.signs_in("anna").await;
         let main = Provisioner::at(&hub, "main").await;
         main.lists(&HOSTED.map(|handle| (handle, true, true))).await;
         let mut place = Self { hub, main, runners: HashMap::new(), needs: Arc::default() };

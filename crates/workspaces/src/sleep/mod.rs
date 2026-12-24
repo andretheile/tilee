@@ -166,13 +166,7 @@ impl Sleep {
     /// Wakes the workspace if it sleeps, and waits until it is there: as long as that may take, or until whoever waits gives
     /// up, and it goes on to wake then. The error is why it is not there, for those who run the server.
     pub async fn wake(&self, account: &str, why: Why) -> Result<(), String> {
-        let away = || Err("its runner is not connected".to_owned());
-        if self.0.known.states().get(account).is_none_or(|is| is.state == SleepState::Awake) {
-            return if self.0.lines.is_open(account) { Ok(()) } else { away() };
-        }
-        let (says, said) = oneshot::channel();
-        let account = account.into();
-        self.change(move |now| now.needed(&account, why, says)).await.map_err(|error| error.to_string())?;
+        let said = self.is_needed(account, why).await?;
         timeout(self.0.times.wake, said).await.map_or_else(|_| away(), |said| said.unwrap_or_else(|_| away()))
     }
 
@@ -193,6 +187,23 @@ impl Sleep {
             }
         };
         Ok(if is_stuck { Reachable::After(Wait(LEAST)) } else { Reachable::Woken })
+    }
+
+    /// The same for whoever does not wait for it: whether it is there already, as one is that was about to sleep.
+    pub async fn is_awake_for(&self, account: &str, why: Why) -> bool {
+        self.is_needed(account, why).await.is_ok_and(|mut said| matches!(said.try_recv(), Ok(Ok(()))))
+    }
+
+    /// Something needs the workspace. What comes back hears once that it is there, or why it is not.
+    async fn is_needed(&self, account: &str, why: Why) -> Result<oneshot::Receiver<Result<(), String>>, String> {
+        let (says, said) = oneshot::channel();
+        if self.0.known.states().get(account).is_none_or(|is| is.state == SleepState::Awake) {
+            _ = says.send(if self.0.lines.is_open(account) { Ok(()) } else { away() });
+        } else {
+            let account = account.into();
+            self.change(move |now| now.needed(&account, why, says)).await.map_err(|error| error.to_string())?;
+        }
+        Ok(said)
     }
 
     /// A page of the account is open until this is dropped. It wakes the workspace, which does not sleep meanwhile.
@@ -343,6 +354,10 @@ impl Drop for PageOpen {
         let account = Arc::clone(&self.account);
         self.sleep.later(move |now| now.page_closed(&account));
     }
+}
+
+fn away() -> Result<(), String> {
+    Err("its runner is not connected".to_owned())
 }
 
 /// The account lets its workspace sleep, or no longer, on a server that has no machines now.

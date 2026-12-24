@@ -1,7 +1,7 @@
 // GitHub Copilot CLI as a fifth agent, the hub's part: it is one of the agents everywhere the hub
 // lists them (the report, the agents' list, its access, the model and thinking level with `/model`
 // and `/effort`, "Check" and its points); its guided sign-in is the device kind, with exactly
-// GitHub's device page as its link (security.test.ts checks the link); a run goes to it like to any
+// GitHub's device page as its link (sign-in-links.test.ts checks the link); a run goes to it like to any
 // agent; and a run that its organisation's policy refuses says so in plain words instead of asking
 // for a sign-in.
 

@@ -1,7 +1,6 @@
 //! What the list behind the bell says of workspaces.
 
 use serde_json::{Value, json};
-use tilee_kit::secrets;
 use tilee_workspaces::Why;
 
 use crate::hub::{Hub, TIME, hub};
@@ -9,13 +8,9 @@ use crate::place::{Place, started};
 use crate::provisioner::{Provisioner, failed, well};
 
 impl Hub {
-    /// The list of somebody who is signed in. Ben runs the server.
+    /// What somebody has in their list. Ben runs the server.
     async fn notices(&self, who: &str) -> Vec<Value> {
-        self.sql(&format!(
-            "INSERT OR IGNORE INTO sessions (hash, user_id, created_at, last_used_at) VALUES ('{}', '{who}', '{TIME}', '2099-01-01T00:00:00.000Z')",
-            secrets::hash(who)
-        ))
-        .await;
+        self.signs_in(who).await;
         let (status, said) = self.person(who, "GET", "/api/notices", "").await;
         assert_eq!(status, 200);
         serde_json::from_str::<Value>(&said).unwrap()["notices"].as_array().unwrap().clone()
