@@ -60,10 +60,10 @@ pub fn begin(kit: &Arc<Kit>, net: Net, followed: &Arc<[Followed]>, product: Path
             of.kit.log.warn("gallery.build-failed", &[("error", &format_args!("{error:#}"))]);
         }
     });
+    let round = kit.work.every("galleries", EVERY, move || Arc::clone(&rounds).ask_all());
     if followed.iter().all(|one| one.address.is_none()) {
         return;
     }
-    let round = kit.work.every("galleries", EVERY, move || Arc::clone(&rounds).ask_all());
     let (of, wanted) = (Arc::clone(kit), round.clone());
     kit.work.every("galleries-wanted", LOOK_WHETHER_WANTED, move || {
         let (of, wanted) = (Arc::clone(&of), wanted.clone());
