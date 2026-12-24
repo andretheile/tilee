@@ -24,6 +24,7 @@ use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Answer, Kit, Own, Routes};
 use tilee_rules::board::TileRef;
 use tilee_storage::tiles::TodayText;
+use tilee_workbench::RefreshFailed;
 
 use finish::Finished;
 use placed::Placed;
@@ -58,6 +59,12 @@ impl Day {
         }));
         // The boards have their parts, so this one must not have the boards.
         boards.adds(OnBoard(Arc::downgrade(&day.0)));
+        let hears = Arc::downgrade(&day.0);
+        kit.on(move |failed: &RefreshFailed| {
+            if let Some(day) = hears.upgrade() {
+                Day(day).silences_scripts(failed);
+            }
+        });
         day
     }
 

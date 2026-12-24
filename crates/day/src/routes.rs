@@ -12,6 +12,7 @@ use tilee_boards::{TileId, View};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Answer, By, Caller, Refusal, Routes, Sent, Who};
 use tilee_rules::board::TileRef;
+use tilee_workbench::RefreshFailed;
 
 use crate::lines::{Lines, Says, Shown};
 use crate::placed::{Entry, Note, Placed, Wanted};
@@ -227,6 +228,32 @@ async fn put_off(State(day): State<Day>, caller: Caller, headers: HeaderMap, sen
 impl Day {
     fn read(&self, lines: &Value) -> Answer<Vec<Line>> {
         Line::read_all(lines, self.0.kit.clock.now()).map_err(|why| Refusal::invalid("invalid_lines", why))
+    }
+
+    /// What a tile's script said of what it had fetched does not stand while that cannot be fetched again.
+    pub(crate) fn silences_scripts(&self, RefreshFailed { account, tiles }: &RefreshFailed) {
+        let tiles = tiles.clone();
+        let silences = self.0.kit.change(account, move |own| {
+            let mut silenced = Vec::new();
+            for tile in tiles {
+                if Lines::change(own, Says::Script { tile: &tile }, |lines| lines.say(Vec::new()))? {
+                    silenced.push(tile);
+                }
+            }
+            Ok(silenced)
+        });
+        let (day, owner) = (self.clone(), Arc::clone(account));
+        self.0.kit.work.begin(async move {
+            let tells = async {
+                for name in silences.await? {
+                    day.tell_all_who_see(TileId { owner: Arc::clone(&owner), name }).await?;
+                }
+                Ok::<_, Refusal>(())
+            };
+            if let Err(why) = tells.await {
+                day.0.kit.log.warn("today.not-silenced", &[("account", &format_args!("@{owner}")), ("error", &why)]);
+            }
+        });
     }
 
     /// Has the pages of everybody who sees a tile ask for Today again.

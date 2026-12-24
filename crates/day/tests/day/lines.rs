@@ -2,6 +2,7 @@
 
 use axum::body::Body;
 use serde_json::{Value, json};
+use tilee_workbench::RefreshFailed;
 
 use crate::hub::{Hub, hears};
 
@@ -108,6 +109,21 @@ async fn what_a_script_says_is_for_everybody_who_sees_the_tile() {
     assert_eq!(texts(&hub.lines("ben").await), ["@anna/plan: Trip"]);
     hub.sql("INSERT INTO person_shares (owner_id, widget, person_id, access, shared_at) VALUES ('anna', 'todo', 'ben', 'view', '2026-01-01T00:00:00.000Z')").await;
     assert_eq!(hub.lines("ben").await[0], json!({ "widget": "@anna/todo", "text": "Rain", "until": EVENING, "dismissed": true, "script": true }));
+}
+
+#[tokio::test]
+async fn what_a_script_said_goes_when_what_it_fetches_cannot_be_fetched_again() {
+    let hub = Hub::new().await;
+    for (who, tile) in [("bw_anna", "todo"), ("bw_anna", "notes"), ("bw_ben", "todo")] {
+        hub.does(who, "PUT", &format!("/api/tile-lines/{tile}"), json!({ "lines": [line("Rain")] })).await;
+    }
+    hub.does("anna", "PUT", "/api/now-lines", page("todo", &[line("Rent")])).await;
+    let mut bens = hub.answers("ben", "GET", "/api/events", Body::empty()).await;
+    hub.kit.tell(&RefreshFailed { account: "anna".into(), tiles: ["todo", "plan"].map(|tile| tile.try_into().unwrap()).into() });
+    hub.kit.work.settled().await;
+    assert_eq!(texts(&hub.lines("anna").await), ["todo: Rent", "notes: Rain"]);
+    assert_eq!(texts(&hub.lines("ben").await), ["todo: Rain"]);
+    assert_eq!(hears(&hub, "ben", &mut bens, "now").await, 1);
 }
 
 #[tokio::test]

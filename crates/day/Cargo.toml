@@ -17,10 +17,13 @@ tilee-chat.workspace = true
 tilee-kit.workspace = true
 tilee-rules.workspace = true
 tilee-storage.workspace = true
+tilee-workbench.workspace = true
 
 [dev-dependencies]
 http-body-util.workspace = true
 tempfile.workspace = true
+tilee-mail.workspace = true
+tilee-net.workspace = true
 tilee-workspaces.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "time"] }
 tower-service = "0.3"

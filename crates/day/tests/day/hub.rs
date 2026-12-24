@@ -14,6 +14,8 @@ use tilee_chat::Chat;
 use tilee_day::Day;
 use tilee_kit::settings::Env;
 use tilee_kit::{By, Caller, Clock, Kit, Log, Refusal, Routes, Run, RunKind, Token, Tuning, secrets};
+use tilee_mail::Post;
+use tilee_net::{Net, Parts};
 use tilee_workspaces::Workspaces;
 use tower_service::Service as _;
 
@@ -60,7 +62,8 @@ impl Hub {
             Log::new(Box::new(move |line: String| log.lock().unwrap().push(line)))
         };
         let kit = Kit::open(&env, Tuning::default(), clock.clone(), writes).unwrap();
-        let boards = Boards::new(&kit, &env, &Workspaces::new(&kit)).unwrap();
+        let post = Post::open(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
+        let boards = Boards::new(&kit, &env, &Workspaces::new(&kit, &env, &post).unwrap()).unwrap();
         let day = Day::new(&kit, &boards, &Chat::new(&kit));
         let router = boards.routes().and(day.routes()).and(tokens()).serve(&kit);
         Self { kit, clock, log, router, _data: data }
