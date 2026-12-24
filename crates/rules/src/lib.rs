@@ -19,6 +19,7 @@ mod language;
 pub mod mails;
 pub mod markdown;
 pub mod names;
+pub mod playbook;
 pub mod private_text;
 pub mod run_paths;
 pub mod said;
