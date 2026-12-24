@@ -1,0 +1,267 @@
+{
+ "version": 5,
+ "paused": true,
+ "window": [
+  {
+   "id": "pj_0000000000000000000001",
+   "type": "create",
+   "handle": "ann",
+   "at": 1797753600123,
+   "runs": 1
+  },
+  {
+   "id": "pj_0000000000000000000002",
+   "type": "remove",
+   "handle": "bob",
+   "at": 1797753600128,
+   "runs": 0
+  }
+ ],
+ "held": [
+  {
+   "id": "pj_0000000000000000000002",
+   "type": "remove",
+   "handle": "bob",
+   "since": 1797753600128,
+   "reason": "pause"
+  },
+  {
+   "id": "pj_0000000000000000000003",
+   "type": "create",
+   "handle": "cyd",
+   "since": 1797753600129,
+   "reason": "window"
+  },
+  {
+   "id": "pj_0000000000000000000004",
+   "type": "stop",
+   "handle": "ann",
+   "since": 1797753600130,
+   "reason": "pause"
+  }
+ ],
+ "deletions": [
+  {
+   "handle": "dan",
+   "volumes": [
+    {
+     "name": "board-ws-dan-home",
+     "createdAt": "2026-11-01T00:00:00Z",
+     "label": "board.provisioned",
+     "value": "main",
+     "deletingSince": 1797753600131
+    },
+    {
+     "name": "board-ws-dan-db",
+     "createdAt": "2026-11-01T00:00:00Z",
+     "label": "board.workspace",
+     "value": "dan"
+    }
+   ],
+   "removedAt": 1797148800123,
+   "deleteAt": 1797753600123,
+   "job": "pj_0000000000000000000005"
+  }
+ ],
+ "adopted": [
+  {
+   "handle": "eve",
+   "container": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  }
+ ],
+ "released": [
+  "fay"
+ ],
+ "recent": [
+  {
+   "id": "pj_0000000000000000000005",
+   "type": "remove",
+   "handle": "dan",
+   "runs": 1,
+   "firstSeen": 1797148800123,
+   "endedAt": 1797148801123,
+   "ok": true,
+   "code": null
+  },
+  {
+   "id": "pj_0000000000000000000006",
+   "type": "create",
+   "handle": "gil",
+   "runs": 2,
+   "firstSeen": 1797753600123,
+   "endedAt": 1797753600124,
+   "ok": false,
+   "code": "start_failed"
+  },
+  {
+   "id": "pj_0000000000000000000007",
+   "type": "remove",
+   "handle": "hal",
+   "runs": 1,
+   "firstSeen": 1797753600123,
+   "endedAt": null,
+   "ok": null,
+   "code": null
+  }
+ ],
+ "accepted": [
+  {
+   "id": "pj_0000000000000000000006",
+   "type": "create",
+   "handle": "gil",
+   "since": 1797753600123,
+   "outcome": {
+    "ok": false,
+    "code": "start_failed",
+    "message": "scripts/add-workspace ended with exit code 1 at the step start: no",
+    "image": "board-workspace:latest"
+   }
+  },
+  {
+   "id": "pj_0000000000000000000007",
+   "type": "remove",
+   "handle": "hal",
+   "since": 1797753600123,
+   "outcome": null,
+   "removing": {
+    "at": 1797753600125,
+    "container": {
+     "name": "board-ws-hal",
+     "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "network": null
+   }
+  },
+  {
+   "id": "pj_0000000000000000000008",
+   "type": "start",
+   "handle": "ann",
+   "since": 1797753600123,
+   "outcome": {
+    "ok": true,
+    "code": null,
+    "message": "Started board-ws-ann.",
+    "image": "board-workspace:latest",
+    "at": 1797753600126
+   }
+  },
+  {
+   "id": "pj_0000000000000000000001",
+   "type": "create",
+   "handle": "ann",
+   "since": 1797753600123,
+   "outcome": null
+  }
+ ],
+ "ran": [
+  {
+   "id": "pj_0000000000000000000005",
+   "type": "remove",
+   "handle": "dan",
+   "at": 1797148800123
+  },
+  {
+   "id": "pj_0000000000000000000006",
+   "type": "create",
+   "handle": "gil",
+   "at": 1797753600123
+  }
+ ],
+ "taken": [
+  {
+   "at": 1797148801023,
+   "kind": "removal",
+   "handle": "dan",
+   "job": "pj_0000000000000000000005",
+   "names": [
+    "container board-ws-dan",
+    "network board-ws-dan"
+   ]
+  },
+  {
+   "at": 1797753600132,
+   "kind": "deletion",
+   "handle": "dan",
+   "job": "pj_0000000000000000000005",
+   "names": [
+    "board-ws-dan-repo"
+   ]
+  }
+ ],
+ "sleep": {
+  "allowed": [
+   "ivy"
+  ],
+  "forbidden": [
+   "jo"
+  ],
+  "stops": [
+   {
+    "handle": "ann",
+    "at": 1797753600123
+   }
+  ],
+  "places": [
+   {
+    "id": "pj_0000000000000000000009",
+    "type": "stop",
+    "handle": "ann",
+    "at": 1797753600123
+   },
+   {
+    "id": "pj_0000000000000000000008",
+    "type": "start",
+    "handle": "ann",
+    "at": 1797753600124
+   }
+  ],
+  "ran": [
+   {
+    "id": "pj_0000000000000000000009",
+    "type": "stop",
+    "handle": "ann",
+    "at": 1797753600123
+   },
+   {
+    "id": "pj_0000000000000000000008",
+    "type": "start",
+    "handle": "ann",
+    "at": 1797753600124
+   }
+  ],
+  "record": [
+   {
+    "at": 1797753600123,
+    "type": "stop",
+    "handle": "ann",
+    "job": "pj_0000000000000000000009",
+    "ok": true,
+    "note": "unclean"
+   },
+   {
+    "at": 1797753600124,
+    "type": "start",
+    "handle": "ann",
+    "job": "pj_0000000000000000000008",
+    "ok": true,
+    "note": null
+   },
+   {
+    "at": 1797753600125,
+    "type": "start",
+    "handle": "ivy",
+    "job": "pj_0000000000000000000010",
+    "ok": false,
+    "note": "memory_budget"
+   },
+   {
+    "at": 1797753600126,
+    "type": "start",
+    "handle": "ivy",
+    "job": "pj_0000000000000000000011",
+    "ok": true,
+    "note": "already"
+   }
+  ]
+ }
+}

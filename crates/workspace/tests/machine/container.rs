@@ -168,6 +168,12 @@ impl Container {
         listed.lines().map(str::trim).filter(is_other).map(str::to_owned).collect()
     }
 
+    /// The same without what held a program for the service, which goes a moment after the program's end is known.
+    pub fn left_by_programs(&self, user: &str) -> Vec<String> {
+        let holds = format!("tilee-workspace hold {user}");
+        self.processes_of(user).into_iter().filter(|line| *line != holds).collect()
+    }
+
     /// What the runner alone asks a service for, and the answer.
     pub fn control(&self, service: &str, control: Value) -> Value {
         self.ask_with("runner", service, 0, &format!("{control}\n")).answer()

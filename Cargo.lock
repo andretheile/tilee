@@ -2053,6 +2053,7 @@ dependencies = [
  "socket2",
  "tempfile",
  "tilee-clock",
+ "tilee-disk",
  "tilee-log",
  "tokio",
  "tokio-rustls",
@@ -2148,6 +2149,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-provisioner"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aws-lc-rs",
+ "axum",
+ "bytes",
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "indexmap",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tilee-clock",
+ "tilee-disk",
+ "tilee-log",
+ "tilee-rules",
+ "tokio",
+]
+
+[[package]]
 name = "tilee-rules"
 version = "0.1.0"
 dependencies = [
@@ -2163,6 +2188,7 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "thiserror",
+ "tilee-clock",
  "url",
 ]
 
