@@ -94,9 +94,7 @@ test.beforeAll(async ({ browser }) => {
   });
   server = hubInContainer(HUB, at, {
     output: () => logs(HUB),
-    skipFirstVisit: () => {
-      throw new Error('not used here');
-    },
+    workspace: IMAGE.ws,
   });
 
   const started = await startProvisioner(made, PROVISIONER, {
