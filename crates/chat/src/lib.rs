@@ -45,6 +45,7 @@ mod told;
 mod turns;
 
 use std::any::Any;
+use std::iter;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -58,7 +59,7 @@ use tilee_rules::internet::Level;
 use tilee_rules::names::TileName;
 use tilee_rules::said::Sentence;
 use tilee_rules::say;
-use tilee_storage::Json;
+use tilee_storage::{Json, Outcome};
 use tilee_workbench::Workbench;
 use tilee_workspaces::{Arrived, Left, Workspaces};
 use tokio::sync::OnceCell;
@@ -275,6 +276,28 @@ impl Chat {
         Ok(())
     }
 
+    /// Lets a person's agent build for them or no longer: in their own account, and in the page accounts that they manage.
+    /// What it still builds for them ends then. The answer is the directory's: whether this changed anything.
+    pub fn lets_build(&self, everyone: &Everyone<'_>, person: &str, on: bool) -> Answer<Outcome<bool>> {
+        let set = everyone.set_builder(person, on)?;
+        let Ok(is_new) = set else { return Ok(set) };
+        let pages = everyone.managed_by(person)?.into_iter().map(|page| page.id);
+        let accounts: Vec<String> = iter::once(person.to_owned()).chain(pages).collect();
+        let (chat, person) = (self.clone(), person.to_owned());
+        everyone.after(move || {
+            for account in accounts {
+                if is_new {
+                    chat.kit.live.tell(&Topic::Account(account.as_str().into()), &Event::changed("builder"));
+                }
+                if !on {
+                    let (of, person) = (chat.clone(), person.clone());
+                    chat.kit.work.begin(async move { of.stops_building(&account, person).await });
+                }
+            }
+        });
+        Ok(set)
+    }
+
     /// A run as it stands once it went, or was found to wait. For whoever asks after the change in which it was started.
     pub async fn stands(&self, account: &Arc<str>, run: String) -> Answer<Run> {
         self.go_on(account).await;
@@ -297,6 +320,21 @@ impl Chat {
         let mut greeting = Message::notice(Conversation::Builder, Notice::Welcome, say!("welcome.greeting", agent = agent.label()), own.now());
         greeting.suggests([say!("welcome.weather"), say!("welcome.todo"), say!("welcome.colours")]);
         self.say(own, None, &[greeting])
+    }
+
+    /// Ends what the builder does for a person in an account, and what it was still to do.
+    async fn stops_building(&self, account: &str, person: String) {
+        let chat = self.clone();
+        let stops = self.kit.change(account, move |own| {
+            let theirs = Underway::of(own)?.all_in(&Conversation::Builder).filter(|kept| kept.person(own.id()) == person);
+            for kept in theirs.collect::<Vec<_>>() {
+                chat.stop(own, &kept.run.id)?;
+            }
+            Ok(())
+        });
+        if let Err(refusal) = stops.await {
+            self.kit.log.warn("run-not-kept", &[("error", &refusal)]);
+        }
     }
 
     /// Has the workspace stop a run.

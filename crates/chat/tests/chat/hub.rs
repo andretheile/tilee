@@ -20,6 +20,7 @@ use tilee_kit::settings::Env;
 use tilee_kit::{Answer, Clock, Kit, Log, Own, Record, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
+use tilee_storage::Outcome;
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 use tokio::time::timeout;
@@ -86,7 +87,7 @@ pub fn said(state: &Value) -> Vec<(&str, &str)> {
 }
 
 impl Hub {
-    /// Claude answers Anna. She manages the page account `club`.
+    /// Claude answers Anna. She manages the page account `club`, as Ben does.
     pub async fn new() -> Self {
         Self::with_waits(&[("trigger", 400)]).await
     }
@@ -99,8 +100,9 @@ impl Hub {
         let made = hub.kit.change_all(move |everyone| {
             everyone.db().execute_batch(&format!(
                 "INSERT INTO users (id, handle, name, password, created_at, kind) VALUES
-                   ('anna', 'anna', 'Anna', '', '{NOW}', 'person'), ('club', 'club', 'Club', '', '{NOW}', 'page');
-                 INSERT INTO page_managers (account_id, manager_id, added_at) VALUES ('club', 'anna', '{NOW}');
+                   ('anna', 'anna', 'Anna', '', '{NOW}', 'person'), ('ben', 'ben', 'Ben', '', '{NOW}', 'person'),
+                   ('club', 'club', 'Club', '', '{NOW}', 'page');
+                 INSERT INTO page_managers (account_id, manager_id, added_at) VALUES ('club', 'anna', '{NOW}'), ('club', 'ben', '{NOW}');
                  INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES ('{session}', 'anna', '{NOW}', '{NOW}');
                  INSERT INTO workspace_tokens (user_id, hash, created_at, own) VALUES ('anna', '{annas}', '{NOW}', 0), ('club', '{clubs}', '{NOW}', 0);"
             ))?;
@@ -194,6 +196,19 @@ impl Hub {
         self.sends(Request::post(path).header(header::AUTHORIZATION, format!("Bearer {token}")), body).await
     }
 
+    /// Anna's browser acts for a page account from now on.
+    pub async fn acts_for(&self, account: &'static str) {
+        self.kit.change_all(move |everyone| Ok(everyone.db().execute("UPDATE sessions SET acting_as = ?", [account])?)).await.unwrap();
+    }
+
+    /// Somebody's builder is switched on or off, and what follows from that is done.
+    pub async fn lets_build(&self, person: &'static str, on: bool) -> Outcome<bool> {
+        let chat = self.chat.clone();
+        let set = self.kit.change_all(move |everyone| chat.lets_build(everyone, person, on)).await.unwrap();
+        self.kit.work.settled().await;
+        set
+    }
+
     /// Anna's workspace has a file space, and keeps things from its agents.
     pub async fn has_file_space(&self) {
         let marks = "INSERT INTO separate_users (user_id, marked_at) VALUES ('anna', '2026-01-01T00:00:00.000Z')";
@@ -263,7 +278,12 @@ impl Hub {
 
     /// Anna's workspace says something of a run.
     pub async fn says(&self, run: &str, events: Value) -> (u16, Value) {
-        self.posts("bw_anna", &format!("/api/workspace/runs/{run}/events"), json!({ "events": events })).await
+        self.says_for("anna", run, events).await
+    }
+
+    /// Somebody's workspace says something of a run.
+    pub async fn says_for(&self, account: &str, run: &str, events: Value) -> (u16, Value) {
+        self.posts(&format!("bw_{account}"), &format!("/api/workspace/runs/{run}/events"), json!({ "events": events })).await
     }
 
     /// A run of Anna's ends well with this answer, and what waited goes.
