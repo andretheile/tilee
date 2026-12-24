@@ -22,16 +22,21 @@ pub(crate) struct Faults(Mutex<HashMap<Key, Vec<Fault>>>);
 type Key = (Arc<str>, View);
 
 #[derive(Clone, Debug, Serialize)]
-pub struct Fault {
+pub(crate) struct Fault {
     #[serde(rename = "widget")]
-    pub tile: TileName,
-    pub message: String,
-    pub stack: String,
-    pub at: Time,
+    tile: TileName,
+    message: String,
+    stack: String,
+    at: Time,
+    /// The source that publishes the tile. What its page said is the source's, and not told.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: Option<TileName>,
     /// Of the page it happened in, if the tile has one.
     #[serde(skip)]
     revision: Option<String>,
 }
+
+const NOT_TOLD: &str = "its page reported an error while it ran; the widget is published by its source, whose text is not shown";
 
 impl Faults {
     pub fn add(&self, account: &Arc<str>, view: View, board: &Board, fault: (TileName, String, String), now: Time) {
@@ -41,7 +46,7 @@ impl Faults {
         let faults = recent(&mut all, &(Arc::clone(account), view), now);
         // A tile in which the same goes wrong again and again has it once.
         faults.retain(|fault| fault.tile != tile || fault.message != message || fault.stack != stack);
-        faults.push(Fault { tile: tile.clone(), message, stack, at: now, revision });
+        faults.push(Fault { tile: tile.clone(), message, stack, at: now, source: None, revision });
         let mut too_many = faults.iter().filter(|fault| fault.tile == tile).count().saturating_sub(OF_A_TILE);
         faults.retain(|fault| {
             let goes = fault.tile == tile && too_many > 0;
@@ -66,7 +71,11 @@ impl Faults {
             let (then, now) = (fault.revision.as_ref(), board.tiles.get(&fault.tile).map(|tile| &tile.revision));
             then.is_none() || now.is_none() || then == now
         });
-        faults.clone()
+        let told = |fault: &Fault| match board.tiles.get(&fault.tile).and_then(|tile| tile.published.as_ref()) {
+            Some(from) => Fault { message: NOT_TOLD.to_owned(), stack: String::new(), source: Some(from.source.clone()), ..fault.clone() },
+            None => fault.clone(),
+        };
+        faults.iter().map(told).collect()
     }
 
     pub fn forget(&self, account: &Arc<str>) {

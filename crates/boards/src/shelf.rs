@@ -1,18 +1,24 @@
 //! Where the boards are kept: on the disk, and those that were asked for last in memory.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
+use std::io;
+use std::iter;
 use std::path::{Path as FilePath, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
-use tilee_disk::{dir_is_real, regular_file, sha256};
+use serde::Deserialize;
+use tilee_disk::{dir_is_real, sha256};
 use tilee_kit::{Answer, Refusal};
 use tilee_rules::names::TileName;
-use tilee_rules::snapshot::{FILE_MAX_BYTES, Path, TileFile};
-use tilee_views::{View, Views};
+use tilee_rules::problems::{Level, Problem};
+use tilee_rules::said::Sentence;
+use tilee_rules::say;
+use tilee_rules::snapshot::{Path, TileFile};
+use tilee_views::{Stored, StoredFile, View, Views};
 use tokio::sync::Mutex as Turn;
 
-use crate::board::{Board, File};
+use crate::board::{Board, Files};
 
 pub(crate) struct Shelf {
     place: Place,
@@ -42,19 +48,19 @@ impl Shelf {
     }
 
     /// The board as it is now. One that was never sent has no tiles.
-    pub async fn board(&self, account: &Arc<str>, view: View) -> Answer<Arc<Board>> {
+    pub async fn board(&self, account: &str, view: View) -> Answer<Arc<Board>> {
         let views = match &self.place {
             Place::Folder(folder) => {
                 let (folder, memory) = (folder.clone(), Arc::clone(&self.memory));
-                return aside(move || Ok(read_folder(&folder, &memory))).await;
+                return aside(move || Ok(board_of(of_folder(&folder, &memory), &memory))).await;
             }
             Place::Accounts(views) => Arc::clone(views),
         };
-        let key = (Arc::clone(account), view);
+        let key: Key = (account.into(), view);
         if let Some(board) = self.memory().get(&key) {
             return Ok(board);
         }
-        let _turn = self.turn(account).await;
+        let _turn = self.turn(&key.0).await;
         // Somebody else had the same wish.
         if let Some(board) = self.memory().get(&key) {
             return Ok(board);
@@ -62,18 +68,8 @@ impl Shelf {
         let memory = Arc::clone(&self.memory);
         aside(move || {
             let stored = views.read(&key.0, key.1).map_err(|error| Refusal::broken(Unread(error)))?;
-            let mut files = BTreeMap::new();
-            let mut folders = BTreeSet::new();
-            for file in stored.into_iter().flat_map(|stored| stored.files) {
-                let Some(path) = Path::read(&file.path) else { continue };
-                if let Path::Tile(tile, _) = &path {
-                    folders.insert(tile.clone());
-                }
-                if let Some(text) = file.text {
-                    files.insert(path, page(&memory, text, file.recorded.sha256));
-                }
-            }
-            let board = Arc::new(Board::of(&files, folders, |bytes| lock(&memory).weigh(bytes)));
+            let files = stored.map_or_else(|| Err(vec![problem(Level::Warning, ".", say!("problem.no_snapshot"))]), |stored| of_stored(stored, &memory));
+            let board = board_of(files, &memory);
             lock(&memory).put(key, &board);
             Ok(board)
         })
@@ -81,8 +77,8 @@ impl Shelf {
     }
 
     /// The board as it is this moment, if it is in memory: for whoever decides something by one that they read a moment ago.
-    pub fn here(&self, account: &Arc<str>, view: View) -> Option<Arc<Board>> {
-        self.memory().boards.get(&(Arc::clone(account), view))?.upgrade()
+    pub fn here(&self, account: &str, view: View) -> Option<Arc<Board>> {
+        self.memory().boards.get(&(account.into(), view))?.upgrade()
     }
 
     pub fn forget(&self, account: &Arc<str>) {
@@ -117,25 +113,99 @@ async fn aside<T: Send + 'static>(work: impl FnOnce() -> Answer<T> + Send + 'sta
 #[error("a board cannot be read: {0:#}")]
 struct Unread(anyhow::Error);
 
-/// What the folder of a workspace has of a board. A link in it leads nowhere.
-fn read_folder(folder: &FilePath, memory: &Mutex<Memory>) -> Arc<Board> {
-    let read = |path: &Path| {
-        let (file, meta) = regular_file(folder, &path.to_string())?;
-        let text = (meta.len() <= FILE_MAX_BYTES as u64).then(|| std::fs::read_to_string(file).ok())??;
-        let sha256 = sha256(text.as_bytes());
-        Some(page(memory, text, sha256))
-    };
-    let tiles = folder.join("widgets");
-    let names = tilee_disk::names(&tiles).unwrap_or_default();
-    let folders: BTreeSet<TileName> = names.iter().filter(|name| dir_is_real(&tiles.join(name))).filter_map(|name| name.as_str().try_into().ok()).collect();
-    let paths = [Path::Board, Path::Theme].into_iter().chain(folders.iter().flat_map(|name| {
-        [Path::Tile(name.clone(), TileFile::Manifest), Path::Tile(name.clone(), TileFile::Page), Path::Playbook(name.clone())]
-    }));
-    let files = paths.filter_map(|path| Some((read(&path)?, path))).map(|(file, path)| (path, file)).collect();
-    Arc::new(Board::of(&files, folders, |bytes| lock(memory).weigh(bytes)))
+/// What was read, or why nothing could be.
+type Read = Result<Files, Vec<Problem>>;
+
+fn board_of(files: Read, memory: &Mutex<Memory>) -> Arc<Board> {
+    let weigh = |bytes| lock(memory).weigh(bytes);
+    Arc::new(files.map_or_else(|problems| Board::without_files(problems, weigh), |files| Board::of(files, weigh)))
 }
 
-fn page(memory: &Mutex<Memory>, text: String, sha256: String) -> File {
+fn problem(level: Level, file: &str, what: Sentence) -> Problem {
+    Problem { level, file: file.to_owned(), message: what.text, message_said: what.said }
+}
+
+fn of_stored(stored: Stored, memory: &Mutex<Memory>) -> Read {
+    let damaged = |path: &str| problem(Level::Error, path, say!("problem.damaged"));
+    let reported = reported(stored.problems.as_deref());
+    // Nobody can say what the folder should hold, so nothing in it is shown.
+    if stored.unrecorded.is_some() {
+        return Err(iter::once(damaged(".snapshot.json")).chain(reported).collect());
+    }
+    let mut files = Files::default();
+    for StoredFile { path, recorded, text } in stored.files {
+        let Some(read) = Path::read(&path) else { continue };
+        if let Path::Tile(tile, _) = &read {
+            files.folders.insert(tile.clone());
+        }
+        match text {
+            Some(text) => _ = files.texts.insert(read, page(memory, text, recorded.sha256)),
+            None => files.problems.push(damaged(&path)),
+        }
+    }
+    files.problems.extend(reported);
+    Ok(files)
+}
+
+/// What the workspace said was wrong when it sent the board, such as a file that it had to leave out.
+fn reported(problems: Option<&str>) -> Vec<Problem> {
+    #[derive(Deserialize)]
+    struct Reported {
+        level: String,
+        file: String,
+        message: String,
+    }
+    let reported: Vec<Reported> = problems.and_then(|problems| serde_json::from_str(problems).ok()).unwrap_or_default();
+    let level = |level: &str| if level == "error" { Level::Error } else { Level::Warning };
+    reported.into_iter().map(|Reported { level: how, file, message }| Problem { level: level(&how), file, message, message_said: None }).collect()
+}
+
+/// What the folder of a workspace has of a board.
+fn of_folder(folder: &FilePath, memory: &Mutex<Memory>) -> Read {
+    let root = folder.canonicalize().map_err(|_| {
+        let message = format!("workspace directory not found: {} (run \"pnpm dev:init\" to create one)", folder.display());
+        vec![problem(Level::Error, ".", Sentence::plain(message))]
+    })?;
+    let mut files = Files::default();
+    let mut paths = vec![Path::Board, Path::Theme];
+    let tiles = root.join("widgets");
+    for name in tilee_disk::names(&tiles).unwrap_or_default().into_iter().filter(|name| !name.starts_with('.') && dir_is_real(&tiles.join(name))) {
+        let Ok(tile) = TileName::try_from(name.as_str()) else {
+            files.problems.push(problem(Level::Error, &format!("widgets/{name}"), say!("problem.widget_name")));
+            continue;
+        };
+        paths.extend([Path::Tile(tile.clone(), TileFile::Manifest), Path::Tile(tile.clone(), TileFile::Page), Path::Playbook(tile.clone())]);
+        files.folders.insert(tile);
+    }
+    for path in paths {
+        match read_inside(&root, &path.to_string()) {
+            Ok(Some(text)) => {
+                let sha256 = sha256(text.as_bytes());
+                files.texts.insert(path, page(memory, text, sha256));
+            }
+            Ok(None) => {}
+            Err(why) => _ = files.unread.insert(path, why),
+        }
+    }
+    Ok(files)
+}
+
+/// The text of a file below `root`, `None` where there is none. A link may lead to another file in there, and never out
+/// of it.
+fn read_inside(root: &FilePath, path: &str) -> Result<Option<String>, Sentence> {
+    let plain = |error: io::Error| Sentence::plain(error.to_string());
+    let Some(file) = tilee_disk::unless_gone(root.join(path).canonicalize().map(Some), None).map_err(plain)? else { return Ok(None) };
+    if !file.starts_with(root) {
+        return Err(Sentence::plain("links to a file outside the workspace"));
+    }
+    if !file.is_file() {
+        return Err(say!("problem.not_a_file"));
+    }
+    let bytes = tilee_disk::unless_gone(std::fs::read(file).map(Some), None).map_err(plain)?;
+    Ok(bytes.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
+}
+
+fn page(memory: &Mutex<Memory>, text: String, sha256: String) -> Arc<Page> {
     lock(memory).page(text, sha256)
 }
 
@@ -243,5 +313,48 @@ impl Memory {
         if let Some((asked, _)) = self.kept.remove(key) {
             self.order.remove(&asked);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A board of one tile, whose page is this text a thousand times.
+    fn board(memory: &Mutex<Memory>, account: &str, text: &str) -> Arc<Board> {
+        let text = text.repeat(1000);
+        let tile: TileName = "todo".try_into().unwrap();
+        let mut files = Files::default();
+        files.folders.insert(tile.clone());
+        let sha256 = sha256(text.as_bytes());
+        files.texts.insert(Path::Tile(tile.clone(), TileFile::Page), page(memory, text, sha256));
+        files.texts.insert(Path::Tile(tile, TileFile::Manifest), page(memory, "{}".into(), "-".into()));
+        let board = board_of(Ok(files), memory);
+        lock(memory).put((account.into(), View::Draft), &board);
+        board
+    }
+
+    #[test]
+    fn memory_has_the_boards_asked_for_last_and_a_page_once() {
+        const BOARD: usize = BESIDES + 2;
+        const PAGE: usize = BESIDES + 2000;
+        // Room for four boards and two pages.
+        let shelf = Shelf::of_accounts(FilePath::new("/none"), 4 * BOARD + 2 * PAGE);
+        let memory = &shelf.memory;
+        for account in ["a", "b", "c"] {
+            board(memory, account, "xy");
+        }
+        assert_eq!(lock(memory).held.load(Ordering::Relaxed), 3 * BOARD + PAGE);
+        assert!(shelf.here("a", View::Draft).is_some());
+        lock(memory).get(&("a".into(), View::Draft));
+        let held = board(memory, "d", "ab");
+        board(memory, "e", "cd");
+        // The third page is one too many: the boards go that nobody asked for since.
+        let there: Vec<_> = ["a", "b", "c", "d", "e"].into_iter().filter(|account| shelf.here(account, View::Draft).is_some()).collect();
+        assert_eq!(there, ["d", "e"]);
+        shelf.forget(&"d".into());
+        assert!(shelf.here("d", View::Draft).is_none());
+        drop(held);
+        assert_eq!(lock(memory).held.load(Ordering::Relaxed), BOARD + PAGE);
     }
 }

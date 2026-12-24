@@ -253,7 +253,7 @@ struct Right {
     person: Option<Arc<str>>,
     /// The owner's name, for somebody else who writes.
     owner: Option<String>,
-    rest: Vec<Box<dyn FnOnce(&Own<'_>) -> Answer<()> + Send>>,
+    rest: Vec<Rest>,
 }
 
 const NOBODY: Named = Named { kept: None, told: None };
@@ -274,9 +274,10 @@ impl Boards {
             return Ok(());
         }
         let most = crate::WRITES_A_MINUTE;
-        self.0.writes.take(Arc::clone(&caller.account), self.0.kit.clock.now()).map_err(|wait| {
-            Refusal::too_many(wait, format!("a workspace writes widget data at most {most} times a minute; try again in a moment"))
-        })
+        self.0
+            .writes
+            .take(Arc::clone(&caller.account), self.0.kit.clock.now())
+            .map_err(|wait| Refusal::too_many(wait, format!("a workspace writes widget data at most {most} times a minute; try again in a moment")))
     }
 
     /// What a tile holds. `named`: whoever it is for may know who wrote it.
@@ -393,7 +394,7 @@ impl Boards {
         let (kit, writer, tile) = (Arc::clone(&self.0.kit), writer.clone(), tile.clone());
         let owner = Arc::clone(&tile.owner);
         let write = self.0.kit.change_if(&owner, may, move |own, right: Right| {
-            right.rest.into_iter().try_for_each(|rest| rest(own))?;
+            right.rest.into_iter().flatten().try_for_each(|rest| rest(own))?;
             let (data, given) = match makes(own) {
                 Ok(made) => made,
                 Err(why) => return Ok(Err(Stays::Not(why))),
@@ -405,17 +406,7 @@ impl Boards {
                 Stored::Full { limit } => return Err(full(&writer, right.owner, limit)),
             };
             let run = writer.account().zip(writer.run()).map(|(account, id)| WritingRun { account: Arc::clone(account), id: Arc::clone(id), changes });
-            let written = Arc::new(Written {
-                kind: new.kind,
-                tile,
-                data,
-                updated_at,
-                person: right.person,
-                writer: right.named,
-                looked: writer.looked,
-                run,
-                replaced,
-            });
+            let written = Arc::new(Written { kind: new.kind, tile, data, updated_at, person: right.person, writer: right.named, looked: writer.looked, run, replaced });
             let news = Arc::clone(&written);
             own.after(move || {
                 kit.live.tell(&Topic::Account(Arc::clone(&news.tile.owner)), &Event::new("data", &ToPages(&news)).about(&news.tile.name));
@@ -483,8 +474,8 @@ impl Boards {
     }
 
     /// What the areas further down have to say.
-    pub(crate) fn judge(&self, attempt: &Attempt, everyone: &Everyone<'_>) -> Answer<Vec<Box<dyn FnOnce(&Own<'_>) -> Answer<()> + Send>>> {
-        self.asked_judges().iter().filter_map(|judge| judge(attempt, everyone).transpose()).collect()
+    pub(crate) fn judge(&self, attempt: &Attempt, everyone: &Everyone<'_>) -> Answer<Vec<Rest>> {
+        self.asked_judges().iter().map(|judge| judge(attempt, everyone)).collect()
     }
 }
 

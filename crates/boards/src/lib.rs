@@ -88,7 +88,7 @@ impl Boards {
 
     /// An account's board as it is now. One that was never sent has no tiles. That of a hub without accounts is the same in
     /// both views.
-    pub async fn board(&self, account: &Arc<str>, view: View) -> Answer<Arc<Board>> {
+    pub async fn board(&self, account: &str, view: View) -> Answer<Arc<Board>> {
         self.0.shelf.board(account, view).await
     }
 
@@ -114,6 +114,11 @@ impl Boards {
     /// What went wrong with a message that begins so does no longer.
     pub fn works_again(&self, tile: &TileId, view: View, beginning: &str) {
         self.0.faults.drop(&tile.owner, view, &tile.name, beginning);
+    }
+
+    /// What went wrong lately in the draft, as it is now.
+    fn faults(&self, account: &Arc<str>, draft: &Board) -> Vec<faults::Fault> {
+        self.0.faults.of(account, View::Draft, draft, self.0.kit.clock.now())
     }
 
     fn parts(&self) -> Vec<Arc<dyn Part>> {

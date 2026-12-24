@@ -8,9 +8,10 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use tilee_kit::live::Stream;
 use tilee_kit::{Answer, Caller};
+use tilee_rules::problems::{Problem, Problems};
 
-use crate::View;
 use crate::board::Board;
+use crate::{Boards, View};
 
 /// What an area adds to a board that is shown, and to the live connection of its pages: a routine's next run, who else
 /// may see a tile, what is wrong with a connector.
@@ -44,6 +45,8 @@ pub struct Shown {
     pub tiles: BTreeMap<String, Fields>,
     /// What is said of the board as a whole.
     pub answer: Fields,
+    /// What is wrong besides what is wrong in its files.
+    pub problems: Problems,
 }
 
 /// Who a board is shown to.
@@ -69,5 +72,24 @@ impl Fields {
     #[must_use]
     pub fn get(&self, name: &str) -> Option<&Value> {
         self.0.get(name)
+    }
+}
+
+impl Boards {
+    /// A board with what every part knows of it.
+    pub(crate) async fn show(&self, caller: Caller, view: View, to: To) -> Answer<Shown> {
+        let board = self.board(&caller.account, view).await?;
+        let mut shown = Shown { caller, view, to, board, now: Vec::new(), tiles: BTreeMap::new(), answer: Fields::default(), problems: Problems::default() };
+        for part in self.parts() {
+            part.adds(&mut shown).await?;
+        }
+        Ok(shown)
+    }
+}
+
+impl Shown {
+    /// All that is wrong with the board.
+    pub(crate) fn wrong(self) -> Vec<Problem> {
+        self.board.problems.iter().cloned().chain(self.problems.list()).collect()
     }
 }

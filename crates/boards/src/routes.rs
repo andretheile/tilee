@@ -11,9 +11,12 @@ use tilee_kit::live::{Stream, Topic};
 use tilee_kit::{Answer, By, Caller, Refusal, Routes, Sent, Time, Who};
 use tilee_rules::manifest::Reach;
 use tilee_rules::names::TileName;
+use tilee_rules::problems::{Level, Problem};
 use tilee_storage::sharing::Told;
 
 use crate::contents::{Attempt, Base, Held, Writer, unknown_tile};
+use crate::faults::Fault;
+use crate::shown::To;
 use crate::{Boards, TileId, View};
 
 /// At most this many pages of a person hear what happens. One more ends the oldest's connection.
@@ -26,6 +29,7 @@ pub(crate) fn routes(boards: &Boards) -> Routes {
     let on = || boards.clone();
     Routes::new()
         .at("/api/data/{tile}", Who::PERSON | Who::WORKSPACE | Who::CONNECTOR | Who::READING_APP | Who::WRITING_APP, get(data).put(put_data).with_state(on()))
+        .at("/api/check", Who::PERSON | Who::WORKSPACE, get(check).with_state(on()))
         .at("/api/events", Who::PERSON, get(events).with_state(on()))
         .at("/api/widget-errors", Who::PERSON, post(fault).with_state(on()))
 }
@@ -61,9 +65,32 @@ async fn events(State(boards): State<Boards>, caller: Caller) -> Stream {
     boards.parts().iter().fold(stream, |stream, part| part.opens(&caller, stream))
 }
 
+/// What is wrong with the draft, for whoever is building it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Check {
+    ok: bool,
+    problems: Vec<Problem>,
+    runtime_errors: Vec<Fault>,
+    /// How many pages show the board. Without any, nobody can say what goes wrong in it.
+    viewers: usize,
+}
+
+async fn check(State(boards): State<Boards>, caller: Caller) -> Answer<Json<Check>> {
+    let account = Arc::clone(&caller.account);
+    let shown = boards.show(caller, View::Draft, To::Builder).await?;
+    let (runtime_errors, problems) = (boards.faults(&account, &shown.board), shown.wrong());
+    Ok(Json(Check {
+        ok: runtime_errors.is_empty() && problems.iter().all(|problem| problem.level != Level::Error),
+        problems,
+        runtime_errors,
+        viewers: boards.0.kit.live.hearing(&Topic::Account(account)),
+    }))
+}
+
 /// Something went wrong in a tile while a page showed it.
 #[derive(Deserialize)]
-struct Fault {
+struct Failed {
     widget: TileName,
     message: String,
     #[serde(default)]
@@ -73,7 +100,7 @@ struct Fault {
 }
 
 async fn fault(State(boards): State<Boards>, caller: Caller, sent: Sent) -> Answer<Json<serde_json::Value>> {
-    let Fault { widget, message, stack, view } = sent.json(FAULT_MOST).await?;
+    let Failed { widget, message, stack, view } = sent.json(FAULT_MOST).await?;
     let tile = TileId { owner: caller.account, name: widget };
     boards.fails(&tile, view, &message, &stack).await?;
     Ok(Json(serde_json::json!({ "ok": true })))
