@@ -42,6 +42,16 @@ pub fn whole(value: &Value) -> Option<i64> {
     number.as_i64().or_else(|| number.as_f64().filter(|n| n.fract() == 0.0).map(|n| n as i64))
 }
 
+/// Whether two values are the same; the order of an object's keys does not count, nor how a number is written.
+pub fn same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(a), Value::Number(b)) => a.as_f64() == b.as_f64(),
+        (Value::Array(a), Value::Array(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b)),
+        (Value::Object(a), Value::Object(b)) => a.len() == b.len() && a.iter().all(|(key, a)| b.get(key).is_some_and(|b| same(a, b))),
+        _ => a == b,
+    }
+}
+
 /// What an object has, in the order in which JavaScript lists it: the keys that are whole numbers first and in
 /// their order, then the others as they are written.
 pub fn entries(object: &Map<String, Value>) -> impl Iterator<Item = (&String, &Value)> {
@@ -195,10 +205,18 @@ mod tests {
 
     #[test]
     fn half_a_character_is_replaced() {
-        assert_eq!(parse(r#"["\ud83d", "\ud83e\udd5b", "\udd5b\ud83e", "\\ud83d", "\ud83dx"]"#).unwrap(), json!(["\u{fffd}", "🥛", "\u{fffd}\u{fffd}", "\\ud83d", "\u{fffd}x"]));
-        for broken in [r#""\ud83"#, r#""\ud83d"#, r#""\ud8é""#, "\"\\"] {
+        let read = parse(r#"["\ud83d", "\ud83e\udd5b", "\udd5b\ud83e\udd5b\uD83E", "\\ud83d \"\ud83d\n", "\ud83dé"]"#).unwrap();
+        assert_eq!(read, json!(["\u{fffd}", "🥛", "\u{fffd}🥛\u{fffd}", "\\ud83d \"\u{fffd}\n", "\u{fffd}é"]));
+        for broken in [r#""\ud83"#, r#""\ud83d"#, r#""\ud83é""#, "\"\\", "\"\\ud83d\\"] {
             assert!(parse(broken).is_err(), "{broken}");
         }
+    }
+
+    #[test]
+    fn two_values_are_the_same_however_they_are_written() {
+        let same = |a: &str, b: &str| same(&parse(a).unwrap(), &parse(b).unwrap());
+        assert!(same(r#"{"a":1,"b":[1.0]}"#, r#"{"b":[1],"a":1e0}"#));
+        assert!(!same("[1,2]", "[2,1]") && !same(r#"{"a":null}"#, "{}") && !same("1", "\"1\""));
     }
 
     #[test]
