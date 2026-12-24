@@ -22,7 +22,7 @@ use crate::{Chat, Post, Taken};
 /// How long a message may be, as a person counts.
 const TEXT: usize = 8000;
 /// How many messages a page gets.
-const SHOWN: i64 = 100;
+pub(crate) const SHOWN: i64 = 100;
 /// How many next steps stand under an answer, and how long each may be.
 const NEXT: usize = 3;
 const NEXT_TEXT: usize = 80;

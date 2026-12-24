@@ -27,6 +27,7 @@
 //! Whoever wants to know how a run ended hears [`Ended`].
 
 mod agents;
+mod asked;
 mod commands;
 mod conversation;
 mod ending;
@@ -65,6 +66,7 @@ use message::Message;
 use run::{Kept, Underway};
 
 pub use agents::NoAgent;
+pub use asked::{Report, Writer};
 pub use conversation::{Conversation, NoConversation};
 pub use message::Notice;
 pub use run::{ErrorKind, Internet, Origin, RoutineRef, Run, RunError, Status};

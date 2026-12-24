@@ -38,7 +38,7 @@ pub(crate) struct Message {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     model: Option<String>,
     #[serde(flatten)]
-    under: Under,
+    pub under: Under,
 }
 
 /// A file that goes with a message. What it holds is with the hub until the workspace has it.
