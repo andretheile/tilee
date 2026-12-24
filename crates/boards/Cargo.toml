@@ -10,16 +10,21 @@ publish.workspace = true
 anyhow.workspace = true
 axum.workspace = true
 futures-util.workspace = true
+indexmap = { workspace = true, features = ["serde"] }
+jiff.workspace = true
+rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+serde_path_to_error = "0.1"
 thiserror.workspace = true
 tilee-disk.workspace = true
+tilee-document.workspace = true
 tilee-kit.workspace = true
 tilee-rules.workspace = true
 tilee-storage.workspace = true
 tilee-views = { path = "../views" }
-tokio = { workspace = true, features = ["rt", "sync"] }
-url.workspace = true
+tilee-workspaces.workspace = true
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
 
 [dev-dependencies]
 http-body-util.workspace = true

@@ -26,7 +26,7 @@ impl Areas {
     /// Makes each area with those that it builds on, in the order in which they do.
     pub fn make(kit: &Arc<Kit>, env: &Env, _net: &Net, page: &Arc<Page>) -> Result<Self, Wrong> {
         let workspaces = Workspaces::new(kit);
-        let boards = Boards::new(kit, env)?;
+        let boards = Boards::new(kit, env, &workspaces)?;
         boards.adds(SaysBuild::new(page, kit));
         let routes = health(env)?.and(workspaces.routes()).and(boards.routes()).and(tilee_entry::routes(kit, env, None)?);
         Ok(Self { routes, tiles: Router::new() })
