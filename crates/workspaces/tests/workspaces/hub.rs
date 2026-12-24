@@ -13,7 +13,8 @@ use axum::{Json, Router};
 use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use tilee_kit::live::Topic;
+use tilee_channels::Channels;
+use tilee_kit::live::{Event, Topic};
 use tilee_kit::settings::Env;
 use tilee_kit::{Answer, Caller, Clock, Confirmed, Console, Everyone, Kit, Log, Place, Refusal, Routes, Time, Tuning, Who, secrets};
 use tilee_mail::Post;
@@ -67,6 +68,7 @@ impl World {
             ("PROVISIONER_SOCKET", &file("hub.sock")),
             ("MAIL_FROM", "Tilee <no-reply@example.org>"),
             ("ADMIN_MAIL", "ops@example.org"),
+            ("ADMINS", "ben"),
             ("SMTP_HOST", "127.0.0.1"),
             ("SMTP_PORT", &self.relay.address.port().to_string()),
             ("SMTP_USER", RELAY_USER),
@@ -121,14 +123,19 @@ impl Hub {
         kit.on(move |RemovalsChanged: &RemovalsChanged| other("other removals".to_owned()));
         knows_passwords(&kit);
         let net = Net::new(Parts { authorities: vec![world.certificate.pem()], ..Parts::default() }).unwrap();
-        let workspaces = Workspaces::new(&kit, &env, &Post::open(&kit, &env, &net).unwrap()).unwrap();
+        let post = Post::open(&kit, &env, &net).unwrap();
+        let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
+        let channels = Channels::open(&kit, &env, &net, &post).unwrap();
+        let lists = workspaces.clone();
+        channels.lists(move |asker| lists.clone().notices(asker));
         // Its commands say what they were asked, and one of them a line for each account.
         let commands = async |args: Vec<String>| {
             let out = if args == ["workspaces"] { vec!["anna awake".to_owned(), "ben awake".to_owned(), "WORKSPACES 2".to_owned()] } else { vec![args.join(" ")] };
             Printed { code: 0, out, err: Vec::new() }
         };
         workspaces.listen(commands).await.unwrap();
-        Self { router: workspaces.routes().and(pairing(&workspaces, &kit)).serve(&kit), kit, workspaces, news, log, world }
+        let routes = workspaces.routes().and(channels.routes()).and(pairing(&workspaces, &kit));
+        Self { router: routes.serve(&kit), kit, workspaces, news, log, world }
     }
 
     /// The same one after a restart.
@@ -242,10 +249,20 @@ impl Hub {
         answer(status, &to_bytes(body, 10_000).await.unwrap())
     }
 
-    /// Hears what the pages of an account are told.
+    /// Hears what the pages of an account are told, beside what [`Self::bell`] hears.
     pub async fn page(&self, account: &str) -> Reader {
+        self.hearing(Topic::Account(account.into()), |event| event.name != "notices").await
+    }
+
+    /// Hears when the list behind the bell is another: on the pages of an account, or of those who run the server.
+    pub async fn bell(&self, of: Option<&str>) -> Reader {
+        self.hearing(of.map_or(Topic::Operators, |account| Topic::Account(account.into())), |event| event.name == "notices").await
+    }
+
+    async fn hearing(&self, topic: Topic, which: fn(&Event) -> bool) -> Reader {
         use axum::response::IntoResponse as _;
-        let mut reader = Reader(self.kit.live.open().hearing(Topic::Account(account.into())).into_response().into_body());
+        let hears = self.kit.live.open().hearing_as(topic, move |event| which(event).then(|| event.clone()));
+        let mut reader = Reader(hears.into_response().into_body());
         reader.frame().await.unwrap();
         reader
     }

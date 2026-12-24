@@ -75,6 +75,18 @@ impl From<Far> for String {
     }
 }
 
+impl From<PageId> for EntryId {
+    fn from(id: PageId) -> Self {
+        Self(id.into())
+    }
+}
+
+impl From<FactId> for EntryId {
+    fn from(id: FactId) -> Self {
+        Self(id.into())
+    }
+}
+
 impl PageId {
     pub(super) fn random() -> Self {
         Self(random_id("p-"))

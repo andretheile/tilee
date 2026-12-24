@@ -178,7 +178,7 @@ fn an_agent_hands_a_command_over_only_from_the_run_that_the_runner_named() {
     assert_eq!(container.control("work", json!({ "control": "roots", "pids": [1, 0, -1] })), json!({ "roots": 0 }));
     assert_eq!(container.ask("claude", "work", &sh("id")).answer()["reason"], "not-in-run");
 
-    let ask = ["/opt/board/bin/stand-in", "ask", "work", "3", &format!("{}\n", sh("id -un"))];
+    let ask = ["/opt/board/bin/stand-in", "ask", "work", "3", &format!("{}\n", sh("id -un")), ""];
     let ran = container.agent("claude", "work", &ask, &[]).ended();
     assert!(ran.out.contains("\"pid\"") && ran.out.contains("\"exit\":0") && ran.out.contains("work\n"), "{ran:?}");
     // The run is over once the runner says so.

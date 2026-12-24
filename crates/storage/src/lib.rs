@@ -17,7 +17,7 @@ pub mod tiles;
 mod time;
 mod worker;
 
-pub use chat::{Placed, Posted, Session, Taken, Underway};
+pub use chat::{ArchivedChat, ArchivedSession, Placed, Posted, Session, Taken, Underway};
 pub use directory::{
     Access, Acts, Address, Admission, Back, Choices, Count, Directory, Everyone, Kind, Known, LOCAL, Listed, ListedWorkspace, Moved, Moving, Named, NewAddress, Outcome,
     PasswordSet, Places, Profile, Refusal, Removal, RetiredKey, SESSION, Settings, SignedIn, State, Tables, TokenOf, Visitor, Way, WorkspaceMode, WorkspaceRequest, is_account,

@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
-use tilee_kit::{Answer, Own, read_json};
+use tilee_kit::{Answer, Own};
 use tilee_rules::internet::Level;
 use tilee_rules::said::Said;
 use tilee_rules::say;
@@ -22,8 +22,15 @@ const NOTE: usize = 200;
 
 /// What is said at once, in its order.
 #[derive(Deserialize)]
-struct Batch {
+pub(crate) struct Batch {
     events: UpTo<Event, 1000>,
+}
+
+impl Batch {
+    /// How the run ended, if that is among it.
+    pub fn end(&mut self) -> Option<&mut End> {
+        self.events.0.iter_mut().find_map(|event| if let Event::End(end) = event { Some(&mut **end) } else { None })
+    }
 }
 
 #[derive(Deserialize)]
@@ -97,10 +104,8 @@ pub(crate) fn from_outside<'de, D: Deserializer<'de>>(said: D) -> Result<Option<
 }
 
 impl Chat {
-    /// Takes what the workspace says of a run. It is read here, on the account's own thread, so that all of it goes on in
-    /// the order in which it came in.
-    pub(crate) fn hear(&self, own: &Own<'_>, run: &str, body: &[u8]) -> Answer<()> {
-        let Batch { events: UpTo(events) } = read_json(body, "invalid_body")?;
+    /// Takes what the workspace says of a run.
+    pub(crate) fn hear(&self, own: &Own<'_>, run: &str, Batch { events: UpTo(events) }: Batch) -> Answer<()> {
         let Some((mut kept, _)) = Underway::of(own)?.take_going(run) else {
             return Err(gone(own, run)?);
         };

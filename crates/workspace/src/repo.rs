@@ -10,17 +10,15 @@
 //!
 //! One [`Request`] on standard input, one [`Results`] on standard output.
 
-use std::collections::HashSet;
-use std::ffi::OsStr;
-
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use rustix::io::Errno;
-use serde::{Deserialize, Serialize};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value, json};
 use tilee_rules::text::is_hidden;
 
-use crate::folder::{Entry, Folder, Kind, MAX_DEPTH, MAX_ENTRIES, OpenFile, Writing};
+use crate::folder::{Entry, Folder, Kind, OpenFile, Writing};
 use crate::memory::{self, Kept, MEMORY, Notes, Owners, Settled};
 use crate::refusal::{About as _, Refusal, Result};
 
@@ -49,6 +47,22 @@ pub struct Results {
     pub results: Vec<Value>,
 }
 
+/// The bytes of a file, which JSON has in base64.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Data(pub Vec<u8>);
+
+impl Serialize for Data {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&BASE64.encode(&self.0))
+    }
+}
+
+impl<'de> Deserialize<'de> for Data {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        BASE64.decode(String::deserialize(deserializer)?).map(Self).map_err(D::Error::custom)
+    }
+}
+
 /// One thing to do. Paths are relative to the repository, and never lead out of it.
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase", rename_all_fields = "camelCase")]
@@ -63,7 +77,7 @@ pub enum Op {
     Write {
         path: String,
         #[serde(default)]
-        data: String,
+        data: Data,
         mode: Option<u32>,
         dir_mode: Option<u32>,
     },
@@ -87,15 +101,6 @@ pub enum Op {
         /// The folder that an earlier call made for the same run, in place of a new one.
         folder: Option<String>,
     },
-    /// Copies a folder from outside, which is trusted, over what is not there yet.
-    CopyIn {
-        from: String,
-        to: Option<String>,
-        #[serde(default)]
-        skip_top: Vec<String>,
-        #[serde(default)]
-        group_writable: bool,
-    },
     /// Puts `memory/` right and opens the notes of one run ([`MemoryKept`]).
     Memory { group: u32, notes: Notes },
     /// Every file of one set of notes, for its owner to see ([`NotesFound`]).
@@ -106,16 +111,8 @@ pub enum Op {
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Read {
     Missing,
-    /// `data` in base64.
-    File {
-        data: String,
-        mode: u32,
-        uid: u32,
-        size: u64,
-    },
-    Link {
-        target: String,
-    },
+    File { data: Data, mode: u32, uid: u32, size: u64 },
+    Link { target: String },
     Dir,
     Other,
 }
@@ -201,8 +198,8 @@ pub struct NotesFound {
     /// What was not read, and why; at most [`NOTES_LEFT`] are named, and `more` says how many are not.
     pub left: Vec<Left>,
     pub more: usize,
-    /// What an assistant suggests about the set, beside its pages, in base64.
-    pub marks: Option<String>,
+    /// What an assistant suggests about the set, beside its pages.
+    pub marks: Option<Data>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub missing: bool,
 }
@@ -210,7 +207,7 @@ pub struct NotesFound {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Page {
     pub path: String,
-    pub data: String,
+    pub data: Data,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -285,15 +282,11 @@ impl Repo {
             Op::Notes { path, files, each, bytes, depth } => answer(serde_json::to_value(self.notes(&path, Room { files, each, bytes, depth }).about(&path)?)),
             Op::Stray { paths, into, name, folder } => answer(serde_json::to_value(self.stray(&paths, &into, &name, folder.as_deref()).about(&into)?)),
             Op::Memory { group, notes } => answer(serde_json::to_value(self.memory(group, &notes)?)),
-            Op::Write { path, data, mode, dir_mode } => self.write(&path, &data, mode, dir_mode).about(&path),
+            Op::Write { path, data, mode, dir_mode } => self.write(&path, &data.0, mode, dir_mode).about(&path),
             Op::Remove { path, recursive } => self.remove(&path, recursive).about(&path),
             Op::Mkdir { path, mode } => parts(&path).and_then(|parts| self.enter(&parts, Some(mode.unwrap_or(SHARED_FOLDER)))).map(|_| json!({})).about(&path),
             Op::Symlink { path, target } => self.symlink(&path, &target).about(&path),
             Op::Chmod { path, mode } => self.chmod(&path, mode).about(&path),
-            Op::CopyIn { from, to, skip_top, group_writable } => {
-                self.copy_in(&from, to.as_deref(), &skip_top, group_writable).about(&from)?;
-                Ok(json!({}))
-            }
         }
     }
 
@@ -332,7 +325,7 @@ impl Repo {
             return Ok(of_kind(open.entry.kind()));
         }
         let data = open.read(max)?.ok_or_else(|| Refusal::new("EFBIG", format!("larger than {max} bytes")))?;
-        Ok(Read::File { mode: open.entry.mode(), uid: open.entry.uid(), size: data.len() as u64, data: BASE64.encode(data) })
+        Ok(Read::File { mode: open.entry.mode(), uid: open.entry.uid(), size: data.len() as u64, data: Data(data) })
     }
 
     fn stat(&self, path: &str) -> Result<Look> {
@@ -355,11 +348,10 @@ impl Repo {
         Ok(List { entries })
     }
 
-    fn write(&self, path: &str, data: &str, mode: Option<u32>, dir_mode: Option<u32>) -> Result<Value> {
-        let data = BASE64.decode(data).map_err(|error| Refusal::new("EINVAL", format!("a bad operation: {error}")))?;
+    fn write(&self, path: &str, data: &[u8], mode: Option<u32>, dir_mode: Option<u32>) -> Result<Value> {
         let (way, name) = way(path)?;
         let folder = self.enter(&way, Some(dir_mode.unwrap_or(SHARED_FOLDER)))?;
-        folder.write(name, &data, Writing { mode: mode.unwrap_or(0o664) & 0o7777, synced: false, over_folder: false })?;
+        folder.write(name, data, Writing { mode: mode.unwrap_or(0o664) & 0o7777, synced: false, over_folder: false })?;
         Ok(json!({}))
     }
 
@@ -445,18 +437,6 @@ impl Repo {
         }
     }
 
-    fn copy_in(&self, from: &str, to: Option<&str>, skip_top: &[String], group_writable: bool) -> Result<()> {
-        if !from.starts_with('/') {
-            return Err(Refusal::new("EINVAL", "copyin needs an absolute folder to copy from"));
-        }
-        let to = match to {
-            None | Some("" | ".") => self.root.again()?,
-            Some(to) => self.enter(&parts(to)?, Some(SHARED_FOLDER))?,
-        };
-        let skip: HashSet<&OsStr> = skip_top.iter().map(OsStr::new).collect();
-        copy_below(&Folder::open(from)?, &to, &skip, group_writable, 1, &mut 0)
-    }
-
     fn memory(&self, group: u32, notes: &Notes) -> Result<MemoryKept> {
         let owners = Owners { runner: rustix::process::geteuid().as_raw(), group };
         let kept = memory::keep(&self.root, owners)?;
@@ -491,40 +471,6 @@ fn new_folder(parent: &Folder, name: &str) -> Result<(String, Folder)> {
         }
     }
     Err(Refusal::new("EEXIST", format!("no free name for {name}")))
-}
-
-/// Copies what is in `from` into `to` where nothing of that name is yet: files and folders, and no link.
-fn copy_below(from: &Folder, to: &Folder, skip: &HashSet<&OsStr>, group_writable: bool, depth: usize, count: &mut usize) -> Result<()> {
-    for name in from.names()? {
-        if skip.contains(name.as_os_str()) {
-            continue;
-        }
-        *count += 1;
-        if *count > MAX_ENTRIES {
-            return Err(Refusal::new("E2BIG", format!("more than {MAX_ENTRIES} entries")));
-        }
-        let Some(entry) = from.look(&name)? else { continue };
-        match entry.kind() {
-            Kind::Folder => {
-                if depth >= MAX_DEPTH {
-                    return Err(Refusal::new("ELOOP", format!("more than {MAX_DEPTH} folders deep")));
-                }
-                let inner = to.enter_or_make(&name, 0o775)?;
-                if group_writable {
-                    inner.set_mode(entry.mode() | 0o2070)?;
-                }
-                copy_below(&from.enter(&name)?, &inner, &HashSet::new(), group_writable, depth + 1, count)?;
-            }
-            Kind::File if to.look(&name)?.is_none() => {
-                let data = from.open_file(&name)?.read(u64::MAX - 1)?.unwrap_or_default();
-                let for_group = if entry.mode() & 0o100 == 0 { 0o060 } else { 0o070 };
-                let mode = if group_writable { entry.mode() | for_group } else { entry.mode() };
-                to.write(&name, &data, Writing { mode, synced: false, over_folder: false })?;
-            }
-            _ => {}
-        }
-    }
-    Ok(())
 }
 
 /// How much of a set of notes is read.
@@ -566,7 +512,7 @@ impl Reading {
             if path == NOTES_MARKS
                 && let Ok(Some(data)) = folder.open_file(name).map_err(Refusal::from).and_then(|open| plain(open, NOTES_MARKS_BYTES))
             {
-                self.found.marks = Some(BASE64.encode(data));
+                self.found.marks = Some(Data(data));
                 continue;
             }
             let Some(entry) = folder.look(name)? else { continue };
@@ -585,7 +531,7 @@ impl Reading {
                 continue;
             }
             match self.file(folder, name, entry) {
-                Ok(data) => self.found.files.push(Page { path, data: BASE64.encode(data) }),
+                Ok(data) => self.found.files.push(Page { path, data: Data(data) }),
                 Err(why) => self.leave(path, why),
             }
         }
@@ -737,25 +683,6 @@ mod tests {
         assert_eq!(fs::read_to_string(dir.path().join(".board/stray-r1-2/widgets/b")).unwrap(), "2");
         fs::set_permissions(dir.path().join(".board/stray-r1-2"), fs::Permissions::from_mode(0o777)).unwrap();
         assert_eq!(one(dir.path(), json!({ "op": "stray", "paths": [], "into": ".board", "name": "x", "folder": first["folder"] }))["code"], "EPERM");
-    }
-
-    #[test]
-    fn a_copy_replaces_nothing_and_brings_no_link() {
-        let dir = tempfile::tempdir().unwrap();
-        let (from, to) = (dir.path().join("template"), dir.path().join("repo"));
-        fs::create_dir_all(from.join("bin")).unwrap();
-        fs::create_dir_all(&to).unwrap();
-        fs::write(from.join("bin/board"), "new").unwrap();
-        fs::set_permissions(from.join("bin/board"), fs::Permissions::from_mode(0o755)).unwrap();
-        fs::write(from.join("README.md"), "theirs").unwrap();
-        fs::write(from.join("skipped"), "").unwrap();
-        symlink("/etc/passwd", from.join("link")).unwrap();
-        fs::write(to.join("README.md"), "mine").unwrap();
-        assert_eq!(one(&to, json!({ "op": "copyin", "from": from, "to": ".", "skipTop": ["skipped"], "groupWritable": true })), json!({ "ok": true }));
-        assert_eq!(fs::read_to_string(to.join("README.md")).unwrap(), "mine");
-        assert_eq!(fs::metadata(to.join("bin/board")).unwrap().permissions().mode() & 0o7777, 0o775);
-        assert_eq!(fs::metadata(to.join("bin")).unwrap().permissions().mode() & 0o2070, 0o2070);
-        assert!(!to.join("link").exists() && !to.join("skipped").exists());
     }
 
     #[test]

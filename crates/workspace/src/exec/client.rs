@@ -1,7 +1,7 @@
 //! The way to a service, for a process that stands in for the program it asks for.
 
 use std::io::{self, Read as _, Write as _};
-use std::os::fd::{AsRawFd as _, BorrowedFd};
+use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd};
 use std::os::unix::fs::MetadataExt as _;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -12,9 +12,10 @@ use nix::sys::signal::{SigSet, Signal, raise};
 use nix::sys::signalfd::{SfdFlags, SignalFd};
 use rustix::event::{PollFd, PollFlags, poll};
 use rustix::net::sockopt::socket_peercred;
-use rustix::process::{Resource, Rlimit, setrlimit};
+use rustix::process::Resource;
 
 use super::{Answer, DIR, Pass, Program, Reason};
+use crate::follow::limit;
 use crate::refusal::{Refusal, Result};
 use crate::wire;
 
@@ -42,6 +43,18 @@ fn connect(socket: &Path) -> Result<UnixStream> {
     Ok(stream)
 }
 
+/// Asks a service to start a program with these files. What becomes of it comes on the connection, an [`Answer`] on each
+/// line. The program ends when the connection does.
+pub fn ask(service: &str, program: &Program, files: &[impl AsFd]) -> Result<UnixStream> {
+    let stream = to_service(service)?;
+    wire::send(&stream, program, &wire::borrowed(files))?;
+    Ok(stream)
+}
+
+fn to_service(service: &str) -> Result<UnixStream> {
+    connect(&Path::new(DIR).join(service).join("exec.sock"))
+}
+
 /// The signals that this process gets for the program it stands in for.
 const PASSED_ON: [Signal; 7] = [Signal::SIGINT, Signal::SIGTERM, Signal::SIGHUP, Signal::SIGQUIT, Signal::SIGUSR1, Signal::SIGUSR2, Signal::SIGWINCH];
 
@@ -49,7 +62,7 @@ const PASSED_ON: [Signal; 7] = [Signal::SIGINT, Signal::SIGTERM, Signal::SIGHUP,
 pub(super) fn stand_in(service: &str, program: &Program, files: &[BorrowedFd<'_>]) -> Outcome {
     let went_away = || Outcome::NoService(format!("the {service} service went away"));
     let signals: SigSet = PASSED_ON.into_iter().collect();
-    let asked = connect(&Path::new(DIR).join(service).join("exec.sock")).and_then(|stream| {
+    let asked = to_service(service).and_then(|stream| {
         signals.thread_block()?;
         let heard = SignalFd::with_flags(&signals, SfdFlags::SFD_CLOEXEC)?;
         wire::send(&stream, program, files)?;
@@ -94,7 +107,7 @@ pub(super) fn stand_in(service: &str, program: &Program, files: &[BorrowedFd<'_>
 pub(super) fn end_as(exit: i32) -> ExitCode {
     let Ok(signal) = Signal::try_from(exit.saturating_neg()) else { return ExitCode::from(u8::try_from(exit).unwrap_or(u8::MAX)) };
     // Nothing is to be learned from a picture of this process.
-    let _ = setrlimit(Resource::Core, Rlimit { current: Some(0), maximum: Some(0) });
+    let _ = limit([(Resource::Core, 0)]);
     let _ = SigSet::all().thread_unblock();
     let _ = raise(signal);
     // One that does not end it, as none that is ignored does.
