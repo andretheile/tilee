@@ -10,9 +10,10 @@ mod routes;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use serde_json::{Value, json};
 use tilee_boards::{Address, Board, TileId};
 use tilee_kit::{Answer, Everyone, Refusal};
-use tilee_rules::manifest::{Kind, Manifest};
+use tilee_rules::manifest::{Embed, Kind, Manifest};
 use tilee_rules::text::in_order;
 use tilee_storage::sharing::SharedTile;
 use tilee_storage::{Access, Named, Visitor, Way};
@@ -87,7 +88,7 @@ impl Sharing {
     }
 
     /// Adds what the tiles' files do not say.
-    async fn complete(&self, looks: &mut [&mut Look]) -> Answer<()> {
+    pub(crate) async fn complete(&self, looks: &mut [&mut Look]) -> Answer<()> {
         if looks.is_empty() {
             return Ok(());
         }
@@ -101,14 +102,23 @@ impl Sharing {
         Ok(())
     }
 
-    /// Where the page of this viewer finds what the tile shows.
-    fn shows(&self, viewer: &Arc<str>, tile: &Theirs) -> String {
-        match (&tile.manifest.embed, &tile.look.site) {
+    /// Where a page finds what a tile shows, which is at `address` when it has a page of its own.
+    pub(crate) fn shows(&self, manifest: &Manifest, look: &Look, address: Address) -> String {
+        match (&manifest.embed, &look.site) {
             (Some(embed), _) => embed.url.clone(),
             (None, Some(site)) => site.address.clone().unwrap_or_default(),
-            (None, None) => self.boards.address(Address::Shared { tile: tile.look.tile.clone(), viewer: Arc::clone(viewer) }),
+            (None, None) => self.boards.address(address),
         }
     }
+
+    fn shows_to(&self, viewer: &Arc<str>, Theirs { manifest, look, .. }: &Theirs) -> String {
+        self.shows(manifest, look, Address::Shared { tile: look.tile.clone(), viewer: Arc::clone(viewer) })
+    }
+}
+
+/// How a tile of somebody else's shows another site. It is there only when its owner allowed that site.
+pub(crate) fn frame(embed: &Embed) -> Value {
+    json!({ "url": embed.url, "host": embed.host(), "allowed": true })
 }
 
 fn theirs(everyone: &Everyone<'_>, viewer: &str, SharedTile { owner, tile }: SharedTile, boards: &HashMap<String, Arc<Board>>) -> Answer<Option<Theirs>> {
@@ -117,7 +127,7 @@ fn theirs(everyone: &Everyone<'_>, viewer: &str, SharedTile { owner, tile }: Sha
 }
 
 impl Look {
-    fn of(tile: TileId, revision: String, manifest: &Manifest) -> Self {
+    pub(crate) fn of(tile: TileId, revision: String, manifest: &Manifest) -> Self {
         let site = manifest.site.clone().filter(|_| manifest.kind == Kind::Site).map(|name| crate::needs::Site { name, address: None });
         Self { tile, revision, site }
     }

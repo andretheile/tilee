@@ -19,6 +19,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use url::Url;
 
+use crate::addresses::is_host_label;
 use crate::fields::{self, Version, keep, one_of};
 use crate::intake::Intake;
 use crate::names::{PublishedFrom, TileName};
@@ -235,6 +236,20 @@ impl Embed {
     pub fn host(&self) -> String {
         embed_host(&self.url).unwrap_or_default()
     }
+
+    /// The host that somebody typed to allow it, as [`Self::host`] names it.
+    pub fn typed_host(typed: &str) -> Option<String> {
+        let typed = trim(typed).to_lowercase();
+        let host = typed.strip_suffix(":443").unwrap_or(&typed);
+        let (name, port) = host.split_once(':').map_or((host, None), |(name, port)| (name, Some(port)));
+        let is_port = |port: &str| (1..=5).contains(&port.len()) && port.bytes().all(|byte| byte.is_ascii_digit());
+        (is_host(name) && port.is_none_or(is_port)).then(|| host.to_owned())
+    }
+}
+
+/// Whether a text is a host's name as an embed may have it.
+fn is_host(name: &str) -> bool {
+    name.len() <= 253 && name.split('.').all(is_host_label)
 }
 
 /// The host of an https address that may be embedded.
@@ -243,14 +258,7 @@ fn embed_host(url: &str) -> Option<String> {
     if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some_and(|password| !password.is_empty()) {
         return None;
     }
-    let name = url.host_str()?;
-    let label = |label: &str| {
-        let bytes = label.as_bytes();
-        (1..=63).contains(&bytes.len()) && bytes.iter().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-') && !label.starts_with('-') && !label.ends_with('-')
-    };
-    if name.len() > 253 || !name.split('.').all(label) {
-        return None;
-    }
+    let name = url.host_str().filter(|name| is_host(name))?;
     Some(url.port().map_or_else(|| name.to_owned(), |port| format!("{name}:{port}")))
 }
 
@@ -644,6 +652,33 @@ pub(super) mod tests {
     use super::*;
 
     const FILE: &str = "widgets/a/widget.json";
+
+    #[test]
+    fn a_host_is_typed_as_an_embed_names_it() {
+        for (typed, host) in
+            [("radio.example", "radio.example"), (" Radio.Example:443 ", "radio.example"), ("localhost:8443", "localhost:8443"), ("a.b-c.example", "a.b-c.example")]
+        {
+            assert_eq!(Embed::typed_host(typed).as_deref(), Some(host));
+            assert_eq!(embed_host(&format!("https://{typed}/live", typed = trim(typed))).as_deref(), Some(host));
+        }
+        let long = format!("{}.example", "a".repeat(64));
+        for typed in [
+            "",
+            "https://radio.example",
+            "radio.example/live",
+            "*.example",
+            "a..b",
+            "-a.example",
+            "a.example:",
+            "a.example:123456",
+            "a.example:80:80",
+            "a_b.example",
+            "ä.example",
+            &long,
+        ] {
+            assert_eq!(Embed::typed_host(typed), None, "{typed}");
+        }
+    }
 
     /// The tile of a widget.json, and what is wrong with it; `more` is said besides a title.
     pub(crate) fn read(more: Value) -> (Option<Manifest>, Vec<String>) {
