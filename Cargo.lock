@@ -1924,18 +1924,24 @@ name = "tilee-chat"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
+ "futures-util",
  "http-body-util",
+ "percent-encoding",
+ "rusqlite",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror",
  "tilee-boards",
  "tilee-channels",
+ "tilee-disk",
  "tilee-kit",
  "tilee-mail",
  "tilee-net",
  "tilee-rules",
  "tilee-storage",
+ "tilee-web",
  "tilee-workbench",
  "tilee-workspaces",
  "tokio",
@@ -2313,6 +2319,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-runner"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "base64 0.22.1",
+ "futures-util",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tilee-clock",
+ "tilee-disk",
+ "tilee-log",
+ "tilee-net",
+ "tilee-rules",
+ "tilee-stand-ins",
+ "tilee-workspace",
+ "tokio",
+]
+
+[[package]]
 name = "tilee-scripts"
 version = "0.1.0"
 dependencies = [
@@ -2360,12 +2388,14 @@ dependencies = [
  "axum",
  "futures-util",
  "http-body-util",
+ "jiff",
  "regex",
  "rusqlite",
  "serde",
  "serde_json",
  "tempfile",
  "tilee-boards",
+ "tilee-chat",
  "tilee-kit",
  "tilee-mail",
  "tilee-net",
@@ -2570,6 +2600,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "tilee-channels",
  "tilee-disk",
  "tilee-kit",
  "tilee-mail",

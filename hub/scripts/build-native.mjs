@@ -6,7 +6,8 @@
 // for all (.github/actions/native), and the others need no Rust.
 //
 // With TILEE_TRIAL=new it is the hub in Rust that the tests from outside want (e2e/api/README.md), and of the
-// hub only its program is built: without link-time optimization, which more than halves the wait.
+// hub only its program is built: without link-time optimization, which more than halves the wait. With
+// TILEE_RUNNER=new it also builds the workspace's runner in Rust, for the tests of a workspace (e2e/workspace).
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,16 +17,18 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 const native = fileURLToPath(new URL('../native', import.meta.url));
 
 const isNew = process.env.TILEE_TRIAL === 'new';
+const runner = process.env.TILEE_RUNNER === 'new' ? ['tilee-runner', 'tilee-workspace'] : [];
 const programs = path.join(process.env.CARGO_TARGET_DIR ?? path.join(root, 'target'), 'release');
 
 if (process.env.NATIVE_BUILT === '1') {
-  const needed = isNew ? path.join(programs, 'tilee-trial') : path.join(native, 'tilee.node');
-  if (fs.existsSync(needed)) process.exit(0);
-  console.error(`NATIVE_BUILT says that the parts of the hub written in Rust are built, but ${needed} is missing.`);
+  const needed = [isNew ? path.join(programs, 'tilee-trial') : path.join(native, 'tilee.node'), ...runner.map((name) => path.join(programs, name))];
+  const missing = needed.filter((file) => !fs.existsSync(file));
+  if (missing.length === 0) process.exit(0);
+  console.error(`NATIVE_BUILT says that the parts written in Rust are built, but ${missing.join(' and ')} is missing.`);
   process.exit(1);
 }
 
-const packages = ['tilee-provisioner', ...(isNew ? ['tilee-trial'] : ['tilee-front', 'tilee-pictures', 'tilee-node'])];
+const packages = ['tilee-provisioner', ...(isNew ? ['tilee-trial'] : ['tilee-front', 'tilee-pictures', 'tilee-node']), ...runner];
 const env = isNew ? { CARGO_PROFILE_RELEASE_LTO: 'off', CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16', ...process.env } : process.env;
 const { status, error } = spawnSync('cargo', ['build', '--release', '--locked', ...packages.flatMap((name) => ['--package', name])], { cwd: root, stdio: 'inherit', env });
 if (error?.code === 'ENOENT') {

@@ -61,6 +61,11 @@ impl Chat {
         Ok(Underway::of(own)?.take(run).is_some_and(answers))
     }
 
+    /// The newest answer of each of these routines, with its run, if that ended well and not before `since`.
+    pub fn last_answers(&self, own: &Account<'_>, routines: &[String], since: Time) -> Answer<Vec<(Run, String)>> {
+        own.reports(routines, since)?.into_iter().map(|found| Ok((found.run.read::<Kept>()?.run, found.answer.read::<Message>()?.text))).collect()
+    }
+
     /// What became of a run until now; `None` when it is gone, or never was.
     pub fn report(&self, own: &Account<'_>, run: &str) -> Answer<Option<Report>> {
         let Some(report) = own.report(run)? else { return Ok(None) };

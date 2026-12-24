@@ -22,7 +22,7 @@ async fn a_workspace_is_there_while_its_runner_holds_its_line() {
     let mut page = hub.page("anna").await;
     assert_eq!(hub.status("anna").await, json!({ "online": false, "lastSeen": null }));
     assert!(!hub.workspaces.is_there("anna") && !hub.workspaces.tell("anna", Trigger::new("sync")));
-    assert_eq!(hub.workspaces.ask("anna", Trigger::new("sync")).await.unwrap_err().code(), "workspace_offline");
+    assert_eq!(hub.workspaces.ask("anna", Trigger::new("sync")).await.err().unwrap().code(), "workspace_offline");
 
     let runner = hub.connects("bw_anna", "scripts, something-newer").await.unwrap();
     let is = json!({ "online": true, "lastSeen": TIME });
