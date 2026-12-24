@@ -51,6 +51,9 @@ impl IntoResponse for Refused {
     }
 }
 
+/// The rounds that go by themselves in a trial too, as no test can ask for them: Telegram's, which answers when it likes.
+const BY_THEMSELVES: [&str; 4] = ["telegram", "telegram-files", "telegram-inbox", "telegram-topics"];
+
 type Told = Result<Json<Value>, Refused>;
 
 /// The hubs here, all by one clock.
@@ -131,8 +134,12 @@ impl Settings {
         });
         let authorities = if authority.is_empty() { Vec::new() } else { vec![authority.into_bytes()] };
         let log = log.clone();
+        let mut every: HashMap<String, Duration> = times(self.every);
+        for round in BY_THEMSELVES {
+            every.entry(round.to_owned()).or_insert(Duration::from_secs(5));
+        }
         Parts {
-            tuning: Tuning::trial(times(self.every), times(self.waits), self.most),
+            tuning: Tuning::trial(every, times(self.waits), self.most),
             clock,
             log: Log::new(Box::new(move |line| log.add(line))),
             net: tilee_net::Parts { lookup, stands, authorities, ..tilee_net::Parts::default() },

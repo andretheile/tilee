@@ -106,6 +106,7 @@ fn code(visitor: &Visitor) -> String {
         Visitor::Anonymous => "a".to_owned(),
         Visitor::User { id } => format!("u:{id}"),
         Visitor::StandIn { lists } => format!("s:{}", lists.join(",")),
+        Visitor::Link { hash } => format!("l:{hash}"),
     }
 }
 
@@ -114,6 +115,7 @@ fn visitor(code: &str) -> Option<Visitor> {
         None if code == "a" => Visitor::Anonymous,
         Some(("u", id)) => Visitor::User { id: id.to_owned() },
         Some(("s", lists)) => Visitor::StandIn { lists: lists.split(',').filter(|list| !list.is_empty()).map(str::to_owned).collect() },
+        Some(("l", hash)) => Visitor::Link { hash: hash.to_owned() },
         _ => return None,
     })
 }

@@ -261,7 +261,7 @@ export class MailHub {
   /** Set once close() has waited for the tries that ran: nothing is written after that. */
   #ended = false;
   #status: MailStatus = { check: null, downUntil: null, sends: [] };
-  /** Resolves when the queue is empty and nothing is being sent (tests wait for it). */
+  /** Resolves when nothing is being sent and nothing is due (tests wait for it). */
   #idle: (() => void)[] = [];
   /** Resolves once no try runs (close waits for it). */
   #tryEnds: (() => void)[] = [];
@@ -476,9 +476,10 @@ export class MailHub {
     this.#schedule(0);
   }
 
-  /** Resolves once nothing is queued or being sent. */
+  /** Resolves once nothing is being sent and nothing is due. A mail that waits for its next try is not waited for. */
   idle(): Promise<void> {
-    if (this.#running === 0 && this.#queue.length === 0) return Promise.resolve();
+    const now = this.#now();
+    if (this.#running === 0 && !this.#queue.some((mail) => this.#dueAt(mail) <= now)) return Promise.resolve();
     return new Promise((resolve) => this.#idle.push(resolve));
   }
 
@@ -545,11 +546,9 @@ export class MailHub {
       if (this.#running >= MAIL_CONNECTIONS) break;
       void this.#try(mail);
     }
+    if (this.#running === 0) for (const resolve of this.#idle.splice(0)) resolve();
     const waiting = this.#queue.filter((mail) => !mail.running);
-    if (waiting.length === 0) {
-      if (this.#running === 0) for (const resolve of this.#idle.splice(0)) resolve();
-      return;
-    }
+    if (waiting.length === 0) return;
     // A place frees itself when a try ends, which pumps again; otherwise the next try that falls due.
     const next = Math.min(...waiting.map((mail) => Math.min(this.#dueAt(mail), mail.queuedAt + this.#times.dropMs)));
     if (Number.isFinite(next) && next > now) this.#schedule(next - now);

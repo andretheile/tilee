@@ -13,7 +13,8 @@ use serde::Deserialize;
 
 use crate::error::Result;
 use crate::question::{Account, Answer, holding, said};
-use answers::{NewAnswer, Query};
+
+pub use answers::{Asker, KeptAnswer, NewAnswer, Query};
 pub use contents::{Contents, Kind, NewContents, Writer, Written};
 pub use earlier::{Change, ChangeSince, ChangesSince, Earlier, History, PresentWriter, RunChange, RunChanges, Undo};
 pub use proposed::{NewProposal, Proposal, ProposalAnswer, Proposed, Taken};

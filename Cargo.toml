@@ -32,7 +32,9 @@ serde_json = { version = "1", features = ["raw_value"] }
 serde_path_to_error = "0.1"
 tempfile = "3"
 thiserror = "2"
+tilee-apps = { path = "crates/apps" }
 tilee-boards = { path = "crates/boards" }
+tilee-channels = { path = "crates/channels" }
 tilee-chat = { path = "crates/chat" }
 tilee-clock = { path = "crates/clock" }
 tilee-day = { path = "crates/day" }

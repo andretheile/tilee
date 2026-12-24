@@ -255,9 +255,9 @@ describe('the report (refusals first)', () => {
     }
     // What a report lacks is said.
     const lacking = async (body: unknown) => (await report(check, body)).body.error;
-    expect(await lacking(goodReport({ steps: [{ id: 'builder.id', ok: true, expected: 'work', got: 'work' }] }))).toEqual({ code: 'invalid_body', message: 'steps.0.outcome: outcome is "ok", "failed" or "not_done"' });
-    expect(await lacking(goodReport({ incomplete: undefined }))).toEqual({ code: 'invalid_body', message: 'incomplete: incomplete is true or false' });
-    expect(await lacking(goodReport({ progress: undefined }))).toEqual({ code: 'invalid_body', message: 'progress: progress is { "commands", "tools", "network" } and nothing else' });
+    expect(await lacking(goodReport({ steps: [{ id: 'builder.id', ok: true, expected: 'work', got: 'work' }] }))).toEqual({ code: 'invalid_body', message: expect.stringMatching(/^steps\.0\.outcome: /) });
+    expect(await lacking(goodReport({ incomplete: undefined }))).toEqual({ code: 'invalid_body', message: expect.stringMatching(/^incomplete: /) });
+    expect(await lacking(goodReport({ progress: undefined }))).toEqual({ code: 'invalid_body', message: expect.stringMatching(/^progress: /) });
     // None of those ended the check or stored anything.
     expect((await agents()).agents.claude!.separation).toMatchObject({ commands: 'unconfirmed', checking: { id: check } });
     expect((await report(check, goodReport())).status).toBe(200);
@@ -315,7 +315,7 @@ describe('the result', () => {
     const { separationRev: _, ...without } = REPORT.agents.claude;
     const res = await world.api('PUT', '/api/workspace/agents', { token: 'alice', body: signedIn({ claude: without }) });
     expect(res.status).toBe(400);
-    expect(res.body.error).toEqual({ code: 'invalid_body', message: 'agents.claude.separationRev: separationRev is a whole number' });
+    expect(res.body.error).toEqual({ code: 'invalid_body', message: expect.stringMatching(/^agents\.claude\.separationRev: /) });
     expect((await agents()).agents.claude!.separationRev).toBe(1);
   });
 

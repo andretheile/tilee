@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tilee_boards::Boards;
 use tilee_kit::settings::Env;
-use tilee_kit::{Clock, Confirmed, Kit, Log, Refusal, Tuning, secrets};
+use tilee_kit::{Answer, By, Caller, Clock, Confirmed, Kit, Log, Refusal, Run, RunKind, Token, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
 use tilee_workbench::Workbench;
@@ -40,6 +40,8 @@ pub enum As<'a> {
     Workspace(&'a str),
     /// Whoever has this token.
     Token(&'a str),
+    /// A stranger, in a browser.
+    Nobody,
 }
 
 #[derive(Debug)]
@@ -66,7 +68,7 @@ impl World {
     /// acts for it.
     pub async fn new() -> Self {
         let data = tempfile::tempdir().unwrap();
-        let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("UPLOADS_LIMIT_MB", "1")].into_iter().collect();
+        let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("UPLOADS_LIMIT_MB", "1"), ("PAGES", "on")].into_iter().collect();
         let kit = Kit::open(
             &env,
             Tuning::trial(HashMap::new(), HashMap::from([("trigger".to_owned(), Duration::from_millis(200))]), HashMap::new()),
@@ -83,7 +85,7 @@ impl World {
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let workbench = Workbench::new(&kit, &workspaces, &boards);
-        let router = workspaces.routes().and(boards.routes()).and(workbench.routes()).serve(&kit);
+        let router = workspaces.routes().and(boards.routes()).and(workbench.routes()).takes("br_", agents).serve(&kit);
         let world = Self { kit, workbench, boards, router, data };
         let [anna, ben, club, annas, bens, clubs] = ["anna", "ben", "club", "bw_anna", "bw_ben", "bw_club"].map(secrets::hash);
         world
@@ -146,6 +148,7 @@ impl World {
             As::Person(name) => request.header(header::COOKIE, format!("__Host-board_session={name}")).header(header::ORIGIN, PAGE),
             As::Workspace(name) => request.header(header::AUTHORIZATION, format!("Bearer bw_{name}")),
             As::Token(token) => request.header(header::AUTHORIZATION, format!("Bearer {token}")),
+            As::Nobody => request.header(header::ORIGIN, PAGE),
         };
         self.router.clone().call(request.body(Body::from(body)).unwrap()).await.unwrap()
     }
@@ -184,6 +187,13 @@ impl World {
         hears.next().await;
         hears
     }
+}
+
+/// The runs of Anna's agents, as the chat knows them by their tokens: each is that of the run whose id it has.
+async fn agents(token: Token) -> Answer<Caller> {
+    let id = token.secret.trim_start_matches("br_");
+    let kind = if id.ends_with("assistant") { RunKind::Assistant } else { RunKind::Builder };
+    Ok(Caller::new("anna", By::Run(Run { id: id.into(), kind }), |_| Ok(true)))
 }
 
 /// The reader of a live connection.
