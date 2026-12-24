@@ -29,7 +29,7 @@ impl Areas {
     pub fn make(kit: &Arc<Kit>, env: &Env, net: &Net, page: &Arc<Page>) -> Result<Self, Wrong> {
         let post = Post::open(kit, env, net)?;
         let workspaces = Workspaces::new(kit, env, &post)?;
-        let boards = Boards::new(kit, env)?;
+        let boards = Boards::new(kit, env, &workspaces)?;
         boards.adds(SaysBuild::new(page, kit));
         let routes = health(env)?.and(workspaces.routes()).and(boards.routes()).and(tilee_entry::routes(kit, env, None)?);
         Ok(Self { routes, tiles: Router::new(), workspaces })

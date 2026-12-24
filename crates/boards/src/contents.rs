@@ -18,7 +18,6 @@ use tilee_storage::tiles::{Contents, Kind, NewContents, RunChanges, Written as S
 use tilee_storage::{Access, State, Visitor};
 
 use crate::board::Board;
-use crate::seen::seen_now;
 use crate::{Boards, TileId, View};
 
 /// What a tile is to hold: any JSON, of at most 1 MB as it is kept.
@@ -432,7 +431,7 @@ impl Boards {
 
     /// Whether they may write the tile now, and as whom.
     fn right(&self, everyone: &Everyone<'_>, writer: &Writer, tile: &TileId, published: Arc<Board>) -> Answer<Right> {
-        let published = self.0.shelf.here(&tile.owner, View::Published).unwrap_or(published);
+        let published = self.here(&tile.owner, View::Published).unwrap_or(published);
         let nobody = Right { named: NOBODY, person: None, owner: None, rest: Vec::new() };
         let (account, is_person) = match &writer.who {
             Who::Push(may) => {
@@ -464,7 +463,7 @@ impl Boards {
             return Ok(Right { named, person, rest, ..nobody });
         }
         let visitor = Visitor::User { id: account.to_string() };
-        let seen = seen_now(everyone, &visitor, &tile.owner, &published, &tile.name)?.ok_or_else(not_shared)?;
+        let seen = published.seen(everyone, &visitor, &tile.owner, &tile.name)?.ok_or_else(not_shared)?;
         let owner = everyone.account(&tile.owner)?.ok_or_else(not_shared)?.name;
         if seen.access != Access::Edit {
             return Err(Refusal::forbidden("read_only", format!("{owner} shares this widget with you to view, not to change")));

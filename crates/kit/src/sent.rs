@@ -31,6 +31,12 @@ impl Sent {
         Self { until: Instant::now() + limit, ..self }
     }
 
+    /// How much it is at the most, as far as that is known before it is read, when no more than `most` is taken.
+    #[must_use]
+    pub fn at_most(&self, most: usize) -> usize {
+        self.declared.and_then(|declared| usize::try_from(declared).ok()).map_or(most, |declared| declared.min(most))
+    }
+
     /// Has JSON of another form refused with this code, and not with `invalid_body`.
     #[must_use]
     pub fn refused_as(self, wrong: &'static str) -> Self {
@@ -40,20 +46,14 @@ impl Sent {
     /// The JSON that was sent: 400 `invalid_json`, or 400 `invalid_body` with what is wrong with it and where.
     pub async fn json<T: DeserializeOwned>(self, most: usize) -> Answer<T> {
         let wrong = self.wrong;
+        read_json(&self.bytes(most).await?, wrong)
+    }
+
+    /// The same for a route that needs no body: nothing sent is what `T` is without anything said.
+    pub async fn json_if_any<T: DeserializeOwned + Default>(self, most: usize) -> Answer<T> {
+        let wrong = self.wrong;
         let bytes = self.bytes(most).await?;
-        let mut json = serde_json::Deserializer::from_slice(&bytes);
-        let read = serde_path_to_error::deserialize(&mut json).map_err(|error| {
-            if !error.inner().is_data() {
-                return Refusal::invalid("invalid_json", "the body must be JSON");
-            }
-            let place = error.path().to_string();
-            // Where in the text it stands says nothing to somebody who made it with a program.
-            let what = error.into_inner().to_string();
-            let what = what.rsplit_once(" at line ").map_or(what.as_str(), |(what, _)| what);
-            Refusal::invalid(wrong, if place == "." { what.to_owned() } else { format!("{place}: {what}") })
-        })?;
-        json.end().map_err(|_| Refusal::invalid("invalid_json", "the body must be JSON"))?;
-        Ok(read)
+        if bytes.trim_ascii().is_empty() { Ok(T::default()) } else { read_json(&bytes, wrong) }
     }
 
     /// All of it: 413 `payload_too_large` when it is more than `most` bytes, and 408 `too_slow` when it does not come in
@@ -97,6 +97,23 @@ impl Parts {
             return Ok(Some(part));
         }
     }
+}
+
+/// The JSON in a body that came in, refused with the code `wrong` when it has another form.
+fn read_json<T: DeserializeOwned>(bytes: &[u8], wrong: &str) -> Answer<T> {
+    let mut json = serde_json::Deserializer::from_slice(bytes);
+    let read = serde_path_to_error::deserialize(&mut json).map_err(|error| {
+        if !error.inner().is_data() {
+            return Refusal::invalid("invalid_json", "the body must be JSON");
+        }
+        let place = error.path().to_string();
+        // Where in the text it stands says nothing to somebody who made it with a program.
+        let what = error.into_inner().to_string();
+        let what = what.rsplit_once(" at line ").map_or(what.as_str(), |(what, _)| what);
+        Refusal::invalid(wrong, if place == "." { what.to_owned() } else { format!("{place}: {what}") })
+    })?;
+    json.end().map_err(|_| Refusal::invalid("invalid_json", "the body must be JSON"))?;
+    Ok(read)
 }
 
 fn too_large(most: usize) -> Refusal {
@@ -151,6 +168,15 @@ mod tests {
         assert_eq!(refused(r#"{"title":"Milk"}"#, 100).await, "invalid_body: missing field `things`");
         assert_eq!(sent("{}").await.refused_as("invalid_list").json::<List>(100).await.unwrap_err().to_string(), "invalid_list: missing field `title`");
         assert_eq!(refused(r#"{"title":"Milk","things":[{"count":2},{"count":"two"}]}"#, 100).await, "invalid_body: things[1].count: invalid type: string \"two\", expected u8");
+    }
+
+    #[tokio::test]
+    async fn a_body_that_is_not_needed_may_be_empty() {
+        for nothing in ["", " \n"] {
+            assert_eq!(sent(nothing).await.json_if_any::<Option<Thing>>(100).await.unwrap(), None);
+        }
+        assert_eq!(sent(r#"{"count":2}"#).await.json_if_any::<Option<Thing>>(100).await.unwrap(), Some(Thing { count: 2 }));
+        assert_eq!(sent("{").await.json_if_any::<Option<Thing>>(100).await.unwrap_err().code(), "invalid_json");
     }
 
     #[tokio::test]
