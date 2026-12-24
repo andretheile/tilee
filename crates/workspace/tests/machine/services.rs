@@ -182,7 +182,8 @@ fn an_agent_hands_a_command_over_only_from_the_run_that_the_runner_named() {
     assert!(ran.out.contains("\"pid\"") && ran.out.contains("\"exit\":0") && ran.out.contains("work\n"), "{ran:?}");
     // The run is over once the runner says so.
     assert_eq!(container.control("work", json!({ "control": "roots", "pids": [] })), json!({ "roots": 0 }));
-    assert_eq!(container.ask("claude", "work", &sh("id")).answer()["reason"], "not-in-run");
+    // By another CLI: the service of the first one is clearing away what its program left.
+    assert_eq!(container.ask("codex", "work", &sh("id")).answer()["reason"], "not-in-run");
 }
 
 #[test]

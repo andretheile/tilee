@@ -85,8 +85,6 @@ fn a_command_gets_the_open_files_of_the_cli_but_no_way_back_to_it() {
 fn codex_gets_its_environment_from_the_service_once_its_run_is_named() {
     let container = Container::workspace();
     let bridge = ["/opt/board/runner/exec/board-codex-env"];
-    assert_eq!(container.agent("codex", "work", &bridge, &[]).ended().out, "work exec-server --listen stdio\nheard \n");
-    assert_eq!(container.control("work", serde_json::json!({ "control": "bridged" })), serde_json::json!({ "bridged": 1 }));
     // It waits for the name of its run.
     let mut asked = container.command("codex", &["env", "BOARD_RUN_MODE=assistant", "/opt/board/runner/exec/board-codex-env"]);
     let started = asked.stdout(std::process::Stdio::piped()).spawn().unwrap();
@@ -99,6 +97,10 @@ fn codex_gets_its_environment_from_the_service_once_its_run_is_named() {
     assert_eq!((ran.code, &*ran.err), (126, "board-codex-env: only the user of Codex may start its environment, not claude.\n"));
     let ran = container.run("codex", &bridge);
     assert!(ran.code == 126 && ran.err.contains("which this is not"), "{ran:?}");
+
+    // As Codex starts it.
+    assert_eq!(container.agent("codex", "work", &bridge, &[]).ended().out, "work exec-server --listen stdio\nheard \n");
+    assert_eq!(container.control("work", serde_json::json!({ "control": "bridged" })), serde_json::json!({ "bridged": 1 }));
 }
 
 #[test]

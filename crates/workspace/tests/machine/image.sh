@@ -15,11 +15,11 @@ done
 chmod 1777 /mnt/volumes/tmp
 mount --rbind /dev "$root/dev"
 
-# Only the accounts that every Debian has: this computer's others may have the image's names and numbers.
-for file in passwd group; do
-  awk -F: '$3 < 100 || $3 == 65534' "/etc/$file" > "$root/etc/$file.new"
-  mv "$root/etc/$file.new" "$root/etc/$file"
-done
+# Only the accounts that every Debian has, and no members of their groups: this computer's others may have the image's
+# names and numbers.
+awk -F: '$3 < 100 || $3 == 65534' /etc/passwd > "$root/etc/passwd.new"
+awk -F: -v OFS=: '$3 < 100 || $3 == 65534 { $4 = ""; print }' /etc/group > "$root/etc/group.new"
+for file in passwd group; do mv "$root/etc/$file.new" "$root/etc/$file"; done
 rm -f "$root/etc/shadow" "$root/etc/gshadow"
 
 mkdir -p "$root/opt/board/bin" "$root/opt/board/shim" "$root/opt/board/runner/exec"

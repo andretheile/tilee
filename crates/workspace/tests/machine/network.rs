@@ -7,6 +7,12 @@ fn has_v6(container: &Container) -> bool {
     container.run("root", &["test", "-e", "/proc/net/if_inet6"]).code == 0
 }
 
+/// Whether nobody was reached. A kernel may lose its own refusal over the newer protocol: then whoever connects
+/// waits, and hears nothing.
+fn is_refused(said: &str, address: &str) -> bool {
+    said == "ConnectionRefused" || address.starts_with('[') && said == "TimedOut"
+}
+
 #[test]
 #[ignore = "needs root"]
 fn an_assistants_commands_and_a_projects_reach_no_network() {
@@ -18,7 +24,7 @@ fn an_assistants_commands_and_a_projects_reach_no_network() {
             [("work", true), ("script", true), ("runner", true), ("claude", true), ("quiet", false), ("project1", false), ("projcmd2", false), ("intake", false), ("imap", false)]
         {
             let said = container.connect(user, address);
-            assert_eq!(said, if reaches { "uid 0" } else { "ConnectionRefused" }, "{user} to {address}");
+            assert!(if reaches { said == "uid 0" } else { is_refused(&said, address) }, "{user} to {address}: {said}");
         }
     }
 }
@@ -54,7 +60,8 @@ fn the_mail_helper_reaches_mail_servers_of_the_public_network() {
         }
         container.sh(&format!("ip address replace {} dev lo", ip.trim_matches(['[', ']'])));
         container.serve("root", address);
-        assert_eq!(container.connect("imap", address), if reaches { "uid 0" } else { "ConnectionRefused" }, "{address}");
+        let said = container.connect("imap", address);
+        assert!(if reaches { said == "uid 0" } else { is_refused(&said, address) }, "{address}: {said}");
     }
 }
 
