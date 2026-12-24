@@ -214,7 +214,7 @@ A job for a machine is a row in the database and nothing else: one function look
 
 | Crate | What it is for | |
 |---|---|---|
-| **rules** | What Tilee decides by rule alone: no file, no clock, no network. The hub, the runner and the provisioner ask the same crate. Types that hold only what is valid, so that nobody has to remember a check | **Begun:** names and addresses, texts and mails, times, jobs, changes to a tile's data, agents and their models, what a run may ask for, a tile's `widget.json`, a board with its folders and its page, a board's look, snapshots, tiles that are taken, sites |
+| **rules** | What Tilee decides by rule alone: no file, no clock, no network. The hub, the runner and the provisioner ask the same crate. Types that hold only what is valid, so that nobody has to remember a check | **Begun:** names and addresses, texts and mails, times, jobs, changes to a tile's data, agents and their models, what a run may ask for, a tile's `widget.json`, its reader of files and a person's own scripts, a board with its folders and its page, a board's look, snapshots, tiles that are taken, sites |
 | **clock** | A moment, as every program counts and writes it, and a clock that a test can set | There |
 | **disk** | Files that are never reached through a link, and folders replaced as a whole | There |
 | **sqlite** | Opens a part's own database and takes it, step by step, to the form the part knows | There |
