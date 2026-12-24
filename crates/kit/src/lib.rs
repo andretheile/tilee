@@ -84,7 +84,7 @@ pub use caller::{By, Caller, Run, RunKind};
 pub use commands::{Commands, Console, Failed, Order, moment};
 pub use confirm::{Asks, Confirmed, Password, Place};
 pub use cookies::{Cookie, SessionCookie};
-pub use news::{Deleted, Deleting};
+pub use news::{Deleted, Deleting, Suspended};
 pub use refusal::{Answer, Broke, Refusal};
 pub use sent::{Parts, Sent, read_json};
 pub use tilee_log::Log;

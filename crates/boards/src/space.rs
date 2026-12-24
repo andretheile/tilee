@@ -10,6 +10,8 @@ use futures_util::future::BoxFuture;
 use tilee_disk::{account_folder, folder_size, regular_file};
 use tilee_kit::limits::{Opened, Wait};
 use tilee_kit::{Answer, Kit, Refusal, Sent};
+use tilee_rules::said::Sentence;
+use tilee_rules::say;
 use tokio::sync::Semaphore;
 
 use crate::aside;
@@ -19,14 +21,12 @@ const AT_ONCE: usize = 2;
 /// What the uploads of all accounts that come in take of the memory together.
 const COMING: usize = 128 * 1024 * 1024;
 
-/// News: an account's workspace has as much on the hub as it may, and something more was refused. It is told once, until
-/// something fits again.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Full {
+/// News: something about the board that its person has to know, wherever they are told such things. Each is told once: that
+/// the workspace has as much on the hub as it may, that it has not taken over the board, and what it did not take of it.
+#[derive(Clone, Debug)]
+pub struct Notice {
     pub account: Arc<str>,
-    /// What it would have, in bytes.
-    pub would_be: u64,
-    pub most: u64,
+    pub what: Sentence,
 }
 
 /// The room for what workspaces send: one for all areas, whatever it is that they take in.
@@ -46,6 +46,11 @@ impl Space {
     pub(crate) fn new(kit: &Arc<Kit>, most: u64) -> Self {
         let coming = kit.tuning.most("uploads-coming", COMING as u64) as usize;
         Self { kit: Arc::clone(kit), most, open: Opened::default(), coming: Arc::new(Semaphore::new(coming)), counted: RwLock::default(), told: Mutex::default() }
+    }
+
+    /// What all that a workspace keeps on the hub may take, and so may a board that the hub keeps itself.
+    pub(crate) fn most(&self) -> u64 {
+        self.most
     }
 
     /// Takes in what a workspace sends, at most `most` bytes, and has `read` make something of it beside the threads that
@@ -74,7 +79,8 @@ impl Space {
             let would_be = self.kept(account).await?.saturating_sub(replaced) + bytes;
             if would_be > self.most {
                 if self.told().insert(Arc::clone(account)) {
-                    self.kit.tell(&Full { account: Arc::clone(account), would_be, most: self.most });
+                    let what = say!("workspace.uploads_full", holds = megabytes(would_be), limit = megabytes(self.most));
+                    self.kit.tell(&Notice { account: Arc::clone(account), what });
                 }
                 return Err(Refusal::new(StatusCode::PAYLOAD_TOO_LARGE, "workspace_uploads_full", self.full(would_be)));
             }
@@ -108,13 +114,16 @@ impl Space {
     }
 
     fn full(&self, would_be: u64) -> String {
-        let megabytes = |bytes: u64| bytes.div_ceil(1024 * 1024);
         format!(
-            "what this workspace keeps on the hub (its snapshots, sites and history, and the files and pictures it gave) may take at most {} MB on the hub, and this one would make it {} MB; make a site or the board smaller, or remove a site, a tile or a file it gave (`bin/board file list`, `bin/board file remove <file:id>`)",
+            "what this workspace keeps on the hub (its snapshots, sites and history, and the files and pictures it gave) may take at most {} on the hub, and this one would make it {}; make a site or the board smaller, or remove a site, a tile or a file it gave (`bin/board file list`, `bin/board file remove <file:id>`)",
             megabytes(self.most),
             megabytes(would_be)
         )
     }
+}
+
+pub(crate) fn megabytes(bytes: u64) -> String {
+    format!("{} MB", bytes.div_ceil(1024 * 1024))
 }
 
 /// The board in both views, and the history of either kind.

@@ -1,5 +1,6 @@
 //! A small hub: its boards, two people and a page account, and what they are asked.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -10,12 +11,11 @@ use axum::response::Response;
 use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use tilee_boards::{Board, Boards, Full, Stored, TileId, View, Written};
+use tilee_boards::{Board, Boards, Notice, Stored, TileId, View, Written};
 use tilee_kit::settings::Env;
 use tilee_kit::{By, Caller, Clock, Kit, Log, Refusal, Routes, Run, RunKind, Token, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
-use tilee_storage::State;
 use tilee_views::{File, Head, Views};
 use tilee_workspaces::Workspaces;
 use tower_service::Service as _;
@@ -31,10 +31,12 @@ pub struct Hub {
     log: Arc<Mutex<Vec<String>>>,
     router: Router,
     data: TempDir,
+    env: HashMap<String, String>,
 }
 
 impl Hub {
-    /// Anna and Ben, signed in with sessions of their names. Anna shares `todo` with Ben to change and `plan` to look at.
+    /// Anna, Ben and Cara, signed in with sessions of their names. Anna shares `todo` with Ben to change and `plan` to look
+    /// at, and has a workspace with the token `bw_1`. Cara's board is on the hub.
     pub async fn with_people() -> Self {
         let hub = Self::new(&[("MODE", "server"), ("DATA_LIMIT_MB", "1")]);
         hub.add_people().await;
@@ -42,10 +44,13 @@ impl Hub {
     }
 
     pub async fn add_people(&self) {
-        let sessions = ["anna", "ben"].map(|who| format!("('{}', '{who}', '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z')", secrets::hash(who))).join(",");
+        let sessions = ["anna", "ben", "cara"].map(|who| format!("('{}', '{who}', '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z')", secrets::hash(who))).join(",");
+        let token = secrets::hash("bw_1");
         self.sql(&format!(
-            "INSERT INTO users (id, handle, name, password, created_at) VALUES
-               ('anna', 'anna', 'Anna', '', '2026-01-01T00:00:00.000Z'), ('ben', 'ben', 'Ben', '', '2026-01-01T00:00:00.000Z');
+            "INSERT INTO users (id, handle, name, password, created_at, workspace_mode) VALUES
+               ('anna', 'anna', 'Anna', '', '2026-01-01T00:00:00.000Z', 'provisioned'), ('ben', 'ben', 'Ben', '', '2026-01-01T00:00:00.000Z', 'provisioned'),
+               ('cara', 'cara', 'Cara', '', '2026-01-01T00:00:00.000Z', 'hub');
+             INSERT INTO workspace_tokens (user_id, hash, created_at) VALUES ('anna', '{token}', '2026-01-01T00:00:00.000Z');
              INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES {sessions};
              INSERT INTO person_shares (owner_id, widget, person_id, access, shared_at) VALUES
                ('anna', 'todo', 'ben', 'edit', '2026-01-01T00:00:00.000Z'), ('anna', 'plan', 'ben', 'view', '2026-01-01T00:00:00.000Z');"
@@ -54,10 +59,11 @@ impl Hub {
     }
 
     pub fn new(env: &[(&str, &str)]) -> Self {
-        let data = tempfile::tempdir().unwrap();
-        let mut env: std::collections::HashMap<&str, &str> = env.iter().copied().collect();
-        env.extend([("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE)]);
-        let env: Env = env.into_iter().collect();
+        Self::at(tempfile::tempdir().unwrap(), env.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())).collect())
+    }
+
+    fn at(data: TempDir, settings: HashMap<String, String>) -> Self {
+        let env = env_of(&data, &settings);
         let clock = Clock::new();
         let log = Arc::new(Mutex::new(Vec::new()));
         let writes = {
@@ -78,11 +84,12 @@ impl Hub {
             hears.lock().unwrap().push(format!("{account}'s {view}: [{}], was [{}], beside [{}]", tiles(now), tiles(before), tiles(other)));
         });
         let hears = Arc::clone(&news);
-        kit.on(move |Full { account, would_be, most }: &Full| hears.lock().unwrap().push(format!("{account} is full: {} of {most}", would_be > most)));
+        kit.on(move |Notice { account, what }: &Notice| hears.lock().unwrap().push(format!("{account} is told: {}", what.text)));
         let post = Post::open(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
-        let boards = Boards::new(&kit, &env, &Workspaces::new(&kit, &env, &post).unwrap()).unwrap();
-        let router = boards.routes().and(tokens()).serve(&kit);
-        Self { kit, boards, clock, news, log, router, data }
+        let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
+        let boards = Boards::new(&kit, &env, &workspaces).unwrap();
+        let router = boards.routes().and(workspaces.routes()).and(tokens()).serve(&kit);
+        Self { kit, boards, clock, news, log, router, data, env: settings }
     }
 
     pub async fn sql(&self, sql: &str) {
@@ -97,11 +104,32 @@ impl Hub {
 
     /// Tiles with a page, of these names, in both views.
     pub fn has_tiles(&self, account: &str, tiles: &[&str]) {
+        self.has_tiles_in(account, View::Draft, tiles);
+        self.has_tiles_in(account, View::Published, tiles);
+    }
+
+    pub fn has_tiles_in(&self, account: &str, view: View, tiles: &[&str]) {
         let files: Vec<_> =
             tiles.iter().flat_map(|tile| [(format!("widgets/{tile}/widget.json"), r#"{ "version": 1, "title": "T" }"#), (format!("widgets/{tile}/index.html"), "<p>")]).collect();
         let files: Vec<_> = files.iter().map(|(path, text)| (path.as_str(), *text)).collect();
-        self.has(account, View::Draft, &files);
-        self.has(account, View::Published, &files);
+        self.has(account, view, &files);
+    }
+
+    /// The same hub once it was started anew, with nothing in its memory.
+    pub fn again(mut self) -> Self {
+        let data = std::mem::replace(&mut self.data, tempfile::tempdir().unwrap());
+        let env = std::mem::take(&mut self.env);
+        assert_eq!(self.log(), Vec::<String>::new());
+        Self::at(data, env)
+    }
+
+    pub fn env(&self) -> Env {
+        env_of(&self.data, &self.env)
+    }
+
+    /// The same data for another process.
+    pub fn open(&self) -> Arc<Kit> {
+        Kit::open(&self.env(), Tuning::default(), self.clock.clone(), Log::new(Box::new(|line| panic!("{line}")))).unwrap()
     }
 
     pub fn data(&self) -> &Path {
@@ -110,7 +138,12 @@ impl Hub {
 
     /// The status, and the JSON.
     pub async fn asks(&self, who: &str, method: &str, path: &str, body: impl Into<Body>) -> (u16, Value) {
-        let response = self.answers(who, method, path, body).await;
+        self.asks_with(who, method, path, &[], body).await
+    }
+
+    /// The same with more headers.
+    pub async fn asks_with(&self, who: &str, method: &str, path: &str, headers: &[(&str, &str)], body: impl Into<Body>) -> (u16, Value) {
+        let response = self.sends(who, method, path, headers, body).await;
         let status = response.status().as_u16();
         let body = to_bytes(response.into_body(), 10_000_000).await.unwrap();
         (status, serde_json::from_slice(&body).unwrap_or_else(|_| String::from_utf8_lossy(&body).into()))
@@ -118,7 +151,12 @@ impl Hub {
 
     /// `who`: a token of the workspace, a run, a connector or an app of Anna's (`bw_…`), or whose session it is.
     pub async fn answers(&self, who: &str, method: &str, path: &str, body: impl Into<Body>) -> Response {
+        self.sends(who, method, path, &[], body).await
+    }
+
+    async fn sends(&self, who: &str, method: &str, path: &str, headers: &[(&str, &str)], body: impl Into<Body>) -> Response {
         let request = Request::builder().method(method).uri(path).header(header::HOST, "tilee.example").header(header::ORIGIN, HeaderValue::from_static(PAGE));
+        let request = headers.iter().fold(request, |request, (name, value)| request.header(*name, *value));
         let request = match who {
             "" => request,
             token if token.contains('_') => request.header(header::AUTHORIZATION, format!("Bearer {token}")),
@@ -137,6 +175,12 @@ impl Hub {
     }
 }
 
+fn env_of(data: &TempDir, settings: &HashMap<String, String>) -> Env {
+    let mut env = settings.clone();
+    env.extend([("DATA_DIR".into(), data.path().to_str().unwrap().into()), ("PUBLIC_ORIGIN".into(), PAGE.into())]);
+    env.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect()
+}
+
 /// Whatever is in the log is expected: a test asks for it.
 impl Drop for Hub {
     fn drop(&mut self) {
@@ -150,7 +194,8 @@ impl Drop for Hub {
 pub async fn hears(stream: &mut Response, last: &str) -> String {
     let mut heard = String::new();
     while !heard.contains(last) {
-        let frame = stream.body_mut().frame().await.unwrap().unwrap();
+        let frame = tokio::time::timeout(std::time::Duration::from_secs(5), stream.body_mut().frame()).await;
+        let frame = frame.unwrap_or_else(|_| panic!("nobody says {last}: {heard}")).unwrap().unwrap();
         heard.push_str(std::str::from_utf8(&frame.into_data().unwrap()).unwrap());
     }
     heard
@@ -168,12 +213,11 @@ pub fn store(data: &Path, account: &str, view: View, files: &[(&str, &str)], pro
     Views::new(data).write(account, view, &head, &files).unwrap().put_in_place().unwrap().remove().unwrap();
 }
 
-/// What acts for Anna besides herself. Her workspace does as long as she is there.
+/// What acts for Anna besides herself and her workspace.
 fn tokens() -> Routes {
     let of = |by| Ok(Caller::new("anna", by, |_| Ok(true)));
     let run = move |id: &'static str, kind| of(By::Run(Run { id: id.into(), kind }));
     Routes::new()
-        .takes("bw_", |_| async { Ok(Caller::new("anna", By::Workspace { token: "w".into() }, |everyone| Ok(everyone.state("anna")? == State::Served))) })
         .takes("bc_", move |_| async move { of(By::Connector { id: "c".into(), name: "Home".into(), token: "t".into() }) })
         .takes("br_", move |Token { secret, .. }| async move {
             match secret.as_str() {
