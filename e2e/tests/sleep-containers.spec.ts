@@ -73,7 +73,7 @@ async function askBuilder(page: Page, text: string): Promise<string> {
 }
 const running = (c: string) => must(['inspect', '-f', '{{.State.Running}}', c]).trim() === 'true';
 /** The admin CLI in the hub's container, with its exit code: `sleep` and `wake` wait for the running hub's answer. */
-const adminRun = (...args: string[]) => docker(['exec', HUB, 'node', 'hub/dist/admin.js', ...args], { timeoutMs: 150_000 });
+const adminRun = (...args: string[]) => docker(['exec', HUB, 'tilee-hub', 'admin', ...args], { timeoutMs: 150_000 });
 
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(60 * 60_000);
@@ -94,9 +94,7 @@ test.beforeAll(async ({ browser }) => {
   });
   server = hubInContainer(HUB, at, {
     output: () => logs(HUB),
-    skipFirstVisit: () => {
-      throw new Error('not used here');
-    },
+    workspace: IMAGE.ws,
   });
 
   const started = await startProvisioner(made, PROVISIONER, {

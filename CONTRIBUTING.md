@@ -2,21 +2,21 @@
 
 ## Getting the tree running
 
-You need macOS or Linux, Node.js 22.22 or later (the images use Node 24), [pnpm](https://pnpm.io/) 10, [Rust](https://rustup.rs) and git. Parts of the hub are written in Rust ([the rules they follow](docs/architecture/08-concepts.md#rules-for-what-is-written-in-rust)); `pnpm dev`, `pnpm build` and `pnpm test` build them, the first time in about a minute. Docker is needed only for the images and for the tests that start containers.
+You need macOS or Linux, Node.js 22.22 or later (the images use Node 24), [pnpm](https://pnpm.io/) 10, [Rust](https://rustup.rs) and git. The hub is written in Rust ([the rules it follows](docs/architecture/08-concepts.md#rules-for-what-is-written-in-rust)) and the page in TypeScript. Docker is needed only for the images and for the tests that start containers.
 
 ```sh
 pnpm install
 pnpm dev:init    # makes dev-workspace/ from workspace-template/, with git and a first commit
-pnpm dev         # the hub in local mode, with the page reloading as you change it
+pnpm dev         # the hub in local mode, with the page changing as you save
 ```
 
-The first start builds the web front in Rust, which takes a minute. Open http://localhost:4400 (the page redirects other addresses of the hub there; the hot reload has port 4402). In local mode the hub reads the board from `dev-workspace/` (`WORKSPACE_DIR` names another folder); change it by hand, with `dev-workspace/bin/board`, or with your own agent CLI started in that folder. `pnpm build` then `pnpm start` runs the built hub instead.
+The first start compiles the hub, which takes a few minutes; later ones compile what changed. Open http://localhost:4400. There Vite serves the page as it is in `shell/src` and asks the hub, which is behind it on port 4403, for everything else (`tools/dev/start.mjs`; the tiles have port 4401 and the hot reload 4402). After a change to the hub, start `pnpm dev` again. In local mode the hub reads the board from `dev-workspace/` (`WORKSPACE_DIR` names another folder); change it by hand, with `dev-workspace/bin/board`, or with your own agent CLI started in that folder. `pnpm build` then `pnpm start` runs both as they are shipped instead.
 
 Server mode, with accounts, runs the same way with a data folder of its own:
 
 ```sh
 MODE=server DATA_DIR=./data-server pnpm dev
-DATA_DIR=./data-server pnpm -s hub:admin invite     # in a second terminal: prints a one-time invitation link
+MODE=server DATA_DIR=./data-server pnpm -s hub:admin invite     # in a second terminal: prints a one-time invitation link
 ```
 
 In server mode the hub refuses to start while `GITHUB_TOKEN` is in its environment (a token belongs in a file): run `env -u GITHUB_TOKEN …` where your shell sets it, for the browser tests too.
@@ -31,10 +31,9 @@ Run the checks and the suites your change can reach. None of these talks to a re
 
 | Command | What it tests | Needs |
 |---|---|---|
-| `pnpm typecheck`, `pnpm runner:typecheck` | Types of the hub, the page and the browser tests; the runner | Node |
-| `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked` | The parts written in Rust ([the rules they follow](docs/architecture/08-concepts.md#rules-for-what-is-written-in-rust)); the provisioner with the real scripts against a stand-in for Docker | Rust, through `rustup`; Node |
-| `pnpm test` | The hub (vitest), in local and in server mode, and its database across starts; every request goes through the web front, as on a server (`hub/test/through-front.ts`) | Node, Rust |
-| `pnpm api:test` | The hub from outside, over HTTP ([e2e/api](e2e/api/README.md)) | Node, Rust |
+| `pnpm typecheck` | Types of the page and of the tests | Node |
+| `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked` | Everything written in Rust, each crate by itself, and the provisioner with the real scripts against a stand-in for Docker ([the rules they follow](docs/architecture/08-concepts.md#rules-for-what-is-written-in-rust)); `cargo test -p tilee-<crate>` is one of them | Rust, through `rustup`; Node |
+| `pnpm api:test` | The hub from outside, over HTTP, as the page, a workspace, a stranger and an operator meet it ([e2e/api](e2e/api/README.md)); `pnpm api:test <file>` is one file | Node, Rust |
 | `pnpm shell:test` | What the page works out by itself, without a browser and without a server (`shell/test/`) | Node |
 | `pnpm runner:test` | The runner, with stand-in CLIs | Node, git, Python 3, Rust |
 | `pnpm scripts:test` | The operator's scripts (`scripts/`), run for real against a stand-in for Docker (`e2e/scripts/`) | Node, Python 3, Rust |
@@ -48,7 +47,6 @@ Run the checks and the suites your change can reach. None of these talks to a re
 | `E2E_REAL_RUNNER=1 pnpm exec playwright test -c e2e/playwright.config.ts real-runner` | The real runner against the real hub, without Docker, with stand-in CLIs | `pnpm build && pnpm runner:build` first |
 | `BOARD_CONTAINER_TEST=1 pnpm --filter @tilee/<package> exec vitest run test/<file>` | The tests that build images and start containers: in the runner `containers`, `copilot-container`, `agy-container`, `grok-container`, `opencode-container`, `intake-container`, `mail-container`, `connector-container`, `embed-service`, `lazy-database-pg`, `slot-roles-pg`; in the hub `sql-shape-pg`, `assistant-tables-pg` | Docker; some take half an hour |
 | `BOARD_CONTAINER_TEST=1 pnpm scripts:test container workspaces-docker` | The provisioner in its container, and the scripts, on a real Docker | Docker; about half an hour |
-| `node tools/mcp-check/mcp-check.mjs` | Apps with access from end to end against a real hub process in server mode with `MCP=on`, without a browser or a real vendor: discovery, registration, consent, tokens, MCP calls in both generations of the protocol, refresh with reuse, revocation; one line per step (it waits a minute for a refresh token's grace) | Node |
 | `tools/own-machine-check` | A workspace on a person's own computer, built and started as `compose.workspace.yaml` does, and what it made | Docker |
 | `pnpm journeys` | Whole Tilees, each on a server of its own with its real proxy, provisioner and workspaces, used by people in browsers: arriving, building, sharing, an update, a power cut, moving, sleeping, scripts without an AI, workspaces on another machine, and two servers. How to write one: [`e2e/journeys/README.md`](e2e/journeys/README.md) | Docker with privileged containers, and `pnpm exec playwright install chromium` once |
 | `E2E_CONTAINERS=1 pnpm exec playwright test -c e2e/playwright.config.ts --workers=1 <spec>` | The real hub, provisioner and workspaces in containers, driven by a browser: `containers`, `provisioner-containers`, `sleep-containers`, `archive-containers` | Docker |

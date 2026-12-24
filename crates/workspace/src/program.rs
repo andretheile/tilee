@@ -10,12 +10,13 @@ use serde::Serialize;
 
 use crate::database::Supervise;
 use crate::exec::{Become, EndUser, Hold, Serve};
+use crate::fenced::Becoming;
 use crate::home::{self, Home};
 use crate::login::Login;
 use crate::refusal::{Refusal, Result};
 use crate::start::{AsRunner, Keep};
 use crate::step::{self, Step as _};
-use crate::{agents, database, exec, prepare, repo, share, stand_ins, start, upload};
+use crate::{agents, database, exec, fenced, mail, open, prepare, projects, repo, share, stand_ins, start, upload};
 
 /// An argument that a program does not take.
 const USAGE: u8 = 2;
@@ -45,10 +46,16 @@ pub fn run(called: &OsStr, args: &[OsString]) -> Option<ExitCode> {
         "board-start" => start::run(args),
         "board-prep" => prepare::run(args),
         "board-db" => database::run(args),
+        "board-open" => open::run(args),
+        "board-mail" => mail::run(args),
+        "board-command" => fenced::command(),
+        "board-project" => projects::run(),
+        "board-intake" => fenced::intake(),
         Serve::NAME => step::run::<Serve>(),
         Keep::NAME => step::run::<Keep>(),
         Hold::NAME => step::run::<Hold>(),
         Become::NAME => step::run::<Become>(),
+        Becoming::NAME => step::run::<Becoming>(),
         EndUser::NAME => step::run::<EndUser>(),
         AsRunner::NAME => step::run::<AsRunner>(),
         Supervise::NAME => step::run::<Supervise>(),

@@ -6,7 +6,6 @@
 import { randomInt } from 'node:crypto';
 import path from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import { idFor } from './numbers.ts';
 import type { ChatMessage, Conversation } from './types.ts';
 
 /** A run of an agent as it is kept, as far as tests ask for it. */
@@ -72,8 +71,9 @@ export const aRun = (id: string, parts: Partial<KeptRun> = {}): KeptRun => {
 export class AccountFile {
   readonly path: string;
 
-  constructor(dataDir: string, handle: string) {
-    this.path = path.join(dataDir, 'users', idFor(handle), 'data.sqlite');
+  /** `id` is the account's number. */
+  constructor(dataDir: string, id: string) {
+    this.path = path.join(dataDir, 'users', id, 'data.sqlite');
   }
 
   #open<T>(work: (db: DatabaseSync) => T, readOnly: boolean): T {

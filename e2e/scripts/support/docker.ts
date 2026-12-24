@@ -82,7 +82,7 @@ export interface FakeState {
   /** Whether the stand-in provisioner is paused. */
   provisionerPaused?: boolean;
   /** The hub of the tests whose admin CLI answers `docker exec` (fake-docker.cjs), or answers of `busy` and `agents` by handle. */
-  hubAdmin?: { node: string; script: string; env: Record<string, string> };
+  hubAdmin?: { program: string; args: string[]; env: Record<string, string> };
   busy?: Record<string, string[]>;
   agents?: Record<string, string[]>;
 }
