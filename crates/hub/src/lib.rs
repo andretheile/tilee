@@ -3,7 +3,9 @@
 //! `src/main.rs` is the program. The program for the tests (`crates/trial`) starts hubs with the same function.
 
 mod areas;
+mod monitoring;
 mod page;
+mod process;
 
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -17,6 +19,7 @@ use tilee_workspaces::Printed;
 use tokio::time::sleep;
 
 use areas::Areas;
+use monitoring::Monitoring;
 use page::Page;
 
 /// How often it is looked whether those who are connected still may be: another process, such as an operator's command, can
@@ -57,11 +60,13 @@ impl Hub {
         let kit = Kit::open(env, parts.tuning, parts.clock, parts.log)?;
         let net = Net::new(parts.net).map_err(|error| Wrong(error.to_string()))?;
         let ports = Ports::read(env, &kit.settings)?;
+        let monitoring = Monitoring::read(env)?;
         let page = Page::read(env, &kit.settings)?;
         let Areas { routes, tiles, workspaces } = Areas::make(&kit, env, &net, &page)?;
         let of_ports = ports.settings();
-        let listening = ports.listen().await?;
+        let (listening, for_monitoring) = (ports.listen().await?, monitoring.listen().await?);
         let serving = listening.serve(&kit, page.around(routes, &kit), tiles, |_| false);
+        monitoring.begin(&kit, &serving, for_monitoring);
         let (env, clock) = (env.clone(), kit.clock.clone());
         // The scripts on a machine without a hub give their commands on the line that its provisioner has to this one.
         let commands = move |words: Vec<String>| {

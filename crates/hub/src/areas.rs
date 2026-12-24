@@ -12,6 +12,7 @@ use tilee_mail::Post;
 use tilee_net::Net;
 use tilee_workspaces::Workspaces;
 
+use crate::monitoring;
 use crate::page::{Page, SaysBuild};
 
 /// What the areas have for those outside.
@@ -37,7 +38,7 @@ impl Areas {
 
 /// What an operator can have done on the server.
 pub(crate) fn commands() -> Commands {
-    tilee_workspaces::commands()
+    monitoring::commands().and(tilee_workspaces::commands())
 }
 
 /// Whoever starts a hub, or looks after it, asks whether it answers and which build it is.

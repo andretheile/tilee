@@ -102,6 +102,11 @@ impl Everyone<'_> {
         Ok(found.query_one([list, owner], |row| Ok(List { id: row.get(0)?, name: row.get(1)? })).optional()?)
     }
 
+    /// Whose list it is, for the hub alone.
+    pub fn owner_of_list(&self, list: &str) -> Result<Option<String>> {
+        Ok(self.db.prepare_cached("SELECT owner_id FROM lists WHERE id = ?")?.query_one([list], |row| row.get(0)).optional()?)
+    }
+
     /// Who is on a list of the owner's.
     pub fn members(&self, owner: &str, list: &str) -> Result<Vec<String>> {
         self.column("SELECT m.user_id FROM list_members m JOIN lists l ON l.id = m.list_id WHERE l.id = ? AND l.owner_id = ?", [list, owner])
@@ -187,8 +192,7 @@ impl Everyone<'_> {
     /// list, for the one who asks.
     pub fn remove_member(&self, asker: &str, list: &str, person: &str) -> Result<Option<Left>> {
         self.change(|| {
-            let owner: Option<String> = self.db.prepare_cached("SELECT owner_id FROM lists WHERE id = ?")?.query_one([list], |row| row.get(0)).optional()?;
-            let Some(owner) = owner.filter(|owner| owner == asker || person == asker) else { return Ok(None) };
+            let Some(owner) = self.owner_of_list(list)?.filter(|owner| owner == asker || person == asker) else { return Ok(None) };
             let removed = self.db.prepare_cached("DELETE FROM list_members WHERE list_id = ? AND user_id = ?")?.execute([list, person])? > 0;
             // To somebody who is not on it, a list of somebody else's is not there.
             Ok((removed || owner == asker).then_some(Left { owner, removed }))

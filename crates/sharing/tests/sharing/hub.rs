@@ -1,0 +1,215 @@
+//! A small hub with a few people, what they have published, and what their pages are told.
+
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::http::{HeaderValue, Request, header};
+use axum::response::IntoResponse as _;
+use futures_util::FutureExt as _;
+use futures_util::future::BoxFuture;
+use http_body_util::BodyExt as _;
+use serde_json::Value;
+use tempfile::TempDir;
+use tilee_kit::live::Topic;
+use tilee_kit::settings::Env;
+use tilee_kit::{Answer, By, Caller, Clock, Everyone, Kit, Log, Routes, Tuning, secrets};
+use tilee_rules::manifest::Kind;
+use tilee_sharing::{Needs, Published, Sharing, Tile, WhosePage};
+use tower_service::Service as _;
+
+const PAGE: &str = "https://tilee.example";
+
+pub struct Hub {
+    pub kit: Arc<Kit>,
+    pub clock: Clock,
+    pub others: Arc<Others>,
+    router: Router,
+    /// The live connections that are open, each with whose it is.
+    pages: Mutex<Vec<(String, Body)>>,
+    told: Mutex<Vec<String>>,
+    _data: TempDir,
+}
+
+/// What other areas say.
+#[derive(Default)]
+pub struct Others {
+    boards: Mutex<HashMap<String, Arc<Published>>>,
+    /// What an account publishes right after its board was asked for once more.
+    pub meanwhile: Mutex<Option<(&'static str, Arc<Published>)>>,
+    /// Whose page a tile is; its owner's where nothing is said.
+    pub pages: Mutex<HashMap<String, String>>,
+    /// The tiles whose page's origin is not recorded yet.
+    pub arriving: Mutex<BTreeSet<String>>,
+    pub pushed: Mutex<Vec<String>>,
+}
+
+impl Needs for Others {
+    fn published(&self, owner: &str) -> BoxFuture<'static, Answer<Arc<Published>>> {
+        let mut boards = self.boards.lock().unwrap();
+        let board = boards.entry(owner.to_owned()).or_default().clone();
+        if let Some((owner, next)) = self.meanwhile.lock().unwrap().take() {
+            boards.insert(owner.to_owned(), next);
+        }
+        Box::pin(async move { Ok(board) })
+    }
+
+    fn whose_page(&self, _: &Everyone<'_>, _: &str, name: &str, _: &Tile) -> Answer<WhosePage> {
+        Ok(WhosePage { key: self.pages.lock().unwrap().get(name).cloned().unwrap_or_default() })
+    }
+
+    fn is_arriving(&self, _: &Everyone<'_>, _: &str, name: &str) -> Answer<bool> {
+        Ok(self.arriving.lock().unwrap().contains(name))
+    }
+
+    fn pushed(&self, _: &Everyone<'_>, _: &str) -> Answer<Vec<String>> {
+        Ok(self.pushed.lock().unwrap().clone())
+    }
+}
+
+impl Hub {
+    /// Anna, Ben, Carl and Dora, signed in with sessions of their names. Anna has published `todo`, `plan`, a site, a
+    /// script and `poll`, which was made to know its people.
+    pub async fn new() -> Self {
+        let data = tempfile::tempdir().unwrap();
+        let env: Env =
+            [("MODE", "server"), ("PAGES", "on"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("EVENTS_TOKEN_FILE", "x")].into_iter().collect();
+        let clock = Clock::new();
+        let kit = Kit::open(&env, Tuning::default(), clock.clone(), Log::new(Box::new(|line| panic!("{line}")))).unwrap();
+        let others = Arc::new(Others::default());
+        let sharing = Sharing::new(&kit, Arc::clone(&others) as Arc<dyn Needs>);
+        let workspace = Routes::new().takes("bw_", |_| async { Ok(Caller::new("anna", By::Workspace { token: "w".into() }, |_| Ok(true))) });
+        let router = sharing.routes().and(workspace).serve(&kit);
+        let hub = Self { kit, clock, others, router, pages: Mutex::default(), told: Mutex::default(), _data: data };
+        for (handle, name) in [("anna", "Anna"), ("ben", "Ben"), ("carl", "Carl"), ("dora", "Dora")] {
+            hub.has_person(handle, name).await;
+            hub.opens(handle, Topic::Account(handle.into()));
+        }
+        let kinds = [("todo", Kind::Widget), ("plan", Kind::Widget), ("club", Kind::Site), ("backup", Kind::Script)];
+        let mut tiles: Vec<(&str, Tile)> = kinds.map(|(name, kind)| (name, Tile { title: name.to_uppercase(), kind, ..Tile::default() })).into();
+        tiles.push(("poll", Tile { title: "Poll".into(), de: Some("Umfrage".into()), knows_people: true, ..Tile::default() }));
+        hub.publishes("anna", tiles);
+        hub.opens("page", Topic::Page("anna".into()));
+        hub
+    }
+
+    pub async fn has_person(&self, handle: &str, name: &str) {
+        let session = secrets::hash(handle);
+        self.sql(&format!(
+            "INSERT INTO users (id, handle, name, password, created_at) VALUES ('{handle}', '{handle}', '{name}', '', '2026-01-01T00:00:00.000Z');
+             INSERT INTO sessions (hash, user_id, created_at, last_used_at) VALUES ('{session}', '{handle}', '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z');"
+        ))
+        .await;
+    }
+
+    pub fn publishes<'a>(&self, account: &str, tiles: impl IntoIterator<Item = (&'a str, Tile)>) {
+        let tiles = tiles.into_iter().map(|(name, tile)| (name.to_owned(), tile)).collect();
+        self.others.boards.lock().unwrap().insert(account.to_owned(), Arc::new(Published { is_there: true, tiles }));
+    }
+
+    pub fn has_no_board(&self, account: &str) {
+        self.others.boards.lock().unwrap().remove(account);
+    }
+
+    pub async fn sql(&self, sql: &str) {
+        let sql = sql.to_owned();
+        self.kit.change_all(move |everyone| Ok(everyone.db().execute_batch(&sql)?)).await.unwrap();
+    }
+
+    /// A number that a query of the directory answers with.
+    pub async fn count(&self, sql: &str) -> i64 {
+        let sql = sql.to_owned();
+        self.kit.look_at_all(move |everyone| Ok(everyone.db().query_row(&sql, [], |row| row.get(0))?)).await.unwrap()
+    }
+
+    /// The status, and the answer. `who` is a session, or a token.
+    pub async fn asks(&self, who: &str, method: &str, path: &str, body: Value) -> (u16, Value) {
+        let request = Request::builder().method(method).uri(path).header(header::HOST, "tilee.example").header(header::ORIGIN, HeaderValue::from_static(PAGE));
+        let request =
+            if who.contains('_') { request.header(header::AUTHORIZATION, format!("Bearer {who}")) } else { request.header(header::COOKIE, format!("__Host-board_session={who}")) };
+        let body = if body.is_null() { Body::empty() } else { Body::from(body.to_string()) };
+        let response = self.router.clone().call(request.body(body).unwrap()).await.unwrap();
+        let status = response.status().as_u16();
+        let body = to_bytes(response.into_body(), 1_000_000).await.unwrap();
+        self.hear();
+        (status, serde_json::from_slice(&body).unwrap())
+    }
+
+    /// The answer to something that is done.
+    pub async fn does(&self, who: &str, method: &str, path: &str, body: Value) -> Value {
+        let (status, answer) = self.asks(who, method, path, body).await;
+        assert!((200..300).contains(&status), "{method} {path}: {status} {answer}");
+        answer
+    }
+
+    /// The status and the code of a refusal.
+    pub async fn refuses(&self, who: &str, method: &str, path: &str, body: Value) -> String {
+        let (status, answer) = self.asks(who, method, path, body).await;
+        format!("{status} {}", answer["error"]["code"].as_str().unwrap_or("done"))
+    }
+
+    /// A list of Anna's with these people on it.
+    pub async fn list(&self, name: &str, members: &[&str]) -> String {
+        let list = self.does("anna", "POST", "/api/lists", serde_json::json!({ "name": name })).await["id"].as_str().unwrap().to_owned();
+        for member in members {
+            self.does("anna", "PUT", &format!("/api/lists/{list}/members/{member}"), Value::Null).await;
+        }
+        self.told();
+        list
+    }
+
+    /// Somebody opens a page that hears this.
+    pub fn opens(&self, whose: &str, topic: Topic) {
+        let page = self.kit.live.open().hearing(topic).into_response().into_body();
+        self.pages.lock().unwrap().push((whose.to_owned(), page));
+    }
+
+    pub fn closes_all_pages(&self) {
+        self.pages.lock().unwrap().clear();
+    }
+
+    /// What the open pages were told since this was asked last: `ben: shares`, with what the event holds if it holds
+    /// something, and `ben: over` once the hub ended it.
+    pub fn told(&self) -> Vec<String> {
+        let mut told = std::mem::take(&mut *self.told.lock().unwrap());
+        told.sort();
+        told
+    }
+
+    /// Takes down what the pages were told of one request. Nobody is told the same twice.
+    fn hear(&self) {
+        let mut told = BTreeSet::new();
+        self.pages.lock().unwrap().retain_mut(|(whose, page)| {
+            while let Some(frame) = page.frame().now_or_never() {
+                let Some(Ok(frame)) = frame else {
+                    told.insert(format!("{whose}: over"));
+                    return false;
+                };
+                let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
+                let Some((name, data)) = text.strip_prefix("event: ").and_then(|text| text.trim_end().split_once("\ndata: ")) else { continue };
+                let line = if data == "{}" { format!("{whose}: {name}") } else { format!("{whose}: {name} {data}") };
+                assert!(told.insert(line), "{whose} was told twice: {name} {data}");
+            }
+            true
+        });
+        self.told.lock().unwrap().extend(told);
+    }
+
+    /// What the server's monitoring was told, without which account it was.
+    pub fn happened(&self) -> Vec<String> {
+        let events = self.kit.events().unwrap();
+        events.keep(true).unwrap();
+        events.after(None).unwrap().events.iter().map(|event| format!("{} {}", event.kind, serde_json::to_value(&event.fields).unwrap()["with"].as_str().unwrap())).collect()
+    }
+
+    pub async fn suspends(&self, who: &str, suspended: bool) {
+        self.sql(&format!("UPDATE users SET suspended_at = {} WHERE id = '{who}'", if suspended { "'2026-01-02T00:00:00.000Z'" } else { "NULL" })).await;
+    }
+
+    /// Some time goes by.
+    pub fn later(&self, by: Duration) {
+        self.clock.move_by(by.as_millis() as i64);
+    }
+}

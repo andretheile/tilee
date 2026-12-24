@@ -1,2 +1,3 @@
 entry/first.test.ts
+operator/monitoring.test.ts
 workspaces/making.test.ts

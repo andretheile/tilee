@@ -1864,11 +1864,15 @@ name = "tilee-hub"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "rustix",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror",
  "tilee-boards",
+ "tilee-disk",
  "tilee-entry",
+ "tilee-events",
  "tilee-kit",
  "tilee-mail",
  "tilee-net",
@@ -2021,6 +2025,7 @@ dependencies = [
  "ryu-js",
  "serde",
  "serde_json",
+ "serde_path_to_error",
  "thiserror",
  "url",
 ]
@@ -2046,6 +2051,24 @@ dependencies = [
  "thiserror",
  "tilee-clock",
  "tilee-sqlite",
+]
+
+[[package]]
+name = "tilee-sharing"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "http-body-util",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tilee-kit",
+ "tilee-rules",
+ "tilee-storage",
+ "tokio",
+ "tower-service",
 ]
 
 [[package]]

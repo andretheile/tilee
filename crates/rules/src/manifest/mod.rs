@@ -19,7 +19,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use url::Url;
 
-use crate::fields::{self, Version, one_of};
+use crate::fields::{self, Version, keep, one_of};
 use crate::names::{PublishedFrom, TileName};
 use crate::problems::Problems;
 use crate::said::Sentence;
@@ -107,6 +107,13 @@ pub struct Manifest {
 pub struct Size {
     pub w: u32,
     pub h: u32,
+}
+
+impl Default for Size {
+    /// The size of a tile that says none.
+    fn default() -> Self {
+        Self { w: 4, h: 3 }
+    }
 }
 
 /// Another site in a frame.
@@ -333,7 +340,7 @@ impl Reading<'_> {
         let usual = match head.kind {
             Kind::Site => Size { w: COLUMNS, h: 8 },
             Kind::Memory => Size { w: 4, h: 4 },
-            Kind::Widget | Kind::Embed | Kind::Script => Size { w: 4, h: 3 },
+            Kind::Widget | Kind::Embed | Kind::Script => Size::default(),
         };
         // Only what has contents has a version of their form.
         let data_version = head.data_version.filter(|_| matches!(head.kind, Kind::Widget | Kind::Embed)).unwrap_or(1);
@@ -532,11 +539,6 @@ impl Head {
             _ => Err(faults),
         }
     }
-}
-
-/// A field that is there and right; what is wrong with it goes to the others.
-fn keep<T>(faults: &mut Vec<String>, field: &str, read: Option<Result<T, String>>) -> Option<T> {
-    read?.map_err(|what| faults.push(format!("{field} {what}"))).ok()
 }
 
 fn title(value: Option<&Value>) -> Result<String, String> {
