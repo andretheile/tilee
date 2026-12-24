@@ -19,7 +19,7 @@ mod worker;
 
 pub use chat::{Posted, Session, Taken, Underway};
 pub use directory::{
-    Access, Acts, Address, Admission, Choices, Count, Directory, Everyone, Kind, Known, LOCAL, Listed, Moved, Named, NewAddress, Outcome, PasswordSet, Profile, Refusal,
+    Access, Acts, Address, Admission, Back, Choices, Count, Directory, Everyone, Kind, Known, LOCAL, Listed, Moved, Named, NewAddress, Outcome, PasswordSet, Profile, Refusal,
     RetiredKey, SESSION, Settings, SignedIn, State, Tables, TokenOf, Visitor, Way, WorkspaceMode, is_account, open as open_directory, pages, sharing,
 };
 pub use error::{Error, Result};

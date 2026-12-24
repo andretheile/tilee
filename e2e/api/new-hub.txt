@@ -8,3 +8,4 @@ workbench/connector-tiles.test.ts
 workbench/connectors.test.ts
 workbench/refresh.test.ts
 workbench/secrets.test.ts
+workspaces/making.test.ts

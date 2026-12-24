@@ -13,6 +13,8 @@ use tempfile::TempDir;
 use tilee_boards::Boards;
 use tilee_kit::settings::Env;
 use tilee_kit::{Clock, Confirmed, Kit, Log, Refusal, Tuning, secrets};
+use tilee_mail::Post;
+use tilee_net::{Net, Parts};
 use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 use tokio::time::timeout;
@@ -77,7 +79,8 @@ impl World {
             Some(_) => Err(Refusal::unknown("bad_credentials", "the password is wrong")),
             None => Err(Refusal::invalid("password_required", "enter your current password to continue")),
         });
-        let workspaces = Workspaces::new(&kit);
+        let post = Post::open(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
+        let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
         let boards = Boards::new(&kit, &env, &workspaces).unwrap();
         let workbench = Workbench::new(&kit, &workspaces, &boards);
         let router = workspaces.routes().and(boards.routes()).and(workbench.routes()).serve(&kit);
