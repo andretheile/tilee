@@ -1757,6 +1757,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tilee-document"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "indexmap",
+ "regex",
+ "serde",
+ "serde_json",
+ "tilee-rules",
+]
+
+[[package]]
 name = "tilee-entry"
 version = "0.1.0"
 dependencies = [
@@ -1822,14 +1834,14 @@ dependencies = [
 name = "tilee-gallery"
 version = "0.1.0"
 dependencies = [
- "aws-lc-rs",
+ "aho-corasick",
  "indexmap",
  "jiff",
  "regex",
  "serde",
  "serde_json",
  "tempfile",
- "thiserror",
+ "tilee-document",
  "tilee-rules",
 ]
 
@@ -2082,6 +2094,27 @@ dependencies = [
  "tokio-util",
  "tower-service",
  "zstd",
+]
+
+[[package]]
+name = "tilee-workbench"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "http-body-util",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tilee-disk",
+ "tilee-kit",
+ "tilee-rules",
+ "tilee-storage",
+ "tilee-workspaces",
+ "tokio",
+ "tower-service",
 ]
 
 [[package]]
