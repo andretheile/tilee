@@ -3,9 +3,8 @@
 //! own key. Every file is written whole beside its place and then moved there, so that a reader never
 //! sees half of one, and only the link's user can read them.
 
-use std::fs::{self, File, OpenOptions};
-use std::io::{ErrorKind, Write as _};
-use std::os::unix::fs::OpenOptionsExt as _;
+use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::time::SystemTime;
@@ -45,20 +44,7 @@ fn read(file: &Path) -> Result<Option<String>> {
 }
 
 fn write(file: &Path, text: &str) -> Result<()> {
-    let next = file.with_extension("next");
-    let written = || -> std::io::Result<()> {
-        match fs::remove_file(&next) {
-            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
-            _ => {}
-        }
-        let mut open = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&next)?;
-        open.write_all(text.as_bytes())?;
-        open.sync_all()?;
-        fs::rename(&next, file)?;
-        // The folder too, so that the file is there after a power cut once this says so.
-        File::open(file.parent().unwrap_or(Path::new("/")))?.sync_all()
-    };
-    written().with_context(|| format!("{} cannot be written", file.display()))
+    tilee_disk::replace_synced(file, text.as_bytes(), 0o600).with_context(|| format!("{} cannot be written", file.display()))
 }
 
 /// A machine the hub's end lets in.
