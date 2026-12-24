@@ -12,8 +12,8 @@ use std::sync::LazyLock;
 use regex::Regex;
 use tilee_rules::{say, text};
 
-use super::html::{Tag, is_space, tags};
-use super::{Lines, Problem, Reason};
+use crate::html::{Tag, is_space, tags};
+use crate::problem::{Lines, Problem, Reason};
 
 /// The first so many faults of a page are told: enough to mend it by.
 const FAULTS_TOLD: usize = 40;
