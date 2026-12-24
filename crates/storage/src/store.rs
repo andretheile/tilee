@@ -43,6 +43,15 @@ pub struct Options {
     pub budgets: Budgets,
 }
 
+impl Options {
+    /// What a server keeps, of which its operator says how many bytes an account's contents may take.
+    #[must_use]
+    pub fn with(data_limit: u64) -> Self {
+        let data_limit = i64::try_from(data_limit).unwrap_or(i64::MAX);
+        Self { data_limit, earlier_per_tile: 20, earlier_days: 30, proposed_days: 14, messages_per_conversation: 500, budgets: Budgets::default() }
+    }
+}
+
 /// The limits nobody is told of, in bytes where nothing else is said. What is over one goes, the oldest
 /// first, and never makes a write fail.
 #[derive(Clone, Debug, Deserialize)]

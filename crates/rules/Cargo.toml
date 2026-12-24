@@ -8,8 +8,10 @@ publish.workspace = true
 
 [dependencies]
 aws-lc-rs.workspace = true
+icu_properties = "2"
 indexmap = { workspace = true, features = ["serde"] }
 jiff = { workspace = true, features = ["serde", "tzdb-bundle-always"] }
+regex.workspace = true
 ryu-js = "1"
 serde.workspace = true
 # What a text holds is compared with what JavaScript makes of the same text: in the order it is written,

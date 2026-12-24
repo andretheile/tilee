@@ -14,8 +14,8 @@
 
 use rusqlite::{OptionalExtension, Row, params};
 use serde::Serialize;
+use tilee_rules::data_changes::{Detail, changes};
 
-use super::changes::{Detail, changes};
 use super::contents::{Kind, NewContents, Present, Writer, row_bytes};
 use crate::error::Result;
 use crate::file::Unnamed;

@@ -1,7 +1,7 @@
 // What changed between two contents of a tile, as facts and not as sentences: for each list of
 // things, how many were added, removed, ticked, unticked or changed, and the names of the first few.
 // The page makes the sentence, in the language of whoever reads it. The hub's store tells them
-// (crates/storage/src/tiles/changes.rs says what counts as what); this is their form, and how a thing
+// (crates/rules/src/data_changes.rs says what counts as what); this is their form, and how a thing
 // is named.
 
 import { CONTROL_OR_BIDI } from './text.ts';
