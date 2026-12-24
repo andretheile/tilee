@@ -8,7 +8,7 @@ use crate::directory::Everyone;
 use crate::error::Result;
 
 /// Who looks at somebody else's tile.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Visitor {
     /// An account that is signed in.
@@ -17,6 +17,8 @@ pub enum Visitor {
     Anonymous,
     /// Whoever the owner looks as: somebody signed in who is on these lists of the owner's, and nothing else.
     StandIn { lists: Vec<String> },
+    /// Whoever has a public link, whose token has this SHA-256.
+    Link { hash: String },
 }
 
 /// A way in which a tile is shared with a visitor.
@@ -30,6 +32,8 @@ pub enum Way {
     Instance,
     /// On the owner's page.
     Page,
+    /// With whoever has its public link.
+    Link,
 }
 
 /// How a visitor may see a tile.
@@ -98,7 +102,30 @@ impl Everyone<'_> {
                 let list = on.iter().any(|list| lists.contains(list)).then_some(Access::View);
                 Ok(admit(Standing::StandIn, None, list, &open))
             }
+            Visitor::Link { hash } => {
+                let is_there = self.link(hash)?.is_some_and(|link| link.owner == owner && link.tile == tile) && self.open_to(owner, tile)?.is_some();
+                Ok(is_there.then(|| Admission { via: vec![Way::Link], access: Access::View, named: false }))
+            }
         }
+    }
+
+    /// Who somebody is on the owner's page; `None` while it is not shown. The owner looks as somebody else, whom `looks_as`
+    /// names: `public`, which it is when left out, `signed-in`, or `list:` and the id of a list of theirs. For everybody
+    /// else it means nothing.
+    pub fn visitor_of_page(&self, owner: &str, signed_in: Option<&str>, looks_as: Option<&str>) -> Result<Option<Visitor>> {
+        if !self.page_is_shown(owner)? {
+            return Ok(None);
+        }
+        Ok(match (signed_in, looks_as.unwrap_or("public")) {
+            (None, _) => Some(Visitor::Anonymous),
+            (Some(id), _) if id != owner => Some(Visitor::User { id: id.to_owned() }),
+            (_, "public") => Some(Visitor::Anonymous),
+            (_, "signed-in") => Some(Visitor::StandIn { lists: Vec::new() }),
+            (_, looks_as) => match looks_as.strip_prefix("list:") {
+                Some(list) => self.list(owner, list)?.map(|list| Visitor::StandIn { lists: vec![list.id] }),
+                None => None,
+            },
+        })
     }
 
     /// Those of many accounts who may see a tile, each with how.

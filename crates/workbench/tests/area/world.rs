@@ -1,8 +1,7 @@
 //! A hub with this area alone, and stand-ins for what it needs of others.
 
-use std::any::Any;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
@@ -11,13 +10,12 @@ use axum::http::{Request, header};
 use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
 use tempfile::TempDir;
+use tilee_boards::Boards;
 use tilee_kit::settings::Env;
-use tilee_kit::{Answer, Clock, Confirmed, Kit, Log, Refusal, Tuning, secrets};
+use tilee_kit::{Clock, Confirmed, Kit, Log, Refusal, Tuning, secrets};
 use tilee_mail::Post;
 use tilee_net::{Net, Parts};
-use tilee_rules::Language;
-use tilee_rules::said::Sentence;
-use tilee_workbench::{Later, Others, Place, Refresh, RunsAt, Tile, Tiles, View, Workbench};
+use tilee_workbench::Workbench;
 use tilee_workspaces::Workspaces;
 use tokio::time::timeout;
 use tower_service::Service as _;
@@ -28,59 +26,9 @@ pub const PASSWORD: &str = "made up for these tests";
 pub struct World {
     pub kit: Arc<Kit>,
     pub workbench: Workbench,
-    boards: Arc<Boards>,
+    pub boards: Boards,
     router: Router,
-    _data: TempDir,
-}
-
-/// The boards of all accounts.
-#[derive(Default)]
-struct Boards {
-    tiles: Mutex<HashMap<(String, bool), Arc<Tiles>>>,
-    /// How many bytes an account may still keep.
-    room: Mutex<Option<u64>>,
-}
-
-/// A `widget.json` with as much of its form as these tests use. `"runsNowhere"` has it refused.
-fn tile(manifest: &Value) -> Option<Tile> {
-    let text = |value: &Value| value.as_str().map(str::to_owned);
-    let texts = |value: &Value| value.as_array().map(|all| all.iter().filter_map(text).collect::<Vec<_>>()).unwrap_or_default();
-    let runs_at = text(&manifest["runsAt"]).map(|connector| RunsAt {
-        connector: connector.try_into().unwrap(),
-        reaches: texts(&manifest["reaches"]).into_iter().map(|name| Place { label: format!("Where the {name} is"), name }).collect(),
-        refused: text(&manifest["runsNowhere"]).map(Sentence::plain),
-    });
-    Some(Tile {
-        title: text(&manifest["title"])?,
-        titles: text(&manifest["de"]["title"]).into_iter().map(|title| (Language::De, title)).collect(),
-        refresh: text(&manifest["refresh"]["command"]).map(|command| Refresh {
-            command,
-            every: text(&manifest["refresh"]["every"]).unwrap_or_default(),
-            secrets: texts(&manifest["refresh"]["secrets"]),
-        }),
-        connect: None,
-        runs_at,
-    })
-}
-
-impl Others for Boards {
-    fn tiles<'a>(&'a self, account: &'a str, view: View) -> Later<'a, Arc<Tiles>> {
-        let tiles = self.tiles.lock().unwrap().get(&(account.to_owned(), view == View::Published)).cloned();
-        Box::pin(async { Ok(tiles.unwrap_or_default()) })
-    }
-
-    fn tile(&self, widget_json: &[u8]) -> Option<Tile> {
-        tile(&serde_json::from_slice(widget_json).ok()?)
-    }
-
-    fn arriving(&self, _: &str, _: usize) -> Answer<Box<dyn Any + Send>> {
-        Ok(Box::new(()))
-    }
-
-    fn has_room<'a>(&'a self, _: &'a str, bytes: u64) -> Later<'a, ()> {
-        let is_full = self.room.lock().unwrap().is_some_and(|room| bytes > room);
-        Box::pin(async move { if is_full { Err(Refusal::conflict("workspace_uploads_full", "full")) } else { Ok(()) } })
-    }
+    data: TempDir,
 }
 
 /// Who asks.
@@ -92,6 +40,8 @@ pub enum As<'a> {
     Workspace(&'a str),
     /// Whoever has this token.
     Token(&'a str),
+    /// A stranger, in a browser.
+    Nobody,
 }
 
 #[derive(Debug)]
@@ -118,7 +68,7 @@ impl World {
     /// acts for it.
     pub async fn new() -> Self {
         let data = tempfile::tempdir().unwrap();
-        let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE)].into_iter().collect();
+        let env: Env = [("MODE", "server"), ("DATA_DIR", data.path().to_str().unwrap()), ("PUBLIC_ORIGIN", PAGE), ("UPLOADS_LIMIT_MB", "1"), ("PAGES", "on")].into_iter().collect();
         let kit = Kit::open(
             &env,
             Tuning::trial(HashMap::new(), HashMap::from([("trigger".to_owned(), Duration::from_millis(200))]), HashMap::new()),
@@ -131,14 +81,13 @@ impl World {
             Some(_) => Err(Refusal::unknown("bad_credentials", "the password is wrong")),
             None => Err(Refusal::invalid("password_required", "enter your current password to continue")),
         });
-        let boards = Arc::new(Boards::default());
-        let others: Arc<dyn Others> = Arc::clone(&boards) as _;
         let post = Post::open(&kit, &env, &Net::new(Parts::default()).unwrap()).unwrap();
         let workspaces = Workspaces::new(&kit, &env, &post).unwrap();
-        let workbench = Workbench::new(&kit, &workspaces, &others);
-        let router = workspaces.routes().and(workbench.routes()).serve(&kit);
-        let world = Self { kit, workbench, boards, router, _data: data };
-        let [anna, ben, club, annas, bens] = ["anna", "ben", "club", "bw_anna", "bw_ben"].map(secrets::hash);
+        let boards = Boards::new(&kit, &env, &workspaces).unwrap();
+        let workbench = Workbench::new(&kit, &workspaces, &boards);
+        let router = workspaces.routes().and(boards.routes()).and(workbench.routes()).serve(&kit);
+        let world = Self { kit, workbench, boards, router, data };
+        let [anna, ben, club, annas, bens, clubs] = ["anna", "ben", "club", "bw_anna", "bw_ben", "bw_club"].map(secrets::hash);
         world
             .does(&format!(
                 "INSERT INTO users (id, handle, name, password, created_at, kind) VALUES
@@ -148,7 +97,8 @@ impl World {
                  INSERT INTO sessions (hash, user_id, created_at, last_used_at, acting_as) VALUES
                    ('{anna}', 'anna', '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z', NULL), ('{ben}', 'ben', '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z', NULL),
                    ('{club}', 'anna', '2026-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z', 'club');
-                 INSERT INTO workspace_tokens (user_id, hash, created_at, own) VALUES ('anna', '{annas}', '2026-01-01T00:00:00.000Z', 0), ('ben', '{bens}', '2026-01-01T00:00:00.000Z', 0);"
+                 INSERT INTO workspace_tokens (user_id, hash, created_at, own) VALUES ('anna', '{annas}', '2026-01-01T00:00:00.000Z', 0), ('ben', '{bens}', '2026-01-01T00:00:00.000Z', 0),
+                   ('club', '{clubs}', '2026-01-01T00:00:00.000Z', 0);"
             ))
             .await;
         world
@@ -160,28 +110,25 @@ impl World {
         self.kit.change_all(move |everyone| Ok(everyone.db().execute_batch(&sql)?)).await.unwrap();
     }
 
-    /// Puts these tiles on both views of an account's board, each by its name and `widget.json`.
-    pub fn has_tiles(&self, account: &str, tiles: &[(&str, Value)]) {
-        self.publishes(account, tiles);
-        self.drafts(account, tiles);
+    /// The account's workspace sends a board with these tiles, each by its name and `widget.json`, in both views.
+    pub async fn has_tiles(&self, account: &str, tiles: &[(&str, Value)]) {
+        for view in ["draft", "published"] {
+            self.sends_board(account, view, tiles).await;
+        }
     }
 
-    pub fn publishes(&self, account: &str, tiles: &[(&str, Value)]) {
-        self.puts(account, true, tiles);
+    pub async fn sends_board(&self, account: &str, view: &str, tiles: &[(&str, Value)]) {
+        let mut files = serde_json::Map::new();
+        for (name, manifest) in tiles {
+            files.insert(format!("widgets/{name}/widget.json"), manifest.to_string().into());
+            files.insert(format!("widgets/{name}/index.html"), "<p>".into());
+        }
+        self.asks(As::Workspace(account), "PUT", &format!("/api/workspace/snapshot/{view}"), json!({ "files": files })).await.ok();
     }
 
-    pub fn drafts(&self, account: &str, tiles: &[(&str, Value)]) {
-        self.puts(account, false, tiles);
-    }
-
-    fn puts(&self, account: &str, is_published: bool, tiles: &[(&str, Value)]) {
-        let tiles = tiles.iter().map(|(name, manifest)| ((*name).try_into().unwrap(), tile(manifest).unwrap())).collect();
-        self.boards.tiles.lock().unwrap().insert((account.to_owned(), is_published), Arc::new(tiles));
-    }
-
-    /// The accounts may keep no more than this.
-    pub fn has_room(&self, bytes: u64) {
-        *self.boards.room.lock().unwrap() = Some(bytes);
+    /// The account's workspace has so much on the hub already, of the one megabyte that it may have here.
+    pub fn has_used(&self, account: &str, bytes: u64) {
+        std::fs::File::create(self.data.path().join("users").join(account).join("history.json")).unwrap().set_len(bytes).unwrap();
     }
 
     pub async fn asks(&self, who: As<'_>, method: &str, path: &str, body: Value) -> Said {
@@ -201,6 +148,7 @@ impl World {
             As::Person(name) => request.header(header::COOKIE, format!("__Host-board_session={name}")).header(header::ORIGIN, PAGE),
             As::Workspace(name) => request.header(header::AUTHORIZATION, format!("Bearer bw_{name}")),
             As::Token(token) => request.header(header::AUTHORIZATION, format!("Bearer {token}")),
+            As::Nobody => request.header(header::ORIGIN, PAGE),
         };
         self.router.clone().call(request.body(Body::from(body)).unwrap()).await.unwrap()
     }

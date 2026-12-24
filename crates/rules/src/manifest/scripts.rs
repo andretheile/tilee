@@ -9,6 +9,7 @@ use crate::clock::Zone;
 use crate::intake::Intake;
 use crate::jobs::Ask;
 use crate::names::ConnectorName;
+use crate::said::{HUB, Sentence};
 use crate::secrets::{self, SecretName};
 use crate::text::{code_points, first_units, trim};
 use crate::{json, say};
@@ -87,6 +88,13 @@ pub struct Place {
     pub name: String,
     /// What the person is asked for.
     pub label: String,
+}
+
+impl RunsAt {
+    /// Why its script runs nowhere, if it does not: what else the tile has that no connector runs.
+    pub fn refused(&self) -> Option<Sentence> {
+        self.refused.then(|| Sentence::joined(self.refused_for.iter().filter_map(|code| Some(HUB.code(code)?.say([])))))
+    }
 }
 
 impl Refresh {
