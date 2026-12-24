@@ -20,6 +20,7 @@ use crate::coming::{Brought, Post, Received};
 use crate::conversation::{Conversation, NoConversation};
 use crate::files::Preview;
 use crate::going::Its;
+use crate::heard::Batch;
 use crate::message::Suggestion;
 use crate::run::{Status, Underway};
 
@@ -231,9 +232,20 @@ pub(crate) fn gone(own: &Account<'_>, run: &str) -> Answer<Refusal> {
 
 async fn events(State(chat): State<Chat>, caller: Caller, Path(run): Path<String>, sent: Sent) -> Answer<Json<Value>> {
     chat.take_up().await?;
-    let said = sent.bytes(2 * 1024 * 1024).await?;
-    let kit = chat.kit.clone();
-    kit.change_as(&caller, move |own| chat.hear(own, &run, &said)).await?;
+    let mut said: Batch = sent.json(2 * 1024 * 1024).await?;
+    let (kit, account, asks) = (chat.kit.clone(), Arc::clone(&caller.account), Arc::clone(&chat.asks));
+    let hears = kit.change_if(
+        &account,
+        move |everyone| {
+            caller.still(everyone)?;
+            if let Some(end) = said.end() {
+                end.leaves_offered(|tile| asks.offered.get().map_or(Ok(false), |is_offered| is_offered(everyone, &caller.account, tile)))?;
+            }
+            Ok(said)
+        },
+        move |own, said| chat.hear(own, &run, said),
+    );
+    hears.await?;
     Ok(Json(json!({ "ok": true })))
 }
 

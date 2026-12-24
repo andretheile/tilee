@@ -108,9 +108,11 @@ struct Asks {
     routines: OnceLock<Box<AsksRoutines>>,
     settled: OnceLock<Box<AsksSettled>>,
     ideas: OnceLock<Box<AsksIdeas>>,
+    offered: OnceLock<Box<AsksOffered>>,
 }
 
 type AsksRoutines = dyn Fn(&Account<'_>, &str) -> Answer<Option<Standing>> + Send + Sync;
+type AsksOffered = dyn Fn(&Everyone<'_>, &str, &str) -> Answer<bool> + Send + Sync;
 type AsksIdeas = dyn Fn(&Everyone<'_>, &str) -> Answer<Idea> + Send + Sync;
 type AsksSettled = dyn Fn(&Everyone<'_>, &str, &SettledSince) -> Answer<Vec<Settled>> + Send + Sync;
 
@@ -205,6 +207,11 @@ impl Chat {
         let settles = chat.clone();
         kit.on(move |stored: &Stored| settles.hears_of_draft(stored));
         boards.adds(OnBoard(chat.clone()));
+        let has = chat.clone();
+        channels.lists(move |asker| {
+            let chat = has.clone();
+            async move { Ok([chat.ending_sign_ins(&asker).await?, chat.stopped_playbooks(&asker).await?].concat()) }
+        });
         let loses = chat.clone();
         kit.on(move |Left { account }: &Left| loses.loses_sign_in(account));
         let (going, signing, checks, switches) = (Arc::clone(&chat.going), Arc::clone(&chat.signing), Arc::clone(&chat.checks), Arc::clone(&chat.switches));
@@ -245,6 +252,11 @@ impl Chat {
     /// Says once how the chat learns what came of the questions that an account asked other people, the newest first.
     pub fn asks_settled(&self, how: impl Fn(&Everyone<'_>, &str, &SettledSince) -> Answer<Vec<Settled>> + Send + Sync + 'static) {
         _ = self.asks.settled.set(Box::new(how));
+    }
+
+    /// Says once whether a tile of an account is in the gallery, so that a person hears it when their builder changed it.
+    pub fn asks_offered(&self, how: impl Fn(&Everyone<'_>, &str, &str) -> Answer<bool> + Send + Sync + 'static) {
+        _ = self.asks.offered.set(Box::new(how));
     }
 
     /// Has the assistant do a routine, as soon as no other run of it is in the way; or says why no agent can now. `board`

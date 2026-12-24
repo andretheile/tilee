@@ -1,5 +1,7 @@
 //! The end of a run: its answer, and what the person is told besides.
 
+use std::mem;
+
 use std::sync::Arc;
 
 use serde::Deserialize;
@@ -37,6 +39,9 @@ pub(crate) struct End {
     reverted: UpTo<Path, 50>,
     /// Where its new files went.
     stray: Option<Stray>,
+    /// The tiles that the builder changed.
+    #[serde(default)]
+    widgets: UpTo<TileName, 50>,
     /// The tiles whose copy for others the builder changed.
     #[serde(default)]
     offers: UpTo<TileName, 50>,
@@ -92,6 +97,19 @@ impl TryFrom<String> for Stray {
 }
 
 impl End {
+    /// Leaves only those of the changed tiles whose person has to know of it: they are in the gallery, where others see them
+    /// as they were.
+    pub fn leaves_offered(&mut self, is_offered: impl Fn(&TileName) -> Answer<bool>) -> Answer<()> {
+        let mut offered = Vec::new();
+        for tile in mem::take(&mut self.widgets.0) {
+            if offered.len() < TILES && !self.offers.0.iter().take(TILES).any(|other| *other == tile) && is_offered(&tile)? {
+                offered.push(tile);
+            }
+        }
+        self.widgets.0 = offered;
+        Ok(())
+    }
+
     /// Why it did not end well, if it did not.
     pub fn error(&self) -> Option<RunError> {
         let why = |Why { kind, message, message_said }: &Why| {
@@ -173,7 +191,12 @@ fn answer(kept: &Kept, end: &End) -> Option<(Sentence, Under)> {
     let is_done = kept.run.status == Status::Done;
     let built = Kind::of(&kept.run) == Kind::Builder;
     let some = |tiles: &UpTo<TileName, 50>, are_shown: bool| tiles.0.iter().filter(|_| are_shown).take(TILES).cloned().collect::<Vec<_>>();
-    let mut under = Under { prepared: some(&end.offers, built && is_done), playbooks: some(&end.playbooks, built), ..kept.under.clone() };
+    let mut under = Under {
+        prepared: some(&end.offers, built && is_done),
+        changed_offered: some(&end.widgets, built && is_done),
+        playbooks: some(&end.playbooks, built),
+        ..kept.under.clone()
+    };
     if !is_done {
         under.next.clear();
     }

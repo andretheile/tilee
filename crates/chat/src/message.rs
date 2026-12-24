@@ -82,6 +82,9 @@ pub(crate) struct Under {
     /// The tiles whose copy for others the builder made or changed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub prepared: Vec<TileName>,
+    /// The tiles that the builder changed while they were in the gallery, without those of `prepared`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changed_offered: Vec<TileName>,
     /// The tiles whose instructions for the assistant the builder changed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub playbooks: Vec<TileName>,

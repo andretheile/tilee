@@ -19,7 +19,9 @@ use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use serde::Serialize;
+use serde_json::json;
 use tilee_boards::{Board, Part, Shown, Stored, View};
+use tilee_channels::{Asker, Notice};
 use tilee_kit::live::{Event, Topic};
 use tilee_kit::{Answer, Caller, Everyone, Refusal, Time};
 use tilee_rules::Language;
@@ -502,6 +504,23 @@ impl Chat {
             Ok(off) => self.delete_all(account, off).await,
             Err(refusal) => self.kit.log.warn("playbook-not-kept", &[("error", &refusal)]),
         }
+    }
+
+    /// Those of an account that the hub switched off by itself lately, for its person's notices.
+    pub(crate) async fn stopped_playbooks(&self, asker: &Asker) -> Answer<Vec<Notice>> {
+        if asker.only_waiting {
+            return Ok(Vec::new());
+        }
+        let draft = self.boards.board(&asker.account, View::Draft).await?;
+        let of = Arc::clone(&asker.account);
+        let (taken, since) = self.kit.look_at_all(move |everyone| Ok((Taken::all(everyone, &of)?, Notice::new_since(everyone.now())))).await?;
+        let stopped = taken.iter().filter_map(|(tile, taken)| {
+            let (why, at) = taken.stopped.filter(|(_, at)| *at > since)?;
+            let title = draft.tiles.get(&**tile)?.manifest.title_in(asker.language);
+            let facts = json!({ "kind": "playbook-stopped", "tile": { "widget": tile, "title": title }, "why": why });
+            Some(Notice::news(format!("playbook-stopped:{tile}:{at}"), &facts).at(at))
+        });
+        Ok(stopped.collect())
     }
 
     /// Switches off what came with ideas that the gallery has no more, or that are hidden.

@@ -163,7 +163,17 @@ impl Hub {
         let ended = Arc::new(Mutex::new(Vec::new()));
         let hears = Arc::clone(&ended);
         kit.on(move |news: &Ended| hears.lock().unwrap().push(news.clone()));
-        Self { router: chat.routes().and(workspaces.routes()).and(boards.routes()).and(workbench.routes()).serve(&kit), kit, chat, boards, ended, routines, settled, log, data }
+        Self {
+            router: chat.routes().and(channels.routes()).and(workspaces.routes()).and(boards.routes()).and(workbench.routes()).serve(&kit),
+            kit,
+            chat,
+            boards,
+            ended,
+            routines,
+            settled,
+            log,
+            data,
+        }
     }
 
     pub async fn has<R: Record + Send + 'static>(&self, account: &str, record: R) {

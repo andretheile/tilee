@@ -34,6 +34,33 @@ fn set(agent: &str, stay: Value, until: Value) -> Value {
 }
 
 #[tokio::test]
+async fn a_sign_in_that_ends_soon_is_among_the_notices() {
+    let hub = Hub::new().await;
+    // It is eight o’clock on the 24th.
+    let ends = |at: &str, signed_in: Value| {
+        let mut state = agent(true);
+        (state["expiresAt"], state["signedIn"]) = (at.into(), signed_in);
+        state
+    };
+    let states = [
+        ("claude", ends("2026-12-27T09:00:00+01:00", json!(true))),
+        ("codex", ends("2026-12-24T07:59:59Z", Value::Null)),
+        ("copilot", ends("2026-12-27T08:00:00.001Z", json!(true))),
+        ("opencode", ends("2026-12-24T07:00:00Z", json!(false))),
+    ];
+    reports(&hub, json!(std::collections::BTreeMap::from(states))).await;
+    let (_, list) = hub.asks("GET", "/api/notices", Value::Null).await;
+    let notices = list["notices"].as_array().unwrap().iter().map(|notice| ["key", "at", "expiresAt", "ended", "group"].map(|field| notice[field].clone()));
+    assert_eq!(
+        notices.collect::<Vec<_>>(),
+        [
+            [json!("signin:claude:2026-12-27T09:00:00+01:00"), json!("2026-12-27T08:00:00.000Z"), json!("2026-12-27T09:00:00+01:00"), json!(false), json!("waiting")],
+            [json!("signin:codex:2026-12-24T07:59:59Z"), json!("2026-12-24T07:59:59.000Z"), json!("2026-12-24T07:59:59Z"), json!(true), json!("waiting")],
+        ]
+    );
+}
+
+#[tokio::test]
 async fn a_report_is_shown_and_told_when_it_is_another() {
     let hub = Hub::new().await;
     let mut page = hub.page();

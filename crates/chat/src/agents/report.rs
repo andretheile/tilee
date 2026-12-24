@@ -4,6 +4,8 @@
 //! careless runner cannot put it on the page.
 
 use std::collections::BTreeMap;
+use std::fmt;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tilee_kit::{Account, Answer, Record, Time};
@@ -36,7 +38,7 @@ pub(crate) struct State {
     pub signed_in: Option<bool>,
     method: Option<Method>,
     /// When its login ends, where its CLI says that.
-    expires_at: Option<Moment>,
+    pub expires_at: Option<Moment>,
     /// A word on it for its person.
     detail: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -59,20 +61,36 @@ enum Method {
 /// A moment as the runner wrote it, in any time zone.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "String")]
-struct Moment(String);
+pub(crate) struct Moment(String);
+
+impl fmt::Display for Moment {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl Moment {
+    pub fn time(&self) -> Time {
+        Self::read(&self.0).unwrap_or_else(|| unreachable!("it was read before"))
+    }
+
+    fn read(at: &str) -> Option<Time> {
+        let two = |digits: &str| digits.parse::<u64>().ok().filter(|_| digits.len() == 2 && digits.bytes().all(|byte| byte.is_ascii_digit()));
+        if at.ends_with('Z') {
+            return at.parse().ok();
+        }
+        let (local, zone) = at.split_at_checked(at.len().checked_sub(6)?)?;
+        let (hours, minutes) = zone.strip_prefix(['+', '-'])?.split_once(':')?;
+        let (local, ahead) = (format!("{local}Z").parse::<Time>().ok()?, Duration::from_secs((two(hours)? * 60 + two(minutes)?) * 60));
+        Some(if zone.starts_with('+') { local - ahead } else { local + ahead })
+    }
+}
 
 impl TryFrom<String> for Moment {
     type Error = &'static str;
 
     fn try_from(at: String) -> Result<Self, &'static str> {
-        let is_two = |digits: &str| digits.len() == 2 && digits.bytes().all(|byte| byte.is_ascii_digit());
-        let local = at.strip_suffix('Z').or_else(|| {
-            let (local, zone) = at.split_at_checked(at.len().checked_sub(6)?)?;
-            let (hours, minutes) = zone.strip_prefix(['+', '-'])?.split_once(':')?;
-            (is_two(hours) && is_two(minutes)).then_some(local)
-        });
-        let is_one = local.is_some_and(|local| format!("{local}Z").parse::<Time>().is_ok());
-        if is_one { Ok(Self(at)) } else { Err("must be an ISO 8601 date and time with a time zone") }
+        if Self::read(&at).is_some() { Ok(Self(at)) } else { Err("must be an ISO 8601 date and time with a time zone") }
     }
 }
 
